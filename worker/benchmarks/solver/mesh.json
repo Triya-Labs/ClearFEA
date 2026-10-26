@@ -1,0 +1,215 @@
+{
+  "description": "Light-lane mesh benchmark (M12.6). How it is measured: mesh.py.",
+  "runs": [
+    {
+      "targetElements": 100000,
+      "order": 1,
+      "elements": 97439,
+      "nodes": 18546,
+      "meshSizeMetres": 0.00290833905759545,
+      "meshSeconds": 6.58,
+      "peakMemoryBytes": 139460608,
+      "containerPeakMemoryBytes": 168284160,
+      "meshBinBytes": 2099132,
+      "displayBinBytes": 211256,
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 1,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 250000,
+      "order": 1,
+      "elements": 235197,
+      "nodes": 42801,
+      "meshSizeMetres": 0.002142882539381547,
+      "meshSeconds": 18.9,
+      "peakMemoryBytes": 228003840,
+      "containerPeakMemoryBytes": 209010688,
+      "meshBinBytes": 4959332,
+      "displayBinBytes": 376928,
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 1,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 500000,
+      "order": 1,
+      "elements": 461993,
+      "nodes": 81920,
+      "meshSizeMetres": 0.0017008069986292772,
+      "meshSeconds": 38.7,
+      "peakMemoryBytes": 381702144,
+      "containerPeakMemoryBytes": 363438080,
+      "meshBinBytes": 9621612,
+      "displayBinBytes": 589256,
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 1,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 1000000,
+      "order": 1,
+      "elements": 944955,
+      "nodes": 163996,
+      "meshSizeMetres": 0.0013499314094094952,
+      "meshSeconds": 96.04,
+      "peakMemoryBytes": 736292864,
+      "containerPeakMemoryBytes": 718639104,
+      "meshBinBytes": 19483884,
+      "displayBinBytes": 959672,
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 1,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 2000000,
+      "order": 1,
+      "elements": 1520649,
+      "nodes": 260577,
+      "meshSizeMetres": 0.0011448287139775876,
+      "meshSeconds": 189.49,
+      "peakMemoryBytes": 1109590016,
+      "containerPeakMemoryBytes": 1092845568,
+      "meshBinBytes": 31168116,
+      "displayBinBytes": 1308068,
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 1,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 100000,
+      "order": 2,
+      "elements": 97439,
+      "nodes": 140275,
+      "meshSizeMetres": 0.00290833905759545,
+      "meshSeconds": 13.56,
+      "peakMemoryBytes": 226869248,
+      "containerPeakMemoryBytes": 208318464,
+      "meshBinBytes": 7360572,
+      "displayBinBytes": 211256,
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 1,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 250000,
+      "order": 2,
+      "elements": 235197,
+      "nodes": 331105,
+      "meshSizeMetres": 0.002142882539381547,
+      "meshSeconds": 35.26,
+      "peakMemoryBytes": 440131584,
+      "containerPeakMemoryBytes": 421470208,
+      "meshBinBytes": 17525244,
+      "displayBinBytes": 376928,
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 1,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 500000,
+      "order": 2,
+      "elements": 461993,
+      "nodes": 641997,
+      "meshSizeMetres": 0.0017008069986292772,
+      "meshSeconds": 82.57,
+      "peakMemoryBytes": 770912256,
+      "containerPeakMemoryBytes": 752902144,
+      "meshBinBytes": 34153660,
+      "displayBinBytes": 589256,
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 1,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 1000000,
+      "order": 2,
+      "elements": 944955,
+      "nodes": 1299347,
+      "meshSizeMetres": 0.0013499314094094952,
+      "meshSeconds": 203.67,
+      "peakMemoryBytes": 1483501568,
+      "containerPeakMemoryBytes": 1467199488,
+      "meshBinBytes": 69414236,
+      "displayBinBytes": 959672,
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 1,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 2000000,
+      "order": 2,
+      "elements": 1520649,
+      "nodes": 2077838,
+      "meshSizeMetres": 0.0011448287139775876,
+      "meshSeconds": 345.14,
+      "peakMemoryBytes": 2302357504,
+      "containerPeakMemoryBytes": 2287017984,
+      "meshBinBytes": 111281476,
+      "displayBinBytes": 1308068,
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 1,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    }
+  ]
+}

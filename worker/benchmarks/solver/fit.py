@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Fits the run estimator (M2.12, ADR-049) to the job-step benchmark, per equation solver, and
-works out each solver's element limits on a 16 GiB machine (ADR-063), for linear static runs and
-for modal runs (M6.3); writes them to packages/spec/estimator.json, the file the API estimates
-from and the limits are read from.
+works out each solver's element limits in the VPS's 17 GiB solve lane (ADR-063, M12.6), for
+linear static runs and for modal runs (M6.3); writes them to packages/spec/estimator.json, the
+file the API estimates from and the limits are read from.
 
     cd worker && uv run python benchmarks/solver/fit.py [--check]
 
@@ -15,8 +15,10 @@ whenever a coefficient changes. With ``--check`` nothing is written; the script 
 file is not what the data gives.
 
 A modal run costs a part for the mesh and a part per mode: each mesh is measured with the fewest
-and the most modes, the line through those two gives the mesh's two parts, and each part is
-fitted as a power law over the meshes. Modal element limits are for the most modes a setup may
+and the most modes (some with more numbers of modes between), a line in the number of modes
+gives the mesh's two parts (for memory the line through the fewest and the most, for time the
+least-squares line through every row of the mesh, M12.6), and each part is fitted as a power
+law over the meshes. Modal element limits are for the most modes a setup may
 ask for, so they hold for every modal run.
 """
 
@@ -36,9 +38,9 @@ MEMORY_MARGIN = 1.25
 #: Share of a machine size's memory the solver may use (the M2.11 benchmark stopped ccx at 85
 #: percent of the machine's limit; the rest is the system's and the worker's).
 USABLE_MEMORY_FRACTION = 0.85
-#: Memory of the machine the element limits are for (ADR-063): 16 GiB, the laptop class and the
-#: medium machine size. Larger machines get their own limits when they are benchmarked.
-LIMIT_MEMORY_BYTES = 16 * 2**30
+#: Memory the element limits are for: the solver VPS's solve lane, a container held to 17 GiB
+#: (ADR-107, M12.6; ADR-063 had 16 GiB, the laptop class). The rows are measured in that lane.
+LIMIT_MEMORY_BYTES = 17 * 2**30
 #: The most elements the mesher makes (ClearFEA's MAX_ELEMENTS, ADR-045 item 5); no limit is
 #: larger.
 MESHER_LIMIT = 2_000_000
@@ -158,12 +160,23 @@ def fit_modal(steps: dict) -> dict:
             if fewest["modes"] == most["modes"]:
                 continue
             span = most["modes"] - fewest["modes"]
-            for name, key in (("memory", "peakMemoryBytes"), ("seconds", "jobSeconds")):
-                # The line through the fewest and the most modes. Both quantities measured
-                # bend upwards between them, so the line is above the measurements there.
-                per_mode = (most[key] - fewest[key]) / span
-                parts[name].append((fewest["nodes"], fewest[key] - fewest["modes"] * per_mode))
-                parts[name + "PerMode"].append((fewest["nodes"], per_mode))
+            # Memory: the line through the fewest and the most modes. It bends upwards between
+            # them, so the line is above the measurements there, which the limits want.
+            per_mode = (most["peakMemoryBytes"] - fewest["peakMemoryBytes"]) / span
+            parts["memory"].append(
+                (fewest["nodes"], fewest["peakMemoryBytes"] - fewest["modes"] * per_mode)
+            )
+            parts["memoryPerMode"].append((fewest["nodes"], per_mode))
+            # Time: the least-squares line through every number of modes measured (M12.6). The
+            # line through the two ends was up to 2 s above a 5 s job at 10 modes on the VPS.
+            modes = [row["modes"] for row in measured]
+            seconds = [row["jobSeconds"] for row in measured]
+            mean_modes, mean_seconds = sum(modes) / len(modes), sum(seconds) / len(seconds)
+            per_mode = sum(
+                (m - mean_modes) * (t - mean_seconds) for m, t in zip(modes, seconds, strict=True)
+            ) / sum((m - mean_modes) ** 2 for m in modes)
+            parts["seconds"].append((fewest["nodes"], mean_seconds - mean_modes * per_mode))
+            parts["secondsPerMode"].append((fewest["nodes"], per_mode))
         if len(parts["memory"]) < 3:
             raise SystemExit(
                 f"steps.json needs at least three {solver} modal meshes, each with two numbers "
@@ -285,7 +298,7 @@ def main() -> int:
                     f"  per mode: memory {model['peakMemoryBytesPerMode']}, "
                     f"time {model['jobSecondsPerMode']}"
                 )
-            print(f"  most elements on 16 GiB: {model['maxElements']}")
+            print(f"  most elements in {LIMIT_MEMORY_BYTES / 2**30:g} GiB: {model['maxElements']}")
     print(f"wrote {ESTIMATOR} (version {new['version']})")
     return 0
 

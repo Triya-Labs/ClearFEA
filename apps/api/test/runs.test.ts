@@ -1168,7 +1168,7 @@ describe("the solver of a run (ADR-063)", () => {
     expect(started.estimate?.solver).toBe("pastix");
   });
 
-  it("refuses a mesh with more elements than the solver may solve on 16 GB", async () => {
+  it("refuses a mesh with more elements than the solver may solve on 17 GB", async () => {
     const id = await meshed();
     const elements = maxElements("pastix", 2) + 1;
     await env.DB.prepare("UPDATE meshes SET element_count = ?").bind(elements).run();
@@ -1488,7 +1488,7 @@ describe("running out of memory (M8.5, ADR-082)", () => {
       expect(run.status).toBe("failed");
       expect(run.cost).toMatchObject({ charged: false, amount: 0 });
       expect(run.problem).toBe(
-        "The run ran out of memory on the medium machine size (16 GiB), which by ClearFEA's estimate has enough memory, so the estimate was too low and the time is not charged. Run it again on a larger size; if it fails again, report it.",
+        "The run ran out of memory on the medium machine size (17 GiB), which by ClearFEA's estimate has enough memory, so the estimate was too low and the time is not charged. Run it again on a larger size; if it fails again, report it.",
       );
       expect((await charges(aliceId)).map((e) => e.reason)).toEqual(["mesh"]);
       // The deck and log are kept, so the run can be inspected.
@@ -1650,7 +1650,7 @@ describe("estimates (ADR-049)", () => {
     });
     expect(body.value.estimate.sizes.map((s) => [s.size, s.cores, s.memoryBytes / 2 ** 30, s.ratePerHour, s.fits])).toEqual([
       ["small", 2, 8, 500_000, true],
-      ["medium", 4, 16, 1_000_000, true],
+      ["medium", 6, 17, 1_000_000, true],
       ["large", 8, 32, 2_000_000, true],
       ["xlarge", 16, 64, 4_000_000, true],
     ]);

@@ -217,12 +217,12 @@ describe("Google sign-in", () => {
       return view.value.cloudSizes.map((s) => [s.name, s.cores, s.enabled, s.default]);
     };
     expect(await sizes(await call("GET", "/api/admin", { jar: admin }))).toEqual([
-      ["medium", 4, true, true],
+      ["medium", 6, true, true],
       ["large", 8, false, false],
     ]);
     const on = await call("PUT", "/api/admin/machine-sizes/large", { jar: admin, json: { enabled: true } });
     expect(await sizes(on)).toEqual([
-      ["medium", 4, true, true],
+      ["medium", 6, true, true],
       ["large", 8, true, false],
     ]);
     const off = await call("PUT", "/api/admin/machine-sizes/large", { jar: admin, json: { enabled: false } });

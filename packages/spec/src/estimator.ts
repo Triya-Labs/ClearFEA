@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The run estimator's coefficients (../estimator.json, ADR-049), checked against their
 // schema when first imported, and the memory and time they predict for a mesh with each
-// equation solver; and the element limits per solver and element order on a 16 GiB machine
+// equation solver; and the element limits per solver and element order in the VPS's 17 GiB solve lane (M12.6)
 // (ADR-063). Since M6.3 a modal run has a model of its own, with a part per mode, for the
 // solvers that may solve it. Pure: the cost per machine size is the API's
 // (apps/api/src/billing/estimate.ts).
@@ -210,7 +210,7 @@ export function fallbackSolver(
   return elements <= maxElements("spooles", order, kind, estimator) ? "spooles" : null;
 }
 
-/** The limits' machine memory as people say it: "16 GB". */
+/** The limits' machine memory as people say it: "17 GB". */
 export function limitMemoryText(estimator: EstimatorTable = estimatorTable): string {
   return `${Math.round(estimator.limitMemoryBytes / 2 ** 30)} GB`;
 }

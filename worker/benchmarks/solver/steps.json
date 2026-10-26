@@ -9,24 +9,26 @@
       "nodes": 5212,
       "stepSeconds": {
         "readMesh": 0.02,
-        "deck": 0.09,
+        "deck": 0.15,
         "writeDeck": 0.0,
-        "solver": 0.97,
-        "readResults": 0.3,
-        "viewerFiles": 0.08
+        "solver": 1.21,
+        "readResults": 0.49,
+        "viewerFiles": 0.11
       },
-      "jobSeconds": 1.46,
-      "peakMemoryBytes": 129806336,
+      "jobSeconds": 1.98,
+      "peakMemoryBytes": 116379648,
+      "containerPeakMemoryBytes": 127770624,
       "frdBytes": 3379627,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 100000,
@@ -35,25 +37,27 @@
       "elements": 97439,
       "nodes": 18546,
       "stepSeconds": {
-        "readMesh": 0.09,
-        "deck": 0.37,
-        "writeDeck": 0.01,
-        "solver": 4.27,
-        "readResults": 0.7,
-        "viewerFiles": 0.25
+        "readMesh": 0.08,
+        "deck": 0.52,
+        "writeDeck": 0.02,
+        "solver": 5.1,
+        "readResults": 1.19,
+        "viewerFiles": 0.27
       },
-      "jobSeconds": 5.69,
-      "peakMemoryBytes": 187174912,
+      "jobSeconds": 7.18,
+      "peakMemoryBytes": 173109248,
+      "containerPeakMemoryBytes": 216600576,
       "frdBytes": 12642009,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 400000,
@@ -62,25 +66,27 @@
       "elements": 375446,
       "nodes": 67155,
       "stepSeconds": {
-        "readMesh": 0.23,
-        "deck": 1.66,
-        "writeDeck": 0.03,
-        "solver": 18.95,
-        "readResults": 2.4,
-        "viewerFiles": 0.8
+        "readMesh": 0.27,
+        "deck": 2.75,
+        "writeDeck": 0.07,
+        "solver": 23.66,
+        "readResults": 3.17,
+        "viewerFiles": 0.95
       },
-      "jobSeconds": 24.07,
-      "peakMemoryBytes": 431218688,
+      "jobSeconds": 30.87,
+      "peakMemoryBytes": 417091584,
+      "containerPeakMemoryBytes": 553795584,
       "frdBytes": 47422002,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 500000,
@@ -89,25 +95,27 @@
       "elements": 461993,
       "nodes": 81920,
       "stepSeconds": {
-        "readMesh": 0.33,
-        "deck": 2.17,
-        "writeDeck": 0.18,
-        "solver": 25.81,
-        "readResults": 2.67,
-        "viewerFiles": 1.14
+        "readMesh": 0.39,
+        "deck": 3.51,
+        "writeDeck": 0.09,
+        "solver": 29.28,
+        "readResults": 3.35,
+        "viewerFiles": 1.01
       },
-      "jobSeconds": 32.3,
-      "peakMemoryBytes": 507531264,
+      "jobSeconds": 37.63,
+      "peakMemoryBytes": 493342720,
+      "containerPeakMemoryBytes": 658649088,
       "frdBytes": 58139903,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 3000,
@@ -117,24 +125,26 @@
       "nodes": 5693,
       "stepSeconds": {
         "readMesh": 0.01,
-        "deck": 0.07,
+        "deck": 0.09,
         "writeDeck": 0.0,
-        "solver": 1.5,
-        "readResults": 0.22,
+        "solver": 1.83,
+        "readResults": 0.27,
         "viewerFiles": 0.06
       },
-      "jobSeconds": 1.86,
-      "peakMemoryBytes": 129626112,
+      "jobSeconds": 2.26,
+      "peakMemoryBytes": 116719616,
+      "containerPeakMemoryBytes": 121520128,
       "frdBytes": 2145116,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 25000,
@@ -143,25 +153,27 @@
       "elements": 24989,
       "nodes": 37725,
       "stepSeconds": {
-        "readMesh": 0.04,
-        "deck": 0.33,
+        "readMesh": 0.07,
+        "deck": 0.47,
         "writeDeck": 0.02,
-        "solver": 13.91,
-        "readResults": 0.83,
-        "viewerFiles": 0.32
+        "solver": 17.0,
+        "readResults": 1.26,
+        "viewerFiles": 0.51
       },
-      "jobSeconds": 15.45,
-      "peakMemoryBytes": 238030848,
+      "jobSeconds": 19.33,
+      "peakMemoryBytes": 223875072,
+      "containerPeakMemoryBytes": 265687040,
       "frdBytes": 14567841,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 100000,
@@ -170,25 +182,27 @@
       "elements": 97439,
       "nodes": 140275,
       "stepSeconds": {
-        "readMesh": 0.17,
-        "deck": 1.25,
-        "writeDeck": 0.04,
-        "solver": 65.49,
-        "readResults": 4.03,
-        "viewerFiles": 1.43
+        "readMesh": 0.19,
+        "deck": 2.42,
+        "writeDeck": 0.05,
+        "solver": 72.52,
+        "readResults": 3.94,
+        "viewerFiles": 1.25
       },
-      "jobSeconds": 72.41,
-      "peakMemoryBytes": 634896384,
+      "jobSeconds": 80.37,
+      "peakMemoryBytes": 621285376,
+      "containerPeakMemoryBytes": 750768128,
       "frdBytes": 54763591,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 250000,
@@ -197,25 +211,27 @@
       "elements": 235197,
       "nodes": 331105,
       "stepSeconds": {
-        "readMesh": 0.54,
-        "deck": 4.09,
-        "writeDeck": 0.4,
-        "solver": 200.4,
-        "readResults": 6.25,
-        "viewerFiles": 2.31
+        "readMesh": 0.4,
+        "deck": 5.45,
+        "writeDeck": 0.1,
+        "solver": 220.88,
+        "readResults": 9.08,
+        "viewerFiles": 3.22
       },
-      "jobSeconds": 213.99,
-      "peakMemoryBytes": 1394413568,
+      "jobSeconds": 239.13,
+      "peakMemoryBytes": 1380102144,
+      "containerPeakMemoryBytes": 1753464832,
       "frdBytes": 129952745,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 500000,
@@ -224,25 +240,27 @@
       "elements": 461993,
       "nodes": 641997,
       "stepSeconds": {
-        "readMesh": 0.65,
-        "deck": 7.23,
-        "writeDeck": 0.87,
-        "solver": 576.72,
-        "readResults": 12.89,
-        "viewerFiles": 5.17
+        "readMesh": 0.77,
+        "deck": 10.54,
+        "writeDeck": 0.2,
+        "solver": 588.25,
+        "readResults": 18.11,
+        "viewerFiles": 6.01
       },
-      "jobSeconds": 603.53,
-      "peakMemoryBytes": 2646872064,
+      "jobSeconds": 623.88,
+      "peakMemoryBytes": 2632175616,
+      "containerPeakMemoryBytes": 3383508992,
       "frdBytes": 252762429,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 25000,
@@ -251,25 +269,27 @@
       "elements": 24989,
       "nodes": 5212,
       "stepSeconds": {
-        "readMesh": 0.02,
-        "deck": 0.1,
+        "readMesh": 0.03,
+        "deck": 0.15,
         "writeDeck": 0.0,
-        "solver": 1.01,
-        "readResults": 0.3,
-        "viewerFiles": 0.09
+        "solver": 1.32,
+        "readResults": 0.35,
+        "viewerFiles": 0.07
       },
-      "jobSeconds": 1.52,
-      "peakMemoryBytes": 129642496,
+      "jobSeconds": 1.92,
+      "peakMemoryBytes": 116420608,
+      "containerPeakMemoryBytes": 136986624,
       "frdBytes": 3379627,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 100000,
@@ -278,25 +298,27 @@
       "elements": 97439,
       "nodes": 18546,
       "stepSeconds": {
-        "readMesh": 0.07,
-        "deck": 0.37,
+        "readMesh": 0.08,
+        "deck": 0.47,
         "writeDeck": 0.01,
-        "solver": 4.12,
-        "readResults": 0.7,
-        "viewerFiles": 0.26
+        "solver": 5.67,
+        "readResults": 1.1,
+        "viewerFiles": 0.32
       },
-      "jobSeconds": 5.53,
-      "peakMemoryBytes": 187236352,
+      "jobSeconds": 7.65,
+      "peakMemoryBytes": 172843008,
+      "containerPeakMemoryBytes": 218165248,
       "frdBytes": 12642009,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 400000,
@@ -305,25 +327,27 @@
       "elements": 375446,
       "nodes": 67155,
       "stepSeconds": {
-        "readMesh": 0.31,
-        "deck": 1.35,
-        "writeDeck": 0.03,
-        "solver": 27.9,
-        "readResults": 2.46,
-        "viewerFiles": 0.63
+        "readMesh": 0.34,
+        "deck": 2.47,
+        "writeDeck": 0.04,
+        "solver": 30.66,
+        "readResults": 2.61,
+        "viewerFiles": 0.75
       },
-      "jobSeconds": 32.68,
-      "peakMemoryBytes": 431280128,
+      "jobSeconds": 36.87,
+      "peakMemoryBytes": 417095680,
+      "containerPeakMemoryBytes": 561803264,
       "frdBytes": 47422002,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 500000,
@@ -332,25 +356,27 @@
       "elements": 461993,
       "nodes": 81920,
       "stepSeconds": {
-        "readMesh": 0.31,
-        "deck": 1.84,
-        "writeDeck": 0.05,
-        "solver": 36.11,
-        "readResults": 2.49,
-        "viewerFiles": 0.76
+        "readMesh": 0.41,
+        "deck": 3.27,
+        "writeDeck": 0.06,
+        "solver": 40.82,
+        "readResults": 3.56,
+        "viewerFiles": 1.18
       },
-      "jobSeconds": 41.56,
-      "peakMemoryBytes": 507461632,
+      "jobSeconds": 49.3,
+      "peakMemoryBytes": 493473792,
+      "containerPeakMemoryBytes": 668491776,
       "frdBytes": 58139903,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 3000,
@@ -358,161 +384,173 @@
       "solver": "iterative_scaling",
       "elements": 3356,
       "nodes": 5693,
-      "stepSeconds": {
-        "readMesh": 0.0,
-        "deck": 0.05,
-        "writeDeck": 0.0,
-        "solver": 1.32,
-        "readResults": 0.25,
-        "viewerFiles": 0.07
-      },
-      "jobSeconds": 1.69,
-      "peakMemoryBytes": 129777664,
-      "frdBytes": 2145116,
-      "ccxVersion": "2.21",
-      "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
-      },
-      "date": "2026-10-16"
-    },
-    {
-      "targetElements": 25000,
-      "order": 2,
-      "solver": "iterative_scaling",
-      "elements": 24989,
-      "nodes": 37725,
-      "stepSeconds": {
-        "readMesh": 0.04,
-        "deck": 0.42,
-        "writeDeck": 0.01,
-        "solver": 21.02,
-        "readResults": 0.88,
-        "viewerFiles": 0.4
-      },
-      "jobSeconds": 22.77,
-      "peakMemoryBytes": 238252032,
-      "frdBytes": 14567841,
-      "ccxVersion": "2.21",
-      "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
-      },
-      "date": "2026-10-16"
-    },
-    {
-      "targetElements": 100000,
-      "order": 2,
-      "solver": "iterative_scaling",
-      "elements": 97439,
-      "nodes": 140275,
-      "stepSeconds": {
-        "readMesh": 0.2,
-        "deck": 1.55,
-        "writeDeck": 0.04,
-        "solver": 120.24,
-        "readResults": 2.91,
-        "viewerFiles": 1.09
-      },
-      "jobSeconds": 126.03,
-      "peakMemoryBytes": 635260928,
-      "frdBytes": 54763591,
-      "ccxVersion": "2.21",
-      "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
-      },
-      "date": "2026-10-16"
-    },
-    {
-      "targetElements": 250000,
-      "order": 2,
-      "solver": "iterative_scaling",
-      "elements": 235197,
-      "nodes": 331105,
-      "stepSeconds": {
-        "readMesh": 0.42,
-        "deck": 3.35,
-        "writeDeck": 0.13,
-        "solver": 595.07,
-        "readResults": 6.24,
-        "viewerFiles": 2.33
-      },
-      "jobSeconds": 607.54,
-      "peakMemoryBytes": 1394421760,
-      "frdBytes": 129952745,
-      "ccxVersion": "2.21",
-      "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
-      },
-      "date": "2026-10-16"
-    },
-    {
-      "targetElements": 500000,
-      "order": 2,
-      "solver": "iterative_scaling",
-      "elements": 461993,
-      "nodes": 641997,
-      "stepSeconds": {
-        "readMesh": 0.82,
-        "deck": 7.1,
-        "writeDeck": 0.25,
-        "solver": 1967.15,
-        "readResults": 12.76,
-        "viewerFiles": 4.98
-      },
-      "jobSeconds": 1993.06,
-      "peakMemoryBytes": 2646884352,
-      "frdBytes": 252762429,
-      "ccxVersion": "2.21",
-      "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
-      },
-      "date": "2026-10-16"
-    },
-    {
-      "targetElements": 25000,
-      "order": 1,
-      "solver": "pastix",
-      "elements": 24989,
-      "nodes": 5212,
       "stepSeconds": {
         "readMesh": 0.01,
         "deck": 0.08,
         "writeDeck": 0.0,
-        "solver": 1.17,
-        "readResults": 0.28,
+        "solver": 1.65,
+        "readResults": 0.38,
         "viewerFiles": 0.08
       },
-      "jobSeconds": 1.62,
-      "peakMemoryBytes": 210169856,
+      "jobSeconds": 2.2,
+      "peakMemoryBytes": 116719616,
+      "containerPeakMemoryBytes": 120946688,
+      "frdBytes": 2145116,
+      "ccxVersion": "2.21",
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 25000,
+      "order": 2,
+      "solver": "iterative_scaling",
+      "elements": 24989,
+      "nodes": 37725,
+      "stepSeconds": {
+        "readMesh": 0.07,
+        "deck": 0.53,
+        "writeDeck": 0.02,
+        "solver": 25.38,
+        "readResults": 1.27,
+        "viewerFiles": 0.42
+      },
+      "jobSeconds": 27.69,
+      "peakMemoryBytes": 223883264,
+      "containerPeakMemoryBytes": 263004160,
+      "frdBytes": 14567841,
+      "ccxVersion": "2.21",
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 100000,
+      "order": 2,
+      "solver": "iterative_scaling",
+      "elements": 97439,
+      "nodes": 140275,
+      "stepSeconds": {
+        "readMesh": 0.24,
+        "deck": 2.25,
+        "writeDeck": 0.1,
+        "solver": 135.08,
+        "readResults": 4.08,
+        "viewerFiles": 1.41
+      },
+      "jobSeconds": 143.16,
+      "peakMemoryBytes": 621056000,
+      "containerPeakMemoryBytes": 743731200,
+      "frdBytes": 54763591,
+      "ccxVersion": "2.21",
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 250000,
+      "order": 2,
+      "solver": "iterative_scaling",
+      "elements": 235197,
+      "nodes": 331105,
+      "stepSeconds": {
+        "readMesh": 0.51,
+        "deck": 5.71,
+        "writeDeck": 0.21,
+        "solver": 672.19,
+        "readResults": 9.13,
+        "viewerFiles": 3.25
+      },
+      "jobSeconds": 691.0,
+      "peakMemoryBytes": 1380106240,
+      "containerPeakMemoryBytes": 1621397504,
+      "frdBytes": 129952745,
+      "ccxVersion": "2.21",
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 500000,
+      "order": 2,
+      "solver": "iterative_scaling",
+      "elements": 461993,
+      "nodes": 641997,
+      "stepSeconds": {
+        "readMesh": 1.19,
+        "deck": 11.93,
+        "writeDeck": 0.49,
+        "solver": 1982.76,
+        "readResults": 15.76,
+        "viewerFiles": 5.59
+      },
+      "jobSeconds": 2017.72,
+      "peakMemoryBytes": 2632572928,
+      "containerPeakMemoryBytes": 3099160576,
+      "frdBytes": 252762429,
+      "ccxVersion": "2.21",
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 25000,
+      "order": 1,
+      "solver": "pastix",
+      "elements": 24989,
+      "nodes": 5212,
+      "stepSeconds": {
+        "readMesh": 0.01,
+        "deck": 0.13,
+        "writeDeck": 0.0,
+        "solver": 1.45,
+        "readResults": 0.34,
+        "viewerFiles": 0.07
+      },
+      "jobSeconds": 2.0,
+      "peakMemoryBytes": 196661248,
+      "containerPeakMemoryBytes": 221720576,
       "frdBytes": 3379627,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 100000,
@@ -521,25 +559,27 @@
       "elements": 97439,
       "nodes": 18546,
       "stepSeconds": {
-        "readMesh": 0.09,
-        "deck": 0.39,
-        "writeDeck": 0.0,
-        "solver": 7.12,
-        "readResults": 0.79,
+        "readMesh": 0.11,
+        "deck": 0.5,
+        "writeDeck": 0.01,
+        "solver": 7.58,
+        "readResults": 0.86,
         "viewerFiles": 0.24
       },
-      "jobSeconds": 8.63,
-      "peakMemoryBytes": 592580608,
+      "jobSeconds": 9.3,
+      "peakMemoryBytes": 578883584,
+      "containerPeakMemoryBytes": 674443264,
       "frdBytes": 12642009,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 200000,
@@ -548,25 +588,27 @@
       "elements": 193615,
       "nodes": 35580,
       "stepSeconds": {
-        "readMesh": 0.09,
-        "deck": 0.76,
-        "writeDeck": 0.07,
-        "solver": 15.74,
-        "readResults": 1.18,
-        "viewerFiles": 0.57
+        "readMesh": 0.11,
+        "deck": 1.06,
+        "writeDeck": 0.02,
+        "solver": 18.73,
+        "readResults": 1.76,
+        "viewerFiles": 0.47
       },
-      "jobSeconds": 18.41,
-      "peakMemoryBytes": 1234841600,
+      "jobSeconds": 22.15,
+      "peakMemoryBytes": 1210019840,
+      "containerPeakMemoryBytes": 1378656256,
       "frdBytes": 24738989,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 400000,
@@ -576,24 +618,26 @@
       "nodes": 67155,
       "stepSeconds": {
         "readMesh": 0.22,
-        "deck": 1.48,
-        "writeDeck": 0.25,
-        "solver": 43.01,
-        "readResults": 2.0,
-        "viewerFiles": 0.67
+        "deck": 2.23,
+        "writeDeck": 0.05,
+        "solver": 48.46,
+        "readResults": 2.75,
+        "viewerFiles": 0.81
       },
-      "jobSeconds": 47.63,
-      "peakMemoryBytes": 2677526528,
+      "jobSeconds": 54.52,
+      "peakMemoryBytes": 2653863936,
+      "containerPeakMemoryBytes": 2962108416,
       "frdBytes": 47422002,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 800000,
@@ -602,25 +646,27 @@
       "elements": 738297,
       "nodes": 128973,
       "stepSeconds": {
-        "readMesh": 0.4,
-        "deck": 3.09,
-        "writeDeck": 0.34,
-        "solver": 138.1,
-        "readResults": 4.27,
-        "viewerFiles": 1.38
+        "readMesh": 0.42,
+        "deck": 5.1,
+        "writeDeck": 0.08,
+        "solver": 133.95,
+        "readResults": 5.32,
+        "viewerFiles": 1.51
       },
-      "jobSeconds": 147.58,
-      "peakMemoryBytes": 6106939392,
+      "jobSeconds": 146.38,
+      "peakMemoryBytes": 5997432832,
+      "containerPeakMemoryBytes": 6536073216,
       "frdBytes": 92331889,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 1000000,
@@ -629,25 +675,27 @@
       "elements": 944955,
       "nodes": 163996,
       "stepSeconds": {
-        "readMesh": 0.56,
-        "deck": 3.57,
-        "writeDeck": 0.39,
-        "solver": 216.34,
-        "readResults": 5.6,
-        "viewerFiles": 1.73
+        "readMesh": 0.57,
+        "deck": 7.04,
+        "writeDeck": 0.11,
+        "solver": 215.66,
+        "readResults": 6.64,
+        "viewerFiles": 1.95
       },
-      "jobSeconds": 228.19,
-      "peakMemoryBytes": 8263655424,
+      "jobSeconds": 231.97,
+      "peakMemoryBytes": 8316309504,
+      "containerPeakMemoryBytes": 9082941440,
       "frdBytes": 117854777,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 1200000,
@@ -656,25 +704,27 @@
       "elements": 1103073,
       "nodes": 190580,
       "stepSeconds": {
-        "readMesh": 0.56,
-        "deck": 4.87,
-        "writeDeck": 0.54,
-        "solver": 327.19,
-        "readResults": 6.96,
-        "viewerFiles": 3.27
+        "readMesh": 0.64,
+        "deck": 8.34,
+        "writeDeck": 0.09,
+        "solver": 279.97,
+        "readResults": 7.92,
+        "viewerFiles": 2.32
       },
-      "jobSeconds": 343.39,
-      "peakMemoryBytes": 10088620032,
+      "jobSeconds": 299.28,
+      "peakMemoryBytes": 10088546304,
+      "containerPeakMemoryBytes": 11030122496,
       "frdBytes": 137319423,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 3000,
@@ -683,25 +733,27 @@
       "elements": 3356,
       "nodes": 5693,
       "stepSeconds": {
-        "readMesh": 0.01,
-        "deck": 0.05,
+        "readMesh": 0.0,
+        "deck": 0.08,
         "writeDeck": 0.0,
-        "solver": 1.5,
-        "readResults": 0.2,
-        "viewerFiles": 0.06
+        "solver": 1.63,
+        "readResults": 0.3,
+        "viewerFiles": 0.07
       },
-      "jobSeconds": 1.82,
-      "peakMemoryBytes": 235696128,
+      "jobSeconds": 2.08,
+      "peakMemoryBytes": 225001472,
+      "containerPeakMemoryBytes": 284004352,
       "frdBytes": 2145116,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 12000,
@@ -711,24 +763,26 @@
       "nodes": 18866,
       "stepSeconds": {
         "readMesh": 0.02,
-        "deck": 0.17,
-        "writeDeck": 0.01,
-        "solver": 5.77,
-        "readResults": 0.47,
-        "viewerFiles": 0.19
+        "deck": 0.29,
+        "writeDeck": 0.0,
+        "solver": 7.39,
+        "readResults": 0.79,
+        "viewerFiles": 0.24
       },
-      "jobSeconds": 6.63,
-      "peakMemoryBytes": 657354752,
+      "jobSeconds": 8.73,
+      "peakMemoryBytes": 640860160,
+      "containerPeakMemoryBytes": 675905536,
       "frdBytes": 7228967,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 25000,
@@ -737,25 +791,27 @@
       "elements": 24989,
       "nodes": 37725,
       "stepSeconds": {
-        "readMesh": 0.05,
-        "deck": 0.35,
-        "writeDeck": 0.04,
-        "solver": 15.08,
-        "readResults": 0.87,
-        "viewerFiles": 0.33
+        "readMesh": 0.08,
+        "deck": 0.55,
+        "writeDeck": 0.01,
+        "solver": 19.5,
+        "readResults": 1.3,
+        "viewerFiles": 0.39
       },
-      "jobSeconds": 16.72,
-      "peakMemoryBytes": 1422458880,
+      "jobSeconds": 21.83,
+      "peakMemoryBytes": 1409589248,
+      "containerPeakMemoryBytes": 1468059648,
       "frdBytes": 14567841,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 50000,
@@ -764,25 +820,27 @@
       "elements": 50229,
       "nodes": 73717,
       "stepSeconds": {
-        "readMesh": 0.08,
-        "deck": 0.62,
-        "writeDeck": 0.07,
-        "solver": 57.02,
-        "readResults": 1.74,
-        "viewerFiles": 0.62
+        "readMesh": 0.07,
+        "deck": 1.11,
+        "writeDeck": 0.02,
+        "solver": 57.83,
+        "readResults": 2.49,
+        "viewerFiles": 0.73
       },
-      "jobSeconds": 60.15,
-      "peakMemoryBytes": 3240284160,
+      "jobSeconds": 62.25,
+      "peakMemoryBytes": 3226636288,
+      "containerPeakMemoryBytes": 3334381568,
       "frdBytes": 28650377,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 100000,
@@ -791,25 +849,27 @@
       "elements": 97439,
       "nodes": 140275,
       "stepSeconds": {
-        "readMesh": 0.2,
-        "deck": 1.36,
-        "writeDeck": 0.15,
-        "solver": 164.57,
-        "readResults": 2.84,
-        "viewerFiles": 1.09
+        "readMesh": 0.25,
+        "deck": 2.41,
+        "writeDeck": 0.03,
+        "solver": 169.45,
+        "readResults": 4.36,
+        "viewerFiles": 1.43
       },
-      "jobSeconds": 170.21,
-      "peakMemoryBytes": 7224254464,
+      "jobSeconds": 177.93,
+      "peakMemoryBytes": 7198355456,
+      "containerPeakMemoryBytes": 7395749888,
       "frdBytes": 54763591,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 150000,
@@ -818,25 +878,56 @@
       "elements": 145471,
       "nodes": 207025,
       "stepSeconds": {
-        "readMesh": 0.31,
-        "deck": 2.13,
-        "writeDeck": 0.4,
-        "solver": 337.09,
-        "readResults": 3.96,
-        "viewerFiles": 1.49
+        "readMesh": 0.25,
+        "deck": 3.31,
+        "writeDeck": 0.06,
+        "solver": 322.19,
+        "readResults": 6.2,
+        "viewerFiles": 1.95
       },
-      "jobSeconds": 345.38,
-      "peakMemoryBytes": 11931238400,
+      "jobSeconds": 333.96,
+      "peakMemoryBytes": 11841077248,
+      "containerPeakMemoryBytes": 12123394048,
       "frdBytes": 81043347,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 170000,
+      "order": 2,
+      "solver": "pastix",
+      "elements": 168077,
+      "nodes": 238391,
+      "stepSeconds": {
+        "readMesh": 0.3,
+        "deck": 3.73,
+        "writeDeck": 0.07,
+        "solver": 401.78,
+        "readResults": 6.52,
+        "viewerFiles": 2.22
+      },
+      "jobSeconds": 414.62,
+      "peakMemoryBytes": 14252187648,
+      "containerPeakMemoryBytes": 14575960064,
+      "frdBytes": 93397013,
+      "ccxVersion": "2.21",
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
     },
     {
       "targetElements": 25000,
@@ -845,25 +936,27 @@
       "elements": 24989,
       "nodes": 5212,
       "stepSeconds": {
-        "readMesh": 0.01,
-        "deck": 0.11,
+        "readMesh": 0.03,
+        "deck": 0.14,
         "writeDeck": 0.0,
-        "solver": 1.72,
-        "readResults": 0.35,
-        "viewerFiles": 0.07
+        "solver": 2.05,
+        "readResults": 0.42,
+        "viewerFiles": 0.09
       },
-      "jobSeconds": 2.26,
-      "peakMemoryBytes": 174796800,
+      "jobSeconds": 2.73,
+      "peakMemoryBytes": 161558528,
+      "containerPeakMemoryBytes": 179294208,
       "frdBytes": 3379627,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 100000,
@@ -872,25 +965,27 @@
       "elements": 97439,
       "nodes": 18546,
       "stepSeconds": {
-        "readMesh": 0.07,
-        "deck": 0.32,
+        "readMesh": 0.1,
+        "deck": 0.54,
         "writeDeck": 0.01,
-        "solver": 14.73,
-        "readResults": 0.74,
-        "viewerFiles": 0.19
+        "solver": 16.65,
+        "readResults": 1.09,
+        "viewerFiles": 0.24
       },
-      "jobSeconds": 16.06,
-      "peakMemoryBytes": 452206592,
+      "jobSeconds": 18.63,
+      "peakMemoryBytes": 437850112,
+      "containerPeakMemoryBytes": 487493632,
       "frdBytes": 12642009,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 200000,
@@ -899,25 +994,27 @@
       "elements": 193615,
       "nodes": 35580,
       "stepSeconds": {
-        "readMesh": 0.12,
-        "deck": 0.68,
+        "readMesh": 0.16,
+        "deck": 1.12,
         "writeDeck": 0.02,
-        "solver": 50.71,
-        "readResults": 1.36,
-        "viewerFiles": 0.35
+        "solver": 56.51,
+        "readResults": 1.88,
+        "viewerFiles": 0.5
       },
-      "jobSeconds": 53.24,
-      "peakMemoryBytes": 969478144,
+      "jobSeconds": 60.19,
+      "peakMemoryBytes": 954728448,
+      "containerPeakMemoryBytes": 1044500480,
       "frdBytes": 24738989,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 400000,
@@ -926,25 +1023,27 @@
       "elements": 375446,
       "nodes": 67155,
       "stepSeconds": {
-        "readMesh": 0.27,
-        "deck": 1.65,
-        "writeDeck": 0.04,
-        "solver": 160.05,
-        "readResults": 2.42,
-        "viewerFiles": 0.67
+        "readMesh": 0.37,
+        "deck": 2.65,
+        "writeDeck": 0.03,
+        "solver": 185.49,
+        "readResults": 3.06,
+        "viewerFiles": 0.83
       },
-      "jobSeconds": 165.1,
-      "peakMemoryBytes": 2135273472,
+      "jobSeconds": 192.43,
+      "peakMemoryBytes": 2120597504,
+      "containerPeakMemoryBytes": 2267373568,
       "frdBytes": 47422002,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 500000,
@@ -953,25 +1052,27 @@
       "elements": 461993,
       "nodes": 81920,
       "stepSeconds": {
-        "readMesh": 0.4,
-        "deck": 1.82,
-        "writeDeck": 0.06,
-        "solver": 284.04,
-        "readResults": 2.39,
-        "viewerFiles": 0.75
+        "readMesh": 0.26,
+        "deck": 3.4,
+        "writeDeck": 0.04,
+        "solver": 324.99,
+        "readResults": 3.71,
+        "viewerFiles": 1.03
       },
-      "jobSeconds": 289.46,
-      "peakMemoryBytes": 2906988544,
+      "jobSeconds": 333.43,
+      "peakMemoryBytes": 2892496896,
+      "containerPeakMemoryBytes": 3211788288,
       "frdBytes": 58139903,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 3000,
@@ -981,24 +1082,26 @@
       "nodes": 5693,
       "stepSeconds": {
         "readMesh": 0.01,
-        "deck": 0.11,
+        "deck": 0.08,
         "writeDeck": 0.0,
-        "solver": 1.72,
-        "readResults": 0.24,
-        "viewerFiles": 0.06
+        "solver": 2.13,
+        "readResults": 0.31,
+        "viewerFiles": 0.07
       },
-      "jobSeconds": 2.14,
-      "peakMemoryBytes": 182513664,
+      "jobSeconds": 2.6,
+      "peakMemoryBytes": 169553920,
+      "containerPeakMemoryBytes": 177475584,
       "frdBytes": 2145116,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 12000,
@@ -1007,25 +1110,27 @@
       "elements": 12065,
       "nodes": 18866,
       "stepSeconds": {
-        "readMesh": 0.02,
-        "deck": 0.16,
+        "readMesh": 0.03,
+        "deck": 0.23,
         "writeDeck": 0.01,
-        "solver": 13.28,
-        "readResults": 0.53,
-        "viewerFiles": 0.2
+        "solver": 14.55,
+        "readResults": 0.6,
+        "viewerFiles": 0.18
       },
-      "jobSeconds": 14.2,
-      "peakMemoryBytes": 474390528,
+      "jobSeconds": 15.6,
+      "peakMemoryBytes": 460402688,
+      "containerPeakMemoryBytes": 483553280,
       "frdBytes": 7228967,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 25000,
@@ -1034,25 +1139,27 @@
       "elements": 24989,
       "nodes": 37725,
       "stepSeconds": {
-        "readMesh": 0.04,
-        "deck": 0.41,
-        "writeDeck": 0.01,
-        "solver": 48.31,
-        "readResults": 1.0,
-        "viewerFiles": 0.32
+        "readMesh": 0.07,
+        "deck": 0.5,
+        "writeDeck": 0.03,
+        "solver": 56.08,
+        "readResults": 1.33,
+        "viewerFiles": 0.4
       },
-      "jobSeconds": 50.09,
-      "peakMemoryBytes": 1035468800,
+      "jobSeconds": 58.41,
+      "peakMemoryBytes": 1021734912,
+      "containerPeakMemoryBytes": 1061335040,
       "frdBytes": 14567841,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 50000,
@@ -1061,25 +1168,27 @@
       "elements": 50229,
       "nodes": 73717,
       "stepSeconds": {
-        "readMesh": 0.08,
-        "deck": 0.6,
-        "writeDeck": 0.02,
-        "solver": 174.79,
-        "readResults": 1.54,
-        "viewerFiles": 0.61
+        "readMesh": 0.17,
+        "deck": 1.1,
+        "writeDeck": 0.04,
+        "solver": 198.33,
+        "readResults": 2.35,
+        "viewerFiles": 0.75
       },
-      "jobSeconds": 177.64,
-      "peakMemoryBytes": 2418892800,
+      "jobSeconds": 202.74,
+      "peakMemoryBytes": 2404728832,
+      "containerPeakMemoryBytes": 2475286528,
       "frdBytes": 28650377,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 100000,
@@ -1088,25 +1197,27 @@
       "elements": 97439,
       "nodes": 140275,
       "stepSeconds": {
-        "readMesh": 0.21,
-        "deck": 1.31,
-        "writeDeck": 0.04,
-        "solver": 742.49,
-        "readResults": 3.63,
-        "viewerFiles": 1.3
+        "readMesh": 0.22,
+        "deck": 2.15,
+        "writeDeck": 0.08,
+        "solver": 813.55,
+        "readResults": 3.79,
+        "viewerFiles": 1.15
       },
-      "jobSeconds": 748.98,
-      "peakMemoryBytes": 5804748800,
+      "jobSeconds": 820.94,
+      "peakMemoryBytes": 5790507008,
+      "containerPeakMemoryBytes": 5902970880,
       "frdBytes": 54763591,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 150000,
@@ -1115,25 +1226,27 @@
       "elements": 145471,
       "nodes": 207025,
       "stepSeconds": {
-        "readMesh": 0.27,
-        "deck": 2.07,
-        "writeDeck": 0.06,
-        "solver": 1510.12,
-        "readResults": 4.0,
-        "viewerFiles": 1.51
+        "readMesh": 0.32,
+        "deck": 3.21,
+        "writeDeck": 0.08,
+        "solver": 1637.65,
+        "readResults": 5.42,
+        "viewerFiles": 1.89
       },
-      "jobSeconds": 1518.03,
-      "peakMemoryBytes": 9587032064,
+      "jobSeconds": 1648.57,
+      "peakMemoryBytes": 9572696064,
+      "containerPeakMemoryBytes": 9784930304,
       "frdBytes": 81043347,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 170000,
@@ -1142,25 +1255,56 @@
       "elements": 168077,
       "nodes": 238391,
       "stepSeconds": {
-        "readMesh": 0.26,
-        "deck": 2.17,
-        "writeDeck": 0.23,
-        "solver": 2377.79,
-        "readResults": 5.56,
-        "viewerFiles": 2.3
+        "readMesh": 0.47,
+        "deck": 4.28,
+        "writeDeck": 0.09,
+        "solver": 3022.23,
+        "readResults": 6.72,
+        "viewerFiles": 2.41
       },
-      "jobSeconds": 2388.31,
-      "peakMemoryBytes": 12194848768,
+      "jobSeconds": 3036.2,
+      "peakMemoryBytes": 12180361216,
+      "containerPeakMemoryBytes": 12373385216,
       "frdBytes": 93397013,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": 14343688192
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
+    },
+    {
+      "targetElements": 190000,
+      "order": 2,
+      "solver": "spooles",
+      "elements": 180643,
+      "nodes": 255960,
+      "stepSeconds": {
+        "readMesh": 0.32,
+        "deck": 4.14,
+        "writeDeck": 0.08,
+        "solver": 2631.05,
+        "readResults": 7.57,
+        "viewerFiles": 2.81
+      },
+      "jobSeconds": 2645.97,
+      "peakMemoryBytes": 12625006592,
+      "containerPeakMemoryBytes": 12966141952,
+      "frdBytes": 100303853,
+      "ccxVersion": "2.21",
+      "machine": {
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
+      },
+      "date": "2026-10-24"
     },
     {
       "targetElements": 25000,
@@ -1171,25 +1315,27 @@
       "elements": 24989,
       "nodes": 5212,
       "stepSeconds": {
-        "readMesh": 0.01,
-        "deck": 0.08,
+        "readMesh": 0.03,
+        "deck": 0.14,
         "writeDeck": 0.0,
-        "solver": 1.72,
-        "readResults": 0.15,
-        "viewerFiles": 0.03
+        "solver": 2.02,
+        "readResults": 0.17,
+        "viewerFiles": 0.04
       },
-      "jobSeconds": 1.99,
-      "peakMemoryBytes": 166240256,
+      "jobSeconds": 2.4,
+      "peakMemoryBytes": 164343808,
+      "containerPeakMemoryBytes": 180039680,
       "frdBytes": 2347039,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 100000,
@@ -1201,24 +1347,26 @@
       "nodes": 18546,
       "stepSeconds": {
         "readMesh": 0.08,
-        "deck": 0.27,
-        "writeDeck": 0.04,
-        "solver": 18.3,
-        "readResults": 0.23,
-        "viewerFiles": 0.08
+        "deck": 0.37,
+        "writeDeck": 0.02,
+        "solver": 16.83,
+        "readResults": 0.37,
+        "viewerFiles": 0.1
       },
-      "jobSeconds": 19.0,
-      "peakMemoryBytes": 448229376,
+      "jobSeconds": 17.77,
+      "peakMemoryBytes": 446951424,
+      "containerPeakMemoryBytes": 487804928,
       "frdBytes": 8969289,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 200000,
@@ -1229,25 +1377,27 @@
       "elements": 193615,
       "nodes": 35580,
       "stepSeconds": {
-        "readMesh": 0.1,
-        "deck": 0.62,
-        "writeDeck": 0.14,
-        "solver": 61.22,
-        "readResults": 0.52,
+        "readMesh": 0.2,
+        "deck": 0.88,
+        "writeDeck": 0.04,
+        "solver": 57.78,
+        "readResults": 0.74,
         "viewerFiles": 0.21
       },
-      "jobSeconds": 62.81,
-      "peakMemoryBytes": 973574144,
+      "jobSeconds": 59.85,
+      "peakMemoryBytes": 972546048,
+      "containerPeakMemoryBytes": 1046253568,
       "frdBytes": 17693537,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 400000,
@@ -1258,25 +1408,27 @@
       "elements": 375446,
       "nodes": 67155,
       "stepSeconds": {
-        "readMesh": 0.19,
-        "deck": 1.21,
-        "writeDeck": 0.13,
-        "solver": 166.73,
-        "readResults": 0.81,
-        "viewerFiles": 0.18
+        "readMesh": 0.31,
+        "deck": 1.82,
+        "writeDeck": 0.07,
+        "solver": 195.55,
+        "readResults": 0.98,
+        "viewerFiles": 0.34
       },
-      "jobSeconds": 169.25,
-      "peakMemoryBytes": 2156179456,
+      "jobSeconds": 199.07,
+      "peakMemoryBytes": 2154721280,
+      "containerPeakMemoryBytes": 2287099904,
       "frdBytes": 34124700,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 500000,
@@ -1287,25 +1439,27 @@
       "elements": 461993,
       "nodes": 81920,
       "stepSeconds": {
-        "readMesh": 0.23,
-        "deck": 1.69,
-        "writeDeck": 0.22,
-        "solver": 295.22,
-        "readResults": 0.83,
-        "viewerFiles": 0.22
+        "readMesh": 0.37,
+        "deck": 2.17,
+        "writeDeck": 0.08,
+        "solver": 335.23,
+        "readResults": 1.25,
+        "viewerFiles": 0.4
       },
-      "jobSeconds": 298.41,
-      "peakMemoryBytes": 2935783424,
+      "jobSeconds": 339.5,
+      "peakMemoryBytes": 2934255616,
+      "containerPeakMemoryBytes": 3098226688,
       "frdBytes": 41919131,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 25000,
@@ -1316,25 +1470,27 @@
       "elements": 24989,
       "nodes": 5212,
       "stepSeconds": {
-        "readMesh": 0.03,
-        "deck": 0.11,
-        "writeDeck": 0.0,
-        "solver": 26.53,
-        "readResults": 1.93,
-        "viewerFiles": 0.34
+        "readMesh": 0.02,
+        "deck": 0.12,
+        "writeDeck": 0.01,
+        "solver": 32.79,
+        "readResults": 3.23,
+        "viewerFiles": 0.33
       },
-      "jobSeconds": 28.94,
-      "peakMemoryBytes": 214732800,
+      "jobSeconds": 36.5,
+      "peakMemoryBytes": 213250048,
+      "containerPeakMemoryBytes": 265666560,
       "frdBytes": 28213165,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 100000,
@@ -1345,25 +1501,27 @@
       "elements": 97439,
       "nodes": 18546,
       "stepSeconds": {
-        "readMesh": 0.06,
-        "deck": 0.3,
-        "writeDeck": 0.01,
-        "solver": 168.49,
-        "readResults": 7.9,
-        "viewerFiles": 0.55
+        "readMesh": 0.08,
+        "deck": 0.39,
+        "writeDeck": 0.02,
+        "solver": 187.52,
+        "readResults": 9.92,
+        "viewerFiles": 0.89
       },
-      "jobSeconds": 177.31,
-      "peakMemoryBytes": 654532608,
+      "jobSeconds": 198.82,
+      "peakMemoryBytes": 652619776,
+      "containerPeakMemoryBytes": 796639232,
       "frdBytes": 100838715,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 200000,
@@ -1374,25 +1532,27 @@
       "elements": 193615,
       "nodes": 35580,
       "stepSeconds": {
-        "readMesh": 0.11,
-        "deck": 0.6,
-        "writeDeck": 0.03,
-        "solver": 512.39,
-        "readResults": 13.49,
-        "viewerFiles": 1.01
+        "readMesh": 0.18,
+        "deck": 0.89,
+        "writeDeck": 0.04,
+        "solver": 593.79,
+        "readResults": 20.42,
+        "viewerFiles": 1.46
       },
-      "jobSeconds": 527.63,
-      "peakMemoryBytes": 1370431488,
+      "jobSeconds": 616.78,
+      "peakMemoryBytes": 1369006080,
+      "containerPeakMemoryBytes": 1630064640,
       "frdBytes": 193881263,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 400000,
@@ -1403,25 +1563,27 @@
       "elements": 375446,
       "nodes": 67155,
       "stepSeconds": {
-        "readMesh": 0.26,
-        "deck": 1.33,
+        "readMesh": 0.37,
+        "deck": 1.96,
         "writeDeck": 0.13,
-        "solver": 1709.96,
-        "readResults": 26.36,
-        "viewerFiles": 1.74
+        "solver": 2102.78,
+        "readResults": 34.11,
+        "viewerFiles": 2.1
       },
-      "jobSeconds": 1739.78,
-      "peakMemoryBytes": 2906025984,
+      "jobSeconds": 2141.45,
+      "peakMemoryBytes": 2904342528,
+      "containerPeakMemoryBytes": 3388375040,
       "frdBytes": 366608676,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 500000,
@@ -1432,25 +1594,27 @@
       "elements": 461993,
       "nodes": 81920,
       "stepSeconds": {
-        "readMesh": 0.26,
-        "deck": 1.5,
-        "writeDeck": 0.11,
-        "solver": 2321.55,
-        "readResults": 30.52,
-        "viewerFiles": 2.09
+        "readMesh": 0.43,
+        "deck": 2.32,
+        "writeDeck": 0.08,
+        "solver": 2998.61,
+        "readResults": 45.46,
+        "viewerFiles": 2.82
       },
-      "jobSeconds": 2356.03,
-      "peakMemoryBytes": 3851702272,
+      "jobSeconds": 3049.72,
+      "peakMemoryBytes": 3850055680,
+      "containerPeakMemoryBytes": 4403130368,
       "frdBytes": 447489857,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 3000,
@@ -1462,24 +1626,26 @@
       "nodes": 5693,
       "stepSeconds": {
         "readMesh": 0.01,
-        "deck": 0.05,
+        "deck": 0.06,
         "writeDeck": 0.0,
-        "solver": 1.82,
-        "readResults": 0.1,
+        "solver": 2.33,
+        "readResults": 0.2,
         "viewerFiles": 0.02
       },
-      "jobSeconds": 2.0,
-      "peakMemoryBytes": 177729536,
+      "jobSeconds": 2.62,
+      "peakMemoryBytes": 175202304,
+      "containerPeakMemoryBytes": 183922688,
       "frdBytes": 1017290,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 12000,
@@ -1490,25 +1656,27 @@
       "elements": 12065,
       "nodes": 18866,
       "stepSeconds": {
-        "readMesh": 0.02,
-        "deck": 0.15,
+        "readMesh": 0.04,
+        "deck": 0.18,
         "writeDeck": 0.01,
-        "solver": 13.58,
-        "readResults": 0.15,
-        "viewerFiles": 0.04
+        "solver": 16.65,
+        "readResults": 0.31,
+        "viewerFiles": 0.05
       },
-      "jobSeconds": 13.95,
-      "peakMemoryBytes": 480292864,
+      "jobSeconds": 17.24,
+      "peakMemoryBytes": 479019008,
+      "containerPeakMemoryBytes": 500436992,
       "frdBytes": 3492887,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 25000,
@@ -1519,25 +1687,27 @@
       "elements": 24989,
       "nodes": 37725,
       "stepSeconds": {
-        "readMesh": 0.05,
-        "deck": 0.32,
+        "readMesh": 0.08,
+        "deck": 0.42,
         "writeDeck": 0.02,
-        "solver": 50.41,
-        "readResults": 0.25,
-        "viewerFiles": 0.13
+        "solver": 57.13,
+        "readResults": 0.33,
+        "viewerFiles": 0.07
       },
-      "jobSeconds": 51.18,
-      "peakMemoryBytes": 1058193408,
+      "jobSeconds": 58.05,
+      "peakMemoryBytes": 1057345536,
+      "containerPeakMemoryBytes": 1095159808,
       "frdBytes": 7097679,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 50000,
@@ -1548,25 +1718,27 @@
       "elements": 50229,
       "nodes": 73717,
       "stepSeconds": {
-        "readMesh": 0.06,
-        "deck": 0.56,
-        "writeDeck": 0.09,
-        "solver": 199.26,
-        "readResults": 0.48,
-        "viewerFiles": 0.1
+        "readMesh": 0.14,
+        "deck": 0.75,
+        "writeDeck": 0.04,
+        "solver": 214.03,
+        "readResults": 0.64,
+        "viewerFiles": 0.16
       },
-      "jobSeconds": 200.55,
-      "peakMemoryBytes": 2476920832,
+      "jobSeconds": 215.76,
+      "peakMemoryBytes": 2476150784,
+      "containerPeakMemoryBytes": 2544365568,
       "frdBytes": 14053799,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 100000,
@@ -1577,25 +1749,27 @@
       "elements": 97439,
       "nodes": 140275,
       "stepSeconds": {
-        "readMesh": 0.2,
-        "deck": 1.1,
-        "writeDeck": 0.13,
-        "solver": 714.7,
-        "readResults": 0.72,
-        "viewerFiles": 0.17
+        "readMesh": 0.24,
+        "deck": 1.58,
+        "writeDeck": 0.07,
+        "solver": 881.99,
+        "readResults": 1.1,
+        "viewerFiles": 0.28
       },
-      "jobSeconds": 717.02,
-      "peakMemoryBytes": 5928714240,
+      "jobSeconds": 885.26,
+      "peakMemoryBytes": 5927522304,
+      "containerPeakMemoryBytes": 6055075840,
       "frdBytes": 26988529,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 150000,
@@ -1606,25 +1780,27 @@
       "elements": 145471,
       "nodes": 207025,
       "stepSeconds": {
-        "readMesh": 0.24,
-        "deck": 1.74,
-        "writeDeck": 0.22,
-        "solver": 1358.91,
-        "readResults": 0.99,
-        "viewerFiles": 0.24
+        "readMesh": 0.36,
+        "deck": 2.29,
+        "writeDeck": 0.1,
+        "solver": 1868.62,
+        "readResults": 1.94,
+        "viewerFiles": 0.37
       },
-      "jobSeconds": 1362.34,
-      "peakMemoryBytes": 9777303552,
+      "jobSeconds": 1873.68,
+      "peakMemoryBytes": 9776607232,
+      "containerPeakMemoryBytes": 9932980224,
       "frdBytes": 40051785,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 3000,
@@ -1636,24 +1812,26 @@
       "nodes": 5693,
       "stepSeconds": {
         "readMesh": 0.01,
-        "deck": 0.08,
+        "deck": 0.07,
         "writeDeck": 0.0,
-        "solver": 3.77,
-        "readResults": 0.34,
+        "solver": 4.31,
+        "readResults": 0.46,
         "viewerFiles": 0.04
       },
-      "jobSeconds": 4.24,
-      "peakMemoryBytes": 177434624,
+      "jobSeconds": 4.89,
+      "peakMemoryBytes": 175341568,
+      "containerPeakMemoryBytes": 181309440,
       "frdBytes": 3585206,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 12000,
@@ -1664,25 +1842,27 @@
       "elements": 12065,
       "nodes": 18866,
       "stepSeconds": {
-        "readMesh": 0.02,
-        "deck": 0.14,
+        "readMesh": 0.03,
+        "deck": 0.2,
         "writeDeck": 0.01,
-        "solver": 25.95,
-        "readResults": 0.81,
+        "solver": 29.31,
+        "readResults": 1.05,
         "viewerFiles": 0.09
       },
-      "jobSeconds": 27.02,
-      "peakMemoryBytes": 480489472,
+      "jobSeconds": 30.69,
+      "peakMemoryBytes": 479014912,
+      "containerPeakMemoryBytes": 500576256,
       "frdBytes": 11988653,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 25000,
@@ -1693,25 +1873,27 @@
       "elements": 24989,
       "nodes": 37725,
       "stepSeconds": {
-        "readMesh": 0.04,
-        "deck": 0.37,
+        "readMesh": 0.06,
+        "deck": 0.38,
         "writeDeck": 0.01,
-        "solver": 90.79,
-        "readResults": 1.53,
+        "solver": 110.18,
+        "readResults": 2.33,
         "viewerFiles": 0.21
       },
-      "jobSeconds": 92.95,
-      "peakMemoryBytes": 1058648064,
+      "jobSeconds": 113.17,
+      "peakMemoryBytes": 1057353728,
+      "containerPeakMemoryBytes": 1095335936,
       "frdBytes": 24079995,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 25000,
@@ -1722,25 +1904,27 @@
       "elements": 24989,
       "nodes": 37725,
       "stepSeconds": {
-        "readMesh": 0.05,
-        "deck": 0.29,
-        "writeDeck": 0.01,
-        "solver": 259.79,
-        "readResults": 7.03,
-        "viewerFiles": 0.51
+        "readMesh": 0.06,
+        "deck": 0.43,
+        "writeDeck": 0.04,
+        "solver": 340.9,
+        "readResults": 10.68,
+        "viewerFiles": 0.75
       },
-      "jobSeconds": 267.68,
-      "peakMemoryBytes": 1208463360,
+      "jobSeconds": 352.86,
+      "peakMemoryBytes": 1206968320,
+      "containerPeakMemoryBytes": 1313800192,
       "frdBytes": 99556955,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 3000,
@@ -1752,24 +1936,26 @@
       "nodes": 5693,
       "stepSeconds": {
         "readMesh": 0.01,
-        "deck": 0.07,
-        "writeDeck": 0.0,
-        "solver": 29.52,
-        "readResults": 2.11,
-        "viewerFiles": 0.2
+        "deck": 0.2,
+        "writeDeck": 0.01,
+        "solver": 35.7,
+        "readResults": 3.45,
+        "viewerFiles": 0.3
       },
-      "jobSeconds": 31.91,
-      "peakMemoryBytes": 235757568,
+      "jobSeconds": 39.67,
+      "peakMemoryBytes": 233930752,
+      "containerPeakMemoryBytes": 270749696,
       "frdBytes": 29264366,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 12000,
@@ -1780,25 +1966,27 @@
       "elements": 12065,
       "nodes": 18866,
       "stepSeconds": {
-        "readMesh": 0.02,
-        "deck": 0.14,
+        "readMesh": 0.04,
+        "deck": 0.22,
         "writeDeck": 0.01,
-        "solver": 172.44,
-        "readResults": 7.15,
-        "viewerFiles": 0.56
+        "solver": 212.46,
+        "readResults": 11.07,
+        "viewerFiles": 0.82
       },
-      "jobSeconds": 180.32,
-      "peakMemoryBytes": 697749504,
+      "jobSeconds": 224.62,
+      "peakMemoryBytes": 695812096,
+      "containerPeakMemoryBytes": 799825920,
       "frdBytes": 96946313,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 25000,
@@ -1809,25 +1997,27 @@
       "elements": 24989,
       "nodes": 37725,
       "stepSeconds": {
-        "readMesh": 0.05,
-        "deck": 0.28,
-        "writeDeck": 0.01,
-        "solver": 510.63,
-        "readResults": 13.59,
-        "viewerFiles": 0.99
+        "readMesh": 0.06,
+        "deck": 0.41,
+        "writeDeck": 0.04,
+        "solver": 665.46,
+        "readResults": 22.01,
+        "viewerFiles": 1.48
       },
-      "jobSeconds": 525.55,
-      "peakMemoryBytes": 1427349504,
+      "jobSeconds": 689.46,
+      "peakMemoryBytes": 1425592320,
+      "containerPeakMemoryBytes": 1627770880,
       "frdBytes": 193903155,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 50000,
@@ -1838,25 +2028,27 @@
       "elements": 50229,
       "nodes": 73717,
       "stepSeconds": {
-        "readMesh": 0.09,
-        "deck": 0.67,
-        "writeDeck": 0.03,
-        "solver": 1827.2,
-        "readResults": 27.9,
-        "viewerFiles": 1.64
+        "readMesh": 0.22,
+        "deck": 0.85,
+        "writeDeck": 0.04,
+        "solver": 2302.53,
+        "readResults": 39.2,
+        "viewerFiles": 1.93
       },
-      "jobSeconds": 1857.53,
-      "peakMemoryBytes": 3198001152,
+      "jobSeconds": 2344.77,
+      "peakMemoryBytes": 3196432384,
+      "containerPeakMemoryBytes": 3593961472,
       "frdBytes": 379019675,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 100000,
@@ -1867,25 +2059,27 @@
       "elements": 97439,
       "nodes": 140275,
       "stepSeconds": {
-        "readMesh": 0.19,
-        "deck": 1.55,
-        "writeDeck": 0.2,
-        "solver": 4829.86,
-        "readResults": 49.94,
-        "viewerFiles": 2.36
+        "readMesh": 0.28,
+        "deck": 1.64,
+        "writeDeck": 0.08,
+        "solver": 6680.4,
+        "readResults": 76.9,
+        "viewerFiles": 3.8
       },
-      "jobSeconds": 4884.1,
-      "peakMemoryBytes": 7302914048,
+      "jobSeconds": 6763.1,
+      "peakMemoryBytes": 7301005312,
+      "containerPeakMemoryBytes": 8033349632,
       "frdBytes": 721416505,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-16"
+      "date": "2026-10-24"
     },
     {
       "targetElements": 150000,
@@ -1896,25 +2090,27 @@
       "elements": 145471,
       "nodes": 207025,
       "stepSeconds": {
-        "readMesh": 0.25,
-        "deck": 1.85,
-        "writeDeck": 0.07,
-        "solver": 8626.44,
-        "readResults": 77.62,
-        "viewerFiles": 3.69
+        "readMesh": 0.38,
+        "deck": 2.54,
+        "writeDeck": 0.13,
+        "solver": 11778.39,
+        "readResults": 113.6,
+        "viewerFiles": 5.16
       },
-      "jobSeconds": 8709.92,
-      "peakMemoryBytes": 11808067584,
+      "jobSeconds": 11900.2,
+      "peakMemoryBytes": 11806121984,
+      "containerPeakMemoryBytes": 12860854272,
       "frdBytes": 1064892261,
       "ccxVersion": "2.21",
       "machine": {
-        "cores": 4,
-        "ramBytes": 16874930176,
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
-        "kernel": "6.18.44-fc-v139",
-        "memoryLimitBytes": null
+        "cores": 8,
+        "cpusAllowed": 6,
+        "ramBytes": 25199181824,
+        "cpu": "AMD EPYC Processor (with IBPB)",
+        "kernel": "6.8.0-139-generic",
+        "memoryLimitBytes": 18253611008
       },
-      "date": "2026-10-17"
+      "date": "2026-10-24"
     }
   ]
 }

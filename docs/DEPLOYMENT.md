@@ -203,7 +203,7 @@ The manager's settings are environment variables (`docs/ARCHITECTURE.md` section
 | `CLEARFEA_SOLVE_CPUSET`, `CLEARFEA_LIGHT_CPUSET` | `0-5` and `6`, so each lane keeps its own cores |
 | `CLEARFEA_SCRATCH_PATH` or `CLEARFEA_HOST_DISK_PATH` | Docker's data directory on the VPS, so the 20 GiB stop and the dashboard's disk alert watch the right disk |
 
-The environment template `infra/vps/manager.env.example` holds these (with `CLEARFEA_SCRATCH_PATH=/var/lib/docker`), the rest left at their defaults until M12.6 measures the VPS (M12.6 may change the lane sizes and the element limits).
+The environment template `infra/vps/manager.env.example` holds these (with `CLEARFEA_SCRATCH_PATH=/var/lib/docker`), the rest left at their defaults; M12.6 measured the VPS and kept these lanes (ADR-132).
 
 ### 4.3 Set the VPS up and redeploy it
 
@@ -363,7 +363,7 @@ GitHub → **Actions** → **Deploy** → **Run workflow**, and in **Use workflo
 
 ### 7.3 Machine sizes
 
-The large machine (8 vCPU, 32 GB) existed only on AWS and is off. On the VPS every run goes into the solve lane; the size a run chooses sets its estimate and rate, and the 16 GB element limits stay until M12.6 benchmarks the VPS. The dashboard's **Settings** tab → **Machine sizes** shows what runs may choose.
+The large machine (8 vCPU, 32 GB) existed only on AWS and is off. On the VPS every run goes into the solve lane; the standard size is that lane (6 vCPU, 17 GB), whose element limits and estimates M12.6 measured on the VPS (ADR-132). The dashboard's **Settings** tab → **Machine sizes** shows what runs may choose.
 
 ### 7.4 Check what it costs
 
@@ -407,7 +407,7 @@ GitHub → **Actions** → **Live checks** → **Run workflow**, and pick a suit
 | The Overview says the host's disk is low | Old images, stopped containers or raw output fill the VPS's disk | Free space on the VPS (7.5); at 20 GiB free the lanes stop taking jobs |
 | The VPS's `journalctl -u clearfea-image-update` says no image to load, or the pinned image cannot be loaded | No deploy has stored an image since M12.5, or the pinned archive was pruned | Run **Deploy** by hand (6.1) and check its **Worker image** job; for a pin, choose one of the three newest tags (4.3) |
 | The manager's log says the Docker image is not loaded, or `systemctl status clearfea-manager` keeps restarting | The image updater has not loaded an image yet | `systemctl start clearfea-image-update`, then read `journalctl -u clearfea-image-update -n 50` |
-| The Overview reports tries out of memory | A model was too large for its lane | Look at the job's peak memory in **Jobs and runs** and tell a thread; the lane sizes and element limits are M12.6's |
+| The Overview reports tries out of memory | A model was too large for its lane | Look at the job's peak memory in **Jobs and runs** and tell a thread; the lane sizes and element limits were measured in M12.6 (ADR-132); a model under its limit should not run out of memory, so report it |
 | The Overview reports repeated platform failures | Something on the host or in ClearFEA keeps failing jobs | Read the `job_failed` and `job_retried` events and the jobs' logs on the dashboard; if the host is the cause, pause the queue and restart the VPS by hand (4.4) |
 | A job fails saying the solver machines of this site are not set up | The site still runs the AWS mode (`MACHINES=cloud`) with no AWS key, as intended until M12.7 | Nothing to do: it is not charged. Jobs run again once M12.7 switches the site to the VPS |
 
