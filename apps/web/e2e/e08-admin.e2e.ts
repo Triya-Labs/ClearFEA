@@ -222,10 +222,16 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     const disk = alerts.getByLabel("Disk low below", { exact: true });
     await expect(disk).toHaveValue("30");
     await expect(alerts.getByLabel("Platform failures that alert", { exact: true })).toHaveValue("3");
-    await disk.fill("10240");
-    await alerts.getByRole("button", { name: "Save Disk low below" }).click();
+    // The development build loads the tab twice (StrictMode), and a late second answer puts the
+    // stored value back over what was typed, so type and save again until the value holds.
+    const saveDisk = (value: string) =>
+      expect(async () => {
+        await disk.fill(value);
+        await alerts.getByRole("button", { name: "Save Disk low below" }).click();
+        await expect(disk).toHaveValue(value, { timeout: 2000 });
+      }).toPass({ timeout: 15000 });
+    await saveDisk("10240");
     await expect(alerts.getByRole("alert")).toHaveCount(0);
-    await expect(disk).toHaveValue("10240");
 
     await admin.getByRole("tab", { name: "Overview" }).click();
     const low = admin.getByRole("alert").filter({ hasText: "on its scratch disk, below the 10240.0 GiB alert" });
@@ -233,9 +239,7 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await page.screenshot({ path: `${OUT}/e08-dashboard-alerts.png` });
 
     await admin.getByRole("tab", { name: "Settings" }).click();
-    await disk.fill("30");
-    await alerts.getByRole("button", { name: "Save Disk low below" }).click();
-    await expect(disk).toHaveValue("30");
+    await saveDisk("30");
     await admin.getByRole("tab", { name: "Overview" }).click();
     await expect(admin.getByRole("alert").filter({ hasText: "on its scratch disk" })).toHaveCount(0);
 

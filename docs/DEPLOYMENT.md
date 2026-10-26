@@ -6,7 +6,7 @@ Self-hosting on your own machine is a different procedure: see `SELF_HOSTING.md`
 
 Once the site is up, running the beta day to day (inviting, removing, settings, costs, the tutorial trial) is in `ADMIN_GUIDE.md`. That guide still describes the AWS machines in places; M17.5 brings it up to date.
 
-> **Status (2026-10-23).** The website, API, database and files run on Cloudflare behind Cloudflare Access, and every merge to `main` deploys them (sections 1 to 3, 5 and 6 are current). The solver moves from AWS to one always-on Contabo VPS (ADR-106): AWS is switched off and was deleted on 2026-10-23 (section 7.6), so **the live site solves nothing until M12.7**. The compute manager that runs on the VPS (M12.1 to M12.3) and the API's VPS mode (M12.4) are on `main`; the VPS setup (bootstrap script, systemd units, environment template, image updater, and the deploy storing the worker image in R2, M12.5) is on `main` too, and section 4.3 is how you set the VPS up with it. Check that a task is ticked in `PROGRESS.md` before doing a step that names it.
+> **Status (2026-10-26).** The website, API, database and files run on Cloudflare behind Cloudflare Access, and every merge to `main` deploys them (sections 1 to 3, 5 and 6 are current). The solver is one always-on Contabo VPS (ADR-106): from M12.7 the live site runs `MACHINES=vps` and every import, mesh, run and report goes to the compute manager on it (4.5). AWS is switched off and was deleted on 2026-10-23 (section 7.6). Section 4.3 is how the VPS is set up and redeployed. Check that a task is ticked in `PROGRESS.md` before doing a step that names it.
 
 ## What you are setting up
 
@@ -44,8 +44,8 @@ Keep a private note (a password manager is best) of what you created, since some
 | First deploy, invite colleagues | M10.2 onwards, M10.10 | 6 | Done |
 | Delete AWS | ADR-106 | 7.6 | Done (2026-10-23) |
 | Order the VPS with your SSH key | M12.5 | 4.1 | Done (2026-10-23) |
-| Set the VPS up | M12.5 | 4.3 | To do (the scripts are on `main`) |
-| Switch the site to the VPS | M12.7 | 4.5 | Waits on M12.7 |
+| Set the VPS up | M12.5 | 4.3 | Done (2026-10-23, `contabo-1`) |
+| Switch the site to the VPS | M12.7 | 4.5 | Done by M12.7's merge (nothing to do by hand) |
 
 ## 1. Cloudflare
 
@@ -238,7 +238,7 @@ You need: the VPS's IP address, your SSH key on it (4.1), and three secrets from
    ```
 
    It updates the system (a few minutes), turns off password logins (SSH by key only, and only once your key is there), closes every port except SSH, installs Docker, and then asks for the three secrets one by one. Paste each and press Enter; nothing shows while you paste. It saves them in `/etc/clearfea/manager.env`, which only root can read. It then downloads the worker image (a few minutes) and starts the manager, and finally prints the manager's first log lines.
-5. **Check it is up.** Within a minute the dashboard's **Overview** shows the host `contabo-1` online with its load, and the **Events** tab has a `host_online` event. Until M12.7 switches the site to the VPS (4.5) the live site sends it no jobs.
+5. **Check it is up.** Within a minute the dashboard's **Overview** shows the host `contabo-1` online with its load, and the **Events** tab has a `host_online` event. From M12.7 on (4.5) the live site sends it every job.
 
 If step 4 stops with a message, it says what to do; fix that and run the same command again. Running it again is always safe.
 
@@ -292,7 +292,14 @@ To bring it back:
 
 ### 4.5 Switch the site to the VPS (M12.7)
 
-The live site still runs with `MACHINES=cloud` (`apps/api/scripts/productionConfig.mjs`), the AWS launcher's mode. With the AWS keys removed (5) and the stack deleted (7.6, done), a job queued there fails at once saying the solver machines are not set up, and nothing is charged. M12.7 changes production to `MACHINES=vps` once the VPS is set up and benchmarked (M12.6): from then on jobs wait for the VPS and runs show usage only (ADR-106 item 6). M12.7 runs the live checks (7.7) against it and updates this section.
+Since M12.7 the production configuration (`apps/api/scripts/productionConfig.mjs`) sets `MACHINES=vps`, so the switch is part of every deploy and there is nothing to do by hand. What it means:
+
+- Every job waits in the queue for the compute manager on the VPS, which claims it in the solve lane (solve jobs) or the light lane (import, mesh, report). Nothing starts a machine: the AWS launcher runs only with `MACHINES=cloud`, which nothing sets any more.
+- While the VPS has not checked in for 2 minutes, every import, mesh, run and report is refused with a plain "solver offline" message (503), and the dashboard shows the host alert (4.4). Jobs already queued wait for it; none is failed.
+- Runs are offered only the sizes switched on (the standard size, the solve lane, 7.3), and the wallet shows usage only: no balance refuses work (ADR-106 item 6).
+- To go back to no solver at all, pause the queue on the dashboard; do not change `MACHINES`.
+
+After the first deploy with it, M12.7 ran the live checks (7.7) against the VPS: the quick tier, acceptance cases A and B and the limit models (results in `PROGRESS.md`).
 
 ## 5. GitHub: the full list
 
@@ -389,9 +396,7 @@ Dashboard → **Overview**: the solver host with its latest CPU, memory and disk
 
 ### 7.7 Run the live checks
 
-**Not before M12.7**: nothing on the live site takes a job until the VPS is live, so every case would fail.
-
-GitHub → **Actions** → **Live checks** → **Run workflow**, and pick a suite: `quick` (the coarse verification tier, a few minutes of solver time), `acceptance` (cases A and B, the Phase 0 gate's item 1) or `limits` (a model at each solver's element limit, about four hours of solver time, gate item 4). The result table is on the run's summary page. They sign in as the verification account (`VERIFY_TOKEN`, section 3), get through Cloudflare Access with the service token (1.8), and the account is not an admin. It shows on the dashboard as "Verification account (live checks)". Nothing starts them on their own.
+GitHub → **Actions** → **Live checks** → **Run workflow**, and pick a suite: `quick` (the coarse verification tier, a few minutes of solver time), `acceptance` (cases A and B, the Phase 0 gate's item 1) or `limits` (a model at each solver's element limit, about four hours of solver time, gate item 4; the solve lane takes one job at a time, so colleagues' runs wait behind it: pause invitations or warn them first). The result table is on the run's summary page. They sign in as the verification account (`VERIFY_TOKEN`, section 3), get through Cloudflare Access with the service token (1.8), and the account is not an admin. It shows on the dashboard as "Verification account (live checks)". Nothing starts them on their own.
 
 ## 8. When something goes wrong
 
@@ -403,13 +408,12 @@ GitHub → **Actions** → **Live checks** → **Run workflow**, and pick a suit
 | Google says "Error 400: redirect_uri_mismatch" | The redirect URI in 2.3 differs from the site's | It must be exactly `https://clearfea.triyalabs.com/api/auth/callback/google` |
 | Google says "Access blocked: ClearFEA has not completed the Google verification process" | The account is not a test user | Add it under Test users (2.2 step 7) |
 | ClearFEA says the address is not invited | Not on the allowlist | Add it on the dashboard (6.3) |
-| Imports, meshes and runs are refused saying the solver is offline | The VPS has not checked in for 2 minutes (only once the site runs `MACHINES=vps`, 4.5) | Restart the VPS by hand (4.4) |
+| Imports, meshes and runs are refused saying the solver is offline | The VPS has not checked in for 2 minutes (4.5) | Restart the VPS by hand (4.4) |
 | The Overview says the host's disk is low | Old images, stopped containers or raw output fill the VPS's disk | Free space on the VPS (7.5); at 20 GiB free the lanes stop taking jobs |
 | The VPS's `journalctl -u clearfea-image-update` says no image to load, or the pinned image cannot be loaded | No deploy has stored an image since M12.5, or the pinned archive was pruned | Run **Deploy** by hand (6.1) and check its **Worker image** job; for a pin, choose one of the three newest tags (4.3) |
 | The manager's log says the Docker image is not loaded, or `systemctl status clearfea-manager` keeps restarting | The image updater has not loaded an image yet | `systemctl start clearfea-image-update`, then read `journalctl -u clearfea-image-update -n 50` |
 | The Overview reports tries out of memory | A model was too large for its lane | Look at the job's peak memory in **Jobs and runs** and tell a thread; the lane sizes and element limits were measured in M12.6 (ADR-132); a model under its limit should not run out of memory, so report it |
 | The Overview reports repeated platform failures | Something on the host or in ClearFEA keeps failing jobs | Read the `job_failed` and `job_retried` events and the jobs' logs on the dashboard; if the host is the cause, pause the queue and restart the VPS by hand (4.4) |
-| A job fails saying the solver machines of this site are not set up | The site still runs the AWS mode (`MACHINES=cloud`) with no AWS key, as intended until M12.7 | Nothing to do: it is not charged. Jobs run again once M12.7 switches the site to the VPS |
 
 ## 9. This Claude project's environment
 

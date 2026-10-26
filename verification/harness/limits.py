@@ -53,18 +53,21 @@ class LimitCase:
         return f"{'modal-' if self.analysis == 'modal' else ''}{self.solver}-{self.order}"
 
 
-# Quickest first, so a problem common to all shows up early.
+# Quickest first, so a problem common to all shows up early. The 10-node sizes were found again
+# for the 17 GiB solve lane's limits (M12.7, ADR-132): 145,903, 167,883 and 136,575 elements for
+# PaStiX, SPOOLES and modal. The modal count jumps from about 136,600 to about 144,800 near
+# 2.564 mm, so 95.5 percent of its 143,000 is as near as the block gets.
 LIMIT_CASES = (
     LimitCase("iterative_cholesky", 1, "linear_static", 1.724),
     LimitCase("iterative_scaling", 1, "linear_static", 1.724),
     LimitCase("spooles", 1, "linear_static", 1.724),
     LimitCase("pastix", 1, "linear_static", 1.2707),
-    LimitCase("pastix", 2, "linear_static", 2.5635),
+    LimitCase("pastix", 2, "linear_static", 2.51),
     LimitCase("iterative_cholesky", 2, "linear_static", 1.724),
-    LimitCase("spooles", 2, "linear_static", 2.45),
+    LimitCase("spooles", 2, "linear_static", 2.412),
     LimitCase("iterative_scaling", 2, "linear_static", 1.724),
     LimitCase("spooles", 1, "modal", 1.724),
-    LimitCase("spooles", 2, "modal", 2.565),
+    LimitCase("spooles", 2, "modal", 2.5641),
 )
 
 

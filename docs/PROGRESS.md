@@ -6,8 +6,8 @@ Current state of the project. Update this file at the end of every working sessi
 
 - **Phase:** 0 (localhost prototype)
 - **Current milestone:** M12 Solver on the VPS. M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** M12.7 Go live on the VPS (M12.1 to M12.6 merged; M13 Admin dashboard closed 2026-10-23 and M14 Projects home 2026-10-22 under the autodrive while the VPS waited)
-- **Blocked on:** nothing. The live site solves nothing until M12.7: AWS is off and is being deleted (his decision, 2026-10-22); deploys pass their health check through Access again since run 32
+- **Next task:** M12.7 Go live on the VPS: the switch to `MACHINES=vps` is merged; the live checks on the VPS and the M12 close follow (M12.1 to M12.6 merged; M13 Admin dashboard closed 2026-10-23 and M14 Projects home 2026-10-22 under the autodrive while the VPS waited)
+- **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
 
 ## Milestones
 
@@ -42,7 +42,7 @@ Copy the task list for the current milestone from `PLAN.md` here when the milest
 - [x] M12.4 API VPS mode (ADR-120): `MACHINES=vps`; the compute manager checks in through `POST /internal/hosts/check-in` every 30 s; while no host has checked in for 2 minutes every route that queues a job answers 503; the queue position counts the job's lane; the wallet shows usage only and no balance refuses work; the admin page shows the solver host
 - [x] M12.5 VPS setup as code (ADR-110, ADR-131): `infra/vps/` (bootstrap script for Ubuntu 24.04 or 22.04, `clearfea-manager.service`, `manager.env.example`, `update-image.sh` with a 5-minute timer); the deploy's Worker image job stores the image as a `docker save` archive in R2 under its source tag and the site names it (`WORKER_IMAGE_TAG`, `GET /internal/worker-image`); the redeploy guide in `DEPLOYMENT.md` section 4.3. Running the bootstrap on the VPS is the maintainer's to-do
 - [x] M12.6 Benchmark on the VPS (ADR-132): `infra/vps/benchmark.sh` measured the job steps, the light lane's mesher and PaStiX's threads on contabo-1 in lane-shaped containers (85 cases); estimator version 6 and the element limits for the 17 GiB solve lane (PaStiX 148,000, SPOOLES 169,000, modal 143,000 10-node elements); the standard size is the solve lane (6 vCPU, 17 GiB, migration 0037) at 1 credit per hour; the light lane's 4 GB holds the finest mesh (2.14 GiB); one solver thread kept
-- [ ] M12.7 Go live on the VPS
+- [ ] M12.7 Go live on the VPS: production runs `MACHINES=vps` (`apps/api/scripts/productionConfig.mjs`, DEPLOYMENT.md 4.5); the limit models' 10-node sizes found again for the 17 GiB limits (PaStiX 145,903, SPOOLES 167,883, modal 136,575 elements); the live checks on the VPS (quick, A and B, limits) after the deploy
 
 ### M14 Projects home (independent of M12, started under the autodrive while the VPS waits; closed 2026-10-22, see the Milestones table)
 
@@ -230,6 +230,8 @@ Things only the maintainer can do.
 | Phase end (CI) | 2026-10-23 (`phase-end.yml` by hand on main 517b8d0, [run 39902036869](https://github.com/shubhs650/ClearFEA/actions/runs/39902036869); closed M13) | Green: full tier 314 of 314 checks in all 27 cases; E-01 to E-10, 10 of 10 |
 
 ## Handoff notes
+
+> M12.7, switch (2026-10-26): production's `MACHINES` is `vps`, so the next deploy sends every job to the manager on `contabo-1`; nothing else changed in the API, since M12.4 built the mode. The deploy still passes the AWS launcher secrets when they are set, but the launcher runs only with `MACHINES=cloud`, and the secrets were deleted on 2026-10-23. `verification/harness/limits.py`'s 10-node sizes were for the 16 GiB limits: meshed with the worker's Gmsh, the old sizes gave 136,092 (PaStiX), 158,054 (SPOOLES) and 135,655 (modal) elements, each under 95 percent of M12.6's new limits, so the limits suite would have failed all three. Surprise: the modal count jumps between about 136,600 and 144,800 elements near 2.564 mm and is not monotonic there (2.5639 mm gives 136,033, 2.5641 mm 136,575), so 95.5 percent of 143,000 is as near as the block gets. E-08's alert step typed into the Settings tab while the development build's second load (StrictMode) could still answer and put the stored value back (failed once in `make e2e`, passed alone); it now types and saves again until the value holds. Next: after the deploy, run the Live checks workflow (quick, acceptance, limits) on the VPS, record the results here and in the verification table, tick M12.7, then close M12.
 
 > M12.6 (2026-10-26, ADR-132): the VPS's numbers are in `worker/benchmarks/solver/` (`steps.json` now VPS-only, `mesh.json`, `threads.json`, `vps-host.txt`); `fit.py`'s `LIMIT_MEMORY_BYTES` is the solve lane's 17 GiB, and `medium` is that lane (migration 0037), so every user-facing "16 GB" is now "17 GB" (`limitMemoryText`). Measured by `infra/vps/benchmark.sh` (DEPLOYMENT.md 4.3, "Benchmark the VPS"); it needs the whole repository on the VPS, waits for running jobs, and resumes after a stop. The VPS is a median 1.14 times slower than the sandbox (up to 1.38 on long SPOOLES modal runs); memory is the same. The modal time fit changed (least squares over every row of a mesh) because the old line put one 5 s row 2 s high, outside the margin; the margin is unchanged and the memory fit and limits are not affected by it. Surprise: SPOOLES at 180,643 10-node elements took less time (2,646 s) than at 168,077 (3,036 s); both rows are kept as measured. Not done: two-thread PaStiX (16 to 20 percent faster on this host) is parked. Next: M12.7, which switches production to `MACHINES=vps`.
 
@@ -550,6 +552,7 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 
 ### 2026-10-26
 
+- M12.7 switch: the live site runs `MACHINES=vps`; the limit models land within 5 percent of the 17 GiB limits again. Learned: a limit change moves the harness's mesh sizes too; nothing checked them against the new limits until the live run would have failed.
 - M12.6 benchmark on the VPS (ADR-132): 85 cases in lane-shaped containers on contabo-1; estimator version 6 and element limits for the 17 GiB solve lane; the standard size is that lane; the light lane's 4 GB holds the finest mesh; one solver thread kept. Learned: the VPS's vCPUs are a median 14 percent slower than the sandbox's, and more PaStiX threads than two are slower on them.
 
 Newest first. One entry per session: date, what was done, what was learned.
