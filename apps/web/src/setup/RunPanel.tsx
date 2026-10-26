@@ -18,7 +18,7 @@
 // steady-state thermal run shows its highest and lowest temperature instead of displacement,
 // stress and reactions, and offers only the temperature to show on the undeformed model.
 // Since ADR-063 the panel chooses the equation solver (PaStiX by default), shows each solver's
-// element limit on a 16 GB machine, warns that the iterative solvers are less exact, and the
+// element limit on the 17 GB solve lane, warns that the iterative solvers are less exact, and the
 // record says which solver a run used. From M6.1 a modal run lists its natural frequencies, and
 // from M6.2 (ADR-071) they form a table whose rows pick the mode shape drawn, exaggerated or
 // undeformed, and swinging when asked. From M6.3 a modal setup's solver list and estimate use
@@ -201,7 +201,7 @@ const SOLVER_KINDS: Record<Solver, string> = {
 
 /**
  * The equation solver (ADR-063): PaStiX by default, SPOOLES, or one of the iterative solvers,
- * each with the most elements it may solve on a 16 GB machine for the mesh's element order.
+ * each with the most elements it may solve on the 17 GB solve lane for the mesh's element order.
  */
 function SolverChoice({
   solver,

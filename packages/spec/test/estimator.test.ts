@@ -82,8 +82,8 @@ describe("the solvers", () => {
     }
   });
 
-  it("each take a limited number of elements per order on 16 GiB", () => {
-    expect(estimatorTable.limitMemoryBytes).toBe(16 * 2 ** 30);
+  it("each take a limited number of elements per order in the 17 GiB solve lane", () => {
+    expect(estimatorTable.limitMemoryBytes).toBe(17 * 2 ** 30);
     for (const solver of SOLVERS) {
       // Per node both orders cost about the same, and a 4-node mesh has far fewer nodes; no
       // limit is above the largest mesh measured (461,993 elements for most solvers).
@@ -104,7 +104,7 @@ describe("the element limit", () => {
   it("refuses one element more, saying what to do", () => {
     const limit = maxElements("pastix", 2);
     const problem = elementLimitProblem("pastix", 2, limit + 1);
-    expect(problem).toContain(`more than the ${limit.toLocaleString("en-US")} PaStiX can solve on a 16 GB machine`);
+    expect(problem).toContain(`more than the ${limit.toLocaleString("en-US")} PaStiX can solve on a 17 GB machine`);
     expect(problem).toContain("use 4-node elements");
     expect(problem).toContain(`SPOOLES (up to ${maxElements("spooles", 2).toLocaleString("en-US")})`);
   });

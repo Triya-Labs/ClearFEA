@@ -169,7 +169,7 @@ function SettingRow({
 const SIZE_NOTES: Record<AdminResponse["machines"], string> = {
   cloud:
     "Runs can choose the sizes switched on here. Switch a size on only after it is switched on in the AWS stack too (docs/DEPLOYMENT.md section 7.3); until it is benchmarked, a larger size keeps the 16 GB element limits.",
-  vps: "Runs can choose the sizes switched on here. On the solver host every run goes into its solve lane; the size sets the run's estimate and rate, and keeps the 16 GB element limits until the host is benchmarked.",
+  vps: "Runs can choose the sizes switched on here. On the solver host every run goes into its solve lane (6 vCPU, 17 GB), which the element limits and estimates were measured in; the size sets the run's rate.",
   local:
     "Jobs here run on the local worker, which simulates every size, so this list changes nothing on this server. It decides which sizes the live site offers.",
 };

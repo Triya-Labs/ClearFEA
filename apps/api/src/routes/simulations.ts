@@ -363,7 +363,7 @@ simulations.get("/:id/estimate", async (c) => {
  * the body names, or on the recommended one, and keeps the estimate made now (M2.12, ADR-049).
  * The run's copy lists every bond of the geometry, so a spec saved before M4.2 is tied the way
  * the setup shows it (every candidate detected, ADR-059); the deck ties what the list says (M4.3).
- * A mesh with more elements than the spec's solver may solve on a 16 GB machine is refused
+ * A mesh with more elements than the spec's solver may solve in the 17 GB solve lane is refused
  * before any machine is used (ADR-063), and so is a run whose estimated cost on its size is more
  * than the wallet holds (M8.1, ADR-080). The run is stopped if it is still solving at its stop
  * limit, a multiple of the estimated time that the body may set (M8.3, ADR-087).

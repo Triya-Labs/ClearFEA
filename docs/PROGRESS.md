@@ -6,7 +6,7 @@ Current state of the project. Update this file at the end of every working sessi
 
 - **Phase:** 0 (localhost prototype)
 - **Current milestone:** M12 Solver on the VPS. M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** M12.6 Benchmark on the VPS, once Shubham has run `infra/vps/bootstrap.sh` on it (`docs/DEPLOYMENT.md` section 4.3; M12.1 to M12.5 merged; M13 Admin dashboard closed 2026-10-23 and M14 Projects home 2026-10-22 under the autodrive while the VPS waited)
+- **Next task:** M12.7 Go live on the VPS (M12.1 to M12.6 merged; M13 Admin dashboard closed 2026-10-23 and M14 Projects home 2026-10-22 under the autodrive while the VPS waited)
 - **Blocked on:** nothing. The live site solves nothing until M12.7: AWS is off and is being deleted (his decision, 2026-10-22); deploys pass their health check through Access again since run 32
 
 ## Milestones
@@ -41,7 +41,7 @@ Copy the task list for the current milestone from `PLAN.md` here when the milest
 - [x] M12.3 Statistics (ADR-109, ADR-123): `job_stats` has a row per try (queue wait, stage times from the heartbeats, nodes, elements, unknowns, solver, and from the manager peak memory, CPU, disk written, exit code, out of memory, host, lane, image); `host_stats` from each check-in, kept 14 days; admin reads at `/api/admin/stats/jobs` and `/api/admin/stats/host`
 - [x] M12.4 API VPS mode (ADR-120): `MACHINES=vps`; the compute manager checks in through `POST /internal/hosts/check-in` every 30 s; while no host has checked in for 2 minutes every route that queues a job answers 503; the queue position counts the job's lane; the wallet shows usage only and no balance refuses work; the admin page shows the solver host
 - [x] M12.5 VPS setup as code (ADR-110, ADR-131): `infra/vps/` (bootstrap script for Ubuntu 24.04 or 22.04, `clearfea-manager.service`, `manager.env.example`, `update-image.sh` with a 5-minute timer); the deploy's Worker image job stores the image as a `docker save` archive in R2 under its source tag and the site names it (`WORKER_IMAGE_TAG`, `GET /internal/worker-image`); the redeploy guide in `DEPLOYMENT.md` section 4.3. Running the bootstrap on the VPS is the maintainer's to-do
-- [ ] M12.6 Benchmark on the VPS
+- [x] M12.6 Benchmark on the VPS (ADR-132): `infra/vps/benchmark.sh` measured the job steps, the light lane's mesher and PaStiX's threads on contabo-1 in lane-shaped containers (85 cases); estimator version 6 and the element limits for the 17 GiB solve lane (PaStiX 148,000, SPOOLES 169,000, modal 143,000 10-node elements); the standard size is the solve lane (6 vCPU, 17 GiB, migration 0037) at 1 credit per hour; the light lane's 4 GB holds the finest mesh (2.14 GiB); one solver thread kept
 - [ ] M12.7 Go live on the VPS
 
 ### M14 Projects home (independent of M12, started under the autodrive while the VPS waits; closed 2026-10-22, see the Milestones table)
@@ -216,7 +216,7 @@ Things only the maintainer can do.
 - [x] ~~At the next AWS stack change, update the `clearfea` stack with **Replace existing template**~~ (dropped: AWS is deleted, ADR-106)
 - [x] Delete AWS (done 2026-10-23, Shubham, Worker secrets included): empty the image store, delete the `clearfea` stack, remove the AWS variables and secrets from GitHub and the launcher secrets from the Cloudflare Worker (`docs/DEPLOYMENT.md` sections 7.6 and 5)
 - [x] M12.5: order the Contabo Cloud VPS 8 with your SSH key and note its IP address (done 2026-10-23; Ubuntu 24.04; the IP is in project memory, not the repository) (`docs/DEPLOYMENT.md` section 4.1)
-- [ ] M12.5: once a deploy after the M12.5 merge shows a green **Worker image** job, set the VPS up: copy `infra/vps` to it and run `bash clearfea-vps/bootstrap.sh` as root, pasting `WORKER_TOKEN` and the Access Client ID and Secret when asked (`docs/DEPLOYMENT.md` section 4.3). M12.6 needs it
+- [x] M12.5: (done 2026-10-23, the manager on contabo-1 since 10:07 UTC) once a deploy after the M12.5 merge shows a green **Worker image** job, set the VPS up: copy `infra/vps` to it and run `bash clearfea-vps/bootstrap.sh` as root, pasting `WORKER_TOKEN` and the Access Client ID and Secret when asked (`docs/DEPLOYMENT.md` section 4.3). M12.6 needs it
 
 ## Verification status
 
@@ -230,6 +230,8 @@ Things only the maintainer can do.
 | Phase end (CI) | 2026-10-23 (`phase-end.yml` by hand on main 517b8d0, [run 39902036869](https://github.com/shubhs650/ClearFEA/actions/runs/39902036869); closed M13) | Green: full tier 314 of 314 checks in all 27 cases; E-01 to E-10, 10 of 10 |
 
 ## Handoff notes
+
+> M12.6 (2026-10-26, ADR-132): the VPS's numbers are in `worker/benchmarks/solver/` (`steps.json` now VPS-only, `mesh.json`, `threads.json`, `vps-host.txt`); `fit.py`'s `LIMIT_MEMORY_BYTES` is the solve lane's 17 GiB, and `medium` is that lane (migration 0037), so every user-facing "16 GB" is now "17 GB" (`limitMemoryText`). Measured by `infra/vps/benchmark.sh` (DEPLOYMENT.md 4.3, "Benchmark the VPS"); it needs the whole repository on the VPS, waits for running jobs, and resumes after a stop. The VPS is a median 1.14 times slower than the sandbox (up to 1.38 on long SPOOLES modal runs); memory is the same. The modal time fit changed (least squares over every row of a mesh) because the old line put one 5 s row 2 s high, outside the margin; the margin is unchanged and the memory fit and limits are not affected by it. Surprise: SPOOLES at 180,643 10-node elements took less time (2,646 s) than at 168,077 (3,036 s); both rows are kept as measured. Not done: two-thread PaStiX (16 to 20 percent faster on this host) is parked. Next: M12.7, which switches production to `MACHINES=vps`.
 
 Written by the last session for the next one. Replace, do not append.
 
@@ -524,6 +526,7 @@ Written by the last session for the next one. Replace, do not append.
 
 ## Parked ideas
 
+- PaStiX on two threads in the solve lane: 16 to 20 percent faster on the VPS at 97,000 and 145,000 10-node elements, same answers; four or six threads were slower (M12.6, ADR-132 item 6). Needs the estimator refitted on two threads and a full verification run.
 - Refit the estimator from live timings: on the live standard machine it estimates up to 8 times the billed time (case A: 472 s estimated, 58 s billed; limit models 0.52 to 0.97 of the estimate; M10.9). Too cautious stop limits and estimates, not wrong answers; refit after the beta has real jobs (with the in-container re-measure below).
 - Link the user guide and the tutorial plate from the empty Geometry panel for a first-time user (M10.10; decide after the M9.8 trial).
 
@@ -544,6 +547,10 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 - Name a new simulation after its analysis type, or let the user rename it: every simulation is created as "Static structural" (`NEW_SIMULATION_NAME` in `apps/web/src/setup/useSimulation.ts`), and the report's Simulation row says so for a thermal stress run (found in M9.6; the report's "Young's modulus (not entered)" row with a table was fixed at Close M9).
 
 ## Log
+
+### 2026-10-26
+
+- M12.6 benchmark on the VPS (ADR-132): 85 cases in lane-shaped containers on contabo-1; estimator version 6 and element limits for the 17 GiB solve lane; the standard size is that lane; the light lane's 4 GB holds the finest mesh; one solver thread kept. Learned: the VPS's vCPUs are a median 14 percent slower than the sandbox's, and more PaStiX threads than two are slower on them.
 
 Newest first. One entry per session: date, what was done, what was learned.
 

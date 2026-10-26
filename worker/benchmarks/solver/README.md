@@ -10,7 +10,7 @@ cd worker && uv run python benchmarks/solver/steps.py --out DIR --solver pastix 
 uv run python benchmarks/solver/fit.py                  # rewrites packages/spec/estimator.json
 ```
 
-`steps.json` holds the solve job's steps for `pastix`, `spooles`, `iterative_cholesky` and `iterative_scaling`, measured with `worker/ccx/build.sh`'s build on the host (the image's build script, same source and pins), the worker's solver environment (one thread), up to 500,000 elements (PaStiX 4-node to 1.1 million). `fit.py` writes a memory and time law per solver and each solver's `maxElements` per element order on 16 GiB; see ADR-063 item 5 for how the sandbox's 13.4 GiB measurements give 16 GB limits. Run the larger meshes one solver at a time: the largest SPOOLES mesh takes 40 minutes. Since M6.3 it also holds SPOOLES modal rows (`--analysis modal --modes N`), each mesh at 1 and 100 modes, which `fit.py` turns into the modal model and limits (ADR-072; `estimator.md`).
+`steps.json` holds the solve job's steps for `pastix`, `spooles`, `iterative_cholesky` and `iterative_scaling`, measured since M12.6 on the solver VPS in the solve lane's container (the worker image's build, the worker's solver environment with one thread; ADR-132), up to 500,000 elements (PaStiX 4-node to 1.1 million). `fit.py` writes a memory and time law per solver and each solver's `maxElements` per element order for the 17 GiB solve lane, by ADR-063 item 5's rule. The sandbox rows ADR-063 was fitted on are in git history. Run the larger meshes one solver at a time: the largest SPOOLES mesh takes 40 minutes. Since M6.3 it also holds SPOOLES modal rows (`--analysis modal --modes N`), each mesh at 1 and 100 modes, which `fit.py` turns into the modal model and limits (ADR-072; `estimator.md`).
 
 ```
 cd worker && uv run python benchmarks/solver/bench.py --out /tmp/bench [--targets 100000 250000]
@@ -19,6 +19,14 @@ cd worker && uv run python benchmarks/solver/bench.py --out /tmp/bench [--target
 ```
 
 Needs `ccx` and Gmsh's system libraries on the host, like the spikes. The worker's own mesher and deck generator make every mesh and deck; only the `SOLVER=` on the `*STATIC` line differs between solvers.
+
+## On the solver VPS (M12.6)
+
+`infra/vps/benchmark.sh` runs the job-step benchmark, `mesh.py` and PaStiX's thread scaling on the solver VPS, each case in its own container from the image the compute manager runs, pinned to the lane's CPUs and held to its memory as the manager's job containers are (the lane settings in `/etc/clearfea/manager.env`). How to start it is in `docs/DEPLOYMENT.md` section 4.3; it takes about 12 to 15 hours and goes on after a stop where it left off. Its `results` folder holds `steps.json` (rows for this folder's `steps.json`), `mesh.json`, `threads.json` (rows in the format of `results.json`) and `host.txt`; the fit is then run on a development machine.
+
+Since M12.6 a row also has `containerPeakMemoryBytes`, the container's peak (cgroup v2 `memory.peak`, page cache and the benchmark's own Python included), which is what a lane's memory limit holds, and the machine's `cpusAllowed`, the CPUs the container was pinned to.
+
+`mesh.py` measures the light lane: the mesh job's `mesh_geometry` on the block at a target element count and order, in a fresh process, with its wall time and peak memory, up to the finest mesh the mesher makes (the 2,000,000 target, as in `bench.py`). On the VPS it runs on the light lane's CPU with the solve lane's memory as room, so a mesh that needs more than the light lane has shows how much it needs.
 
 ## The model
 

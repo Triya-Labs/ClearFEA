@@ -183,7 +183,7 @@ const STEPS = [
   {
     icon: Cpu,
     title: "Mesh and solve in the cloud",
-    text: "An automatic tetrahedral mesh with local refinement, shown before the run with an estimate of time and memory. CalculiX solves it on a 4-core, 16 GB machine.",
+    text: "An automatic tetrahedral mesh with local refinement, shown before the run with an estimate of time and memory. CalculiX solves it in its own container with 17 GB of memory on the solver host.",
   },
   {
     icon: FileText,
