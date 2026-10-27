@@ -91,11 +91,12 @@ body {
 .shell {
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr) 360px;
-  grid-template-rows: 48px auto minmax(0, 1fr) 28px;
+  grid-template-rows: 48px auto minmax(0, 1fr) auto 28px;
   grid-template-areas:
     "header header header"
     "ribbon ribbon ribbon"
     "tree viewer settings"
+    "jobs jobs jobs"
     "status status status";
   height: 100vh;
   min-width: 1024px;
@@ -2260,4 +2261,95 @@ details > summary {
 .admin-event-warning td:nth-child(3) {
   color: var(--warn);
   font-weight: 600;
+}
+
+/* The project's job status strip (M15.1): one line above the status bar. */
+.job-strip {
+  grid-area: jobs;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 3px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--pane);
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.job-strip-title {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.job-strip-empty {
+  color: var(--muted);
+}
+
+.job-strip-list {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.job-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--pane-2);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.job-chip:hover {
+  background: var(--row-hover);
+}
+
+.job-chip-active {
+  border-color: var(--accent);
+}
+
+.job-chip-active svg {
+  color: var(--accent-text);
+}
+
+.job-chip-done svg {
+  color: var(--ok);
+}
+
+.job-chip-ended svg {
+  color: var(--error);
+}
+
+.job-chip-type {
+  font-weight: 600;
+}
+
+.job-chip-label {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.job-chip-state {
+  color: var(--muted);
+}
+
+.plain-list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.plain-list li {
+  padding: 3px 0;
 }

@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The settings of the tree's Simulations row and of one simulation (M15.1, ADR-115): the
+// project's simulations with a form to start another on any ready geometry of the project, and a
+// simulation's name, which can be changed, with its geometry and analysis type.
+
+import { analysisKinds, type GeometryView, type SimulationView } from "@clearfea/spec";
+import { type FormEvent, useEffect, useState } from "react";
+import type { ApiResult } from "../api/request";
+import { createSimulation, renameSimulation } from "../api/simulations";
+import { utc } from "../setup/RunPanel";
+
+/** The name a new simulation is offered: the next "Simulation n" not taken. */
+export function nextSimulationName(simulations: readonly SimulationView[]): string {
+  const taken = new Set(simulations.map((s) => s.name));
+  let n = simulations.length + 1;
+  while (taken.has(`Simulation ${n}`)) n += 1;
+  return `Simulation ${n}`;
+}
+
+function useProblem(onSignedOut: (problem: string) => void) {
+  const [problem, setProblem] = useState<string>();
+  const check = <T,>(result: ApiResult<T>): T | null => {
+    if (result.kind === "ok") {
+      setProblem(undefined);
+      return result.value;
+    }
+    if (result.kind === "signedOut") onSignedOut(result.problem);
+    setProblem(result.problem);
+    return null;
+  };
+  return { problem, check };
+}
+
+export function SimulationsPanel({
+  simulations,
+  geometries,
+  shownGeometryId,
+  onOpen,
+  onCreated,
+  onSignedOut,
+}: {
+  simulations: readonly SimulationView[];
+  geometries: readonly GeometryView[];
+  /** The geometry the new simulation is offered on first. */
+  shownGeometryId: string | null;
+  onOpen: (id: string) => void;
+  onCreated: (simulation: SimulationView) => void;
+  onSignedOut: (problem: string) => void;
+}) {
+  const ready = geometries.filter((g) => g.status === "ready");
+  const [name, setName] = useState(() => nextSimulationName(simulations));
+  // The geometry shown is offered first, until the user picks another.
+  const [chosen, setGeometryId] = useState<string | null>(null);
+  const geometryId = ready.find((g) => g.id === chosen)?.id ?? ready.find((g) => g.id === shownGeometryId)?.id ?? ready[0]?.id ?? "";
+  const [busy, setBusy] = useState(false);
+  const { problem, check } = useProblem(onSignedOut);
+  const geometryName = (id: string) => geometries.find((g) => g.id === id)?.name ?? "a geometry no longer listed";
+
+  async function create(event: FormEvent) {
+    event.preventDefault();
+    if (geometryId === "" || name.trim() === "") return;
+    setBusy(true);
+    const created = check(await createSimulation(geometryId, name.trim()));
+    setBusy(false);
+    if (created !== null) onCreated(created);
+  }
+
+  return (
+    <section className="setup-panel" aria-label="Simulations">
+      <h2 className="pane-title">Simulations</h2>
+      {simulations.length === 0 && <p className="pane-empty">No simulation yet.</p>}
+      {simulations.length > 0 && (
+        <ul className="plain-list">
+          {simulations.map((s) => (
+            <li key={s.id}>
+              <button type="button" className="link-button" onClick={() => onOpen(s.id)}>
+                {s.name}
+              </button>{" "}
+              <span className="field-hint">
+                {analysisKinds[s.spec.analysis]} on {geometryName(s.geometryId)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <h3 className="pane-subtitle">New simulation</h3>
+      {ready.length === 0 ? (
+        <p className="field-hint">Upload a STEP file and confirm its length unit first.</p>
+      ) : (
+        <form onSubmit={create}>
+          <label className="field">
+            Name
+            <input type="text" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label className="field">
+            Geometry
+            <select value={geometryId} onChange={(e) => setGeometryId(e.target.value)}>
+              {ready.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="field-hint">The geometry's length unit is locked once a simulation uses it.</p>
+          <button type="submit" disabled={busy || name.trim() === "" || geometryId === ""}>
+            Create simulation
+          </button>
+        </form>
+      )}
+      {problem && (
+        <p className="form-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export function SimulationPanel({
+  simulation,
+  geometry,
+  analysis,
+  onRenamed,
+  onSignedOut,
+}: {
+  simulation: SimulationView;
+  geometry: GeometryView | null;
+  /** The analysis type as the open setup has it now. */
+  analysis: SimulationView["spec"]["analysis"];
+  onRenamed: (simulation: SimulationView) => void;
+  onSignedOut: (problem: string) => void;
+}) {
+  const [name, setName] = useState(simulation.name);
+  const [busy, setBusy] = useState(false);
+  const { problem, check } = useProblem(onSignedOut);
+  useEffect(() => setName(simulation.name), [simulation.name]);
+
+  async function rename(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    const renamed = check(await renameSimulation(simulation.id, name.trim()));
+    setBusy(false);
+    if (renamed !== null) onRenamed(renamed);
+  }
+
+  return (
+    <section className="setup-panel" aria-label="Simulation">
+      <h2 className="pane-title">{simulation.name}</h2>
+      <form onSubmit={rename}>
+        <label className="field">
+          Name
+          <input type="text" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <button type="submit" disabled={busy || name.trim() === "" || name.trim() === simulation.name}>
+          Rename
+        </button>
+      </form>
+      <dl className="geometry-facts">
+        <dt>Geometry</dt>
+        <dd>{geometry?.name ?? "…"}</dd>
+        <dt>Analysis type</dt>
+        <dd>{analysisKinds[analysis]}</dd>
+        <dt>Created</dt>
+        <dd>{utc(simulation.createdAt)}</dd>
+      </dl>
+      {problem && (
+        <p className="form-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </section>
+  );
+}

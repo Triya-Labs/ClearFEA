@@ -196,6 +196,74 @@ export async function listJobs(db: D1Database, userId: string, limit = 20): Prom
   return results.map(toJob);
 }
 
+/** A job of one project with what it works on, for the workbench's job status strip (M15.1). */
+export interface ProjectJobRow {
+  job: Job;
+  geometryId: string | null;
+  geometryName: string | null;
+  simulationId: string | null;
+  simulationName: string | null;
+  runId: string | null;
+  /** The run's place among its simulation's runs, 1 for the first. */
+  runNumber: number | null;
+}
+
+/** How many finished jobs the strip shows, and for how long after they finished. */
+export const PROJECT_FINISHED_JOBS = 10;
+const PROJECT_FINISHED_HOURS = 24;
+
+/**
+ * The project's unfinished jobs and its jobs that finished in the last 24 hours (at most
+ * PROJECT_FINISHED_JOBS), newest first: imports of its geometries, meshes of them, and runs and
+ * reports of its simulations. Owner-scoped: every joined row is the user's as well.
+ */
+export async function projectJobs(db: D1Database, userId: string, projectId: string): Promise<ProjectJobRow[]> {
+  const recent = `(j.status IN ('queued', 'claimed', 'running') OR j.finished_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${PROJECT_FINISHED_HOURS} hours'))`;
+  const { results } = await db
+    .prepare(
+      `SELECT j.*, g.id AS p_geometry_id, g.name AS p_geometry_name, NULL AS p_simulation_id,
+              NULL AS p_simulation_name, NULL AS p_run_id, NULL AS p_run_number
+         FROM jobs j JOIN geometries g ON g.id = j.target_id AND g.owner_id = j.owner_id
+        WHERE j.type = 'import' AND j.owner_id = ?1 AND g.project_id = ?2 AND ${recent}
+       UNION ALL
+       SELECT j.*, g.id, g.name, NULL, NULL, NULL, NULL
+         FROM jobs j JOIN meshes m ON m.id = j.target_id AND m.owner_id = j.owner_id
+         JOIN geometries g ON g.id = m.geometry_id AND g.owner_id = j.owner_id
+        WHERE j.type = 'mesh' AND j.owner_id = ?1 AND g.project_id = ?2 AND ${recent}
+       UNION ALL
+       SELECT j.*, s.geometry_id, NULL, s.id, s.name, r.id,
+              (SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = r.simulation_id AND r2.owner_id = ?1
+                 AND (r2.created_at < r.created_at OR (r2.created_at = r.created_at AND r2.rowid <= r.rowid)))
+         FROM jobs j JOIN runs r ON r.id = j.target_id AND r.owner_id = j.owner_id
+         JOIN simulations s ON s.id = r.simulation_id AND s.owner_id = j.owner_id
+        WHERE j.type IN ('solve', 'report') AND j.owner_id = ?1 AND s.project_id = ?2 AND ${recent}
+       ORDER BY created_at DESC, id DESC`,
+    )
+    .bind(userId, projectId)
+    .all<
+      JobRow & {
+        p_geometry_id: string | null;
+        p_geometry_name: string | null;
+        p_simulation_id: string | null;
+        p_simulation_name: string | null;
+        p_run_id: string | null;
+        p_run_number: number | null;
+      }
+    >();
+  let finished = 0;
+  return results
+    .filter((row) => (row.finished_at === null ? true : ++finished <= PROJECT_FINISHED_JOBS))
+    .map((row) => ({
+      job: toJob(row),
+      geometryId: row.p_geometry_id,
+      geometryName: row.p_geometry_name,
+      simulationId: row.p_simulation_id,
+      simulationName: row.p_simulation_name,
+      runId: row.p_run_id,
+      runNumber: row.p_run_number,
+    }));
+}
+
 /**
  * The lane a job type runs in (M11.3, ADR-107, ADR-112): solve jobs in the solve lane, the rest
  * in the light lane. As SQL over a column holding the type, for queries that compare lanes.

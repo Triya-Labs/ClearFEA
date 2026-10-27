@@ -412,6 +412,7 @@ const ROUTES: Record<string, Route> = {
   "POST /api/projects/:id/opened": { area: "owned", owned: (i) => ({ path: `${p(i)}/opened` }) },
   "PUT /api/projects/:id/thumbnail": { area: "owned", owned: (i) => ({ path: `${p(i)}/thumbnail`, bytes: png(64, 40) }) },
   "GET /api/projects/:id/thumbnail": { area: "owned", owned: (i) => ({ path: `${p(i)}/thumbnail` }) },
+  "GET /api/projects/:id/jobs": { area: "owned", owned: (i) => ({ path: `${p(i)}/jobs` }) },
   "POST /api/projects/:id/duplicate": { area: "owned", owned: (i) => ({ path: `${p(i)}/duplicate`, json: {} }) },
   "POST /api/projects/:id/trash": { area: "owned", owned: (i) => ({ path: `${p(i)}/trash` }) },
   "POST /api/projects/:id/restore": { area: "owned", owned: (i) => ({ path: `${p(i)}/restore` }) },
@@ -435,6 +436,7 @@ const ROUTES: Record<string, Route> = {
   },
   "GET /api/simulations": { area: "account" },
   "GET /api/simulations/:id": { area: "owned", owned: (i) => ({ path: s(i) }) },
+  "PATCH /api/simulations/:id": { area: "owned", owned: (i) => ({ path: s(i), json: { name: "Taken" } }) },
   "PUT /api/simulations/:id/spec": {
     area: "owned",
     owned: (i) => ({ path: `${s(i)}/spec`, json: { ...mine.spec, geometryId: i.geometryId } }),

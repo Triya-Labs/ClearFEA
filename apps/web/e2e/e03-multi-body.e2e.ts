@@ -101,7 +101,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
 
   await test.step("start the setup", async () => {
     await page.getByRole("button", { name: "Start setup" }).click();
-    await expect(treeRow(page, "Bodies")).toBeVisible();
+    await expect(treeRow(page, "Geometry")).toBeVisible();
     await expect(treeRow(page, "Bonds")).toBeVisible();
   });
 
@@ -109,7 +109,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
   const bodies = settings.getByRole("region", { name: "Bodies", exact: true });
 
   await test.step("the bodies are listed by their part names (M4.1)", async () => {
-    await treeRow(page, "Bodies").click();
+    await treeRow(page, "Geometry").click();
     await expect(bodies.getByRole("rowheader")).toHaveText(["Base", "Lug"]);
   });
 
@@ -136,7 +136,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await saved(page);
 
     // The Lug is made of the second material, picked in the Bodies group.
-    await treeRow(page, "Bodies").click();
+    await treeRow(page, "Geometry").click();
     await bodies.getByLabel("Material of Lug").selectOption({ label: "Aluminium" });
     await expect(bodies.getByLabel("Material of Base").locator("option:checked")).toHaveText("Steel");
     await saved(page);
@@ -269,7 +269,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
   });
 
   await test.step("heat crosses the bond in a thermal stress analysis (M5.6)", async () => {
-    await treeRow(page, "Analysis").click();
+    await treeRow(page, "Analysis type").click();
     const analysis = settings.getByRole("region", { name: "Analysis", exact: true });
     await analysis.getByRole("radio", { name: "Thermal stress" }).check();
     await analysis.getByLabel("Stress-free temperature", { exact: true }).fill("20");

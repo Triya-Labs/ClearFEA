@@ -91,20 +91,20 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
     await geometry.getByRole("button", { name: "Confirm unit" }).click();
     await expect(geometry.getByText("40 × 20 × 10 mm")).toBeVisible();
     await page.getByRole("button", { name: "Start setup" }).click();
-    await expect(treeRow(page, "Analysis")).toBeVisible();
+    await expect(treeRow(page, "Analysis type")).toBeVisible();
   });
 
   const settings = page.getByRole("complementary", { name: "Settings" });
 
   await test.step("choose a thermal stress analysis and its stress-free temperature", async () => {
-    await treeRow(page, "Analysis").click();
+    await treeRow(page, "Analysis type").click();
     const analysis = settings.getByRole("region", { name: "Analysis", exact: true });
     await analysis.getByRole("radio", { name: "Thermal stress" }).check();
     await expect(analysis.getByText("Enter the stress-free temperature.")).toBeVisible();
     await analysis.getByLabel("Stress-free temperature", { exact: true }).fill("20");
     await expect(analysis.getByLabel("Stress-free temperature unit")).toHaveValue("°C");
     await saved(page);
-    await expect(treeRow(page, "Analysis")).toHaveAccessibleName("Analysis, complete");
+    await expect(treeRow(page, "Analysis type")).toHaveAccessibleName("Analysis type, complete");
     await page.screenshot({ path: `${OUT}/e04-analysis.png` });
   });
 

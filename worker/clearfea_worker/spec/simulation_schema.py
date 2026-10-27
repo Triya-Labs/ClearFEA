@@ -576,6 +576,18 @@ How many natural frequencies a modal analysis finds, the lowest first (M6.1, ADR
 """
 
 
+class SimulationChange(BaseModel):
+    """
+    Body of PATCH /api/simulations/{id} (M15.1): a new name for the simulation, as the workbench tree shows it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    name: ItemName
+
+
 type ElementOrder = Literal[1, 2]
 """
 1: four-node tetrahedra (CalculiX C3D4). 2: ten-node tetrahedra with curved edges on curved faces (C3D10), the default (ADR-028, ADR-045).
@@ -1522,7 +1534,7 @@ class CreateSimulationRequest(BaseModel):
 
 class SimulationResponse(BaseModel):
     """
-    Answer to POST /api/simulations (HTTP 201), GET /api/simulations/{id} and PUT /api/simulations/{id}/spec.
+    Answer to POST /api/simulations (HTTP 201), GET and PATCH /api/simulations/{id} and PUT /api/simulations/{id}/spec.
     """
 
     model_config = ConfigDict(

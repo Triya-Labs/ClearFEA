@@ -16,6 +16,25 @@ export async function listSimulations(geometryId: string): Promise<ApiResult<Sim
   return result.kind === "ok" ? { kind: "ok", value: result.value.simulations } : result;
 }
 
+/** The signed-in user's simulations of a project, newest first (M15.1). */
+export async function listProjectSimulations(projectId: string): Promise<ApiResult<SimulationView[]>> {
+  const path = `/api/simulations?projectId=${encodeURIComponent(projectId)}`;
+  const result = await apiRequest("GET", path, validateSimulationListResponse);
+  return result.kind === "ok" ? { kind: "ok", value: result.value.simulations } : result;
+}
+
+export async function getSimulation(id: string): Promise<ApiResult<SimulationView>> {
+  const result = await apiRequest("GET", `/api/simulations/${encodeURIComponent(id)}`, validateSimulationResponse);
+  return result.kind === "ok" ? { kind: "ok", value: result.value.simulation } : result;
+}
+
+/** Renames a simulation (M15.1). */
+export async function renameSimulation(id: string, name: string): Promise<ApiResult<SimulationView>> {
+  const path = `/api/simulations/${encodeURIComponent(id)}`;
+  const result = await apiRequest("PATCH", path, validateSimulationResponse, { name });
+  return result.kind === "ok" ? { kind: "ok", value: result.value.simulation } : result;
+}
+
 /** Creates a simulation with an empty spec. From then on the geometry's unit is locked. */
 export async function createSimulation(geometryId: string, name: string): Promise<ApiResult<SimulationView>> {
   const result = await apiRequest("POST", "/api/simulations", validateSimulationResponse, { geometryId, name });

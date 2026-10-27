@@ -10,7 +10,9 @@ import {
   type SimulationSpec,
   validateFolderResponse,
   validateHomeResponse,
+  validateProjectJobListResponse,
   validateProjectResponse,
+  validateSimulationResponse,
 } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { env, exports } from "cloudflare:workers";
@@ -490,6 +492,7 @@ describe("a project in the trash", () => {
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const changes: Array<[string, string, unknown?]> = [
       ["POST", "/api/simulations", { geometryId: ids.geometryId, name: "Another" }],
+      ["PATCH", `/api/simulations/${ids.simulationId}`, { name: "Renamed" }],
       ["PUT", `/api/simulations/${ids.simulationId}/spec`, fixture],
       ["POST", `/api/simulations/${ids.simulationId}/mesh`],
       ["POST", `/api/simulations/${ids.simulationId}/runs`],
@@ -534,6 +537,52 @@ describe("a project in the trash", () => {
     await project(alice, housing.id, "restore");
     expect((await call("POST", `/api/simulations/${ids.simulationId}/views`, alice, view)).status).toBe(201);
     expect((await call("POST", `/api/runs/${ids.runId}/share`, alice)).status).toBe(201);
+  });
+});
+
+describe("the job status strip", () => {
+  it("lists the project's unfinished jobs and those finished in the last day, newest first, with what they work on", async () => {
+    const housing = await newProject(alice, "Housing");
+    const other = await newProject(alice, "Other");
+    const ids = await work(housing.id);
+    const elsewhere = await work(other.id, "x");
+    const stamp = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const insert = (id: string, type: string, target: string, status: string, created: number, finished: number | null) =>
+      env.DB.prepare(
+        "INSERT INTO jobs (id, owner_id, type, target_id, status, created_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      ).bind(id, aliceId, type, target, status, stamp(created), finished === null ? null : stamp(finished));
+    await env.DB.batch([
+      insert("import-1", "import", ids.geometryId, "succeeded", 30, 29),
+      insert("mesh-1", "mesh", ids.meshId, "running", 20, null),
+      insert("report-1", "report", ids.runId, "queued", 10, null),
+      insert("old-1", "import", ids.geometryId, "succeeded", 3000, 2999),
+      insert("other-1", "mesh", elsewhere.meshId, "queued", 5, null),
+    ]);
+    const { jobs } = await json(await call("GET", `/api/projects/${housing.id}/jobs`, alice), 200, validateProjectJobListResponse);
+    expect(jobs.map((j) => j.id)).toEqual(["report-1", "mesh-1", "import-1"]);
+    const [report, mesh, imported] = jobs;
+    expect(report).toMatchObject({ type: "report", label: "w simulation, run 1", simulationId: ids.simulationId, runId: ids.runId, geometryId: ids.geometryId });
+    expect(report?.wait?.queuePosition).toBeGreaterThanOrEqual(1);
+    expect(mesh).toMatchObject({ type: "mesh", label: "w.step", geometryId: ids.geometryId, simulationId: null });
+    expect(mesh?.wait?.status).toBe("running");
+    expect(imported).toMatchObject({ type: "import", label: "w.step", status: "succeeded" });
+    expect(imported?.wait).toBeUndefined();
+    expect((await call("GET", `/api/projects/${housing.id}/jobs`, bob)).status).toBe(404);
+  });
+});
+
+describe("renaming a simulation", () => {
+  it("trims the new name and refuses an empty one", async () => {
+    const housing = await newProject(alice, "Housing");
+    const ids = await work(housing.id);
+    const renamed = await json(
+      await call("PATCH", `/api/simulations/${ids.simulationId}`, alice, { name: "  Bolt load  " }),
+      200,
+      validateSimulationResponse,
+    );
+    expect(renamed.simulation.name).toBe("Bolt load");
+    expect(await errorOf(await call("PATCH", `/api/simulations/${ids.simulationId}`, alice, { name: "   " }), 400)).toMatch(/needs a name/);
+    expect((await call("PATCH", `/api/simulations/${ids.simulationId}`, bob, { name: "Mine" })).status).toBe(404);
   });
 });
 

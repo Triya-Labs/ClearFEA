@@ -89,7 +89,8 @@ export function bodyOf(item: string): number | null {
 
 const rank: Record<Mark, number> = { complete: 0, incomplete: 1, error: 2 };
 
-function worst(statuses: readonly ItemStatus[]): ItemStatus {
+/** The worst of several marks, with the notes of those that have it: a group's mark from its items'. */
+export function worst(statuses: readonly ItemStatus[]): ItemStatus {
   let mark: Mark = "complete";
   for (const status of statuses) if (rank[status.mark] > rank[mark]) mark = status.mark;
   return { mark, notes: statuses.filter((s) => s.mark === mark).flatMap((s) => s.notes) };

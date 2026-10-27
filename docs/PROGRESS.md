@@ -6,7 +6,7 @@ Current state of the project. Update this file at the end of every working sessi
 
 - **Phase:** 0 (localhost prototype)
 - **Current milestone:** M15 Workbench tree and flow. M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** M15.1 Tree restructure and job status strip (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
+- **Next task:** M15.2 Many named meshes per simulation (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
 - **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
 
 ## Milestones
@@ -34,6 +34,14 @@ Status values: Not started, In progress, Verifying, Done.
 ## Current milestone tasks
 
 Copy the task list for the current milestone from `PLAN.md` here when the milestone starts, and tick tasks as they merge.
+
+### M15 Workbench tree and flow (under the autodrive, started 2026-10-27)
+
+- [x] M15.1 Tree restructure and job status strip (ADR-134): the tree lists the project's geometries and simulations; the open simulation unfolds into Geometry (bodies), Analysis type, Bonds, Materials, Boundary conditions (supports and loads), Mesh, Run and Report; more simulations on any ready geometry of the project, renamed in their panel (`PATCH /api/simulations/:id`); the job strip above the status bar from `GET /api/projects/:id/jobs`
+- [ ] M15.2 Many named meshes per simulation; a run picks one; reuse by settings hash stays
+- [ ] M15.3 Many runs per simulation, each with its mesh and simulation control; the run list shows what changed from the previous run and its maximum values
+- [ ] M15.4 Profile page: name and picture, default units and title block, wallet history, storage, sessions, data download
+- [ ] M15.5 Browser tests E-01 to E-10 moved to the new tree
 
 ### M12 Solver on the VPS (closed 2026-10-27, see the Milestones table)
 
@@ -239,6 +247,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main c6fe1a6, [run 40448580285](https://github.com/shubhs650/ClearFEA/actions/runs/40448580285); closed M12) | Green: full tier 314 of 314 checks in all 27 cases; E-01 to E-10, 10 of 10 |
 
 ## Handoff notes
+
+> M15.1 (2026-10-27, ADR-134): the workbench keeps which geometry is shown and which simulation is open (`shownGeometryId`, `openSimulationId` in `App.tsx`); `useProjectContents` (`apps/web/src/workbench/`) loads the project's geometries and simulations once and the workbench puts in what it changes. `GeometryPanel` takes the picked geometry as `picked` (left out it still shows the project's newest, for its own tests); `useSimulation` takes the simulation id. The tree's rows are now "Geometry" (the bodies, was Bodies) and "Analysis type" (was Analysis), and E-03 and E-04 use the new names; the geometry file's row is its file name. The job strip (`JobStrip.tsx`) polls only while a job of the project is unfinished. Next: M15.2, named meshes; the tree's Mesh row becomes Meshes.
 
 > Close M12 (2026-10-27): every M12 task is on main and matches PLAN.md and ADR-106 to ADR-110 (M12.1 and M12.5 were merged but never ticked; now ticked in PLAN.md). The exit: a run killed from outside is re-queued and finishes is now an automated check, `make kill-check` (`infra/kill-check.sh`): a fresh API with the compute manager, V-01, `docker kill` of its solve container once `ccx -i` runs in it, then the case must pass and the job's tries must show try 1 failed as `platform_fault`/`container_exited` with signal 9 and try 2 succeeded (passed 2026-10-27: killed 2.2 s into the try, V-01 18 of 18 checks, the ledger reconciling with the killed try uncharged). It needs the Docker daemon and `BUILD_CA` like `make verify`; it is not in the phase-end workflow, since threads do not change CI. The admin reads each run's statistics on the dashboard's Jobs and runs tab (M12.3, M13.2, E-08); the quick tier and A and B were green on the VPS in M12.7. A colleague's own job on the VPS waits for "After the plan" (Shubham, 2026-10-27). The phase-end run on main c6fe1a6 is green ([run 40448580285](https://github.com/shubhs650/ClearFEA/actions/runs/40448580285), full tier 314 of 314 in 27 cases, E-01 to E-10). Next: M15, each milestone in its own thread.
 
@@ -560,12 +570,12 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 
 - List bodies by name in the "Local size on bodies" panel (it shows "Body 2", "Body 3"; `BodiesField` in `apps/web/src/setup/fields.tsx`; found in M9.5).
 - Widen the Run panel's reaction and balance values: on a 1440-pixel window they wrap a few characters to a line (found in M9.3, see the guide's reactions screenshot).
-- Name a new simulation after its analysis type, or let the user rename it: every simulation is created as "Static structural" (`NEW_SIMULATION_NAME` in `apps/web/src/setup/useSimulation.ts`), and the report's Simulation row says so for a thermal stress run (found in M9.6; the report's "Young's modulus (not entered)" row with a table was fixed at Close M9).
 
 ## Log
 
 ### 2026-10-27
 
+- M15.1 tree restructure (ADR-134): the tree lists the project's geometries and simulations with the open one's SimScale rows; more simulations and renaming; a job status strip for the project. Learned: the geometry panel loaded its own geometry list, so a tree that picks geometries had to hand it the pick rather than add a second list.
 - Close M12: `make kill-check` kills a solve container while CalculiX runs and checks the job is re-queued and finishes (passed); M12.1 and M12.5 ticked; the hand checks wait in "After the plan"; phase-end run on main green. Learned: the worker runs `ccx -v` at start, so a check that waits for "ccx" in the container kills the version probe, not the solve; wait for `ccx -i`.
 - Close M12, trash refusal (ADR-133): a project in the trash refuses every new simulation, setup, mesh, run, report, view, figure and share link until it is restored (Shubham's answer of 2026-10-27). Learned: one middleware keyed by the route's id covers every write, since each route already names its project, geometry, simulation or run.
 

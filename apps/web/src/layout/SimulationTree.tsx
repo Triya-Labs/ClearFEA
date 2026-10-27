@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The simulation tree (M1.5): geometry, the analysis type (M5.1), then its bodies (M4.1) and their bonds (M4.2), materials, supports
-// and loads with their items, then the mesh (M1.6) with its local sizes (M2.8), the run (M1.8) and the report (M7.1).
+// The workbench tree (M1.5; restructured in M15.1 after the SimScale flow, ADR-115): the project's
+// geometries, then its simulations; the open simulation unfolds into its geometry with its bodies
+// (M4.1), the analysis type (M5.1), the bonds between bodies (M4.2), materials, the boundary
+// conditions (supports and loads) with their items, the mesh (M1.6) with its local sizes (M2.8),
+// the run (M1.8) and the report (M7.1).
 // A steady-state thermal analysis has no supports, so their group is left out unless the setup still lists some to delete.
-// Each row carries a complete / incomplete / error mark; selecting a row opens its settings.
+// Each row of the open simulation carries a complete / incomplete / error mark; selecting a row opens its settings.
 // Since the UI redesign (ADR-094) each row has an icon for its kind of item.
 
-import { type GeometryStatus, type GeometryView, isModal, isThermal, type SimulationSpec } from "@clearfea/spec";
+import {
+  type GeometryStatus,
+  type GeometryView,
+  isModal,
+  isThermal,
+  type SimulationSpec,
+  type SimulationView,
+} from "@clearfea/spec";
 import {
   Activity,
   Anchor,
@@ -13,6 +23,7 @@ import {
   Boxes,
   FileBox,
   FileText,
+  FlaskConical,
   Grid3x3,
   Layers,
   Link2,
@@ -20,10 +31,12 @@ import {
   Palette,
   Play,
   Scan,
+  Shapes,
+  Target,
   Zap,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { bodyItem, type Group, type ItemStatus, type Mark } from "../setup/spec";
+import { bodyItem, type Group, type ItemStatus, type Mark, worst } from "../setup/spec";
 import type { Setup } from "../setup/useSimulation";
 import { LOAD_ICONS, SUPPORT_ICONS } from "./Ribbon";
 
@@ -45,71 +58,95 @@ function Row({
   id,
   label,
   status,
-  selected,
+  current,
   onSelect,
   depth = 0,
   icon: Icon,
 }: {
   id: string;
   label: string;
-  status: ItemStatus | undefined;
-  selected: string;
+  /** The row's mark; null for a row without one, such as a simulation that is not open. */
+  status: ItemStatus | undefined | null;
+  current: boolean;
   onSelect: (id: string) => void;
   depth?: number;
   icon: LucideIcon;
 }) {
-  const mark = status?.mark ?? "incomplete";
+  const mark = status === null ? null : (status?.mark ?? "incomplete");
   return (
     <button
       type="button"
       className={`tree-row tree-depth-${depth}`}
-      aria-current={selected === id ? "true" : undefined}
-      aria-label={`${label}, ${markLabels[mark]}`}
+      aria-current={current ? "true" : undefined}
+      aria-label={mark === null ? label : `${label}, ${markLabels[mark]}`}
       title={status?.notes.join(" ")}
       onClick={() => onSelect(id)}
     >
       <Icon className="tree-icon" size={15} strokeWidth={1.8} aria-hidden="true" />
       <span className="tree-label">{label}</span>
-      <span className={`mark mark-${mark}`} aria-hidden="true" />
+      {mark !== null && <span className={`mark mark-${mark}`} aria-hidden="true" />}
     </button>
   );
 }
 
-const groups: { group: Group; label: string; icon: LucideIcon }[] = [
-  { group: "materials", label: "Materials", icon: Layers },
+const groupRows: { group: Exclude<Group, "materials">; label: string; icon: LucideIcon }[] = [
   { group: "supports", label: "Supports", icon: Anchor },
   { group: "loads", label: "Loads", icon: Zap },
 ];
 
 /**
- * The groups the tree shows: supports not for a steady-state thermal analysis and loads not for
- * a modal one (M6.1), unless some are left to delete.
+ * The boundary condition groups the tree shows: supports not for a steady-state thermal analysis
+ * and loads not for a modal one (M6.1), unless some are left to delete.
  */
-function shownGroups(spec: SimulationSpec) {
-  return groups.filter(
+function shownConditions(spec: SimulationSpec) {
+  return groupRows.filter(
     ({ group }) =>
       (group !== "supports" || !isThermal(spec) || spec.supports.length > 0) &&
       (group !== "loads" || !isModal(spec) || spec.loads.length > 0),
   );
 }
 
+/** The mark of the boundary conditions: the worst of the groups the tree shows. */
+export function conditionsStatus(spec: SimulationSpec, statuses: ReadonlyMap<string, ItemStatus>): ItemStatus {
+  return worst(shownConditions(spec).map(({ group }) => statuses.get(group) ?? { mark: "incomplete", notes: [] }));
+}
+
 export function SimulationTree({
+  projectName,
+  geometries,
   geometry,
+  simulations,
+  openSimulationId,
   setup,
   statuses,
   selected,
   onSelect,
+  onPickGeometry,
+  onPickSimulation,
   onStart,
   starting,
   startProblem,
   units,
   bodyLabels,
 }: {
+  /** The open project's name, the tree's title; null while it loads. */
+  projectName: string | null;
+  /** The project's geometries, newest first. */
+  geometries: readonly GeometryView[];
+  /** The geometry shown, as it is now; its row is the one marked current. */
   geometry: GeometryView | null;
+  /** The project's simulations, newest first. */
+  simulations: readonly SimulationView[];
+  /** The simulation open in the tree, or null. */
+  openSimulationId: string | null;
   setup: Setup;
   statuses: ReadonlyMap<string, ItemStatus>;
   selected: string;
   onSelect: (id: string) => void;
+  /** Shows one of the project's geometries, with its newest simulation. */
+  onPickGeometry: (id: string) => void;
+  /** Opens one of the project's simulations, with its geometry. */
+  onPickSimulation: (id: string) => void;
   onStart: () => void;
   starting: boolean;
   startProblem?: string;
@@ -118,114 +155,77 @@ export function SimulationTree({
   /** What each body is called (M4.1): its part name, or "Body <tag>". */
   bodyLabels?: ReadonlyMap<number, string>;
 }) {
-  const geometryStatus: ItemStatus = {
-    mark: geometry === null ? "incomplete" : geometryMarks[geometry.status],
-    notes: geometry === null ? ["Upload a STEP file."] : [],
+  const open = setup.kind === "open" ? setup : null;
+  const row = (id: string, label: string, icon: LucideIcon, depth = 0, status = statuses.get(id)) => (
+    <Row id={id} label={label} icon={icon} status={status} current={selected === id} onSelect={onSelect} depth={depth} />
+  );
+  const geometryStatus = (listed: GeometryView): ItemStatus => {
+    const shown = geometry?.id === listed.id ? geometry : listed;
+    return { mark: geometryMarks[shown.status], notes: shown.status === "failed" && shown.problem ? [shown.problem] : [] };
   };
   return (
     <nav className="pane pane-tree" aria-label="Simulation tree">
-      <h2 className="pane-title">Model tree</h2>
+      <h2 className="pane-title">{projectName ?? "Project"}</h2>
       <ul className="tree">
         <li>
-          <Row id="geometry" label="Geometry" icon={FileBox} status={geometryStatus} selected={selected} onSelect={onSelect} />
-        </li>
-        {setup.kind === "open" && (
-          <li>
-            <Row id="analysis" label="Analysis" icon={Activity} status={statuses.get("analysis")} selected={selected} onSelect={onSelect} />
-          </li>
-        )}
-        {setup.kind === "open" && (
-          <li>
-            <Row id="bodies" label="Bodies" icon={Boxes} status={statuses.get("bodies")} selected={selected} onSelect={onSelect} />
+          <Row
+            id="geometry"
+            label="Geometries"
+            icon={Shapes}
+            status={null}
+            current={false}
+            onSelect={onSelect}
+          />
+          {geometries.length > 0 && (
             <ul className="tree">
-              {setup.spec.bodies.map((body) => (
-                <li key={body.tag}>
+              {geometries.map((listed) => (
+                <li key={listed.id}>
                   <Row
-                    id={bodyItem(body.tag)}
-                    icon={Box}
-                    label={bodyLabels?.get(body.tag) ?? `Body ${body.tag}`}
-                    status={statuses.get(bodyItem(body.tag))}
-                    selected={selected}
-                    onSelect={onSelect}
+                    id={listed.id}
+                    label={listed.name}
+                    icon={FileBox}
+                    status={geometryStatus(listed)}
+                    current={selected === "geometry" && geometry?.id === listed.id}
+                    onSelect={onPickGeometry}
                     depth={1}
                   />
                 </li>
               ))}
             </ul>
-          </li>
-        )}
-        {setup.kind === "open" && setup.spec.bodies.length > 1 && (
-          <li>
-            <Row id="bonds" label="Bonds" icon={Link2} status={statuses.get("bonds")} selected={selected} onSelect={onSelect} />
-          </li>
-        )}
-        {setup.kind === "open" &&
-          shownGroups(setup.spec).map(({ group, label, icon }) => {
-            const items =
-              group === "materials" ? setup.spec.materials : group === "supports" ? setup.spec.supports : setup.spec.loads;
-            return (
-              <li key={group}>
-                <Row id={group} label={label} icon={icon} status={statuses.get(group)} selected={selected} onSelect={onSelect} />
-                {items.length > 0 && (
-                  <ul className="tree">
-                    {items.map((item) => (
-                      <li key={item.id}>
-                        <Row
-                          id={item.id}
-                          icon={
-                            group === "materials" || !("type" in item)
-                              ? Palette
-                              : group === "supports"
-                                ? (SUPPORT_ICONS[item.type as keyof typeof SUPPORT_ICONS] ?? Anchor)
-                                : (LOAD_ICONS[item.type as keyof typeof LOAD_ICONS] ?? Zap)
-                          }
-                          label={item.name}
-                          status={statuses.get(item.id)}
-                          selected={selected}
-                          onSelect={onSelect}
-                          depth={1}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            );
-          })}
-        {setup.kind === "open" && (
-          <li>
-            <Row id="mesh" label="Mesh" icon={Grid3x3} status={statuses.get("mesh")} selected={selected} onSelect={onSelect} />
-            {(setup.spec.mesh.local ?? []).length > 0 && (
-              <ul className="tree">
-                {(setup.spec.mesh.local ?? []).map((item) => (
-                  <li key={item.id}>
-                    <Row
-                      id={item.id}
-                      icon={Scan}
-                      label={item.name}
-                      status={statuses.get(item.id)}
-                      selected={selected}
-                      onSelect={onSelect}
-                      depth={1}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        )}
-        {setup.kind === "open" && (
-          <li>
-            <Row id="run" label="Run" icon={Play} status={statuses.get("run")} selected={selected} onSelect={onSelect} />
-          </li>
-        )}
-        {setup.kind === "open" && (
-          <li>
-            <Row id="report" label="Report" icon={FileText} status={statuses.get("report")} selected={selected} onSelect={onSelect} />
-          </li>
-        )}
+          )}
+        </li>
+        <li>
+          <Row
+            id="simulations"
+            label="Simulations"
+            icon={FlaskConical}
+            status={null}
+            current={selected === "simulations"}
+            onSelect={onSelect}
+          />
+          {simulations.length > 0 && (
+            <ul className="tree">
+              {simulations.map((simulation) => (
+                <li key={simulation.id}>
+                  <Row
+                    id={simulation.id}
+                    label={simulation.name}
+                    icon={FlaskConical}
+                    status={open !== null && open.id === simulation.id ? worst([...statuses.values()]) : null}
+                    current={selected === "simulation" && openSimulationId === simulation.id}
+                    onSelect={onPickSimulation}
+                    depth={1}
+                  />
+                  {open !== null && open.id === simulation.id && (
+                    <OpenSimulation spec={open.spec} statuses={statuses} row={row} bodyLabels={bodyLabels} />
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
       </ul>
-      {setup.kind === "none" && geometry !== null && geometry.status !== "failed" && (
+      {setup.kind === "none" && geometry !== null && geometry.status !== "failed" && geometry.status !== "ready" && (
         <p className="pane-empty tree-note">Confirm the geometry's length unit to start the setup.</p>
       )}
       {setup.kind === "loading" && <p className="pane-empty tree-note">Loading the setup…</p>}
@@ -239,7 +239,10 @@ export function SimulationTree({
           <button type="button" onClick={onStart} disabled={starting}>
             Start setup
           </button>
-          <p className="field-hint">The geometry's length unit is locked once the setup starts.</p>
+          <p className="field-hint">
+            Starts a simulation on {geometry?.name ?? "the geometry"}. The geometry's length unit is locked once the setup
+            starts.
+          </p>
           {startProblem && (
             <p className="form-problem" role="alert">
               {startProblem}
@@ -249,5 +252,82 @@ export function SimulationTree({
       )}
       {units && <div className="tree-note tree-units">{units}</div>}
     </nav>
+  );
+}
+
+/** The rows of the open simulation, under its own row. */
+function OpenSimulation({
+  spec,
+  statuses,
+  row,
+  bodyLabels,
+}: {
+  spec: SimulationSpec;
+  statuses: ReadonlyMap<string, ItemStatus>;
+  row: (id: string, label: string, icon: LucideIcon, depth?: number, status?: ItemStatus) => ReactNode;
+  bodyLabels?: ReadonlyMap<number, string>;
+}) {
+  const conditions = shownConditions(spec);
+  const icon = (group: Group, type: string): LucideIcon =>
+    group === "supports"
+      ? (SUPPORT_ICONS[type as keyof typeof SUPPORT_ICONS] ?? Anchor)
+      : (LOAD_ICONS[type as keyof typeof LOAD_ICONS] ?? Zap);
+  return (
+    <ul className="tree">
+      <li>
+        {row("bodies", "Geometry", Boxes)}
+        <ul className="tree">
+          {spec.bodies.map((body) => (
+            <li key={body.tag}>{row(bodyItem(body.tag), bodyLabels?.get(body.tag) ?? `Body ${body.tag}`, Box, 1)}</li>
+          ))}
+        </ul>
+      </li>
+      <li>{row("analysis", "Analysis type", Activity)}</li>
+      {spec.bodies.length > 1 && <li>{row("bonds", "Bonds", Link2)}</li>}
+      <li>
+        {row("materials", "Materials", Layers)}
+        {spec.materials.length > 0 && (
+          <ul className="tree">
+            {spec.materials.map((m) => (
+              <li key={m.id}>{row(m.id, m.name, Palette, 1)}</li>
+            ))}
+          </ul>
+        )}
+      </li>
+      {conditions.length > 0 && (
+        <li>
+          {row("conditions", "Boundary conditions", Target, 0, conditionsStatus(spec, statuses))}
+          <ul className="tree">
+            {conditions.map(({ group, label, icon: groupIcon }) => {
+              const items = group === "supports" ? spec.supports : spec.loads;
+              return (
+                <li key={group}>
+                  {row(group, label, groupIcon, 1)}
+                  {items.length > 0 && (
+                    <ul className="tree">
+                      {items.map((item) => (
+                        <li key={item.id}>{row(item.id, item.name, icon(group, item.type), 2)}</li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </li>
+      )}
+      <li>
+        {row("mesh", "Mesh", Grid3x3)}
+        {(spec.mesh.local ?? []).length > 0 && (
+          <ul className="tree">
+            {(spec.mesh.local ?? []).map((item) => (
+              <li key={item.id}>{row(item.id, item.name, Scan, 1)}</li>
+            ))}
+          </ul>
+        )}
+      </li>
+      <li>{row("run", "Run", Play)}</li>
+      <li>{row("report", "Report", FileText)}</li>
+    </ul>
   );
 }

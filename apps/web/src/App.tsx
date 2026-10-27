@@ -16,6 +16,7 @@ import {
   specSolver,
   type SessionUser,
   type SimulationSpec,
+  type SimulationView,
   specBonds,
 } from "@clearfea/spec";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -66,6 +67,9 @@ import { useMaterials } from "./setup/useMaterials";
 import { useMesh } from "./setup/useMesh";
 import { useRun } from "./setup/useRun";
 import { useSimulation } from "./setup/useSimulation";
+import { JobStrip } from "./workbench/JobStrip";
+import { SimulationPanel, SimulationsPanel } from "./workbench/SimulationPanels";
+import { useProjectContents } from "./workbench/useProjectContents";
 import { UnitSystemField } from "./units/QuantityInput";
 import type { Deformation } from "./layout/Viewer";
 import {
@@ -243,6 +247,14 @@ function Workbench({
   overlays: ReactNode;
 }) {
   const [geometry, setGeometry] = useState<GeometryView | null>(null);
+  // What the tree has open (M15.1, ADR-115): the geometry shown and the simulation open on it.
+  // Undefined until the project's lists are loaded and the newest simulation or geometry is picked.
+  const [shownGeometryId, setShownGeometryId] = useState<string | null | undefined>(undefined);
+  const [openSimulationId, setOpenSimulationId] = useState<string | null>(null);
+  const contents = useProjectContents(projectId, signedOut);
+  const { putGeometry, putSimulation } = contents;
+  const geometries = contents.state.kind === "loaded" ? contents.state.geometries : [];
+  const simulationList = contents.state.kind === "loaded" ? contents.state.simulations : [];
   const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
   // Edges picked in the viewer while a local size on edges is open (M2.8), or a support picking
   // edges (ADR-105).
@@ -268,10 +280,51 @@ function Workbench({
     void geometryId;
     setSelection(new Set());
     setEdgeSelection(new Set());
-    setSelected("geometry");
   }, [geometryId]);
 
-  const simulation = useSimulation(geometry, signedOut);
+  // Once the lists are loaded, the newest simulation opens with its geometry, or else the newest geometry.
+  useEffect(() => {
+    if (contents.state.kind !== "loaded" || shownGeometryId !== undefined) return;
+    const [newest] = contents.state.simulations;
+    setShownGeometryId(newest?.geometryId ?? contents.state.geometries[0]?.id ?? null);
+    setOpenSimulationId(newest?.id ?? null);
+  }, [contents.state, shownGeometryId]);
+
+  const showGeometryState = useCallback(
+    (next: GeometryView | null) => {
+      setGeometry(next);
+      if (next !== null) putGeometry(next);
+    },
+    [putGeometry],
+  );
+
+  /** Shows one of the project's geometries with the simulation open on it, or its newest one. */
+  function pickGeometry(id: string) {
+    const open = simulationList.find((s) => s.id === openSimulationId);
+    setShownGeometryId(id);
+    if (open?.geometryId !== id) setOpenSimulationId(simulationList.find((s) => s.geometryId === id)?.id ?? null);
+    setSelected("geometry");
+  }
+
+  /** Opens one of the project's simulations with its geometry. */
+  function pickSimulation(id: string, item = "simulation") {
+    const picked = simulationList.find((s) => s.id === id);
+    if (picked === undefined) return;
+    setShownGeometryId(picked.geometryId);
+    setOpenSimulationId(id);
+    setSelected(item);
+  }
+
+  /** Opens a simulation just made: its geometry's unit is now locked, so the geometry is read again. */
+  function opened(created: SimulationView) {
+    putSimulation(created);
+    setShownGeometryId(created.geometryId);
+    setOpenSimulationId(created.id);
+    setGeometryRefresh((n) => n + 1);
+  }
+
+  // The simulation needs its own geometry loaded; while another is still shown, it waits.
+  const simulation = useSimulation(geometry !== null && geometry.id === shownGeometryId ? geometry : null, openSimulationId, signedOut);
   const { setup, edit } = simulation;
   const spec = setup.kind === "open" ? setup.spec : null;
   const meshes = useMesh(setup.kind === "open" ? setup.id : null, signedOut);
@@ -456,10 +509,39 @@ function Workbench({
   }
 
   async function start() {
-    if (await simulation.start()) setGeometryRefresh((n) => n + 1);
+    const created = await simulation.start();
+    if (created !== null) opened(created);
   }
 
   function settings() {
+    if (selected === "simulations") {
+      return (
+        <SimulationsPanel
+          key={simulationList.length}
+          simulations={simulationList}
+          geometries={geometries}
+          shownGeometryId={shownGeometryId ?? null}
+          onOpen={(id) => pickSimulation(id)}
+          onCreated={(created) => {
+            opened(created);
+            setSelected("simulation");
+          }}
+          onSignedOut={signedOut}
+        />
+      );
+    }
+    const openSimulation = simulationList.find((s) => s.id === openSimulationId);
+    if (selected === "simulation" && openSimulation !== undefined) {
+      return (
+        <SimulationPanel
+          simulation={openSimulation}
+          geometry={geometry}
+          analysis={spec?.analysis ?? openSimulation.spec.analysis}
+          onRenamed={putSimulation}
+          onSignedOut={signedOut}
+        />
+      );
+    }
     if (spec === null || selected === "geometry") return null;
     const status = statuses.get(selected);
     if (selected === "mesh") {
@@ -570,6 +652,16 @@ function Workbench({
           onChange={change}
           onOpen={select}
         />
+      );
+    }
+    if (selected === "conditions") {
+      // The boundary conditions (M15.1): the supports and loads groups, each with its add buttons.
+      return (
+        <>
+          {(["supports", "loads"] as const).map((group) => (
+            <GroupPanel key={group} group={group} status={statuses.get(group)} analysis={spec.analysis} onAdd={(type) => add(group, type)} />
+          ))}
+        </>
       );
     }
     if (GROUPS.includes(selected)) {
@@ -755,7 +847,13 @@ function Workbench({
         results={resultControls}
       />
       <SimulationTree
+        projectName={project.state.kind === "open" ? project.state.project.name : null}
+        geometries={geometries}
         geometry={geometry}
+        simulations={simulationList}
+        openSimulationId={setup.kind === "open" ? setup.id : null}
+        onPickGeometry={pickGeometry}
+        onPickSimulation={(id) => pickSimulation(id)}
         setup={setup}
         bodyLabels={bodyLabels}
         statuses={statuses}
@@ -785,11 +883,37 @@ function Workbench({
       <SettingsPanel>
         {/* Kept mounted while hidden: it loads the geometry and follows its import. */}
         <div hidden={!showGeometry}>
-          <GeometryPanel projectId={projectId} onSignedOut={signedOut} onGeometryChange={setGeometry} refresh={geometryRefresh} />
+          <GeometryPanel
+            projectId={projectId}
+            picked={geometries.find((g) => g.id === shownGeometryId) ?? null}
+            onSignedOut={signedOut}
+            onGeometryChange={showGeometryState}
+            onUploaded={(uploaded) => {
+              putGeometry(uploaded);
+              setShownGeometryId(uploaded.id);
+              setOpenSimulationId(null);
+              setSelected("geometry");
+            }}
+            refresh={geometryRefresh}
+          />
           {showGeometry && <TestJobs onSignedOut={signedOut} />}
         </div>
         {itemPanel}
       </SettingsPanel>
+      <JobStrip
+        projectId={projectId}
+        refresh={`${geometry?.id}:${geometry?.status}|${mesh?.id}:${mesh?.status}|${run?.id}:${run?.status}`}
+        onOpen={(job) => {
+          if (job.simulationId !== null && simulationList.some((s) => s.id === job.simulationId)) {
+            pickSimulation(job.simulationId, job.type === "report" ? "report" : "run");
+          } else if (job.geometryId !== null) {
+            pickGeometry(job.geometryId);
+            if (job.type === "mesh") setSelected("mesh");
+          }
+          setSettingsShown(true);
+        }}
+        onSignedOut={signedOut}
+      />
       {overlays}
       {statusBar}
     </div>

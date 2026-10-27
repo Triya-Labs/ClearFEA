@@ -5,9 +5,11 @@
 import {
   type FolderView,
   type HomeResponse,
+  type ProjectJob,
   type ProjectView,
   validateFolderResponse,
   validateHomeResponse,
+  validateProjectJobListResponse,
   validateProjectResponse,
 } from "@clearfea/spec";
 import { type ApiResult, apiRequest, apiUpload } from "./request";
@@ -77,4 +79,10 @@ export async function uploadThumbnail(id: string, image: Blob): Promise<ApiResul
 /** The address of the project's thumbnail, new each time the viewer stores one; null for none. */
 export function thumbnailUrl(view: ProjectView): string | null {
   return view.thumbnailAt === null ? null : `${projectPath(view.id)}/thumbnail?at=${encodeURIComponent(view.thumbnailAt)}`;
+}
+
+/** The project's unfinished jobs and those that finished in the last day, newest first (M15.1). */
+export async function fetchProjectJobs(id: string): Promise<ApiResult<ProjectJob[]>> {
+  const result = await apiRequest("GET", `${projectPath(id)}/jobs`, validateProjectJobListResponse);
+  return result.kind === "ok" ? { kind: "ok", value: result.value.jobs } : result;
 }

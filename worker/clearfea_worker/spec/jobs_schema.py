@@ -415,6 +415,53 @@ class JobWait(BaseModel):
     """
 
 
+class ProjectJob(BaseModel):
+    """
+    A job of one project for the workbench's job status strip (M15.1, ADR-115): the import of one of its geometries, a mesh of one of them, or a run or report of one of its simulations. Timestamps are ISO 8601 UTC strings.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: str
+    type: JobType
+    status: JobStatus
+    stage: str | None
+    label: str
+    """
+    What the job works on, in words: the geometry's file name for an import or a mesh, the simulation's name and the run's number for a run or a report.
+    """
+    geometry_id: Annotated[str | None, Field(alias="geometryId")]
+    """
+    The geometry an import or a mesh works on, or the simulation's geometry for a run or a report.
+    """
+    simulation_id: Annotated[str | None, Field(alias="simulationId")]
+    """
+    The simulation of a run or a report; null for an import or a mesh.
+    """
+    run_id: Annotated[str | None, Field(alias="runId")]
+    """
+    The run a solve or report job works on; null otherwise.
+    """
+    failure_message: Annotated[str | None, Field(alias="failureMessage")]
+    created_at: Annotated[str, Field(alias="createdAt")]
+    finished_at: Annotated[str | None, Field(alias="finishedAt")]
+    wait: JobWait | None = None
+
+
+class ProjectJobListResponse(BaseModel):
+    """
+    Answer to GET /api/projects/{id}/jobs: the project's unfinished jobs and at most 10 that finished in the last 24 hours, newest first.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    jobs: list[ProjectJob]
+
+
 class ErrorResponse(BaseModel):
     """
     Body of any 4xx or 5xx answer: what is wrong and what to do about it.
