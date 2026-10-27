@@ -140,7 +140,7 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
     await pressure.getByLabel("Magnitude unit").selectOption("MPa");
     await saved(page);
 
-    await treeRow(page, "Mesh").click();
+    await treeRow(page, "Mesh 1").click();
     const mesh = page.getByRole("region", { name: "Mesh", exact: true });
     await mesh.getByLabel("Global size", { exact: true }).fill("5");
     await mesh.getByLabel("Global size unit").selectOption("mm");

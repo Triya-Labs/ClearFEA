@@ -108,11 +108,29 @@ export async function findReusableMesh(db: D1Database, userId: string, hash: str
   return row === null ? null : toMesh(row);
 }
 
+/** Points the simulation's named mesh `key` at a mesh (M15.2): the latest made or reused for it. */
+function pointNamedMesh(db: D1Database, userId: string, simulationId: string, key: string, meshId: string): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO simulation_meshes (simulation_id, owner_id, mesh_key, mesh_id)
+       SELECT id, owner_id, ?, ? FROM simulations WHERE id = ? AND owner_id = ?
+       ON CONFLICT (simulation_id, mesh_key) DO UPDATE SET mesh_id = excluded.mesh_id, updated_at = ${NOW}`,
+    )
+    .bind(key, meshId, simulationId, userId);
+}
+
 /**
- * Makes an existing mesh of the user the simulation's mesh, without a new job or a charge. The
- * mesh must be on the simulation's geometry and not failed; returns false when it is not.
+ * Makes an existing mesh of the user the mesh of the simulation's named mesh `key` (M15.2),
+ * without a new job or a charge. The mesh must be on the simulation's geometry and not failed;
+ * returns false when it is not.
  */
-export async function linkMesh(db: D1Database, userId: string, simulationId: string, meshId: string): Promise<boolean> {
+export async function linkMesh(
+  db: D1Database,
+  userId: string,
+  simulationId: string,
+  meshId: string,
+  key: string,
+): Promise<boolean> {
   const linked = await db
     .prepare(
       `UPDATE simulations SET mesh_id = ?, updated_at = ${NOW}
@@ -122,18 +140,20 @@ export async function linkMesh(db: D1Database, userId: string, simulationId: str
     )
     .bind(meshId, simulationId, userId, meshId, userId)
     .run();
-  return linked.meta.changes === 1;
+  if (linked.meta.changes !== 1) return false;
+  await pointNamedMesh(db, userId, simulationId, key, meshId).run();
+  return true;
 }
 
 /**
- * Records a mesh with its settings hash, queues its mesh job and makes it the simulation's
- * mesh, in one batch so a mesh never exists without its job. The caller has checked that the
- * simulation is the user's and is on this geometry.
+ * Records a mesh with its settings hash, queues its mesh job and makes it the mesh of the
+ * simulation's named mesh `key` (M15.2), in one batch so a mesh never exists without its job.
+ * The caller has checked that the simulation is the user's and is on this geometry.
  */
 export async function createMesh(
   db: D1Database,
   userId: string,
-  request: MeshRequest & { simulationId: string; hash: string },
+  request: MeshRequest & { simulationId: string; hash: string; key: string },
 ): Promise<{ mesh: Mesh; job: Job }> {
   const id = crypto.randomUUID();
   const job = newJob(db, userId, "mesh", id, {
@@ -166,6 +186,7 @@ export async function createMesh(
           WHERE id = ? AND owner_id = ? AND geometry_id = ?`,
       )
       .bind(id, request.simulationId, userId, request.geometryId),
+    pointNamedMesh(db, userId, request.simulationId, request.key, id),
   ]);
   if (linked?.meta.changes !== 1) throw new Error("The simulation of a new mesh disappeared.");
   const [mesh, queued] = await Promise.all([getMesh(db, userId, id), getJob(db, userId, job.id)]);
@@ -181,20 +202,36 @@ export async function getMesh(db: D1Database, userId: string, meshId: string): P
   return row === null ? null : toMesh(row);
 }
 
-/** The simulation's latest mesh, or null when it has none or is not the user's. */
+/**
+ * The latest mesh made or reused for the simulation's named mesh `key` (M15.2), or null when it
+ * has none or the simulation is not the user's.
+ */
 export async function simulationMesh(
   db: D1Database,
   userId: string,
   simulationId: string,
+  key: string,
 ): Promise<Mesh | null> {
   const row = await db
     .prepare(
-      `SELECT meshes.* FROM meshes JOIN simulations s ON s.mesh_id = meshes.id
-        WHERE s.id = ? AND s.owner_id = ? AND meshes.owner_id = ?`,
+      `SELECT meshes.* FROM meshes JOIN simulation_meshes sm ON sm.mesh_id = meshes.id
+        WHERE sm.simulation_id = ? AND sm.mesh_key = ? AND sm.owner_id = ? AND meshes.owner_id = ?`,
     )
-    .bind(simulationId, userId, userId)
+    .bind(simulationId, key, userId, userId)
     .first<MeshRow>();
   return row === null ? null : toMesh(row);
+}
+
+/** The latest mesh of each named mesh of the simulation that has one, by the named mesh's id (M15.2). */
+export async function simulationMeshes(db: D1Database, userId: string, simulationId: string): Promise<Map<string, Mesh>> {
+  const { results } = await db
+    .prepare(
+      `SELECT sm.mesh_key AS mesh_key, meshes.* FROM meshes JOIN simulation_meshes sm ON sm.mesh_id = meshes.id
+        WHERE sm.simulation_id = ? AND sm.owner_id = ? AND meshes.owner_id = ?`,
+    )
+    .bind(simulationId, userId, userId)
+    .all<MeshRow & { mesh_key: string }>();
+  return new Map(results.map((row) => [row.mesh_key, toMesh(row)]));
 }
 
 export type MeshOutcome =

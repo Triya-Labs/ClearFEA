@@ -684,10 +684,14 @@ export interface LocalMeshSize {
   size: Quantity | null;
 }
 /**
+ * The settings of one mesh. Since M15.2 (ADR-115) a simulation can have several named meshes; their settings carry the mesh's id and name, which specs saved before have not.
+ *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "MeshSettings".
  */
 export interface MeshSettings {
+  id?: ItemId;
+  name?: ItemName;
   /**
    * Global element size, a length quantity greater than zero; null until entered.
    */
@@ -718,7 +722,13 @@ export interface SimulationSpec {
   materials: IsotropicMaterial[];
   supports: Support[];
   loads: Load[];
-  mesh: MeshSettings;
+  mesh: MeshSettings1;
+  /**
+   * The simulation's named meshes, each with its id and name (M15.2, ADR-115). Absent in specs saved before M15.2, which have one mesh, mesh. When present, mesh is a copy of one of them. A run's frozen spec leaves it out: it keeps the mesh it used, as mesh.
+   *
+   * @minItems 1
+   */
+  meshes?: [MeshSettings, ...MeshSettings[]];
   /**
    * The equation solver (ADR-063). Absent in specs saved before ADR-063, which means pastix. A run's frozen spec always names it, except for runs made before ADR-063, which were solved with spooles.
    */
@@ -735,6 +745,25 @@ export interface SimulationSpec {
    * Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json. Absent in specs saved before M4.2, where every candidate counts as detected.
    */
   bonds?: Bond[];
+}
+/**
+ * The settings of the mesh a run of this setup uses: the chosen one of meshes, with its id, when the simulation has named meshes (M15.2).
+ */
+export interface MeshSettings1 {
+  id?: ItemId;
+  name?: ItemName;
+  /**
+   * Global element size, a length quantity greater than zero; null until entered.
+   */
+  size: Quantity | null;
+  /**
+   * Element order (M2.8). Absent in specs saved before M2.8, which means 2.
+   */
+  order?: 1 | 2;
+  /**
+   * Local mesh sizes (M2.8). Absent in specs saved before M2.8, which means none.
+   */
+  local?: LocalMeshSize[];
 }
 /**
  * A simulation as its owner sees it.
@@ -930,7 +959,7 @@ export interface MeshResponse {
   reused?: boolean;
 }
 /**
- * Answer to GET /api/simulations/{id}/mesh: the simulation's latest mesh, or null before the first one is requested.
+ * Answer to GET /api/simulations/{id}/mesh: the latest mesh made or reused for the mesh a run of the saved setup uses, or null before the first one is requested.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "SimulationMeshResponse".
@@ -941,6 +970,34 @@ export interface SimulationMeshResponse {
    * On GET while the mesh job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112).
    */
   wait?: {};
+}
+/**
+ * Answer to GET /api/simulations/{id}/meshes (M15.2): each named mesh of the saved setup, in its order, with the latest mesh made or reused for it, or null before the first one is requested.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "SimulationMeshesResponse".
+ */
+export interface SimulationMeshesResponse {
+  meshes: {
+    /**
+     * The named mesh's id in the setup.
+     */
+    meshId: string;
+    mesh: MeshView | null;
+    /**
+     * While its mesh job has not finished: a JobWait (jobs.schema.json).
+     */
+    wait?: {};
+  }[];
+}
+/**
+ * Body of POST /api/simulations/{id}/mesh (M15.2), which may be empty: the named mesh of the saved setup to make, by its id; without it, the mesh a run uses.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "CreateMeshRequest".
+ */
+export interface CreateMeshRequest {
+  meshId?: string;
 }
 /**
  * Parameters of a solve job (ADR-030): the run's frozen spec and the mesh it is solved on. The worker writes the deck from these two alone.
@@ -1423,7 +1480,13 @@ export interface SimulationSpec1 {
   materials: IsotropicMaterial[];
   supports: Support[];
   loads: Load[];
-  mesh: MeshSettings;
+  mesh: MeshSettings1;
+  /**
+   * The simulation's named meshes, each with its id and name (M15.2, ADR-115). Absent in specs saved before M15.2, which have one mesh, mesh. When present, mesh is a copy of one of them. A run's frozen spec leaves it out: it keeps the mesh it used, as mesh.
+   *
+   * @minItems 1
+   */
+  meshes?: [MeshSettings, ...MeshSettings[]];
   /**
    * The equation solver (ADR-063). Absent in specs saved before ADR-063, which means pastix. A run's frozen spec always names it, except for runs made before ADR-063, which were solved with spooles.
    */
@@ -1602,6 +1665,8 @@ export const validateMeshStatus = validator<MeshStatus>(schema, "MeshStatus");
 export const validateMeshView = validator<MeshView>(schema, "MeshView");
 export const validateMeshResponse = validator<MeshResponse>(schema, "MeshResponse");
 export const validateSimulationMeshResponse = validator<SimulationMeshResponse>(schema, "SimulationMeshResponse");
+export const validateSimulationMeshesResponse = validator<SimulationMeshesResponse>(schema, "SimulationMeshesResponse");
+export const validateCreateMeshRequest = validator<CreateMeshRequest>(schema, "CreateMeshRequest");
 export const validateSolveParams = validator<SolveParams>(schema, "SolveParams");
 export const validateSimulatedMachine = validator<SimulatedMachine>(schema, "SimulatedMachine");
 export const validateXYZ = validator<XYZ>(schema, "XYZ");

@@ -27,6 +27,11 @@ import {
   localScopes,
   type MeshView,
   movesByDisplacement,
+  chosenMeshId,
+  type MeshSettings,
+  type NamedMesh,
+  namedMeshes,
+  withMeshes,
   type Quantity,
   type RunView,
   type SimulationSpec,
@@ -283,22 +288,33 @@ export function setupStatus(spec: SimulationSpec, topology?: TopologyTags): Map<
   const addLoadNote = temperatures ? "Add a fixed temperature, convection or radiation." : "Add a load.";
   result.set("loads", worst([status([], needsLoad ? [addLoadNote] : []), ...loads]));
 
-  const settings = status(errorsOf("mesh"), spec.mesh.size === null ? ["Enter a global mesh size."] : []);
-  const global = spec.mesh.size;
-  const locals = (spec.mesh.local ?? []).map((item) => {
-    const missing: string[] = [];
-    if (item.tags.length === 0) missing.push(`Pick the ${localScopes[item.scope].many} to refine.`);
-    if (item.size === null) missing.push("Enter the local size.");
-    const errors = errorsOf(item.id);
-    // Local sizes make the mesh finer (ADR-045); the worker refuses a larger one too.
-    if (errors.length === 0 && item.size !== null && global !== null && larger(item.size, global)) {
-      errors.push("The local size is larger than the global size. Enter one no larger, or make the global size larger.");
-    }
-    const s = status(errors, missing);
-    result.set(item.id, s);
-    return s;
-  });
-  result.set("mesh", worst([settings, ...locals]));
+  // Each named mesh (M15.2) by its id; the one runs use also as "mesh", and the Meshes group
+  // takes its mark, since the others do not stop a run.
+  const chosen = chosenMeshId(spec);
+  for (const mesh of namedMeshes(spec)) {
+    const settings = status(
+      errorsOf(mesh.id === chosen ? "mesh" : mesh.id),
+      mesh.size === null ? ["Enter a global mesh size."] : [],
+    );
+    const global = mesh.size;
+    const locals = (mesh.local ?? []).map((item) => {
+      const missing: string[] = [];
+      if (item.tags.length === 0) missing.push(`Pick the ${localScopes[item.scope].many} to refine.`);
+      if (item.size === null) missing.push("Enter the local size.");
+      const errors = errorsOf(item.id);
+      // Local sizes make the mesh finer (ADR-045); the worker refuses a larger one too.
+      if (errors.length === 0 && item.size !== null && global !== null && larger(item.size, global)) {
+        errors.push("The local size is larger than the global size. Enter one no larger, or make the global size larger.");
+      }
+      const s = status(errors, missing);
+      result.set(item.id, s);
+      return s;
+    });
+    const s = worst([settings, ...locals]);
+    result.set(mesh.id, s);
+    if (mesh.id === chosen) result.set("mesh", s);
+  }
+  result.set("meshes", result.get("mesh") ?? { mark: "incomplete", notes: [] });
   return result;
 }
 
@@ -415,7 +431,9 @@ export function meshStatus(settings: ItemStatus, spec: SimulationSpec, mesh: Mes
 
 /** The smallest n for which `${prefix}-${n}` is not an id in the spec. */
 function nextNumber(spec: SimulationSpec, prefix: string): number {
-  const ids = new Set([...spec.materials, ...spec.supports, ...spec.loads, ...(spec.mesh.local ?? [])].map((item) => item.id));
+  const locals = namedMeshes(spec).flatMap((m) => m.local ?? []);
+  const meshes = namedMeshes(spec);
+  const ids = new Set([...spec.materials, ...spec.supports, ...spec.loads, ...locals, ...meshes].map((item) => item.id));
   let n = 1;
   while (ids.has(`${prefix}-${n}`)) n += 1;
   return n;
@@ -533,14 +551,20 @@ export function addLocalSize(
   spec: SimulationSpec,
   scope: LocalMeshScope,
   tags: readonly number[],
+  meshId: string = chosenMeshId(spec),
 ): { spec: SimulationSpec; id: string } {
   const n = nextNumber(spec, "local");
   const item: LocalMeshSize = { id: `local-${n}`, name: `Local size ${n}`, scope, tags: [...tags], size: null };
-  return { id: item.id, spec: { ...spec, mesh: { ...spec.mesh, local: [...(spec.mesh.local ?? []), item] } } };
+  const meshes = namedMeshes(spec).map((m) => (m.id === meshId ? { ...m, local: [...(m.local ?? []), item] } : m));
+  return { id: item.id, spec: withMeshes(spec, meshes, chosenMeshId(spec)) };
 }
 
+/** Replaces a local size, in whichever named mesh holds it. */
 export function updateLocalSize(spec: SimulationSpec, item: LocalMeshSize): SimulationSpec {
-  return { ...spec, mesh: { ...spec.mesh, local: (spec.mesh.local ?? []).map((l) => (l.id === item.id ? item : l)) } };
+  const meshes = namedMeshes(spec).map((m) =>
+    m.local === undefined ? m : { ...m, local: m.local.map((l) => (l.id === item.id ? item : l)) },
+  );
+  return withMeshes(spec, meshes, chosenMeshId(spec));
 }
 
 /**
@@ -604,10 +628,9 @@ export function setBondStatus(
  * left without one.
  */
 export function removeItem(spec: SimulationSpec, id: string): SimulationSpec {
-  const local = spec.mesh.local;
+  const meshes = namedMeshes(spec).map((m) => (m.local === undefined ? m : { ...m, local: m.local.filter((l) => l.id !== id) }));
   return {
-    ...spec,
-    mesh: local === undefined ? spec.mesh : { ...spec.mesh, local: local.filter((l) => l.id !== id) },
+    ...withMeshes(spec, meshes, chosenMeshId(spec)),
     materials: spec.materials.filter((m) => m.id !== id),
     supports: spec.supports.filter((s) => s.id !== id),
     loads: spec.loads.filter((l) => l.id !== id),
@@ -620,14 +643,74 @@ export function removeItem(spec: SimulationSpec, id: string): SimulationSpec {
  * them or a load without faces.
  */
 export function facesOf(spec: SimulationSpec, id: string): number[] | null {
-  const local = (spec.mesh.local ?? []).find((l) => l.id === id && l.scope === "faces");
+  const local = localSizeOf(spec, id);
+  if (local !== undefined && local.scope !== "faces") return null;
   if (local) return local.tags;
   return [...spec.supports, ...spec.loads.filter(loadHasFaces)].find((item) => item.id === id)?.faces ?? null;
 }
 
 /** The local mesh size with this id, or undefined. */
 export function localSizeOf(spec: SimulationSpec, id: string): LocalMeshSize | undefined {
-  return (spec.mesh.local ?? []).find((l) => l.id === id);
+  return namedMeshes(spec)
+    .flatMap((m) => m.local ?? [])
+    .find((l) => l.id === id);
+}
+
+/** The named mesh a local size belongs to (M15.2), or undefined when the id names none. */
+export function localSizeMesh(spec: SimulationSpec, id: string): NamedMesh | undefined {
+  return namedMeshes(spec).find((m) => (m.local ?? []).some((l) => l.id === id));
+}
+
+/** The named mesh with this id (M15.2), or undefined. */
+export function namedMeshOf(spec: SimulationSpec, id: string): NamedMesh | undefined {
+  return namedMeshes(spec).find((m) => m.id === id);
+}
+
+/**
+ * The spec as the panels of one named mesh see it (M15.2): that mesh as spec.mesh, so the mesh
+ * and local size panels and checks work on it as on the mesh a run uses.
+ */
+export function meshView(spec: SimulationSpec, mesh: NamedMesh): SimulationSpec {
+  return { ...spec, mesh };
+}
+
+/** The spec with a named mesh's settings replaced, keeping its id and name and which mesh runs use. */
+export function updateNamedMesh(spec: SimulationSpec, id: string, settings: MeshSettings): SimulationSpec {
+  const meshes = namedMeshes(spec).map((m) => (m.id === id ? { ...settings, id: m.id, name: m.name } : m));
+  return withMeshes(spec, meshes, chosenMeshId(spec));
+}
+
+/** Renames a named mesh. */
+export function renameNamedMesh(spec: SimulationSpec, id: string, name: string): SimulationSpec {
+  return withMeshes(
+    spec,
+    namedMeshes(spec).map((m) => (m.id === id ? { ...m, name } : m)),
+    chosenMeshId(spec),
+  );
+}
+
+/** Makes a named mesh the one runs use (M15.2). */
+export function chooseMesh(spec: SimulationSpec, id: string): SimulationSpec {
+  return withMeshes(spec, namedMeshes(spec), id);
+}
+
+/**
+ * Adds a named mesh with the global size and order of the mesh runs use and no local sizes, so
+ * a finer or coarser mesh is one change away.
+ */
+export function addNamedMesh(spec: SimulationSpec): { spec: SimulationSpec; id: string } {
+  const n = nextNumber(spec, "mesh");
+  const id = `mesh-${n}`;
+  const { size, order } = spec.mesh;
+  const added: NamedMesh = { id, name: `Mesh ${n}`, size, ...(order === undefined ? {} : { order }), local: [] };
+  return { id, spec: withMeshes(spec, [...namedMeshes(spec), added], chosenMeshId(spec)) };
+}
+
+/** Deletes a named mesh; the last one stays. When runs used it, they use the first one left. */
+export function deleteNamedMesh(spec: SimulationSpec, id: string): SimulationSpec {
+  const left = namedMeshes(spec).filter((m) => m.id !== id);
+  if (left.length === 0) return spec;
+  return withMeshes(spec, left, chosenMeshId(spec) === id ? (left[0]?.id ?? "") : chosenMeshId(spec));
 }
 
 /** The Run item's mark from the simulation's latest run, or null before the first run. */

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Settings panels for the mesh: the global element size (M1.6), the element order and local
+// Settings panels for the meshes: the simulation's named meshes, one of which runs use (M15.2,
+// ADR-135); and for each, its name, the global element size (M1.6), the element order and local
 // sizes on faces, edges or bodies (M2.8), a button that meshes the geometry with the saved
-// settings, and what the latest mesh is with its quality summary. While the Mesh panel is open
-// the viewer draws the mesh; while a local size is open it shows the geometry to pick from.
+// settings, and what its latest mesh is with its quality summary. While a mesh's panel is open
+// the viewer draws that mesh; while a local size is open it shows the geometry to pick from.
 
 import {
   type ElementOrder,
@@ -19,6 +20,71 @@ import { QuantityInput } from "../units/QuantityInput";
 import { Notes } from "./ItemPanels";
 import { BodiesField, FacesField, TagsField, TextField } from "./fields";
 import { type ItemStatus, meshIsCurrent, removeItem, updateLocalSize } from "./spec";
+
+/** One named mesh as the Meshes panel lists it. */
+export type MeshListing = {
+  id: string;
+  name: string;
+  /** True for the mesh runs use. */
+  chosen: boolean;
+  status: ItemStatus | undefined;
+  mesh: MeshView | null;
+};
+
+/** The simulation's named meshes (M15.2): which one runs use, and a button to add another. */
+export function MeshesPanel({
+  meshes,
+  onOpen,
+  onAdd,
+}: {
+  meshes: readonly MeshListing[];
+  onOpen: (id: string) => void;
+  onAdd: () => void;
+}) {
+  return (
+    <section className="setup-panel" aria-label="Meshes">
+      <h2 className="pane-title">Meshes</h2>
+      <p className="field-hint">
+        A simulation can keep several meshes, for example a coarse one to check the setup and a fine one for the
+        results. A run uses the mesh marked for runs; pick another in its panel.
+      </p>
+      <ul className="plain-list">
+        {meshes.map((m) => (
+          <li key={m.id}>
+            <button type="button" className="link-button" onClick={() => onOpen(m.id)}>
+              {m.name}
+            </button>{" "}
+            <span className="field-hint">
+              {m.chosen ? "used by runs; " : ""}
+              {m.mesh === null
+                ? "not generated"
+                : m.mesh.status === "ready"
+                  ? `${count(m.mesh.elementCount)} elements`
+                  : m.mesh.status === "meshing"
+                    ? "being made"
+                    : "failed"}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <button type="button" onClick={onAdd}>
+        Add mesh
+      </button>
+    </section>
+  );
+}
+
+/** What the Mesh panel of one named mesh (M15.2) shows and does besides its settings. */
+export type NamedMeshControls = {
+  name: string;
+  /** True when runs use this mesh. */
+  chosen: boolean;
+  /** True when the simulation has another mesh, so this one can be deleted. */
+  deletable: boolean;
+  onRename: (name: string) => void;
+  onChoose: () => void;
+  onDelete: () => void;
+};
 
 const count = (n: number | null) => (n ?? 0).toLocaleString("en-US");
 
@@ -75,10 +141,12 @@ export function MeshPanel({
   requestProblem,
   reused = false,
   wait = null,
+  named,
   onChange,
   onGenerate,
   onAddLocal,
 }: {
+  /** The spec as this mesh's panel sees it: the mesh shown as spec.mesh. */
   spec: SimulationSpec;
   status: ItemStatus | undefined;
   mesh: MeshView | null;
@@ -90,6 +158,8 @@ export function MeshPanel({
   reused?: boolean;
   /** How the mesh job is getting on while the mesh is being made (M11.2). */
   wait?: JobWait | null;
+  /** The mesh's name and its place among the simulation's meshes (M15.2). */
+  named?: NamedMeshControls;
   onChange: (spec: SimulationSpec) => void;
   onGenerate: () => void;
   /** Adds a local size of the scope, taking the viewer's selection where it fits. */
@@ -102,8 +172,27 @@ export function MeshPanel({
   const canGenerate = size !== null && saved && !requesting && !meshing && !(current && mesh?.status === "ready");
   return (
     <section className="setup-panel" aria-label="Mesh">
-      <h2 className="pane-title">Mesh</h2>
+      <h2 className="pane-title">{named?.name ?? "Mesh"}</h2>
       <Notes status={status} />
+      {named !== undefined && (
+        <>
+          <TextField label="Name" value={named.name} onChange={named.onRename} />
+          <div className="field">
+            {named.chosen ? (
+              <span className="field-hint">Runs use this mesh.</span>
+            ) : (
+              <>
+                <span className="field-hint">Runs use another mesh of this simulation.</span>
+                <div className="field-actions">
+                  <button type="button" onClick={named.onChoose}>
+                    Use this mesh for runs
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </>
+      )}
       <QuantityInput
         label="Global size"
         kind="length"
@@ -191,6 +280,11 @@ export function MeshPanel({
         </div>
       )}
       <MachineStartNote wait={meshing ? wait : null} />
+      {named?.deletable && (
+        <button type="button" className="setup-remove" onClick={named.onDelete}>
+          Delete mesh
+        </button>
+      )}
     </section>
   );
 }

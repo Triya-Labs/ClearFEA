@@ -1284,6 +1284,16 @@ fieldset.field {
   white-space: nowrap;
 }
 
+.tree-badge {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 15px;
+}
+
 .mark {
   flex: none;
   width: 8px;

@@ -190,7 +190,7 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
   });
 
   await test.step("mesh", async () => {
-    await treeRow(page, "Mesh").click();
+    await treeRow(page, "Mesh 1").click();
     const mesh = page.getByRole("region", { name: "Mesh", exact: true });
     await mesh.getByLabel("Global size", { exact: true }).fill("5");
     await mesh.getByLabel("Global size unit").selectOption("mm");

@@ -14,6 +14,7 @@ import type {
   LocalMeshScope,
   LocalSizeParams,
   Load,
+  MeshSettings,
   PropertyTable,
   Quantity,
   SimulationSpec,
@@ -303,6 +304,65 @@ export const localScopes = {
   bodies: { label: "Bodies", one: "body", many: "bodies" },
 } as const satisfies Record<LocalMeshScope, { label: string; one: string; many: string }>;
 
+/** The id and name of the one mesh of a spec saved before M15.2, which has no meshes list. */
+export const FIRST_MESH_ID = "mesh-1";
+export const FIRST_MESH_NAME = "Mesh 1";
+
+/** One of a simulation's named meshes (M15.2, ADR-115): its settings with its id and name. */
+export type NamedMesh = MeshSettings & { id: string; name: string };
+
+/**
+ * The simulation's named meshes in the order the tree lists them: its meshes list, or for a spec
+ * saved before M15.2 its one mesh as "Mesh 1".
+ */
+export function namedMeshes(spec: Pick<SimulationSpec, "mesh" | "meshes">): NamedMesh[] {
+  if (spec.meshes !== undefined) {
+    return spec.meshes.map((m, k) => ({ ...m, id: m.id ?? `${FIRST_MESH_ID}-${k}`, name: m.name ?? `Mesh ${k + 1}` }));
+  }
+  return [{ ...spec.mesh, id: spec.mesh.id ?? FIRST_MESH_ID, name: spec.mesh.name ?? FIRST_MESH_NAME }];
+}
+
+/** The id of the mesh a run of the setup uses: the one spec.mesh copies (M15.2). */
+export function chosenMeshId(spec: Pick<SimulationSpec, "mesh">): string {
+  return spec.mesh.id ?? FIRST_MESH_ID;
+}
+
+/** JSON text with object keys sorted, so two values compare by content, not key order. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/**
+ * The spec with its named meshes set to `meshes` and the mesh a run uses set to the one with id
+ * `chosen` (the first when no mesh has that id). One mesh, unnamed and with the first id, is
+ * written as a spec without a meshes list, as before M15.2.
+ */
+export function withMeshes(spec: SimulationSpec, meshes: readonly NamedMesh[], chosen: string): SimulationSpec {
+  const pick = meshes.find((m) => m.id === chosen) ?? meshes[0];
+  if (pick === undefined) throw new Error("A simulation has at least one mesh.");
+  const { meshes: _, ...rest } = spec;
+  if (meshes.length === 1 && pick.id === FIRST_MESH_ID && pick.name === FIRST_MESH_NAME) {
+    const { id: _id, name: _name, ...settings } = pick;
+    return { ...rest, mesh: settings };
+  }
+  const [first, ...others] = meshes.map((m) => ({ ...m }));
+  if (first === undefined) throw new Error("A simulation has at least one mesh.");
+  return { ...rest, mesh: { ...pick }, meshes: [first, ...others] };
+}
+
+/** The spec a run freezes (M15.2): without the named meshes, keeping the one it uses as mesh. */
+export function runSpec(spec: SimulationSpec): SimulationSpec {
+  const { meshes: _, ...rest } = spec;
+  return rest;
+}
+
 /** The element order of meshes made for the spec: 2 unless set (specs saved before M2.8 have none). */
 export function elementOrder(spec: SimulationSpec): ElementOrder {
   return spec.mesh.order ?? 2;
@@ -551,7 +611,8 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
     ...spec.materials.map((m) => ({ id: m.id, label: `material "${m.name}"` })),
     ...spec.supports.map((s) => ({ id: s.id, label: `support "${s.name}"` })),
     ...spec.loads.map((l) => ({ id: l.id, label: `load "${l.name}"` })),
-    ...(spec.mesh.local ?? []).map((l) => ({ id: l.id, label: `local mesh size "${l.name}"` })),
+    ...(spec.meshes === undefined ? [] : namedMeshes(spec).map((m) => ({ id: m.id, label: `mesh "${m.name}"` }))),
+    ...namedMeshes(spec).flatMap((m) => (m.local ?? []).map((l) => ({ id: l.id, label: `local mesh size "${l.name}"` }))),
   ];
   for (const entry of items) {
     if (ids.has(entry.id)) add(entry.id, `The id "${entry.id}" of ${entry.label} is used by another item; ids must be unique.`);
@@ -646,7 +707,20 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
     unitProblem(spec.stressFreeTemperature ?? null, "temperature", "The stress-free temperature", false),
   );
   add("mesh", unitProblem(spec.mesh.size, "length", "The global mesh size", true));
-  for (const item of spec.mesh.local ?? []) {
+  if (spec.meshes !== undefined) {
+    // The named meshes (M15.2): each has an id and a name, and the mesh a run uses is one of them.
+    const chosen = spec.meshes.find((m) => m.id !== undefined && m.id === spec.mesh.id);
+    if (spec.meshes.some((m) => m.id === undefined || m.name === undefined)) add("mesh", "Every mesh of the list needs an id and a name.");
+    if (chosen === undefined || canonicalJson(chosen) !== canonicalJson(spec.mesh)) {
+      add("mesh", "The mesh a run uses must be one of the simulation's meshes, with the same settings.");
+    }
+    for (const other of spec.meshes) {
+      if (other === chosen || other.id === undefined) continue;
+      add(other.id, unitProblem(other.size, "length", `The global size of mesh "${other.name ?? other.id}"`, true));
+    }
+  }
+  const otherLocals = spec.meshes === undefined ? [] : namedMeshes(spec).filter((m) => m.id !== spec.mesh.id).flatMap((m) => m.local ?? []);
+  for (const item of [...(spec.mesh.local ?? []), ...otherLocals]) {
     add(item.id, unitProblem(item.size, "length", `The size of local mesh size "${item.name}"`, true));
     const repeated = item.tags.filter((tag, k) => item.tags.indexOf(tag) !== k);
     if (repeated.length > 0) {
@@ -723,7 +797,7 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
       bodies: known,
       edges: topology.edges === undefined ? undefined : new Set(topology.edges.map((e) => e.tag)),
     };
-    for (const item of spec.mesh.local ?? []) {
+    for (const item of namedMeshes(spec).flatMap((m) => m.local ?? [])) {
       const tags = tagsOf[item.scope];
       if (tags === undefined) {
         if (item.tags.length > 0) {

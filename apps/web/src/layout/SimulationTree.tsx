@@ -2,17 +2,19 @@
 // The workbench tree (M1.5; restructured in M15.1 after the SimScale flow, ADR-115): the project's
 // geometries, then its simulations; the open simulation unfolds into its geometry with its bodies
 // (M4.1), the analysis type (M5.1), the bonds between bodies (M4.2), materials, the boundary
-// conditions (supports and loads) with their items, the mesh (M1.6) with its local sizes (M2.8),
-// the run (M1.8) and the report (M7.1).
+// conditions (supports and loads) with their items, the named meshes (M1.6, many since M15.2) with
+// their local sizes (M2.8), the run (M1.8) and the report (M7.1).
 // A steady-state thermal analysis has no supports, so their group is left out unless the setup still lists some to delete.
 // Each row of the open simulation carries a complete / incomplete / error mark; selecting a row opens its settings.
 // Since the UI redesign (ADR-094) each row has an icon for its kind of item.
 
 import {
+  chosenMeshId,
   type GeometryStatus,
   type GeometryView,
   isModal,
   isThermal,
+  namedMeshes,
   type SimulationSpec,
   type SimulationView,
 } from "@clearfea/spec";
@@ -62,9 +64,12 @@ function Row({
   onSelect,
   depth = 0,
   icon: Icon,
+  badge,
 }: {
   id: string;
   label: string;
+  /** A word shown after the label, such as which mesh runs use. */
+  badge?: string;
   /** The row's mark; null for a row without one, such as a simulation that is not open. */
   status: ItemStatus | undefined | null;
   current: boolean;
@@ -78,12 +83,13 @@ function Row({
       type="button"
       className={`tree-row tree-depth-${depth}`}
       aria-current={current ? "true" : undefined}
-      aria-label={mark === null ? label : `${label}, ${markLabels[mark]}`}
+      aria-label={[badge === undefined ? label : `${label} (${badge})`, ...(mark === null ? [] : [markLabels[mark]])].join(", ")}
       title={status?.notes.join(" ")}
       onClick={() => onSelect(id)}
     >
       <Icon className="tree-icon" size={15} strokeWidth={1.8} aria-hidden="true" />
       <span className="tree-label">{label}</span>
+      {badge !== undefined && <span className="tree-badge">{badge}</span>}
       {mark !== null && <span className={`mark mark-${mark}`} aria-hidden="true" />}
     </button>
   );
@@ -104,6 +110,20 @@ function shownConditions(spec: SimulationSpec) {
       (group !== "supports" || !isThermal(spec) || spec.supports.length > 0) &&
       (group !== "loads" || !isModal(spec) || spec.loads.length > 0),
   );
+}
+
+/**
+ * The open simulation's mark: the worst of its items, leaving out the meshes runs do not use
+ * (M15.2), which do not stop a run.
+ */
+export function simulationStatus(spec: SimulationSpec, statuses: ReadonlyMap<string, ItemStatus>): ItemStatus {
+  const chosen = chosenMeshId(spec);
+  const unused = new Set(
+    namedMeshes(spec)
+      .filter((m) => m.id !== chosen)
+      .flatMap((m) => [m.id, ...(m.local ?? []).map((l) => l.id)]),
+  );
+  return worst([...statuses].flatMap(([id, status]) => (unused.has(id) ? [] : [status])));
 }
 
 /** The mark of the boundary conditions: the worst of the groups the tree shows. */
@@ -156,8 +176,17 @@ export function SimulationTree({
   bodyLabels?: ReadonlyMap<number, string>;
 }) {
   const open = setup.kind === "open" ? setup : null;
-  const row = (id: string, label: string, icon: LucideIcon, depth = 0, status = statuses.get(id)) => (
-    <Row id={id} label={label} icon={icon} status={status} current={selected === id} onSelect={onSelect} depth={depth} />
+  const row = (id: string, label: string, icon: LucideIcon, depth = 0, status = statuses.get(id), badge?: string) => (
+    <Row
+      id={id}
+      label={label}
+      icon={icon}
+      status={status}
+      current={selected === id}
+      onSelect={onSelect}
+      depth={depth}
+      badge={badge}
+    />
   );
   const geometryStatus = (listed: GeometryView): ItemStatus => {
     const shown = geometry?.id === listed.id ? geometry : listed;
@@ -211,7 +240,7 @@ export function SimulationTree({
                     id={simulation.id}
                     label={simulation.name}
                     icon={FlaskConical}
-                    status={open !== null && open.id === simulation.id ? worst([...statuses.values()]) : null}
+                    status={open !== null && open.id === simulation.id ? simulationStatus(open.spec, statuses) : null}
                     current={selected === "simulation" && openSimulationId === simulation.id}
                     onSelect={onPickSimulation}
                     depth={1}
@@ -264,10 +293,12 @@ function OpenSimulation({
 }: {
   spec: SimulationSpec;
   statuses: ReadonlyMap<string, ItemStatus>;
-  row: (id: string, label: string, icon: LucideIcon, depth?: number, status?: ItemStatus) => ReactNode;
+  row: (id: string, label: string, icon: LucideIcon, depth?: number, status?: ItemStatus, badge?: string) => ReactNode;
   bodyLabels?: ReadonlyMap<number, string>;
 }) {
   const conditions = shownConditions(spec);
+  const meshes = namedMeshes(spec);
+  const chosen = chosenMeshId(spec);
   const icon = (group: Group, type: string): LucideIcon =>
     group === "supports"
       ? (SUPPORT_ICONS[type as keyof typeof SUPPORT_ICONS] ?? Anchor)
@@ -317,14 +348,21 @@ function OpenSimulation({
         </li>
       )}
       <li>
-        {row("mesh", "Mesh", Grid3x3)}
-        {(spec.mesh.local ?? []).length > 0 && (
-          <ul className="tree">
-            {(spec.mesh.local ?? []).map((item) => (
-              <li key={item.id}>{row(item.id, item.name, Scan, 1)}</li>
-            ))}
-          </ul>
-        )}
+        {row("meshes", "Meshes", Grid3x3)}
+        <ul className="tree">
+          {meshes.map((mesh) => (
+            <li key={mesh.id}>
+              {row(mesh.id, mesh.name, Grid3x3, 1, statuses.get(mesh.id), meshes.length > 1 && mesh.id === chosen ? "used by runs" : undefined)}
+              {(mesh.local ?? []).length > 0 && (
+                <ul className="tree">
+                  {(mesh.local ?? []).map((item) => (
+                    <li key={item.id}>{row(item.id, item.name, Scan, 2)}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
       </li>
       <li>{row("run", "Run", Play)}</li>
       <li>{row("report", "Report", FileText)}</li>

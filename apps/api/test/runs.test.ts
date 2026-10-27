@@ -382,6 +382,21 @@ describe("starting a run", () => {
     expect(new TextDecoder().decode(await mesh.arrayBuffer())).toBe("mesh.bin content");
   });
 
+  it("runs the chosen named mesh and freezes it without the other meshes (M15.2)", async () => {
+    const id = await meshed();
+    const read = validateSimulationResponse(await (await call("GET", `/api/simulations/${id}`, { cookie: alice })).json());
+    if (!read.ok) throw new Error(read.errors.join(" "));
+    const spec = read.value.simulation.spec;
+    const chosen = { ...spec.mesh, id: "mesh-1", name: "Coarse" };
+    const other = { id: "mesh-2", name: "Fine", size: { value: 1, unit: "mm" } };
+    const put = await call("PUT", `/api/simulations/${id}/spec`, { json: { ...spec, mesh: chosen, meshes: [chosen, other] }, cookie: alice });
+    expect(put.status, await put.clone().text()).toBe(200);
+    // Naming the mesh does not change its settings, so the mesh made before is the chosen one's.
+    const run = await runOf(await startRun(id));
+    expect(run.spec.mesh).toEqual(chosen);
+    expect(run.spec.meshes).toBeUndefined();
+  });
+
   it("refuses a second run while one is solving", async () => {
     const id = await meshed();
     expect((await startRun(id)).status).toBe(201);

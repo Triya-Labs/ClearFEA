@@ -2,6 +2,8 @@
 import {
   bodyLabels as labelBodies,
   bondIsTied,
+  chosenMeshId,
+  namedMeshes,
   supportEdges,
   type GeometryView,
   type IsotropicMaterial,
@@ -39,7 +41,7 @@ import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
 import { BondsPanel } from "./setup/BondPanels";
 import { AnalysisPanel, GroupPanel, LoadPanel, MaterialPanel, SupportPanel } from "./setup/ItemPanels";
 import { MaterialChooser } from "./setup/MaterialLibrary";
-import { LocalSizePanel, MeshPanel } from "./setup/MeshPanel";
+import { LocalSizePanel, MeshesPanel, MeshPanel } from "./setup/MeshPanel";
 import { useDisplayUnits } from "./setup/displayUnits";
 import { ReportPanel } from "./setup/ReportPanel";
 import { DEFORMATIONS, QUANTITY_GROUPS, type ResultChoice, type RunBlocker, RunPanel } from "./setup/RunPanel";
@@ -48,16 +50,24 @@ import {
   addLoad,
   addLocalSize,
   addMaterial,
+  addNamedMesh,
   addSupport,
   bodyOf,
+  chooseMesh,
+  deleteNamedMesh,
   EDGES_NOT_KEPT,
   facesOf,
   type Group,
   type ItemStatus,
   type LoadType,
+  localSizeMesh,
   localSizeOf,
   meshIsCurrent,
   meshStatus,
+  meshView,
+  namedMeshOf,
+  renameNamedMesh,
+  updateNamedMesh,
   reportStatus,
   runStatus,
   type SupportType,
@@ -262,7 +272,8 @@ function Workbench({
   // Whether an open fixed support or prescribed displacement picks edges instead of faces.
   const [supportPicksEdges, setSupportPicksEdges] = useState(false);
   // The tree item whose settings are shown: "geometry", a group, or a spec item's id.
-  const [selected, setSelected] = useState("geometry");
+  // The open item; "mesh" stands for the mesh runs use (M15.2), which `selected` below names.
+  const [picked, setSelected] = useState("geometry");
   const [geometryRefresh, setGeometryRefresh] = useState(0);
   // The side panels can be folded away to give the viewer the whole width.
   const [treeShown, setTreeShown] = useState(true);
@@ -328,7 +339,12 @@ function Workbench({
   const { setup, edit } = simulation;
   const spec = setup.kind === "open" ? setup.spec : null;
   const meshes = useMesh(setup.kind === "open" ? setup.id : null, signedOut);
-  const { mesh } = meshes;
+  // The named mesh runs use (M15.2, ADR-135) and its latest mesh.
+  const chosenId = spec === null ? null : chosenMeshId(spec);
+  const mesh = chosenId === null ? null : (meshes.meshes.get(chosenId) ?? null);
+  const selected = picked === "mesh" && chosenId !== null ? chosenId : picked;
+  // The named mesh whose panel is open, or whose local size is.
+  const openMesh = spec === null ? undefined : (namedMeshOf(spec, selected) ?? localSizeMesh(spec, selected));
   const runs = useRun(setup.kind === "open" ? setup.id : null, signedOut);
   const solver = spec === null ? DEFAULT_SOLVER : specSolver(spec);
   const estimate = useEstimate(
@@ -373,12 +389,22 @@ function Workbench({
   const statuses = useMemo(() => {
     if (setup.kind !== "open") return new Map<string, ItemStatus>();
     const result = setupStatus(setup.spec, setup.topology);
-    const settings = result.get("mesh");
-    if (settings) result.set("mesh", meshStatus(settings, setup.spec, mesh));
+    // Each named mesh's mark says whether its latest mesh is made with its settings.
+    const chosen = chosenMeshId(setup.spec);
+    for (const named of namedMeshes(setup.spec)) {
+      const settings = result.get(named.id);
+      if (settings === undefined) continue;
+      const s = meshStatus(settings, meshView(setup.spec, named), meshes.meshes.get(named.id) ?? null);
+      result.set(named.id, s);
+      if (named.id === chosen) {
+        result.set("mesh", s);
+        result.set("meshes", s);
+      }
+    }
     result.set("run", runStatus(run));
     result.set("report", reportStatus(run));
     return result;
-  }, [setup, mesh, run]);
+  }, [setup, meshes.meshes, run]);
 
   /**
    * What stops the setup from being run now, in plain language (M1.12, ADR-034): the pre-run
@@ -394,7 +420,7 @@ function Workbench({
     // Without a mesh size the pre-run list already asks for one.
     if (setup.spec.mesh.size !== null) {
       if (mesh === null || mesh.status === "failed") {
-        blockers.push({ message: "There is no mesh. Generate it under Mesh.", item: "mesh" });
+        blockers.push({ message: "There is no mesh. Generate it under Meshes.", item: "mesh" });
       } else if (!meshIsCurrent(setup.spec, mesh)) {
         blockers.push({
           message: sameMeshSettings(setup.spec, mesh)
@@ -456,7 +482,9 @@ function Workbench({
     if (spec !== null) {
       const group = groupOf(spec, selected);
       if (group !== null && groupOf(next, selected) === null) setSelected(group);
-      if (localSizeOf(spec, selected) !== undefined && localSizeOf(next, selected) === undefined) setSelected("mesh");
+      if (localSizeOf(spec, selected) !== undefined && localSizeOf(next, selected) === undefined) {
+        setSelected(localSizeMesh(spec, selected)?.id ?? "mesh");
+      }
       const local = localSizeOf(next, selected);
       if (local?.scope === "bodies") setSelection(new Set(bodyFaces(local)));
     }
@@ -478,7 +506,7 @@ function Workbench({
           : spec.bodies.length === 1
             ? spec.bodies.map((b) => b.tag)
             : [];
-    const added = addLocalSize(spec, scope, tags);
+    const added = addLocalSize(spec, scope, tags, openMesh?.id);
     edit(added.spec);
     setSelected(added.id);
     const item = localSizeOf(added.spec, added.id);
@@ -544,19 +572,53 @@ function Workbench({
     }
     if (spec === null || selected === "geometry") return null;
     const status = statuses.get(selected);
-    if (selected === "mesh") {
+    if (selected === "meshes") {
+      return (
+        <MeshesPanel
+          meshes={namedMeshes(spec).map((m) => ({
+            id: m.id,
+            name: m.name,
+            chosen: m.id === chosenId,
+            status: statuses.get(m.id),
+            mesh: meshes.meshes.get(m.id) ?? null,
+          }))}
+          onOpen={select}
+          onAdd={() => {
+            const added = addNamedMesh(spec);
+            edit(added.spec);
+            setSelected(added.id);
+          }}
+        />
+      );
+    }
+    const named = namedMeshOf(spec, selected);
+    if (named !== undefined) {
+      const shown = meshes.meshes.get(named.id) ?? null;
+      const many = namedMeshes(spec).length > 1;
       return (
         <MeshPanel
-          spec={spec}
+          key={named.id}
+          spec={meshView(spec, named)}
           status={status}
-          mesh={mesh}
+          mesh={shown}
           saved={simulation.save.kind === "saved"}
-          requesting={meshes.requesting}
-          requestProblem={meshes.requestProblem}
-          reused={meshes.reused}
-          wait={meshes.wait}
-          onChange={change}
-          onGenerate={() => void meshes.generate()}
+          requesting={meshes.requesting === named.id}
+          requestProblem={meshes.requestProblem?.meshId === named.id ? meshes.requestProblem.problem : undefined}
+          reused={shown !== null && meshes.reusedId === shown.id}
+          wait={meshes.wait?.meshId === named.id ? meshes.wait.wait : null}
+          named={{
+            name: named.name,
+            chosen: named.id === chosenId,
+            deletable: many,
+            onRename: (name) => edit(renameNamedMesh(spec, named.id, name)),
+            onChoose: () => edit(chooseMesh(spec, named.id)),
+            onDelete: () => {
+              edit(deleteNamedMesh(spec, named.id));
+              setSelected("meshes");
+            },
+          }}
+          onChange={(next) => edit(updateNamedMesh(spec, named.id, next.mesh))}
+          onGenerate={() => void meshes.generate(named.id)}
           onAddLocal={addLocal}
         />
       );
@@ -717,9 +779,9 @@ function Workbench({
   /** Why the mesh cannot be generated from the ribbon now, or null when it can. */
   function generateBlocker(): string | null {
     if (spec === null) return "Start the setup first.";
-    if (spec.mesh.size === null) return "Enter the global size under Mesh first.";
+    if ((openMesh ?? spec.mesh).size === null) return "Enter the global size under Meshes first.";
     if (simulation.save.kind !== "saved") return "Wait until all changes are saved.";
-    if (meshes.requesting || mesh?.status === "meshing") return "The mesh is being made.";
+    if (meshes.requesting !== null || meshes.wait !== null) return "A mesh is being made.";
     return null;
   }
 
@@ -816,7 +878,7 @@ function Workbench({
         onToggleSettings={() => setSettingsShown((was) => !was)}
       />
       <Ribbon
-        selected={showGeometry ? "geometry" : selected}
+        selected={showGeometry ? "geometry" : selected === chosenId ? "mesh" : selected}
         open={spec !== null}
         analysis={spec?.analysis ?? null}
         multiBody={(spec?.bodies.length ?? 0) > 1}
@@ -831,8 +893,10 @@ function Workbench({
         onAddLocal={addLocal}
         generate={{
           run: () => {
-            select("mesh");
-            void meshes.generate();
+            const id = openMesh?.id ?? chosenId;
+            if (id === null) return;
+            select(id);
+            void meshes.generate(id);
           },
           disabled: generateBlocker(),
         }}
@@ -865,7 +929,7 @@ function Workbench({
       />
       <Viewer
         geometry={geometry}
-        mesh={!showGeometry && selected === "mesh" ? mesh : null}
+        mesh={!showGeometry && spec !== null && namedMeshOf(spec, selected) !== undefined ? (meshes.meshes.get(selected) ?? null) : null}
         result={
           !showGeometry && selected === "run" && run?.status === "succeeded"
             ? { run, ...shownChoice, units: resultUnits }
@@ -902,7 +966,7 @@ function Workbench({
       </SettingsPanel>
       <JobStrip
         projectId={projectId}
-        refresh={`${geometry?.id}:${geometry?.status}|${mesh?.id}:${mesh?.status}|${run?.id}:${run?.status}`}
+        refresh={`${geometry?.id}:${geometry?.status}|${[...meshes.meshes.values()].map((m) => `${m.id}:${m.status}`).join(",")}|${run?.id}:${run?.status}`}
         onOpen={(job) => {
           if (job.simulationId !== null && simulationList.some((s) => s.id === job.simulationId)) {
             pickSimulation(job.simulationId, job.type === "report" ? "report" : "run");
