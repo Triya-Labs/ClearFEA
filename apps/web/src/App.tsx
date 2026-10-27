@@ -39,7 +39,7 @@ import { SettingsPanel } from "./layout/SettingsPanel";
 import { SimulationTree } from "./layout/SimulationTree";
 import { StatusBar } from "./layout/StatusBar";
 import { type Theme, useTheme } from "./layout/theme";
-import { type ResultPanel, Viewer, type ViewerCapture } from "./layout/Viewer";
+import { type ResultPanel, Viewer, type ViewerCapture, type ViewerTools } from "./layout/Viewer";
 import { SignIn } from "./session/SignIn";
 import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
 import { BondsPanel } from "./setup/BondPanels";
@@ -318,6 +318,7 @@ function Workbench({
   const [resultPanels, setResultPanels] = useState<ReadonlySet<ResultPanel>>(new Set());
   // The result view's screenshot and video (M17.2), which the ribbon calls.
   const capture = useRef<ViewerCapture | null>(null);
+  const viewerTools = useRef<ViewerTools | null>(null);
 
   // Face tags belong to one geometry, so a different geometry starts with no selection.
   const geometryId = geometry?.id;
@@ -898,6 +899,8 @@ function Workbench({
         panels={resultPanels}
         onPanelsChange={setResultPanels}
         capture={capture}
+        tools={viewerTools}
+        units={resultUnits}
       />
     ) : null;
 
@@ -1026,6 +1029,7 @@ function Workbench({
         resultPanels={resultPanels}
         onResultPanelsChange={setResultPanels}
         capture={capture}
+        tools={viewerTools}
         triad={showGeometry ? null : triad}
         preview={showGeometry ? (stepPreview?.mesh ?? null) : null}
       />
