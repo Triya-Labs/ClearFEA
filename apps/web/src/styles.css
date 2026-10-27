@@ -1680,6 +1680,7 @@ fieldset.field {
 }
 
 .viewer-panels > * {
+  flex-shrink: 0;
   pointer-events: auto;
 }
 
