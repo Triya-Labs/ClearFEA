@@ -117,6 +117,23 @@ export async function getProject(db: D1Database, userId: string, projectId: stri
   return row === null ? null : toProject(row);
 }
 
+export type TrashScope = "project" | "geometry" | "simulation" | "run";
+
+const TRASH_QUERIES: Record<TrashScope, string> = {
+  project: "SELECT 1 FROM projects p WHERE p.id = ?1 AND p.owner_id = ?2 AND p.deleted_at IS NOT NULL",
+  geometry: `SELECT 1 FROM geometries g JOIN projects p ON p.id = g.project_id
+              WHERE g.id = ?1 AND g.owner_id = ?2 AND p.deleted_at IS NOT NULL`,
+  simulation: `SELECT 1 FROM simulations s JOIN projects p ON p.id = s.project_id
+                WHERE s.id = ?1 AND s.owner_id = ?2 AND p.deleted_at IS NOT NULL`,
+  run: `SELECT 1 FROM runs r JOIN simulations s ON s.id = r.simulation_id JOIN projects p ON p.id = s.project_id
+         WHERE r.id = ?1 AND r.owner_id = ?2 AND p.deleted_at IS NOT NULL`,
+};
+
+/** Whether the user's project, geometry, simulation or run of that id is in a project in the trash (ADR-133). */
+export async function inTrash(db: D1Database, userId: string, scope: TrashScope, id: string): Promise<boolean> {
+  return (await db.prepare(TRASH_QUERIES[scope]).bind(id, userId).first()) !== null;
+}
+
 /** The user's projects outside the trash, oldest first. */
 export async function listProjects(db: D1Database, userId: string): Promise<Project[]> {
   const { results } = await db

@@ -78,7 +78,7 @@ import {
   type Simulation,
   saveSpec,
 } from "../db/simulations";
-import { getProject } from "../db/projects";
+import { getProject, inTrash } from "../db/projects";
 import { getReportOptions, saveReportOptions } from "../db/report";
 import { deleteView, listViews, saveView } from "../db/views";
 import type { Env } from "../env";
@@ -88,6 +88,7 @@ import { requireUser, type SessionEnv } from "../session";
 import { meshView } from "./meshes";
 import { projectUnitSystem } from "./projects";
 import { runView } from "./runs";
+import { IN_TRASH, refusesInTrash } from "./trash";
 
 export const simulations = new Hono<SessionEnv>();
 
@@ -141,6 +142,7 @@ simulations.post("/", async (c) => {
   if (geometry === null) {
     return c.json({ error: "There is no geometry with that id in your account." }, 404);
   }
+  if (await inTrash(c.env.DB, c.var.userId, "project", geometry.projectId)) return c.json({ error: IN_TRASH }, 409);
   if (geometry.status !== "ready") {
     const why =
       geometry.status === "failed"
@@ -182,7 +184,7 @@ simulations.get("/:id", async (c) => {
   return c.json({ simulation: view(simulation) } satisfies SimulationResponse);
 });
 
-simulations.put("/:id/spec", async (c) => {
+simulations.put("/:id/spec", refusesInTrash("simulation"), async (c) => {
   const body = await readBody(c.req.raw, validateSimulationSpec, "SimulationSpec", "simulation.schema.json");
   if ("error" in body) return c.json({ error: body.error }, 400);
   const spec = body.value;
@@ -219,7 +221,7 @@ simulations.get("/:id/mesh", async (c) => {
  * still-meshing mesh of the same geometry, scaling and settings, that mesh becomes the
  * simulation's mesh instead (M2.10, ADR-047).
  */
-simulations.post("/:id/mesh", launchesMachines, async (c) => {
+simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), async (c) => {
   const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
   if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
   const size = simulation.spec.mesh.size;
@@ -368,7 +370,7 @@ simulations.get("/:id/estimate", async (c) => {
  * than the wallet holds (M8.1, ADR-080). The run is stopped if it is still solving at its stop
  * limit, a multiple of the estimated time that the body may set (M8.3, ADR-087).
  */
-simulations.post("/:id/runs", launchesMachines, async (c) => {
+simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), async (c) => {
   let request: CreateRunRequest = {};
   // An empty body asks for the recommended size.
   if ((await c.req.raw.clone().text()) !== "") {
@@ -448,7 +450,7 @@ simulations.get("/:id/views", async (c) => {
   return c.json({ views } satisfies ViewListResponse);
 });
 
-simulations.post("/:id/views", async (c) => {
+simulations.post("/:id/views", refusesInTrash("simulation"), async (c) => {
   const body = await readBody(c.req.raw, validateSaveViewRequest, "SaveViewRequest", "view.schema.json");
   if ("error" in body) return c.json({ error: body.error }, 400);
   const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
@@ -467,7 +469,7 @@ simulations.post("/:id/views", async (c) => {
   return c.json({ view: saved.view } satisfies ViewResponse, saved.created ? 201 : 200);
 });
 
-simulations.delete("/:id/views/:viewId", async (c) => {
+simulations.delete("/:id/views/:viewId", refusesInTrash("simulation"), async (c) => {
   if (!(await deleteView(c.env.DB, c.var.userId, c.req.param("id"), c.req.param("viewId")))) {
     return c.json({ error: "There is no saved view with that id in this simulation." }, 404);
   }
@@ -508,7 +510,7 @@ simulations.get("/:id/report-options", async (c) => {
   return c.json(await reportOptionsView(c.env.DB, c.var.userId, simulation));
 });
 
-simulations.put("/:id/report-options", async (c) => {
+simulations.put("/:id/report-options", refusesInTrash("simulation"), async (c) => {
   const body = await readBody(c.req.raw, validateReportOptions, "ReportOptions", "report.schema.json");
   if ("error" in body) return c.json({ error: body.error }, 400);
   const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));

@@ -481,6 +481,62 @@ describe("a simulation's own project", () => {
   });
 });
 
+describe("a project in the trash", () => {
+  it("refuses all new work until it is restored, but still reads and lets a run be cancelled or pinned", async () => {
+    const pumps = await newFolder(alice, "Pumps");
+    const housing = await newProject(alice, "Housing", pumps.id);
+    const ids = await work(housing.id);
+    const view = { name: "Iso", settings: { camera: { position: [1, 1, 1], target: [0, 0, 0] }, hiddenBodies: [], result: null } };
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const changes: Array<[string, string, unknown?]> = [
+      ["POST", "/api/simulations", { geometryId: ids.geometryId, name: "Another" }],
+      ["PUT", `/api/simulations/${ids.simulationId}/spec`, fixture],
+      ["POST", `/api/simulations/${ids.simulationId}/mesh`],
+      ["POST", `/api/simulations/${ids.simulationId}/runs`],
+      ["POST", `/api/simulations/${ids.simulationId}/views`, view],
+      ["DELETE", `/api/simulations/${ids.simulationId}/views/${ids.viewId}`],
+      ["PUT", `/api/simulations/${ids.simulationId}/report-options`, defaultReportOptions("Report", "si")],
+      ["POST", `/api/geometries/${ids.geometryId}/unit`, { unit: "in" }],
+      ["POST", `/api/runs/${ids.runId}/rerun`],
+      ["POST", `/api/runs/${ids.runId}/report`, { format: "pdf" }],
+      ["DELETE", `/api/runs/${ids.runId}/figures`],
+      ["POST", `/api/runs/${ids.runId}/share`],
+    ];
+    const figure = () =>
+      exports.default.fetch(`http://localhost/api/runs/${ids.runId}/figures/view/${ids.viewId}?position=0`, {
+        method: "PUT",
+        headers: { Cookie: alice, "Content-Type": "application/octet-stream" },
+        body: png,
+      });
+    const before = await count("SELECT COUNT(*) AS n FROM jobs");
+    async function refusesAll() {
+      for (const [method, path, body] of changes) {
+        expect(await errorOf(await call(method, path, alice, body), 409), `${method} ${path}`).toMatch(/in the trash\. Restore it/);
+      }
+      expect(await errorOf(await figure(), 409)).toMatch(/in the trash/);
+      // Another user's ids still answer as missing, whatever the trash holds.
+      expect((await call("POST", `/api/simulations/${ids.simulationId}/mesh`, bob)).status).toBe(404);
+      expect((await call("GET", `/api/simulations/${ids.simulationId}`, alice)).status).toBe(200);
+      expect((await call("GET", `/api/runs/${ids.runId}`, alice)).status).toBe(200);
+      expect((await call("PUT", `/api/runs/${ids.runId}/pin`, alice, { pinned: true })).status).toBe(200);
+    }
+
+    // Trashed with its folder, then on its own: either way the project is in the trash.
+    await folder(alice, pumps.id, "trash");
+    await refusesAll();
+    await folder(alice, pumps.id, "restore");
+    await project(alice, housing.id, "trash");
+    await refusesAll();
+    expect(await count("SELECT COUNT(*) AS n FROM jobs")).toBe(before);
+    expect(await count("SELECT COUNT(*) AS n FROM simulations WHERE project_id = ?", housing.id)).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM views WHERE simulation_id = ?", ids.simulationId)).toBe(1);
+
+    await project(alice, housing.id, "restore");
+    expect((await call("POST", `/api/simulations/${ids.simulationId}/views`, alice, view)).status).toBe(201);
+    expect((await call("POST", `/api/runs/${ids.runId}/share`, alice)).status).toBe(201);
+  });
+});
+
 describe("the thumbnail", () => {
   /** A PNG of the given size: signature and IHDR are all the API reads. */
   function png(width: number, height: number): Uint8Array {

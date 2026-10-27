@@ -16,6 +16,7 @@ import { getRun } from "../db/runs";
 import { listViews } from "../db/views";
 import { imageInfo } from "../logo";
 import { requireUser, type SessionEnv } from "../session";
+import { refusesInTrash } from "./trash";
 
 export const reportFigures = new Hono<SessionEnv>();
 
@@ -48,7 +49,7 @@ reportFigures.get("/:id/figures", async (c) => {
 });
 
 /** Removes every figure of the run, before a new set is captured. */
-reportFigures.delete("/:id/figures", async (c) => {
+reportFigures.delete("/:id/figures", refusesInTrash("run"), async (c) => {
   const run = await getRun(c.env.DB, c.var.userId, c.req.param("id"));
   if (run === null) return c.json({ error: NOT_FOUND }, 404);
   const figures = await listFigures(c.env.DB, c.var.userId, run.id);
@@ -63,7 +64,7 @@ reportFigures.delete("/:id/figures", async (c) => {
  * Stores one figure: the PNG as the body, the caption and position in the query. A support or
  * load must be one of the run's frozen setup, a view one of the simulation's saved views.
  */
-reportFigures.put("/:id/figures/:kind/:item", async (c) => {
+reportFigures.put("/:id/figures/:kind/:item", refusesInTrash("run"), async (c) => {
   const kind = c.req.param("kind") as ReportFigureKind;
   const item = c.req.param("item");
   if (!ReportFigureKindValues.includes(kind) || !ITEM.test(item)) {

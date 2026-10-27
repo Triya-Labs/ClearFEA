@@ -28,6 +28,7 @@ import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
 import { requireUser, type SessionEnv } from "../session";
 import { projectUnitSystem } from "./projects";
 import { runView } from "./runs";
+import { refusesInTrash } from "./trash";
 
 export const reports = new Hono<SessionEnv>();
 
@@ -93,7 +94,7 @@ reports.get("/:id/report", async (c) => {
 });
 
 /** Queues a report of a solved run, unless one is already being made. */
-reports.post("/:id/report", launchesMachines, async (c) => {
+reports.post("/:id/report", launchesMachines, refusesInTrash("run"), async (c) => {
   const run = await getRun(c.env.DB, c.var.userId, c.req.param("id"));
   if (run === null) return c.json({ error: NOT_FOUND }, 404);
   if (run.status !== "succeeded") {
