@@ -66,6 +66,7 @@ Rules that keep the chain intact:
 - Gmsh and OpenCASCADE versions are pinned. Tags are only guaranteed stable for the same file with the same versions.
 - The mesh job re-imports the STEP file and compares each face's area and centroid (and each edge's length, box and faces) against `topology.json`. Any mismatch fails the job as a platform fault.
 - A geometry record is immutable. A new upload is a new geometry with new tags.
+- Since M16.3 the browser reads a chosen file first with its own OpenCASCADE (occt-import-js, pinned; ADR-117, ADR-140) for a preview and to refuse a broken or empty file before upload. Its faces are never picked or stored: the chain starts at the server's import. M16.4 found the two numberings agree on every test model, but the rule stands for files from other CAD systems.
 
 Milestone M1 starts with a spike that proves this chain on three models before any UI is built on it.
 
@@ -291,13 +292,14 @@ React, Vite, TypeScript, three.js.
 - **Viewer:** renders the display mesh with one pickable group per face. Hover highlights a face; click adds it to the active selection. Result mode colours surface nodes from the field arrays with a legend, deformed shape scaling, cut planes and probes. A modal run's mode shape, picked in the Run panel's frequency table, is drawn at a tenth of the model's size and can swing, animated in the vertex shader (ADR-071). Bodies can be hidden in every mode, and the camera, hidden bodies and result display can be saved as named views of the simulation (ADR-055).
 - **Quantity input:** one shared component for every physical value (`apps/web/src/units/QuantityInput.tsx`): number field plus unit dropdown, limited to units of the right kind, defaulting to the project system. The system is chosen under the simulation tree.
 - **State:** the `SimulationSpec` is the single source of truth for setup. The UI edits it and saves it through the API; nothing about the setup lives only in component state.
+- **STEP preview (M16.3):** `src/geometry/stepWorker.ts` reads a chosen file in a module web worker before upload; the viewer draws the picture, unpickable, until the import's display mesh arrives (ADR-140).
 - **Desktop only.** Minimum supported width is a laptop screen.
 
 Design direction: quiet and dense enough for engineering work, with the viewer taking most of the screen.
 
 ## 10. Security and privacy
 
-- STEP files are untrusted input to a large native parser. The worker container runs as a non-root user, with no network access except the API and storage endpoints, and with CPU, memory and time limits.
+- STEP files are untrusted input to a large native parser. The browser's preview parses them too, in a web worker in the user's own browser with no access to the page or the API, on the user's own file. The worker container runs as a non-root user, with no network access except the API and storage endpoints, and with CPU, memory and time limits.
 - One job at a time per machine in the cloud, each in its own working folder deleted when the job ends. On the closed beta a machine stays 10 minutes after its last job and may take the next user's job (ADR-095 item 7); a fresh machine per job remains the design for a public beta.
 - The worker holds no long-lived storage credentials; transfer URLs are scoped to one job and expire.
 - Share links carry a random token; only its hash is stored. Since M8.7 (ADR-083) a succeeded run has at most one; it opens the run's results read-only at `/share/<token>` (served by `/api/shared/:token`), never the owner's other records, and a revoked token answers like an unknown one.
