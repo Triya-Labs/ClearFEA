@@ -6,7 +6,7 @@ Current state of the project. Update this file at the end of every working sessi
 
 - **Phase:** 0 (localhost prototype)
 - **Current milestone:** M16 Coordinate systems and browser geometry (under the autodrive, started 2026-10-27, its own thread). M15 Workbench tree and flow closed 2026-10-27; M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** M16.4 spike, report only: does the browser's face numbering match Gmsh's on every test model (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
+- **Next task:** Close M16: look for items listed but not built, then a phase-end run on main (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
 - **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
 
 ## Milestones
@@ -41,7 +41,7 @@ Copy the task list for the current milestone from `PLAN.md` here when the milest
 - [x] M16.1 Cartesian local coordinate systems for load and support directions (ADR-138): `coordinateSystems` in the spec (origin, x direction, a direction in the x-y plane; still version 1); a force, remote load, gravity and prescribed displacement take a `coordinateSystem`; the deck turns forces, moments and accelerations into global components and holds displacements along the system's axes (`*TRANSFORM`); the tree's Coordinate systems group, its panel with the axes, the viewer's triad and each item's Axes choice; the report lists the systems; V-28 and V-29
 - [x] M16.2 Result components in a local Cartesian or cylindrical system, with a thick-cylinder verification case (ADR-139): a Components menu in the ribbon and run panel (global, along a run's system, or cylindrical about its z axis), turned in the browser from the run's global fields; displacement components ux, uy, uz; saved views and report figures keep the choice; V-30
 - [x] M16.3 STEP preview in the browser (occt-import-js, pinned, in a web worker) with checks before upload (ADR-140): a module worker per file reads it with occt-import-js 0.0.23; a file that is not STEP, unreadable, empty of solids or over 100 MB is refused before upload; the viewer draws the browser's picture and the Geometry panel its bodies, faces, size, volume and header unit until the import is done; E-12
-- [ ] M16.4 Spike, report only: does the browser's face numbering match Gmsh's on every test model?
+- [x] M16.4 Spike, report only: does the browser's face numbering match Gmsh's on every test model? Yes on all 35 test models (245 of 245 faces have the same number; `worker/spikes/face_numbering/README.md`); ADR-117 stands, since every model was written by Gmsh's own OpenCASCADE
 
 ### M15 Workbench tree and flow (closed 2026-10-27, see the Milestones table)
 
@@ -255,6 +255,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main 51319eb, [run 40481819687](https://github.com/shubhs650/ClearFEA/actions/runs/40481819687); closed M15) | Green: full tier 314 of 314 checks in all 27 cases; E-01 to E-10, 10 of 10 |
 
 ## Handoff notes
+
+> M16.4 (2026-10-27, spike only): `worker/spikes/face_numbering/` writes every test model with its own script, imports it with the worker's importer and reads it with occt-import-js as the preview does (`browser_faces.mjs`, Node), then compares faces by centroid and area. On all 35 models browser face k is Gmsh face k (245 of 245 faces); the shape test alone cannot pair the coincident faces of a bonded interface or the nozzle's split cylinder halves, but their numbers still agree. Every model was written by Gmsh's OpenCASCADE, so files from other CAD systems may differ: loads stay on the server's faces (ADR-117 unchanged, no new ADR). Worth doing later: run `browser_faces.mjs` on files exported from commercial CAD before relying on the browser's order. Next: Close M16.
 
 > M16.3 (2026-10-27, ADR-140): the STEP preview is `apps/web/src/geometry/` `stepPreview.ts` (pure: header unit, picture, facts, refusals), `stepWorker.ts` (the module worker with occt-import-js 0.0.23 and its wasm fetched through `instantiateWasm`) and `stepCheck.ts` (a worker per file). GeometryPanel refuses before upload and hands the picture to the Viewer through App (`stepPreview` state, Viewer's `preview` prop, never pickable). A reader that throws means "unavailable" and the upload goes on, so the preview never blocks a file the server would take. Unit tests run the real reader on the tutorial plate under Vitest's node environment. New: E-12, which holds back the geometry's poll for five seconds so the preview stays on screen. Next: M16.4, the face-numbering spike.
 
@@ -598,6 +600,8 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 ## Log
 
 ### 2026-10-27
+
+- M16.4 face-numbering spike: on all 35 test models the browser's face k is Gmsh's face k (245 of 245). Learned: a tessellated curved face's centroid and area drift by up to 0.4 %, so faces are matched within 1 % of the model size and 5 % of area; bonded interfaces cannot be paired by shape at all.
 
 - M16.3 STEP preview in the browser (ADR-140): occt-import-js 0.0.23 in a module web worker; broken, empty and non-STEP files are refused before upload; the picture and facts show while the server imports. Learned: the library's own wasm loader does not work from a module worker, so the worker fetches the wasm itself through `instantiateWasm`; and the import's answers to the poll had to be held back in E-12, since the server imports the block in about a second.
 
