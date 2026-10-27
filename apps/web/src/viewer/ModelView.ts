@@ -99,6 +99,17 @@ const COLOURS = {
   plane: new Color("#2563eb"),
 };
 
+/** A surface drawn inside the model (M17.3): positions as drawn, undeformed positions the cut
+ * plane clips by, triangles, a band coordinate per vertex and, while the model moves, how far
+ * each vertex moves as for setSwing. */
+export type Overlay = {
+  positions: Float32Array;
+  reference: Float32Array;
+  indices: Uint32Array;
+  coordinates: Float32Array;
+  swing?: Float32Array;
+};
+
 /** How the interactive viewer draws the model (UI redesign): shaded with its outlines or element
  * edges, shaded alone, see-through, or its lines alone with hidden lines removed. */
 export type DisplayStyle = "shadedEdges" | "shaded" | "transparent" | "hiddenLines";
@@ -227,6 +238,8 @@ export class ModelView {
   /** Undeformed position of each model vertex, which the cut plane clips by. */
   private reference: Float32Array | null = null;
   private section: Mesh<BufferGeometry, MeshStandardMaterial> | null = null;
+  /** Iso-surfaces and threshold surfaces drawn inside the model (M17.3). */
+  private overlays: Mesh<BufferGeometry, MeshStandardMaterial>[] = [];
   private plane: Plane | null = null;
   /** Faces not drawn (M3.6); kept across setMesh, since every model of a geometry uses its tags. */
   private hiddenFaces: ReadonlySet<number> = new Set();
@@ -514,10 +527,45 @@ export class ModelView {
     const was = this.bands;
     if (was === null) return;
     this.bands = bandTexture(this.bandColours);
-    for (const shown of [this.surface, this.section]) {
+    for (const shown of [this.surface, this.section, ...this.overlays]) {
       if (shown?.material.map === was) shown.material.map = this.bands;
     }
     was.dispose();
+    this.requestRender();
+  }
+
+  /**
+   * Draws surfaces inside the model coloured by band coordinates (M17.3): an iso-surface or the
+   * outside of the elements a threshold keeps, replacing any drawn before. While any is drawn,
+   * the model is see-through so they show. The cut plane clips them by `reference`, their
+   * undeformed positions, and they move with the model by `swing`. setMesh clears them.
+   */
+  setOverlays(overlays: readonly Overlay[]): void {
+    this.clearOverlays();
+    this.bands ??= bandTexture(this.bandColours);
+    this.overlays = overlays.map((overlay) => {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new BufferAttribute(overlay.positions, 3));
+      geometry.setAttribute("reference", new BufferAttribute(overlay.reference, 3));
+      geometry.setAttribute("uv", new BufferAttribute(bandUv(overlay.coordinates), 2));
+      geometry.setAttribute("swing", new BufferAttribute(overlay.swing ?? new Float32Array(overlay.positions.length), 3));
+      geometry.setIndex(new BufferAttribute(overlay.indices, 1));
+      geometry.computeVertexNormals();
+      geometry.computeBoundingSphere();
+      const material = new MeshStandardMaterial({
+        map: this.bands,
+        roughness: 0.75,
+        metalness: 0.05,
+        side: DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+      });
+      const mesh = new Mesh(geometry, this.clipped(material, false, true));
+      this.scene.add(mesh);
+      return mesh;
+    });
+    this.applyStyle();
     this.requestRender();
   }
 
@@ -850,6 +898,15 @@ export class ModelView {
     this.markerLayer.hidden = false;
   }
 
+  private clearOverlays(): void {
+    for (const overlay of this.overlays) {
+      this.scene.remove(overlay);
+      overlay.geometry.dispose();
+      overlay.material.dispose();
+    }
+    this.overlays = [];
+  }
+
   private clearSection(): void {
     if (this.section) {
       this.scene.remove(this.section);
@@ -921,7 +978,8 @@ export class ModelView {
     const surface = this.surface;
     if (surface) {
       const material = surface.material;
-      const transparent = this.style === "transparent";
+      // Surfaces inside the model (M17.3) show through it.
+      const transparent = this.style === "transparent" || this.overlays.length > 0;
       material.transparent = transparent;
       material.opacity = transparent ? 0.35 : 1;
       material.depthWrite = !transparent;
@@ -960,6 +1018,7 @@ export class ModelView {
     this.clearArrows();
     this.clearEdges();
     this.clearSection();
+    this.clearOverlays();
     this.plane = null;
     this.clip.cutOn.value = 0;
     for (const object of [this.surface, this.outlines]) {

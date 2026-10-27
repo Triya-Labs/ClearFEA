@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Deformation, hiddenFacesOf, type ResultPanel, toggleFace, Viewer, type ViewerCapture } from "../src/layout/Viewer";
 import { NO_VIDEO } from "../src/viewer/capture";
 import type { DisplayMesh } from "../src/viewer/displayMesh";
-import type { CameraView, Cut, Marker, ModelViewEvents, SwingOptions } from "../src/viewer/ModelView";
+import type { CameraView, Cut, Marker, ModelViewEvents, Overlay, SwingOptions } from "../src/viewer/ModelView";
 import { bandColours, type Quantity } from "../src/viewer/resultFields";
 import { readFixture } from "./fixtures";
 import { encodeFields, twoFacesFields } from "./resultFiles";
@@ -35,6 +35,8 @@ type Recorded = {
   swingOptions: (SwingOptions | undefined)[];
   /** Each setBandColours call (M17.1). */
   colours: string[][];
+  /** Each setOverlays call (M17.3). */
+  overlays: Overlay[][];
   disposed: boolean;
 };
 
@@ -45,7 +47,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     record: Recorded;
     constructor(_host: HTMLElement, events: ModelViewEvents) {
       if (scene.failToStart) throw new Error("no WebGL");
-      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], swings: [], swingOptions: [], colours: [], disposed: false };
+      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], swings: [], swingOptions: [], colours: [], overlays: [], disposed: false };
       scene.instances.push(this.record);
     }
     setMesh(mesh: DisplayMesh, _edges?: string, _keep?: boolean, bands?: Float32Array) {
@@ -68,6 +70,9 @@ vi.mock("../src/viewer/ModelView", () => ({
     // A recolouring counts as the latest bands drawn.
     setBands(bands: Float32Array) {
       this.record.bands.push(bands);
+    }
+    setOverlays(overlays: readonly Overlay[]) {
+      this.record.overlays.push([...overlays]);
     }
     setBandColours(colours: readonly string[]) {
       this.record.colours.push([...colours]);
@@ -700,6 +705,83 @@ describe("animation and capture (M17.2)", () => {
     expect(await capture.current?.record()).toBe(NO_VIDEO);
     unmount();
     expect(capture.current).toBeNull();
+  });
+});
+
+describe("iso-surface and threshold (M17.3)", () => {
+  /** A 1 m cube with von Mises 200 MPa per metre of x at every node, and no displacement. */
+  function serveCube() {
+    const cube = boxMesh(2);
+    const view0 = new DataView(cube);
+    const nodes = view0.getUint32(12, true);
+    const x = (n: number) => view0.getFloat64(32 + n * 24, true);
+    serve({
+      ...results,
+      "/api/runs/r1/mesh": { status: 200, bytes: cube },
+      "/api/runs/r1/nodes?field=displacement": {
+        status: 200,
+        bytes: encodeFields(nodes, [{ name: "displacement", kind: "length", components: 3, values: new Array(nodes * 3).fill(0) }]),
+      },
+      "/api/runs/r1/nodes?field=vonMises": {
+        status: 200,
+        bytes: encodeFields(nodes, [
+          { name: "vonMises", kind: "pressure", components: 1, values: Array.from({ length: nodes }, (_, n) => 200e6 * x(n)) },
+        ]),
+      },
+    });
+  }
+
+  function InsideHarness({ panels }: { panels: ResultPanel[] }) {
+    const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
+    const [open, setOpen] = useState<ReadonlySet<ResultPanel>>(new Set(panels));
+    return (
+      <Viewer
+        geometry={geometry()}
+        result={{ run: succeeded, quantity: "vonMises", deformation: "auto", units: UNITS, mode: 1, animate: false }}
+        selection={selection}
+        onSelectionChange={setSelection}
+        resultPanels={open}
+        onResultPanelsChange={setOpen}
+        onSignedOut={() => {}}
+      />
+    );
+  }
+
+  it("draws the surface inside the model where the quantity takes the value chosen", async () => {
+    serveCube();
+    render(<InsideHarness panels={["iso"]} />);
+    const panel = await screen.findByLabelText("Iso-surface");
+    // Half way through the values drawn on the surface, 0 to 90 MPa: 45 MPa, at x = 0.225 m.
+    await vi.waitFor(() => expect(panel.textContent).toContain("Passes through 24 elements."));
+    expect((screen.getByLabelText("Value") as HTMLInputElement).value).toBe("45");
+    const view = scene.instances[0];
+    const at = (k: number) => view?.overlays.at(-1)?.[0]?.positions.filter((_, i) => i % 3 === 0).every((x) => Math.abs(x - k) < 1e-6);
+    await vi.waitFor(() => expect(at(0.225)).toBe(true));
+    fireEvent.change(screen.getByLabelText("Value"), { target: { value: "100" } });
+    await vi.waitFor(() => expect(at(0.5)).toBe(true));
+    // Beyond the bands' 90 MPa: the last band's colour all over.
+    expect([...(view?.overlays.at(-1)?.[0]?.coordinates ?? [])].every((u) => u === 1)).toBe(true);
+    fireEvent.change(screen.getByLabelText("Value"), { target: { value: "300" } });
+    await vi.waitFor(() => expect(panel.textContent).toContain("No point inside the model takes this value."));
+    expect(view?.overlays.at(-1)).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Close the iso-surface" }));
+    expect(screen.queryByLabelText("Iso-surface")).toBeNull();
+  });
+
+  it("keeps the elements whose mean corner value is in the range", async () => {
+    serveCube();
+    render(<InsideHarness panels={["threshold"]} />);
+    const panel = await screen.findByLabelText("Threshold");
+    // 0 to 90 MPa keeps the cells at x below 0.5 m: 24 of the 48 elements.
+    await vi.waitFor(() => expect(panel.textContent).toContain("Keeps 24 of 48 elements."));
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "50" } });
+    await vi.waitFor(() => expect(panel.textContent).toContain("Keeps 16 of 48 elements."));
+    const view = scene.instances[0];
+    const drawn = view?.overlays.at(-1)?.[0];
+    expect(drawn?.indices.length).toBeGreaterThan(0);
+    expect(drawn?.positions).toEqual(drawn?.reference);
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "60" } });
+    expect(screen.getByText("The upper end must not be below the lower one.")).toBeTruthy();
   });
 });
 

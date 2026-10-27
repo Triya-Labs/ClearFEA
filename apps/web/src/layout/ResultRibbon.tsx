@@ -5,7 +5,7 @@
 // the run's values stay as solved.
 
 import type { ColourMap, RunView } from "@clearfea/spec";
-import { Camera, ChartNoAxesColumn, Pause, Play, Ruler, Square, Video } from "lucide-react";
+import { Camera, ChartNoAxesColumn, Filter, Layers2, Pause, Play, Ruler, Square, Video } from "lucide-react";
 import { type MutableRefObject, useState } from "react";
 import { saveBlob } from "../saveBlob";
 import type { ResultPanel, ViewerCapture } from "./Viewer";
@@ -260,6 +260,20 @@ export function ResultRibbon({
           title="Smallest and largest value with where they are, the mean over the area drawn, and each body's range"
           pressed={panels.has("statistics")}
           onClick={() => toggle("statistics")}
+        />
+        <Command
+          icon={Layers2}
+          label="Iso-surface"
+          title="The surface inside the model where the quantity takes one value"
+          pressed={panels.has("iso")}
+          onClick={() => toggle("iso")}
+        />
+        <Command
+          icon={Filter}
+          label="Threshold"
+          title="Only the elements whose value lies in a range, drawn solid inside the see-through model"
+          pressed={panels.has("threshold")}
+          onClick={() => toggle("threshold")}
         />
       </Group>
     </>

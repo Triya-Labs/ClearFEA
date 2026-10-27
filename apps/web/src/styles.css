@@ -2556,3 +2556,22 @@ details > summary {
 .viewer-statistics-bodies thead th {
   color: var(--muted);
 }
+
+/* The iso-surface's and threshold's values (M17.3): a field in the display unit over a slider. */
+.viewer-value-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.viewer-value-field label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.viewer-value-field input[type="text"] {
+  width: 110px;
+}

@@ -6,7 +6,7 @@ Current state of the project. Update this file at the end of every working sessi
 
 - **Phase:** 0 (localhost prototype)
 - **Current milestone:** M17 Results ribbon, polish and relaunch (under the autodrive, in its own thread). M16 Coordinate systems and browser geometry closed 2026-10-27; M15 Workbench tree and flow closed 2026-10-27; M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** M17.3, iso-surface and threshold filter (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
+- **Next task:** M17.4, design pass (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
 - **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
 
 ## Milestones
@@ -41,7 +41,7 @@ Copy the task list for the current milestone from `PLAN.md` here when the milest
 
 - [x] M17.1 Ribbon layout, legend control (fixed range, bands, colour map), statistics panel (ADR-141): the Results tab's Show, Legend and Tools groups (a modal run's mode too); four colour maps sampled into 3 to 16 bands, the rainbow's nine as before; a fixed range typed in display units, values beyond it in the end colours; a saved view and its report figure keep the legend; the statistics panel gives the smallest and largest value drawn with where they are, the area-weighted mean, the points and each body's range
 - [x] M17.2 Animation of the deformed shape and of modes; screenshot and video capture (ADR-142): play, pause, stop, speed and a scale multiple in the ribbon's Animation group, a static shape growing from the undeformed one and a mode swinging; a PNG screenshot with legend, markers and axes and a WebM video with the legend from the Capture group, saved in the browser
-- [ ] M17.3 Iso-surface and threshold filter.
+- [x] M17.3 Iso-surface and threshold filter (ADR-143): from the run's volume mesh and values at every node, in the browser; an iso-surface at a value set by slider or typed, in its band colour; a threshold keeping the elements whose corner mean lies in a range, drawn solid; both inside the see-through model, clipped by the cut plane and moving with the animation
 - [ ] M17.4 Design pass: tokens, icons, empty states, loading skeletons, toasts; screenshots for review.
 - [ ] M17.5 Relaunch: user and admin guides updated, colleagues invited back.
 
@@ -265,6 +265,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main 8ea5000, [run 40504738769](https://github.com/shubhs650/ClearFEA/actions/runs/40504738769); closed M16) | Green: `make verify` full tier (30 cases) and `make e2e` (E-01 to E-12) |
 
 ## Handoff notes
+
+> M17.3 (2026-10-27, ADR-143): `isoSurface` shares the cut plane's slicing in `src/viewer/section.ts` (`slice` takes a facing function of a node above and one below, since a node exactly at the value lies on the surface); `src/viewer/threshold.ts` has `faceNeighbours` (sort-matched corner triples, once per mesh), `elementValues` and `thresholdSurface`. The Viewer fetches the volume when the iso or threshold panel is open (`inside`), works out both in `insideShapes` and hands them to `ModelView.setOverlays`, which makes the model see-through while any is drawn. `ResultPanel` gains "iso" and "threshold"; the contour carries `span`, the range its bands cover. E-01 opens both from the ribbon. Next: M17.4.
 
 > M17.2 (2026-10-27, ADR-142): `ModelView.setSwing` takes `{kind, periodMs, paused}` ("grow" for a static shape) and keeps the frame when given the same swing array, so the Viewer memoises it; `onFrame` and `redraw` feed the video, `canvas` is the WebGL canvas. `SWING_PERIOD_MS` moved to `resultFields.ts` (the web tests mock ModelView). `ResultChoice` gains `paused`, `speed` and `exaggeration`; `shapeOf` takes the exaggeration. Capture is `src/viewer/capture.ts` through a `capture` ref the Viewer fills and the ribbon calls; `paintFigure` takes a background and scales its overlay below 1600 pixels (`overlayScale`). E-01 plays, pauses, takes a screenshot and records a video and checks the PNG and WebM headers. Next: M17.3.
 
@@ -616,6 +618,8 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 ## Log
 
 ### 2026-10-27
+
+- M17.3 iso-surface and threshold (ADR-143): both from the run's values at every node, drawn inside the see-through model. Learned: an iso value that nodes take exactly puts a node on the surface, so a triangle cannot be turned by that node; it is turned by a node on each side instead.
 
 - M17.2 animation and capture (ADR-142): a static deformed shape grows from the undeformed one, a mode swings, with play, pause, speed and scale in the ribbon; screenshot as PNG and video as WebM from the browser. Learned: headless Chromium records WebM from a canvas stream, so E-01 can check the video file itself.
 
