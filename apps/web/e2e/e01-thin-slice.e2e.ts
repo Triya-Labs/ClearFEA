@@ -123,6 +123,9 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
 
   const geometry = page.getByRole("region", { name: "Geometry", exact: true });
   await test.step("upload the STEP file and confirm its unit", async () => {
+    // A new project's empty state says what to do first (M17.4).
+    await expect(geometry.getByText("Upload a STEP file to start.")).toBeVisible();
+    await page.screenshot({ path: `${OUT}/e01-empty-project.png` });
     await geometry.locator('input[type="file"]').setInputFiles({
       name: basename(MODEL),
       mimeType: "application/step",
