@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Upload a STEP file and confirm its length unit (M1.2). Shows the geometry the workbench tree
-// picks (M15.1), or without a pick the project's most recent geometry (M14.3).
+// picks (M15.1), or without a pick the project's most recent geometry (M14.3). A chosen file is
+// first read in the browser (M16.3, ADR-140): a broken or empty one is refused before upload, and
+// a good one shows its picture and facts while the server imports it.
 
 import { type GeometryStatus, type GeometryView, type JobWait, unitsTable } from "@clearfea/spec";
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -8,7 +10,9 @@ import { confirmUnit, followGeometry, getGeometry, listGeometries, uploadGeometr
 import type { ApiResult } from "../api/request";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import { usePolling, waitChanged } from "../jobs/usePolling";
-import { fromSi } from "../units/convert";
+import { fromSi, toSi } from "../units/convert";
+import { checkStep } from "./stepCheck";
+import type { StepPreview } from "./stepPreview";
 
 const LENGTH_UNITS = Object.keys(unitsTable.kinds.length?.units ?? {});
 
@@ -53,6 +57,7 @@ export function GeometryPanel({
   onGeometryChange,
   onUploaded,
   refresh = 0,
+  onPreview,
 }: {
   /** The open project, whose geometries are listed and which uploads go into. */
   projectId?: string;
@@ -68,12 +73,17 @@ export function GeometryPanel({
   onUploaded?: (geometry: GeometryView) => void;
   /** Changing this number reloads the shown geometry, for example once a simulation locks its unit. */
   refresh?: number;
+  /** Called with the browser's picture of a file just chosen, and with null once it is not needed. */
+  onPreview?: (preview: StepPreview | null) => void;
 }) {
   const [geometry, setGeometry] = useState<GeometryView | null>(null);
   const [unit, setUnit] = useState("");
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState<JobWait | null>(null);
+  const [checking, setChecking] = useState(false);
+  /** The browser's reading of the file being imported, shown until the import is done. */
+  const [preview, setPreview] = useState<StepPreview | null>(null);
 
   const handle = useCallback(
     <T,>(result: ApiResult<T>): T | undefined => {
@@ -124,6 +134,11 @@ export function GeometryPanel({
 
   const importing = geometry?.status === "importing";
   const id = geometry?.id;
+  // The preview stands in for the import's picture only while there is none.
+  const previewWanted = preview !== null && (geometry === null || importing);
+  useEffect(() => {
+    onPreview?.(previewWanted ? preview : null);
+  }, [previewWanted, preview, onPreview]);
   // While the file imports, check on it through the shared polling hook (M11.2, ADR-112).
   usePolling(importing && id !== undefined ? id : null, async (current) => {
     if (id === undefined) return { changed: false };
@@ -158,7 +173,19 @@ export function GeometryPanel({
     event.target.value = "";
     if (!file) return;
     setBusy(true);
+    setChecking(true);
+    setPreview(null);
+    const checked = await checkStep(file);
+    setChecking(false);
+    if (checked.kind === "refused") {
+      setProblem(`${file.name}: ${checked.problem}`);
+      setBusy(false);
+      return;
+    }
+    // A browser that cannot read the file leaves the verdict to the server's import.
+    if (checked.kind === "preview") setPreview(checked.preview);
     const created = handle(await uploadGeometry(file, projectId));
+    if (!created) setPreview(null);
     setBusy(false);
     if (created) {
       show(created);
@@ -207,6 +234,8 @@ export function GeometryPanel({
           )}
         </dl>
       )}
+      {checking && <p className="pane-empty">Reading the file in your browser…</p>}
+      {previewWanted && <PreviewFacts preview={preview} />}
       <MachineStartNote wait={importing ? wait : null} />
       {geometry?.status === "failed" && geometry.problem && (
         <p className="form-problem" role="alert">
@@ -260,6 +289,52 @@ export function GeometryPanel({
           {problem}
         </p>
       )}
+    </section>
+  );
+}
+
+/** Units the preview can show a size in: the file's own when the table has it, else mm. */
+function previewUnit(unit: string): string {
+  return LENGTH_UNITS.includes(unit) ? unit : "mm";
+}
+
+/** What the browser read of the file (M16.3): bodies, faces, size and volume, before the import. */
+function PreviewFacts({ preview }: { preview: StepPreview }) {
+  const unit = previewUnit(preview.unit);
+  const size = extents(preview.bbox)
+    .map((e) => format(fromSi(e, unit, "length")))
+    .join(" × ");
+  const volumeUnit = `${unit}³`;
+  // units.json has no volume kind: the length unit's factor, cubed.
+  const volume = preview.volume / toSi(1, unit, "length") ** 3;
+  const declared =
+    preview.unit === "none"
+      ? "The file names no length unit; the import asks for one."
+      : preview.unit === "several"
+        ? "The file names more than one length unit; the import asks which one is meant."
+        : LENGTH_UNITS.includes(preview.unit)
+          ? `Its header names ${preview.unit} as the length unit.`
+          : `The file's length unit, ${preview.unit}, is not one ClearFEA knows; the import asks for one.`;
+  return (
+    <section className="geometry-preview" aria-label="Preview">
+      <h3>Read in your browser</h3>
+      <dl className="geometry-facts">
+        <dt>Bodies, faces</dt>
+        <dd>
+          {preview.bodies}, {preview.faces}
+        </dd>
+        <dt>Size</dt>
+        <dd>
+          {size} {unit}
+        </dd>
+        <dt>Volume</dt>
+        <dd>
+          {Number.isFinite(volume) ? `${format(volume)} ${volumeUnit}` : "not known"}
+        </dd>
+      </dl>
+      <p className="field-hint">
+        {declared} The faces and their numbers come from the server's import, which loads and supports are attached to.
+      </p>
     </section>
   );
 }

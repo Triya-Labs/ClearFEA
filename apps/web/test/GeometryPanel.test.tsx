@@ -3,6 +3,13 @@ import type { GeometryView } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GeometryPanel } from "../src/geometry/GeometryPanel";
+import { checkStep } from "../src/geometry/stepCheck";
+import type { StepWorkerReply } from "../src/geometry/stepWorker";
+
+// The browser's STEP reader runs in a web worker, which jsdom lacks; each test says what it read.
+vi.mock("../src/geometry/stepCheck", () => ({
+  checkStep: vi.fn(async (): Promise<StepWorkerReply> => ({ kind: "unavailable", why: "no workers in jsdom" })),
+}));
 
 type Reply = { status: number; body?: unknown };
 
@@ -68,6 +75,36 @@ describe("geometry panel", () => {
     const init = fetchMock.mock.calls[1]?.[1];
     expect(init?.body).toBe(file);
     expect(init?.headers).toEqual({ "Content-Type": "application/octet-stream" });
+  });
+
+  it("refuses a file the browser finds broken without uploading it (M16.3)", async () => {
+    vi.mocked(checkStep).mockResolvedValueOnce({ kind: "refused", problem: "This STEP file holds no solid: it has no faces to mesh." });
+    const fetchMock = serve({ "GET /api/geometries": { status: 200, body: { geometries: [] } } });
+    render(<GeometryPanel onSignedOut={() => {}} />);
+    await screen.findByText("Upload a STEP file to start.");
+    fireEvent.change(screen.getByLabelText("Upload a STEP file"), { target: { files: [new File(["ISO-10303-21;"], "empty.step")] } });
+    expect((await screen.findByRole("alert")).textContent).toBe("empty.step: This STEP file holds no solid: it has no faces to mesh.");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows what the browser read while the server imports the file (M16.3)", async () => {
+    const mesh = { positions: new Float32Array(9), indices: Uint32Array.from([0, 1, 2]), faces: [] };
+    const preview = { mesh, bodies: 2, faces: 12, bbox: [0, 0, 0, 0.1, 0.05, 0.02] as [number, number, number, number, number, number], volume: 2e-5, unit: "mm" };
+    vi.mocked(checkStep).mockResolvedValueOnce({ kind: "preview", preview });
+    serve({
+      "GET /api/geometries": { status: 200, body: { geometries: [] } },
+      "POST /api/geometries?name=pair.step": { status: 201, body: { geometry: geometry({ status: "importing", name: "pair.step" }) } },
+    });
+    const shown = vi.fn();
+    render(<GeometryPanel onSignedOut={() => {}} onPreview={shown} />);
+    await screen.findByText("Upload a STEP file to start.");
+    fireEvent.change(screen.getByLabelText("Upload a STEP file"), { target: { files: [new File(["ISO-10303-21;"], "pair.step")] } });
+    const facts = await screen.findByRole("region", { name: "Preview" });
+    expect(facts.textContent).toContain("Bodies, faces2, 12");
+    expect(facts.textContent).toContain("Size100 × 50 × 20 mm");
+    expect(facts.textContent).toContain("Volume20000 mm³");
+    expect(facts.textContent).toContain("Its header names mm as the length unit.");
+    expect(shown).toHaveBeenLastCalledWith(preview);
   });
 
   it("says a solver machine is starting while the import waits for one, from the import's own poll", async () => {
