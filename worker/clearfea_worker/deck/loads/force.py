@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from ...meshing.volume import NODES_PER_ELEMENT, TET_FACES, VolumeMesh
 from ...spec.simulation_schema import ForceLoad
 from ..common import DeckError, si
+from ..coordinates import Axes, to_global
 from ..elements import GMSH_EDGES
 from ..linalg import Vector, cross, norm
 
@@ -118,19 +119,21 @@ def faces_centroid(mesh: VolumeMesh, faces: list[int]) -> Vector:
     return (moment[0] / area, moment[1] / area, moment[2] / area)
 
 
-def force_vector(load: ForceLoad) -> Vector:
-    """The load's total force in newtons; DeckError when a component is missing."""
+def force_vector(load: ForceLoad, axes: Axes) -> Vector:
+    """The load's total force in newtons, in global components, its entered components being
+    along ``axes`` (coordinates.item_axes); DeckError when a component is missing."""
     what = f'Force "{load.name}"'
     x, y, z = (
         si(component, "force", f"{what}: {axis} component")
         for axis, component in zip("xyz", (load.x, load.y, load.z), strict=True)
     )
-    return (x, y, z)
+    return to_global(axes, (x, y, z))
 
 
-def force_nodal_loads(mesh: VolumeMesh, load: ForceLoad) -> dict[int, Vector]:
-    """Nodal forces (N) of ``load`` on its faces, 0-based node -> force; faces must exist."""
-    force = force_vector(load)
+def force_nodal_loads(mesh: VolumeMesh, load: ForceLoad, axes: Axes) -> dict[int, Vector]:
+    """Nodal forces (N) of ``load`` on its faces, 0-based node -> force, its components being
+    along ``axes``; faces must exist."""
+    force = force_vector(load, axes)
     weights = face_node_weights(mesh, load.faces)
     area = sum(weights.values())
     if not area > 0.0:

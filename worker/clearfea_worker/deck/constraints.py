@@ -24,6 +24,7 @@ from ..spec.simulation_schema import (
     SimulationSpec,
 )
 from .common import DeckError
+from .coordinates import item_axes
 from .linalg import Vector, cross, dot, norm, solve, symmetric_eigen
 from .loads import Spring, face_normal, fixed_support_nodes, prescribed_components, support_nodes
 
@@ -140,8 +141,10 @@ def node_constraints(spec: SimulationSpec, mesh: VolumeMesh) -> dict[int, list[C
                 add(nodes, Constraint(k, axis, 0.0))
         elif isinstance(support, PrescribedDisplacement):
             nodes = support_nodes(mesh, support)
+            # The components are along the support's coordinate system's axes (M16.1).
+            axes = item_axes(spec, support)
             for axis, value in prescribed_components(support):
-                add(nodes, Constraint(k, AXES[axis], value))
+                add(nodes, Constraint(k, axes[axis], value))
         elif isinstance(support, FrictionlessSupport):
             what = f'Frictionless support "{support.name}"'
             for tag in support.faces:

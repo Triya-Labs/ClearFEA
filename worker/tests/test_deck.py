@@ -229,6 +229,61 @@ def remote_spec() -> dict:
     return spec
 
 
+def local_axes_spec() -> dict:
+    """A coordinate system tilted off the global axes (M16.1): x along (3, 4, 0), its x-y
+    plane through global z. A force in kN and lbf, gravity in g and a remote force and moment
+    are given in it, and a prescribed displacement holds the side along its x axis, so the
+    nodes not on the fixed face get a *TRANSFORM."""
+    spec = remote_spec()
+    spec["materials"][0]["density"] = {"value": 7850, "unit": "kg/m³"}
+    zero = {"value": 0, "unit": "mm"}
+    spec["coordinateSystems"] = [
+        {
+            "id": "cs-1",
+            "type": "cartesian",
+            "name": "Tilted",
+            "origin": {"x": zero, "y": zero, "z": {"value": 2, "unit": "in"}},
+            "xDirection": {"x": 3, "y": 4, "z": 0},
+            "xyDirection": {"x": 0, "y": 0, "z": 7},
+        }
+    ]
+    spec["supports"].append(
+        {
+            "id": "slide",
+            "type": "displacement",
+            "name": "Side held along the tilted x",
+            "faces": [4],
+            "x": {"value": 0, "unit": "mm"},
+            "y": "free",
+            "z": "free",
+            "coordinateSystem": "cs-1",
+        }
+    )
+    spec["loads"][1]["coordinateSystem"] = "cs-1"
+    spec["loads"] += [
+        {
+            "id": "force-1",
+            "type": "force",
+            "name": "Along the tilted axes",
+            "faces": [2],
+            "x": {"value": 1.5, "unit": "kN"},
+            "y": {"value": 0, "unit": "kN"},
+            "z": {"value": -250, "unit": "lbf"},
+            "coordinateSystem": "cs-1",
+        },
+        {
+            "id": "gravity-1",
+            "type": "gravity",
+            "name": "Down the tilted z",
+            "x": {"value": 0, "unit": "g"},
+            "y": {"value": 0, "unit": "g"},
+            "z": {"value": -1, "unit": "g"},
+            "coordinateSystem": "cs-1",
+        },
+    ]
+    return spec
+
+
 def hydrostatic_spec() -> dict:
     """A hydrostatic pressure (M2.5) on two faces beside the fixture's pressure: water in
     g/cm³ under gravity along -y in ft/s², its free surface at y = 6 mm (given in cm and in),
@@ -680,6 +735,7 @@ SNAPSHOT_CASES = {
     "loads-c3d10": (loads_spec, lambda: two_tets(order=2)),
     "loads-two-bodies-c3d4": (two_body_loads_spec, lambda: two_tets(order=1, bodies=2)),
     "remote-c3d10": (remote_spec, lambda: two_tets(order=2)),
+    "local-axes-c3d10": (local_axes_spec, lambda: two_tets(order=2)),
     "hydrostatic-c3d10": (hydrostatic_spec, lambda: two_tets(order=2)),
     "elastic-c3d10": (elastic_spec, lambda: two_tets(order=2)),
     "elastic-sym-c3d10": (elastic_sym_spec, lambda: two_tets(order=2)),

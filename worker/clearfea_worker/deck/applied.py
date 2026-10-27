@@ -23,6 +23,7 @@ from ..spec.simulation_schema import (
     SimulationSpec,
 )
 from .common import si
+from .coordinates import item_axes
 from .linalg import Vector, cross, norm
 from .loads import (
     BodyLoad,
@@ -49,9 +50,9 @@ def force_loads(spec: SimulationSpec, mesh: VolumeMesh) -> dict[int, Vector]:
     total: dict[int, list[float]] = {}
     for load in spec.loads:
         if isinstance(load, ForceLoad):
-            nodal = force_nodal_loads(mesh, load)
+            nodal = force_nodal_loads(mesh, load, item_axes(spec, load))
         elif isinstance(load, RemoteLoad):
-            nodal = remote_nodal_loads(mesh, load)
+            nodal = remote_nodal_loads(mesh, load, item_axes(spec, load))
         elif isinstance(load, HydrostaticLoad):
             nodal = hydrostatic_nodal_loads(mesh, load)
         else:
@@ -135,14 +136,16 @@ def load_resultants(spec: SimulationSpec, mesh: VolumeMesh) -> list[Resultant]:
                 pressures[key] = pressures.get(key, 0.0) + value
             out.append(_nodal_resultant(mesh, pressure_nodal_loads(mesh, pressures)))
         elif isinstance(load, ForceLoad):
-            out.append(_nodal_resultant(mesh, force_nodal_loads(mesh, load)))
+            nodal = force_nodal_loads(mesh, load, item_axes(spec, load))
+            out.append(_nodal_resultant(mesh, nodal))
         elif isinstance(load, RemoteLoad):
-            out.append(_nodal_resultant(mesh, remote_nodal_loads(mesh, load)))
+            nodal = remote_nodal_loads(mesh, load, item_axes(spec, load))
+            out.append(_nodal_resultant(mesh, nodal))
         elif isinstance(load, HydrostaticLoad):
             out.append(_nodal_resultant(mesh, hydrostatic_nodal_loads(mesh, load)))
         elif isinstance(load, (GravityLoad, CentrifugalLoad)):
             if isinstance(load, GravityLoad):
-                field = BodyLoad(gravity_vector(load))
+                field = BodyLoad(gravity_vector(load, item_axes(spec, load)))
             else:
                 r = rotation(load)
                 field = BodyLoad((0.0, 0.0, 0.0), r.omega**2, r.point, r.axis)

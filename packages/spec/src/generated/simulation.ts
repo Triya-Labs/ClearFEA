@@ -55,12 +55,19 @@ export type AnalysisType = "linear_static" | "steady_thermal" | "thermal_stress"
  */
 export type BondStatus = "detected" | "accepted" | "removed";
 /**
- * One global component of a prescribed displacement: a length quantity (zero holds it, any other value moves the faces by that much), "free" when the component is not prescribed, or null until the user has chosen.
+ * One component of a prescribed displacement, along a global axis or an axis of the support's coordinate system: a length quantity (zero holds it, any other value moves the faces by that much), "free" when the component is not prescribed, or null until the user has chosen.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "DisplacementComponent".
  */
 export type DisplacementComponent = Quantity | "free" | null;
+/**
+ * Id of an entry in the spec's coordinateSystems whose axes the item's components are given in (M16.1); absent or null for the global axes.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "CoordinateSystemRef".
+ */
+export type CoordinateSystemRef = ItemId | null;
 /**
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "Support".
@@ -358,7 +365,7 @@ export interface FixedSupport {
   edges?: EdgeTags;
 }
 /**
- * The nodes of its faces and edges moved by a given displacement in the global x, y and z directions; a free component is left to the solution. At least one component must have a value before a run. An edge moves the nodes along it (a line support, ADR-105).
+ * The nodes of its faces and edges moved by a given displacement in the x, y and z directions of the global axes, or of its coordinateSystem (M16.1); a free component is left to the solution. At least one component must have a value before a run. An edge moves the nodes along it (a line support, ADR-105).
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "PrescribedDisplacement".
@@ -372,6 +379,7 @@ export interface PrescribedDisplacement {
   x: DisplacementComponent;
   y: DisplacementComponent;
   z: DisplacementComponent;
+  coordinateSystem?: CoordinateSystemRef;
 }
 /**
  * Each face held against moving along its own normal and free to slide in its plane, in both directions (it does not lift off). The support for symmetry planes. Flat faces only (DECISIONS.md, gate scope).
@@ -418,7 +426,7 @@ export interface PressureLoad {
   magnitude: Quantity | null;
 }
 /**
- * A total force in the global x, y and z directions spread over the faces in proportion to area, as a uniform traction (consistent nodal loads in the deck). Each component is a force quantity, null until entered.
+ * A total force in the x, y and z directions of the global axes, or of its coordinateSystem (M16.1), spread over the faces in proportion to area, as a uniform traction (consistent nodal loads in the deck). Each component is a force quantity, null until entered.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "ForceLoad".
@@ -431,9 +439,10 @@ export interface ForceLoad {
   x: OptionalQuantity;
   y: OptionalQuantity;
   z: OptionalQuantity;
+  coordinateSystem?: CoordinateSystemRef;
 }
 /**
- * The acceleration of gravity in the global x, y and z directions, acting on every body through its material's density: the weight points along it (z = -1 g for gravity downwards along z). Each component is an acceleration quantity, null until entered. Several gravity loads add up.
+ * The acceleration of gravity in the x, y and z directions of the global axes, or of its coordinateSystem (M16.1), acting on every body through its material's density: the weight points along it (z = -1 g for gravity downwards along z). Each component is an acceleration quantity, null until entered. Several gravity loads add up.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "GravityLoad".
@@ -445,6 +454,7 @@ export interface GravityLoad {
   x: OptionalQuantity;
   y: OptionalQuantity;
   z: OptionalQuantity;
+  coordinateSystem?: CoordinateSystemRef;
 }
 /**
  * A uniform temperature change of every body from the stress-free state (M2.7): each material expands by its thermal expansion coefficient times the change, and the supports resist it. change is a temperatureDifference quantity, null until entered; a fall is negative. One per setup.
@@ -548,6 +558,44 @@ export interface AxisDirection {
   z: number | null;
 }
 /**
+ * A local Cartesian coordinate system (M16.1, ADR-116, ADR-138) whose axes the components of a force, a remote load, gravity or a prescribed displacement can be given in. Its x axis points along xDirection; its y axis is the part of xyDirection at right angles to x; its z axis is x × y, so the system is right-handed. Both directions are dimensionless, of any length other than zero, in global axes, and must not be parallel. origin is a point in global coordinates; it does not change a direction, and the result components of a later task are measured about it.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "CoordinateSystem".
+ */
+export interface CoordinateSystem {
+  id: ItemId;
+  type: "cartesian";
+  name: ItemName;
+  origin: AxisPoint1;
+  xDirection: AxisDirection1;
+  xyDirection: AxisDirection2;
+}
+/**
+ * The system's origin.
+ */
+export interface AxisPoint1 {
+  x: OptionalQuantity;
+  y: OptionalQuantity;
+  z: OptionalQuantity;
+}
+/**
+ * The direction of the system's x axis.
+ */
+export interface AxisDirection1 {
+  x: number | null;
+  y: number | null;
+  z: number | null;
+}
+/**
+ * A direction in the system's x-y plane, not along x; the y axis is its part at right angles to x.
+ */
+export interface AxisDirection2 {
+  x: number | null;
+  y: number | null;
+  z: number | null;
+}
+/**
  * Every body spinning steadily about an axis: a body force density times angular velocity squared times the distance from the axis, pointing away from it. The sense of rotation does not matter. One per setup.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -561,13 +609,13 @@ export interface CentrifugalLoad {
    * A Quantity, or null until the user has entered it.
    */
   angularVelocity: Quantity | null;
-  axisPoint: AxisPoint1;
-  axisDirection: AxisDirection1;
+  axisPoint: AxisPoint2;
+  axisDirection: AxisDirection3;
 }
 /**
  * A point on the axis of rotation.
  */
-export interface AxisPoint1 {
+export interface AxisPoint2 {
   x: OptionalQuantity;
   y: OptionalQuantity;
   z: OptionalQuantity;
@@ -575,7 +623,7 @@ export interface AxisPoint1 {
 /**
  * The direction of the axis of rotation.
  */
-export interface AxisDirection1 {
+export interface AxisDirection3 {
   x: number | null;
   y: number | null;
   z: number | null;
@@ -592,7 +640,7 @@ export interface Components {
   z: OptionalQuantity;
 }
 /**
- * A force and a moment acting at a reference point, carried to the faces as the statically equivalent linear traction (a deformable, distributing connection; consistent nodal loads in the deck). The force acting at the point also turns the faces about it. Force components are force quantities, moment components moment quantities, in global axes and right-handed; each null until entered.
+ * A force and a moment acting at a reference point, carried to the faces as the statically equivalent linear traction (a deformable, distributing connection; consistent nodal loads in the deck). The force acting at the point also turns the faces about it. Force components are force quantities, moment components moment quantities, in global axes, or in the axes of its coordinateSystem (M16.1), and right-handed; each null until entered. The reference point is in global coordinates either way.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "RemoteLoad".
@@ -602,14 +650,15 @@ export interface RemoteLoad {
   type: "remote";
   name: ItemName;
   faces: FaceTags;
-  point: AxisPoint2;
+  point: AxisPoint3;
   force: Components1;
   moment: Components2;
+  coordinateSystem?: CoordinateSystemRef;
 }
 /**
  * The reference point the force and moment act at.
  */
-export interface AxisPoint2 {
+export interface AxisPoint3 {
   x: OptionalQuantity;
   y: OptionalQuantity;
   z: OptionalQuantity;
@@ -646,7 +695,7 @@ export interface HydrostaticLoad {
    */
   fluidDensity: Quantity | null;
   gravity: Components3;
-  freeSurface: AxisPoint3;
+  freeSurface: AxisPoint4;
 }
 /**
  * The acceleration of gravity acting on the fluid, acceleration quantities in global axes (z = -1 g for gravity downwards along z). Depth is measured along it; it is not applied to the bodies (add a gravity load for their weight).
@@ -659,7 +708,7 @@ export interface Components3 {
 /**
  * A point on the fluid's free surface, the plane normal to gravity where the pressure is zero.
  */
-export interface AxisPoint3 {
+export interface AxisPoint4 {
   x: OptionalQuantity;
   y: OptionalQuantity;
   z: OptionalQuantity;
@@ -706,7 +755,7 @@ export interface MeshSettings {
   local?: LocalMeshSize[];
 }
 /**
- * Version 1: one linear static analysis of the bodies of one geometry, isotropic materials, fixed supports, prescribed displacements and frictionless supports (M2.2), elastic supports (M2.6), pressures, forces, gravity and a centrifugal load (M2.3), a uniform temperature change (M2.7), or one steady-state thermal analysis with thermal conductivities and fixed temperatures (M5.1), heat fluxes, convection, radiation and heat generation (M5.2), or one thermal stress analysis with its stress-free temperature (M5.4), or one modal analysis with its number of modes (M6.1), material properties against temperature (M5.5), and the mesh settings: a global size, the element order and local sizes (M2.8), the review of the bonds between touching bodies (M4.2), and the equation solver (ADR-063). Item types joining an array do not change version (ADR-026 item 1); version changes whenever the meaning or shape of existing data does; older stored specs are upgraded by code, never reinterpreted.
+ * Version 1: one linear static analysis of the bodies of one geometry, isotropic materials, fixed supports, prescribed displacements and frictionless supports (M2.2), elastic supports (M2.6), pressures, forces, gravity and a centrifugal load (M2.3), a uniform temperature change (M2.7), or one steady-state thermal analysis with thermal conductivities and fixed temperatures (M5.1), heat fluxes, convection, radiation and heat generation (M5.2), or one thermal stress analysis with its stress-free temperature (M5.4), or one modal analysis with its number of modes (M6.1), material properties against temperature (M5.5), and the mesh settings: a global size, the element order and local sizes (M2.8), the review of the bonds between touching bodies (M4.2), the equation solver (ADR-063), and local Cartesian coordinate systems for the directions of forces, remote loads, gravity and prescribed displacements (M16.1). Item types joining an array do not change version (ADR-026 item 1); version changes whenever the meaning or shape of existing data does; older stored specs are upgraded by code, never reinterpreted.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "SimulationSpec".
@@ -741,6 +790,10 @@ export interface SimulationSpec {
    * How many natural frequencies a modal analysis finds, the lowest first (M6.1, ADR-070); absent or null until entered.
    */
   modes?: number | null;
+  /**
+   * Local coordinate systems (M16.1, ADR-116, ADR-138). Absent in specs saved before M16.1, which means none: every component is in global axes, as before, so the version stays 1.
+   */
+  coordinateSystems?: CoordinateSystem[];
   /**
    * Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json. Absent in specs saved before M4.2, where every candidate counts as detected.
    */
@@ -1471,7 +1524,7 @@ export interface RunView {
   rawOutput: RunRawOutput;
 }
 /**
- * Version 1: one linear static analysis of the bodies of one geometry, isotropic materials, fixed supports, prescribed displacements and frictionless supports (M2.2), elastic supports (M2.6), pressures, forces, gravity and a centrifugal load (M2.3), a uniform temperature change (M2.7), or one steady-state thermal analysis with thermal conductivities and fixed temperatures (M5.1), heat fluxes, convection, radiation and heat generation (M5.2), or one thermal stress analysis with its stress-free temperature (M5.4), or one modal analysis with its number of modes (M6.1), material properties against temperature (M5.5), and the mesh settings: a global size, the element order and local sizes (M2.8), the review of the bonds between touching bodies (M4.2), and the equation solver (ADR-063). Item types joining an array do not change version (ADR-026 item 1); version changes whenever the meaning or shape of existing data does; older stored specs are upgraded by code, never reinterpreted.
+ * Version 1: one linear static analysis of the bodies of one geometry, isotropic materials, fixed supports, prescribed displacements and frictionless supports (M2.2), elastic supports (M2.6), pressures, forces, gravity and a centrifugal load (M2.3), a uniform temperature change (M2.7), or one steady-state thermal analysis with thermal conductivities and fixed temperatures (M5.1), heat fluxes, convection, radiation and heat generation (M5.2), or one thermal stress analysis with its stress-free temperature (M5.4), or one modal analysis with its number of modes (M6.1), material properties against temperature (M5.5), and the mesh settings: a global size, the element order and local sizes (M2.8), the review of the bonds between touching bodies (M4.2), the equation solver (ADR-063), and local Cartesian coordinate systems for the directions of forces, remote loads, gravity and prescribed displacements (M16.1). Item types joining an array do not change version (ADR-026 item 1); version changes whenever the meaning or shape of existing data does; older stored specs are upgraded by code, never reinterpreted.
  */
 export interface SimulationSpec1 {
   version: 1;
@@ -1503,6 +1556,10 @@ export interface SimulationSpec1 {
    * How many natural frequencies a modal analysis finds, the lowest first (M6.1, ADR-070); absent or null until entered.
    */
   modes?: number | null;
+  /**
+   * Local coordinate systems (M16.1, ADR-116, ADR-138). Absent in specs saved before M16.1, which means none: every component is in global axes, as before, so the version stays 1.
+   */
+  coordinateSystems?: CoordinateSystem[];
   /**
    * Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json. Absent in specs saved before M4.2, where every candidate counts as detected.
    */
@@ -1641,6 +1698,8 @@ export const validateRadiationLoad = validator<RadiationLoad>(schema, "Radiation
 export const validateHeatGenerationLoad = validator<HeatGenerationLoad>(schema, "HeatGenerationLoad");
 export const validateAxisPoint = validator<AxisPoint>(schema, "AxisPoint");
 export const validateAxisDirection = validator<AxisDirection>(schema, "AxisDirection");
+export const validateCoordinateSystem = validator<CoordinateSystem>(schema, "CoordinateSystem");
+export const validateCoordinateSystemRef = validator<CoordinateSystemRef>(schema, "CoordinateSystemRef");
 export const validateCentrifugalLoad = validator<CentrifugalLoad>(schema, "CentrifugalLoad");
 export const validateComponents = validator<Components>(schema, "Components");
 export const validateRemoteLoad = validator<RemoteLoad>(schema, "RemoteLoad");

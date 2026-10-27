@@ -494,3 +494,37 @@ def test_rounding_noise_in_the_balance_tables_prints_as_zero() -> None:
     assert "Reaction force | (-2000, 0, 0.01) N" in text
     assert "smaller than one millionth of these scales print as 0" in text
     assert re.search(r"\de-\d", text.split("Reactions")[1].split("Minimum and maximum")[0]) is None
+
+
+def test_coordinate_systems_and_the_axes_of_items_given_in_one() -> None:  # M16.1
+    params = static_params()
+    spec = params["run"]["spec"]
+    zero = {"value": 0, "unit": "mm"}
+    spec["coordinateSystems"] = [
+        {
+            "id": "cs-1",
+            "type": "cartesian",
+            "name": "Tilted",
+            "origin": {"x": zero, "y": {"value": 20, "unit": "mm"}, "z": zero},
+            "xDirection": {"x": 3, "y": 4, "z": 0},
+            "xyDirection": {"x": 0, "y": 0, "z": 1},
+        }
+    ]
+    spec["loads"].append(
+        {
+            "id": "f1",
+            "type": "force",
+            "name": "Tilted pull",
+            "faces": [2],
+            "x": {"value": 5, "unit": "N"},
+            "y": {"value": 0, "unit": "N"},
+            "z": {"value": 0, "unit": "N"},
+            "coordinateSystem": "cs-1",
+        }
+    )
+    text = texts(build(params))
+    assert "Coordinate systems\nComponents of the items below" in text
+    assert "Tilted | (0, 20, 0) mm | (0.6, 0.8, 0) | (0, 0, 1) | (0.8, -0.6, 0)" in text
+    assert 'Axes | Coordinate system "Tilted"\nTotal force | (5, 0, 0) N' in text
+    # Items along the global axes say nothing about axes, as before.
+    assert "Fixed 1\nItem | Value\nKind | Fixed support\nFaces" in text

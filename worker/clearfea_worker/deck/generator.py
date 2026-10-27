@@ -47,6 +47,7 @@ from .constraints import (
     perpendicular,
     support_kind,
 )
+from .coordinates import GLOBAL, item_axes, system_axes
 from .elements import CCX_NODE_ORDER, ELEMENT_TYPE
 from .linalg import Vector, norm
 from .loads import (
@@ -243,6 +244,21 @@ def _elastic_springs(spec: SimulationSpec, mesh: VolumeMesh) -> list[tuple[int, 
 
 def _vector(v: Iterable[float]) -> str:
     return ", ".join(_number(x + 0.0) for x in v)
+
+
+def _axes_note(
+    spec: SimulationSpec, item: ForceLoad | GravityLoad | RemoteLoad | PrescribedDisplacement
+) -> str:
+    """For a deck comment: the coordinate system ``item``'s components are along (M16.1), with
+    its axes in global components; empty for the global axes."""
+    axes = item_axes(spec, item)
+    if axes is GLOBAL:
+        return ""
+    system = next(s for s in spec.coordinate_systems or [] if s.id == item.coordinate_system)
+    return (
+        f' along coordinate system {system.id} "{_label(system.name)}", x ({_vector(axes[0])}),'
+        f" y ({_vector(axes[1])}), z ({_vector(axes[2])})"
+    )
 
 
 def _entered(*quantities: Quantity | None) -> str:
@@ -756,6 +772,9 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
     if not spec.supports and not modal:
         raise DeckError("The setup has no supports, so the part is free to move. Add a support.")
     structural = [x for x in spec.loads if not isinstance(x, _THERMAL_LOADS)]
+    # Every coordinate system must give three axes (M16.1), used or not, as the setup checks.
+    for system in spec.coordinate_systems or []:
+        system_axes(system)
     for item in (*spec.supports, *structural):
         if isinstance(item, (FixedSupport, PrescribedDisplacement)):
             _check_support_edges(mesh, item, f"{item.name}")
@@ -821,7 +840,7 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
                     given.append(
                         f"{axis} {_number(component.value)} {component.unit} = {_number(value)} m"
                     )
-            line += ": " + ", ".join(given)
+            line += _axes_note(spec, support) + ": " + ", ".join(given)
         elif not isinstance(support, FixedSupport):
             line += "; normals " + "; ".join(
                 f"{tag}: ({_vector(normals[tag])})" for tag in support.faces
@@ -987,17 +1006,20 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
                 + f": {_number(entered.value)} {entered.unit} = {_number(value)} Pa"
             )
         elif isinstance(load, ForceLoad):
+            force = force_vector(load, item_axes(spec, load))
             out.append(
                 f'** Force {load.id} "{_label(load.name)}", faces '
                 + ", ".join(str(f) for f in load.faces)
-                + f": ({_entered(load.x, load.y, load.z)}) = ({_vector(force_vector(load))}) N,"
+                + _axes_note(spec, load)
+                + f": ({_entered(load.x, load.y, load.z)}) = ({_vector(force)}) N,"
                 + " spread over the faces by area"
             )
         elif isinstance(load, RemoteLoad):
-            point, force, moment = remote_vectors(load)
+            point, force, moment = remote_vectors(load, item_axes(spec, load))
             out.append(
                 f'** Remote load {load.id} "{_label(load.name)}", faces '
                 + ", ".join(str(f) for f in load.faces)
+                + _axes_note(spec, load)
                 + ": at ("
                 + _entered(load.point.x, load.point.y, load.point.z)
                 + f") = ({_vector(point)}) m"
@@ -1026,9 +1048,11 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
                 + " pressure written as nodal loads"
             )
         elif isinstance(load, GravityLoad):
+            g = gravity_vector(load, item_axes(spec, load))
             out.append(
-                f'** Gravity {load.id} "{_label(load.name)}": '
-                + f"({_entered(load.x, load.y, load.z)}) = ({_vector(gravity_vector(load))}) m/s^2"
+                f'** Gravity {load.id} "{_label(load.name)}"'
+                + _axes_note(spec, load)
+                + f": ({_entered(load.x, load.y, load.z)}) = ({_vector(g)}) m/s^2"
             )
         elif isinstance(load, TemperatureLoad):
             assert thermal is not None and load.change is not None

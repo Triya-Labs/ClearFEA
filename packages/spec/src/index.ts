@@ -91,6 +91,16 @@ export {
   type StatementRun,
 } from "./report";
 export { defaultReportOptions, orderedReportOptions, reportSectionLabels } from "./reportOptions";
+export {
+  type Axes,
+  COORDINATE_ITEM_TYPES,
+  cross,
+  GLOBAL_AXES,
+  itemsInSystem,
+  PARALLEL,
+  systemAxes,
+  type Vector3,
+} from "./coordinates";
 export { checkUnitsTable, isUnitSystem, systemUnit, unitsTable } from "./units";
 export { type Validation, validator } from "./validate";
 export { checkMaterialLibrary, materialLibrary } from "./library";

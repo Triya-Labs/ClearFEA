@@ -557,6 +557,28 @@ def _wet_integral(a: Any, b: Any, c: Any, head: Any) -> tuple[float, float]:
     return integral, area
 
 
+def local_to_global(spec: dict[str, Any], item: dict[str, Any], v: list[float]) -> list[float]:
+    """Components ``v`` of a force, remote load or gravity in global axes: unchanged without a
+    coordinate system, else along the system's axes (M16.1, ADR-138): x along its xDirection,
+    y the part of its xyDirection at right angles to x, z = x × y. Worked out here on its own,
+    not with the worker's code, so the balance check does not repeat the deck's mistakes."""
+    ref = item.get("coordinateSystem")
+    if ref is None:
+        return v
+    (system,) = [s for s in spec["coordinateSystems"] if s["id"] == ref]
+
+    def unit(d: dict[str, float]) -> list[float]:
+        n = math.sqrt(sum(d[a] ** 2 for a in "xyz"))
+        return [d[a] / n for a in "xyz"]
+
+    x = unit(system["xDirection"])
+    xy = unit(system["xyDirection"])
+    along = sum(p * q for p, q in zip(xy, x, strict=True))
+    y = unit({a: xy[i] - along * x[i] for i, a in enumerate("xyz")})
+    z = _cross(x, y)
+    return [v[0] * x[i] + v[1] * y[i] + v[2] * z[i] for i in range(3)]
+
+
 def applied_load(spec: dict[str, Any], surface: Surface) -> tuple[list[float], float]:
     """Total applied force of the spec on the run's surface, and the sum of the loads' sizes.
 
@@ -581,7 +603,9 @@ def applied_load(spec: dict[str, Any], surface: Surface) -> tuple[list[float], f
                 magnitude[tag] = magnitude.get(tag, 0.0) + value
         elif load["type"] in ("force", "remote"):
             given = load if load["type"] == "force" else load["force"]
-            f = [to_si(given[a]["value"], given[a]["unit"], "force") for a in "xyz"]
+            f = local_to_global(
+                spec, load, [to_si(given[a]["value"], given[a]["unit"], "force") for a in "xyz"]
+            )
             for i in range(3):
                 total[i] += f[i]
             gross += math.sqrt(sum(x * x for x in f))
@@ -597,7 +621,8 @@ def applied_load(spec: dict[str, Any], surface: Surface) -> tuple[list[float], f
             ]
             fluids.append((set(load["faces"]), rho, g, s))
         elif load["type"] == "gravity":
-            g = [to_si(load[a]["value"], load[a]["unit"], "acceleration") for a in "xyz"]
+            entered = [to_si(load[a]["value"], load[a]["unit"], "acceleration") for a in "xyz"]
+            g = local_to_global(spec, load, entered)
             for i in range(3):
                 gravity[i] += g[i]
         elif load["type"] == "centrifugal":

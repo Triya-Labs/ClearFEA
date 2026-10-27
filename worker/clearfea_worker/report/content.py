@@ -12,6 +12,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from ..deck.common import DeckError
+from ..deck.coordinates import system_axes
 from ..spec.geometry_schema import Topology
 from ..spec.report_schema import ReportJobFigure, ReportJobParams, ReportJobText
 from ..spec.simulation_schema import (
@@ -426,7 +428,7 @@ class _Builder:
         return blocks
 
     def loads_supports(self) -> list[Block]:
-        blocks: list[Block] = []
+        blocks: list[Block] = self.coordinate_systems()
         for support in self.spec.supports:
             blocks.append(Heading(f"{support.name} ({SUPPORT_KINDS[support.type].lower()})"))
             rows = [["Kind", SUPPORT_KINDS[support.type]]]
@@ -438,6 +440,7 @@ class _Builder:
                 count = "1 edge" if len(edges) == 1 else f"{len(edges)} edges"
                 tags = ", ".join(map(str, edges))
                 rows.append(["Edges", f"{count} (tag{'s' if len(edges) != 1 else ''} {tags})"])
+            rows += self.axes_rows(support)
             rows += self.support_rows(support)
             blocks.append(Table(support.name, ["Item", "Value"], rows, [1, 2]))
             blocks.extend(self.figure("support", support.id))
@@ -447,12 +450,52 @@ class _Builder:
             faces = getattr(load, "faces", None)
             if faces is not None:
                 rows.append(["Faces", self.faces(faces)])
+            rows += self.axes_rows(load)
             rows += self.load_rows(load)
             blocks.append(Table(load.name, ["Item", "Value"], rows, [1, 2]))
             blocks.extend(self.figure("load", load.id))
         if not blocks:
             blocks.append(Paragraph("The setup has no supports or loads."))
         return blocks
+
+    def coordinate_systems(self) -> list[Block]:
+        """The setup's local coordinate systems (M16.1): origin and axes in global axes."""
+        systems = self.spec.coordinate_systems or []
+        if not systems:
+            return []
+        rows = []
+        for system in systems:
+            o = system.origin
+            try:
+                axes = [
+                    "(" + ", ".join(format_number(round(c, 6) + 0.0) for c in a) + ")"
+                    for a in system_axes(system)
+                ]
+            except DeckError:
+                axes = [NOT_ENTERED] * 3
+            rows.append([system.name, self.components([o.x, o.y, o.z], "length"), *axes])
+        return [
+            Heading("Coordinate systems"),
+            Paragraph(
+                "Components of the items below that name a coordinate system are along its "
+                "axes, given here as unit vectors in global axes; the others are along the "
+                "global axes."
+            ),
+            Table(
+                "Coordinate systems",
+                ["Name", "Origin", "x axis", "y axis", "z axis"],
+                rows,
+                [2, 2, 2, 2, 2],
+            ),
+        ]
+
+    def axes_rows(self, item: object) -> list[list[str]]:
+        """The coordinate system an item's components are along, when it is not global."""
+        ref = getattr(item, "coordinate_system", None)
+        if ref is None:
+            return []
+        names = {s.id: s.name for s in self.spec.coordinate_systems or []}
+        return [["Axes", f'Coordinate system "{names.get(ref, ref)}"']]
 
     def support_rows(self, support: object) -> list[list[str]]:
         if isinstance(support, PrescribedDisplacement):

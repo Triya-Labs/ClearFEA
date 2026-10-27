@@ -1,0 +1,113 @@
+** ClearFEA solver input, deck format 5. Generated from the simulation's
+** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa).
+** Geometry 00000000-0000-4000-8000-000000000001
+*HEADING
+ClearFEA linear static analysis
+** 14 nodes, 2 C3D10 elements
+*NODE, NSET=NALL
+1, 0.0, 0.0, 0.0
+2, 0.01, 0.0, 0.0
+3, 0.0, 0.01, 0.0
+4, 0.0, 0.0, 0.01
+5, 0.01, 0.01, 0.01
+6, 0.005, 0.0, 0.0
+7, 0.005, 0.005, 0.0
+8, 0.0, 0.005, 0.0
+9, 0.0, 0.0, 0.005
+10, 0.0, 0.005, 0.005
+11, 0.005, 0.0, 0.005
+12, 0.01, 0.005, 0.005
+13, 0.005, 0.005, 0.01
+14, 0.005, 0.01, 0.005
+** Body 1
+*ELEMENT, TYPE=C3D10, ELSET=B1
+1, 1, 2, 3, 4, 6, 7, 8, 9, 11, 10
+2, 2, 3, 4, 5, 7, 10, 11, 12, 14, 13
+** Fixed support fixed-1 "Fixed support 1", faces 1
+*NSET, NSET=S1
+1, 3, 4, 8, 9, 10
+** Prescribed displacement slide "Side held along the tilted x", faces 4 along coordinate system cs-1 "Tilted", x (0.6, 0.8, 0.0), y (0.0, 0.0, 1.0), z (0.8, -0.6, 0.0): x 0.0 mm = 0.0 m, y free, z free
+*NSET, NSET=S2
+1, 2, 3, 4, 5, 6, 9, 10, 11, 13, 14
+** Nodes held by prescribed displacements and frictionless supports, grouped
+** by how they are held; a *TRANSFORM gives a group its own directions 1 to 3
+*NSET, NSET=C1
+2, 5, 6, 11, 13, 14
+*TRANSFORM, NSET=C1, TYPE=R
+0.6, 0.8, 0.0, 0.0, 0.0, 1.0
+*NSET, NSET=RALL
+1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 13, 14
+** Material steel "Structural steel"
+*MATERIAL, NAME=M1
+*ELASTIC
+200000000000.0, 0.3
+** Density 7850.0 kg/m³
+*DENSITY
+7850.0
+*SOLID SECTION, ELSET=B1, MATERIAL=M1
+** Pressure pressure-1 "Pressure 1", faces 2, 3: 10.0 bar = 1000000.0 Pa
+** Remote load remote-1 "Pipe load", faces 3, 4 along coordinate system cs-1 "Tilted", x (0.6, 0.8, 0.0), y (0.0, 0.0, 1.0), z (0.8, -0.6, 0.0): at (1.0 in, 0.5 in, -2.0 in) = (0.0254, 0.0127, -0.0508) m
+** force (2.0 kN, -150.0 lbf, 0.0 kN) = (1200.0, 1600.0, -667.233242289075) N
+** moment (15.0 N·m, -80.0 lbf·in, 0.02 kN·m) = (25.0, 0.0, -9.038786322209337) N*m, carried to the faces as a linear traction
+** Force force-1 "Along the tilted axes", faces 2 along coordinate system cs-1 "Tilted", x (0.6, 0.8, 0.0), y (0.0, 0.0, 1.0), z (0.8, -0.6, 0.0): (1.5 kN, 0.0 kN, -250.0 lbf) = (10.355676947900065, 1867.233242289075, 0.0) N, spread over the faces by area
+** Gravity gravity-1 "Down the tilted z" along coordinate system cs-1 "Tilted", x (0.6, 0.8, 0.0), y (0.0, 0.0, 1.0), z (0.8, -0.6, 0.0): (0.0 g, 0.0 g, -1.0 g) = (-7.84532, 5.88399, 0.0) m/s^2
+*STEP
+*STATIC, SOLVER=PASTIX
+*BOUNDARY
+S1, 1, 3
+C1, 1, 1
+*DLOAD
+1, P1, 1000000.0
+2, P2, 1000000.0
+2, P4, 1000000.0
+*CLOAD
+1, 1, 73.39362779444569
+1, 2, 134.18284077876083
+1, 3, -73.39362779444545
+2, 1, 524.4275494049115
+2, 2, 987.7567478743091
+2, 3, -365.8736977608948
+3, 1, 334.9181803852539
+3, 2, 697.2344931982187
+3, 3, 129.90481508022532
+4, 1, -331.3607954373247
+4, 2, -889.5280909203335
+4, 3, -1221.6620426031316
+5, 1, -601.3785621472917
+5, 2, -929.6459909309647
+5, 3, 1531.0245530782563
+6, 1, 662.2069023153651
+6, 2, 1620.0585100868418
+6, 3, -1586.8194271101436
+7, 1, 865.7712604349593
+7, 2, 2443.2797093725276
+7, 3, 827.6498507084044
+8, 1, 3.4518923159666914
+8, 2, 622.4110807630256
+9, 1, 365.180498821616
+9, 2, 353.652939083127
+9, 3, -1880.3939382879303
+10, 1, -154.65257021524525
+10, 2, -409.9937251730962
+10, 3, -189.32208762583355
+11, 1, 396.3131145667101
+11, 2, 183.0759634331933
+11, 3, -2804.2467442240004
+12, 1, 292.0734217168016
+12, 2, 759.9066914459609
+12, 3, 1649.7330558399137
+13, 1, -1233.3844857845595
+13, 2, -2586.386839227945
+13, 3, 124.27514833855338
+14, 1, 13.395642776291737
+14, 2, 481.2289125054514
+14, 3, 3191.8909000719495
+*DLOAD
+B1, GRAV, 9.80665, -0.8, 0.6, 0.0
+*NODE FILE
+U
+*EL FILE
+S, E
+*NODE PRINT, NSET=RALL, GLOBAL=YES
+RF
+*END STEP

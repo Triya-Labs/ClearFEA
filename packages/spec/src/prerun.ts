@@ -318,6 +318,18 @@ export function preRunProblems(spec: SimulationSpec, topology?: TopologyTags): S
       }
     }
   }
+  // Every coordinate system needs its origin and both directions (M16.1, ADR-138).
+  for (const system of spec.coordinateSystems ?? []) {
+    const missing = [
+      ...displacementAxes.filter((axis) => system.origin[axis] === null).map((axis) => `the ${axis} coordinate of its origin`),
+      ...(["xDirection", "xyDirection"] as const).flatMap((key) =>
+        displacementAxes
+          .filter((axis) => system[key][axis] === null)
+          .map((axis) => `the ${axis} component of its ${key === "xDirection" ? "x direction" : "direction in the x-y plane"}`),
+      ),
+    ];
+    for (const what of missing) add(system.id, `Coordinate system "${system.name}" has no value for ${what}. Enter it.`);
+  }
   if (isModal(spec)) {
     modalProblems(spec, add);
     meshProblems(spec, add);

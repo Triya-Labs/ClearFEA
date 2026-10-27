@@ -184,27 +184,8 @@ class FixedSupport(BaseModel):
 
 type DisplacementComponent = Quantity | Literal["free"] | None
 """
-One global component of a prescribed displacement: a length quantity (zero holds it, any other value moves the faces by that much), "free" when the component is not prescribed, or null until the user has chosen.
+One component of a prescribed displacement, along a global axis or an axis of the support's coordinate system: a length quantity (zero holds it, any other value moves the faces by that much), "free" when the component is not prescribed, or null until the user has chosen.
 """
-
-
-class PrescribedDisplacement(BaseModel):
-    """
-    The nodes of its faces and edges moved by a given displacement in the global x, y and z directions; a free component is left to the solution. At least one component must have a value before a run. An edge moves the nodes along it (a line support, ADR-105).
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    id: ItemId
-    type: Literal["displacement"]
-    name: ItemName
-    faces: FaceTags
-    edges: EdgeTags | None = None
-    x: DisplacementComponent
-    y: DisplacementComponent
-    z: DisplacementComponent
 
 
 class FrictionlessSupport(BaseModel):
@@ -241,9 +222,6 @@ class ElasticSupport(BaseModel):
     """
 
 
-type Support = FixedSupport | PrescribedDisplacement | FrictionlessSupport | ElasticSupport
-
-
 class PressureLoad(BaseModel):
     """
     A uniform pressure normal to each face. A positive magnitude pushes on the face towards the body (along the inward normal), as a fluid does; a negative one pulls (suction).
@@ -261,41 +239,6 @@ class PressureLoad(BaseModel):
     """
     A pressure quantity; null until entered.
     """
-
-
-class ForceLoad(BaseModel):
-    """
-    A total force in the global x, y and z directions spread over the faces in proportion to area, as a uniform traction (consistent nodal loads in the deck). Each component is a force quantity, null until entered.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    id: ItemId
-    type: Literal["force"]
-    name: ItemName
-    faces: FaceTags
-    x: OptionalQuantity
-    y: OptionalQuantity
-    z: OptionalQuantity
-
-
-class GravityLoad(BaseModel):
-    """
-    The acceleration of gravity in the global x, y and z directions, acting on every body through its material's density: the weight points along it (z = -1 g for gravity downwards along z). Each component is an acceleration quantity, null until entered. Several gravity loads add up.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    id: ItemId
-    type: Literal["gravity"]
-    name: ItemName
-    x: OptionalQuantity
-    y: OptionalQuantity
-    z: OptionalQuantity
 
 
 class TemperatureLoad(BaseModel):
@@ -426,6 +369,38 @@ class AxisDirection(BaseModel):
     z: float | None
 
 
+class CoordinateSystem(BaseModel):
+    """
+    A local Cartesian coordinate system (M16.1, ADR-116, ADR-138) whose axes the components of a force, a remote load, gravity or a prescribed displacement can be given in. Its x axis points along xDirection; its y axis is the part of xyDirection at right angles to x; its z axis is x × y, so the system is right-handed. Both directions are dimensionless, of any length other than zero, in global axes, and must not be parallel. origin is a point in global coordinates; it does not change a direction, and the result components of a later task are measured about it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    type: Literal["cartesian"]
+    name: ItemName
+    origin: AxisPoint
+    """
+    The system's origin.
+    """
+    x_direction: Annotated[AxisDirection, Field(alias="xDirection")]
+    """
+    The direction of the system's x axis.
+    """
+    xy_direction: Annotated[AxisDirection, Field(alias="xyDirection")]
+    """
+    A direction in the system's x-y plane, not along x; the y axis is its part at right angles to x.
+    """
+
+
+type CoordinateSystemRef = ItemId | None
+"""
+Id of an entry in the spec's coordinateSystems whose axes the item's components are given in (M16.1); absent or null for the global axes.
+"""
+
+
 class CentrifugalLoad(BaseModel):
     """
     Every body spinning steadily about an axis: a body force density times angular velocity squared times the distance from the axis, pointing away from it. The sense of rotation does not matter. One per setup.
@@ -468,7 +443,7 @@ class Components(BaseModel):
 
 class RemoteLoad(BaseModel):
     """
-    A force and a moment acting at a reference point, carried to the faces as the statically equivalent linear traction (a deformable, distributing connection; consistent nodal loads in the deck). The force acting at the point also turns the faces about it. Force components are force quantities, moment components moment quantities, in global axes and right-handed; each null until entered.
+    A force and a moment acting at a reference point, carried to the faces as the statically equivalent linear traction (a deformable, distributing connection; consistent nodal loads in the deck). The force acting at the point also turns the faces about it. Force components are force quantities, moment components moment quantities, in global axes, or in the axes of its coordinateSystem (M16.1), and right-handed; each null until entered. The reference point is in global coordinates either way.
     """
 
     model_config = ConfigDict(
@@ -491,6 +466,7 @@ class RemoteLoad(BaseModel):
     """
     The moment at the reference point.
     """
+    coordinate_system: Annotated[CoordinateSystemRef | None, Field(alias="coordinateSystem")] = None
 
 
 class HydrostaticLoad(BaseModel):
@@ -518,22 +494,6 @@ class HydrostaticLoad(BaseModel):
     """
     A point on the fluid's free surface, the plane normal to gravity where the pressure is zero.
     """
-
-
-type Load = (
-    PressureLoad
-    | ForceLoad
-    | RemoteLoad
-    | HydrostaticLoad
-    | GravityLoad
-    | CentrifugalLoad
-    | TemperatureLoad
-    | FixedTemperatureLoad
-    | HeatFluxLoad
-    | ConvectionLoad
-    | RadiationLoad
-    | HeatGenerationLoad
-)
 
 
 type LocalMeshScope = Literal["faces", "edges", "bodies"]
@@ -1484,6 +1444,82 @@ class MaterialResponse(BaseModel):
     material: IsotropicMaterial
 
 
+class PrescribedDisplacement(BaseModel):
+    """
+    The nodes of its faces and edges moved by a given displacement in the x, y and z directions of the global axes, or of its coordinateSystem (M16.1); a free component is left to the solution. At least one component must have a value before a run. An edge moves the nodes along it (a line support, ADR-105).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    type: Literal["displacement"]
+    name: ItemName
+    faces: FaceTags
+    edges: EdgeTags | None = None
+    x: DisplacementComponent
+    y: DisplacementComponent
+    z: DisplacementComponent
+    coordinate_system: Annotated[CoordinateSystemRef | None, Field(alias="coordinateSystem")] = None
+
+
+type Support = FixedSupport | PrescribedDisplacement | FrictionlessSupport | ElasticSupport
+
+
+class ForceLoad(BaseModel):
+    """
+    A total force in the x, y and z directions of the global axes, or of its coordinateSystem (M16.1), spread over the faces in proportion to area, as a uniform traction (consistent nodal loads in the deck). Each component is a force quantity, null until entered.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    type: Literal["force"]
+    name: ItemName
+    faces: FaceTags
+    x: OptionalQuantity
+    y: OptionalQuantity
+    z: OptionalQuantity
+    coordinate_system: Annotated[CoordinateSystemRef | None, Field(alias="coordinateSystem")] = None
+
+
+class GravityLoad(BaseModel):
+    """
+    The acceleration of gravity in the x, y and z directions of the global axes, or of its coordinateSystem (M16.1), acting on every body through its material's density: the weight points along it (z = -1 g for gravity downwards along z). Each component is an acceleration quantity, null until entered. Several gravity loads add up.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    type: Literal["gravity"]
+    name: ItemName
+    x: OptionalQuantity
+    y: OptionalQuantity
+    z: OptionalQuantity
+    coordinate_system: Annotated[CoordinateSystemRef | None, Field(alias="coordinateSystem")] = None
+
+
+type Load = (
+    PressureLoad
+    | ForceLoad
+    | RemoteLoad
+    | HydrostaticLoad
+    | GravityLoad
+    | CentrifugalLoad
+    | TemperatureLoad
+    | FixedTemperatureLoad
+    | HeatFluxLoad
+    | ConvectionLoad
+    | RadiationLoad
+    | HeatGenerationLoad
+)
+
+
 class MeshSettings(BaseModel):
     """
     The settings of one mesh. Since M15.2 (ADR-115) a simulation can have several named meshes; their settings carry the mesh's id and name, which specs saved before have not.
@@ -1511,7 +1547,7 @@ class MeshSettings(BaseModel):
 
 class SimulationSpec(BaseModel):
     """
-    Version 1: one linear static analysis of the bodies of one geometry, isotropic materials, fixed supports, prescribed displacements and frictionless supports (M2.2), elastic supports (M2.6), pressures, forces, gravity and a centrifugal load (M2.3), a uniform temperature change (M2.7), or one steady-state thermal analysis with thermal conductivities and fixed temperatures (M5.1), heat fluxes, convection, radiation and heat generation (M5.2), or one thermal stress analysis with its stress-free temperature (M5.4), or one modal analysis with its number of modes (M6.1), material properties against temperature (M5.5), and the mesh settings: a global size, the element order and local sizes (M2.8), the review of the bonds between touching bodies (M4.2), and the equation solver (ADR-063). Item types joining an array do not change version (ADR-026 item 1); version changes whenever the meaning or shape of existing data does; older stored specs are upgraded by code, never reinterpreted.
+    Version 1: one linear static analysis of the bodies of one geometry, isotropic materials, fixed supports, prescribed displacements and frictionless supports (M2.2), elastic supports (M2.6), pressures, forces, gravity and a centrifugal load (M2.3), a uniform temperature change (M2.7), or one steady-state thermal analysis with thermal conductivities and fixed temperatures (M5.1), heat fluxes, convection, radiation and heat generation (M5.2), or one thermal stress analysis with its stress-free temperature (M5.4), or one modal analysis with its number of modes (M6.1), material properties against temperature (M5.5), and the mesh settings: a global size, the element order and local sizes (M2.8), the review of the bonds between touching bodies (M4.2), the equation solver (ADR-063), and local Cartesian coordinate systems for the directions of forces, remote loads, gravity and prescribed displacements (M16.1). Item types joining an array do not change version (ADR-026 item 1); version changes whenever the meaning or shape of existing data does; older stored specs are upgraded by code, never reinterpreted.
     """
 
     model_config = ConfigDict(
@@ -1547,6 +1583,12 @@ class SimulationSpec(BaseModel):
     modes: Modes | None = None
     """
     How many natural frequencies a modal analysis finds, the lowest first (M6.1, ADR-070); absent or null until entered.
+    """
+    coordinate_systems: Annotated[
+        list[CoordinateSystem] | None, Field(alias="coordinateSystems")
+    ] = None
+    """
+    Local coordinate systems (M16.1, ADR-116, ADR-138). Absent in specs saved before M16.1, which means none: every component is in global axes, as before, so the version stays 1.
     """
     bonds: list[Bond] | None = None
     """
