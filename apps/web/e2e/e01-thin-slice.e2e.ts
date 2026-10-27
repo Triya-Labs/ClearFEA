@@ -407,12 +407,13 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await ribbon.getByLabel("Deformation").selectOption("auto");
     await expect(legend).toContainText(/Deformed shape, scale ×[\d,]+$/);
     const auto = Number(/scale ×([\d,]+)$/.exec((await legend.textContent()) ?? "")?.[1]?.replaceAll(",", ""));
-    await ribbon.getByLabel("Scale").selectOption("2");
+    // The Deformation and Colours fields list "scale" among their options, so match the label's start.
+    await ribbon.getByLabel(/^Scale/).selectOption("2");
     await expect(legend).toContainText(`Deformed shape, scale ×${(2 * auto).toLocaleString("en-US")}`);
     await ribbon.getByRole("button", { name: "Play" }).click();
     // The markers mark the drawn shape, so they hide while it moves.
     await expect(page.locator(".viewer-markers")).toBeHidden();
-    await ribbon.getByLabel("Speed").selectOption("2");
+    await ribbon.getByLabel(/^Speed/).selectOption("2");
     await ribbon.getByRole("button", { name: "Pause" }).click();
     await expect(ribbon.getByRole("button", { name: "Play" })).toBeVisible();
     await ribbon.getByRole("button", { name: "Play" }).click();
@@ -433,7 +434,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await page.screenshot({ path: `${OUT}/e01-animation.png` });
     await ribbon.getByRole("button", { name: "Stop" }).click();
     await expect(page.locator(".viewer-markers")).toBeVisible();
-    await ribbon.getByLabel("Scale").selectOption("1");
+    await ribbon.getByLabel(/^Scale/).selectOption("1");
     await expect(legend).toContainText(`Deformed shape, scale ×${auto.toLocaleString("en-US")}`);
   });
 
