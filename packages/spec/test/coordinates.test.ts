@@ -49,7 +49,9 @@ function spec(systems: CoordinateSystem[], ref: string | null = "cs-1"): Simulat
 }
 
 function close(a: readonly number[], b: readonly number[]) {
-  a.forEach((v, i) => expect(v).toBeCloseTo(b[i] ?? Number.NaN, 12));
+  a.forEach((v, i) => {
+    expect(v).toBeCloseTo(b[i] ?? Number.NaN, 12);
+  });
 }
 
 describe("coordinate systems", () => {

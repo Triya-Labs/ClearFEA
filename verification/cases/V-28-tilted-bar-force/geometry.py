@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """V-28 geometry: V-26's quarter bar turned off every global axis, written in millimetres.
 
-    uv run --directory worker python ../verification/cases/V-28-tilted-bar-force/geometry.py OUT.step
+    uv run --directory worker python \
+        ../verification/cases/V-28-tilted-bar-force/geometry.py OUT.step
 
 The bar is 200 mm long along its own x axis with a 10 mm by 10 mm section from its own y = 0
 and z = 0, which are its symmetry planes. It is turned 30 degrees about the global z axis,

@@ -2,7 +2,8 @@
 """V-29 geometry: V-28's tilted quarter bar, written in millimetres (a copy, so each case
 stands alone).
 
-    uv run --directory worker python ../verification/cases/V-29-tilted-bar-weight/geometry.py OUT.step
+    uv run --directory worker python \
+        ../verification/cases/V-29-tilted-bar-weight/geometry.py OUT.step
 
 The bar is 200 mm long along its own x axis with a 10 mm by 10 mm section from its own y = 0
 and z = 0, which are its symmetry planes. It is turned 30 degrees about the global z axis,
