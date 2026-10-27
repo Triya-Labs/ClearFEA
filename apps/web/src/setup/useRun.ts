@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The open simulation's latest run (M1.8): loads it, starts a new one, and while it solves
-// follows its stage, time and cost and reads on in its solver log every couple of seconds; it
-// can be cancelled (M8.2). Since M8.6 a run's pin can change, and a finished run can be solved
-// again with its own frozen setup. Since M11.2 (ADR-112) a solving run is checked through the
-// shared polling hook, which backs off while nothing changes.
+// The open simulation's runs (M1.8; all of its listed runs since M15.3, ADR-136): loads them,
+// starts a new one, and while one solves follows its stage, time and cost and reads on in the
+// shown run's solver log every couple of seconds; a solving run can be cancelled (M8.2). Since
+// M8.6 a run's pin can change, and a finished run can be solved again with its own frozen setup.
+// Since M11.2 (ADR-112) a solving run is checked through the shared polling hook, which backs off
+// while nothing changes. The shown run is the one picked, or the latest.
 
 import type { JobWait, RunView } from "@clearfea/spec";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,7 +16,14 @@ export type RunState =
   | { kind: "none" }
   | { kind: "loading" }
   | { kind: "failed"; problem: string }
-  | { kind: "loaded"; run: RunView | null };
+  | { kind: "loaded"; runs: readonly RunView[] };
+
+const NO_RUNS: readonly RunView[] = [];
+
+/** The runs with `next` in place of the run of its id, or first when it is new. */
+function withRun(runs: readonly RunView[], next: RunView): RunView[] {
+  return runs.some((r) => r.id === next.id) ? runs.map((r) => (r.id === next.id ? next : r)) : [next, ...runs];
+}
 
 export function useRun(simulationId: string | null, onSignedOut: (problem: string) => void) {
   const [state, setState] = useState<RunState>({ kind: "none" });
@@ -23,6 +31,8 @@ export function useRun(simulationId: string | null, onSignedOut: (problem: strin
   const [requesting, setRequesting] = useState(false);
   const [requestProblem, setRequestProblem] = useState<string>();
   const [wait, setWait] = useState<JobWait | null>(null);
+  /** The run picked to be shown; null shows the latest. */
+  const [pickedId, setPickedId] = useState<string | null>(null);
   /** Reads the run's log on from where it stopped; set while a run is shown. */
   const readLogRef = useRef<((id: string) => Promise<void>) | null>(null);
 
@@ -37,6 +47,7 @@ export function useRun(simulationId: string | null, onSignedOut: (problem: strin
 
   useEffect(() => {
     setRequestProblem(undefined);
+    setPickedId(null);
     if (simulationId === null) {
       setState({ kind: "none" });
       return;
@@ -47,16 +58,21 @@ export function useRun(simulationId: string | null, onSignedOut: (problem: strin
       if (!current) return;
       const problem = failed(result);
       if (problem !== null || result.kind !== "ok") setState({ kind: "failed", problem: problem ?? "" });
-      else setState({ kind: "loaded", run: result.value[0] ?? null });
+      else setState({ kind: "loaded", runs: result.value });
     });
     return () => {
       current = false;
     };
   }, [simulationId, failed]);
 
-  const run = state.kind === "loaded" ? state.run : null;
+  // Newest first, as the API lists them.
+  const runs = state.kind === "loaded" ? state.runs : NO_RUNS;
+  const latest = runs[0] ?? null;
+  const run = runs.find((r) => r.id === pickedId) ?? latest;
   const runId = run?.id ?? null;
-  const solving = run?.status === "solving";
+  // The run followed while it solves: the newest one solving, shown or not.
+  const followed = runs.find((r) => r.status === "solving") ?? null;
+  const followedId = followed?.id ?? null;
 
   // Reads the run's log from the start when the run changes, then on from where it stopped
   // whenever the polling below checks the solving run.
@@ -101,20 +117,20 @@ export function useRun(simulationId: string | null, onSignedOut: (problem: strin
 
   // While the run solves, its status, cost and log are checked until it has finished. New log
   // lines alone do not count as a change, so a long solve is checked less and less often.
-  usePolling(solving && runId !== null ? runId : null, async (current) => {
-    if (runId === null) return { changed: false };
-    const result = await followRun(runId);
+  usePolling(followedId, async (current) => {
+    if (followedId === null) return { changed: false };
+    const result = await followRun(followedId);
     if (!current()) return { changed: false };
     if (result.kind !== "ok") {
       failed(result);
       return { changed: false };
     }
     const { value: next, wait: nextWait } = result.value;
-    await readLogRef.current?.(runId);
+    if (followedId === runId) await readLogRef.current?.(followedId);
     if (!current()) return { changed: false };
-    const changed = next.status !== run?.status || next.stage !== run?.stage || waitChanged(wait, nextWait);
+    const changed = next.status !== followed?.status || next.stage !== followed?.stage || waitChanged(wait, nextWait);
     setWait(nextWait);
-    setState({ kind: "loaded", run: next });
+    setState((was) => ({ kind: "loaded", runs: withRun(was.kind === "loaded" ? was.runs : [], next) }));
     return { changed, retryAfter: nextWait?.retryAfter };
   });
 
@@ -130,15 +146,16 @@ export function useRun(simulationId: string | null, onSignedOut: (problem: strin
       return;
     }
     setRequestProblem(undefined);
-    setState({ kind: "loaded", run: result.value });
+    setPickedId(null);
+    setState((was) => ({ kind: "loaded", runs: withRun(was.kind === "loaded" ? was.runs : [], result.value) }));
     },
     [simulationId, failed],
   );
 
-  const cancel = useCallback(async () => {
-    if (runId === null) return;
+  /** Cancels a solving run. */
+  const cancel = useCallback(async (id: string) => {
     setRequesting(true);
-    const result = await cancelRun(runId);
+    const result = await cancelRun(id);
     setRequesting(false);
     const problem = failed(result);
     if (problem !== null || result.kind !== "ok") {
@@ -146,8 +163,8 @@ export function useRun(simulationId: string | null, onSignedOut: (problem: strin
       return;
     }
     setRequestProblem(undefined);
-    setState({ kind: "loaded", run: result.value });
-  }, [runId, failed]);
+    setState((was) => ({ kind: "loaded", runs: withRun(was.kind === "loaded" ? was.runs : [], result.value) }));
+  }, [failed]);
 
   /** Solves a finished run's frozen setup again; the new run becomes the latest (M8.6). */
   const rerun = useCallback(
@@ -161,21 +178,31 @@ export function useRun(simulationId: string | null, onSignedOut: (problem: strin
         return;
       }
       setRequestProblem(undefined);
-      setState({ kind: "loaded", run: result.value });
+      setPickedId(null);
+      setState((was) => ({ kind: "loaded", runs: withRun(was.kind === "loaded" ? was.runs : [], result.value) }));
     },
     [failed],
   );
 
-  /** Shows a newer copy of the latest run, such as after its pin changed. */
+  /** Shows a newer copy of a listed run, such as after its pin changed. */
   const replace = useCallback((next: RunView) => {
-    setState((was) => (was.kind === "loaded" && was.run?.id === next.id ? { kind: "loaded", run: next } : was));
+    setState((was) =>
+      was.kind === "loaded" && was.runs.some((r) => r.id === next.id) ? { kind: "loaded", runs: withRun(was.runs, next) } : was,
+    );
   }, []);
 
   return {
     state,
+    /** The simulation's listed runs, newest first. */
+    runs,
+    /** The run shown: the one picked, or the latest. */
     run,
+    latest,
+    /** Shows a listed run; null shows the latest. */
+    show: setPickedId,
     log: log.runId === runId ? log.text : "",
-    wait: solving ? wait : null,
+    /** How the solving run's job is getting on. */
+    wait: followed !== null ? wait : null,
     start,
     cancel,
     rerun,

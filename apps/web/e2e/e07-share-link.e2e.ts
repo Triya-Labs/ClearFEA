@@ -141,9 +141,9 @@ test("E-07: a second user cannot open the first user's project, and a revoked sh
 
   const run = settings.getByRole("region", { name: "Run", exact: true });
   await test.step("run", async () => {
-    await treeRow(page, "Run").click();
-    await expect(run.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
-    await run.getByRole("button", { name: "Run", exact: true }).click();
+    await treeRow(page, "Simulation control").click();
+    await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
+    await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
     await expect(run.getByLabel("Run results")).toContainText("Largest von Mises stress", { timeout: 180_000 });
   });
 

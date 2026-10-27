@@ -24,7 +24,9 @@
 // undeformed, and swinging when asked. From M6.3 a modal setup's solver list and estimate use
 // the modal fit: limits for the most modes, the solvers that may solve it, the modes asked for.
 // From M8.7 (ADR-083) the owner can make a read-only link to a succeeded run, and revoke it; the
-// shared run's page shows the same results through RunResults.
+// shared run's page shows the same results through RunResults. Since M15.3 (ADR-136) a
+// simulation has many runs: the solver, estimate, machine size, stop limit and Run button are the
+// Simulation control panel, and each run has its own panel with its progress, results and record.
 // Numbers only: no verdict is ever drawn from them (CLAUDE.md).
 
 import {
@@ -1046,18 +1048,18 @@ export function RunResults({
   );
 }
 
-export function RunPanel({
-  status,
-  run,
+/**
+ * The simulation control (M15.3, ADR-136): how the next run is solved (the equation solver, the
+ * machine size and the stop limit, with the estimate for the mesh runs use), the Run button and
+ * what stops a run now. Each Run makes a new run of the simulation.
+ */
+export function SimulationControlPanel({
   currentSpec,
-  log,
-  wait = null,
+  meshName,
+  hasRun,
+  solving,
   blockers,
   onOpen,
-  units,
-  unitChoice,
-  onUnitChange,
-  onUnitReset,
   estimate,
   solver,
   meshOrder,
@@ -1065,31 +1067,20 @@ export function RunPanel({
   requesting,
   requestProblem,
   onRun,
-  onCancel,
-  onRerun,
-  onRunChanged,
-  choice,
-  onChoiceChange,
-  onSignedOut = ignoreSignedOut,
 }: {
-  status: ItemStatus | undefined;
-  run: RunView | null;
-  /** The simulation's setup as saved now, to tell whether the run's frozen setup differs. */
+  /** The simulation's setup as saved now. */
   currentSpec: SimulationSpec;
-  log: string;
-  /** How the run's solve job is getting on while it solves (M11.2). */
-  wait?: JobWait | null;
+  /** The name of the mesh runs use (M15.2). */
+  meshName: string;
+  /** True once the simulation has a run, so the button says it runs again. */
+  hasRun: boolean;
+  /** True while a run of the simulation solves. */
+  solving: boolean;
   /** What stops the simulation from being run now; empty when it can be run. */
   blockers: readonly RunBlocker[];
   /** Opens a tree item, from a line of the blocker list. */
   onOpen: (item: string) => void;
-  /** The units figures are shown in. */
-  units: ResultUnits;
-  /** The units picked for the result view; a kind left out follows the unit system. */
-  unitChoice: DisplayUnitChoice;
-  onUnitChange: (kind: DisplayKind, unit: string | null) => void;
-  onUnitReset: () => void;
-  /** The estimate for the current mesh, shown before a run. */
+  /** The estimate for the mesh runs use. */
   estimate: EstimateState;
   /** The equation solver the setup asks for (ADR-063). */
   solver: Solver;
@@ -1100,25 +1091,7 @@ export function RunPanel({
   requestProblem?: string;
   /** Starts a run on the machine size chosen, with the stop limit's multiplier (M8.3). */
   onRun: (machineSize: string | undefined, stopMultiplier: number) => void;
-  /** Cancels the solving run (M8.2). */
-  onCancel: () => void;
-  /** Solves a finished run's own setup again, to regenerate its raw output (M8.6). */
-  onRerun: (runId: string) => void;
-  /** Shows a newer copy of the run, such as after its pin changed (M8.6). */
-  onRunChanged: (run: RunView) => void;
-  choice: ResultChoice;
-  onChoiceChange: (next: ResultChoice) => void;
-  /** Called when the API says the user is signed out, from the share link's calls. */
-  onSignedOut?: (problem: string) => void;
 }) {
-  const solving = run?.status === "solving";
-  const result = run?.status === "succeeded" ? run.result : null;
-  // A steady-state thermal run (M5.1) has temperatures only; a thermal stress run (M5.4) has
-  // the structural results and the temperatures and heat flows of its thermal step.
-  const thermal = run !== null && isThermalRun(run);
-  const thermalStress = run !== null && isThermalStressRun(run);
-  // A modal run (M6.1) has its natural frequencies and, since M6.2, its mode shapes.
-  const modal = run !== null && isModalRun(run);
   // The size to run on: the recommended one (the largest when none fits) until the user picks
   // another for this estimate.
   const [picked, setPicked] = useState<{ estimate: RunEstimate; size: string } | null>(null);
@@ -1136,34 +1109,103 @@ export function RunPanel({
   const [multiplier, setMultiplier] = useState(String(DEFAULT_STOP_MULTIPLIER));
   const factor = stopMultiplier(multiplier);
   return (
-    <section className="setup-panel" aria-label="Run">
-      <h2 className="pane-title">Run</h2>
-      <Notes status={status} />
-      {!solving && <SolverChoice solver={solver} order={meshOrder} kind={specRunKind(currentSpec)} onChange={onSolverChange} />}
-      {!solving && (
-        <Estimate
-          state={estimate}
-          size={size}
-          onSizeChange={setSize}
-          multiplier={multiplier}
-          onMultiplierChange={setMultiplier}
-        />
-      )}
+    <section className="setup-panel" aria-label="Simulation control">
+      <h2 className="pane-title">Simulation control</h2>
+      <p className="field-hint">
+        A run solves the setup as it is saved now, on {meshName}, and keeps a frozen copy of it. Change anything and run
+        again to make another run; earlier runs and their results stay under Runs.
+      </p>
+      <SolverChoice solver={solver} order={meshOrder} kind={specRunKind(currentSpec)} onChange={onSolverChange} />
+      <Estimate
+        state={estimate}
+        size={size}
+        onSizeChange={setSize}
+        multiplier={multiplier}
+        onMultiplierChange={setMultiplier}
+      />
       <button
         type="button"
         onClick={() => factor !== null && onRun(size ?? undefined, factor)}
         disabled={blockers.length > 0 || requesting || solving || factor === null}
       >
-        {run === null ? "Run" : "Run again"}
+        {hasRun ? "Run again" : "Run"}
       </button>
-      {blockers.length > 0 && !solving && <Blockers blockers={blockers} onOpen={onOpen} />}
+      {solving && <p className="field-hint">A run of this simulation is solving. Run again once it has finished.</p>}
+      {blockers.length > 0 && <Blockers blockers={blockers} onOpen={onOpen} />}
+      {requestProblem && (
+        <p className="form-problem" role="alert">
+          {requestProblem}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** One run of the simulation (M1.8; one of many since M15.3): its progress, results and record. */
+export function RunPanel({
+  status,
+  run,
+  currentSpec,
+  log,
+  wait = null,
+  units,
+  unitChoice,
+  onUnitChange,
+  onUnitReset,
+  requesting,
+  requestProblem,
+  onCancel,
+  onRerun,
+  onRunChanged,
+  choice,
+  onChoiceChange,
+  onSignedOut = ignoreSignedOut,
+}: {
+  status: ItemStatus | undefined;
+  run: RunView;
+  /** The simulation's setup as saved now, to tell whether the run's frozen setup differs. */
+  currentSpec: SimulationSpec;
+  log: string;
+  /** How the run's solve job is getting on while it solves (M11.2). */
+  wait?: JobWait | null;
+  /** The units figures are shown in. */
+  units: ResultUnits;
+  /** The units picked for the result view; a kind left out follows the unit system. */
+  unitChoice: DisplayUnitChoice;
+  onUnitChange: (kind: DisplayKind, unit: string | null) => void;
+  onUnitReset: () => void;
+  requesting: boolean;
+  requestProblem?: string;
+  /** Cancels the solving run (M8.2). */
+  onCancel: () => void;
+  /** Solves a finished run's own setup again, to regenerate its raw output (M8.6). */
+  onRerun: (runId: string) => void;
+  /** Shows a newer copy of the run, such as after its pin changed (M8.6). */
+  onRunChanged: (run: RunView) => void;
+  choice: ResultChoice;
+  onChoiceChange: (next: ResultChoice) => void;
+  /** Called when the API says the user is signed out, from the share link's calls. */
+  onSignedOut?: (problem: string) => void;
+}) {
+  const solving = run.status === "solving";
+  const result = run.status === "succeeded" ? run.result : null;
+  // A steady-state thermal run (M5.1) has temperatures only; a thermal stress run (M5.4) has
+  // the structural results and the temperatures and heat flows of its thermal step.
+  const thermal = isThermalRun(run);
+  const thermalStress = isThermalStressRun(run);
+  // A modal run (M6.1) has its natural frequencies and, since M6.2, its mode shapes.
+  const modal = isModalRun(run);
+  return (
+    <section className="setup-panel" aria-label="Run">
+      <h2 className="pane-title">{run.number === undefined ? "Run" : `Run ${run.number}`}</h2>
+      <Notes status={status} />
       {requestProblem && (
         <p className="form-problem" role="alert">
           {requestProblem}
         </p>
       )}
       {solving && <RunningJob run={run} wait={wait} requesting={requesting} onCancel={onCancel} />}
-      {result && run !== null && (
+      {result && (
         <RunResults
           run={run}
           result={result}
@@ -1175,26 +1217,22 @@ export function RunPanel({
           onChoiceChange={onChoiceChange}
         />
       )}
-      {run !== null && result && !modal && <RunExport run={run} result={result} units={units} thermal={thermal} thermalStress={thermalStress} />}
+      {result && !modal && <RunExport run={run} result={result} units={units} thermal={thermal} thermalStress={thermalStress} />}
       {/* Sibling keys must differ: two children with the run's id as key left stale copies behind. */}
-      {run !== null && result && <ShareLink key={`share-${run.id}`} runId={run.id} onSignedOut={onSignedOut} />}
-      {run !== null && (
-        <RawOutput
-          key={`raw-${run.id}`}
-          run={run}
-          requesting={requesting}
-          onRunChanged={onRunChanged}
-          onRerun={onRerun}
-          onSignedOut={onSignedOut}
-        />
-      )}
-      {run !== null && <RunRecord run={run} currentSpec={currentSpec} />}
-      {run !== null && (
-        <details className="run-log" open={solving}>
-          <summary>Solver log</summary>
-          <pre>{log === "" ? "No output yet." : log}</pre>
-        </details>
-      )}
+      {result && <ShareLink key={`share-${run.id}`} runId={run.id} onSignedOut={onSignedOut} />}
+      <RawOutput
+        key={`raw-${run.id}`}
+        run={run}
+        requesting={requesting}
+        onRunChanged={onRunChanged}
+        onRerun={onRerun}
+        onSignedOut={onSignedOut}
+      />
+      <RunRecord run={run} currentSpec={currentSpec} />
+      <details className="run-log" open={solving}>
+        <summary>Solver log</summary>
+        <pre>{log === "" ? "No output yet." : log}</pre>
+      </details>
     </section>
   );
 }

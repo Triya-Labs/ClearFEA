@@ -1183,6 +1183,7 @@ function run(overrides: Partial<RunView> = {}): RunView {
   return {
     id: "r1",
     simulationId: "s1",
+    number: 1,
     meshId: "m1",
     // Runs made since ADR-063 always name their solver.
     spec: { ...supported, solver: "pastix" },
@@ -1277,6 +1278,58 @@ function finishedRun(beforeM32 = false, spec: SimulationSpec = supported): Recor
   };
 }
 
+describe("many runs (M15.3)", () => {
+  it("lists every run with what it changed and its largest values, and opens each in its own panel", async () => {
+    const finished = finishedRun();
+    const listed = (finished["GET /api/simulations/s1/runs"] as Reply).json as { runs: RunView[] };
+    const first = listed.runs[0] as RunView;
+    const second = run({
+      id: "r2",
+      number: 2,
+      meshId: "m2",
+      spec: { ...first.spec, mesh: { size: { value: 2, unit: "mm" } }, solver: "pastix" },
+      mesh: { size: { value: 2, unit: "mm" }, order: 2, nodeCount: 50_000, elementCount: 31_000 },
+      status: "failed",
+      stage: null,
+      progress: null,
+      problem: "The solver ran out of memory.",
+      createdAt: "2026-10-16T12:00:00.000Z",
+      finishedAt: "2026-10-16T12:01:00.000Z",
+    });
+    serve(
+      routes([simulation(supported)], {
+        ...finished,
+        "GET /api/simulations/s1/runs": { status: 200, json: { runs: [second, first] } },
+        "GET /api/runs/r2/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    // The runs sit under Runs, oldest first; the group's mark is the latest run's.
+    fireEvent.click(await screen.findByRole("button", { name: "Runs, has a problem" }));
+    expect(tree().getByRole("button", { name: "Run 1, complete" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Run 2, has a problem" })).toBeTruthy();
+    const list = within(settings().getByRole("region", { name: "Runs" }));
+    const changes = within(list.getByRole("list", { name: "Run 2 changes" }));
+    expect(changes.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Mesh: size 5 mm, now 2 mm; 4,000 elements, now 31,000",
+      // Run 1 names no solver, so it was solved with SPOOLES (ADR-063).
+      "Solver: SPOOLES, now PaStiX",
+    ]);
+    const largest = within(list.getByLabelText("Run 1 largest values"));
+    expect(largest.getByText("Largest von Mises stress").nextElementSibling?.textContent).toBe("240 MPa");
+    expect(list.queryByLabelText("Run 2 largest values")).toBeNull();
+    expect(list.queryByText(/pass|fail(?!ed)|complian/i)).toBeNull();
+
+    fireEvent.click(list.getByRole("button", { name: "Run 2" }));
+    expect(await settings().findByRole("heading", { name: "Run 2" })).toBeTruthy();
+    expect(settings().getByText("The solver ran out of memory.")).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Run 2, has a problem" }).getAttribute("aria-current")).toBe("true");
+    fireEvent.click(tree().getByRole("button", { name: "Run 1, complete" }));
+    expect(await settings().findByRole("heading", { name: "Run 1" })).toBeTruthy();
+    expect(await screen.findByLabelText("Legend")).toBeTruthy();
+  });
+});
+
 describe("run", () => {
   it("lists what stops the setup from running, and each line opens its item", async () => {
     const incomplete: SimulationSpec = {
@@ -1287,7 +1340,7 @@ describe("run", () => {
     };
     serve(routes([simulation(incomplete)], { "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } } }));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
     const list = within(await settings().findByLabelText("Before running"));
     expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
     expect(list.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
@@ -1302,7 +1355,7 @@ describe("run", () => {
   it("waits for a current mesh, then solves and shows the solver log", async () => {
     serve(routes([simulation(supported)]));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
     expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
     expect(settings().getByText("There is no mesh. Generate it under Meshes.")).toBeTruthy();
     cleanup();
@@ -1316,7 +1369,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
     const button = settings().getByRole("button", { name: "Run" });
     await waitFor(() => expect(button).toHaveProperty("disabled", false));
     // The estimate for the mesh, with the recommended size chosen.
@@ -1341,10 +1394,14 @@ describe("run", () => {
     expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
     expect(await settings().findByText("CalculiX Version 2.21")).toBeTruthy();
     expect(within(settings().getByLabelText("Run record")).getByText("Counted when the run has finished.")).toBeTruthy();
-    expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", true);
-    expect(tree().getByRole("button", { name: "Run, incomplete" }).getAttribute("title")).toBe(
+    // The new run opened in its own panel (M15.3); the control waits for it to finish.
+    expect(settings().getByRole("heading", { name: "Run 1" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Run 1, incomplete" }).getAttribute("title")).toBe(
       "The simulation is being solved.",
     );
+    fireEvent.click(tree().getByRole("button", { name: /^Simulation control,/ }));
+    expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", true);
+    expect(settings().getByText("A run of this simulation is solving. Run again once it has finished.")).toBeTruthy();
     const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ machineSize: "small", stopMultiplier: 3 });
   });
@@ -1360,7 +1417,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
     const estimate = within(await settings().findByLabelText("Estimate"));
     const limit = estimate.getByRole("spinbutton", { name: "Stop limit (× the estimated time)" });
     const hint = estimate.getByTestId("stop-limit-hint");
@@ -1406,9 +1463,9 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, incomplete" }));
     const record = within(await settings().findByLabelText("Run record"));
-    expect(tree().getByRole("button", { name: "Run, incomplete" }).getAttribute("title")).toBe(problem);
+    expect(tree().getByRole("button", { name: "Run 1, incomplete" }).getAttribute("title")).toBe(problem);
     expect(record.getByText("30 s")).toBeTruthy();
     expect(record.getByText("(0.5 × the estimated time)")).toBeTruthy();
     expect(record.getByText("0.004861 credits for 35 s")).toBeTruthy();
@@ -1430,7 +1487,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
     const estimate = within(await settings().findByLabelText("Estimate"));
     const size = estimate.getByRole("combobox", { name: "Machine size" }) as HTMLSelectElement;
     expect(size.value).toBe("medium");
@@ -1468,7 +1525,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, incomplete" }));
     const job = within(await settings().findByRole("region", { name: "Running job" }));
     expect(job.getByRole("status", { name: "Run stage" }).textContent).toBe("Solver: solving…");
     expect(job.getByTestId("run-elapsed").textContent).toBe("1:05 of about 3 s estimated");
@@ -1504,16 +1561,17 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, incomplete" }));
     const job = within(await settings().findByRole("region", { name: "Running job" }));
     expect(job.queryByTestId("run-elapsed")).toBeNull();
     expect(job.getByText(/Cancelled before the solver starts, the run costs nothing\./)).toBeTruthy();
     fireEvent.click(job.getByRole("button", { name: "Cancel the run" }));
     await waitFor(() => expect(settings().queryByRole("region", { name: "Running job" })).toBeNull());
-    expect(tree().getByRole("button", { name: "Run, incomplete" }).getAttribute("title")).toBe(problem);
+    expect(tree().getByRole("button", { name: "Run 1, incomplete" }).getAttribute("title")).toBe(problem);
     expect(
       within(settings().getByLabelText("Run record")).getByText("Nothing: the run was cancelled before the solver started."),
     ).toBeTruthy();
+    fireEvent.click(tree().getByRole("button", { name: /^Simulation control,/ }));
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", false);
   });
 
@@ -1530,7 +1588,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
     const solver = (await settings().findByRole("combobox", { name: "Equation solver" })) as HTMLSelectElement;
     expect(solver.value).toBe("pastix");
     expect([...solver.options].map((o) => o.value)).toEqual(["pastix", "spooles", "iterative_cholesky", "iterative_scaling"]);
@@ -1556,7 +1614,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
     const problem = elementLimitProblem("pastix", 2, elements) ?? "";
     expect(await settings().findByText(problem)).toBeTruthy();
     expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
@@ -1574,7 +1632,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, has a problem" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, has a problem" }));
     const record = within(settings().getByLabelText("Run record"));
     expect(record.getByText("SPOOLES")).toBeTruthy();
     // A new run would use PaStiX, so the setup counts as changed.
@@ -1584,7 +1642,7 @@ describe("run", () => {
   it("shows a finished run's figures in display units, with numbers only", async () => {
     serve(routes([simulation(supported)], finishedRun()));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     // The viewer shows the results: von Mises on the exaggerated deformed shape by default.
     const legend = await screen.findByLabelText("Legend");
     expect(legend.textContent).toContain("Von Mises stress (MPa)");
@@ -1636,13 +1694,14 @@ describe("run", () => {
     );
     expect(within(settings().getByLabelText("Run record")).getByText("0.003611 credits for 13 s")).toBeTruthy();
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
+    fireEvent.click(tree().getByRole("button", { name: /^Simulation control,/ }));
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", false);
   });
 
   it("asks to run again for reaction moments and the balance on a run solved before them", async () => {
     serve(routes([simulation(supported)], finishedRun(true)));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const figures = within(await settings().findByLabelText("Run results"));
     expect(figures.getByText("(0, 0, -400) N")).toBeTruthy();
     expect(figures.queryByText(/about the faces/)).toBeNull();
@@ -1655,7 +1714,7 @@ describe("run", () => {
     const tied: SimulationSpec = { ...supported, bonds: [{ faces: [3, 7], status: "accepted" }] };
     serve(routes([simulation(supported)], finishedRun(false, tied)));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const note = await settings().findByRole("note", { name: "Stresses near bonded faces" });
     expect(note.textContent).toMatch(/^Stresses near bonded faces\. The bodies of this model are meshed separately/);
     expect(note.textContent).toContain("13% below to 12% above the exact value with 10-node elements");
@@ -1666,7 +1725,7 @@ describe("run", () => {
     const removed: SimulationSpec = { ...supported, bonds: [{ faces: [3, 7], status: "removed" }] };
     serve(routes([simulation(supported)], finishedRun(false, removed)));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     await settings().findByLabelText("Run results");
     expect(settings().queryByRole("note", { name: "Stresses near bonded faces" })).toBeNull();
   });
@@ -1698,7 +1757,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, has a problem" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, has a problem" }));
     const record = within(settings().getByLabelText("Run record"));
     expect(record.getByText(/The setup has changed since this run/)).toBeTruthy();
     expect(record.getByText("2026-10-15 12:00:00 UTC")).toBeTruthy();
@@ -1745,7 +1804,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, has a problem" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, has a problem" }));
     const record = within(settings().getByLabelText("Run record"));
     expect(record.queryByText(/The setup has changed/)).toBeNull();
     expect(record.getAllByText("None: the run stopped before the solver started.")).toHaveLength(2);
@@ -1779,7 +1838,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, has a problem" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, has a problem" }));
     expect(settings().getAllByText(problem)).toHaveLength(1);
     // The failure classification (M8.4): who is at fault, the cause and what it means for the cost.
     expect(settings().getByTestId("run-failure").textContent).toBe(
@@ -1807,7 +1866,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Run, / }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Run 1, / }));
     await settings().findByLabelText("Run record");
     expect(settings().queryByTestId("run-failure")).toBeNull();
   });
@@ -1852,7 +1911,7 @@ describe("unit system", () => {
     const { route } = patches();
     const fetchMock = serve(routes([simulation(supported)], { ...finishedRun(), "PATCH /api/projects/p1": route }));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const legend = await screen.findByLabelText("Legend");
     expect(legend.textContent).toContain("Von Mises stress (MPa)");
 
@@ -1877,7 +1936,7 @@ describe("unit system", () => {
     window.localStorage.clear();
     const fetchMock = serve(routes([simulation(supported)], finishedRun()));
     const { unmount } = render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const legend = await screen.findByLabelText("Legend");
     const stress = settings().getByLabelText("Stress") as HTMLSelectElement;
     expect(stress.value).toBe("");
@@ -1903,7 +1962,7 @@ describe("unit system", () => {
     // Kept in this browser for the user: still there after the page is opened again.
     unmount();
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     expect((await screen.findByLabelText("Legend")).textContent).toContain("Von Mises stress (ksi)");
     expect((settings().getByLabelText("Stress") as HTMLSelectElement).value).toBe("ksi");
 
@@ -1917,7 +1976,7 @@ describe("unit system", () => {
   it("offers the export of a succeeded run, the node files only when the run kept its node values", async () => {
     serve(routes([simulation(supported)], finishedRun()));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const exports = within(await settings().findByRole("region", { name: "Export" }));
     // This run has no nodes.bin (solved before M3.4): only the reactions can be exported.
     expect(exports.getByRole("button", { name: "Results at every node (CSV)" })).toHaveProperty("disabled", true);
@@ -1930,7 +1989,7 @@ describe("unit system", () => {
     window.localStorage.clear();
     serve(routes([simulation(supported)], finishedRun()));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     fireEvent.change(settings().getByLabelText("Quantity"), { target: { value: "strainXX" } });
     const legend = await screen.findByLabelText("Legend");
     await waitFor(() => expect(legend.textContent).toContain("(mm/mm)"));
@@ -1943,7 +2002,7 @@ describe("unit system", () => {
     window.localStorage.setItem("clearfea.resultUnits.a", JSON.stringify({ pressure: "lbf", length: "in" }));
     serve(routes([simulation(supported)], finishedRun()));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     expect((await screen.findByLabelText("Legend")).textContent).toContain("Von Mises stress (MPa)");
     expect((settings().getByLabelText("Length") as HTMLSelectElement).value).toBe("in");
     window.localStorage.clear();
@@ -1998,7 +2057,7 @@ describe("share link (M8.7)", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const share = within(await settings().findByRole("region", { name: "Share" }));
     fireEvent.click(await share.findByRole("button", { name: "Make a read-only link" }));
     const link = (await share.findByLabelText("Read-only link")) as HTMLInputElement;
@@ -2022,7 +2081,7 @@ describe("share link (M8.7)", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const share = within(await settings().findByRole("region", { name: "Share" }));
     expect(await share.findByText(/A read-only link made 2026-10-17 06:30:00 UTC is active/)).toBeTruthy();
     expect(share.queryByLabelText("Read-only link")).toBeNull();
@@ -2039,7 +2098,7 @@ describe("share link (M8.7)", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, incomplete" }));
     expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
     expect(settings().queryByRole("region", { name: "Share" })).toBeNull();
   });
@@ -2075,7 +2134,7 @@ describe("raw solver output (M8.6)", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const raw = within(await settings().findByRole("region", { name: "Raw solver output" }));
     expect(raw.getByTestId("raw-output-state").textContent).toContain("Kept until 2026-11-14 UTC");
     expect(raw.getByRole("link", { name: "Download results.frd" }).getAttribute("href")).toBe(
@@ -2102,7 +2161,7 @@ describe("raw solver output (M8.6)", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const raw = within(await settings().findByRole("region", { name: "Raw solver output" }));
     expect(raw.getByTestId("raw-output-state").textContent).toContain("Removed on 2026-11-15 UTC");
     expect(raw.queryByRole("link", { name: /Download results/ })).toBeNull();
@@ -2121,7 +2180,7 @@ describe("raw solver output (M8.6)", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, incomplete" }));
     expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
     expect(settings().queryByRole("region", { name: "Raw solver output" })).toBeNull();
   });
@@ -2495,7 +2554,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     routes_["GET /api/runs/r1/fields"] = { status: 200, bytes: fields };
     serve(routes([simulation(stressed)], routes_));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const legend = await screen.findByLabelText("Legend");
     expect(legend.textContent).toContain("Von Mises stress");
     // The temperature is one of the quantities, drawn on the deformed shape.
@@ -2520,7 +2579,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     window.localStorage.clear();
     serve(routes([simulation(heated)], thermalRun()));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const legend = await screen.findByLabelText("Legend");
     expect(legend.textContent).toContain("Temperature (°C)");
     expect(legend.textContent).not.toContain("Deformed");
@@ -2575,7 +2634,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     window.localStorage.clear();
     serve(routes([simulation(heated)], thermalRun()));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const legend = await screen.findByLabelText("Legend");
     const figures = within(settings().getByLabelText("Run results"));
     expect(figures.getByText("Largest heat flux").nextElementSibling?.textContent).toBe("4000 W/m² at (50, 0, 0) mm");
@@ -2600,7 +2659,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     window.localStorage.clear();
     serve(routes([simulation(heated)], thermalRun(true)));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     await screen.findByLabelText("Legend");
     const figures = within(settings().getByLabelText("Run results"));
     expect(figures.getByText("Heat flows").nextElementSibling?.textContent).toBe(
@@ -2660,7 +2719,7 @@ describe("modal analysis (M6.1)", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Run,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
     const solver = (await settings().findByRole("combobox", { name: "Equation solver" })) as HTMLSelectElement;
     expect([...solver.options].map((o) => o.text)).toEqual([
       "PaStiX (direct, fastest), not for modal analysis",
@@ -2700,7 +2759,7 @@ describe("modal analysis (M6.1)", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
     const frequencies = within(await screen.findByLabelText("Natural frequencies"));
     // A table (M6.2): each row's mode, frequency and a choice of the mode shape drawn.
     const frequencyOf = (mode: number) =>
@@ -3048,6 +3107,8 @@ describe("project tree (M15.1)", () => {
     });
     serve(
       twoOfEach({
+        "GET /api/simulations/s1/runs": { status: 200, json: { runs: [run({ stage: "queued" })] } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
         "GET /api/projects/p1/jobs": {
           status: 200,
           json: {
@@ -3067,6 +3128,8 @@ describe("project tree (M15.1)", () => {
     expect(strip.getByRole("button", { name: "Import, plate.step: failed" }).getAttribute("title")).toBe("The file is not a STEP file.");
     fireEvent.click(strip.getByRole("button", { name: "Run, Static structural, run 1: 2nd in the queue" }));
     expect(await tree().findByRole("button", { name: "Static structural, incomplete" })).toBeTruthy();
-    expect(tree().getByRole("button", { name: "Run, incomplete" }).getAttribute("aria-current")).toBe("true");
+    const opened = await tree().findByRole("button", { name: "Run 1, incomplete" });
+    await waitFor(() => expect(opened.getAttribute("aria-current")).toBe("true"));
+    expect(settings().getByRole("heading", { name: "Run 1" })).toBeTruthy();
   });
 });

@@ -21,6 +21,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["test/setup.ts"],
+    // Above the five-second waits of test/setup.ts, so a wait that fails says what it missed.
+    testTimeout: 20_000,
     // The browser end-to-end tests in e2e/ run under Playwright (`make e2e`), not Vitest.
     exclude: ["**/node_modules/**", "e2e/**"],
   },

@@ -1183,6 +1183,11 @@
           "oneOf": [{ "$ref": "#/$defs/RunFailure" }, { "type": "null" }]
         },
         "result": { "oneOf": [{ "$ref": "#/$defs/SolveResult" }, { "type": "null" }] },
+        "number": {
+          "description": "The run's number in its simulation, 1 for its first (M15.3). It counts every run of the simulation, so it stays when older runs are not listed.",
+          "type": "integer",
+          "minimum": 1
+        },
         "createdAt": { "type": "string" },
         "finishedAt": { "type": ["string", "null"] },
         "rawOutput": { "$ref": "#/$defs/RunRawOutput" }

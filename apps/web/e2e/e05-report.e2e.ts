@@ -150,10 +150,10 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
   });
 
   await test.step("run and save a view of the stress", async () => {
-    await treeRow(page, "Run").click();
+    await treeRow(page, "Simulation control").click();
     const run = settings.getByRole("region", { name: "Run", exact: true });
-    await expect(run.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
-    await run.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
+    await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
     await expect(run.getByLabel("Run results")).toContainText("Largest von Mises stress", { timeout: 180_000 });
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     await expect(legend).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });

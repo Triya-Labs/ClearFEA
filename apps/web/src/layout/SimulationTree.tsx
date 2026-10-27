@@ -3,7 +3,8 @@
 // geometries, then its simulations; the open simulation unfolds into its geometry with its bodies
 // (M4.1), the analysis type (M5.1), the bonds between bodies (M4.2), materials, the boundary
 // conditions (supports and loads) with their items, the named meshes (M1.6, many since M15.2) with
-// their local sizes (M2.8), the run (M1.8) and the report (M7.1).
+// their local sizes (M2.8), the simulation control and the runs (M1.8, many since M15.3) and the
+// report (M7.1).
 // A steady-state thermal analysis has no supports, so their group is left out unless the setup still lists some to delete.
 // Each row of the open simulation carries a complete / incomplete / error mark; selecting a row opens its settings.
 // Since the UI redesign (ADR-094) each row has an icon for its kind of item.
@@ -13,6 +14,7 @@ import {
   type GeometryStatus,
   type GeometryView,
   isModal,
+  type RunView,
   isThermal,
   namedMeshes,
   type SimulationSpec,
@@ -33,12 +35,14 @@ import {
   Palette,
   Play,
   Scan,
+  Settings2,
   Shapes,
   Target,
   Zap,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { bodyItem, type Group, type ItemStatus, type Mark, worst } from "../setup/spec";
+import { runName } from "../setup/RunsPanel";
+import { bodyItem, type Group, type ItemStatus, type Mark, runStatus, worst } from "../setup/spec";
 import type { Setup } from "../setup/useSimulation";
 import { LOAD_ICONS, SUPPORT_ICONS } from "./Ribbon";
 
@@ -148,6 +152,9 @@ export function SimulationTree({
   startProblem,
   units,
   bodyLabels,
+  runs = [],
+  shownRunId = null,
+  onPickRun,
 }: {
   /** The open project's name, the tree's title; null while it loads. */
   projectName: string | null;
@@ -174,6 +181,12 @@ export function SimulationTree({
   units?: ReactNode;
   /** What each body is called (M4.1): its part name, or "Body <tag>". */
   bodyLabels?: ReadonlyMap<number, string>;
+  /** The open simulation's runs, newest first (M15.3). */
+  runs?: readonly RunView[];
+  /** The run whose panel is shown. */
+  shownRunId?: string | null;
+  /** Opens a run's panel. */
+  onPickRun?: (id: string) => void;
 }) {
   const open = setup.kind === "open" ? setup : null;
   const row = (id: string, label: string, icon: LucideIcon, depth = 0, status = statuses.get(id), badge?: string) => (
@@ -246,7 +259,31 @@ export function SimulationTree({
                     depth={1}
                   />
                   {open !== null && open.id === simulation.id && (
-                    <OpenSimulation spec={open.spec} statuses={statuses} row={row} bodyLabels={bodyLabels} />
+                    <OpenSimulation
+                      spec={open.spec}
+                      statuses={statuses}
+                      row={row}
+                      bodyLabels={bodyLabels}
+                      runRows={
+                        runs.length > 0 && (
+                          <ul className="tree">
+                            {[...runs].reverse().map((run) => (
+                              <li key={run.id}>
+                                <Row
+                                  id={run.id}
+                                  label={runName(run)}
+                                  icon={Play}
+                                  status={runStatus(run)}
+                                  current={selected === "run" && shownRunId === run.id}
+                                  onSelect={(id) => onPickRun?.(id)}
+                                  depth={1}
+                                />
+                              </li>
+                            ))}
+                          </ul>
+                        )
+                      }
+                    />
                   )}
                 </li>
               ))}
@@ -290,8 +327,11 @@ function OpenSimulation({
   statuses,
   row,
   bodyLabels,
+  runRows,
 }: {
   spec: SimulationSpec;
+  /** The rows of the simulation's runs, under Runs. */
+  runRows?: ReactNode;
   statuses: ReadonlyMap<string, ItemStatus>;
   row: (id: string, label: string, icon: LucideIcon, depth?: number, status?: ItemStatus, badge?: string) => ReactNode;
   bodyLabels?: ReadonlyMap<number, string>;
@@ -364,7 +404,11 @@ function OpenSimulation({
           ))}
         </ul>
       </li>
-      <li>{row("run", "Run", Play)}</li>
+      <li>{row("control", "Simulation control", Settings2)}</li>
+      <li>
+        {row("runs", "Runs", Play)}
+        {runRows}
+      </li>
       <li>{row("report", "Report", FileText)}</li>
     </ul>
   );

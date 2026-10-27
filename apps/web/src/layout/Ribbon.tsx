@@ -113,6 +113,7 @@ export function tabOf(item: string, hasResults: boolean): RibbonTab {
   if (["geometry", "analysis", "bodies", "bonds"].includes(item) || item.startsWith("body:")) return "model";
   if (item === "mesh" || item === "meshes" || item.startsWith("mesh-") || item.startsWith("local")) return "mesh";
   if (item === "run") return hasResults ? "results" : "solve";
+  if (item === "control" || item === "runs") return "solve";
   if (item === "report") return "results";
   return "setup";
 }
@@ -374,8 +375,8 @@ export function Ribbon(props: RibbonProps) {
                 label="Solver and estimate"
                 title={needsSetup ?? "Equation solver, machine size, estimate and stop limit"}
                 disabled={!open}
-                active={selected === "run"}
-                onClick={() => onOpen("run")}
+                active={selected === "control"}
+                onClick={() => onOpen("control")}
               />
             </Group>
             <Group label="Job">

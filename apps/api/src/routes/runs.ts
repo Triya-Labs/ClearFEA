@@ -73,6 +73,7 @@ export function runView(run: Run): RunView {
   return {
     id: run.id,
     simulationId: run.simulationId,
+    number: run.number,
     meshId: run.meshId,
     spec: run.spec,
     mesh: run.mesh,

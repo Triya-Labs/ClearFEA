@@ -202,16 +202,18 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
   });
 
   await test.step("run and see the von Mises contour", async () => {
-    await treeRow(page, "Run").click();
+    // How the run is solved is the simulation control (M15.3); the run then opens in its own panel.
+    await treeRow(page, "Simulation control").click();
+    const control = settings.getByRole("region", { name: "Simulation control", exact: true });
     const run = settings.getByRole("region", { name: "Run", exact: true });
-    await expect(run.getByRole("region", { name: "Before running", exact: true })).toHaveCount(0);
+    await expect(control.getByRole("region", { name: "Before running", exact: true })).toHaveCount(0);
     // The estimate before the run (M2.12): the small block fits the smallest machine size.
-    const estimate = run.getByRole("region", { name: "Estimate", exact: true });
+    const estimate = control.getByRole("region", { name: "Estimate", exact: true });
     await expect(estimate).toContainText(/about [\d.]+ (MiB|GiB) at its peak/);
     await expect(estimate.getByLabel("Machine size")).toHaveValue("small");
     await page.screenshot({ path: `${OUT}/e01-estimate.png` });
     // The equation solver (ADR-063): PaStiX by default; an iterative one shows its accuracy note.
-    const solver = run.getByRole("region", { name: "Solver", exact: true });
+    const solver = control.getByRole("region", { name: "Solver", exact: true });
     const choice = solver.getByLabel("Equation solver");
     await expect(choice).toHaveValue("pastix");
     await choice.selectOption("iterative_cholesky");
@@ -220,8 +222,9 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await choice.selectOption("pastix");
     await expect(solver).not.toContainText("Iterative solvers stop");
     await page.screenshot({ path: `${OUT}/e01-solver.png` });
-    await expect(run.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
-    await run.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(control.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
+    await control.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(run.getByRole("heading", { name: "Run 1" })).toBeVisible();
     await expect(run.getByLabel("Run results")).toContainText("Largest von Mises stress", { timeout: 180_000 });
     await expect(run.getByLabel("Run record")).toContainText(/Estimate.*about \d+ s/);
     await expect(run.getByLabel("Run record")).toContainText(/Solver\s*PaStiX/);
@@ -231,6 +234,13 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(legend.getByRole("listitem")).toHaveCount(9);
     await expect(legend).toContainText("Deformed shape, scale ×");
     await page.screenshot({ path: `${OUT}/e01-contour.png` });
+
+    // The run list (M15.3) gives each run's largest values.
+    await treeRow(page, "Runs").click();
+    await expect(settings.getByLabel("Run 1 largest values")).toContainText("Largest von Mises stress");
+    await page.screenshot({ path: `${OUT}/e01-runs.png` });
+    await treeRow(page, "Run 1").click();
+    await expect(run.getByLabel("Run results")).toBeVisible();
   });
 
   await test.step("switch to a principal stress and a strain component (M3.1)", async () => {
@@ -390,7 +400,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await page.screenshot({ path: `${OUT}/e01-units.png` });
     // Kept for the user after the page is opened again; the input units stay the system's.
     await page.reload();
-    await treeRow(page, "Run").click();
+    await treeRow(page, "Run 1").click();
     await expect(legend).toContainText("Von Mises stress (ksi)", { timeout: 60_000 });
     await expect(page.getByRole("combobox", { name: "Unit system", exact: true })).toHaveValue("metric-mm");
     await settings.getByRole("button", { name: "Show all in the unit system" }).click();

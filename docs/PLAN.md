@@ -262,7 +262,7 @@ Independent of M12.
 
 - [x] M15.1 Tree restructure (geometries, simulations and their items) and a job status strip for the project.
 - [x] M15.2 Many named meshes per simulation; a run picks one; reuse by settings hash stays.
-- [ ] M15.3 Many runs per simulation, each with its mesh and simulation control; any change followed by Run makes a new run; the run list shows what changed from the previous run and its maximum values.
+- [x] M15.3 Many runs per simulation, each with its mesh and simulation control; any change followed by Run makes a new run; the run list shows what changed from the previous run and its maximum values.
 - [ ] M15.4 Profile page: name and picture, default units and title block, wallet history, storage, sessions, data download.
 - [ ] M15.5 Browser tests E-01 to E-10 moved to the new tree.
 

@@ -140,11 +140,11 @@ test("E-09: a fixed support on edges picked in the viewer", async ({ page }) => 
     await saved(page);
     await mesh.getByRole("button", { name: "Generate mesh" }).click();
     await expect(page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/)).toBeVisible({ timeout: 120_000 });
-    await treeRow(page, "Run").click();
+    await treeRow(page, "Simulation control").click();
     const settings = page.getByRole("complementary", { name: "Settings" });
     const run = settings.getByRole("region", { name: "Run", exact: true });
-    await expect(run.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
-    await run.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
+    await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
     const results = run.getByLabel("Run results");
     await expect(results).toContainText("Largest von Mises stress", { timeout: 180_000 });
     // 1 MPa on 40 × 20 mm is 800 N down; the edges push back up.
