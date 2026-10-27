@@ -503,6 +503,12 @@ input[type="range"] {
   margin: 0;
 }
 
+/* What the browser read of a file before its import (M16.3). */
+.geometry-preview h3 {
+  font-size: 13px;
+  margin: 0 0 4px;
+}
+
 .geometry-unit {
   display: flex;
   align-items: flex-end;
@@ -546,6 +552,10 @@ input[type="range"] {
 .field-hint {
   color: var(--muted);
   margin: 0;
+}
+
+.geometry-preview .field-hint {
+  margin: 6px 0 0;
 }
 
 .field-problem {

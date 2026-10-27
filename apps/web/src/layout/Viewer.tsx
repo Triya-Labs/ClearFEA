@@ -899,6 +899,7 @@ export function Viewer({
   onSignedOut,
   source = OWNER_SOURCE,
   triad = null,
+  preview = null,
 }: {
   /** The geometry to draw; a shared run's page passes what it knows of it (M8.7). */
   geometry: Pick<GeometryView, "id" | "status" | "scaling"> | null;
@@ -924,6 +925,11 @@ export function Viewer({
    * blue as in the view triad; origin in metres. Null for none.
    */
   triad?: { origin: [number, number, number]; axes: Axes } | null;
+  /**
+   * The browser's picture of a file just chosen (M16.3, ADR-140), drawn while there is no
+   * geometry yet or it imports. Its faces are the browser's own, so it cannot be picked.
+   */
+  preview?: DisplayMesh | null;
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const view = useRef<ModelView | null>(null);
@@ -945,9 +951,12 @@ export function Viewer({
   const views = useViews(panel === "views" ? simulationId : null, onSignedOut);
   const areaUnit = useSystemUnit("area");
 
+  // Drawn until the import's own model is there, and only before it.
+  const previewing = preview !== null && webgl && (geometry === null || geometry.status === "importing");
+
   // The pick handler must see the latest selection without recreating the scene.
-  const latest = useRef({ selection, onSelectionChange, pickEdges, edgeSelection, onEdgeSelectionChange });
-  latest.current = { selection, onSelectionChange, pickEdges, edgeSelection, onEdgeSelectionChange };
+  const latest = useRef({ selection, onSelectionChange, pickEdges, edgeSelection, onEdgeSelectionChange, previewing });
+  latest.current = { selection, onSelectionChange, pickEdges, edgeSelection, onEdgeSelectionChange, previewing };
 
   useEffect(() => {
     const host = canvasHost.current;
@@ -958,6 +967,7 @@ export function Viewer({
         onHover: setHovered,
         onPick: (tag) => {
           const now = latest.current;
+          if (now.previewing) return;
           if (now.pickEdges) now.onEdgeSelectionChange(toggleFace(now.edgeSelection, tag));
           else now.onSelectionChange(toggleFace(now.selection, tag));
         },
@@ -1139,6 +1149,12 @@ export function Viewer({
     }
     framed.current = id;
   }, [model, shape, contourReady, id]);
+
+  useEffect(() => {
+    if (!previewing || preview === null) return;
+    view.current?.setMesh(preview, "outlines", false);
+    framed.current = null;
+  }, [previewing, preview]);
 
   // A coordinate system's axes (M16.1), after setMesh, which clears arrows: each a fifth of the
   // model's size long. Redrawn when the system's values change, not on every new object. Results
@@ -1337,6 +1353,7 @@ export function Viewer({
 
   let message: string | null = null;
   if (!webgl) message = NO_WEBGL;
+  else if (previewing) message = null;
   else if (geometry === null) message = "Upload a STEP file to see the model here.";
   else if (geometry.status === "importing") message = "Importing the file. The model appears here when it is done.";
   else if (geometry.status === "failed") message = "The import failed, so there is no model to show.";
@@ -1345,7 +1362,7 @@ export function Viewer({
   else if (load.kind === "failed") message = load.problem;
   else if (typeof contour === "string") message = contour;
 
-  const shown = webgl && model !== null && message === null;
+  const shown = webgl && (model !== null || previewing) && message === null;
   const legend = model?.results && contour !== null && typeof contour !== "string" ? contour : null;
   const bodyList = model !== null && model.bodies.length > 1 ? model.bodies : null;
   const picking = edges !== null ? { one: "edge", many: "edges" } : { one: "face", many: "faces" };
@@ -1372,7 +1389,7 @@ export function Viewer({
         <>
           <div className="viewer-chips">
             <div className="viewer-hover" aria-live="polite">
-              {hovered !== null ? describe(hovered) : ""}
+              {previewing ? "Preview read in your browser" : hovered !== null ? describe(hovered) : ""}
             </div>
             {model?.analysis && (
               <div className="viewer-mesh">

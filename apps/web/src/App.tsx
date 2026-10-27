@@ -28,6 +28,7 @@ import { fetchSession, signOut } from "./api/session";
 import { WalletPage } from "./billing/WalletPage";
 import { ProfilePage } from "./profile/ProfilePage";
 import { GeometryPanel } from "./geometry/GeometryPanel";
+import type { StepPreview } from "./geometry/stepPreview";
 import { HomePage } from "./home/HomePage";
 import { storeThumbnail } from "./home/thumbnail";
 import { TestJobs } from "./jobs/TestJobs";
@@ -297,6 +298,8 @@ function Workbench({
   // What the tree has open (M15.1, ADR-115): the geometry shown and the simulation open on it.
   // Undefined until the project's lists are loaded and the newest simulation or geometry is picked.
   const [shownGeometryId, setShownGeometryId] = useState<string | null | undefined>(undefined);
+  /** The browser's picture of a STEP file being imported (M16.3). */
+  const [stepPreview, setStepPreview] = useState<StepPreview | null>(null);
   const [openSimulationId, setOpenSimulationId] = useState<string | null>(null);
   const contents = useProjectContents(projectId, signedOut);
   const { putGeometry, putSimulation } = contents;
@@ -1060,6 +1063,7 @@ function Workbench({
         onResultChange={(next) => setResultChoice((was) => ({ ...was, ...next }))}
         onSignedOut={signedOut}
         triad={showGeometry ? null : triad}
+        preview={showGeometry ? (stepPreview?.mesh ?? null) : null}
       />
       <SettingsPanel>
         {/* Kept mounted while hidden: it loads the geometry and follows its import. */}
@@ -1076,6 +1080,7 @@ function Workbench({
               setSelected("geometry");
             }}
             refresh={geometryRefresh}
+            onPreview={setStepPreview}
           />
           {showGeometry && <TestJobs onSignedOut={signedOut} />}
         </div>
