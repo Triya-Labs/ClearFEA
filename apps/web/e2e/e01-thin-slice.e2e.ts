@@ -431,6 +431,8 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     // A WebM file is EBML: it starts 1A 45 DF A3.
     expect(video.bytes.subarray(0, 4).toString("hex")).toBe("1a45dfa3");
     expect(video.bytes.length).toBeGreaterThan(1000);
+    // Each saved file is confirmed by a toast (M17.4).
+    await expect(page.locator(".toasts")).toContainText("Video saved as clearfea-von-mises-stress.webm.");
     await page.screenshot({ path: `${OUT}/e01-animation.png` });
     await ribbon.getByRole("button", { name: "Stop" }).click();
     await expect(page.locator(".viewer-markers")).toBeVisible();

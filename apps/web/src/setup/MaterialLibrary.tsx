@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import { fromSi, toSi } from "../units/convert";
 import { type QuantityKind, useSystemUnit } from "../units/system";
 import type { MaterialAction, MaterialList } from "./useMaterials";
+import { Loading } from "../ui/Loading";
 
 /** A value in the project's unit, with the value as given when its unit differs. */
 function QuantityText({ quantity, kind }: { quantity: Quantity | null | undefined; kind: QuantityKind }) {
@@ -66,7 +67,7 @@ export function MaterialChooser({
   const [chosen, setChosen] = useState<string | null>(null);
   const [action, setAction] = useState<MaterialAction>();
   const [deleting, setDeleting] = useState(false);
-  if (list.kind === "loading") return <p className="field-hint">Loading the material library…</p>;
+  if (list.kind === "loading") return <Loading label="Loading the material library…" lines={4} compact />;
   if (list.kind === "failed") {
     return (
       <p className="field-problem" role="alert">

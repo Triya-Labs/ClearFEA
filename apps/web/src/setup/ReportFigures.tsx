@@ -13,6 +13,7 @@ import { MachineStartNote } from "../jobs/MachineStartNote";
 import { usePolling, waitChanged } from "../jobs/usePolling";
 import { captureFigures, planFigures } from "../report/figures";
 import { resultUnits } from "./displayUnits";
+import { Loading } from "../ui/Loading";
 
 type Stored = { kind: "loading" } | { kind: "failed"; problem: string } | { kind: "ok"; figures: ReportFigure[] };
 
@@ -199,7 +200,7 @@ export function ReportFigures({
           {capture.problem}
         </span>
       )}
-      {stored.kind === "loading" && <span className="field-hint">Loading the figures…</span>}
+      {stored.kind === "loading" && <Loading label="Loading the figures…" lines={2} compact />}
       {stored.kind === "failed" && (
         <span className="form-problem" role="alert">
           {stored.problem}

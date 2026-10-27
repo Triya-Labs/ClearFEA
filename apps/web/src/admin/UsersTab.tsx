@@ -6,6 +6,7 @@ import { type FormEvent, useState } from "react";
 import { addAllowed, removeAllowed } from "../api/admin";
 import { hours, utc } from "./format";
 import { useAdminView } from "./useAdminView";
+import { Loading } from "../ui/Loading";
 
 export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
   const { state, problem, busy, change } = useAdminView(onSignedOut);
@@ -16,7 +17,7 @@ export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
     if (await change(() => addAllowed(email.trim()))) setEmail("");
   }
 
-  if (state.kind === "loading") return <p className="pane-empty">Loading…</p>;
+  if (state.kind === "loading") return <Loading label="Loading…" />;
   if (state.kind === "problem") {
     return (
       <p className="form-problem" role="alert">

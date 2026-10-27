@@ -8,6 +8,8 @@ import { Fragment } from "react";
 import type { ResultUnits } from "./displayUnits";
 import { runChanges, runMaxima } from "./runChanges";
 import { utc } from "./RunPanel";
+import { EmptyState } from "../ui/EmptyState";
+import { Play } from "lucide-react";
 
 const STATES: Record<RunView["status"], string> = {
   solving: "solving",
@@ -40,7 +42,9 @@ export function RunsPanel({
     <section className="setup-panel" aria-label="Runs">
       <h2 className="pane-title">Runs</h2>
       {runs.length === 0 ? (
-        <p className="pane-empty">No run yet. Run the simulation from its simulation control.</p>
+        <EmptyState icon={Play} title="No run yet." compact>
+          Run the simulation from its simulation control.
+        </EmptyState>
       ) : (
         <p className="field-hint">
           Each run keeps the setup it solved. Change anything and run again from the simulation control to compare.

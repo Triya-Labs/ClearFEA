@@ -21,6 +21,7 @@ import type { ApiResult } from "../api/request";
 import { WalletBody } from "../billing/WalletPage";
 import { saveBlob } from "../saveBlob";
 import { UNIT_SYSTEMS } from "../units/system";
+import { Loading } from "../ui/Loading";
 
 type Loaded =
   | { kind: "loading" }
@@ -144,7 +145,7 @@ export function ProfilePage({
             {loaded.problem}
           </p>
         ) : (
-          <p className="pane-empty">Loading your profile…</p>
+          <Loading label="Loading your profile…" />
         )}
       </section>
     );
@@ -383,7 +384,7 @@ function Sessions({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
   return (
     <section className="profile-section" aria-label="Sessions">
       <h3 className="wallet-title">Signed-in browsers</h3>
-      {state.kind === "loading" && <p className="pane-empty">Loading your sessions…</p>}
+      {state.kind === "loading" && <Loading label="Loading your sessions…" />}
       {state.kind === "failed" && (
         <p className="form-problem" role="alert">
           {state.problem}

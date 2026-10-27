@@ -7,6 +7,7 @@
 import type { ColourMap, RunView } from "@clearfea/spec";
 import { Camera, ChartNoAxesColumn, Filter, Layers2, Pause, Play, Ruler, Square, Video } from "lucide-react";
 import { type MutableRefObject, useState } from "react";
+import { useToast } from "../ui/Toasts";
 import { saveBlob } from "../saveBlob";
 import type { ResultPanel, ViewerCapture } from "./Viewer";
 import { Command, Group } from "./Ribbon";
@@ -68,29 +69,32 @@ export function ResultRibbon({
   capture: MutableRefObject<ViewerCapture | null>;
 }) {
   const [recording, setRecording] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const toast = useToast();
+  const problem = (text: string) => toast.show(text, "problem");
   const thermal = isThermalRun(run);
   const movable = !thermal && choice.deformation !== "undeformed";
   const playing = movable && choice.animate && !(choice.paused ?? false);
   const takeScreenshot = async () => {
     const now = capture.current;
-    if (now === null) return setProblem("Wait until the results are drawn, then take the screenshot.");
-    setProblem(null);
+    if (now === null) return problem("Wait until the results are drawn, then take the screenshot.");
     try {
-      saveBlob(await now.screenshot(), captureName(now.name, "png"));
+      const file = captureName(now.name, "png");
+      saveBlob(await now.screenshot(), file);
+      toast.show(`Screenshot saved as ${file}.`);
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : "The browser could not make the screenshot. Try again.");
+      problem(error instanceof Error ? error.message : "The browser could not make the screenshot. Try again.");
     }
   };
   const recordVideo = async () => {
     const now = capture.current;
-    if (now === null) return setProblem("Wait until the results are drawn, then record the video.");
-    setProblem(null);
+    if (now === null) return problem("Wait until the results are drawn, then record the video.");
     setRecording(true);
     const video = await now.record();
     setRecording(false);
-    if (typeof video === "string") setProblem(video);
-    else saveBlob(video, captureName(now.name, "webm"));
+    if (typeof video === "string") return problem(video);
+    const file = captureName(now.name, "webm");
+    saveBlob(video, file);
+    toast.show(`Video saved as ${file}.`);
   };
   const modal = isModalRun(run);
   const legend = legendSettings(choice.legend);
@@ -248,11 +252,6 @@ export function ResultRibbon({
           onClick={() => void recordVideo()}
         />
       </Group>
-      {problem !== null && (
-        <p className="ribbon-note form-problem" role="alert">
-          {problem}
-        </p>
-      )}
       <Group label="Tools">
         <Command
           icon={ChartNoAxesColumn}

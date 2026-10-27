@@ -8,6 +8,8 @@ import { type FormEvent, useEffect, useState } from "react";
 import type { ApiResult } from "../api/request";
 import { createSimulation, renameSimulation } from "../api/simulations";
 import { utc } from "../setup/RunPanel";
+import { EmptyState } from "../ui/EmptyState";
+import { FlaskConical } from "lucide-react";
 
 /** The name a new simulation is offered: the next "Simulation n" not taken. */
 export function nextSimulationName(simulations: readonly SimulationView[]): string {
@@ -68,7 +70,11 @@ export function SimulationsPanel({
   return (
     <section className="setup-panel" aria-label="Simulations">
       <h2 className="pane-title">Simulations</h2>
-      {simulations.length === 0 && <p className="pane-empty">No simulation yet.</p>}
+      {simulations.length === 0 && (
+        <EmptyState icon={FlaskConical} title="No simulation yet." compact>
+          Name one below and pick its geometry to start the setup.
+        </EmptyState>
+      )}
       {simulations.length > 0 && (
         <ul className="plain-list">
           {simulations.map((s) => (

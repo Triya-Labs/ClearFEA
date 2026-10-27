@@ -1674,3 +1674,13 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 3. **Threshold.** The elements whose value, the mean of their corner nodes' values, lies in a range (both ends included), drawn as the outside of that set of elements in the band colours of the nodes' values, a 10-node element's face as four triangles through its mid-edge nodes. The faces shared by neighbouring elements are found once per mesh (about a quarter of a second for 160,000 quadratic elements); each new range then only checks the elements. The panel says how many of the elements shown it keeps.
 4. **Drawing.** While either is shown the model is see-through so they show; the cut plane clips them, hidden bodies are left out, and they move with the model when it is animated. They belong to the quantity they were set on and are not kept in a saved view or report figure.
 5. **Display only.** No value is computed differently; a threshold over corner means is a way to see a region, not a check.
+
+### ADR-144: The design pass as built: tokens, a loading skeleton, empty states and toasts shared by every screen
+2026-10-27 · Recorded under Shubham's autodrive for M11 to M17 (M17.4). Details ADR-118 (a better-looking UI); changes nothing he has not decided.
+
+1. **Tokens.** Seven type sizes (10.5 to 22 px), four radii, a spacing scale and the skeleton colours are custom properties on `:root`, with dark values beside the light ones. Every font size and radius in the stylesheets is one of them; one 9.5 px badge stays as it is. Colours were already tokens (M14).
+2. **Icons.** Lucide, as before, at one stroke width; every empty state and toast carries one.
+3. **Loading.** Every list, panel and page that loads shows grey bars that shimmer where the content will be, with what is loading said in words (a status for screen readers). The bars stop shimmering for users who ask for less motion.
+4. **Empty states.** The main panes (geometry, simulations, runs), the wallet's ledger and usage and the admin jobs and events lists show an icon, what is empty in the words used before, and what to do about it. Short notes inside details stay plain lines.
+5. **Toasts.** A short note that something was done (a screenshot or video saved, the share link copied) goes after five seconds; a problem not tied to a form field (a capture that failed) stays until closed, since it says what to do. At most four are shown, and the same note twice shows once. Form problems stay next to their form.
+6. **Screenshots.** The review screenshots are the ones `make e2e` writes; no hand check (ADR-118, his wish that hand checks wait until after the plan).

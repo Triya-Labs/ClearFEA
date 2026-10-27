@@ -286,7 +286,7 @@ M16.1 then M16.2; M16.3 and M16.4 beside them.
 - [x] M17.1 Ribbon layout, legend control (fixed range, bands, colour map), statistics panel.
 - [x] M17.2 Animation of the deformed shape and of modes; screenshot and video capture.
 - [x] M17.3 Iso-surface and threshold filter.
-- [ ] M17.4 Design pass: tokens, icons, empty states, loading skeletons, toasts; screenshots for review.
+- [x] M17.4 Design pass: tokens, icons, empty states, loading skeletons, toasts; screenshots for review.
 - [ ] M17.5 Relaunch: user and admin guides updated, colleagues invited back.
 
 **Verification added across M11 to M17:** M16 adds cases for local coordinate systems; the rest changes no physics. Every milestone closes on a green phase-end run on main.

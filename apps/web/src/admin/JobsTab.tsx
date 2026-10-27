@@ -11,6 +11,9 @@ import type { ApiResult } from "../api/request";
 import { ANY_USER_OR_DAY, dayBounds, type UserAndDays, UserAndDayFilters } from "./filters";
 import { bytes, duration, hours, utc } from "./format";
 import { JOB_TYPE_NAMES, STATUS_NAMES } from "./names";
+import { Loading } from "../ui/Loading";
+import { EmptyState } from "../ui/EmptyState";
+import { SearchX } from "lucide-react";
 
 const PAGE = 50;
 
@@ -118,9 +121,11 @@ export function JobsTab({ onSignedOut }: Signed) {
         </p>
       )}
       {jobs === null ? (
-        <p className="pane-empty">Loading…</p>
+        <Loading label="Loading…" />
       ) : jobs.length === 0 ? (
-        <p className="pane-empty">No jobs match.</p>
+        <EmptyState icon={SearchX} title="No jobs match.">
+          Widen the filters above.
+        </EmptyState>
       ) : (
         <section className="admin-card" aria-label="Jobs">
           <table className="wallet-table admin-jobs-table" aria-label="Jobs">
@@ -292,7 +297,7 @@ function JobDetails({ job, answerOf, onChanged }: { job: AdminJob; answerOf: Ans
       )}
       <h4 className="admin-subhead">Tries</h4>
       {tries === null ? (
-        <p className="pane-empty">Loading…</p>
+        <Loading label="Loading…" />
       ) : tries.length === 0 ? (
         <p className="pane-empty">No worker has taken it yet.</p>
       ) : (
@@ -333,7 +338,7 @@ function JobDetails({ job, answerOf, onChanged }: { job: AdminJob; answerOf: Ans
       )}
       <h4 className="admin-subhead">Log</h4>
       {log === null ? (
-        <p className="pane-empty">Loading…</p>
+        <Loading label="Loading…" />
       ) : log.text === "" ? (
         <p className="pane-empty">The job has written no log.</p>
       ) : (

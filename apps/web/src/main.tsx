@@ -7,6 +7,7 @@ import { NotFoundPage } from "./layout/NotFoundPage";
 import { pageOf } from "./pages";
 import { SharedRunPage } from "./share/SharedRunPage";
 import "./styles.css";
+import { ToastProvider } from "./ui/Toasts";
 
 const root = document.getElementById("root");
 if (!root) {
@@ -19,9 +20,17 @@ createRoot(root).render(
   <StrictMode>
     {page.kind === "landing" && <LandingPage />}
     {/* The projects home and each project's workbench (M14.3). */}
-    {(page.kind === "home" || page.kind === "project") && <App />}
+    {(page.kind === "home" || page.kind === "project") && (
+      <ToastProvider>
+        <App />
+      </ToastProvider>
+    )}
     {/* A read-only share link (M8.7) opens the shared run's page instead of the workbench. */}
-    {page.kind === "shared" && <SharedRunPage token={page.token} />}
+    {page.kind === "shared" && (
+      <ToastProvider>
+        <SharedRunPage token={page.token} />
+      </ToastProvider>
+    )}
     {page.kind === "missing" && <NotFoundPage />}
   </StrictMode>,
 );

@@ -6,7 +6,7 @@ Current state of the project. Update this file at the end of every working sessi
 
 - **Phase:** 0 (localhost prototype)
 - **Current milestone:** M17 Results ribbon, polish and relaunch (under the autodrive, in its own thread). M16 Coordinate systems and browser geometry closed 2026-10-27; M15 Workbench tree and flow closed 2026-10-27; M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** M17.4, design pass (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
+- **Next task:** M17.5, relaunch guides (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
 - **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
 
 ## Milestones
@@ -42,7 +42,7 @@ Copy the task list for the current milestone from `PLAN.md` here when the milest
 - [x] M17.1 Ribbon layout, legend control (fixed range, bands, colour map), statistics panel (ADR-141): the Results tab's Show, Legend and Tools groups (a modal run's mode too); four colour maps sampled into 3 to 16 bands, the rainbow's nine as before; a fixed range typed in display units, values beyond it in the end colours; a saved view and its report figure keep the legend; the statistics panel gives the smallest and largest value drawn with where they are, the area-weighted mean, the points and each body's range
 - [x] M17.2 Animation of the deformed shape and of modes; screenshot and video capture (ADR-142): play, pause, stop, speed and a scale multiple in the ribbon's Animation group, a static shape growing from the undeformed one and a mode swinging; a PNG screenshot with legend, markers and axes and a WebM video with the legend from the Capture group, saved in the browser
 - [x] M17.3 Iso-surface and threshold filter (ADR-143): from the run's volume mesh and values at every node, in the browser; an iso-surface at a value set by slider or typed, in its band colour; a threshold keeping the elements whose corner mean lies in a range, drawn solid; both inside the see-through model, clipped by the cut plane and moving with the animation
-- [ ] M17.4 Design pass: tokens, icons, empty states, loading skeletons, toasts; screenshots for review.
+- [x] M17.4 Design pass (ADR-144): type, radius, spacing and skeleton tokens in `styles.css` with every font size and radius taken from them; a loading skeleton in place of every "Loading…" line; empty states with an icon, what is empty and what to do in the main panes and admin lists; toasts for saved screenshots and videos, capture problems and a copied share link; screenshots from `make e2e`
 - [ ] M17.5 Relaunch: user and admin guides updated, colleagues invited back.
 
 ### M16 Coordinate systems and browser geometry (closed 2026-10-27, see the Milestones table)
@@ -265,6 +265,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main 8ea5000, [run 40504738769](https://github.com/shubhs650/ClearFEA/actions/runs/40504738769); closed M16) | Green: `make verify` full tier (30 cases) and `make e2e` (E-01 to E-12) |
 
 ## Handoff notes
+
+> M17.4 (2026-10-27, ADR-144): the shared pieces are in `src/ui/`: `Loading` (role status, aria-busy, the label stays in the text so tests and screen readers find it), `EmptyState` (icon, title, text, action) and `Toasts` (`ToastProvider` in `main.tsx` around the workbench and the shared run page, `useToast().show(text, kind)`; a "done" toast goes after `TOAST_MS`, a "problem" toast stays until closed; without a provider toasts are dropped, so components tested alone need nothing). The tokens are at the top of `styles.css` (`--text-*`, `--radius-*`, `--space-*`, `--skeleton*`); `home.css` uses them too. Empty texts kept their exact wording as the title, since tests find them by it. Smaller empty notes (admin details, storage "None.") stay plain lines. Next: M17.5.
 
 > M17.3 (2026-10-27, ADR-143): `isoSurface` shares the cut plane's slicing in `src/viewer/section.ts` (`slice` takes a facing function of a node above and one below, since a node exactly at the value lies on the surface); `src/viewer/threshold.ts` has `faceNeighbours` (sort-matched corner triples, once per mesh), `elementValues` and `thresholdSurface`. The Viewer fetches the volume when the iso or threshold panel is open (`inside`), works out both in `insideShapes` and hands them to `ModelView.setOverlays`, which makes the model see-through while any is drawn. `ResultPanel` gains "iso" and "threshold"; the contour carries `span`, the range its bands cover. E-01 opens both from the ribbon. Next: M17.4.
 
@@ -618,6 +620,8 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 ## Log
 
 ### 2026-10-27
+
+- M17.4 design pass (ADR-144): tokens for type, radii, spacing and skeletons; loading skeletons, empty states and toasts as shared components. Learned: replacing sizes by tokens was mechanical once every size in use mapped to one of seven steps; only one 9.5px badge stays outside the scale.
 
 - M17.3 iso-surface and threshold (ADR-143): both from the run's values at every node, drawn inside the see-through model. Learned: an iso value that nodes take exactly puts a node on the surface, so a triangle cannot be turned by that node; it is turned by a node on each side instead.
 

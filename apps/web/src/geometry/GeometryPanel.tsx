@@ -13,6 +13,8 @@ import { usePolling, waitChanged } from "../jobs/usePolling";
 import { fromSi, toSi } from "../units/convert";
 import { checkStep } from "./stepCheck";
 import type { StepPreview } from "./stepPreview";
+import { EmptyState } from "../ui/EmptyState";
+import { Box } from "lucide-react";
 
 const LENGTH_UNITS = Object.keys(unitsTable.kinds.length?.units ?? {});
 
@@ -211,7 +213,11 @@ export function GeometryPanel({
   return (
     <section className="geometry" aria-label="Geometry">
       <h2 className="pane-title">Geometry</h2>
-      {geometry === null && <p className="pane-empty">Upload a STEP file to start.</p>}
+      {geometry === null && (
+        <EmptyState icon={Box} title="Upload a STEP file to start." compact>
+          Solid bodies only; the file is checked in your browser before it is sent.
+        </EmptyState>
+      )}
       {geometry !== null && (
         <dl className="geometry-facts">
           <dt>File</dt>

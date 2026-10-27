@@ -9,6 +9,7 @@ import { fetchCosts } from "../api/admin";
 import { credits } from "../billing/credits";
 import { hours } from "./format";
 import { JOB_TYPE_NAMES } from "./names";
+import { Loading } from "../ui/Loading";
 
 /** The last twelve calendar months in UTC, this one first, as `YYYY-MM`. */
 function recentMonths(now = new Date()): string[] {
@@ -61,7 +62,7 @@ export function CostsTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
           </select>
         </label>
       </div>
-      {state.kind === "loading" && <p className="pane-empty">Loading…</p>}
+      {state.kind === "loading" && <Loading label="Loading…" />}
       {state.kind === "problem" && (
         <p className="form-problem" role="alert">
           {state.problem}
