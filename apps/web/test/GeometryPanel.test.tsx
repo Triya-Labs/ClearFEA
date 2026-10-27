@@ -104,7 +104,8 @@ describe("geometry panel", () => {
     expect(facts.textContent).toContain("Size100 × 50 × 20 mm");
     expect(facts.textContent).toContain("Volume20000 mm³");
     expect(facts.textContent).toContain("Its header names mm as the length unit.");
-    expect(shown).toHaveBeenLastCalledWith(preview);
+    // The viewer is told from an effect, which runs after the facts are drawn.
+    await vi.waitFor(() => expect(shown).toHaveBeenLastCalledWith(preview));
   });
 
   it("says a solver machine is starting while the import waits for one, from the import's own poll", async () => {
