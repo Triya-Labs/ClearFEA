@@ -2,7 +2,7 @@
 // Cut planes (M3.4, ADR-053): reading mesh.bin and cutting it.
 
 import { describe, expect, it } from "vitest";
-import { cutMesh, parseVolumeMesh, type Section, sectionPositions, sectionValues, VolumeMeshError } from "../src/viewer/section";
+import { cutMesh, isoSurface, parseVolumeMesh, type Section, sectionPositions, sectionValues, VolumeMeshError } from "../src/viewer/section";
 import { boxMesh } from "./volumeBox";
 
 /** Total area of the section's triangles, and whether each faces along the normal. */
@@ -162,5 +162,43 @@ describe("cutting the mesh", () => {
     for (let v = 0; v < section.t.length; v++) {
       expect((moved[3 * v + 2] ?? 0) - (section.points[3 * v + 2] ?? 0)).toBeCloseTo(0.05, 6);
     }
+  });
+});
+
+describe("iso-surfaces (M17.3)", () => {
+  it("finds where a linear field takes a value, facing the larger values, and none past its range", () => {
+    for (const order of [1, 2] as const) {
+      const mesh = parseVolumeMesh(boxMesh(3, order));
+      const values = new Float32Array(mesh.nodeCount);
+      for (let n = 0; n < mesh.nodeCount; n++) values[n] = (mesh.positions[3 * n] ?? 0) + (mesh.positions[3 * n + 1] ?? 0);
+      // x + y = 0.8 crosses the unit cube in a rectangle 0.8√2 by 1.
+      const iso = isoSurface(mesh, values, 0.8);
+      const got = areaAndFacing(iso, [Math.SQRT1_2, Math.SQRT1_2, 0]);
+      // The field is single precision, as a run's fields are.
+      expect(got.area).toBeCloseTo(0.8 * Math.SQRT2, 6);
+      expect(got.facing).toBe(true);
+      for (let v = 0; v < iso.t.length; v++) expect((iso.points[3 * v] ?? 0) + (iso.points[3 * v + 1] ?? 0)).toBeCloseTo(0.8, 6);
+      expect(isoSurface(mesh, values, 2.5).triangles).toHaveLength(0);
+    }
+  });
+
+  it("finds a value that nodes take exactly, the whole layer through them facing the larger values", () => {
+    for (const order of [1, 2] as const) {
+      const mesh = parseVolumeMesh(boxMesh(2, order));
+      const values = new Float32Array(mesh.nodeCount);
+      for (let n = 0; n < mesh.nodeCount; n++) values[n] = mesh.positions[3 * n] ?? 0;
+      const got = areaAndFacing(isoSurface(mesh, values, 0.5), [1, 0, 0]);
+      expect(got.area).toBeCloseTo(1, 6);
+      expect(got.facing).toBe(true);
+    }
+  });
+
+  it("leaves hidden bodies out", () => {
+    const mesh = parseVolumeMesh(boxMesh(2, 2, true));
+    const values = new Float32Array(mesh.nodeCount);
+    for (let n = 0; n < mesh.nodeCount; n++) values[n] = mesh.positions[3 * n] ?? 0;
+    // x = 0.3 across both bodies; body 2, above half height, hidden.
+    const got = areaAndFacing(isoSurface(mesh, values, 0.3, new Set([2])), [1, 0, 0]);
+    expect(got.area).toBeCloseTo(0.5, 10);
   });
 });

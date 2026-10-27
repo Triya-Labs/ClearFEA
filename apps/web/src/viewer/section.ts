@@ -139,12 +139,55 @@ class Grow<T extends Uint32Array | Float32Array> {
 
 /** Cuts the mesh by the plane, leaving out the elements of hidden bodies (M3.6). */
 export function cutMesh(mesh: VolumeMesh, plane: Plane, hiddenBodies: ReadonlySet<number> = new Set()): Section {
-  const { positions, elements, nodeCount } = mesh;
+  const { positions, nodeCount } = mesh;
   const [nx, ny, nz] = plane.normal;
   const distance = new Float64Array(nodeCount);
   for (let n = 0; n < nodeCount; n++) {
     distance[n] = nx * (positions[3 * n] ?? 0) + ny * (positions[3 * n + 1] ?? 0) + nz * (positions[3 * n + 2] ?? 0) - plane.offset;
   }
+  return slice(mesh, distance, () => plane.normal, hiddenBodies);
+}
+
+/**
+ * The iso-surface of a nodal field at `level` (M17.3, ADR-143): where the field, linear between
+ * the nodes of each small tetrahedron, takes that value, leaving out hidden bodies. Built as the
+ * cut plane's section is, so values and the deformed shape are drawn on it the same way. Each
+ * triangle faces the larger values.
+ */
+export function isoSurface(
+  mesh: VolumeMesh,
+  values: ArrayLike<number>,
+  level: number,
+  hiddenBodies: ReadonlySet<number> = new Set(),
+): Section {
+  const distance = new Float64Array(mesh.nodeCount);
+  for (let n = 0; n < mesh.nodeCount; n++) distance[n] = (values[n] ?? 0) - level;
+  const { positions } = mesh;
+  // From a node with the smaller values to one with the larger: the side it faces. The two lie
+  // on either side of the triangle's plane, or on it only when the triangle has no area.
+  return slice(
+    mesh,
+    distance,
+    (above, below) => [
+      (positions[3 * above] ?? 0) - (positions[3 * below] ?? 0),
+      (positions[3 * above + 1] ?? 0) - (positions[3 * below + 1] ?? 0),
+      (positions[3 * above + 2] ?? 0) - (positions[3 * below + 2] ?? 0),
+    ],
+    hiddenBodies,
+  );
+}
+
+/**
+ * Cuts the mesh where `distance` (one per node) changes sign, a node at 0 counting as above.
+ * Each triangle faces along `facing(above, below)`, given a node of its tetrahedron on each side.
+ */
+function slice(
+  mesh: VolumeMesh,
+  distance: Float64Array,
+  facing: (above: number, below: number) => readonly [number, number, number],
+  hiddenBodies: ReadonlySet<number>,
+): Section {
+  const { positions, elements, nodeCount } = mesh;
   const from = new Grow(new Uint32Array(1024), (n) => new Uint32Array(n));
   const to = new Grow(new Uint32Array(1024), (n) => new Uint32Array(n));
   const t = new Grow(new Float32Array(1024), (n) => new Float32Array(n));
@@ -174,20 +217,21 @@ export function cutMesh(mesh: VolumeMesh, plane: Plane, hiddenBodies: ReadonlySe
     return v;
   };
   /** Adds a triangle, turned to face the cut-away side so the section is lit from there. */
-  const triangle = (a: number, b: number, c: number): void => {
+  const triangle = (a: number, b: number, c: number, above: number, below: number): void => {
     const p = points.data;
+    const [nx, ny, nz] = facing(above, below);
     const ux = (p[3 * b] ?? 0) - (p[3 * a] ?? 0);
     const uy = (p[3 * b + 1] ?? 0) - (p[3 * a + 1] ?? 0);
     const uz = (p[3 * b + 2] ?? 0) - (p[3 * a + 2] ?? 0);
     const vx = (p[3 * c] ?? 0) - (p[3 * a] ?? 0);
     const vy = (p[3 * c + 1] ?? 0) - (p[3 * a + 1] ?? 0);
     const vz = (p[3 * c + 2] ?? 0) - (p[3 * a + 2] ?? 0);
-    const facing = nx * (uy * vz - uz * vy) + ny * (uz * vx - ux * vz) + nz * (ux * vy - uy * vx);
+    const turn = nx * (uy * vz - uz * vy) + ny * (uz * vx - ux * vz) + nz * (ux * vy - uy * vx);
     // A plane through nodes leaves triangles of no area; they draw nothing.
-    if (facing === 0) return;
+    if (turn === 0) return;
     triangles.push(a);
-    triangles.push(facing < 0 ? c : b);
-    triangles.push(facing < 0 ? b : c);
+    triangles.push(turn < 0 ? c : b);
+    triangles.push(turn < 0 ? b : c);
   };
 
   const npe = mesh.order === 1 ? 4 : 10;
@@ -228,11 +272,11 @@ export function cutMesh(mesh: VolumeMesh, plane: Plane, hiddenBodies: ReadonlySe
         const ad = vertex(a, d);
         const bd = vertex(b, d);
         const bc = vertex(b, c);
-        triangle(ac, ad, bd);
-        triangle(ac, bd, bc);
+        triangle(ac, ad, bd, a, c);
+        triangle(ac, bd, bc, a, c);
       } else {
         const [lone, others] = above.length === 1 ? [above[0] ?? 0, below] : [below[0] ?? 0, above];
-        triangle(vertex(lone, others[0] ?? 0), vertex(lone, others[1] ?? 0), vertex(lone, others[2] ?? 0));
+        triangle(vertex(lone, others[0] ?? 0), vertex(lone, others[1] ?? 0), vertex(lone, others[2] ?? 0), above[0] ?? 0, below[0] ?? 0);
       }
     }
   }

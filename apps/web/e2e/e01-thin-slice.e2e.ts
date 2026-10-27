@@ -438,6 +438,28 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(legend).toContainText(`Deformed shape, scale ×${auto.toLocaleString("en-US")}`);
   });
 
+  await test.step("look inside with an iso-surface and a threshold from the ribbon (M17.3)", async () => {
+    const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
+    await ribbon.getByLabel("Contour").selectOption("vonMises");
+    await ribbon.getByRole("button", { name: "Iso-surface" }).click();
+    const iso = page.getByRole("region", { name: "Iso-surface", exact: true });
+    await expect(iso).toContainText(/Passes through [\d,]+ elements\./, { timeout: 60_000 });
+    await iso.getByLabel("Value slider").fill("150");
+    await expect(iso).toContainText(/Passes through [\d,]+ elements\./);
+    await ribbon.getByRole("button", { name: "Threshold" }).click();
+    const threshold = page.getByRole("region", { name: "Threshold", exact: true });
+    await expect(threshold).toContainText(/Keeps [\d,]+ of [\d,]+ elements\./, { timeout: 60_000 });
+    const kept = (text: string | null) => Number(/Keeps ([\d,]+) of/.exec(text ?? "")?.[1]?.replaceAll(",", ""));
+    const all = kept(await threshold.textContent());
+    await threshold.getByLabel("From slider").fill("100");
+    await expect.poll(async () => kept(await threshold.textContent())).toBeLessThan(all);
+    await expect(page.locator("body")).not.toContainText(/\b(PASS|FAIL)\b|compliant/i);
+    await page.screenshot({ path: `${OUT}/e01-iso-threshold.png` });
+    await iso.getByRole("button", { name: "Close the iso-surface" }).click();
+    await threshold.getByRole("button", { name: "Close the threshold" }).click();
+    await expect(threshold).toHaveCount(0);
+  });
+
   await test.step("show the result in units of its own without running again (M3.7)", async () => {
     // The one units table, so the test has no conversion factor of its own (CLAUDE.md).
     const table = JSON.parse(readFileSync(new URL("../../../packages/spec/units.json", import.meta.url), "utf8")) as {

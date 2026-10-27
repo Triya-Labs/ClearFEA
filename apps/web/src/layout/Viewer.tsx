@@ -58,7 +58,8 @@ import { useViews } from "../setup/useViews";
 import { fromSi, toSi } from "../units/convert";
 import { useSystemUnit } from "../units/system";
 import { type DisplayMesh, DisplayMeshError, parseDisplayMesh } from "../viewer/displayMesh";
-import { type DisplayStyle, type Marker, ModelView } from "../viewer/ModelView";
+import { type DisplayStyle, type Marker, ModelView, type Overlay } from "../viewer/ModelView";
+import { elementValues, faceNeighbours, thresholdSurface } from "../viewer/threshold";
 import { AxisTriad, type CameraSubscribe, TRIAD_COLOURS, ViewCube } from "../viewer/ViewCube";
 import {
   type ResultField,
@@ -94,6 +95,7 @@ import { recordVideo, STILL_VIDEO_MS, screenshot } from "../viewer/capture";
 import { type Extreme, type Statistics, statisticsOf } from "../viewer/statistics";
 import {
   cutMesh,
+  isoSurface,
   type Plane,
   parseVolumeMesh,
   type Section,
@@ -299,6 +301,19 @@ export function shapeOf(
   };
 }
 
+/** The quantity at every node of the run's volume mesh from its field there, in a run's
+ * coordinate system when `local` gives one for a directed quantity (M16.2). */
+export function nodeValuesOf(
+  field: ResultField,
+  quantity: Quantity,
+  local: { frame: ResultFrame; positions: ArrayLike<number>; size: number } | null,
+): Float32Array {
+  const { component } = QUANTITIES[quantity];
+  return local !== null && isDirected(quantity)
+    ? frameValues(field, component, local.positions, local.frame, local.size)
+    : quantityValues(field, component);
+}
+
 /** What a cut plane adds to the contour (M3.4): the quantity at each section vertex, and
  * which surface vertices are drawn (1) or not (0): cut away by the plane or, since M3.6, on a
  * hidden body. Without a cut plane but with hidden bodies, there are no section values. */
@@ -325,12 +340,7 @@ export function cutValuesOf(
   const kept = hiddenFaces.size === 0 ? null : shownVertices(mesh, hiddenFaces);
   if (cut === null) return kept === null ? null : { values: new Float32Array(0), kept };
   const { section, plane, field, quantity, local = null } = cut;
-  const { component } = QUANTITIES[quantity];
-  const nodeValues =
-    local !== null && isDirected(quantity)
-      ? frameValues(field, component, local.positions, local.frame, local.size)
-      : quantityValues(field, component);
-  const values = sectionValues(section, nodeValues);
+  const values = sectionValues(section, nodeValuesOf(field, quantity, local));
   const p = mesh.positions;
   const [nx, ny, nz] = plane.normal;
   const drawn = kept ?? new Uint8Array(p.length / 3).fill(1);
@@ -371,6 +381,8 @@ export type Contour = {
   fixed: { min: number; max: number } | null;
   /** The smallest and largest value drawn, in SI, whatever range the bands span. */
   drawn: { min: number; max: number };
+  /** The values the bands span, in SI: the fixed range, or the values drawn (M17.3). */
+  span: { min: number; max: number };
 };
 
 /**
@@ -444,6 +456,7 @@ export function contourOf(
     colours: bandColours(legend.colourMap, legend.bands),
     fixed: legend.range,
     drawn,
+    span: { min, max },
   };
 }
 
@@ -612,7 +625,7 @@ export type ViewerCapture = {
 
 /** The result panels the ribbon opens over the viewer (M17.1): the legend's range and the
  * statistics of the quantity drawn. */
-export type ResultPanel = "legend" | "statistics";
+export type ResultPanel = "legend" | "statistics" | "iso" | "threshold";
 
 /** The legend's range (M17.1): the values drawn, or a fixed range typed in the quantity's
  * display unit; the bands and colours are chosen in the ribbon. */
@@ -762,6 +775,131 @@ function StatisticsPanel({
           <span className="viewer-hint">The nodes' values on the surface{contour.cut !== null ? " and section" : ""} drawn, as the legend and probes show them.</span>
         </>
       )}
+    </section>
+  );
+}
+
+/** Steps of the iso-surface's and threshold's sliders across the values drawn (M17.3). */
+const VALUE_STEPS = 200;
+
+/** A value typed in the contour's display unit, in SI, or null when it is not a number. */
+function typedValue(contour: Contour, text: string): number | null {
+  const value = Number(text);
+  return text.trim() === "" || !Number.isFinite(value) ? null : toSi(value, contour.unit, contour.kind);
+}
+
+/** A slider over the values drawn, and a field for the value in the display unit (M17.3). */
+function ValueField({
+  label,
+  contour,
+  value,
+  onChange,
+}: {
+  label: string;
+  contour: Contour;
+  value: number;
+  onChange: (next: number) => void;
+}) {
+  const { min, max } = contour.drawn;
+  const text = (si: number) => shortNumber(fromSi(si, contour.unit, contour.kind));
+  const [typed, setTyped] = useState(() => text(value));
+  // A move of the slider shows its value in the field.
+  const [shownFor, setShownFor] = useState(value);
+  if (shownFor !== value) {
+    setShownFor(value);
+    if (typedValue(contour, typed) !== value) setTyped(text(value));
+  }
+  const step = max > min ? Math.round(((value - min) / (max - min)) * VALUE_STEPS) : 0;
+  const suffix = contour.unit === "1" ? "" : ` (${contour.unit})`;
+  return (
+    <div className="viewer-value-field">
+      <label>
+        {label}
+        {suffix}
+        <input
+          type="text"
+          inputMode="decimal"
+          aria-label={label}
+          value={typed}
+          onChange={(event) => {
+            setTyped(event.target.value);
+            const next = typedValue(contour, event.target.value);
+            if (next !== null) onChange(next);
+          }}
+        />
+      </label>
+      <input
+        type="range"
+        aria-label={`${label} slider`}
+        min={0}
+        max={VALUE_STEPS}
+        value={Math.min(Math.max(step, 0), VALUE_STEPS)}
+        disabled={!(max > min)}
+        onChange={(event) => onChange(min + ((max - min) * Number(event.target.value)) / VALUE_STEPS)}
+      />
+    </div>
+  );
+}
+
+/** The iso-surface (M17.3): where the quantity takes one value inside the model. */
+function IsoPanel({
+  contour,
+  level,
+  onChange,
+  onClose,
+  status,
+}: {
+  contour: Contour;
+  level: number;
+  onChange: (next: number) => void;
+  onClose: () => void;
+  status: string;
+}) {
+  return (
+    <section className="viewer-panel viewer-iso" aria-label="Iso-surface">
+      <div className="viewer-panel-title">
+        Iso-surface
+        <button type="button" className="viewer-panel-close" title="Close" aria-label="Close the iso-surface" onClick={onClose}>
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+      <ValueField label="Value" contour={contour} value={level} onChange={onChange} />
+      <div className="viewer-cut-status" role="status">
+        {status}
+      </div>
+    </section>
+  );
+}
+
+/** The threshold (M17.3): the elements whose value lies in a range, drawn solid. */
+function ThresholdPanel({
+  contour,
+  range,
+  onChange,
+  onClose,
+  status,
+}: {
+  contour: Contour;
+  range: { min: number; max: number };
+  onChange: (next: { min: number; max: number }) => void;
+  onClose: () => void;
+  status: string;
+}) {
+  return (
+    <section className="viewer-panel viewer-threshold" aria-label="Threshold">
+      <div className="viewer-panel-title">
+        Threshold
+        <button type="button" className="viewer-panel-close" title="Close" aria-label="Close the threshold" onClick={onClose}>
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+      <ValueField label="From" contour={contour} value={range.min} onChange={(min) => onChange({ ...range, min })} />
+      <ValueField label="To" contour={contour} value={range.max} onChange={(max) => onChange({ ...range, max })} />
+      {range.max < range.min && <span className="form-problem">The upper end must not be below the lower one.</span>}
+      <div className="viewer-cut-status" role="status">
+        {status}
+      </div>
+      <span className="viewer-hint">An element is kept when the mean of its corner nodes' values is in the range.</span>
     </section>
   );
 }
@@ -1319,11 +1457,13 @@ export function Viewer({
   // section on the deformed shape, the displacement too; a thermal run (M5.1) has none to ask for.
   // A modal run's are both the shown mode's field (M6.2).
   const quantityField = modal ? modeField(mode) : QUANTITIES[quantity].field;
+  // The iso-surface and threshold (M17.3) need the same as a cut plane.
+  const inside = resultPanels.has("iso") || resultPanels.has("threshold");
   const wanted = useMemo(() => {
-    if (cutSetting === null || !model?.results) return null;
+    if ((cutSetting === null && !inside) || !model?.results) return null;
     const displacement = model.results.fields.has("displacement") ? ["displacement"] : [];
     return [...new Set([...displacement, quantityField])];
-  }, [cutSetting, model, quantityField]);
+  }, [cutSetting, inside, model, quantityField]);
   const volume = useVolume(source, runId, wanted, onSignedOut);
   const volumeBox = useMemo(() => (volume?.mesh ? boxOf(volume.mesh) : null), [volume?.mesh]);
   const plane = useMemo(
@@ -1364,6 +1504,82 @@ export function Viewer({
     () => (!animate || section === null || !volume?.mesh ? null : sectionPositions(section, volume.mesh.positions, null, 0)),
     [animate, section, volume?.mesh],
   );
+  // The iso-surface and threshold (M17.3): what they are set to, the quantity at every node and
+  // the surfaces they make, on the shape drawn.
+  const [isoLevel, setIsoLevel] = useState<number | null>(null);
+  const [band, setBand] = useState<{ min: number; max: number } | null>(null);
+  // Both belong to the quantity they were set on.
+  const [insideOf, setInsideOf] = useState(`${runId}:${quantity}:${mode}`);
+  if (insideOf !== `${runId}:${quantity}:${mode}`) {
+    setInsideOf(`${runId}:${quantity}:${mode}`);
+    setIsoLevel(null);
+    setBand(null);
+  }
+  const insideValues = useMemo(() => {
+    if (!inside || !volume?.mesh || nodeField === undefined || model === null) return null;
+    const frame = local !== null && typeof local !== "string" ? local.frame : null;
+    return nodeValuesOf(nodeField, quantity, frame === null ? null : { frame, positions: volume.mesh.positions, size: diagonal(model.mesh.positions) });
+  }, [inside, volume?.mesh, nodeField, model, quantity, local]);
+  const neighbours = useMemo(
+    () => (resultPanels.has("threshold") && volume?.mesh ? faceNeighbours(volume.mesh) : null),
+    [resultPanels, volume?.mesh],
+  );
+  const elementMeans = useMemo(
+    () => (neighbours !== null && insideValues !== null && volume?.mesh ? elementValues(volume.mesh, insideValues) : null),
+    [neighbours, insideValues, volume?.mesh],
+  );
+  const insideShapes = useMemo(() => {
+    const mesh = volume?.mesh;
+    if (!mesh || insideValues === null || contour === null || typeof contour === "string") return null;
+    const scale = contour.scale;
+    if (scale !== null && nodeDisplacement === undefined) return null;
+    const displacement = scale === null ? null : (nodeDisplacement?.values ?? null);
+    const level = isoLevel ?? (contour.drawn.min + contour.drawn.max) / 2;
+    const range = band ?? contour.drawn;
+    const iso = resultPanels.has("iso") ? isoSurface(mesh, insideValues, level, hiddenBodies) : null;
+    const kept =
+      resultPanels.has("threshold") && neighbours !== null && elementMeans !== null
+        ? thresholdSurface(mesh, neighbours, elementMeans, range.min, range.max, hiddenBodies)
+        : null;
+    const coordinate = (value: number) => {
+      const c = bandCoordinate(value, contour.span.min, contour.span.max);
+      return contour.smallestRed ? 1 - c : c;
+    };
+    const overlays: Overlay[] = [];
+    if (iso !== null && iso.triangles.length > 0) {
+      const reference = sectionPositions(iso, mesh.positions, null, 0);
+      const positions = sectionPositions(iso, mesh.positions, displacement, scale ?? 0);
+      overlays.push({
+        positions,
+        reference,
+        indices: iso.triangles,
+        coordinates: new Float32Array(iso.t.length).fill(coordinate(level)),
+        swing: animate ? positions.map((p, k) => p - (reference[k] ?? p)) : undefined,
+      });
+    }
+    if (kept !== null && kept.triangles.length > 0) {
+      const count = kept.nodes.length;
+      const reference = new Float32Array(count * 3);
+      const positions = new Float32Array(count * 3);
+      const coordinates = new Float32Array(count);
+      kept.nodes.forEach((node, v) => {
+        for (let i = 0; i < 3; i++) {
+          const at = mesh.positions[3 * node + i] ?? 0;
+          reference[3 * v + i] = at;
+          positions[3 * v + i] = at + (scale ?? 0) * (displacement?.[3 * node + i] ?? 0);
+        }
+        coordinates[v] = coordinate(insideValues[node] ?? 0);
+      });
+      overlays.push({
+        positions,
+        reference,
+        indices: kept.triangles,
+        coordinates,
+        swing: animate ? positions.map((p, k) => p - (reference[k] ?? p)) : undefined,
+      });
+    }
+    return { overlays, level, range, iso, kept };
+  }, [volume?.mesh, insideValues, contour, nodeDisplacement, isoLevel, band, resultPanels, neighbours, elementMeans, hiddenBodies, animate]);
   const legendShown = !!model?.results && contour !== null && typeof contour !== "string";
   // The statistics of what is drawn (M17.1), worked out only while their panel is open.
   const statisticsOpen = resultPanels.has("statistics");
@@ -1459,6 +1675,11 @@ export function Viewer({
         : { plane, positions: sectionShape, indices: section.triangles, coordinates: cut.coordinates, swing },
     );
   }, [model, contour, plane, section, sectionShape, animate, volume?.mesh, sectionRest]);
+  // The iso-surface and threshold surfaces (M17.3), after setMesh, which clears them.
+  useEffect(() => {
+    if (!model?.results || contour === null || typeof contour === "string") return;
+    view.current?.setOverlays(insideShapes?.overlays ?? []);
+  }, [model, contour, insideShapes]);
   // A modal run's mode shape swings about the undeformed shape (M6.2), and a static run's
   // deformed shape grows from the undeformed one and back (M17.2): each vertex moves by its
   // share of the deformation drawn. After setMesh, which stops it.
@@ -1767,6 +1988,38 @@ export function Viewer({
                 bodyLabels={model?.bodyLabels ?? new Map()}
                 lengthUnit={units?.length ?? lengthUnit}
                 onClose={() => closePanel("statistics")}
+              />
+            )}
+            {legend && resultPanels.has("iso") && (
+              <IsoPanel
+                contour={legend}
+                level={insideShapes?.level ?? isoLevel ?? (legend.drawn.min + legend.drawn.max) / 2}
+                onChange={setIsoLevel}
+                onClose={() => closePanel("iso")}
+                status={
+                  volume?.problem
+                    ? volume.problem
+                    : insideShapes?.iso == null
+                      ? "Loading the mesh and the values inside it…"
+                      : insideShapes.iso.triangles.length === 0
+                        ? "No point inside the model takes this value. Move the slider."
+                        : `Passes through ${count(insideShapes.iso.elementsCut)} elements.`
+                }
+              />
+            )}
+            {legend && resultPanels.has("threshold") && (
+              <ThresholdPanel
+                contour={legend}
+                range={insideShapes?.range ?? band ?? legend.drawn}
+                onChange={setBand}
+                onClose={() => closePanel("threshold")}
+                status={
+                  volume?.problem
+                    ? volume.problem
+                    : insideShapes?.kept == null
+                      ? "Loading the mesh and the values inside it…"
+                      : `Keeps ${count(insideShapes.kept.elementsKept)} of ${count(insideShapes.kept.elementsShown)} elements.`
+                }
               />
             )}
             {cutSetting !== null && (
