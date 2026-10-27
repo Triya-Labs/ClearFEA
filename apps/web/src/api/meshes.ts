@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Client for a simulation's mesh and /api/meshes (M1.6). Shapes: simulation.schema.json.
 
-import { type MeshView, validateMeshResponse, validateSimulationMeshResponse } from "@clearfea/spec";
+import {
+  type JobWait,
+  type MeshView,
+  validateMeshResponse,
+  validateSimulationMeshesResponse,
+  validateSimulationMeshResponse,
+} from "@clearfea/spec";
 import { type Followed, readWait } from "./jobs";
 import { type ApiResult, apiBinary, apiRequest } from "./request";
 
@@ -19,13 +25,31 @@ export async function followSimulationMesh(simulationId: string): Promise<ApiRes
   return result.kind === "ok" ? { kind: "ok", value: { value: result.value.mesh, wait: readWait(result.value.wait) } } : result;
 }
 
+/** Each named mesh of the saved setup with its latest mesh, and how a mesh being made is getting on (M15.2). */
+export interface NamedMeshState {
+  meshId: string;
+  mesh: MeshView | null;
+  wait: JobWait | null;
+}
+
+export async function listSimulationMeshes(simulationId: string): Promise<ApiResult<NamedMeshState[]>> {
+  const path = `/api/simulations/${encodeURIComponent(simulationId)}/meshes`;
+  const result = await apiRequest("GET", path, validateSimulationMeshesResponse);
+  if (result.kind !== "ok") return result;
+  return {
+    kind: "ok",
+    value: result.value.meshes.map((m) => ({ meshId: m.meshId, mesh: m.mesh, wait: readWait(m.wait) })),
+  };
+}
+
 /**
- * Meshes the simulation's geometry with the mesh settings of its saved spec. reused is true when
- * a mesh with the same settings already existed and became the simulation's mesh (M2.10).
+ * Meshes the simulation's geometry with the settings of one named mesh of its saved spec (M15.2;
+ * without one, the mesh a run uses). reused is true when a mesh with the same settings already
+ * existed and became the named mesh's mesh (M2.10).
  */
-export async function requestMesh(simulationId: string): Promise<ApiResult<{ mesh: MeshView; reused: boolean }>> {
+export async function requestMesh(simulationId: string, meshId?: string): Promise<ApiResult<{ mesh: MeshView; reused: boolean }>> {
   const path = `/api/simulations/${encodeURIComponent(simulationId)}/mesh`;
-  const result = await apiRequest("POST", path, validateMeshResponse);
+  const result = await apiRequest("POST", path, validateMeshResponse, meshId === undefined ? undefined : { meshId });
   return result.kind === "ok" ? { kind: "ok", value: { mesh: result.value.mesh, reused: result.value.reused === true } } : result;
 }
 

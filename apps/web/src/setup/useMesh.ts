@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The open simulation's mesh (M1.6): loads its latest mesh, requests a new one, and follows a
+// The open simulation's meshes (M1.6; many named meshes since M15.2, ADR-135): loads the latest
+// mesh of each named mesh of the saved setup, requests a new one for a named mesh, and follows a
 // mesh that is being made until it is ready or failed. Remembers the id of a mesh the last
 // request reused instead of making (M2.10), so the panel can say so. A mesh being made is checked
-// through the shared polling hook (M11.2, ADR-112).
+// through the shared polling hook (M11.2, ADR-112); one mesh of a simulation is made at a time.
 
 import type { JobWait, MeshView } from "@clearfea/spec";
-import { useCallback, useEffect, useState } from "react";
-import { followSimulationMesh, getSimulationMesh, requestMesh } from "../api/meshes";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { listSimulationMeshes, type NamedMeshState, requestMesh } from "../api/meshes";
 import type { ApiResult } from "../api/request";
 import { usePolling, waitChanged } from "../jobs/usePolling";
 
@@ -14,12 +15,19 @@ export type MeshState =
   | { kind: "none" }
   | { kind: "loading" }
   | { kind: "failed"; problem: string }
-  | { kind: "loaded"; mesh: MeshView | null };
+  | { kind: "loaded"; meshes: ReadonlyMap<string, MeshView> };
+
+const NO_MESHES: ReadonlyMap<string, MeshView> = new Map();
+
+/** The latest mesh of each named mesh that has one, by the named mesh's id. */
+function byName(list: readonly NamedMeshState[]): Map<string, MeshView> {
+  return new Map(list.flatMap((m) => (m.mesh === null ? [] : [[m.meshId, m.mesh] as const])));
+}
 
 export function useMesh(simulationId: string | null, onSignedOut: (problem: string) => void) {
   const [state, setState] = useState<MeshState>({ kind: "none" });
-  const [requesting, setRequesting] = useState(false);
-  const [requestProblem, setRequestProblem] = useState<string>();
+  const [requesting, setRequesting] = useState<string | null>(null);
+  const [requestProblem, setRequestProblem] = useState<{ meshId: string; problem: string }>();
   const [reusedId, setReusedId] = useState<string | null>(null);
   const [wait, setWait] = useState<JobWait | null>(null);
 
@@ -41,50 +49,70 @@ export function useMesh(simulationId: string | null, onSignedOut: (problem: stri
     }
     let current = true;
     setState({ kind: "loading" });
-    void getSimulationMesh(simulationId).then((result) => {
+    void listSimulationMeshes(simulationId).then((result) => {
       if (!current) return;
       const problem = failed(result);
       if (problem !== null || result.kind !== "ok") setState({ kind: "failed", problem: problem ?? "" });
-      else setState({ kind: "loaded", mesh: result.value });
+      else setState({ kind: "loaded", meshes: byName(result.value) });
     });
     return () => {
       current = false;
     };
   }, [simulationId, failed]);
 
-  // While the mesh is being made, check on it until it is ready or failed.
-  const meshing = state.kind === "loaded" && state.mesh?.status === "meshing" ? state.mesh.id : null;
-  usePolling(meshing === null || simulationId === null ? null : `${simulationId}/${meshing}`, async (current) => {
-    if (simulationId === null) return { changed: false };
-    const result = await followSimulationMesh(simulationId);
+  const meshes = state.kind === "loaded" ? state.meshes : NO_MESHES;
+  // The mesh being made, which is followed until it is ready or failed.
+  const meshing = useMemo(() => [...meshes.entries()].find(([, m]) => m.status === "meshing"), [meshes]);
+  const meshingKey = meshing === undefined ? null : `${meshing[0]}/${meshing[1].id}`;
+  usePolling(meshingKey === null || simulationId === null ? null : `${simulationId}/${meshingKey}`, async (current) => {
+    if (simulationId === null || meshing === undefined) return { changed: false };
+    const result = await listSimulationMeshes(simulationId);
     if (!current()) return { changed: false };
     if (result.kind !== "ok") {
       failed(result);
       return { changed: false };
     }
-    const { value: mesh, wait: next } = result.value;
-    const changed = mesh?.status !== "meshing" || waitChanged(wait, next);
-    setWait(next);
-    setState({ kind: "loaded", mesh });
-    return { changed, retryAfter: next?.retryAfter };
+    const next = result.value.find((m) => m.meshId === meshing[0]);
+    const changed = next?.mesh?.status !== "meshing" || waitChanged(wait, next?.wait ?? null);
+    setWait(next?.wait ?? null);
+    setState({ kind: "loaded", meshes: byName(result.value) });
+    return { changed, retryAfter: next?.wait?.retryAfter };
   });
 
-  const generate = useCallback(async () => {
-    if (simulationId === null) return;
-    setRequesting(true);
-    const result = await requestMesh(simulationId);
-    setRequesting(false);
-    const problem = failed(result);
-    if (problem !== null || result.kind !== "ok") {
-      setRequestProblem(problem ?? undefined);
-      return;
-    }
-    setRequestProblem(undefined);
-    setReusedId(result.value.reused ? result.value.mesh.id : null);
-    setState({ kind: "loaded", mesh: result.value.mesh });
-  }, [simulationId, failed]);
+  /** Makes, or reuses, the mesh of a named mesh of the saved setup. */
+  const generate = useCallback(
+    async (meshId: string) => {
+      if (simulationId === null) return;
+      setRequesting(meshId);
+      const result = await requestMesh(simulationId, meshId);
+      setRequesting(null);
+      const problem = failed(result);
+      if (problem !== null || result.kind !== "ok") {
+        setRequestProblem({ meshId, problem: problem ?? "" });
+        return;
+      }
+      setRequestProblem(undefined);
+      setReusedId(result.value.reused ? result.value.mesh.id : null);
+      setState((was) => {
+        const next = new Map(was.kind === "loaded" ? was.meshes : []);
+        next.set(meshId, result.value.mesh);
+        return { kind: "loaded", meshes: next };
+      });
+    },
+    [simulationId, failed],
+  );
 
-  const mesh = state.kind === "loaded" ? state.mesh : null;
-  const reused = mesh !== null && mesh.id === reusedId;
-  return { state, mesh, generate, requesting, requestProblem, reused, wait: meshing === null ? null : wait };
+  return {
+    state,
+    /** The latest mesh of each named mesh that has one. */
+    meshes,
+    generate,
+    /** The named mesh a request is being sent for, or null. */
+    requesting,
+    requestProblem,
+    /** The id of the mesh the last request reused, made earlier with the same settings. */
+    reusedId,
+    /** The named mesh being made and how its job is getting on, or null. */
+    wait: meshing === undefined ? null : { meshId: meshing[0], wait },
+  };
 }

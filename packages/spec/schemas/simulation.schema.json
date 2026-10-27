@@ -529,10 +529,13 @@
       }
     },
     "MeshSettings": {
+      "description": "The settings of one mesh. Since M15.2 (ADR-115) a simulation can have several named meshes; their settings carry the mesh's id and name, which specs saved before have not.",
       "type": "object",
       "additionalProperties": false,
       "required": ["size"],
       "properties": {
+        "id": { "$ref": "#/$defs/ItemId" },
+        "name": { "$ref": "#/$defs/ItemName" },
         "size": {
           "description": "Global element size, a length quantity greater than zero; null until entered.",
           "oneOf": [{ "$ref": "#/$defs/Quantity" }, { "type": "null" }]
@@ -565,7 +568,16 @@
         "materials": { "type": "array", "items": { "$ref": "#/$defs/IsotropicMaterial" } },
         "supports": { "type": "array", "items": { "$ref": "#/$defs/Support" } },
         "loads": { "type": "array", "items": { "$ref": "#/$defs/Load" } },
-        "mesh": { "$ref": "#/$defs/MeshSettings" },
+        "mesh": {
+          "description": "The settings of the mesh a run of this setup uses: the chosen one of meshes, with its id, when the simulation has named meshes (M15.2).",
+          "$ref": "#/$defs/MeshSettings"
+        },
+        "meshes": {
+          "description": "The simulation's named meshes, each with its id and name (M15.2, ADR-115). Absent in specs saved before M15.2, which have one mesh, mesh. When present, mesh is a copy of one of them. A run's frozen spec leaves it out: it keeps the mesh it used, as mesh.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/MeshSettings" }
+        },
         "solver": {
           "description": "The equation solver (ADR-063). Absent in specs saved before ADR-063, which means pastix. A run's frozen spec always names it, except for runs made before ADR-063, which were solved with spooles.",
           "$ref": "#/$defs/Solver"
@@ -747,7 +759,7 @@
       }
     },
     "SimulationMeshResponse": {
-      "description": "Answer to GET /api/simulations/{id}/mesh: the simulation's latest mesh, or null before the first one is requested.",
+      "description": "Answer to GET /api/simulations/{id}/mesh: the latest mesh made or reused for the mesh a run of the saved setup uses, or null before the first one is requested.",
       "type": "object",
       "additionalProperties": false,
       "required": ["mesh"],
@@ -755,6 +767,33 @@
         "mesh": { "oneOf": [{ "$ref": "#/$defs/MeshView" }, { "type": "null" }] },
         "wait": { "description": "On GET while the mesh job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112).", "type": "object" }
       }
+    },
+    "SimulationMeshesResponse": {
+      "description": "Answer to GET /api/simulations/{id}/meshes (M15.2): each named mesh of the saved setup, in its order, with the latest mesh made or reused for it, or null before the first one is requested.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["meshes"],
+      "properties": {
+        "meshes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["meshId", "mesh"],
+            "properties": {
+              "meshId": { "description": "The named mesh's id in the setup.", "type": "string" },
+              "mesh": { "oneOf": [{ "$ref": "#/$defs/MeshView" }, { "type": "null" }] },
+              "wait": { "description": "While its mesh job has not finished: a JobWait (jobs.schema.json).", "type": "object" }
+            }
+          }
+        }
+      }
+    },
+    "CreateMeshRequest": {
+      "description": "Body of POST /api/simulations/{id}/mesh (M15.2), which may be empty: the named mesh of the saved setup to make, by its id; without it, the mesh a run uses.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "meshId": { "type": "string", "minLength": 1, "maxLength": 100 } }
     },
     "SolveParams": {
       "description": "Parameters of a solve job (ADR-030): the run's frozen spec and the mesh it is solved on. The worker writes the deck from these two alone.",

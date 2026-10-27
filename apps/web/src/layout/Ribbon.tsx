@@ -111,7 +111,7 @@ const THERMAL_LOADS: readonly LoadType[] = ["fixed_temperature", "heat_flux", "c
 /** The tab that belongs to a tree item. */
 export function tabOf(item: string, hasResults: boolean): RibbonTab {
   if (["geometry", "analysis", "bodies", "bonds"].includes(item) || item.startsWith("body:")) return "model";
-  if (item === "mesh" || item.startsWith("local")) return "mesh";
+  if (item === "mesh" || item === "meshes" || item.startsWith("mesh-") || item.startsWith("local")) return "mesh";
   if (item === "run") return hasResults ? "results" : "solve";
   if (item === "report") return "results";
   return "setup";

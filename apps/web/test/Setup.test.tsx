@@ -211,7 +211,7 @@ function routes(simulations: SimulationView[], extra: Record<string, Route> = {}
     "GET /api/simulations?projectId=p1": { status: 200, json: { simulations } },
     ...(simulations[0] && { "GET /api/simulations/s1": { status: 200, json: { simulation: simulations[0] } } }),
     "GET /api/projects/p1/jobs": { status: 200, json: { jobs: [] } },
-    "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: null } },
+    "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: null }] } },
     "GET /api/simulations/s1/runs": { status: 200, json: { runs: [] } },
     "GET /api/simulations/s1/estimate?solver=pastix&analysis=linear_static": { status: 200, json: { estimate: ESTIMATE } },
     "GET /api/projects/p1": { status: 200, json: { project: project() } },
@@ -925,7 +925,7 @@ describe("mesh", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Mesh, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, incomplete" }));
     expect(settings().getByText("Enter a global mesh size.")).toBeTruthy();
     const generate = settings().getByRole("button", { name: "Generate mesh" });
     expect(generate).toHaveProperty("disabled", true);
@@ -938,7 +938,7 @@ describe("mesh", () => {
     await waitFor(() => expect(generate).toHaveProperty("disabled", false));
     fireEvent.click(generate);
     expect(await settings().findByText("Meshing with a size of 5 mm…")).toBeTruthy();
-    expect(tree().getByRole("button", { name: "Mesh, incomplete" }).getAttribute("title")).toBe("The mesh is being made.");
+    expect(tree().getByRole("button", { name: "Mesh 1, incomplete" }).getAttribute("title")).toBe("The mesh is being made.");
     expect(fetchMock.mock.calls.some(([path, init]) => path === "/api/simulations/s1/mesh" && init?.method === "POST")).toBe(true);
   });
 
@@ -948,7 +948,7 @@ describe("mesh", () => {
     render(<App />);
     await screen.findByText(/Click a face to select it/);
     act(() => scene.events[0]?.onPick(7));
-    fireEvent.click(tree().getByRole("button", { name: "Mesh, incomplete" }));
+    fireEvent.click(tree().getByRole("button", { name: "Mesh 1, incomplete" }));
     fireEvent.change(settings().getByLabelText("Element order"), { target: { value: "1" } });
     await waitFor(() => expect(sent.at(-1)?.mesh.order).toBe(1));
 
@@ -965,7 +965,7 @@ describe("mesh", () => {
     fireEvent.change(settings().getByLabelText("Size"), { target: { value: "1" } });
 
     // On edges: the viewer draws the geometry's edges and a click picks one.
-    fireEvent.click(tree().getByRole("button", { name: /^Mesh,/ }));
+    fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
     fireEvent.click(settings().getByRole("button", { name: "Add a local size on edges" }));
     expect(scene.geometryEdges.at(-1)).toEqual([5, 6]);
     expect(await screen.findByText(/Click an edge to select it/)).toBeTruthy();
@@ -976,7 +976,7 @@ describe("mesh", () => {
     fireEvent.change(settings().getByLabelText("Size"), { target: { value: "0.5" } });
 
     // On bodies: a single-body geometry's body, shown by its faces.
-    fireEvent.click(tree().getByRole("button", { name: /^Mesh,/ }));
+    fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
     fireEvent.click(settings().getByRole("button", { name: "Add a local size on bodies" }));
     expect(scene.geometryEdges.at(-1)).toBeNull();
     expect(scene.selections.at(-1)).toEqual([3, 7]);
@@ -994,7 +994,7 @@ describe("mesh", () => {
 
     // Deleting a local size opens the Mesh panel.
     fireEvent.click(settings().getByRole("button", { name: "Delete local size" }));
-    expect(settings().getByRole("heading", { name: "Mesh" })).toBeTruthy();
+    expect(settings().getByRole("heading", { name: "Mesh 1" })).toBeTruthy();
     expect(tree().queryByRole("button", { name: /Local size 3/ })).toBeNull();
   });
 
@@ -1007,12 +1007,12 @@ describe("mesh", () => {
     };
     serve(
       routes([simulation(meshed)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh({ quality }) } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality }) }] } },
         "GET /api/meshes/m1/display": { status: 200, bytes: display },
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Mesh, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, complete" }));
     const summary = await settings().findByRole("region", { name: "Mesh quality" });
     expect(within(summary).getByText("0.183")).toBeTruthy();
     expect(within(summary).getByText("0.742")).toBeTruthy();
@@ -1023,12 +1023,12 @@ describe("mesh", () => {
   it("draws a ready mesh with its element edges and counts while the Mesh item is open", async () => {
     const fetchMock = serve(
       routes([simulation(meshed)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/meshes/m1/display": { status: 200, bytes: display },
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Mesh, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, complete" }));
     expect(settings().getByText("4,000")).toBeTruthy();
     expect(settings().getByText("7,108")).toBeTruthy();
     expect(await screen.findByText("Mesh: 4,000 elements, 7,108 nodes")).toBeTruthy();
@@ -1045,22 +1045,98 @@ describe("mesh", () => {
 
   it("asks for a new mesh once the size changes, and shows why meshing failed", async () => {
     const stale = { ...emptySpec, mesh: { size: { value: 4, unit: "mm" } } };
-    serve(routes([simulation(stale)], { "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } } }));
+    serve(routes([simulation(stale)], { "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } } }));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Mesh, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, incomplete" }));
     expect(await settings().findByText("The mesh settings changed after the mesh was made. Generate the mesh again.")).toBeTruthy();
     cleanup();
 
     const problem = "Enter a mesh size of at least 0.656 mm.";
     serve(
       routes([simulation(meshed)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh({ status: "failed", problem }) } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ status: "failed", problem }) }] } },
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Mesh, has a problem" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, has a problem" }));
     expect(settings().getAllByText(problem)).toHaveLength(1);
     expect(settings().getByRole("button", { name: "Generate mesh again" })).toHaveProperty("disabled", false);
+  });
+});
+
+describe("named meshes (M15.2)", () => {
+  it("adds a second mesh, names it, gives it a size and makes runs use it", async () => {
+    const { sent, route } = saves();
+    serve(routes([simulation(meshed)], { "PUT /api/simulations/s1/spec": route }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Meshes, incomplete" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add mesh" }));
+    // The new mesh starts from the size of the one runs use.
+    expect(settings().getByRole("heading", { name: "Mesh 2" })).toBeTruthy();
+    expect(settings().getByText("Runs use another mesh of this simulation.")).toBeTruthy();
+    fireEvent.change(settings().getByLabelText("Name"), { target: { value: "Fine" } });
+    fireEvent.change(settings().getByLabelText("Global size"), { target: { value: "2" } });
+    await waitFor(() =>
+      expect(sent.at(-1)?.meshes).toEqual([
+        { id: "mesh-1", name: "Mesh 1", size: { value: 5, unit: "mm" } },
+        { id: "mesh-2", name: "Fine", size: { value: 2, unit: "mm" }, local: [] },
+      ]),
+    );
+    // Runs still use the first mesh, which the spec copies as its mesh.
+    expect(sent.at(-1)?.mesh).toEqual({ id: "mesh-1", name: "Mesh 1", size: { value: 5, unit: "mm" } });
+    expect(tree().getByRole("button", { name: "Mesh 1 (used by runs), incomplete" })).toBeTruthy();
+
+    fireEvent.click(settings().getByRole("button", { name: "Use this mesh for runs" }));
+    expect(settings().getByText("Runs use this mesh.")).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Fine (used by runs), incomplete" })).toBeTruthy();
+    await waitFor(() => expect(sent.at(-1)?.mesh).toMatchObject({ id: "mesh-2", name: "Fine", size: { value: 2, unit: "mm" } }));
+
+    // Deleting a mesh leaves the other, which runs then use, and the list collapses again.
+    fireEvent.click(settings().getByRole("button", { name: "Delete mesh" }));
+    expect(settings().getByRole("heading", { name: "Meshes" })).toBeTruthy();
+    expect(settings().queryByRole("button", { name: "Delete mesh" })).toBeNull();
+    await waitFor(() => expect(sent.at(-1)?.meshes).toBeUndefined());
+    expect(sent.at(-1)?.mesh).toEqual({ size: { value: 5, unit: "mm" } });
+  });
+
+  it("generates and draws a mesh runs do not use", async () => {
+    const twoMeshes: SimulationSpec = {
+      ...emptySpec,
+      mesh: { id: "mesh-1", name: "Coarse", size: { value: 5, unit: "mm" } },
+      meshes: [
+        { id: "mesh-1", name: "Coarse", size: { value: 5, unit: "mm" } },
+        { id: "mesh-2", name: "Fine", size: { value: 4, unit: "mm" } },
+      ],
+    };
+    const requested: unknown[] = [];
+    serve(
+      routes([simulation(twoMeshes)], {
+        "GET /api/simulations/s1/meshes": {
+          status: 200,
+          json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }, { meshId: "mesh-2", mesh: null }] },
+        },
+        "POST /api/simulations/s1/mesh": (init) => {
+          requested.push(JSON.parse(String(init?.body)));
+          return { status: 201, json: { mesh: mesh({ id: "m2", size: { value: 4, unit: "mm" }, elementCount: 9000 }) } };
+        },
+        "GET /api/meshes/m1/display": { status: 200, bytes: display },
+        "GET /api/meshes/m2/display": { status: 200, bytes: display },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Fine, incomplete" }));
+    expect(tree().getByRole("button", { name: "Coarse (used by runs), complete" })).toBeTruthy();
+    expect(screen.queryByText(/^Mesh: /)).toBeNull();
+    fireEvent.click(settings().getByRole("button", { name: "Generate mesh" }));
+    expect(await settings().findByText("9,000")).toBeTruthy();
+    expect(requested).toEqual([{ meshId: "mesh-2" }]);
+    expect(await screen.findByText("Mesh: 9,000 elements, 7,108 nodes")).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Fine, complete" })).toBeTruthy();
+
+    // The Meshes panel lists both, with the one runs use.
+    fireEvent.click(tree().getByRole("button", { name: "Meshes, complete" }));
+    expect(settings().getByText("used by runs; 4,000 elements")).toBeTruthy();
+    expect(settings().getByText("9,000 elements")).toBeTruthy();
   });
 });
 
@@ -1068,21 +1144,21 @@ describe("mesh reuse (M2.10)", () => {
   it("says when generating picked up a mesh made earlier with the same settings", async () => {
     serve(
       routes([simulation(meshed)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh({ id: "m0", size: { value: 4, unit: "mm" } }) } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ id: "m0", size: { value: 4, unit: "mm" } }) }] } },
         "POST /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh(), reused: true } },
         "GET /api/meshes/m0/display": { status: 200, bytes: display },
         "GET /api/meshes/m1/display": { status: 200, bytes: display },
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Mesh, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, incomplete" }));
     expect(settings().queryByText(/^Reused the mesh/)).toBeNull();
     // The mesh loads after the tree item opens; wait for its button (it was a race).
     fireEvent.click(await settings().findByRole("button", { name: "Generate mesh again" }));
     expect(
       await settings().findByText("Reused the mesh made earlier with these settings. Nothing was meshed or charged again."),
     ).toBeTruthy();
-    expect(tree().getByRole("button", { name: "Mesh, complete" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Mesh 1, complete" })).toBeTruthy();
     expect(settings().getByRole("button", { name: "Generate mesh again" })).toHaveProperty("disabled", true);
   });
 
@@ -1096,7 +1172,7 @@ describe("mesh reuse (M2.10)", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Mesh, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Generate mesh" }));
     expect(await settings().findByText("Meshing with a size of 5 mm…")).toBeTruthy();
     expect(settings().queryByText(/meshed or charged again|not made or charged twice/)).toBeNull();
@@ -1177,7 +1253,7 @@ function finishedRun(beforeM32 = false, spec: SimulationSpec = supported): Recor
     ? { ...older, reactions: (full.reactions ?? []).map(({ supportId, force }) => ({ supportId, force })) }
     : full;
   return {
-    "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+    "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
     "GET /api/simulations/s1/runs": {
       status: 200,
       json: {
@@ -1209,7 +1285,7 @@ describe("run", () => {
       bodies: [{ tag: 1, material: null }],
       loads: [{ id: "pressure-1", type: "pressure", name: "Top", faces: [], magnitude: null }],
     };
-    serve(routes([simulation(incomplete)], { "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } } }));
+    serve(routes([simulation(incomplete)], { "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } } }));
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run, incomplete" }));
     const list = within(await settings().findByLabelText("Before running"));
@@ -1228,12 +1304,12 @@ describe("run", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run, incomplete" }));
     expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
-    expect(settings().getByText("There is no mesh. Generate it under Mesh.")).toBeTruthy();
+    expect(settings().getByText("There is no mesh. Generate it under Meshes.")).toBeTruthy();
     cleanup();
 
     const fetchMock = serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
         "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "CalculiX Version 2.21\n", next: 1, more: false } },
         "GET /api/runs/r1/log?after=1": { status: 200, json: { text: "", next: 1, more: false } },
@@ -1277,7 +1353,7 @@ describe("run", () => {
     const slow: RunEstimate = { ...ESTIMATE, seconds: 112 };
     const fetchMock = serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/simulations/s1/estimate?solver=pastix&analysis=linear_static": { status: 200, json: { estimate: slow } },
         "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
         "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
@@ -1308,7 +1384,7 @@ describe("run", () => {
       "The run reached its stop limit of 30 s (0.5 × the estimated time) and was stopped after 35 s. The time it used is charged. If it needs longer, raise the stop limit and run it again; a coarser mesh or a faster solver also shortens it.";
     serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/simulations/s1/runs": {
           status: 200,
           json: {
@@ -1347,7 +1423,7 @@ describe("run", () => {
     };
     const fetchMock = serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/simulations/s1/estimate?solver=pastix&analysis=linear_static": { status: 200, json: { estimate: tight } },
         "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
         "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
@@ -1385,7 +1461,7 @@ describe("run", () => {
     const cancelling = run({ ...running, progress: { ...(running.progress as RunProgress), cancelling: true } });
     const fetchMock = serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/simulations/s1/runs": { status: 200, json: { runs: [running] } },
         "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
         "POST /api/runs/r1/cancel": { status: 200, json: { run: cancelling } },
@@ -1409,7 +1485,7 @@ describe("run", () => {
     const problem = "You cancelled the run before the solver started, so nothing was charged. Run it again for results.";
     serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/simulations/s1/runs": { status: 200, json: { runs: [run()] } },
         "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
         "POST /api/runs/r1/cancel": {
@@ -1445,7 +1521,7 @@ describe("run", () => {
     const { sent, route } = saves();
     const fetchMock = serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "PUT /api/simulations/s1/spec": route,
         "GET /api/simulations/s1/estimate?solver=iterative_cholesky&analysis=linear_static": {
           status: 200,
@@ -1476,7 +1552,7 @@ describe("run", () => {
     const elements = maxElements("pastix", 2) + 1;
     serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh({ elementCount: elements }) } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ elementCount: elements }) }] } },
       }),
     );
     render(<App />);
@@ -1489,7 +1565,7 @@ describe("run", () => {
   it("names the solver in the run record: SPOOLES for runs made before the choice", async () => {
     serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/simulations/s1/runs": {
           status: 200,
           json: { runs: [run({ spec: supported, status: "failed", stage: null, problem: "x", finishedAt: "2026-10-15T12:01:00.000Z" })] },
@@ -1600,7 +1676,7 @@ describe("run", () => {
     const before: SimulationSpec = { ...supported, supports: supported.supports.map((s) => ({ ...s, name: "Old base" })) };
     serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/simulations/s1/runs": {
           status: 200,
           json: {
@@ -1649,7 +1725,7 @@ describe("run", () => {
   it("says when a run has no deck or log, and that versions are unknown for older runs", async () => {
     serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/simulations/s1/runs": {
           status: 200,
           json: {
@@ -1683,7 +1759,7 @@ describe("run", () => {
     const problem = "Body 1 has no material. Assign a material to it.";
     serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/simulations/s1/runs": {
           status: 200,
           json: {
@@ -1720,7 +1796,7 @@ describe("run", () => {
     );
     serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/simulations/s1/runs": {
           status: 200,
           json: {
@@ -1957,7 +2033,7 @@ describe("share link (M8.7)", () => {
   it("is not offered while a run solves", async () => {
     serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/simulations/s1/runs": { status: 200, json: { runs: [run()] } },
         "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
       }),
@@ -2039,7 +2115,7 @@ describe("raw solver output (M8.6)", () => {
   it("is not shown while a run solves", async () => {
     serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/simulations/s1/runs": { status: 200, json: { runs: [run()] } },
         "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
       }),
@@ -2106,7 +2182,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
         : [{ name: "heatFlux", kind: "heatFlux", components: 3, values: Array.from({ length: 21 }, (_, k) => (k % 3 === 0 ? -4000 : 0)) }]),
     ]);
     return {
-      "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+      "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
       "GET /api/simulations/s1/runs": {
         status: 200,
         json: {
@@ -2576,7 +2652,7 @@ describe("modal analysis (M6.1)", () => {
     const modal = { analysis: "modal", modes: 4 } as const;
     const fetchMock = serve(
       routes([simulation(spooles)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/simulations/s1/estimate?solver=spooles&analysis=modal&modes=4": {
           status: 200,
           json: { estimate: { ...ESTIMATE, solver: "spooles", ...modal } },
@@ -2602,7 +2678,7 @@ describe("modal analysis (M6.1)", () => {
     const result: SolveResult = { nodes: 7108, frequencies: [-0.0021, 0.0008, 64.8335, 129.526], software: { calculix: "2.21" } };
     serve(
       routes([simulation(modalSpec)], {
-        "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: mesh() } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
         "GET /api/simulations/s1/runs": {
           status: 200,
           json: {
@@ -2879,7 +2955,7 @@ describe("project tree (M15.1)", () => {
         "GET /api/geometries?projectId=p1": { status: 200, json: { geometries: [plate, housing, geometry()] } },
         "GET /api/simulations?projectId=p1": { status: 200, json: { simulations: [second(), simulation()] } },
         "GET /api/simulations/s2": { status: 200, json: { simulation: second() } },
-        "GET /api/simulations/s2/mesh": { status: 200, json: { mesh: null } },
+        "GET /api/simulations/s2/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: null }] } },
         "GET /api/simulations/s2/runs": { status: 200, json: { runs: [] } },
         "GET /api/geometries/g2/display": { status: 200, bytes: display },
         "GET /api/geometries/g2/topology": { status: 200, json: topology },
@@ -2928,7 +3004,7 @@ describe("project tree (M15.1)", () => {
       twoOfEach({
         "POST /api/simulations": { status: 201, json: { simulation: created } },
         "GET /api/simulations/s3": { status: 200, json: { simulation: created } },
-        "GET /api/simulations/s3/mesh": { status: 200, json: { mesh: null } },
+        "GET /api/simulations/s3/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: null }] } },
         "GET /api/simulations/s3/runs": { status: 200, json: { runs: [] } },
         "PATCH /api/simulations/s3": (init) => ({
           status: 200,

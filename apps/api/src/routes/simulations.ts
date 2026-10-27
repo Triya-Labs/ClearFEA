@@ -3,6 +3,8 @@
 // Shapes: packages/spec/schemas/simulation.schema.json.
 
 import {
+  chosenMeshId,
+  type CreateMeshRequest,
   type CreateRunRequest,
   type CreateSimulationRequest,
   checkSimulationSpec,
@@ -14,6 +16,8 @@ import {
   localScopes,
   localSizeParams,
   type MeshResponse,
+  namedMeshes,
+  runSpec,
   preRunProblems,
   type RunListResponse,
   AnalysisTypeValues,
@@ -24,6 +28,7 @@ import {
   runSolverProblem,
   type RunResponse,
   type SimulationMeshResponse,
+  type SimulationMeshesResponse,
   emptySimulationSpec,
   type SimulationListResponse,
   type SimulationResponse,
@@ -46,6 +51,7 @@ import {
   sameMeshSettings,
   specBonds,
   type Topology,
+  validateCreateMeshRequest,
   validateCreateRunRequest,
   validateCreateSimulationRequest,
   validateSaveViewRequest,
@@ -68,6 +74,7 @@ import {
   type MeshRequest,
   meshSettingsHash,
   simulationMesh,
+  simulationMeshes,
 } from "../db/meshes";
 import { machineRefusal } from "../launcher";
 import { listMachineSizes, machineSizeExists, switchedSizesOnly } from "../db/machines";
@@ -220,29 +227,59 @@ simulations.put("/:id/spec", refusesInTrash("simulation"), async (c) => {
   return c.json({ simulation: view(saved) } satisfies SimulationResponse);
 });
 
+/** The latest mesh of the mesh a run of the saved setup uses (M15.2: the chosen named mesh). */
 simulations.get("/:id/mesh", async (c) => {
   const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
   if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
-  const mesh = await simulationMesh(c.env.DB, c.var.userId, simulation.id);
+  const mesh = await simulationMesh(c.env.DB, c.var.userId, simulation.id, chosenMeshId(simulation.spec));
   const wait = await jobWait(c.env, c.var.userId, mesh?.status === "meshing" ? mesh.jobId : null);
   return c.json({ mesh: mesh === null ? null : meshView(mesh), ...(wait && { wait }) } satisfies SimulationMeshResponse);
 });
 
-/**
- * Meshes the simulation's geometry with the mesh settings of its saved spec: global size (M1.6,
- * ADR-028), element order and local sizes (M2.8, ADR-045). When the user already has a ready or
- * still-meshing mesh of the same geometry, scaling and settings, that mesh becomes the
- * simulation's mesh instead (M2.10, ADR-047).
- */
-simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), async (c) => {
+/** Each named mesh of the saved setup with its latest mesh (M15.2, ADR-135). */
+simulations.get("/:id/meshes", async (c) => {
   const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
   if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
-  const size = simulation.spec.mesh.size;
+  const made = await simulationMeshes(c.env.DB, c.var.userId, simulation.id);
+  const meshes = await Promise.all(
+    namedMeshes(simulation.spec).map(async (named) => {
+      const mesh = made.get(named.id) ?? null;
+      const wait = await jobWait(c.env, c.var.userId, mesh?.status === "meshing" ? mesh.jobId : null);
+      return { meshId: named.id, mesh: mesh === null ? null : meshView(mesh), ...(wait && { wait }) };
+    }),
+  );
+  return c.json({ meshes } satisfies SimulationMeshesResponse);
+});
+
+/**
+ * Meshes the simulation's geometry with the settings of one named mesh of its saved spec (M15.2;
+ * without a body, the mesh a run uses): global size (M1.6, ADR-028), element order and local
+ * sizes (M2.8, ADR-045). When the user already has a ready or still-meshing mesh of the same
+ * geometry, scaling and settings, that mesh becomes the named mesh's mesh instead (M2.10,
+ * ADR-047). One mesh of a simulation is made at a time.
+ */
+simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), async (c) => {
+  let request: CreateMeshRequest = {};
+  if ((await c.req.raw.clone().text()) !== "") {
+    const body = await readBody(c.req.raw, validateCreateMeshRequest, "CreateMeshRequest", "simulation.schema.json");
+    if ("error" in body) return c.json({ error: body.error }, 400);
+    request = body.value;
+  }
+  const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
+  if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
+  const key = request.meshId ?? chosenMeshId(simulation.spec);
+  const named = namedMeshes(simulation.spec).find((m) => m.id === key);
+  if (named === undefined) {
+    return c.json({ error: `This simulation has no mesh with the id "${key}". Reload the setup and pick a mesh from the tree.` }, 404);
+  }
+  // The named mesh's settings, read the way a spec's own are.
+  const settings = { ...simulation.spec, mesh: named };
+  const size = named.size;
   if (size === null) {
-    return c.json({ error: "Enter a global mesh size in the Mesh settings, then generate the mesh." }, 409);
+    return c.json({ error: `Enter a global mesh size for ${named.name}, then generate the mesh.` }, 409);
   }
   // An unfinished local size would be left out of the mesh without the user knowing.
-  const unfinished = (simulation.spec.mesh.local ?? []).find((l) => l.size === null || l.tags.length === 0);
+  const unfinished = (named.local ?? []).find((l) => l.size === null || l.tags.length === 0);
   if (unfinished !== undefined) {
     const { many } = localScopes[unfinished.scope];
     return c.json(
@@ -252,28 +289,29 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
       409,
     );
   }
-  const current = await simulationMesh(c.env.DB, c.var.userId, simulation.id);
-  if (current?.status === "meshing") {
-    return c.json({ error: "The mesh is already being made. Wait for it to finish, then try again." }, 409);
+  const made = await simulationMeshes(c.env.DB, c.var.userId, simulation.id);
+  if ([...made.values()].some((m) => m.status === "meshing")) {
+    return c.json({ error: "A mesh of this simulation is already being made. Wait for it to finish, then try again." }, 409);
   }
+  const current = made.get(key);
   const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
   if (geometry === null) throw new Error("A simulation's geometry disappeared.");
   if (geometry.status !== "ready" || geometry.scaling === null) {
     return c.json({ error: "Confirm the geometry's length unit before meshing it." }, 409);
   }
-  const request: MeshRequest = {
+  const meshRequest: MeshRequest = {
     geometryId: geometry.id,
     scaling: geometry.scaling,
     size,
-    order: elementOrder(simulation.spec),
-    local: localSizeParams(simulation.spec),
+    order: elementOrder(settings),
+    local: localSizeParams(settings),
   };
-  const hash = await meshSettingsHash(request);
+  const hash = await meshSettingsHash(meshRequest);
   // A mesh with the same settings is reused: no job is queued and nothing is charged (ADR-047).
   const existing = await findReusableMesh(c.env.DB, c.var.userId, hash);
   const reuse =
     existing !== null &&
-    (existing.id === current?.id || (await linkMesh(c.env.DB, c.var.userId, simulation.id, existing.id)));
+    (existing.id === current?.id || (await linkMesh(c.env.DB, c.var.userId, simulation.id, existing.id, key)));
   if (reuse) {
     return c.json({ mesh: meshView(existing), reused: true } satisfies MeshResponse, 200);
   }
@@ -287,7 +325,7 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
   if (noMachine !== null) return c.json({ error: noMachine }, 409);
   const full = await queueRefusal(c.env, c.var.userId, "mesh");
   if (full !== null) return refused(c, full);
-  const { mesh } = await createMesh(c.env.DB, c.var.userId, { ...request, simulationId: simulation.id, hash });
+  const { mesh } = await createMesh(c.env.DB, c.var.userId, { ...meshRequest, simulationId: simulation.id, hash, key });
   return c.json({ mesh: meshView(mesh), reused: false } satisfies MeshResponse, 201);
 });
 
@@ -307,7 +345,7 @@ async function runnableMesh(
   userId: string,
   simulation: Simulation,
 ): Promise<{ mesh: Mesh } | { error: string }> {
-  const mesh = await simulationMesh(db, userId, simulation.id);
+  const mesh = await simulationMesh(db, userId, simulation.id, chosenMeshId(simulation.spec));
   if (mesh === null || mesh.status === "failed") {
     return { error: "Generate the mesh in the Mesh settings, then run the simulation." };
   }
@@ -442,7 +480,8 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
     meshId: mesh.id,
     // The run's frozen spec always names its solver, so a later default cannot change what a
     // run says it was solved with (ADR-063).
-    spec: { ...simulation.spec, solver, bonds: specBonds(simulation.spec, read.topology) },
+    // It keeps the mesh it used and leaves the other named meshes out (M15.2).
+    spec: { ...runSpec(simulation.spec), solver, bonds: specBonds(simulation.spec, read.topology) },
     machine: simulatedMachine(size),
     estimate,
     stopLimit: { multiplier, seconds: stopLimitSeconds(estimate.seconds, multiplier) },

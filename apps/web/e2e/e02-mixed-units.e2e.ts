@@ -193,7 +193,7 @@ test("E-02: values entered in mixed units", async ({ page }) => {
   });
 
   await test.step("a mesh size in mm", async () => {
-    await treeRow(page, "Mesh").click();
+    await treeRow(page, "Mesh 1").click();
     const mesh = page.getByRole("region", { name: "Mesh", exact: true });
     await expect(mesh.getByLabel("Global size unit")).toHaveValue("in");
     await mesh.getByLabel("Global size", { exact: true }).fill("5");
@@ -233,7 +233,7 @@ test("E-02: values entered in mixed units", async ({ page }) => {
   const forceN = si(-100, "force", "lbf");
 
   await test.step("mesh and run", async () => {
-    await treeRow(page, "Mesh").click();
+    await treeRow(page, "Mesh 1").click();
     await page.getByRole("region", { name: "Mesh", exact: true }).getByRole("button", { name: "Generate mesh" }).click();
     await expect(page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/)).toBeVisible({ timeout: 120_000 });
     await treeRow(page, "Run").click();

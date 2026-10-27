@@ -736,7 +736,7 @@ class MeshResponse(BaseModel):
 
 class SimulationMeshResponse(BaseModel):
     """
-    Answer to GET /api/simulations/{id}/mesh: the simulation's latest mesh, or null before the first one is requested.
+    Answer to GET /api/simulations/{id}/mesh: the latest mesh made or reused for the mesh a run of the saved setup uses, or null before the first one is requested.
     """
 
     model_config = ConfigDict(
@@ -748,6 +748,46 @@ class SimulationMeshResponse(BaseModel):
     """
     On GET while the mesh job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112).
     """
+
+
+class Mesh(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    mesh_id: Annotated[str, Field(alias="meshId")]
+    """
+    The named mesh's id in the setup.
+    """
+    mesh: MeshView | None
+    wait: dict[str, Any] | None = None
+    """
+    While its mesh job has not finished: a JobWait (jobs.schema.json).
+    """
+
+
+class SimulationMeshesResponse(BaseModel):
+    """
+    Answer to GET /api/simulations/{id}/meshes (M15.2): each named mesh of the saved setup, in its order, with the latest mesh made or reused for it, or null before the first one is requested.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    meshes: list[Mesh]
+
+
+class CreateMeshRequest(BaseModel):
+    """
+    Body of POST /api/simulations/{id}/mesh (M15.2), which may be empty: the named mesh of the saved setup to make, by its id; without it, the mesh a run uses.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    mesh_id: Annotated[str | None, Field(alias="meshId", max_length=100, min_length=1)] = None
 
 
 class SimulatedMachine(BaseModel):
@@ -1445,10 +1485,16 @@ class MaterialResponse(BaseModel):
 
 
 class MeshSettings(BaseModel):
+    """
+    The settings of one mesh. Since M15.2 (ADR-115) a simulation can have several named meshes; their settings carry the mesh's id and name, which specs saved before have not.
+    """
+
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
+    id: ItemId | None = None
+    name: ItemName | None = None
     size: Quantity | None
     """
     Global element size, a length quantity greater than zero; null until entered.
@@ -1483,6 +1529,13 @@ class SimulationSpec(BaseModel):
     supports: list[Support]
     loads: list[Load]
     mesh: MeshSettings
+    """
+    The settings of the mesh a run of this setup uses: the chosen one of meshes, with its id, when the simulation has named meshes (M15.2).
+    """
+    meshes: Annotated[list[MeshSettings] | None, Field(min_length=1)] = None
+    """
+    The simulation's named meshes, each with its id and name (M15.2, ADR-115). Absent in specs saved before M15.2, which have one mesh, mesh. When present, mesh is a copy of one of them. A run's frozen spec leaves it out: it keeps the mesh it used, as mesh.
+    """
     solver: Solver | None = None
     """
     The equation solver (ADR-063). Absent in specs saved before ADR-063, which means pastix. A run's frozen spec always names it, except for runs made before ADR-063, which were solved with spooles.

@@ -443,6 +443,7 @@ const ROUTES: Record<string, Route> = {
   },
   "GET /api/simulations/:id/mesh": { area: "owned", owned: (i) => ({ path: `${s(i)}/mesh` }) },
   "POST /api/simulations/:id/mesh": { area: "owned", owned: (i) => ({ path: `${s(i)}/mesh` }) },
+  "GET /api/simulations/:id/meshes": { area: "owned", owned: (i) => ({ path: `${s(i)}/meshes` }) },
   "GET /api/simulations/:id/runs": { area: "owned", owned: (i) => ({ path: `${s(i)}/runs` }) },
   "POST /api/simulations/:id/runs": { area: "owned", owned: (i) => ({ path: `${s(i)}/runs`, json: {} }) },
   "GET /api/simulations/:id/estimate": { area: "owned", owned: (i) => ({ path: `${s(i)}/estimate` }) },

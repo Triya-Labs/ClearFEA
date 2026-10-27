@@ -9,27 +9,35 @@ import {
   thermalBodyMessages,
 } from "@clearfea/spec";
 import { describe, expect, it } from "vitest";
+import { simulationStatus } from "../src/layout/SimulationTree";
 import {
   addFixedSupport,
   addLoad,
   addLocalSize,
   addMaterial,
+  addNamedMesh,
   addPressure,
   addSupport,
   assignMaterial,
   bodyItem,
+  chooseMesh,
+  deleteNamedMesh,
   facesOf,
+  localSizeMesh,
   meshIsCurrent,
   meshStatus,
   runStatus,
   removeItem,
+  renameNamedMesh,
   sameSpec,
   setAnalysis,
   setBondStatus,
   setupStatus,
   updateLoad,
   updateLocalSize,
+  type ItemStatus,
   updateMaterial,
+  updateNamedMesh,
   updateSupport,
 } from "../src/setup/spec";
 
@@ -656,5 +664,52 @@ describe("thermal stress marks (M5.4)", () => {
     expect(marks.get("temperature-1")?.notes.at(-1)).toBe(
       'Temperature change "Temperature change 1" has no effect in a thermal stress analysis, whose temperatures come from its thermal step. Delete it, or set the analysis type to linear static.',
     );
+  });
+});
+
+describe("named meshes (M15.2)", () => {
+  const sized = (): SimulationSpec => ({ ...empty(), mesh: { size: { value: 5, unit: "mm" } } });
+
+  it("adds, renames, chooses and deletes meshes, keeping spec.mesh a copy of the chosen one", () => {
+    const added = addNamedMesh(sized());
+    expect(added.id).toBe("mesh-2");
+    expect(added.spec.meshes).toEqual([
+      { id: "mesh-1", name: "Mesh 1", size: { value: 5, unit: "mm" } },
+      { id: "mesh-2", name: "Mesh 2", size: { value: 5, unit: "mm" }, local: [] },
+    ]);
+    const chosen = chooseMesh(renameNamedMesh(added.spec, "mesh-2", "Fine"), "mesh-2");
+    expect(chosen.mesh).toEqual({ id: "mesh-2", name: "Fine", size: { value: 5, unit: "mm" }, local: [] });
+    // A deleted chosen mesh hands runs to the first left; one plain mesh collapses the list.
+    expect(deleteNamedMesh(chosen, "mesh-2")).toEqual(sized());
+    expect(deleteNamedMesh(sized(), "mesh-1")).toEqual(sized());
+  });
+
+  it("adds local sizes to the mesh asked for, and edits and removes them wherever they are", () => {
+    const two = addNamedMesh(sized()).spec;
+    const local = addLocalSize(two, "faces", [1], "mesh-2");
+    expect(local.spec.mesh.local).toBeUndefined();
+    expect(localSizeMesh(local.spec, local.id)?.id).toBe("mesh-2");
+    const sizedLocal = updateLocalSize(local.spec, {
+      id: local.id,
+      name: "Local size 1",
+      scope: "faces",
+      tags: [1],
+      size: { value: 1, unit: "mm" },
+    });
+    expect(sizedLocal.meshes?.[1]?.local?.[0]?.size).toEqual({ value: 1, unit: "mm" });
+    expect(removeItem(sizedLocal, local.id).meshes?.[1]?.local).toEqual([]);
+  });
+
+  it("marks each mesh, and leaves meshes runs do not use out of the simulation's mark", () => {
+    const two = addNamedMesh(sized()).spec;
+    const unsized = updateNamedMesh(two, "mesh-2", { size: null });
+    const marks = setupStatus(unsized, topology);
+    expect(marks.get("mesh-2")).toEqual({ mark: "incomplete", notes: ["Enter a global mesh size."] });
+    expect(marks.get("mesh-1")?.mark).toBe(marks.get("mesh")?.mark);
+    expect(marks.get("meshes")).toEqual(marks.get("mesh"));
+    const all = new Map<string, ItemStatus>([...marks].map(([id]) => [id, { mark: "complete", notes: [] }]));
+    all.set("mesh-2", { mark: "error", notes: ["x"] });
+    expect(simulationStatus(unsized, all).mark).toBe("complete");
+    expect(simulationStatus(chooseMesh(unsized, "mesh-2"), all).mark).toBe("error");
   });
 });

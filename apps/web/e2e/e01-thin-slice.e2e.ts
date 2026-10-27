@@ -181,13 +181,24 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
   });
 
   await test.step("mesh", async () => {
-    await treeRow(page, "Mesh").click();
+    await treeRow(page, "Mesh 1").click();
     const mesh = page.getByRole("region", { name: "Mesh", exact: true });
     await mesh.getByLabel("Global size", { exact: true }).fill("5");
     await mesh.getByLabel("Global size unit").selectOption("mm");
     await saved(page);
     await mesh.getByRole("button", { name: "Generate mesh" }).click();
     await expect(page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/)).toBeVisible({ timeout: 120_000 });
+  });
+
+  await test.step("a second named mesh, then back to one (M15.2)", async () => {
+    await treeRow(page, "Meshes").click();
+    await settings.getByRole("region", { name: "Meshes", exact: true }).getByRole("button", { name: "Add mesh" }).click();
+    await expect(treeRow(page, "Mesh 2")).toBeVisible();
+    await expect(treeRow(page, "Mesh 1 \\(used by runs\\)")).toBeVisible();
+    await saved(page);
+    await settings.getByRole("region", { name: "Mesh", exact: true }).getByRole("button", { name: "Delete mesh" }).click();
+    await expect(treeRow(page, "Mesh 2")).toHaveCount(0);
+    await saved(page);
   });
 
   await test.step("run and see the von Mises contour", async () => {

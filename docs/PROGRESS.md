@@ -6,7 +6,7 @@ Current state of the project. Update this file at the end of every working sessi
 
 - **Phase:** 0 (localhost prototype)
 - **Current milestone:** M15 Workbench tree and flow. M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** M15.2 Many named meshes per simulation (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
+- **Next task:** M15.3 Many runs per simulation (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
 - **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
 
 ## Milestones
@@ -38,7 +38,7 @@ Copy the task list for the current milestone from `PLAN.md` here when the milest
 ### M15 Workbench tree and flow (under the autodrive, started 2026-10-27)
 
 - [x] M15.1 Tree restructure and job status strip (ADR-134): the tree lists the project's geometries and simulations; the open simulation unfolds into Geometry (bodies), Analysis type, Bonds, Materials, Boundary conditions (supports and loads), Mesh, Run and Report; more simulations on any ready geometry of the project, renamed in their panel (`PATCH /api/simulations/:id`); the job strip above the status bar from `GET /api/projects/:id/jobs`
-- [ ] M15.2 Many named meshes per simulation; a run picks one; reuse by settings hash stays
+- [x] M15.2 Many named meshes per simulation (ADR-135): the spec keeps the named meshes as `meshes` and `spec.mesh` as a copy of the one runs use; the tree's Meshes group lists them with their local sizes; each is generated on its own (`POST /api/simulations/:id/mesh` with `{meshId}`, still reused by settings hash) and drawn when opened; "Use this mesh for runs" marks the one a run takes; a run freezes only that mesh
 - [ ] M15.3 Many runs per simulation, each with its mesh and simulation control; the run list shows what changed from the previous run and its maximum values
 - [ ] M15.4 Profile page: name and picture, default units and title block, wallet history, storage, sessions, data download
 - [ ] M15.5 Browser tests E-01 to E-10 moved to the new tree
@@ -247,6 +247,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main c6fe1a6, [run 40448580285](https://github.com/shubhs650/ClearFEA/actions/runs/40448580285); closed M12) | Green: full tier 314 of 314 checks in all 27 cases; E-01 to E-10, 10 of 10 |
 
 ## Handoff notes
+
+> M15.2 (2026-10-27, ADR-135): named meshes are `spec.meshes` with `spec.mesh` the copy runs use (helpers `namedMeshes`, `chosenMeshId`, `withMeshes`, `runSpec` in `packages/spec/src/simulation.ts`; the web edits through `meshView`, `updateNamedMesh` and friends in `apps/web/src/setup/spec.ts`). Migration 0038 adds `simulation_meshes`. `useMesh` now keeps a map of named mesh to latest mesh from `GET /api/simulations/:id/meshes`. The tree item id "mesh" still opens the mesh runs use, so run blockers and the ribbon need no change; the tree's rows are now "Meshes" and each mesh by name ("Mesh 1" for a simulation with one), and the E-tests use "Mesh 1". The worker's Pydantic models (`extra="forbid"`) accept the new optional fields; a worker image older than this deploy would refuse a run of a simulation with two or more meshes (its frozen `spec.mesh` carries an id and name), so such runs fail until the VPS's image updater loads the new archive, at most about 5 minutes after the deploy. Web tests now wait up to 5 s (`apps/web/test/setup.ts`), as the workbench opens in more steps. Next: M15.3, many runs.
 
 > M15.1 (2026-10-27, ADR-134): the workbench keeps which geometry is shown and which simulation is open (`shownGeometryId`, `openSimulationId` in `App.tsx`); `useProjectContents` (`apps/web/src/workbench/`) loads the project's geometries and simulations once and the workbench puts in what it changes. `GeometryPanel` takes the picked geometry as `picked` (left out it still shows the project's newest, for its own tests); `useSimulation` takes the simulation id. The tree's rows are now "Geometry" (the bodies, was Bodies) and "Analysis type" (was Analysis), and E-03 and E-04 use the new names; the geometry file's row is its file name. The job strip (`JobStrip.tsx`) polls only while a job of the project is unfinished. Next: M15.2, named meshes; the tree's Mesh row becomes Meshes.
 
@@ -576,6 +578,7 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 ### 2026-10-27
 
 - M15.1 tree restructure (ADR-134): the tree lists the project's geometries and simulations with the open one's SimScale rows; more simulations and renaming; a job status strip for the project. Learned: the geometry panel loaded its own geometry list, so a tree that picks geometries had to hand it the pick rather than add a second list.
+- M15.2 named meshes (ADR-135): many meshes per simulation, each generated and drawn on its own, one marked for runs; a run freezes only that one. Learned: keeping `spec.mesh` as a copy of the marked mesh left the deck generator, checks, estimate and report untouched.
 - Close M12: `make kill-check` kills a solve container while CalculiX runs and checks the job is re-queued and finishes (passed); M12.1 and M12.5 ticked; the hand checks wait in "After the plan"; phase-end run on main green. Learned: the worker runs `ccx -v` at start, so a check that waits for "ccx" in the container kills the version probe, not the solve; wait for `ccx -i`.
 - Close M12, trash refusal (ADR-133): a project in the trash refuses every new simulation, setup, mesh, run, report, view, figure and share link until it is restored (Shubham's answer of 2026-10-27). Learned: one middleware keyed by the route's id covers every write, since each route already names its project, geometry, simulation or run.
 

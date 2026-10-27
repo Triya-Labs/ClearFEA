@@ -8,6 +8,7 @@ import {
   validateClaimResponse,
   validateMeshResponse,
   validateSimulationMeshResponse,
+  validateSimulationMeshesResponse,
   validateSimulationResponse,
 } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
@@ -505,5 +506,86 @@ describe("reading a mesh", () => {
     expect((await call("GET", `/api/meshes/${mesh.id}`, { cookie: alice })).status).toBe(200);
     expect((await call("GET", `/api/meshes/${mesh.id}`, { cookie: bob })).status).toBe(404);
     expect((await call("GET", `/api/meshes/${mesh.id}/display`, { cookie: bob })).status).toBe(404);
+  });
+});
+
+describe("named meshes (M15.2)", () => {
+  /** Alice's simulation with two named meshes, Coarse (chosen, 5 mm) and Fine (2 mm, first order). */
+  async function twoMeshes(): Promise<string> {
+    const geometryId = await geometryRow();
+    const coarse = { id: "mesh-1", name: "Coarse", size: { value: 5, unit: "mm" } };
+    const fine = { id: "mesh-2", name: "Fine", size: { value: 2, unit: "mm" }, order: 1 as const, local: [] };
+    const spec = { ...(JSON.parse(JSON.stringify(fixture)) as SimulationSpec), geometryId, mesh: coarse, meshes: [coarse, fine] };
+    const response = await call("POST", "/api/simulations", { json: { geometryId, name: "Static structural", spec }, cookie: alice });
+    expect(response.status, await response.clone().text()).toBe(201);
+    const body = validateSimulationResponse(await response.json());
+    if (!body.ok) throw new Error(body.errors.join(" "));
+    return body.value.simulation.id;
+  }
+
+  async function listed(simulationId: string) {
+    const response = await call("GET", `/api/simulations/${simulationId}/meshes`, { cookie: alice });
+    expect(response.status).toBe(200);
+    const body = validateSimulationMeshesResponse(await response.json());
+    if (!body.ok) throw new Error(body.errors.join(" "));
+    return body.value.meshes;
+  }
+
+  it("makes the named mesh asked for, lists each with its latest mesh, and keeps the chosen one for runs", async () => {
+    const id = await twoMeshes();
+    expect((await listed(id)).map((m) => [m.meshId, m.mesh])).toEqual([
+      ["mesh-1", null],
+      ["mesh-2", null],
+    ]);
+    const response = await call("POST", `/api/simulations/${id}/mesh`, { json: { meshId: "mesh-2" }, cookie: alice });
+    expect(response.status).toBe(201);
+    const fine = await meshOf(response);
+    expect(fine).toMatchObject({ size: { value: 2, unit: "mm" }, order: 1, status: "meshing" });
+    const meshes = await listed(id);
+    expect(meshes[1]).toMatchObject({ meshId: "mesh-2", mesh: { id: fine.id }, wait: { status: "queued" } });
+    expect(meshes[0]?.mesh).toBeNull();
+    // The mesh a run uses is still Coarse, which has none yet.
+    expect(await currentMesh(id)).toBeNull();
+    // One mesh of a simulation is made at a time.
+    const again = await requestMesh(id);
+    expect(again.status).toBe(409);
+    expect(await again.json()).toEqual({ error: expect.stringContaining("already being made") });
+    await runMesh({ ...RESULT, order: 1 });
+    const coarse = await meshOf(await requestMesh(id));
+    expect(coarse).toMatchObject({ size: { value: 5, unit: "mm" }, order: 2 });
+    expect((await listed(id)).map((m) => m.mesh?.id)).toEqual([coarse.id, fine.id]);
+    expect((await currentMesh(id))?.id).toBe(coarse.id);
+  });
+
+  it("reuses a mesh of another named mesh with the same settings, and refuses an id the setup does not have", async () => {
+    const id = await twoMeshes();
+    const fine = await meshOf(await call("POST", `/api/simulations/${id}/mesh`, { json: { meshId: "mesh-2" }, cookie: alice }));
+    await runMesh({ ...RESULT, order: 1 });
+    // Coarse takes Fine's settings: the mesh made for Fine is reused for it.
+    const read = validateSimulationResponse(await (await call("GET", `/api/simulations/${id}`, { cookie: alice })).json());
+    if (!read.ok) throw new Error(read.errors.join(" "));
+    const spec = read.value.simulation.spec;
+    const same = { id: "mesh-1", name: "Coarse", size: { value: 2, unit: "mm" }, order: 1 as const, local: [] };
+    const put = await call("PUT", `/api/simulations/${id}/spec`, { json: { ...spec, mesh: same, meshes: [same, spec.meshes?.[1]] }, cookie: alice });
+    expect(put.status, await put.clone().text()).toBe(200);
+    const reused = await requestMesh(id);
+    expect(reused.status).toBe(200);
+    expect((await meshOf(reused)).id).toBe(fine.id);
+    const missing = await call("POST", `/api/simulations/${id}/mesh`, { json: { meshId: "mesh-9" }, cookie: alice });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ error: expect.stringContaining('no mesh with the id "mesh-9"') });
+  });
+
+  it("refuses a setup whose chosen mesh is not one of its meshes", async () => {
+    const id = await twoMeshes();
+    const read = validateSimulationResponse(await (await call("GET", `/api/simulations/${id}`, { cookie: alice })).json());
+    if (!read.ok) throw new Error(read.errors.join(" "));
+    const spec = read.value.simulation.spec;
+    const put = await call("PUT", `/api/simulations/${id}/spec`, {
+      json: { ...spec, mesh: { ...spec.mesh, size: { value: 7, unit: "mm" } } },
+      cookie: alice,
+    });
+    expect(put.status).toBe(400);
+    expect(await put.json()).toEqual({ error: expect.stringContaining("must be one of the simulation's meshes") });
   });
 });

@@ -129,7 +129,7 @@ async function slowRun(page: Page): Promise<Locator> {
   });
 
   await test.step("a fine mesh", async () => {
-    await treeRow(page, "Mesh").click();
+    await treeRow(page, "Mesh 1").click();
     const mesh = page.getByRole("region", { name: "Mesh", exact: true });
     await mesh.getByLabel("Global size", { exact: true }).fill("1");
     await mesh.getByLabel("Global size unit").selectOption("mm");
