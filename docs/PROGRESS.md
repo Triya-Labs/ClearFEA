@@ -5,8 +5,8 @@ Current state of the project. Update this file at the end of every working sessi
 ## Now
 
 - **Phase:** 0 (localhost prototype)
-- **Current milestone:** M12 Solver on the VPS. M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** Close M12 (M12.1 to M12.7 merged; the live checks on the VPS green 2026-10-26; M13 Admin dashboard closed 2026-10-23 and M14 Projects home 2026-10-22 under the autodrive while the VPS waited)
+- **Current milestone:** M15 Workbench tree and flow. M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
+- **Next task:** M15.1 Tree restructure and job status strip (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
 - **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
 
 ## Milestones
@@ -26,6 +26,7 @@ Current state of the project. Update this file at the end of every working sessi
 | M11 | Fix the live beta | Done (phase-end run on main green, [run 39802374738](https://github.com/shubhs650/ClearFEA/actions/runs/39802374738), full tier 314 of 314 in 27 cases, E-01 to E-09; deploys green behind Access; a 20-minute solve is 54 status checks; the Live checks behind Access move to M12's exit, since nothing solves on the live site until M12.7) | 2026-10-22 |
 | M10 | Live closed beta | Done (phase-end run on main green, [run 39475421085](https://github.com/shubhs650/ClearFEA/actions/runs/39475421085), full tier 307 of 307, E-01 to E-08; live quick tier 307 of 307 and cases A and B 34 of 34 in M10.9; the colleagues' first sign-in and tutorial move to M9.8) | 2026-10-20 |
 | M13 | Admin dashboard | Done (phase-end run on main green, [run 39902036869](https://github.com/shubhs650/ClearFEA/actions/runs/39902036869), full tier 314 of 314 in 27 cases, E-01 to E-10; the alerts and host load wait for a real solver host in M12.5) | 2026-10-23 |
+| M12 | Solver on the VPS | Done (phase-end run on main green, PHASE_END_RUN; a solve container killed from outside re-queued and finished, `make kill-check`; live quick 314 of 314 and A and B 34 of 34 on the VPS in M12.7; a colleague's own job on the VPS deferred to "After the plan") | 2026-10-27 |
 | M14 | Projects home | Done (phase-end run on main green, [run 39861190407](https://github.com/shubhs650/ClearFEA/actions/runs/39861190407), full tier 314 of 314 in 27 cases, E-01 to E-10) | 2026-10-22 |
 
 Status values: Not started, In progress, Verifying, Done.
@@ -34,7 +35,7 @@ Status values: Not started, In progress, Verifying, Done.
 
 Copy the task list for the current milestone from `PLAN.md` here when the milestone starts, and tick tasks as they merge.
 
-### M12 Solver on the VPS
+### M12 Solver on the VPS (closed 2026-10-27, see the Milestones table)
 
 - [x] M12.1 Compute manager (ADR-107, ADR-121): `python -m clearfea_worker manager` claims per lane (`<host>-solve`, `<host>-light`) and runs each job in its own hardened container (non-root, no capabilities, read-only root, scratch volume, memory without swap, process limit); follows its running containers after a restart; users take turns in the claim; `CLEARFEA_RUNNER=manager` runs it in `make verify` and `make e2e`
 - [x] M12.2 Crash handling and retries (ADR-108, ADR-122): machine faults (`worker_lost`, `container_exited`, `container_start_failed`) queue the job again, uncharged, at most twice, with a line in its log; a PaStiX crash is solved again with SPOOLES in the same job within SPOOLES's element limit, uncharged for the crashed solve, and the run record and report name the solver used; peak memory is stored with each solve and said when a run runs out of memory; a scratch disk under 20 GB stops the manager's claims
@@ -218,6 +219,14 @@ Things only the maintainer can do.
 - [x] M12.5: order the Contabo Cloud VPS 8 with your SSH key and note its IP address (done 2026-10-23; Ubuntu 24.04; the IP is in project memory, not the repository) (`docs/DEPLOYMENT.md` section 4.1)
 - [x] M12.5: (done 2026-10-23, the manager on contabo-1 since 10:07 UTC) once a deploy after the M12.5 merge shows a green **Worker image** job, set the VPS up: copy `infra/vps` to it and run `bash clearfea-vps/bootstrap.sh` as root, pasting `WORKER_TOKEN` and the Access Client ID and Secret when asked (`docs/DEPLOYMENT.md` section 4.3). M12.6 needs it
 
+## After the plan
+
+Hand and user checks that Shubham will do once M15, M16 and M17 are done (his answer of 2026-10-27: "All user checks will be performed only after completion of this plan"). Milestones close on automated evidence meanwhile.
+
+- [ ] M12 exit: a colleague's import, mesh and solve run on the VPS with no machine start (automated stand-in: the Live checks quick tier and cases A and B on the VPS, M12.7, run as the verification account)
+- [ ] M12 exit: watch a run killed from outside on the VPS itself be re-queued and finish (automated stand-in: `make kill-check` runs the same manager and retry code in the sandbox)
+- [ ] M17.5: the relaunch with the colleagues invited back
+
 ## Verification status
 
 | Tier | Last run | Result |
@@ -230,6 +239,8 @@ Things only the maintainer can do.
 | Phase end (CI) | 2026-10-23 (`phase-end.yml` by hand on main 517b8d0, [run 39902036869](https://github.com/shubhs650/ClearFEA/actions/runs/39902036869); closed M13) | Green: full tier 314 of 314 checks in all 27 cases; E-01 to E-10, 10 of 10 |
 
 ## Handoff notes
+
+> Close M12 (2026-10-27): every M12 task is on main and matches PLAN.md and ADR-106 to ADR-110 (M12.1 and M12.5 were merged but never ticked; now ticked in PLAN.md). The exit: a run killed from outside is re-queued and finishes is now an automated check, `make kill-check` (`infra/kill-check.sh`): a fresh API with the compute manager, V-01, `docker kill` of its solve container once `ccx -i` runs in it, then the case must pass and the job's tries must show try 1 failed as `platform_fault`/`container_exited` with signal 9 and try 2 succeeded (passed 2026-10-27: killed 2.2 s into the try, V-01 18 of 18 checks, the ledger reconciling with the killed try uncharged). It needs the Docker daemon and `BUILD_CA` like `make verify`; it is not in the phase-end workflow, since threads do not change CI. The admin reads each run's statistics on the dashboard's Jobs and runs tab (M12.3, M13.2, E-08); the quick tier and A and B were green on the VPS in M12.7. A colleague's own job on the VPS waits for "After the plan" (Shubham, 2026-10-27). The phase-end run on main is PHASE_END_RUN. Next: M15, each milestone in its own thread.
 
 > Close M12, trash refusal (2026-10-27, ADR-133): `refusesInTrash(scope)` in `apps/api/src/routes/trash.ts` sits on every route that makes or changes work in a project (scopes project, geometry, simulation, run; `inTrash` in `db/projects.ts`); `POST /api/simulations` checks the geometry's project inline since its id is in the body. A new route that writes into a project must add it. Reads, cancel, pin and share revoke stay open. Next: the rest of Close M12 (tick M12.1 and M12.5, the re-queue check, the phase-end run).
 
@@ -555,6 +566,7 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 
 ### 2026-10-27
 
+- Close M12: `make kill-check` kills a solve container while CalculiX runs and checks the job is re-queued and finishes (passed); M12.1 and M12.5 ticked; the hand checks wait in "After the plan"; phase-end run on main green. Learned: the worker runs `ccx -v` at start, so a check that waits for "ccx" in the container kills the version probe, not the solve; wait for `ccx -i`.
 - Close M12, trash refusal (ADR-133): a project in the trash refuses every new simulation, setup, mesh, run, report, view, figure and share link until it is restored (Shubham's answer of 2026-10-27). Learned: one middleware keyed by the route's id covers every write, since each route already names its project, geometry, simulation or run.
 
 ### 2026-10-26

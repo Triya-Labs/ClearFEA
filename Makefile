@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Single entry point for ClearFEA.
 
-.PHONY: help dev install spec spec-check test test-ts test-py lint format clean worker-image verify e2e
+.PHONY: help dev install spec spec-check test test-ts test-py lint format clean worker-image verify e2e kill-check
 
 help:
 	@echo "make install   install TypeScript (pnpm) and Python (uv) dependencies"
@@ -10,6 +10,7 @@ help:
 	@echo "make test      fast tier: generated-code check, unit tests, type checks and lint"
 	@echo "make verify    verification cases through a fresh API and worker (VERIFY_TIER=full, CASES=\"V-01\")"
 	@echo "make e2e       browser end-to-end tests (Playwright) through a fresh API, worker and web app"
+	@echo "make kill-check  kill a solve container from outside and check its job is re-queued and finishes"
 	@echo "make lint      lint only"
 	@echo "make format    format Python code"
 	@echo "make clean     remove installed dependencies and caches"
@@ -65,6 +66,10 @@ verify:
 # BUILD_CA as for `make dev`. Needs Playwright's Chromium once: see apps/web/README.md.
 e2e:
 	CLEARFEA_BUILD_CA=$(BUILD_CA) infra/e2e.sh
+
+# M12's exit check: a solve container killed from outside is re-queued and finishes. BUILD_CA as above.
+kill-check:
+	CLEARFEA_BUILD_CA=$(BUILD_CA) infra/kill-check.sh
 
 comma := ,
 worker-image:

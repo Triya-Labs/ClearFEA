@@ -92,6 +92,9 @@ make verify      verification cases (verification/cases) through a fresh API on 
                  container; prints the result table (VERIFY_TIER=full, CASES="V-01 V-02")
 make e2e         browser end-to-end tests (apps/web/e2e, Playwright) through a fresh API on :8789,
                  a worker container and the web app on :5174
+make kill-check  M12's exit check: one verification case through a fresh API on :8790 and the compute
+                 manager; its solve container is killed with docker kill and the job must be
+                 re-queued and finish (KILL_CHECK_CASE, default V-01)
 make lint        lint only (Biome for TypeScript, ruff for Python)
 make format      format Python code with ruff
 make spec        regenerate TypeScript types and Pydantic models from packages/spec/schemas

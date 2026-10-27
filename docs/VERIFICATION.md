@@ -170,6 +170,10 @@ Playwright drives the real UI against the local system on tiny models. `make e2e
 | E-09 | A fixed support on edges (ADR-105): on E-01's block, the support's Edges choice, two edges of the x = 40 mm end picked in the viewer (the bottom edge and the upright edge at y = 0) and drawn wide, a pressure on the top face, mesh and run, and the edges' reaction balancing the 800 N pressure total with its moment about the edges' centre (`e09-edge-support.e2e.ts`) | M9 (M9.10) |
 | E-10 | The projects home and its trash (ADR-114, ADR-124, ADR-126): bob makes a folder, starts a project in it and imports E-01's block; the project heads Recent with the thumbnail the viewer drew and is listed in the folder; he renames it, duplicates it (the copy keeps the thumbnail) and moves the copy to the top, searches and reads both with their locations in the list; he moves the folder to the trash, which takes the project along: a search no longer finds it, its address says it cannot be opened, and the trash shows the folder alone, holding one project, with the day it is removed for good (trash time plus 30 days); he restores the folder and opens the project with its geometry (`e10-home.e2e.ts`) | M14 (M14.4) |
 
+## Platform fault check
+
+`make kill-check` (`infra/kill-check.sh`, M12's exit) runs one verification case (V-01 unless `KILL_CHECK_CASE` names another) through a fresh API and the compute manager, kills the case's solve container with `docker kill` once CalculiX solves in it, and passes when the case still passes and the job's tries show the killed try (platform fault, `container_exited`, signal 9) followed by a succeeded try of the same job (ADR-122). Run it after changing the manager, the retry rules or the job completion route.
+
 ## Acceptance cases
 
 Run at the end of Phase 0 (M9). They are judged by the maintainer, not automated, though each is also kept as a regression model afterwards.
