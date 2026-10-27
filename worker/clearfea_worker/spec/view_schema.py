@@ -103,6 +103,35 @@ class ViewCut(BaseModel):
     flipped: bool
 
 
+type ColourMap = Literal["rainbow", "coolWarm", "viridis", "greyscale"]
+"""
+The colours of the result bands from the smallest value to the largest (M17.1, ADR-118): rainbow (blue to red, the default), cool to warm (blue through white to red), viridis (purple through green to yellow) or greyscale (black to white).
+"""
+
+
+class Range(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    min: float
+    max: float
+
+
+class ViewLegend(BaseModel):
+    """
+    How the result bands are drawn (M17.1, ADR-118): how many bands, in which colours, and over the values drawn (range null) or a fixed range in SI units, values beyond it taking the end colours. Display only: no value is computed differently.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    bands: Annotated[int, Field(ge=3, le=16)]
+    colour_map: Annotated[ColourMap, Field(alias="colourMap")]
+    range: Range | None
+
+
 class ViewResult(BaseModel):
     """
     What a view saved on results shows. Probes are not kept: they belong to one run's mesh.
@@ -126,6 +155,10 @@ class ViewResult(BaseModel):
     components: ResultComponents | None = None
     """
     The components the quantity is shown in (M16.2); left out or null for global axes.
+    """
+    legend: ViewLegend | None = None
+    """
+    The legend's bands, colours and range (M17.1); left out or null for 9 rainbow bands over the values drawn.
     """
 
 

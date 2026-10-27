@@ -121,7 +121,13 @@ function SettingRow({
   const [problem, setProblem] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => setText(shownValue(setting)), [setting]);
+  // A saved or reloaded setting resets the field, during render rather than from an effect, so a
+  // value typed just after the tab opens is not overwritten by the first effect.
+  const [shownFor, setShownFor] = useState(setting);
+  if (shownFor !== setting) {
+    setShownFor(setting);
+    setText(shownValue(setting));
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();

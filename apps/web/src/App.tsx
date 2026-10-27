@@ -33,12 +33,13 @@ import { HomePage } from "./home/HomePage";
 import { storeThumbnail } from "./home/thumbnail";
 import { TestJobs } from "./jobs/TestJobs";
 import { AppHeader } from "./layout/AppHeader";
+import { ResultRibbon } from "./layout/ResultRibbon";
 import { Ribbon } from "./layout/Ribbon";
 import { SettingsPanel } from "./layout/SettingsPanel";
 import { SimulationTree } from "./layout/SimulationTree";
 import { StatusBar } from "./layout/StatusBar";
 import { type Theme, useTheme } from "./layout/theme";
-import { Viewer } from "./layout/Viewer";
+import { type ResultPanel, Viewer } from "./layout/Viewer";
 import { SignIn } from "./session/SignIn";
 import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
 import { BondsPanel } from "./setup/BondPanels";
@@ -49,10 +50,6 @@ import { LocalSizePanel, MeshesPanel, MeshPanel } from "./setup/MeshPanel";
 import { useDisplayUnits } from "./setup/displayUnits";
 import { ReportPanel } from "./setup/ReportPanel";
 import {
-  DEFORMATIONS,
-  QUANTITY_GROUPS,
-  ComponentsField,
-  offersComponents,
   type ResultChoice,
   type RunBlocker,
   RunPanel,
@@ -97,15 +94,8 @@ import { JobStrip } from "./workbench/JobStrip";
 import { SimulationPanel, SimulationsPanel } from "./workbench/SimulationPanels";
 import { useProjectContents } from "./workbench/useProjectContents";
 import { UnitSystemField } from "./units/QuantityInput";
-import type { Deformation } from "./layout/Viewer";
 import {
-  componentName,
-  isModalRun,
-  isThermalRun,
-  QUANTITIES,
-  type Quantity,
   runChoice,
-  runQuantities,
 } from "./viewer/resultFields";
 import { UNIT_SYSTEMS, UnitSystemProvider } from "./units/system";
 import { useProject } from "./units/useProject";
@@ -324,6 +314,8 @@ function Workbench({
     mode: 1,
     animate: false,
   });
+  // The result panels the ribbon opens over the viewer (M17.1).
+  const [resultPanels, setResultPanels] = useState<ReadonlySet<ResultPanel>>(new Set());
 
   // Face tags belong to one geometry, so a different geometry starts with no selection.
   const geometryId = geometry?.id;
@@ -896,48 +888,8 @@ function Workbench({
   }
 
   const resultControls =
-    run?.status === "succeeded" && !isModalRun(run) ? (
-      <>
-        <label className="ribbon-field">
-          <span>Contour</span>
-          <select value={shownChoice.quantity} onChange={(event) => showResult({ quantity: event.target.value as Quantity })}>
-            {QUANTITY_GROUPS.filter((group) => runQuantities(run).some((q) => QUANTITIES[q].group === group)).map((group) => (
-              <optgroup key={group} label={group}>
-                {runQuantities(run)
-                  .filter((q) => QUANTITIES[q].group === group)
-                  .map((q) => (
-                    <option key={q} value={q}>
-                      {componentName(q, shownChoice.components?.kind ?? null)}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-        {offersComponents(run, shownChoice.quantity) && (
-          <ComponentsField
-            ribbon
-            run={run}
-            choice={shownChoice.components ?? null}
-            onChange={(components) => showResult({ components })}
-          />
-        )}
-        {!isThermalRun(run) && (
-          <label className="ribbon-field">
-            <span>Deformation</span>
-            <select
-              value={shownChoice.deformation}
-              onChange={(event) => showResult({ deformation: event.target.value as Deformation })}
-            >
-              {(Object.keys(DEFORMATIONS) as Deformation[]).map((d) => (
-                <option key={d} value={d}>
-                  {DEFORMATIONS[d]}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </>
+    run?.status === "succeeded" ? (
+      <ResultRibbon run={run} choice={shownChoice} onChange={showResult} panels={resultPanels} onPanelsChange={setResultPanels} />
     ) : null;
 
   if (project.state.kind === "unavailable") {
@@ -1062,6 +1014,8 @@ function Workbench({
         simulationId={setup.kind === "open" ? setup.id : null}
         onResultChange={(next) => setResultChoice((was) => ({ ...was, ...next }))}
         onSignedOut={signedOut}
+        resultPanels={resultPanels}
+        onResultPanelsChange={setResultPanels}
         triad={showGeometry ? null : triad}
         preview={showGeometry ? (stepPreview?.mesh ?? null) : null}
       />

@@ -1278,6 +1278,15 @@ fieldset.field {
   color: var(--text);
 }
 
+.ribbon-field-narrow select {
+  min-width: 120px;
+}
+
+.ribbon-command[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
 .ribbon-note {
   align-self: center;
   margin: 0 12px;
@@ -1671,6 +1680,7 @@ fieldset.field {
 }
 
 .viewer-panels > * {
+  flex-shrink: 0;
   pointer-events: auto;
 }
 
@@ -2481,4 +2491,66 @@ details > summary {
   margin-top: 20px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
+}
+
+/* The legend's range and the statistics of the quantity drawn (M17.1). */
+.viewer-legend-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.viewer-legend-range label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--muted);
+}
+
+.viewer-legend-range input {
+  width: 100%;
+}
+
+.viewer-statistics {
+  max-width: 340px;
+}
+
+.viewer-statistics-quantity {
+  font-weight: 600;
+}
+
+.viewer-statistics dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  margin: 0;
+}
+
+.viewer-statistics dt {
+  color: var(--muted);
+}
+
+.viewer-statistics dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-statistics dd .viewer-hint {
+  display: block;
+}
+
+.viewer-statistics-bodies {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-statistics-bodies th,
+.viewer-statistics-bodies td {
+  padding: 2px 6px 2px 0;
+  text-align: left;
+  font-weight: normal;
+}
+
+.viewer-statistics-bodies thead th {
+  color: var(--muted);
 }

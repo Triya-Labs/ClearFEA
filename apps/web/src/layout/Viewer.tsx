@@ -35,6 +35,7 @@ import type {
   TopologyEdge,
   TopologyFace,
   ViewCut,
+  ViewLegend,
   ViewSettings,
 } from "@clearfea/spec";
 import { bodyLabels as labelBodies } from "@clearfea/spec";
@@ -54,7 +55,7 @@ import { fetchMeshDisplay } from "../api/meshes";
 import type { ApiResult } from "../api/request";
 import { fetchRunFields, fetchRunMesh, fetchRunNodeField, fetchRunSurface } from "../api/runs";
 import { useViews } from "../setup/useViews";
-import { fromSi } from "../units/convert";
+import { fromSi, toSi } from "../units/convert";
 import { useSystemUnit } from "../units/system";
 import { type DisplayMesh, DisplayMeshError, parseDisplayMesh } from "../viewer/displayMesh";
 import { type DisplayStyle, type Marker, ModelView } from "../viewer/ModelView";
@@ -62,14 +63,14 @@ import { AxisTriad, type CameraSubscribe, TRIAD_COLOURS, ViewCube } from "../vie
 import {
   type ResultField,
   autoScale,
-  BAND_COLOURS,
-  BANDS,
+  bandColours,
   bandCoordinate,
   bandEdges,
   deformedPositions,
   componentLabel,
   extremeVertices,
   frameValues,
+  legendSettings,
   isDirected,
   isModalRun,
   isViewQuantity,
@@ -88,6 +89,7 @@ import {
   scalarValues,
   withUnit,
 } from "../viewer/resultFields";
+import { type Extreme, type Statistics, statisticsOf } from "../viewer/statistics";
 import {
   cutMesh,
   type Plane,
@@ -135,6 +137,8 @@ export type ResultDisplay = {
   /** The components a vector or tensor component is shown in (M16.2); null or left out for
    * the global axes. */
   components?: ResultComponents | null;
+  /** The legend's bands, colours and range (M17.1); null or left out for the default. */
+  legend?: ViewLegend | null;
 };
 
 /** Components shown in one of the run's coordinate systems (M16.2): its frame, and the name
@@ -186,6 +190,7 @@ type Load =
   | { kind: "shown"; key: string; model: Model };
 
 const NO_EDGES: ReadonlySet<number> = new Set();
+const NO_PANELS: ReadonlySet<ResultPanel> = new Set();
 const ignoreEdges = () => {};
 
 /** Adds the face to the selection, or removes it if it is already there. */
@@ -343,6 +348,13 @@ export type Contour = {
   /** With a cut plane: band coordinates and values (SI) of the section's vertices, and the
    * surface vertices left standing. */
   cut: { coordinates: Float32Array; values: Float32Array; kept: Uint8Array } | null;
+  /** The band colours from the smallest value's to the largest's (M17.1), one per band, as the
+   * texture draws them; the safety factor's legend reads them the other way round. */
+  colours: string[];
+  /** The fixed range the bands span (M17.1), in SI, or null when they span the values drawn. */
+  fixed: { min: number; max: number } | null;
+  /** The smallest and largest value drawn, in SI, whatever range the bands span. */
+  drawn: { min: number; max: number };
 };
 
 /**
@@ -354,7 +366,7 @@ export type Contour = {
 export function contourOf(
   shape: Shape,
   results: ResultFields,
-  display: Pick<ResultDisplay, "quantity" | "units"> & { local?: LocalComponents | null },
+  display: Pick<ResultDisplay, "quantity" | "units" | "legend"> & { local?: LocalComponents | null },
   cut: CutValues | null = null,
 ): Contour | string {
   const { kind, field: name, components, component, smallestRed = false } = QUANTITIES[display.quantity];
@@ -391,6 +403,10 @@ export function contourOf(
     min = anyKept ? Math.min(min, inside.min) : inside.min;
     max = anyKept ? Math.max(max, inside.max) : inside.max;
   }
+  const drawn = { min, max };
+  // A fixed range (M17.1) spans the bands instead; values beyond it take the end colours.
+  const legend = legendSettings(display.legend);
+  if (legend.range !== null) ({ min, max } = legend.range);
   const band = (v: number) => (smallestRed ? 1 - bandCoordinate(v, min, max) : bandCoordinate(v, min, max));
   const coordinates = values.map(band);
   const unit = display.units[kind] ?? "";
@@ -399,7 +415,7 @@ export function contourOf(
     coordinates,
     values,
     kind,
-    edges: bandEdges(min, max).map((edge) => fromSi(edge, unit, kind)),
+    edges: bandEdges(min, max, legend.bands).map((edge) => fromSi(edge, unit, kind)),
     unit,
     label,
     scale: shape.scale,
@@ -408,6 +424,9 @@ export function contourOf(
     smallestRed,
     cap: name === "safetyFactor" && max >= SAFETY_FACTOR_CAP ? SAFETY_FACTOR_CAP : null,
     cut: cut === null ? null : { coordinates: cut.values.map(band), values: cut.values, kept: cut.kept },
+    colours: bandColours(legend.colourMap, legend.bands),
+    fixed: legend.range,
+    drawn,
   };
 }
 
@@ -514,12 +533,22 @@ function Probes({
 export type LegendContent = { title: string; rows: { colour: string; text: string }[]; notes: string[] };
 
 export function legendOf(contour: Contour): LegendContent {
-  const rows = Array.from({ length: BANDS }, (_, k) => BANDS - 1 - k).map((k) => ({
-    colour: BAND_COLOURS[contour.smallestRed ? BANDS - 1 - k : k] ?? "",
+  const bands = contour.colours.length;
+  const rows = Array.from({ length: bands }, (_, k) => bands - 1 - k).map((k) => ({
+    colour: contour.colours[contour.smallestRed ? bands - 1 - k : k] ?? "",
     text: `${shortNumber(contour.edges[k] ?? 0)} to ${shortNumber(contour.edges[k + 1] ?? 0)}`,
   }));
   const notes: string[] = [];
   if (contour.cap !== null) notes.push(`Factors of ${contour.cap} and more are shown as ${contour.cap}`);
+  if (contour.fixed !== null) {
+    const { min, max } = contour.drawn;
+    const beyond = min < contour.fixed.min || max > contour.fixed.max;
+    notes.push(
+      beyond
+        ? `Fixed range; values drawn run from ${shown(contour, min)} to ${shown(contour, max)}, those beyond it take the end colours`
+        : "Fixed range",
+    );
+  }
   if (contour.deformable) {
     notes.push(
       contour.scale === null
@@ -552,6 +581,162 @@ function Legend({ contour }: { contour: Contour }) {
           {note}
         </div>
       ))}
+    </section>
+  );
+}
+
+/** The result panels the ribbon opens over the viewer (M17.1): the legend's range and the
+ * statistics of the quantity drawn. */
+export type ResultPanel = "legend" | "statistics";
+
+/** The legend's range (M17.1): the values drawn, or a fixed range typed in the quantity's
+ * display unit; the bands and colours are chosen in the ribbon. */
+function LegendPanel({
+  contour,
+  legend,
+  onChange,
+  onClose,
+}: {
+  contour: Contour;
+  legend: ViewLegend;
+  onChange: (next: ViewLegend) => void;
+  onClose: () => void;
+}) {
+  const { unit, kind } = contour;
+  const text = (si: number) => shortNumber(fromSi(si, unit, kind));
+  const [low, setLow] = useState(() => text(legend.range?.min ?? contour.drawn.min));
+  const [high, setHigh] = useState(() => text(legend.range?.max ?? contour.drawn.max));
+  const fixed = legend.range !== null;
+  const lowValue = Number(low);
+  const highValue = Number(high);
+  const valid = low.trim() !== "" && high.trim() !== "" && Number.isFinite(lowValue) && Number.isFinite(highValue);
+  const problem = !fixed ? null : !valid ? "Enter a number for both ends." : highValue <= lowValue ? "The largest value must be above the smallest." : null;
+  const apply = (nextLow: string, nextHigh: string) => {
+    const lo = Number(nextLow);
+    const hi = Number(nextHigh);
+    if (nextLow.trim() === "" || nextHigh.trim() === "" || !Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return;
+    onChange({ ...legend, range: { min: toSi(lo, unit, kind), max: toSi(hi, unit, kind) } });
+  };
+  const suffix = unit === "1" ? "" : ` (${unit})`;
+  return (
+    <section className="viewer-panel viewer-legend-panel" aria-label="Legend range">
+      <div className="viewer-panel-title">
+        Legend range
+        <button type="button" className="viewer-panel-close" title="Close" aria-label="Close the legend range" onClick={onClose}>
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+      <label className="viewer-option">
+        <input type="radio" name="legend-range" checked={!fixed} onChange={() => onChange({ ...legend, range: null })} />
+        Values drawn ({shown(contour, contour.drawn.min)} to {shown(contour, contour.drawn.max)})
+      </label>
+      <label className="viewer-option">
+        <input type="radio" name="legend-range" checked={fixed} onChange={() => apply(low, high)} />
+        Fixed range
+      </label>
+      <div className="viewer-legend-range">
+        <label>
+          From{suffix}
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label="Legend from"
+            value={low}
+            onChange={(event) => {
+              setLow(event.target.value);
+              if (fixed) apply(event.target.value, high);
+            }}
+          />
+        </label>
+        <label>
+          To{suffix}
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label="Legend to"
+            value={high}
+            onChange={(event) => {
+              setHigh(event.target.value);
+              if (fixed) apply(low, event.target.value);
+            }}
+          />
+        </label>
+      </div>
+      {problem !== null && <span className="form-problem">{problem}</span>}
+      <span className="viewer-hint">Values beyond a fixed range take the end colours. The range stays while you look at other runs.</span>
+    </section>
+  );
+}
+
+/** The statistics of the quantity drawn (M17.1), over the surface and section left drawn. */
+function StatisticsPanel({
+  contour,
+  statistics,
+  bodyLabels,
+  lengthUnit,
+  onClose,
+}: {
+  contour: Contour;
+  statistics: Statistics | null;
+  bodyLabels: ReadonlyMap<number, string>;
+  lengthUnit: string;
+  onClose: () => void;
+}) {
+  const where = (extreme: Extreme) => {
+    const at = extreme.position.map((v) => shortNumber(fromSi(v, lengthUnit, "length"))).join(", ");
+    const on = extreme.onSection ? "on the section" : extreme.body !== null && bodyLabels.size > 1 ? `on ${bodyLabels.get(extreme.body) ?? `Body ${extreme.body}`}` : null;
+    return `at (${at}) ${lengthUnit}${on === null ? "" : `, ${on}`}`;
+  };
+  return (
+    <section className="viewer-panel viewer-statistics" aria-label="Statistics">
+      <div className="viewer-panel-title">
+        Statistics
+        <button type="button" className="viewer-panel-close" title="Close" aria-label="Close the statistics" onClick={onClose}>
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="viewer-statistics-quantity">{contour.unit === "1" ? contour.label : `${contour.label} (${contour.unit})`}</div>
+      {statistics === null ? (
+        <span className="viewer-hint">Nothing is drawn. Show a body or move the cut plane.</span>
+      ) : (
+        <>
+          <dl>
+            <dt>Largest</dt>
+            <dd>
+              {shown(contour, statistics.max.value)} <span className="viewer-hint">{where(statistics.max)}</span>
+            </dd>
+            <dt>Smallest</dt>
+            <dd>
+              {shown(contour, statistics.min.value)} <span className="viewer-hint">{where(statistics.min)}</span>
+            </dd>
+            <dt>Mean over the area drawn</dt>
+            <dd>{statistics.mean === null ? "None: the area drawn is zero" : shown(contour, statistics.mean)}</dd>
+            <dt>Points</dt>
+            <dd>{count(statistics.points)}</dd>
+          </dl>
+          {statistics.bodies.length > 0 && (
+            <table className="viewer-statistics-bodies" aria-label="Statistics by body">
+              <thead>
+                <tr>
+                  <th scope="col">Body</th>
+                  <th scope="col">Smallest</th>
+                  <th scope="col">Largest</th>
+                </tr>
+              </thead>
+              <tbody>
+                {statistics.bodies.map((row) => (
+                  <tr key={row.body}>
+                    <th scope="row">{bodyLabels.get(row.body) ?? `Body ${row.body}`}</th>
+                    <td>{shown(contour, row.min)}</td>
+                    <td>{shown(contour, row.max)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <span className="viewer-hint">The nodes' values on the surface{contour.cut !== null ? " and section" : ""} drawn, as the legend and probes show them.</span>
+        </>
+      )}
     </section>
   );
 }
@@ -900,6 +1085,8 @@ export function Viewer({
   source = OWNER_SOURCE,
   triad = null,
   preview = null,
+  resultPanels = NO_PANELS,
+  onResultPanelsChange,
 }: {
   /** The geometry to draw; a shared run's page passes what it knows of it (M8.7). */
   geometry: Pick<GeometryView, "id" | "status" | "scaling"> | null;
@@ -916,7 +1103,7 @@ export function Viewer({
   /** The open simulation, whose saved views the viewer lists (M3.6); null for none. */
   simulationId?: string | null;
   /** Shows another quantity, deformation or mode, when a saved view brings them back. */
-  onResultChange?: (next: Pick<ResultDisplay, "quantity" | "deformation" | "mode" | "components">) => void;
+  onResultChange?: (next: Pick<ResultDisplay, "quantity" | "deformation" | "mode" | "components" | "legend">) => void;
   onSignedOut: (problem: string) => void;
   /** Where the topology and the run's files are read from: the owner's routes unless given. */
   source?: ViewerSource;
@@ -930,6 +1117,9 @@ export function Viewer({
    * geometry yet or it imports. Its faces are the browser's own, so it cannot be picked.
    */
   preview?: DisplayMesh | null;
+  /** The result panels open over the viewer (M17.1), which the ribbon opens and closes. */
+  resultPanels?: ReadonlySet<ResultPanel>;
+  onResultPanelsChange?: (next: Set<ResultPanel>) => void;
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const view = useRef<ModelView | null>(null);
@@ -1064,6 +1254,7 @@ export function Viewer({
   const deformation = result?.deformation ?? "auto";
   const units = result?.units;
   const components = result?.components ?? null;
+  const legendChoice = result?.legend ?? null;
   const runSpec = result?.run.spec;
   // The run's coordinate system its components are shown in (M16.2), or why it cannot be.
   const local = useMemo(() => (runSpec === undefined ? null : localOf(runSpec, components)), [components, runSpec]);
@@ -1117,8 +1308,8 @@ export function Viewer({
     if (typeof shape === "string") return shape;
     if (typeof drawn === "string") return drawn;
     if (typeof local === "string" && isDirected(quantity)) return local;
-    return contourOf(shape, drawn, { quantity, units, local: typeof local === "string" ? null : local }, cutValues);
-  }, [model, shape, drawn, quantity, units, cutValues, local]);
+    return contourOf(shape, drawn, { quantity, units, legend: legendChoice, local: typeof local === "string" ? null : local }, cutValues);
+  }, [model, shape, drawn, quantity, units, cutValues, local, legendChoice]);
   const nodeDisplacement = volume?.fields.get(modal ? quantityField : "displacement");
   const sectionShape = useMemo(() => {
     if (section === null || !volume?.mesh || contour === null || typeof contour === "string") return null;
@@ -1131,6 +1322,22 @@ export function Viewer({
     [animate, section, volume?.mesh],
   );
   const legendShown = !!model?.results && contour !== null && typeof contour !== "string";
+  // The statistics of what is drawn (M17.1), worked out only while their panel is open.
+  const statisticsOpen = resultPanels.has("statistics");
+  const statistics = useMemo(() => {
+    if (!statisticsOpen || model === null || contour === null || typeof contour === "string") return null;
+    const bodyOfFace = new Map([...model.faces.values()].map((face) => [face.tag, face.bodies[0] ?? -1]));
+    const cut = contour.cut;
+    const withSection = cut !== null && section !== null && cut.values.length === section.t.length && cut.values.length > 0;
+    return statisticsOf({
+      mesh: model.mesh,
+      positions: model.mesh.positions,
+      values: contour.values,
+      kept: cut?.kept ?? null,
+      bodyOfFace,
+      section: withSection ? { points: section.points, triangles: section.triangles, values: cut.values } : null,
+    });
+  }, [statisticsOpen, model, contour, section]);
   // The model is rebuilt only when its shape changes; a new quantity or cut recolours it.
   const contourNow = useRef<Contour | null>(null);
   contourNow.current = contour !== null && typeof contour !== "string" ? contour : null;
@@ -1192,6 +1399,7 @@ export function Viewer({
   // always brings a new contour, so these follow every setMesh.
   useEffect(() => {
     if (!model?.results || contour === null || typeof contour === "string") return;
+    view.current?.setBandColours(contour.colours);
     view.current?.setBands(contour.coordinates);
   }, [model, contour]);
   useEffect(() => {
@@ -1301,6 +1509,7 @@ export function Viewer({
               cut: cutSetting,
               ...(modal ? { mode } : {}),
               ...(components !== null && isDirected(quantity) ? { components } : {}),
+              ...(legendChoice !== null ? { legend: legendSettings(legendChoice) } : {}),
             }
           : null,
     };
@@ -1328,6 +1537,7 @@ export function Viewer({
         deformation: shows.deformation,
         mode: shows.mode ?? 1,
         components: shows.components ?? null,
+        legend: shows.legend ?? null,
       });
       setExtremes(shows.extremes);
       setCutSetting(shows.cut);
@@ -1364,6 +1574,11 @@ export function Viewer({
 
   const shown = webgl && (model !== null || previewing) && message === null;
   const legend = model?.results && contour !== null && typeof contour !== "string" ? contour : null;
+  const closePanel = (which: ResultPanel) => {
+    const next = new Set(resultPanels);
+    next.delete(which);
+    onResultPanelsChange?.(next);
+  };
   const bodyList = model !== null && model.bodies.length > 1 ? model.bodies : null;
   const picking = edges !== null ? { one: "edge", many: "edges" } : { one: "face", many: "faces" };
   const sorted = [...(edges !== null ? edgeSelection : selection)].sort((a, b) => a - b);
@@ -1475,6 +1690,24 @@ export function Viewer({
             )}
             {panel === "views" && simulationId !== null && (
               <ViewsPanel list={views.list} onApply={applyView} onSave={saveView} onDelete={deleteView} />
+            )}
+            {legend && resultPanels.has("legend") && (
+              <LegendPanel
+                key={`${quantity}:${legend.unit}`}
+                contour={legend}
+                legend={legendSettings(legendChoice)}
+                onChange={(next) => onResultChange?.({ quantity, deformation, mode, components, legend: next })}
+                onClose={() => closePanel("legend")}
+              />
+            )}
+            {legend && resultPanels.has("statistics") && (
+              <StatisticsPanel
+                contour={legend}
+                statistics={statistics}
+                bodyLabels={model?.bodyLabels ?? new Map()}
+                lengthUnit={units?.length ?? lengthUnit}
+                onClose={() => closePanel("statistics")}
+              />
             )}
             {cutSetting !== null && (
               <CutPanel

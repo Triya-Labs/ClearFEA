@@ -5,8 +5,8 @@ Current state of the project. Update this file at the end of every working sessi
 ## Now
 
 - **Phase:** 0 (localhost prototype)
-- **Current milestone:** M17 Results ribbon, polish and relaunch (under the autodrive, to start in its own thread). M16 Coordinate systems and browser geometry closed 2026-10-27; M15 Workbench tree and flow closed 2026-10-27; M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** M17.1, in a new thread (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
+- **Current milestone:** M17 Results ribbon, polish and relaunch (under the autodrive, in its own thread). M16 Coordinate systems and browser geometry closed 2026-10-27; M15 Workbench tree and flow closed 2026-10-27; M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
+- **Next task:** M17.2, animation and capture (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
 - **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
 
 ## Milestones
@@ -36,6 +36,14 @@ Status values: Not started, In progress, Verifying, Done.
 ## Current milestone tasks
 
 Copy the task list for the current milestone from `PLAN.md` here when the milestone starts, and tick tasks as they merge.
+
+### M17 Results ribbon, polish and relaunch
+
+- [x] M17.1 Ribbon layout, legend control (fixed range, bands, colour map), statistics panel (ADR-141): the Results tab's Show, Legend and Tools groups (a modal run's mode too); four colour maps sampled into 3 to 16 bands, the rainbow's nine as before; a fixed range typed in display units, values beyond it in the end colours; a saved view and its report figure keep the legend; the statistics panel gives the smallest and largest value drawn with where they are, the area-weighted mean, the points and each body's range
+- [ ] M17.2 Animation of the deformed shape and of modes; screenshot and video capture.
+- [ ] M17.3 Iso-surface and threshold filter.
+- [ ] M17.4 Design pass: tokens, icons, empty states, loading skeletons, toasts; screenshots for review.
+- [ ] M17.5 Relaunch: user and admin guides updated, colleagues invited back.
 
 ### M16 Coordinate systems and browser geometry (closed 2026-10-27, see the Milestones table)
 
@@ -257,6 +265,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main 8ea5000, [run 40504738769](https://github.com/shubhs650/ClearFEA/actions/runs/40504738769); closed M16) | Green: `make verify` full tier (30 cases) and `make e2e` (E-01 to E-12) |
 
 ## Handoff notes
+
+> M17.1 (2026-10-27, ADR-141): the Results tab's groups are `src/layout/ResultRibbon.tsx` (Ribbon now exports `Group` and `Command`, and `Command` takes `pressed` for a toggle); App holds the open result panels (`resultPanels`) and the Viewer draws them (`LegendPanel`, `StatisticsPanel`). The legend choice is `ResultChoice.legend` (a `ViewLegend` from `view.schema.json`, optional in a saved view); `contourOf` takes it and the contour carries `colours`, `fixed` and `drawn`; `ModelView.setBandColours` swaps the band texture and is kept across setMesh (mocks in the web tests have it). Statistics are `src/viewer/statistics.ts`. E-01 sets the legend and reads the statistics from the ribbon. Next: M17.2, animation and capture.
 
 > Close M16 (2026-10-27): every M16 task is on main and ticked (PRs #176 to #179, ADR-138 to ADR-140). Looked for items listed but not built: the plan's "spec version bump" for M16.1 was deliberately not done (ADR-138 item 3: an absent system means the global axes, as before); ADR-116's "support directions" are the prescribed displacement's, since a fixed support has none and the frictionless and elastic supports keep their own normals and axes (ADR-138 item 2); ARCHITECTURE did not mention the STEP preview, now added to the face identity chain, the frontend and security sections. One hand check added to "After the plan": a STEP file from his own CAD system through the preview. Phase-end run on main 8ea5000 green. Next: M17, in its own thread.
 
@@ -604,6 +614,8 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 ## Log
 
 ### 2026-10-27
+
+- M17.1 results ribbon, legend control and statistics (ADR-141): colour maps, 3 to 16 bands and a fixed range in the ribbon; a statistics panel of what is drawn. Learned: sampling a map's stops at k/(n−1) keeps the rainbow's nine colours exactly, so no earlier figure changes colour.
 
 - Close M16: all four tasks merged; ARCHITECTURE now covers the STEP preview; phase-end run on main green. Learned: running M16.2 to M16.4 side by side in worktrees and rebasing each on the last merge kept every PR's checks on the code it merged with; only the shared docs conflicted.
 

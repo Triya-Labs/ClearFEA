@@ -79,6 +79,32 @@
         "flipped": { "type": "boolean" }
       }
     },
+    "ColourMap": {
+      "description": "The colours of the result bands from the smallest value to the largest (M17.1, ADR-118): rainbow (blue to red, the default), cool to warm (blue through white to red), viridis (purple through green to yellow) or greyscale (black to white).",
+      "type": "string",
+      "enum": ["rainbow", "coolWarm", "viridis", "greyscale"]
+    },
+    "ViewLegend": {
+      "description": "How the result bands are drawn (M17.1, ADR-118): how many bands, in which colours, and over the values drawn (range null) or a fixed range in SI units, values beyond it taking the end colours. Display only: no value is computed differently.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bands", "colourMap", "range"],
+      "properties": {
+        "bands": { "type": "integer", "minimum": 3, "maximum": 16 },
+        "colourMap": { "$ref": "#/$defs/ColourMap" },
+        "range": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["min", "max"],
+              "properties": { "min": { "type": "number" }, "max": { "type": "number" } }
+            },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
     "ViewResult": {
       "description": "What a view saved on results shows. Probes are not kept: they belong to one run's mesh.",
       "type": "object",
@@ -97,6 +123,10 @@
         "components": {
           "description": "The components the quantity is shown in (M16.2); left out or null for global axes.",
           "oneOf": [{ "$ref": "#/$defs/ResultComponents" }, { "type": "null" }]
+        },
+        "legend": {
+          "description": "The legend's bands, colours and range (M17.1); left out or null for 9 rainbow bands over the values drawn.",
+          "oneOf": [{ "$ref": "#/$defs/ViewLegend" }, { "type": "null" }]
         }
       }
     },
