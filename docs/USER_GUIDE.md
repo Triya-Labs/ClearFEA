@@ -192,6 +192,8 @@ The report has twelve sections: about this report, project and revision, geometr
 
 **Storage.** The wallet page also lists what your files take. Geometry, setups, solver input, logs, results for the viewer and reports are kept. The raw solver output (`.frd` and `.dat`, downloadable from the Run panel) is removed 30 days after the run unless you choose **Pin to keep**; running the same setup again makes it again. Storage above the free allowance of 5 GiB is charged once a day.
 
+**Profile.** **Profile** at the bottom right opens your name and picture (a PNG or JPEG of at most 1 MB), the unit system your new projects start in (a project keeps its own once made), the names your new reports' title blocks start with (Prepared by, Checked by, Approved by) and your company name and logo, which print on every report. It also shows your wallet and storage, the browsers you are signed in on with **Sign out the other browsers**, and **Download your data**: one JSON file with every record ClearFEA keeps about you, with your stored files listed by name and size (download each from its own page).
+
 ## 11. Other analyses and assemblies
 
 The flow is the same for every analysis; what changes is the Analysis item and the loads offered.

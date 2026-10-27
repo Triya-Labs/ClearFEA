@@ -14,8 +14,15 @@ export function StatusBar({
   user,
   onSignOut,
   onWallet,
+  onProfile,
   onAdmin,
-}: { user?: SessionUser; onSignOut?: () => void; onWallet?: () => void; onAdmin?: () => void }) {
+}: {
+  user?: SessionUser;
+  onSignOut?: () => void;
+  onWallet?: () => void;
+  onProfile?: () => void;
+  onAdmin?: () => void;
+}) {
   const [health, setHealth] = useState<HealthState>({ kind: "checking" });
 
   useEffect(() => {
@@ -46,6 +53,11 @@ export function StatusBar({
           {onWallet && (
             <button type="button" className="link-button" onClick={onWallet}>
               Wallet
+            </button>
+          )}
+          {onProfile && (
+            <button type="button" className="link-button" onClick={onProfile}>
+              Profile
             </button>
           )}
           Signed in as {user.name}

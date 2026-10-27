@@ -2385,3 +2385,68 @@ details > summary {
 .plain-list li {
   padding: 3px 0;
 }
+
+/* Profile page (M15.4): the account, defaults for new projects and reports, sessions, data and wallet. */
+.profile-page {
+  overflow-y: auto;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 12px;
+}
+
+.profile-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.profile-picture {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border);
+}
+
+.profile-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 600;
+  background: var(--pane-2);
+  color: var(--muted);
+}
+
+.profile-facts {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+}
+
+.profile-facts div {
+  display: flex;
+  gap: 8px;
+}
+
+.profile-facts dt {
+  min-width: 110px;
+  color: var(--muted);
+}
+
+.profile-facts dd {
+  margin: 0;
+}
+
+.profile-section {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}

@@ -6,7 +6,7 @@ import schema from "../../schemas/storage.schema.json";
 import { validator } from "../validate";
 
 /**
- * What stored files are: geometry (the STEP file, topology and display mesh), mesh (volume and display meshes), results (a run's solver input, log and viewer files, kept permanently), rawOutput (a run's results.frd and results.dat, kept for the retention period unless the run is pinned), report (reports, report figures and the report logo).
+ * What stored files are: geometry (the STEP file, topology and display mesh), mesh (volume and display meshes), results (a run's solver input, log and viewer files, kept permanently), rawOutput (a run's results.frd and results.dat, kept for the retention period unless the run is pinned), report (reports, report figures, the report logo and the profile picture).
  *
  * This interface was referenced by `Storage`'s JSON-Schema
  * via the `definition` "StorageKind".

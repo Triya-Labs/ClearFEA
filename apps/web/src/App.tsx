@@ -25,6 +25,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AdminPage } from "./admin/AdminPage";
 import { fetchSession, signOut } from "./api/session";
 import { WalletPage } from "./billing/WalletPage";
+import { ProfilePage } from "./profile/ProfilePage";
 import { GeometryPanel } from "./geometry/GeometryPanel";
 import { HomePage } from "./home/HomePage";
 import { storeThumbnail } from "./home/thumbnail";
@@ -134,6 +135,8 @@ export function App() {
   const [walletOpen, setWalletOpen] = useState(false);
   // The admin page (M10.3), drawn over the page the same way, for the admin only.
   const [adminOpen, setAdminOpen] = useState(false);
+  // The profile page (M15.4), drawn over the page the same way.
+  const [profileOpen, setProfileOpen] = useState(false);
   const [theme, setTheme] = useTheme();
 
   useEffect(() => {
@@ -160,12 +163,15 @@ export function App() {
     setPage(currentPage());
     setWalletOpen(false);
     setAdminOpen(false);
+    setProfileOpen(false);
   }, []);
 
   const signedOut = useCallback((notice?: string) => {
     setSession({ kind: "signedOut", notice });
     setWalletOpen(false);
     setAdminOpen(false);
+    setProfileOpen(false);
+    setProfileOpen(false);
   }, []);
 
   async function leave() {
@@ -194,12 +200,19 @@ export function App() {
       onSignOut={leave}
       onWallet={() => {
         setAdminOpen(false);
+        setProfileOpen(false);
         setWalletOpen(true);
+      }}
+      onProfile={() => {
+        setAdminOpen(false);
+        setWalletOpen(false);
+        setProfileOpen(true);
       }}
       onAdmin={
         user.admin
           ? () => {
               setWalletOpen(false);
+              setProfileOpen(false);
               setAdminOpen(true);
             }
           : undefined
@@ -210,6 +223,15 @@ export function App() {
     <>
       {walletOpen && <WalletPage onClose={() => setWalletOpen(false)} onSignedOut={signedOut} />}
       {adminOpen && <AdminPage onClose={() => setAdminOpen(false)} onSignedOut={signedOut} />}
+      {profileOpen && (
+        <ProfilePage
+          onClose={() => setProfileOpen(false)}
+          onSignedOut={signedOut}
+          onChanged={(profile) =>
+            setSession((now) => (now.kind === "signedIn" ? { ...now, user: { ...now.user, name: profile.name } } : now))
+          }
+        />
+      )}
     </>
   );
 

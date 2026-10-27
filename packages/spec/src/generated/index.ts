@@ -7,6 +7,7 @@ export * from "./estimator";
 export * from "./geometry";
 export * from "./health";
 export * from "./jobs";
+export * from "./profile";
 export * from "./project";
 export * from "./report-notes";
 export * from "./report";

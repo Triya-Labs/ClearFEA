@@ -15,8 +15,26 @@ import { StorageSection } from "./StorageSection";
 type WalletState = { kind: "loading" } | { kind: "loaded"; wallet: WalletResponse } | { kind: "problem"; problem: string };
 
 export function WalletPage({ onClose, onSignedOut }: { onClose: () => void; onSignedOut: (notice?: string) => void }) {
-  const [state, setState] = useState<WalletState>({ kind: "loading" });
   const [refreshed, setRefreshed] = useState(0);
+  return (
+    <section className="pane wallet-page" aria-label="Wallet">
+      <header className="wallet-header">
+        <h2 className="wallet-title">Wallet</h2>
+        <button type="button" onClick={() => setRefreshed((n) => n + 1)}>
+          Refresh
+        </button>
+        <button type="button" onClick={onClose}>
+          Close
+        </button>
+      </header>
+      <WalletBody refresh={refreshed} onSignedOut={onSignedOut} />
+    </section>
+  );
+}
+
+/** The wallet's totals, ledger and storage; the profile page (M15.4) shows them too. */
+export function WalletBody({ refresh, onSignedOut }: { refresh: number; onSignedOut: (notice?: string) => void }) {
+  const [state, setState] = useState<WalletState>({ kind: "loading" });
 
   const load = useCallback(async () => {
     setState((was) => (was.kind === "loaded" ? was : { kind: "loading" }));
@@ -27,26 +45,12 @@ export function WalletPage({ onClose, onSignedOut }: { onClose: () => void; onSi
   }, [onSignedOut]);
 
   useEffect(() => {
+    void refresh;
     void load();
-  }, [load]);
+  }, [load, refresh]);
 
   return (
-    <section className="pane wallet-page" aria-label="Wallet">
-      <header className="wallet-header">
-        <h2 className="wallet-title">Wallet</h2>
-        <button
-          type="button"
-          onClick={() => {
-            setRefreshed((n) => n + 1);
-            void load();
-          }}
-        >
-          Refresh
-        </button>
-        <button type="button" onClick={onClose}>
-          Close
-        </button>
-      </header>
+    <>
       {state.kind === "loading" && <p className="pane-empty">Loading the wallet…</p>}
       {state.kind === "problem" && (
         <p className="form-problem" role="alert">
@@ -59,8 +63,8 @@ export function WalletPage({ onClose, onSignedOut }: { onClose: () => void; onSi
         ) : (
           <WalletContent wallet={state.wallet.wallet} selfHosted={state.wallet.selfHosted} />
         ))}
-      <StorageSection refresh={refreshed} onSignedOut={onSignedOut} />
-    </section>
+      <StorageSection refresh={refresh} onSignedOut={onSignedOut} />
+    </>
   );
 }
 
