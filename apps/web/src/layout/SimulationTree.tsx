@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The workbench tree (M1.5; restructured in M15.1 after the SimScale flow, ADR-115): the project's
 // geometries, then its simulations; the open simulation unfolds into its geometry with its bodies
-// (M4.1), the analysis type (M5.1), the bonds between bodies (M4.2), materials, the boundary
+// (M4.1), the analysis type (M5.1), the coordinate systems (M16.1; not for a steady-state thermal
+// analysis, which has no directions, unless it still lists some), the bonds between bodies (M4.2), materials, the boundary
 // conditions (supports and loads) with their items, the named meshes (M1.6, many since M15.2) with
 // their local sizes (M2.8), the simulation control and the runs (M1.8, many since M15.3) and the
 // report (M7.1).
@@ -23,6 +24,7 @@ import {
 import {
   Activity,
   Anchor,
+  Axis3d,
   Box,
   Boxes,
   FileBox,
@@ -354,6 +356,18 @@ function OpenSimulation({
         </ul>
       </li>
       <li>{row("analysis", "Analysis type", Activity)}</li>
+      {(!isThermal(spec) || (spec.coordinateSystems ?? []).length > 0) && (
+        <li>
+          {row("coordinates", "Coordinate systems", Axis3d)}
+          {(spec.coordinateSystems ?? []).length > 0 && (
+            <ul className="tree">
+              {(spec.coordinateSystems ?? []).map((c) => (
+                <li key={c.id}>{row(c.id, c.name, Axis3d, 1)}</li>
+              ))}
+            </ul>
+          )}
+        </li>
+      )}
       {spec.bodies.length > 1 && <li>{row("bonds", "Bonds", Link2)}</li>}
       <li>
         {row("materials", "Materials", Layers)}

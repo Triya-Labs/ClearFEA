@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "aluminium" }],
+  "materials": [
+    {
+      "id": "aluminium",
+      "name": "Aluminium (case values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 10000, "unit": "ksi" },
+      "poissonsRatio": 0.33
+    }
+  ],
+  "coordinateSystems": [
+    {
+      "id": "bar",
+      "type": "cartesian",
+      "name": "Bar axes",
+      "origin": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 0, "unit": "in" }, "z": { "value": 0, "unit": "mm" } },
+      "xDirection": { "x": 0.8660254037844387, "y": 0.4531538935183249, "z": 0.2113091308703497 },
+      "xyDirection": { "x": -0.5, "y": 0.7848855672213958, "z": 0.3659981507706668 }
+    }
+  ],
+  "supports": [
+    {
+      "id": "start",
+      "type": "displacement",
+      "name": "Start held along the bar",
+      "faces": ["start"],
+      "x": { "value": 0, "unit": "mm" },
+      "y": "free",
+      "z": "free",
+      "coordinateSystem": "bar"
+    },
+    { "id": "symmetry", "type": "frictionless", "name": "Symmetry planes", "faces": ["y0", "z0"] }
+  ],
+  "loads": [
+    {
+      "id": "pull",
+      "type": "force",
+      "name": "Pull along the bar",
+      "faces": ["end"],
+      "x": { "value": 1000, "unit": "lbf" },
+      "y": { "value": 0, "unit": "N" },
+      "z": { "value": 0, "unit": "kN" },
+      "coordinateSystem": "bar"
+    }
+  ],
+  "mesh": { "size": { "value": 5, "unit": "mm" } }
+}

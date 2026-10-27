@@ -8,6 +8,8 @@ import {
   specSolver,
   type AnalysisType,
   type BondStatus,
+  type Axes,
+  type CoordinateSystem,
   bodyLabels,
   bondKey,
   displacementAxes,
@@ -41,6 +43,7 @@ import {
   holdsEdges,
   setsTemperature,
   simulationSpecProblems,
+  systemAxes,
   solvesTemperature,
   specBonds,
   supportKinds,
@@ -231,6 +234,20 @@ export function setupStatus(spec: SimulationSpec, topology?: TopologyTags): Map<
     ),
   );
   result.set("materials", worst([status([], spec.materials.length === 0 ? ["Add a material."] : []), ...materials]));
+
+  // Coordinate systems (M16.1, ADR-138): each needs its origin and both directions. The group
+  // is complete without any; items along the global axes need none.
+  const systems = (spec.coordinateSystems ?? []).map((c) => {
+    const missing = [
+      ...(displacementAxes.some((axis) => c.origin[axis] === null) ? ["Enter the origin."] : []),
+      ...(displacementAxes.some((axis) => c.xDirection[axis] === null) ? ["Enter the x direction."] : []),
+      ...(displacementAxes.some((axis) => c.xyDirection[axis] === null) ? ["Enter the direction in the x-y plane."] : []),
+    ];
+    const s = status(errorsOf(c.id), missing);
+    result.set(c.id, s);
+    return s;
+  });
+  result.set("coordinates", worst([status([], []), ...systems]));
 
   const supports = spec.supports.map((s) => {
     const missing: string[] = [];
@@ -433,10 +450,55 @@ export function meshStatus(settings: ItemStatus, spec: SimulationSpec, mesh: Mes
 function nextNumber(spec: SimulationSpec, prefix: string): number {
   const locals = namedMeshes(spec).flatMap((m) => m.local ?? []);
   const meshes = namedMeshes(spec);
-  const ids = new Set([...spec.materials, ...spec.supports, ...spec.loads, ...locals, ...meshes].map((item) => item.id));
+  const systems = spec.coordinateSystems ?? [];
+  const ids = new Set(
+    [...spec.materials, ...spec.supports, ...spec.loads, ...locals, ...meshes, ...systems].map((item) => item.id),
+  );
   let n = 1;
   while (ids.has(`${prefix}-${n}`)) n += 1;
   return n;
+}
+
+/**
+ * Adds a local coordinate system (M16.1, ADR-138), starting as the global axes at the origin, with
+ * the origin's coordinates in `lengthUnit` (the project's), so only what differs needs entering.
+ */
+export function addCoordinateSystem(spec: SimulationSpec, lengthUnit: string): { spec: SimulationSpec; id: string } {
+  const n = nextNumber(spec, "cs");
+  const zero = { value: 0, unit: lengthUnit };
+  const system: CoordinateSystem = {
+    id: `cs-${n}`,
+    type: "cartesian",
+    name: `Coordinate system ${n}`,
+    origin: { x: zero, y: zero, z: zero },
+    xDirection: { x: 1, y: 0, z: 0 },
+    xyDirection: { x: 0, y: 1, z: 0 },
+  };
+  return { id: system.id, spec: { ...spec, coordinateSystems: [...(spec.coordinateSystems ?? []), system] } };
+}
+
+/**
+ * The coordinate system to draw in the viewer while `selected` is open (M16.1): the system itself,
+ * or the one a support's or load's components are along; its origin in metres. Null when there
+ * is none, or while a value of it is missing or wrong.
+ */
+export function shownTriad(spec: SimulationSpec, selected: string): { origin: [number, number, number]; axes: Axes } | null {
+  const items: { id: string; coordinateSystem?: string | null }[] = [...spec.supports, ...spec.loads];
+  const ref = items.find((item) => item.id === selected)?.coordinateSystem ?? selected;
+  const system = (spec.coordinateSystems ?? []).find((c) => c.id === ref);
+  if (system === undefined) return null;
+  const axes = systemAxes(system);
+  const o = system.origin;
+  if (typeof axes === "string" || o.x === null || o.y === null || o.z === null) return null;
+  try {
+    return { origin: [toSi(o.x.value, o.x.unit, "length"), toSi(o.y.value, o.y.unit, "length"), toSi(o.z.value, o.z.unit, "length")], axes };
+  } catch {
+    return null;
+  }
+}
+
+export function updateCoordinateSystem(spec: SimulationSpec, system: CoordinateSystem): SimulationSpec {
+  return { ...spec, coordinateSystems: (spec.coordinateSystems ?? []).map((c) => (c.id === system.id ? system : c)) };
 }
 
 /**
@@ -624,8 +686,9 @@ export function setBondStatus(
 }
 
 /**
- * Removes a material, support, load or local mesh size; bodies that used a removed material are
- * left without one.
+ * Removes a material, support, load, local mesh size or coordinate system; bodies that used a
+ * removed material are left without one. The panels offer to remove a coordinate system only when
+ * no item is given in it.
  */
 export function removeItem(spec: SimulationSpec, id: string): SimulationSpec {
   const meshes = namedMeshes(spec).map((m) => (m.local === undefined ? m : { ...m, local: m.local.filter((l) => l.id !== id) }));
@@ -635,6 +698,9 @@ export function removeItem(spec: SimulationSpec, id: string): SimulationSpec {
     supports: spec.supports.filter((s) => s.id !== id),
     loads: spec.loads.filter((l) => l.id !== id),
     bodies: spec.bodies.map((b) => (b.material === id ? { ...b, material: null } : b)),
+    ...(spec.coordinateSystems === undefined
+      ? {}
+      : { coordinateSystems: spec.coordinateSystems.filter((c) => c.id !== id) }),
   };
 }
 

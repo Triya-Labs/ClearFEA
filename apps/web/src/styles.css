@@ -644,6 +644,28 @@ input[type="range"] {
   gap: 8px;
 }
 
+/* A coordinate system's axes in global components (M16.1). */
+.setup-axes {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.setup-axes div {
+  display: flex;
+  gap: 8px;
+}
+
+.setup-axes dt {
+  min-width: 48px;
+  color: var(--muted);
+}
+
+.setup-axes dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .component-field {
   display: flex;
   flex-direction: column;

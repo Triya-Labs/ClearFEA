@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from ...meshing.volume import NODES_PER_ELEMENT, VolumeMesh
 from ...spec.simulation_schema import CentrifugalLoad, GravityLoad, SimulationSpec
 from ..common import DeckError, si
+from ..coordinates import Axes, item_axes, to_global
 from ..elements import CCX_NODE_ORDER
 from ..linalg import Vector, norm
 
@@ -98,14 +99,15 @@ class BodyLoad:
         )
 
 
-def gravity_vector(load: GravityLoad) -> Vector:
-    """The load's acceleration in m/s^2; DeckError when a component is missing."""
+def gravity_vector(load: GravityLoad, axes: Axes) -> Vector:
+    """The load's acceleration in m/s^2, in global components, its entered components being
+    along ``axes`` (coordinates.item_axes, M16.1); DeckError when a component is missing."""
     what = f'Gravity "{load.name}"'
     x, y, z = (
         si(component, "acceleration", f"{what}: {axis} component")
         for axis, component in zip("xyz", (load.x, load.y, load.z), strict=True)
     )
-    return (x, y, z)
+    return to_global(axes, (x, y, z))
 
 
 @dataclass(frozen=True)
@@ -146,7 +148,7 @@ def body_loads(spec: SimulationSpec) -> tuple[Vector | None, Rotation | None]:
     spin: Rotation | None = None
     for load in spec.loads:
         if isinstance(load, GravityLoad):
-            g = gravity_vector(load)
+            g = gravity_vector(load, item_axes(spec, load))
             gravity = [(gravity or [0.0] * 3)[i] + g[i] for i in range(3)]
         elif isinstance(load, CentrifugalLoad):
             if spin is not None:

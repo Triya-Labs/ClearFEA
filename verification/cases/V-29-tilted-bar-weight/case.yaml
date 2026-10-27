@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-29: V-28's tilted quarter bar stretched along its own axis by prescribed displacements of
+# its ends and loaded by its own weight along that axis, both given in a local coordinate
+# system. Reference values and their derivation: reference.md.
+id: V-29
+title: Tilted bar stretched and weighed along a local axis
+analysis: linear_static
+features: [local coordinate system, prescribed displacement, gravity, frictionless support, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit (geometry.py, as V-28).
+faces:
+  start: { min: [-5, -4.2262, 0], max: [0, 7.8489, 12.7231] }
+  end: { min: [168.2051, 86.4046, 42.2618], max: [173.2051, 98.4796, 54.9849] }
+  y0: { min: [0, -4.2262, 0], max: [173.2051, 90.6308, 51.3249] }
+  z0: { min: [-5, 0, 0], max: [173.2051, 98.4796, 45.9218] }
+mesh:
+  coarse: { value: 5, unit: mm }
+  full: { value: 2, unit: mm }
+# The reactions split the weight between the ends as the bar's axial stiffness does; the end's
+# corner on the bar's axis moves by the prescribed 0.1 mm along it (reference.md).
+checks:
+  - name: Start reaction, global x (−σ(0) A e1x)
+    quantity: reaction.x
+    support: start
+    reference: { value: -9326.94, unit: N }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Start reaction, global y (−σ(0) A e1y)
+    quantity: reaction.y
+    support: start
+    reference: { value: -4880.39, unit: N }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Start reaction, global z (−σ(0) A e1z)
+    quantity: reaction.z
+    support: start
+    reference: { value: -2275.76, unit: N }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: End reaction, global x (σ(L) A e1x)
+    quantity: reaction.x
+    support: end
+    reference: { value: 7993.57, unit: N }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: End reaction, global y (σ(L) A e1y)
+    quantity: reaction.y
+    support: end
+    reference: { value: 4182.69, unit: N }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: End reaction, global z (σ(L) A e1z)
+    quantity: reaction.z
+    support: end
+    reference: { value: 1950.42, unit: N }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: End corner moved 0.1 mm along the bar, global x
+    quantity: displacement.x
+    face: end
+    box: { min: [173.155, 90.58, 42.21], max: [173.255, 90.68, 42.31] }
+    reference: { value: 0.0866025, unit: mm }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: End corner moved 0.1 mm along the bar, global y
+    quantity: displacement.y
+    face: end
+    box: { min: [173.155, 90.58, 42.21], max: [173.255, 90.68, 42.31] }
+    reference: { value: 0.0453154, unit: mm }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: End corner moved 0.1 mm along the bar, global z
+    quantity: displacement.z
+    face: end
+    box: { min: [173.155, 90.58, 42.21], max: [173.255, 90.68, 42.31] }
+    reference: { value: 0.0211309, unit: mm }
+    tolerance: { coarse: 0.001, full: 0.001 }

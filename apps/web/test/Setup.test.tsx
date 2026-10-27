@@ -36,6 +36,8 @@ const scene = vi.hoisted(() => ({
   // Each setEdges call (M2.8): the geometry edge tags drawn, or null for none.
   geometryEdges: [] as (number[] | null)[],
   edgeSelections: [] as number[][],
+  // Each setArrows call (M16.1): the directions drawn.
+  arrows: [] as number[][][],
 }));
 
 vi.mock("../src/viewer/ModelView", () => ({
@@ -56,6 +58,9 @@ vi.mock("../src/viewer/ModelView", () => ({
       scene.edgeSelections.push([...tags].sort((a, b) => a - b));
     }
     setMarkers() {}
+    setArrows(arrows: { direction: number[] }[]) {
+      scene.arrows.push(arrows.map((a) => a.direction));
+    }
     setBands() {}
     setCut() {}
     setSwing() {}
@@ -242,6 +247,7 @@ beforeEach(() => {
   scene.events.length = 0;
   scene.selections.length = 0;
   scene.edges.length = 0;
+  scene.arrows.length = 0;
 });
 
 afterEach(() => {
@@ -829,6 +835,64 @@ describe("setup tree", () => {
         },
       ]),
     );
+  });
+
+  it("adds a coordinate system and gives a force its axes (M16.1)", async () => {
+    const { sent, route } = saves();
+    serve(routes([simulation(emptySpec)], { "PUT /api/simulations/s1/spec": route }));
+    render(<App />);
+    await screen.findByText(/Click a face to select it/);
+    fireEvent.click(tree().getByRole("button", { name: "Coordinate systems, complete" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add a coordinate system" }));
+    expect(settings().getByRole("heading", { name: "Coordinate system" })).toBeTruthy();
+    // It starts as the global axes at the origin; x is turned to (3, 4, 0), the x-y plane to hold global z.
+    const directions = settings().getAllByLabelText(/^[xyz]$/).slice(3);
+    for (const [k, value] of ["3", "4", "0", "0", "0", "1"].entries()) {
+      fireEvent.change(directions[k] as HTMLElement, { target: { value } });
+    }
+    const axes = within(settings().getByLabelText("Axes in global components"));
+    expect(axes.getByText("(0.6, 0.8, 0)")).toBeTruthy();
+    expect(axes.getByText("(0, 0, 1)")).toBeTruthy();
+    expect(axes.getByText("(0.8, -0.6, 0)")).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Coordinate system 1, complete" })).toBeTruthy();
+    // The viewer draws the system's axes while it is open.
+    await waitFor(() => expect(scene.arrows.at(-1)?.[0]?.map((c) => Number(c.toFixed(6)))).toEqual([0.6, 0.8, 0]));
+    // A direction along x gives no y axis.
+    fireEvent.change(directions[3] as HTMLElement, { target: { value: "6" } });
+    fireEvent.change(directions[4] as HTMLElement, { target: { value: "8" } });
+    fireEvent.change(directions[5] as HTMLElement, { target: { value: "0" } });
+    expect(settings().getByText(/the direction in the x-y plane is along the x direction/)).toBeTruthy();
+    fireEvent.change(directions[5] as HTMLElement, { target: { value: "1" } });
+
+    act(() => scene.events[0]?.onPick(3));
+    fireEvent.click(tree().getByRole("button", { name: "Loads, incomplete" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add a force" }));
+    fireEvent.change(settings().getByLabelText("Axes"), { target: { value: "cs-1" } });
+    expect(settings().getByText("Force (the system's axes)")).toBeTruthy();
+    for (const [k, value] of ["100", "0", "0"].entries()) {
+      fireEvent.change(settings().getAllByLabelText(/^[xyz]$/)[k] as HTMLElement, { target: { value } });
+    }
+    const n = (value: number) => ({ value, unit: "N" });
+    await waitFor(() =>
+      expect(sent.at(-1)?.loads).toEqual([
+        { id: "force-1", type: "force", name: "Force 1", faces: [3], x: n(100), y: n(0), z: n(0), coordinateSystem: "cs-1" },
+      ]),
+    );
+    const mm = (value: number) => ({ value, unit: "mm" });
+    expect(sent.at(-1)?.coordinateSystems).toEqual([
+      {
+        id: "cs-1",
+        type: "cartesian",
+        name: "Coordinate system 1",
+        origin: { x: mm(0), y: mm(0), z: mm(0) },
+        xDirection: { x: 3, y: 4, z: 0 },
+        xyDirection: { x: 6, y: 8, z: 1 },
+      },
+    ]);
+    // A system in use cannot be deleted until no item is given in it.
+    fireEvent.click(tree().getByRole("button", { name: "Coordinate system 1, complete" }));
+    expect(settings().getByText(/Used by Force 1/)).toBeTruthy();
+    expect(settings().queryByRole("button", { name: "Delete coordinate system" })).toBeNull();
   });
 
   it("adds a hydrostatic pressure on the selected faces (M2.5)", async () => {

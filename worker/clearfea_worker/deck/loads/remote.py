@@ -22,12 +22,15 @@ moment about P is M. The faces deform freely; no reference node or extra stiffne
 from ...meshing.volume import VolumeMesh
 from ...spec.simulation_schema import RemoteLoad
 from ..common import DeckError, si
+from ..coordinates import Axes, to_global
 from ..linalg import Vector, cross, solve
 from .force import face_points
 
 
-def remote_vectors(load: RemoteLoad) -> tuple[Vector, Vector, Vector]:
-    """The reference point (m), force (N) and moment (N·m); DeckError when a value is missing."""
+def remote_vectors(load: RemoteLoad, axes: Axes) -> tuple[Vector, Vector, Vector]:
+    """The reference point (m), force (N) and moment (N·m), all in global components: the
+    point is entered in global coordinates, the force and moment along ``axes``
+    (coordinates.item_axes, M16.1). DeckError when a value is missing."""
     what = f'Remote load "{load.name}"'
     out = []
     for part, kind, quantities in (
@@ -40,12 +43,13 @@ def remote_vectors(load: RemoteLoad) -> tuple[Vector, Vector, Vector]:
             for axis in "xyz"
         )
         out.append((x, y, z))
-    return out[0], out[1], out[2]
+    return out[0], to_global(axes, out[1]), to_global(axes, out[2])
 
 
-def remote_nodal_loads(mesh: VolumeMesh, load: RemoteLoad) -> dict[int, Vector]:
-    """Nodal forces (N) of ``load`` on its faces, 0-based node -> force; faces must exist."""
-    point, force, moment = remote_vectors(load)
+def remote_nodal_loads(mesh: VolumeMesh, load: RemoteLoad, axes: Axes) -> dict[int, Vector]:
+    """Nodal forces (N) of ``load`` on its faces, 0-based node -> force, its force and moment
+    being along ``axes``; faces must exist."""
+    point, force, moment = remote_vectors(load, axes)
     points = list(face_points(mesh, load.faces))
     area = sum(da for _, _, da, _ in points)
     if not area > 0.0:

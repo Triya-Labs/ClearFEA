@@ -57,6 +57,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     setEdgeSelection(tags: ReadonlySet<number>) {
       this.record.edgeSelections.push([...tags]);
     }
+    setArrows() {}
     setMarkers(markers: Marker[]) {
       this.record.markers.push(markers);
     }

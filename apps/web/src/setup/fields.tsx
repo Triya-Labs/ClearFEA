@@ -3,7 +3,7 @@
 // value only when the text is a number (or empty, which is null), so a half-typed "1e" never
 // reaches the spec. Physical values use the shared QuantityInput in ../units/ (M2.1).
 
-import type { BodyAssignment } from "@clearfea/spec";
+import type { BodyAssignment, SimulationSpec } from "@clearfea/spec";
 import { useId, useState } from "react";
 
 function parse(text: string): number | null | undefined {
@@ -195,5 +195,39 @@ export function BodiesField({
         </label>
       ))}
     </fieldset>
+  );
+}
+
+/**
+ * The axes an item's components are along (M16.1, ADR-138): global, or one of the setup's
+ * coordinate systems.
+ */
+export function AxesField({
+  spec,
+  value,
+  onChange,
+}: {
+  spec: SimulationSpec;
+  value: string | null | undefined;
+  onChange: (value: string | null) => void;
+}) {
+  const systems = spec.coordinateSystems ?? [];
+  if (systems.length === 0 && (value ?? null) === null) {
+    return <p className="field-hint">Components are along the global axes. Add a coordinate system to give other directions.</p>;
+  }
+  return (
+    <div className="field">
+      <label>
+        Axes
+        <select value={value ?? ""} onChange={(event) => onChange(event.target.value === "" ? null : event.target.value)}>
+          <option value="">Global</option>
+          {systems.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
   );
 }

@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (case values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200, "unit": "GPa" },
+      "poissonsRatio": 0.3,
+      "density": { "value": 7.85, "unit": "g/cm³" }
+    }
+  ],
+  "coordinateSystems": [
+    {
+      "id": "bar",
+      "type": "cartesian",
+      "name": "Bar axes",
+      "origin": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 0, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+      "xDirection": { "x": 8.660254037844387, "y": 4.531538935183249, "z": 2.113091308703497 },
+      "xyDirection": { "x": 0, "y": 0.9063077870366499, "z": -0.42261826174069944 }
+    }
+  ],
+  "supports": [
+    {
+      "id": "start",
+      "type": "displacement",
+      "name": "Start held along the bar",
+      "faces": ["start"],
+      "x": { "value": 0, "unit": "in" },
+      "y": "free",
+      "z": "free",
+      "coordinateSystem": "bar"
+    },
+    {
+      "id": "end",
+      "type": "displacement",
+      "name": "End pulled along the bar",
+      "faces": ["end"],
+      "x": { "value": 0.1, "unit": "mm" },
+      "y": "free",
+      "z": "free",
+      "coordinateSystem": "bar"
+    },
+    { "id": "symmetry", "type": "frictionless", "name": "Symmetry planes", "faces": ["y0", "z0"] }
+  ],
+  "loads": [
+    {
+      "id": "weight",
+      "type": "gravity",
+      "name": "Weight along the bar, 1000 g",
+      "x": { "value": 1000, "unit": "g" },
+      "y": { "value": 0, "unit": "g" },
+      "z": { "value": 0, "unit": "m/s²" },
+      "coordinateSystem": "bar"
+    }
+  ],
+  "mesh": { "size": { "value": 5, "unit": "mm" } }
+}

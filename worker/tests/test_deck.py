@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from clearfea_worker.deck import DeckError, generate_deck
+from clearfea_worker.deck.applied import force_loads
 from clearfea_worker.deck.elements import (
     CCX_EDGES,
     CCX_FACE_NUMBER,
@@ -226,6 +227,61 @@ def remote_spec() -> dict:
             },
         }
     )
+    return spec
+
+
+def local_axes_spec() -> dict:
+    """A coordinate system tilted off the global axes (M16.1): x along (3, 4, 0), its x-y
+    plane through global z. A force in kN and lbf, gravity in g and a remote force and moment
+    are given in it, and a prescribed displacement holds the side along its x axis, so the
+    nodes not on the fixed face get a *TRANSFORM."""
+    spec = remote_spec()
+    spec["materials"][0]["density"] = {"value": 7850, "unit": "kg/m³"}
+    zero = {"value": 0, "unit": "mm"}
+    spec["coordinateSystems"] = [
+        {
+            "id": "cs-1",
+            "type": "cartesian",
+            "name": "Tilted",
+            "origin": {"x": zero, "y": zero, "z": {"value": 2, "unit": "in"}},
+            "xDirection": {"x": 3, "y": 4, "z": 0},
+            "xyDirection": {"x": 0, "y": 0, "z": 7},
+        }
+    ]
+    spec["supports"].append(
+        {
+            "id": "slide",
+            "type": "displacement",
+            "name": "Side held along the tilted x",
+            "faces": [4],
+            "x": {"value": 0, "unit": "mm"},
+            "y": "free",
+            "z": "free",
+            "coordinateSystem": "cs-1",
+        }
+    )
+    spec["loads"][1]["coordinateSystem"] = "cs-1"
+    spec["loads"] += [
+        {
+            "id": "force-1",
+            "type": "force",
+            "name": "Along the tilted axes",
+            "faces": [2],
+            "x": {"value": 1.5, "unit": "kN"},
+            "y": {"value": 0, "unit": "kN"},
+            "z": {"value": -250, "unit": "lbf"},
+            "coordinateSystem": "cs-1",
+        },
+        {
+            "id": "gravity-1",
+            "type": "gravity",
+            "name": "Down the tilted z",
+            "x": {"value": 0, "unit": "g"},
+            "y": {"value": 0, "unit": "g"},
+            "z": {"value": -1, "unit": "g"},
+            "coordinateSystem": "cs-1",
+        },
+    ]
     return spec
 
 
@@ -680,6 +736,7 @@ SNAPSHOT_CASES = {
     "loads-c3d10": (loads_spec, lambda: two_tets(order=2)),
     "loads-two-bodies-c3d4": (two_body_loads_spec, lambda: two_tets(order=1, bodies=2)),
     "remote-c3d10": (remote_spec, lambda: two_tets(order=2)),
+    "local-axes-c3d10": (local_axes_spec, lambda: two_tets(order=2)),
     "hydrostatic-c3d10": (hydrostatic_spec, lambda: two_tets(order=2)),
     "elastic-c3d10": (elastic_spec, lambda: two_tets(order=2)),
     "elastic-sym-c3d10": (elastic_sym_spec, lambda: two_tets(order=2)),
@@ -932,6 +989,32 @@ def test_force_cloads_add_up_to_the_entered_force() -> None:
         _, dof, value = line.split(", ")
         total[int(dof) - 1] += float(value)
     assert total == pytest.approx([1500.0, 0.0, -250 * 4.4482216152605], rel=1e-12)
+
+
+def test_a_point_load_on_a_node_with_its_own_axes_is_written_in_those_axes() -> None:
+    # CalculiX applies a *CLOAD in the node's *TRANSFORM directions (M16.1): rotated back,
+    # each node's load is the global one the loads module worked out.
+    spec = local_axes_spec()
+    mesh = two_tets(order=2)
+    text = deck(spec, mesh)
+    sets = dict(re.findall(r"\*NSET, NSET=(C\d+)\n((?:[\d, ]+\n)+)", text))
+    axes: dict[int, list[list[float]]] = {}
+    for name, line in re.findall(r"\*TRANSFORM, NSET=(C\d+), TYPE=R\n(.+)\n", text):
+        v = [float(x) for x in line.split(", ")]
+        a, b = v[:3], v[3:]
+        c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+        for n in re.findall(r"\d+", sets[name]):
+            axes[int(n)] = [a, b, c]
+    written: dict[int, list[float]] = {}
+    for line in text.split("*CLOAD\n")[1].split("*")[0].strip().splitlines():
+        node, dof, value = line.split(", ")
+        written.setdefault(int(node), [0.0, 0.0, 0.0])[int(dof) - 1] = float(value)
+    expected = force_loads(SimulationSpec.model_validate(spec), mesh)
+    assert any(node in axes for node in written)
+    for node, f in written.items():
+        q = axes.get(node, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        back = [sum(q[k][i] * f[k] for k in range(3)) for i in range(3)]
+        assert back == pytest.approx(list(expected[node - 1]), rel=1e-9, abs=1e-9)
 
 
 def remote_load_spec(change) -> dict:  # type: ignore[no-untyped-def]

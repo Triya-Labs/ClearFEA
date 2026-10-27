@@ -17,6 +17,7 @@ from clearfea_worker.deck.applied import (
     load_resultants,
 )
 from clearfea_worker.deck.common import DeckError
+from clearfea_worker.deck.coordinates import GLOBAL
 from clearfea_worker.deck.elements import CCX_NODE_ORDER, FACE_NODES
 from clearfea_worker.deck.loads import (
     BodyLoad,
@@ -283,7 +284,7 @@ def test_remote_load_has_its_force_and_moment_about_the_point(
     point = (0.03, -0.02, 0.05)
     f, m = (120.0, -340.0, 75.0), (4.0, 2.5, -6.0)
     load = RemoteLoad.model_validate(remote(faces, point, f, m))
-    force, moment = resultant(mesh, remote_nodal_loads(mesh, load), point)
+    force, moment = resultant(mesh, remote_nodal_loads(mesh, load, GLOBAL), point)
     assert force == pytest.approx(f, rel=1e-12)
     assert moment == pytest.approx(m, rel=1e-12)
 
@@ -299,7 +300,7 @@ def test_remote_force_through_the_centroid_is_the_uniform_traction(order: int) -
     c = [sum(w * p[3 * n + i] for n, w in weights.items()) / area for i in range(3)]
     f = (10.0, 20.0, -30.0)
     load = RemoteLoad.model_validate(remote([2, 3], (c[0], c[1], c[2]), f, (0.0, 0.0, 0.0)))
-    loads = remote_nodal_loads(mesh, load)
+    loads = remote_nodal_loads(mesh, load, GLOBAL)
     assert set(loads) == set(weights)
     for node, w in weights.items():
         assert loads[node] == pytest.approx([fi * w / area for fi in f], rel=1e-9, abs=1e-12)
@@ -308,7 +309,7 @@ def test_remote_force_through_the_centroid_is_the_uniform_traction(order: int) -
 def test_remote_moment_about_a_flat_faces_normal_shears_it_without_net_force() -> None:
     mesh = two_tets(order=2)
     load = RemoteLoad.model_validate(remote([2], (1.0, 2.0, 3.0), (0, 0, 0), (0, 0, 5.0)))
-    loads = remote_nodal_loads(mesh, load)
+    loads = remote_nodal_loads(mesh, load, GLOBAL)
     force, moment = resultant(mesh, loads, (0.0, 0.0, 0.0))
     assert force == pytest.approx([0, 0, 0], abs=1e-9)
     assert moment == pytest.approx([0, 0, 5.0], rel=1e-12, abs=1e-12)
@@ -504,8 +505,8 @@ def test_load_totals_are_their_nodal_loads_added_up(mesh: VolumeMesh) -> None:
     rho = {1: 7850.0}
     expected = [
         resultant(mesh, pressure_nodal_loads(mesh, element_face_pressures(spec, mesh)), origin),
-        resultant(mesh, force_nodal_loads(mesh, spec.loads[1]), origin),
-        resultant(mesh, remote_nodal_loads(mesh, spec.loads[2]), origin),
+        resultant(mesh, force_nodal_loads(mesh, spec.loads[1], GLOBAL), origin),
+        resultant(mesh, remote_nodal_loads(mesh, spec.loads[2], GLOBAL), origin),
         resultant(mesh, body_nodal_forces(mesh, rho, BodyLoad((1.0, -2.0, -9.81))), origin),
     ]
     omega2 = (3000 * 2 * math.pi / 60) ** 2

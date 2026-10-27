@@ -84,7 +84,7 @@ export function ViewCube({
   );
 }
 
-const TRIAD_COLOURS = ["#e03131", "#2f9e44", "#1c7ed6"];
+export const TRIAD_COLOURS = ["#e03131", "#2f9e44", "#1c7ed6"];
 const TRIAD_NAMES = ["x", "y", "z"];
 
 /** Three arrows showing where the global axes point. */

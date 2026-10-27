@@ -20,6 +20,7 @@ import {
   type SimulationSpec,
   type SimulationView,
   specBonds,
+  systemUnit,
 } from "@clearfea/spec";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminPage } from "./admin/AdminPage";
@@ -40,6 +41,7 @@ import { Viewer } from "./layout/Viewer";
 import { SignIn } from "./session/SignIn";
 import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
 import { BondsPanel } from "./setup/BondPanels";
+import { CoordinateSystemPanel, CoordinateSystemsPanel } from "./setup/CoordinatePanels";
 import { AnalysisPanel, GroupPanel, LoadPanel, MaterialPanel, SupportPanel } from "./setup/ItemPanels";
 import { MaterialChooser } from "./setup/MaterialLibrary";
 import { LocalSizePanel, MeshesPanel, MeshPanel } from "./setup/MeshPanel";
@@ -57,6 +59,8 @@ import { RunsPanel } from "./setup/RunsPanel";
 import { useEstimate } from "./setup/useEstimate";
 import {
   addLoad,
+  addCoordinateSystem,
+  shownTriad,
   addLocalSize,
   addMaterial,
   addNamedMesh,
@@ -754,6 +758,22 @@ function Workbench({
     if (selected === "analysis") {
       return <AnalysisPanel spec={spec} status={status} onChange={change} />;
     }
+    if (selected === "coordinates") {
+      return (
+        <CoordinateSystemsPanel
+          status={status}
+          onAdd={() => {
+            const added = addCoordinateSystem(spec, systemUnit(unitSystem, "length"));
+            edit(added.spec);
+            setSelected(added.id);
+          }}
+        />
+      );
+    }
+    const coordinateSystem = (spec.coordinateSystems ?? []).find((c) => c.id === selected);
+    if (coordinateSystem) {
+      return <CoordinateSystemPanel key={selected} spec={spec} system={coordinateSystem} status={status} onChange={change} />;
+    }
     if (selected === "bodies") {
       return <BodiesPanel spec={spec} labels={bodyLabels} status={status} onChange={change} onOpen={select} />;
     }
@@ -929,6 +949,7 @@ function Workbench({
   const itemPanel = settings();
   // An item that is gone (for example after the setup was reloaded) shows the geometry instead.
   const showGeometry = itemPanel === null;
+  const triad = spec === null ? null : shownTriad(spec, selected);
   const openSupport = spec?.supports.find((s) => s.id === selected);
   const pickingSupportEdges =
     supportPicksEdges && (openSupport?.type === "fixed" || openSupport?.type === "displacement");
@@ -1027,6 +1048,7 @@ function Workbench({
         simulationId={setup.kind === "open" ? setup.id : null}
         onResultChange={(next) => setResultChoice((was) => ({ ...was, ...next }))}
         onSignedOut={signedOut}
+        triad={showGeometry ? null : triad}
       />
       <SettingsPanel>
         {/* Kept mounted while hidden: it loads the geometry and follows its import. */}

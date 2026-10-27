@@ -63,7 +63,13 @@ import { BAND_COLOURS, nearestCorner } from "./resultFields";
 import type { Plane } from "./section";
 
 /** An arrow drawn over the model (M7.2): from `origin` along `direction`, `length` long, in metres. */
-export type Arrow = { origin: [number, number, number]; direction: [number, number, number]; length: number };
+/** An arrow over the model; colour is a CSS colour, the report figures' red when left out. */
+export type Arrow = {
+  origin: [number, number, number];
+  direction: [number, number, number];
+  length: number;
+  colour?: string;
+};
 
 /** What the scene looks like now, for a report figure (M7.2): the picture, where each marker
  * falls on it, and which way the global x, y and z axes point on screen (y down). */
@@ -564,10 +570,14 @@ export class ModelView {
    * setMesh clears them, so call this after it. */
   setArrows(arrows: readonly Arrow[]): void {
     this.clearArrows();
-    this.arrows = arrows.map(({ origin, direction, length }) => {
+    this.arrows = arrows.map(({ origin, direction, length, colour }) => {
       // A solid shaft and head, so the arrow reads at print size (a WebGL line is one pixel wide).
       const head = length * 0.25;
-      const material = new MeshBasicMaterial({ color: COLOURS.arrow, depthTest: false, transparent: true });
+      const material = new MeshBasicMaterial({
+        color: colour === undefined ? COLOURS.arrow : new Color(colour),
+        depthTest: false,
+        transparent: true,
+      });
       const shaft = new Mesh(new CylinderGeometry(length * 0.025, length * 0.025, length - head, 12), material);
       shaft.position.y = (length - head) / 2;
       const tip = new Mesh(new ConeGeometry(length * 0.08, head, 16), material);

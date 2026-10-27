@@ -20,6 +20,7 @@ import type {
   SimulationSpec,
   Support,
 } from "./generated/simulation";
+import { systemAxes } from "./coordinates";
 import { unitsTable } from "./units";
 
 /**
@@ -611,6 +612,7 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
     ...spec.materials.map((m) => ({ id: m.id, label: `material "${m.name}"` })),
     ...spec.supports.map((s) => ({ id: s.id, label: `support "${s.name}"` })),
     ...spec.loads.map((l) => ({ id: l.id, label: `load "${l.name}"` })),
+    ...(spec.coordinateSystems ?? []).map((c) => ({ id: c.id, label: `coordinate system "${c.name}"` })),
     ...(spec.meshes === undefined ? [] : namedMeshes(spec).map((m) => ({ id: m.id, label: `mesh "${m.name}"` }))),
     ...namedMeshes(spec).flatMap((m) => (m.local ?? []).map((l) => ({ id: l.id, label: `local mesh size "${l.name}"` }))),
   ];
@@ -631,6 +633,26 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
 
   for (const material of spec.materials) {
     for (const problem of materialProblems(material)) add(material.id, problem);
+  }
+  // Local coordinate systems (M16.1, ADR-138): a length origin and two directions that give three
+  // axes; an item names one the setup has.
+  const systems = new Set<string>();
+  for (const system of spec.coordinateSystems ?? []) {
+    systems.add(system.id);
+    for (const axis of displacementAxes) {
+      add(system.id, unitProblem(system.origin[axis], "length", `The ${axis} coordinate of the origin of coordinate system "${system.name}"`, false));
+    }
+    const axes = systemAxes(system);
+    if (typeof axes === "string" && axes !== "missing") add(system.id, axes);
+  }
+  for (const item of [...spec.supports, ...spec.loads]) {
+    if (!("coordinateSystem" in item) || (item.coordinateSystem ?? null) === null) continue;
+    if (!systems.has(item.coordinateSystem as string)) {
+      add(
+        item.id,
+        `"${item.name}" is given in coordinate system "${item.coordinateSystem}", which the setup does not have. Pick one of its coordinate systems, or the global axes.`,
+      );
+    }
   }
   for (const support of spec.supports) {
     if (support.type === "elastic") {
