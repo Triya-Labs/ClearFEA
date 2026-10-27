@@ -5,8 +5,8 @@ Current state of the project. Update this file at the end of every working sessi
 ## Now
 
 - **Phase:** 0 (localhost prototype)
-- **Current milestone:** M16 Coordinate systems and browser geometry (under the autodrive, started 2026-10-27, its own thread). M15 Workbench tree and flow closed 2026-10-27; M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** Close M16: look for items listed but not built, then a phase-end run on main (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
+- **Current milestone:** M17 Results ribbon, polish and relaunch (under the autodrive, to start in its own thread). M16 Coordinate systems and browser geometry closed 2026-10-27; M15 Workbench tree and flow closed 2026-10-27; M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
+- **Next task:** M17.1, in a new thread (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
 - **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
 
 ## Milestones
@@ -29,6 +29,7 @@ Current state of the project. Update this file at the end of every working sessi
 | M12 | Solver on the VPS | Done (phase-end run on main green, [run 40448580285](https://github.com/shubhs650/ClearFEA/actions/runs/40448580285), full tier 314 of 314 in 27 cases, E-01 to E-10; a solve container killed from outside re-queued and finished, `make kill-check`; live quick 314 of 314 and A and B 34 of 34 on the VPS in M12.7; a colleague's own job on the VPS deferred to "After the plan") | 2026-10-27 |
 | M14 | Projects home | Done (phase-end run on main green, [run 39861190407](https://github.com/shubhs650/ClearFEA/actions/runs/39861190407), full tier 314 of 314 in 27 cases, E-01 to E-10) | 2026-10-22 |
 | M15 | Workbench tree and flow | Done (phase-end run on main green, [run 40481819687](https://github.com/shubhs650/ClearFEA/actions/runs/40481819687), full tier and E-01 to E-10; locally before each merge `make verify` 314 of 314 in 27 cases and `make e2e` 10 of 10) | 2026-10-27 |
+| M16 | Coordinate systems and browser geometry | Done (phase-end run on main green, [run 40504738769](https://github.com/shubhs650/ClearFEA/actions/runs/40504738769), full tier and E-01 to E-12; locally before each merge `make verify` 358 of 358 in 30 cases and `make e2e` 12 of 12) | 2026-10-27 |
 
 Status values: Not started, In progress, Verifying, Done.
 
@@ -36,7 +37,7 @@ Status values: Not started, In progress, Verifying, Done.
 
 Copy the task list for the current milestone from `PLAN.md` here when the milestone starts, and tick tasks as they merge.
 
-### M16 Coordinate systems and browser geometry (under the autodrive, started 2026-10-27)
+### M16 Coordinate systems and browser geometry (closed 2026-10-27, see the Milestones table)
 
 - [x] M16.1 Cartesian local coordinate systems for load and support directions (ADR-138): `coordinateSystems` in the spec (origin, x direction, a direction in the x-y plane; still version 1); a force, remote load, gravity and prescribed displacement take a `coordinateSystem`; the deck turns forces, moments and accelerations into global components and holds displacements along the system's axes (`*TRANSFORM`); the tree's Coordinate systems group, its panel with the axes, the viewer's triad and each item's Axes choice; the report lists the systems; V-28 and V-29
 - [x] M16.2 Result components in a local Cartesian or cylindrical system, with a thick-cylinder verification case (ADR-139): a Components menu in the ribbon and run panel (global, along a run's system, or cylindrical about its z axis), turned in the browser from the run's global fields; displacement components ux, uy, uz; saved views and report figures keep the choice; V-30
@@ -241,6 +242,7 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 
 - [ ] M12 exit: a colleague's import, mesh and solve run on the VPS with no machine start (automated stand-in: the Live checks quick tier and cases A and B on the VPS, M12.7, run as the verification account)
 - [ ] M12 exit: watch a run killed from outside on the VPS itself be re-queued and finish (automated stand-in: `make kill-check` runs the same manager and retry code in the sandbox)
+- [ ] M16: upload a STEP file exported from your own CAD system and check its preview (bodies, size, volume, unit) against the part; M16.4 checked the face order only on files Gmsh wrote
 - [ ] M17.5: the relaunch with the colleagues invited back
 
 ## Verification status
@@ -249,12 +251,14 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | --- | --- | --- |
 | Fast (pull request) | 2026-10-14 | Green (PR #9) |
 | Nightly coarse | 2026-10-16 (`make verify`, run locally; not scheduled, phase-end runs instead, ADR-037) | Green, V-20, V-21 and V-22 28 of 28 (M6.1, new modal cases; V-22 on SPOOLES); before that all 23 cases, all 23 cases, 271 of 271 checks (M5.6: new V-14 tube wall and V-27 two-layer tube); before that 249 of 249 (M5.5: new V-19); 230 of 230 (M5.4: new V-18 thermal stress cylinder); V-08, V-12, V-18 and V-24 61 of 61 again after the no-load balance scale change |
-| Full | 2026-10-21 (`VERIFY_TIER=full make verify`, local) | Green, all 27 cases, 314 of 314 checks (M9.10: new V-23 NAFEMS LE10, σyy at D −5.3854 MPa against −5.38 MPa); before that V-01, V-02, V-06, V-09, V-10 and V-24, 56 of 56 checks (M2.3; V-10 rerun after setting ν = 0); V-04 8 of 8 (M2.4); V-05 8 of 8 (M2.5); V-07 and V-25 20 of 20 (M2.6); V-08 9 of 9 (M2.7); V-03 and V-26 15 of 15 (M2.8); V-01, V-08 and V-24 with the M3.1 checks 40 of 40 (M3.1); V-10 with the inside check 10 of 10 (M3.4); V-18 16 of 16 (M5.4); V-19 19 of 19 (2026-10-16, M5.5); V-14 and V-27 22 of 22 (M5.6); V-20 and V-21 at 3 mm 16 of 16, V-22 at 2 mm 12 of 12 (2026-10-16, M6.1) |
-| Browser end-to-end | 2026-10-21 (`make e2e`, run locally) | Green, E-01 to E-09, 9 of 9 (M9.10: new E-09, a fixed support on edges picked in the viewer); before that E-01 (one body, every result step to M3.8), E-02 (mixed-unit entry, written during M6), E-03 (two bonded bodies; also as thermal stress with heat across the bond since M5.6) and E-04 (thermal stress, M5.4; with conductivity and Young's modulus tables since M5.5); E-01 also checks the ADR-063 solver choice |
+| Full | 2026-10-27 (`VERIFY_TIER=full make verify`, local, before each M16 merge) | Green, all 30 cases, 358 of 358 checks (M16: new V-28 and V-29, loads in a local system, and V-30, a tilted thick cylinder read in cylindrical components); before that 2026-10-21, 27 cases, 314 of 314 (M9.10, V-23 NAFEMS LE10) |
+| Browser end-to-end | 2026-10-27 (`make e2e`, run locally) | Green, E-01 to E-12, 12 of 12 (M16: new E-11, a force and results in a coordinate system, and E-12, the STEP preview) |
 | Live site | 2026-10-26 (Live checks workflow on the VPS, main 25cc0a8, M12.7) | Green: quick 314 of 314 checks in 27 cases; full-tier A and B 34 of 34; all ten limit models (two runs: the 340-minute workflow limit is shorter than the suite on the VPS); before that 2026-10-20 on AWS: quick 307 of 307, A and B 34 of 34, all ten limit models |
-| Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main 51319eb, [run 40481819687](https://github.com/shubhs650/ClearFEA/actions/runs/40481819687); closed M15) | Green: full tier 314 of 314 checks in all 27 cases; E-01 to E-10, 10 of 10 |
+| Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main 8ea5000, [run 40504738769](https://github.com/shubhs650/ClearFEA/actions/runs/40504738769); closed M16) | Green: `make verify` full tier (30 cases) and `make e2e` (E-01 to E-12) |
 
 ## Handoff notes
+
+> Close M16 (2026-10-27): every M16 task is on main and ticked (PRs #176 to #179, ADR-138 to ADR-140). Looked for items listed but not built: the plan's "spec version bump" for M16.1 was deliberately not done (ADR-138 item 3: an absent system means the global axes, as before); ADR-116's "support directions" are the prescribed displacement's, since a fixed support has none and the frictionless and elastic supports keep their own normals and axes (ADR-138 item 2); ARCHITECTURE did not mention the STEP preview, now added to the face identity chain, the frontend and security sections. One hand check added to "After the plan": a STEP file from his own CAD system through the preview. Phase-end run on main 8ea5000 green. Next: M17, in its own thread.
 
 > M16.4 (2026-10-27, spike only): `worker/spikes/face_numbering/` writes every test model with its own script, imports it with the worker's importer and reads it with occt-import-js as the preview does (`browser_faces.mjs`, Node), then compares faces by centroid and area. On all 35 models browser face k is Gmsh face k (245 of 245 faces); the shape test alone cannot pair the coincident faces of a bonded interface or the nozzle's split cylinder halves, but their numbers still agree. Every model was written by Gmsh's OpenCASCADE, so files from other CAD systems may differ: loads stay on the server's faces (ADR-117 unchanged, no new ADR). Worth doing later: run `browser_faces.mjs` on files exported from commercial CAD before relying on the browser's order. Next: Close M16.
 
@@ -600,6 +604,8 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 ## Log
 
 ### 2026-10-27
+
+- Close M16: all four tasks merged; ARCHITECTURE now covers the STEP preview; phase-end run on main green. Learned: running M16.2 to M16.4 side by side in worktrees and rebasing each on the last merge kept every PR's checks on the code it merged with; only the shared docs conflicted.
 
 - M16.4 face-numbering spike: on all 35 test models the browser's face k is Gmsh's face k (245 of 245). Learned: a tessellated curved face's centroid and area drift by up to 0.4 %, so faces are matched within 1 % of the model size and 5 % of area; bonded interfaces cannot be paired by shape at all.
 
