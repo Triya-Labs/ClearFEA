@@ -3,6 +3,7 @@
 // with their names, and the options a simulation starts with. Pure: the API, the web app and,
 // through the same schema, the report job share them.
 
+import type { DefaultTitleBlock } from "./generated/profile";
 import { type ReportOptions, type ReportSection, ReportSectionValues } from "./generated/report";
 
 /** What each section is called in the report options and as its heading, in printing order. */
@@ -21,9 +22,14 @@ export const reportSectionLabels: Record<ReportSection, string> = {
 
 /**
  * Every section, no views, the simulation's name as the title, and the project's unit system,
- * which the report prints every value in (M7.6, ADR-076).
+ * which the report prints every value in (M7.6, ADR-076); the names the user's profile gives
+ * (M15.4, ADR-137) fill the title block's signatures.
  */
-export function defaultReportOptions(simulationName: string, unitSystem: string): ReportOptions {
+export function defaultReportOptions(
+  simulationName: string,
+  unitSystem: string,
+  names: DefaultTitleBlock = { preparedBy: "", checkedBy: "", approvedBy: "" },
+): ReportOptions {
   return {
     sections: [...ReportSectionValues],
     views: [],
@@ -31,9 +37,9 @@ export function defaultReportOptions(simulationName: string, unitSystem: string)
       title: simulationName.slice(0, 200),
       documentNumber: "",
       revision: "",
-      preparedBy: "",
-      checkedBy: "",
-      approvedBy: "",
+      preparedBy: names.preparedBy,
+      checkedBy: names.checkedBy,
+      approvedBy: names.approvedBy,
     },
     unitSystem,
   };

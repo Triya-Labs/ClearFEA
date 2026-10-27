@@ -6,7 +6,7 @@ Current state of the project. Update this file at the end of every working sessi
 
 - **Phase:** 0 (localhost prototype)
 - **Current milestone:** M15 Workbench tree and flow. M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** M15.4 Profile page (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
+- **Next task:** M15.5 Browser tests on the new tree (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
 - **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
 
 ## Milestones
@@ -40,7 +40,7 @@ Copy the task list for the current milestone from `PLAN.md` here when the milest
 - [x] M15.1 Tree restructure and job status strip (ADR-134): the tree lists the project's geometries and simulations; the open simulation unfolds into Geometry (bodies), Analysis type, Bonds, Materials, Boundary conditions (supports and loads), Mesh, Run and Report; more simulations on any ready geometry of the project, renamed in their panel (`PATCH /api/simulations/:id`); the job strip above the status bar from `GET /api/projects/:id/jobs`
 - [x] M15.2 Many named meshes per simulation (ADR-135): the spec keeps the named meshes as `meshes` and `spec.mesh` as a copy of the one runs use; the tree's Meshes group lists them with their local sizes; each is generated on its own (`POST /api/simulations/:id/mesh` with `{meshId}`, still reused by settings hash) and drawn when opened; "Use this mesh for runs" marks the one a run takes; a run freezes only that mesh
 - [x] M15.3 Many runs per simulation (ADR-136): the tree's Simulation control (solver, estimate, machine size, stop limit, Run) and Runs with each "Run n" in its own panel; every Run makes a new run that opens at once; the Runs panel lists each run's state, mesh, largest values and what changed from the run before; `number` in `RunView`
-- [ ] M15.4 Profile page: name and picture, default units and title block, wallet history, storage, sessions, data download
+- [x] M15.4 Profile page (ADR-137): "Profile" in the status bar; name and picture, the unit system new projects start in, the title block names new reports start with, company name and logo, the wallet and storage, Google sign-in sessions with "Sign out the other browsers", and a JSON download of every record; routes under `/api/profile`, migration 0039
 - [ ] M15.5 Browser tests E-01 to E-10 moved to the new tree
 
 ### M12 Solver on the VPS (closed 2026-10-27, see the Milestones table)
@@ -247,6 +247,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main c6fe1a6, [run 40448580285](https://github.com/shubhs650/ClearFEA/actions/runs/40448580285); closed M12) | Green: full tier 314 of 314 checks in all 27 cases; E-01 to E-10, 10 of 10 |
 
 ## Handoff notes
+
+> M15.4 (2026-10-27, ADR-137): the profile page is `apps/web/src/profile/ProfilePage.tsx`, drawn over the page like the wallet; `WalletPage.tsx` now exports `WalletBody`, which both pages show. API: `apps/api/src/routes/profile.ts` and `db/profile.ts`; migration 0039 adds `users.default_unit_system`, `users.picture_at` and `users.title_block`. `createProject` copies the user's unit system into the new project, and `defaultReportOptions` takes the profile's names (third argument). Password sign-in has no session rows, so its sessions list says so and "sign out others" ends 0. E-10 now also edits bob's profile, downloads his data and checks a new project starts in US units, then puts his profile back. Next: M15.5.
 
 > M15.3 (2026-10-27, ADR-136): `useRun` keeps every listed run (`runs`, newest first), the shown one (`run`, picked with `show` or the latest) and follows whichever run is solving; `cancel` takes the run id. `RunPanel.tsx` is split into `SimulationControlPanel` (region "Simulation control") and `RunPanel` (region "Run", one run); `RunsPanel.tsx` and `runChanges.ts` make the run list. Tree ids: "control", "runs", and "run" for the shown run's panel (a run row picks the run, then opens "run"; "run" before any run opens the control). The E-tests now start runs from "Simulation control" and read results in "Run 1"; E-01 also checks the run list. Web tests have a 20 s test timeout above the 5 s waits. Next: M15.4, the profile page.
 
@@ -579,6 +581,7 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 
 ### 2026-10-27
 
+- M15.4 profile page (ADR-137): name and picture, default unit system and report title block names, company name and logo, wallet and storage, sign-in sessions and a data download. Learned: the local test sign-in keeps no session rows, so only Google sessions can be listed or ended.
 - M15.1 tree restructure (ADR-134): the tree lists the project's geometries and simulations with the open one's SimScale rows; more simulations and renaming; a job status strip for the project. Learned: the geometry panel loaded its own geometry list, so a tree that picks geometries had to hand it the pick rather than add a second list.
 - M15.2 named meshes (ADR-135): many meshes per simulation, each generated and drawn on its own, one marked for runs; a run freezes only that one. Learned: keeping `spec.mesh` as a copy of the marked mesh left the deck generator, checks, estimate and report untouched.
 - M15.3 many runs (ADR-136): a simulation control row, a Runs group with each run in its own panel, and a run list with what changed from the run before and each run's largest values. Learned: the old Run panel mixed the next run's settings with the last run's results, so a list of runs needed the two apart.

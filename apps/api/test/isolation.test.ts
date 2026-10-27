@@ -512,6 +512,14 @@ const ROUTES: Record<string, Route> = {
 
   "GET /api/wallet": { area: "account" },
   "GET /api/storage": { area: "account" },
+  "GET /api/profile": { area: "account" },
+  "PATCH /api/profile": { area: "account" },
+  "PUT /api/profile/picture": { area: "account" },
+  "GET /api/profile/picture": { area: "account" },
+  "DELETE /api/profile/picture": { area: "account" },
+  "GET /api/profile/sessions": { area: "account" },
+  "POST /api/profile/sessions/sign-out-others": { area: "account" },
+  "GET /api/profile/export": { area: "account" },
 
   "POST /internal/jobs/claim": { area: "worker" },
   "GET /internal/jobs/:id/files/:name": { area: "worker" },
@@ -558,6 +566,14 @@ const ACCOUNT_CALLS: Record<string, Request> = {
   "DELETE /api/report-branding/logo": { path: "/api/report-branding/logo" },
   "GET /api/wallet": { path: "/api/wallet" },
   "GET /api/storage": { path: "/api/storage" },
+  "GET /api/profile": { path: "/api/profile" },
+  "PATCH /api/profile": { path: "/api/profile", json: { name: "Bob B" } },
+  "PUT /api/profile/picture": { path: "/api/profile/picture", bytes: png(16, 16) },
+  "GET /api/profile/picture": { path: "/api/profile/picture" },
+  "DELETE /api/profile/picture": { path: "/api/profile/picture" },
+  "GET /api/profile/sessions": { path: "/api/profile/sessions" },
+  "POST /api/profile/sessions/sign-out-others": { path: "/api/profile/sessions/sign-out-others" },
+  "GET /api/profile/export": { path: "/api/profile/export" },
 };
 
 /** The admin routes' calls, in an order the admin's own calls at the end can all succeed in. */

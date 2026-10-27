@@ -157,11 +157,12 @@ export async function createProject(
 ): Promise<Project | null> {
   const result = await db
     .prepare(
-      `INSERT INTO projects (id, owner_id, name, folder_id)
-       SELECT ?, ?, ?, ? WHERE ? IS NULL
+      // A new project starts in the unit system of the user's profile (M15.4), if they chose one.
+      `INSERT INTO projects (id, owner_id, name, folder_id, default_unit_system)
+       SELECT ?, ?, ?, ?, (SELECT default_unit_system FROM users WHERE id = ?) WHERE ? IS NULL
           OR EXISTS (SELECT 1 FROM folders WHERE id = ? AND owner_id = ? AND deleted_at IS NULL)`,
     )
-    .bind(project.id, userId, project.name, project.folderId, project.folderId, project.folderId, userId)
+    .bind(project.id, userId, project.name, project.folderId, userId, project.folderId, project.folderId, userId)
     .run();
   if (result.meta.changes !== 1) return null;
   return getProject(db, userId, project.id);

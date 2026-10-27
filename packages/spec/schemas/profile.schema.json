@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Profile",
+  "description": "Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, their sign-in sessions and a download of their data. Each message is a definition under $defs.",
+  "$defs": {
+    "DefaultTitleBlock": {
+      "description": "The names a simulation's report title block starts with until its report options are saved (ReportOptions in report.schema.json); empty fields stay empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preparedBy", "checkedBy", "approvedBy"],
+      "properties": {
+        "preparedBy": { "type": "string", "maxLength": 200 },
+        "checkedBy": { "type": "string", "maxLength": 200 },
+        "approvedBy": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "UserProfile": {
+      "description": "The signed-in user as their profile page shows them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "login", "name", "email", "picture", "defaultUnitSystem", "titleBlock", "signIn", "createdAt"],
+      "properties": {
+        "id": { "type": "string" },
+        "login": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": ["string", "null"], "description": "The address they sign in with; null for the local test users." },
+        "picture": {
+          "type": ["string", "null"],
+          "description": "When the picture they uploaded was stored, to tell the browser a new one apart; null without one."
+        },
+        "defaultUnitSystem": {
+          "type": "string",
+          "description": "The unit system id (packages/spec/units.json) new projects start with. A project keeps its own once made."
+        },
+        "titleBlock": { "$ref": "#/$defs/DefaultTitleBlock" },
+        "signIn": { "type": "string", "enum": ["password", "google"], "description": "How this site signs people in (ADR-097)." },
+        "createdAt": { "type": "string" }
+      }
+    },
+    "ProfileResponse": {
+      "description": "Answer to GET and PATCH /api/profile, and to PUT and DELETE /api/profile/picture.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile"],
+      "properties": { "profile": { "$ref": "#/$defs/UserProfile" } }
+    },
+    "ProfileChange": {
+      "description": "Body of PATCH /api/profile: what changes; a field left out stays.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "defaultUnitSystem": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "titleBlock": { "$ref": "#/$defs/DefaultTitleBlock" }
+      }
+    },
+    "SignInSession": {
+      "description": "One signed-in browser of the user (Google sign-in only).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "createdAt", "lastActiveAt", "expiresAt", "browser", "current"],
+      "properties": {
+        "id": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "lastActiveAt": { "type": "string", "description": "When the session was last renewed." },
+        "expiresAt": { "type": "string" },
+        "browser": { "type": ["string", "null"], "description": "The browser's user agent, as it sent it." },
+        "current": { "type": "boolean", "description": "True for the session that asked." }
+      }
+    },
+    "SignInSessionListResponse": {
+      "description": "Answer to GET /api/profile/sessions. With password sign-in (the local test users) sessions are signed cookies that are not stored, so none are listed and `listed` is false.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["listed", "sessions"],
+      "properties": {
+        "listed": { "type": "boolean" },
+        "sessions": { "type": "array", "items": { "$ref": "#/$defs/SignInSession" } }
+      }
+    },
+    "SignOutOthersResponse": {
+      "description": "Answer to POST /api/profile/sessions/sign-out-others: how many other sessions were ended.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ended"],
+      "properties": { "ended": { "type": "integer", "minimum": 0 } }
+    },
+    "DataExport": {
+      "description": "The file GET /api/profile/export downloads: everything ClearFEA keeps about the user as records, in SI units as stored. Stored files (STEP files, meshes, results, reports) are listed by name with their size, not included; each is downloaded from its own page.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "exportedAt", "profile", "folders", "projects", "geometries", "simulations", "meshes", "runs", "ledger", "files"],
+      "properties": {
+        "format": { "const": 1, "description": "The layout of this file; raised when it changes." },
+        "exportedAt": { "type": "string" },
+        "profile": { "$ref": "#/$defs/UserProfile" },
+        "folders": { "type": "array", "items": { "type": "object" } },
+        "projects": { "type": "array", "items": { "type": "object" } },
+        "geometries": { "type": "array", "items": { "type": "object" } },
+        "simulations": { "type": "array", "items": { "type": "object" } },
+        "meshes": { "type": "array", "items": { "type": "object" } },
+        "runs": { "type": "array", "items": { "type": "object" } },
+        "ledger": { "type": "array", "items": { "type": "object" } },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "bytes"],
+            "properties": { "key": { "type": "string" }, "bytes": { "type": "integer", "minimum": 0 } }
+          }
+        }
+      }
+    }
+  }
+}

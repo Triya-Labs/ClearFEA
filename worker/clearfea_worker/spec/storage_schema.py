@@ -16,7 +16,7 @@ Wire shapes of the storage route (M8.6, ADR-086; docs/ARCHITECTURE.md section 4)
 
 type StorageKind = Literal["geometry", "mesh", "results", "rawOutput", "report"]
 """
-What stored files are: geometry (the STEP file, topology and display mesh), mesh (volume and display meshes), results (a run's solver input, log and viewer files, kept permanently), rawOutput (a run's results.frd and results.dat, kept for the retention period unless the run is pinned), report (reports, report figures and the report logo).
+What stored files are: geometry (the STEP file, topology and display mesh), mesh (volume and display meshes), results (a run's solver input, log and viewer files, kept permanently), rawOutput (a run's results.frd and results.dat, kept for the retention period unless the run is pinned), report (reports, report figures, the report logo and the profile picture).
 """
 
 

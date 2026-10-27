@@ -17,6 +17,7 @@ import {
 import { Hono } from "hono";
 import { getGeometry } from "../db/geometries";
 import { getMesh } from "../db/meshes";
+import { titleBlockNames } from "../db/profile";
 import { getProject } from "../db/projects";
 import { getBranding, getReportOptions, listFigures } from "../db/report";
 import { latestReportJob, queueReport, type ReportFormat, reportKey, reportView } from "../db/reports";
@@ -56,7 +57,7 @@ async function reportParams(db: D1Database, userId: string, run: Run): Promise<R
   const project = await getProject(db, userId, simulation.projectId);
   if (project === null) return null;
   const projectSystem = projectUnitSystem(project);
-  const options = saved?.options ?? defaultReportOptions(simulation.name, projectSystem);
+  const options = saved?.options ?? defaultReportOptions(simulation.name, projectSystem, await titleBlockNames(db, userId));
   const printed = new Set(options.sections);
   const shown = figures.filter((f) => (f.kind === "view" ? printed.has("results") : printed.has("loadsSupports")));
   return {

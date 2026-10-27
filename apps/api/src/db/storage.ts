@@ -16,6 +16,8 @@ export function storageKind(relativeKey: string): StorageKind {
   if (area === "geometries") return "geometry";
   if (area === "meshes") return "mesh";
   if (area === "report") return "report";
+  // The profile picture (M15.4) is counted with the report logo.
+  if (area === "profile") return "report";
   if (area === "runs") {
     if (name === "figures" || name === "reports") return "report";
     if (rest.length === 0 && (RAW_OUTPUT as readonly string[]).includes(name ?? "")) return "rawOutput";

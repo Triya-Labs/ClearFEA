@@ -5,6 +5,8 @@
 // copy to the top, searches, and reads both in the list. He puts the folder in the trash, which
 // takes the project along: the project's address no longer opens it, and the trash shows the
 // folder with the day it is removed for good. He restores the folder and opens the project again.
+// On his profile (M15.4) he changes his name, the unit system of new projects and the name his
+// reports are prepared by, downloads his data, and the next project starts in that unit system.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
@@ -209,5 +211,41 @@ test("E-10: the projects home, folders and the trash", async ({ page }) => {
     await expect(page).toHaveURL(new RegExp(`/app/p/${projectId}$`));
     await expect(page.getByRole("banner").getByText(RENAMED)).toBeVisible();
     await expect(page.getByRole("region", { name: "Geometry", exact: true }).getByText("40 × 20 × 10 mm")).toBeVisible();
+  });
+
+  await test.step("on the profile, new projects start in US units, and the next project does (M15.4)", async () => {
+    const status = page.getByRole("contentinfo", { name: "Status" });
+    await status.getByRole("button", { name: "Profile" }).click();
+    const profile = page.getByRole("region", { name: "Profile" });
+    await profile.getByLabel("Name", { exact: true }).fill("Bob Builder");
+    await profile.getByLabel("Default unit system").selectOption("us-in");
+    await profile.getByLabel("Prepared by").fill("B. Builder");
+    await profile.getByRole("button", { name: "Save profile" }).click();
+    await expect(profile.getByText("Profile saved.")).toBeVisible();
+    await expect(status.getByText("Signed in as Bob Builder")).toBeVisible();
+    await expect(profile.getByText("does not keep a list of browsers")).toBeVisible();
+    await expect(profile.getByRole("region", { name: "Wallet and storage" }).getByTestId("storage-used")).toBeVisible();
+    const download = page.waitForEvent("download");
+    await profile.getByRole("button", { name: "Download your data" }).click();
+    const file = await download;
+    const saved = `${OUT}/e10-data.json`;
+    await file.saveAs(saved);
+    const data = JSON.parse(readFileSync(saved, "utf8")) as { profile: { name: string }; projects: { name: string }[] };
+    expect(data.profile.name).toBe("Bob Builder");
+    expect(data.projects.map((p) => p.name)).toContain(RENAMED);
+    await page.screenshot({ path: `${OUT}/e10-profile.png` });
+    await profile.getByRole("button", { name: "Close" }).click();
+
+    await page.goto("/app");
+    await newProject(page, "E-10 US project");
+    await expect(page.getByRole("combobox", { name: "Unit system", exact: true })).toHaveValue("us-in");
+
+    // Back as it was, for the tests that run after this one in the same database.
+    await status.getByRole("button", { name: "Profile" }).click();
+    await profile.getByLabel("Name", { exact: true }).fill("Bob (test user)");
+    await profile.getByLabel("Default unit system").selectOption("metric-mm");
+    await profile.getByLabel("Prepared by").fill("");
+    await profile.getByRole("button", { name: "Save profile" }).click();
+    await expect(profile.getByText("Profile saved.")).toBeVisible();
   });
 });

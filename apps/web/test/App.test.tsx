@@ -1017,3 +1017,103 @@ describe("wallet page (M8.1)", () => {
     expect(screen.queryByRole("table", { name: "Ledger" })).toBeNull();
   });
 });
+
+describe("profile page (M15.4)", () => {
+  const profileBody = {
+    id: "u1",
+    login: "alice",
+    name: "Alice",
+    email: null,
+    picture: null,
+    defaultUnitSystem: "metric-mm",
+    titleBlock: { preparedBy: "", checkedBy: "", approvedBy: "" },
+    signIn: "password",
+    createdAt: "2026-10-14T12:00:00.000Z",
+  };
+  const branding = { companyName: "", logo: null };
+
+  it("saves the name, the unit system of new projects and the report names, and the status bar follows", async () => {
+    const fetchMock = serve({
+      "GET /api/health": healthy,
+      "GET /api/session": signedIn,
+      "GET /api/jobs": { status: 200, body: { jobs: [] } },
+      "GET /api/geometries?projectId=p1": noGeometries,
+      "GET /api/storage": { status: 200, body: storageBody },
+      "GET /api/wallet": {
+        status: 200,
+        body: { wallet: { balance: 0, granted: 0, charged: 0, entries: [] }, selfHosted: false, usageOnly: true },
+      },
+      "GET /api/profile": { status: 200, body: { profile: profileBody } },
+      "GET /api/report-branding": { status: 200, body: { branding } },
+      "GET /api/profile/sessions": { status: 200, body: { listed: false, sessions: [] } },
+      "PATCH /api/profile": {
+        status: 200,
+        body: {
+          profile: {
+            ...profileBody,
+            name: "Alice Analyst",
+            defaultUnitSystem: "us-in",
+            titleBlock: { preparedBy: "A. Analyst", checkedBy: "", approvedBy: "" },
+          },
+        },
+      },
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Profile" }));
+    const page = within(await screen.findByRole("region", { name: "Profile" }));
+    const name = await page.findByLabelText("Name");
+    expect(page.getByRole("button", { name: "Save profile" })).toHaveProperty("disabled", true);
+    fireEvent.change(name, { target: { value: "Alice Analyst" } });
+    fireEvent.change(page.getByLabelText("Default unit system"), { target: { value: "us-in" } });
+    fireEvent.change(page.getByLabelText("Prepared by"), { target: { value: "A. Analyst" } });
+    fireEvent.click(page.getByRole("button", { name: "Save profile" }));
+    expect((await page.findByRole("status")).textContent).toBe("Profile saved.");
+    const patch = fetchMock.mock.calls.find(([, init]) => init?.method === "PATCH");
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({
+      name: "Alice Analyst",
+      defaultUnitSystem: "us-in",
+      titleBlock: { preparedBy: "A. Analyst", checkedBy: "", approvedBy: "" },
+    });
+    expect(screen.getByRole("contentinfo", { name: "Status" }).textContent).toContain("Signed in as Alice Analyst");
+    // The test sign-in keeps no list of browsers; the wallet and storage are on the page too.
+    expect(page.getByText(/does not keep a list of browsers/)).toBeTruthy();
+    expect(await page.findByTestId("wallet-used")).toBeTruthy();
+    expect(page.getByRole("button", { name: "Download your data" })).toBeTruthy();
+  });
+
+  it("lists the Google sign-in browsers and signs the others out", async () => {
+    const browsers = [
+      { id: "s1", createdAt: "2026-10-26T08:00:00.000Z", lastActiveAt: "2026-10-27T08:00:00.000Z", expiresAt: "2026-11-02T08:00:00.000Z", browser: "Firefox", current: true },
+      { id: "s2", createdAt: "2026-10-20T08:00:00.000Z", lastActiveAt: "2026-10-21T08:00:00.000Z", expiresAt: "2026-10-28T08:00:00.000Z", browser: "Chrome", current: false },
+    ];
+    let listed = browsers;
+    serve({
+      "GET /api/health": healthy,
+      "GET /api/session": signedIn,
+      "GET /api/jobs": { status: 200, body: { jobs: [] } },
+      "GET /api/geometries?projectId=p1": noGeometries,
+      "GET /api/storage": { status: 200, body: storageBody },
+      "GET /api/wallet": {
+        status: 200,
+        body: { wallet: { balance: 0, granted: 0, charged: 0, entries: [] }, selfHosted: false, usageOnly: true },
+      },
+      "GET /api/profile": { status: 200, body: { profile: { ...profileBody, signIn: "google", email: "alice@gmail.com" } } },
+      "GET /api/report-branding": { status: 200, body: { branding } },
+      "GET /api/profile/sessions": () => ({ status: 200, body: { listed: true, sessions: listed } }),
+      "POST /api/profile/sessions/sign-out-others": () => {
+        listed = browsers.slice(0, 1);
+        return { status: 200, body: { ended: 1 } };
+      },
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Profile" }));
+    const page = within(await screen.findByRole("region", { name: "Profile" }));
+    const table = await page.findByRole("table", { name: "Signed-in browsers" });
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
+    expect(table.textContent).toContain("Firefox (this browser)");
+    fireEvent.click(page.getByRole("button", { name: "Sign out the other browsers" }));
+    expect(await page.findByText("Signed out 1 other browser.")).toBeTruthy();
+    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(2));
+    expect(page.getByText("alice@gmail.com")).toBeTruthy();
+  });
+});

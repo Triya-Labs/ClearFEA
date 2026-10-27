@@ -87,6 +87,7 @@ import {
   type Simulation,
   saveSpec,
 } from "../db/simulations";
+import { titleBlockNames } from "../db/profile";
 import { getProject, inTrash } from "../db/projects";
 import { getReportOptions, saveReportOptions } from "../db/report";
 import { deleteView, listViews, saveView } from "../db/views";
@@ -537,14 +538,15 @@ async function reportOptionsView(
   userId: string,
   simulation: Simulation,
 ): Promise<ReportOptionsResponse> {
-  const [saved, views, project] = await Promise.all([
+  const [saved, views, project, names] = await Promise.all([
     getReportOptions(db, userId, simulation.id),
     listViews(db, userId, simulation.id),
     getProject(db, userId, simulation.projectId),
+    titleBlockNames(db, userId),
   ]);
   const projectSystem = projectUnitSystem(project);
   if (saved === null) {
-    return { options: defaultReportOptions(simulation.name, projectSystem), saved: false, updatedAt: null };
+    return { options: defaultReportOptions(simulation.name, projectSystem, names), saved: false, updatedAt: null };
   }
   const known = new Set(views.map((v) => v.id));
   const stored = saved.options.unitSystem as string | undefined;
