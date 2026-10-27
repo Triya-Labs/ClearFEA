@@ -46,6 +46,7 @@ import {
   type RunFailure,
   type RunKind,
   type RunFileName,
+  type ResultComponents,
   type RunView,
   SOLVER_LABELS,
   SOLVERS,
@@ -78,6 +79,8 @@ import {
   unitsOf,
 } from "./displayUnits";
 import {
+  componentName,
+  isDirected,
   isModalRun,
   isThermalRun,
   isThermalStressRun,
@@ -374,7 +377,56 @@ function estimateText(run: RunView): string | null {
 
 /** What the viewer draws of the run's results: for a modal run (M6.2) the mode whose shape is
  * drawn, from 1, and whether it swings. */
-export type ResultChoice = { quantity: Quantity; deformation: Deformation; mode: number; animate: boolean };
+export type ResultChoice = {
+  quantity: Quantity;
+  deformation: Deformation;
+  mode: number;
+  animate: boolean;
+  /** The components a vector or tensor component is shown in (M16.2); null or left out: global. */
+  components?: ResultComponents | null;
+};
+
+/** The choice of components (M16.2): global axes, or along or about one of the run's systems.
+ * In the ribbon (`ribbon`) the label is a span above the menu, as its other fields. */
+export function ComponentsField({
+  run,
+  choice,
+  onChange,
+  ribbon = false,
+}: {
+  run: Pick<RunView, "spec">;
+  choice: ResultComponents | null;
+  onChange: (next: ResultComponents | null) => void;
+  ribbon?: boolean;
+}) {
+  const systems = run.spec.coordinateSystems ?? [];
+  const value = choice === null ? "global" : `${choice.kind}:${choice.system}`;
+  return (
+    <label className={ribbon ? "ribbon-field" : undefined}>
+      {ribbon ? <span>Components</span> : "Components"}
+      <select
+        value={value}
+        onChange={(event) => {
+          const [kind, ...id] = event.target.value.split(":");
+          onChange(kind === "cartesian" || kind === "cylindrical" ? { kind, system: id.join(":") } : null);
+        }}
+      >
+        <option value="global">Global axes</option>
+        {systems.map((c) => (
+          <Fragment key={c.id}>
+            <option value={`cartesian:${c.id}`}>Along {c.name}</option>
+            <option value={`cylindrical:${c.id}`}>Cylindrical about {c.name}'s z axis</option>
+          </Fragment>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** True when a run's result choice can be shown in a system's components (M16.2). */
+export function offersComponents(run: Pick<RunView, "spec">, quantity: Quantity): boolean {
+  return (run.spec.coordinateSystems ?? []).length > 0 && isDirected(quantity);
+}
 
 /** A modal run's mode shape has no true scale (M6.2). */
 const MODE_DEFORMATIONS: readonly Deformation[] = ["auto", "undeformed"];
@@ -962,13 +1014,20 @@ export function RunResults({
                     .filter((q) => QUANTITIES[q].group === group)
                     .map((q) => (
                       <option key={q} value={q}>
-                        {QUANTITIES[q].label}
+                        {componentName(q, choice.components?.kind ?? null)}
                       </option>
                     ))}
                 </optgroup>
               ))}
             </select>
           </label>
+          {offersComponents(run, choice.quantity) && (
+            <ComponentsField
+              run={run}
+              choice={choice.components ?? null}
+              onChange={(components) => onChoiceChange({ ...choice, components })}
+            />
+          )}
           {/* A thermal run has no displacement, so it is drawn undeformed. */}
           {!thermal && (
             <label>

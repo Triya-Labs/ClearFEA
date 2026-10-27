@@ -35,6 +35,9 @@ class ViewCamera(BaseModel):
 
 type ResultQuantity = Literal[
     "displacement",
+    "displacementX",
+    "displacementY",
+    "displacementZ",
     "vonMises",
     "principal1",
     "principal2",
@@ -60,8 +63,24 @@ type ResultQuantity = Literal[
     "modeShape",
 ]
 """
-A quantity the result view can colour the model by (apps/web/src/viewer/resultFields.ts); temperature for a steady-state thermal run (M5.1), and its heat flux magnitude and components (M5.3); a modal run's mode shape (M6.2), whose mode a view keeps in mode.
+A quantity the result view can colour the model by (apps/web/src/viewer/resultFields.ts); temperature for a steady-state thermal run (M5.1), and its heat flux magnitude and components (M5.3); a modal run's mode shape (M6.2), whose mode a view keeps in mode; the displacement's components (M16.2).
 """
+
+
+class ResultComponents(BaseModel):
+    """
+    The components a vector or tensor quantity is shown in (M16.2, ADR-139): along the axes of one of the run's coordinate systems (cartesian), or radial, hoop and axial about its z axis through its origin (cylindrical). Null or left out: global axes. Display only; the run's fields stay in global components.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    system: Annotated[str, Field(min_length=1)]
+    """
+    The id of a coordinate system in the run's spec.
+    """
+    kind: Literal["cartesian", "cylindrical"]
 
 
 type Deformation = Literal["undeformed", "true", "auto"]
@@ -104,6 +123,10 @@ class ViewResult(BaseModel):
     The mode a view of a modal run's mode shape shows, from 1 (M6.2); left out for other quantities.
     """
     cut: ViewCut | None
+    components: ResultComponents | None = None
+    """
+    The components the quantity is shown in (M16.2); left out or null for global axes.
+    """
 
 
 class ViewSettings(BaseModel):

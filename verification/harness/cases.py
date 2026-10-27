@@ -44,6 +44,31 @@ class Box:
 
 
 @dataclass(frozen=True)
+class Components:
+    """The components a check reads a vector or tensor in (M16.2, ADR-139): along a coordinate
+    system's axes (cartesian), or radial, hoop and axial about its z axis through its origin
+    (cylindrical), where a check's x, y and z (xx, xy, ...) are r, θ and z (rr, rθ, ...)."""
+
+    kind: str  # "cartesian" or "cylindrical"
+    axes: tuple[tuple[float, float, float], ...]  # the system's x, y and z axes as rows
+    origin: tuple[float, float, float]  # metres
+
+    def rows(self, p: tuple[float, ...]) -> list[list[float]]:
+        """The frame's unit directions at point ``p`` as rows."""
+        x, y, z = (list(a) for a in self.axes)
+        if self.kind == "cartesian":
+            return [x, y, z]
+        d = [p[i] - self.origin[i] for i in range(3)]
+        along = sum(d[i] * z[i] for i in range(3))
+        r = [d[i] - along * z[i] for i in range(3)]
+        n = math.sqrt(sum(c * c for c in r))
+        if n == 0.0:
+            raise CaseError("A cylindrical check reads a point on the system's axis.")
+        r = [c / n for c in r]
+        return [r, _cross(z, r), z]
+
+
+@dataclass(frozen=True)
 class Check:
     name: str
     quantity: str
@@ -57,6 +82,7 @@ class Check:
     load: str | None = None  # the spec load id of a heat flow check (M5.3)
     mode: int | None = None  # the mode of a frequency (M6.1) or mode shape (M6.2) check, from 1
     relative_to: int | None = None  # a frequency check measured against this mode's frequency
+    components: Components | None = None  # read in a coordinate system's components (M16.2)
 
 
 @dataclass(frozen=True)
@@ -115,6 +141,14 @@ QUANTITIES = {
     "moment.y": "moment",
     "moment.z": "moment",
 }
+
+#: Quantities a check can read in a coordinate system's components (M16.2).
+DIRECTED = tuple(
+    [f"stress.{c}" for c in TENSOR]
+    + [f"strain.{c}" for c in TENSOR]
+    + [f"displacement.{c}" for c in "xyz"]
+    + [f"heatFlux.{c}" for c in "xyz"]
+)
 
 #: Quantities read from one support's reaction in the run's result, not from the fields.
 REACTION_QUANTITIES = ("reaction.", "moment.")
@@ -204,6 +238,14 @@ def load_case(folder: Path) -> Case:
                 )
         elif item.get("face") not in faces:
             raise CaseError(f"{folder.name}: check {item['name']!r} names an unknown face.")
+        components = None
+        if "components" in item:
+            if quantity not in DIRECTED:
+                raise CaseError(
+                    f"{folder.name}: check {item['name']!r} reads {quantity} in a system's "
+                    f"components; only {list(DIRECTED)} have components."
+                )
+            components = _components(spec, item["components"], f"{folder.name} {item['name']}")
         ref = item["reference"]
         tolerance = {tier: float(item["tolerance"][tier]) for tier in TIERS}
         checks.append(
@@ -220,6 +262,7 @@ def load_case(folder: Path) -> Case:
                 load=load,
                 mode=mode,
                 relative_to=relative_to,
+                components=components,
             )
         )
     allowed = [re.compile(p) for p in raw.get("allowedWarnings", [])]
@@ -329,13 +372,48 @@ def build_spec(
     return spec
 
 
+def _components(spec: dict[str, Any], raw: dict[str, Any], where: str) -> Components:
+    """A check's ``components: {system, kind}``, with the system's axes and origin from the
+    case's spec.json."""
+    found = [s for s in spec.get("coordinateSystems", []) if s["id"] == raw.get("system")]
+    if len(found) != 1 or raw.get("kind") not in ("cartesian", "cylindrical"):
+        raise CaseError(
+            f"{where}: components need the id of a coordinate system in spec.json as system, "
+            "and kind cartesian or cylindrical."
+        )
+    system = found[0]
+    x, y, z = _system_axes(system)
+    origin = tuple(
+        to_si(float(system["origin"][a]["value"]), system["origin"][a]["unit"], "length")
+        for a in "xyz"
+    )
+    return Components(raw["kind"], (x, y, z), (origin[0], origin[1], origin[2]))
+
+
+def _in_frame(quantity: str, values: tuple[float, ...], rows: list[list[float]]) -> float:
+    """One component of a global vector (three values) or tensor (six, TENSOR order) along
+    the frame's rows: q_i · v, or q_i · T · q_j."""
+    part = quantity.partition(".")[2]
+    if len(values) == 3:
+        q = rows["xyz".index(part)]
+        return sum(q[k] * values[k] for k in range(3))
+    xx, yy, zz, xy, yz, zx = values
+    t = [[xx, xy, zx], [xy, yy, yz], [zx, yz, zz]]
+    a, b = (rows["xyz".index(c)] for c in part)
+    return sum(a[k] * t[k][m] * b[m] for k in range(3) for m in range(3))
+
+
 def _value(
     quantity: str,
     p: tuple[float, ...],
     fields: dict[str, list[tuple[float, ...]]],
     v: int,
     mode: int | None = None,
+    components: Components | None = None,
 ) -> float:
+    if components is not None:
+        field = quantity.partition(".")[0]
+        return _in_frame(quantity, fields[field][v], components.rows(p))
     if quantity.startswith("modeShape."):
         return fields[f"mode{mode}"][v]["xyz".index(quantity[-1])]
     if quantity in ("vonMises", "safetyFactor", "temperature"):
@@ -370,7 +448,7 @@ def evaluate(
         for v in range(patch.first_vertex, patch.first_vertex + patch.vertex_count):
             p = surface.positions[v]
             if check.box is None or check.box.holds(p):
-                values.append(_value(check.quantity, p, fields, v, check.mode))
+                values.append(_value(check.quantity, p, fields, v, check.mode, check.components))
     if not values:
         raise CaseError(
             f"No surface vertex of face {check.face} lies in the box of {check.name!r}."
@@ -387,7 +465,7 @@ def evaluate_inside(
     mesh.bin and nodes.bin: the values a cut plane draws (M3.4, ADR-053)."""
     assert check.inside and check.box is not None
     values = [
-        _value(check.quantity, p, fields, n, check.mode)
+        _value(check.quantity, p, fields, n, check.mode, check.components)
         for n, p in enumerate(positions)
         if check.box.holds(p)
     ]
@@ -566,6 +644,15 @@ def local_to_global(spec: dict[str, Any], item: dict[str, Any], v: list[float]) 
     if ref is None:
         return v
     (system,) = [s for s in spec["coordinateSystems"] if s["id"] == ref]
+    x, y, z = _system_axes(system)
+    return [v[0] * x[i] + v[1] * y[i] + v[2] * z[i] for i in range(3)]
+
+
+def _system_axes(
+    system: dict[str, Any],
+) -> tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]:
+    """A coordinate system's x, y and z axes in global components (ADR-138): x along its
+    xDirection, y the part of its xyDirection at right angles to x, z = x × y."""
 
     def unit(d: dict[str, float]) -> list[float]:
         n = math.sqrt(sum(d[a] ** 2 for a in "xyz"))
@@ -576,7 +663,7 @@ def local_to_global(spec: dict[str, Any], item: dict[str, Any], v: list[float]) 
     along = sum(p * q for p, q in zip(xy, x, strict=True))
     y = unit({a: xy[i] - along * x[i] for i, a in enumerate("xyz")})
     z = _cross(x, y)
-    return [v[0] * x[i] + v[1] * y[i] + v[2] * z[i] for i in range(3)]
+    return (x[0], x[1], x[2]), (y[0], y[1], y[2]), (z[0], z[1], z[2])
 
 
 def applied_load(spec: dict[str, Any], surface: Surface) -> tuple[list[float], float]:

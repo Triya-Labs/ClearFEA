@@ -21,10 +21,13 @@
       }
     },
     "ResultQuantity": {
-      "description": "A quantity the result view can colour the model by (apps/web/src/viewer/resultFields.ts); temperature for a steady-state thermal run (M5.1), and its heat flux magnitude and components (M5.3); a modal run's mode shape (M6.2), whose mode a view keeps in mode.",
+      "description": "A quantity the result view can colour the model by (apps/web/src/viewer/resultFields.ts); temperature for a steady-state thermal run (M5.1), and its heat flux magnitude and components (M5.3); a modal run's mode shape (M6.2), whose mode a view keeps in mode; the displacement's components (M16.2).",
       "type": "string",
       "enum": [
         "displacement",
+        "displacementX",
+        "displacementY",
+        "displacementZ",
         "vonMises",
         "principal1",
         "principal2",
@@ -49,6 +52,16 @@
         "heatFluxZ",
         "modeShape"
       ]
+    },
+    "ResultComponents": {
+      "description": "The components a vector or tensor quantity is shown in (M16.2, ADR-139): along the axes of one of the run's coordinate systems (cartesian), or radial, hoop and axial about its z axis through its origin (cylindrical). Null or left out: global axes. Display only; the run's fields stay in global components.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["system", "kind"],
+      "properties": {
+        "system": { "description": "The id of a coordinate system in the run's spec.", "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "enum": ["cartesian", "cylindrical"] }
+      }
     },
     "Deformation": {
       "description": "How the result view draws the shape: undeformed, at true scale, or exaggerated to be seen.",
@@ -80,7 +93,11 @@
           "type": "integer",
           "minimum": 1
         },
-        "cut": { "oneOf": [{ "$ref": "#/$defs/ViewCut" }, { "type": "null" }] }
+        "cut": { "oneOf": [{ "$ref": "#/$defs/ViewCut" }, { "type": "null" }] },
+        "components": {
+          "description": "The components the quantity is shown in (M16.2); left out or null for global axes.",
+          "oneOf": [{ "$ref": "#/$defs/ResultComponents" }, { "type": "null" }]
+        }
       }
     },
     "ViewSettings": {

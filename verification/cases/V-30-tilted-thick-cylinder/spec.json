@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [
+    {
+      "tag": 1,
+      "material": "steel"
+    }
+  ],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (case value)",
+      "model": "isotropic_elastic",
+      "youngsModulus": {
+        "value": 200,
+        "unit": "GPa"
+      },
+      "poissonsRatio": 0.3
+    }
+  ],
+  "coordinateSystems": [
+    {
+      "id": "cs-1",
+      "type": "cartesian",
+      "name": "Tube axis",
+      "origin": {
+        "x": {
+          "value": 10,
+          "unit": "cm"
+        },
+        "y": {
+          "value": 5,
+          "unit": "cm"
+        },
+        "z": {
+          "value": 20,
+          "unit": "mm"
+        }
+      },
+      "xDirection": {
+        "x": 1.73205,
+        "y": 0.906308,
+        "z": 0.422618
+      },
+      "xyDirection": {
+        "x": -0.066987,
+        "y": 1.011463,
+        "z": 0.471652
+      }
+    }
+  ],
+  "supports": [
+    {
+      "id": "fixed-1",
+      "type": "fixed",
+      "name": "Fixed end",
+      "faces": [
+        "fixed-end"
+      ]
+    }
+  ],
+  "loads": [
+    {
+      "id": "pressure-1",
+      "type": "pressure",
+      "name": "Internal pressure",
+      "faces": [
+        "bore"
+      ],
+      "magnitude": {
+        "value": 100,
+        "unit": "bar"
+      }
+    }
+  ],
+  "mesh": {
+    "size": {
+      "value": 1,
+      "unit": "cm"
+    }
+  }
+}

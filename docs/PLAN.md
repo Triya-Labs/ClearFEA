@@ -273,7 +273,7 @@ After M14.
 **Goal:** local coordinate systems for loads, supports and results, and an instant STEP preview in the browser (ADR-116, ADR-117).
 
 - [x] M16.1 Cartesian local coordinate systems for load and support directions: spec version bump, UI, deck generator, verification cases and coverage rows. Physics-critical.
-- [ ] M16.2 Result components in a local Cartesian or cylindrical system, with a thick-cylinder verification case. Physics-critical.
+- [x] M16.2 Result components in a local Cartesian or cylindrical system, with a thick-cylinder verification case. Physics-critical.
 - [ ] M16.3 STEP preview in the browser (occt-import-js, pinned, in a web worker) with checks before upload; the server import stays the face authority and meshing stays on the server.
 - [ ] M16.4 Spike, report only: does the browser's face numbering match Gmsh's on every test model?
 

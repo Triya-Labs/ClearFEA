@@ -8,6 +8,7 @@ import copy
 import json
 import math
 import re
+import shutil
 import struct
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from harness.cases import (
     Case,
     CaseError,
     Check,
+    Components,
     _value,
     applied_heat,
     applied_load,
@@ -243,6 +245,52 @@ def test_evaluates_tensor_components_and_principal_stresses_by_name() -> None:
     assert mean("principal.1") == pytest.approx(30.0)
     assert mean("principal.3") == pytest.approx(45.0)
     assert mean("strain.yz") == pytest.approx(0.5)
+
+
+def test_reads_components_along_a_systems_axes_and_about_its_z_axis() -> None:
+    # A system turned 90 degrees about z (x along global y) with its origin at x = 1 m. At a
+    # point on global x at 2 m, radial is global x and hoop global y (M16.2).
+    axes = ((0.0, 1.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+    cartesian = Components("cartesian", axes, (1.0, 0.0, 0.0))
+    cylindrical = Components("cylindrical", axes, (1.0, 0.0, 0.0))
+    p = (2.0, 0.0, 0.5)
+    fields = {
+        "stress": [(50.0, -20.0, 3.0, 7.0, 0.0, 0.0)],
+        "displacement": [(1e-6, 2e-6, 3e-6)],
+    }
+
+    def value(quantity: str, frame: Components) -> float:
+        return _value(quantity, p, fields, 0, None, frame)
+
+    assert value("stress.xx", cylindrical) == pytest.approx(50.0)
+    assert value("stress.yy", cylindrical) == pytest.approx(-20.0)
+    assert value("stress.xy", cylindrical) == pytest.approx(7.0)
+    assert value("stress.xx", cartesian) == pytest.approx(-20.0)
+    assert value("stress.xy", cartesian) == pytest.approx(-7.0)
+    assert value("displacement.x", cylindrical) == pytest.approx(1e-6)
+    assert value("displacement.y", cartesian) == pytest.approx(-1e-6)
+    assert value("displacement.z", cylindrical) == pytest.approx(3e-6)
+    # Away from the axis at 45 degrees: radial is (1, 1, 0) / √2.
+    q = (2.0, 1.0, 0.0)
+    assert _value("displacement.x", q, fields, 0, None, cylindrical) == pytest.approx(
+        3e-6 / math.sqrt(2)
+    )
+
+
+def test_components_need_a_system_of_the_spec_and_a_directed_quantity(tmp_path: Path) -> None:
+    folder = tmp_path / "V-99"
+    shutil.copytree(CASES / "V-30-tilted-thick-cylinder", folder)
+    raw = (folder / "case.yaml").read_text()
+    (folder / "case.yaml").write_text(
+        raw.replace("system: cs-1, kind: cartesian", "system: cs-9, kind: cartesian")
+    )
+    with pytest.raises(CaseError, match="components need the id of a coordinate system"):
+        load_case(folder)
+    (folder / "case.yaml").write_text(
+        raw.replace("quantity: stress.xx\n    components", "quantity: vonMises\n    components")
+    )
+    with pytest.raises(CaseError, match="only .* have components"):
+        load_case(folder)
 
 
 def test_reads_a_reaction_component_of_the_named_support() -> None:
