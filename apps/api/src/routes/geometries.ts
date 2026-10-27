@@ -27,6 +27,7 @@ import { getProject, userProject } from "../db/projects";
 import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
 import { jobWait } from "../jobs/wait";
 import { requireUser, type SessionEnv } from "../session";
+import { refusesInTrash } from "./trash";
 
 export const geometries = new Hono<SessionEnv>();
 
@@ -228,7 +229,7 @@ geometries.get("/:id/display", (c) =>
   output(c, c.req.param("id"), "display.bin", "application/octet-stream"),
 );
 
-geometries.post("/:id/unit", launchesMachines, async (c) => {
+geometries.post("/:id/unit", launchesMachines, refusesInTrash("geometry"), async (c) => {
   const body = await readBody(
     c.req.raw,
     validateConfirmUnitRequest,

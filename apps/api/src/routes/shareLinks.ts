@@ -21,6 +21,7 @@ import { getSimulation } from "../db/simulations";
 import { requireUser, type SessionEnv } from "../session";
 import { projectUnitSystem } from "./projects";
 import { resultFiles } from "./runs";
+import { refusesInTrash } from "./trash";
 
 /** The owner's routes, mounted under /api/runs. */
 export const shareLinks = new Hono<SessionEnv>();
@@ -36,7 +37,7 @@ shareLinks.get("/:id/share", async (c) => {
 });
 
 /** Makes a new link for a succeeded run; the run's earlier link stops working. */
-shareLinks.post("/:id/share", async (c) => {
+shareLinks.post("/:id/share", refusesInTrash("run"), async (c) => {
   const run = await getRun(c.env.DB, c.var.userId, c.req.param("id"));
   if (run === null) return c.json({ error: NOT_FOUND }, 404);
   if (run.status !== "succeeded") {

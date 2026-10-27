@@ -231,6 +231,8 @@ Things only the maintainer can do.
 
 ## Handoff notes
 
+> Close M12, trash refusal (2026-10-27, ADR-133): `refusesInTrash(scope)` in `apps/api/src/routes/trash.ts` sits on every route that makes or changes work in a project (scopes project, geometry, simulation, run; `inTrash` in `db/projects.ts`); `POST /api/simulations` checks the geometry's project inline since its id is in the body. A new route that writes into a project must add it. Reads, cancel, pin and share revoke stay open. Next: the rest of Close M12 (tick M12.1 and M12.5, the re-queue check, the phase-end run).
+
 > M12.7, live checks (2026-10-26): on the VPS behind Access, quick 314 of 314 in 27 cases (31 min), A and B 34 of 34 (12 min), all ten limit models. The limits suite takes about 6 hours on the VPS (modal-spooles-2 alone 13,493 s against an estimate of 12,105 s), longer than the workflow's 340-minute `timeout-minutes`, so the first run (40336937102) passed eight and was cut off in modal-spooles-2; run 40390727853 ran it and iterative_cholesky-1 alone. Raising the timeout is a CI change for Shubham; until then run `limits` in two parts (DEPLOYMENT.md 7.7). A cancelled workflow does not cancel the run on the site: the cut-off modal solve kept the solve lane until about 20:30 UTC, and the rerun's first case waited behind it (its 2,287 s run time is mostly queue). iterative_cholesky-1's first try failed once with `GET /api/simulations/{id}/mesh` answering 409 with Cloudflare's body `error code: 1001` (a Cloudflare edge error, not the API's JSON); it passed on the rerun and was not seen again. Next: close M12 (its exit: a colleague's import, mesh and solve on the VPS with no machine start, a run killed from outside re-queued and finished, statistics on the dashboard, the quick tier and A and B green on the VPS).
 
 > M12.7, switch (2026-10-26): production's `MACHINES` is `vps`, so the next deploy sends every job to the manager on `contabo-1`; nothing else changed in the API, since M12.4 built the mode. The deploy still passes the AWS launcher secrets when they are set, but the launcher runs only with `MACHINES=cloud`, and the secrets were deleted on 2026-10-23. `verification/harness/limits.py`'s 10-node sizes were for the 16 GiB limits: meshed with the worker's Gmsh, the old sizes gave 136,092 (PaStiX), 158,054 (SPOOLES) and 135,655 (modal) elements, each under 95 percent of M12.6's new limits, so the limits suite would have failed all three. Surprise: the modal count jumps between about 136,600 and 144,800 elements near 2.564 mm and is not monotonic there (2.5639 mm gives 136,033, 2.5641 mm 136,575), so 95.5 percent of 143,000 is as near as the block gets. E-08's alert step typed into the Settings tab while the development build's second load (StrictMode) could still answer and put the stored value back (failed once in `make e2e`, passed alone); it now types and saves again until the value holds. Next: after the deploy, run the Live checks workflow (quick, acceptance, limits) on the VPS, record the results here and in the verification table, tick M12.7, then close M12.
@@ -543,7 +545,6 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 - A 64-bit-integer PaStiX build and per-size limits for machines above 16 GB (ADR-063 item 10), when larger machines are benchmarked.
 - Re-measure `steps.json` inside the worker container, including the job's downloads and uploads (ADR-081 item 5), so the estimator is fitted to what the platform bills; and a shape term for slender parts (ADR-049 item 3).
 - A modal run's export (CSV of frequencies, VTK with every mode shape) and its modal participation factors and effective masses, which the `.dat` file holds after the eigenvalues (ADR-071 item 2).
-- Refuse new work in a project in the trash: since M14.2 the project and folder routes, uploads and thumbnails refuse an item in the trash, but creating a simulation, saving a spec, meshing and running take no notice of it, so a workbench left open in another tab can still queue a charged mesh or run in a trashed project (the purge waits for its job; found closing M14). A check in the data-access layer for these writes would close it.
 - A spec saved through the API without `bonds` reads as changed against its own run, whose frozen spec has `bonds: []`, so the run record says "The setup has changed since this run" (found staging the M8 close screenshots; the web app always sends `bonds`). Normalise the spec on save, or compare with defaults filled in.
 
 - List bodies by name in the "Local size on bodies" panel (it shows "Body 2", "Body 3"; `BodiesField` in `apps/web/src/setup/fields.tsx`; found in M9.5).
@@ -551,6 +552,10 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 - Name a new simulation after its analysis type, or let the user rename it: every simulation is created as "Static structural" (`NEW_SIMULATION_NAME` in `apps/web/src/setup/useSimulation.ts`), and the report's Simulation row says so for a thermal stress run (found in M9.6; the report's "Young's modulus (not entered)" row with a table was fixed at Close M9).
 
 ## Log
+
+### 2026-10-27
+
+- Close M12, trash refusal (ADR-133): a project in the trash refuses every new simulation, setup, mesh, run, report, view, figure and share link until it is restored (Shubham's answer of 2026-10-27). Learned: one middleware keyed by the route's id covers every write, since each route already names its project, geometry, simulation or run.
 
 ### 2026-10-26
 

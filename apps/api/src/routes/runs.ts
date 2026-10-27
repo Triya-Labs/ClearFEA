@@ -44,6 +44,7 @@ import { balanceRefuses } from "../selfHosting";
 import { jobWait } from "../jobs/wait";
 import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
 import { requireUser, type SessionEnv } from "../session";
+import { refusesInTrash } from "./trash";
 
 export const runs = new Hono<SessionEnv>();
 
@@ -360,7 +361,7 @@ runs.put("/:id/pin", async (c) => {
  * that size exists, else the recommended one, and refused when the wallet cannot cover it. It
  * keeps the run's stop-limit multiplier, or takes the default for a run from before M8.3.
  */
-runs.post("/:id/rerun", launchesMachines, async (c) => {
+runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
   const run = await getRun(c.env.DB, c.var.userId, c.req.param("id"));
   if (run === null) return c.json({ error: NOT_FOUND }, 404);
   if (run.status === "solving") {
