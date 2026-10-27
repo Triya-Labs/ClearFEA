@@ -14,6 +14,13 @@ import {
   nearestCorner,
   autoScale,
   BANDS,
+  BAND_COLOURS,
+  bandColours,
+  COLOUR_MAPS,
+  DEFAULT_LEGEND,
+  legendSettings,
+  MAX_BANDS,
+  MIN_BANDS,
   bandCoordinate,
   bandEdges,
   deformedPositions,
@@ -116,6 +123,30 @@ describe("result view helpers", () => {
     expect(bandCoordinate(90, 0, 90)).toBe(1);
     // A field with one value everywhere sits in the middle band, not at an end.
     expect(bandCoordinate(3, 3, 3)).toBe(0.5);
+  });
+
+  it("samples a colour map into any number of bands, the rainbow's nine as before (M17.1)", () => {
+    expect(bandColours("rainbow", BANDS)).toEqual([...BAND_COLOURS]);
+    const five = bandColours("rainbow", 5);
+    expect(five).toEqual(["#0000ff", "#00ccff", "#00ff00", "#ffdd00", "#ff0000"]);
+    expect(bandColours("greyscale", 3)).toEqual(["#1f1f1f", "#898989", "#f2f2f2"]);
+    for (const map of Object.keys(COLOUR_MAPS) as (keyof typeof COLOUR_MAPS)[]) {
+      const colours = bandColours(map, MAX_BANDS);
+      expect(colours).toHaveLength(MAX_BANDS);
+      expect(colours[0]).toBe(COLOUR_MAPS[map].stops[0]);
+      expect(colours.at(-1)).toBe(COLOUR_MAPS[map].stops.at(-1));
+      for (const colour of colours) expect(colour).toMatch(/^#[0-9a-f]{6}$/);
+    }
+    expect(bandEdges(0, 60, 6)).toEqual([0, 10, 20, 30, 40, 50, 60]);
+  });
+
+  it("keeps legend settings in their allowed range (M17.1)", () => {
+    expect(legendSettings(null)).toEqual(DEFAULT_LEGEND);
+    expect(legendSettings({ bands: 40, colourMap: "viridis", range: null }).bands).toBe(MAX_BANDS);
+    expect(legendSettings({ bands: 1, colourMap: "viridis", range: null }).bands).toBe(MIN_BANDS);
+    // A range whose ends are the wrong way round, or equal, spans the values drawn instead.
+    expect(legendSettings({ bands: 9, colourMap: "rainbow", range: { min: 5, max: 5 } }).range).toBeNull();
+    expect(legendSettings({ bands: 9, colourMap: "rainbow", range: { min: 1, max: 5 } }).range).toEqual({ min: 1, max: 5 });
   });
 
   it("exaggerates a small deformation to about 5 percent of the model, in round steps", () => {

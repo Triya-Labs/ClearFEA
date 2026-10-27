@@ -19,6 +19,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     setMarkers() {}
     setArrows() {}
     setBands() {}
+    setBandColours() {}
     setCut() {}
     setSwing() {}
     setHiddenFaces() {}

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { emptySimulationSpec, type GeometryView, type RunView } from "@clearfea/spec";
+import { emptySimulationSpec, type GeometryView, type RunView, type ViewLegend } from "@clearfea/spec";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Deformation, hiddenFacesOf, toggleFace, Viewer } from "../src/layout/Viewer";
+import { type Deformation, hiddenFacesOf, type ResultPanel, toggleFace, Viewer } from "../src/layout/Viewer";
 import type { DisplayMesh } from "../src/viewer/displayMesh";
 import type { CameraView, Cut, Marker, ModelViewEvents } from "../src/viewer/ModelView";
-import type { Quantity } from "../src/viewer/resultFields";
+import { bandColours, type Quantity } from "../src/viewer/resultFields";
 import { readFixture } from "./fixtures";
 import { encodeFields, twoFacesFields } from "./resultFiles";
 import { boxMesh } from "./volumeBox";
@@ -31,6 +31,8 @@ type Recorded = {
   cameras: CameraView[];
   /** Each setSwing call (M6.2). */
   swings: (Float32Array | null)[];
+  /** Each setBandColours call (M17.1). */
+  colours: string[][];
   disposed: boolean;
 };
 
@@ -41,7 +43,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     record: Recorded;
     constructor(_host: HTMLElement, events: ModelViewEvents) {
       if (scene.failToStart) throw new Error("no WebGL");
-      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], swings: [], disposed: false };
+      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], swings: [], colours: [], disposed: false };
       scene.instances.push(this.record);
     }
     setMesh(mesh: DisplayMesh, _edges?: string, _keep?: boolean, bands?: Float32Array) {
@@ -64,6 +66,9 @@ vi.mock("../src/viewer/ModelView", () => ({
     // A recolouring counts as the latest bands drawn.
     setBands(bands: Float32Array) {
       this.record.bands.push(bands);
+    }
+    setBandColours(colours: readonly string[]) {
+      this.record.colours.push([...colours]);
     }
     setCut(cut: Cut | null) {
       this.record.cuts.push(cut);
@@ -553,6 +558,79 @@ describe("result view", () => {
     serve({ ...results, "/api/runs/r1/fields": { status: 200, bytes: readFixture("result-fields-three-vertices.bin") } });
     render(<ResultHarness quantity="vonMises" deformation="auto" />);
     expect((await screen.findByRole("alert")).textContent).toMatch(/do not belong together/);
+  });
+});
+
+/** The result view with the legend held in state as the app holds it, and its panels open (M17.1). */
+function LegendHarness({ legend: initial, panels }: { legend: ViewLegend | null; panels: ResultPanel[] }) {
+  const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
+  const [legend, setLegend] = useState<ViewLegend | null>(initial);
+  const [open, setOpen] = useState<ReadonlySet<ResultPanel>>(new Set(panels));
+  return (
+    <>
+      <span data-testid="legend-choice">{JSON.stringify(legend)}</span>
+      <Viewer
+        geometry={geometry()}
+        result={{ run: succeeded, quantity: "vonMises", deformation: "undeformed", units: UNITS, mode: 1, animate: false, legend }}
+        selection={selection}
+        onSelectionChange={setSelection}
+        onResultChange={(next) => setLegend(next.legend ?? null)}
+        resultPanels={open}
+        onResultPanelsChange={setOpen}
+        onSignedOut={() => {}}
+      />
+    </>
+  );
+}
+
+describe("legend control and statistics (M17.1)", () => {
+  it("draws the bands chosen over a fixed range, values beyond it in the end colours", async () => {
+    serve(results);
+    render(<LegendHarness legend={{ bands: 6, colourMap: "viridis", range: { min: 0, max: 60e6 } }} panels={[]} />);
+    const legend = await screen.findByLabelText("Legend");
+    const rows = [...legend.querySelectorAll("li")].map((li) => li.textContent);
+    expect(rows).toEqual(["50 to 60", "40 to 50", "30 to 40", "20 to 30", "10 to 20", "0 to 10"]);
+    expect(legend.textContent).toContain("Fixed range; values drawn run from 0 MPa to 90 MPa");
+    const view = scene.instances[0];
+    await vi.waitFor(() => expect(view?.colours.at(-1)).toEqual(bandColours("viridis", 6)));
+    // Vertex v carries v * 15 MPa: past 60 MPa it takes the last band.
+    expect([...(view?.bands.at(-1) ?? [])]).toEqual([0, 0.25, 0.5, 0.75, 1, 1, 1]);
+  });
+
+  it("fixes the range typed in the display unit, in SI, and goes back to the values drawn", async () => {
+    serve(results);
+    render(<LegendHarness legend={null} panels={["legend"]} />);
+    const panel = await screen.findByLabelText("Legend range");
+    expect(panel.textContent).toContain("Values drawn (0 MPa to 90 MPa)");
+    fireEvent.change(screen.getByLabelText("Legend to"), { target: { value: "45" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Fixed range" }));
+    expect(JSON.parse(screen.getByTestId("legend-choice").textContent ?? "")).toEqual({
+      bands: 9,
+      colourMap: "rainbow",
+      range: { min: 0, max: 45e6 },
+    });
+    fireEvent.change(screen.getByLabelText("Legend from"), { target: { value: "50" } });
+    expect(screen.getByText("The largest value must be above the smallest.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /Values drawn/ }));
+    expect(JSON.parse(screen.getByTestId("legend-choice").textContent ?? "")).toEqual({
+      bands: 9,
+      colourMap: "rainbow",
+      range: null,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Close the legend range" }));
+    expect(screen.queryByLabelText("Legend range")).toBeNull();
+  });
+
+  it("lists the largest and smallest value with where they are, the mean and the points", async () => {
+    serve(results);
+    render(<LegendHarness legend={null} panels={["statistics"]} />);
+    const panel = await screen.findByLabelText("Statistics");
+    expect(panel.textContent).toContain("Von Mises stress (MPa)");
+    expect(panel.textContent).toContain("Largest90 MPa at (0, 50, 0) mm");
+    expect(panel.textContent).toContain("Smallest0 MPa at (0, 0, 20) mm");
+    expect(panel.textContent).toContain("Mean over the area drawn");
+    expect(panel.textContent).toContain("Points7");
+    expect(panel.textContent).not.toMatch(/pass|fail|complian/i);
   });
 });
 

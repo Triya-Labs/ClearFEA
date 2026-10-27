@@ -110,13 +110,13 @@ export type CameraBasis = { right: [number, number, number]; up: [number, number
 export type Edges = "outlines" | "elements";
 
 /** A texture with one texel per result band, sampled without blending so bands stay sharp. */
-function bandTexture(): DataTexture {
-  const texels = new Uint8Array(BAND_COLOURS.length * 4);
-  BAND_COLOURS.forEach((hex, k) => {
+function bandTexture(colours: readonly string[]): DataTexture {
+  const texels = new Uint8Array(colours.length * 4);
+  colours.forEach((hex, k) => {
     const value = Number.parseInt(hex.slice(1), 16);
     texels.set([(value >> 16) & 255, (value >> 8) & 255, value & 255, 255], k * 4);
   });
-  const texture = new DataTexture(texels, BAND_COLOURS.length, 1);
+  const texture = new DataTexture(texels, colours.length, 1);
   texture.magFilter = NearestFilter;
   texture.minFilter = NearestFilter;
   texture.colorSpace = SRGBColorSpace;
@@ -214,6 +214,8 @@ export class ModelView {
   private pressedAt: { x: number; y: number } | null = null;
   private frame = 0;
   private bands: DataTexture | null = null;
+  /** The band colours from the smallest value's to the largest's (M17.1). */
+  private bandColours: readonly string[] = BAND_COLOURS;
   /** Whether a click picks a face; off while the model shows results. */
   private picking = true;
   private readonly markerLayer: HTMLDivElement;
@@ -321,7 +323,7 @@ export class ModelView {
     geometry.setAttribute("swing", new BufferAttribute(new Float32Array(mesh.positions.length), 3));
     if (bandCoordinates !== undefined) {
       geometry.setAttribute("uv", new BufferAttribute(bandUv(bandCoordinates), 2));
-      this.bands ??= bandTexture();
+      this.bands ??= bandTexture(this.bandColours);
     }
     geometry.setIndex(new BufferAttribute(mesh.indices, 1));
     geometry.computeVertexNormals();
@@ -494,6 +496,24 @@ export class ModelView {
   }
 
   /**
+   * Draws the result bands in these colours, from the smallest value's to the largest's, one
+   * per band (M17.1): the band coordinates stay as they are, so the colours follow the count.
+   * Kept across setMesh.
+   */
+  setBandColours(colours: readonly string[]): void {
+    if (colours.length === this.bandColours.length && colours.every((c, k) => c === this.bandColours[k])) return;
+    this.bandColours = [...colours];
+    const was = this.bands;
+    if (was === null) return;
+    this.bands = bandTexture(this.bandColours);
+    for (const shown of [this.surface, this.section]) {
+      if (shown?.material.map === was) shown.material.map = this.bands;
+    }
+    was.dispose();
+    this.requestRender();
+  }
+
+  /**
    * Hides the model beyond the cut plane and draws the section, or with null shows the whole
    * model again. setMesh clears it, so call this after it.
    */
@@ -514,7 +534,7 @@ export class ModelView {
       geometry.setAttribute("swing", new BufferAttribute(cut.swing ?? new Float32Array(cut.positions.length), 3));
       geometry.setIndex(new BufferAttribute(cut.indices, 1));
       geometry.computeBoundingSphere();
-      this.bands ??= bandTexture();
+      this.bands ??= bandTexture(this.bandColours);
       const material = new MeshStandardMaterial({
         map: this.bands,
         roughness: 0.75,

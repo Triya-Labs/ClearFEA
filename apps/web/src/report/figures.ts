@@ -513,8 +513,9 @@ async function drawView(
             frame === null ? null : { frame: frame.frame, positions: cut.mesh.positions, size: diagonal(solved.mesh.positions) },
         },
   );
-  const contour = contourOf(shape, drawn, { quantity: choice.quantity, units, local: frame }, cutValues);
+  const contour = contourOf(shape, drawn, { quantity: choice.quantity, units, legend: shows.legend, local: frame }, cutValues);
   if (typeof contour === "string") return contour;
+  view.setBandColours(contour.colours);
 
   view.setMesh(shape.mesh, "outlines", true, contour.coordinates, solved.mesh.positions);
   if (cut !== null && contour.cut !== null) {

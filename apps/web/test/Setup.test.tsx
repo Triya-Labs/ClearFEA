@@ -63,6 +63,7 @@ vi.mock("../src/viewer/ModelView", () => ({
       scene.arrows.push(arrows.map((a) => a.direction));
     }
     setBands() {}
+    setBandColours() {}
     setCut() {}
     setSwing() {}
     setHiddenFaces() {}

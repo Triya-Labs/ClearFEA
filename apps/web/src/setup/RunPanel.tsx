@@ -59,6 +59,7 @@ import {
   stopLimitSeconds,
   supportEdges,
   systemUnit,
+  type ViewLegend,
 } from "@clearfea/spec";
 import { Fragment, useEffect, useState } from "react";
 import { runFileUrl } from "../api/runs";
@@ -384,6 +385,9 @@ export type ResultChoice = {
   animate: boolean;
   /** The components a vector or tensor component is shown in (M16.2); null or left out: global. */
   components?: ResultComponents | null;
+  /** The legend's bands, colours and range (M17.1); null or left out: nine rainbow bands over
+   * the values drawn. */
+  legend?: ViewLegend | null;
 };
 
 /** The choice of components (M16.2): global axes, or along or about one of the run's systems.
@@ -429,7 +433,7 @@ export function offersComponents(run: Pick<RunView, "spec">, quantity: Quantity)
 }
 
 /** A modal run's mode shape has no true scale (M6.2). */
-const MODE_DEFORMATIONS: readonly Deformation[] = ["auto", "undeformed"];
+export const MODE_DEFORMATIONS: readonly Deformation[] = ["auto", "undeformed"];
 
 export const DEFORMATIONS: Record<Deformation, string> = {
   auto: "Deformed, exaggerated to be seen",

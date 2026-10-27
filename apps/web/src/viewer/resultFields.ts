@@ -5,6 +5,7 @@
 // packages/spec/fixtures/result-fields-three-vertices.bin. Values are SI throughout.
 
 import {
+  type ColourMap,
   type Deformation,
   type ResultComponents,
   type ResultFrame,
@@ -13,6 +14,7 @@ import {
   ResultQuantityValues,
   type RunView,
   systemAxes,
+  type ViewLegend,
 } from "@clearfea/spec";
 import { toSi } from "../units/convert";
 
@@ -415,9 +417,63 @@ export const BAND_COLOURS = [
   "#ff0000",
 ] as const;
 
-/** The band edges, smallest first: BANDS + 1 values from min to max. */
-export function bandEdges(min: number, max: number): number[] {
-  return Array.from({ length: BANDS + 1 }, (_, k) => min + ((max - min) * k) / BANDS);
+/** The band edges, smallest first: bands + 1 values from min to max. */
+export function bandEdges(min: number, max: number, bands = BANDS): number[] {
+  return Array.from({ length: bands + 1 }, (_, k) => min + ((max - min) * k) / bands);
+}
+
+/** The colour maps the legend offers (M17.1, ADR-118), each as colours from the smallest value
+ * to the largest that the bands are sampled from. Rainbow is the default, and with nine bands
+ * its colours are BAND_COLOURS exactly, so a figure drawn before M17 keeps its colours. */
+export const COLOUR_MAPS: Record<ColourMap, { label: string; stops: readonly string[] }> = {
+  rainbow: { label: "Rainbow", stops: BAND_COLOURS },
+  coolWarm: {
+    label: "Cool to warm",
+    stops: ["#3b4cc0", "#6282ea", "#8db0fe", "#b8d0f9", "#dddddd", "#f5c4ac", "#f49a7b", "#de604d", "#b40426"],
+  },
+  viridis: {
+    label: "Viridis",
+    stops: ["#440154", "#472d7b", "#3b528b", "#2c728e", "#21918c", "#28ae80", "#5ec962", "#addc30", "#fde725"],
+  },
+  greyscale: { label: "Greyscale", stops: ["#1f1f1f", "#f2f2f2"] },
+};
+
+/** The fewest and most bands the legend offers. */
+export const MIN_BANDS = 3;
+export const MAX_BANDS = 16;
+
+/** How the bands are drawn when nothing else is chosen: nine rainbow bands over the values drawn. */
+export const DEFAULT_LEGEND: ViewLegend = { bands: BANDS, colourMap: "rainbow", range: null };
+
+/**
+ * One colour per band, from the smallest value's to the largest's: the map's stops sampled
+ * evenly, its first and last stop at the ends, by straight lines between neighbouring stops.
+ */
+export function bandColours(map: ColourMap, bands: number): string[] {
+  const stops = COLOUR_MAPS[map].stops.map((hex) => Number.parseInt(hex.slice(1), 16));
+  const channel = (rgb: number, shift: number) => (rgb >> shift) & 255;
+  return Array.from({ length: bands }, (_, k) => {
+    const at = bands === 1 ? 0 : (k * (stops.length - 1)) / (bands - 1);
+    const lo = Math.min(Math.floor(at), stops.length - 1);
+    const hi = Math.min(lo + 1, stops.length - 1);
+    const f = at - lo;
+    const a = stops[lo] ?? 0;
+    const b = stops[hi] ?? 0;
+    const mixed = [16, 8, 0].map((shift) => Math.round(channel(a, shift) + f * (channel(b, shift) - channel(a, shift))));
+    return `#${mixed.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+  });
+}
+
+/** The legend settings with every value in its allowed range; a fixed range must have max > min. */
+export function legendSettings(legend: ViewLegend | null | undefined): ViewLegend {
+  if (legend == null) return DEFAULT_LEGEND;
+  const bands = Math.min(Math.max(Math.round(legend.bands), MIN_BANDS), MAX_BANDS);
+  const colourMap = legend.colourMap in COLOUR_MAPS ? legend.colourMap : "rainbow";
+  const range =
+    legend.range !== null && Number.isFinite(legend.range.min) && Number.isFinite(legend.range.max) && legend.range.max > legend.range.min
+      ? legend.range
+      : null;
+  return { bands, colourMap, range };
 }
 
 /** Where a value falls between min and max, 0 to 1, for the band texture. */

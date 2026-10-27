@@ -3,7 +3,9 @@
 // and Results, each in labelled groups of large buttons. It only calls what the tree and the
 // settings panels already do (open an item, add a support or load, generate the mesh, start a
 // run, pick the contour), so every command stays reachable there too. The tab follows the item
-// open in the tree; a click on a tab shows another one.
+// open in the tree; a click on a tab shows another one. The Results tab (M17.1, ADR-118) groups
+// what the result view shows (quantity, components, shape or mode), the legend (colours, bands,
+// range) and the result tools.
 
 import {
   type AnalysisType,
@@ -118,13 +120,14 @@ export function tabOf(item: string, hasResults: boolean): RibbonTab {
   return "setup";
 }
 
-function Command({
+export function Command({
   icon: Icon,
   label,
   title,
   onClick,
   disabled = false,
   active = false,
+  pressed,
   primary = false,
 }: {
   icon: LucideIcon;
@@ -133,6 +136,8 @@ function Command({
   onClick: () => void;
   disabled?: boolean;
   active?: boolean;
+  /** For a command that turns something on and off (M17.1): whether it is on. */
+  pressed?: boolean;
   primary?: boolean;
 }) {
   return (
@@ -140,6 +145,7 @@ function Command({
       type="button"
       className={`ribbon-command${primary ? " ribbon-primary" : ""}`}
       aria-current={active ? "true" : undefined}
+      aria-pressed={pressed}
       title={title}
       disabled={disabled}
       onClick={onClick}
@@ -150,7 +156,7 @@ function Command({
   );
 }
 
-function Group({ label, children }: { label: string; children: ReactNode }) {
+export function Group({ label, children }: { label: string; children: ReactNode }) {
   return (
     <fieldset className="ribbon-group" aria-label={`${label} commands`}>
       <div className="ribbon-group-body">{children}</div>
@@ -180,7 +186,7 @@ export type RibbonProps = {
   solve: { run: () => void; disabled: string | null };
   /** Cancels the running job, or null when none is running. */
   cancel: (() => void) | null;
-  /** The contour and shape controls of the run shown, when it has results. */
+  /** The result, legend and tool groups of the run shown, when it has results (M17.1). */
   results?: ReactNode;
 };
 
@@ -410,7 +416,7 @@ export function Ribbon(props: RibbonProps) {
                 onClick={() => onOpen("run")}
               />
             </Group>
-            {hasResults && props.results && <Group label="Contour">{props.results}</Group>}
+            {hasResults && props.results}
             <Group label="Report">
               <Command
                 icon={FileText}

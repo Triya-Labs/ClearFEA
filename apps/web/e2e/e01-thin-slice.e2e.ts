@@ -363,6 +363,44 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await page.screenshot({ path: `${OUT}/e01-view.png` });
   });
 
+  await test.step("choose the legend's colours, bands and range and read the statistics in the ribbon (M17.1)", async () => {
+    const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
+    await expect(ribbon.getByRole("tab", { name: "Results" })).toHaveAttribute("aria-selected", "true");
+    await ribbon.getByLabel("Contour").selectOption("vonMises");
+    const legend = page.getByRole("region", { name: "Legend", exact: true });
+    const max = page.locator(".viewer-marker-max");
+    await expect(legend).toContainText("Von Mises stress (MPa)");
+    await expect(max).toHaveText(/^Max [\d.e+-]+ MPa$/);
+    const largest = Number(/Max ([\d.e+-]+) MPa/.exec((await max.textContent()) ?? "")?.[1]);
+    await ribbon.getByLabel("Colours").selectOption("viridis");
+    await ribbon.getByLabel("Bands").selectOption("6");
+    await expect(legend.getByRole("listitem")).toHaveCount(6);
+    // A fixed range up to half the largest value: the top band starts below it.
+    await ribbon.getByRole("button", { name: "Range" }).click();
+    const range = page.getByRole("region", { name: "Legend range", exact: true });
+    await range.getByLabel("Legend from").fill("0");
+    await range.getByLabel("Legend to").fill(String(Number((largest / 2).toPrecision(3))));
+    await range.getByRole("radio", { name: "Fixed range" }).check();
+    await expect(legend).toContainText("Fixed range; values drawn run from");
+    await expect(ribbon.getByRole("button", { name: "Fixed range" })).toBeVisible();
+    // The statistics' largest value is the max marker's, here on the cut plane's section too.
+    await ribbon.getByRole("button", { name: "Statistics" }).click();
+    const statistics = page.getByRole("region", { name: "Statistics", exact: true });
+    await expect(statistics).toContainText(`Largest${largest} MPa at (`);
+    await expect(statistics).toContainText(/Smallest[\d.e+-]+ MPa at \(/);
+    await expect(statistics).toContainText(/Mean over the area drawn[\d.e+-]+ MPa/);
+    await expect(page.locator("body")).not.toContainText(/\b(PASS|FAIL)\b|compliant/i);
+    await page.screenshot({ path: `${OUT}/e01-legend-statistics.png` });
+    // Back to the default legend for the steps that follow.
+    await range.getByRole("radio", { name: /Values drawn/ }).check();
+    await ribbon.getByLabel("Colours").selectOption("rainbow");
+    await ribbon.getByLabel("Bands").selectOption("9");
+    await expect(legend.getByRole("listitem")).toHaveCount(9);
+    await range.getByRole("button", { name: "Close the legend range" }).click();
+    await statistics.getByRole("button", { name: "Close the statistics" }).click();
+    await expect(statistics).toHaveCount(0);
+  });
+
   await test.step("show the result in units of its own without running again (M3.7)", async () => {
     // The one units table, so the test has no conversion factor of its own (CLAUDE.md).
     const table = JSON.parse(readFileSync(new URL("../../../packages/spec/units.json", import.meta.url), "utf8")) as {

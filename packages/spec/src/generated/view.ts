@@ -57,6 +57,13 @@ export type ResultQuantity =
  */
 export type Deformation = "undeformed" | "true" | "auto";
 /**
+ * The colours of the result bands from the smallest value to the largest (M17.1, ADR-118): rainbow (blue to red, the default), cool to warm (blue through white to red), viridis (purple through green to yellow) or greyscale (black to white).
+ *
+ * This interface was referenced by `View`'s JSON-Schema
+ * via the `definition` "ColourMap".
+ */
+export type ColourMap = "rainbow" | "coolWarm" | "viridis" | "greyscale";
+/**
  * This interface was referenced by `View`'s JSON-Schema
  * via the `definition` "ViewName".
  */
@@ -103,6 +110,20 @@ export interface ViewCut {
   flipped: boolean;
 }
 /**
+ * How the result bands are drawn (M17.1, ADR-118): how many bands, in which colours, and over the values drawn (range null) or a fixed range in SI units, values beyond it taking the end colours. Display only: no value is computed differently.
+ *
+ * This interface was referenced by `View`'s JSON-Schema
+ * via the `definition` "ViewLegend".
+ */
+export interface ViewLegend {
+  bands: number;
+  colourMap: ColourMap;
+  range: {
+    min: number;
+    max: number;
+  } | null;
+}
+/**
  * What a view saved on results shows. Probes are not kept: they belong to one run's mesh.
  *
  * This interface was referenced by `View`'s JSON-Schema
@@ -124,6 +145,10 @@ export interface ViewResult {
    * The components the quantity is shown in (M16.2); left out or null for global axes.
    */
   components?: ResultComponents | null;
+  /**
+   * The legend's bands, colours and range (M17.1); left out or null for 9 rainbow bands over the values drawn.
+   */
+  legend?: ViewLegend | null;
 }
 /**
  * This interface was referenced by `View`'s JSON-Schema
@@ -187,6 +212,9 @@ export const validateResultComponents = validator<ResultComponents>(schema, "Res
 export const DeformationValues = ["undeformed", "true", "auto"] as const satisfies readonly Deformation[];
 export const validateDeformation = validator<Deformation>(schema, "Deformation");
 export const validateViewCut = validator<ViewCut>(schema, "ViewCut");
+export const ColourMapValues = ["rainbow", "coolWarm", "viridis", "greyscale"] as const satisfies readonly ColourMap[];
+export const validateColourMap = validator<ColourMap>(schema, "ColourMap");
+export const validateViewLegend = validator<ViewLegend>(schema, "ViewLegend");
 export const validateViewResult = validator<ViewResult>(schema, "ViewResult");
 export const validateViewSettings = validator<ViewSettings>(schema, "ViewSettings");
 export const validateViewName = validator<ViewName>(schema, "ViewName");

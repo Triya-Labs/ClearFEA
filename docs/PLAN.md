@@ -283,7 +283,7 @@ M16.1 then M16.2; M16.3 and M16.4 beside them.
 
 **Goal:** a full results ribbon with animation, a consistent visual design, and the colleagues invited back (ADR-118, ADR-119).
 
-- [ ] M17.1 Ribbon layout, legend control (fixed range, bands, colour map), statistics panel.
+- [x] M17.1 Ribbon layout, legend control (fixed range, bands, colour map), statistics panel.
 - [ ] M17.2 Animation of the deformed shape and of modes; screenshot and video capture.
 - [ ] M17.3 Iso-surface and threshold filter.
 - [ ] M17.4 Design pass: tokens, icons, empty states, loading skeletons, toasts; screenshots for review.
