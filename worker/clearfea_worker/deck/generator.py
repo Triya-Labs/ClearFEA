@@ -49,7 +49,7 @@ from .constraints import (
 )
 from .coordinates import GLOBAL, item_axes, system_axes
 from .elements import CCX_NODE_ORDER, ELEMENT_TYPE
-from .linalg import Vector, norm
+from .linalg import Vector, dot, norm
 from .loads import (
     Spring,
     body_loads,
@@ -852,6 +852,12 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
         out.extend(_lines(n + 1 for n in nodes))
 
     groups = [] if fixed_only else _constraint_groups(held, fixed_nodes)
+    # The directions 1 to 3 of each node given a *TRANSFORM below, for its point loads.
+    own_axes = {
+        n: frame.axes
+        for n, h in held.items()
+        if not fixed_only and n not in fixed_nodes and (frame := hold_frame(h)).transformed
+    }
     if groups:
         out.append("** Nodes held by prescribed displacements and frictionless supports, grouped")
         out.append("** by how they are held; a *TRANSFORM gives a group its own directions 1 to 3")
@@ -1106,6 +1112,10 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
     if cloads:
         out.append("*CLOAD")
         for node, force in cloads.items():
+            # CalculiX applies a node's load in its *TRANSFORM directions when it has one.
+            axes = own_axes.get(node)
+            if axes is not None:
+                force = (dot(axes[0], force), dot(axes[1], force), dot(axes[2], force))
             out.extend(
                 f"{node + 1}, {i + 1}, {_number(force[i])}" for i in range(3) if force[i] != 0.0
             )

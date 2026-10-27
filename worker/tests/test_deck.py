@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from clearfea_worker.deck import DeckError, generate_deck
+from clearfea_worker.deck.applied import force_loads
 from clearfea_worker.deck.elements import (
     CCX_EDGES,
     CCX_FACE_NUMBER,
@@ -988,6 +989,32 @@ def test_force_cloads_add_up_to_the_entered_force() -> None:
         _, dof, value = line.split(", ")
         total[int(dof) - 1] += float(value)
     assert total == pytest.approx([1500.0, 0.0, -250 * 4.4482216152605], rel=1e-12)
+
+
+def test_a_point_load_on_a_node_with_its_own_axes_is_written_in_those_axes() -> None:
+    # CalculiX applies a *CLOAD in the node's *TRANSFORM directions (M16.1): rotated back,
+    # each node's load is the global one the loads module worked out.
+    spec = local_axes_spec()
+    mesh = two_tets(order=2)
+    text = deck(spec, mesh)
+    sets = dict(re.findall(r"\*NSET, NSET=(C\d+)\n((?:[\d, ]+\n)+)", text))
+    axes: dict[int, list[list[float]]] = {}
+    for name, line in re.findall(r"\*TRANSFORM, NSET=(C\d+), TYPE=R\n(.+)\n", text):
+        v = [float(x) for x in line.split(", ")]
+        a, b = v[:3], v[3:]
+        c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+        for n in re.findall(r"\d+", sets[name]):
+            axes[int(n)] = [a, b, c]
+    written: dict[int, list[float]] = {}
+    for line in text.split("*CLOAD\n")[1].split("*")[0].strip().splitlines():
+        node, dof, value = line.split(", ")
+        written.setdefault(int(node), [0.0, 0.0, 0.0])[int(dof) - 1] = float(value)
+    expected = force_loads(SimulationSpec.model_validate(spec), mesh)
+    assert any(node in axes for node in written)
+    for node, f in written.items():
+        q = axes.get(node, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        back = [sum(q[k][i] * f[k] for k in range(3)) for i in range(3)]
+        assert back == pytest.approx(list(expected[node - 1]), rel=1e-9, abs=1e-9)
 
 
 def remote_load_spec(change) -> dict:  # type: ignore[no-untyped-def]
