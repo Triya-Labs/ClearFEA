@@ -624,6 +624,14 @@ export type ViewerCapture = {
   record: () => Promise<Blob | string>;
 };
 
+/** The viewer's own tools the ribbon's View group works (close of M17, ADR-118): the cut plane
+ * on and off, the saved views panel (null without a simulation) and clearing the probes. */
+export type ViewerTools = {
+  cut: () => void;
+  views: (() => void) | null;
+  clearProbes: () => void;
+};
+
 /** The result panels the ribbon opens over the viewer (M17.1): the legend's range and the
  * statistics of the quantity drawn. */
 export type ResultPanel = "legend" | "statistics" | "iso" | "threshold";
@@ -1252,6 +1260,7 @@ export function Viewer({
   resultPanels = NO_PANELS,
   onResultPanelsChange,
   capture,
+  tools,
 }: {
   /** The geometry to draw; a shared run's page passes what it knows of it (M8.7). */
   geometry: Pick<GeometryView, "id" | "status" | "scaling"> | null;
@@ -1287,6 +1296,8 @@ export function Viewer({
   onResultPanelsChange?: (next: Set<ResultPanel>) => void;
   /** Set to the result view's screenshot and video capture while results are drawn (M17.2). */
   capture?: MutableRefObject<ViewerCapture | null>;
+  /** Set to the viewer's tools the ribbon works (close of M17). */
+  tools?: MutableRefObject<ViewerTools | null>;
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const view = useRef<ModelView | null>(null);
@@ -1856,6 +1867,18 @@ export function Viewer({
       capture.current = null;
     };
   }, [capture, legend, animate, paused, speed]);
+  // The ribbon's View group works the viewer's own tools (close of M17).
+  useEffect(() => {
+    if (tools === undefined) return;
+    tools.current = {
+      cut: () => setCutSetting((was) => (was === null ? { axis: 0, at: 0.5, flipped: false } : null)),
+      views: simulationId === null ? null : () => setPanel((was) => (was === "views" ? null : "views")),
+      clearProbes: () => setProbes([]),
+    };
+    return () => {
+      tools.current = null;
+    };
+  }, [tools, simulationId]);
   const closePanel = (which: ResultPanel) => {
     const next = new Set(resultPanels);
     next.delete(which);

@@ -290,7 +290,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
   });
 
   await test.step("cut the model across x and then y (M3.4)", async () => {
-    await page.getByRole("button", { name: "Clear probes" }).click();
+    await page.getByRole("region", { name: "Probes", exact: true }).getByRole("button", { name: "Clear probes" }).click();
     await page.getByLabel("Cut plane", { exact: true }).check();
     const cut = page.getByRole("region", { name: "Cut plane", exact: true });
     // Across x through the middle of the block, x = 20 mm.
@@ -463,6 +463,32 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await iso.getByRole("button", { name: "Close the iso-surface" }).click();
     await threshold.getByRole("button", { name: "Close the threshold" }).click();
     await expect(threshold).toHaveCount(0);
+  });
+
+  await test.step("work the cut plane, saved views and downloads from the ribbon (close of M17)", async () => {
+    const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
+    // Each command turns its tool over: on if it was off, off if it was on.
+    const cut = page.getByRole("region", { name: "Cut plane", exact: true });
+    const cutWas = await cut.count();
+    await ribbon.getByRole("button", { name: "Cut plane" }).click();
+    await expect(cut).toHaveCount(1 - cutWas);
+    if (cutWas === 0) await expect(cut).toContainText(/Cuts [\d,]+ elements\./, { timeout: 60_000 });
+    await ribbon.getByRole("button", { name: "Cut plane" }).click();
+    await expect(cut).toHaveCount(cutWas);
+    const views = page.getByRole("region", { name: "Saved views", exact: true });
+    const viewsWere = await views.count();
+    await ribbon.getByRole("button", { name: "Saved views" }).click();
+    await expect(views).toHaveCount(1 - viewsWere);
+    if (viewsWere === 0) await expect(views.getByRole("button", { name: "σ1 cut at mid-length", exact: true })).toBeVisible();
+    await ribbon.getByRole("button", { name: "Saved views" }).click();
+    await expect(views).toHaveCount(viewsWere);
+    const [file] = await Promise.all([
+      page.waitForEvent("download", { timeout: 30_000 }),
+      ribbon.getByRole("button", { name: "Reactions CSV" }).click(),
+    ]);
+    expect(file.suggestedFilename()).toMatch(/^clearfea-run-[0-9a-f]{8}-reactions\.csv$/);
+    await expect(page.locator(".toasts")).toContainText(`Saved ${file.suggestedFilename()}.`);
+    await page.screenshot({ path: `${OUT}/e01-ribbon-view-export.png` });
   });
 
   await test.step("show the result in units of its own without running again (M3.7)", async () => {

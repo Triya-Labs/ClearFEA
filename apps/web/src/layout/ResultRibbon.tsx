@@ -1,15 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Results tab's own groups (M17.1, ADR-118): what the result view shows (the quantity, its
 // components and the shape, or a modal run's mode and shape), the legend (colours, number of
-// bands and the range panel) and the result tools (statistics). They change only what is drawn:
-// the run's values stay as solved.
+// bands and the range panel), the animation, capture, the viewer's cut plane, saved views and
+// probes, the result tools (statistics, iso-surface, threshold) and the run's export files
+// (ADR-118). They change only what is drawn: the run's values stay as solved.
 
 import type { ColourMap, RunView } from "@clearfea/spec";
-import { Camera, ChartNoAxesColumn, Filter, Layers2, Pause, Play, Ruler, Square, Video } from "lucide-react";
+import {
+  Camera,
+  ChartNoAxesColumn,
+  Eraser,
+  Eye,
+  FileBox,
+  FileSpreadsheet,
+  Filter,
+  Layers2,
+  Pause,
+  Play,
+  Ruler,
+  Scissors,
+  Square,
+  Video,
+} from "lucide-react";
 import { type MutableRefObject, useState } from "react";
 import { useToast } from "../ui/Toasts";
 import { saveBlob } from "../saveBlob";
-import type { ResultPanel, ViewerCapture } from "./Viewer";
+import { type ExportKind, exportRun, exportsOf } from "../setup/RunExport";
+import type { ExportUnits } from "../viewer/resultExport";
+import type { ResultPanel, ViewerCapture, ViewerTools } from "./Viewer";
 import { Command, Group } from "./Ribbon";
 import {
   ComponentsField,
@@ -25,6 +43,7 @@ import {
   componentName,
   isModalRun,
   isThermalRun,
+  isThermalStressRun,
   legendSettings,
   MAX_BANDS,
   MIN_BANDS,
@@ -49,6 +68,14 @@ export function captureName(name: string, extension: string): string {
   return `clearfea-${slug === "" ? "result" : slug}.${extension}`;
 }
 
+/** The export commands' short names; their titles give the files' full names. */
+const EXPORT_LABELS: Record<ExportKind, string> = {
+  nodes: "Nodes CSV",
+  reactions: "Reactions CSV",
+  heatFlows: "Heat flows CSV",
+  vtk: "VTK file",
+};
+
 const BAND_COUNTS = Array.from({ length: MAX_BANDS - MIN_BANDS + 1 }, (_, k) => MIN_BANDS + k);
 
 export function ResultRibbon({
@@ -58,8 +85,10 @@ export function ResultRibbon({
   panels,
   onPanelsChange,
   capture,
+  tools,
+  units,
 }: {
-  run: Pick<RunView, "spec" | "result">;
+  run: RunView;
   /** The choice as the run can show it (runChoice). */
   choice: ResultChoice;
   onChange: (next: Partial<ResultChoice>) => void;
@@ -67,7 +96,12 @@ export function ResultRibbon({
   onPanelsChange: (next: Set<ResultPanel>) => void;
   /** The viewer's capture of what it draws (M17.2). */
   capture: MutableRefObject<ViewerCapture | null>;
+  /** The viewer's cut plane, saved views and probes (close of M17). */
+  tools: MutableRefObject<ViewerTools | null>;
+  /** The units the results are shown in, for the CSV files. */
+  units: ExportUnits;
 }) {
+  const [exporting, setExporting] = useState<ExportKind | null>(null);
   const [recording, setRecording] = useState(false);
   const toast = useToast();
   const problem = (text: string) => toast.show(text, "problem");
@@ -97,6 +131,15 @@ export function ResultRibbon({
     toast.show(`Video saved as ${file}.`);
   };
   const modal = isModalRun(run);
+  const save = (kind: ExportKind) => {
+    const result = run.result;
+    if (result === null || result === undefined) return;
+    setExporting(kind);
+    exportRun(kind, run, result, units)
+      .then((file) => toast.show(`Saved ${file}.`))
+      .catch((error: unknown) => problem(error instanceof Error ? error.message : String(error)))
+      .finally(() => setExporting(null));
+  };
   const legend = legendSettings(choice.legend);
   const modes = run.result?.frequencies?.length ?? 0;
   const toggle = (panel: ResultPanel) => {
@@ -252,6 +295,26 @@ export function ResultRibbon({
           onClick={() => void recordVideo()}
         />
       </Group>
+      <Group label="View">
+        <Command
+          icon={Scissors}
+          label="Cut plane"
+          title="Cut the model with a plane and look inside, or take the cut away"
+          onClick={() => tools.current?.cut()}
+        />
+        <Command
+          icon={Eye}
+          label="Saved views"
+          title="Save the camera, hidden bodies and result display, and go back to them"
+          onClick={() => tools.current?.views?.()}
+        />
+        <Command
+          icon={Eraser}
+          label="Clear probes"
+          title="Take away the values probed by clicking on the model"
+          onClick={() => tools.current?.clearProbes()}
+        />
+      </Group>
       <Group label="Tools">
         <Command
           icon={ChartNoAxesColumn}
@@ -275,6 +338,20 @@ export function ResultRibbon({
           onClick={() => toggle("threshold")}
         />
       </Group>
+      {!modal && run.result != null && (
+        <Group label="Export">
+          {exportsOf(run, run.result, thermal, isThermalStressRun(run)).map(({ kind, label, disabled }) => (
+            <Command
+              key={kind}
+              icon={kind === "vtk" ? FileBox : FileSpreadsheet}
+              label={exporting === kind ? "Preparing…" : EXPORT_LABELS[kind]}
+              title={`Save ${label}: CSV in the units shown, VTK in SI units for ParaView`}
+              disabled={exporting !== null || disabled}
+              onClick={() => save(kind)}
+            />
+          ))}
+        </Group>
+      )}
     </>
   );
 }

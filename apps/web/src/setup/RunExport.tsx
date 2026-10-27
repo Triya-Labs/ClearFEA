@@ -12,7 +12,8 @@ import { parseResultFields } from "../viewer/resultFields";
 import { parseVolumeMesh } from "../viewer/section";
 import { saveBlob } from "../saveBlob";
 
-type Kind = "nodes" | "reactions" | "heatFlows" | "vtk";
+export type ExportKind = "nodes" | "reactions" | "heatFlows" | "vtk";
+type Kind = ExportKind;
 
 /** Saves Blob parts as a file through a temporary link. */
 function save(parts: BlobPart[], type: string, name: string): void {
@@ -25,6 +26,50 @@ async function meshAndNodes(runId: string) {
   if (mesh.kind !== "ok") throw new Error(mesh.problem);
   if (nodes.kind !== "ok") throw new Error(nodes.problem);
   return { mesh: parseVolumeMesh(mesh.value), nodes: parseResultFields(nodes.value) };
+}
+
+/** The files a run offers, with their labels, and whether each can be made. */
+export function exportsOf(
+  run: Pick<RunView, "files">,
+  result: SolveResult,
+  thermal: boolean,
+  thermalStress: boolean,
+): { kind: ExportKind; label: string; disabled: boolean }[] {
+  const hasNodes = run.files.includes("nodes.bin");
+  return [
+    { kind: "nodes" as const, label: "Results at every node (CSV)", disabled: !hasNodes },
+    ...(thermal ? [] : [{ kind: "reactions" as const, label: "Reactions and loads (CSV)", disabled: false }]),
+    ...(thermal || thermalStress
+      ? [{ kind: "heatFlows" as const, label: "Heat flows (CSV)", disabled: result.heatFlows === undefined }]
+      : []),
+    { kind: "vtk" as const, label: "Mesh and results (VTK)", disabled: !hasNodes },
+  ];
+}
+
+/** Makes one export file of the run and saves it; gives the file's name, or throws the problem. */
+export async function exportRun(kind: ExportKind, run: RunView, result: SolveResult, units: ExportUnits): Promise<string> {
+  const base = `clearfea-run-${run.id.slice(0, 8)}`;
+  if (kind === "heatFlows") {
+    save([heatFlowsCsv(result, run.spec, units)], "text/csv;charset=utf-8", `${base}-heat-flows.csv`);
+    return `${base}-heat-flows.csv`;
+  }
+  if (kind === "reactions") {
+    save([reactionsCsv(result, run.spec, units)], "text/csv;charset=utf-8", `${base}-reactions.csv`);
+    return `${base}-reactions.csv`;
+  }
+  const { mesh, nodes } = await meshAndNodes(run.id);
+  if (kind === "vtk") {
+    save(vtuParts(mesh, nodes), "application/octet-stream", `${base}.vtu`);
+    return `${base}.vtu`;
+  }
+  // A large model takes many seconds to write as text: let the page redraw between chunks.
+  const chunks: string[] = [];
+  for (const chunk of nodeCsvChunks(mesh, nodes, units)) {
+    chunks.push(chunk);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  save(chunks, "text/csv;charset=utf-8", `${base}-nodes.csv`);
+  return `${base}-nodes.csv`;
 }
 
 export function RunExport({
@@ -47,52 +92,24 @@ export function RunExport({
   const [busy, setBusy] = useState<Kind | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const hasNodes = run.files.includes("nodes.bin");
-  const base = `clearfea-run-${run.id.slice(0, 8)}`;
 
   const start = (kind: Kind) => {
     setBusy(kind);
     setProblem(null);
-    const work = async () => {
-      if (kind === "heatFlows") {
-        save([heatFlowsCsv(result, run.spec, units)], "text/csv;charset=utf-8", `${base}-heat-flows.csv`);
-        return;
-      }
-      if (kind === "reactions") {
-        save([reactionsCsv(result, run.spec, units)], "text/csv;charset=utf-8", `${base}-reactions.csv`);
-        return;
-      }
-      const { mesh, nodes } = await meshAndNodes(run.id);
-      if (kind === "vtk") {
-        save(vtuParts(mesh, nodes), "application/octet-stream", `${base}.vtu`);
-        return;
-      }
-      // A large model takes many seconds to write as text: let the page redraw between chunks.
-      const chunks: string[] = [];
-      for (const chunk of nodeCsvChunks(mesh, nodes, units)) {
-        chunks.push(chunk);
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
-      save(chunks, "text/csv;charset=utf-8", `${base}-nodes.csv`);
-    };
-    work()
+    exportRun(kind, run, result, units)
       .catch((error: unknown) => setProblem(error instanceof Error ? error.message : String(error)))
       .finally(() => setBusy(null));
   };
-
-  const button = (kind: Kind, label: string, disabled = false) => (
-    <button type="button" onClick={() => start(kind)} disabled={busy !== null || disabled}>
-      {busy === kind ? "Preparing…" : label}
-    </button>
-  );
 
   return (
     <section aria-label="Export">
       <h3 className="pane-subtitle">Export</h3>
       <div className="export-buttons">
-        {button("nodes", "Results at every node (CSV)", !hasNodes)}
-        {!thermal && button("reactions", "Reactions and loads (CSV)")}
-        {(thermal || thermalStress) && button("heatFlows", "Heat flows (CSV)", result.heatFlows === undefined)}
-        {button("vtk", "Mesh and results (VTK)", !hasNodes)}
+        {exportsOf(run, result, thermal, thermalStress).map(({ kind, label, disabled }) => (
+          <button key={kind} type="button" onClick={() => start(kind)} disabled={busy !== null || disabled}>
+            {busy === kind ? "Preparing…" : label}
+          </button>
+        ))}
       </div>
       <p className="field-hint">
         {thermal

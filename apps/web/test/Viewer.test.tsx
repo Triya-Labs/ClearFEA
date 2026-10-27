@@ -3,7 +3,15 @@ import { emptySimulationSpec, type GeometryView, type RunView, type ViewLegend }
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Deformation, hiddenFacesOf, type ResultPanel, toggleFace, Viewer, type ViewerCapture } from "../src/layout/Viewer";
+import {
+  type Deformation,
+  hiddenFacesOf,
+  type ResultPanel,
+  toggleFace,
+  Viewer,
+  type ViewerCapture,
+  type ViewerTools,
+} from "../src/layout/Viewer";
 import { NO_VIDEO } from "../src/viewer/capture";
 import type { DisplayMesh } from "../src/viewer/displayMesh";
 import type { CameraView, Cut, Marker, ModelViewEvents, Overlay, SwingOptions } from "../src/viewer/ModelView";
@@ -639,6 +647,39 @@ describe("legend control and statistics (M17.1)", () => {
     expect(panel.textContent).toContain("Mean over the area drawn");
     expect(panel.textContent).toContain("Points7");
     expect(panel.textContent).not.toMatch(/pass|fail|complian/i);
+  });
+});
+
+describe("the ribbon's View group (close of M17)", () => {
+  it("turns the cut plane on and off and clears the probes; saved views need a simulation", async () => {
+    serve(results);
+    const tools = { current: null as ViewerTools | null };
+    function ToolsHarness() {
+      const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
+      return (
+        <Viewer
+          geometry={geometry()}
+          result={{ run: succeeded, quantity: "vonMises", deformation: "auto", units: UNITS, mode: 1, animate: false }}
+          selection={selection}
+          onSelectionChange={setSelection}
+          tools={tools}
+          onSignedOut={() => {}}
+        />
+      );
+    }
+    render(<ToolsHarness />);
+    await screen.findByLabelText("Legend");
+    expect(tools.current?.views).toBeNull();
+    act(() => tools.current?.cut());
+    expect(screen.getByLabelText("Cut plane", { selector: "section" })).toBeTruthy();
+    act(() => tools.current?.cut());
+    expect(screen.queryByLabelText("Cut plane", { selector: "section" })).toBeNull();
+    const view = scene.instances[0];
+    act(() => view?.events.onProbe?.(4));
+    const probes = screen.getByLabelText("Probes");
+    expect(probes.querySelectorAll("li")).toHaveLength(1);
+    act(() => tools.current?.clearProbes());
+    expect(probes.querySelectorAll("li")).toHaveLength(0);
   });
 });
 

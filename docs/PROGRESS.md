@@ -266,6 +266,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 
 ## Handoff notes
 
+> Close M17, part 1 (2026-10-27, ADR-145): looked for items listed but not built. ADR-118 has the results ribbon group the cut plane, probes, saved views and downloads; M17.1 to M17.3 left them beside the viewer and in the run panel only. The Results tab now has a **View** group (Cut plane, Saved views, Clear probes), which works the viewer's own tools through the `tools` ref (`ViewerTools` in `Viewer.tsx`), and an **Export** group (nodes, reactions and heat flows CSV, VTK), which uses the run panel's export code (`exportsOf`, `exportRun` in `RunExport.tsx`); E-01 works both. Everything else in M17.1 to M17.5 matched PLAN.md and ADR-118 and ADR-141 to ADR-144. Next: the phase-end run on main, then link it in the Milestones table (part 2).
+
 > M17.5 (2026-10-27): docs only. The admin guide's picture is now E-08's Overview screenshot. The Access step of an invitation (admin guide section 1, step 0) is written for a people policy that lists addresses, since how his policy admits people is not recorded; if it admits by another rule, the step is a no-op. The **Cloud machines** settings group is AWS-only and left in place (the guide says to leave it). Next: close M17.
 
 > M17.4 (2026-10-27, ADR-144): the shared pieces are in `src/ui/`: `Loading` (role status, aria-busy, the label stays in the text so tests and screen readers find it), `EmptyState` (icon, title, text, action) and `Toasts` (`ToastProvider` in `main.tsx` around the workbench and the shared run page, `useToast().show(text, kind)`; a "done" toast goes after `TOAST_MS`, a "problem" toast stays until closed; without a provider toasts are dropped, so components tested alone need nothing). The tokens are at the top of `styles.css` (`--text-*`, `--radius-*`, `--space-*`, `--skeleton*`); `home.css` uses them too. Empty texts kept their exact wording as the title, since tests find them by it. Smaller empty notes (admin details, storage "None.") stay plain lines. Next: M17.5.
@@ -622,6 +624,8 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 ## Log
 
 ### 2026-10-27
+
+- Close M17, part 1: the results ribbon's View and Export groups (ADR-145), found missing in the close check. Learned: the ribbon's fields list their options in their accessible name, so E-01 finds them by the start of the label.
 
 - M17.5 guides: user and admin guides updated for the VPS closed beta and M17's results tools. Learned: the admin guide had stayed on AWS through M12; the user guide was mostly current thanks to earlier milestones updating it as they went.
 

@@ -168,6 +168,8 @@ What you can change in the panel (the quantity and shape are also under the ribb
 
 **Iso-surface and threshold.** To look inside the part, **Iso-surface** under **Tools** draws the surface where the quantity takes one value, set with the slider or typed, in that value's colour; the model turns see-through so it shows. **Threshold** keeps the elements whose value lies in a range you set and draws them solid inside the see-through model, for example the region above a stress level; the panel says how many elements it keeps. Both are worked out from the values at every node of the run and follow the cut plane and the animation.
 
+**View and Export in the ribbon.** The **View** group turns the **Cut plane** on and off, opens the **Saved views** and clears the probes; the **Export** group saves the same files as the run panel's Export (below), with a note when each is saved.
+
 **Reactions and balance.** Below the result summary, each support's reaction force and moment are listed, then the applied loads, then the balance: how far the reactions are from the applied loads, as a percentage of the load. For the tutorial the reaction is 30,000 N against the pull and the out-of-balance force is about 1e-6 percent. A large out-of-balance value means something in the model needs a look.
 
 ![Reactions, applied loads and the balance](images/guide/12-reactions.png)

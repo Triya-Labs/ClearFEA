@@ -1684,3 +1684,8 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 4. **Empty states.** The main panes (geometry, simulations, runs), the wallet's ledger and usage and the admin jobs and events lists show an icon, what is empty in the words used before, and what to do about it. Short notes inside details stay plain lines.
 5. **Toasts.** A short note that something was done (a screenshot or video saved, the share link copied) goes after five seconds; a problem not tied to a form field (a capture that failed) stays until closed, since it says what to do. At most four are shown, and the same note twice shows once. Form problems stay next to their form.
 6. **Screenshots.** The review screenshots are the ones `make e2e` writes; no hand check (ADR-118, his wish that hand checks wait until after the plan).
+
+### ADR-145: The results ribbon's View and Export groups, found missing at the close of M17
+2026-10-27 · Recorded under Shubham's autodrive for M11 to M17 (close of M17). Details ADR-118; changes nothing he has not decided.
+
+ADR-118 lists the cut plane, probes, saved views and downloads among what the results ribbon groups, and M17.1 to M17.3 left them beside the viewer and in the run panel only. The Results tab now has a **View** group (Cut plane on and off, Saved views open and closed, Clear probes), which works the viewer's own tools, so their panels and state stay one; and an **Export** group (nodes CSV, reactions CSV, heat flows CSV for thermal runs, VTK file), which makes the same files as the run panel's Export with the same code, confirmed by a toast. A modal run has no export, as before. The viewer's tool column stays: it is where the tools are on the geometry and mesh, which have no Results tab.
