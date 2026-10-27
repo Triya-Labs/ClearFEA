@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-30: V-01's thick-walled tube turned off every global axis and moved off the origin; its
+# radial and hoop results are read in cylindrical components about a coordinate system of the
+# setup (M16.2). Reference values and their derivation: reference.md.
+id: V-30
+title: Tilted thick cylinder, results in cylindrical components
+analysis: linear_static
+features: [local coordinate system, cylindrical result components, fixed support, pressure, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit (the tube turned 30° about z, then 25°
+# about x, then moved by (100, 50, 20) mm; geometry.py).
+faces:
+  fixed-end: { min: [40, -4.3785, -5.3571], max: [160, 104.3785, 45.3571] }
+  bore: { min: [60, -113.0378, 3.0953], max: [140, 86.2523, 308.7971] }
+  outside: { min: [40, -131.1639, -5.3571], max: [160, 104.3785, 317.2494] }
+mesh:
+  coarse: { value: 1, unit: cm }
+  full: { value: 5, unit: mm }
+# The radial and hoop checks read every vertex of a face inside a cube of side 80 mm about the
+# tube's axis 225 mm from its fixed end, at (100, -45.089, 223.919) mm: all of them lie 156 to
+# 294 mm from the fixed end, where V-01's Lamé values hold (reference.md). The Cartesian check
+# reads a cube of side 8 mm about the outside where the system's y axis points, at
+# (70, 2.004, 245.879) mm. Tolerances are V-01's.
+checks:
+  - name: Hoop stress σθθ at the bore
+    quantity: stress.yy
+    components: { system: cs-1, kind: cylindrical }
+    face: bore
+    box: { min: [60, -85.089, 183.919], max: [140, -5.089, 263.919] }
+    reference: { value: 26.0, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: Hoop stress σθθ at the outside
+    quantity: stress.yy
+    components: { system: cs-1, kind: cylindrical }
+    face: outside
+    box: { min: [60, -85.089, 183.919], max: [140, -5.089, 263.919] }
+    reference: { value: 16.0, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: Radial displacement ur of the bore
+    quantity: displacement.x
+    components: { system: cs-1, kind: cylindrical }
+    face: bore
+    box: { min: [60, -85.089, 183.919], max: [140, -5.089, 263.919] }
+    reference: { value: 0.0058, unit: mm }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Radial displacement ur of the outside
+    quantity: displacement.x
+    components: { system: cs-1, kind: cylindrical }
+    face: outside
+    box: { min: [60, -85.089, 183.919], max: [140, -5.089, 263.919] }
+    reference: { value: 0.0048, unit: mm }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Hoop-dominated von Mises stress at the bore (the same in every system)
+    quantity: vonMises
+    face: bore
+    box: { min: [60, -85.089, 183.919], max: [140, -5.089, 263.919] }
+    reference: { value: 32.1870, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: Normal stress σxx along the system's x axis, on the outside where its y axis points (σθθ)
+    quantity: stress.xx
+    components: { system: cs-1, kind: cartesian }
+    face: outside
+    box: { min: [66, -1.996, 241.879], max: [74, 6.004, 249.879] }
+    reference: { value: 16.0, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }

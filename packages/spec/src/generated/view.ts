@@ -16,13 +16,16 @@ import { validator } from "../validate";
  */
 export type ViewPoint = [number, number, number];
 /**
- * A quantity the result view can colour the model by (apps/web/src/viewer/resultFields.ts); temperature for a steady-state thermal run (M5.1), and its heat flux magnitude and components (M5.3); a modal run's mode shape (M6.2), whose mode a view keeps in mode.
+ * A quantity the result view can colour the model by (apps/web/src/viewer/resultFields.ts); temperature for a steady-state thermal run (M5.1), and its heat flux magnitude and components (M5.3); a modal run's mode shape (M6.2), whose mode a view keeps in mode; the displacement's components (M16.2).
  *
  * This interface was referenced by `View`'s JSON-Schema
  * via the `definition` "ResultQuantity".
  */
 export type ResultQuantity =
   | "displacement"
+  | "displacementX"
+  | "displacementY"
+  | "displacementZ"
   | "vonMises"
   | "principal1"
   | "principal2"
@@ -76,6 +79,19 @@ export interface ViewCamera {
   target: ViewPoint;
 }
 /**
+ * The components a vector or tensor quantity is shown in (M16.2, ADR-139): along the axes of one of the run's coordinate systems (cartesian), or radial, hoop and axial about its z axis through its origin (cylindrical). Null or left out: global axes. Display only; the run's fields stay in global components.
+ *
+ * This interface was referenced by `View`'s JSON-Schema
+ * via the `definition` "ResultComponents".
+ */
+export interface ResultComponents {
+  /**
+   * The id of a coordinate system in the run's spec.
+   */
+  system: string;
+  kind: "cartesian" | "cylindrical";
+}
+/**
  * A cut plane across one axis (M3.4): at is where along the model it lies, 0 at the smallest coordinate and 1 at the largest; it cuts away the larger coordinates unless flipped.
  *
  * This interface was referenced by `View`'s JSON-Schema
@@ -104,6 +120,10 @@ export interface ViewResult {
    */
   mode?: number;
   cut: ViewCut | null;
+  /**
+   * The components the quantity is shown in (M16.2); left out or null for global axes.
+   */
+  components?: ResultComponents | null;
 }
 /**
  * This interface was referenced by `View`'s JSON-Schema
@@ -161,8 +181,9 @@ export interface ViewListResponse {
 
 export const validateViewPoint = validator<ViewPoint>(schema, "ViewPoint");
 export const validateViewCamera = validator<ViewCamera>(schema, "ViewCamera");
-export const ResultQuantityValues = ["displacement", "vonMises", "principal1", "principal2", "principal3", "stressXX", "stressYY", "stressZZ", "stressXY", "stressYZ", "stressZX", "strainXX", "strainYY", "strainZZ", "strainXY", "strainYZ", "strainZX", "safetyFactor", "temperature", "heatFlux", "heatFluxX", "heatFluxY", "heatFluxZ", "modeShape"] as const satisfies readonly ResultQuantity[];
+export const ResultQuantityValues = ["displacement", "displacementX", "displacementY", "displacementZ", "vonMises", "principal1", "principal2", "principal3", "stressXX", "stressYY", "stressZZ", "stressXY", "stressYZ", "stressZX", "strainXX", "strainYY", "strainZZ", "strainXY", "strainYZ", "strainZX", "safetyFactor", "temperature", "heatFlux", "heatFluxX", "heatFluxY", "heatFluxZ", "modeShape"] as const satisfies readonly ResultQuantity[];
 export const validateResultQuantity = validator<ResultQuantity>(schema, "ResultQuantity");
+export const validateResultComponents = validator<ResultComponents>(schema, "ResultComponents");
 export const DeformationValues = ["undeformed", "true", "auto"] as const satisfies readonly Deformation[];
 export const validateDeformation = validator<Deformation>(schema, "Deformation");
 export const validateViewCut = validator<ViewCut>(schema, "ViewCut");

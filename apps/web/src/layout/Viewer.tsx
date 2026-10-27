@@ -27,6 +27,8 @@ import type {
   GeometryStatus,
   GeometryView,
   MeshView,
+  ResultComponents,
+  ResultFrame,
   RunView,
   SavedView,
   Topology,
@@ -65,7 +67,10 @@ import {
   bandCoordinate,
   bandEdges,
   deformedPositions,
+  componentLabel,
   extremeVertices,
+  frameValues,
+  isDirected,
   isModalRun,
   isViewQuantity,
   MODE_SHAPE_SHARE,
@@ -78,6 +83,7 @@ import {
   parseResultFields,
   quantityValues,
   range,
+  resultFrame,
   SAFETY_FACTOR_CAP,
   scalarValues,
   withUnit,
@@ -126,7 +132,26 @@ export type ResultDisplay = {
   mode: number;
   /** Whether a modal run's mode shape swings (M6.2). */
   animate: boolean;
+  /** The components a vector or tensor component is shown in (M16.2); null or left out for
+   * the global axes. */
+  components?: ResultComponents | null;
 };
+
+/** Components shown in one of the run's coordinate systems (M16.2): its frame, and the name
+ * and choice the legend gives. */
+export type LocalComponents = { frame: ResultFrame; components: ResultComponents; name: string };
+
+/** The local components `components` names in the run's spec: null for the global axes, or a
+ * reason they cannot be shown. */
+export function localOf(
+  spec: RunView["spec"],
+  components: ResultComponents | null | undefined,
+): LocalComponents | null | string {
+  if (components == null) return null;
+  const found = resultFrame(spec, components);
+  if (typeof found === "string") return found;
+  return { frame: found.frame, components, name: found.name ?? "" };
+}
 
 /** Statuses in which the API serves the display mesh (apps/api/src/routes/geometries.ts). */
 const VIEWABLE: readonly GeometryStatus[] = ["needs_unit", "unconfirmed", "ready"];
@@ -196,7 +221,7 @@ const count = (n: number | null) => (n ?? 0).toLocaleString("en-US");
 const shortNumber = (value: number) => String(Number(value.toPrecision(4)));
 
 /** Length of the diagonal of the box around the positions. */
-function diagonal(positions: Float32Array): number {
+export function diagonal(positions: Float32Array): number {
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < positions.length; i++) {
@@ -210,7 +235,14 @@ function diagonal(positions: Float32Array): number {
 
 /** The run's surface as drawn: deformed or not, and the scale used; no displacement for a
  * steady-state thermal run (M5.1). `modeShape` when the displacement is a mode shape (M6.2). */
-type Shape = { mesh: DisplayMesh; scale: number | null; displacement: ResultField | null; modeShape: boolean };
+type Shape = {
+  mesh: DisplayMesh;
+  scale: number | null;
+  displacement: ResultField | null;
+  modeShape: boolean;
+  /** The undeformed vertex positions in metres, which local components are taken at (M16.2). */
+  rest: Float32Array;
+};
 
 /** The shape the result view draws the run's surface in, or a reason it cannot be drawn. A
  * mode shape (M6.2) has no true scale: deformed, its largest displacement is drawn at
@@ -224,12 +256,12 @@ export function shapeOf(
   const displacement = results.fields.get("displacement");
   // A steady-state thermal run keeps the temperature alone; it is drawn undeformed.
   if (displacement === undefined && results.fields.has("temperature") && results.vertexCount === mesh.positions.length / 3) {
-    return { mesh, scale: null, displacement: null, modeShape };
+    return { mesh, scale: null, displacement: null, modeShape, rest: mesh.positions };
   }
   if (displacement?.components !== 3 || results.vertexCount !== mesh.positions.length / 3) {
     return "The result files of this run do not belong together. Run the simulation again; if it happens again, report it as a bug.";
   }
-  if (deformation === "undeformed") return { mesh, scale: null, displacement, modeShape };
+  if (deformation === "undeformed") return { mesh, scale: null, displacement, modeShape, rest: mesh.positions };
   const largest = range(scalarValues(displacement)).max;
   const size = diagonal(mesh.positions);
   const scale = modeShape
@@ -244,6 +276,7 @@ export function shapeOf(
     scale,
     displacement,
     modeShape,
+    rest: mesh.positions,
   };
 }
 
@@ -261,12 +294,24 @@ export type CutValues = { values: Float32Array; kept: Uint8Array };
 export function cutValuesOf(
   mesh: DisplayMesh,
   hiddenFaces: ReadonlySet<number>,
-  cut: { section: Section; plane: Plane; field: ResultField; quantity: Quantity } | null,
+  cut: {
+    section: Section;
+    plane: Plane;
+    field: ResultField;
+    quantity: Quantity;
+    /** Local components (M16.2): their frame, the run's node positions in metres and the model's size. */
+    local?: { frame: ResultFrame; positions: ArrayLike<number>; size: number } | null;
+  } | null,
 ): CutValues | null {
   const kept = hiddenFaces.size === 0 ? null : shownVertices(mesh, hiddenFaces);
   if (cut === null) return kept === null ? null : { values: new Float32Array(0), kept };
-  const { section, plane, field, quantity } = cut;
-  const values = sectionValues(section, quantityValues(field, QUANTITIES[quantity].component));
+  const { section, plane, field, quantity, local = null } = cut;
+  const { component } = QUANTITIES[quantity];
+  const nodeValues =
+    local !== null && isDirected(quantity)
+      ? frameValues(field, component, local.positions, local.frame, local.size)
+      : quantityValues(field, component);
+  const values = sectionValues(section, nodeValues);
   const p = mesh.positions;
   const [nx, ny, nz] = plane.normal;
   const drawn = kept ?? new Uint8Array(p.length / 3).fill(1);
@@ -309,10 +354,12 @@ export type Contour = {
 export function contourOf(
   shape: Shape,
   results: ResultFields,
-  display: Pick<ResultDisplay, "quantity" | "units">,
+  display: Pick<ResultDisplay, "quantity" | "units"> & { local?: LocalComponents | null },
   cut: CutValues | null = null,
 ): Contour | string {
-  const { label, kind, field: name, components, component, smallestRed = false } = QUANTITIES[display.quantity];
+  const { kind, field: name, components, component, smallestRed = false } = QUANTITIES[display.quantity];
+  const local = display.local != null && isDirected(display.quantity) ? display.local : null;
+  const label = componentLabel(display.quantity, local?.components ?? null, local?.name ?? null);
   const field = results.fields.get(name);
   if (!field && name === "safetyFactor") {
     return "This run has no safety factor against yield. It needs a yield strength for every material, and runs solved before ClearFEA worked it out have none. Enter the yield strength under Materials and run the simulation again.";
@@ -333,7 +380,10 @@ export function contourOf(
   if (field.components !== components) {
     return "The result files of this run do not belong together. Run the simulation again; if it happens again, report it as a bug.";
   }
-  const values = quantityValues(field, component);
+  const values =
+    local === null
+      ? quantityValues(field, component)
+      : frameValues(field, component, shape.rest, local.frame, diagonal(shape.rest));
   let { min, max } = range(cut === null ? values : values.filter((_, v) => cut.kept[v] === 1));
   if (cut !== null && cut.values.length > 0) {
     const inside = range(cut.values);
@@ -865,7 +915,7 @@ export function Viewer({
   /** The open simulation, whose saved views the viewer lists (M3.6); null for none. */
   simulationId?: string | null;
   /** Shows another quantity, deformation or mode, when a saved view brings them back. */
-  onResultChange?: (next: Pick<ResultDisplay, "quantity" | "deformation" | "mode">) => void;
+  onResultChange?: (next: Pick<ResultDisplay, "quantity" | "deformation" | "mode" | "components">) => void;
   onSignedOut: (problem: string) => void;
   /** Where the topology and the run's files are read from: the owner's routes unless given. */
   source?: ViewerSource;
@@ -1003,6 +1053,10 @@ export function Viewer({
   const quantity = result?.quantity ?? "vonMises";
   const deformation = result?.deformation ?? "auto";
   const units = result?.units;
+  const components = result?.components ?? null;
+  const runSpec = result?.run.spec;
+  // The run's coordinate system its components are shown in (M16.2), or why it cannot be.
+  const local = useMemo(() => (runSpec === undefined ? null : localOf(runSpec, components)), [components, runSpec]);
   // A modal run (M6.2) draws the shape of one mode, which is also what deforms it.
   const modal = result !== null && isModalRun(result.run);
   const mode = result?.mode ?? 1;
@@ -1041,14 +1095,20 @@ export function Viewer({
     if (!model) return null;
     // Until the section is ready (or when it cannot be made), hidden bodies alone decide.
     const ready = cutSetting !== null && section !== null && plane !== null && nodeField !== undefined;
-    return cutValuesOf(model.mesh, hiddenFaces, ready ? { section, plane, field: nodeField, quantity } : null);
-  }, [section, plane, nodeField, model, quantity, hiddenFaces, cutSetting]);
+    const nodes = volume?.mesh;
+    const frame =
+      local !== null && typeof local !== "string" && nodes
+        ? { frame: local.frame, positions: nodes.positions, size: diagonal(model.mesh.positions) }
+        : null;
+    return cutValuesOf(model.mesh, hiddenFaces, ready ? { section, plane, field: nodeField, quantity, local: frame } : null);
+  }, [section, plane, nodeField, model, quantity, hiddenFaces, cutSetting, local, volume?.mesh]);
   const contour = useMemo(() => {
     if (!model?.results || !units || shape === null || drawn === null) return null;
     if (typeof shape === "string") return shape;
     if (typeof drawn === "string") return drawn;
-    return contourOf(shape, drawn, { quantity, units }, cutValues);
-  }, [model, shape, drawn, quantity, units, cutValues]);
+    if (typeof local === "string" && isDirected(quantity)) return local;
+    return contourOf(shape, drawn, { quantity, units, local: typeof local === "string" ? null : local }, cutValues);
+  }, [model, shape, drawn, quantity, units, cutValues, local]);
   const nodeDisplacement = volume?.fields.get(modal ? quantityField : "displacement");
   const sectionShape = useMemo(() => {
     if (section === null || !volume?.mesh || contour === null || typeof contour === "string") return null;
@@ -1218,7 +1278,14 @@ export function Viewer({
       // yet, so its view keeps the camera and hidden bodies alone.
       result:
         legendShown && isViewQuantity(quantity)
-          ? { quantity, deformation, extremes, cut: cutSetting, ...(modal ? { mode } : {}) }
+          ? {
+              quantity,
+              deformation,
+              extremes,
+              cut: cutSetting,
+              ...(modal ? { mode } : {}),
+              ...(components !== null && isDirected(quantity) ? { components } : {}),
+            }
           : null,
     };
   };
@@ -1240,7 +1307,12 @@ export function Viewer({
     const next = new Set(hide.filter((tag) => bodies.has(tag)));
     setHiddenBodies(next.size < bodies.size ? next : new Set());
     if (legendShown && shows !== null) {
-      onResultChange?.({ quantity: shows.quantity, deformation: shows.deformation, mode: shows.mode ?? 1 });
+      onResultChange?.({
+        quantity: shows.quantity,
+        deformation: shows.deformation,
+        mode: shows.mode ?? 1,
+        components: shows.components ?? null,
+      });
       setExtremes(shows.extremes);
       setCutSetting(shows.cut);
     }

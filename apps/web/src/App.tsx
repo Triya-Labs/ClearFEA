@@ -50,6 +50,8 @@ import { ReportPanel } from "./setup/ReportPanel";
 import {
   DEFORMATIONS,
   QUANTITY_GROUPS,
+  ComponentsField,
+  offersComponents,
   type ResultChoice,
   type RunBlocker,
   RunPanel,
@@ -96,6 +98,7 @@ import { useProjectContents } from "./workbench/useProjectContents";
 import { UnitSystemField } from "./units/QuantityInput";
 import type { Deformation } from "./layout/Viewer";
 import {
+  componentName,
   isModalRun,
   isThermalRun,
   QUANTITIES,
@@ -901,13 +904,21 @@ function Workbench({
                   .filter((q) => QUANTITIES[q].group === group)
                   .map((q) => (
                     <option key={q} value={q}>
-                      {QUANTITIES[q].label}
+                      {componentName(q, shownChoice.components?.kind ?? null)}
                     </option>
                   ))}
               </optgroup>
             ))}
           </select>
         </label>
+        {offersComponents(run, shownChoice.quantity) && (
+          <ComponentsField
+            ribbon
+            run={run}
+            choice={shownChoice.components ?? null}
+            onChange={(components) => showResult({ components })}
+          />
+        )}
         {!isThermalRun(run) && (
           <label className="ribbon-field">
             <span>Deformation</span>

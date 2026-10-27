@@ -3,6 +3,7 @@
 // material, a fixed support and a pressure from the tree, and see each edit saved.
 
 import {
+  type CoordinateSystem,
   type GeometryView,
   type IsotropicMaterial,
   type MeshQuality,
@@ -2060,6 +2061,37 @@ describe("unit system", () => {
     fireEvent.change(settings().getByLabelText("Strain"), { target: { value: "µε" } });
     expect(legend.textContent).toContain("(µε)");
     window.localStorage.clear();
+  });
+
+  it("shows a component along or cylindrical about a coordinate system of the run (M16.2)", async () => {
+    const tube: CoordinateSystem = {
+      id: "cs-1",
+      type: "cartesian",
+      name: "Tube axis",
+      origin: { x: { value: 0, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 0, unit: "mm" } },
+      xDirection: { x: 1, y: 0, z: 0 },
+      xyDirection: { x: 0, y: 1, z: 0 },
+    };
+    const spec = { ...supported, coordinateSystems: [tube] };
+    serve(routes([simulation(spec)], finishedRun(false, spec)));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    const legend = await screen.findByLabelText("Legend");
+    // Von Mises stress is the same in every system: no choice of components.
+    expect(settings().queryByLabelText("Components")).toBeNull();
+    fireEvent.change(settings().getByLabelText("Quantity"), { target: { value: "stressXX" } });
+    const components = settings().getByLabelText("Components") as HTMLSelectElement;
+    expect(Array.from(components.options, (o) => o.text)).toEqual([
+      "Global axes",
+      "Along Tube axis",
+      "Cylindrical about Tube axis's z axis",
+    ]);
+    fireEvent.change(components, { target: { value: "cylindrical:cs-1" } });
+    await waitFor(() => expect(legend.textContent).toContain('Normal stress σrr, cylindrical about "Tube axis"'));
+    const quantity = settings().getByLabelText("Quantity") as HTMLSelectElement;
+    expect(quantity.selectedOptions[0]?.text).toBe("Normal stress σrr");
+    fireEvent.change(settings().getByLabelText("Components"), { target: { value: "global" } });
+    await waitFor(() => expect(legend.textContent).toContain("Normal stress σxx ("));
   });
 
   it("ignores a stored unit that is not one of the kind's", async () => {

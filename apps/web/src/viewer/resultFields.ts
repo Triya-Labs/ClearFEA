@@ -4,7 +4,17 @@
 // (worker/clearfea_worker/results/surface.py); both sides are tested against
 // packages/spec/fixtures/result-fields-three-vertices.bin. Values are SI throughout.
 
-import { type Deformation, type ResultQuantity, ResultQuantityValues, type RunView } from "@clearfea/spec";
+import {
+  type Deformation,
+  type ResultComponents,
+  type ResultFrame,
+  localValues,
+  type ResultQuantity,
+  ResultQuantityValues,
+  type RunView,
+  systemAxes,
+} from "@clearfea/spec";
+import { toSi } from "../units/convert";
 
 const MAGIC = "CFRF";
 const VERSION = 1;
@@ -115,6 +125,9 @@ const tensor = (field: string, kind: string, c: number): Pick<QuantityInfo, "fie
  * strains are tensor components, half the engineering shear strain γ. */
 export const QUANTITIES: Record<Quantity, QuantityInfo> = {
   displacement: { label: "Displacement magnitude", kind: "length", group: "Displacement", field: "displacement", components: 3, component: null },
+  displacementX: { label: "Displacement ux", kind: "length", group: "Displacement", field: "displacement", components: 3, component: 0 },
+  displacementY: { label: "Displacement uy", kind: "length", group: "Displacement", field: "displacement", components: 3, component: 1 },
+  displacementZ: { label: "Displacement uz", kind: "length", group: "Displacement", field: "displacement", components: 3, component: 2 },
   vonMises: { label: "Von Mises stress", kind: "pressure", group: "Stress", field: "vonMises", components: 1, component: null },
   principal1: { label: "Maximum principal stress σ1", kind: "pressure", group: "Stress", field: "principalStress", components: 3, component: 0 },
   principal2: { label: "Middle principal stress σ2", kind: "pressure", group: "Stress", field: "principalStress", components: 3, component: 1 },
@@ -157,6 +170,73 @@ export const QUANTITIES: Record<Quantity, QuantityInfo> = {
     component: null,
   },
 };
+
+/** Fields whose components depend on the axes they are taken in (M16.2): vectors and tensors. */
+const DIRECTED_FIELDS: readonly string[] = ["displacement", "stress", "strain", "heatFlux"];
+
+/** True for a component of a vector or tensor (ux, σxy, qz), which another system's axes
+ * change; magnitudes, von Mises and principal stresses are the same in every system. */
+export function isDirected(quantity: Quantity): boolean {
+  const { field, component } = QUANTITIES[quantity];
+  return component !== null && DIRECTED_FIELDS.includes(field);
+}
+
+/** Component names along a Cartesian system's axes and about a cylindrical one's, by index:
+ * a vector's 0 to 2, a tensor's 0 to 5 in the result files' order. */
+const NAMES = {
+  cartesian: { vector: ["x", "y", "z"], tensor: ["xx", "yy", "zz", "xy", "yz", "zx"] },
+  cylindrical: { vector: ["r", "θ", "z"], tensor: ["rr", "θθ", "zz", "rθ", "θz", "zr"] },
+} as const;
+
+/** The menu's name of `quantity` with its subscripts in `kind`'s components: σrr for σxx
+ * in a cylindrical system. Global components and other quantities keep their name. */
+export function componentName(quantity: Quantity, kind: ResultComponents["kind"] | null): string {
+  const { label, components: count, component } = QUANTITIES[quantity];
+  if (kind !== "cylindrical" || !isDirected(quantity) || component === null) return label;
+  const tensor = count === 6;
+  const global = (tensor ? NAMES.cartesian.tensor : NAMES.cartesian.vector)[component] ?? "";
+  const local = (tensor ? NAMES.cylindrical.tensor : NAMES.cylindrical.vector)[component] ?? "";
+  // "Normal stress σxx" -> "Normal stress σrr"; "Shear strain εxy (γxy / 2)" -> "... εrθ (γrθ / 2)".
+  return label.replace(new RegExp(`(?<=[uqστεγ])${global}\\b`, "g"), local);
+}
+
+/** The legend's name of `quantity` in `components` of the system named `system` (M16.2). */
+export function componentLabel(quantity: Quantity, components: ResultComponents | null, system: string | null): string {
+  if (components === null || system === null || !isDirected(quantity)) return QUANTITIES[quantity].label;
+  const how = components.kind === "cylindrical" ? `cylindrical about "${system}"` : `along "${system}"`;
+  return `${componentName(quantity, components.kind)}, ${how}`;
+}
+
+/**
+ * The frame `components` names in a run's spec (M16.2, ADR-139): the axes of one of its
+ * coordinate systems, with its origin in metres for a cylindrical one; or a reason it cannot
+ * be shown (the run has no such system, or one of its values is missing). Null components are
+ * the global axes.
+ */
+export function resultFrame(
+  spec: Pick<RunView["spec"], "coordinateSystems">,
+  components: ResultComponents | null,
+): { frame: ResultFrame; name: string | null } | string {
+  if (components === null) return { frame: { kind: "global" }, name: null };
+  const system = (spec.coordinateSystems ?? []).find((c) => c.id === components.system);
+  if (system === undefined) {
+    return "This run has no such coordinate system. Pick Global or one of the run's coordinate systems.";
+  }
+  const axes = systemAxes(system);
+  if (axes === "missing") return `Coordinate system "${system.name}" has a direction not entered, so it has no axes.`;
+  if (typeof axes === "string") return axes;
+  if (components.kind === "cartesian") return { frame: { kind: "cartesian", axes }, name: system.name };
+  const o = system.origin;
+  if (o.x === null || o.y === null || o.z === null) {
+    return `Coordinate system "${system.name}" has no origin, which cylindrical components are taken about. Enter its origin and run the simulation again.`;
+  }
+  const origin: [number, number, number] = [
+    toSi(o.x.value, o.x.unit, "length"),
+    toSi(o.y.value, o.y.unit, "length"),
+    toSi(o.z.value, o.z.unit, "length"),
+  ];
+  return { frame: { kind: "cylindrical", axes, origin }, name: system.name };
+}
 
 /** The quantities of a steady-state thermal run, in menu order (M5.1, M5.3). */
 const THERMAL_QUANTITIES: readonly Quantity[] = ["temperature", "heatFlux", "heatFluxX", "heatFluxY", "heatFluxZ"];
@@ -202,7 +282,9 @@ export function runQuantities(run: Pick<RunView, "spec" | "result">): Quantity[]
  * mode it found (the first when the choice names another), exaggerated or undeformed: its
  * shape has no true scale.
  */
-export function runChoice<T extends { quantity: Quantity; deformation: Deformation; mode: number }>(
+export function runChoice<
+  T extends { quantity: Quantity; deformation: Deformation; mode: number; components?: ResultComponents | null },
+>(
   run: Pick<RunView, "spec" | "result">,
   choice: T,
 ): T {
@@ -219,6 +301,9 @@ export function runChoice<T extends { quantity: Quantity; deformation: Deformati
   const deformation = thermal ? "undeformed" : modal && choice.deformation === "true" ? "auto" : choice.deformation;
   const modes = run.result?.frequencies?.length ?? 0;
   const mode = modal && !(Number.isInteger(choice.mode) && choice.mode >= 1 && choice.mode <= modes) ? 1 : choice.mode;
+  // Components in a system the run's spec does not have are shown in the global axes (M16.2).
+  const keep = choice.components == null || (run.spec.coordinateSystems ?? []).some((c) => c.id === choice.components?.system);
+  if (!keep) return { ...choice, quantity, deformation, mode, components: null };
   return quantity === choice.quantity && deformation === choice.deformation && mode === choice.mode
     ? choice
     : { ...choice, quantity, deformation, mode };
@@ -273,6 +358,22 @@ export function quantityValues(field: ResultField, component: number | null): Fl
   const out = new Float32Array(field.values.length / field.components);
   for (let v = 0; v < out.length; v++) out[v] = field.values[v * field.components + component] ?? 0;
   return out;
+}
+
+/**
+ * One component of a vector or tensor field per point, in `frame` (M16.2): `positions` are the
+ * points' undeformed coordinates in metres and `size` the model's size. In the global frame, or
+ * for a magnitude or scalar, the same as quantityValues.
+ */
+export function frameValues(
+  field: ResultField,
+  component: number | null,
+  positions: ArrayLike<number>,
+  frame: ResultFrame,
+  size: number,
+): Float32Array {
+  if (frame.kind === "global" || component === null) return quantityValues(field, component);
+  return quantityValues({ ...field, values: localValues(field.values, field.components, positions, frame, size) }, component);
 }
 
 /** One value per vertex: the vector's length for a vector field, the value for a scalar one. */

@@ -4,7 +4,8 @@
 // fixed and its top face, z = 10 mm, is pulled by 100 N along the x axis of a system turned 45°
 // about global z, x along (1, 1, 0). The run's reaction is the force turned back into global axes,
 // 100 / √2 = 70.71 N along both x and y. The end and the top face look towards the viewer's
-// starting camera.
+// starting camera. The run's results are then shown in the system's components, Cartesian and
+// cylindrical (M16.2, ADR-139).
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
@@ -177,5 +178,19 @@ test("E-11: a force along a local coordinate system's axes", async ({ page }) =>
     // 100 N along (1, 1, 0) / √2 is 70.71 N along global x and y; the end pulls back.
     await expect(results).toContainText(/Reaction, Fixed support 1\s*\(-70\.71, -70\.71, [^,)]+\) N/);
     await page.screenshot({ path: `${OUT}/e11-results.png` });
+  });
+
+  await test.step("results in the system's components (M16.2)", async () => {
+    const settings = page.getByRole("complementary", { name: "Settings" });
+    const legend = page.getByRole("region", { name: "Legend", exact: true });
+    await settings.getByLabel("Quantity").selectOption("displacementX");
+    await expect(legend).toContainText("Displacement ux (mm)");
+    await settings.getByLabel("Components").selectOption({ label: "Along Turned" });
+    await expect(legend).toContainText('Displacement ux, along "Turned" (mm)');
+    await page.screenshot({ path: `${OUT}/e11-components.png` });
+    await settings.getByLabel("Quantity").selectOption("stressXX");
+    await settings.getByLabel("Components").selectOption({ label: "Cylindrical about Turned's z axis" });
+    await expect(legend).toContainText('Normal stress σrr, cylindrical about "Turned" (MPa)');
+    await page.screenshot({ path: `${OUT}/e11-cylindrical.png` });
   });
 });

@@ -101,6 +101,7 @@ export {
   systemAxes,
   type Vector3,
 } from "./coordinates";
+export { frameAxes, localValues, ON_AXIS, type ResultFrame, rotateTensor, rotateVector } from "./localComponents";
 export { checkUnitsTable, isUnitSystem, systemUnit, unitsTable } from "./units";
 export { type Validation, validator } from "./validate";
 export { checkMaterialLibrary, materialLibrary } from "./library";

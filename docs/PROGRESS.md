@@ -6,7 +6,7 @@ Current state of the project. Update this file at the end of every working sessi
 
 - **Phase:** 0 (localhost prototype)
 - **Current milestone:** M16 Coordinate systems and browser geometry (under the autodrive, started 2026-10-27, its own thread). M15 Workbench tree and flow closed 2026-10-27; M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** M16.2 result components in a local Cartesian or cylindrical system, physics-critical (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
+- **Next task:** M16.3 STEP preview in the browser (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
 - **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
 
 ## Milestones
@@ -39,7 +39,7 @@ Copy the task list for the current milestone from `PLAN.md` here when the milest
 ### M16 Coordinate systems and browser geometry (under the autodrive, started 2026-10-27)
 
 - [x] M16.1 Cartesian local coordinate systems for load and support directions (ADR-138): `coordinateSystems` in the spec (origin, x direction, a direction in the x-y plane; still version 1); a force, remote load, gravity and prescribed displacement take a `coordinateSystem`; the deck turns forces, moments and accelerations into global components and holds displacements along the system's axes (`*TRANSFORM`); the tree's Coordinate systems group, its panel with the axes, the viewer's triad and each item's Axes choice; the report lists the systems; V-28 and V-29
-- [ ] M16.2 Result components in a local Cartesian or cylindrical system, with a thick-cylinder verification case
+- [x] M16.2 Result components in a local Cartesian or cylindrical system, with a thick-cylinder verification case (ADR-139): a Components menu in the ribbon and run panel (global, along a run's system, or cylindrical about its z axis), turned in the browser from the run's global fields; displacement components ux, uy, uz; saved views and report figures keep the choice; V-30
 - [ ] M16.3 STEP preview in the browser (occt-import-js, pinned, in a web worker) with checks before upload
 - [ ] M16.4 Spike, report only: does the browser's face numbering match Gmsh's on every test model?
 
@@ -255,6 +255,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main 51319eb, [run 40481819687](https://github.com/shubhs650/ClearFEA/actions/runs/40481819687); closed M15) | Green: full tier 314 of 314 checks in all 27 cases; E-01 to E-10, 10 of 10 |
 
 ## Handoff notes
+
+> M16.2 (2026-10-27, ADR-139): result components in a run's coordinate system are display only. `packages/spec/src/localComponents.ts` turns vectors and tensors (`localValues`; cylindrical about a Cartesian system's z axis through its origin, so the spec has no second system type); `resultFrame` and `componentName`/`componentLabel` in `apps/web/src/viewer/resultFields.ts`, `localOf` in `layout/Viewer.tsx`; `contourOf` and `cutValuesOf` take the frame, and `Shape.rest` holds the undeformed positions it is taken at. `ResultChoice.components` and `ViewResult.components` (optional, null for global) carry the choice; `ComponentsField` in `setup/RunPanel.tsx` is the menu. New quantities displacementX/Y/Z. The harness reads `components: {system, kind}` on a check with its own code. New: V-30. Next: M16.3.
 
 > M16.1 (2026-10-27, ADR-138): local Cartesian systems are `spec.coordinateSystems`; `deck/coordinates.py` (`system_axes`, `item_axes`, `to_global`) is the one place the worker turns them into axes, and `packages/spec/src/coordinates.ts` (`systemAxes`) the browser's, with the same parallel limit. `force_vector`, `remote_vectors`, `gravity_vector`, `force_nodal_loads` and `remote_nodal_loads` now take the item's axes as a required argument. A prescribed displacement in a system feeds its axes to `node_constraints`, so the existing `*TRANSFORM` path (ADR-039) holds it; results stay global. The plan's "spec version bump" was not done: absent fields mean global axes, as before (ADR-138 item 3). New: V-28 and V-29 (a tilted bar; the end corner is read through a small box, since a face mean of a field that varies over the face depends on the mesh's vertices), `worker/tests/test_coordinates.py`, snapshot `local-axes-c3d10`. The viewer draws the system's triad with `ModelView.setArrows`, now with a colour per arrow. Surprise: the deck wrote point loads in global components on nodes with a `*TRANSFORM`, which CalculiX reads in the node's own directions; V-28 found it and the deck now turns them (ADR-138 item 7). Earlier runs with a force on such nodes are off by that share and show it in their balance check. Next: M16.2, result components in a system (cylindrical about a system's z axis).
 
@@ -595,6 +597,7 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 
 ### 2026-10-27
 
+- M16.2 result components in a coordinate system (ADR-139): along a run's system or cylindrical about its z axis, in the browser; V-30, a tilted thick cylinder read in cylindrical components.
 - M16.1 local Cartesian coordinate systems (ADR-138): forces, remote loads, gravity and prescribed displacements along a system's axes; V-28 and V-29. Learned: the spec needed no version bump, since an absent system means the global axes as before; and a face-mean check of a field that varies across a tilted face depends on the mesh, so the cases read a corner through a box. V-28 also found that point loads on nodes with a `*TRANSFORM` were written in global axes, which CalculiX reads in the node's own (fixed).
 
 - Close M15: all five tasks merged; the guides and ARCHITECTURE follow the new tree; phase-end run on main green. Learned: the docs that name screens ("the Run panel") are the items most often left behind when a tree changes.

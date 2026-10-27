@@ -26,6 +26,8 @@ import { fetchRunFields, fetchRunMesh, fetchRunNodeField, fetchRunSurface } from
 import {
   boxOf,
   contourOf,
+  diagonal,
+  localOf,
   cutValuesOf,
   hiddenFacesOf,
   legendOf,
@@ -42,6 +44,8 @@ import {
   isModalRun,
   modeField,
   modeResults,
+  componentLabel,
+  isDirected,
   QUANTITIES,
   type ResultField,
   type ResultFields,
@@ -68,8 +72,18 @@ export function itemCaption(name: string, kind: string): string {
 function viewCaption(view: SavedView, run: Pick<RunView, "spec" | "result">): string {
   const shows = view.settings.result;
   if (shows === null) return `Model, view ${quoted(view.name)}`;
-  const { quantity, mode } = runChoice(run, { quantity: shows.quantity, deformation: shows.deformation, mode: shows.mode ?? 1 });
-  const what = isModalRun(run) ? `Shape of mode ${mode}` : QUANTITIES[quantity].label;
+  const { quantity, mode, components } = runChoice(run, {
+    quantity: shows.quantity,
+    deformation: shows.deformation,
+    mode: shows.mode ?? 1,
+    components: shows.components ?? null,
+  });
+  const local = localOf(run.spec, components);
+  const what = isModalRun(run)
+    ? `Shape of mode ${mode}`
+    : local === null || typeof local === "string"
+      ? QUANTITIES[quantity].label
+      : componentLabel(quantity, local.components, local.name);
   return `${what}, view ${quoted(view.name)}`;
 }
 
@@ -461,7 +475,16 @@ async function drawView(
   const solved = await data.results();
   if (typeof solved === "string") return solved;
   const modal = isModalRun(run);
-  const choice = runChoice(run, { quantity: shows.quantity, deformation: shows.deformation, mode: shows.mode ?? 1 });
+  const choice = runChoice(run, {
+    quantity: shows.quantity,
+    deformation: shows.deformation,
+    mode: shows.mode ?? 1,
+    components: shows.components ?? null,
+  });
+  // A view kept with local components (M16.2) draws them; the run's fields stay global.
+  const local = localOf(run.spec, choice.components);
+  if (typeof local === "string" && isDirected(choice.quantity)) return local;
+  const frame = typeof local === "string" ? null : local;
   const drawn = modal ? modeResults(solved.values, choice.mode) : solved.values;
   if (typeof drawn === "string") return drawn;
   const shape = shapeOf(solved.mesh, drawn, choice.deformation, modal);
@@ -479,9 +502,18 @@ async function drawView(
   const cutValues = cutValuesOf(
     solved.mesh,
     hiddenFaces,
-    cut === null ? null : { section: cut.section, plane: cut.plane, field: cut.field, quantity: choice.quantity },
+    cut === null
+      ? null
+      : {
+          section: cut.section,
+          plane: cut.plane,
+          field: cut.field,
+          quantity: choice.quantity,
+          local:
+            frame === null ? null : { frame: frame.frame, positions: cut.mesh.positions, size: diagonal(solved.mesh.positions) },
+        },
   );
-  const contour = contourOf(shape, drawn, { quantity: choice.quantity, units }, cutValues);
+  const contour = contourOf(shape, drawn, { quantity: choice.quantity, units, local: frame }, cutValues);
   if (typeof contour === "string") return contour;
 
   view.setMesh(shape.mesh, "outlines", true, contour.coordinates, solved.mesh.positions);
