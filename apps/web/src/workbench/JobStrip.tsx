@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The project's job status strip (M15.1, ADR-115): every import, mesh, run and report of the open
+// project that has not finished, with its place in the queue or its stage, and those that
+// finished in the last day. It loads when the project opens and whenever the workbench says a
+// job may have started or ended; it asks again on its own only while one of its jobs has not
+// finished, through the shared polling hook (ADR-112). Selecting a job opens what it works on.
+
+import type { JobType, ProjectJob } from "@clearfea/spec";
+import { CircleCheck, CircleX, Clock, LoaderCircle } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { fetchProjectJobs } from "../api/projects";
+import type { ApiResult } from "../api/request";
+import { usePolling } from "../jobs/usePolling";
+
+const TYPE_LABELS: Record<JobType, string> = {
+  noop: "Test job",
+  import: "Import",
+  mesh: "Mesh",
+  solve: "Run",
+  report: "Report",
+};
+
+/** How many jobs the strip shows; the rest are counted. */
+const SHOWN = 6;
+
+function ordinal(n: number): string {
+  const tens = n % 100;
+  return `${n}${tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+}
+
+/** Where the job is, in a few words. */
+export function jobState(job: ProjectJob): string {
+  switch (job.status) {
+    case "queued":
+      return job.wait?.machineStarting
+        ? "waiting for a machine"
+        : job.wait?.queuePosition != null
+          ? `${ordinal(job.wait.queuePosition)} in the queue`
+          : "queued";
+    case "claimed":
+      return "starting";
+    case "running":
+      return job.stage ?? "running";
+    case "succeeded":
+      return "done";
+    case "failed":
+      return "failed";
+    case "cancelled":
+      return "cancelled";
+    case "stopped_at_limit":
+      return "stopped at its limit";
+  }
+}
+
+const active = (job: ProjectJob) => job.finishedAt === null;
+
+/** A key that changes whenever a job's status or stage does. */
+function signature(jobs: readonly ProjectJob[]): string {
+  return jobs.map((j) => `${j.id}:${j.status}:${j.stage ?? ""}:${j.wait?.queuePosition ?? ""}`).join("|");
+}
+
+export function JobStrip({
+  projectId,
+  refresh,
+  onOpen,
+  onSignedOut,
+}: {
+  projectId: string;
+  /** Changes whenever the workbench sees a job start or end, so the strip loads again. */
+  refresh: string;
+  onOpen: (job: ProjectJob) => void;
+  onSignedOut: (problem: string) => void;
+}) {
+  const [jobs, setJobs] = useState<ProjectJob[] | null>(null);
+  const [problem, setProblem] = useState<string>();
+
+  const load = useCallback(async (): Promise<ProjectJob[] | null> => {
+    const result: ApiResult<ProjectJob[]> = await fetchProjectJobs(projectId);
+    if (result.kind === "ok") return result.value;
+    if (result.kind === "signedOut") onSignedOut(result.problem);
+    setProblem(result.problem);
+    return null;
+  }, [projectId, onSignedOut]);
+
+  useEffect(() => {
+    void refresh;
+    let current = true;
+    void load().then((next) => {
+      if (current && next !== null) {
+        setProblem(undefined);
+        setJobs(next);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [load, refresh]);
+
+  const unfinished = (jobs ?? []).filter(active);
+  usePolling(unfinished.length > 0 ? unfinished.map((j) => j.id).join(",") : null, async (current) => {
+    const next = await load();
+    if (!current() || next === null) return { changed: false };
+    const changed = signature(next) !== signature(jobs ?? []);
+    setJobs(next);
+    const hints = next.flatMap((j) => (j.wait ? [j.wait.retryAfter] : []));
+    return { changed, retryAfter: hints.length > 0 ? Math.min(...hints) : undefined };
+  });
+
+  const shown = (jobs ?? []).slice(0, SHOWN);
+  const more = (jobs?.length ?? 0) - shown.length;
+  return (
+    <section className="job-strip" aria-label="Jobs">
+      <span className="job-strip-title">Jobs</span>
+      {problem !== undefined && jobs === null && <span className="job-strip-empty">{problem}</span>}
+      {jobs !== null && jobs.length === 0 && <span className="job-strip-empty">No jobs in the last day.</span>}
+      <ul className="job-strip-list">
+        {shown.map((job) => {
+          const Icon =
+            job.status === "succeeded"
+              ? CircleCheck
+              : active(job)
+                ? job.status === "queued"
+                  ? Clock
+                  : LoaderCircle
+                : CircleX;
+          const words = `${TYPE_LABELS[job.type]}, ${job.label}: ${jobState(job)}`;
+          return (
+            <li key={job.id}>
+              <button
+                type="button"
+                className={`job-chip job-chip-${active(job) ? "active" : job.status === "succeeded" ? "done" : "ended"}`}
+                title={job.failureMessage ?? words}
+                aria-label={words}
+                onClick={() => onOpen(job)}
+              >
+                <Icon size={13} strokeWidth={2} aria-hidden="true" className={job.status === "running" ? "spin" : undefined} />
+                <span className="job-chip-type">{TYPE_LABELS[job.type]}</span>
+                <span className="job-chip-label">{job.label}</span>
+                <span className="job-chip-state">{jobState(job)}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {more > 0 && <span className="job-strip-empty">and {more} more</span>}
+    </section>
+  );
+}

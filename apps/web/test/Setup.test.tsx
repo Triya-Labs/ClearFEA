@@ -7,6 +7,7 @@ import {
   type IsotropicMaterial,
   type MeshQuality,
   type MeshView,
+  type ProjectJob,
   elementLimitProblem,
   ITERATIVE_ACCURACY_NOTE,
   materialLibrary,
@@ -207,7 +208,9 @@ function routes(simulations: SimulationView[], extra: Record<string, Route> = {}
     "GET /api/geometries?projectId=p1": { status: 200, json: { geometries: [geometry()] } },
     "GET /api/geometries/g1/display": { status: 200, bytes: display },
     "GET /api/geometries/g1/topology": { status: 200, json: topology },
-    "GET /api/simulations?geometryId=g1": { status: 200, json: { simulations } },
+    "GET /api/simulations?projectId=p1": { status: 200, json: { simulations } },
+    ...(simulations[0] && { "GET /api/simulations/s1": { status: 200, json: { simulation: simulations[0] } } }),
+    "GET /api/projects/p1/jobs": { status: 200, json: { jobs: [] } },
     "GET /api/simulations/s1/mesh": { status: 200, json: { mesh: null } },
     "GET /api/simulations/s1/runs": { status: 200, json: { runs: [] } },
     "GET /api/simulations/s1/estimate?solver=pastix&analysis=linear_static": { status: 200, json: { estimate: ESTIMATE } },
@@ -259,7 +262,7 @@ describe("setup tree", () => {
     expect(await screen.findByRole("button", { name: "Materials, incomplete" })).toBeTruthy();
     expect(tree().getByRole("button", { name: "Supports, incomplete" })).toBeTruthy();
     expect(tree().getByRole("button", { name: "Loads, incomplete" })).toBeTruthy();
-    expect(tree().getByRole("button", { name: "Geometry, complete" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "bracket.step, complete" })).toBeTruthy();
     expect(await screen.findByText(/is locked, because a simulation uses this geometry/)).toBeTruthy();
     const create = fetchMock.mock.calls.find(([url, init]) => init?.method === "POST" && url === "/api/simulations");
     expect(JSON.parse(String(create?.[1]?.body))).toEqual({ geometryId: "g1", name: "Static structural" });
@@ -433,14 +436,14 @@ describe("setup tree", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Bodies, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Geometry, incomplete" }));
     expect(tree().getByRole("button", { name: "Base plate, complete" })).toBeTruthy();
     expect(tree().getByRole("button", { name: "Body 2, incomplete" })).toBeTruthy();
     expect(settings().getByText("Pick a material for Body 2.")).toBeTruthy();
     expect(settings().getByLabelText("Material of Base plate")).toHaveProperty("value", "steel");
 
     fireEvent.change(settings().getByLabelText("Material of Body 2"), { target: { value: "aluminium" } });
-    expect(tree().getByRole("button", { name: "Bodies, complete" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Geometry, complete" })).toBeTruthy();
     await waitFor(() =>
       expect(sent.at(-1)?.bodies).toEqual([
         { tag: 1, material: "steel" },
@@ -597,7 +600,7 @@ describe("setup tree", () => {
     // Back to faces, the viewer picks faces again; reopening the support picks its edges.
     fireEvent.click(settings().getByLabelText("Faces"));
     expect(scene.geometryEdges.at(-1)).toBeNull();
-    fireEvent.click(tree().getByRole("button", { name: "Geometry, complete" }));
+    fireEvent.click(tree().getByRole("button", { name: "bracket.step, complete" }));
     fireEvent.click(tree().getByRole("button", { name: "Fixed support 1, complete" }));
     expect(scene.geometryEdges.at(-1)).toEqual([5, 6]);
     expect(scene.edgeSelections.at(-1)).toEqual([6]);
@@ -1035,7 +1038,7 @@ describe("mesh", () => {
     expect(settings().getByRole("button", { name: "Generate mesh again" })).toHaveProperty("disabled", true);
 
     // Back on the geometry the viewer draws the faces again.
-    fireEvent.click(tree().getByRole("button", { name: "Geometry, complete" }));
+    fireEvent.click(tree().getByRole("button", { name: "bracket.step, complete" }));
     await waitFor(() => expect(scene.edges.at(-1)).toBe("outlines"));
     expect(screen.queryByText(/^Mesh: /)).toBeNull();
   });
@@ -2131,10 +2134,18 @@ describe("steady-state thermal analysis (M5.1)", () => {
     const { sent, route } = saves();
     serve(routes([simulation(supported)], { "PUT /api/simulations/s1/spec": route }));
     render(<App />);
-    // The Analysis row sits between Geometry and Bodies.
-    const analysis = await screen.findByRole("button", { name: "Analysis, complete" });
+    // The simulation's rows (M15.1): its geometry with the bodies, then the analysis type.
+    const analysis = await screen.findByRole("button", { name: "Analysis type, complete" });
     const rows = tree().getAllByRole("button").map((b) => b.getAttribute("aria-label"));
-    expect(rows.slice(0, 3)).toEqual(["Geometry, complete", "Analysis, complete", "Bodies, complete"]);
+    expect(rows.slice(0, 7)).toEqual([
+      "Geometries",
+      "bracket.step, complete",
+      "Simulations",
+      "Static structural, incomplete",
+      "Geometry, complete",
+      "Body 1, complete",
+      "Analysis type, complete",
+    ]);
     fireEvent.click(analysis);
     const linear = settings().getByRole("radio", { name: "Linear static" });
     const thermal = settings().getByRole("radio", { name: "Steady-state thermal" });
@@ -2161,7 +2172,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     fireEvent.click(tree().getByRole("button", { name: "Base, has a problem" }));
     fireEvent.click(settings().getByRole("button", { name: "Delete support" }));
     expect(tree().queryByRole("button", { name: /^Supports,/ })).toBeNull();
-    fireEvent.click(tree().getByRole("button", { name: "Analysis, complete" }));
+    fireEvent.click(tree().getByRole("button", { name: "Analysis type, complete" }));
     fireEvent.click(settings().getByRole("radio", { name: "Linear static" }));
     expect(tree().getByRole("button", { name: "Supports, incomplete" })).toBeTruthy();
     expect(tree().getByRole("button", { name: "Top, complete" })).toBeTruthy();
@@ -2355,14 +2366,14 @@ describe("steady-state thermal analysis (M5.1)", () => {
     const { sent, route } = saves();
     serve(routes([simulation({ ...stressed, stressFreeTemperature: null })], { "PUT /api/simulations/s1/spec": route }));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Analysis, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Analysis type, incomplete" }));
     expect(settings().getByRole("radio", { name: "Thermal stress" })).toHaveProperty("checked", true);
     expect(settings().getByText("Enter the stress-free temperature.")).toBeTruthy();
     // Supports and both kinds of load are offered; a uniform temperature change is not.
     expect(tree().getByRole("button", { name: "Base, complete" })).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Stress-free temperature"), { target: { value: "20" } });
     await waitFor(() => expect(sent.at(-1)?.stressFreeTemperature).toEqual({ value: 20, unit: "°C" }));
-    expect(tree().getByRole("button", { name: "Analysis, complete" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Analysis type, complete" })).toBeTruthy();
     fireEvent.click(tree().getByRole("button", { name: /^Loads,/ }));
     const adds = within(settings().getByRole("region", { name: "Loads" }))
       .getAllByRole("button")
@@ -2541,7 +2552,7 @@ describe("modal analysis (M6.1)", () => {
     const { sent, route } = saves();
     serve(routes([simulation(supported)], { "PUT /api/simulations/s1/spec": route }));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Analysis, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Analysis type, complete" }));
     fireEvent.click(settings().getByRole("radio", { name: "Modal" }));
     await waitFor(() => expect(sent.at(-1)?.analysis).toBe("modal"));
     expect(sent.at(-1)?.modes).toBe(10);
@@ -2846,5 +2857,140 @@ describe("report options (M7.1)", () => {
     fireEvent.click(settings().getByRole("button", { name: "Remove the logo" }));
     expect(await settings().findByText("Logo removed.")).toBeTruthy();
     expect(settings().queryByRole("img", { name: "Your logo" })).toBeNull();
+  });
+});
+
+describe("project tree (M15.1)", () => {
+  const second = (over: Partial<SimulationView> = {}): SimulationView => ({
+    ...simulation(),
+    id: "s2",
+    name: "Bolt load",
+    geometryId: "g2",
+    spec: { ...emptySpec, geometryId: "g2" },
+    createdAt: "2026-10-16T12:00:00.000Z",
+    ...over,
+  });
+  const housing = geometry({ id: "g2", name: "housing.step", createdAt: "2026-10-16T12:00:00.000Z" });
+  const plate = geometry({ id: "g3", name: "plate.step", createdAt: "2026-10-17T12:00:00.000Z" });
+
+  function twoOfEach(extra: Record<string, Route> = {}): Record<string, Route> {
+    return {
+      ...routes([simulation()], {
+        "GET /api/geometries?projectId=p1": { status: 200, json: { geometries: [plate, housing, geometry()] } },
+        "GET /api/simulations?projectId=p1": { status: 200, json: { simulations: [second(), simulation()] } },
+        "GET /api/simulations/s2": { status: 200, json: { simulation: second() } },
+        "GET /api/simulations/s2/mesh": { status: 200, json: { mesh: null } },
+        "GET /api/simulations/s2/runs": { status: 200, json: { runs: [] } },
+        "GET /api/geometries/g2/display": { status: 200, bytes: display },
+        "GET /api/geometries/g2/topology": { status: 200, json: topology },
+        "GET /api/geometries/g3/display": { status: 200, bytes: display },
+        "GET /api/geometries/g3/topology": { status: 200, json: topology },
+      }),
+      ...extra,
+    };
+  }
+
+  it("lists the project's geometries and simulations, opens the newest and switches between them", async () => {
+    serve(twoOfEach());
+    render(<App />);
+    // The newest simulation opens with its own geometry.
+    expect(await screen.findByRole("button", { name: "Geometry, incomplete" })).toBeTruthy();
+    expect(tree().getByRole("heading", { name: "My project" })).toBeTruthy();
+    const names = tree().getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+    expect(names.slice(0, 7)).toEqual([
+      "Geometries",
+      "plate.step, complete",
+      "housing.step, complete",
+      "bracket.step, complete",
+      "Simulations",
+      "Bolt load, incomplete",
+      "Geometry, incomplete",
+    ]);
+    expect(tree().getByRole("button", { name: "Static structural" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "housing.step, complete" }).getAttribute("aria-current")).toBe("true");
+
+    // Another simulation opens with its geometry, and its row shows its marks.
+    fireEvent.click(tree().getByRole("button", { name: "Static structural" }));
+    expect(await tree().findByRole("button", { name: "Static structural, incomplete" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Bolt load" })).toBeTruthy();
+    expect(within(settings().getByRole("region", { name: "Simulation" })).getByText("bracket.step")).toBeTruthy();
+
+    // A geometry without a simulation offers to start one on it.
+    fireEvent.click(tree().getByRole("button", { name: "plate.step, complete" }));
+    expect(await tree().findByRole("button", { name: "Start setup" })).toBeTruthy();
+    expect(tree().getByText(/Starts a simulation on plate\.step/)).toBeTruthy();
+    expect(tree().getByRole("button", { name: "plate.step, complete" }).getAttribute("aria-current")).toBe("true");
+  });
+
+  it("starts another simulation on a geometry of the project and renames it", async () => {
+    const created = second({ id: "s3", name: "Simulation 3", geometryId: "g3", spec: { ...emptySpec, geometryId: "g3" } });
+    const fetchMock = serve(
+      twoOfEach({
+        "POST /api/simulations": { status: 201, json: { simulation: created } },
+        "GET /api/simulations/s3": { status: 200, json: { simulation: created } },
+        "GET /api/simulations/s3/mesh": { status: 200, json: { mesh: null } },
+        "GET /api/simulations/s3/runs": { status: 200, json: { runs: [] } },
+        "PATCH /api/simulations/s3": (init) => ({
+          status: 200,
+          json: { simulation: { ...created, name: (JSON.parse(String(init?.body)) as { name: string }).name } },
+        }),
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Simulations" }));
+    const panel = within(settings().getByRole("region", { name: "Simulations" }));
+    expect(panel.getByLabelText("Name")).toHaveProperty("value", "Simulation 3");
+    // Offered on the geometry shown first.
+    expect(panel.getByLabelText("Geometry")).toHaveProperty("value", "g2");
+    fireEvent.change(panel.getByLabelText("Geometry"), { target: { value: "g3" } });
+    fireEvent.click(panel.getByRole("button", { name: "Create simulation" }));
+    expect(await tree().findByRole("button", { name: "Simulation 3, incomplete" })).toBeTruthy();
+    const create = fetchMock.mock.calls.find(([url, init]) => init?.method === "POST" && url === "/api/simulations");
+    expect(JSON.parse(String(create?.[1]?.body))).toEqual({ geometryId: "g3", name: "Simulation 3" });
+
+    const simulationPanel = within(settings().getByRole("region", { name: "Simulation" }));
+    expect(simulationPanel.getByText("plate.step")).toBeTruthy();
+    fireEvent.change(simulationPanel.getByLabelText("Name"), { target: { value: "Thermal check" } });
+    fireEvent.click(simulationPanel.getByRole("button", { name: "Rename" }));
+    expect(await tree().findByRole("button", { name: "Thermal check, incomplete" })).toBeTruthy();
+  });
+
+  it("shows the project's jobs in the strip and opens what a job works on", async () => {
+    const job = (over: Partial<ProjectJob>): ProjectJob => ({
+      id: "j1",
+      type: "solve",
+      status: "queued",
+      stage: null,
+      label: "Static structural, run 1",
+      geometryId: "g1",
+      simulationId: "s1",
+      runId: "r1",
+      failureMessage: null,
+      createdAt: "2026-10-27T06:00:00.000Z",
+      finishedAt: null,
+      ...over,
+    });
+    serve(
+      twoOfEach({
+        "GET /api/projects/p1/jobs": {
+          status: 200,
+          json: {
+            jobs: [
+              job({ wait: { status: "queued", queuePosition: 2, machineStarting: false, retryAfter: 10 } }),
+              job({ id: "j2", type: "mesh", status: "running", stage: "meshing", label: "housing.step", simulationId: null, runId: null, geometryId: "g2" }),
+              job({ id: "j3", type: "import", status: "failed", label: "plate.step", simulationId: null, runId: null, geometryId: "g3", finishedAt: "2026-10-27T06:01:00.000Z", failureMessage: "The file is not a STEP file." }),
+            ],
+          },
+        },
+      }),
+    );
+    render(<App />);
+    const strip = within(await screen.findByRole("region", { name: "Jobs" }));
+    expect(await strip.findByRole("button", { name: "Run, Static structural, run 1: 2nd in the queue" })).toBeTruthy();
+    expect(strip.getByRole("button", { name: "Mesh, housing.step: meshing" })).toBeTruthy();
+    expect(strip.getByRole("button", { name: "Import, plate.step: failed" }).getAttribute("title")).toBe("The file is not a STEP file.");
+    fireEvent.click(strip.getByRole("button", { name: "Run, Static structural, run 1: 2nd in the queue" }));
+    expect(await tree().findByRole("button", { name: "Static structural, incomplete" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Run, incomplete" }).getAttribute("aria-current")).toBe("true");
   });
 });

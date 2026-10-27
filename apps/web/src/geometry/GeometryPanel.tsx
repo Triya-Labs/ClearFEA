@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Upload a STEP file and confirm its length unit (M1.2). Shows the project's most recent
-// geometry (M14.3); a choice of geometry comes with the workbench tree (M15.1).
+// Upload a STEP file and confirm its length unit (M1.2). Shows the geometry the workbench tree
+// picks (M15.1), or without a pick the project's most recent geometry (M14.3).
 
 import { type GeometryStatus, type GeometryView, type JobWait, unitsTable } from "@clearfea/spec";
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -49,14 +49,23 @@ function sizeInFile(geometry: GeometryView): string | null {
 export function GeometryPanel({
   projectId,
   onSignedOut,
+  picked,
   onGeometryChange,
+  onUploaded,
   refresh = 0,
 }: {
   /** The open project, whose geometries are listed and which uploads go into. */
   projectId?: string;
   onSignedOut: (problem: string) => void;
+  /**
+   * The geometry to show, picked in the workbench tree (M15.1) from the project's list; null for
+   * none yet. Left out, the panel shows the project's most recent geometry.
+   */
+  picked?: GeometryView | null;
   /** Called with each new state of the shown geometry, so the viewer can follow it. */
-  onGeometryChange?: (geometry: GeometryView) => void;
+  onGeometryChange?: (geometry: GeometryView | null) => void;
+  /** Called with a geometry just uploaded, which the panel then shows. */
+  onUploaded?: (geometry: GeometryView) => void;
   /** Changing this number reloads the shown geometry, for example once a simulation locks its unit. */
   refresh?: number;
 }) {
@@ -89,12 +98,29 @@ export function GeometryPanel({
   );
 
   useEffect(() => {
+    if (picked !== undefined) return;
     void listGeometries(projectId).then((result) => {
       const list = handle(result);
       const latest = list?.[0];
       if (latest) show(latest);
     });
-  }, [projectId, handle, show]);
+  }, [projectId, picked, handle, show]);
+
+  // The geometry the tree picks, shown when the pick changes to another geometry.
+  const shownRef = useRef<GeometryView | null>(null);
+  shownRef.current = geometry;
+  const pickedId = picked === undefined ? undefined : (picked?.id ?? null);
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
+  useEffect(() => {
+    if (pickedId === undefined || pickedId === (shownRef.current?.id ?? null)) return;
+    const next = pickedRef.current ?? null;
+    if (next === null) {
+      setGeometry(null);
+      setWait(null);
+      onGeometryChange?.(null);
+    } else show(next);
+  }, [pickedId, show, onGeometryChange]);
 
   const importing = geometry?.status === "importing";
   const id = geometry?.id;
@@ -134,7 +160,10 @@ export function GeometryPanel({
     setBusy(true);
     const created = handle(await uploadGeometry(file, projectId));
     setBusy(false);
-    if (created) show(created);
+    if (created) {
+      show(created);
+      onUploaded?.(created);
+    }
   }
 
   async function confirm(event: FormEvent) {

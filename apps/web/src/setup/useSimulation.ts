@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The simulation being set up for the shown geometry (M1.5). Loads the newest simulation of a
-// ready geometry with the geometry's topology, creates one when the user starts setup, and
-// saves the spec shortly after each edit. The spec is checked in the browser first, so a
-// problem shows at once and a spec the API would refuse is never sent (ADR-026).
+// The simulation being set up (M1.5). Since M15.1 the workbench tree picks which of the project's
+// simulations is open; this loads it with its geometry's topology, creates one when the user
+// starts setup on a geometry without one, and saves the spec shortly after each edit. The spec
+// is checked in the browser first, so a problem shows at once and a spec the API would refuse is
+// never sent (ADR-026).
 
 import {
   checkSimulationSpec,
   type GeometryView,
   type SimulationSpec,
+  type SimulationView,
   type Topology,
   validateSimulationSpec,
 } from "@clearfea/spec";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchTopology } from "../api/geometries";
 import type { ApiResult } from "../api/request";
-import { createSimulation, listSimulations, saveSimulationSpec } from "../api/simulations";
+import { createSimulation, getSimulation, saveSimulationSpec } from "../api/simulations";
 
 /** How long after the last edit the spec is saved, so typing a number is one save, not one per key. */
 export const SAVE_DELAY_MS = 400;
 
-/** The name of a simulation created by "Start setup"; renaming comes later. */
+/** The name of a simulation created by "Start setup"; it can be renamed in the tree (M15.1). */
 export const NEW_SIMULATION_NAME = "Static structural";
 
 export type Setup =
@@ -35,7 +37,15 @@ export type SaveState =
   | { kind: "invalid"; problems: string[] }
   | { kind: "failed"; problem: string };
 
-export function useSimulation(geometry: GeometryView | null, onSignedOut: (problem: string) => void) {
+/**
+ * The simulation `simulationId` of `geometry`, or none to start on it when `simulationId` is
+ * null. The caller passes a simulation of the geometry it passes.
+ */
+export function useSimulation(
+  geometry: GeometryView | null,
+  simulationId: string | null,
+  onSignedOut: (problem: string) => void,
+) {
   const [setup, setSetup] = useState<Setup>({ kind: "none" });
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [starting, setStarting] = useState(false);
@@ -43,6 +53,8 @@ export function useSimulation(geometry: GeometryView | null, onSignedOut: (probl
   // Edits since the simulation was opened; a save answers only for the revision it sent.
   const revision = useRef(0);
   const queue = useRef<Promise<void>>(Promise.resolve());
+  // The simulation open now, so one just started is not loaded again when the caller opens it.
+  const openId = useRef<string | null>(null);
 
   const failed = useCallback(
     (result: ApiResult<unknown>): string | null => {
@@ -56,7 +68,9 @@ export function useSimulation(geometry: GeometryView | null, onSignedOut: (probl
   // Setup needs a geometry whose unit is confirmed; its faces are then fixed.
   const id = geometry?.status === "ready" ? geometry.id : null;
   useEffect(() => {
+    if (id !== null && simulationId !== null && openId.current === simulationId) return;
     revision.current = 0;
+    openId.current = null;
     setSave({ kind: "saved" });
     setStartProblem(undefined);
     if (id === null) {
@@ -65,39 +79,44 @@ export function useSimulation(geometry: GeometryView | null, onSignedOut: (probl
     }
     let current = true;
     setSetup({ kind: "loading" });
-    void Promise.all([listSimulations(id), fetchTopology(id)]).then(([list, topology]) => {
+    const simulation: Promise<ApiResult<SimulationView> | null> =
+      simulationId === null ? Promise.resolve(null) : getSimulation(simulationId);
+    void Promise.all([simulation, fetchTopology(id)]).then(([opened, topology]) => {
       if (!current) return;
-      for (const result of [list, topology]) {
-        const problem = failed(result);
+      for (const result of [opened, topology]) {
+        const problem = result === null ? null : failed(result);
         if (problem !== null) return setSetup({ kind: "failed", problem });
       }
-      if (list.kind !== "ok" || topology.kind !== "ok") return;
-      const newest = list.value[0];
-      setSetup(
-        newest === undefined
-          ? { kind: "absent", topology: topology.value }
-          : { kind: "open", id: newest.id, spec: newest.spec, topology: topology.value },
-      );
+      if (topology.kind !== "ok") return;
+      if (opened === null) return setSetup({ kind: "absent", topology: topology.value });
+      if (opened.kind !== "ok") return;
+      openId.current = opened.value.id;
+      setSetup({ kind: "open", id: opened.value.id, spec: opened.value.spec, topology: topology.value });
     });
     return () => {
       current = false;
     };
-  }, [id, failed]);
+  }, [id, simulationId, failed]);
 
-  const start = useCallback(async (): Promise<boolean> => {
-    if (id === null || setup.kind !== "absent") return false;
-    setStarting(true);
-    const result = await createSimulation(id, NEW_SIMULATION_NAME);
-    setStarting(false);
-    const problem = failed(result);
-    if (problem !== null || result.kind !== "ok") {
-      setStartProblem(problem ?? undefined);
-      return false;
-    }
-    setStartProblem(undefined);
-    setSetup({ kind: "open", id: result.value.id, spec: result.value.spec, topology: setup.topology });
-    return true;
-  }, [id, setup, failed]);
+  /** Creates a simulation on the geometry and opens it; returns it, or null when it was refused. */
+  const start = useCallback(
+    async (name = NEW_SIMULATION_NAME): Promise<SimulationView | null> => {
+      if (id === null || setup.kind !== "absent") return null;
+      setStarting(true);
+      const result = await createSimulation(id, name);
+      setStarting(false);
+      const problem = failed(result);
+      if (problem !== null || result.kind !== "ok") {
+        setStartProblem(problem ?? undefined);
+        return null;
+      }
+      setStartProblem(undefined);
+      openId.current = result.value.id;
+      setSetup({ kind: "open", id: result.value.id, spec: result.value.spec, topology: setup.topology });
+      return result.value;
+    },
+    [id, setup, failed],
+  );
 
   const edit = useCallback((spec: SimulationSpec) => {
     revision.current += 1;
