@@ -65,11 +65,11 @@ Only STEP files (`.step`, `.stp`) with solid bodies are taken. Surfaces, shells 
 
 Choose **Start setup**. Across the top are the header (the file, whether it is saved, the unit system and a light or dark theme) and the **ribbon**, whose tabs Model, Setup, Mesh, Solve and Results hold the main commands: a click on **Fixed** or **Pressure** under Setup, for example, adds that support or load on the faces selected in the viewer. The tab follows the item open in the tree. Below them are three columns:
 
-- **Model tree** on the left: Geometry, Analysis, Bodies, Materials, Supports, Loads, Mesh, Run and Report. A green dot means the item is complete; an orange ring means something is missing. Hover over an item to see what.
+- **Model tree** on the left: the project's **Geometries** and **Simulations**. The open simulation unfolds into Geometry (its bodies), Analysis type, Bonds (with several bodies), Materials, Boundary conditions (Supports and Loads), **Meshes** (each named mesh), **Simulation control**, **Runs** (each run as "Run 1", "Run 2" and so on) and Report. A green dot means the item is complete; an orange ring means something is missing. Hover over an item to see what. The **Simulations** item starts another simulation on any confirmed geometry of the project; a simulation is renamed in its own panel.
 - **Viewer** in the middle. Drag to orbit, right-drag to pan, scroll to zoom; press F to frame the model, choose **Reset view** for the isometric view, or click a face of the view cube at the top right to look from the front, top or a side. The tools under the cube pick a display **Style** (shaded, see-through or hidden lines), a **Cut plane**, which bodies are shown and saved **Views**. Hover over a face to see its number, type and area; click it to select it. Click again to unselect, or use **Clear** at the bottom.
 - **Settings** on the right, for the item picked in the tree.
 
-Every change is saved by itself a moment after you make it; "All changes saved." in the header says when it is. The **Unit system** in the header picks the units offered first and used for results (see [Units](#12-units)). The workbench shows the project's most recent upload; uploading another file starts a new setup for it.
+Every change is saved by itself a moment after you make it; "All changes saved." in the header says when it is. The **Unit system** in the header picks the units offered first and used for results (see [Units](#12-units)). The workbench opens the project's newest simulation; uploading another file shows it with **Start setup**. The **Jobs** line above the status bar lists the project's imports, meshes, runs and reports with their state; click one to open it.
 
 ## 4. Analysis type and material
 
@@ -101,11 +101,11 @@ The other supports are prescribed displacement, frictionless (a symmetry plane) 
 
 **Supports on edges.** A fixed support or a prescribed displacement can also hold edges, for a line support such as a plate resting on one line. Open the support and set **Click in the viewer to select** to **Edges**: the viewer draws the edges, the one under the pointer and the selected ones wider and coloured. Click the edges, then choose **Use the selected edges**. Stresses right next to a held edge are not meaningful (a line support is a point of infinite stress in theory); the reaction is exact. A mesh made before edge supports existed is made again: the Mesh item asks for it.
 
-Before a run, ClearFEA checks for free that every body has a material, that the model is held against rigid-body motion, and that every item has its faces and values. What is missing is listed at the top of the panel and in the Run panel.
+Before a run, ClearFEA checks for free that every body has a material, that the model is held against rigid-body motion, and that every item has its faces and values. What is missing is listed at the top of the panel and under Simulation control.
 
 ## 6. Mesh
 
-Open **Mesh**. The **Global size** is the largest element edge; enter **5 mm**. The **Element order** is second order (10-node tetrahedra) by default, which is what stresses need; first order is there for large models where stresses matter less.
+Open **Mesh 1** under **Meshes**. The **Global size** is the largest element edge; enter **5 mm**. The **Element order** is second order (10-node tetrahedra) by default, which is what stresses need; first order is there for large models where stresses matter less.
 
 The hole needs smaller elements to show its peak. Zoom in on the hole, click the hole's face to select it, and choose **Add a local size on faces**. Name it "Hole" and enter a **Size** of **0.5 mm**. Elements grow by about 20 percent per element from the local size to the global size.
 
@@ -117,20 +117,24 @@ Choose **Generate mesh**. Meshing runs on the server and is charged like solving
 
 The tutorial mesh has about 25,000 elements and 46,000 nodes. A mesh is reused while its settings and the geometry stay the same, so running again does not mesh again.
 
+**More meshes.** **Add mesh** in the Meshes panel makes "Mesh 2" with the same size and order, to try a finer or coarser mesh beside the first. Each mesh is generated and shown on its own. One mesh is marked "used by runs"; **Use this mesh for runs** in another mesh's panel moves the mark.
+
 ## 7. Run
 
-Open **Run**. Before anything is charged, the panel shows:
+Open **Simulation control**. Before anything is charged, the panel shows:
 
 - **Equation solver.** PaStiX, the default, is the fastest. SPOOLES is the other direct solver. The two iterative solvers take larger meshes with less memory, but stop at a fixed tolerance and were up to about 0.5 percent off on the verification cases, against 0.1 percent for the direct ones. Each solver has an element limit (see [Self-hosting, model size limits](SELF_HOSTING.md#model-size-limits)); a mesh above it is refused before the run.
 - **Estimate.** The solver's peak memory, the time and the cost, from a benchmark of the solver. The estimate is made for a stocky block; slender parts usually need less memory and time.
 - **Machine size.** The recommended size is picked from the estimated memory. A smaller one is allowed, with a warning: if the run then runs out of memory, you pay for the time it used.
 - **Stop limit.** A run still solving after three times the estimated time is stopped and charged for its time. Change the multiple (0.25 to 20) for a run you expect to be slow.
 
-![The Run panel before the run](images/guide/08-estimate.png)
+![The simulation control before the run](images/guide/08-estimate.png)
 
-Choose **Run**. The panel shows the stage, the time so far against the estimate, the cost so far, and the solver's log as it is written. **Cancel the run** stops it; a cancelled run is charged the time it used. You can close the browser: the run carries on, and its results are there when you come back.
+Choose **Run**. The run opens in its own panel, "Run 1" under **Runs**, which shows the stage, the time so far against the estimate, the cost so far, and the solver's log as it is written. **Cancel the run** stops it; a cancelled run is charged the time it used. You can close the browser: the run carries on, and its results are there when you come back.
 
 ![A run in progress](images/guide/09-running.png)
+
+Every later **Run** (the button then reads **Run again**) makes a new run with the setup and mesh as they are at that moment; earlier runs keep their own results. The **Runs** panel lists every run with its largest values and, under each, what changed from the run before it, such as the mesh, a load or the analysis type. Click a run under Runs to see its results.
 
 The tutorial solves in about 20 seconds, once a solver machine is running (see the first job's wait in [section 2](#2-sign-in-and-upload-the-geometry)).
 
@@ -182,7 +186,7 @@ The report has twelve sections: about this report, project and revision, geometr
 
 ## 10. Share, wallet and storage
 
-**Share.** In the Run panel, **Make a read-only link** gives a link to this run's results that anyone can open without signing in. They see the model, the results and the run's record, and cannot change anything or see the rest of your work. The link is shown once, so copy it then. **Revoke the link** stops it working; making a new one replaces the old one.
+**Share.** In a run's panel, **Make a read-only link** gives a link to this run's results that anyone can open without signing in. They see the model, the results and the run's record, and cannot change anything or see the rest of your work. The link is shown once, so copy it then. **Revoke the link** stops it working; making a new one replaces the old one.
 
 ![A read-only link](images/guide/17-share.png)
 
@@ -190,7 +194,7 @@ The report has twelve sections: about this report, project and revision, geometr
 
 ![The wallet with the tutorial's mesh and run](images/guide/18-wallet.png)
 
-**Storage.** The wallet page also lists what your files take. Geometry, setups, solver input, logs, results for the viewer and reports are kept. The raw solver output (`.frd` and `.dat`, downloadable from the Run panel) is removed 30 days after the run unless you choose **Pin to keep**; running the same setup again makes it again. Storage above the free allowance of 5 GiB is charged once a day.
+**Storage.** The wallet page also lists what your files take. Geometry, setups, solver input, logs, results for the viewer and reports are kept. The raw solver output (`.frd` and `.dat`, downloadable from a run's panel) is removed 30 days after the run unless you choose **Pin to keep**; running the same setup again makes it again. Storage above the free allowance of 5 GiB is charged once a day.
 
 **Profile.** **Profile** at the bottom right opens your name and picture (a PNG or JPEG of at most 1 MB), the unit system your new projects start in (a project keeps its own once made), the names your new reports' title blocks start with (Prepared by, Checked by, Approved by) and your company name and logo, which print on every report. It also shows your wallet and storage, the browsers you are signed in on with **Sign out the other browsers**, and **Download your data**: one JSON file with every record ClearFEA keeps about you, with your stored files listed by name and size (download each from its own page).
 
@@ -218,7 +222,7 @@ Every value has its own unit list, so you can enter a pressure in MPa next to a 
 | --- | --- |
 | The file's unit is wrong, so the part is 1000 times too big or small | Choose the right unit before **Confirm unit**. After a simulation uses the geometry its unit is locked; upload the file again. |
 | An item in the tree has an orange ring | Hover over it, or open it: the panel lists what it needs. |
-| **Run** is greyed out | The Run panel lists why, for example a body without a material, a model that is not held, or a mesh that is older than the setup. Each line names the item to fix. |
+| **Run** is greyed out | Simulation control lists why, for example a body without a material, a model that is not held, or a mesh that is older than the setup. Each line names the item to fix. |
 | "The mesh has … elements, more than … can solve" | Make the mesh coarser, use 4-node elements, or pick a solver with a higher limit, as the message says. |
 | The run failed | The run says why and whose fault it was. A model that is not held (a singular matrix), a mesh that fails on the geometry, or running out of memory on a size smaller than recommended is charged; a fault in ClearFEA is not. Open **View solver.log** for CalculiX's own messages. |
 | The run was stopped at its stop limit | Raise the stop limit and run again, or make the mesh coarser. |
@@ -237,6 +241,6 @@ ClearFEA is being built from what you find, so every rough edge you report is us
 
 - **What you were doing**, and what you expected to happen.
 - **What happened instead**, with a screenshot if you can (on Windows press Windows + Shift + S; on a Mac, Cmd + Shift + 4).
-- **A link to the run**, if it is about one: in the Run panel choose **Make a read-only link** and paste it. Whoever opens it sees that run's model, results and record, nothing else of yours.
+- **A link to the run**, if it is about one: in the run's panel choose **Make a read-only link** and paste it. Whoever opens it sees that run's model, results and record, nothing else of yours.
 
 Also say where the guide or the screens left you unsure what to do next. Do not upload geometry you are not allowed to share: during the beta, the person running it can reach the files stored on it.

@@ -332,4 +332,41 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await expect(legend).toContainText("Temperature (°C)");
     await page.screenshot({ path: `${OUT}/e03-temperature.png` });
   });
+
+  await test.step("the run list compares the two runs, and the job strip opens the first (M15.3)", async () => {
+    await treeRow(page, "Runs").click();
+    const changes = settings.getByLabel("Run 2 changes");
+    await expect(changes).toContainText("Analysis type: Linear static, now Thermal stress");
+    await expect(changes).toContainText('"Hot top"');
+    await expect(changes).toContainText('"Cooled end"');
+    await expect(settings.getByLabel("Run 2 largest values")).toContainText("Highest temperature");
+    await expect(settings.getByLabel("Run 1 largest values")).toContainText("Largest von Mises stress");
+    await expect(treeRow(page, "Run 1")).toBeVisible();
+    await expect(treeRow(page, "Run 2")).toBeVisible();
+    await page.screenshot({ path: `${OUT}/e03-runs.png` });
+
+    // Each finished job of the project is in the strip; the first run's opens that run again.
+    await page.getByRole("region", { name: "Jobs" }).getByRole("button", { name: /^Run, .*run 1: done$/ }).click();
+    await expect(run.getByRole("heading", { name: "Run 1" })).toBeVisible();
+    await expect(run.getByLabel("Run results")).toContainText("Largest von Mises stress");
+    await expect(run.getByLabel("Thermal results")).toHaveCount(0);
+  });
+
+  await test.step("a second simulation on the same geometry, then back to the first (M15.1)", async () => {
+    // Rows without a mark are named by their label alone.
+    const tree = page.getByRole("navigation", { name: "Simulation tree" });
+    await tree.getByRole("button", { name: "Simulations", exact: true }).click();
+    const simulations = settings.getByRole("region", { name: "Simulations", exact: true });
+    await simulations.getByLabel("Name", { exact: true }).fill("E-03 second look");
+    await simulations.getByRole("button", { name: "Create simulation" }).click();
+    await expect(treeRow(page, "E-03 second look")).toBeVisible();
+    await expect(treeRow(page, "Run 1")).toHaveCount(0);
+    await treeRow(page, "Analysis type").click();
+    await expect(settings.getByRole("region", { name: "Analysis", exact: true }).getByRole("radio", { name: "Linear static" })).toBeChecked();
+
+    await tree.getByRole("button", { name: "Static structural", exact: true }).click();
+    await expect(treeRow(page, "Run 2")).toBeVisible();
+    await treeRow(page, "Analysis type").click();
+    await expect(settings.getByRole("region", { name: "Analysis", exact: true }).getByRole("radio", { name: "Thermal stress" })).toBeChecked();
+  });
 });

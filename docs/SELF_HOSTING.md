@@ -120,9 +120,9 @@ Each equation solver has a largest mesh it may solve, measured on a 16 GB machin
 
 The iterative solvers take the largest meshes and need the least memory, but they stop at a fixed tolerance and were up to about 0.5 percent off on the verification cases, where PaStiX and SPOOLES are within 0.1 percent; the app says so wherever one is picked. The figures come from `packages/spec/estimator.json`, which the app reads, so they change only with a new benchmark.
 
-The machine sizes in the Run panel (small 8 GiB, medium 16 GiB, large 32 GiB, xlarge 64 GiB) are simulated on your machine (ADR-082): the worker holds the solver to the size's cores and stops it past 85 percent of the size's memory. A size larger than your machine is not really larger: your machine's memory is the ceiling, and a run that goes past it is stopped and reported as out of memory. On a 16 GB machine, use the size the app recommends (small or medium) and a mesh within the limits above.
+The machine sizes under Simulation control (small 8 GiB, medium 16 GiB, large 32 GiB, xlarge 64 GiB) are simulated on your machine (ADR-082): the worker holds the solver to the size's cores and stops it past 85 percent of the size's memory. A size larger than your machine is not really larger: your machine's memory is the ceiling, and a run that goes past it is stopped and reported as out of memory. On a 16 GB machine, use the size the app recommends (small or medium) and a mesh within the limits above.
 
-How long a run takes depends on the mesh. As a guide from the benchmark on the development machine: PaStiX solves a 97,000-element second-order mesh in about 3 minutes and needs about 7 GB; the estimate in the Run panel gives the expected time and peak memory for your mesh before you run.
+How long a run takes depends on the mesh. As a guide from the benchmark on the development machine: PaStiX solves a 97,000-element second-order mesh in about 3 minutes and needs about 7 GB; the estimate under Simulation control gives the expected time and peak memory for your mesh before you run.
 
 ## Where your data lives
 
@@ -134,7 +134,7 @@ How long a run takes depends on the mesh. As a guide from the benchmark on the d
 
 Back up by stopping `make dev` and copying `apps/api/.wrangler/state/` (and `.dev.vars`). Restore by putting the copy back. To start again with nothing, stop `make dev` and delete `apps/api/.wrangler/state/`; the next `make dev` creates an empty database and the two test users.
 
-Raw solver output (`.frd`, `.dat`) of a run that is not pinned is removed 30 days after the run; everything you need to look at and report a run is kept. `make dev` runs this clean-up at start and every hour (ADR-086). To keep raw output longer, pin the run in its Run panel, or change the retention:
+Raw solver output (`.frd`, `.dat`) of a run that is not pinned is removed 30 days after the run; everything you need to look at and report a run is kept. `make dev` runs this clean-up at start and every hour (ADR-086). To keep raw output longer, pin the run in its panel, or change the retention:
 
 ```
 pnpm --filter @clearfea/api exec wrangler d1 execute DB --local \
@@ -175,6 +175,6 @@ ClearFEA is under the GNU Affero General Public License v3.0 or later. You may r
 | `toomanyrequests` from Docker while building | The build pulls its base image through `mirror.gcr.io`, which needs no account; try again later, or sign in to Docker Hub with `docker login`. |
 | An upload stays at "Importing" | The worker is not running or cannot reach the API. Look for `[worker]` lines in the `make dev` terminal. |
 | A run fails as out of memory | The mesh needed more memory than the machine size, or than your machine has. Use a coarser mesh, 4-node elements, or the recommended size; on Windows, give WSL more memory. |
-| A run is refused before it starts | The Run panel lists why, in plain words: something missing in the setup, a mesh over the solver's limit, or (outside self-hosting mode) a balance too low for the estimate. |
+| A run is refused before it starts | Simulation control lists why, in plain words: something missing in the setup, a mesh over the solver's limit, or (outside self-hosting mode) a balance too low for the estimate. |
 
-The `make dev` terminal prefixes every line with `[api]`, `[web]` or `[worker]`, which is the first place to look. When you report a problem, include those lines, and for a failed run its solver log, which the Run panel lets you download.
+The `make dev` terminal prefixes every line with `[api]`, `[web]` or `[worker]`, which is the first place to look. When you report a problem, include those lines, and for a failed run its solver log, which its run panel lets you download.
