@@ -5,8 +5,8 @@ Current state of the project. Update this file at the end of every working sessi
 ## Now
 
 - **Phase:** 0 (localhost prototype)
-- **Current milestone:** M17 Results ribbon, polish and relaunch (under the autodrive, in its own thread). M16 Coordinate systems and browser geometry closed 2026-10-27; M15 Workbench tree and flow closed 2026-10-27; M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** Close M17 (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
+- **Current milestone:** none. The closed beta redesign plan (M11 to M17, ADR-106 to ADR-119) is done: M17 Results ribbon, polish and relaunch closed 2026-10-27; M16, M15 and M12 closed 2026-10-27; M11 to M14 earlier. The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
+- **Next task:** Shubham's checks under "After the plan" below (his answer of 2026-10-27: every hand or user check waits until the whole plan is done), then his call on the public beta
 - **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
 
 ## Milestones
@@ -30,6 +30,7 @@ Current state of the project. Update this file at the end of every working sessi
 | M14 | Projects home | Done (phase-end run on main green, [run 39861190407](https://github.com/shubhs650/ClearFEA/actions/runs/39861190407), full tier 314 of 314 in 27 cases, E-01 to E-10) | 2026-10-22 |
 | M15 | Workbench tree and flow | Done (phase-end run on main green, [run 40481819687](https://github.com/shubhs650/ClearFEA/actions/runs/40481819687), full tier and E-01 to E-10; locally before each merge `make verify` 314 of 314 in 27 cases and `make e2e` 10 of 10) | 2026-10-27 |
 | M16 | Coordinate systems and browser geometry | Done (phase-end run on main green, [run 40504738769](https://github.com/shubhs650/ClearFEA/actions/runs/40504738769), full tier and E-01 to E-12; locally before each merge `make verify` 358 of 358 in 30 cases and `make e2e` 12 of 12) | 2026-10-27 |
+| M17 | Results ribbon, polish and relaunch | Done (phase-end run on main green, [run 40546096304](https://github.com/shubhs650/ClearFEA/actions/runs/40546096304), full tier and E-01 to E-12, the e2e job on its second attempt after the first stalled 44 min building the worker image before any test; locally before each merge `make verify` 358 of 358 in 30 cases and `make e2e` 12 of 12; the relaunch with the colleagues deferred to "After the plan") | 2026-10-27 |
 
 Status values: Not started, In progress, Verifying, Done.
 
@@ -37,7 +38,7 @@ Status values: Not started, In progress, Verifying, Done.
 
 Copy the task list for the current milestone from `PLAN.md` here when the milestone starts, and tick tasks as they merge.
 
-### M17 Results ribbon, polish and relaunch
+### M17 Results ribbon, polish and relaunch (closed 2026-10-27, see the Milestones table)
 
 - [x] M17.1 Ribbon layout, legend control (fixed range, bands, colour map), statistics panel (ADR-141): the Results tab's Show, Legend and Tools groups (a modal run's mode too); four colour maps sampled into 3 to 16 bands, the rainbow's nine as before; a fixed range typed in display units, values beyond it in the end colours; a saved view and its report figure keep the legend; the statistics panel gives the smallest and largest value drawn with where they are, the area-weighted mean, the points and each body's range
 - [x] M17.2 Animation of the deformed shape and of modes; screenshot and video capture (ADR-142): play, pause, stop, speed and a scale multiple in the ribbon's Animation group, a static shape growing from the undeformed one and a mode swinging; a PNG screenshot with legend, markers and axes and a WebM video with the legend from the Capture group, saved in the browser
@@ -252,6 +253,7 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 - [ ] M12 exit: watch a run killed from outside on the VPS itself be re-queued and finish (automated stand-in: `make kill-check` runs the same manager and retry code in the sandbox)
 - [ ] M16: upload a STEP file exported from your own CAD system and check its preview (bodies, size, volume, unit) against the part; M16.4 checked the face order only on files Gmsh wrote
 - [ ] M17.5: the relaunch with the colleagues invited back
+- [ ] M17: look over the results ribbon and the design pass in the screenshots `make e2e` writes (`e01-legend-statistics.png`, `e01-animation.png`, `e01-iso-threshold.png`, `e01-ribbon-view-export.png`, `e01-empty-project.png`) or on the live site
 
 ## Verification status
 
@@ -265,6 +267,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main 8ea5000, [run 40504738769](https://github.com/shubhs650/ClearFEA/actions/runs/40504738769); closed M16) | Green: `make verify` full tier (30 cases) and `make e2e` (E-01 to E-12) |
 
 ## Handoff notes
+
+> Close M17, part 2 (2026-10-27): the phase-end run on main f2f6b74 is green ([run 40546096304](https://github.com/shubhs650/ClearFEA/actions/runs/40546096304), full tier and E-01 to E-12), so M17 is closed and with it the closed beta redesign plan (M11 to M17). What is left is Shubham's: the checks under "After the plan" (a colleague's job on the VPS, a STEP file from his own CAD system, the relaunch with the colleagues invited back, and a look at the M17 screenshots `make e2e` writes), the name and trademark registers and branch protection under "Maintainer to-do", and the public beta, where anything that starts AWS machines needs a thorough review first. Next free ADR 146, next migration 0040.
 
 > Close M17, part 1 (2026-10-27, ADR-145): looked for items listed but not built. ADR-118 has the results ribbon group the cut plane, probes, saved views and downloads; M17.1 to M17.3 left them beside the viewer and in the run panel only. The Results tab now has a **View** group (Cut plane, Saved views, Clear probes), which works the viewer's own tools through the `tools` ref (`ViewerTools` in `Viewer.tsx`), and an **Export** group (nodes, reactions and heat flows CSV, VTK), which uses the run panel's export code (`exportsOf`, `exportRun` in `RunExport.tsx`); E-01 works both. Everything else in M17.1 to M17.5 matched PLAN.md and ADR-118 and ADR-141 to ADR-144. Next: the phase-end run on main, then link it in the Milestones table (part 2).
 
@@ -624,6 +628,8 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 ## Log
 
 ### 2026-10-27
+
+- Close M17, part 2: phase-end run on main green and linked; M17 and the redesign plan are done. Learned: a squash merge leaves the thread branch behind main, so merging main into it with the same tree keeps the next push a fast-forward.
 
 - Close M17, part 1: the results ribbon's View and Export groups (ADR-145), found missing in the close check. Learned: the ribbon's fields list their options in their accessible name, so E-01 finds them by the start of the label.
 
