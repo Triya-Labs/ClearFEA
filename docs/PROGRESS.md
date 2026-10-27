@@ -5,8 +5,8 @@ Current state of the project. Update this file at the end of every working sessi
 ## Now
 
 - **Phase:** 0 (localhost prototype)
-- **Current milestone:** M15 Workbench tree and flow. M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** Close M15 (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
+- **Current milestone:** M16 Coordinate systems and browser geometry (not started; its own thread). M15 Workbench tree and flow closed 2026-10-27; M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
+- **Next task:** M16.1 Cartesian local coordinate systems, physics-critical (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
 - **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
 
 ## Milestones
@@ -28,6 +28,7 @@ Current state of the project. Update this file at the end of every working sessi
 | M13 | Admin dashboard | Done (phase-end run on main green, [run 39902036869](https://github.com/shubhs650/ClearFEA/actions/runs/39902036869), full tier 314 of 314 in 27 cases, E-01 to E-10; the alerts and host load wait for a real solver host in M12.5) | 2026-10-23 |
 | M12 | Solver on the VPS | Done (phase-end run on main green, [run 40448580285](https://github.com/shubhs650/ClearFEA/actions/runs/40448580285), full tier 314 of 314 in 27 cases, E-01 to E-10; a solve container killed from outside re-queued and finished, `make kill-check`; live quick 314 of 314 and A and B 34 of 34 on the VPS in M12.7; a colleague's own job on the VPS deferred to "After the plan") | 2026-10-27 |
 | M14 | Projects home | Done (phase-end run on main green, [run 39861190407](https://github.com/shubhs650/ClearFEA/actions/runs/39861190407), full tier 314 of 314 in 27 cases, E-01 to E-10) | 2026-10-22 |
+| M15 | Workbench tree and flow | Done (phase-end run on main green, [run 40481819687](https://github.com/shubhs650/ClearFEA/actions/runs/40481819687), full tier and E-01 to E-10; locally before each merge `make verify` 314 of 314 in 27 cases and `make e2e` 10 of 10) | 2026-10-27 |
 
 Status values: Not started, In progress, Verifying, Done.
 
@@ -244,9 +245,11 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | Full | 2026-10-21 (`VERIFY_TIER=full make verify`, local) | Green, all 27 cases, 314 of 314 checks (M9.10: new V-23 NAFEMS LE10, σyy at D −5.3854 MPa against −5.38 MPa); before that V-01, V-02, V-06, V-09, V-10 and V-24, 56 of 56 checks (M2.3; V-10 rerun after setting ν = 0); V-04 8 of 8 (M2.4); V-05 8 of 8 (M2.5); V-07 and V-25 20 of 20 (M2.6); V-08 9 of 9 (M2.7); V-03 and V-26 15 of 15 (M2.8); V-01, V-08 and V-24 with the M3.1 checks 40 of 40 (M3.1); V-10 with the inside check 10 of 10 (M3.4); V-18 16 of 16 (M5.4); V-19 19 of 19 (2026-10-16, M5.5); V-14 and V-27 22 of 22 (M5.6); V-20 and V-21 at 3 mm 16 of 16, V-22 at 2 mm 12 of 12 (2026-10-16, M6.1) |
 | Browser end-to-end | 2026-10-21 (`make e2e`, run locally) | Green, E-01 to E-09, 9 of 9 (M9.10: new E-09, a fixed support on edges picked in the viewer); before that E-01 (one body, every result step to M3.8), E-02 (mixed-unit entry, written during M6), E-03 (two bonded bodies; also as thermal stress with heat across the bond since M5.6) and E-04 (thermal stress, M5.4; with conductivity and Young's modulus tables since M5.5); E-01 also checks the ADR-063 solver choice |
 | Live site | 2026-10-26 (Live checks workflow on the VPS, main 25cc0a8, M12.7) | Green: quick 314 of 314 checks in 27 cases; full-tier A and B 34 of 34; all ten limit models (two runs: the 340-minute workflow limit is shorter than the suite on the VPS); before that 2026-10-20 on AWS: quick 307 of 307, A and B 34 of 34, all ten limit models |
-| Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main c6fe1a6, [run 40448580285](https://github.com/shubhs650/ClearFEA/actions/runs/40448580285); closed M12) | Green: full tier 314 of 314 checks in all 27 cases; E-01 to E-10, 10 of 10 |
+| Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main 51319eb, [run 40481819687](https://github.com/shubhs650/ClearFEA/actions/runs/40481819687); closed M15) | Green: full tier 314 of 314 checks in all 27 cases; E-01 to E-10, 10 of 10 |
 
 ## Handoff notes
+
+> Close M15 (2026-10-27): every M15 task is on main and ticked (PRs #170 to #174, ADR-134 to ADR-137). Looked for items listed but not built: the tree's Coordinate systems row (ADR-115) is M16.1's, as planned; the user, self-hosting and architecture docs still described the old Mesh and Run items, now fixed (M15.5 and this close). Phase-end run on main 51319eb green. Next: M16, in its own thread.
 
 > M15.5 (2026-10-27): the E-tests were moved with each M15 task; this task adds what none covered: E-03 reads the Runs panel across its two runs (Run 2's changes and both runs' largest values), opens Run 1 from the job strip, and starts a second simulation and goes back to the first. Tree rows without a mark have their label alone as their name (no ", status"), so `treeRow` in the tests does not find "Simulations" or an unopened simulation; E-03 uses an exact name for those. Next: Close M15.
 
@@ -583,6 +586,7 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 
 ### 2026-10-27
 
+- Close M15: all five tasks merged; the guides and ARCHITECTURE follow the new tree; phase-end run on main green. Learned: the docs that name screens ("the Run panel") are the items most often left behind when a tree changes.
 - M15.5 browser tests on the new tree: E-03 covers the run list, the job strip opening an older run, and a second simulation. Learned: moving each test with the task that changed its screen left only the cross-cutting paths for this task.
 - M15.4 profile page (ADR-137): name and picture, default unit system and report title block names, company name and logo, wallet and storage, sign-in sessions and a data download. Learned: the local test sign-in keeps no session rows, so only Google sessions can be listed or ended.
 - M15.1 tree restructure (ADR-134): the tree lists the project's geometries and simulations with the open one's SimScale rows; more simulations and renaming; a job status strip for the project. Learned: the geometry panel loaded its own geometry list, so a tree that picks geometries had to hand it the pick rather than add a second list.
