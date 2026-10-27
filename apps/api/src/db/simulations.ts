@@ -122,3 +122,18 @@ export async function saveSpec(
   if (result.meta.changes !== 1) return null;
   return getSimulation(db, userId, simulationId);
 }
+
+/** Renames one of the user's simulations; null when it is not the user's. */
+export async function renameSimulation(
+  db: D1Database,
+  userId: string,
+  simulationId: string,
+  name: string,
+): Promise<Simulation | null> {
+  const result = await db
+    .prepare(`UPDATE simulations SET name = ?, updated_at = ${NOW} WHERE id = ? AND owner_id = ?`)
+    .bind(name, simulationId, userId)
+    .run();
+  if (result.meta.changes !== 1) return null;
+  return getSimulation(db, userId, simulationId);
+}

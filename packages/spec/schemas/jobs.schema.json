@@ -390,6 +390,36 @@
         }
       }
     },
+    "ProjectJob": {
+      "description": "A job of one project for the workbench's job status strip (M15.1, ADR-115): the import of one of its geometries, a mesh of one of them, or a run or report of one of its simulations. Timestamps are ISO 8601 UTC strings.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "status", "stage", "label", "geometryId", "simulationId", "runId", "failureMessage", "createdAt", "finishedAt"],
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "$ref": "#/$defs/JobType" },
+        "status": { "$ref": "#/$defs/JobStatus" },
+        "stage": { "type": ["string", "null"] },
+        "label": {
+          "description": "What the job works on, in words: the geometry's file name for an import or a mesh, the simulation's name and the run's number for a run or a report.",
+          "type": "string"
+        },
+        "geometryId": { "description": "The geometry an import or a mesh works on, or the simulation's geometry for a run or a report.", "type": ["string", "null"] },
+        "simulationId": { "description": "The simulation of a run or a report; null for an import or a mesh.", "type": ["string", "null"] },
+        "runId": { "description": "The run a solve or report job works on; null otherwise.", "type": ["string", "null"] },
+        "failureMessage": { "type": ["string", "null"] },
+        "createdAt": { "type": "string" },
+        "finishedAt": { "type": ["string", "null"] },
+        "wait": { "$ref": "#/$defs/JobWait" }
+      }
+    },
+    "ProjectJobListResponse": {
+      "description": "Answer to GET /api/projects/{id}/jobs: the project's unfinished jobs and at most 10 that finished in the last 24 hours, newest first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jobs"],
+      "properties": { "jobs": { "type": "array", "items": { "$ref": "#/$defs/ProjectJob" } } }
+    },
     "ErrorResponse": {
       "description": "Body of any 4xx or 5xx answer: what is wrong and what to do about it.",
       "type": "object",

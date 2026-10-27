@@ -49,6 +49,7 @@ import {
   validateCreateRunRequest,
   validateCreateSimulationRequest,
   validateSaveViewRequest,
+  validateSimulationChange,
   validateSimulationSpec,
   validateTopology,
 } from "@clearfea/spec";
@@ -75,6 +76,7 @@ import {
   createSimulation,
   getSimulation,
   listSimulations,
+  renameSimulation,
   type Simulation,
   saveSpec,
 } from "../db/simulations";
@@ -182,6 +184,17 @@ simulations.get("/:id", async (c) => {
   // Another user's simulation answers exactly like a missing one, so ids reveal nothing.
   if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
   return c.json({ simulation: view(simulation) } satisfies SimulationResponse);
+});
+
+/** Renames the simulation (M15.1); the name is what the workbench tree and the report show. */
+simulations.patch("/:id", refusesInTrash("simulation"), async (c) => {
+  const body = await readBody(c.req.raw, validateSimulationChange, "SimulationChange", "simulation.schema.json");
+  if ("error" in body) return c.json({ error: body.error }, 400);
+  const name = body.value.name.trim();
+  if (name === "") return c.json({ error: "A simulation needs a name. Type one and save it again." }, 400);
+  const renamed = await renameSimulation(c.env.DB, c.var.userId, c.req.param("id"), name);
+  if (renamed === null) return c.json({ error: NOT_FOUND }, 404);
+  return c.json({ simulation: view(renamed) } satisfies SimulationResponse);
 });
 
 simulations.put("/:id/spec", refusesInTrash("simulation"), async (c) => {

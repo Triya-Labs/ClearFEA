@@ -10,6 +10,8 @@ import {
   type FolderView,
   type HomeResponse,
   isUnitSystem,
+  type ProjectJob,
+  type ProjectJobListResponse,
   type ProjectResponse,
   type ProjectView,
   unitsTable,
@@ -45,7 +47,9 @@ import {
   trashProject,
   userProject,
 } from "../db/projects";
+import { type ProjectJobRow, projectJobs } from "../db/jobs";
 import { trashRetentionDays } from "../db/settings";
+import { jobWait } from "../jobs/wait";
 import { requireUser, type SessionEnv } from "../session";
 
 export const projects = new Hono<SessionEnv>();
@@ -270,6 +274,44 @@ home.get("/:id/thumbnail", async (c) => {
       "X-Content-Type-Options": "nosniff",
     },
   });
+});
+
+/** What a job of the project works on, in words: the geometry's file, or the simulation's name and run. */
+function jobLabel(row: ProjectJobRow): string {
+  if (row.simulationName !== null) return `${row.simulationName}, run ${row.runNumber ?? "?"}`;
+  return row.geometryName ?? "";
+}
+
+/**
+ * The project's jobs for the workbench's job status strip (M15.1, ADR-115): every unfinished
+ * import, mesh, run and report of its geometries and simulations, each with its place in the
+ * queue, and those that finished in the last 24 hours. The strip asks again only while one of
+ * them has not finished (ADR-112).
+ */
+home.get("/:id/jobs", async (c) => {
+  const project = await getProject(c.env.DB, c.var.userId, c.req.param("id"));
+  if (project === null) return refusal(c, "project", "notFound");
+  const rows = await projectJobs(c.env.DB, c.var.userId, project.id);
+  const jobs = await Promise.all(
+    rows.map(async (row): Promise<ProjectJob> => {
+      const wait = row.job.finishedAt === null ? await jobWait(c.env, c.var.userId, row.job.id) : undefined;
+      return {
+        id: row.job.id,
+        type: row.job.type,
+        status: row.job.status,
+        stage: row.job.stage,
+        label: jobLabel(row),
+        geometryId: row.geometryId,
+        simulationId: row.simulationId,
+        runId: row.runId,
+        failureMessage: row.job.failureMessage,
+        createdAt: row.job.createdAt,
+        finishedAt: row.job.finishedAt,
+        ...(wait && { wait }),
+      };
+    }),
+  );
+  return c.json({ jobs } satisfies ProjectJobListResponse);
 });
 
 home.post("/:id/duplicate", async (c) => {

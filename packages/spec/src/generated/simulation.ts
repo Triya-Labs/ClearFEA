@@ -762,7 +762,16 @@ export interface CreateSimulationRequest {
   spec?: SimulationSpec;
 }
 /**
- * Answer to POST /api/simulations (HTTP 201), GET /api/simulations/{id} and PUT /api/simulations/{id}/spec.
+ * Body of PATCH /api/simulations/{id} (M15.1): a new name for the simulation, as the workbench tree shows it.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "SimulationChange".
+ */
+export interface SimulationChange {
+  name: ItemName;
+}
+/**
+ * Answer to POST /api/simulations (HTTP 201), GET and PATCH /api/simulations/{id} and PUT /api/simulations/{id}/spec.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "SimulationResponse".
@@ -1579,6 +1588,7 @@ export const validateSolver = validator<Solver>(schema, "Solver");
 export const validateSimulationSpec = validator<SimulationSpec>(schema, "SimulationSpec");
 export const validateSimulationView = validator<SimulationView>(schema, "SimulationView");
 export const validateCreateSimulationRequest = validator<CreateSimulationRequest>(schema, "CreateSimulationRequest");
+export const validateSimulationChange = validator<SimulationChange>(schema, "SimulationChange");
 export const validateSimulationResponse = validator<SimulationResponse>(schema, "SimulationResponse");
 export const validateSimulationListResponse = validator<SimulationListResponse>(schema, "SimulationListResponse");
 export const ElementOrderValues = [1, 2] as const satisfies readonly ElementOrder[];

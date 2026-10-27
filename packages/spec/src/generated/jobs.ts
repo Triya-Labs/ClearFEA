@@ -399,6 +399,47 @@ export interface JobListResponse {
   jobs: JobView[];
 }
 /**
+ * A job of one project for the workbench's job status strip (M15.1, ADR-115): the import of one of its geometries, a mesh of one of them, or a run or report of one of its simulations. Timestamps are ISO 8601 UTC strings.
+ *
+ * This interface was referenced by `Jobs`'s JSON-Schema
+ * via the `definition` "ProjectJob".
+ */
+export interface ProjectJob {
+  id: string;
+  type: JobType;
+  status: JobStatus;
+  stage: string | null;
+  /**
+   * What the job works on, in words: the geometry's file name for an import or a mesh, the simulation's name and the run's number for a run or a report.
+   */
+  label: string;
+  /**
+   * The geometry an import or a mesh works on, or the simulation's geometry for a run or a report.
+   */
+  geometryId: string | null;
+  /**
+   * The simulation of a run or a report; null for an import or a mesh.
+   */
+  simulationId: string | null;
+  /**
+   * The run a solve or report job works on; null otherwise.
+   */
+  runId: string | null;
+  failureMessage: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+  wait?: JobWait;
+}
+/**
+ * Answer to GET /api/projects/{id}/jobs: the project's unfinished jobs and at most 10 that finished in the last 24 hours, newest first.
+ *
+ * This interface was referenced by `Jobs`'s JSON-Schema
+ * via the `definition` "ProjectJobListResponse".
+ */
+export interface ProjectJobListResponse {
+  jobs: ProjectJob[];
+}
+/**
  * Body of any 4xx or 5xx answer: what is wrong and what to do about it.
  *
  * This interface was referenced by `Jobs`'s JSON-Schema
@@ -441,4 +482,6 @@ export const validateJobView = validator<JobView>(schema, "JobView");
 export const validateJobResponse = validator<JobResponse>(schema, "JobResponse");
 export const validateJobListResponse = validator<JobListResponse>(schema, "JobListResponse");
 export const validateJobWait = validator<JobWait>(schema, "JobWait");
+export const validateProjectJob = validator<ProjectJob>(schema, "ProjectJob");
+export const validateProjectJobListResponse = validator<ProjectJobListResponse>(schema, "ProjectJobListResponse");
 export const validateErrorResponse = validator<ErrorResponse>(schema, "ErrorResponse");
