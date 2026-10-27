@@ -1192,6 +1192,8 @@ fieldset.field {
 .ribbon-group {
   margin: 0;
   min-width: 0;
+  /* A crowded tab scrolls sideways rather than squeezing its groups over each other. */
+  flex-shrink: 0;
   border: none;
   display: flex;
   flex-direction: column;
