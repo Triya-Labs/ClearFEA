@@ -37,7 +37,7 @@ Developers can write the same file with the script it comes from, `docs/tutorial
 
 ## 2. Sign in and upload the geometry
 
-Open <https://clearfea.triyalabs.com> and choose **Sign in with Google**, then **Sign in with Google** again on the sign-in card. Google asks which account to use: pick the one you were invited with. The first time, Google says that ClearFEA will see your name and email address, which is all it reads; it may also warn that Google has not verified the app, because ClearFEA is registered with Google in testing for the beta. Choose **Continue**. You then land on your projects home, already signed in the next time you open the site.
+Open <https://clearfea.triyalabs.com>. While the beta is private the site sits behind Cloudflare Access, so you may first see a Cloudflare page asking you to sign in; use the address you were invited with, as that page says. Then choose **Sign in with Google**, then **Sign in with Google** again on the sign-in card. Google asks which account to use: pick the one you were invited with. The first time, Google says that ClearFEA will see your name and email address, which is all it reads; it may also warn that Google has not verified the app, because ClearFEA is registered with Google in testing for the beta. Choose **Continue**. You then land on your projects home, already signed in the next time you open the site.
 
 ![The sign-in card](images/guide/00-sign-in.png)
 
@@ -47,13 +47,13 @@ On a company network, the company's web filter (Zscaler, for example) can block 
 
 On a self-hosted ClearFEA, open <http://localhost:5173/app> instead and sign in as `alice`, password `alice-local`.
 
-Each account starts with 100 credits of play money, which is enough for many hours of solving; see [Wallet](#10-share-wallet-and-storage).
+Each account starts with 100 credits of play money. During the closed beta the wallet shows what your work used and refuses nothing for its balance; see [Wallet](#10-share-wallet-and-storage).
 
 **Your projects.** The home lists your work: **Recent** for the projects you opened last, **My projects** with your folders on the left, and the **Trash**. Choose **New project**, name it (say "Plate with hole") and choose **Create and open**; the project's workbench opens. Choose a project or folder once to see its details on the right, where you can open, rename, duplicate, move or trash it; double-click a project to open it. **Projects** in the header of the workbench takes you back. Items in the trash can be restored for 30 days; after that they are removed for good with their files. A project in the trash takes no new work: restore it before you set up, mesh, run or report in it. A duplicate holds the geometries and setups, not meshes, runs or reports. The home shows each project with a picture of its geometry, taken once its file is imported.
 
 Under **Geometry** on the right, choose **Upload a STEP file** and pick `plate-with-hole.step`. Your browser reads the file first: a file that is not STEP, cannot be read or holds no solid is refused at once, before anything is uploaded. A file that reads well is drawn in the viewer at once, with its bodies, faces, size and volume under **Read in your browser**, while the server imports it; this picture cannot be picked yet. When the import is done its own picture takes over, and the faces you pick from then on are the server's.
 
-**The first job takes a minute or two longer.** On the live site, the import, meshing, solving and report jobs run on a solver machine that is started only when there is work and stops ten minutes after its last job, so nobody pays for an idle machine. The first job you start after a break waits 1 to 3 minutes while a machine starts, and the panel says **Starting a solver machine** meanwhile. Leave the page open, or come back later: nothing is lost. Jobs after that start at once while you keep working, so the import takes a few seconds and the tutorial run about 20 seconds.
+**Jobs and the queue.** On the live site the import, meshing, solving and report jobs run on one solver server that is always on, so a job starts at once when nobody else is using it: the import takes a few seconds and the tutorial run about 20 seconds. Runs take turns in one lane and imports, meshes and reports in another, one job each at a time; while others' jobs go first, the **Jobs** line above the status bar says where yours is in the queue ("2nd in the queue"). Leave the page open, or come back later: nothing is lost. Each account may have two jobs waiting in each lane and start 30 runs a day.
 
 ![The unit read from the STEP file, waiting to be confirmed](images/guide/01-confirm-unit.png)
 
@@ -129,7 +129,7 @@ Open **Simulation control**. Before anything is charged, the panel shows:
 
 - **Equation solver.** PaStiX, the default, is the fastest. SPOOLES is the other direct solver. The two iterative solvers take larger meshes with less memory, but stop at a fixed tolerance and were up to about 0.5 percent off on the verification cases, against 0.1 percent for the direct ones. Each solver has an element limit (see [Self-hosting, model size limits](SELF_HOSTING.md#model-size-limits)); a mesh above it is refused before the run.
 - **Estimate.** The solver's peak memory, the time and the cost, from a benchmark of the solver. The estimate is made for a stocky block; slender parts usually need less memory and time.
-- **Machine size.** The recommended size is picked from the estimated memory. A smaller one is allowed, with a warning: if the run then runs out of memory, you pay for the time it used.
+- **Machine size.** On the live site there is one size, the solver server's run lane. Where more sizes are offered (on a self-hosted ClearFEA, say), the recommended size is picked from the estimated memory; a smaller one is allowed, with a warning: if the run then runs out of memory, you pay for the time it used.
 - **Stop limit.** A run still solving after three times the estimated time is stopped and charged for its time. Change the multiple (0.25 to 20) for a run you expect to be slow.
 
 ![The simulation control before the run](images/guide/08-estimate.png)
@@ -140,7 +140,7 @@ Choose **Run**. The run opens in its own panel, "Run 1" under **Runs**, which sh
 
 Every later **Run** (the button then reads **Run again**) makes a new run with the setup and mesh as they are at that moment; earlier runs keep their own results. The **Runs** panel lists every run with its largest values and, under each, what changed from the run before it, such as the mesh, a load or the analysis type. Click a run under Runs to see its results.
 
-The tutorial solves in about 20 seconds, once a solver machine is running (see the first job's wait in [section 2](#2-sign-in-and-upload-the-geometry)).
+The tutorial solves in about 20 seconds once it has its turn (see [Jobs and the queue](#2-sign-in-and-upload-the-geometry)).
 
 ## 8. Results
 
@@ -152,11 +152,21 @@ For the tutorial the largest von Mises stress is about 183 MPa at the side of th
 
 ![The peak at the side of the hole, and a probe](images/guide/11-hole-and-probe.png)
 
-What you can change in the panel (the quantity and shape are also under the ribbon's Results tab, as **Contour** and **Deformation**):
+What you can change in the panel (the quantity and shape are also under the ribbon's **Results** tab, as **Contour** and **Deformation**, beside the legend, animation, capture and tools below):
 
 - **Quantity:** displacement and its components, von Mises stress, principal stresses, stress and strain components, and the safety factor against yield. Thermal runs add temperature and heat flux.
 - **Shape:** deformed (exaggerated so it can be seen, with the scale in the legend), true scale, or undeformed.
 - **Units shown:** per kind of quantity, without running again.
+
+**Legend.** The ribbon's **Legend** group picks the **Colours** (rainbow, cool to warm, viridis or greyscale) and the number of **Bands** (3 to 16). **Range** fixes the legend's ends: choose **Fixed range** and type the smallest and largest value in the units shown, so that two runs are drawn on the same scale; values beyond the range take the end colours and the legend says so. **Values drawn** goes back to the run's own range. A saved view keeps the legend, so the report's figures use it too.
+
+**Statistics.** **Statistics** under **Tools** opens a panel with the smallest and largest value drawn, where each is (its coordinates, and the body or the section), the mean over the area drawn, the number of points and each body's range. It follows the quantity, the hidden bodies and the cut plane.
+
+**Animation.** With a deformed shape, **Play** under **Animation** grows the shape from the undeformed one again and again (a mode of a modal run swings to and fro); **Pause** holds it and **Stop** goes back to the still shape. **Speed** makes it slower or faster and **Scale** draws the deformation larger or smaller than chosen, for example 5 × to see a small one; the legend says the scale. The markers hide while the shape moves.
+
+**Screenshot and video.** **Screenshot** under **Capture** saves a PNG of the viewer with its legend, markers and axes, as the report's figures are drawn. **Record video** saves a few seconds as a WebM video with the legend: two cycles while the shape is animated, or four seconds in which you can orbit the model. Both are made in your browser and saved to your computer; a note at the bottom right says the file's name. Video needs a current Chrome, Edge or Firefox.
+
+**Iso-surface and threshold.** To look inside the part, **Iso-surface** under **Tools** draws the surface where the quantity takes one value, set with the slider or typed, in that value's colour; the model turns see-through so it shows. **Threshold** keeps the elements whose value lies in a range you set and draws them solid inside the see-through model, for example the region above a stress level; the panel says how many elements it keeps. Both are worked out from the values at every node of the run and follow the cut plane and the animation.
 
 **Reactions and balance.** Below the result summary, each support's reaction force and moment are listed, then the applied loads, then the balance: how far the reactions are from the applied loads, as a percentage of the load. For the tutorial the reaction is 30,000 N against the pull and the out-of-balance force is about 1e-6 percent. A large out-of-balance value means something in the model needs a look.
 
@@ -190,11 +200,11 @@ The report has twelve sections: about this report, project and revision, geometr
 
 ## 10. Share, wallet and storage
 
-**Share.** In a run's panel, **Make a read-only link** gives a link to this run's results that anyone can open without signing in. They see the model, the results and the run's record, and cannot change anything or see the rest of your work. The link is shown once, so copy it then. **Revoke the link** stops it working; making a new one replaces the old one.
+**Share.** In a run's panel, **Make a read-only link** gives a link to this run's results that anyone can open without signing in to ClearFEA (while the beta is private, only people Cloudflare Access lets through can open it). They see the model, the results and the run's record, and cannot change anything or see the rest of your work. The link is shown once, so copy it then. **Revoke the link** stops it working; making a new one replaces the old one.
 
 ![A read-only link](images/guide/17-share.png)
 
-**Wallet.** **Wallet** at the bottom right opens your balance and every charge: each mesh and run with its machine size, billed seconds and amount. In Phase 0 the credits are play money (each account starts with 100) and the rates are placeholders. Meshing and solving are billed per started second at the rate of the machine size; importing and reusing a mesh are free; a job that fails through a fault in ClearFEA costs nothing. A failed run says whose fault it was and why. In self-hosting mode the wallet is information only and nothing is refused for its balance.
+**Wallet.** **Wallet** at the bottom right opens your usage and every charge: each mesh and run with its machine size, billed seconds and amount. The credits are play money (each account starts with 100) and the rates are placeholders; during the closed beta nothing is refused for the balance. Meshing and solving are billed per started second at the rate of the machine size; importing and reusing a mesh are free; a job that fails through a fault in ClearFEA costs nothing. A failed run says whose fault it was and why. In self-hosting mode the wallet is information only and nothing is refused for its balance.
 
 ![The wallet with the tutorial's mesh and run](images/guide/18-wallet.png)
 
@@ -234,8 +244,9 @@ Every value has its own unit list, so you can enter a pressure in MPa next to a 
 | "This Google account is not invited" | Sign in again with the Google account you were invited with, or ask the person who invited you to add this one. |
 | "Google sign-in could not start: the server answered HTTP 403" with a company filter's name (Zscaler, for example) | Your company's web filter blocks the site. Ask your IT to allow `clearfea.triyalabs.com`, or sign in from a home network or a phone on mobile data (section 2). |
 | Google says "Access blocked: ClearFEA has not completed the Google verification process" | Your address is not yet on Google's list of test users for ClearFEA. Ask the person who invited you to add it. |
-| "Starting a solver machine" | After a break a machine takes 1 to 3 minutes to start. Leave it; the job starts by itself, even if you close the page. |
-| A job failed saying no solver machine came up, or that the site has used its machine hours for this month | Not your fault, and nothing is charged. Try again later, and tell the person who invited you. |
+| The Jobs line says "… in the queue" | Others' jobs go first; yours starts by itself, even if you close the page. |
+| "The solver is offline, so no new imports, meshes, runs or reports can start" | The solver server stopped; the admin is told and restarts it by hand. Work already queued waits and starts when it is back. Try again later. |
+| "You already have 2 … waiting to start", "The solver queue is full" or "You have started 30 runs today" | The beta's queue limits. Wait until one of your jobs starts, or until tomorrow (UTC) for runs. |
 
 The live site is updated whenever a change is ready, often more than once a day during the beta. Reload the page now and then to get the newest version; a run that is going carries on unchanged.
 

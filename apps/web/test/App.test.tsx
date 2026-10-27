@@ -75,6 +75,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// The form shows while the sign-in options load, with its button disabled until they arrive.
+async function enabledSignIn(): Promise<HTMLButtonElement> {
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: "Sign in" });
+  await vi.waitFor(() => expect(button.disabled).toBe(false));
+  return button;
+}
+
 describe("sign-in", () => {
   it("shows the sign-in form when nobody is signed in", async () => {
     serve({ "GET /api/health": healthy, "GET /api/session": signedOut });
@@ -94,7 +101,7 @@ describe("sign-in", () => {
     render(<App />);
     fireEvent.change(await screen.findByLabelText("Login"), { target: { value: "alice" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "alice-local" } });
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fireEvent.click(await enabledSignIn());
     expect(await screen.findByText("Signed in as Alice (test user)")).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/session",
@@ -115,7 +122,7 @@ describe("sign-in", () => {
     render(<App />);
     fireEvent.change(await screen.findByLabelText("Login"), { target: { value: "alice" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "nope" } });
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fireEvent.click(await enabledSignIn());
     expect((await screen.findByRole("alert")).textContent).toBe(message);
   });
 

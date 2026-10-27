@@ -346,7 +346,7 @@ After this, you never need to run it by hand: every merge to `main` runs it.
 
 `ADMIN_GUIDE.md` section 1 has these steps with a message to send them.
 
-1. Admin dashboard → **Users** → **Allowed addresses** → type the colleague's Gmail address → **Add**.
+1. Admin dashboard → **Users** → **Allowed addresses** → type the colleague's Gmail address → **Add**. If the Cloudflare Access policy for people lists addresses, add it there too (ADMIN_GUIDE.md section 1, step 0).
 2. Check the same address is a **Test user** on the Google consent screen (2.2 step 7).
 3. Send them the link `https://clearfea.triyalabs.com` and the user guide's tutorial. They sign in with Google; there is nothing to install.
 

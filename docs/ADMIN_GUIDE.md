@@ -1,10 +1,10 @@
 # Running the closed beta: admin guide
 
-How the admin runs ClearFEA's closed beta at <https://clearfea.triyalabs.com> day to day: inviting and removing engineers, what they are given, machine sizes, what it all costs, and the tutorial trial that counts as gate item M9.8 (ADR-095). The one-time setup of Cloudflare, Google and AWS is in [DEPLOYMENT.md](DEPLOYMENT.md); the guide for the invited engineers is [USER_GUIDE.md](USER_GUIDE.md).
+How the admin runs ClearFEA's closed beta at <https://clearfea.triyalabs.com> day to day: inviting and removing engineers, what they are given, the solver server, what it all costs, and the tutorial trial that counts as gate item M9.8 (ADR-095). The one-time setup of Cloudflare, Google and the solver VPS, and its redeploy, are in [DEPLOYMENT.md](DEPLOYMENT.md); the guide for the invited engineers is [USER_GUIDE.md](USER_GUIDE.md).
 
-The admin is the Google account named by the `ADMIN_EMAIL` variable (DEPLOYMENT.md section 2.3). It is always allowed in, and it is the only account that sees **Admin** in the status bar along the bottom of the workbench. Choose it to open the admin page; **Back to the workbench** closes it.
+The admin is the Google account named by the `ADMIN_EMAIL` variable (DEPLOYMENT.md section 2.3). It is always allowed in, and it is the only account that sees **Admin** in the status bar along the bottom of the workbench and the projects home. Choose it to open the admin dashboard; **Close** goes back. Its tabs are **Overview** (the solver host, the queue and the alerts), **Jobs and runs**, **Users**, **Events** (every sign-in, setting change and alert), **Settings**, **Costs** and **Export** (CSV or Excel of any table over a range of days).
 
-![The admin page, on a local server with two example addresses. On the live site the two machine cards say that machines start on AWS.](images/admin/admin-page.png)
+![The dashboard's Overview, on a local server: no solver host has checked in and the queue is paused](images/admin/admin-page.png)
 
 ## Contents
 
@@ -12,7 +12,7 @@ The admin is the Google account named by the `ADMIN_EMAIL` variable (DEPLOYMENT.
 2. [Remove someone](#2-remove-someone)
 3. [Who uses it](#3-who-uses-it)
 4. [Credits](#4-credits)
-5. [Machine sizes](#5-machine-sizes)
+5. [The solver server](#5-the-solver-server)
 6. [What it costs](#6-what-it-costs)
 7. [The tutorial trial (M9.8)](#7-the-tutorial-trial-m98)
 8. [When an engineer is stuck](#8-when-an-engineer-is-stuck)
@@ -22,11 +22,12 @@ The admin is the Google account named by the `ADMIN_EMAIL` variable (DEPLOYMENT.
 **Before you invite anyone, two things to know.**
 
 - **Company networks can block sign-in.** A corporate web filter such as Zscaler can block the Google sign-in request to the site: the sign-in card then says "Google sign-in could not start: the server answered HTTP 403", usually with the filter's name in brackets. ClearFEA never sees the request, so nothing on the admin page helps. Tell colleagues on a company network up front: either their IT adds `clearfea.triyalabs.com` to the filter's allow list, or they sign in from a non-corporate network (home broadband, or a phone on mobile data). Your own sign-in hit this on 2026-10-20.
-- **Updating the AWS stack always uses the current template.** Whenever you change a stack setting (switching on the large machine, the budget, the alert email), use **Update** → **Replace existing template** with the current `infra/aws/clearfea.yaml` from `main`, never **Use current template**: the template in AWS may be older than the repository and would undo fixes made since (DEPLOYMENT.md section 4.3). The live stack was created before PR #134, which wrote the deploy role's hand-made fixes into the file, so the first update after it must replace the template. Do it while no job is running.
+- **Cloudflare Access comes first.** Until the public beta the site is behind Cloudflare Access (ADR-111): a person reaches the sign-in page only if the Access application's policy for people lets them through. If that policy lists addresses, add theirs there too (step 0 below).
 
-An invitation takes three steps, all needed. Ask for the exact Gmail address they will sign in with; many people have a second Google account (a work one, say) that would be refused.
+An invitation takes these steps, all needed. Ask for the exact Gmail address they will sign in with; many people have a second Google account (a work one, say) that would be refused.
 
-1. **ClearFEA:** admin page → **Users** → **Allowed addresses** → type the address → **Add**. It is listed in lower case with the time it was added.
+0. **Cloudflare Access:** Cloudflare dashboard → **Zero Trust** → **Access** → **Applications** → the application for `clearfea.triyalabs.com` → **Policies** → the policy for people → add the address (or the rule that covers it) → **Save**. Leave the `Machines` policy alone.
+1. **ClearFEA:** admin dashboard → **Users** → **Allowed addresses** → type the address → **Add**. It is listed in lower case with the time it was added.
 2. **Google:** <https://console.cloud.google.com> → project `ClearFEA` → **Google Auth Platform** (or **APIs & Services** → **OAuth consent screen**) → **Audience** → **Test users** → **Add users** → the same address → **Save**. While the Google client is in Testing, Google itself refuses anyone not on this list, before ClearFEA sees them (DEPLOYMENT.md section 2.2). Google allows up to 100 test users.
 3. **The invitation:** send them the message below. They need nothing else: no install, no password.
 
@@ -34,7 +35,7 @@ An invitation takes three steps, all needed. Ask for the exact Gmail address the
 >
 > 1. Open https://clearfea.triyalabs.com on a laptop or desktop and choose Sign in with Google, with this Google account: ADDRESS
 > 2. Follow the tutorial in the user guide (about 20 minutes, a plate with a hole): https://github.com/shubhs650/ClearFEA/blob/main/docs/USER_GUIDE.md. The model file is linked in its first section.
-> 3. The first job after a break waits 1 to 3 minutes while a solver machine starts. That is normal.
+> 3. The site may first show a Cloudflare page asking you to sign in with this address. That is the beta's privacy screen.
 >
 > When something is unclear or breaks, send me a screenshot and a line on what you were doing (the guide's last section says how). Credits on the site are play money; it costs you nothing.
 
@@ -44,9 +45,9 @@ An address is compared exactly after lower-casing, so `first.last@gmail.com` and
 
 ## 2. Remove someone
 
-Admin page → **Users** → **Allowed addresses** → **Remove** next to the address. They are signed out at once and cannot sign in again. Their projects, runs and files stay. Adding the address again lets them back in to the same account, with the same projects and wallet.
+Admin dashboard → **Users** → **Allowed addresses** → **Remove** next to the address. They are signed out at once and cannot sign in again. Their projects, runs and files stay. Adding the address again lets them back in to the same account, with the same projects and wallet.
 
-You can also remove them from Google's test users, but ClearFEA's list alone is enough.
+You can also remove them from Google's test users and the Access policy, but ClearFEA's list alone is enough.
 
 ## 3. Who uses it
 
@@ -56,44 +57,30 @@ The test users `alice` and `bob` appear only on a local `make dev` server; the l
 
 ## 4. Credits
 
-Each account gets 100 credits of play money at its first sign-in, the M8 placeholder grant (ADR-080). The standard machine costs 1 credit per machine hour and the large one 2, billed per started second of meshing and solving only; importing, reusing a mesh and anything that fails through a fault of ClearFEA are free. The tutorial costs a small fraction of a credit, so 100 credits is many hours of solving.
+Each account gets 100 credits of play money at its first sign-in (**Settings** → **Accounts** → **Credits for a new user**, ADR-080). Meshing and solving are counted per started second on the solver; importing, reusing a mesh and anything that fails through a fault of ClearFEA are free. During the closed beta the wallet shows usage only: no balance refuses work (ADR-106 item 6), so a user who runs out carries on, with a negative balance in the wallet.
 
-Credits are not money and are not linked to the AWS bill: they show the engineers what a job would cost and stop a runaway account. What you pay is machine hours (section 6), which the monthly limit caps.
+Credits are not money and are not linked to what you pay: the solver server is a fixed monthly price (section 6).
 
-There is no button to give an account more credits yet. If someone runs out, ask a thread in the Claude project to add a grant to their wallet; it is one row in the ledger.
+## 5. The solver server
 
-## 5. Machine sizes
+Every import, mesh, run and report runs on one always-on Contabo VPS (ADR-106), whose compute manager runs each job in a container of its own in one of two lanes: **solve** (runs; 6 vCPU, 17 GB) and **light** (imports, meshes and reports; 1 vCPU, 4 GB), one job at a time in each (DEPLOYMENT.md section 4.2). The element limits are those measured on the VPS (ADR-132); the **Settings** tab → **Machine sizes** shows the one size runs are offered, the solve lane.
 
-| Size | Shown as | Machine | Element limits | Cost to you on AWS |
-| --- | --- | --- | --- | --- |
-| Standard | `medium` | 4 vCPU, 16 GB | ADR-063 (PaStiX 142,000 10-node or 1,103,000 4-node elements) | about $0.23 per hour |
-| Large | `large` | 8 vCPU, 32 GB | the same, until the large machine is benchmarked (ADR-095 item 5) | about $0.46 per hour |
+- **Overview** shows the host's latest CPU, memory and disk (it checks in every 30 s), each lane's running and waiting jobs with their place in the queue, and the alerts. **Pause the queue** holds every new job (one already running finishes); **Resume the queue** lets them start again.
+- **Alerts** are on the dashboard only; nothing emails you. Each says what to do: host offline (restart the VPS by hand, DEPLOYMENT.md section 4.4), disk low (section 7.5), out of memory, repeated platform failures, queue paused. While the host is offline new jobs are refused with a plain message and queued work waits; a job that was running is queued again, uncharged, at most twice.
+- **Jobs and runs** lists every job with its user, state, tries, time and each try's memory, CPU and disk, and its log. Filter by user, status, type and day.
+- **Redeploying.** A merge to `main` deploys the site at once and the solver's worker image within about five minutes, between jobs (DEPLOYMENT.md section 4.3). Never script creating or starting another VPS.
 
-Standard is always on. To switch on large, do both steps in this order:
-
-1. AWS → **CloudFormation** → `clearfea` → **Update** → **Replace existing template** → upload the current `clearfea.yaml` from the repository → `LargeSizeEnabled` = `true` → **Next** to the end → **Submit** (DEPLOYMENT.md section 7.3).
-2. Admin page → **Settings** → **Machine sizes** → tick **large**.
-
-Runs then offer large next to standard. Until it is benchmarked it allows no bigger model, only a faster machine, so leave it off unless an engineer needs it. To switch it off, untick it: queued jobs for it fail without charge if no large machine is running, and a running one finishes its work.
+The **Settings** → **Cloud machines** group (monthly limit of machine hours, start wait, machines at once) applies only to AWS machines, which are off and deleted (DEPLOYMENT.md appendix A); leave it as it is.
 
 ## 6. What it costs
 
 | What | Cost | Notes |
 | --- | --- | --- |
-| Cloudflare Workers Paid | $5 a month | Fixed. The site, API, database and the first 10 GB of files. |
-| AWS solver machines | about $0.23 per standard machine hour | Only while a machine runs: from its start (including the 1 to 3 minutes it takes to start) to 10 minutes after its last job. |
-| AWS image store | about $2 a month | The last ten solver images. |
+| Contabo Cloud VPS 8 | about $17 a month | Fixed, paid in advance; runs 24 × 7 whether or not anyone works. Invoices at <https://my.contabo.com>. |
+| Cloudflare Workers Paid | $5 a month | Fixed. The site, API, database and the first 10 GB of files. Cloudflare Access is on its free plan. |
 | Google sign-in, GitHub | Free | |
 
-A typical session of one engineer starts one machine, keeps it while they work and for 10 minutes after, so an hour of work costs about $0.25 to $0.30. With two or three engineers trying it now and then, expect $5 to $15 a month on AWS.
-
-Three things keep the bill bounded:
-
-- **The monthly limit.** Admin page → **Settings** → **Solver machines** shows the machine hours used this month (UTC) against the limit, 60 hours by default (about $14 on standard). When it is reached, no machine starts and new runs and meshes are refused until the 1st. Change it under **Cloud machines** → **Monthly limit of machine hours** → **Save**; 0 pauses the solver while the site stays up (ADR-100 item 7). A large-machine hour counts as one hour here, though it costs twice as much.
-- **The budget email.** AWS emails `AlertEmail` when the month is forecast to pass 80% of `MonthlyBudgetUsd` and when it passes it (DEPLOYMENT.md section 4.3).
-- **Nothing runs when nobody works.** The same card lists the latest machine starts and how each went. With no one working, nothing should be starting or running; DEPLOYMENT.md section 7.5 shows how to check in AWS.
-
-The bills themselves are in AWS → **Billing and Cost Management** and Cloudflare → **Manage account** → **Billing** (DEPLOYMENT.md section 7.4).
+Nothing grows with use until the files pass Cloudflare's included storage, so there is no machine-hour limit to watch. The **Costs** tab shows a month's jobs, machine time and usage per user and per job type beside these two fixed costs spread over the month's machine hours and runs; set the two amounts on **Settings** → **Costs** to what you actually pay. The bills themselves are in Contabo's control panel and Cloudflare → **Manage account** → **Billing** (DEPLOYMENT.md section 7.4).
 
 ## 7. The tutorial trial (M9.8)
 
@@ -122,13 +109,12 @@ Gate item 8 is met when two or three engineers complete the tutorial case unaide
 | "This Google account is not invited" | The address they picked on Google's screen is not on the allowed list. Ask which address it was; add that one (section 1) or have them pick the invited one. |
 | "Access blocked: ClearFEA has not completed the Google verification process" | The address is not a test user on Google's side: section 1, step 2. |
 | Google warns that it has not verified the app | Normal while the Google client is in Testing: they choose **Continue**. |
-| The import or run waits a few minutes on "Starting a solver machine" | A machine is starting (1 to 3 minutes). If it waits more than about 7 minutes, look at **Solver machines** on the admin page: each start shows AWS's answer. |
-| A job failed saying no solver machine came up | Three starts failed; the admin page lists why. DEPLOYMENT.md section 8 has the causes. |
-| Runs are refused for machine hours | The monthly limit was reached: raise it (section 6). |
-| Runs are refused for their balance | Their credits ran out: section 4. |
+| A job waits "… in the queue" for long | Look at **Overview**: the lane's running job and what waits. A paused queue says so at the top; resume it. A job that runs far past its estimate stops at its stop limit by itself. |
+| "The solver is offline, so no new imports, meshes, runs or reports can start" | The host has not checked in for 2 minutes: Overview's alert and DEPLOYMENT.md section 4.4 (restart the VPS by hand). |
+| They see Cloudflare's page and cannot get past it | The Access policy for people does not let their address through: section 1, step 0. |
 | "You already have 2 … waiting to start", "The solver queue is full", "You have started 30 runs today" | The queue limits (M11.3): per account, 2 jobs waiting in each lane (runs; imports, meshes and reports) and 30 runs a day (UTC); 20 jobs waiting in all. One job per account runs at a time in each lane. Change them on the admin page → **Settings** → **Queue and workers**; each change is listed under **Events**. |
 | "Your account sent more than 120 requests in the last minute" | Workers rate limiting (M11.3). A page that keeps doing it is a bug: note the page and report it. The limit is in `apps/api/scripts/productionConfig.mjs` and changes with a deploy. |
 | A run stopped at "the 12-hour ceiling" | No run is let run longer than 12 hours (M11.3), whatever its stop limit; a coarser mesh or a faster solver shortens it. |
 | "Google sign-in could not start: the server answered HTTP 403 (Internet Security by Zscaler …)" (or another company filter's name) | Their company's web filter blocks the site, not ClearFEA. Ask their IT to allow `clearfea.triyalabs.com`; meanwhile they can sign in from a phone on mobile data or a home network. |
 
-For anything about deploys, keys or the AWS stack, see DEPLOYMENT.md section 8.
+For anything about deploys, keys or the VPS, see DEPLOYMENT.md section 8.
