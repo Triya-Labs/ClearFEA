@@ -31,6 +31,7 @@ import { Notes } from "./ItemPanels";
 import { ReportFigures } from "./ReportFigures";
 import type { ItemStatus } from "./spec";
 import { useViews } from "./useViews";
+import { Loading } from "../ui/Loading";
 
 const titleFields: { field: keyof TitleBlock; label: string }[] = [
   { field: "title", label: "Report title" },
@@ -143,7 +144,7 @@ export function ReportPanel({
             {loaded.problem}
           </p>
         ) : (
-          <p className="pane-empty">Loading the report options…</p>
+          <Loading label="Loading the report options…" />
         )}
       </section>
     );
@@ -226,7 +227,7 @@ export function ReportPanel({
       </fieldset>
       <fieldset className="setup-bodies" disabled={!resultsOn}>
         <legend>Saved views for the result plots</legend>
-        {viewList.kind === "loading" && <span className="field-hint">Loading the saved views…</span>}
+        {viewList.kind === "loading" && <Loading label="Loading the saved views…" lines={2} compact />}
         {viewList.kind === "failed" && (
           <span className="form-problem" role="alert">
             {viewList.problem}

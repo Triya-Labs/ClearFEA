@@ -10,6 +10,7 @@ import type { ApiResult } from "../api/request";
 import { usePolling } from "../jobs/usePolling";
 import { bytes, percent, since, utc } from "./format";
 import { JOB_TYPE_NAMES, STATUS_NAMES } from "./names";
+import { Loading } from "../ui/Loading";
 
 type State = { kind: "loading" } | { kind: "loaded"; overview: OverviewResponse } | { kind: "problem"; problem: string };
 
@@ -56,7 +57,7 @@ export function OverviewTab({ onSignedOut }: { onSignedOut: (notice?: string) =>
     setBusy(false);
   }
 
-  if (state.kind === "loading") return <p className="pane-empty">Loading…</p>;
+  if (state.kind === "loading") return <Loading label="Loading…" />;
   if (state.kind === "problem") {
     return (
       <p className="form-problem" role="alert">

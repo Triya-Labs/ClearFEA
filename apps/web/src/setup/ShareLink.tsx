@@ -6,6 +6,7 @@
 import type { ShareLinkView } from "@clearfea/spec";
 import { useEffect, useState } from "react";
 import { getShareLink, makeShareLink, revokeShareLink, shareUrl } from "../api/shareLinks";
+import { useToast } from "../ui/Toasts";
 
 /** An API timestamp as a fixed, unambiguous UTC time, as the run record shows it. */
 function utc(timestamp: string): string {
@@ -23,6 +24,7 @@ export function ShareLink({ runId, onSignedOut }: { runId: string; onSignedOut: 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const toast = useToast();
 
   useEffect(() => {
     let current = true;
@@ -62,6 +64,7 @@ export function ShareLink({ runId, onSignedOut }: { runId: string; onSignedOut: 
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      toast.show("Share link copied. Anyone with it can see this run's results until you revoke it.");
     } catch {
       setProblem("The browser did not allow copying. Select the link and copy it yourself.");
     }

@@ -47,6 +47,7 @@ import { runName } from "../setup/RunsPanel";
 import { bodyItem, type Group, type ItemStatus, type Mark, runStatus, worst } from "../setup/spec";
 import type { Setup } from "../setup/useSimulation";
 import { LOAD_ICONS, SUPPORT_ICONS } from "./Ribbon";
+import { Loading } from "../ui/Loading";
 
 const markLabels: Record<Mark, string> = {
   complete: "complete",
@@ -296,7 +297,7 @@ export function SimulationTree({
       {setup.kind === "none" && geometry !== null && geometry.status !== "failed" && geometry.status !== "ready" && (
         <p className="pane-empty tree-note">Confirm the geometry's length unit to start the setup.</p>
       )}
-      {setup.kind === "loading" && <p className="pane-empty tree-note">Loading the setup…</p>}
+      {setup.kind === "loading" && <Loading label="Loading the setup…" lines={4} compact />}
       {setup.kind === "failed" && (
         <p className="form-problem tree-note" role="alert">
           {setup.problem}

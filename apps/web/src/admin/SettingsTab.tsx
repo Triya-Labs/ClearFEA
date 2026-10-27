@@ -10,6 +10,7 @@ import { fetchSettings, setSetting, switchCloudSize } from "../api/admin";
 import type { ApiResult } from "../api/request";
 import { utc } from "./format";
 import { useAdminView } from "./useAdminView";
+import { Loading } from "../ui/Loading";
 
 const GROUPS: { id: AdminSetting["group"]; title: string }[] = [
   { id: "queue", title: "Queue and workers" },
@@ -55,7 +56,7 @@ export function SettingsTab({ onSignedOut }: { onSignedOut: (notice?: string) =>
 
   return (
     <div className="admin-settings">
-      {state.kind === "loading" && <p className="pane-empty">Loading…</p>}
+      {state.kind === "loading" && <Loading label="Loading…" />}
       {state.kind === "problem" && (
         <p className="form-problem" role="alert">
           {state.problem}

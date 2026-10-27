@@ -7,6 +7,9 @@ import { useCallback, useEffect, useState } from "react";
 import { fetchEvents } from "../api/admin";
 import { ANY_USER_OR_DAY, dayBounds, type UserAndDays, UserAndDayFilters } from "./filters";
 import { utcSeconds } from "./format";
+import { Loading } from "../ui/Loading";
+import { EmptyState } from "../ui/EmptyState";
+import { SearchX } from "lucide-react";
 
 const PAGE = 100;
 
@@ -106,9 +109,11 @@ export function EventsTab({ onSignedOut }: { onSignedOut: (notice?: string) => v
         </p>
       )}
       {events === null ? (
-        <p className="pane-empty">Loading…</p>
+        <Loading label="Loading…" />
       ) : events.length === 0 ? (
-        <p className="pane-empty">No events match.</p>
+        <EmptyState icon={SearchX} title="No events match.">
+          Widen the filters above.
+        </EmptyState>
       ) : (
         <section className="admin-card" aria-label="Events">
           <table className="wallet-table admin-events-table" aria-label="Events">

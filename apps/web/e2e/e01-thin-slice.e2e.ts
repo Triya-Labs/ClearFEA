@@ -123,6 +123,9 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
 
   const geometry = page.getByRole("region", { name: "Geometry", exact: true });
   await test.step("upload the STEP file and confirm its unit", async () => {
+    // A new project's empty state says what to do first (M17.4).
+    await expect(geometry.getByText("Upload a STEP file to start.")).toBeVisible();
+    await page.screenshot({ path: `${OUT}/e01-empty-project.png` });
     await geometry.locator('input[type="file"]').setInputFiles({
       name: basename(MODEL),
       mimeType: "application/step",
@@ -431,6 +434,8 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     // A WebM file is EBML: it starts 1A 45 DF A3.
     expect(video.bytes.subarray(0, 4).toString("hex")).toBe("1a45dfa3");
     expect(video.bytes.length).toBeGreaterThan(1000);
+    // Each saved file is confirmed by a toast (M17.4).
+    await expect(page.locator(".toasts")).toContainText("Video saved as clearfea-von-mises-stress.webm.");
     await page.screenshot({ path: `${OUT}/e01-animation.png` });
     await ribbon.getByRole("button", { name: "Stop" }).click();
     await expect(page.locator(".viewer-markers")).toBeVisible();

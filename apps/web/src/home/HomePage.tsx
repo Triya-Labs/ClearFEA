@@ -58,6 +58,7 @@ import {
   trashOf,
 } from "./tree";
 import "./home.css";
+import { Loading } from "../ui/Loading";
 
 type Section = { kind: "recent" } | { kind: "folder"; id: string | null } | { kind: "trash" };
 type Layout = "grid" | "list";
@@ -362,7 +363,7 @@ export function HomePage({
           </p>
         )}
 
-        {loaded.kind === "loading" && <p className="pane-empty">Loading your projects…</p>}
+        {loaded.kind === "loading" && <Loading label="Loading your projects…" />}
         {home !== null && items.length === 0 && <Empty section={shown} searching={searching} />}
         {home !== null && items.length > 0 && layout === "grid" && (
           <ul className="home-grid" aria-label={`${title}, as a grid`}>

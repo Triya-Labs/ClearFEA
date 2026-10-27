@@ -11,6 +11,9 @@ import { fetchWallet } from "../api/wallet";
 import { bytes } from "./bytes";
 import { credits } from "./credits";
 import { StorageSection } from "./StorageSection";
+import { Loading } from "../ui/Loading";
+import { EmptyState } from "../ui/EmptyState";
+import { Receipt } from "lucide-react";
 
 type WalletState = { kind: "loading" } | { kind: "loaded"; wallet: WalletResponse } | { kind: "problem"; problem: string };
 
@@ -51,7 +54,7 @@ export function WalletBody({ refresh, onSignedOut }: { refresh: number; onSigned
 
   return (
     <>
-      {state.kind === "loading" && <p className="pane-empty">Loading the wallet…</p>}
+      {state.kind === "loading" && <Loading label="Loading the wallet…" />}
       {state.kind === "problem" && (
         <p className="form-problem" role="alert">
           {state.problem}
@@ -103,7 +106,7 @@ function WalletContent({ wallet, selfHosted }: { wallet: WalletView; selfHosted:
         </p>
       )}
       {wallet.entries.length === 0 ? (
-        <p className="pane-empty">No entries yet.</p>
+        <EmptyState icon={Receipt} title="No entries yet." compact />
       ) : (
         <table className="wallet-table" aria-label="Ledger">
           <thead>
@@ -161,7 +164,7 @@ function UsageContent({ wallet }: { wallet: WalletView }) {
         because of a fault in ClearFEA is not counted.
       </p>
       {used.length === 0 ? (
-        <p className="pane-empty">Nothing used yet.</p>
+        <EmptyState icon={Receipt} title="Nothing used yet." compact />
       ) : (
         <table className="wallet-table" aria-label="Usage">
           <thead>

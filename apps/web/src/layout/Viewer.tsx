@@ -104,6 +104,7 @@ import {
   type VolumeMesh,
   VolumeMeshError,
 } from "../viewer/section";
+import { Loading } from "../ui/Loading";
 
 /** How the result view draws the shape: undeformed, at true scale, or exaggerated to be seen.
  * Listed once in packages/spec/schemas/view.schema.json, since a saved view keeps one (M3.6). */
@@ -1185,7 +1186,7 @@ function ViewsPanel({
   return (
     <section className="viewer-panel viewer-views" aria-label="Saved views">
       <div className="viewer-panel-title">Saved views</div>
-      {list.kind === "loading" && <span className="viewer-hint">Loading the saved views…</span>}
+      {list.kind === "loading" && <Loading label="Loading the saved views…" lines={2} compact />}
       {list.kind === "failed" && <span className="form-problem">{list.problem}</span>}
       {list.kind === "ok" && list.views.length === 0 && (
         <span className="viewer-hint">No saved views yet. Name the current view and save it.</span>

@@ -9,6 +9,7 @@ import { pinRun } from "../api/runs";
 import { fetchStorage } from "../api/storage";
 import { bytes } from "./bytes";
 import { credits } from "./credits";
+import { Loading } from "../ui/Loading";
 
 const KIND_LABELS: Record<StorageKind, string> = {
   geometry: "Geometry (STEP files, topology, display meshes)",
@@ -50,7 +51,7 @@ export function StorageSection({ refresh, onSignedOut }: { refresh: number; onSi
   return (
     <section aria-label="Storage" className="wallet-storage">
       <h3 className="wallet-subtitle">Storage</h3>
-      {state.kind === "loading" && <p className="pane-empty">Loading storage…</p>}
+      {state.kind === "loading" && <Loading label="Loading storage…" />}
       {state.kind === "problem" && (
         <p className="form-problem" role="alert">
           {state.problem}
