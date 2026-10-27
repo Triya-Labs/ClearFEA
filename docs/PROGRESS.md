@@ -5,8 +5,8 @@ Current state of the project. Update this file at the end of every working sessi
 ## Now
 
 - **Phase:** 0 (localhost prototype)
-- **Current milestone:** M16 Coordinate systems and browser geometry (not started; its own thread). M15 Workbench tree and flow closed 2026-10-27; M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** M16.1 Cartesian local coordinate systems, physics-critical (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
+- **Current milestone:** M16 Coordinate systems and browser geometry (under the autodrive, started 2026-10-27, its own thread). M15 Workbench tree and flow closed 2026-10-27; M12 Solver on the VPS closed 2026-10-27; M11 Fix the live beta closed 2026-10-22 (closed beta redesign, M11 to M17, ADR-106 to ADR-119, under Shubham's autodrive). The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
+- **Next task:** M16.2 result components in a local Cartesian or cylindrical system, physics-critical (Shubham, 2026-10-27: M15, M16 and M17 under the autodrive, one after the other, each in its own thread; every hand or user check waits until the whole plan is done, see "After the plan" below)
 - **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
 
 ## Milestones
@@ -36,7 +36,14 @@ Status values: Not started, In progress, Verifying, Done.
 
 Copy the task list for the current milestone from `PLAN.md` here when the milestone starts, and tick tasks as they merge.
 
-### M15 Workbench tree and flow (under the autodrive, started 2026-10-27)
+### M16 Coordinate systems and browser geometry (under the autodrive, started 2026-10-27)
+
+- [x] M16.1 Cartesian local coordinate systems for load and support directions (ADR-138): `coordinateSystems` in the spec (origin, x direction, a direction in the x-y plane; still version 1); a force, remote load, gravity and prescribed displacement take a `coordinateSystem`; the deck turns forces, moments and accelerations into global components and holds displacements along the system's axes (`*TRANSFORM`); the tree's Coordinate systems group, its panel with the axes, the viewer's triad and each item's Axes choice; the report lists the systems; V-28 and V-29
+- [ ] M16.2 Result components in a local Cartesian or cylindrical system, with a thick-cylinder verification case
+- [ ] M16.3 STEP preview in the browser (occt-import-js, pinned, in a web worker) with checks before upload
+- [ ] M16.4 Spike, report only: does the browser's face numbering match Gmsh's on every test model?
+
+### M15 Workbench tree and flow (closed 2026-10-27, see the Milestones table)
 
 - [x] M15.1 Tree restructure and job status strip (ADR-134): the tree lists the project's geometries and simulations; the open simulation unfolds into Geometry (bodies), Analysis type, Bonds, Materials, Boundary conditions (supports and loads), Mesh, Run and Report; more simulations on any ready geometry of the project, renamed in their panel (`PATCH /api/simulations/:id`); the job strip above the status bar from `GET /api/projects/:id/jobs`
 - [x] M15.2 Many named meshes per simulation (ADR-135): the spec keeps the named meshes as `meshes` and `spec.mesh` as a copy of the one runs use; the tree's Meshes group lists them with their local sizes; each is generated on its own (`POST /api/simulations/:id/mesh` with `{meshId}`, still reused by settings hash) and drawn when opened; "Use this mesh for runs" marks the one a run takes; a run freezes only that mesh
@@ -248,6 +255,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main 51319eb, [run 40481819687](https://github.com/shubhs650/ClearFEA/actions/runs/40481819687); closed M15) | Green: full tier 314 of 314 checks in all 27 cases; E-01 to E-10, 10 of 10 |
 
 ## Handoff notes
+
+> M16.1 (2026-10-27, ADR-138): local Cartesian systems are `spec.coordinateSystems`; `deck/coordinates.py` (`system_axes`, `item_axes`, `to_global`) is the one place the worker turns them into axes, and `packages/spec/src/coordinates.ts` (`systemAxes`) the browser's, with the same parallel limit. `force_vector`, `remote_vectors`, `gravity_vector`, `force_nodal_loads` and `remote_nodal_loads` now take the item's axes as a required argument. A prescribed displacement in a system feeds its axes to `node_constraints`, so the existing `*TRANSFORM` path (ADR-039) holds it; results stay global. The plan's "spec version bump" was not done: absent fields mean global axes, as before (ADR-138 item 3). New: V-28 and V-29 (a tilted bar; the end corner is read through a small box, since a face mean of a field that varies over the face depends on the mesh's vertices), `worker/tests/test_coordinates.py`, snapshot `local-axes-c3d10`. The viewer draws the system's triad with `ModelView.setArrows`, now with a colour per arrow. Next: M16.2 adds cylindrical systems to the same list and result components in a system.
 
 > Close M15 (2026-10-27): every M15 task is on main and ticked (PRs #170 to #174, ADR-134 to ADR-137). Looked for items listed but not built: the tree's Coordinate systems row (ADR-115) is M16.1's, as planned; the user, self-hosting and architecture docs still described the old Mesh and Run items, now fixed (M15.5 and this close). Phase-end run on main 51319eb green. Next: M16, in its own thread.
 
@@ -585,6 +594,8 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 ## Log
 
 ### 2026-10-27
+
+- M16.1 local Cartesian coordinate systems (ADR-138): forces, remote loads, gravity and prescribed displacements along a system's axes; V-28 and V-29. Learned: the spec needed no version bump, since an absent system means the global axes as before; and a face-mean check of a field that varies across a tilted face depends on the mesh, so the cases read a corner through a box.
 
 - Close M15: all five tasks merged; the guides and ARCHITECTURE follow the new tree; phase-end run on main green. Learned: the docs that name screens ("the Run panel") are the items most often left behind when a tree changes.
 - M15.5 browser tests on the new tree: E-03 covers the run list, the job strip opening an older run, and a second simulation. Learned: moving each test with the task that changed its screen left only the cross-cutting paths for this task.

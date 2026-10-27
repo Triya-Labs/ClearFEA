@@ -52,7 +52,7 @@ function itemChanges<T extends { id: string; name: string }>(
 
 /**
  * What the run changed from the one before it, one plain line each: the analysis type, the mesh
- * it was solved on, materials, supports, loads, bodies, bonds, the solver and the machine size.
+ * it was solved on, materials, coordinate systems (M16.1), supports, loads, bodies, bonds, the solver and the machine size.
  * Empty when it solved the same setup.
  */
 export function runChanges(previous: RunView, run: RunView): string[] {
@@ -83,6 +83,7 @@ export function runChanges(previous: RunView, run: RunView): string[] {
   lines.push(...itemChanges("material", before.materials, after.materials));
   if (!sameValue(before.bodies, after.bodies)) lines.push("Changed which material each body has");
   if (!sameValue(before.bonds ?? [], after.bonds ?? [])) lines.push("Changed the bonds between bodies");
+  lines.push(...itemChanges("coordinate system", before.coordinateSystems ?? [], after.coordinateSystems ?? []));
   lines.push(...itemChanges("support", before.supports, after.supports));
   lines.push(...itemChanges("load", before.loads, after.loads));
   const [solverBefore, solverAfter] = [frozenRunSolver(before, previous.result), frozenRunSolver(after, run.result)];

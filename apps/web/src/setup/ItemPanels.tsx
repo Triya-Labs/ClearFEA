@@ -27,7 +27,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { QuantityInput } from "../units/QuantityInput";
 import type { QuantityKind } from "../units/system";
-import { BodiesField, FacesField, NumberField, TagsField, TextField } from "./fields";
+import { AxesField, BodiesField, FacesField, NumberField, TagsField, TextField } from "./fields";
 import { PropertyTableField } from "./PropertyTableField";
 import {
   assignMaterial,
@@ -400,7 +400,7 @@ const supportHints: Record<SupportType, string> = {
   fixed:
     "Holds every displacement component of the faces and edges at zero. On an edge it holds the line of nodes along it; stresses right next to a held edge are not meaningful.",
   displacement:
-    "Moves the faces and edges by the given amounts along the global x, y and z axes. 0 holds a direction; a free one is left to the solution. On an edge it holds or moves the line of nodes along it; stresses right next to it are not meaningful.",
+    "Moves the faces and edges by the given amounts along the x, y and z axes, global or of a coordinate system. 0 holds a direction; a free one is left to the solution. On an edge it holds or moves the line of nodes along it; stresses right next to it are not meaningful.",
   frictionless:
     "Holds each flat face against moving along its normal and lets it slide in its plane, both ways (it does not lift off). Use it on symmetry planes.",
   elastic:
@@ -465,8 +465,11 @@ export function SupportPanel({
       <TextField label="Name" value={support.name} onChange={(name) => set({ name })} />
       <p className="field-hint">{supportHints[support.type]}</p>
       {support.type === "displacement" && (
+        <AxesField spec={spec} value={support.coordinateSystem} onChange={(coordinateSystem) => set({ coordinateSystem } as Partial<Support>)} />
+      )}
+      {support.type === "displacement" && (
         <fieldset className="setup-components">
-          <legend>Displacement (global axes)</legend>
+          <legend>{support.coordinateSystem ? "Displacement (the system's axes)" : "Displacement (global axes)"}</legend>
           {displacementAxes.map((axis) => (
             <ComponentField
               key={axis}
@@ -546,13 +549,13 @@ function ComponentsField({
 const loadHints: Record<LoadType, string> = {
   pressure: "Uniform and normal to each face. Positive pushes on the face towards the body; negative pulls (suction).",
   force:
-    "A total force along the global axes, spread over the faces in proportion to their area (a uniform traction). Enter 0 for a component it does not have.",
+    "A total force along the axes, global or of a coordinate system, spread over the faces in proportion to their area (a uniform traction). Enter 0 for a component it does not have.",
   remote:
     "A force and a moment acting at a reference point, carried to the faces they are attached to. The faces stay free to deform, and the force also turns them about the point when it is off their centre. Enter 0 for a component it does not have.",
   hydrostatic:
     "The pressure of a still fluid on the faces: fluid density × gravity × depth below the free surface, and nothing above it. The fluid is outside the body and pushes on the faces towards it. Gravity here acts on the fluid only; add gravity under Loads for the part's own weight.",
   gravity:
-    "The acceleration of gravity along the global axes, acting on every body through its density; the weight points along it. For gravity downwards along z, enter z = -1 g.",
+    "The acceleration of gravity along the axes, global or of a coordinate system, acting on every body through its density; the weight points along it. For gravity downwards along z, enter z = -1 g.",
   centrifugal:
     "Every body spinning steadily about an axis, pushed outwards by density × angular velocity² × distance from the axis. The sense of rotation does not matter. A setup can have one.",
   temperature:
@@ -576,6 +579,7 @@ function PressureFields({ load, set }: { load: PressureLoad; set: (changes: Part
 }
 
 function RemoteFields({ load, set }: { load: RemoteLoad; set: (changes: Partial<RemoteLoad>) => void }) {
+  const axes = load.coordinateSystem ? "the system's axes" : "global axes";
   return (
     <>
       <ComponentsField
@@ -585,13 +589,13 @@ function RemoteFields({ load, set }: { load: RemoteLoad; set: (changes: Partial<
         onChange={(axis, value) => set({ point: { ...load.point, [axis]: value } })}
       />
       <ComponentsField
-        legend="Force at the point (global axes)"
+        legend={`Force at the point (${axes})`}
         kind="force"
         values={load.force}
         onChange={(axis, value) => set({ force: { ...load.force, [axis]: value } })}
       />
       <ComponentsField
-        legend="Moment at the point (global axes, right-hand rule)"
+        legend={`Moment at the point (${axes}, right-hand rule)`}
         kind="moment"
         values={load.moment}
         onChange={(axis, value) => set({ moment: { ...load.moment, [axis]: value } })}
@@ -689,10 +693,13 @@ export function LoadPanel({
       <Notes status={status} />
       <TextField label="Name" value={load.name} onChange={(name) => set({ name })} />
       <p className="field-hint">{loadHints[load.type]}</p>
+      {(load.type === "force" || load.type === "gravity" || load.type === "remote") && (
+        <AxesField spec={spec} value={load.coordinateSystem} onChange={(coordinateSystem) => set({ coordinateSystem } as Partial<Load>)} />
+      )}
       {load.type === "pressure" && <PressureFields load={load} set={set} />}
       {(load.type === "force" || load.type === "gravity") && (
         <ComponentsField
-          legend={load.type === "force" ? "Force (global axes)" : "Acceleration of gravity (global axes)"}
+          legend={`${load.type === "force" ? "Force" : "Acceleration of gravity"} (${load.coordinateSystem ? "the system's axes" : "global axes"})`}
           kind={load.type === "force" ? "force" : "acceleration"}
           values={load as ForceLoad | GravityLoad}
           onChange={(axis, value) => set({ [axis]: value } as Partial<Load>)}

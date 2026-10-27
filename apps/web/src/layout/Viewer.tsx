@@ -22,6 +22,7 @@
 // a cut plane that sections the geometry and mesh too (filled with a cap) as well as results.
 
 import type {
+  Axes,
   Deformation as DeformationName,
   GeometryStatus,
   GeometryView,
@@ -55,7 +56,7 @@ import { fromSi } from "../units/convert";
 import { useSystemUnit } from "../units/system";
 import { type DisplayMesh, DisplayMeshError, parseDisplayMesh } from "../viewer/displayMesh";
 import { type DisplayStyle, type Marker, ModelView } from "../viewer/ModelView";
-import { AxisTriad, type CameraSubscribe, ViewCube } from "../viewer/ViewCube";
+import { AxisTriad, type CameraSubscribe, TRIAD_COLOURS, ViewCube } from "../viewer/ViewCube";
 import {
   type ResultField,
   autoScale,
@@ -847,6 +848,7 @@ export function Viewer({
   onResultChange,
   onSignedOut,
   source = OWNER_SOURCE,
+  triad = null,
 }: {
   /** The geometry to draw; a shared run's page passes what it knows of it (M8.7). */
   geometry: Pick<GeometryView, "id" | "status" | "scaling"> | null;
@@ -867,6 +869,11 @@ export function Viewer({
   onSignedOut: (problem: string) => void;
   /** Where the topology and the run's files are read from: the owner's routes unless given. */
   source?: ViewerSource;
+  /**
+   * A coordinate system to draw as three arrows from its origin (M16.1), x red, y green and z
+   * blue as in the view triad; origin in metres. Null for none.
+   */
+  triad?: { origin: [number, number, number]; axes: Axes } | null;
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const view = useRef<ModelView | null>(null);
@@ -1072,6 +1079,38 @@ export function Viewer({
     }
     framed.current = id;
   }, [model, shape, contourReady, id]);
+
+  // A coordinate system's axes (M16.1), after setMesh, which clears arrows: each a fifth of the
+  // model's size long. Redrawn when the system's values change, not on every new object. Results
+  // are never shown with one, so the model's setMesh is the only one to follow.
+  const triadKey = triad === null ? null : JSON.stringify(triad);
+  useEffect(() => {
+    const triad = triadKey === null ? null : (JSON.parse(triadKey) as { origin: [number, number, number]; axes: Axes });
+    if (!model) return;
+    if (triad === null) {
+      view.current?.setArrows([]);
+      return;
+    }
+    const p = model.mesh.positions;
+    const low = [Infinity, Infinity, Infinity];
+    const high = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < p.length; i += 3) {
+      for (let k = 0; k < 3; k++) {
+        low[k] = Math.min(low[k] as number, p[i + k] as number);
+        high[k] = Math.max(high[k] as number, p[i + k] as number);
+      }
+    }
+    const size = Math.hypot(...high.map((h, k) => h - (low[k] as number)));
+    const length = size > 0 ? size / 5 : 1;
+    view.current?.setArrows(
+      triad.axes.map((axis, k) => ({
+        origin: triad.origin,
+        direction: [...axis] as [number, number, number],
+        length,
+        colour: TRIAD_COLOURS[k],
+      })),
+    );
+  }, [model, triadKey]);
 
   // After setMesh, which clears them: the colours, the cut plane and the markers. A new shape
   // always brings a new contour, so these follow every setMesh.

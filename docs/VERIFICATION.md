@@ -76,6 +76,8 @@ Stress is checked away from supports and load application points unless the case
 | V-25 | V-09's quarter tube with its outside on an elastic support (a stiff sleeve) | Lamé with σr(b) = −k u(b): von Mises and radial displacement at the bore and the outside; the sleeve's and the cut planes' reactions | M2 |
 | V-26 | V-24's kind of quarter bar pulled by a force on its end, meshed with first-order (four-node) tetrahedra | Uniform stress F/A, end displacement FL/(EA), lateral contraction νεy, start reaction F (exact for four-node tetrahedra) | M2 |
 | V-27 | Two-layer tube wall: a quarter of a tube of two bonded bodies of different conductivity, the outer one meshed finer, hot bore, cool outside (M5.6) | Composite cylinder in series: logarithmic profile in each layer, the bond temperature on both sides, radial heat flux in each layer, heat flow (π/2) L ΔT / Σ ln(r_out/r_in)/k in and out | M5 |
+| V-28 | V-26's quarter bar turned off every global axis, pulled along its own axis by a force given in a local coordinate system and held along that axis by a prescribed displacement in it, on tilted symmetry planes (M16.1) | Uniform stress F/A (von Mises, σ1) and its global components σ e1 e1ᵀ, the end corner's move δ e1, start reaction −F e1 in global components | M16 |
+| V-29 | V-28's tilted bar stretched by prescribed displacements of its ends along its own axis and weighed by gravity along it, both in a local coordinate system entered with a long x direction and another x-y direction (M16.1) | Linear axial stress E δ/L + b (L/2 − x): start and end reactions in global components, the end corner's prescribed move along the bar | M16 |
 
 More published benchmarks (NAFEMS thermal and free-vibration sets) are added as their feature lands. Reference values from publications are cited in `reference.md` and never copied wholesale.
 
@@ -114,6 +116,7 @@ Every gate feature must appear in at least one case. Update this table in the sa
 | Heat flows and heat balance check | V-13, V-15, V-16, V-17 (each load's heat flow), V-18; the run's own heat balance on every thermal case (M5.3) |
 | Reaction balance check | V-04, V-05, V-06, V-07, V-08, V-10, V-25, V-03, V-26; the run's own balance check, force and moment, on every case (M3.2) |
 | Reaction moments | V-04 |
+| Local coordinate system (Cartesian, for directions) | V-28 (force, prescribed displacement holding), V-29 (prescribed displacement moving, gravity); `worker/tests/test_coordinates.py` checks a force, gravity and a remote force and moment in a system against the same in global components, and a displacement in a system along the global axes against the global one |
 | Local mesh refinement | V-03 |
 | First-order elements | V-26 |
 | Stress components | V-01, V-08, V-24 |

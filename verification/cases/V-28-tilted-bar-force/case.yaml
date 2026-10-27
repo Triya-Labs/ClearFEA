@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-28: V-26's quarter bar turned off every global axis, pulled along its own axis by a force
+# given in a local coordinate system and held along that axis by a prescribed displacement in
+# the same system. Reference values and their derivation: reference.md.
+id: V-28
+title: Tilted bar pulled along a local axis
+analysis: linear_static
+features: [local coordinate system, force, prescribed displacement, frictionless support, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit (the bar turned 30° about z, then 25°
+# about x; geometry.py).
+faces:
+  start: { min: [-5, -4.2262, 0], max: [0, 7.8489, 12.7231] }
+  end: { min: [168.2051, 86.4046, 42.2618], max: [173.2051, 98.4796, 54.9849] }
+  y0: { min: [0, -4.2262, 0], max: [173.2051, 90.6308, 51.3249] }
+  z0: { min: [-5, 0, 0], max: [173.2051, 98.4796, 45.9218] }
+  side-y: { min: [-5, 3.6227, 3.66], max: [168.2051, 98.4796, 54.9849] }
+  side-z: { min: [-5, -4.2262, 9.0631], max: [173.2051, 94.2535, 54.9849] }
+mesh:
+  coarse: { value: 5, unit: mm }
+  full: { value: 2, unit: mm }
+# The field is uniform stress and linear displacement, which every element reproduces exactly
+# (reference.md), so every check is tight on both tiers.
+checks:
+  - name: Uniform axial stress F / A (von Mises)
+    quantity: vonMises
+    face: side-y
+    reference: { value: 44.4822, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Largest principal stress is the axial stress
+    quantity: principal.1
+    face: side-z
+    reference: { value: 44.4822, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Global σxx = σ e1x²
+    quantity: stress.xx
+    face: side-y
+    reference: { value: 33.3617, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Global σyy = σ e1y²
+    quantity: stress.yy
+    face: side-y
+    reference: { value: 9.13435, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Global σzz = σ e1z²
+    quantity: stress.zz
+    face: side-y
+    reference: { value: 1.98620, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Global σxy = σ e1x e1y
+    quantity: stress.xy
+    face: side-z
+    reference: { value: 17.4567, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Global σyz = σ e1y e1z
+    quantity: stress.yz
+    face: side-z
+    reference: { value: 4.25942, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Global σzx = σ e1z e1x
+    quantity: stress.zx
+    face: side-z
+    reference: { value: 8.14020, unit: MPa }
+    tolerance: { coarse: 0.001, full: 0.001 }
+# The end's corner on the bar's axis (local y = z = 0) moves by F L / (E A) along the bar.
+  - name: End corner moves along the bar, global x
+    quantity: displacement.x
+    face: end
+    box: { min: [173.155, 90.58, 42.21], max: [173.255, 90.68, 42.31] }
+    reference: { value: 0.111745, unit: mm }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: End corner moves along the bar, global y
+    quantity: displacement.y
+    face: end
+    box: { min: [173.155, 90.58, 42.21], max: [173.255, 90.68, 42.31] }
+    reference: { value: 0.0584718, unit: mm }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: End corner moves along the bar, global z
+    quantity: displacement.z
+    face: end
+    box: { min: [173.155, 90.58, 42.21], max: [173.255, 90.68, 42.31] }
+    reference: { value: 0.0272656, unit: mm }
+    tolerance: { coarse: 0.001, full: 0.001 }
+# The start holds the bar along its axis only, so it carries the whole pull, along -e1.
+  - name: Start reaction, global x (−F e1x)
+    quantity: reaction.x
+    support: start
+    reference: { value: -866.025, unit: lbf }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Start reaction, global y (−F e1y)
+    quantity: reaction.y
+    support: start
+    reference: { value: -453.154, unit: lbf }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Start reaction, global z (−F e1z)
+    quantity: reaction.z
+    support: start
+    reference: { value: -211.309, unit: lbf }
+    tolerance: { coarse: 0.001, full: 0.001 }

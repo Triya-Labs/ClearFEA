@@ -101,6 +101,8 @@ The other supports are prescribed displacement, frictionless (a symmetry plane) 
 
 **Supports on edges.** A fixed support or a prescribed displacement can also hold edges, for a line support such as a plate resting on one line. Open the support and set **Click in the viewer to select** to **Edges**: the viewer draws the edges, the one under the pointer and the selected ones wider and coloured. Click the edges, then choose **Use the selected edges**. Stresses right next to a held edge are not meaningful (a line support is a point of infinite stress in theory); the reaction is exact. A mesh made before edge supports existed is made again: the Mesh item asks for it.
 
+**Directions in a local coordinate system.** A force, a remote force and moment, gravity and a prescribed displacement are given along the global x, y and z axes unless you pick other axes. Open **Coordinate systems** under the simulation, choose **Add a coordinate system** and enter its x direction and any direction in its x-y plane, both in global axes (for example x along 1, 1, 0 for 45° between global x and y); the panel shows the three axes it gives, and the viewer draws them as red, green and blue arrows. Then set **Axes** on the item to that system: its components are along the system's axes. A prescribed displacement in a system holds or moves the faces along those axes, for example along a sloping face. Results stay in global axes. A system an item uses cannot be deleted until the item's axes are changed.
+
 Before a run, ClearFEA checks for free that every body has a material, that the model is held against rigid-body motion, and that every item has its faces and values. What is missing is listed at the top of the panel and under Simulation control.
 
 ## 6. Mesh
