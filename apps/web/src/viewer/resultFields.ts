@@ -401,6 +401,10 @@ export function range(values: Float32Array): { min: number; max: number } {
   return values.length === 0 ? { min: 0, max: 0 } : { min, max };
 }
 
+/** How long one cycle of a moving shape takes on screen at speed 1, in milliseconds: a mode
+ * shape's swing (M6.2) or a static shape's growth and back (M17.2). */
+export const SWING_PERIOD_MS = 1600;
+
 /** Number of colour bands on the model and in the legend. */
 export const BANDS = 9;
 

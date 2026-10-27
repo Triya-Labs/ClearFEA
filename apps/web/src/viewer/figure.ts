@@ -16,18 +16,46 @@ const TEXT = "#212529";
 const MARKER_COLOURS = { min: "#1864ab", max: "#c92a2a", probe: "#212529" } as const;
 const AXIS_COLOURS = ["#c92a2a", "#2b8a3e", "#1864ab"] as const;
 
-/** Draws the snapshot with its legend (for a result plot), markers and axes on a new canvas. */
-export function paintFigure(snapshot: Snapshot, legend: LegendContent | null): HTMLCanvasElement {
+/** Draws the snapshot with its legend (for a result plot), markers and axes on a new canvas.
+ * A screenshot of the viewer (M17.2) gives the colour behind the model, which the viewer's
+ * canvas leaves clear, and draws the overlay smaller in proportion to its narrower picture. */
+export function paintFigure(snapshot: Snapshot, legend: LegendContent | null, background: string | null = null): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = snapshot.image.width;
   canvas.height = snapshot.image.height;
   const context = canvas.getContext("2d");
   if (context === null) return snapshot.image;
+  if (background !== null) {
+    context.fillStyle = background;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
   context.drawImage(snapshot.image, 0, 0);
-  for (const { marker, x, y } of snapshot.markers) drawMarker(context, marker.kind, marker.text, x, y);
-  if (legend !== null) drawLegend(context, legend);
-  drawAxes(context, snapshot.axes, 70, canvas.height - 70);
+  const k = overlayScale(canvas.width);
+  for (const { marker, x, y } of snapshot.markers) drawMarker(context, marker.kind, marker.text, x, y, k);
+  if (legend !== null) drawLegend(context, legend, k);
+  drawAxes(context, snapshot.axes, 70 * k, canvas.height - 70 * k, k);
   return canvas;
+}
+
+/** How large the overlay is drawn on a picture this wide: as on a report figure at its width
+ * and wider, smaller on a narrower one, never under half. */
+export function overlayScale(width: number): number {
+  return Math.min(1, Math.max(0.5, width / FIGURE_WIDTH));
+}
+
+/** Draws a frame of a video of the viewer (M17.2): the background, the viewer's picture and
+ * the legend, at the canvas's size. */
+export function paintFrame(
+  context: CanvasRenderingContext2D,
+  image: CanvasImageSource,
+  legend: LegendContent | null,
+  background: string,
+): void {
+  const { width, height } = context.canvas;
+  context.fillStyle = background;
+  context.fillRect(0, 0, width, height);
+  context.drawImage(image, 0, 0, width, height);
+  if (legend !== null) drawLegend(context, legend, overlayScale(width));
 }
 
 /** The canvas as PNG bytes. */
@@ -37,42 +65,49 @@ export function pngOf(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
-function drawMarker(context: CanvasRenderingContext2D, kind: keyof typeof MARKER_COLOURS, text: string, x: number, y: number) {
+function drawMarker(
+  context: CanvasRenderingContext2D,
+  kind: keyof typeof MARKER_COLOURS,
+  text: string,
+  x: number,
+  y: number,
+  k = 1,
+) {
   const colour = MARKER_COLOURS[kind];
   context.beginPath();
-  context.arc(x, y, 8, 0, 2 * Math.PI);
+  context.arc(x, y, 8 * k, 0, 2 * Math.PI);
   context.fillStyle = colour;
   context.fill();
-  context.lineWidth = 2;
+  context.lineWidth = 2 * k;
   context.strokeStyle = "#ffffff";
   context.stroke();
-  context.font = `24px ${FONT}`;
-  const width = context.measureText(text).width + 16;
+  context.font = `${24 * k}px ${FONT}`;
+  const width = context.measureText(text).width + 16 * k;
   // The label sits up and to the right of the point, kept inside the picture.
-  const left = Math.min(x + 12, context.canvas.width - width - 4);
-  const top = Math.max(y - 44, 4);
+  const left = Math.min(x + 12 * k, context.canvas.width - width - 4 * k);
+  const top = Math.max(y - 44 * k, 4 * k);
   context.fillStyle = "rgb(255 255 255 / 92%)";
-  context.fillRect(left, top, width, 34);
+  context.fillRect(left, top, width, 34 * k);
   context.strokeStyle = colour;
-  context.strokeRect(left, top, width, 34);
+  context.strokeRect(left, top, width, 34 * k);
   context.fillStyle = TEXT;
   context.textBaseline = "middle";
-  context.fillText(text, left + 8, top + 17);
+  context.fillText(text, left + 8 * k, top + 17 * k);
 }
 
-function drawLegend(context: CanvasRenderingContext2D, legend: LegendContent) {
-  const left = 24;
-  const top = 24;
-  const row = 34;
-  const swatch = 40;
-  context.font = `bold 26px ${FONT}`;
+function drawLegend(context: CanvasRenderingContext2D, legend: LegendContent, k = 1) {
+  const left = 24 * k;
+  const top = 24 * k;
+  const row = 34 * k;
+  const swatch = 40 * k;
+  context.font = `bold ${26 * k}px ${FONT}`;
   const titleWidth = context.measureText(legend.title).width;
-  context.font = `24px ${FONT}`;
-  const rowWidth = Math.max(0, ...legend.rows.map((r) => context.measureText(r.text).width)) + swatch + 12;
-  context.font = `20px ${FONT}`;
+  context.font = `${24 * k}px ${FONT}`;
+  const rowWidth = Math.max(0, ...legend.rows.map((r) => context.measureText(r.text).width)) + swatch + 12 * k;
+  context.font = `${20 * k}px ${FONT}`;
   const noteWidth = Math.max(0, ...legend.notes.map((n) => context.measureText(n).width));
-  const width = Math.max(titleWidth, rowWidth, noteWidth) + 32;
-  const height = 16 + 38 + legend.rows.length * row + legend.notes.length * 30 + 16;
+  const width = Math.max(titleWidth, rowWidth, noteWidth) + 32 * k;
+  const height = (16 + 38) * k + legend.rows.length * row + legend.notes.length * 30 * k + 16 * k;
   context.fillStyle = "rgb(255 255 255 / 92%)";
   context.fillRect(left, top, width, height);
   context.lineWidth = 1;
@@ -80,40 +115,40 @@ function drawLegend(context: CanvasRenderingContext2D, legend: LegendContent) {
   context.strokeRect(left, top, width, height);
   context.textBaseline = "middle";
   context.fillStyle = TEXT;
-  context.font = `bold 26px ${FONT}`;
-  context.fillText(legend.title, left + 16, top + 16 + 17);
-  let y = top + 16 + 38;
-  context.font = `24px ${FONT}`;
+  context.font = `bold ${26 * k}px ${FONT}`;
+  context.fillText(legend.title, left + 16 * k, top + (16 + 17) * k);
+  let y = top + (16 + 38) * k;
+  context.font = `${24 * k}px ${FONT}`;
   for (const { colour, text } of legend.rows) {
     context.fillStyle = colour;
-    context.fillRect(left + 16, y + 3, swatch, row - 6);
+    context.fillRect(left + 16 * k, y + 3 * k, swatch, row - 6 * k);
     context.fillStyle = TEXT;
-    context.fillText(text, left + 16 + swatch + 12, y + row / 2);
+    context.fillText(text, left + 16 * k + swatch + 12 * k, y + row / 2);
     y += row;
   }
-  context.font = `20px ${FONT}`;
+  context.font = `${20 * k}px ${FONT}`;
   for (const note of legend.notes) {
-    context.fillText(note, left + 16, y + 15);
-    y += 30;
+    context.fillText(note, left + 16 * k, y + 15 * k);
+    y += 30 * k;
   }
 }
 
-function drawAxes(context: CanvasRenderingContext2D, axes: [number, number][], x: number, y: number) {
-  const length = 48;
-  context.lineWidth = 4;
-  context.font = `bold 22px ${FONT}`;
+function drawAxes(context: CanvasRenderingContext2D, axes: [number, number][], x: number, y: number, k = 1) {
+  const length = 48 * k;
+  context.lineWidth = 4 * k;
+  context.font = `bold ${22 * k}px ${FONT}`;
   context.textAlign = "center";
   context.textBaseline = "middle";
-  ["x", "y", "z"].forEach((name, k) => {
-    const [dx, dy] = axes[k] ?? [0, 0];
-    const colour = AXIS_COLOURS[k] ?? TEXT;
+  ["x", "y", "z"].forEach((name, n) => {
+    const [dx, dy] = axes[n] ?? [0, 0];
+    const colour = AXIS_COLOURS[n] ?? TEXT;
     context.strokeStyle = colour;
     context.fillStyle = colour;
     context.beginPath();
     context.moveTo(x, y);
     context.lineTo(x + dx * length, y + dy * length);
     context.stroke();
-    context.fillText(name, x + dx * (length + 16), y + dy * (length + 16));
+    context.fillText(name, x + dx * (length + 16 * k), y + dy * (length + 16 * k));
   });
   context.textAlign = "start";
 }

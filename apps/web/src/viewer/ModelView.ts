@@ -59,7 +59,7 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { type DisplayFace, type DisplayMesh, faceAtTriangle, faceOutlines, triangleEdges } from "./displayMesh";
 import { type EdgePolyline, type EdgeSegments, edgeSegments, nearestEdge } from "./edges";
-import { BAND_COLOURS, nearestCorner } from "./resultFields";
+import { BAND_COLOURS, nearestCorner, SWING_PERIOD_MS } from "./resultFields";
 import type { Plane } from "./section";
 
 /** An arrow drawn over the model (M7.2): from `origin` along `direction`, `length` long, in metres. */
@@ -170,8 +170,12 @@ export type Cut = {
   swing?: Float32Array;
 };
 
-/** How long one swing of an animated mode shape takes on screen, in milliseconds (M6.2). */
-const SWING_PERIOD_MS = 1600;
+
+/** How the model moves (M17.2): a mode shape swings either way about the undeformed shape; a
+ * static deformed shape grows from the undeformed one and back. */
+export type SwingKind = "swing" | "grow";
+
+export type SwingOptions = { kind?: SwingKind; periodMs?: number; paused?: boolean };
 
 /** Adds `transformed += swing * swingPhase` to a material's vertex shader: the vertex moves
  * along its swing attribute by the shared phase (0 while nothing swings). */
@@ -240,6 +244,10 @@ export class ModelView {
    * model swings, or null (M6.2). */
   private swing: Float32Array | null = null;
   private swingFrame = 0;
+  /** How the model moves (M17.2) and how far into a cycle it is, 0 to 1. */
+  private swingKind: SwingKind = "swing";
+  private swingAt = 0;
+  private readonly frameListeners = new Set<(canvas: HTMLCanvasElement) => void>();
   private arrows: Group[] = [];
   /** Whether this is the interactive viewer rather than a report figure's scene. */
   private readonly interactive: boolean;
@@ -558,15 +566,22 @@ export class ModelView {
   /**
    * Animates the model (M6.2): each vertex swings from the shape setMesh drew, by -2 times
    * `swing` and back, so with the drawn shape deformed by a mode shape and `swing` that same
-   * deformation, the model vibrates about its undeformed shape. Null stops it at the drawn
-   * shape. setMesh stops it, so call this after it; give the section's swing with setCut.
-   * Markers are hidden while it swings, since they mark the drawn shape.
+   * deformation, the model vibrates about its undeformed shape. With `kind` "grow" (M17.2, a
+   * static run's deformed shape) it moves by -1 times `swing` and back instead, from the
+   * undeformed shape to the one drawn. `periodMs` is one cycle; `paused` holds the frame shown
+   * (giving the same swing again keeps the frame). Null stops it at the drawn shape. setMesh
+   * stops it, so call this after it; give the section's swing with setCut. Markers are hidden
+   * while it moves, since they mark the drawn shape.
    */
-  setSwing(swing: Float32Array | null): void {
+  setSwing(swing: Float32Array | null, options: SwingOptions = {}): void {
+    const { kind = "swing", periodMs = SWING_PERIOD_MS, paused = false } = options;
     const attribute = this.surface?.geometry.getAttribute("swing");
     if (swing !== null && (!(attribute instanceof BufferAttribute) || attribute.array.length !== swing.length)) return;
+    // The same motion again (a new speed, or paused) goes on from where it is.
+    const phase = swing !== null && swing === this.swing && kind === this.swingKind ? this.swingAt : 0;
     this.stopSwing();
     this.swing = swing;
+    this.swingKind = kind;
     if (attribute instanceof BufferAttribute) {
       (attribute.array as Float32Array).set(swing ?? new Float32Array(attribute.array.length));
       attribute.needsUpdate = true;
@@ -577,13 +592,40 @@ export class ModelView {
       return;
     }
     this.markerLayer.hidden = true;
-    const start = performance.now();
+    this.swingAt = phase;
+    const show = (at: number) => {
+      this.swingAt = at - Math.floor(at);
+      const angle = 2 * Math.PI * this.swingAt;
+      this.clip.swingPhase.value = kind === "grow" ? -(1 + Math.cos(angle)) / 2 : Math.sin(angle) - 1;
+      this.render();
+    };
+    if (paused) {
+      show(phase);
+      return;
+    }
+    const start = performance.now() - phase * periodMs;
     const tick = (now: number) => {
-      this.clip.swingPhase.value = Math.sin((2 * Math.PI * (now - start)) / SWING_PERIOD_MS) - 1;
-      this.renderer.render(this.scene, this.camera);
+      show((now - start) / periodMs);
       this.swingFrame = requestAnimationFrame(tick);
     };
     this.swingFrame = requestAnimationFrame(tick);
+  }
+
+  /** Calls `listener` with the canvas after every drawing, in the same task, so the canvas
+   * still holds the picture (M17.2, video capture); returns a function that stops it. */
+  onFrame(listener: (canvas: HTMLCanvasElement) => void): () => void {
+    this.frameListeners.add(listener);
+    return () => this.frameListeners.delete(listener);
+  }
+
+  /** Draws the scene again on the next frame, unless it is moving and drawn every frame anyway. */
+  redraw(): void {
+    if (this.swingFrame === 0) this.requestRender();
+  }
+
+  /** The canvas the scene is drawn on. */
+  get canvas(): HTMLCanvasElement {
+    return this.renderer.domElement;
   }
 
   /** Draws arrows over the model, always in front of it, replacing any drawn before (M7.2).
@@ -648,6 +690,7 @@ export class ModelView {
     this.clearModel();
     this.bands?.dispose();
     this.cameraListeners.clear();
+    this.frameListeners.clear();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.markerLayer.remove();
@@ -946,11 +989,17 @@ export class ModelView {
     this.requestRender();
   }
 
+  /** Draws the scene now and hands the picture to the frame listeners. */
+  private render(): void {
+    this.renderer.render(this.scene, this.camera);
+    for (const listener of this.frameListeners) listener(this.renderer.domElement);
+  }
+
   private requestRender(): void {
     if (this.frame !== 0) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
-      this.renderer.render(this.scene, this.camera);
+      this.render();
       this.placeMarkers();
       if (this.cameraListeners.size > 0) {
         const basis = this.basis();

@@ -5,8 +5,10 @@
 // the run's values stay as solved.
 
 import type { ColourMap, RunView } from "@clearfea/spec";
-import { ChartNoAxesColumn, Ruler } from "lucide-react";
-import type { ResultPanel } from "./Viewer";
+import { Camera, ChartNoAxesColumn, Pause, Play, Ruler, Square, Video } from "lucide-react";
+import { type MutableRefObject, useState } from "react";
+import { saveBlob } from "../saveBlob";
+import type { ResultPanel, ViewerCapture } from "./Viewer";
 import { Command, Group } from "./Ribbon";
 import {
   ComponentsField,
@@ -30,6 +32,22 @@ import {
   runQuantities,
 } from "../viewer/resultFields";
 
+/** How fast the shape moves, as a multiple of one cycle in 1.6 s (M17.2). */
+const SPEEDS = [0.25, 0.5, 1, 2] as const;
+
+/** How many times the chosen deformation is drawn (M17.2). */
+const EXAGGERATIONS = [0.5, 1, 2, 5, 10] as const;
+
+/** A file name from what is drawn: lower case, words joined by hyphens. */
+export function captureName(name: string, extension: string): string {
+  const slug = name
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return `clearfea-${slug === "" ? "result" : slug}.${extension}`;
+}
+
 const BAND_COUNTS = Array.from({ length: MAX_BANDS - MIN_BANDS + 1 }, (_, k) => MIN_BANDS + k);
 
 export function ResultRibbon({
@@ -38,6 +56,7 @@ export function ResultRibbon({
   onChange,
   panels,
   onPanelsChange,
+  capture,
 }: {
   run: Pick<RunView, "spec" | "result">;
   /** The choice as the run can show it (runChoice). */
@@ -45,7 +64,34 @@ export function ResultRibbon({
   onChange: (next: Partial<ResultChoice>) => void;
   panels: ReadonlySet<ResultPanel>;
   onPanelsChange: (next: Set<ResultPanel>) => void;
+  /** The viewer's capture of what it draws (M17.2). */
+  capture: MutableRefObject<ViewerCapture | null>;
 }) {
+  const [recording, setRecording] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const thermal = isThermalRun(run);
+  const movable = !thermal && choice.deformation !== "undeformed";
+  const playing = movable && choice.animate && !(choice.paused ?? false);
+  const takeScreenshot = async () => {
+    const now = capture.current;
+    if (now === null) return setProblem("Wait until the results are drawn, then take the screenshot.");
+    setProblem(null);
+    try {
+      saveBlob(await now.screenshot(), captureName(now.name, "png"));
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "The browser could not make the screenshot. Try again.");
+    }
+  };
+  const recordVideo = async () => {
+    const now = capture.current;
+    if (now === null) return setProblem("Wait until the results are drawn, then record the video.");
+    setProblem(null);
+    setRecording(true);
+    const video = await now.record();
+    setRecording(false);
+    if (typeof video === "string") setProblem(video);
+    else saveBlob(video, captureName(now.name, "webm"));
+  };
   const modal = isModalRun(run);
   const legend = legendSettings(choice.legend);
   const modes = run.result?.frequencies?.length ?? 0;
@@ -135,6 +181,78 @@ export function ResultRibbon({
           onClick={() => toggle("legend")}
         />
       </Group>
+      {!thermal && (
+        <Group label="Animation">
+          <Command
+            icon={playing ? Pause : Play}
+            label={playing ? "Pause" : "Play"}
+            title={
+              movable
+                ? playing
+                  ? "Hold the shape where it is"
+                  : modal
+                    ? "Swing the mode shape about the undeformed shape"
+                    : "Grow the deformed shape from the undeformed one and back"
+                : "Choose a deformed shape to animate it"
+            }
+            disabled={!movable}
+            pressed={playing}
+            onClick={() => onChange(playing ? { paused: true } : { animate: true, paused: false })}
+          />
+          <Command
+            icon={Square}
+            label="Stop"
+            title="Stop the motion at the deformed shape"
+            disabled={!movable || !choice.animate}
+            onClick={() => onChange({ animate: false, paused: false })}
+          />
+          <label className="ribbon-field ribbon-field-narrow">
+            <span>Speed</span>
+            <select value={choice.speed ?? 1} onChange={(event) => onChange({ speed: Number(event.target.value) })}>
+              {SPEEDS.map((speed) => (
+                <option key={speed} value={speed}>
+                  {speed} ×
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ribbon-field ribbon-field-narrow">
+            <span>Scale</span>
+            <select
+              value={choice.exaggeration ?? 1}
+              disabled={!movable}
+              title="How many times the deformation chosen is drawn"
+              onChange={(event) => onChange({ exaggeration: Number(event.target.value) })}
+            >
+              {EXAGGERATIONS.map((times) => (
+                <option key={times} value={times}>
+                  {times === 1 ? "As chosen" : `${times} × as chosen`}
+                </option>
+              ))}
+            </select>
+          </label>
+        </Group>
+      )}
+      <Group label="Capture">
+        <Command
+          icon={Camera}
+          label="Screenshot"
+          title="Save the view as a PNG picture with its legend, markers and axes"
+          onClick={() => void takeScreenshot()}
+        />
+        <Command
+          icon={Video}
+          label={recording ? "Recording…" : "Record video"}
+          title="Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model"
+          disabled={recording}
+          onClick={() => void recordVideo()}
+        />
+      </Group>
+      {problem !== null && (
+        <p className="ribbon-note form-problem" role="alert">
+          {problem}
+        </p>
+      )}
       <Group label="Tools">
         <Command
           icon={ChartNoAxesColumn}

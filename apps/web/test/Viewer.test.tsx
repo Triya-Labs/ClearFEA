@@ -3,9 +3,10 @@ import { emptySimulationSpec, type GeometryView, type RunView, type ViewLegend }
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Deformation, hiddenFacesOf, type ResultPanel, toggleFace, Viewer } from "../src/layout/Viewer";
+import { type Deformation, hiddenFacesOf, type ResultPanel, toggleFace, Viewer, type ViewerCapture } from "../src/layout/Viewer";
+import { NO_VIDEO } from "../src/viewer/capture";
 import type { DisplayMesh } from "../src/viewer/displayMesh";
-import type { CameraView, Cut, Marker, ModelViewEvents } from "../src/viewer/ModelView";
+import type { CameraView, Cut, Marker, ModelViewEvents, SwingOptions } from "../src/viewer/ModelView";
 import { bandColours, type Quantity } from "../src/viewer/resultFields";
 import { readFixture } from "./fixtures";
 import { encodeFields, twoFacesFields } from "./resultFiles";
@@ -29,8 +30,9 @@ type Recorded = {
   hiddenFaces: number[][];
   /** Each setCamera call (M3.6). */
   cameras: CameraView[];
-  /** Each setSwing call (M6.2). */
+  /** Each setSwing call (M6.2), and its options (M17.2). */
   swings: (Float32Array | null)[];
+  swingOptions: (SwingOptions | undefined)[];
   /** Each setBandColours call (M17.1). */
   colours: string[][];
   disposed: boolean;
@@ -43,7 +45,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     record: Recorded;
     constructor(_host: HTMLElement, events: ModelViewEvents) {
       if (scene.failToStart) throw new Error("no WebGL");
-      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], swings: [], colours: [], disposed: false };
+      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], swings: [], swingOptions: [], colours: [], disposed: false };
       scene.instances.push(this.record);
     }
     setMesh(mesh: DisplayMesh, _edges?: string, _keep?: boolean, bands?: Float32Array) {
@@ -73,8 +75,9 @@ vi.mock("../src/viewer/ModelView", () => ({
     setCut(cut: Cut | null) {
       this.record.cuts.push(cut);
     }
-    setSwing(swing: Float32Array | null) {
+    setSwing(swing: Float32Array | null, options?: SwingOptions) {
       this.record.swings.push(swing);
+      this.record.swingOptions.push(options);
     }
     setHiddenFaces(tags: ReadonlySet<number>) {
       this.record.hiddenFaces.push([...tags].sort((a, b) => a - b));
@@ -634,6 +637,72 @@ describe("legend control and statistics (M17.1)", () => {
   });
 });
 
+describe("animation and capture (M17.2)", () => {
+  function AnimationHarness(props: {
+    deformation?: Deformation;
+    animate?: boolean;
+    paused?: boolean;
+    speed?: number;
+    exaggeration?: number;
+    capture?: { current: ViewerCapture | null };
+  }) {
+    const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
+    const { deformation = "true", animate = false, paused, speed, exaggeration, capture } = props;
+    return (
+      <Viewer
+        geometry={geometry()}
+        result={{ run: succeeded, quantity: "displacement", deformation, units: UNITS, mode: 1, animate, paused, speed, exaggeration }}
+        selection={selection}
+        onSelectionChange={setSelection}
+        capture={capture}
+        onSignedOut={() => {}}
+      />
+    );
+  }
+
+  it("grows a static run's deformed shape from the undeformed one, at the speed chosen, and holds it", async () => {
+    serve(results);
+    const { rerender } = render(<AnimationHarness animate />);
+    await screen.findByLabelText("Legend");
+    const view = scene.instances[0];
+    await vi.waitFor(() => expect(view?.swings.at(-1)).toBeInstanceOf(Float32Array));
+    expect(view?.swingOptions.at(-1)).toEqual({ kind: "grow", periodMs: 1600, paused: false });
+    // True scale: each vertex moves back by its displacement.
+    const shape = view?.swings.at(-1);
+    rerender(<AnimationHarness animate speed={2} paused />);
+    await vi.waitFor(() => expect(view?.swingOptions.at(-1)).toEqual({ kind: "grow", periodMs: 800, paused: true }));
+    // The same motion, so the model holds the frame it shows.
+    expect(view?.swings.at(-1)).toBe(shape);
+    rerender(<AnimationHarness />);
+    await vi.waitFor(() => expect(view?.swings.at(-1)).toBeNull());
+  });
+
+  it("draws the deformation chosen several times over, and says so in the legend", async () => {
+    serve(results);
+    const { rerender } = render(<AnimationHarness exaggeration={5} />);
+    const legend = await screen.findByLabelText("Legend");
+    expect(legend.textContent).toContain("Deformed shape, scale ×5");
+    rerender(<AnimationHarness exaggeration={1} />);
+    await vi.waitFor(() => expect(screen.getByLabelText("Legend").textContent).toContain("Deformed shape, true scale"));
+    // Undeformed stays undeformed, and cannot move.
+    rerender(<AnimationHarness deformation="undeformed" exaggeration={5} animate />);
+    await vi.waitFor(() => expect(screen.getByLabelText("Legend").textContent).toContain("Undeformed shape"));
+    expect(scene.instances[0]?.swings.at(-1) ?? null).toBeNull();
+  });
+
+  it("offers a screenshot and a video of the results while they are drawn", async () => {
+    serve(results);
+    const capture = { current: null as ViewerCapture | null };
+    const { unmount } = render(<AnimationHarness capture={capture} />);
+    await screen.findByLabelText("Legend");
+    await vi.waitFor(() => expect(capture.current?.name).toBe("Displacement magnitude"));
+    // jsdom has no MediaRecorder: the video says what to use instead.
+    expect(await capture.current?.record()).toBe(NO_VIDEO);
+    unmount();
+    expect(capture.current).toBeNull();
+  });
+});
+
 function readPositions(): number[] {
   const view = new DataView(display);
   const vertices = view.getUint32(8, true);
@@ -1010,6 +1079,7 @@ describe("modal results (M6.2)", () => {
     const swing = view?.swings.at(-1);
     expect(swing?.[20]).toBeCloseTo(scale, 6);
     expect(swing?.[19]).toBe(0);
+    expect(view?.swingOptions.at(-1)).toEqual({ kind: "swing", periodMs: 1600, paused: false });
     rerender(<ModalHarness mode={1} />);
     await vi.waitFor(() => expect(view?.swings.at(-1)).toBeNull());
   });

@@ -401,6 +401,42 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(statistics).toHaveCount(0);
   });
 
+  await test.step("animate the deformed shape, take a screenshot and record a video in the ribbon (M17.2)", async () => {
+    const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
+    const legend = page.getByRole("region", { name: "Legend", exact: true });
+    await ribbon.getByLabel("Deformation").selectOption("auto");
+    await expect(legend).toContainText(/Deformed shape, scale ×[\d,]+$/);
+    const auto = Number(/scale ×([\d,]+)$/.exec((await legend.textContent()) ?? "")?.[1]?.replaceAll(",", ""));
+    await ribbon.getByLabel("Scale").selectOption("2");
+    await expect(legend).toContainText(`Deformed shape, scale ×${(2 * auto).toLocaleString("en-US")}`);
+    await ribbon.getByRole("button", { name: "Play" }).click();
+    // The markers mark the drawn shape, so they hide while it moves.
+    await expect(page.locator(".viewer-markers")).toBeHidden();
+    await ribbon.getByLabel("Speed").selectOption("2");
+    await ribbon.getByRole("button", { name: "Pause" }).click();
+    await expect(ribbon.getByRole("button", { name: "Play" })).toBeVisible();
+    await ribbon.getByRole("button", { name: "Play" }).click();
+    const save = async (name: string) => {
+      const [file] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), ribbon.getByRole("button", { name }).click()]);
+      const path = `${OUT}/${file.suggestedFilename()}`;
+      await file.saveAs(path);
+      return { name: file.suggestedFilename(), bytes: readFileSync(path) };
+    };
+    const picture = await save("Screenshot");
+    expect(picture.name).toBe("clearfea-von-mises-stress.png");
+    expect(picture.bytes.subarray(1, 4).toString("latin1")).toBe("PNG");
+    const video = await save("Record video");
+    expect(video.name).toBe("clearfea-von-mises-stress.webm");
+    // A WebM file is EBML: it starts 1A 45 DF A3.
+    expect(video.bytes.subarray(0, 4).toString("hex")).toBe("1a45dfa3");
+    expect(video.bytes.length).toBeGreaterThan(1000);
+    await page.screenshot({ path: `${OUT}/e01-animation.png` });
+    await ribbon.getByRole("button", { name: "Stop" }).click();
+    await expect(page.locator(".viewer-markers")).toBeVisible();
+    await ribbon.getByLabel("Scale").selectOption("1");
+    await expect(legend).toContainText(`Deformed shape, scale ×${auto.toLocaleString("en-US")}`);
+  });
+
   await test.step("show the result in units of its own without running again (M3.7)", async () => {
     // The one units table, so the test has no conversion factor of its own (CLAUDE.md).
     const table = JSON.parse(readFileSync(new URL("../../../packages/spec/units.json", import.meta.url), "utf8")) as {
