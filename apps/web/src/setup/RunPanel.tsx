@@ -382,7 +382,14 @@ export type ResultChoice = {
   quantity: Quantity;
   deformation: Deformation;
   mode: number;
+  /** Whether the deformed shape moves: a mode shape swings, a static shape grows (M17.2). */
   animate: boolean;
+  /** Whether the motion is held at the frame shown (M17.2). */
+  paused?: boolean;
+  /** How fast it moves, 1 for one cycle in 1.6 s (M17.2). */
+  speed?: number;
+  /** How many times the chosen deformation is drawn (M17.2); 1 or left out as chosen. */
+  exaggeration?: number;
   /** The components a vector or tensor component is shown in (M16.2); null or left out: global. */
   components?: ResultComponents | null;
   /** The legend's bands, colours and range (M17.1); null or left out: nine rainbow bands over

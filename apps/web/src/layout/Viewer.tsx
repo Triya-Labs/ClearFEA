@@ -49,7 +49,7 @@ import {
   Scissors,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchDisplayMesh, fetchTopology } from "../api/geometries";
 import { fetchMeshDisplay } from "../api/meshes";
 import type { ApiResult } from "../api/request";
@@ -86,9 +86,11 @@ import {
   range,
   resultFrame,
   SAFETY_FACTOR_CAP,
+  SWING_PERIOD_MS,
   scalarValues,
   withUnit,
 } from "../viewer/resultFields";
+import { recordVideo, STILL_VIDEO_MS, screenshot } from "../viewer/capture";
 import { type Extreme, type Statistics, statisticsOf } from "../viewer/statistics";
 import {
   cutMesh,
@@ -132,8 +134,15 @@ export type ResultDisplay = {
   units: Readonly<Record<string, string>>;
   /** The mode a modal run's shape is shown for, from 1 (M6.2); unused for other runs. */
   mode: number;
-  /** Whether a modal run's mode shape swings (M6.2). */
+  /** Whether the deformed shape moves (M17.2): a modal run's mode shape swings (M6.2), a static
+   * run's deformed shape grows from the undeformed one and back. */
   animate: boolean;
+  /** Whether the motion is held at the frame shown (M17.2). */
+  paused?: boolean;
+  /** How fast it moves, 1 for one cycle in 1.6 s (M17.2). */
+  speed?: number;
+  /** How many times the chosen deformation is drawn (M17.2); 1 or left out as chosen. */
+  exaggeration?: number;
   /** The components a vector or tensor component is shown in (M16.2); null or left out for
    * the global axes. */
   components?: ResultComponents | null;
@@ -247,41 +256,46 @@ type Shape = {
   modeShape: boolean;
   /** The undeformed vertex positions in metres, which local components are taken at (M16.2). */
   rest: Float32Array;
+  /** How many times the chosen deformation is drawn (M17.2): 1 as chosen. */
+  exaggeration: number;
 };
 
 /** The shape the result view draws the run's surface in, or a reason it cannot be drawn. A
  * mode shape (M6.2) has no true scale: deformed, its largest displacement is drawn at
- * MODE_SHAPE_SHARE of the model's size. */
+ * MODE_SHAPE_SHARE of the model's size. `exaggeration` (M17.2) multiplies the scale chosen. */
 export function shapeOf(
   mesh: DisplayMesh,
   results: ResultFields,
   deformation: Deformation,
   modeShape = false,
+  exaggeration = 1,
 ): Shape | string {
   const displacement = results.fields.get("displacement");
   // A steady-state thermal run keeps the temperature alone; it is drawn undeformed.
   if (displacement === undefined && results.fields.has("temperature") && results.vertexCount === mesh.positions.length / 3) {
-    return { mesh, scale: null, displacement: null, modeShape, rest: mesh.positions };
+    return { mesh, scale: null, displacement: null, modeShape, rest: mesh.positions, exaggeration };
   }
   if (displacement?.components !== 3 || results.vertexCount !== mesh.positions.length / 3) {
     return "The result files of this run do not belong together. Run the simulation again; if it happens again, report it as a bug.";
   }
-  if (deformation === "undeformed") return { mesh, scale: null, displacement, modeShape, rest: mesh.positions };
+  if (deformation === "undeformed") return { mesh, scale: null, displacement, modeShape, rest: mesh.positions, exaggeration };
   const largest = range(scalarValues(displacement)).max;
   const size = diagonal(mesh.positions);
-  const scale = modeShape
+  const chosen = modeShape
     ? largest > 0
       ? (MODE_SHAPE_SHARE * size) / largest
       : 0
     : deformation === "true"
       ? 1
       : autoScale(largest, size);
+  const scale = chosen * exaggeration;
   return {
     mesh: { ...mesh, positions: deformedPositions(mesh.positions, displacement, scale) },
     scale,
     displacement,
     modeShape,
     rest: mesh.positions,
+    exaggeration,
   };
 }
 
@@ -341,6 +355,8 @@ export type Contour = {
   deformable: boolean;
   /** True when the shape drawn is a mode shape (M6.2), which has no true scale. */
   modeShape: boolean;
+  /** How many times the chosen deformation is drawn (M17.2). */
+  exaggeration: number;
   /** Smallest values drawn red, largest blue (the safety factor, ADR-054). */
   smallestRed: boolean;
   /** The safety factor's cap when the largest value drawn reaches it, so the legend says so. */
@@ -421,6 +437,7 @@ export function contourOf(
     scale: shape.scale,
     deformable: shape.displacement !== null,
     modeShape: shape.modeShape,
+    exaggeration: shape.exaggeration,
     smallestRed,
     cap: name === "safetyFactor" && max >= SAFETY_FACTOR_CAP ? SAFETY_FACTOR_CAP : null,
     cut: cut === null ? null : { coordinates: cut.values.map(band), values: cut.values, kept: cut.kept },
@@ -554,7 +571,7 @@ export function legendOf(contour: Contour): LegendContent {
       contour.scale === null
         ? "Undeformed shape"
         : contour.modeShape
-          ? `Mode shape, largest displacement drawn at ${100 * MODE_SHAPE_SHARE} % of the model's size`
+          ? `Mode shape, largest displacement drawn at ${Number((100 * MODE_SHAPE_SHARE * contour.exaggeration).toPrecision(4))} % of the model's size`
           : contour.scale === 1
             ? "Deformed shape, true scale"
             : `Deformed shape, scale ×${contour.scale.toLocaleString("en-US")}`,
@@ -584,6 +601,14 @@ function Legend({ contour }: { contour: Contour }) {
     </section>
   );
 }
+
+/** What the ribbon captures of the result view (M17.2): a PNG of it as drawn, or a WebM video
+ * of a few seconds (two cycles while it moves); `name` is what is drawn, for the file name. */
+export type ViewerCapture = {
+  name: string;
+  screenshot: () => Promise<Blob>;
+  record: () => Promise<Blob | string>;
+};
 
 /** The result panels the ribbon opens over the viewer (M17.1): the legend's range and the
  * statistics of the quantity drawn. */
@@ -1087,6 +1112,7 @@ export function Viewer({
   preview = null,
   resultPanels = NO_PANELS,
   onResultPanelsChange,
+  capture,
 }: {
   /** The geometry to draw; a shared run's page passes what it knows of it (M8.7). */
   geometry: Pick<GeometryView, "id" | "status" | "scaling"> | null;
@@ -1120,6 +1146,8 @@ export function Viewer({
   /** The result panels open over the viewer (M17.1), which the ribbon opens and closes. */
   resultPanels?: ReadonlySet<ResultPanel>;
   onResultPanelsChange?: (next: Set<ResultPanel>) => void;
+  /** Set to the result view's screenshot and video capture while results are drawn (M17.2). */
+  capture?: MutableRefObject<ViewerCapture | null>;
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const view = useRef<ModelView | null>(null);
@@ -1261,16 +1289,31 @@ export function Viewer({
   // A modal run (M6.2) draws the shape of one mode, which is also what deforms it.
   const modal = result !== null && isModalRun(result.run);
   const mode = result?.mode ?? 1;
-  const animate = modal && (result?.animate ?? false);
+  // Any deformed shape can move (M17.2); a thermal run's is never deformed.
+  const animate = result?.animate ?? false;
+  const paused = result?.paused ?? false;
+  const speed = result?.speed ?? 1;
+  const exaggeration = result?.exaggeration ?? 1;
   const drawn = useMemo(
     () => (model?.results ? (modal ? modeResults(model.results, mode) : model.results) : null),
     [model, modal, mode],
   );
   const shape = useMemo(
     () =>
-      model === null || drawn === null ? null : typeof drawn === "string" ? drawn : shapeOf(model.mesh, drawn, deformation, modal),
-    [model, drawn, deformation, modal],
+      model === null || drawn === null
+        ? null
+        : typeof drawn === "string"
+          ? drawn
+          : shapeOf(model.mesh, drawn, deformation, modal, exaggeration),
+    [model, drawn, deformation, modal, exaggeration],
   );
+  // How far each vertex moves from the shape drawn to the undeformed one, while it moves.
+  const swing = useMemo(() => {
+    const shown = typeof shape === "object" && shape !== null ? shape : null;
+    return animate && shown !== null && shown.scale !== null && shown.displacement !== null
+      ? shown.displacement.values.map((u) => (shown.scale ?? 0) * u)
+      : null;
+  }, [animate, shape]);
 
   // A cut plane needs the run's mesh, the quantity's field at every node and, to draw the
   // section on the deformed shape, the displacement too; a thermal run (M5.1) has none to ask for.
@@ -1416,17 +1459,13 @@ export function Viewer({
         : { plane, positions: sectionShape, indices: section.triangles, coordinates: cut.coordinates, swing },
     );
   }, [model, contour, plane, section, sectionShape, animate, volume?.mesh, sectionRest]);
-  // A modal run's mode shape swings about the undeformed shape (M6.2): each vertex moves by its
+  // A modal run's mode shape swings about the undeformed shape (M6.2), and a static run's
+  // deformed shape grows from the undeformed one and back (M17.2): each vertex moves by its
   // share of the deformation drawn. After setMesh, which stops it.
   useEffect(() => {
     if (!model?.results || contour === null || typeof contour === "string") return;
-    const shown = typeof shape === "object" && shape !== null ? shape : null;
-    view.current?.setSwing(
-      animate && shown !== null && shown.scale !== null && shown.displacement !== null
-        ? shown.displacement.values.map((u) => (shown.scale ?? 0) * u)
-        : null,
-    );
-  }, [model, contour, shape, animate]);
+    view.current?.setSwing(swing, { kind: modal ? "swing" : "grow", periodMs: SWING_PERIOD_MS / speed, paused });
+  }, [model, contour, swing, modal, speed, paused]);
   useEffect(() => {
     if (!model?.results || contour === null || typeof contour === "string") return;
     view.current?.setMarkers(markersOf(contour, probes, extremes));
@@ -1574,6 +1613,27 @@ export function Viewer({
 
   const shown = webgl && (model !== null || previewing) && message === null;
   const legend = model?.results && contour !== null && typeof contour !== "string" ? contour : null;
+  // Screenshot and video of the results as drawn (M17.2), on the viewer's background colour.
+  useEffect(() => {
+    if (capture === undefined) return;
+    const host = canvasHost.current;
+    const drawnNow = view.current;
+    if (legend === null || drawnNow === null || host === null) {
+      capture.current = null;
+      return;
+    }
+    const content = legendOf(legend);
+    const background = () => getComputedStyle(host).getPropertyValue("--viewer").trim() || "#e6eaef";
+    const moving = animate && !paused && legend.scale !== null;
+    capture.current = {
+      name: legend.label,
+      screenshot: () => screenshot(drawnNow, content, background()),
+      record: () => recordVideo(drawnNow, content, background(), moving ? (2 * SWING_PERIOD_MS) / speed : STILL_VIDEO_MS),
+    };
+    return () => {
+      capture.current = null;
+    };
+  }, [capture, legend, animate, paused, speed]);
   const closePanel = (which: ResultPanel) => {
     const next = new Set(resultPanels);
     next.delete(which);
