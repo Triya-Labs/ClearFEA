@@ -202,7 +202,8 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
   });
 
   const run = settings.getByRole("region", { name: "Run", exact: true });
-  const blockers = run.getByRole("region", { name: "Before running", exact: true });
+  const control = settings.getByRole("region", { name: "Simulation control", exact: true });
+  const blockers = control.getByRole("region", { name: "Before running", exact: true });
 
   await test.step("without its bond, Lug is free and the run is refused (M4.4)", async () => {
     await treeRow(page, "Bonds").click();
@@ -210,11 +211,11 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await found.getByRole("button", { name: /^Remove the bond / }).click();
     await expect(found).toContainText("Removed, not tied.");
     await saved(page);
-    await treeRow(page, "Run").click();
+    await treeRow(page, "Simulation control").click();
     await expect(blockers).toContainText(
       'Body "Lug" is not bonded to a held body and no support holds it, so it is free to move. Add a support on one of its faces, or restore a removed bond under Bonds that joins it to a held body.',
     );
-    await expect(run.getByRole("button", { name: "Run", exact: true })).toBeDisabled();
+    await expect(control.getByRole("button", { name: "Run", exact: true })).toBeDisabled();
     await page.screenshot({ path: `${OUT}/e03-unheld.png` });
 
     await treeRow(page, "Bonds").click();
@@ -224,9 +225,9 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
   });
 
   await test.step("run and see the von Mises contour across both bodies (M4.3)", async () => {
-    await treeRow(page, "Run").click();
+    await treeRow(page, "Simulation control").click();
     await expect(blockers).toHaveCount(0);
-    await run.getByRole("button", { name: "Run", exact: true }).click();
+    await control.getByRole("button", { name: "Run", exact: true }).click();
     const results = run.getByLabel("Run results");
     await expect(results).toContainText("Largest von Mises stress", { timeout: 180_000 });
 
@@ -309,10 +310,10 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await convection.getByLabel("Ambient temperature", { exact: true }).fill("20");
     await saved(page);
 
-    await treeRow(page, "Run").click();
+    await treeRow(page, "Simulation control").click();
     await expect(blockers).toHaveCount(0);
-    // The structural run above is still shown, so the button reads "Run again".
-    await run.getByRole("button", { name: "Run again", exact: true }).click();
+    // The structural run above is Run 1, so the button reads "Run again" and makes Run 2 (M15.3).
+    await control.getByRole("button", { name: "Run again", exact: true }).click();
     const thermal = run.getByLabel("Thermal results");
     await expect(thermal).toContainText(/Highest temperature\s*120 °C/, { timeout: 180_000 });
     const flows = /Heat flow, Hot top\s*([\d.]+) W in.*Heat flow, Cooled end\s*([\d.]+) W out/;

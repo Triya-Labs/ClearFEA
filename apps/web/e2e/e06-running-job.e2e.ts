@@ -139,12 +139,12 @@ async function slowRun(page: Page): Promise<Locator> {
   });
 
   return test.step("SPOOLES, the slowest direct solver", async () => {
-    await treeRow(page, "Run").click();
+    await treeRow(page, "Simulation control").click();
     const run = page.getByRole("complementary", { name: "Settings" }).getByRole("region", { name: "Run", exact: true });
-    await run.getByLabel("Equation solver").selectOption("spooles");
+    await page.getByRole("region", { name: "Simulation control", exact: true }).getByLabel("Equation solver").selectOption("spooles");
     await saved(page);
-    await expect(run.getByRole("region", { name: "Estimate", exact: true })).toContainText(/about [\d.]+ min/);
-    await expect(run.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
+    await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("region", { name: "Estimate", exact: true })).toContainText(/about [\d.]+ min/);
+    await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     return run;
   });
 }
@@ -156,7 +156,7 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
   const job = run.getByRole("region", { name: "Running job", exact: true });
 
   await test.step("watch it solve: stage, time and cost against the estimate, live log", async () => {
-    await run.getByRole("button", { name: "Run", exact: true }).click();
+    await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
     await expect(job.getByRole("status", { name: "Run stage" })).toHaveText("Solver: solving…", { timeout: 120_000 });
     await expect(job.getByTestId("run-elapsed")).toHaveText(/^\d+:\d\d of about [\d.]+ min estimated$/);
     await expect(job.getByTestId("run-cost-so-far")).toHaveText(/^[\d.]+ credits of about [\d.]+ credits estimated$/);
@@ -164,7 +164,7 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
     const first = await job.getByTestId("run-elapsed").textContent();
     await expect(job.getByTestId("run-elapsed")).not.toHaveText(first ?? "", { timeout: 5_000 });
     await expect(run.locator(".run-log pre")).toContainText("CalculiX", { timeout: 60_000 });
-    await expect(run.getByRole("button", { name: "Run again" })).toBeDisabled();
+    await expect(run.getByRole("heading", { name: "Run 1" })).toBeVisible();
     await page.screenshot({ path: `${OUT}/e06-running.png` });
   });
 
@@ -175,7 +175,7 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
     await page.screenshot({ path: `${OUT}/e06-cancelling.png` });
     // The worker hears at its next heartbeat (every 5 s) and stops the solver.
     await expect(job).toBeHidden({ timeout: 60_000 });
-    await expect(treeRow(page, "Run")).toHaveAttribute(
+    await expect(treeRow(page, "Run 1")).toHaveAttribute(
       "title",
       /^You cancelled the run after [\d a-z]+\. The time it used is charged\. Run it again for results\.$/,
     );
@@ -183,7 +183,6 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
     await expect(record).toContainText(/Cost\s*[\d.]+ credits for \d+ s/);
     // The deck and the log so far are kept with the cancelled run.
     await expect(record.getByRole("link", { name: "View solver.log" })).toBeVisible();
-    await expect(run.getByRole("button", { name: "Run again" })).toBeEnabled();
     await page.screenshot({ path: `${OUT}/e06-cancelled.png` });
   });
 
@@ -197,8 +196,8 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
 
   let stopSeconds = 0;
   await test.step("run again with the stop limit at a quarter of the estimate", async () => {
-    await treeRow(page, "Run").click();
-    const estimate = run.getByRole("region", { name: "Estimate", exact: true });
+    await treeRow(page, "Simulation control").click();
+    const estimate = page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("region", { name: "Estimate", exact: true });
     const limit = estimate.getByRole("spinbutton", { name: "Stop limit (× the estimated time)" });
     await expect(limit).toHaveValue("3");
     await limit.fill("0.25");
@@ -211,7 +210,8 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
     expect(stopSeconds).toBeGreaterThanOrEqual(30);
     expect(stopSeconds).toBeLessThanOrEqual(45);
     await page.screenshot({ path: `${OUT}/e06-stop-limit.png` });
-    await run.getByRole("button", { name: "Run again" }).click();
+    await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run again" }).click();
+    await expect(run.getByRole("heading", { name: "Run 2" })).toBeVisible();
     await expect(job.getByRole("status", { name: "Run stage" })).toHaveText("Solver: solving…", { timeout: 120_000 });
     await expect(job.getByTestId("run-stop-limit")).toHaveText(`${stopSeconds} s (0.25 × the estimate)`);
     await page.screenshot({ path: `${OUT}/e06-running-limit.png` });
@@ -220,7 +220,7 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
   await test.step("the run is stopped at its limit and charged for its time", async () => {
     // The worker hears at its next heartbeat, within 5 s of the limit.
     await expect(job).toBeHidden({ timeout: 180_000 });
-    await expect(treeRow(page, "Run")).toHaveAttribute(
+    await expect(treeRow(page, "Run 2")).toHaveAttribute(
       "title",
       new RegExp(
         `^The run reached its stop limit of ${stopSeconds} s \\(0\\.25 × the estimated time\\) and was stopped after [\\d a-z]+\\. The time it used is charged\\. If it needs longer, raise the stop limit and run it again; a coarser mesh or a faster solver also shortens it\\.$`,

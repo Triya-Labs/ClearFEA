@@ -34,6 +34,8 @@ export interface Run {
   id: string;
   ownerId: string;
   simulationId: string;
+  /** Its number in its simulation, 1 for the first (M15.3). */
+  number: number;
   meshId: string;
   spec: SimulationSpec;
   /** The mesh as it was made; meshes do not change once ready. */
@@ -131,6 +133,7 @@ interface RunRow {
   pinned: number;
   raw_removed_at: string | null;
   rerun_of: string | null;
+  run_number: number;
   retention_days: number;
 }
 
@@ -139,6 +142,7 @@ function toRun(row: RunRow): Run {
     id: row.id,
     ownerId: row.owner_id,
     simulationId: row.simulation_id,
+    number: row.run_number,
     meshId: row.mesh_id,
     spec: JSON.parse(row.spec),
     mesh: {
@@ -208,6 +212,9 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                        EXISTS (SELECT 1 FROM ledger_entries l WHERE l.job_id = jobs.id) AS job_charged,
                        meshes.size AS mesh_size, meshes.element_order AS mesh_order,
                        meshes.node_count AS mesh_nodes, meshes.element_count AS mesh_elements,
+                       (SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = runs.simulation_id AND r2.owner_id = runs.owner_id
+                           AND (r2.created_at < runs.created_at OR (r2.created_at = runs.created_at AND r2.rowid <= runs.rowid)))
+                         AS run_number,
                        ${RETENTION_DAYS_SQL} AS retention_days
                   FROM runs JOIN jobs ON jobs.id = runs.job_id JOIN meshes ON meshes.id = runs.mesh_id`;
 

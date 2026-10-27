@@ -739,6 +739,11 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** Whether two values parsed from JSON are equal, whatever the order of their keys. */
+export function sameValue(a: unknown, b: unknown): boolean {
+  return canonical(a) === canonical(b);
+}
+
 /**
  * Whether the setup is still the one a run froze (M1.10). A run's spec without a solver was
  * solved with SPOOLES, a setup without one would be solved with PaStiX (ADR-063).

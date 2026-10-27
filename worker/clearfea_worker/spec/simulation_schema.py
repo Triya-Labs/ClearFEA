@@ -1714,6 +1714,10 @@ class RunView(BaseModel):
     Who is at fault for a failed run and the cause (M8.4); null unless status is failed. The API always sends it; it is optional only so that run views frozen into report jobs before M8.4 stay valid.
     """
     result: SolveResult | None
+    number: Annotated[int | None, Field(ge=1)] = None
+    """
+    The run's number in its simulation, 1 for its first (M15.3). It counts every run of the simulation, so it stays when older runs are not listed.
+    """
     created_at: Annotated[str, Field(alias="createdAt")]
     finished_at: Annotated[str | None, Field(alias="finishedAt")]
     raw_output: Annotated[RunRawOutput, Field(alias="rawOutput")]

@@ -1462,6 +1462,10 @@ export interface RunView {
    */
   failure?: RunFailure | null;
   result: SolveResult | null;
+  /**
+   * The run's number in its simulation, 1 for its first (M15.3). It counts every run of the simulation, so it stays when older runs are not listed.
+   */
+  number?: number;
   createdAt: string;
   finishedAt: string | null;
   rawOutput: RunRawOutput;

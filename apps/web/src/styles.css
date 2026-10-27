@@ -449,6 +449,28 @@ input[type="range"] {
   gap: 8px;
 }
 
+.run-list {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-list-item {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.run-changes {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .geometry-facts {
   display: grid;
   grid-template-columns: max-content 1fr;

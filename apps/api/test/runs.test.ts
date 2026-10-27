@@ -772,8 +772,11 @@ describe("a finished solve job", () => {
     const runs = validateRunListResponse(await list.json());
     if (!runs.ok) throw new Error(runs.errors.join(" "));
     expect(runs.value.runs.map((r) => r.id)).toEqual([run.id]);
-    // A finished run lets the next one start.
-    expect((await startRun(id)).status).toBe(201);
+    // A finished run lets the next one start, numbered after it (M15.3).
+    const next = await runOf(await startRun(id));
+    expect([run.number, next.number]).toEqual([1, 2]);
+    const both = validateRunListResponse(await (await call("GET", `/api/simulations/${id}/runs`, { cookie: alice })).json());
+    expect(both.ok && both.value.runs.map((r) => r.number)).toEqual([2, 1]);
   });
 
   it("streams a large upload to storage byte for byte (M9.1)", async () => {

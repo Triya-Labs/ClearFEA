@@ -44,7 +44,15 @@ import { MaterialChooser } from "./setup/MaterialLibrary";
 import { LocalSizePanel, MeshesPanel, MeshPanel } from "./setup/MeshPanel";
 import { useDisplayUnits } from "./setup/displayUnits";
 import { ReportPanel } from "./setup/ReportPanel";
-import { DEFORMATIONS, QUANTITY_GROUPS, type ResultChoice, type RunBlocker, RunPanel } from "./setup/RunPanel";
+import {
+  DEFORMATIONS,
+  QUANTITY_GROUPS,
+  type ResultChoice,
+  type RunBlocker,
+  RunPanel,
+  SimulationControlPanel,
+} from "./setup/RunPanel";
+import { RunsPanel } from "./setup/RunsPanel";
 import { useEstimate } from "./setup/useEstimate";
 import {
   addLoad,
@@ -401,10 +409,11 @@ function Workbench({
         result.set("meshes", s);
       }
     }
-    result.set("run", runStatus(run));
+    // The simulation's mark goes by its latest run; each run's row has its own (M15.3).
+    result.set("runs", runStatus(runs.latest));
     result.set("report", reportStatus(run));
     return result;
-  }, [setup, meshes.meshes, run]);
+  }, [setup, meshes.meshes, runs.latest, run]);
 
   /**
    * What stops the setup from being run now, in plain language (M1.12, ADR-034): the pre-run
@@ -451,7 +460,8 @@ function Workbench({
    * its bodies, and Bonds the faces of every tied bond.
    */
   function select(id: string) {
-    setSelected(id);
+    // Before the first run, the run's place is the simulation control (M15.3).
+    setSelected(id === "run" && runs.latest === null ? "control" : id);
     if (spec === null) return;
     if (id === "bonds" && setup.kind === "open") {
       // Every tied bond's faces (M4.2), so the user sees where the bodies are joined.
@@ -638,28 +648,54 @@ function Workbench({
         />
       );
     }
-    if (selected === "run") {
+    if (selected === "control") {
       return (
-        <RunPanel
-          status={status}
-          run={run}
+        <SimulationControlPanel
           currentSpec={spec}
-          log={runs.log}
-          wait={runs.wait}
+          meshName={namedMeshOf(spec, chosenMeshId(spec))?.name ?? "the mesh"}
+          hasRun={runs.latest !== null}
+          solving={solvingRun !== null}
           blockers={runBlockers()}
           onOpen={select}
-          units={resultUnits}
-          unitChoice={displayUnits.choice}
-          onUnitChange={displayUnits.change}
-          onUnitReset={displayUnits.reset}
           estimate={estimate}
           solver={solver}
           meshOrder={mesh?.order ?? spec.mesh.order ?? 2}
           onSolverChange={(next) => change({ ...spec, solver: next })}
           requesting={runs.requesting}
           requestProblem={runs.requestProblem}
-          onRun={(machineSize, stopMultiplier) => void runs.start(machineSize, stopMultiplier)}
-          onCancel={() => void runs.cancel()}
+          onRun={(machineSize, stopMultiplier) => {
+            setSelected("run");
+            void runs.start(machineSize, stopMultiplier);
+          }}
+        />
+      );
+    }
+    if (selected === "runs") {
+      return (
+        <RunsPanel
+          runs={runs.runs}
+          units={resultUnits}
+          onOpen={(id) => showRun(id)}
+          onControl={() => select("control")}
+        />
+      );
+    }
+    if (selected === "run" && run !== null) {
+      return (
+        <RunPanel
+          key={run.id}
+          status={runStatus(run)}
+          run={run}
+          currentSpec={spec}
+          log={runs.log}
+          wait={run.status === "solving" ? runs.wait : null}
+          units={resultUnits}
+          unitChoice={displayUnits.choice}
+          onUnitChange={displayUnits.change}
+          onUnitReset={displayUnits.reset}
+          requesting={runs.requesting}
+          requestProblem={runs.requestProblem}
+          onCancel={() => void runs.cancel(run.id)}
           onRerun={(id) => void runs.rerun(id)}
           onRunChanged={runs.replace}
           choice={shownChoice}
@@ -785,7 +821,25 @@ function Workbench({
     return null;
   }
 
-  const solving = run?.status === "solving";
+  // A run to show once the open simulation's runs list it, such as one opened from the job strip.
+  const [wantedRun, setWantedRun] = useState<string | null>(null);
+  const showListed = runs.show;
+  useEffect(() => {
+    if (wantedRun !== null && runs.runs.some((r) => r.id === wantedRun)) {
+      showListed(wantedRun);
+      setWantedRun(null);
+    }
+  }, [wantedRun, runs.runs, showListed]);
+
+  // The run of the simulation that is solving, if one is; only one is followed at a time.
+  const solvingRun = runs.runs.find((r) => r.status === "solving") ?? null;
+  const solving = solvingRun !== null;
+
+  /** Shows one of the simulation's runs in its panel (M15.3). */
+  function showRun(id: string) {
+    runs.show(id);
+    select("run");
+  }
 
   /** Shows the run's results with another contour or shape, opening the run if it is not open. */
   function showResult(next: Partial<ResultChoice>) {
@@ -845,6 +899,11 @@ function Workbench({
     );
   }
 
+  // The simulation control's mark: what stops a run now (M15.3).
+  const blockersNow = setup.kind === "open" ? runBlockers() : [];
+  const controlStatus: ItemStatus =
+    blockersNow.length === 0 ? { mark: "complete", notes: [] } : { mark: "incomplete", notes: blockersNow.map((b) => b.message) };
+  const treeStatuses = new Map(statuses).set("control", controlStatus);
   const itemPanel = settings();
   // An item that is gone (for example after the setup was reloaded) shows the geometry instead.
   const showGeometry = itemPanel === null;
@@ -902,12 +961,12 @@ function Workbench({
         }}
         solve={{
           run: () => {
-            select("run");
+            setSelected("run");
             void runs.start(undefined, DEFAULT_STOP_MULTIPLIER);
           },
           disabled: solving ? "The simulation is solving." : runs.requesting ? "Starting the run…" : runBlockers()[0]?.message ?? null,
         }}
-        cancel={solving ? () => void runs.cancel() : null}
+        cancel={solvingRun !== null ? () => void runs.cancel(solvingRun.id) : null}
         results={resultControls}
       />
       <SimulationTree
@@ -920,7 +979,10 @@ function Workbench({
         onPickSimulation={(id) => pickSimulation(id)}
         setup={setup}
         bodyLabels={bodyLabels}
-        statuses={statuses}
+        statuses={treeStatuses}
+        runs={runs.runs}
+        shownRunId={run?.id ?? null}
+        onPickRun={showRun}
         selected={showGeometry ? "geometry" : selected}
         onSelect={select}
         onStart={start}
@@ -966,10 +1028,12 @@ function Workbench({
       </SettingsPanel>
       <JobStrip
         projectId={projectId}
-        refresh={`${geometry?.id}:${geometry?.status}|${[...meshes.meshes.values()].map((m) => `${m.id}:${m.status}`).join(",")}|${run?.id}:${run?.status}`}
+        refresh={`${geometry?.id}:${geometry?.status}|${[...meshes.meshes.values()].map((m) => `${m.id}:${m.status}`).join(",")}|${runs.runs.map((r) => `${r.id}:${r.status}`).join(",")}`}
         onOpen={(job) => {
           if (job.simulationId !== null && simulationList.some((s) => s.id === job.simulationId)) {
             pickSimulation(job.simulationId, job.type === "report" ? "report" : "run");
+            // The job's own run opens once the simulation's runs are loaded (M15.3).
+            if (job.runId !== null) setWantedRun(job.runId);
           } else if (job.geometryId !== null) {
             pickGeometry(job.geometryId);
             if (job.type === "mesh") setSelected("mesh");

@@ -203,9 +203,9 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
   const legend = page.getByRole("region", { name: "Legend", exact: true });
 
   await test.step("run and see the stresses on the deformed shape", async () => {
-    await treeRow(page, "Run").click();
-    await expect(run.getByRole("region", { name: "Before running", exact: true })).toHaveCount(0);
-    await run.getByRole("button", { name: "Run", exact: true }).click();
+    await treeRow(page, "Simulation control").click();
+    await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("region", { name: "Before running", exact: true })).toHaveCount(0);
+    await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
     const results = run.getByLabel("Run results");
     await expect(results).toContainText("Largest von Mises stress", { timeout: 180_000 });
     await expect(legend).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });

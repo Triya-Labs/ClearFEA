@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The simulation's runs (M15.3, ADR-136): each run with its state, the mesh it was solved on, what
+// it changed from the run before it and its largest values. Selecting one opens its panel.
+// Numbers only: no verdict is drawn from them (CLAUDE.md).
+
+import type { RunView } from "@clearfea/spec";
+import { Fragment } from "react";
+import type { ResultUnits } from "./displayUnits";
+import { runChanges, runMaxima } from "./runChanges";
+import { utc } from "./RunPanel";
+
+const STATES: Record<RunView["status"], string> = {
+  solving: "solving",
+  succeeded: "succeeded",
+  failed: "failed",
+  cancelled: "cancelled",
+  stopped: "stopped at its limit",
+};
+
+/** A run's name in the tree and the list: "Run n". */
+export function runName(run: RunView): string {
+  return run.number === undefined ? "Run" : `Run ${run.number}`;
+}
+
+export function RunsPanel({
+  runs,
+  units,
+  onOpen,
+  onControl,
+}: {
+  /** The simulation's listed runs, newest first. */
+  runs: readonly RunView[];
+  units: ResultUnits;
+  onOpen: (runId: string) => void;
+  /** Opens the simulation control, to run again. */
+  onControl: () => void;
+}) {
+  const oldest = runs.at(-1);
+  return (
+    <section className="setup-panel" aria-label="Runs">
+      <h2 className="pane-title">Runs</h2>
+      {runs.length === 0 ? (
+        <p className="pane-empty">No run yet. Run the simulation from its simulation control.</p>
+      ) : (
+        <p className="field-hint">
+          Each run keeps the setup it solved. Change anything and run again from the simulation control to compare.
+        </p>
+      )}
+      <button type="button" onClick={onControl}>
+        Simulation control
+      </button>
+      <ol className="run-list">
+        {runs.map((run, k) => {
+          const previous = runs[k + 1];
+          const changes = previous === undefined ? null : runChanges(previous, run);
+          const maxima = runMaxima(run, units);
+          return (
+            <li key={run.id} className="run-list-item">
+              <button type="button" className="link-button" onClick={() => onOpen(run.id)}>
+                {runName(run)}
+              </button>{" "}
+              <span className="field-hint">
+                {STATES[run.status]}, {utc(run.createdAt)}; {run.spec.mesh.name ?? "Mesh 1"},{" "}
+                {(run.mesh.elementCount ?? 0).toLocaleString("en-US")} elements
+              </span>
+              {maxima.length > 0 && (
+                <dl className="geometry-facts" aria-label={`${runName(run)} largest values`}>
+                  {maxima.map((m) => (
+                    <Fragment key={m.label}>
+                      <dt>{m.label}</dt>
+                      <dd>{m.value}</dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              )}
+              {changes !== null && (
+                <ul className="run-changes" aria-label={`${runName(run)} changes`}>
+                  {changes.length === 0 ? (
+                    <li>Same setup as {runName(previous as RunView)}.</li>
+                  ) : (
+                    changes.map((line) => <li key={line}>{line}</li>)
+                  )}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {oldest !== undefined && oldest.number !== undefined && oldest.number > 1 && (
+        <p className="field-hint">The {runs.length} latest runs are listed.</p>
+      )}
+    </section>
+  );
+}
