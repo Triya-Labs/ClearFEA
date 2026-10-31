@@ -1,12 +1,12 @@
 # Deploying the live closed beta
 
-How the maintainer sets up and runs `clearfea.triyalabs.com` for the closed beta (ADR-095, redesigned in M11 to M17, ADR-106 to ADR-119). Written for someone who is not a DevOps engineer: every step says where to click and what to copy where. You do the setup once. After that, every merge to `main` goes live by itself.
+How the maintainer sets up and runs `clearfea.triyalabs.com` for the closed beta (ADR-095, redesigned in M11 to M17, ADR-106 to ADR-119). Written for someone who is not a DevOps engineer: every step says where to click and what to copy where. You do the setup once. After that, a release goes live when you push its tag (such as `v0.2.0-beta`) or start **Deploy** by hand with the tag (7.1, ADR-146); merging into `main` no longer changes the live site.
 
 Self-hosting on your own machine is a different procedure: see `SELF_HOSTING.md`.
 
 Once the site is up, running the beta day to day (inviting, removing, settings, costs, the tutorial trial) is in `ADMIN_GUIDE.md`. That guide still describes the AWS machines in places; M17.5 brings it up to date.
 
-> **Status (2026-10-26).** The website, API, database and files run on Cloudflare behind Cloudflare Access, and every merge to `main` deploys them (sections 1 to 3, 5 and 6 are current). The solver is one always-on Contabo VPS (ADR-106): from M12.7 the live site runs `MACHINES=vps` and every import, mesh, run and report goes to the compute manager on it (4.5). AWS is switched off and was deleted on 2026-10-23 (section 7.6). Section 4.3 is how the VPS is set up and redeployed. Check that a task is ticked in `PROGRESS.md` before doing a step that names it.
+> **Status (2026-10-31).** The website, API, database and files run on Cloudflare behind Cloudflare Access, and a release tag on `main` deploys them, starting with `v0.1.0-beta` (ADR-146; sections 1 to 3, 5 and 6 are current). The solver is one always-on Contabo VPS (ADR-106): from M12.7 the live site runs `MACHINES=vps` and every import, mesh, run and report goes to the compute manager on it (4.5). AWS is switched off and was deleted on 2026-10-23 (section 7.6). Section 4.3 is how the VPS is set up and redeployed. Check that a task is ticked in `PROGRESS.md` before doing a step that names it.
 
 ## What you are setting up
 
@@ -18,7 +18,7 @@ Once the site is up, running the beta day to day (inviting, removing, settings, 
 | Hiding the site | Cloudflare Zero Trust (Access) | Only people and machines you let in reach the site until the public beta (ADR-111) | Free plan |
 | Google sign-in | Google Cloud (OAuth client) | "Sign in with Google" | Free |
 | Solver host | Contabo Cloud VPS 8 (8 vCPU, 24 GB, NVMe), monthly plan paid in advance | Always on; its compute manager takes jobs from the API and runs each in its own container (ADR-106, ADR-107) | About $17 |
-| Automatic deploys | GitHub Actions | Tests and deploys every merge to `main` | Within the minutes GitHub includes for private repositories |
+| Deploys | GitHub Actions | Tests and deploys each release tag (`v...`) you push or start by hand; tests every merge to `main` | Within the minutes GitHub includes for private repositories |
 
 AWS is no longer part of the closed beta (ADR-106). Its launcher code and stack template stay in the repository, unused, for production later (appendix A).
 
@@ -209,13 +209,13 @@ The environment template `infra/vps/manager.env.example` holds these (with `CLEA
 
 Everything on the VPS comes from the folder `infra/vps/` (M12.5, ADR-110, ADR-131): a **bootstrap script** you run once, the **compute manager** as a systemd service that starts with the VPS and comes back by itself if it stops, an **image updater** that every 5 minutes loads the worker image the site names, and the **environment file** with the manager's settings. Nothing in it orders, replaces or restarts a VPS.
 
-**How a new worker image reaches the VPS.** When a merge changes `worker/` or `packages/spec/`, the deploy's **Worker image** job builds the image and stores it as a compressed archive in the `clearfea-files` bucket (`worker-images/src-....tar.gz`, about a few GB; the newest three are kept), using the R2 keys of section 1.7, so nothing new goes into GitHub. The deployed site then names that image. Within 5 minutes the VPS's updater downloads and loads it, and every job after that runs it; a job already running finishes on the old one. The manager moves to the new image as soon as no job is running. A merge that changes neither folder builds nothing and the VPS keeps its image.
+**How a new worker image reaches the VPS.** When a release tag's `worker/` or `packages/spec/` differs from every stored image, the deploy's **Worker image** job builds the image and stores it as a compressed archive in the `clearfea-files` bucket (`worker-images/src-....tar.gz`, about a few GB; the newest three are kept), using the R2 keys of section 1.7, so nothing new goes into GitHub. The deployed site then names that image. Within 5 minutes the VPS's updater downloads and loads it, and every job after that runs it; a job already running finishes on the old one. The manager moves to the new image as soon as no job is running. A release that changes neither folder builds nothing and the VPS keeps its image. Merges into `main` do nothing on the VPS: it follows the deployed release only (ADR-146).
 
 #### First setup (about 15 minutes)
 
 You need: the VPS's IP address, your SSH key on it (4.1), and three secrets from your private note: `WORKER_TOKEN` (section 3) and the Access service token's **Client ID** and **Client Secret** (section 1.8). The site must have deployed once since M12.5 merged, so an image is stored (Actions tab, **Deploy**, a green run whose **Worker image** job says "Stored ...").
 
-1. **Get the folder onto your computer.** On GitHub, open the repository, **Code** → **Download ZIP**, and unzip it. (With a clone, `git pull` instead.) The folder you need is `infra/vps` inside it.
+1. **Get the folder onto your computer, from the release the site runs.** On GitHub, open the repository, pick the release tag (for example `v0.1.0-beta`) in the branch menu at the top left (**Tags** tab), then **Code** → **Download ZIP**, and unzip it. (With a clone, `git fetch --tags && git checkout v0.1.0-beta` instead.) The folder you need is `infra/vps` inside it. The VPS scripts then match the site and the worker image the release deployed.
 2. **Copy it to the VPS.** In a terminal in the unzipped folder (PowerShell on Windows, Terminal on macOS):
 
    ```
@@ -256,11 +256,11 @@ All of these are typed on the VPS after `ssh root@<the VPS's IP>`:
 | See which image runs | `docker image ls clearfea-worker` (the `current` tag has the same IMAGE ID as the `src-...` it runs) |
 | See running jobs | `docker ps` |
 
-**Roll back the worker image.** Find the tag that worked: the `src-...` printed by the **Worker image** job of an earlier deploy run in the Actions tab (only the newest three are stored). On the VPS, `nano /etc/clearfea/manager.env`, set `CLEARFEA_IMAGE_PIN=src-...`, save (Ctrl-O, Enter, Ctrl-X), then `systemctl start clearfea-image-update`. The VPS keeps that image whatever later deploys store, until you empty the line again. Rolling back the site itself is section 7.2; it also rolls the image back when the older commit's archive is still stored.
+**Roll back the worker image.** Usually you roll back the whole release instead (7.2), which also brings back its image while that archive is still stored. To pin only the image, find the one that worked: the `src-...` printed by the **Worker image** job of an earlier deploy run in the Actions tab (only the newest three are stored). On the VPS, `nano /etc/clearfea/manager.env`, set `CLEARFEA_IMAGE_PIN=src-...`, save (Ctrl-O, Enter, Ctrl-X), then `systemctl start clearfea-image-update`. The VPS keeps that image whatever later deploys store, until you empty the line again. Rolling back the site itself is section 7.2; it also rolls the image back when the older release's archive is still stored.
 
 **Change a secret** (after rotating `WORKER_TOKEN` in section 3, or making a new Access service token in 1.8): update GitHub first and let the deploy run, then on the VPS `nano /etc/clearfea/manager.env`, replace the value after `CLEARFEA_WORKER_TOKEN=`, `CLEARFEA_ACCESS_CLIENT_ID=` or `CLEARFEA_ACCESS_CLIENT_SECRET=` (no quotes, no spaces), save and `systemctl restart clearfea-manager`.
 
-**Install an updated `infra/vps`** (when a pull request changes the scripts or the lane settings): steps 1, 2 and 4 again. The script keeps your environment file and its secrets; a changed setting in `manager.env.example` is not copied over it, so the pull request says which line to change by hand.
+**Install an updated `infra/vps`** (when a release you deploy changes the scripts or the lane settings): steps 1, 2 and 4 again, with the folder from that release's tag. The script keeps your environment file and its secrets; a changed setting in `manager.env.example` is not copied over it, so the pull request says which line to change by hand.
 
 **Security updates** install themselves every day. The VPS never reboots by itself, since a reboot stops a running solve; when the login message says "System restart required", reboot when no job is running (`docker ps` shows only `clearfea-manager`) with `reboot`. The manager starts again with the VPS.
 
@@ -325,17 +325,17 @@ The worker image archive (4.3) needs nothing more: the deploy stores it with `R2
 
 **Remove the AWS values.** `AWS_REGION` and `AWS_DEPLOY_ROLE_ARN` (variables) and `AWS_LAUNCHER_ACCESS_KEY_ID` and `AWS_LAUNCHER_SECRET_ACCESS_KEY` (secrets) belong to the AWS setup that is being deleted. Delete them on the same page (the bin icon beside each). The deploy still sends the launcher keys to the site whenever they are set, so removing them is what keeps a queued job from trying to start an AWS machine. A Worker keeps a secret it was once given even after GitHub stops sending it, so also open Cloudflare → **Compute (Workers)** → `clearfea` → **Settings** → **Variables and Secrets** and delete `AWS_LAUNCHER_ACCESS_KEY_ID`, `AWS_LAUNCHER_SECRET_ACCESS_KEY` and `AWS_REGION` there. Deleting the stack (7.6) also deletes the launcher user, so its key stops working in any case.
 
-Optional: to approve each deploy yourself instead of letting every merge go live, go to **Settings** → **Environments** → `production` (created by the first deploy) → tick **Required reviewers** and add yourself. Deploys then wait for your click in the Actions tab for **Site and API**.
+Optional: to approve each deploy yourself even after pushing a tag, go to **Settings** → **Environments** → `production` (created by the first deploy) → tick **Required reviewers** and add yourself. Deploys then wait for your click in the Actions tab for **Site and API**.
 
 ## 6. First deploy and inviting colleagues
 
 ### 6.1 Run the first deploy
 
-1. GitHub → the repository → **Actions** → **Deploy** (in the list on the left) → **Run workflow** → branch `main` → **Run workflow**.
-2. Click the run to watch it. It runs the tests first, then the **Site and API** job. Each step turns green. The **Check the deploy settings** step stops the run and names anything from section 5 that is missing. The last step checks that `https://clearfea.triyalabs.com/api/health` answers with the commit just deployed, through Cloudflare Access with the service token (1.8).
+1. GitHub → the repository → **Actions** → **Deploy** (in the list on the left) → **Run workflow** → leave **Use workflow from** on `main`, type the release tag (for example `v0.1.0-beta`) under **Release tag to deploy** → **Run workflow**.
+2. Click the run to watch it. It runs the tests first, then the **Site and API** job. Each step turns green. The **Check the deploy settings** step stops the run and names anything from section 5 that is missing. The first job names the tag and its commit, and refuses a tag that is not on `main`. The last step checks that `https://clearfea.triyalabs.com/api/health` answers with the tag's commit, through Cloudflare Access with the service token (1.8).
 3. Open <https://clearfea.triyalabs.com>. The landing page appears; the first visit can take a minute while the certificate is issued.
 
-After this, you never need to run it by hand: every merge to `main` runs it.
+After this, each new release goes live when you push its tag (7.1); running it by hand is for redeploying or rolling back.
 
 ### 6.2 Sign in as admin
 
@@ -358,15 +358,20 @@ If someone sees "This Google account is not invited", the address they chose on 
 
 ### 7.1 How a change goes live
 
-1. A thread (or you) merges a pull request into `main`.
-2. **Deploy** runs by itself: tests, then the database changes, the site and the API.
-3. About 5 minutes later the site runs the new version. Your colleagues see it on their next page load.
+Since ADR-146 the live site runs a **release tag**, not the newest `main`. Merging pull requests into `main` runs the tests and changes nothing live; changes collect on `main` until you release them. The first release deployed this way is `v0.1.0-beta`.
 
-If the tests fail, nothing is deployed and the site keeps the previous version. When a merge changes the worker, the deploy first stores a new worker image in R2 (its **Worker image** job, up to about 40 minutes when nothing is cached) and the VPS takes it between jobs (4.3).
+1. Threads (or you) merge pull requests into `main` as before.
+2. When `main` should go live, make a release: GitHub → **Releases** → **Draft a new release** → **Choose a tag** → type a new tag that starts with `v` and a digit (such as `v0.2.0-beta`) → **Create new tag on publish**, target `main` → **Publish release**. (Or ask a thread to push the tag.)
+3. Publishing the tag starts **Deploy** by itself: it checks the tag is on `main`, runs the tests on that commit, then the worker image if needed, the database changes, the site and the API.
+4. About 5 minutes later the site runs the release; its health check (`/api/health`) reports the tag's commit. Your colleagues see it on their next page load.
+
+To deploy a tag again (say the run failed for a missing secret), **Actions** → **Deploy** → **Run workflow**, keep **Use workflow from** on `main`, type the tag, **Run workflow**. Pushing a tag deploys only when its commit has this release workflow, so a tag on a commit from before ADR-146, `v0.1.0-beta` included, is deployed by hand this way. If the `production` environment ever gets a rule that limits which branches may deploy (**Settings** → **Environments** → `production` → **Deployment branches and tags**), add a tag rule `v*` beside `main`, or pushed tags are refused.
+
+If the tests fail, nothing is deployed and the site keeps the previous release. When a release changes the worker, the deploy first stores a new worker image in R2 (its **Worker image** job, up to about 40 minutes when nothing is cached) and the VPS takes it between jobs (4.3).
 
 ### 7.2 Undo a bad deploy
 
-GitHub → **Actions** → **Deploy** → **Run workflow**, and in **Use workflow from** pick the tag or branch of the last good version (a thread can make one for you). Data changes are not undone by this; to get data back, Cloudflare D1 → `clearfea` → **Time Travel** restores the database to any minute in the last 30 days.
+GitHub → **Actions** → **Deploy** → **Run workflow**, keep **Use workflow from** on `main`, and type the tag of the last good release (for example `v0.1.0-beta`). The site, the database migrations already applied excepted, and the worker image (while its archive is among the three newest) go back to that release. To go back to a commit that has no tag, tag it first (a thread can do it for you). Data changes are not undone by this; to get data back, Cloudflare D1 → `clearfea` → **Time Travel** restores the database to any minute in the last 30 days.
 
 ### 7.3 Machine sizes
 
@@ -402,6 +407,7 @@ GitHub → **Actions** → **Live checks** → **Run workflow**, and pick a suit
 
 | What you see | Likely cause | What to do |
 | --- | --- | --- |
+| Deploy fails at "Release tag" saying the tag is not a release tag or not on `main` | A typo in the tag typed by hand, or a tag made on a branch other than `main` | Type the exact tag (it starts with `v` and a digit), or make the tag on a commit of `main` (7.1) |
 | Deploy fails at "Check the deploy settings" | A secret or variable from section 5 is missing | The error names each missing one and its section; add it and run the deploy again (6.1) |
 | Deploy fails at "Authenticate to Cloudflare" | `CLOUDFLARE_API_TOKEN` missing, mistyped or lacking a permission | Make a new token as in 1.6 and replace the secret |
 | Deploy's last step says "Cloudflare Access refused the health check" | The Access policy or service token of 1.8 is missing or was copied wrongly | Check 1.8 steps 3 and 4 |
@@ -410,7 +416,7 @@ GitHub → **Actions** → **Live checks** → **Run workflow**, and pick a suit
 | ClearFEA says the address is not invited | Not on the allowlist | Add it on the dashboard (6.3) |
 | Imports, meshes and runs are refused saying the solver is offline | The VPS has not checked in for 2 minutes (4.5) | Restart the VPS by hand (4.4) |
 | The Overview says the host's disk is low | Old images, stopped containers or raw output fill the VPS's disk | Free space on the VPS (7.5); at 20 GiB free the lanes stop taking jobs |
-| The VPS's `journalctl -u clearfea-image-update` says no image to load, or the pinned image cannot be loaded | No deploy has stored an image since M12.5, or the pinned archive was pruned | Run **Deploy** by hand (6.1) and check its **Worker image** job; for a pin, choose one of the three newest tags (4.3) |
+| The VPS's `journalctl -u clearfea-image-update` says no image to load, or the pinned image cannot be loaded | No deploy has stored an image since M12.5, or the pinned archive was pruned | Run **Deploy** by hand with the current release tag (6.1) and check its **Worker image** job; for a pin, choose one of the three newest tags (4.3) |
 | The manager's log says the Docker image is not loaded, or `systemctl status clearfea-manager` keeps restarting | The image updater has not loaded an image yet | `systemctl start clearfea-image-update`, then read `journalctl -u clearfea-image-update -n 50` |
 | The Overview reports tries out of memory | A model was too large for its lane | Look at the job's peak memory in **Jobs and runs** and tell a thread; the lane sizes and element limits were measured in M12.6 (ADR-132); a model under its limit should not run out of memory, so report it |
 | The Overview reports repeated platform failures | Something on the host or in ClearFEA keeps failing jobs | Read the `job_failed` and `job_retried` events and the jobs' logs on the dashboard; if the host is the cause, pause the queue and restart the VPS by hand (4.4) |

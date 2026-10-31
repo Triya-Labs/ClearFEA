@@ -268,6 +268,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 
 ## Handoff notes
 
+> Deploy from release tags (2026-10-31, ADR-146, asked for by Shubham): `deploy.yml` now deploys a release tag (`v*` pushed, or typed into a run started by hand from `main`) and refuses one not on `main`; merges into `main` only run the fast tier. The live site runs `v0.1.0-beta` (854944d) from a hand run after this change merged. To release again: publish a GitHub release with a new tag on `main` (DEPLOYMENT.md 7.1). If the `production` environment ever limits deployment branches, it needs a `v*` tag rule.
+
 > Close M17, part 2 (2026-10-27): the phase-end run on main f2f6b74 is green ([run 40546096304](https://github.com/shubhs650/ClearFEA/actions/runs/40546096304), full tier and E-01 to E-12), so M17 is closed and with it the closed beta redesign plan (M11 to M17). What is left is Shubham's: the checks under "After the plan" (a colleague's job on the VPS, a STEP file from his own CAD system, the relaunch with the colleagues invited back, and a look at the M17 screenshots `make e2e` writes), the name and trademark registers and branch protection under "Maintainer to-do", and the public beta, where anything that starts AWS machines needs a thorough review first. Next free ADR 146, next migration 0040.
 
 > Close M17, part 1 (2026-10-27, ADR-145): looked for items listed but not built. ADR-118 has the results ribbon group the cut plane, probes, saved views and downloads; M17.1 to M17.3 left them beside the viewer and in the run panel only. The Results tab now has a **View** group (Cut plane, Saved views, Clear probes), which works the viewer's own tools through the `tools` ref (`ViewerTools` in `Viewer.tsx`), and an **Export** group (nodes, reactions and heat flows CSV, VTK), which uses the run panel's export code (`exportsOf`, `exportRun` in `RunExport.tsx`); E-01 works both. Everything else in M17.1 to M17.5 matched PLAN.md and ADR-118 and ADR-141 to ADR-144. Next: the phase-end run on main, then link it in the Milestones table (part 2).
@@ -626,6 +628,10 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 - Widen the Run panel's reaction and balance values: on a 1440-pixel window they wrap a few characters to a line (found in M9.3, see the guide's reactions screenshot).
 
 ## Log
+
+### 2026-10-31
+
+- Deploy from release tags (ADR-146): the live site follows release tags, starting with v0.1.0-beta; main merges stop deploying. Learned: a pushed tag runs the workflow file of the tagged commit, so a tag older than the change has to be deployed by a hand run from main.
 
 ### 2026-10-27
 
