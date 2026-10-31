@@ -68,7 +68,7 @@ Every import, mesh, run and report runs on one always-on Contabo VPS (ADR-106), 
 - **Overview** shows the host's latest CPU, memory and disk (it checks in every 30 s), each lane's running and waiting jobs with their place in the queue, and the alerts. **Pause the queue** holds every new job (one already running finishes); **Resume the queue** lets them start again.
 - **Alerts** are on the dashboard only; nothing emails you. Each says what to do: host offline (restart the VPS by hand, DEPLOYMENT.md section 4.4), disk low (section 7.5), out of memory, repeated platform failures, queue paused. While the host is offline new jobs are refused with a plain message and queued work waits; a job that was running is queued again, uncharged, at most twice.
 - **Jobs and runs** lists every job with its user, state, tries, time and each try's memory, CPU and disk, and its log. Filter by user, status, type and day.
-- **Redeploying.** A merge to `main` deploys the site at once and the solver's worker image within about five minutes, between jobs (DEPLOYMENT.md section 4.3). Never script creating or starting another VPS.
+- **Redeploying.** Only a release tag deploys (ADR-146): publishing a release with a new tag such as `v0.2.0-beta` on `main` deploys the site at once and the solver's worker image within about five minutes, between jobs; merges into `main` change nothing live (DEPLOYMENT.md sections 4.3 and 7.1). Never script creating or starting another VPS.
 
 The **Settings** → **Cloud machines** group (monthly limit of machine hours, start wait, machines at once) applies only to AWS machines, which are off and deleted (DEPLOYMENT.md appendix A); leave it as it is.
 

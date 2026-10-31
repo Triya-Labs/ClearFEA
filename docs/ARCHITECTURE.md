@@ -341,14 +341,15 @@ As decided in ADR-095. Setup steps for the maintainer are in `DEPLOYMENT.md`.
 
 **Files.** In production `transfers()` returns presigned R2 S3 URLs (GET for inputs, PUT for outputs, up to 5 GiB each), signed with an R2 API token inside the API (`apps/api/src/jobs/presign.ts`) and valid until the job's stop limit plus an hour, or 24 hours for a job with no stop limit, at most 7 days (ADR-098). Without the R2 token, as under `make dev`, the claim returns the pass-through routes instead. Browser uploads (STEP files up to 100 MB, report figures, logos) stream through the Worker into R2; downloads stream out of R2 through the Worker.
 
-**Deploying.** `.github/workflows/deploy.yml` runs on every push to main, one run at a time:
+**Deploying.** `.github/workflows/deploy.yml` runs on every pushed release tag (`v*`) and by hand with a tag typed in, one run at a time (ADR-146); merges to main run only the fast tier:
 
-1. The fast tier (`make test`).
-2. Worker image, only when `worker/` or `packages/spec/` changed: build, push to ECR tagged with the commit, register new revisions of both task definitions. Starts after this use the new image; running jobs finish on theirs.
-3. Site and API: build the web app, write the production configuration from `wrangler.jsonc` (`deploy:config`, ADR-096), apply D1 migrations (`deploy:migrate`), copy secrets from GitHub to the Worker, `wrangler deploy` (`deploy:worker`).
-4. Check that `https://clearfea.triyalabs.com/api/health` reports the new commit.
+1. Resolve the tag to its commit and refuse a tag whose commit is not on main; every later job checks out that commit.
+2. The fast tier (`make test`) on it.
+3. Worker image, only when no archive of the tag's `worker/` and `packages/spec/` is stored: build it and store it in R2 as a `docker save` archive (ADR-110, ADR-131); the solver VPS loads the image the deployed API names between jobs.
+4. Site and API: build the web app, write the production configuration from `wrangler.jsonc` (`deploy:config`, ADR-096), apply D1 migrations (`deploy:migrate`), copy secrets from GitHub to the Worker, `wrangler deploy` (`deploy:worker`).
+5. Check that `https://clearfea.triyalabs.com/api/health` reports the tag's commit.
 
-GitHub authenticates to AWS with an OIDC role and to Cloudflare with an API token. A job-protocol change stays compatible with the previous API or worker for one deploy. Rollback is a redeploy of an earlier commit from the workflow's manual run; D1 Time Travel restores data.
+GitHub authenticates to AWS with an OIDC role and to Cloudflare with an API token. A job-protocol change stays compatible with the previous API or worker for one deploy. Rollback is a manual run with an earlier release tag; D1 Time Travel restores data.
 
 **Costs (closed beta, us-east-1 on-demand, October 2026).** Workers Paid $5 a month; D1 and R2 within the included amounts. Fargate standard about $0.233 an hour of machine time (4 × $0.04048 + 16 × $0.004445), large about $0.466; 20 to 60 machine hours a month is about $5 to $14. ECR storage for ten 2 GB images about $2, logs and public IPv4 time a few cents. No NAT gateway, load balancer or always-on server.
 
@@ -371,5 +372,5 @@ Not built for the closed beta; the design must not block them.
 | Remote-load coupling behaves differently from expectation | Dedicated verification cases for force and moment equilibrium and stress distribution |
 | Real-world STEP files fail to import or mesh | Collect failing files as test cases (with permission); clear error messages; the beta exists to find these |
 | Local R2 and D1 emulation differ from production | Keep storage and database access behind thin interfaces; the live verification run (M10.9) checks the real services |
-| A merge breaks the live site for the beta users | The fast tier runs before every deploy; the health check after it; redeploy an earlier commit to roll back; protocol changes stay compatible for one deploy |
+| A release breaks the live site for the beta users | Only release tags deploy (ADR-146); the fast tier runs before every deploy; the health check after it; redeploy an earlier tag to roll back; protocol changes stay compatible for one deploy |
 | Solver machines left running or a runaway bill | Workers exit after 10 idle minutes and a maximum lifetime; monthly machine-hours cap; AWS Budgets alarm |
