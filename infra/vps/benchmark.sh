@@ -200,7 +200,7 @@ run() {
 # Profiles (the boat.dev trial, 2026-12-01; docs/BOAT-TRIAL.md). With --profile the script runs
 # on any Ubuntu host with Docker, as root (sudo on a boat.dev sandbox), and needs no manager.env:
 #
-#   sudo bash infra/vps/benchmark.sh start|run|status|stop --profile NAME --out DIR
+#   sudo bash infra/vps/benchmark.sh start|run|status|stop --profile NAME[,NAME...] --out DIR
 #       [--image IMAGE] [--label HOST] [--cpus CPUSET] [--memory LIMIT] [--second-cpu CPU]
 #
 # (or the same as environment: CLEARFEA_BENCHMARK_PROFILE, CLEARFEA_BENCHMARK_DIR,
@@ -450,7 +450,7 @@ profile_run() {
   local defaults
   defaults=$(profile_cases "$PROFILE" | head -n 1)
   read -r d_cpus d_memory d_second <<<"$defaults"
-  P_CPUS=${P_CPUS:-$d_cpus} P_MEMORY=${P_MEMORY:-$d_memory} P_SECOND=${P_SECOND:-$d_second}
+  P_CPUS=${U_CPUS:-$d_cpus} P_MEMORY=${U_MEMORY:-$d_memory} P_SECOND=${U_SECOND:-$d_second}
   P_LABEL=${P_LABEL:-$(hostname -s)}
   docker info >/dev/null 2>&1 || die "Docker does not answer; wait a few seconds and try again"
   docker image inspect "$P_IMAGE" >/dev/null 2>&1 ||
@@ -522,8 +522,16 @@ profile_run() {
 }
 
 profile_main() {
-  profile_cases "$PROFILE" >/dev/null ||
-    die "unknown profile $PROFILE (smoke, speed, threads, pair, variance, thin-coarse, thin)"
+  # One profile, or several separated by commas, run one after the other.
+  local -a profiles
+  local name
+  IFS=, read -r -a profiles <<<"$PROFILE"
+  for name in "${profiles[@]}"; do
+    profile_cases "$name" >/dev/null ||
+      die "unknown profile $name (smoke, speed, threads, pair, variance, thin-coarse, thin)"
+  done
+  # What the options asked for; each profile's own defaults fill the rest.
+  U_CPUS=$P_CPUS U_MEMORY=$P_MEMORY U_SECOND=$P_SECOND
   local log=$P_OUT/benchmark.log pid=$P_OUT/benchmark.pid
   local -a again=(--profile "$PROFILE" --out "$P_OUT" --image "$P_IMAGE")
   [ -z "$P_LABEL" ] || again+=(--label "$P_LABEL")
@@ -531,24 +539,31 @@ profile_main() {
   [ -z "$P_MEMORY" ] || again+=(--memory "$P_MEMORY")
   [ -z "$P_SECOND" ] || again+=(--second-cpu "$P_SECOND")
   case $1 in
-    run) profile_run ;;
+    run)
+      for PROFILE in "${profiles[@]}"; do profile_run; done
+      ;;
     start)
       [ "$(id -u)" = 0 ] || die "run this as root (sudo bash $SCRIPT ...)"
       if [ -s "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; then
-        die "already running; see: sudo bash $SCRIPT status --out $P_OUT"
+        die "already running; see: sudo bash $SCRIPT status --profile $PROFILE --out $P_OUT"
       fi
       mkdir -p "$P_OUT"
       setsid nohup bash "$SCRIPT" run "${again[@]}" >>"$log" 2>&1 </dev/null &
       echo $! >"$pid"
-      echo "Started profile $PROFILE (log: $log). Progress: sudo bash $SCRIPT status ${again[*]}"
+      echo "Started $PROFILE; you may log out. Log: $log"
+      echo "Progress: sudo bash $SCRIPT status ${again[*]}"
       ;;
     status)
       if [ -s "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; then echo "Running."; else
         echo "Not running."
       fi
-      [ -f "$P_OUT/done" ] && echo "Cases finished: $(grep -c "^$PROFILE: " "$P_OUT/done" || true)" \
-        "of this profile, $(profile_expanded | wc -l) per run"
-      [ -f "$log" ] && tail -n 15 "$log"
+      if [ -f "$P_OUT/done" ]; then
+        for PROFILE in "${profiles[@]}"; do
+          echo "$PROFILE: $(grep -c "^$PROFILE: " "$P_OUT/done" || true) cases finished" \
+            "($(profile_expanded | wc -l) per run)"
+        done
+      fi
+      [ ! -f "$log" ] || tail -n 15 "$log"
       ;;
     stop)
       if [ -s "$pid" ]; then kill -- "-$(cat "$pid")" 2>/dev/null || true; fi

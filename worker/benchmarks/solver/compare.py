@@ -458,6 +458,10 @@ def fmt(value: float | None, digits: int = 2) -> str:
     return "" if value is None else f"{value:,.{digits}f}"
 
 
+def yes_no(value: bool | None) -> str:
+    return "" if value is None else ("yes" if value else "no")
+
+
 def fmt_pct(value: float | None) -> str:
     return "" if value is None else f"{100 * value:.3f} %"
 
@@ -673,9 +677,9 @@ def report(baseline: Host, hosts: list[Host], coldstart: dict[str, Any] | None) 
                     r.get("delaySeconds"),
                     r.get("try"),
                     fmt(r.get("resumeToReadySeconds"), 1),
-                    r.get("machineKept"),
-                    r.get("addressChanged"),
-                    r.get("startCounted"),
+                    yes_no(r.get("machineKept")),
+                    yes_no(r.get("addressChanged")),
+                    yes_no(r.get("startCounted")),
                 )
                 for r in resumes
             ],
