@@ -128,17 +128,17 @@ export function JobsTab({ onSignedOut }: Signed) {
         </EmptyState>
       ) : (
         <section className="admin-card" aria-label="Jobs">
-          <table className="wallet-table admin-jobs-table" aria-label="Jobs">
+          <table className="sheet-table admin-jobs-table" aria-label="Jobs">
             <thead>
               <tr>
                 <th>Queued (UTC)</th>
                 <th>Job</th>
                 <th>User</th>
                 <th>Status</th>
-                <th className="wallet-number">Try</th>
+                <th className="sheet-number">Try</th>
                 <th>Worker</th>
-                <th className="wallet-number">Peak memory</th>
-                <th className="wallet-number">Billed</th>
+                <th className="sheet-number">Peak memory</th>
+                <th className="sheet-number">Measured</th>
                 <th>Failure</th>
                 <th />
               </tr>
@@ -152,10 +152,10 @@ export function JobsTab({ onSignedOut }: Signed) {
                   </td>
                   <td>{job.ownerEmail ?? job.ownerId.slice(0, 8)}</td>
                   <td>{statusText(job)}</td>
-                  <td className="wallet-number">{job.attempt}</td>
+                  <td className="sheet-number">{job.attempt}</td>
                   <td>{job.claimedBy ?? ""}</td>
-                  <td className="wallet-number">{job.peakMemoryBytes === null ? "" : bytes(job.peakMemoryBytes)}</td>
-                  <td className="wallet-number">{job.billedSeconds === null ? "" : hours(job.billedSeconds)}</td>
+                  <td className="sheet-number">{job.peakMemoryBytes === null ? "" : bytes(job.peakMemoryBytes)}</td>
+                  <td className="sheet-number">{job.billedSeconds === null ? "" : hours(job.billedSeconds)}</td>
                   <td>{job.failureCause === null ? "" : `${job.failureCause} (${faultName(job)})`}</td>
                   <td>
                     <button
@@ -236,7 +236,7 @@ function JobDetails({ job, answerOf, onChanged }: { job: AdminJob; answerOf: Ans
   const held = job.status === "claimed" || job.status === "running";
   return (
     <section className="admin-card admin-job" aria-label="Job details">
-      <h3 className="wallet-subtitle">
+      <h3 className="sheet-subtitle">
         {JOB_TYPE_NAMES[job.type]} job <span className="admin-id">{job.id}</span>
       </h3>
       <dl className="admin-facts">
@@ -264,7 +264,7 @@ function JobDetails({ job, answerOf, onChanged }: { job: AdminJob; answerOf: Ans
           </dd>
         </div>
       </dl>
-      {job.failureMessage !== null && <p className="wallet-note">The user was told: {job.failureMessage}</p>}
+      {job.failureMessage !== null && <p className="sheet-note">The user was told: {job.failureMessage}</p>}
       {active && (
         <div className="admin-actions">
           {confirming === null ? (
@@ -282,8 +282,8 @@ function JobDetails({ job, answerOf, onChanged }: { job: AdminJob; answerOf: Ans
             <>
               <span>
                 {confirming === "cancel"
-                  ? "End this job now? Its user is told the administrator stopped it, and nothing is charged."
-                  : "Take this job from its worker and queue it again? It starts over, and the stopped try is not charged."}
+                  ? "End this job now? Its user is told the administrator stopped it, and no solver time is counted."
+                  : "Take this job from its worker and queue it again? It starts over, and the stopped try is not counted."}
               </span>
               <button type="button" disabled={busy} onClick={() => void act(confirming)}>
                 {confirming === "cancel" ? "Yes, cancel it" : "Yes, queue it again"}
@@ -301,36 +301,36 @@ function JobDetails({ job, answerOf, onChanged }: { job: AdminJob; answerOf: Ans
       ) : tries.length === 0 ? (
         <p className="pane-empty">No worker has taken it yet.</p>
       ) : (
-        <table className="wallet-table" aria-label="Tries">
+        <table className="sheet-table" aria-label="Tries">
           <thead>
             <tr>
-              <th className="wallet-number">Try</th>
+              <th className="sheet-number">Try</th>
               <th>Worker</th>
-              <th className="wallet-number">Waited</th>
+              <th className="sheet-number">Waited</th>
               <th>Stages</th>
               <th>Ended</th>
-              <th className="wallet-number">Elements</th>
+              <th className="sheet-number">Elements</th>
               <th>Solver</th>
-              <th className="wallet-number">Peak memory</th>
-              <th className="wallet-number">CPU</th>
+              <th className="sheet-number">Peak memory</th>
+              <th className="sheet-number">CPU</th>
             </tr>
           </thead>
           <tbody>
             {tries.map((t) => (
               <tr key={`${t.attempt}-${t.workerId}`}>
-                <td className="wallet-number">{t.attempt}</td>
+                <td className="sheet-number">{t.attempt}</td>
                 <td>{t.host === null ? t.workerId : `${t.workerId} (${t.lane ?? ""})`}</td>
-                <td className="wallet-number">{duration(t.queueWaitMs)}</td>
+                <td className="sheet-number">{duration(t.queueWaitMs)}</td>
                 <td>
                   {Object.entries(t.stageMs)
                     .map(([stage, ms]) => `${stage} ${duration(ms)}`)
                     .join(", ")}
                 </td>
                 <td>{t.status === null ? "running" : t.failureCause === null ? t.status : `${t.status}: ${t.failureCause}`}</td>
-                <td className="wallet-number">{t.elements ?? ""}</td>
+                <td className="sheet-number">{t.elements ?? ""}</td>
                 <td>{t.solver ?? ""}</td>
-                <td className="wallet-number">{t.peakMemoryBytes === null ? "" : bytes(t.peakMemoryBytes)}</td>
-                <td className="wallet-number">{t.cpuSeconds === null ? "" : `${Math.round(t.cpuSeconds)} s`}</td>
+                <td className="sheet-number">{t.peakMemoryBytes === null ? "" : bytes(t.peakMemoryBytes)}</td>
+                <td className="sheet-number">{t.cpuSeconds === null ? "" : `${Math.round(t.cpuSeconds)} s`}</td>
               </tr>
             ))}
           </tbody>

@@ -248,8 +248,8 @@ export function MeshPanel({
           {reused && (
             <p className="field-hint mesh-reused">
               {mesh.status === "meshing"
-                ? "A mesh with these settings is already being made, so this simulation will use it. It is not made or charged twice."
-                : "Reused the mesh made earlier with these settings. Nothing was meshed or charged again."}
+                ? "A mesh with these settings is already being made, so this simulation will use it. It is not made or counted twice."
+                : "Reused the mesh made earlier with these settings. Nothing was meshed or counted again."}
             </p>
           )}
           {mesh.status === "meshing" && (

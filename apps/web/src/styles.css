@@ -917,80 +917,80 @@ fieldset.field {
   border: 1px solid var(--border);
 }
 
-.wallet-header {
+.sheet-header {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-bottom: 12px;
 }
 
-.wallet-title {
+.sheet-title {
   font-size: var(--text-lg);
   margin: 0 auto 0 0;
 }
 
-.wallet-totals {
+.sheet-totals {
   display: flex;
   gap: 32px;
   margin: 0 0 12px;
 }
 
-.wallet-totals dt {
+.sheet-totals dt {
   color: var(--muted);
   font-size: var(--text-xs);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
-.wallet-totals dd {
+.sheet-totals dd {
   margin: 2px 0 0;
   font-size: var(--text-md);
 }
 
-.wallet-totals .wallet-balance {
+.sheet-totals .sheet-figure {
   font-size: var(--text-xl);
   font-weight: 600;
 }
 
-.wallet-note {
+.sheet-note {
   color: var(--muted);
   max-width: 760px;
   margin: 0 0 16px;
 }
 
-.wallet-table {
+.sheet-table {
   width: 100%;
   border-collapse: collapse;
 }
 
-.wallet-table th,
-.wallet-table td {
+.sheet-table th,
+.sheet-table td {
   text-align: left;
   padding: 4px 8px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
 
-.wallet-table thead th {
+.sheet-table thead th {
   font-weight: 600;
   color: var(--muted);
 }
 
-.wallet-table td:nth-child(2) {
+.sheet-table td:nth-child(2) {
   white-space: normal;
 }
 
-.wallet-table .wallet-number {
+.sheet-table .sheet-number {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-/* Storage on the wallet page (M8.6). */
-.wallet-storage {
+/* Storage on the Usage page (M8.6, M18.4). */
+.sheet-storage {
   margin-top: 24px;
 }
 
-.wallet-subtitle {
+.sheet-subtitle {
   font-size: var(--text-md);
   margin: 16px 0 8px;
 }
@@ -2033,15 +2033,15 @@ fieldset.field {
   color: #94a3b8;
 }
 
-/* The wallet page (M8.1): over the tree, viewer and settings, under the header and ribbon. */
-.wallet-page {
+/* The Usage page (M8.1, M18.4) and the pages drawn like it: over the tree, viewer and settings, under the header and ribbon. */
+.sheet-page {
   grid-row: 3;
   grid-column: 1 / -1;
   z-index: 10;
   padding: 20px 28px;
 }
 
-.wallet-totals {
+.sheet-totals {
   padding: 16px 20px;
   background: var(--pane-2);
   border: 1px solid var(--border);
@@ -2238,7 +2238,7 @@ details > summary {
   margin-bottom: 4px;
 }
 
-.admin-setting .wallet-note {
+.admin-setting .sheet-note {
   margin: 0 0 6px;
 }
 
@@ -2451,7 +2451,7 @@ details > summary {
   padding: 3px 0;
 }
 
-/* Profile page (M15.4): the account, defaults for new projects and reports, sessions, data and wallet. */
+/* Profile page (M15.4): the account, defaults for new projects and reports, sessions, data and usage. */
 .profile-page {
   overflow-y: auto;
 }
@@ -2771,4 +2771,23 @@ details > summary {
     opacity: 0;
     transform: translateY(6px);
   }
+}
+
+/* The title bar's usage meter (M18.4): solver time used today, or left of a server's quota. */
+.usage-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.usage-meter:hover {
+  color: var(--text);
 }

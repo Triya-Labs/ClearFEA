@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The profile page (M15.4, ADR-137): the user's name and picture, the unit system their new
-// projects start with, the names and company their new reports carry, their wallet and storage,
+// projects start with, the names and company their new reports carry, their usage and storage,
 // the browsers they are signed in on, and a download of everything ClearFEA keeps about them.
-// Drawn over the page, as the wallet and admin pages are.
+// Drawn over the page, as the Usage and admin pages are.
 
 import type { DefaultTitleBlock, ReportBranding, SignInSessionListResponse, UserProfile } from "@clearfea/spec";
 import { useCallback, useEffect, useId, useState } from "react";
@@ -18,7 +18,7 @@ import {
 } from "../api/profile";
 import { deleteLogo, fetchBranding, logoPath, saveCompanyName, uploadLogo } from "../api/report";
 import type { ApiResult } from "../api/request";
-import { WalletBody } from "../billing/WalletPage";
+import { UsageBody } from "../billing/UsagePage";
 import { saveBlob } from "../saveBlob";
 import { UNIT_SYSTEMS } from "../units/system";
 import { Loading } from "../ui/Loading";
@@ -128,8 +128,8 @@ export function ProfilePage({
   }, [signedOutOn]);
 
   const header = (
-    <header className="wallet-header">
-      <h2 className="wallet-title">Profile</h2>
+    <header className="sheet-header">
+      <h2 className="sheet-title">Profile</h2>
       <button type="button" onClick={onClose}>
         Close
       </button>
@@ -138,7 +138,7 @@ export function ProfilePage({
 
   if (loaded.kind !== "ok" || draft === null) {
     return (
-      <section className="pane wallet-page profile-page" aria-label="Profile">
+      <section className="pane sheet-page profile-page" aria-label="Profile">
         {header}
         {loaded.kind === "failed" ? (
           <p className="form-problem" role="alert">
@@ -211,7 +211,7 @@ export function ProfilePage({
   }
 
   return (
-    <section className="pane wallet-page profile-page" aria-label="Profile">
+    <section className="pane sheet-page profile-page" aria-label="Profile">
       {header}
       <div className="profile-grid">
         <fieldset className="setup-bodies profile-account">
@@ -339,14 +339,14 @@ export function ProfilePage({
       <Sessions onSignedOut={onSignedOut} />
       <DataDownload onSignedOut={onSignedOut} />
 
-      <section className="profile-section" aria-label="Wallet and storage">
-        <header className="wallet-header">
-          <h3 className="wallet-title">Wallet and storage</h3>
+      <section className="profile-section" aria-label="Usage and storage">
+        <header className="sheet-header">
+          <h3 className="sheet-title">Usage and storage</h3>
           <button type="button" onClick={() => setRefreshed((n) => n + 1)}>
             Refresh
           </button>
         </header>
-        <WalletBody refresh={refreshed} onSignedOut={onSignedOut} />
+        <UsageBody refresh={refreshed} onSignedOut={onSignedOut} />
       </section>
     </section>
   );
@@ -383,7 +383,7 @@ function Sessions({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
 
   return (
     <section className="profile-section" aria-label="Sessions">
-      <h3 className="wallet-title">Signed-in browsers</h3>
+      <h3 className="sheet-title">Signed-in browsers</h3>
       {state.kind === "loading" && <Loading label="Loading your sessions…" />}
       {state.kind === "failed" && (
         <p className="form-problem" role="alert">
@@ -395,7 +395,7 @@ function Sessions({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
       )}
       {state.kind === "ok" && state.value.listed && (
         <>
-          <table className="wallet-table" aria-label="Signed-in browsers">
+          <table className="sheet-table" aria-label="Signed-in browsers">
             <thead>
               <tr>
                 <th>Browser</th>
@@ -451,10 +451,10 @@ function DataDownload({ onSignedOut }: { onSignedOut: (notice?: string) => void 
 
   return (
     <section className="profile-section" aria-label="Your data">
-      <h3 className="wallet-title">Your data</h3>
+      <h3 className="sheet-title">Your data</h3>
       <p className="field-hint">
         One JSON file with every record ClearFEA keeps about you: projects, geometries, simulations, meshes, runs and
-        your wallet, in SI units as stored. Stored files (STEP files, meshes, results, reports) are listed with their
+        the solver time you used, in SI units as stored. Stored files (STEP files, meshes, results, reports) are listed with their
         size; download each from its own page.
       </p>
       <div className="field-actions">

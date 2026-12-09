@@ -210,10 +210,10 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     const control = settings.getByRole("region", { name: "Simulation control", exact: true });
     const run = settings.getByRole("region", { name: "Run", exact: true });
     await expect(control.getByRole("region", { name: "Before running", exact: true })).toHaveCount(0);
-    // The estimate before the run (M2.12): the small block fits the smallest machine size.
+    // The estimate before the run (M2.12): memory and time; no machine size is shown (M18.4).
     const estimate = control.getByRole("region", { name: "Estimate", exact: true });
     await expect(estimate).toContainText(/about [\d.]+ (MiB|GiB) at its peak/);
-    await expect(estimate.getByLabel("Machine size")).toHaveValue("small");
+    await expect(estimate.getByLabel("Machine size")).toHaveCount(0);
     await page.screenshot({ path: `${OUT}/e01-estimate.png` });
     // The equation solver (ADR-063): PaStiX by default; an iterative one shows its accuracy note.
     const solver = control.getByRole("region", { name: "Solver", exact: true });
@@ -650,17 +650,18 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await page.screenshot({ path: `${OUT}/e01-report-figures.png` });
   });
 
-  await test.step("open the wallet (M8.1)", async () => {
-    await page.getByRole("contentinfo", { name: "Status" }).getByRole("button", { name: "Wallet" }).click();
-    const wallet = page.getByRole("region", { name: "Wallet" });
-    const ledger = wallet.getByRole("table", { name: "Ledger" });
-    // The seed's grant, the mesh and every run E-01 made, each with what it paid for.
-    await expect(ledger.getByRole("row").last()).toContainText("Credit grant");
-    await expect(ledger.getByRole("row", { name: /Mesh of block\.step/ }).first()).toBeVisible();
-    await expect(ledger.getByRole("row", { name: /Run of “/ }).first()).toBeVisible();
-    await expect(wallet.getByTestId("wallet-balance")).toHaveText(/^99\.\d+ credits$/);
-    await page.screenshot({ path: `${OUT}/e01-wallet.png` });
-    await wallet.getByRole("button", { name: "Close" }).click();
-    await expect(wallet).toBeHidden();
+  await test.step("open the Usage page (M18.4)", async () => {
+    // The title bar's meter shows the solver time used today.
+    await expect(page.getByTestId("usage-meter")).toHaveText(/^Today \d+:\d\d$/);
+    await page.getByRole("contentinfo", { name: "Status" }).getByRole("button", { name: "Usage" }).click();
+    const usage = page.getByRole("region", { name: "Usage" });
+    const table = usage.getByRole("table", { name: "Runs and meshes" });
+    // The mesh and every run E-01 made, each with its lane and seconds.
+    await expect(table.getByRole("row", { name: /Mesh of block\.step/ }).first()).toBeVisible();
+    await expect(table.getByRole("row", { name: /Run of “/ }).first()).toBeVisible();
+    await expect(usage.getByTestId("usage-used")).toHaveText(/^[\d,]+ s$/);
+    await page.screenshot({ path: `${OUT}/e01-usage.png` });
+    await usage.getByRole("button", { name: "Close" }).click();
+    await expect(usage).toBeHidden();
   });
 });

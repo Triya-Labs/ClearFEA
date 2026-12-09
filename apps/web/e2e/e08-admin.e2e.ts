@@ -6,7 +6,7 @@
 // and on Settings (M13.3) switches the large machine size on and off (M10.6) and sets the monthly
 // hours limit; on the dashboard (M13.2) she pauses the queue, sees a job wait in the light lane,
 // cancels it from Jobs and runs, resumes the queue and reads both and the setting she changed in
-// the event log, then reads the month on Costs (M13.3) and downloads the jobs as CSV and every
+// the event log, then reads the month on Month (M13.3, M18.4) and downloads the jobs as CSV and every
 // table as one Excel workbook on Export (M13.4), then raises the disk alert of a solver host that
 // checks in from its setting on Settings and clears it again (M13.5); bob sees no Admin and the admin routes
 // answer him as unknown addresses. Real Google sign-in is checked on the live site, with the
@@ -142,20 +142,20 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await admin.getByRole("tab", { name: "Events" }).click();
     const events = admin.getByRole("table", { name: "Events" });
     await expect(events.getByText("Resumed the queue.")).toBeVisible();
-    await expect(events.getByText("Cancelled a no-op job (queued, try 1); nothing is charged.")).toBeVisible();
+    await expect(events.getByText("Cancelled a no-op job (queued, try 1); no solver time is counted.")).toBeVisible();
     await expect(events.getByText("Paused the queue: no job starts until it is resumed.")).toBeVisible();
     await admin.getByLabel("Kind").selectOption("admin_action");
     await expect(events.getByText("Invited colleague.one@example.com.")).toBeVisible();
     await expect(events.getByText('Changed "Monthly limit of machine hours" from 60 h to 45 h.')).toBeVisible();
     await page.screenshot({ path: `${OUT}/e08-dashboard-events.png` });
 
-    // Costs (M13.3): this month's use beside the solver host's and Cloudflare's monthly costs; alice's
-    // cancelled job counts in it.
-    await admin.getByRole("tab", { name: "Costs" }).click();
+    // Month (M13.3, M18.4): this month's use beside the solver host's and Cloudflare's monthly
+    // hosting; alice's cancelled job counts in it.
+    await admin.getByRole("tab", { name: "Month" }).click();
     await expect(admin.getByTestId("costs-fixed")).toHaveText("$22.00 a month");
-    await expect(admin.getByRole("table", { name: "Costs by user" }).getByText("alice@clearfea.test")).toBeVisible();
-    await expect(admin.getByRole("table", { name: "Costs by job type" }).getByText("No-op")).toBeVisible();
-    await page.screenshot({ path: `${OUT}/e08-dashboard-costs.png` });
+    await expect(admin.getByRole("table", { name: "Month by user" }).getByText("alice@clearfea.test")).toBeVisible();
+    await expect(admin.getByRole("table", { name: "Month by job type" }).getByText("No-op")).toBeVisible();
+    await page.screenshot({ path: `${OUT}/e08-dashboard-month.png` });
 
     // Export (M13.4): the jobs of this month so far as CSV hold the cancelled job, and every table
     // comes as one Excel workbook.

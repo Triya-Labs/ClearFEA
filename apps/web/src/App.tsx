@@ -25,7 +25,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminPage } from "./admin/AdminPage";
 import { fetchSession, signOut } from "./api/session";
-import { WalletPage } from "./billing/WalletPage";
+import { UsagePage } from "./billing/UsagePage";
 import { ProfilePage } from "./profile/ProfilePage";
 import { GeometryPanel } from "./geometry/GeometryPanel";
 import type { StepPreview } from "./geometry/stepPreview";
@@ -33,6 +33,7 @@ import { HomePage } from "./home/HomePage";
 import { storeThumbnail } from "./home/thumbnail";
 import { TestJobs } from "./jobs/TestJobs";
 import { AppHeader } from "./layout/AppHeader";
+import { UsageMeter } from "./layout/UsageMeter";
 import { ResultRibbon } from "./layout/ResultRibbon";
 import { Ribbon } from "./layout/Ribbon";
 import { SettingsPanel } from "./layout/SettingsPanel";
@@ -124,13 +125,13 @@ function groupOf(spec: SimulationSpec, id: string): Group | null {
 /**
  * Sign-in form until a user is signed in, then the projects home at /app (M14.3) or a project's
  * workbench at /app/p/<id>. Moving between them changes the address without loading the page
- * again; the browser's back button goes back. The wallet and admin pages are drawn over either.
+ * again; the browser's back button goes back. The Usage and admin pages are drawn over either.
  */
 export function App() {
   const [session, setSession] = useState<SessionState>({ kind: "checking" });
   const [page, setPage] = useState<Page>(currentPage);
-  // The wallet page (M8.1), drawn over the page so the page keeps its state.
-  const [walletOpen, setWalletOpen] = useState(false);
+  // The Usage page (M8.1, M18.4), drawn over the page so the page keeps its state.
+  const [usageOpen, setUsageOpen] = useState(false);
   // The admin page (M10.3), drawn over the page the same way, for the admin only.
   const [adminOpen, setAdminOpen] = useState(false);
   // The profile page (M15.4), drawn over the page the same way.
@@ -159,16 +160,15 @@ export function App() {
   const navigate = useCallback((path: string) => {
     window.history.pushState(null, "", path);
     setPage(currentPage());
-    setWalletOpen(false);
+    setUsageOpen(false);
     setAdminOpen(false);
     setProfileOpen(false);
   }, []);
 
   const signedOut = useCallback((notice?: string) => {
     setSession({ kind: "signedOut", notice });
-    setWalletOpen(false);
+    setUsageOpen(false);
     setAdminOpen(false);
-    setProfileOpen(false);
     setProfileOpen(false);
   }, []);
 
@@ -192,24 +192,25 @@ export function App() {
   }
 
   const { user } = session;
+  const openUsage = () => {
+    setAdminOpen(false);
+    setProfileOpen(false);
+    setUsageOpen(true);
+  };
   const statusBar = (
     <StatusBar
       user={user}
       onSignOut={leave}
-      onWallet={() => {
-        setAdminOpen(false);
-        setProfileOpen(false);
-        setWalletOpen(true);
-      }}
+      onUsage={openUsage}
       onProfile={() => {
         setAdminOpen(false);
-        setWalletOpen(false);
+        setUsageOpen(false);
         setProfileOpen(true);
       }}
       onAdmin={
         user.admin
           ? () => {
-              setWalletOpen(false);
+              setUsageOpen(false);
               setProfileOpen(false);
               setAdminOpen(true);
             }
@@ -219,7 +220,7 @@ export function App() {
   );
   const overlays = (
     <>
-      {walletOpen && <WalletPage onClose={() => setWalletOpen(false)} onSignedOut={signedOut} />}
+      {usageOpen && <UsagePage onClose={() => setUsageOpen(false)} onSignedOut={signedOut} />}
       {adminOpen && <AdminPage onClose={() => setAdminOpen(false)} onSignedOut={signedOut} />}
       {profileOpen && (
         <ProfilePage
@@ -243,6 +244,7 @@ export function App() {
         onTheme={setTheme}
         onHome={() => navigate(WORKBENCH_PATH)}
         onSignedOut={signedOut}
+        onUsage={openUsage}
         statusBar={statusBar}
         overlays={overlays}
       />
@@ -272,6 +274,7 @@ function Workbench({
   onTheme: setTheme,
   onHome,
   onSignedOut: signedOut,
+  onUsage,
   statusBar,
   overlays,
 }: {
@@ -281,6 +284,8 @@ function Workbench({
   onTheme: (next: Theme) => void;
   onHome: () => void;
   onSignedOut: (notice?: string) => void;
+  /** Opens the Usage page, from the title bar's meter. */
+  onUsage: () => void;
   statusBar: ReactNode;
   overlays: ReactNode;
 }) {
@@ -690,9 +695,9 @@ function Workbench({
           onSolverChange={(next) => change({ ...spec, solver: next })}
           requesting={runs.requesting}
           requestProblem={runs.requestProblem}
-          onRun={(machineSize, stopMultiplier) => {
+          onRun={(stopMultiplier) => {
             setSelected("run");
-            void runs.start(machineSize, stopMultiplier);
+            void runs.start(undefined, stopMultiplier);
           }}
         />
       );
@@ -950,6 +955,7 @@ function Workbench({
             problem={project.problem}
           />
         }
+        meter={<UsageMeter onOpen={onUsage} refresh={runs.latest?.status} />}
         theme={theme}
         onTheme={setTheme}
         treeShown={treeShown}

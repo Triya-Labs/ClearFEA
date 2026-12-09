@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
+import { forgetCapabilities } from "../src/api/capabilities";
 
 type Reply = { status: number; body?: unknown } | Error;
 type Routes = Record<string, Reply | (() => Reply)>;
@@ -11,6 +12,7 @@ const alice = { id: "a", login: "alice", name: "Alice (test user)", admin: false
 const signedIn = { status: 200, body: { user: alice } };
 const signedOut = { status: 401, body: { error: "You are not signed in." } };
 const noGeometries = { status: 200, body: { geometries: [] } };
+const noUsage = { status: 200, body: { usedTodaySeconds: 0, since: "2026-10-17T00:00:00.000Z", quota: null } };
 // The workbench opens a project, /app/p/p1 (M14.3); the home page has tests of its own.
 const project = {
   id: "p1",
@@ -53,7 +55,10 @@ function serve(listed: Routes) {
   };
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const key = `${init?.method ?? "GET"} ${String(input)}`;
-    const route = routes[key];
+    // The title bar's meter (M18.4) asks from the browser's midnight, which depends on the time
+    // zone: it is listed as "GET /api/usage", and answers nothing used by default.
+    const meter = key.startsWith("GET /api/usage?since=") ? (routes["GET /api/usage"] ?? noUsage) : undefined;
+    const route = meter ?? routes[key];
     if (route === undefined) throw new Error(`Unexpected request ${key}`);
     const reply = typeof route === "function" ? route() : route;
     if (reply instanceof Error) throw reply;
@@ -71,6 +76,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  forgetCapabilities();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -454,8 +460,8 @@ describe("admin page (M10.3)", () => {
   });
 });
 
-describe("admin Costs tab (M13.3)", () => {
-  it("shows the month's use beside the fixed costs, per hour and per run", async () => {
+describe("admin Month tab (M13.3, M18.4)", () => {
+  it("shows the month's use beside hosting, per hour and per run", async () => {
     serve({
       "GET /api/health": healthy,
       "GET /api/session": { status: 200, body: { user: { ...alice, admin: true } } },
@@ -468,7 +474,7 @@ describe("admin Costs tab (M13.3)", () => {
           month: "2026-10",
           solverHostCents: 1700,
           platformCents: 500,
-          totals: { jobs: 12, solveRuns: 4, machineSeconds: 7200, jobMicroCredits: 1_500_000, storageMicroCredits: 20_000 },
+          totals: { jobs: 12, solveRuns: 4, machineSeconds: 7200, usedSeconds: 7100 },
           byUser: [
             {
               userId: "b",
@@ -477,25 +483,24 @@ describe("admin Costs tab (M13.3)", () => {
               jobs: 12,
               solveRuns: 4,
               machineSeconds: 7200,
-              jobMicroCredits: 1_500_000,
-              storageMicroCredits: 20_000,
+              usedSeconds: 7100,
             },
           ],
-          byType: [{ type: "solve", jobs: 4, machineSeconds: 6000, jobMicroCredits: 1_250_000 }],
+          byType: [{ type: "solve", jobs: 4, machineSeconds: 6000, usedSeconds: 5400 }],
         },
       },
     });
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
-    fireEvent.click(await screen.findByRole("tab", { name: "Costs" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Month" }));
     const page = await screen.findByRole("region", { name: "Admin" });
     expect((await within(page).findByTestId("costs-fixed")).textContent).toBe("$22.00 a month");
     expect(within(page).getByText("$11.00")).toBeTruthy(); // per machine hour: $22 over 2 h
     expect(within(page).getByText("$5.50")).toBeTruthy(); // per run: $22 over 4 runs
-    const byUser = within(page).getByRole("table", { name: "Costs by user" });
+    const byUser = within(page).getByRole("table", { name: "Month by user" });
     expect(within(byUser).getByText("bob@clearfea.test")).toBeTruthy();
     expect(within(byUser).getByText("100 %")).toBeTruthy();
-    expect(within(page).getByRole("table", { name: "Costs by job type" }).textContent).toContain("1.25 credits");
+    expect(within(page).getByRole("table", { name: "Month by job type" }).textContent).toContain("1 h 30 min");
   });
 });
 
@@ -822,7 +827,6 @@ const storageBody = {
   storage: {
     usedBytes: 6_442_450_944,
     freeBytes: 5_368_709_120,
-    ratePerGibDay: 10_000,
     retentionDays: 30,
     parts: [
       { kind: "geometry", bytes: 2048, files: 3 },
@@ -845,92 +849,93 @@ const storageBody = {
   },
 };
 
-describe("wallet page (M8.1)", () => {
-  it("opens from the status bar with the balance and every entry, and closes again", async () => {
+/** The Usage page's answer: a counted run, a mesh stopped by a fault, a cancelled run. */
+const usageBody = {
+  usage: {
+    usedSeconds: 3,
+    jobs: [
+      {
+        id: "j3",
+        type: "solve",
+        lane: "solve",
+        status: "cancelled",
+        queuedAt: "2026-10-17T07:00:00.000Z",
+        finishedAt: "2026-10-17T07:00:01.000Z",
+        measuredSeconds: 0,
+        seconds: 0,
+        notCounted: "cancelled_before_start",
+        run: { id: "r2", simulationId: "s1", simulationName: "Static, \"fine\"" },
+        mesh: null,
+      },
+      {
+        id: "j2",
+        type: "solve",
+        lane: "solve",
+        status: "succeeded",
+        queuedAt: "2026-10-17T06:00:00.000Z",
+        finishedAt: "2026-10-17T06:00:03.000Z",
+        measuredSeconds: 3,
+        seconds: 3,
+        notCounted: null,
+        run: { id: "r1", simulationId: "s1", simulationName: "Static structural" },
+        mesh: null,
+      },
+      {
+        id: "j1",
+        type: "mesh",
+        lane: "light",
+        status: "failed",
+        queuedAt: "2026-10-17T05:59:00.000Z",
+        finishedAt: "2026-10-17T05:59:02.000Z",
+        measuredSeconds: 2,
+        seconds: 0,
+        notCounted: "platform_fault",
+        run: null,
+        mesh: { id: "m1", geometryName: "bracket.step", elements: null, nodes: null },
+      },
+    ],
+  },
+};
+
+describe("Usage page (M18.4)", () => {
+  it("opens from the status bar with the time used and every run and mesh, downloads CSV, and closes", async () => {
     serve({
       "GET /api/health": healthy,
       "GET /api/session": signedIn,
       "GET /api/jobs": { status: 200, body: { jobs: [] } },
       "GET /api/geometries?projectId=p1": noGeometries,
       "GET /api/storage": { status: 200, body: storageBody },
-      "GET /api/wallet": {
-        status: 200,
-        body: {
-          wallet: {
-            balance: 99_988_750,
-            granted: 100_000_000,
-            charged: -11_250,
-            entries: [
-              {
-                seq: 4,
-                createdAt: "2026-10-18T03:00:00.000Z",
-                reason: "storage",
-                amount: -10_000,
-                balance: 99_988_750,
-                job: null,
-                run: null,
-                mesh: null,
-                storage: { day: "2026-10-18", usedBytes: 6_442_450_944, freeBytes: 5_368_709_120, ratePerGibDay: 10_000 },
-              },
-              {
-                seq: 3,
-                createdAt: "2026-10-17T06:00:03.000Z",
-                reason: "solve",
-                amount: -417,
-                balance: 99_998_750,
-                job: { id: "j2", machineSize: "small", ratePerHour: 500_000, billedSeconds: 3 },
-                run: {
-                  id: "r1",
-                  simulationId: "s1",
-                  simulationName: "Static structural",
-                  startedAt: "2026-10-17T06:00:00.000Z",
-                  status: "succeeded",
-                },
-                mesh: null,
-                storage: null,
-              },
-              {
-                seq: 2,
-                createdAt: "2026-10-17T05:59:00.000Z",
-                reason: "mesh",
-                amount: -833,
-                balance: 99_999_167,
-                job: { id: "j1", machineSize: "medium", ratePerHour: 1_000_000, billedSeconds: 3 },
-                run: null,
-                mesh: { id: "m1", geometryName: "bracket.step", elements: 4000, nodes: 7108 },
-                storage: null,
-              },
-              {
-                seq: 1,
-                createdAt: "2026-10-17T05:00:00.000Z",
-                reason: "grant",
-                amount: 100_000_000,
-                balance: 100_000_000,
-                job: null,
-                run: null,
-                mesh: null,
-                storage: null,
-              },
-            ],
-          },
-          selfHosted: false,
-          usageOnly: false,
-        },
-      },
+      "GET /api/usage/jobs": { status: 200, body: usageBody },
     });
+    const saved: Blob[] = [];
+    const createObjectURL = (blob: Blob) => {
+      saved.push(blob);
+      return "blob:usage";
+    };
+    vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL: () => {} });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Wallet" }));
-    expect((await screen.findByTestId("wallet-balance")).textContent).toBe("99.98875 credits");
-    expect(screen.getByText(/A run is refused when its estimate is more than the balance/)).toBeTruthy();
-    expect(screen.queryByTestId("wallet-self-hosted")).toBeNull();
-    const ledger = within(screen.getByRole("table", { name: "Ledger" }));
-    const rows = ledger.getAllByRole("row").slice(1).map((row) => row.textContent);
-    expect(rows[0]).toContain("Storage on 2026-10-18: 1 GiB above the 5 GiB free allowance (6 GiB stored)");
-    expect(rows[0]).toContain("-0.01 credits");
-    expect(rows[1]).toContain("Run of “Static structural”, started 2026-10-17 06:00:00 UTC (solved)");
-    expect(rows[1]).toContain("-0.000417 credits");
-    expect(rows[2]).toContain("Mesh of bracket.step (4,000 elements)");
-    expect(rows[3]).toContain("Credit grant");
+    fireEvent.click(await screen.findByRole("button", { name: "Usage" }));
+    expect((await screen.findByTestId("usage-used")).textContent).toBe("3 s");
+    expect(screen.getByTestId("usage-note").textContent).toContain("ClearFEA itself never refuses work for the time it has used.");
+    const table = within(screen.getByRole("table", { name: "Runs and meshes" }));
+    const rows = table
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent));
+    expect(rows).toEqual([
+      ["2026-10-17 07:00:00", "Run of “Static, \"fine\"” (cancelled)", "Solve", "0 s", "cancelled before the solver started"],
+      ["2026-10-17 06:00:00", "Run of “Static structural” (done)", "Solve", "3 s", ""],
+      ["2026-10-17 05:59:00", "Mesh of bracket.step (failed)", "Light", "0 s", "a fault in ClearFEA stopped it"],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
+    expect(saved).toHaveLength(1);
+    expect((await saved[0]?.text())?.split("\r\n")).toEqual([
+      "queued_at,finished_at,type,lane,status,what,measured_seconds,counted_seconds,not_counted",
+      '2026-10-17T07:00:00.000Z,2026-10-17T07:00:01.000Z,solve,solve,cancelled,"Static, ""fine""",0,0,cancelled_before_start',
+      "2026-10-17T06:00:00.000Z,2026-10-17T06:00:03.000Z,solve,solve,succeeded,Static structural,3,3,",
+      "2026-10-17T05:59:00.000Z,2026-10-17T05:59:02.000Z,mesh,light,failed,bracket.step,2,0,platform_fault",
+      "",
+    ]);
     // Storage (M8.6): what is kept by kind, and the runs holding raw output.
     expect((await screen.findByTestId("storage-used")).textContent).toBe("6 GiB");
     expect(screen.getByText(/removed 30 days after its run ends unless the run is pinned/)).toBeTruthy();
@@ -943,85 +948,91 @@ describe("wallet page (M8.1)", () => {
     const raw = within(screen.getByRole("table", { name: "Raw solver output" })).getAllByRole("row")[1];
     expect(raw?.textContent).toContain("Until 2026-11-16");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("region", { name: "Wallet" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Usage" })).toBeNull();
     expect(screen.getByRole("navigation", { name: "Simulation tree" })).toBeTruthy();
   });
 
-  it("says the wallet is information only when self-hosted (M8.10)", async () => {
+  it("says so when there is nothing yet, with no CSV to download", async () => {
     serve({
       "GET /api/health": healthy,
       "GET /api/session": signedIn,
       "GET /api/jobs": { status: 200, body: { jobs: [] } },
       "GET /api/geometries?projectId=p1": noGeometries,
       "GET /api/storage": { status: 200, body: storageBody },
-      "GET /api/wallet": {
-        status: 200,
-        body: { wallet: { balance: -5000, granted: 0, charged: -5000, entries: [] }, selfHosted: true, usageOnly: false },
-      },
+      "GET /api/usage/jobs": { status: 200, body: { usage: { usedSeconds: 0, jobs: [] } } },
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Wallet" }));
-    expect((await screen.findByTestId("wallet-balance")).textContent).toBe("-0.005 credits");
-    expect(screen.getByTestId("wallet-self-hosted").textContent).toContain("Nothing is refused when the balance runs out");
-    expect(screen.queryByText(/A run is refused/)).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Usage" }));
+    expect(await screen.findByText("No runs or meshes yet.")).toBeTruthy();
+    expect(screen.getByTestId("usage-used").textContent).toBe("0 s");
+    expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+  });
+});
+
+describe("usage meter (M18.4, SPEC 17.15)", () => {
+  const OPEN = {
+    signIn: { providers: ["local"], challenge: null },
+    access: "allowlist",
+    quota: false,
+    load: false,
+    visitorExamples: true,
+    publish: false,
+    feedback: "https://github.com/Triya-Labs/ClearFEA/issues",
+    links: {},
+    commits: { workbench: "development" },
+  };
+  const quota = { allowanceSeconds: 3600, usedSeconds: 2700, nextReturnAt: null };
+
+  async function meter(routes: Routes) {
+    const fetchMock = serve({
+      "GET /api/health": healthy,
+      "GET /api/session": signedIn,
+      "GET /api/jobs": { status: 200, body: { jobs: [] } },
+      "GET /api/geometries?projectId=p1": noGeometries,
+      ...routes,
+    });
+    render(<App />);
+    const shown = await screen.findByTestId("usage-meter");
+    return { shown, fetchMock };
+  }
+
+  it("shows the solver time used today, counted from the browser's midnight", async () => {
+    const { shown, fetchMock } = await meter({
+      "GET /api/usage": { status: 200, body: { usedTodaySeconds: 75, since: "2026-10-17T00:00:00.000Z", quota: null } },
+      "GET /api/capabilities": { status: 200, body: OPEN },
+    });
+    expect(shown.textContent).toBe("Today 1:15");
+    expect(shown.closest("button")?.getAttribute("title")).toBe("Solver time used today");
+    const asked = fetchMock.mock.calls.map(([path]) => String(path)).find((path) => path.startsWith("/api/usage?since="));
+    const since = new Date(decodeURIComponent(asked?.slice("/api/usage?since=".length) ?? ""));
+    expect([since.getHours(), since.getMinutes(), since.getSeconds()]).toEqual([0, 0, 0]);
   });
 
-  it("shows usage only, without a balance or grants, on the solver host (M12.4, ADR-106 item 6)", async () => {
-    serve({
-      "GET /api/health": healthy,
-      "GET /api/session": signedIn,
-      "GET /api/jobs": { status: 200, body: { jobs: [] } },
-      "GET /api/geometries?projectId=p1": noGeometries,
-      "GET /api/storage": { status: 200, body: storageBody },
-      "GET /api/wallet": {
-        status: 200,
-        body: {
-          wallet: {
-            balance: 99_999_167,
-            granted: 100_000_000,
-            charged: -833,
-            entries: [
-              {
-                seq: 2,
-                createdAt: "2026-10-17T05:59:00.000Z",
-                reason: "mesh",
-                amount: -833,
-                balance: 99_999_167,
-                job: { id: "j1", machineSize: "medium", ratePerHour: 1_000_000, billedSeconds: 3 },
-                run: null,
-                mesh: { id: "m1", geometryName: "bracket.step", elements: 4000, nodes: 7108 },
-                storage: null,
-              },
-              {
-                seq: 1,
-                createdAt: "2026-10-17T05:00:00.000Z",
-                reason: "grant",
-                amount: 100_000_000,
-                balance: 100_000_000,
-                job: null,
-                run: null,
-                mesh: null,
-                storage: null,
-              },
-            ],
-          },
-          selfHosted: false,
-          usageOnly: true,
-        },
-      },
+  it("shows the time left of a quota when the capability is on", async () => {
+    const { shown } = await meter({
+      "GET /api/usage": { status: 200, body: { usedTodaySeconds: 75, since: "2026-10-17T00:00:00.000Z", quota } },
+      "GET /api/capabilities": { status: 200, body: { ...OPEN, quota: true } },
     });
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Wallet" }));
-    expect((await screen.findByTestId("wallet-used")).textContent).toBe("0.000833 credits");
-    expect(screen.queryByTestId("wallet-balance")).toBeNull();
-    expect(screen.getByTestId("wallet-usage-only").textContent).toContain("nothing is refused for it");
-    expect(screen.queryByText(/Credit grant/)).toBeNull();
-    const usage = within(screen.getByRole("table", { name: "Usage" }));
-    const rows = usage.getAllByRole("row").slice(1).map((row) => row.textContent);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toContain("Mesh of bracket.step (4,000 elements)");
-    expect(rows[0]).toContain("3 s");
-    expect(screen.queryByRole("table", { name: "Ledger" })).toBeNull();
+    await waitFor(() => expect(shown.textContent).toBe("15:00 left"));
+    expect(shown.closest("button")?.getAttribute("title")).toBe("Solver time left: 15:00 of 1:00:00");
+  });
+
+  it("shows time used today when the capability is off, whatever the answer holds", async () => {
+    const { shown } = await meter({
+      "GET /api/usage": { status: 200, body: { usedTodaySeconds: 3725, since: "2026-10-17T00:00:00.000Z", quota } },
+      "GET /api/capabilities": { status: 200, body: OPEN },
+    });
+    expect(shown.textContent).toBe("Today 1:02:05");
+  });
+
+  it("opens the Usage page", async () => {
+    const { shown } = await meter({
+      "GET /api/capabilities": { status: 200, body: OPEN },
+      "GET /api/storage": { status: 200, body: storageBody },
+      "GET /api/usage/jobs": { status: 200, body: usageBody },
+    });
+    fireEvent.click(shown);
+    expect(await screen.findByRole("region", { name: "Usage" })).toBeTruthy();
   });
 });
 
@@ -1046,10 +1057,7 @@ describe("profile page (M15.4)", () => {
       "GET /api/jobs": { status: 200, body: { jobs: [] } },
       "GET /api/geometries?projectId=p1": noGeometries,
       "GET /api/storage": { status: 200, body: storageBody },
-      "GET /api/wallet": {
-        status: 200,
-        body: { wallet: { balance: 0, granted: 0, charged: 0, entries: [] }, selfHosted: false, usageOnly: true },
-      },
+      "GET /api/usage/jobs": { status: 200, body: { usage: { usedSeconds: 0, jobs: [] } } },
       "GET /api/profile": { status: 200, body: { profile: profileBody } },
       "GET /api/report-branding": { status: 200, body: { branding } },
       "GET /api/profile/sessions": { status: 200, body: { listed: false, sessions: [] } },
@@ -1082,9 +1090,9 @@ describe("profile page (M15.4)", () => {
       titleBlock: { preparedBy: "A. Analyst", checkedBy: "", approvedBy: "" },
     });
     expect(screen.getByRole("contentinfo", { name: "Status" }).textContent).toContain("Signed in as Alice Analyst");
-    // The test sign-in keeps no list of browsers; the wallet and storage are on the page too.
+    // The test sign-in keeps no list of browsers; usage and storage are on the page too.
     expect(page.getByText(/does not keep a list of browsers/)).toBeTruthy();
-    expect(await page.findByTestId("wallet-used")).toBeTruthy();
+    expect(await page.findByTestId("usage-used")).toBeTruthy();
     expect(page.getByRole("button", { name: "Download your data" })).toBeTruthy();
   });
 
@@ -1100,10 +1108,7 @@ describe("profile page (M15.4)", () => {
       "GET /api/jobs": { status: 200, body: { jobs: [] } },
       "GET /api/geometries?projectId=p1": noGeometries,
       "GET /api/storage": { status: 200, body: storageBody },
-      "GET /api/wallet": {
-        status: 200,
-        body: { wallet: { balance: 0, granted: 0, charged: 0, entries: [] }, selfHosted: false, usageOnly: true },
-      },
+      "GET /api/usage/jobs": { status: 200, body: { usage: { usedSeconds: 0, jobs: [] } } },
       "GET /api/profile": { status: 200, body: { profile: { ...profileBody, signIn: "google", email: "alice@gmail.com" } } },
       "GET /api/report-branding": { status: 200, body: { branding } },
       "GET /api/profile/sessions": () => ({ status: 200, body: { listed: true, sessions: listed } }),

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // How the admin dashboard writes times, durations and sizes (M10.3, M13.2).
 
-/** An API timestamp as a fixed, unambiguous UTC time, as the wallet writes it. */
+/** An API timestamp as a fixed, unambiguous UTC time, as the Usage page writes it. */
 export function utc(timestamp: string): string {
   return timestamp.slice(0, 16).replace("T", " ");
 }

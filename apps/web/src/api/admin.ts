@@ -112,7 +112,7 @@ export function fetchSettings(): Promise<ApiResult<SettingsResponse>> {
   return apiRequest("GET", "/api/admin/settings", validateSettingsResponse);
 }
 
-/** Sets a setting's stored value (bytes, seconds, micro-credits, cents), not the value as shown. */
+/** Sets a setting's stored value (bytes, seconds, cents), not the value as shown. */
 export function setSetting(name: string, value: number): Promise<ApiResult<SettingsResponse>> {
   return apiRequest("PUT", `/api/admin/settings/${encodeURIComponent(name)}`, validateSettingsResponse, { value });
 }

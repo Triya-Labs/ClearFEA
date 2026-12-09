@@ -46,7 +46,7 @@ export async function startRun(
   return result.kind === "ok" ? { kind: "ok", value: result.value.run } : result;
 }
 
-/** Memory, time and cost estimated for solving on the current mesh, per machine size. */
+/** Memory and time estimated for solving on the current mesh, per machine size. */
 export async function getEstimate(
   simulationId: string,
   solver: Solver,

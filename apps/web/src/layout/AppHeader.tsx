@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The bar across the top of the workbench (UI redesign, ADR-094): the ClearFEA mark with the
 // way back to the projects home (M14.3), the project's name, the open geometry's file and
-// whether the setup is saved, the project's unit system and the light or dark theme.
+// whether the setup is saved, the solver time used today (M18.4), the project's unit system and
+// the light or dark theme.
 
 import type { GeometryView } from "@clearfea/spec";
 import { ChevronRight, CircleAlert, CircleCheck, FileBox, House, LoaderCircle, Moon, PanelLeft, PanelRight, Sun } from "lucide-react";
@@ -46,6 +47,7 @@ export function AppHeader({
   setup,
   save,
   units,
+  meter,
   theme,
   onTheme,
   treeShown,
@@ -61,6 +63,8 @@ export function AppHeader({
   save: SaveState;
   /** The project's unit system choice. */
   units: ReactNode;
+  /** The usage meter (M18.4), when it is shown. */
+  meter?: ReactNode;
   theme: Theme;
   onTheme: (next: Theme) => void;
   treeShown: boolean;
@@ -119,6 +123,7 @@ export function AppHeader({
         )}
       </div>
       <div className="app-header-tools">
+        {meter}
         <div className="app-units">{units}</div>
         <button
           type="button"
