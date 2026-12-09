@@ -4,10 +4,10 @@ Current state of the project. Update this file at the end of every working sessi
 
 ## Now
 
-- **Phase:** 0 (localhost prototype)
-- **Current milestone:** none. The closed beta redesign plan (M11 to M17, ADR-106 to ADR-119) is done: M17 Results ribbon, polish and relaunch closed 2026-10-27; M16, M15 and M12 closed 2026-10-27; M11 to M14 earlier. The site is live at https://clearfea.triyalabs.com behind Cloudflare Access
-- **Next task:** Shubham's checks under "After the plan" below (his answer of 2026-10-27: every hand or user check waits until the whole plan is done), then his call on the public beta
-- **Blocked on:** nothing. From M12.7's merge the live site sends every job to the compute manager on the VPS (`contabo-1`); AWS was deleted on 2026-10-23
+- **Phase:** the launch gate (M18 to M24, SPEC 20.2). The prototype, M0 to M17, is built and closed; `docs/SPEC.md` version 3.0 is the specification since 2026-12-09 (ADR-148 to ADR-163)
+- **Current milestone:** M18, gate step 1: the extension seam and housekeeping. Its housekeeping is done (the contributor agreement, ADR-147; the documents realigned to the specification, 2026-12-09)
+- **Next task:** M18.1, the seam's file with no call sites (`apps/api/src/extensions.ts` and `buildWorker`); then M18.2 to M18.5 one after another
+- **Blocked on:** nothing for M18.1. Open with Shubham, under "Maintainer to-do": the places where the code contradicts what the specification calls "as built" (`docs/SPEC-STATUS.md`), the Phase 0 rows no gate step names, and his word for the "deploy your own" workflow. The closed beta's site and its deploys from release tags (ADR-146) stay as they are meanwhile
 
 ## Milestones
 
@@ -31,12 +31,32 @@ Current state of the project. Update this file at the end of every working sessi
 | M15 | Workbench tree and flow | Done (phase-end run on main green, [run 40481819687](https://github.com/shubhs650/ClearFEA/actions/runs/40481819687), full tier and E-01 to E-10; locally before each merge `make verify` 314 of 314 in 27 cases and `make e2e` 10 of 10) | 2026-10-27 |
 | M16 | Coordinate systems and browser geometry | Done (phase-end run on main green, [run 40504738769](https://github.com/shubhs650/ClearFEA/actions/runs/40504738769), full tier and E-01 to E-12; locally before each merge `make verify` 358 of 358 in 30 cases and `make e2e` 12 of 12) | 2026-10-27 |
 | M17 | Results ribbon, polish and relaunch | Done (phase-end run on main green, [run 40546096304](https://github.com/shubhs650/ClearFEA/actions/runs/40546096304), full tier and E-01 to E-12, the e2e job on its second attempt after the first stalled 44 min building the worker image before any test; locally before each merge `make verify` 358 of 358 in 30 cases and `make e2e` 12 of 12; the relaunch with the colleagues deferred to "After the plan") | 2026-10-27 |
+| M18 | Gate step 1: seam and housekeeping | In progress (housekeeping done 2026-12-09; M18.1 next) | |
+| M19 | Gate step 2: workbench shell | Not started | |
+| M20 | Gate step 3: Prepare | Not started | |
+| M21 | Gate step 4: Model, Solve, Results | Not started | |
+| M22 | Gate step 5: touchpoints | Not started | |
+| M23 | Gate step 6: lanes and estimator | Not started | |
+| M24 | Gate step 7: hardening | Not started | |
 
 Status values: Not started, In progress, Verifying, Done.
 
 ## Current milestone tasks
 
 Copy the task list for the current milestone from `PLAN.md` here when the milestone starts, and tick tasks as they merge.
+
+### M18 Gate step 1, seam and housekeeping (started 2026-12-09)
+
+Full wording of each task, the order and the exit test are in `PLAN.md`.
+
+- [x] Housekeeping: the contributor licence agreement replaces the DCO sign-off (ADR-147)
+- [x] Housekeeping: the documents realigned to specification version 3.0 (ADR-148 to ADR-163, `PLAN.md` M18 to M24, `SPEC-STATUS.md`)
+- [ ] M18.1 The seam's file, with no call sites: `apps/api/src/extensions.ts`, `buildWorker(ext)`, open defaults, the import check in the fast tier, an "Extensions" section in `ARCHITECTURE.md` (seam)
+- [ ] M18.2 Call sites for people and jobs: sign-up, standing, job and run checks, the geometry hash, the hooks, mounted routes, `GET /api/capabilities`, the recording and denying fakes (seam)
+- [ ] M18.3 Call sites for scheduling and machines: admit, pick, host claims, `GET /api/load`, the provisioner (seam)
+- [ ] M18.4 Usage in seconds: the ledger in integer seconds of solver time, `grantSeconds`, no refusal for a balance, the Usage page, the forbidden words gone (physics-critical)
+- [ ] M18.5 Production configuration as inputs: nothing in the code names a live site
+- [ ] Held for the maintainer's word: the "deploy your own" workflow (SPEC 17.12); the step's exit test needs it
 
 ### M17 Results ribbon, polish and relaunch (closed 2026-10-27, see the Milestones table)
 
@@ -246,6 +266,10 @@ Things only the maintainer can do.
 - [x] M12.5: (done 2026-10-23, the manager on contabo-1 since 10:07 UTC) once a deploy after the M12.5 merge shows a green **Worker image** job, set the VPS up: copy `infra/vps` to it and run `bash clearfea-vps/bootstrap.sh` as root, pasting `WORKER_TOKEN` and the Access Client ID and Secret when asked (`docs/DEPLOYMENT.md` section 4.3). M12.6 needs it
 - [ ] Contributor agreement (ADR-147), after its pull request merges: (1) at gist.github.com create a Gist holding the text of `docs/CLA.md`, in a file named `ClearFEA-CLA.md`; (2) at cla-assistant.io sign in with GitHub, choose **Configure CLA**, pick this repository and that Gist, and link them; (3) install the CLA assistant GitHub App (github.com/apps/cla-assistant) on the organisation, for this repository only; (4) in the linked repository's settings on cla-assistant.io, put your own account and the accounts Claude Code sessions commit under on the allow-list; (5) remove the DCO app from the repository (organisation settings, **GitHub Apps**); (6) once `license/cla` has reported on one pull request, add it to the required checks of the `main` ruleset; (7) open a test pull request from a second account and see the bot ask once
 - [ ] Send `docs/CLA.md` to a lawyer (the points to review are listed in the pull request of ADR-147); this does not block other work
+- [ ] Decide each place where the code contradicts what the specification calls "as built": the ten rows and the six starting values at the end of `docs/SPEC-STATUS.md` (also listed in the pull request that realigned the documents, 2026-12-09). For each: correct the specification through a decision record, or name the task that makes the code follow it
+- [ ] Place or defer the Phase 0 rows that no gate step names (`docs/SPEC-STATUS.md`, last section; `docs/PLAN.md`, "Specified for launch, in no gate step"). Until placed, no session builds them
+- [ ] Say when the "deploy your own" workflow of gate step 1 (SPEC 17.12) may be built: it replaces the workflow that deploys release tags, so this repository stops deploying the day it merges. M18's exit test waits for it
+- [ ] Look at the errors found in `docs/SPEC.md` (listed in the same pull request; the file itself was not changed) and correct them through a decision record when convenient
 
 ## After the plan
 
@@ -269,6 +293,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main 8ea5000, [run 40504738769](https://github.com/shubhs650/ClearFEA/actions/runs/40504738769); closed M16) | Green: `make verify` full tier (30 cases) and `make e2e` (E-01 to E-12) |
 
 ## Handoff notes
+
+> Documents realigned to specification version 3.0 (2026-12-09, ADR-148 to ADR-163; documents only, no code): `docs/SPEC.md` is version 3.0, committed by the maintainer and not changed here. `docs/SAAS-LAUNCH-REPORT.md` is removed and its plan withdrawn (ADR-163). `DECISIONS.md` has one record per row of the specification's Appendix A (ADR-148 for row 1 up to ADR-163 for row 16; row 4, the contributor agreement, is ADR-151 pointing to ADR-147), and ADR-021, ADR-080, ADR-084 and ADR-146 are marked superseded with their successors. **The code still follows the old records until the task that changes it merges:** the wallet in credits and the `SELF_HOSTED` switch until M18.4, deploys from release tags until the held "deploy your own" task. `PLAN.md` has M18 to M24, one per gate step of SPEC 20.2. `SPEC-STATUS.md` is new: every Phase 0 row of SPEC sections 2 to 19 with a status read from the code at `e10532b`, the October feature numbers, the task that delivers each row, and at its end the places where the code contradicts what the specification calls "as built". Read a row there before building anything the specification describes. Not touched, and still in the prototype's words (wallet, credits, closed beta, the old deploy): `ARCHITECTURE.md`, `USER_GUIDE.md`, `ADMIN_GUIDE.md`, `SELF_HOSTING.md`, `DEPLOYMENT.md`, `VERIFICATION.md`, `CONTRIBUTING.md`, the workflows and the Commands section of `CLAUDE.md`; they describe the code as it is, and each changes with the task that changes the code (M18.1 adds the "Extensions" section to `ARCHITECTURE.md`). Surprises: the specification's gate step 1 holds one item more than the five tasks, the "deploy your own" workflow, listed in `PLAN.md` as held for the maintainer's word; and 83 rows of the status map are named by no gate step ("not placed" in the status map), which is the maintainer's to place. Next: M18.1. Next free ADR 164, next migration 0040.
 
 > Contributor agreement (2026-12-09, ADR-147, asked for by Shubham): `docs/CLA.md` is the individual contributor licence agreement, on the Apache pattern, with Shubham as the owner (an individual; successors and assigns included). Commits no longer carry a sign-off line. The signing check is the hosted CLA assistant app (status `license/cla`), chosen over the CLA Assistant Lite action because it needs no secret and no workflow here and the action's repository is archived. Nothing in the repository runs the check: it works only after the maintainer's steps under "Maintainer to-do" (Gist, link, app, allow-list, required check). Until the DCO app is removed it still reports on pull requests and fails on commits without a sign-off; it is not a required check, so it blocks nothing. Left as they were, since this task named neither: the comment in `.github/workflows/fast.yml` that still says the DCO app checks sign-offs, and the old mentions of sign-off in `docs/SESSION-PROMPTS.md`, `docs/SAAS-LAUNCH-REPORT.md` and M0.8 of `docs/PLAN.md`. Surprising: the `main` ruleset requires a check named "Triya CI", which no workflow here reports (the fast tier reports as "make test").
 
@@ -636,6 +662,7 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 ### 2026-12-09
 
 - Contributor agreement (ADR-147): `docs/CLA.md` replaces the DCO sign-off; `CONTRIBUTING.md`, `CLAUDE.md` and the README follow. Learned: the CLA Assistant Lite action's repository is archived and unmaintained; the hosted CLA assistant app keeps the signed text in a Gist, so the Gist has to be kept identical to `docs/CLA.md`.
+- Documents realigned to specification version 3.0 (ADR-148 to ADR-163): the launch report removed; `README.md`, `CLAUDE.md`, `DECISIONS.md`, `PLAN.md` (M18 to M24, the launch gate), this file and `SESSION-PROMPTS.md` rewritten or extended; `SPEC-STATUS.md` written from the code. Learned: the admin dashboard and the solver host's check-in are described as built in more detail than the code has (no reclassify or grant action, no slot table or image tag in the check-in); the jobs table has a seventh state, `stopped_at_limit`; and the storage settings start at 5 GiB and 30 days where the specification says 2 GiB and 14 days.
 
 ### 2026-10-31
 

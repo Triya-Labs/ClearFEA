@@ -4,20 +4,30 @@ Working instructions for Claude Code sessions in this repository.
 
 ## What this project is
 
-ClearFEA is an open (AGPL v3) cloud FEA platform on CalculiX: STEP upload, browser setup, server-side meshing and solving, results viewer, PDF/Word report, with per-second compute metering. Phase 0 is a fully working localhost prototype that is shaped like the cloud deployment.
+ClearFEA is an open-source (AGPL v3) FEA workbench on CalculiX: STEP upload, preparation and meshing, browser setup, server-side solving, results viewer, PDF/Word report, with usage metered in seconds of solver time. This repository is the whole workbench, complete for one organisation running its own server. `docs/SPEC.md` (version 3.0) is its specification. The prototype (milestones M0 to M17) is built and is being taken to the launch scope through the gate steps of SPEC section 20.2.
+
+Which document says what (SPEC 0.8):
+
+- `docs/SPEC.md` is intent: what is wanted. Do not change it in passing; an error found in it is reported in the pull request.
+- `docs/ARCHITECTURE.md` is what is built.
+- `docs/SPEC-STATUS.md` maps one to the other, row by row, with the file that shows each status.
+- `docs/DECISIONS.md` records decisions. A decision recorded there after the specification's date wins over the specification.
+- `docs/PLAN.md` says what may be built now. A session builds a specification item only when `docs/PLAN.md` names it.
 
 ## Start of every session
 
 1. Read `docs/PROGRESS.md` to find the current milestone and the last session's handoff notes.
 2. Read the current milestone's section in `docs/PLAN.md`.
-3. Read the parts of `docs/ARCHITECTURE.md` that the task touches.
-4. If the task touches scope, check `docs/DECISIONS.md` first. Do not build anything on the non-goals list.
+3. Read the sections of `docs/SPEC.md` that the task names, and their rows in `docs/SPEC-STATUS.md`, before building anything the specification describes: the row says whether it already exists.
+4. Read the parts of `docs/ARCHITECTURE.md` that the task touches.
+5. If the task touches scope, check `docs/DECISIONS.md` first. Do not build anything on the non-goals list (SPEC 1.5).
 
 ## End of every session
 
 1. Update `docs/PROGRESS.md`: tick finished tasks, add a dated log entry, and write handoff notes (what is half-done, what to do next, anything surprising).
 2. If you made a decision that is not already recorded, add an ADR entry to `docs/DECISIONS.md`. If the decision changes product behaviour, stop and ask the maintainer before building on it.
 3. If you changed how something is run or tested, update the Commands section below.
+4. If you built or changed something the specification describes, update its row in `docs/SPEC-STATUS.md`.
 
 ## Hard rules
 
@@ -27,6 +37,8 @@ ClearFEA is an open (AGPL v3) cloud FEA platform on CalculiX: STEP upload, brows
 - **Every query is owner-scoped.** All data access goes through the data-access layer, which requires a user id. No raw queries in route handlers.
 - **Never print a compliance verdict.** No "PASS", "FAIL", "compliant" or code names as results in UI or reports. Numbers only.
 - **Nothing private in the repository.** No credentials, no client geometry, no copyrighted code tables or material data (for example ASME tables). Test models must be ones created for this project.
+- **Public by default, and public first.** A feature belongs in this repository if one organisation running its own server would need it. Anything a hosted service needs from the workbench arrives here first, as a change to the extension seam (`apps/api/src/extensions.ts`) with an open default and a test (SPEC 0.8 item 7, 17.14). This repository never imports private code.
+- **Nothing about the hosted service in this repository.** No file, commit message, branch name, pull request title or pull request text names the hosted service's vendors, thresholds, secrets, costs, hosts or plans, or describes its private code. Where a server adds a rule of its own, say "a server's own rule" and name the seam interface.
 - **Stay inside the milestone.** Do not start work from a later milestone or add unrequested features. Note ideas in `docs/PROGRESS.md` under "Parked ideas".
 
 ## Physics-critical modules
@@ -40,6 +52,9 @@ These modules decide whether results are right. Keep them small, pure (no I/O wh
 | Load translation (remote loads, hydrostatic, springs, ties) | `worker/clearfea_worker/deck/loads/` |
 | Result extraction (`.frd`/`.dat` → fields, reactions) | `worker/clearfea_worker/results/` |
 | Cost calculation and ledger | `apps/api/src/billing/` |
+| Engine adapter (the engine's results → ClearFEA's topology, mesh and quality files) | `worker/clearfea_worker/prep/` (planned, SPEC 4.9) |
+
+A change to the extension seam, `apps/api/src/extensions.ts` or any of its call sites (SPEC 17.14), is flagged in the pull request description in the same way, with the seam's test suites green. The seam, the usage ledger, sign-in, the data-access layer, the compute manager, `.github/`, `infra/` and the dependency manifests are sensitive paths: the maintainer alone changes them, and an outside pull request touching them becomes an issue (SPEC 18.5).
 
 ## Testing rules
 
@@ -55,8 +70,8 @@ These modules decide whether results are right. Keep them small, pure (no I/O wh
 
 - Branch from `main`; one branch per task; merge only through a pull request.
 - Commit messages: imperative summary line, body explaining why.
-- No sign-off line on commits. An outside contributor signs the contributor licence agreement (`docs/CLA.md`) once, through the bot on their first pull request (ADR-147); see `CONTRIBUTING.md`.
-- Pull request description: what changed, how it was tested, whether a physics-critical module was touched, screenshots for UI changes.
+- No sign-off line on commits. An outside contributor signs the contributor licence agreement (`docs/CLA.md`) once, through the bot on their first pull request (ADR-147); see `CONTRIBUTING.md`. No outside pull request is merged before the `license/cla` check is in place and green on it, and outside code is read by the maintainer before merge; an agent's review is a second pass, never the only one (SPEC 18.5).
+- Pull request description: what changed, how it was tested, whether a physics-critical module, the usage ledger or the extension seam was touched, screenshots for UI changes.
 
 ## Code conventions
 

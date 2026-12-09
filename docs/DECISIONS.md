@@ -2,7 +2,11 @@
 
 Product decisions for ClearFEA, from the interview of 2026-10-13, followed by a log of architecture decision records (ADRs). This file is the source of truth for scope. Change it only through a pull request that explains why.
 
+**Since 2026-12-09.** `docs/SPEC.md` version 3.0 is the specification of the workbench, and ADR-148 to ADR-163 record the decisions behind it (its Appendix A). The sections from "Purpose and users" to "Open items" below are the record of the 2026-10-13 interview and of the prototype (milestones M0 to M17). They are kept as history; where they differ from the specification or from a later record, the later one wins, and each section that is affected says so under its heading.
+
 ## Purpose and users
+
+*Changed 2026-12-09 by ADR-148 and ADR-150: ClearFEA is an open-source workbench with no money in it, complete for one organisation; published pricing and breaking even are no longer aims of this repository (SPEC 1.1, 1.6).*
 
 - ClearFEA is an online FEA platform in the style of SimScale, with published compute-based pricing. It is a community project that aims to break even.
 - It is a fresh project, separate from the earlier Code_Aster platform idea.
@@ -11,6 +15,8 @@ Product decisions for ClearFEA, from the interview of 2026-10-13, followed by a 
 - **Name:** ClearFEA. Domain, GitHub organisation and trademark checks are still open.
 
 ## Scope at the Phase 0 gate
+
+*This is the scope of the prototype's gate, closed 2026-10-21. The launch scope is SPEC 0.5 (ADR-154, ADR-155, ADR-157).*
 
 | Area | Decision |
 | --- | --- |
@@ -32,6 +38,8 @@ Product decisions for ClearFEA, from the interview of 2026-10-13, followed by a 
 
 ## Platform decisions
 
+*Changed 2026-12-09: the hosted closed beta, self-hosting and the wallet items are replaced by ADR-148 (what this repository is, and that it deploys nothing by itself) and ADR-150 (usage in solver time). The rest describes the prototype as built.*
+
 - **Prototype shape.** Cloud-shaped and run locally: web frontend, an API written for Cloudflare Workers (run in its local emulator with local D1 and R2), and a separate containerised job worker. The same container runs on AWS in Phase 1.
 - **Hosted closed beta (Shubham, 2026-10-19).** Self-hosting proved too much for the intended testers, so the prototype also goes live at `clearfea.triyalabs.com` for two or three invited engineers: Cloudflare Workers, D1 and R2 for the site, API and files, Google sign-in on an admin-managed allowlist, and the job worker on AWS Fargate machines started on demand that cost nothing while idle (ADR-095, milestone M10). Self-hosting stays first-class.
 - **Where compute runs.** STEP import and meshing run on the server in the worker container. Import is free. Meshing is metered at the same rate as solving.
@@ -43,6 +51,8 @@ Product decisions for ClearFEA, from the interview of 2026-10-13, followed by a 
 - **Positioning.** A general-purpose analysis tool. Reports carry software and solver versions and a link to verification results. The platform never prints a pass/fail or code-compliance verdict.
 
 ## Pricing decisions
+
+*Superseded 2026-12-09 by ADR-150: there is no money in the workbench. Jobs are metered in seconds of solver time, by cause, and nothing is refused for a balance (SPEC 15). The failed-run rule (who bears a failure) and the storage retention rule carry over in SPEC 10.7 and 15.6; the code still works as described here until task M18.4 of `PLAN.md` merges.*
 
 - **Unit of charge.** Machine-seconds on a short published list of machine sizes, each with a published hourly rate. Billed per second while the job occupies the machine. Queue waiting and machine start-up are not billed.
 - **Mark-up.** Internal, not published. Rates are set from beta cost data to cross break-even.
@@ -83,6 +93,8 @@ Working tolerances, to be tuned from benchmark data: results within 5 percent of
 
 ## After the gate
 
+*Superseded 2026-12-09 by ADR-154 (what joins the launch), ADR-161 (the order after launch) and ADR-162 (the cut line); see SPEC 20.2 and 20.3.*
+
 In order:
 
 1. Shells from surface bodies with user-assigned thickness
@@ -97,6 +109,8 @@ Before or during the beta: first-run guided overlay, email notifications, real a
 After the beta: team workspaces, user-defined acceptance checks in reports, bring-your-own-input jobs as a separate job type, real payments, spot-priced economy tier.
 
 ## Non-goals for Phase 0 and the beta
+
+*These were the prototype's non-goals. Since 2026-12-09 the non-goals per phase are SPEC 1.5. Lifted for the launch: item 5 in part (preparation: split, imprint, defeaturing, virtual topology; still no CAD editor) and item 7 in part (swept hexahedra, ADR-157). Items 2, 4, 10 and 12, and the bring-your-own-input job of item 8, move to the blocks after launch (ADR-161). Item 11 no longer concerns this repository (ADR-150).*
 
 1. No fluid simulation, electromagnetics or other physics.
 2. No nonlinear analysis: contact, plasticity, large deformation, buckling.
@@ -229,7 +243,7 @@ All TypeScript and JavaScript in `apps/` and `packages/` is linted by Biome (`@b
 `make dev` runs `infra/dev.sh`, which starts `wrangler dev` and Vite on the host and the worker through Docker Compose, prefixes each line of output with the service name, and stops all three when any one exits or on Ctrl-C. It checks first that dependencies are installed, Docker is reachable and ports 8787 and 5173 are free, and says what to do if not. It creates `apps/api/.dev.vars` from the example when missing and passes its `WORKER_TOKEN` to the worker, so the two cannot disagree (ADR-016). On Linux without Docker Desktop it adds the host-networking override. A plain Bash script needs no new dependency; the alternatives were an npm process runner such as `concurrently` (one more package and it does not manage the Compose service) or running the API and web app in Compose too (slower reloads, and `wrangler dev` state would live in a container).
 
 ### ADR-021: CI runs `make test` on GitHub Actions with pinned actions; the DCO App checks sign-offs
-2026-10-14 · accepted 2026-10-14
+2026-10-14 · accepted 2026-10-14 · **Superseded in part 2026-12-09 by ADR-147 (and ADR-151):** the DCO App and the sign-off check. The rest stands.
 
 `.github/workflows/fast.yml` runs on every pull request: one job runs `make install` and `make test` on `ubuntu-24.04`, so CI and a contributor's machine run the same commands and there is no second list of checks to keep in step. Every third-party action is pinned to a full commit SHA with the version in a comment, because a tag can be moved to different code, and the workflow token is read-only. Node 22, pnpm (from `packageManager`), uv 0.11.32 and Python 3.12 match the cloud session. DCO sign-off is checked by the DCO GitHub App, which is already installed on the repository; an in-repo script doing the same check was written and then dropped at the maintainer's choice so each pull request has one sign-off check. `.github/workflows/nightly.yml` is a scheduled placeholder that does nothing until `make verify` (M1.13) and `make e2e` (M1.14) exist.
 
@@ -1036,7 +1050,7 @@ The report printed stored sums that are zero as the solver's rounding noise, for
 4. **Verification.** No physics-critical module is touched: printing only. A worker test checks that noise prints as 0, a small real value still prints, and no exponent is left in the section.
 
 ### ADR-080: The wallet page lists the ledger with what each charge paid for; seeded users get a 100-credit grant, and a run its balance cannot cover is refused
-2026-10-17 · Accepted (under Shubham's M8 autodrive; reviewed and accepted by Shubham on 2026-10-17; the grant and refusal went to him on a decision card and were built on its recommended option).
+2026-10-17 · Accepted (under Shubham's M8 autodrive; reviewed and accepted by Shubham on 2026-10-17; the grant and refusal went to him on a decision card and were built on its recommended option). **Superseded 2026-12-09 by ADR-150:** the wallet becomes a Usage page in seconds of solver time, the play-money grant is retired and no run or mesh is refused for a balance. The code still follows this record until task M18.4 of `PLAN.md` merges.
 
 M8.1 adds the wallet page (PLAN M8.1: balance, ledger, per-run cost; DECISIONS "Phase 0 wallet"). ADR-033 item 7 and ADR-049 item 7 left credit grants and refusing runs on a low balance for the wallet. Choices it needed:
 
@@ -1084,7 +1098,7 @@ M8.7 adds the read-only share link per run (PLAN M8.7; DECISIONS "Privacy": read
 5. **Tests.** API tests cover making, replacing and revoking a link, the stored hash, what the link serves and refuses, and that only the owner can manage it. E-07 (`e07-share-link.e2e.ts`) opens a link in a browser that is not signed in, checks that bob reaches none of alice's geometry, simulation or run, revokes the link and finds it no longer works. The full isolation sweep across every route and file key is M8.8's.
 
 ### ADR-084: Self-hosting mode is one API variable; it keeps metering and charging, and turns off the refusals
-2026-10-17 · Accepted (under Shubham's M8 autodrive; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under Shubham's M8 autodrive; reviewed and accepted by Shubham on 2026-10-17). **Superseded 2026-12-09 by ADR-150:** the `SELF_HOSTED` switch is retired, and the workbench always behaves as it did with the switch on (SPEC 15.7 item 4). The code still follows this record until task M18.4 of `PLAN.md` merges.
 
 M8.10 adds the self-hosting flag (PLAN M8.10: wallet informational; DECISIONS "Self-hosting": wallet and metering off or informational). ADR-080 item 4 left turning the refusals off to this task. Choices it needed:
 
@@ -1691,7 +1705,7 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 ADR-118 lists the cut plane, probes, saved views and downloads among what the results ribbon groups, and M17.1 to M17.3 left them beside the viewer and in the run panel only. The Results tab now has a **View** group (Cut plane on and off, Saved views open and closed, Clear probes), which works the viewer's own tools, so their panels and state stay one; and an **Export** group (nodes CSV, reactions CSV, heat flows CSV for thermal runs, VTK file), which makes the same files as the run panel's Export with the same code, confirmed by a toast. A modal run has no export, as before. The viewer's tool column stays: it is where the tools are on the geometry and mesh, which have no Results tab.
 
 ### ADR-146: The live site deploys from release tags, not from every merge to main
-2026-10-31 · Asked for by Shubham ("change it to deploy from tag v0.1.0-beta"). Changes ADR-095 item 9 (every push to main deploys).
+2026-10-31 · Asked for by Shubham ("change it to deploy from tag v0.1.0-beta"). Changes ADR-095 item 9 (every push to main deploys). **Superseded as a plan 2026-12-09 by ADR-148 and ADR-163:** this repository is to deploy nothing by itself (SPEC 17.12). The workflow still works as described here until the "deploy your own" task of gate step 1 replaces it.
 
 `.github/workflows/deploy.yml` runs on a pushed tag that starts with `v` and a digit, and by hand from `main` with the tag typed in; a push to `main` no longer deploys. Its first job resolves the tag to its commit and refuses a tag whose commit is not on `main`, so only reviewed code goes live and an older tag on `main` rolls back. Every later job (the fast tier, the worker image, the site and API) checks out that commit, the API reports it as its commit, and the health check waits for it. The fast tier takes a `ref` input for this, and now also runs on every push to `main`, which the deploy used to test. The solver VPS needs no change: its image updater loads the image the deployed API names, so it follows the release. The VPS scripts are taken from the release's tag (DEPLOYMENT.md 4.3). The first release deployed this way is `v0.1.0-beta` (commit 854944d, the close of M17); since that commit predates this workflow, pushing it did not deploy and it is deployed by a run started by hand. Hand runs from `main` rather than "Use workflow from" a tag, so a tag older than this workflow still gets the tag check.
 
@@ -1716,3 +1730,145 @@ ADR-118 lists the cut plane, probes, saved views and downloads among what the re
 The hosted app is chosen. It needs no secret and no file in this repository, so the question of `pull_request_target` does not arise and no workflow holds a write token. The action is unmaintained, would need a write token on `pull_request_target`, and would commit signatures to a branch that `main`'s rules do not protect. The costs of the hosted app are accepted: the signature record is held by a third party (the owner exports it from time to time), and the text that is signed is a Gist that the maintainer keeps identical to `docs/CLA.md`. A change to the agreement is a pull request to `docs/CLA.md` with a new version line, then the same text pasted into the Gist.
 
 The app reports the commit status `license/cla`, which becomes a required check on `main` beside the fast tier. The maintainer's own account and the accounts that Claude Code sessions commit under are put on the app's allow-list, since the agreement is between an outside contributor and the owner. No outside pull request is merged before the check is in place.
+
+### ADR-148: The workbench is public and complete for one organisation; a hosted service's operations layer is private and reaches it only through the extension seam
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 1.
+
+**Decision.** This repository is the whole ClearFEA workbench and stays public under AGPL v3: the browser application, the preparation and meshing engine, the solver pipeline, the report, the verification suite and an API that one organisation can run on its own accounts and hardware, free, with nothing held back (SPEC 1.6, 17.11). A hosted service adds a private operations layer of its own (sign-up, quotas, a compute fleet, the website around the workbench). That layer reaches the workbench only through `apps/api/src/extensions.ts`, where every interface has an open default that is what this repository runs (SPEC 17.14). The rule that follows for every change is "public by default, and public first" (SPEC 0.8 item 7): a feature belongs here if one organisation running its own server would need it; anything a hosted service needs from the workbench arrives here first, as a change to the seam with an open default and a test; this repository never imports private code and never names a hosted service's vendors, thresholds or secrets. Nothing already published moves.
+
+**Reason.** The workbench is offered as something to check and to run yourself, and it must stay complete without anyone's private code. What only a public service for strangers needs has rules and thresholds that are deliberately not published (SPEC 18.4). A narrow, tested seam lets both exist without a fork.
+
+**What it changes.** "Purpose and users" above: published compute-based pricing and breaking even are no longer aims of this repository. This repository is to deploy nothing by itself and to hold no deployment secrets (SPEC 17.12, 18.5), which supersedes ADR-146 and ADR-095 item 9 as plans: the deploy workflow keeps working as ADR-146 describes until gate step 1's "deploy your own" task replaces it, and `apps/api/scripts/productionConfig.mjs` comes to take its domain and Worker name as inputs (`PLAN.md` M18.5). The seam itself is built in `PLAN.md` M18.1 to M18.3, each interface with its own record when it lands (SPEC 17.14 rule 7).
+
+### ADR-149: The workbench is one public application; only the listed touchpoints follow the server's capabilities
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 2.
+
+**Decision.** There is one build of the workbench and no private screens inside it. A hosted service's website and its operator console are separate applications. Inside the workbench the screens change with the server in a fixed list of places only, driven by `GET /api/capabilities`: the sign-in screen, the visitor prompt, the banner for a waiting or suspended account, the title-bar meter, the load indicator, the run dialog's refusal text, the Publish command, the feedback target and the footer (SPEC 17.15). With every optional capability off, the screens are exactly the open default. Extra routes a server mounts return data, not screens, and only under `/api/x/*`, `/api/admin/x/*` and `/webhooks/*` (SPEC 17.14 rule 4).
+
+**Reason.** One build keeps the public workbench and whatever a server runs the same code, so the footer's commit means something. A fixed list keeps the seam small and reviewable.
+
+**What it changes.** Nothing that is built. The capabilities route arrives in gate step 1 and the touchpoints in gate step 5 (`PLAN.md` M18, M22). The admin dashboard of M13 stays in this repository as the tool of whoever runs a server (SPEC 16).
+
+### ADR-150: What is public and what is not: usage metering in solver time, lanes on one host, the estimator, sign-in with an allowlist, spaces, share links, examples and the dashboard are public; quotas, fleet scheduling, open sign-up and a library are not in this repository
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 3.
+
+**Decision.** Public, in this repository: usage metering and the Usage page; lanes and slot classes on one host; the estimator; Google and GitHub sign-in with an email allowlist; spaces; share links; shared team spaces (after launch); examples; the admin dashboard as it is today; the verification suite. Not in this repository: quotas on solver time, scheduling across many hosts, open sign-up and waitlists, a public library, single sign-on (SPEC 14 to 17).
+
+For usage this means (SPEC 15): there is no money in the workbench. Every mesh and solve job records the seconds it held its slot, by cause, once per try; a user sees what they used and an admin what everyone used; the workbench itself never refuses work for lack of it. The ledger stays append-only and physics-critical-grade, its unit becomes integer seconds of solver time, and one exported function, `grantSeconds(db, userId, seconds, reason, actor)`, is the only way code outside the billing module adds an entry. The words credits, wallet, balance, cost, price, rate and charge leave everything a user reads (SPEC 0.8 item 6). A server that rations solver time does so through the `Entitlements` interface of the seam and reads the ledger; it never writes usage itself (SPEC 15.5).
+
+**Reason.** One organisation running its own server needs to see who used what; it does not need a wallet. Showing seconds of solver time makes users economical on their own, and keeps the arithmetic that any quota depends on in public, tested code.
+
+**What it changes.** Supersedes ADR-080 (the wallet page, the play-money grant and the refusal of a run its balance cannot cover) and ADR-084 (the `SELF_HOSTED` switch: the workbench always behaves as it did with the switch on). Changes ADR-033 (the unit: seconds in place of micro-credits at a rate), ADR-086 (the daily storage charge is switched off; the measurement of bytes per user, the retention sweep and the pin stay) and ADR-120 (usage shown and nothing refused is now the rule everywhere, not a mode). Supersedes the "Pricing decisions" section above for this repository. None of this is built yet: the code follows the older records until `PLAN.md` M18.4 merges, and the conversion of the ledger's unit with its migration gets its own record before that change (SPEC 15.7 item 1).
+
+### ADR-151: A contributor licence agreement replaces DCO sign-off before any outside pull request is merged
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 4.
+
+**Decision.** As Appendix A row 4 and SPEC 18.5 and 22.2. This decision was recorded in full on the same day as ADR-147, with the agreement's text (`docs/CLA.md`), the choice of signing check and the maintainer's steps; this record ties it to its row of the appendix and adds nothing to it.
+
+**What it changes.** The process decision "Contributions" above and the DCO App's part of ADR-021, both through ADR-147.
+
+### ADR-152: Four workspaces with ribbons, a command search and a start page; Ansys wording; the tree and its status marks stay
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 5.
+
+**Decision.** The interface is rebuilt as four workspaces, Prepare, Model, Solve and Results, each with its own ribbon, following the structure FieldCraft made familiar in open FEA, with the wording of Ansys Mechanical (SPEC 13). A command search (Ctrl+K) and a start page at `/app` are added. Every ribbon command is one entry of a single command registry, from which the ribbon, the search, the keyboard map and the greyed "planned" state are all drawn. What does not change: the simulation tree with its status marks is the spine of every workspace, Run is enabled only when every required node is complete, and the settings panel keeps its Enter, Esc and autosave contract. A workspace changes the ribbon and the viewer's mode, never the model.
+
+**Reason.** Preparation and meshing grow from two commands to a whole tab set with the engine (ADR-155), which one ribbon of five tabs cannot hold. The structure is acknowledged openly as FieldCraft's lead (SPEC 1.1, 22.3).
+
+**What it changes.** Builds on, and changes the layout of, ADR-094 (header, one ribbon, floating controls), ADR-115 and ADR-134 (the tree) and ADR-118 (the results ribbon): the existing commands are placed in the new ribbons and every existing browser test must pass in the new shell before anything is added (SPEC 20.2 step 2, `PLAN.md` M19). The stack stays: React, the project's own style tokens and its own three.js viewer (SPEC 13.12).
+
+### ADR-153: Anyone can open the examples read-only; sign-in is needed to change or run
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 6.
+
+**Decision.** The start page carries ready-made examples, and the verification cases (ADR-159). A person who is not signed in can open any of them read-only at `/app/s/<id>`: the tree and panels, the viewer, contours, probes, cut planes, linearisation tables and the report download all work, because none needs a server job. Anything that would change the model or queue a job opens a prompt whose wording comes from the server's capabilities. A signed-in user presses "Copy to my projects" and gets a private, editable project with the stored run included. The example routes carry no private data and accept no writes; a server can switch visitor mode off (SPEC 13.4). Examples belong to one system-owned space, readable by anyone where visitor mode is on and writable by no one (SPEC 14.2); their definitions are files in this repository.
+
+**Reason.** A first look should not need an account, and a first result should come within minutes of signing in. It replaces the private tutorial project as the first thing a new user meets.
+
+**What it changes.** Nothing that is built; today every route needs a signed-in user except the share link of ADR-083. It needs the spaces migration and the isolation tests extended to the system space (`PLAN.md` M19).
+
+### ADR-154: The launch offers the four linear analyses plus a short list of supports, loads and plots; planned items show greyed in the ribbon
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 7.
+
+**Decision.** The analyses at launch are the four already built: linear static, modal (frequencies only), steady-state thermal and thermal stress. Added for launch: cylindrical support, bearing load, line load, pressure by formula, load-case combinations, and path and XY plots (SPEC 0.5, 8.1, 9.1, 11.3). A feature specified for a later block appears greyed in its place in the ribbon with a "planned" tag, never in Simple mode, and never more than the specification names (SPEC 13.2 rule 6, 13.3).
+
+**Reason.** The linear set is verified and live; the additions are the small ones static-equipment work asks for first. Greying planned items shows the road without half-building it.
+
+**What it changes.** The "After the gate" list above. Every new load and support lands with a verification case and a row of the coverage matrix, as the testing rules require (SPEC 19.5, `PLAN.md` M21).
+
+### ADR-155: The mesh0 engine is folded into the worker as an intact public package, at its state after Wave D, and is then frozen as a separate project
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 8.
+
+**Decision.** The mesh0 preparation and meshing engine enters this repository as the Python package `worker/mesh0_mesher/`, intact, at the commit where its Wave D gate run was merged, relicensed AGPL-3.0-or-later by its author (SPEC 4.9). It brings its geometry kernel, its Gmsh workers, its repair engine, its data contracts and its re-mapping code. Its web service, job store, pricing and `.inp` writer are not on the product path, and its browser engine is not carried over. The ClearFEA worker stays the only thing the API talks to and calls the engine through one adapter, `worker/clearfea_worker/prep/`; nothing downstream reads an engine file. The deck rule stands: the CalculiX input is written only by the deck generator. The engine's part corpus, pilot models and tests become a test tier of this repository. Its pinned versions (`cadquery-ocp-novtk` 8.0.1.1.0, `mmgpy` 0.18.0) join `worker/uv.lock` beside Gmsh 4.15.2.
+
+**Reason.** Healing, defeaturing, virtual topology, full sizing controls, swept hexahedra and repair exist and are tested there; one adapter keeps ClearFEA's own files, identity chain and deck generator as the only path to a run.
+
+**What it changes.** Builds on ADR-002 (Gmsh stays the mesher; the engine's kernel supplies what Gmsh's OpenCASCADE wrapper lacks), ADR-028 and ADR-045 (the mesh job) and the volume mesh format, which gains version 3 with version 2 files still readable. The adapter is a physics-critical module (`CLAUDE.md`). Nothing is built yet (`PLAN.md` M20).
+
+### ADR-156: Meshing runs on the server only
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 9.
+
+**Decision.** Import, preparation and meshing run in the worker, in a Light slot. The browser keeps the STEP preview and the checks before upload that it has today. A preview mesh in the browser is a possible experiment after launch, not part of the launch (SPEC 4.9, 13.12).
+
+**Reason.** One mesher, one set of pinned versions and one face identity chain; the engine's browser build is not carried over.
+
+**What it changes.** Nothing; it confirms ADR-117 (the server import stays the face authority).
+
+### ADR-157: At launch the engine offers everything that serves solid structural and thermal analysis from STEP; other capabilities are held back; bonds stay the default between bodies
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 10.
+
+**Decision.** Exposed at launch: healing with visible options, the geometry check, split, imprint, defeaturing, virtual topology, the full sizing set, hexahedra by sweeping (one-to-one, stacked, revolved and blocks) with tetrahedra as the fallback per body and the reason shown, the quality report and automatic repair (SPEC 3, 4). Held back, present in the package and not reachable from the API or the ribbon: STL and OBJ input with wrapping, inflation layers, shell meshes and mid-surfaces, large-assembly instancing, IGES and BREP input (SPEC 4.12). A held-back capability is switched on by a change to the adapter's allow-list together with its verification cases, never by a setting. Between bodies, bonds stay the default; meshing a group of bodies with shared faces is an option per group (SPEC 7.1).
+
+**Reason.** A body is all hex or not hex, hex means swept, and hex and tet bodies cannot share nodes; bonds are built and verified and contact will need separate faces.
+
+**What it changes.** Lifts non-goal 7 of the prototype (no hexahedral meshing) for swept hexahedra. Hexahedra force work in the deck generator (face-based loads, consistent nodal forces), in bonds and in the result reader, each physics-critical (SPEC 4.10). Nothing is built yet (`PLAN.md` M20).
+
+### ADR-158: The engine's mid-surface, shell and fastener code is present and switched off until the Code_Aster and nonlinear blocks
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 11.
+
+**Decision.** The engine's mid-surface extraction and shell meshing wait for the Code_Aster block, which opens by testing the engine's CalculiX shell decks against a solid reference, to confirm or revise the rule that shells go to Code_Aster. The fastener manager waits for the nonlinear block, with bolt pretension (SPEC 4.12, 20.3). Each shows greyed as a planned item.
+
+**Reason.** Shells have no solver route here until Code_Aster, and fasteners need contact and pretension in the solver path.
+
+**What it changes.** Nothing that is built.
+
+### ADR-159: The verification cases are published on the start page; users can copy and run them and compare with the reference
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 12.
+
+**Decision.** Every case of `verification/cases/` and both acceptance cases appear on the start page's Verification tab, each with what is checked, its reference value and source, ClearFEA's result, the difference in percent and the mesh refinement table. Anyone can open a case read-only; a signed-in user copies it with the stored run and can run it; a comparison panel then shows the reference, their value and the difference, as numbers and without verdict words (SPEC 19.6). Cases based on published benchmarks state the problem in the project's own words and cite the source.
+
+**Reason.** Trust is offered as something to check, not something to take (SPEC 1.6 item 6).
+
+**What it changes.** Adds to ADR-092 (the results page in the repository stays). Copy-and-run with the comparison panel may slip under the cut line; the read-only pages may not (ADR-162). Nothing is built yet (`PLAN.md` M19, M21).
+
+### ADR-160: A public library and a requests board are not part of the workbench
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 13.
+
+**Decision.** The workbench has no public library of users' projects and no requests board. Both are a hosted service's features, built after launch and specified with it. The workbench leaves one hook: where the server's capabilities say so, a Publish command appears on a run and calls a route the server provides (SPEC 14.4, 17.15). Every project is private, always; the share link of ADR-083 stays the way to show one run.
+
+**Reason.** A library needs licence terms, quality marks and moderation, which only a public service has. What ships here in its place is the examples and the verification cases, which are the project's own.
+
+**What it changes.** Nothing that is built.
+
+### ADR-161: After launch: a first nonlinear slice, the nozzle template, the rest of nonlinear, the remaining templates, Code_Aster, then platform features
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 14.
+
+**Decision.** After launch the blocks come in this order (SPEC 20.3): N1, contact, elastic-plastic materials and large deflection with load steps; T1, the nozzle on a cylindrical shell, with geometry replace and the convergence helper; N2, buckling, bolt pretension, remote displacement and springs; T2, the remaining templates and the Triya CAD 3D handoff; A, shells and beams through Code_Aster; P, the public API, SDK and MCP server, shared team spaces, Microsoft sign-in and a sandboxed bring-your-own-deck job. The first releases after launch carry anything moved by the cut line and the report's verification record. Phase 1 is not a date: it is declared by the maintainer when the list of SPEC 20.4 is met.
+
+**Reason.** Code_Aster comes after the templates because a second solver doubles the physics-critical code.
+
+**What it changes.** Supersedes the "After the gate" list above.
+
+### ADR-162: A cut line: five groups may slip past launch in a stated order, and four things may not
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 15.
+
+**Decision.** If time presses, these move to the first releases after launch without reopening the gate, in this order, and show greyed until they ship: (1) block hex, then stacked and revolved sweeps; (2) the defeaturing and virtual-topology commands; (3) bearing load, line load, pressure by formula and load-case combinations; (4) command search and XY plots; (5) copy-and-run on the Verification tab. Never cut: the extension seam; the workspace shell and the Examples tab; stress linearisation; the sandbox review and the isolation tests (SPEC 20.2).
+
+**Reason.** One maintainer with a full-time job: a gate instead of a date, and a written order for what gives way.
+
+**What it changes.** `PLAN.md` marks each affected task with its cut number.
+
+### ADR-163: `docs/SPEC.md` specifies the workbench only; the launch report and its plan are withdrawn
+2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 16.
+
+**Decision.** `docs/SPEC.md` version 3.0 is the specification of everything in this repository and of nothing else; a hosted service has its own specification, kept with it (SPEC 0.2). The order of precedence is SPEC 0.8: the specification is intent, `docs/ARCHITECTURE.md` is what is built, `docs/SPEC-STATUS.md` maps one to the other, and a decision recorded in this file after the specification's date wins over it. A session builds a specification item only when `docs/PLAN.md` names it.
+
+**What it changes.** The specification of 2026-10-27 is replaced. `docs/SAAS-LAUNCH-REPORT.md` (2026-10-31) is superseded and removed from the repository, and its plan is withdrawn: it was never entered in `PLAN.md` and was never recorded as decisions here, except for the deploy from release tags (ADR-146, now superseded as a plan by ADR-148). `PLAN.md` instead carries one milestone per gate step of SPEC 20.2 (M18 to M24), and `docs/SESSION-PROMPTS.md` keeps only prompts for workbench work. The October specification's 59 feature numbers are retired; `docs/SPEC-STATUS.md` keeps them in a column.
