@@ -5,8 +5,9 @@
 // Capabilities) are defined here from the code as built. The call sites for people and jobs
 // are wired (M18.2, ADR-166): sign-up, standing, the job checks, the two hooks, the extra routes
 // and tasks, and the capabilities; so are those for scheduling and machines (M18.3, ADR-167):
-// the claim's pick, the host's token, the load view and the provisioner. `usage` and
-// `onLedgerEntry` are not asked yet (M18.4; docs/ARCHITECTURE.md, "Extensions").
+// the claim's pick, the host's token, the load view and the provisioner; and so are those for
+// usage (M18.4, ADR-169): `usage` behind GET /api/usage and `onLedgerEntry` after every entry
+// (docs/ARCHITECTURE.md, "Extensions").
 //
 // This file imports nothing of an extension, and nothing else in this repository knows that
 // any implementation other than `openDefaults` exists.

@@ -548,7 +548,7 @@ Mesh 2.5 mm, 1 mm local, 85994 elements, 129217 nodes; 38 s from upload to resul
 
 ### Ledger
 
-The wallet ledger over the whole run: every charge the cases made, against the costs their runs recorded (DECISIONS.md ADR-090).
+The ledger over the whole run: the solver time the cases used, against the solve time their runs recorded (DECISIONS.md ADR-090, ADR-169).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -612,7 +612,7 @@ Mesh 6 mm, 119405 elements, 176853 nodes; 150 s from upload to result. Reference
 
 ### Ledger
 
-The wallet ledger over the whole run: every charge the cases made, against the costs their runs recorded (DECISIONS.md ADR-090).
+The ledger over the whole run: the solver time the cases used, against the solve time their runs recorded (DECISIONS.md ADR-090, ADR-169).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |

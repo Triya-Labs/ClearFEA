@@ -13,13 +13,13 @@ const labels: Record<HealthState["kind"], string> = {
 export function StatusBar({
   user,
   onSignOut,
-  onWallet,
+  onUsage,
   onProfile,
   onAdmin,
 }: {
   user?: SessionUser;
   onSignOut?: () => void;
-  onWallet?: () => void;
+  onUsage?: () => void;
   onProfile?: () => void;
   onAdmin?: () => void;
 }) {
@@ -50,9 +50,9 @@ export function StatusBar({
               Admin
             </button>
           )}
-          {onWallet && (
-            <button type="button" className="link-button" onClick={onWallet}>
-              Wallet
+          {onUsage && (
+            <button type="button" className="link-button" onClick={onUsage}>
+              Usage
             </button>
           )}
           {onProfile && (

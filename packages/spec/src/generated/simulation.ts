@@ -1007,7 +1007,7 @@ export interface Quantity2 {
 export interface MeshResponse {
   mesh: MeshView;
   /**
-   * Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or charged.
+   * Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or counted.
    */
   reused?: boolean;
 }
@@ -1271,7 +1271,7 @@ export interface StopLimit {
   seconds: number;
 }
 /**
- * A solving run as it goes (M8.2): when the worker took it (null while queued), the time since then when the answer was made, what that time costs so far at the run's rate (elapsed time rounded up to whole seconds, as metering bills it; null while queued and for runs that are not metered), and whether its owner has asked to cancel it and the worker has not stopped yet.
+ * A solving run as it goes (M8.2): when the worker took it (null while queued), the time since then when the answer was made, and whether its owner has asked to cancel it and the worker has not stopped yet.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "RunProgress".
@@ -1279,10 +1279,6 @@ export interface StopLimit {
 export interface RunProgress {
   startedAt: string | null;
   elapsedMs: number | null;
-  /**
-   * Micro-credits.
-   */
-  costSoFar: number | null;
   cancelling: boolean;
 }
 /**
@@ -1311,20 +1307,17 @@ export interface RunMesh {
   elementCount: number | null;
 }
 /**
- * The machine size a run was billed on and its rate, fixed when the run started (ADR-033). Money is in whole micro-credits: 1,000,000 is one credit.
+ * Where a run was solved (SPEC 15.4, ADR-169): its slot class (as built, the lane: a run is solved in the solve lane, ADR-165 item 2) and the host whose worker took it, null while it waits and for runs from before workers reported one.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
- * via the `definition` "RunMachine".
+ * via the `definition` "RunSlot".
  */
-export interface RunMachine {
-  size: string;
-  /**
-   * Micro-credits per hour of billable time.
-   */
-  ratePerHour: number;
+export interface RunSlot {
+  slotClass: "solve" | "light";
+  host: string | null;
 }
 /**
- * The failure classification of a failed run (M8.4, docs/ARCHITECTURE.md section 6): user_fault when the cause is the owner's setup or choice, so the time used is charged; platform_fault when it is a fault in ClearFEA, which is not charged. cause is the code the worker or the API gave, for example singular_matrix, out_of_memory or worker_lost. A cancelled or stopped run has no failure: its status says why it ended, and its time is charged.
+ * The failure classification of a failed run (M8.4, docs/ARCHITECTURE.md section 6): user_fault when the cause is the owner's setup or choice, so the time used counts; platform_fault when it is a fault in ClearFEA, which counts nothing. cause is the code the worker or the API gave, for example singular_matrix, out_of_memory or worker_lost. A cancelled or stopped run has no failure: its status says why it ended, and its time counts.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "RunFailure".
@@ -1334,18 +1327,17 @@ export interface RunFailure {
   cause: string;
 }
 /**
- * What a finished run's solve job cost (ADR-033). billedSeconds is the measured time rounded up to whole seconds; amount is billedSeconds times the hourly rate over 3600, in micro-credits rounded to the nearest one. charged is false when the job failed through a fault in ClearFEA, which the user does not pay for; amount is then 0.
+ * The solver time a finished run's solve job used (SPEC 15.2, ADR-169). seconds is the time it held its slot, rounded up to whole seconds; counted is false when the job failed through a fault in ClearFEA, whose time is recorded but not counted as the owner's use.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
- * via the `definition` "RunCost".
+ * via the `definition` "RunUsage".
  */
-export interface RunCost {
-  billedSeconds: number;
-  amount: number;
-  charged: boolean;
+export interface RunUsage {
+  seconds: number;
+  counted: boolean;
 }
 /**
- * What a run is estimated to cost on one machine size (M2.12, ADR-049). Money is in whole micro-credits: 1,000,000 is one credit.
+ * Whether a run fits one machine size (M2.12, ADR-049). Sizes are internal: the user interface does not show them (SPEC 15.4).
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "SizeEstimate".
@@ -1358,20 +1350,12 @@ export interface SizeEstimate {
    */
   memoryBytes: number;
   /**
-   * Micro-credits per hour of billable time.
-   */
-  ratePerHour: number;
-  /**
-   * The estimated seconds, billed at this size's rate.
-   */
-  cost: number;
-  /**
    * Whether the size's usable memory holds the estimated peak memory with the estimator's margin.
    */
   fits: boolean;
 }
 /**
- * Memory, time and cost estimated for solving a simulation on its mesh, from the estimator's fitted coefficients (packages/spec/estimator.json, ADR-049), and the machine size recommended: the smallest that fits, or null when none does.
+ * Memory and time estimated for solving a simulation on its mesh, from the estimator's fitted coefficients (packages/spec/estimator.json, ADR-049), and the machine size recommended: the smallest that fits, or null when none does.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "RunEstimate".
@@ -1481,10 +1465,7 @@ export interface RunView {
    * The files stored for the run, known once it has finished; empty while it solves.
    */
   files: RunFileName[];
-  /**
-   * Null for runs made before M1.11, which were not metered.
-   */
-  machine: RunMachine | null;
+  slot: RunSlot;
   /**
    * The estimate made when the run started (ADR-049); null for runs made before M2.12.
    */
@@ -1496,7 +1477,7 @@ export interface RunView {
   /**
    * Known once the run has finished; null while it solves and for runs that were not metered.
    */
-  cost: RunCost | null;
+  usage: RunUsage | null;
   status: RunStatus;
   /**
    * What the solve job is doing: queued, then the worker's stage.
@@ -1616,7 +1597,7 @@ export interface CreatedShareLinkResponse {
   token: string;
 }
 /**
- * A succeeded run as anyone holding its share link sees it (M8.7): the frozen setup, mesh, versions and results, without the owner's machine, estimate or cost.
+ * A succeeded run as anyone holding its share link sees it (M8.7): the frozen setup, mesh, versions and results, without the owner's slot, estimate or usage.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "SharedRunView".
@@ -1748,9 +1729,9 @@ export const validateRunSoftware = validator<RunSoftware>(schema, "RunSoftware")
 export const validateRunMesh = validator<RunMesh>(schema, "RunMesh");
 export const RunFileNameValues = ["deck.inp", "solver.log", "results.frd", "results.dat", "surface.bin", "fields.bin", "nodes.bin"] as const satisfies readonly RunFileName[];
 export const validateRunFileName = validator<RunFileName>(schema, "RunFileName");
-export const validateRunMachine = validator<RunMachine>(schema, "RunMachine");
+export const validateRunSlot = validator<RunSlot>(schema, "RunSlot");
 export const validateRunFailure = validator<RunFailure>(schema, "RunFailure");
-export const validateRunCost = validator<RunCost>(schema, "RunCost");
+export const validateRunUsage = validator<RunUsage>(schema, "RunUsage");
 export const validateSizeEstimate = validator<SizeEstimate>(schema, "SizeEstimate");
 export const validateRunEstimate = validator<RunEstimate>(schema, "RunEstimate");
 export const validateEstimateResponse = validator<EstimateResponse>(schema, "EstimateResponse");

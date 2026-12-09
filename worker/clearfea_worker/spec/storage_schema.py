@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 type Storage = Annotated[Any, Field(title="Storage")]
 """
-Wire shapes of the storage route (M8.6, ADR-086; docs/ARCHITECTURE.md section 4). Sizes are in bytes; money is in whole micro-credits (1,000,000 is one credit). Each message is a definition under $defs.
+Wire shapes of the storage route (M8.6, ADR-086; docs/ARCHITECTURE.md section 4). Sizes are in bytes. Each message is a definition under $defs.
 """
 
 
@@ -57,7 +57,7 @@ class StorageRun(BaseModel):
 
 class StorageView(BaseModel):
     """
-    The signed-in user's storage: every file kept for them, by kind, against the free allowance, and the runs that hold raw solver output, newest first. The daily sweep removes raw output past its retention period and charges the bytes above the allowance at the rate per GiB per day.
+    The signed-in user's storage: every file kept for them, by kind, against the free allowance, and the runs that hold raw solver output, newest first. The daily sweep removes raw output past its retention period. Storage above the allowance is shown, not charged (SPEC 15.6, ADR-169).
     """
 
     model_config = ConfigDict(
@@ -68,10 +68,6 @@ class StorageView(BaseModel):
     free_bytes: Annotated[int, Field(alias="freeBytes", ge=0)]
     """
     The free allowance.
-    """
-    rate_per_gib_day: Annotated[int, Field(alias="ratePerGibDay", ge=0)]
-    """
-    Micro-credits per GiB per day stored above the allowance.
     """
     retention_days: Annotated[int, Field(alias="retentionDays", ge=0)]
     """

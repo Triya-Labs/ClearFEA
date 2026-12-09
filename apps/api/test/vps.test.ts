@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // API VPS mode (M12.4, ADR-120): the solver host's check-ins, the refusal while it is silent, the
-// queue position per lane, and the wallet that shows usage only (ADR-106 item 6).
-import { validateAdminResponse, validateHostCheckInResponse, validateJobResponse, validateWalletResponse } from "@clearfea/spec";
+// queue position per lane, and the usage meter, the same on the solver host as anywhere (ADR-169).
+import { validateAdminResponse, validateHostCheckInResponse, validateJobResponse, validateUsageMeter } from "@clearfea/spec";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { latestHost } from "../src/db/hosts";
@@ -10,7 +10,6 @@ import { machineMode } from "../src/db/machines";
 import type { Env } from "../src/env";
 import { app } from "../src/index";
 import { HOST_OFFLINE } from "../src/jobs/limits";
-import { balanceRefuses } from "../src/selfHosting";
 
 const BOB = "00000000-0000-4000-8000-000000000b0b";
 const TOKEN = "test-worker-token";
@@ -64,13 +63,6 @@ describe("machine modes (M12.4)", () => {
     expect(machineMode({ MACHINES: "cloud" })).toBe("cloud");
     expect(machineMode({ MACHINES: undefined })).toBe("local");
     expect(machineMode({ MACHINES: "aws" })).toBe("local");
-  });
-
-  it("lets no balance refuse work on the solver host or when self-hosted (ADR-106 item 6, ADR-084)", () => {
-    expect(balanceRefuses({ MACHINES: "vps" })).toBe(false);
-    expect(balanceRefuses({ SELF_HOSTED: "true" })).toBe(false);
-    expect(balanceRefuses({ MACHINES: "cloud" })).toBe(true);
-    expect(balanceRefuses({})).toBe(true);
   });
 });
 
@@ -151,12 +143,12 @@ describe("queue position on the solver host (M12.4)", () => {
   });
 });
 
-describe("wallet and admin page on the solver host (M12.4)", () => {
-  it("say the wallet shows usage only", async () => {
-    const onHost = validateWalletResponse(await (await call("GET", "/api/wallet", { cookie: alice })).json());
-    expect(onHost.ok && onHost.value.usageOnly).toBe(true);
-    const local = validateWalletResponse(await (await call("GET", "/api/wallet", { cookie: alice, bindings: env })).json());
-    expect(local.ok && local.value.usageOnly).toBe(false);
+describe("usage and admin page on the solver host (M12.4)", () => {
+  it("show the same usage meter on the solver host as locally (ADR-169)", async () => {
+    const onHost = validateUsageMeter(await (await call("GET", "/api/usage", { cookie: alice })).json());
+    const local = validateUsageMeter(await (await call("GET", "/api/usage", { cookie: alice, bindings: env })).json());
+    expect(onHost.ok && onHost.value.quota).toBeNull();
+    expect(local.ok && local.value.quota).toBeNull();
   });
 
   it("show the solver host to the admin", async () => {

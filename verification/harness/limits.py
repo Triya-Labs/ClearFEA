@@ -226,8 +226,8 @@ def run_limit(
     if local:
         row["ccxPeakGiB"] = round(watch.ccx_peak / GIB, 2)
         row["leastAvailableGiB"] = round(watch.least_available / GIB, 2)
-    row["machine"] = run["machine"]
-    row["billedSeconds"] = (run.get("cost") or {}).get("billedSeconds")
+    row["slot"] = run["slot"]
+    row["billedSeconds"] = (run.get("usage") or {}).get("seconds")
     if run["status"] != "succeeded":
         row["problem"] = f"The run {run['status']}: {run['problem']}"
         return row

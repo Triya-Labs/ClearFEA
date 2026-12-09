@@ -116,7 +116,7 @@ export function EventsTab({ onSignedOut }: { onSignedOut: (notice?: string) => v
         </EmptyState>
       ) : (
         <section className="admin-card" aria-label="Events">
-          <table className="wallet-table admin-events-table" aria-label="Events">
+          <table className="sheet-table admin-events-table" aria-label="Events">
             <thead>
               <tr>
                 <th>Time (UTC)</th>

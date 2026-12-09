@@ -2,8 +2,9 @@
 // Runs (docs/ARCHITECTURE.md section 4, ADR-030). Functions used on behalf of a user take the
 // user id and filter on owner_id. recordRunOutcome is called for a job the worker holds, and
 // touches only that job's own run. A run's spec and mesh are written once, at creation; its
-// versions and file list are completed once, when its job ends (ADR-032). Its machine size and
-// cost are its solve job's, fixed when the job is queued and when it ends (ADR-033); its
+// versions and file list are completed once, when its job ends (ADR-032). Its machine size, slot
+// and solver time are its solve job's, fixed when the job is queued, claimed and ended (ADR-033,
+// ADR-169); its
 // estimate is written once, at creation (ADR-049). Its pin and the removal of its raw solver
 // output are about storage, not its inputs, and change later (M8.6, ADR-086).
 
@@ -11,10 +12,10 @@ import type {
   ElementOrder,
   FailureCategory,
   JobStatus,
-  RunCost,
+  RunUsage,
   RunEstimate,
   RunFailure,
-  RunMachine,
+  RunSlot,
   Quantity,
   RunFileName,
   RunMesh,
@@ -42,13 +43,16 @@ export interface Run {
   mesh: RunMesh;
   software: RunSoftware;
   files: RunFileName[];
-  /** From the solve job: its machine size and rate, and once it has ended, its cost (ADR-033). */
-  machine: RunMachine | null;
+  /** From the solve job: the machine size it was queued on, internal (SPEC 15.4); null before M1.11. */
+  machineSize: string | null;
+  /** From the solve job: its slot class and the host whose worker took it (ADR-169). */
+  slot: RunSlot;
   /** The estimate made when the run started; null for runs from before M2.12. */
   estimate: RunEstimate | null;
   /** When the run is stopped if it has not finished, kept on its solve job (M8.3); null before M8.3. */
   stopLimit: StopLimit | null;
-  cost: RunCost | null;
+  /** From the solve job once it has ended: the seconds it held its slot and whether they count (ADR-169). */
+  usage: RunUsage | null;
   status: RunStatus;
   problem: string | null;
   /** Who is at fault for a failed run and the cause, from its solve job (M8.4); null unless failed. */
@@ -120,10 +124,9 @@ interface RunRow {
   job_stop_multiplier: number | null;
   job_stop_after_seconds: number | null;
   job_machine_size: string | null;
-  job_rate_per_hour: number | null;
+  job_host: string | null;
   job_billed_seconds: number | null;
-  job_cost: number | null;
-  job_charged: number;
+  job_counted: number;
   mesh_size: string;
   mesh_order: ElementOrder;
   mesh_nodes: number | null;
@@ -153,19 +156,17 @@ function toRun(row: RunRow): Run {
     },
     software: { ...UNKNOWN_SOFTWARE, ...(row.software === null ? {} : JSON.parse(row.software)) },
     files: row.files === null ? [] : JSON.parse(row.files),
-    machine:
-      row.job_machine_size === null || row.job_rate_per_hour === null
-        ? null
-        : { size: row.job_machine_size, ratePerHour: row.job_rate_per_hour },
+    machineSize: row.job_machine_size,
+    slot: { slotClass: "solve", host: row.job_host },
     estimate: row.estimate === null ? null : JSON.parse(row.estimate),
     stopLimit:
       row.job_stop_multiplier === null || row.job_stop_after_seconds === null
         ? null
         : { multiplier: row.job_stop_multiplier, seconds: row.job_stop_after_seconds },
-    cost:
-      row.job_billed_seconds === null || row.job_cost === null
+    usage:
+      row.job_billed_seconds === null || row.job_machine_size === null
         ? null
-        : { billedSeconds: row.job_billed_seconds, amount: row.job_cost, charged: row.job_charged === 1 },
+        : { seconds: row.job_billed_seconds, counted: row.job_counted === 1 },
     // The runs table keeps 'failed' for every run that ended without results; the job says
     // whether its owner cancelled it (M8.2, ADR-085) or its stop limit stopped it (M8.3).
     status: row.status === "failed" ? (JOB_RUN_STATUS[row.job_status] ?? "failed") : row.status,
@@ -207,9 +208,13 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                        CASE WHEN jobs.claimed_at IS NULL THEN NULL
                             ELSE MAX(0, CAST(ROUND((julianday('now') - julianday(jobs.claimed_at)) * 86400000) AS INTEGER))
                        END AS job_elapsed_ms,
-                       jobs.machine_size AS job_machine_size, jobs.rate_per_hour AS job_rate_per_hour,
-                       jobs.billed_seconds AS job_billed_seconds, jobs.cost AS job_cost,
-                       EXISTS (SELECT 1 FROM ledger_entries l WHERE l.job_id = jobs.id) AS job_charged,
+                       jobs.machine_size AS job_machine_size, jobs.billed_seconds AS job_billed_seconds,
+                       COALESCE((SELECT h.name FROM hosts h
+                                  WHERE jobs.claimed_by = h.name || '-solve' OR jobs.claimed_by = h.name || '-light'
+                                  ORDER BY length(h.name) DESC LIMIT 1), jobs.claimed_by) AS job_host,
+                       (EXISTS (SELECT 1 FROM ledger_entries l WHERE l.job_id = jobs.id AND l.kind = 'use')
+                        AND NOT EXISTS (SELECT 1 FROM ledger_entries l WHERE l.job_id = jobs.id AND l.kind = 'return'))
+                         AS job_counted,
                        meshes.size AS mesh_size, meshes.element_order AS mesh_order,
                        meshes.node_count AS mesh_nodes, meshes.element_count AS mesh_elements,
                        (SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = runs.simulation_id AND r2.owner_id = runs.owner_id
@@ -373,12 +378,12 @@ export async function setRunPinned(db: D1Database, userId: string, runId: string
 export type CancelOutcome = "ended" | "asked" | "finished";
 
 /** What the owner is told about a run cancelled before the worker took it. */
-const CANCELLED_QUEUED = "You cancelled the run before the solver started, so nothing was charged. Run it again for results.";
+const CANCELLED_QUEUED = "You cancelled the run before the solver started, so no solver time was counted. Run it again for results.";
 
 /**
  * Cancels the user's solving run, in one batch: a run whose job is still queued ends at once,
- * uncharged; a run whose job a worker holds is marked to stop, and the worker's next heartbeat
- * tells it to (it then reports the time it used, which is charged). Returns which happened, or
+ * counting nothing; a run whose job a worker holds is marked to stop, and the worker's next
+ * heartbeat tells it to (it then reports the time it used, which counts). Returns which happened, or
  * "finished" when the run had already ended (or is not the user's).
  */
 export async function cancelRun(db: D1Database, userId: string, runId: string): Promise<CancelOutcome> {
@@ -389,8 +394,7 @@ export async function cancelRun(db: D1Database, userId: string, runId: string): 
         `UPDATE jobs
             SET status = 'cancelled', stop_requested = 'cancelled', stop_requested_at = ${NOW},
                 finished_at = ${NOW}, billable_ms = 0,
-                billed_seconds = CASE WHEN rate_per_hour IS NULL THEN NULL ELSE 0 END,
-                cost = CASE WHEN rate_per_hour IS NULL THEN NULL ELSE 0 END
+                billed_seconds = CASE WHEN machine_size IS NULL THEN NULL ELSE 0 END
           WHERE id = ${job} AND owner_id = ? AND status = 'queued'`,
       )
       .bind(runId, userId, userId),

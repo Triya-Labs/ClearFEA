@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { describe, expect, it } from "vitest";
-import { billedSeconds, chargeFor, costOf, isMetered } from "../src/billing/cost";
-import { meshFundsProblem, runFundsProblem } from "../src/billing/wallet";
+// The usage module (M18.4, SPEC 15, ADR-168, ADR-169): solver time by cause, the ledger's entries
+// and their constraints, grantSeconds and its hook, the rule that nothing outside billing/ writes
+// a ledger entry, and the migration that converted the ledger from micro-credits to seconds.
+import { applyD1Migrations, env } from "cloudflare:test";
+import { beforeAll, describe, expect, it } from "vitest";
+import { grantSeconds, listLedger, usedSince, useStatement } from "../src/billing/ledger";
+import { billedSeconds, isMetered, useFor } from "../src/billing/usage";
+import { type Extensions, openDefaults } from "../src/extensions";
+import type { Seam } from "../src/seam";
+import { OPEN } from "./seam";
 
-describe("billed seconds", () => {
+describe("measured seconds", () => {
   it("rounds the measured milliseconds up to whole seconds", () => {
     expect([0, 1, 999, 1000, 1001, 59_999].map(billedSeconds)).toEqual([0, 1, 1, 1, 2, 60]);
   });
@@ -15,53 +22,28 @@ describe("billed seconds", () => {
   });
 });
 
-describe("cost", () => {
-  it("is seconds times the hourly rate over 3600, rounded to the nearest micro-credit", () => {
-    expect(costOf(3600, 1_000_000)).toBe(1_000_000);
-    expect(costOf(1, 1_000_000)).toBe(278); // 277.78
-    expect(costOf(1, 1_800)).toBe(1); // 0.5 rounds up
-    expect(costOf(1, 1_799)).toBe(0); // 0.4997 rounds down
-    expect(costOf(0, 1_000_000)).toBe(0);
-    expect(costOf(86_400, 0)).toBe(0);
-  });
-
-  it("is exact for a month of time at a large rate", () => {
-    const seconds = 30 * 86_400;
-    expect(costOf(seconds, 360_000_000)).toBe(seconds * 100_000);
-  });
-
-  it("refuses a product too large to compute exactly", () => {
-    expect(() => costOf(2_592_000, 4_000_000_000)).toThrow(RangeError);
-  });
-});
-
-describe("who pays", () => {
-  it("charges a success and a failure in the user's setup, not a fault in ClearFEA", () => {
-    expect(chargeFor(2500, 3_600_000, { status: "succeeded" })).toEqual({
+describe("what counts (SPEC 15.2)", () => {
+  it("counts a success and a failure in the user's setup, not a fault in ClearFEA", () => {
+    expect(useFor(2500, { status: "succeeded" })).toEqual({ billableMs: 2500, billedSeconds: 3, counted: true });
+    expect(useFor(2500, { status: "failed", failureCategory: "user_fault" })).toEqual({
       billableMs: 2500,
       billedSeconds: 3,
-      cost: 3000,
-      charged: true,
+      counted: true,
     });
-    expect(chargeFor(2500, 3_600_000, { status: "failed", failureCategory: "user_fault" })).toMatchObject({
-      cost: 3000,
-      charged: true,
-    });
-    expect(chargeFor(2500, 3_600_000, { status: "failed", failureCategory: "platform_fault" })).toEqual({
+    expect(useFor(2500, { status: "failed", failureCategory: "platform_fault" })).toEqual({
       billableMs: 2500,
       billedSeconds: 3,
-      cost: 0,
-      charged: false,
+      counted: false,
     });
   });
 
-  it("charges the time a cancelled or stopped job used (M8.2)", () => {
+  it("counts the time a cancelled or stopped job used (M8.2)", () => {
     for (const status of ["cancelled", "stopped_at_limit"] as const) {
-      expect(chargeFor(2500, 3_600_000, { status })).toMatchObject({ billedSeconds: 3, cost: 3000, charged: true });
+      expect(useFor(2500, { status })).toEqual({ billableMs: 2500, billedSeconds: 3, counted: true });
     }
   });
 
-  it("meters meshing and solving only; import is free", () => {
+  it("meters meshing and solving only", () => {
     expect(["noop", "import", "mesh", "solve", "report"].filter((t) => isMetered(t as never))).toEqual([
       "mesh",
       "solve",
@@ -69,19 +51,276 @@ describe("who pays", () => {
   });
 });
 
-describe("funds (M8.1, ADR-080)", () => {
-  it("let a run start when its estimated cost is at most the balance", () => {
-    expect(runFundsProblem(1000, 1000, "small")).toBeNull();
-    expect(runFundsProblem(1000, 0, "small")).toBeNull();
-    expect(runFundsProblem(999, 1000, "medium")).toBe(
-      "This run is estimated to cost 0.001 credits on the medium machine size, and your wallet holds 0.000999 credits. Open the wallet to see what was charged, or choose a smaller machine size or a coarser mesh.",
-    );
-    expect(runFundsProblem(-5, 0, "small")).not.toBeNull();
+/** A user of this file's own, so no other test's entries are counted. */
+async function newUser(name: string): Promise<string> {
+  const id = crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO users (id, login, name) VALUES (?, ?, ?)").bind(id, `${name}-${id}`, name).run();
+  return id;
+}
+
+/** A solve job of `userId`'s that `worker` holds, as a claim leaves it. */
+async function heldJob(userId: string, worker: string): Promise<string> {
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    `INSERT INTO jobs (id, owner_id, type, status, claimed_by, machine_size) VALUES (?, ?, 'solve', 'running', ?, 'medium')`,
+  )
+    .bind(id, userId, worker)
+    .run();
+  return id;
+}
+
+/** A seam whose `onLedgerEntry` hook records what it is told. */
+function recording(): { seam: Seam; told: Array<{ ownerId: string; seconds: number; kind: string }> } {
+  const told: Array<{ ownerId: string; seconds: number; kind: string }> = [];
+  const ext: Extensions = {
+    ...openDefaults,
+    hooks: {
+      ...openDefaults.hooks,
+      async onLedgerEntry(_env, entry) {
+        told.push(entry);
+      },
+    },
+  };
+  return { seam: { ext, waitUntil: null }, told };
+}
+
+describe("grantSeconds (SPEC 15.7 item 5)", () => {
+  it("writes a grant with its reason and actor, and tells the hook", async () => {
+    const user = await newUser("granted");
+    const { seam, told } = recording();
+    const entry = await grantSeconds(env.DB, user, 3600, "  Extra time for a long run ", "admin-1", { env, seam });
+    expect(entry).toMatchObject({ kind: "grant", reason: "Extra time for a long run", seconds: 3600, jobId: null, actor: "admin-1" });
+    expect(told).toEqual([{ ownerId: user, seconds: 3600, kind: "grant" }]);
+    expect(await listLedger(env.DB, user)).toEqual([entry]);
   });
 
-  it("let a mesh be made only above a zero balance", () => {
-    expect(meshFundsProblem(1)).toBeNull();
-    expect(meshFundsProblem(0)).toContain("holds 0 credits");
-    expect(meshFundsProblem(-833)).toContain("holds -0.000833 credits");
+  it("refuses anything but a whole number of seconds, 1 or more, and an empty reason or actor", async () => {
+    const user = await newUser("refused");
+    const { seam, told } = recording();
+    for (const seconds of [0, -1, 1.5, Number.NaN, 2 ** 53]) {
+      await expect(grantSeconds(env.DB, user, seconds, "why", "who", { env, seam })).rejects.toThrow(RangeError);
+    }
+    await expect(grantSeconds(env.DB, user, 60, " ", "who", { env, seam })).rejects.toThrow(RangeError);
+    await expect(grantSeconds(env.DB, user, 60, "why", "", { env, seam })).rejects.toThrow(RangeError);
+    expect(await listLedger(env.DB, user)).toEqual([]);
+    expect(told).toEqual([]);
+  });
+
+  it("is not use: a grant does not count toward the time used", async () => {
+    const user = await newUser("not-use");
+    await grantSeconds(env.DB, user, 500, "why", "who", { env, seam: OPEN });
+    expect(await usedSince(env.DB, user, "2000-01-01T00:00:00.000Z")).toBe(0);
+  });
+});
+
+describe("the ledger's table (ADR-168 item 5)", () => {
+  it("takes one use per job, only while the worker holds it", async () => {
+    const user = await newUser("once");
+    const job = await heldJob(user, "w-once");
+    const active = "('claimed', 'running')";
+    expect((await useStatement(env.DB, "someone-else", job, 7, active).run()).meta.changes).toBe(0);
+    expect((await useStatement(env.DB, "w-once", job, 7, active).run()).meta.changes).toBe(1);
+    await expect(useStatement(env.DB, "w-once", job, 7, active).run()).rejects.toThrow(/UNIQUE/);
+    expect(await listLedger(env.DB, user)).toMatchObject([{ kind: "use", reason: "solve", seconds: 7, jobId: job, actor: null }]);
+    expect(await usedSince(env.DB, user, "2000-01-01T00:00:00.000Z")).toBe(7);
+  });
+
+  it("refuses entries no rule allows", async () => {
+    const user = await newUser("checks");
+    const job = await heldJob(user, "w-checks");
+    const insert = (kind: string, reason: string, seconds: number, jobId: string | null, actor: string | null) =>
+      env.DB.prepare("INSERT INTO ledger_entries (owner_id, kind, reason, seconds, job_id, actor) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(user, kind, reason, seconds, jobId, actor)
+        .run();
+    await expect(insert("charge", "solve", 1, job, null)).rejects.toThrow(/CHECK/);
+    await expect(insert("use", "solve", -1, job, null)).rejects.toThrow(/CHECK/);
+    await expect(insert("use", "solve", 1, null, null)).rejects.toThrow(/CHECK/);
+    await expect(insert("use", "storage", 1, job, null)).rejects.toThrow(/CHECK/);
+    await expect(insert("use", "solve", 1, job, "admin")).rejects.toThrow(/CHECK/);
+    await expect(insert("return", "reclassified", 1, job, null)).rejects.toThrow(/CHECK/);
+    await expect(insert("return", "reclassified", 1, null, "admin")).rejects.toThrow(/CHECK/);
+    await expect(insert("grant", "why", 1, job, "admin")).rejects.toThrow(/CHECK/);
+    await expect(insert("grant", "why", 1, null, null)).rejects.toThrow(/CHECK/);
+    expect(await listLedger(env.DB, user)).toEqual([]);
+  });
+
+  it("counts a return against the use it gives back", async () => {
+    const user = await newUser("returned");
+    const job = await heldJob(user, "w-returned");
+    await useStatement(env.DB, "w-returned", job, 40, "('running')").run();
+    await env.DB.prepare(
+      "INSERT INTO ledger_entries (owner_id, kind, reason, seconds, job_id, actor) VALUES (?, 'return', 'reclassified', 40, ?, 'admin')",
+    )
+      .bind(user, job)
+      .run();
+    expect(await usedSince(env.DB, user, "2000-01-01T00:00:00.000Z")).toBe(0);
+  });
+});
+
+describe("who writes the ledger (SPEC 15.7 item 5)", () => {
+  it("is billing/ only: no other source file inserts a ledger entry", () => {
+    const sources = import.meta.glob("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
+    expect(Object.keys(sources).length).toBeGreaterThan(50);
+    const writers = Object.entries(sources)
+      .filter(([, text]) => /(INSERT|UPDATE|DELETE)[\s\S]{0,40}ledger_entries|REPLACE\s+INTO\s+ledger_entries/i.test(text))
+      .map(([path]) => path)
+      .sort();
+    expect(writers).toEqual(["../src/billing/ledger.ts"]);
+  });
+
+  it("is not written by a migration after the conversion, nor by the seed", () => {
+    const later = env.TEST_MIGRATIONS.filter((m) => m.name >= "0042");
+    for (const migration of [...later, ...env.TEST_SEED]) {
+      expect(migration.queries.join("\n")).not.toMatch(/ledger_entries/i);
+    }
+  });
+});
+
+describe("migration 0041, the ledger in seconds (ADR-168)", () => {
+  const db = () => env.MIGRATION_DB;
+  const rows = async <T>(sql: string): Promise<T[]> => (await db().prepare(sql).all<T>()).results;
+  // Old amounts, in micro-credits, per user: what each had granted and charged before.
+  const before = new Map<string, { granted: number; charged: number; storage: number }>();
+
+  beforeAll(async () => {
+    const index = env.TEST_MIGRATIONS.findIndex((m) => m.name.startsWith("0041_"));
+    expect(index).toBeGreaterThan(0);
+    await applyD1Migrations(db(), env.TEST_MIGRATIONS.slice(0, index));
+    const user = (id: string) => db().prepare("INSERT INTO users (id, login, name) VALUES (?, ?, ?)").bind(id, id, id);
+    const job = (id: string, owner: string, type: string, rate: number, seconds: number) =>
+      db()
+        .prepare(
+          `INSERT INTO jobs (id, owner_id, type, status, machine_size, rate_per_hour, billed_seconds, cost)
+           VALUES (?, ?, ?, 'succeeded', 'medium', ?, ?, ?)`,
+        )
+        .bind(id, owner, type, rate, seconds, Math.floor((seconds * rate + 1800) / 3600));
+    // The old charge statement: amount negative, the running balance after it.
+    let seq = 0;
+    const balances = new Map<string, number>();
+    const entry = (owner: string, amount: number, reason: string, jobId: string | null) => {
+      seq += 1;
+      const balance = (balances.get(owner) ?? 0) + amount;
+      balances.set(owner, balance);
+      const totals = before.get(owner) ?? { granted: 0, charged: 0, storage: 0 };
+      if (reason === "storage") totals.storage += amount;
+      else if (amount > 0) totals.granted += amount;
+      else totals.charged += amount;
+      before.set(owner, totals);
+      return db()
+        .prepare(
+          `INSERT INTO ledger_entries (seq, owner_id, amount, balance, reason, job_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(seq, owner, amount, balance, reason, jobId, `2026-11-0${seq % 9 + 1}T10:00:00.000Z`);
+    };
+    const cost = (seconds: number, rate: number) => Math.floor((seconds * rate + 1800) / 3600);
+    await db().batch([
+      user("ann"),
+      user("ben"),
+      user("cat"),
+      // ann: the sign-up grant, then a mesh and two runs at one credit an hour.
+      entry("ann", 100_000_000, "grant", null),
+      job("ann-m1", "ann", "mesh", 1_000_000, 12),
+      entry("ann", -cost(12, 1_000_000), "mesh", "ann-m1"),
+      job("ann-s1", "ann", "solve", 1_000_000, 1),
+      entry("ann", -cost(1, 1_000_000), "solve", "ann-s1"),
+      job("ann-s2", "ann", "solve", 1_000_000, 4321),
+      entry("ann", -cost(4321, 1_000_000), "solve", "ann-s2"),
+      // ben: a run on the large size, two credits an hour, and a day's storage charge.
+      entry("ben", 100_000_000, "grant", null),
+      job("ben-s1", "ben", "solve", 2_000_000, 100),
+      entry("ben", -cost(100, 2_000_000), "solve", "ben-s1"),
+      entry("ben", -4_975, "storage", null),
+      db()
+        .prepare(
+          `INSERT INTO storage_charges (owner_id, day, used_bytes, free_bytes, rate_per_gib_day, amount, ledger_seq)
+           VALUES ('ben', '2026-11-20', 5866471936, 5368709120, 10000, 4975, ?)`,
+        )
+        .bind(seq),
+      // cat: amounts that fall on and beside half a second, 1250/9 and 1389/9 micro-credits away.
+      // Their jobs ran at half a credit an hour, so their amounts are not their billed seconds.
+      entry("cat", 100_000_000, "grant", null),
+      job("cat-m1", "cat", "mesh", 500_000, 4),
+      entry("cat", -139, "mesh", "cat-m1"), // 0.5004 s: rounds up to 1
+      job("cat-m2", "cat", "mesh", 500_000, 4),
+      entry("cat", -138, "mesh", "cat-m2"), // 0.4968 s: rounds down to 0
+      job("cat-s1", "cat", "solve", 500_000, 12),
+      entry("cat", -417, "solve", "cat-s1"), // 1.5012 s: rounds up to 2
+    ]);
+    await applyD1Migrations(db(), env.TEST_MIGRATIONS);
+  });
+
+  /** A user's totals after the conversion, in seconds, by kind. */
+  async function totalAfter(owner: string) {
+    const [row] = await rows<{ granted: number; used: number; entries: number }>(
+      `SELECT COALESCE(SUM(CASE kind WHEN 'grant' THEN seconds END), 0) AS granted,
+              COALESCE(SUM(CASE kind WHEN 'use' THEN seconds END), 0) AS used, COUNT(*) AS entries
+         FROM ledger_entries WHERE owner_id = '${owner}'`,
+    );
+    return row;
+  }
+
+  it("shows each user's totals before and after: one credit an hour, to the nearest second", async () => {
+    // Before, in micro-credits.
+    expect(Object.fromEntries(before)).toEqual({
+      ann: { granted: 100_000_000, charged: -(3333 + 278 + 1_200_278), storage: 0 },
+      ben: { granted: 100_000_000, charged: -55_556, storage: -4_975 },
+      cat: { granted: 100_000_000, charged: -(139 + 138 + 417), storage: 0 },
+    });
+    // After, in seconds: a 100-credit grant is 100 hours; ann's jobs at one credit an hour come back
+    // to exactly the seconds they were billed (12 + 1 + 4321); ben's run at two credits an hour
+    // converts at its amount (200 s for 100 s billed); cat's rows round each on their own.
+    expect(await totalAfter("ann")).toEqual({ granted: 360_000, used: 12 + 1 + 4321, entries: 4 });
+    expect(await totalAfter("ben")).toEqual({ granted: 360_000, used: 200, entries: 2 });
+    expect(await totalAfter("cat")).toEqual({ granted: 360_000, used: 1 + 0 + 2, entries: 4 });
+  });
+
+  it("gives every job at one credit an hour exactly its billed seconds", async () => {
+    const mismatched = await rows<{ id: string }>(
+      `SELECT j.id FROM jobs j JOIN ledger_entries l ON l.job_id = j.id
+        WHERE j.rate_per_hour = 1000000 AND l.seconds <> j.billed_seconds`,
+    );
+    expect(mismatched).toEqual([]);
+  });
+
+  it("keeps every entry's seq and time, and names the kinds", async () => {
+    const entries = await rows<Record<string, unknown>>(
+      "SELECT seq, owner_id, kind, reason, seconds, job_id, actor, created_at FROM ledger_entries WHERE owner_id = 'ann' ORDER BY seq",
+    );
+    expect(entries).toEqual([
+      { seq: 1, owner_id: "ann", kind: "grant", reason: "signup", seconds: 360_000, job_id: null, actor: "system", created_at: "2026-11-02T10:00:00.000Z" },
+      { seq: 2, owner_id: "ann", kind: "use", reason: "mesh", seconds: 12, job_id: "ann-m1", actor: null, created_at: "2026-11-03T10:00:00.000Z" },
+      { seq: 3, owner_id: "ann", kind: "use", reason: "solve", seconds: 1, job_id: "ann-s1", actor: null, created_at: "2026-11-04T10:00:00.000Z" },
+      { seq: 4, owner_id: "ann", kind: "use", reason: "solve", seconds: 4321, job_id: "ann-s2", actor: null, created_at: "2026-11-05T10:00:00.000Z" },
+    ]);
+  });
+
+  it("moves storage charges out of the ledger, whole", async () => {
+    expect(await rows("SELECT * FROM retired_storage_charges")).toEqual([
+      {
+        owner_id: "ben",
+        day: "2026-11-20",
+        used_bytes: 5866471936,
+        free_bytes: 5368709120,
+        rate_per_gib_day: 10000,
+        amount: 4975,
+        ledger_seq: 7,
+        created_at: "2026-11-08T10:00:00.000Z",
+      },
+    ]);
+    expect(await rows("SELECT seq FROM ledger_entries WHERE seq = 7")).toEqual([]);
+    expect(await rows("SELECT name FROM sqlite_master WHERE name = 'storage_charges'")).toEqual([]);
+  });
+
+  it("retires the sign-up grant and storage charge settings and takes the specification's storage values", async () => {
+    const settings = await rows<{ name: string; value: number }>(
+      `SELECT name, value FROM settings
+        WHERE name IN ('signup_grant_micro_credits', 'storage_rate_per_gib_day', 'storage_free_bytes', 'raw_output_retention_days')
+        ORDER BY name`,
+    );
+    expect(settings).toEqual([
+      { name: "raw_output_retention_days", value: 14 },
+      { name: "storage_free_bytes", value: 2 * 2 ** 30 },
+    ]);
   });
 });

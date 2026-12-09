@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Storage per user (M8.6, ADR-086): what each user keeps in R2, measured from the files
 // themselves under owners/<id>/, and the daily sweep that removes raw solver output past its
-// retention period and charges storage above the free allowance. Reads are owner-scoped; the
+// retention period. Storage above the free allowance is shown, not charged (SPEC 15.6, ADR-169).
+// Reads are owner-scoped; the
 // sweep is the one caller that goes over every user, and it runs only from the scheduled handler.
 
 import type { RunFileName, StorageKind, StoragePart } from "@clearfea/spec";
-import { storageDayCost } from "../billing/storage";
 import { RAW_OUTPUT, runKey } from "./runs";
 import { storageSettings } from "./settings";
 import { purgeTrash } from "./trash";
@@ -24,7 +24,7 @@ export function storageKind(relativeKey: string): StorageKind {
     return "results";
   }
   // Nothing else is written under owners/<id>/; count anything that is as results, so it is
-  // still measured and charged.
+  // still measured.
   return "results";
 }
 
@@ -108,23 +108,19 @@ export async function runsWithRawOutput(db: D1Database, userId: string): Promise
 }
 
 export interface SweepSummary {
-  /** The UTC day the sweep charged for. */
+  /** The UTC day of the sweep. */
   day: string;
   /** Projects and folders purged from the trash (M14.2, ADR-124). */
   purgedProjects: number;
   purgedFolders: number;
   /** Runs whose raw output the sweep removed. */
   removed: number;
-  /** Users charged for storage above the allowance on this day by this sweep. */
-  charged: number;
 }
 
 /**
  * The daily storage sweep. First purges projects and folders in the trash past its retention
- * period, with their files (M14.2), so they are not charged for; then removes the raw solver output of every unpinned run that
- * ended at least the retention period before `now`; then measures each user's storage and
- * charges the day's cost of what is above the free allowance, once per user per UTC day, so
- * running the sweep again on the same day changes nothing.
+ * period, with their files (M14.2); then removes the raw solver output of every unpinned run that
+ * ended at least the retention period before `now`. Running it again changes nothing.
  */
 export async function sweepStorage(db: D1Database, files: R2Bucket, now: Date): Promise<SweepSummary> {
   const purged = await purgeTrash(db, files, now);
@@ -152,30 +148,5 @@ export async function sweepStorage(db: D1Database, files: R2Bucket, now: Date): 
     await files.delete(RAW_OUTPUT.map((name) => runKey(run.owner_id, run.id, name)));
     removed += 1;
   }
-  const { results: users } = await db.prepare("SELECT id FROM users ORDER BY id").all<{ id: string }>();
-  let charged = 0;
-  for (const user of users) {
-    const { usedBytes } = await measureStorage(files, user.id);
-    const amount = storageDayCost(usedBytes, settings.freeBytes, settings.ratePerGibDay);
-    if (amount === 0) continue;
-    const notYet = "NOT EXISTS (SELECT 1 FROM storage_charges WHERE owner_id = ? AND day = ?)";
-    const [entry] = await db.batch([
-      db
-        .prepare(
-          `INSERT INTO ledger_entries (owner_id, amount, balance, reason)
-           SELECT ?, ?, COALESCE((SELECT l.balance FROM ledger_entries l
-                                   WHERE l.owner_id = ? ORDER BY l.seq DESC LIMIT 1), 0) - ?, 'storage'
-            WHERE ${notYet}`,
-        )
-        .bind(user.id, -amount, user.id, amount, user.id, day),
-      db
-        .prepare(
-          `INSERT INTO storage_charges (owner_id, day, used_bytes, free_bytes, rate_per_gib_day, amount, ledger_seq)
-           SELECT ?, ?, ?, ?, ?, ?, last_insert_rowid() WHERE ${notYet}`,
-        )
-        .bind(user.id, day, usedBytes, settings.freeBytes, settings.ratePerGibDay, amount, user.id, day),
-    ]);
-    if (entry?.meta.changes === 1) charged += 1;
-  }
-  return { day, purgedProjects: purged.projects, purgedFolders: purged.folders, removed, charged };
+  return { day, purgedProjects: purged.projects, purgedFolders: purged.folders, removed };
 }

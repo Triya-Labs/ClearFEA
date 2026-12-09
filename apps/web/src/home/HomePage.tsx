@@ -95,7 +95,7 @@ export function HomePage({
   onOpenProject: (id: string) => void;
   onSignedOut: (problem: string) => void;
   statusBar: ReactNode;
-  /** The wallet or admin page, drawn over the home. */
+  /** The Usage or admin page, drawn over the home. */
   overlays: ReactNode;
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });

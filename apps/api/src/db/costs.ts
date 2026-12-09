@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The dashboard's Costs tab (M13.3, ADR-113, ADR-128): one calendar month's (UTC) machine time
-// and charges by user and by job type, beside what the beta costs each month used or not. Read by
-// the admin only, so not owner-scoped; ids, addresses and totals, never a project's name or model.
+// The dashboard's Month tab (M13.3, ADR-113, ADR-128, ADR-169): one calendar month's (UTC) machine
+// time and solver time used by user and by job type, beside the hosting amounts the admin noted.
+// Read by the admin only, so not owner-scoped; ids, addresses and totals, never a project's name or model.
 
 import type { CostsResponse, JobType } from "@clearfea/spec";
 import { fixedCosts } from "./settings";
@@ -26,20 +26,19 @@ interface UserRow {
   jobs: number;
   solve_runs: number;
   machine_seconds: number;
-  job_micro_credits: number;
-  storage_micro_credits: number;
+  used_seconds: number;
 }
 
 interface TypeRow {
   type: JobType;
   jobs: number;
   machine_seconds: number;
-  job_micro_credits: number;
+  used_seconds: number;
 }
 
 /**
  * The month's usage. Jobs count in the month they finished (as the Users tab counts them), with
- * their billed machine time; charges count in the month their ledger entry was written. Users
+ * their measured machine time; solver time used counts in the month its ledger entry was written. Users
  * with nothing in the month are left out; the largest machine time comes first.
  */
 export async function monthCosts(db: D1Database, month: string): Promise<CostsResponse> {
@@ -47,7 +46,7 @@ export async function monthCosts(db: D1Database, month: string): Promise<CostsRe
   return { month, solverHostCents: fixed.solverHostCents, platformCents: fixed.platformCents, ...usage };
 }
 
-/** The usage of jobs that finished and charges written in [from, to), as `monthCosts` counts a month (M13.4). */
+/** The usage of jobs that finished and ledger entries written in [from, to), as `monthCosts` counts a month (M13.4). */
 export async function usageBetween(
   db: D1Database,
   { from, to }: { from: string; to: string },
@@ -60,14 +59,12 @@ export async function usageBetween(
                   COALESCE(SUM(billed_seconds), 0) AS machine_seconds
              FROM jobs WHERE finished_at >= ?1 AND finished_at < ?2 GROUP BY owner_id
          ), l AS (
-           SELECT owner_id, -SUM(CASE WHEN job_id IS NOT NULL THEN amount ELSE 0 END) AS job_micro_credits,
-                  -SUM(CASE WHEN reason = 'storage' THEN amount ELSE 0 END) AS storage_micro_credits
-             FROM ledger_entries WHERE created_at >= ?1 AND created_at < ?2 AND amount < 0 GROUP BY owner_id
+           SELECT owner_id, MAX(0, SUM(CASE kind WHEN 'use' THEN seconds WHEN 'return' THEN -seconds ELSE 0 END)) AS used_seconds
+             FROM ledger_entries WHERE created_at >= ?1 AND created_at < ?2 AND kind IN ('use', 'return') GROUP BY owner_id
          )
          SELECT u.id, u.name, u.email, COALESCE(j.jobs, 0) AS jobs, COALESCE(j.solve_runs, 0) AS solve_runs,
                 COALESCE(j.machine_seconds, 0) AS machine_seconds,
-                COALESCE(l.job_micro_credits, 0) AS job_micro_credits,
-                COALESCE(l.storage_micro_credits, 0) AS storage_micro_credits
+                COALESCE(l.used_seconds, 0) AS used_seconds
            FROM users u LEFT JOIN j ON j.owner_id = u.id LEFT JOIN l ON l.owner_id = u.id
           WHERE j.owner_id IS NOT NULL OR l.owner_id IS NOT NULL
           ORDER BY machine_seconds DESC, jobs DESC, u.id`,
@@ -77,8 +74,9 @@ export async function usageBetween(
     db
       .prepare(
         `SELECT j.type, COUNT(*) AS jobs, COALESCE(SUM(j.billed_seconds), 0) AS machine_seconds,
-                COALESCE(-SUM(l.amount), 0) AS job_micro_credits
-           FROM jobs j LEFT JOIN ledger_entries l ON l.job_id = j.id
+                COALESCE(SUM((SELECT MAX(0, SUM(CASE l.kind WHEN 'use' THEN l.seconds ELSE -l.seconds END))
+                                FROM ledger_entries l WHERE l.job_id = j.id AND l.kind IN ('use', 'return'))), 0) AS used_seconds
+           FROM jobs j
           WHERE j.finished_at >= ?1 AND j.finished_at < ?2
           GROUP BY j.type ORDER BY machine_seconds DESC, j.type`,
       )
@@ -92,25 +90,23 @@ export async function usageBetween(
     jobs: row.jobs,
     solveRuns: row.solve_runs,
     machineSeconds: row.machine_seconds,
-    jobMicroCredits: row.job_micro_credits,
-    storageMicroCredits: row.storage_micro_credits,
+    usedSeconds: row.used_seconds,
   }));
-  const sum = (key: "jobs" | "solveRuns" | "machineSeconds" | "jobMicroCredits" | "storageMicroCredits") =>
+  const sum = (key: "jobs" | "solveRuns" | "machineSeconds" | "usedSeconds") =>
     byUser.reduce((total, user) => total + user[key], 0);
   return {
     totals: {
       jobs: sum("jobs"),
       solveRuns: sum("solveRuns"),
       machineSeconds: sum("machineSeconds"),
-      jobMicroCredits: sum("jobMicroCredits"),
-      storageMicroCredits: sum("storageMicroCredits"),
+      usedSeconds: sum("usedSeconds"),
     },
     byUser,
     byType: types.results.map((row) => ({
       type: row.type,
       jobs: row.jobs,
       machineSeconds: row.machine_seconds,
-      jobMicroCredits: row.job_micro_credits,
+      usedSeconds: row.used_seconds,
     })),
   };
 }

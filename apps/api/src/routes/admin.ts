@@ -438,7 +438,7 @@ const JOB_NAME: Record<AdminJob["type"], string> = {
   report: "report job",
 };
 
-/** Ends a queued, claimed or running job of any user, uncharged, and records who did. */
+/** Ends a queued, claimed or running job of any user, counting nothing, and records who did. */
 admin.post("/jobs/:id/cancel", async (c) => {
   const job = await jobForAdmin(c.env.DB, c.req.param("id"));
   if (job === null) return c.json({ error: NO_JOB }, 404);
@@ -450,14 +450,14 @@ admin.post("/jobs/:id/cancel", async (c) => {
   await recordAdminAction(
     c.env.DB,
     c.var.userId,
-    `Cancelled a ${JOB_NAME[job.type]} (${job.status}, try ${job.attempt}); nothing is charged.`,
+    `Cancelled a ${JOB_NAME[job.type]} (${job.status}, try ${job.attempt}); no solver time is counted.`,
     { action: "job_cancel", jobId: job.id, owner: job.ownerId, status: job.status, attempt: job.attempt },
     job.id,
   );
   return c.json({ job: (await adminJob(c.env.DB, job.id)) as AdminJob } satisfies AdminJobResponse);
 });
 
-/** Takes a claimed or running job from its worker and queues it again, uncharged. */
+/** Takes a claimed or running job from its worker and queues it again, counting nothing. */
 admin.post("/jobs/:id/requeue", async (c) => {
   const job = await jobForAdmin(c.env.DB, c.req.param("id"));
   if (job === null) return c.json({ error: NO_JOB }, 404);
@@ -523,7 +523,7 @@ admin.put("/settings/:name", async (c) => {
   return c.json(await settingsView(c.env.DB));
 });
 
-/** One calendar month's (UTC) usage and the beta's monthly costs, ?month=YYYY-MM, this month by default. */
+/** One calendar month's (UTC) usage and the monthly hosting amounts noted in the settings, ?month=YYYY-MM, this month by default. */
 admin.get("/costs", async (c) => {
   const month = c.req.query("month") ?? currentMonth();
   if (!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month)) {

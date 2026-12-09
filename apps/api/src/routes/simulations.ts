@@ -61,9 +61,6 @@ import {
 } from "@clearfea/spec";
 import { Hono } from "hono";
 import { estimateRun, runSize, simulatedMachine } from "../billing/estimate";
-import { balanceOf } from "../billing/ledger";
-import { meshFundsProblem, runFundsProblem } from "../billing/wallet";
-import { balanceRefuses } from "../selfHosting";
 import { readBody } from "../body";
 import { type Geometry, geometryKey, getGeometry } from "../db/geometries";
 import {
@@ -309,7 +306,7 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
     local: localSizeParams(settings),
   };
   const hash = await meshSettingsHash(meshRequest);
-  // A mesh with the same settings is reused: no job is queued and nothing is charged (ADR-047).
+  // A mesh with the same settings is reused: no job is queued and no solver time is counted (ADR-047).
   const existing = await findReusableMesh(c.env.DB, c.var.userId, hash);
   const reuse =
     existing !== null &&
@@ -317,11 +314,6 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
   if (reuse) {
     return c.json({ mesh: meshView(existing), reused: true } satisfies MeshResponse, 200);
   }
-  // A new mesh is metered; a reused one is free, so only a new one needs funds (ADR-080). A
-  // self-hosted wallet is informational and refuses nothing (ADR-084), nor does the closed
-  // beta's on the solver host (ADR-106 item 6).
-  const noFunds = balanceRefuses(c.env) ? meshFundsProblem(await balanceOf(c.env.DB, c.var.userId)) : null;
-  if (noFunds !== null) return c.json({ error: noFunds }, 409);
   // On the live site, no machine may be startable or the month's machine hours used up (M10.7).
   const noMachine = await machineRefusal(c.env);
   if (noMachine !== null) return c.json({ error: noMachine }, 409);
@@ -380,7 +372,7 @@ async function meshEstimate(env: Env, mesh: Mesh, solver: Solver, kind: RunKind)
 }
 
 /**
- * Memory, time and cost estimated for solving the simulation on its current mesh, per machine
+ * Memory and time estimated for solving the simulation on its current mesh, per machine
  * size, with the size recommended (M2.12, ADR-049). `?solver=` asks for another solver than
  * the saved spec's, so the setup can show the estimate of a choice before it is saved (ADR-063);
  * `?analysis=` and `?modes=` do the same for the analysis and a modal run's modes (M6.3).
@@ -419,14 +411,15 @@ simulations.get("/:id/estimate", async (c) => {
 /**
  * Solves the simulation's saved spec on its current mesh (M1.8, ADR-030). The run keeps a copy
  * of the spec as it is now; later edits to the simulation never change it. A setup that pre-run
- * validation (M1.12, ADR-034) finds incomplete is refused here, so no job is queued or charged;
+ * validation (M1.12, ADR-034) finds incomplete is refused here, so no job is queued or counted;
  * the deck generator still refuses anything that slips past. The run goes on the machine size
  * the body names, or on the recommended one, and keeps the estimate made now (M2.12, ADR-049).
  * The run's copy lists every bond of the geometry, so a spec saved before M4.2 is tied the way
  * the setup shows it (every candidate detected, ADR-059); the deck ties what the list says (M4.3).
  * A mesh with more elements than the spec's solver may solve in the 17 GB solve lane is refused
- * before any machine is used (ADR-063), and so is a run whose estimated cost on its size is more
- * than the wallet holds (M8.1, ADR-080). The run is stopped if it is still solving at its stop
+ * before any machine is used (ADR-063). Nothing is refused for solver time used: only a server's
+ * own rule, through `entitlements.checkRun`, can refuse a run for that (SPEC 15.7 item 4,
+ * ADR-169). The run is stopped if it is still solving at its stop
  * limit, a multiple of the estimated time that the body may set (M8.3, ADR-087).
  */
 simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), async (c) => {
@@ -473,10 +466,6 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   if (latest?.status === "solving") {
     return c.json({ error: "The simulation is already being solved. Wait for that run to finish." }, 409);
   }
-  const noFunds = balanceRefuses(c.env)
-    ? runFundsProblem(await balanceOf(c.env.DB, c.var.userId), size.cost, size.size)
-    : null;
-  if (noFunds !== null) return c.json({ error: noFunds }, 409);
   // On the live site, no machine may be startable or the month's machine hours used up (M10.7).
   const noMachine = await machineRefusal(c.env);
   if (noMachine !== null) return c.json({ error: noMachine }, 409);

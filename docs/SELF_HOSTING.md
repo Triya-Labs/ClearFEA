@@ -49,7 +49,7 @@ The first `make dev` builds the worker image, including CalculiX with the PaStiX
 [dev] Ready: open http://localhost:5173 (API on http://localhost:8787).
 ```
 
-Open http://localhost:5173/app and sign in as `alice` with password `alice-local` (a second account, `bob` / `bob-local`, is there to check that users cannot see each other's work). Each account starts with 100 play-money credits.
+Open http://localhost:5173/app and sign in as `alice` with password `alice-local` (a second account, `bob` / `bob-local`, is there to check that users cannot see each other's work). Each account's meshes and runs count solver time, in seconds, on its Usage page.
 
 To stop, press Ctrl-C in the terminal. Your projects, runs and files stay on disk for the next `make dev`.
 
@@ -86,23 +86,9 @@ make dev BUILD_CA=/path/to/company-ca-bundle.crt
 
 The certificate is handed to the build as a BuildKit secret and never copied into the image (ADR-012).
 
-## Self-hosting mode
+## Usage
 
-On your own machine the play-money wallet should not get in your way. Turn on self-hosting mode (ADR-084) by adding one line to `apps/api/.dev.vars`, which `make dev` creates on its first start:
-
-```
-SELF_HOSTED=true
-```
-
-and restart `make dev`. In this mode:
-
-- No run or mesh is refused because the balance is too low; the balance may go below zero.
-- Every mesh and run is still metered and listed in the wallet, so you can see what each one would cost on the hosted service. The wallet page says that it is information only.
-- Everything else is unchanged: element limits, the stop limit on each run, storage accounting and the free checks before a run.
-
-![The wallet in self-hosting mode](images/guide/19-wallet-self-hosted.png)
-
-Without the line (the default) the app behaves as the hosted service will: a run whose estimate is more than the balance is refused before it starts.
+Every mesh and run is metered in whole seconds of solver time and listed on the Usage page (**Usage** in the status bar, or the meter in the title bar), with a CSV download. Nothing is refused for the time used: there is no balance and no switch to set (ADR-169; the `SELF_HOSTED` variable of ADR-084 is gone). Element limits, the stop limit on each run, storage accounting and the free checks before a run work as everywhere.
 
 `apps/api/.dev.vars` also holds the worker token and the secret that signs sign-in cookies. Both start with example values; for a machine you share with others, change `SESSION_SECRET` to a long random string (this signs everyone out) and change `WORKER_TOKEN` (`make dev` passes it to the worker for you).
 
@@ -128,7 +114,7 @@ How long a run takes depends on the mesh. As a guide from the benchmark on the d
 
 | What | Where |
 | --- | --- |
-| Database (users, projects, simulations, runs, wallet) and files (STEP files, meshes, solver input and output, results, reports) | `apps/api/.wrangler/state/`, the local D1 database and R2 store of `wrangler dev` |
+| Database (users, projects, simulations, runs, the ledger of solver time) and files (STEP files, meshes, solver input and output, results, reports) | `apps/api/.wrangler/state/`, the local D1 database and R2 store of `wrangler dev` |
 | Settings and secrets | `apps/api/.dev.vars` |
 | Storage settings (free allowance, raw-output retention, storage rate) | rows of the `settings` table in the database |
 
@@ -175,6 +161,6 @@ ClearFEA is under the GNU Affero General Public License v3.0 or later. You may r
 | `toomanyrequests` from Docker while building | The build pulls its base image through `mirror.gcr.io`, which needs no account; try again later, or sign in to Docker Hub with `docker login`. |
 | An upload stays at "Importing" | The worker is not running or cannot reach the API. Look for `[worker]` lines in the `make dev` terminal. |
 | A run fails as out of memory | The mesh needed more memory than the machine size, or than your machine has. Use a coarser mesh, 4-node elements, or the recommended size; on Windows, give WSL more memory. |
-| A run is refused before it starts | Simulation control lists why, in plain words: something missing in the setup, a mesh over the solver's limit, or (outside self-hosting mode) a balance too low for the estimate. |
+| A run is refused before it starts | Simulation control lists why, in plain words: something missing in the setup or a mesh over the solver's limit. Nothing is refused for the solver time used. |
 
 The `make dev` terminal prefixes every line with `[api]`, `[web]` or `[worker]`, which is the first place to look. When you report a problem, include those lines, and for a failed run its solver log, which its run panel lets you download.

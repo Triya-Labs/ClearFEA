@@ -3,13 +3,14 @@
 // the latest run's stage and solver log while it solves, and its result figures when done.
 // From M1.9 it also chooses what the viewer draws of a succeeded run: the quantity and shape.
 // From M1.10 it shows the run record: when it ran, the mesh and versions it was solved with,
-// whether the setup has changed since, and links to view or download the deck and log. From
-// M1.11 the record also shows the machine size, its rate and what the run cost (ADR-033).
+// whether the setup has changed since, and links to view or download the deck and log. Since
+// M18.4 (ADR-169) the record shows the slot class and host the run was solved on and the solver
+// time it used, in place of M1.11's machine size and cost.
 // From M1.12 the button sits above the plain-language list of what stops the setup from being
 // run (ADR-034); each line opens the tree item it is about. From M2.1 figures are shown in the
 // project's unit system (ADR-038). From M2.12 the panel shows the estimate for the current mesh
-// before a run, with a machine size to run on (the recommended one first), and the record shows
-// the estimate the run started with (ADR-049). From M3.2 the result figures give each support's
+// before a run, and the record shows the estimate the run started with (ADR-049); the run goes on
+// the recommended machine size, which the interface no longer names (M18.4). From M3.2 the result figures give each support's
 // reaction force and moment, each load's total and the balance of loads against reactions
 // (ADR-051), named as in the run's own frozen setup. From M3.7 the result can be shown in units
 // of its own, picked per kind, instead of the unit system's (ADR-056). From M3.8 a succeeded run
@@ -25,7 +26,7 @@
 // the modal fit: limits for the most modes, the solvers that may solve it, the modes asked for.
 // From M8.7 (ADR-083) the owner can make a read-only link to a succeeded run, and revoke it; the
 // shared run's page shows the same results through RunResults. Since M15.3 (ADR-136) a
-// simulation has many runs: the solver, estimate, machine size, stop limit and Run button are the
+// simulation has many runs: the solver, estimate, stop limit and Run button are the
 // Simulation control panel, and each run has its own panel with its progress, results and record.
 // Numbers only: no verdict is ever drawn from them (CLAUDE.md).
 
@@ -42,7 +43,6 @@ import {
   maxElements,
   MIN_STOP_MULTIPLIER,
   type JobWait,
-  type RunEstimate,
   type RunFailure,
   type RunKind,
   type RunFileName,
@@ -63,7 +63,6 @@ import {
 } from "@clearfea/spec";
 import { Fragment, useEffect, useState } from "react";
 import { runFileUrl } from "../api/runs";
-import { credits } from "../billing/credits";
 import { duration, memory } from "../billing/estimate";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import type { Deformation } from "../layout/Viewer";
@@ -257,13 +256,6 @@ function runSolver(run: Pick<RunView, "spec" | "result">): Solver {
   return frozenRunSolver(run.spec, run.result);
 }
 
-/** One machine size as an option: its cores and memory, and whether it is the recommended one. */
-function sizeLabel(size: RunEstimate["sizes"][number], recommended: string | null): string {
-  const label = `${size.size} (${size.cores} cores, ${memory(size.memoryBytes)})`;
-  if (size.size === recommended) return `${label}, recommended`;
-  return size.fits ? label : `${label}, too little memory`;
-}
-
 /** The multiplier typed for the stop limit, or null when it is not a number in range (M8.3). */
 export function stopMultiplier(text: string): number | null {
   const value = Number(text);
@@ -272,30 +264,25 @@ export function stopMultiplier(text: string): number | null {
 }
 
 /**
- * The estimate for the current mesh (ADR-049), the machine size to run on and the stop limit
- * (M8.3). Shown before a run; the chosen size and limit go with the Run button.
+ * The estimate for the current mesh (ADR-049) and the stop limit (M8.3). Shown before a run; the
+ * limit goes with the Run button, and the run goes on the recommended size (M18.4).
  */
 function Estimate({
   state,
-  size,
-  onSizeChange,
   multiplier,
   onMultiplierChange,
 }: {
   state: EstimateState;
-  size: string | null;
-  onSizeChange: (size: string) => void;
   /** The stop limit's multiplier as typed. */
   multiplier: string;
   onMultiplierChange: (multiplier: string) => void;
 }) {
   if (state.kind === "none") return null;
-  if (state.kind === "loading") return <p className="field-hint">Estimating memory, time and cost…</p>;
+  if (state.kind === "loading") return <p className="field-hint">Estimating memory and time…</p>;
   if (state.kind === "failed") {
     return <p className="field-hint">No estimate: {state.problem}</p>;
   }
   const { estimate } = state;
-  const chosen = estimate.sizes.find((s) => s.size === size);
   const factor = stopMultiplier(multiplier);
   return (
     <section aria-label="Estimate">
@@ -305,25 +292,7 @@ function Estimate({
         <dd>about {memory(estimate.memoryBytes)} at its peak</dd>
         <dt>Time</dt>
         <dd>about {duration(estimate.seconds)}</dd>
-        {chosen !== undefined && (
-          <>
-            <dt>Cost</dt>
-            <dd>
-              about {credits(chosen.cost)} on {chosen.size}
-            </dd>
-          </>
-        )}
       </dl>
-      <label className="field">
-        Machine size
-        <select value={size ?? ""} onChange={(event) => onSizeChange(event.target.value)}>
-          {estimate.sizes.map((s) => (
-            <option key={s.size} value={s.size}>
-              {sizeLabel(s, estimate.recommended)}
-            </option>
-          ))}
-        </select>
-      </label>
       <label className="field">
         Stop limit (× the estimated time)
         <input
@@ -338,7 +307,7 @@ function Estimate({
       <p className="field-hint" data-testid="stop-limit-hint">
         {factor === null
           ? `Enter a multiplier from ${MIN_STOP_MULTIPLIER} to ${MAX_STOP_MULTIPLIER}.`
-          : `The run is stopped if it is still solving after ${limitTime(stopLimitSeconds(estimate.seconds, factor))}, and the time it used is charged.`}
+          : `The run is stopped if it is still solving after ${limitTime(stopLimitSeconds(estimate.seconds, factor))}, and the time it used counts as solver time used.`}
       </p>
       <p className="field-hint">
         Estimated for this mesh's {estimate.nodes.toLocaleString("en-US")} nodes
@@ -348,14 +317,8 @@ function Estimate({
       </p>
       {estimate.recommended === null && (
         <p className="field-hint">
-          By the estimate no machine size has enough memory for this mesh. A coarser mesh, or linear elements, needs
-          less.
-        </p>
-      )}
-      {estimate.recommended !== null && chosen !== undefined && !chosen.fits && (
-        <p className="field-hint">
-          The estimate needs more memory than this size has, so the run may stop for lack of memory, and the time it used
-          is then charged. The recommended size is {estimate.recommended}.
+          By the estimate no solver slot has enough memory for this mesh, so the run may stop for lack of memory, and the
+          time it used then counts. A coarser mesh, or linear elements, needs less.
         </p>
       )}
     </section>
@@ -367,13 +330,11 @@ function limitTime(seconds: number): string {
   return seconds < 60 ? `${seconds} s` : clock(seconds * 1000);
 }
 
-/** The estimate a run started with, on the size it ran on. */
+/** The estimate a run started with. */
 function estimateText(run: RunView): string | null {
   const { estimate } = run;
   if (estimate === null) return null;
-  const size = estimate.sizes.find((s) => s.size === run.machine?.size);
-  const cost = size === undefined ? "" : `, ${credits(size.cost)}`;
-  return `about ${duration(estimate.seconds)} and ${memory(estimate.memoryBytes)} of solver memory${cost}`;
+  return `about ${duration(estimate.seconds)} and ${memory(estimate.memoryBytes)} of solver memory`;
 }
 
 /** What the viewer draws of the run's results: for a modal run (M6.2) the mode whose shape is
@@ -506,12 +467,12 @@ function Reactions({ result, spec, units }: { result: SolveResult; spec: Simulat
       ))}
       {balance === undefined ? (
         <>
-          <dt>Balance</dt>
+          <dt>Load balance</dt>
           <dd className="field-hint">Run again to see reaction moments and the balance of loads and reactions.</dd>
         </>
       ) : (
         <>
-          <dt>Balance, about the origin</dt>
+          <dt>Load balance, about the origin</dt>
           <dd>
             applied {components(balance.appliedForce, units.force, "force")}, reactions{" "}
             {components(balance.reactionForce, units.force, "force")}
@@ -724,14 +685,21 @@ function version(value: string | number | null): string {
 
 export const ORDERS = { 1: "linear tetrahedra (4 nodes)", 2: "quadratic tetrahedra (10 nodes)" } as const;
 
-/** What the run cost, or why there is no cost to show. */
-function costText(run: RunView): string {
-  if (run.machine === null) return "Not metered: the run was made before metering.";
-  if (run.cost === null) return "Counted when the run has finished.";
-  const time = `${run.cost.billedSeconds.toLocaleString("en-US")} s`;
-  if (!run.cost.charged && run.status === "cancelled") return "Nothing: the run was cancelled before the solver started.";
-  if (!run.cost.charged) return `Not charged: the run stopped because of a fault in ClearFEA (${time}).`;
-  return `${credits(run.cost.amount)} for ${time}`;
+/** The solver time a run used, or why none is shown or counted (M18.4, ADR-169). */
+export function solveTimeText(run: Pick<RunView, "usage" | "status">): string {
+  if (run.usage === null) {
+    return run.status === "solving" ? "Counted when the run has finished." : "Not measured: the run was made before metering.";
+  }
+  const time = `${run.usage.seconds.toLocaleString("en-US")} s`;
+  if (!run.usage.counted && run.status === "cancelled") return "None: the run was cancelled before the solver started.";
+  if (!run.usage.counted) return `${time}, not counted: the run stopped because of a fault in ClearFEA.`;
+  return time;
+}
+
+/** Where a run was solved: its slot class and the host whose worker took it (M18.4, ADR-169). */
+export function slotText(run: Pick<RunView, "slot">): string {
+  const lane = run.slot.slotClass === "solve" ? "solve lane" : `${run.slot.slotClass} lane`;
+  return run.slot.host === null ? lane : `${lane} on ${run.slot.host}`;
 }
 
 /** The failure causes the worker and the API give, in plain words (M8.4); others show their code. */
@@ -755,12 +723,12 @@ const FAILURE_CAUSES: Record<string, string> = {
   internal_error: "an internal error",
 };
 
-/** Who is at fault for a failed run and why, with what that means for the cost (M8.4). */
+/** Who is at fault for a failed run and why, with what that means for the time counted (M8.4). */
 export function failureText(failure: RunFailure): string {
   const cause = FAILURE_CAUSES[failure.cause] ?? failure.cause;
   return failure.category === "user_fault"
-    ? `Your setup or choice: ${cause}. The time it used is charged.`
-    : `A fault in ClearFEA: ${cause}. Nothing is charged.`;
+    ? `Your setup or choice: ${cause}. The time it used counts.`
+    : `A fault in ClearFEA: ${cause}. No solver time is counted.`;
 }
 
 /** Time on a running clock: m:ss, or h:mm:ss from an hour. */
@@ -785,8 +753,7 @@ function useTicking(key: unknown): number {
 
 /**
  * A solving run as it goes (M8.2): its stage, how long the solver has had it against the
- * estimate, what that time costs so far against the estimated cost, and a cancel button. The
- * clock runs on between the API's answers; the cost is the API's, refreshed with each one.
+ * estimate, and a cancel button. The clock runs on between the API's answers.
  */
 function RunningJob({
   run,
@@ -804,7 +771,6 @@ function RunningJob({
   const waiting = progress === null || progress.elapsedMs === null;
   const cancelling = progress?.cancelling === true;
   const estimate = run.estimate;
-  const size = estimate?.sizes.find((s) => s.size === run.machine?.size);
   const stage = cancelling
     ? "Cancelling: the solver stops at its next check-in, within a few seconds…"
     : run.stage === "queued" || run.stage === null
@@ -835,15 +801,6 @@ function RunningJob({
               </dd>
             </>
           )}
-          {progress.costSoFar !== null && (
-            <>
-              <dt>Cost so far</dt>
-              <dd data-testid="run-cost-so-far">
-                {credits(progress.costSoFar)}
-                {size !== undefined && <span className="field-hint"> of about {credits(size.cost)} estimated</span>}
-              </dd>
-            </>
-          )}
         </dl>
       )}
       <button type="button" onClick={onCancel} disabled={requesting || cancelling}>
@@ -851,8 +808,8 @@ function RunningJob({
       </button>
       <p className="field-hint">
         {waiting
-          ? "Cancelled before the solver starts, the run costs nothing."
-          : "Cancelled, the run is charged for the time it has used."}{" "}
+          ? "Cancelled before the solver starts, the run counts no solver time."
+          : "Cancelled, the time the run has used counts as solver time used."}{" "}
         It carries on if you close the browser.
       </p>
     </section>
@@ -897,7 +854,7 @@ function RunRecord({ run, currentSpec }: { run: RunView; currentSpec: Simulation
             <span className="field-hint">
               {" "}
               ({SOLVER_LABELS[run.spec.solver]} crashed, so the run was solved again with {SOLVER_LABELS[runSolver(run)]},
-              which gives the same results; the crashed solve was not charged)
+              which gives the same results; the crashed solve was not counted)
             </span>
           )}
         </dd>
@@ -912,14 +869,8 @@ function RunRecord({ run, currentSpec }: { run: RunView; currentSpec: Simulation
         </dd>
         <dt>Deck format</dt>
         <dd>{version(software.deckFormat)}</dd>
-        {run.machine !== null && (
-          <>
-            <dt>Machine</dt>
-            <dd>
-              {run.machine.size}, {credits(run.machine.ratePerHour)} per hour
-            </dd>
-          </>
-        )}
+        <dt>Slot</dt>
+        <dd data-testid="run-slot">{slotText(run)}</dd>
         {estimateText(run) !== null && (
           <>
             <dt>Estimate</dt>
@@ -948,8 +899,8 @@ function RunRecord({ run, currentSpec }: { run: RunView; currentSpec: Simulation
             <dd data-testid="run-failure">{failureText(run.failure)}</dd>
           </>
         )}
-        <dt>Cost</dt>
-        <dd>{costText(run)}</dd>
+        <dt>Solve time</dt>
+        <dd data-testid="run-solve-time">{solveTimeText(run)}</dd>
         {(["deck.inp", "solver.log"] as const).map((name) => (
           <Fragment key={name}>
             <dt>{FILE_LABELS[name]}</dt>
@@ -1119,8 +1070,8 @@ export function RunResults({
 }
 
 /**
- * The simulation control (M15.3, ADR-136): how the next run is solved (the equation solver, the
- * machine size and the stop limit, with the estimate for the mesh runs use), the Run button and
+ * The simulation control (M15.3, ADR-136): how the next run is solved (the equation solver and
+ * the stop limit, with the estimate for the mesh runs use), the Run button and
  * what stops a run now. Each Run makes a new run of the simulation.
  */
 export function SimulationControlPanel({
@@ -1159,22 +1110,9 @@ export function SimulationControlPanel({
   onSolverChange: (solver: Solver) => void;
   requesting: boolean;
   requestProblem?: string;
-  /** Starts a run on the machine size chosen, with the stop limit's multiplier (M8.3). */
-  onRun: (machineSize: string | undefined, stopMultiplier: number) => void;
+  /** Starts a run with the stop limit's multiplier (M8.3), on the recommended size (M18.4). */
+  onRun: (stopMultiplier: number) => void;
 }) {
-  // The size to run on: the recommended one (the largest when none fits) until the user picks
-  // another for this estimate.
-  const [picked, setPicked] = useState<{ estimate: RunEstimate; size: string } | null>(null);
-  const loaded = estimate.kind === "loaded" ? estimate.estimate : null;
-  const size =
-    loaded === null
-      ? null
-      : picked?.estimate === loaded
-        ? picked.size
-        : (loaded.recommended ?? [...loaded.sizes].sort((a, b) => b.memoryBytes - a.memoryBytes)[0]?.size ?? null);
-  const setSize = (chosen: string) => {
-    if (loaded !== null) setPicked({ estimate: loaded, size: chosen });
-  };
   // The stop limit's multiplier as typed; kept for the next run while the panel is open.
   const [multiplier, setMultiplier] = useState(String(DEFAULT_STOP_MULTIPLIER));
   const factor = stopMultiplier(multiplier);
@@ -1186,16 +1124,10 @@ export function SimulationControlPanel({
         again to make another run; earlier runs and their results stay under Runs.
       </p>
       <SolverChoice solver={solver} order={meshOrder} kind={specRunKind(currentSpec)} onChange={onSolverChange} />
-      <Estimate
-        state={estimate}
-        size={size}
-        onSizeChange={setSize}
-        multiplier={multiplier}
-        onMultiplierChange={setMultiplier}
-      />
+      <Estimate state={estimate} multiplier={multiplier} onMultiplierChange={setMultiplier} />
       <button
         type="button"
-        onClick={() => factor !== null && onRun(size ?? undefined, factor)}
+        onClick={() => factor !== null && onRun(factor)}
         disabled={blockers.length > 0 || requesting || solving || factor === null}
       >
         {hasRun ? "Run again" : "Run"}

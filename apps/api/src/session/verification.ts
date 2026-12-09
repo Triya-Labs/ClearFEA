@@ -2,12 +2,11 @@
 // The verification account (M10.9, ADR-095 item 11, ADR-104): the live checks sign in with a secret
 // token instead of a Google account. Off unless VERIFY_TOKEN is set. The token only ever signs in
 // one dedicated account, which has no email address, is never on the allowlist and never the
-// admin, and is held to the same wallet, machine sizes and caps as everyone. Its session is a
+// admin, and is held to the same machine sizes and caps as everyone. Its session is a
 // cookie of its own, signed with the token itself, so changing or removing the token ends it.
 
 import type { Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
-import { grantStatement } from "../billing/ledger";
 import type { Env } from "../env";
 import { issueToken, readToken } from "./token";
 
@@ -54,14 +53,12 @@ export async function recordFailure(db: D1Database): Promise<void> {
   ]);
 }
 
-/** Creates the verification account and its play-money grant the first time; idempotent. */
+/** Creates the verification account the first time; idempotent. */
 export async function ensureVerificationUser(db: D1Database): Promise<void> {
-  await db.batch([
-    db
-      .prepare("INSERT INTO users (id, login, name) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING")
-      .bind(VERIFICATION_USER_ID, VERIFICATION_LOGIN, "Verification account (live checks)"),
-    grantStatement(db, VERIFICATION_USER_ID),
-  ]);
+  await db
+    .prepare("INSERT INTO users (id, login, name) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING")
+    .bind(VERIFICATION_USER_ID, VERIFICATION_LOGIN, "Verification account (live checks)")
+    .run();
 }
 
 export async function startVerificationSession(c: Context, token: string): Promise<void> {

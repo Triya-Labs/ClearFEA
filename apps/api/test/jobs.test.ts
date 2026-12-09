@@ -193,14 +193,14 @@ describe("internal job routes", () => {
     expect(stored?.failureCause).toBe("internal_error");
   });
 
-  it("records the measured time of every job but charges only metered ones", async () => {
+  it("records the measured time of every job but counts only metered ones", async () => {
     const job = await createJob(env.DB, "alice", "noop");
-    expect(job).toMatchObject({ machineSize: null, ratePerHour: null });
+    expect(job).toMatchObject({ machineSize: null });
     await claim("w1");
     await post(`/jobs/${job.id}/complete`, { workerId: "w1", status: "succeeded", metering: { billableMs: 1234 } });
-    expect(await getJob(env.DB, "alice", job.id)).toMatchObject({ billableMs: 1234, billedSeconds: null, cost: null });
+    expect(await getJob(env.DB, "alice", job.id)).toMatchObject({ billableMs: 1234, billedSeconds: null });
     const solve = await createJob(env.DB, "alice", "solve");
-    expect(solve).toMatchObject({ machineSize: "medium", ratePerHour: 1_000_000 });
+    expect(solve).toMatchObject({ machineSize: "medium" });
     const entries = await env.DB.prepare("SELECT COUNT(*) AS n FROM ledger_entries").first<{ n: number }>();
     expect(entries?.n).toBe(0);
   });

@@ -68,7 +68,7 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM events"),
     env.DB.prepare("DELETE FROM hosts"),
     env.DB.prepare("DELETE FROM job_stats"),
-    env.DB.prepare("DELETE FROM ledger_entries WHERE reason != 'grant'"),
+    env.DB.prepare("DELETE FROM ledger_entries"),
     env.DB.prepare("DELETE FROM jobs"),
   ]);
 });

@@ -379,7 +379,7 @@ export function Ribbon(props: RibbonProps) {
               <Command
                 icon={Cpu}
                 label="Solver and estimate"
-                title={needsSetup ?? "Equation solver, machine size, estimate and stop limit"}
+                title={needsSetup ?? "Equation solver, estimate and stop limit"}
                 disabled={!open}
                 active={selected === "control"}
                 onClick={() => onOpen("control")}
@@ -389,7 +389,7 @@ export function Ribbon(props: RibbonProps) {
               <Command
                 icon={Play}
                 label="Solve"
-                title={props.solve.disabled ?? "Solve on the recommended machine size with the stop limit at 3 × the estimate"}
+                title={props.solve.disabled ?? "Solve with the stop limit at 3 × the estimate"}
                 disabled={props.solve.disabled !== null}
                 primary
                 onClick={props.solve.run}

@@ -80,15 +80,15 @@ export function OverviewTab({ onSignedOut }: { onSignedOut: (notice?: string) =>
       <div className="admin-grid">
         <HostCard machines={overview.machines} host={overview.host} load={overview.load} />
         <section className="admin-card" aria-label="Queue">
-          <h3 className="wallet-subtitle">Queue</h3>
+          <h3 className="sheet-subtitle">Queue</h3>
           {overview.paused ? (
-            <p className="wallet-note" data-testid="queue-state">
+            <p className="sheet-note" data-testid="queue-state">
               <strong>Paused</strong>
               {overview.pausedAt === null ? "" : ` since ${utc(overview.pausedAt)} UTC`}: no job starts. Jobs already
               running finish, and new jobs still queue.
             </p>
           ) : (
-            <p className="wallet-note" data-testid="queue-state">
+            <p className="sheet-note" data-testid="queue-state">
               <strong>Running</strong>: each lane takes the next waiting job as soon as it is free.
             </p>
           )}
@@ -126,8 +126,8 @@ function HostCard({
 }) {
   return (
     <section className="admin-card" aria-label="Solver host">
-      <h3 className="wallet-subtitle">Solver host</h3>
-      <p className="wallet-note">{MACHINES_NOTES[machines]}</p>
+      <h3 className="sheet-subtitle">Solver host</h3>
+      <p className="sheet-note">{MACHINES_NOTES[machines]}</p>
       {host === null ? (
         <p className="pane-empty">No solver host has checked in.</p>
       ) : (
@@ -180,13 +180,13 @@ function LaneCard({ lane }: { lane: AdminLane }) {
   const name = LANE_NAMES[lane.lane];
   return (
     <section className="admin-card admin-lane" aria-label={name}>
-      <h3 className="wallet-subtitle">
+      <h3 className="sheet-subtitle">
         {name} <span className="admin-when">{LANE_NOTES[lane.lane]}</span>
       </h3>
       {lane.running.length === 0 && lane.queued.length === 0 ? (
         <p className="pane-empty">Nothing running or waiting.</p>
       ) : (
-        <table className="wallet-table" aria-label={`${name} jobs`}>
+        <table className="sheet-table" aria-label={`${name} jobs`}>
           <thead>
             <tr>
               <th>State</th>

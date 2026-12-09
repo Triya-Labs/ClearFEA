@@ -22,10 +22,10 @@ function run(over: Partial<RunView> = {}): RunView {
     mesh: { size: { value: 5, unit: "mm" }, order: 2, nodeCount: 7108, elementCount: 4000 },
     software: { clearfea: null, deckFormat: null, calculix: null, gmsh: null, occt: null },
     files: [],
-    machine: { size: "small", ratePerHour: 500_000 },
+    slot: { slotClass: "solve", host: null },
     estimate: null,
     stopLimit: null,
-    cost: null,
+    usage: null,
     status: "succeeded",
     stage: null,
     progress: null,
@@ -44,7 +44,7 @@ describe("what a run changed (M15.3)", () => {
     expect(runChanges(run(), run({ id: "r2", number: 2 }))).toEqual([]);
   });
 
-  it("names the mesh, loads, supports, materials, solver and machine that changed", () => {
+  it("names the mesh, loads, supports, materials, and solver that changed", () => {
     const after: SimulationSpec = {
       ...base,
       mesh: { id: "mesh-2", name: "Fine", size: { value: 2, unit: "mm" } },
@@ -61,7 +61,6 @@ describe("what a run changed (M15.3)", () => {
       meshId: "m2",
       spec: after,
       mesh: { size: { value: 2, unit: "mm" }, order: 2, nodeCount: 50_000, elementCount: 31_000 },
-      machine: { size: "medium", ratePerHour: 1_000_000 },
     });
     expect(runChanges(run(), next)).toEqual([
       "Mesh: Mesh 1, now Fine; size 5 mm, now 2 mm; 4,000 elements, now 31,000",
@@ -69,7 +68,6 @@ describe("what a run changed (M15.3)", () => {
       'Removed support "Fixed support 1"',
       'Changed load "Top"',
       "Solver: PaStiX, now SPOOLES",
-      "Machine size: small, now medium",
     ]);
   });
 

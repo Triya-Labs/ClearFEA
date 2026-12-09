@@ -39,8 +39,8 @@ async function signIn(credentials: { login: string; password: string }): Promise
 beforeAll(async () => {
   // The same file `pnpm --filter @clearfea/api db:seed` applies to the local database.
   const statements = env.TEST_SEED.flatMap((file) => file.queries);
-  // Two users and a play-money grant for each (ADR-080).
-  expect(statements).toHaveLength(4);
+  // Two users, with no grant since the ledger counts seconds used (ADR-168).
+  expect(statements).toHaveLength(2);
   await env.DB.batch(statements.map((sql) => env.DB.prepare(sql)));
 });
 

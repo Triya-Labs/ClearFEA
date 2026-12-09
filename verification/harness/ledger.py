@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The M8 exit check: the harness user's ledger reconciles exactly over the whole suite.
+"""The ledger check over the whole suite: the harness user's solver time reconciles exactly.
 
-Pure: takes the wallet (GET /api/wallet) and the cost each run the suite made recorded, and
-says which of the reconciliation checks hold. Money is whole micro-credits (ADR-080), so every
-comparison is exact. Everything comes through the API: a second process reading the API's local
-SQLite file locks it, and the API then fails with SQLITE_BUSY.
+Pure: takes the Usage page (GET /api/usage/jobs) and the usage each run the suite made recorded,
+and says which of the reconciliation checks hold. Usage is whole seconds of solver time (M18.4,
+ADR-168, ADR-169), so every comparison is exact. Everything comes through the API: a second
+process reading the API's local SQLite file locks it, and the API then fails with SQLITE_BUSY.
 """
 
 from dataclasses import dataclass
@@ -19,95 +19,63 @@ class Reconciliation:
     ok: bool
 
 
-def _credits(micro: int) -> str:
-    return f"{micro / 1_000_000:.6f} credits"
+#: Why a finished job may count nothing (usage.schema.json, UsageJob.notCounted).
+NOT_COUNTED = {"platform_fault", "cancelled_before_start", "returned", "zero", "not_measured"}
 
 
-def cost_of(seconds: int, rate_per_hour: int) -> int:
-    """Seconds times the hourly rate over 3600, rounded to the nearest micro-credit, halves up
-    (apps/api/src/billing/cost.ts)."""
-    return (seconds * rate_per_hour + 1800) // 3600
+def jobs_for_run(usage: dict[str, Any], run_id: str) -> list[dict[str, Any]]:
+    """The Usage page's jobs that solved one run."""
+    return [j for j in usage["jobs"] if j["run"] is not None and j["run"]["id"] == run_id]
 
 
-def entries_for_run(wallet: dict[str, Any], run_id: str) -> list[dict[str, Any]]:
-    """The wallet's ledger entries that paid for one run."""
-    return [e for e in wallet["entries"] if e["run"] is not None and e["run"]["id"] == run_id]
-
-
-def reconcile(wallet: dict[str, Any], runs: dict[str, dict[str, Any]]) -> list[Reconciliation]:
-    """`wallet`: GET /api/wallet's wallet (balance, granted, charged, entries newest first).
-    `runs`: run id -> the run's recorded cost (billedSeconds, amount, charged), for every run
-    the suite made."""
-    entries = sorted(wallet["entries"], key=lambda e: e["seq"])
+def reconcile(usage: dict[str, Any], runs: dict[str, dict[str, Any]]) -> list[Reconciliation]:
+    """`usage`: GET /api/usage/jobs's usage (usedSeconds, jobs newest first).
+    `runs`: run id -> the run's recorded usage (seconds, counted), for every run the suite
+    made."""
+    jobs = usage["jobs"]
     out: list[Reconciliation] = []
 
-    # Each entry's balance is the one before it plus its amount, from zero.
-    running, breaks = 0, []
-    for e in entries:
-        running += e["amount"]
-        if e["balance"] != running:
-            breaks.append(f"entry {e['seq']} says {e['balance']}, sum is {running}")
-            running = e["balance"]
+    # The total is the jobs' counted seconds: use less return, nothing else on the ledger.
+    total = sum(j["seconds"] for j in jobs)
     out.append(
         Reconciliation(
-            "Every running balance is the previous one plus the entry",
-            f"{len(entries)} entries chained",
-            "; ".join(breaks[:3]) or f"{len(entries)} entries chained",
-            not breaks,
+            "Solver time used equals the sum of the jobs' counted seconds",
+            f"{total} s over {len(jobs)} jobs",
+            f"{usage['usedSeconds']} s",
+            usage["usedSeconds"] == total,
         )
     )
 
-    total = sum(e["amount"] for e in entries)
+    # Every job has ended, and counts its measured seconds or nothing, with a reason.
+    wrong = []
+    for j in jobs:
+        if j["notCounted"] is None:
+            if j["seconds"] < 1 or j["seconds"] != j["measuredSeconds"]:
+                wrong.append(f"{j['id']}: {j['seconds']} s of {j['measuredSeconds']} s measured")
+        elif j["notCounted"] not in NOT_COUNTED or j["seconds"] != 0:
+            wrong.append(f"{j['id']}: {j['seconds']} s, not counted: {j['notCounted']}")
     out.append(
         Reconciliation(
-            "Wallet balance equals the sum of the ledger",
-            _credits(total),
-            _credits(wallet["balance"]),
-            wallet["balance"] == total and wallet["granted"] + wallet["charged"] == total,
-        )
-    )
-
-    # Every job charge is its billed seconds at its rate, as the platform prices a job.
-    jobs = [e for e in entries if e["job"] is not None]
-    priced = sum(cost_of(e["job"]["billedSeconds"], e["job"]["ratePerHour"]) for e in jobs)
-    wrong = [
-        f"entry {e['seq']}: {-e['amount']} for {e['job']['billedSeconds']} s at "
-        f"{e['job']['ratePerHour']} per hour"
-        for e in jobs
-        if -e["amount"] != cost_of(e["job"]["billedSeconds"], e["job"]["ratePerHour"])
-    ]
-    out.append(
-        Reconciliation(
-            "Each job charge is its billed seconds at its rate",
-            f"{len(jobs)} jobs, {_credits(priced)}",
-            "; ".join(wrong[:3]) or f"{_credits(-sum(e['amount'] for e in jobs))}",
+            "Each job counts its measured seconds, or none with a reason",
+            f"{len(jobs)} jobs ended",
+            "; ".join(wrong[:3]) or f"{len(jobs)} jobs matched",
             not wrong,
         )
     )
 
-    # Every charged run has one entry for exactly the cost its record shows.
+    # Every run the suite made is listed once, with exactly the seconds its record shows.
     wrong = []
-    for rid, cost in runs.items():
-        paid = [-e["amount"] for e in entries_for_run(wallet, rid)]
-        if paid != ([cost["amount"]] if cost["charged"] else []):
-            wrong.append(f"run {rid}: cost {cost['amount']}, ledger {paid or 'none'}")
+    for rid, used in runs.items():
+        listed = [j["seconds"] for j in jobs_for_run(usage, rid)]
+        if listed != [used["seconds"] if used["counted"] else 0]:
+            wrong.append(f"run {rid}: record {used['seconds']} s, usage {listed or 'none'}")
+    counted = sum(u["seconds"] for u in runs.values() if u["counted"])
     out.append(
         Reconciliation(
-            "Each charged run has one entry for exactly its recorded cost",
-            f"{len(runs)} runs, {_credits(sum(c['amount'] for c in runs.values()))}",
+            "Each run is listed once with exactly its recorded solve time",
+            f"{len(runs)} runs, {counted} s",
             "; ".join(wrong[:3]) or f"{len(runs)} runs matched",
             not wrong,
-        )
-    )
-
-    # Nothing else moved the balance: only the seeded grant has no job (the sweep never runs).
-    other = [e for e in entries if e["job"] is None and e["reason"] != "grant"]
-    out.append(
-        Reconciliation(
-            "No entry without a job other than the grant",
-            "none",
-            ", ".join(f"{e['reason']} {e['amount']}" for e in other[:3]) or "none",
-            not other,
         )
     )
     return out

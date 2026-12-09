@@ -17,12 +17,13 @@ import {
   validateRunLogResponse,
   validateRunResponse,
   validateSimulationResponse,
-  validateWalletResponse,
+  validateUsageMeter,
+  validateUsageResponse,
 } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { listLedger } from "../src/billing/ledger";
+import { listLedger, usedSince } from "../src/billing/ledger";
 import { app } from "../src/index";
 import { OPEN } from "./seam";
 import { getJob, LOG_CHUNKS_PER_READ } from "../src/db/jobs";
@@ -105,16 +106,13 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM ledger_entries"),
     env.DB.prepare("DELETE FROM jobs"),
   ]);
-  // The seed's play-money grants (ADR-080), so runs are not refused for want of funds.
+  // The seed's test users, as `make dev` has them.
   await env.DB.batch(env.TEST_SEED.flatMap((file) => file.queries).map((sql) => env.DB.prepare(sql)));
 });
 
-/** The seed's grant to each test user, in micro-credits. */
-const GRANT = 100_000_000;
-
-/** The user's charges, oldest first: the ledger without the seed's grant. */
+/** The user's uses of solver time, oldest first (ADR-169). */
 async function charges(userId: string) {
-  return (await listLedger(env.DB, userId)).filter((e) => e.reason !== "grant");
+  return (await listLedger(env.DB, userId)).filter((e) => e.kind === "use");
 }
 
 /** A ready geometry of alice's, imported at scaling 0.5, with its topology.json stored. */
@@ -293,7 +291,7 @@ describe("starting a run", () => {
     });
   });
 
-  it("refuses a setup the pre-run list finds incomplete, before any job is queued or charged", async () => {
+  it("refuses a setup the pre-run list finds incomplete, before any job is queued or counted", async () => {
     const id = await meshed();
     const simulationRow = await call("GET", `/api/simulations/${id}`, { cookie: alice });
     const view = validateSimulationResponse(await simulationRow.json());
@@ -468,12 +466,12 @@ describe("a solving run", () => {
 });
 
 describe("a solving run's progress (M8.2)", () => {
-  it("is waiting while queued, then counts time and cost from the worker's claim", async () => {
+  it("is waiting while queued, then counts time from the worker's claim", async () => {
     const id = await meshed();
     const run = await runOf(await startRun(id));
-    expect(run.progress).toEqual({ startedAt: null, elapsedMs: null, costSoFar: null, cancelling: false });
+    expect(run.progress).toEqual({ startedAt: null, elapsedMs: null, cancelling: false });
     const job = await claim("solve");
-    // As if the worker had taken it 2.5 s ago: 3 s on small, 0.5 credit an hour.
+    // As if the worker had taken it 2.5 s ago.
     await env.DB.prepare(
       "UPDATE jobs SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2.5 seconds') WHERE id = ?",
     )
@@ -483,7 +481,6 @@ describe("a solving run's progress (M8.2)", () => {
     expect(progress?.startedAt).not.toBeNull();
     expect(progress?.elapsedMs).toBeGreaterThanOrEqual(2500);
     expect(progress?.elapsedMs).toBeLessThan(10_000);
-    expect(progress?.costSoFar).toBeGreaterThanOrEqual(417);
     expect(progress?.cancelling).toBe(false);
   });
 
@@ -508,7 +505,7 @@ describe("the admin's cancel and re-queue of a run (M13.2, ADR-127)", () => {
   const jobOf = async (runId: string) =>
     (await env.DB.prepare("SELECT job_id FROM runs WHERE id = ?").bind(runId).first<{ job_id: string }>())?.job_id ?? "";
 
-  it("ends a queued run at once, uncharged, and says the administrator stopped it", async () => {
+  it("ends a queued run at once, counting nothing, and says the administrator stopped it", async () => {
     const id = await meshed();
     const run = await runOf(await startRun(id));
     const jobId = await jobOf(run.id);
@@ -518,7 +515,7 @@ describe("the admin's cancel and re-queue of a run (M13.2, ADR-127)", () => {
     const ended = await readRun(run.id);
     expect(ended).toMatchObject({ status: "failed", progress: null });
     expect(ended.problem).toBe(
-      "The run was stopped by the ClearFEA administrator (cancelled_by_admin). This is not a fault in your setup, so nothing is charged. Run it again; if it fails again, report it.",
+      "The run was stopped by the ClearFEA administrator (cancelled_by_admin). This is not a fault in your setup, so no solver time is counted. Run it again; if it fails again, report it.",
     );
     expect((await charges(aliceId)).map((e) => e.reason)).toEqual(["mesh"]);
     const none = await call("POST", "/internal/jobs/claim", { json: { workerId: "w1", jobTypes: ["solve"] }, token: TOKEN });
@@ -528,7 +525,7 @@ describe("the admin's cancel and re-queue of a run (M13.2, ADR-127)", () => {
     expect((await adminCall(jobId, "requeue")).status).toBe(409);
   });
 
-  it("ends a running run uncharged, and the worker's next heartbeat tells it to stop", async () => {
+  it("ends a running run counting nothing, and the worker's next heartbeat tells it to stop", async () => {
     const id = await meshed();
     const run = await runOf(await startRun(id));
     const job = await claim("solve");
@@ -543,7 +540,7 @@ describe("the admin's cancel and re-queue of a run (M13.2, ADR-127)", () => {
     expect(late.status).toBe(409);
     const ended = await readRun(run.id);
     expect(ended.status).toBe("failed");
-    expect(ended.cost?.charged).toBe(false);
+    expect(ended.usage?.counted).toBe(false);
     expect((await charges(aliceId)).map((e) => e.reason)).toEqual(["mesh"]);
     const tries = await env.DB.prepare("SELECT status, failure_cause FROM job_stats WHERE job_id = ?")
       .bind(job.id)
@@ -600,8 +597,8 @@ describe("cancelling a run (M8.2)", () => {
     expect(response.status).toBe(200);
     const cancelled = await runOf(response);
     expect(cancelled).toMatchObject({ status: "cancelled", stage: null, progress: null, files: [] });
-    expect(cancelled.problem).toContain("before the solver started, so nothing was charged");
-    expect(cancelled.cost).toEqual({ billedSeconds: 0, amount: 0, charged: false });
+    expect(cancelled.problem).toContain("before the solver started, so no solver time was counted");
+    expect(cancelled.usage).toEqual({ seconds: 0, counted: false });
     expect((await charges(aliceId)).map((e) => e.reason)).toEqual(["mesh"]);
     // The worker never gets it, and the next run may start.
     const none = await call("POST", "/internal/jobs/claim", { json: { workerId: "w1", jobTypes: ["solve"] }, token: TOKEN });
@@ -609,7 +606,7 @@ describe("cancelling a run (M8.2)", () => {
     expect((await startRun(id)).status).toBe(201);
   });
 
-  it("asks the worker to stop, then charges the time it reports", async () => {
+  it("asks the worker to stop, then counts the time it reports", async () => {
     const id = await meshed();
     const run = await runOf(await startRun(id));
     const job = await claim("solve");
@@ -623,12 +620,11 @@ describe("cancelling a run (M8.2)", () => {
     await complete(job.id, { status: "stopped", metering: { billableMs: 12_300 } });
     const ended = await readRun(run.id);
     expect(ended).toMatchObject({ status: "cancelled", progress: null, files: ["deck.inp", "solver.log"] });
-    expect(ended.problem).toBe("You cancelled the run after 13 s. The time it used is charged. Run it again for results.");
-    // 13 s at 0.5 credit an hour: 1,805.56 rounds to 1,806 micro-credits.
-    expect(ended.cost).toEqual({ billedSeconds: 13, amount: 1806, charged: true });
-    expect((await charges(aliceId)).map((e) => [e.reason, e.amount])).toEqual([
-      ["mesh", -833],
-      ["solve", -1806],
+    expect(ended.problem).toBe("You cancelled the run after 13 s. The time it used counts as solver time used. Run it again for results.");
+    expect(ended.usage).toEqual({ seconds: 13, counted: true });
+    expect((await charges(aliceId)).map((e) => [e.reason, e.seconds])).toEqual([
+      ["mesh", 3],
+      ["solve", 13],
     ]);
     expect(await getJob(env.DB, aliceId, job.id)).toMatchObject({ status: "cancelled", failureCategory: null });
     // A cancelled run has no results, and its deck and log can be read.
@@ -643,7 +639,7 @@ describe("cancelling a run (M8.2)", () => {
     await cancel(run.id);
     await upload(job, RUN_FILES);
     await complete(job.id, { status: "succeeded", result: SOLVED });
-    expect(await readRun(run.id)).toMatchObject({ status: "succeeded", cost: { charged: true } });
+    expect(await readRun(run.id)).toMatchObject({ status: "succeeded", usage: { counted: true } });
   });
 
   it("refuses a stop nobody asked for", async () => {
@@ -730,19 +726,18 @@ describe("the stop limit (M8.3)", () => {
     expect(ended).toMatchObject({ status: "stopped", progress: null, files: ["deck.inp", "solver.log"] });
     expect(ended.problem).toBe(
       "The run reached its stop limit of 30 s (0.5 × the estimated time) and was stopped after 35 s. " +
-        "The time it used is charged. If it needs longer, raise the stop limit and run it again; " +
+        "The time it used counts as solver time used. If it needs longer, raise the stop limit and run it again; " +
         "a coarser mesh or a faster solver also shortens it.",
     );
-    // 35 s at 0.5 credit an hour: 4,861.11 rounds to 4,861 micro-credits.
-    expect(ended.cost).toEqual({ billedSeconds: 35, amount: 4861, charged: true });
-    expect((await charges(aliceId)).map((e) => [e.reason, e.amount])).toEqual([
-      ["mesh", -833],
-      ["solve", -4861],
+    expect(ended.usage).toEqual({ seconds: 35, counted: true });
+    expect((await charges(aliceId)).map((e) => [e.reason, e.seconds])).toEqual([
+      ["mesh", 3],
+      ["solve", 35],
     ]);
     expect(await getJob(env.DB, aliceId, job.id)).toMatchObject({ status: "stopped_at_limit", failureCategory: null });
-    const wallet = validateWalletResponse(await (await call("GET", "/api/wallet", { cookie: alice })).json());
-    if (!wallet.ok) throw new Error(wallet.errors.join(" "));
-    expect(wallet.value.wallet.entries.find((e) => e.run?.id === run.id)?.run?.status).toBe("stopped");
+    const usage = validateUsageResponse(await (await call("GET", "/api/usage/jobs", { cookie: alice })).json());
+    if (!usage.ok) throw new Error(usage.errors.join(" "));
+    expect(usage.value.usage.jobs.find((j) => j.run?.id === run.id)).toMatchObject({ status: "stopped_at_limit", seconds: 35 });
   });
 
   it("leaves a run its owner cancelled first as cancelled", async () => {
@@ -975,7 +970,7 @@ describe("a worker that stops checking in (M8.4)", () => {
     return { run, job };
   }
 
-  it("queues the run's job again after the timeout, uncharged, and the next try solves it (M12.2)", async () => {
+  it("queues the run's job again after the timeout, counting nothing, and the next try solves it (M12.2)", async () => {
     const { run, job } = await solving();
     await silentFor(job.id, 121);
     // Only the per-minute cron looks for silent workers (M11.3, ADR-112), not another worker's claim.
@@ -985,7 +980,7 @@ describe("a worker that stops checking in (M8.4)", () => {
     expect(await getJob(env.DB, aliceId, job.id)).toMatchObject({ status: "queued", attempt: 2, claimedBy: null });
     expect((await readLog(run.id, 0)).text).toContain(
       "[ClearFEA] Try 1 of 3 stopped because the machine working on it stopped responding (worker_lost), " +
-        "a fault in ClearFEA, not in your setup. Nothing is charged for it, and the job is queued again.",
+        "a fault in ClearFEA, not in your setup. No solver time is counted for it, and the job is queued again.",
     );
     // The worker that went silent is told to give up, and its late result is refused.
     const beat = await call("POST", `/internal/jobs/${job.id}/heartbeat`, { json: { workerId: "w1" }, token: TOKEN });
@@ -994,11 +989,11 @@ describe("a worker that stops checking in (M8.4)", () => {
     expect(again.id).toBe(job.id);
     await upload(again, RUN_FILES);
     await complete(again.id, { status: "succeeded", result: SOLVED });
-    expect(await readRun(run.id)).toMatchObject({ status: "succeeded", cost: { billedSeconds: 3, charged: true } });
+    expect(await readRun(run.id)).toMatchObject({ status: "succeeded", usage: { seconds: 3, counted: true } });
     expect((await charges(aliceId)).map((e) => e.reason)).toEqual(["mesh", "solve"]);
   });
 
-  it("fails the run as a fault in ClearFEA on its last try, without a charge", async () => {
+  it("fails the run as a fault in ClearFEA on its last try, counting nothing", async () => {
     const { run, job } = await solving();
     await lastTry(job.id);
     await silentFor(job.id, 121);
@@ -1009,13 +1004,13 @@ describe("a worker that stops checking in (M8.4)", () => {
     expect(failed).toMatchObject({
       status: "failed",
       failure: { category: "platform_fault", cause: "worker_lost" },
-      // 30 s from the claim to the last heartbeat is recorded; nothing is charged.
-      cost: { billedSeconds: 30, amount: 0, charged: false },
+      // 30 s from the claim to the last heartbeat is recorded; nothing is counted.
+      usage: { seconds: 30, counted: false },
       progress: null,
     });
     expect(failed.problem).toBe(
       "The run stopped because the machine working on it stopped responding (no check-in for 120 s). " +
-        "This is a fault in ClearFEA, not in your setup, so nothing is charged. It stopped this way on all 3 tries. " +
+        "This is a fault in ClearFEA, not in your setup, so no solver time is counted. It stopped this way on all 3 tries. " +
         "Run it again; if it fails again, report it.",
     );
     expect((await charges(aliceId)).map((e) => e.reason)).toEqual(["mesh"]);
@@ -1064,7 +1059,7 @@ describe("a worker that stops checking in (M8.4)", () => {
       token: TOKEN,
     });
     expect(late.status).toBe(409);
-    expect(await readRun(run.id)).toMatchObject({ status: "failed", result: null, cost: { charged: false } });
+    expect(await readRun(run.id)).toMatchObject({ status: "failed", result: null, usage: { counted: false } });
     expect((await charges(aliceId)).map((e) => e.reason)).toEqual(["mesh"]);
   });
 
@@ -1107,7 +1102,7 @@ describe("a job container that ends without reporting (M12.2, ADR-108)", () => {
     });
   }
 
-  it("queues the job again twice, uncharged, then fails it with what happened", async () => {
+  it("queues the job again twice, counting nothing, then fails it with what happened", async () => {
     const { run, job } = await solving();
     for (const attempt of [2, 3]) {
       const response = await managerReports(job.id, "container_exited");
@@ -1122,11 +1117,11 @@ describe("a job container that ends without reporting (M12.2, ADR-108)", () => {
     expect(failed).toMatchObject({
       status: "failed",
       failure: { category: "platform_fault", cause: "container_exited" },
-      cost: { billedSeconds: 60, amount: 0, charged: false },
+      usage: { seconds: 60, counted: false },
     });
     expect(failed.problem).toBe(
       "The run stopped because the machine working on it stopped unexpectedly (container_exited). " +
-        "This is a fault in ClearFEA, not in your setup, so nothing is charged. It stopped this way on all 3 tries. " +
+        "This is a fault in ClearFEA, not in your setup, so no solver time is counted. It stopped this way on all 3 tries. " +
         "Run it again; if it fails again, report it.",
     );
     const log = (await readLog(run.id, 0)).text;
@@ -1317,14 +1312,9 @@ describe("a run's solver input and log", () => {
   });
 });
 
-describe("metering (ADR-033)", () => {
-  /**
-   * 2.5 s (the complete helper's billableMs) bills 3 s: 833 micro-credits for a mesh job on the
-   * default size (medium, 1 credit an hour) and 417 for a solve on the size recommended for the
-   * test mesh (small, 0.5 credit an hour).
-   */
-  const THREE_SECONDS = 833;
-  const THREE_SECONDS_SMALL = 417;
+describe("metering (ADR-033, ADR-169)", () => {
+  /** 2.5 s (the complete helper's billableMs) is 3 s of solver time, per started second. */
+  const THREE_SECONDS = 3;
 
   async function finish(body: Record<string, unknown>): Promise<RunView> {
     const id = await meshed();
@@ -1335,52 +1325,54 @@ describe("metering (ADR-033)", () => {
     return readRun(run.id);
   }
 
-  it("bills a run on the recommended machine size from the moment it starts", async () => {
+  it("puts a run on the recommended machine size, in the solve slot, from the moment it starts", async () => {
     const id = await meshed();
     const run = await runOf(await startRun(id));
-    expect(run).toMatchObject({ machine: { size: "small", ratePerHour: 500_000 }, cost: null });
+    expect(run).toMatchObject({ slot: { slotClass: "solve", host: null }, usage: null });
+    const size = await env.DB.prepare("SELECT machine_size FROM jobs WHERE target_id = ?").bind(run.id).first<{ machine_size: string }>();
+    expect(size?.machine_size).toBe("small");
     expect(run.estimate).toMatchObject({ nodes: 7108, recommended: "small" });
   });
 
-  it("charges a succeeded run its billed seconds at the rate, with one ledger entry", async () => {
+  it("counts a succeeded run's seconds, with one ledger entry, and names the host that solved it", async () => {
     const run = await finish({ status: "succeeded", result: SOLVED });
-    expect(run.cost).toEqual({ billedSeconds: 3, amount: THREE_SECONDS_SMALL, charged: true });
+    expect(run.usage).toEqual({ seconds: THREE_SECONDS, counted: true });
+    expect(run.slot).toEqual({ slotClass: "solve", host: "w1" });
     const ledger = await listLedger(env.DB, aliceId);
-    // The grant, then the mesh job and the solve job, each charged once.
-    expect(ledger.map((e) => [e.reason, e.amount, e.balance])).toEqual([
-      ["grant", GRANT, GRANT],
-      ["mesh", -THREE_SECONDS, GRANT - THREE_SECONDS],
-      ["solve", -THREE_SECONDS_SMALL, GRANT - THREE_SECONDS - THREE_SECONDS_SMALL],
+    // The mesh job and the solve job, each counted once, in whole seconds.
+    expect(ledger.map((e) => [e.kind, e.reason, e.seconds, e.actor])).toEqual([
+      ["use", "mesh", THREE_SECONDS, null],
+      ["use", "solve", THREE_SECONDS, null],
     ]);
-    const job = await getJob(env.DB, aliceId, ledger[2]?.jobId ?? "");
-    expect(job).toMatchObject({ type: "solve", billableMs: 2500, billedSeconds: 3, cost: THREE_SECONDS_SMALL });
+    const job = await getJob(env.DB, aliceId, ledger[1]?.jobId ?? "");
+    expect(job).toMatchObject({ type: "solve", billableMs: 2500, billedSeconds: THREE_SECONDS });
   });
 
-  it("charges a run that failed through the user's setup", async () => {
+  it("counts a run that failed through the user's setup", async () => {
     const run = await finish({
       status: "failed",
       failureCategory: "user_fault",
       failureCause: "setup_invalid",
       failureMessage: "Add a support.",
     });
-    expect(run.cost).toEqual({ billedSeconds: 3, amount: THREE_SECONDS_SMALL, charged: true });
+    expect(run.usage).toEqual({ seconds: THREE_SECONDS, counted: true });
     expect((await charges(aliceId)).map((e) => e.reason)).toEqual(["mesh", "solve"]);
   });
 
-  it("does not charge a run that failed through a fault in ClearFEA, but records its time", async () => {
+  it("does not count a run that failed through a fault in ClearFEA, but records its time", async () => {
     const run = await finish({ status: "failed", failureCategory: "platform_fault", failureCause: "solver_error" });
-    expect(run.cost).toEqual({ billedSeconds: 3, amount: 0, charged: false });
+    expect(run.usage).toEqual({ seconds: THREE_SECONDS, counted: false });
     expect(run.failure).toEqual({ category: "platform_fault", cause: "solver_error" });
     expect((await charges(aliceId)).map((e) => e.reason)).toEqual(["mesh"]);
   });
 
-  it("does not charge a success that turned into a platform fault", async () => {
+  it("does not count a success that turned into a platform fault", async () => {
     const id = await meshed();
     const run = await runOf(await startRun(id));
     const job = await claim("solve");
     await upload(job, ["deck.inp", "solver.log"]);
     await complete(job.id, { status: "succeeded", result: SOLVED });
-    expect((await readRun(run.id)).cost).toMatchObject({ charged: false, amount: 0 });
+    expect((await readRun(run.id)).usage).toMatchObject({ counted: false });
     expect((await charges(aliceId)).map((e) => e.reason)).toEqual(["mesh"]);
   });
 
@@ -1390,31 +1382,22 @@ describe("metering (ADR-033)", () => {
     const job = await claim("solve");
     await upload(job, RUN_FILES);
     await complete(job.id, { status: "succeeded", result: SOLVED, metering: { billableMs: 3_600_001 } });
-    // 3601 s at 500,000 an hour: 500,138.89 rounds to 500,139.
-    expect((await readRun(run.id)).cost).toEqual({ billedSeconds: 3601, amount: 500_139, charged: true });
+    expect((await readRun(run.id)).usage).toEqual({ seconds: 3601, counted: true });
+    expect((await charges(aliceId)).at(-1)?.seconds).toBe(3601);
   });
 
-  it("keeps the rate a job was queued at when the configured rate changes", async () => {
+  it("counts the same seconds on every machine size", async () => {
     const id = await meshed();
-    const run = await runOf(await startRun(id));
-    await env.DB.prepare("UPDATE machine_sizes SET rate_per_hour = 7200000 WHERE name = 'small'").run();
-    try {
+    for (const machineSize of ["small", "xlarge"]) {
+      await runOf(await startRun(id, alice, { machineSize }));
       const job = await claim("solve");
       await upload(job, RUN_FILES);
-      await complete(job.id, { status: "succeeded", result: SOLVED });
-      expect((await readRun(run.id)).cost).toMatchObject({ amount: THREE_SECONDS_SMALL });
-      // At 14.4 times the medium size's rate, small is no longer the cheapest size that fits.
-      const next = await runOf(await startRun(id));
-      expect(next.machine).toEqual({ size: "medium", ratePerHour: 1_000_000 });
-      await complete((await claim("solve")).id, { status: "succeeded", result: SOLVED });
-      const chosen = await runOf(await startRun(id, alice, { machineSize: "small" }));
-      expect(chosen.machine).toEqual({ size: "small", ratePerHour: 7_200_000 });
-    } finally {
-      await env.DB.prepare("UPDATE machine_sizes SET rate_per_hour = 500000 WHERE name = 'small'").run();
+      await complete(job.id, { status: "succeeded", result: SOLVED, metering: { billableMs: 10_000 } });
     }
+    expect((await charges(aliceId)).map((e) => e.seconds)).toEqual([THREE_SECONDS, 10, 10]);
   });
 
-  it("charges a job once however often the worker reports it", async () => {
+  it("counts a job once however often the worker reports it", async () => {
     const id = await meshed();
     await runOf(await startRun(id));
     const job = await claim("solve");
@@ -1440,23 +1423,21 @@ describe("metering (ADR-033)", () => {
     expect(await charges(aliceId)).toHaveLength(1);
   });
 
-  it("keeps a running balance that reconciles with the sum of the entries", async () => {
+  it("writes each job's seconds as measured, so the ledger adds up to the jobs' own records", async () => {
     const id = await meshed();
     for (const billableMs of [1, 999, 1000, 1001, 45_250]) {
-      // On the medium size, at 1 credit an hour.
       await runOf(await startRun(id, alice, { machineSize: "medium" }));
       const job = await claim("solve");
       await upload(job, RUN_FILES);
       await complete(job.id, { status: "succeeded", result: SOLVED, metering: { billableMs } });
     }
     const ledger = await listLedger(env.DB, aliceId);
-    // The grant, then mesh 3 s, then 1, 1, 1, 2 and 46 s: 833 + 278 + 278 + 278 + 556 + 12,778.
-    expect(ledger.map((e) => -e.amount)).toEqual([-GRANT, 833, 278, 278, 278, 556, 12_778]);
-    let sum = 0;
+    // Mesh 3 s, then 1, 1, 1, 2 and 46 s.
+    expect(ledger.map((e) => e.seconds)).toEqual([3, 1, 1, 1, 2, 46]);
     for (const entry of ledger) {
-      sum += entry.amount;
-      expect(entry.balance).toBe(sum);
+      expect((await getJob(env.DB, aliceId, entry.jobId ?? ""))?.billedSeconds).toBe(entry.seconds);
     }
+    expect(await usedSince(env.DB, aliceId, "2000-01-01T00:00:00.000Z")).toBe(54);
     expect(await charges((await signedInId("bob")) ?? "")).toEqual([]);
   });
 });
@@ -1500,14 +1481,13 @@ describe("running out of memory (M8.5, ADR-082)", () => {
     });
   });
 
-  it("is the platform's fault on the recommended size: not charged, and says to try a larger one", async () => {
+  it("is the platform's fault on the recommended size: not counted, and says to run it again", async () => {
     await withTinySmall(async () => {
       const run = await outOfMemory();
-      expect(run.machine?.size).toBe("medium");
       expect(run.status).toBe("failed");
-      expect(run.cost).toMatchObject({ charged: false, amount: 0 });
+      expect(run.usage).toMatchObject({ counted: false });
       expect(run.problem).toBe(
-        "The run ran out of memory on the medium machine size (17 GiB), which by ClearFEA's estimate has enough memory, so the estimate was too low and the time is not charged. Run it again on a larger size; if it fails again, report it.",
+        "The run ran out of memory on a slot of 17 GiB, which by ClearFEA's estimate has enough memory, so the estimate was too low and the time does not count. Run it again; if it fails again, report it.",
       );
       expect((await charges(aliceId)).map((e) => e.reason)).toEqual(["mesh"]);
       // The deck and log are kept, so the run can be inspected.
@@ -1518,16 +1498,16 @@ describe("running out of memory (M8.5, ADR-082)", () => {
   it("is the platform's fault on a larger size than recommended", async () => {
     await withTinySmall(async () => {
       const run = await outOfMemory("xlarge");
-      expect(run.cost).toMatchObject({ charged: false });
+      expect(run.usage).toMatchObject({ counted: false });
     });
   });
 
-  it("is the user's fault on a size chosen against the estimate: charged, and names the recommended size", async () => {
+  it("is the user's fault on a size chosen against the estimate: counted, and says to let the run take the recommended size", async () => {
     await withTinySmall(async () => {
       const run = await outOfMemory("small");
-      expect(run.cost).toMatchObject({ charged: true, billedSeconds: 3 });
+      expect(run.usage).toEqual({ seconds: 3, counted: true });
       expect(run.problem).toBe(
-        "The run ran out of memory on the small machine size (1 MiB), which was chosen although the estimate needs more memory than it has, so the time it used is charged. Run it again on the recommended size, medium, or larger.",
+        "The run ran out of memory on a slot of 1 MiB, which was chosen although the estimate needs more memory than it has, so the time it used counts. Run it again without naming a machine size, so that it goes on the recommended one.",
       );
       const [, solve] = await charges(aliceId);
       expect(solve?.reason).toBe("solve");
@@ -1538,107 +1518,97 @@ describe("running out of memory (M8.5, ADR-082)", () => {
 
   it("is the platform's fault on a size the estimate says fits, even when it is not the recommended one", async () => {
     const run = await outOfMemory("medium");
-    expect(run.cost).toMatchObject({ charged: false });
+    expect(run.usage).toMatchObject({ counted: false });
   });
 });
 
-describe("the wallet (M8.1, ADR-080)", () => {
-  async function wallet(cookie = alice) {
-    const response = await call("GET", "/api/wallet", { cookie });
+describe("the Usage page and meter (M18.4, SPEC 15.4, ADR-169)", () => {
+  async function usage(cookie = alice) {
+    const response = await call("GET", "/api/usage/jobs", { cookie });
     expect(response.status).toBe(200);
-    const body = validateWalletResponse(await response.json());
+    const body = validateUsageResponse(await response.json());
     if (!body.ok) throw new Error(body.errors.join(" "));
-    return body.value.wallet;
+    return body.value.usage;
   }
 
   it("is refused without a session", async () => {
-    expect((await call("GET", "/api/wallet")).status).toBe(401);
+    expect((await call("GET", "/api/usage/jobs")).status).toBe(401);
+    expect((await call("GET", "/api/usage")).status).toBe(401);
   });
 
-  it("starts with the seed's grant, which a second seeding does not repeat", async () => {
-    await env.DB.batch(env.TEST_SEED.flatMap((file) => file.queries).map((sql) => env.DB.prepare(sql)));
-    const { entries, ...totals } = await wallet();
-    expect(totals).toEqual({ balance: GRANT, granted: GRANT, charged: 0 });
-    expect(entries).toMatchObject([{ reason: "grant", amount: GRANT, balance: GRANT, job: null, run: null, mesh: null }]);
+  it("starts empty: no sign-up grant, nothing used", async () => {
+    expect(await usage()).toEqual({ usedSeconds: 0, jobs: [] });
+    expect(await listLedger(env.DB, aliceId)).toEqual([]);
   });
 
-  it("lists every entry newest first with the run or mesh it paid for", async () => {
+  it("lists every mesh and run newest first with its lane, seconds and, when nothing counted, why", async () => {
     const id = await meshed();
     const run = await runOf(await startRun(id));
     const job = await claim("solve");
     await upload(job, RUN_FILES);
     await complete(job.id, { status: "succeeded", result: SOLVED });
-    const { entries, ...totals } = await wallet();
-    const charged = -(833 + 417);
-    expect(totals).toEqual({ balance: GRANT + charged, granted: GRANT, charged });
-    expect(entries.map((e) => e.reason)).toEqual(["solve", "mesh", "grant"]);
-    expect(entries[0]).toMatchObject({
-      amount: -417,
-      balance: GRANT + charged,
-      job: { id: job.id, machineSize: "small", ratePerHour: 500_000, billedSeconds: 3 },
-      run: { id: run.id, simulationId: id, simulationName: "Static structural", status: "succeeded" },
+    // A second run that fails through a fault in ClearFEA counts nothing.
+    const failed = await runOf(await startRun(id));
+    const failing = await claim("solve");
+    await complete(failing.id, { status: "failed", failureCategory: "platform_fault", failureCause: "solver_error" });
+    // A third still waits.
+    const waiting = await runOf(await startRun(id));
+    const view = await usage();
+    expect(view.usedSeconds).toBe(6);
+    expect(view.jobs.map((j) => [j.type, j.lane, j.seconds, j.notCounted, j.run?.id ?? j.mesh?.id])).toEqual([
+      ["solve", "solve", 0, "in_progress", waiting.id],
+      ["solve", "solve", 0, "platform_fault", failed.id],
+      ["solve", "solve", 3, null, run.id],
+      ["mesh", "light", 3, null, run.meshId],
+    ]);
+    expect(view.jobs[2]).toMatchObject({
+      status: "succeeded",
+      measuredSeconds: 3,
+      run: { id: run.id, simulationId: id, simulationName: "Static structural" },
       mesh: null,
     });
-    expect(entries[1]).toMatchObject({
-      amount: -833,
-      job: { machineSize: "medium", billedSeconds: 3 },
-      run: null,
-      mesh: { id: run.meshId, geometryName: "bracket.step", elements: 4000, nodes: 7108 },
-    });
-    // Bob's wallet holds his own grant and nothing of Alice's.
-    expect((await wallet(bob)).entries.map((e) => [e.reason, e.amount])).toEqual([["grant", GRANT]]);
+    expect(view.jobs[3]).toMatchObject({ mesh: { id: run.meshId, geometryName: "bracket.step", elements: 4000, nodes: 7108 }, run: null });
+    expect(view.jobs[1]).toMatchObject({ measuredSeconds: 3, seconds: 0 });
+    // Bob's page holds nothing of Alice's.
+    expect(await usage(bob)).toEqual({ usedSeconds: 0, jobs: [] });
   });
 
-  it("refuses a run whose estimated cost is more than the balance, before queueing it", async () => {
+  it("says a run cancelled before it started counted nothing", async () => {
     const id = await meshed();
-    await env.DB.prepare("DELETE FROM ledger_entries").run();
-    const response = await startRun(id);
-    expect(response.status).toBe(409);
-    const { error } = (await response.json()) as { error: string };
-    expect(error).toContain("estimated to cost");
-    expect(error).toContain("your wallet holds 0 credits");
-    const queued = await env.DB.prepare("SELECT count(*) AS n FROM jobs WHERE type = 'solve'").first<{ n: number }>();
-    expect(queued?.n).toBe(0);
+    const run = await runOf(await startRun(id));
+    await call("POST", `/api/runs/${run.id}/cancel`, { cookie: alice });
+    expect((await usage()).jobs[0]).toMatchObject({ run: { id: run.id }, seconds: 0, notCounted: "cancelled_before_start" });
   });
 
-  it("is hosted unless SELF_HOSTED says otherwise", async () => {
-    const response = await call("GET", "/api/wallet", { cookie: alice });
-    expect(((await response.json()) as { selfHosted: boolean }).selfHosted).toBe(false);
-  });
-
-  describe("when self-hosted (M8.10, ADR-084)", () => {
-    // The same app with SELF_HOSTED set, as `.dev.vars` would set it.
-    async function selfHostedCall(method: string, path: string): Promise<Response> {
-      return app.request(`http://localhost${path}`, { method, headers: { Cookie: alice } }, { ...env, SELF_HOSTED: "true" });
-    }
-
-    it("says so on the wallet", async () => {
-      const response = await selfHostedCall("GET", "/api/wallet");
-      expect(response.status).toBe(200);
-      const body = validateWalletResponse(await response.json());
+  it("shows the solver time used since the start of the user's day on the meter", async () => {
+    const id = await meshed();
+    await runOf(await startRun(id));
+    const job = await claim("solve");
+    await upload(job, RUN_FILES);
+    await complete(job.id, { status: "succeeded", result: SOLVED });
+    const meter = async (query = "") => {
+      const body = validateUsageMeter(await (await call("GET", `/api/usage${query}`, { cookie: alice })).json());
       if (!body.ok) throw new Error(body.errors.join(" "));
-      expect(body.value.selfHosted).toBe(true);
-    });
+      return body.value;
+    };
+    const utc = await meter();
+    expect(utc).toMatchObject({ usedTodaySeconds: 6, quota: null });
+    expect(utc.since).toBe(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+    // From a moment ago: nothing since then.
+    const moment = new Date(Date.now() + 60_000).toISOString();
+    expect((await call("GET", `/api/usage?since=${encodeURIComponent(moment)}`, { cookie: alice })).status).toBe(400);
+    const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+    expect((await meter(`?since=${encodeURIComponent(hourAgo)}`)).usedTodaySeconds).toBe(6);
+    expect((await call("GET", "/api/usage?since=yesterday", { cookie: alice })).status).toBe(400);
+    expect((await call("GET", "/api/usage?since=2020-01-01T00:00:00Z", { cookie: alice })).status).toBe(400);
+  });
 
-    it("queues and charges a run the balance cannot cover, which takes the balance below zero", async () => {
-      const id = await meshed();
-      await env.DB.prepare("DELETE FROM ledger_entries").run();
-      const response = await selfHostedCall("POST", `/api/simulations/${id}/runs`);
-      expect(response.status).toBe(201);
-      const job = await claim("solve");
-      await upload(job, RUN_FILES);
-      await complete(job.id, { status: "succeeded", result: SOLVED });
-      const view = await wallet();
-      expect(view.entries.map((e) => [e.reason, e.amount])).toEqual([["solve", -417]]);
-      expect(view.balance).toBe(-417);
-    });
-
-    it("makes a new mesh at a balance of zero", async () => {
-      const id = await simulation();
-      await env.DB.prepare("DELETE FROM ledger_entries").run();
-      const response = await selfHostedCall("POST", `/api/simulations/${id}/mesh`);
-      expect(response.status).toBe(201);
-    });
+  it("never refuses a run or a mesh for the solver time used (SPEC 15.7 item 4)", async () => {
+    const id = await meshed();
+    // A year of use already on the ledger.
+    await env.DB.prepare("UPDATE ledger_entries SET seconds = 31536000").run();
+    expect(await usedSince(env.DB, aliceId, "2000-01-01T00:00:00.000Z")).toBe(31_536_000);
+    expect((await startRun(id)).status).toBe(201);
   });
 });
 
@@ -1652,7 +1622,7 @@ describe("estimates (ADR-049)", () => {
     return call("GET", `/api/simulations/${simulationId}/estimate`, { cookie });
   }
 
-  it("estimate the current mesh on every machine size and recommend the cheapest that fits", async () => {
+  it("estimate the current mesh on every machine size and recommend the smallest that fits", async () => {
     const id = await meshed();
     const response = await estimate(id);
     expect(response.status).toBe(200);
@@ -1667,11 +1637,11 @@ describe("estimates (ADR-049)", () => {
       extrapolated: false,
       recommended: "small",
     });
-    expect(body.value.estimate.sizes.map((s) => [s.size, s.cores, s.memoryBytes / 2 ** 30, s.ratePerHour, s.fits])).toEqual([
-      ["small", 2, 8, 500_000, true],
-      ["medium", 6, 17, 1_000_000, true],
-      ["large", 8, 32, 2_000_000, true],
-      ["xlarge", 16, 64, 4_000_000, true],
+    expect(body.value.estimate.sizes.map((s) => [s.size, s.cores, s.memoryBytes / 2 ** 30, s.fits])).toEqual([
+      ["small", 2, 8, true],
+      ["medium", 6, 17, true],
+      ["large", 8, 32, true],
+      ["xlarge", 16, 64, true],
     ]);
   });
 
@@ -1709,7 +1679,8 @@ describe("estimates (ADR-049)", () => {
     const response = await startRun(id, alice, { machineSize: "xlarge" });
     expect(response.status).toBe(201);
     const run = await runOf(response);
-    expect(run.machine).toEqual({ size: "xlarge", ratePerHour: 4_000_000 });
+    const size = await env.DB.prepare("SELECT machine_size FROM jobs WHERE target_id = ?").bind(run.id).first<{ machine_size: string }>();
+    expect(size?.machine_size).toBe("xlarge");
     expect(run.estimate).toEqual(before.value.estimate);
     const job = await claim("solve");
     expect(job.id).toBeDefined();

@@ -47,7 +47,7 @@ class AdminUser(BaseModel):
     """
     machine_seconds_this_month: Annotated[int, Field(alias="machineSecondsThisMonth", ge=0)]
     """
-    Billed machine seconds of their jobs that finished this calendar month (UTC).
+    Seconds their jobs that finished this calendar month (UTC) held a slot, rounded up per job.
     """
     jobs_this_month: Annotated[int, Field(alias="jobsThisMonth", ge=0)]
     """
@@ -708,15 +708,11 @@ class CostsUser(BaseModel):
     """
     machine_seconds: Annotated[int, Field(alias="machineSeconds", ge=0)]
     """
-    Their billed machine seconds.
+    Seconds their jobs held a slot, rounded up per job, whether or not they counted.
     """
-    job_micro_credits: Annotated[int, Field(alias="jobMicroCredits", ge=0)]
+    used_seconds: Annotated[int, Field(alias="usedSeconds", ge=0)]
     """
-    Micro-credits charged for jobs in the month.
-    """
-    storage_micro_credits: Annotated[int, Field(alias="storageMicroCredits", ge=0)]
-    """
-    Micro-credits charged for storage in the month.
+    Solver time counted as use in the month (ADR-169): ledger uses less returns written in it.
     """
 
 
@@ -736,11 +732,11 @@ class CostsJobType(BaseModel):
     """
     machine_seconds: Annotated[int, Field(alias="machineSeconds", ge=0)]
     """
-    Their billed machine seconds.
+    Seconds their jobs held a slot, rounded up per job, whether or not they counted.
     """
-    job_micro_credits: Annotated[int, Field(alias="jobMicroCredits", ge=0)]
+    used_seconds: Annotated[int, Field(alias="usedSeconds", ge=0)]
     """
-    Micro-credits charged for jobs in the month.
+    Solver time counted as use in the month (ADR-169): ledger uses less returns written in it.
     """
 
 
@@ -763,21 +759,17 @@ class CostsTotals(BaseModel):
     """
     machine_seconds: Annotated[int, Field(alias="machineSeconds", ge=0)]
     """
-    Their billed machine seconds.
+    Seconds their jobs held a slot, rounded up per job, whether or not they counted.
     """
-    job_micro_credits: Annotated[int, Field(alias="jobMicroCredits", ge=0)]
+    used_seconds: Annotated[int, Field(alias="usedSeconds", ge=0)]
     """
-    Micro-credits charged for jobs in the month.
-    """
-    storage_micro_credits: Annotated[int, Field(alias="storageMicroCredits", ge=0)]
-    """
-    Micro-credits charged for storage in the month.
+    Solver time counted as use in the month (ADR-169): ledger uses less returns written in it.
     """
 
 
 class CostsResponse(BaseModel):
     """
-    Answer of GET /api/admin/costs?month=YYYY-MM (M13.3, ADR-128): one calendar month's (UTC) usage by user and by job type, and the beta's monthly costs from the settings.
+    Answer of GET /api/admin/costs?month=YYYY-MM (M13.3, ADR-128): one calendar month's (UTC) usage by user and by job type, and the server's monthly hosting amounts from the settings, a note for whoever runs it (ADR-169).
     """
 
     model_config = ConfigDict(
@@ -787,16 +779,16 @@ class CostsResponse(BaseModel):
     month: Annotated[str, Field(pattern="^[0-9]{4}-(0[1-9]|1[0-2])$")]
     solver_host_cents: Annotated[int, Field(alias="solverHostCents", ge=0)]
     """
-    What the solver host costs a month, in US cents (setting solver_host_monthly_cents).
+    The solver host a month, in US cents (setting solver_host_monthly_cents).
     """
     platform_cents: Annotated[int, Field(alias="platformCents", ge=0)]
     """
-    What Cloudflare costs a month, in US cents (setting platform_monthly_cents).
+    The platform a month, in US cents (setting platform_monthly_cents).
     """
     totals: CostsTotals
     by_user: Annotated[list[CostsUser], Field(alias="byUser")]
     """
-    Users with any job or charge in the month, the most machine time first.
+    Users with any job or ledger entry in the month, the most machine time first.
     """
     by_type: Annotated[list[CostsJobType], Field(alias="byType")]
     """

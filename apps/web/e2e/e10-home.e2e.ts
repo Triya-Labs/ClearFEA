@@ -224,7 +224,7 @@ test("E-10: the projects home, folders and the trash", async ({ page }) => {
     await expect(profile.getByText("Profile saved.")).toBeVisible();
     await expect(status.getByText("Signed in as Bob Builder")).toBeVisible();
     await expect(profile.getByText("does not keep a list of browsers")).toBeVisible();
-    await expect(profile.getByRole("region", { name: "Wallet and storage" }).getByTestId("storage-used")).toBeVisible();
+    await expect(profile.getByRole("region", { name: "Usage and storage" }).getByTestId("storage-used")).toBeVisible();
     const download = page.waitForEvent("download");
     await profile.getByRole("button", { name: "Download your data" }).click();
     const file = await download;

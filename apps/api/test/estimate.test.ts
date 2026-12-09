@@ -48,12 +48,12 @@ const TABLE: EstimatorTable = {
 };
 
 const SIZES: MachineSize[] = [
-  { name: "big", cores: 8, memoryBytes: 10 * GiB, ratePerHour: 3_600_000 },
-  { name: "tiny", cores: 1, memoryBytes: 1 * GiB, ratePerHour: 360_000 },
+  { name: "big", cores: 8, memoryBytes: 10 * GiB },
+  { name: "tiny", cores: 1, memoryBytes: 1 * GiB },
 ];
 
 describe("the run estimate", () => {
-  it("prices the fitted time on every size, cheapest first, and recommends the cheapest that fits", () => {
+  it("fits the estimate to every size, smallest first, and recommends the smallest that fits", () => {
     // 500,000 nodes: 0.5 GB peak, needing 0.625 GB of the 0.8 GiB usable on tiny; 510 s.
     const estimate = estimateRun(500_000, 2, SIZES, "pastix", STATIC_RUN, TABLE);
     expect(estimate).toEqual({
@@ -63,8 +63,8 @@ describe("the run estimate", () => {
       seconds: 510,
       extrapolated: false,
       sizes: [
-        { size: "tiny", cores: 1, memoryBytes: GiB, ratePerHour: 360_000, cost: 51_000, fits: true },
-        { size: "big", cores: 8, memoryBytes: 10 * GiB, ratePerHour: 3_600_000, cost: 510_000, fits: true },
+        { size: "tiny", cores: 1, memoryBytes: GiB, fits: true },
+        { size: "big", cores: 8, memoryBytes: 10 * GiB, fits: true },
       ],
       recommended: "tiny",
       solver: "pastix",
@@ -200,8 +200,8 @@ describe("the fitted coefficients", () => {
   it("recommend the 16 GiB size for the largest block the M2.11 benchmark solved on 16 GB", () => {
     // 145,471 second-order elements, 207,025 nodes: 8.8 GiB measured with SPOOLES on one thread.
     const sizes: MachineSize[] = [
-      { name: "8", cores: 2, memoryBytes: 8 * GiB, ratePerHour: 1 },
-      { name: "16", cores: 4, memoryBytes: 16 * GiB, ratePerHour: 2 },
+      { name: "8", cores: 2, memoryBytes: 8 * GiB },
+      { name: "16", cores: 4, memoryBytes: 16 * GiB },
     ];
     const estimate = estimateRun(207_025, 2, sizes, "spooles");
     expect(estimate.memoryBytes / GiB).toBeGreaterThan(8.5);

@@ -29,8 +29,8 @@ export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
   return (
     <div className="admin-columns">
       <section className="admin-card" aria-label="Allowed addresses">
-        <h3 className="wallet-subtitle">Allowed addresses</h3>
-        <p className="wallet-note">
+        <h3 className="sheet-subtitle">Allowed addresses</h3>
+        <p className="sheet-note">
           These Google accounts can sign in. Add each one also as a test user on the Google consent screen
           (docs/DEPLOYMENT.md section 2.2). Removing an address signs its owner out at once; their projects stay.
         </p>
@@ -79,21 +79,21 @@ export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
         {admin.allowed.length === 0 && <p className="pane-empty">Nobody else is invited yet.</p>}
       </section>
       <section className="admin-card" aria-label="Users">
-        <h3 className="wallet-subtitle">Users</h3>
-        <p className="wallet-note">
+        <h3 className="sheet-subtitle">Users</h3>
+        <p className="sheet-note">
           Machine time, jobs and failed jobs count this calendar month (UTC). A user's jobs and their logs are on
           Jobs and runs, and their sign-ins on Events.
         </p>
-        <table className="wallet-table" aria-label="Users">
+        <table className="sheet-table" aria-label="Users">
           <thead>
             <tr>
               <th>Name</th>
               <th>Email</th>
               <th>First signed in (UTC)</th>
               <th>Last signed in (UTC)</th>
-              <th className="wallet-number">Machine time</th>
-              <th className="wallet-number">Jobs</th>
-              <th className="wallet-number">Failed</th>
+              <th className="sheet-number">Machine time</th>
+              <th className="sheet-number">Jobs</th>
+              <th className="sheet-number">Failed</th>
               <th>Can sign in</th>
             </tr>
           </thead>
@@ -104,9 +104,9 @@ export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
                 <td>{user.email ?? "none (local test user)"}</td>
                 <td>{utc(user.createdAt)}</td>
                 <td>{user.lastSignIn === null ? "" : utc(user.lastSignIn)}</td>
-                <td className="wallet-number">{hours(user.machineSecondsThisMonth)}</td>
-                <td className="wallet-number">{user.jobsThisMonth}</td>
-                <td className="wallet-number">{user.failedJobsThisMonth}</td>
+                <td className="sheet-number">{hours(user.machineSecondsThisMonth)}</td>
+                <td className="sheet-number">{user.jobsThisMonth}</td>
+                <td className="sheet-number">{user.failedJobsThisMonth}</td>
                 <td>{user.allowed ? "Yes" : "No"}</td>
               </tr>
             ))}

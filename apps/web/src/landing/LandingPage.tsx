@@ -529,7 +529,7 @@ export function LandingPage() {
                 </h2>
                 <p className="landing-lead">
                   ClearFEA is open to a few invited engineers while it is shaped by their feedback. The beta is free, and
-                  every run still shows its estimated time and cost before it starts.
+                  every run still shows its estimated time and memory before it starts.
                 </p>
                 <ul className="landing-checks">
                   <li>

@@ -322,7 +322,7 @@ describe("Jobs and runs (M13.2)", () => {
     expect((await call("POST", `/api/admin/jobs/${running.id}/requeue`, { cookie: alice })).status).toBe(200);
     expect((await call("POST", "/api/admin/jobs/nope/cancel", { cookie: alice })).status).toBe(404);
     expect(await adminActions()).toEqual([
-      { message: "Cancelled a no-op job (queued, try 1); nothing is charged.", job_id: queued.id, action: "job_cancel" },
+      { message: "Cancelled a no-op job (queued, try 1); no solver time is counted.", job_id: queued.id, action: "job_cancel" },
       {
         message: "Queued a no-op job again, taking it from vps-light on try 1.",
         job_id: running.id,

@@ -1005,76 +1005,72 @@ def test_a_frequency_check_names_its_mode(tmp_path: Path, check: str, message: s
         load_case(folder)
 
 
-# --- The suite's ledger reconciliation (M8 exit) ---
+# --- The suite's ledger reconciliation (M8 exit, in seconds since M18.4) ---
 
 
-def _entry(seq, amount, balance, reason, job=None, run=None):  # type: ignore[no-untyped-def]
+def _job(job_id, seconds, measured, not_counted=None, run=None):  # type: ignore[no-untyped-def]
     return {
-        "seq": seq,
-        "amount": amount,
-        "balance": balance,
-        "reason": reason,
-        "job": None if job is None else {"id": job, "billedSeconds": 5, "ratePerHour": 1_000_000},
-        "run": None if run is None else {"id": run},
+        "id": job_id,
+        "type": "mesh" if run is None else "solve",
+        "lane": "light" if run is None else "solve",
+        "status": "succeeded",
+        "queuedAt": "2026-12-09T10:00:00.000Z",
+        "finishedAt": "2026-12-09T10:00:05.000Z",
+        "measuredSeconds": measured,
+        "seconds": seconds,
+        "notCounted": not_counted,
+        "run": None if run is None else {"id": run, "simulationId": "s", "simulationName": "S"},
+        "mesh": None,
     }
 
 
-def _ledger():  # type: ignore[no-untyped-def]
-    # 5 s at 1 credit per hour is 1,388.9 micro-credits, rounded to 1,389.
-    entries = [
-        _entry(3, -1_389, 99_997_222, "solve", "s1", "r1"),
-        _entry(2, -1_389, 99_998_611, "mesh", "m1"),
-        _entry(1, 10**8, 10**8, "grant"),
+def _usage():  # type: ignore[no-untyped-def]
+    jobs = [
+        _job("j3", 0, 2, "platform_fault", "r2"),
+        _job("j2", 5, 5, run="r1"),
+        _job("j1", 3, 3),
     ]
-    wallet = {"balance": 99_997_222, "granted": 10**8, "charged": -2_778, "entries": entries}
-    runs = {"r1": {"billedSeconds": 5, "amount": 1_389, "charged": True}}
-    return wallet, runs
+    usage = {"usedSeconds": 8, "jobs": jobs}
+    runs = {"r1": {"seconds": 5, "counted": True}, "r2": {"seconds": 2, "counted": False}}
+    return usage, runs
 
 
-def test_prices_a_job_as_the_platform_does() -> None:
-    from harness.ledger import cost_of
-
-    assert cost_of(5, 1_000_000) == 1_389
-    assert cost_of(1, 1_800) == 1  # half a micro-credit rounds up
-    assert cost_of(0, 4_000_000) == 0
-
-
-def test_a_consistent_ledger_reconciles() -> None:
+def test_a_consistent_usage_reconciles() -> None:
     from harness.ledger import reconcile
 
-    wallet, runs = _ledger()
-    runs["r2"] = {"billedSeconds": 0, "amount": 0, "charged": False}  # a run not charged
-    assert all(r.ok for r in reconcile(wallet, runs))
+    usage, runs = _usage()
+    assert all(r.ok for r in reconcile(usage, runs))
 
 
 def test_reconciliation_finds_each_kind_of_mismatch() -> None:
     from harness.ledger import reconcile
 
-    wallet, runs = _ledger()
-    wallet["entries"][0]["balance"] -= 1  # a broken running balance
-    wallet["balance"] -= 1
-    assert [r.ok for r in reconcile(wallet, runs)] == [False, False, True, True, True]
+    usage, runs = _usage()
+    usage["usedSeconds"] += 1  # the total disagrees with the jobs
+    assert [r.ok for r in reconcile(usage, runs)] == [False, True, True]
 
-    wallet, runs = _ledger()
-    wallet["balance"] += 1  # the wallet disagrees with the sum
-    assert [r.ok for r in reconcile(wallet, runs)] == [True, False, True, True, True]
+    usage, runs = _usage()
+    usage["jobs"][2]["measuredSeconds"] = 4  # counted other than its measured time
+    assert [r.ok for r in reconcile(usage, runs)] == [True, False, True]
 
-    wallet, runs = _ledger()
-    wallet["entries"][1]["job"]["billedSeconds"] = 6  # charged other than its time
-    assert [r.ok for r in reconcile(wallet, runs)] == [True, True, False, True, True]
+    usage, runs = _usage()
+    usage["jobs"][0]["seconds"] = 2  # a platform fault counted
+    usage["usedSeconds"] = 10
+    assert [r.ok for r in reconcile(usage, runs)] == [True, False, False]
 
-    wallet, runs = _ledger()
-    runs["r1"]["amount"] = 1_390  # the run's record disagrees with its charge
-    assert [r.ok for r in reconcile(wallet, runs)] == [True, True, True, False, True]
+    usage, runs = _usage()
+    runs["r1"]["seconds"] = 6  # the run's record disagrees with its use
+    assert [r.ok for r in reconcile(usage, runs)] == [True, True, False]
 
-    wallet, runs = _ledger()
-    runs["r2"] = {"billedSeconds": 3, "amount": 833, "charged": True}  # a charged run, no entry
-    assert [r.ok for r in reconcile(wallet, runs)] == [True, True, True, False, True]
+    usage, runs = _usage()
+    runs["r3"] = {"seconds": 3, "counted": True}  # a counted run the page does not list
+    assert [r.ok for r in reconcile(usage, runs)] == [True, True, False]
 
-    wallet, runs = _ledger()
-    wallet["entries"].insert(0, _entry(4, -5, 99_997_217, "storage"))
-    wallet.update(balance=99_997_217, charged=-2_783)
-    assert [r.ok for r in reconcile(wallet, runs)] == [True, True, True, True, False]
+    usage, runs = _usage()
+    usage["jobs"][1]["notCounted"] = "in_progress"  # a job that has not ended
+    usage["jobs"][1]["seconds"] = 0
+    usage["usedSeconds"] = 3
+    assert [r.ok for r in reconcile(usage, runs)] == [True, False, False]
 
 
 def test_a_poll_rides_out_a_dropped_connection(monkeypatch: pytest.MonkeyPatch) -> None:

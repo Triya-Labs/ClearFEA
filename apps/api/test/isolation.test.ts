@@ -257,15 +257,13 @@ beforeAll(async () => {
   const shared = validateCreatedShareLinkResponse(await ok("POST", { path: `/api/runs/${mine.runId}/share` }, 201));
   if (!shared.ok) throw new Error(shared.errors.join(" "));
   extra.shareToken = shared.value.token;
-  // One metered charge on alice's ledger, as a finished solve leaves it.
+  // One use of solver time on alice's ledger, as a finished solve leaves it.
   await env.DB.batch([
-    env.DB.prepare(`UPDATE jobs SET machine_size = 'medium', rate_per_hour = 1000000, billable_ms = 1000, billed_seconds = 1, cost = 278 WHERE id = ?`).bind(
-      mine.jobIds[2],
-    ),
+    env.DB.prepare(`UPDATE jobs SET machine_size = 'medium', billable_ms = 1000, billed_seconds = 1 WHERE id = ?`).bind(mine.jobIds[2]),
     env.DB.prepare(
-      `INSERT INTO ledger_entries (owner_id, amount, balance, reason, job_id)
-       SELECT ?, -278, balance - 278, 'solve', ? FROM ledger_entries WHERE owner_id = ? ORDER BY seq DESC LIMIT 1`,
-    ).bind(aliceId, mine.jobIds[2], aliceId),
+      `INSERT INTO ledger_entries (owner_id, kind, reason, seconds, job_id)
+       SELECT owner_id, 'use', type, 1, id FROM jobs WHERE id = ?`,
+    ).bind(mine.jobIds[2]),
   ]);
 });
 
@@ -514,7 +512,8 @@ const ROUTES: Record<string, Route> = {
   "GET /api/report-branding/logo": { area: "account" },
   "DELETE /api/report-branding/logo": { area: "account" },
 
-  "GET /api/wallet": { area: "account" },
+  "GET /api/usage": { area: "account" },
+  "GET /api/usage/jobs": { area: "account" },
   "GET /api/storage": { area: "account" },
   "GET /api/profile": { area: "account" },
   "PATCH /api/profile": { area: "account" },
@@ -568,7 +567,8 @@ const ACCOUNT_CALLS: Record<string, Request> = {
   "POST /api/report-branding/logo": { path: "/api/report-branding/logo", bytes: png(10, 10) },
   "GET /api/report-branding/logo": { path: "/api/report-branding/logo" },
   "DELETE /api/report-branding/logo": { path: "/api/report-branding/logo" },
-  "GET /api/wallet": { path: "/api/wallet" },
+  "GET /api/usage": { path: "/api/usage" },
+  "GET /api/usage/jobs": { path: "/api/usage/jobs" },
   "GET /api/storage": { path: "/api/storage" },
   "GET /api/profile": { path: "/api/profile" },
   "PATCH /api/profile": { path: "/api/profile", json: { name: "Bob B" } },

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Storage on the wallet page (M8.6, ADR-086): what the user keeps, by kind, against the free
-// allowance and its rate above it, and every run still holding raw solver output, with when it
-// is removed and a pin that keeps it.
+// Storage on the Usage page (M8.6, ADR-086; M18.4): what the user keeps, by kind, against the
+// free allowance, and every run still holding raw solver output, with when it is removed and a
+// pin that keeps it.
 
 import type { StorageKind, StorageView } from "@clearfea/spec";
 import { useCallback, useEffect, useState } from "react";
 import { pinRun } from "../api/runs";
 import { fetchStorage } from "../api/storage";
 import { bytes } from "./bytes";
-import { credits } from "./credits";
 import { Loading } from "../ui/Loading";
 
 const KIND_LABELS: Record<StorageKind, string> = {
@@ -49,8 +48,8 @@ export function StorageSection({ refresh, onSignedOut }: { refresh: number; onSi
   }
 
   return (
-    <section aria-label="Storage" className="wallet-storage">
-      <h3 className="wallet-subtitle">Storage</h3>
+    <section aria-label="Storage" className="sheet-storage">
+      <h3 className="sheet-subtitle">Storage</h3>
       {state.kind === "loading" && <Loading label="Loading storage…" />}
       {state.kind === "problem" && (
         <p className="form-problem" role="alert">
@@ -59,7 +58,7 @@ export function StorageSection({ refresh, onSignedOut }: { refresh: number; onSi
       )}
       {state.kind === "loaded" && (
         <>
-          <dl className="wallet-totals">
+          <dl className="sheet-totals">
             <div>
               <dt>Stored</dt>
               <dd data-testid="storage-used">{bytes(state.storage.usedBytes)}</dd>
@@ -73,40 +72,39 @@ export function StorageSection({ refresh, onSignedOut }: { refresh: number; onSi
               <dd>{bytes(Math.max(0, state.storage.usedBytes - state.storage.freeBytes))}</dd>
             </div>
           </dl>
-          <p className="wallet-note">
+          <p className="sheet-note">
             Geometry, setups, solver input, logs, viewer files and reports are kept permanently. Raw solver output is
             removed {state.storage.retentionDays} days after its run ends unless the run is pinned; running the same
-            setup again makes it again. Storage above the free allowance is charged once a day at{" "}
-            {credits(state.storage.ratePerGibDay)} per GiB.
+            setup again makes it again.
           </p>
-          <table className="wallet-table" aria-label="Storage by kind">
+          <table className="sheet-table" aria-label="Storage by kind">
             <thead>
               <tr>
                 <th>Kind</th>
-                <th className="wallet-number">Files</th>
-                <th className="wallet-number">Size</th>
+                <th className="sheet-number">Files</th>
+                <th className="sheet-number">Size</th>
               </tr>
             </thead>
             <tbody>
               {state.storage.parts.map((part) => (
                 <tr key={part.kind}>
                   <td>{KIND_LABELS[part.kind]}</td>
-                  <td className="wallet-number">{part.files.toLocaleString("en-US")}</td>
-                  <td className="wallet-number">{bytes(part.bytes)}</td>
+                  <td className="sheet-number">{part.files.toLocaleString("en-US")}</td>
+                  <td className="sheet-number">{bytes(part.bytes)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <h4 className="wallet-subtitle">Runs holding raw solver output</h4>
+          <h4 className="sheet-subtitle">Runs holding raw solver output</h4>
           {state.storage.runs.length === 0 ? (
             <p className="pane-empty">None.</p>
           ) : (
-            <table className="wallet-table" aria-label="Raw solver output">
+            <table className="sheet-table" aria-label="Raw solver output">
               <thead>
                 <tr>
                   <th>Run</th>
                   <th>Kept</th>
-                  <th className="wallet-number">Size</th>
+                  <th className="sheet-number">Size</th>
                   <th />
                 </tr>
               </thead>
@@ -117,7 +115,7 @@ export function StorageSection({ refresh, onSignedOut }: { refresh: number; onSi
                       Run of “{run.simulationName}”, started {utc(run.startedAt)} UTC
                     </td>
                     <td>{run.pinned ? "Pinned" : run.keptUntil === null ? "" : `Until ${run.keptUntil.slice(0, 10)}`}</td>
-                    <td className="wallet-number">{bytes(run.bytes)}</td>
+                    <td className="sheet-number">{bytes(run.bytes)}</td>
                     <td>
                       <button type="button" disabled={busy !== null} onClick={() => void pin(run.id, !run.pinned)}>
                         {run.pinned ? "Unpin" : "Pin"}

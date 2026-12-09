@@ -426,7 +426,7 @@
   font-size: var(--text-xl);
 }
 
-.home-shell > .wallet-page {
+.home-shell > .sheet-page {
   grid-row: 2;
 }
 

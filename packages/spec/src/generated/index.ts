@@ -16,5 +16,5 @@ export * from "./session";
 export * from "./simulation";
 export * from "./storage";
 export * from "./units";
+export * from "./usage";
 export * from "./view";
-export * from "./wallet";

@@ -182,8 +182,8 @@ const ESTIMATE: RunEstimate = {
   seconds: 3,
   extrapolated: false,
   sizes: [
-    { size: "small", cores: 2, memoryBytes: 8 * GiB, ratePerHour: 500_000, cost: 417, fits: true },
-    { size: "medium", cores: 4, memoryBytes: 16 * GiB, ratePerHour: 1_000_000, cost: 833, fits: true },
+    { size: "small", cores: 2, memoryBytes: 8 * GiB, fits: true },
+    { size: "medium", cores: 4, memoryBytes: 16 * GiB, fits: true },
   ],
   recommended: "small",
 };
@@ -1223,7 +1223,7 @@ describe("mesh reuse (M2.10)", () => {
     // The mesh loads after the tree item opens; wait for its button (it was a race).
     fireEvent.click(await settings().findByRole("button", { name: "Generate mesh again" }));
     expect(
-      await settings().findByText("Reused the mesh made earlier with these settings. Nothing was meshed or charged again."),
+      await settings().findByText("Reused the mesh made earlier with these settings. Nothing was meshed or counted again."),
     ).toBeTruthy();
     expect(tree().getByRole("button", { name: "Mesh 1, complete" })).toBeTruthy();
     expect(settings().getByRole("button", { name: "Generate mesh again" })).toHaveProperty("disabled", true);
@@ -1242,7 +1242,7 @@ describe("mesh reuse (M2.10)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Generate mesh" }));
     expect(await settings().findByText("Meshing with a size of 5 mm…")).toBeTruthy();
-    expect(settings().queryByText(/meshed or charged again|not made or charged twice/)).toBeNull();
+    expect(settings().queryByText(/meshed or counted again|not made or counted twice/)).toBeNull();
   });
 });
 
@@ -1257,13 +1257,13 @@ function run(overrides: Partial<RunView> = {}): RunView {
     mesh: { size: { value: 5, unit: "mm" }, order: 2, nodeCount: 7108, elementCount: 4000 },
     software: { clearfea: "0.0.0+d9d394b", deckFormat: 1, calculix: "2.21", gmsh: "4.15.2", occt: "7.9.0" },
     files: [],
-    machine: { size: "local", ratePerHour: 1_000_000 },
+    slot: { slotClass: "solve", host: null },
     estimate: null,
     stopLimit: null,
-    cost: null,
+    usage: null,
     status: "solving",
     stage: "queued",
-    progress: { startedAt: null, elapsedMs: null, costSoFar: null, cancelling: false },
+    progress: { startedAt: null, elapsedMs: null, cancelling: false },
     problem: null,
     failure: null,
     result: null,
@@ -1331,7 +1331,7 @@ function finishedRun(beforeM32 = false, spec: SimulationSpec = supported): Recor
             status: "succeeded",
             stage: null,
             result,
-            cost: { billedSeconds: 13, amount: 3611, charged: true },
+            usage: { seconds: 13, counted: true },
             finishedAt: "2026-10-15T12:01:00.000Z",
           }),
         ],
@@ -1439,23 +1439,17 @@ describe("run", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
     const button = settings().getByRole("button", { name: "Run" });
     await waitFor(() => expect(button).toHaveProperty("disabled", false));
-    // The estimate for the mesh, with the recommended size chosen.
+    // The estimate for the mesh: memory and time, with no machine size to pick (M18.4).
     const estimate = within(await settings().findByLabelText("Estimate"));
     expect(estimate.getByText("about 95 MiB at its peak")).toBeTruthy();
     expect(estimate.getByText("about 3 s")).toBeTruthy();
-    const size = estimate.getByRole("combobox", { name: "Machine size" }) as HTMLSelectElement;
-    expect(size.value).toBe("small");
-    expect([...size.options].map((o) => o.text)).toEqual([
-      "small (2 cores, 8 GiB), recommended",
-      "medium (4 cores, 16 GiB)",
-    ]);
-    expect(estimate.getByText("about 0.000417 credits on small")).toBeTruthy();
+    expect(estimate.queryByRole("combobox", { name: "Machine size" })).toBeNull();
     // The default stop limit: three times the estimate, but never under 30 s (M8.3).
     expect((estimate.getByRole("spinbutton", { name: "Stop limit (× the estimated time)" }) as HTMLInputElement).value).toBe(
       "3",
     );
     expect(estimate.getByTestId("stop-limit-hint").textContent).toBe(
-      "The run is stopped if it is still solving after 30 s, and the time it used is charged.",
+      "The run is stopped if it is still solving after 30 s, and the time it used counts as solver time used.",
     );
     fireEvent.click(button);
     expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
@@ -1470,7 +1464,7 @@ describe("run", () => {
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", true);
     expect(settings().getByText("A run of this simulation is solving. Run again once it has finished.")).toBeTruthy();
     const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
-    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ machineSize: "small", stopMultiplier: 3 });
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3 });
   });
 
   it("runs with the stop limit the user sets, and refuses one out of range (M8.3)", async () => {
@@ -1488,24 +1482,24 @@ describe("run", () => {
     const estimate = within(await settings().findByLabelText("Estimate"));
     const limit = estimate.getByRole("spinbutton", { name: "Stop limit (× the estimated time)" });
     const hint = estimate.getByTestId("stop-limit-hint");
-    expect(hint.textContent).toBe("The run is stopped if it is still solving after 5:36, and the time it used is charged.");
+    expect(hint.textContent).toBe("The run is stopped if it is still solving after 5:36, and the time it used counts as solver time used.");
     const button = settings().getByRole("button", { name: "Run" });
     await waitFor(() => expect(button).toHaveProperty("disabled", false));
     fireEvent.change(limit, { target: { value: "25" } });
     expect(hint.textContent).toBe("Enter a multiplier from 0.25 to 20.");
     expect(button).toHaveProperty("disabled", true);
     fireEvent.change(limit, { target: { value: "1.5" } });
-    expect(hint.textContent).toBe("The run is stopped if it is still solving after 2:48, and the time it used is charged.");
+    expect(hint.textContent).toBe("The run is stopped if it is still solving after 2:48, and the time it used counts as solver time used.");
     expect(button).toHaveProperty("disabled", false);
     fireEvent.click(button);
     expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
     const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
-    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ machineSize: "small", stopMultiplier: 1.5 });
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 1.5 });
   });
 
   it("shows a run stopped at its limit, and its limit in the record (M8.3)", async () => {
     const problem =
-      "The run reached its stop limit of 30 s (0.5 × the estimated time) and was stopped after 35 s. The time it used is charged. If it needs longer, raise the stop limit and run it again; a coarser mesh or a faster solver also shortens it.";
+      "The run reached its stop limit of 30 s (0.5 × the estimated time) and was stopped after 35 s. The time it used counts as solver time used. If it needs longer, raise the stop limit and run it again; a coarser mesh or a faster solver also shortens it.";
     serve(
       routes([simulation(supported)], {
         "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
@@ -1519,7 +1513,7 @@ describe("run", () => {
                 progress: null,
                 problem,
                 stopLimit: { multiplier: 0.5, seconds: 30 },
-                cost: { billedSeconds: 35, amount: 4861, charged: true },
+                usage: { seconds: 35, counted: true },
                 files: ["deck.inp", "solver.log"],
                 finishedAt: "2026-10-17T07:00:35.000Z",
               }),
@@ -1535,15 +1529,15 @@ describe("run", () => {
     expect(tree().getByRole("button", { name: "Run 1, incomplete" }).getAttribute("title")).toBe(problem);
     expect(record.getByText("30 s")).toBeTruthy();
     expect(record.getByText("(0.5 × the estimated time)")).toBeTruthy();
-    expect(record.getByText("0.004861 credits for 35 s")).toBeTruthy();
+    expect(record.getByTestId("run-solve-time").textContent).toBe("35 s");
   });
 
-  it("runs on the machine size the user picks, and says when it has too little memory", async () => {
+  it("runs on the recommended size without naming one, and says when no size has enough memory (M18.4)", async () => {
     const tight: RunEstimate = {
       ...ESTIMATE,
-      memoryBytes: 10 * GiB,
-      sizes: ESTIMATE.sizes.map((s) => ({ ...s, fits: s.size === "medium" })),
-      recommended: "medium",
+      memoryBytes: 20 * GiB,
+      sizes: ESTIMATE.sizes.map((s) => ({ ...s, fits: false })),
+      recommended: null,
     };
     const fetchMock = serve(
       routes([simulation(supported)], {
@@ -1556,14 +1550,10 @@ describe("run", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
     const estimate = within(await settings().findByLabelText("Estimate"));
-    const size = estimate.getByRole("combobox", { name: "Machine size" }) as HTMLSelectElement;
-    expect(size.value).toBe("medium");
-    expect(size.options[0]?.text).toBe("small (2 cores, 8 GiB), too little memory");
-    fireEvent.change(size, { target: { value: "small" } });
-    expect(estimate.getByText("about 0.000417 credits on small")).toBeTruthy();
+    expect(estimate.queryByRole("combobox")).toBeNull();
     expect(
       estimate.getByText(
-        "The estimate needs more memory than this size has, so the run may stop for lack of memory, and the time it used is then charged. The recommended size is medium.",
+        "By the estimate no solver slot has enough memory for this mesh, so the run may stop for lack of memory, and the time it used then counts. A coarser mesh, or linear elements, needs less.",
       ),
     ).toBeTruthy();
     const button = settings().getByRole("button", { name: "Run" });
@@ -1571,16 +1561,16 @@ describe("run", () => {
     fireEvent.click(button);
     expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
     const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
-    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ machineSize: "small", stopMultiplier: 3 });
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3 });
   });
 
-  it("shows a solving run's time and cost against the estimate, and cancels it (M8.2)", async () => {
+  it("shows a solving run's time against the estimate, and cancels it (M8.2)", async () => {
     const running = run({
-      machine: { size: "small", ratePerHour: 500_000 },
+      slot: { slotClass: "solve", host: null },
       estimate: ESTIMATE,
       stopLimit: { multiplier: 3, seconds: 90 },
       stage: "solving",
-      progress: { startedAt: "2026-10-17T07:00:00.000Z", elapsedMs: 65_400, costSoFar: 9_167, cancelling: false },
+      progress: { startedAt: "2026-10-17T07:00:00.000Z", elapsedMs: 65_400, cancelling: false },
     });
     const cancelling = run({ ...running, progress: { ...(running.progress as RunProgress), cancelling: true } });
     const fetchMock = serve(
@@ -1596,17 +1586,17 @@ describe("run", () => {
     const job = within(await settings().findByRole("region", { name: "Running job" }));
     expect(job.getByRole("status", { name: "Run stage" }).textContent).toBe("Solver: solving…");
     expect(job.getByTestId("run-elapsed").textContent).toBe("1:05 of about 3 s estimated");
-    expect(job.getByTestId("run-cost-so-far").textContent).toBe("0.009167 credits of about 0.000417 credits estimated");
+    expect(job.queryByTestId("run-cost-so-far")).toBeNull();
     expect(job.getByTestId("run-stop-limit").textContent).toBe("1:30 (3 × the estimate)");
-    expect(job.getByText(/charged for the time it has used\. It carries on if you close the browser\./)).toBeTruthy();
+    expect(job.getByText(/the time the run has used counts as solver time used\. It carries on if you close the browser\./)).toBeTruthy();
     fireEvent.click(job.getByRole("button", { name: "Cancel the run" }));
     expect(await job.findByText(/^Cancelling: the solver stops/)).toBeTruthy();
     expect(job.getByRole("button", { name: "Cancel the run" })).toHaveProperty("disabled", true);
     expect(fetchMock.mock.calls.some(([path, init]) => path === "/api/runs/r1/cancel" && init?.method === "POST")).toBe(true);
   });
 
-  it("says a run waiting for the solver costs nothing to cancel, and shows a cancelled run (M8.2)", async () => {
-    const problem = "You cancelled the run before the solver started, so nothing was charged. Run it again for results.";
+  it("says a run waiting for the solver counts nothing if cancelled, and shows a cancelled run (M8.2)", async () => {
+    const problem = "You cancelled the run before the solver started, so no solver time was counted. Run it again for results.";
     serve(
       routes([simulation(supported)], {
         "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
@@ -1620,7 +1610,7 @@ describe("run", () => {
               stage: null,
               progress: null,
               problem,
-              cost: { billedSeconds: 0, amount: 0, charged: false },
+              usage: { seconds: 0, counted: false },
               finishedAt: "2026-10-17T07:00:01.000Z",
             }),
           },
@@ -1631,12 +1621,12 @@ describe("run", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, incomplete" }));
     const job = within(await settings().findByRole("region", { name: "Running job" }));
     expect(job.queryByTestId("run-elapsed")).toBeNull();
-    expect(job.getByText(/Cancelled before the solver starts, the run costs nothing\./)).toBeTruthy();
+    expect(job.getByText(/Cancelled before the solver starts, the run counts no solver time\./)).toBeTruthy();
     fireEvent.click(job.getByRole("button", { name: "Cancel the run" }));
     await waitFor(() => expect(settings().queryByRole("region", { name: "Running job" })).toBeNull());
     expect(tree().getByRole("button", { name: "Run 1, incomplete" }).getAttribute("title")).toBe(problem);
     expect(
-      within(settings().getByLabelText("Run record")).getByText("Nothing: the run was cancelled before the solver started."),
+      within(settings().getByLabelText("Run record")).getByText("None: the run was cancelled before the solver started."),
     ).toBeTruthy();
     fireEvent.click(tree().getByRole("button", { name: /^Simulation control,/ }));
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", false);
@@ -1759,7 +1749,7 @@ describe("run", () => {
     expect(figures.getByText("Out of balance").nextElementSibling?.textContent).toBe(
       "force 0.000025 % of 400 N, moment 0.000021 % of 48000 N·mm",
     );
-    expect(within(settings().getByLabelText("Run record")).getByText("0.003611 credits for 13 s")).toBeTruthy();
+    expect(within(settings().getByLabelText("Run record")).getByTestId("run-solve-time").textContent).toBe("13 s");
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
     fireEvent.click(tree().getByRole("button", { name: /^Simulation control,/ }));
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", false);
@@ -1814,7 +1804,8 @@ describe("run", () => {
                 problem: "CalculiX stopped on the deck.",
                 failure: { category: "platform_fault", cause: "solver_error" },
                 files: ["deck.inp", "solver.log"],
-                cost: { billedSeconds: 3, amount: 0, charged: false },
+                slot: { slotClass: "solve", host: "host-1" },
+                usage: { seconds: 3, counted: false },
                 finishedAt: "2026-10-15T12:01:00.000Z",
               }),
             ],
@@ -1833,10 +1824,12 @@ describe("run", () => {
     expect(record.getByText("0.0.0+d9d394b")).toBeTruthy();
     expect(record.getByText("2.21")).toBeTruthy();
     expect(record.getByText("with OpenCASCADE 7.9.0")).toBeTruthy();
-    expect(record.getByText("local, 1 credit per hour")).toBeTruthy();
-    expect(record.getByText("Not charged: the run stopped because of a fault in ClearFEA (3 s).")).toBeTruthy();
+    expect(record.getByTestId("run-slot").textContent).toBe("solve lane on host-1");
+    expect(record.getByTestId("run-solve-time").textContent).toBe(
+      "3 s, not counted: the run stopped because of a fault in ClearFEA.",
+    );
     expect(record.getByTestId("run-failure").textContent).toBe(
-      "A fault in ClearFEA: the solver stopped on its input. Nothing is charged.",
+      "A fault in ClearFEA: the solver stopped on its input. No solver time is counted.",
     );
     expect(record.getByRole("link", { name: "View deck.inp" }).getAttribute("href")).toBe("/api/runs/r1/files/deck.inp");
     expect(record.getByRole("link", { name: "View solver.log" }).getAttribute("href")).toBe(
@@ -1861,7 +1854,7 @@ describe("run", () => {
                 stage: null,
                 problem: "Add a support.",
                 software: { clearfea: null, deckFormat: null, calculix: null, gmsh: null, occt: null },
-                machine: null,
+                usage: null,
                 finishedAt: "2026-10-15T12:01:00.000Z",
               }),
             ],
@@ -1876,8 +1869,9 @@ describe("run", () => {
     expect(record.queryByText(/The setup has changed/)).toBeNull();
     expect(record.getAllByText("None: the run stopped before the solver started.")).toHaveLength(2);
     expect(record.getAllByText("not recorded")).toHaveLength(4);
-    expect(record.getByText("Not metered: the run was made before metering.")).toBeTruthy();
-    expect(record.queryByText("Machine")).toBeNull();
+    expect(record.getByText("Not measured: the run was made before metering.")).toBeTruthy();
+    expect(record.getByTestId("run-slot").textContent).toBe("solve lane");
+    expect(record.queryByText(/credit|per hour/)).toBeNull();
     expect(record.queryByRole("link")).toBeNull();
   });
 
@@ -1895,7 +1889,7 @@ describe("run", () => {
                 stage: null,
                 problem,
                 failure: { category: "user_fault", cause: "setup_invalid" },
-                cost: { billedSeconds: 3, amount: 833, charged: true },
+                usage: { seconds: 3, counted: true },
                 finishedAt: "2026-10-15T12:01:00.000Z",
               }),
             ],
@@ -1907,18 +1901,18 @@ describe("run", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, has a problem" }));
     expect(settings().getAllByText(problem)).toHaveLength(1);
-    // The failure classification (M8.4): who is at fault, the cause and what it means for the cost.
+    // The failure classification (M8.4): who is at fault, the cause and whether its time counts.
     expect(settings().getByTestId("run-failure").textContent).toBe(
-      "Your setup or choice: the setup cannot be solved. The time it used is charged.",
+      "Your setup or choice: the setup cannot be solved. The time it used counts.",
     );
   });
 
   it("names a cause it has no words for by its code, and shows no failure for a cancelled run", async () => {
     expect(failureText({ category: "platform_fault", cause: "something_new" })).toBe(
-      "A fault in ClearFEA: something_new. Nothing is charged.",
+      "A fault in ClearFEA: something_new. No solver time is counted.",
     );
     expect(failureText({ category: "platform_fault", cause: "worker_lost" })).toBe(
-      "A fault in ClearFEA: the machine stopped responding. Nothing is charged.",
+      "A fault in ClearFEA: the machine stopped responding. No solver time is counted.",
     );
     serve(
       routes([simulation(supported)], {
@@ -2350,7 +2344,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
               stage: null,
               result,
               files: ["deck.inp", "solver.log", "nodes.bin"],
-              cost: { billedSeconds: 3, amount: 833, charged: true },
+              usage: { seconds: 3, counted: true },
               finishedAt: "2026-10-15T12:01:00.000Z",
             }),
           ],
@@ -2846,7 +2840,7 @@ describe("modal analysis (M6.1)", () => {
                 stage: null,
                 result,
                 files: ["deck.inp", "solver.log"],
-                cost: { billedSeconds: 3, amount: 833, charged: true },
+                usage: { seconds: 3, counted: true },
                 finishedAt: "2026-10-16T12:01:00.000Z",
               }),
             ],

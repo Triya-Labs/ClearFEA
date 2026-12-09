@@ -19,7 +19,7 @@ ClearFEA is an analysis tool. It gives numbers for the model you set up and neve
 7. [Run](#7-run)
 8. [Results](#8-results)
 9. [Report](#9-report)
-10. [Share, wallet and storage](#10-share-wallet-and-storage)
+10. [Share, usage and storage](#10-share-usage-and-storage)
 11. [Other analyses and assemblies](#11-other-analyses-and-assemblies)
 12. [Units](#12-units)
 13. [When something does not work](#13-when-something-does-not-work)
@@ -47,7 +47,7 @@ On a company network, the company's web filter (Zscaler, for example) can block 
 
 On a self-hosted ClearFEA, open <http://localhost:5173/app> instead and sign in as `alice`, password `alice-local`.
 
-Each account starts with 100 credits of play money. During the closed beta the wallet shows what your work used and refuses nothing for its balance; see [Wallet](#10-share-wallet-and-storage).
+Meshing and solving count solver time, in whole seconds; the title bar shows what you used today, and the Usage page lists every mesh and run (see [Usage](#10-share-usage-and-storage)).
 
 **Your projects.** The home lists your work: **Recent** for the projects you opened last, **My projects** with your folders on the left, and the **Trash**. Choose **New project**, name it (say "Plate with hole") and choose **Create and open**; the project's workbench opens. Choose a project or folder once to see its details on the right, where you can open, rename, duplicate, move or trash it; double-click a project to open it. **Projects** in the header of the workbench takes you back. Items in the trash can be restored for 30 days; after that they are removed for good with their files. A project in the trash takes no new work: restore it before you set up, mesh, run or report in it. A duplicate holds the geometries and setups, not meshes, runs or reports. The home shows each project with a picture of its geometry, taken once its file is imported.
 
@@ -115,7 +115,7 @@ The hole needs smaller elements to show its peak. Zoom in on the hole, click the
 
 ![A local size on the hole](images/guide/06-local-size.png)
 
-Choose **Generate mesh**. Meshing runs on the server and is charged like solving, at a fraction of a credit for this model. The viewer then shows the mesh, and the panel the element and node counts and a quality summary: the ratio of inscribed to circumscribed sphere radius per element (1 for a regular tetrahedron) and the smallest scaled Jacobian. A handful of elements below 0.2 is normal; many are a sign the mesh size is too large for a thin or small feature.
+Choose **Generate mesh**. Meshing runs on the server and counts solver time like solving, a few seconds for this model. The viewer then shows the mesh, and the panel the element and node counts and a quality summary: the ratio of inscribed to circumscribed sphere radius per element (1 for a regular tetrahedron) and the smallest scaled Jacobian. A handful of elements below 0.2 is normal; many are a sign the mesh size is too large for a thin or small feature.
 
 ![The mesh, finer around the hole](images/guide/07-mesh.png)
 
@@ -125,16 +125,15 @@ The tutorial mesh has about 25,000 elements and 46,000 nodes. A mesh is reused w
 
 ## 7. Run
 
-Open **Simulation control**. Before anything is charged, the panel shows:
+Open **Simulation control**. Before anything runs, the panel shows:
 
 - **Equation solver.** PaStiX, the default, is the fastest. SPOOLES is the other direct solver. The two iterative solvers take larger meshes with less memory, but stop at a fixed tolerance and were up to about 0.5 percent off on the verification cases, against 0.1 percent for the direct ones. Each solver has an element limit (see [Self-hosting, model size limits](SELF_HOSTING.md#model-size-limits)); a mesh above it is refused before the run.
-- **Estimate.** The solver's peak memory, the time and the cost, from a benchmark of the solver. The estimate is made for a stocky block; slender parts usually need less memory and time.
-- **Machine size.** On the live site there is one size, the solver server's run lane. Where more sizes are offered (on a self-hosted ClearFEA, say), the recommended size is picked from the estimated memory; a smaller one is allowed, with a warning: if the run then runs out of memory, you pay for the time it used.
-- **Stop limit.** A run still solving after three times the estimated time is stopped and charged for its time. Change the multiple (0.25 to 20) for a run you expect to be slow.
+- **Estimate.** The solver's peak memory and the time, from a benchmark of the solver. The estimate is made for a stocky block; slender parts usually need less memory and time.
+- **Stop limit.** A run still solving after three times the estimated time is stopped, and the time it used counts. Change the multiple (0.25 to 20) for a run you expect to be slow.
 
 ![The simulation control before the run](images/guide/08-estimate.png)
 
-Choose **Run**. The run opens in its own panel, "Run 1" under **Runs**, which shows the stage, the time so far against the estimate, the cost so far, and the solver's log as it is written. **Cancel the run** stops it; a cancelled run is charged the time it used. You can close the browser: the run carries on, and its results are there when you come back.
+Choose **Run**. The run opens in its own panel, "Run 1" under **Runs**, which shows the stage, the time so far against the estimate and the solver's log as it is written. **Cancel the run** stops it; the time a cancelled run used counts. You can close the browser: the run carries on, and its results are there when you come back.
 
 ![A run in progress](images/guide/09-running.png)
 
@@ -170,9 +169,9 @@ What you can change in the panel (the quantity and shape are also under the ribb
 
 **View and Export in the ribbon.** The **View** group turns the **Cut plane** on and off, opens the **Saved views** and clears the probes; the **Export** group saves the same files as the run panel's Export (below), with a note when each is saved.
 
-**Reactions and balance.** Below the result summary, each support's reaction force and moment are listed, then the applied loads, then the balance: how far the reactions are from the applied loads, as a percentage of the load. For the tutorial the reaction is 30,000 N against the pull and the out-of-balance force is about 1e-6 percent. A large out-of-balance value means something in the model needs a look.
+**Reactions and load balance.** Below the result summary, each support's reaction force and moment are listed, then the applied loads, then the load balance: how far the reactions are from the applied loads, as a percentage of the load. For the tutorial the reaction is 30,000 N against the pull and the out-of-balance force is about 1e-6 percent. A large out-of-balance value means something in the model needs a look.
 
-![Reactions, applied loads and the balance](images/guide/12-reactions.png)
+![Reactions, applied loads and the load balance](images/guide/12-reactions.png)
 
 **Cut plane.** Choose **Cut plane** beside the viewer to cut the model across x, y or z and move the plane with the slider. On results the section shows the values inside the part; on the geometry or mesh the cut is filled in orange, and faces inside (a bore, say) can be picked through it.
 
@@ -186,7 +185,7 @@ What you can change in the panel (the quantity and shape are also under the ribb
 
 **Export.** "Results at every node (CSV)" and "Reactions and loads (CSV)" are in the units shown; "Mesh and results (VTK)" opens in ParaView with every field in SI units.
 
-**Run record.** At the bottom of the panel each run keeps what produced it: start and finish, the mesh, the solver, the ClearFEA, CalculiX and Gmsh versions, the machine, the estimate, the stop limit and the cost. **View deck.inp** shows the exact CalculiX input that was solved and **View solver.log** its log; both can be downloaded, so the run can be repeated on any CalculiX 2.21. The input is generated from the setup and cannot be edited. A run never changes after it is made: change the setup and **Run again** to get a new one.
+**Run record.** At the bottom of the panel each run keeps what produced it: start and finish, the mesh, the solver, the ClearFEA, CalculiX and Gmsh versions, the slot (the solve lane and the host it ran on), the estimate, the stop limit and the solve time. **View deck.inp** shows the exact CalculiX input that was solved and **View solver.log** its log; both can be downloaded, so the run can be repeated on any CalculiX 2.21. The input is generated from the setup and cannot be edited. A run never changes after it is made: change the setup and **Run again** to get a new one.
 
 ![The run record with the solver input and log](images/guide/15-run-record.png)
 
@@ -200,19 +199,19 @@ Choose **Make the report**. ClearFEA draws a figure of each support and load and
 
 The report has twelve sections: about this report, project and revision, geometry and units, materials, mesh statistics, loads and supports with a figure each, solver settings and versions, result plots, the reaction and balance check, minimum and maximum tables, run warnings, and software and verification. It states the numbers only; it does not compare them with any code or standard.
 
-## 10. Share, wallet and storage
+## 10. Share, usage and storage
 
 **Share.** In a run's panel, **Make a read-only link** gives a link to this run's results that anyone can open without signing in to ClearFEA (while the beta is private, only people Cloudflare Access lets through can open it). They see the model, the results and the run's record, and cannot change anything or see the rest of your work. The link is shown once, so copy it then. **Revoke the link** stops it working; making a new one replaces the old one.
 
 ![A read-only link](images/guide/17-share.png)
 
-**Wallet.** **Wallet** at the bottom right opens your usage and every charge: each mesh and run with its machine size, billed seconds and amount. The credits are play money (each account starts with 100) and the rates are placeholders; during the closed beta nothing is refused for the balance. Meshing and solving are billed per started second at the rate of the machine size; importing and reusing a mesh are free; a job that fails through a fault in ClearFEA costs nothing. A failed run says whose fault it was and why. In self-hosting mode the wallet is information only and nothing is refused for its balance.
+**Usage.** The title bar shows the solver time you used today; choose it, or **Usage** at the bottom right, to open the Usage page: the solver time you used in all and each mesh and run with its lane, its seconds and, when nothing was counted, why. **Download CSV** saves the list. Meshing and solving count per started second while the job holds its slot on the solver; importing and reusing a mesh count nothing, and a job that fails through a fault in ClearFEA is not counted. A failed run says whose fault it was and why. ClearFEA itself never refuses work for the time used; a server with a quota of its own shows the time left in the title bar instead.
 
-![The wallet with the tutorial's mesh and run](images/guide/18-wallet.png)
+![The Usage page with the tutorial's mesh and run](images/guide/18-usage.png)
 
-**Storage.** The wallet page also lists what your files take. Geometry, setups, solver input, logs, results for the viewer and reports are kept. The raw solver output (`.frd` and `.dat`, downloadable from a run's panel) is removed 30 days after the run unless you choose **Pin to keep**; running the same setup again makes it again. Storage above the free allowance of 5 GiB is charged once a day.
+**Storage.** The Usage page also lists what your files take. Geometry, setups, solver input, logs, results for the viewer and reports are kept. The raw solver output (`.frd` and `.dat`, downloadable from a run's panel) is removed 14 days after the run unless you choose **Pin to keep**; running the same setup again makes it again. Each account has a free allowance of 2 GiB.
 
-**Profile.** **Profile** at the bottom right opens your name and picture (a PNG or JPEG of at most 1 MB), the unit system your new projects start in (a project keeps its own once made), the names your new reports' title blocks start with (Prepared by, Checked by, Approved by) and your company name and logo, which print on every report. It also shows your wallet and storage, the browsers you are signed in on with **Sign out the other browsers**, and **Download your data**: one JSON file with every record ClearFEA keeps about you, with your stored files listed by name and size (download each from its own page).
+**Profile.** **Profile** at the bottom right opens your name and picture (a PNG or JPEG of at most 1 MB), the unit system your new projects start in (a project keeps its own once made), the names your new reports' title blocks start with (Prepared by, Checked by, Approved by) and your company name and logo, which print on every report. It also shows your usage and storage, the browsers you are signed in on with **Sign out the other browsers**, and **Download your data**: one JSON file with every record ClearFEA keeps about you, with your stored files listed by name and size (download each from its own page).
 
 ## 11. Other analyses and assemblies
 
@@ -240,7 +239,7 @@ Every value has its own unit list, so you can enter a pressure in MPa next to a 
 | An item in the tree has an orange ring | Hover over it, or open it: the panel lists what it needs. |
 | **Run** is greyed out | Simulation control lists why, for example a body without a material, a model that is not held, or a mesh that is older than the setup. Each line names the item to fix. |
 | "The mesh has … elements, more than … can solve" | Make the mesh coarser, use 4-node elements, or pick a solver with a higher limit, as the message says. |
-| The run failed | The run says why and whose fault it was. A model that is not held (a singular matrix), a mesh that fails on the geometry, or running out of memory on a size smaller than recommended is charged; a fault in ClearFEA is not. Open **View solver.log** for CalculiX's own messages. |
+| The run failed | The run says why and whose fault it was. A model that is not held (a singular matrix) or a mesh that fails on the geometry counts its solver time; a fault in ClearFEA does not. Open **View solver.log** for CalculiX's own messages. |
 | The run was stopped at its stop limit | Raise the stop limit and run again, or make the mesh coarser. |
 | A face is hard to click | Zoom in with the scroll wheel and orbit until the face looks towards you; the hover text says which face is under the pointer. |
 | "This Google account is not invited" | Sign in again with the Google account you were invited with, or ask the person who invited you to add this one. |

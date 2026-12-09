@@ -41,7 +41,7 @@
         "machineSecondsThisMonth": {
           "type": "integer",
           "minimum": 0,
-          "description": "Billed machine seconds of their jobs that finished this calendar month (UTC)."
+          "description": "Seconds their jobs that finished this calendar month (UTC) held a slot, rounded up per job."
         },
         "jobsThisMonth": {
           "type": "integer",
@@ -787,8 +787,7 @@
         "jobs",
         "solveRuns",
         "machineSeconds",
-        "jobMicroCredits",
-        "storageMicroCredits"
+        "usedSeconds"
       ],
       "properties": {
         "userId": {
@@ -816,17 +815,12 @@
         "machineSeconds": {
           "type": "integer",
           "minimum": 0,
-          "description": "Their billed machine seconds."
+          "description": "Seconds their jobs held a slot, rounded up per job, whether or not they counted."
         },
-        "jobMicroCredits": {
+        "usedSeconds": {
           "type": "integer",
           "minimum": 0,
-          "description": "Micro-credits charged for jobs in the month."
-        },
-        "storageMicroCredits": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Micro-credits charged for storage in the month."
+          "description": "Solver time counted as use in the month (ADR-169): ledger uses less returns written in it."
         }
       }
     },
@@ -838,7 +832,7 @@
         "type",
         "jobs",
         "machineSeconds",
-        "jobMicroCredits"
+        "usedSeconds"
       ],
       "properties": {
         "type": {
@@ -858,12 +852,12 @@
         "machineSeconds": {
           "type": "integer",
           "minimum": 0,
-          "description": "Their billed machine seconds."
+          "description": "Seconds their jobs held a slot, rounded up per job, whether or not they counted."
         },
-        "jobMicroCredits": {
+        "usedSeconds": {
           "type": "integer",
           "minimum": 0,
-          "description": "Micro-credits charged for jobs in the month."
+          "description": "Solver time counted as use in the month (ADR-169): ledger uses less returns written in it."
         }
       }
     },
@@ -875,8 +869,7 @@
         "jobs",
         "solveRuns",
         "machineSeconds",
-        "jobMicroCredits",
-        "storageMicroCredits"
+        "usedSeconds"
       ],
       "properties": {
         "jobs": {
@@ -892,22 +885,17 @@
         "machineSeconds": {
           "type": "integer",
           "minimum": 0,
-          "description": "Their billed machine seconds."
+          "description": "Seconds their jobs held a slot, rounded up per job, whether or not they counted."
         },
-        "jobMicroCredits": {
+        "usedSeconds": {
           "type": "integer",
           "minimum": 0,
-          "description": "Micro-credits charged for jobs in the month."
-        },
-        "storageMicroCredits": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Micro-credits charged for storage in the month."
+          "description": "Solver time counted as use in the month (ADR-169): ledger uses less returns written in it."
         }
       }
     },
     "CostsResponse": {
-      "description": "Answer of GET /api/admin/costs?month=YYYY-MM (M13.3, ADR-128): one calendar month's (UTC) usage by user and by job type, and the beta's monthly costs from the settings.",
+      "description": "Answer of GET /api/admin/costs?month=YYYY-MM (M13.3, ADR-128): one calendar month's (UTC) usage by user and by job type, and the server's monthly hosting amounts from the settings, a note for whoever runs it (ADR-169).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -926,12 +914,12 @@
         "solverHostCents": {
           "type": "integer",
           "minimum": 0,
-          "description": "What the solver host costs a month, in US cents (setting solver_host_monthly_cents)."
+          "description": "The solver host a month, in US cents (setting solver_host_monthly_cents)."
         },
         "platformCents": {
           "type": "integer",
           "minimum": 0,
-          "description": "What Cloudflare costs a month, in US cents (setting platform_monthly_cents)."
+          "description": "The platform a month, in US cents (setting platform_monthly_cents)."
         },
         "totals": {
           "$ref": "#/$defs/CostsTotals"
@@ -941,7 +929,7 @@
           "items": {
             "$ref": "#/$defs/CostsUser"
           },
-          "description": "Users with any job or charge in the month, the most machine time first."
+          "description": "Users with any job or ledger entry in the month, the most machine time first."
         },
         "byType": {
           "type": "array",

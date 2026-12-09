@@ -12,7 +12,7 @@ import { latestHost } from "../db/hosts";
 import { laneOf, queueCounts } from "../db/jobs";
 import { vpsMachines } from "../db/machines";
 import { queueLimits } from "../db/settings";
-import { isMetered } from "../billing/cost";
+import { isMetered } from "../billing/usage";
 import type { Env } from "../env";
 import type { Extensions, RequestMeta, Verdict } from "../extensions";
 import { seamOf } from "../seam";

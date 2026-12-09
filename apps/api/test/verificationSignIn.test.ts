@@ -73,12 +73,13 @@ describe("verification sign-in", () => {
       expect(response.headers.getSetCookie().join()).toMatch(/HttpOnly/);
       const session = await call("GET", "/api/session", { config, cookie });
       expect(session.status).toBe(200);
-      expect((await call("GET", "/api/wallet", { config, cookie })).status).toBe(200);
+      expect((await call("GET", "/api/usage", { config, cookie })).status).toBe(200);
       // Never the admin: the admin routes answer as if they did not exist.
       expect((await call("GET", "/api/admin", { config, cookie })).status).toBe(404);
     }
-    const ledger = await env.DB.prepare("SELECT amount, reason FROM ledger_entries WHERE owner_id = ?").bind(VERIFICATION_USER_ID).all();
-    expect(ledger.results).toEqual([{ amount: 100_000_000, reason: "grant" }]);
+    // No sign-up grant (ADR-169): the account starts with an empty ledger.
+    const ledger = await env.DB.prepare("SELECT * FROM ledger_entries WHERE owner_id = ?").bind(VERIFICATION_USER_ID).all();
+    expect(ledger.results).toEqual([]);
     const row = await env.DB.prepare("SELECT email, password_hash FROM users WHERE id = ?").bind(VERIFICATION_USER_ID).first();
     expect(row).toEqual({ email: null, password_hash: null });
   });

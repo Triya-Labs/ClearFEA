@@ -60,8 +60,8 @@ export function RawOutput({
             Run this setup again
           </button>
           <p className="field-hint">
-            Solves the setup and mesh of this run again as a new run, which makes the raw output again. It is charged
-            like any run.
+            Solves the setup and mesh of this run again as a new run, which makes the raw output again. Its solver
+            time counts like any run's.
           </p>
         </>
       ) : (

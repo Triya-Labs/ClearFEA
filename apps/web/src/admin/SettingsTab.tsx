@@ -17,7 +17,7 @@ const GROUPS: { id: AdminSetting["group"]; title: string }[] = [
   { id: "storage", title: "Storage" },
   { id: "accounts", title: "Accounts" },
   { id: "machines", title: "Cloud machines" },
-  { id: "costs", title: "Costs" },
+  { id: "costs", title: "Hosting" },
   { id: "alerts", title: "Alerts" },
 ];
 
@@ -66,9 +66,9 @@ export function SettingsTab({ onSignedOut }: { onSignedOut: (notice?: string) =>
         <div className="admin-grid">
           {GROUPS.map((group) => (
             <section key={group.id} className="admin-card" aria-label={group.title}>
-              <h3 className="wallet-subtitle">{group.title}</h3>
+              <h3 className="sheet-subtitle">{group.title}</h3>
               {group.id === "machines" && (
-                <p className="wallet-note">These apply only when jobs run on cloud machines (MACHINES=cloud).</p>
+                <p className="sheet-note">These apply only when jobs run on cloud machines (MACHINES=cloud).</p>
               )}
               <ul className="admin-setting-list">
                 {state.settings
@@ -160,7 +160,7 @@ function SettingRow({
           Save
         </button>
       </form>
-      <p className="wallet-note">
+      <p className="sheet-note">
         {setting.description} From {shownValue(setting, setting.min)} to {shownValue(setting, setting.max)}{" "}
         {setting.unit}.
       </p>
@@ -175,8 +175,8 @@ function SettingRow({
 
 const SIZE_NOTES: Record<AdminResponse["machines"], string> = {
   cloud:
-    "Runs can choose the sizes switched on here. Switch a size on only after it is switched on in the AWS stack too (docs/DEPLOYMENT.md section 7.3); until it is benchmarked, a larger size keeps the 16 GB element limits.",
-  vps: "Runs can choose the sizes switched on here. On the solver host every run goes into its solve lane (6 vCPU, 17 GB), which the element limits and estimates were measured in; the size sets the run's rate.",
+    "Each run goes on the smallest size switched on here that fits its estimate; users do not see sizes. Switch a size on only after it is switched on in the AWS stack too (docs/DEPLOYMENT.md section 7.3); until it is benchmarked, a larger size keeps the 16 GB element limits.",
+  vps: "Each run goes on the smallest size switched on here that fits its estimate; users do not see sizes. On the solver host every run goes into its solve lane (6 vCPU, 17 GB), which the element limits and estimates were measured in.",
   local:
     "Jobs here run on the local worker, which simulates every size, so this list changes nothing on this server. It decides which sizes the live site offers.",
 };
@@ -194,8 +194,8 @@ function MachineSizes({
 }) {
   return (
     <section className="admin-card" aria-label="Machine sizes">
-      <h3 className="wallet-subtitle">Machine sizes</h3>
-      <p className="wallet-note">{SIZE_NOTES[admin.machines]}</p>
+      <h3 className="sheet-subtitle">Machine sizes</h3>
+      <p className="sheet-note">{SIZE_NOTES[admin.machines]}</p>
       {problem && (
         <p className="form-problem" role="alert">
           {problem}
@@ -228,14 +228,14 @@ function MachineSizes({
 function SolverHostCard({ host }: { host: SolverHost | null }) {
   return (
     <section className="admin-card" aria-label="Solver host">
-      <h3 className="wallet-subtitle">Solver host</h3>
+      <h3 className="sheet-subtitle">Solver host</h3>
       {host === null ? (
         <p className="form-problem" role="alert">
           No solver host has checked in yet, so new jobs are refused. Start the compute manager on the VPS
           (docs/DEPLOYMENT.md).
         </p>
       ) : host.online ? (
-        <p className="wallet-note" data-testid="solver-host-state">
+        <p className="sheet-note" data-testid="solver-host-state">
           <strong>{host.host}</strong> is online: last check-in {utc(host.lastSeenAt)} UTC, up since{" "}
           {utc(host.firstSeenAt)} UTC{host.managerVersion === null ? "" : `, manager ${host.managerVersion}`}.
         </p>
@@ -253,19 +253,19 @@ function SolverHostCard({ host }: { host: SolverHost | null }) {
 function SolverMachinesCard({ machines }: { machines: SolverMachines }) {
   return (
     <section className="admin-card" aria-label="Solver machines">
-      <h3 className="wallet-subtitle">Solver machines</h3>
-      <p className="wallet-note">{launcherNote(machines)}</p>
+      <h3 className="sheet-subtitle">Solver machines</h3>
+      <p className="sheet-note">{launcherNote(machines)}</p>
       <p className="admin-hours">
         <strong>{machines.hoursThisMonth.toFixed(1)} h</strong> of {machines.hoursCap} h used this month (UTC)
       </p>
-      <p className="wallet-note">
+      <p className="sheet-note">
         When the limit is reached no machine is started and new runs and meshes are refused until the 1st. Set it
         under Cloud machines; 0 pauses the solver and the site stays up.
       </p>
       {machines.starts.length === 0 ? (
         <p className="pane-empty">No machine started yet.</p>
       ) : (
-        <table className="wallet-table" aria-label="Machine starts">
+        <table className="sheet-table" aria-label="Machine starts">
           <thead>
             <tr>
               <th>Asked for (UTC)</th>

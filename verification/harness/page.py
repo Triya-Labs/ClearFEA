@@ -205,8 +205,8 @@ def render(sources: list[dict[str, str]], tables: list[Table]) -> str:
                 out += [
                     f"### {case.id}",
                     "",
-                    "The wallet ledger over the whole run: every charge the cases made, against "
-                    "the costs their runs recorded (DECISIONS.md ADR-090).",
+                    "The ledger over the whole run: the solver time the cases used, against "
+                    "the solve time their runs recorded (DECISIONS.md ADR-090, ADR-169).",
                     "",
                 ]
                 out += _case_table(case) + [""]

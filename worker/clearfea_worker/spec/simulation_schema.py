@@ -690,7 +690,7 @@ class MeshResponse(BaseModel):
     mesh: MeshView
     reused: bool | None = None
     """
-    Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or charged.
+    Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or counted.
     """
 
 
@@ -1040,7 +1040,7 @@ class StopLimit(BaseModel):
 
 class RunProgress(BaseModel):
     """
-    A solving run as it goes (M8.2): when the worker took it (null while queued), the time since then when the answer was made, what that time costs so far at the run's rate (elapsed time rounded up to whole seconds, as metering bills it; null while queued and for runs that are not metered), and whether its owner has asked to cancel it and the worker has not stopped yet.
+    A solving run as it goes (M8.2): when the worker took it (null while queued), the time since then when the answer was made, and whether its owner has asked to cancel it and the worker has not stopped yet.
     """
 
     model_config = ConfigDict(
@@ -1049,10 +1049,6 @@ class RunProgress(BaseModel):
     )
     started_at: Annotated[str | None, Field(alias="startedAt")]
     elapsed_ms: Annotated[int | None, Field(alias="elapsedMs", ge=0)]
-    cost_so_far: Annotated[int | None, Field(alias="costSoFar", ge=0)]
-    """
-    Micro-credits.
-    """
     cancelling: bool
 
 
@@ -1095,25 +1091,22 @@ A file a solve job stores for its run. deck.inp and solver.log can be viewed and
 """
 
 
-class RunMachine(BaseModel):
+class RunSlot(BaseModel):
     """
-    The machine size a run was billed on and its rate, fixed when the run started (ADR-033). Money is in whole micro-credits: 1,000,000 is one credit.
+    Where a run was solved (SPEC 15.4, ADR-169): its slot class (as built, the lane: a run is solved in the solve lane, ADR-165 item 2) and the host whose worker took it, null while it waits and for runs from before workers reported one.
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    size: Annotated[str, Field(min_length=1)]
-    rate_per_hour: Annotated[int, Field(alias="ratePerHour", ge=0)]
-    """
-    Micro-credits per hour of billable time.
-    """
+    slot_class: Annotated[Literal["solve", "light"], Field(alias="slotClass")]
+    host: str | None
 
 
 class RunFailure(BaseModel):
     """
-    The failure classification of a failed run (M8.4, docs/ARCHITECTURE.md section 6): user_fault when the cause is the owner's setup or choice, so the time used is charged; platform_fault when it is a fault in ClearFEA, which is not charged. cause is the code the worker or the API gave, for example singular_matrix, out_of_memory or worker_lost. A cancelled or stopped run has no failure: its status says why it ended, and its time is charged.
+    The failure classification of a failed run (M8.4, docs/ARCHITECTURE.md section 6): user_fault when the cause is the owner's setup or choice, so the time used counts; platform_fault when it is a fault in ClearFEA, which counts nothing. cause is the code the worker or the API gave, for example singular_matrix, out_of_memory or worker_lost. A cancelled or stopped run has no failure: its status says why it ended, and its time counts.
     """
 
     model_config = ConfigDict(
@@ -1124,23 +1117,22 @@ class RunFailure(BaseModel):
     cause: Annotated[str, Field(min_length=1)]
 
 
-class RunCost(BaseModel):
+class RunUsage(BaseModel):
     """
-    What a finished run's solve job cost (ADR-033). billedSeconds is the measured time rounded up to whole seconds; amount is billedSeconds times the hourly rate over 3600, in micro-credits rounded to the nearest one. charged is false when the job failed through a fault in ClearFEA, which the user does not pay for; amount is then 0.
+    The solver time a finished run's solve job used (SPEC 15.2, ADR-169). seconds is the time it held its slot, rounded up to whole seconds; counted is false when the job failed through a fault in ClearFEA, whose time is recorded but not counted as the owner's use.
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    billed_seconds: Annotated[int, Field(alias="billedSeconds", ge=0)]
-    amount: Annotated[int, Field(ge=0)]
-    charged: bool
+    seconds: Annotated[int, Field(ge=0)]
+    counted: bool
 
 
 class SizeEstimate(BaseModel):
     """
-    What a run is estimated to cost on one machine size (M2.12, ADR-049). Money is in whole micro-credits: 1,000,000 is one credit.
+    Whether a run fits one machine size (M2.12, ADR-049). Sizes are internal: the user interface does not show them (SPEC 15.4).
     """
 
     model_config = ConfigDict(
@@ -1153,14 +1145,6 @@ class SizeEstimate(BaseModel):
     """
     The machine size's memory.
     """
-    rate_per_hour: Annotated[int, Field(alias="ratePerHour", ge=0)]
-    """
-    Micro-credits per hour of billable time.
-    """
-    cost: Annotated[int, Field(ge=0)]
-    """
-    The estimated seconds, billed at this size's rate.
-    """
     fits: bool
     """
     Whether the size's usable memory holds the estimated peak memory with the estimator's margin.
@@ -1169,7 +1153,7 @@ class SizeEstimate(BaseModel):
 
 class RunEstimate(BaseModel):
     """
-    Memory, time and cost estimated for solving a simulation on its mesh, from the estimator's fitted coefficients (packages/spec/estimator.json, ADR-049), and the machine size recommended: the smallest that fits, or null when none does.
+    Memory and time estimated for solving a simulation on its mesh, from the estimator's fitted coefficients (packages/spec/estimator.json, ADR-049), and the machine size recommended: the smallest that fits, or null when none does.
     """
 
     model_config = ConfigDict(
@@ -1722,10 +1706,7 @@ class RunView(BaseModel):
     """
     The files stored for the run, known once it has finished; empty while it solves.
     """
-    machine: RunMachine | None
-    """
-    Null for runs made before M1.11, which were not metered.
-    """
+    slot: RunSlot
     estimate: RunEstimate | None
     """
     The estimate made when the run started (ADR-049); null for runs made before M2.12.
@@ -1734,7 +1715,7 @@ class RunView(BaseModel):
     """
     When the run is stopped if it has not finished (M8.3); null for runs made before it.
     """
-    cost: RunCost | None
+    usage: RunUsage | None
     """
     Known once the run has finished; null while it solves and for runs that were not metered.
     """
@@ -1795,7 +1776,7 @@ class RunListResponse(BaseModel):
 
 class SharedRunView(BaseModel):
     """
-    A succeeded run as anyone holding its share link sees it (M8.7): the frozen setup, mesh, versions and results, without the owner's machine, estimate or cost.
+    A succeeded run as anyone holding its share link sees it (M8.7): the frozen setup, mesh, versions and results, without the owner's slot, estimate or usage.
     """
 
     model_config = ConfigDict(

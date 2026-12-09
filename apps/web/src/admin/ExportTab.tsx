@@ -14,15 +14,15 @@ interface ExportTable {
 }
 
 const TABLES: ExportTable[] = [
-  { id: "jobs", label: "Jobs", holds: "Every user's jobs created in the range: state, tries, failure, memory and billed time." },
+  { id: "jobs", label: "Jobs", holds: "Every user's jobs created in the range: state, tries, failure, memory and measured time." },
   { id: "tries", label: "Tries", holds: "Each try of a job claimed in the range: queue wait, stage times, model size, solver and what it used." },
   { id: "events", label: "Events", holds: "The event log in the range: sign-ins, failures, retries, host events and admin actions." },
   { id: "host-load", label: "Host load", holds: "The solver host's CPU, memory and disk at each check-in in the range." },
   { id: "users", label: "Users", holds: "Every user, with their jobs, failed jobs and machine time of the jobs that finished in the range." },
   { id: "invited", label: "Invited", holds: "The addresses that may sign in, as now." },
   { id: "settings", label: "Settings", holds: "Every setting as now, in its unit and as stored." },
-  { id: "costs-by-user", label: "Costs by user", holds: "Jobs, runs, machine time and charges of the range, by user." },
-  { id: "costs-by-type", label: "Costs by job type", holds: "Jobs, machine time and charges of the range, by job type." },
+  { id: "usage-by-user", label: "Usage by user", holds: "Jobs, runs, machine time and solver time used in the range, by user." },
+  { id: "usage-by-type", label: "Usage by job type", holds: "Jobs, machine time and solver time used in the range, by job type." },
 ];
 
 const FORMAT_NAMES: Record<ExportFormat, string> = { csv: "CSV", xlsx: "Excel" };
@@ -96,7 +96,7 @@ export function ExportTab({ onSignedOut }: { onSignedOut: (notice?: string) => v
           {busy === "all.xlsx" ? "Preparing…" : "Every table in one Excel workbook"}
         </button>
       </div>
-      <p className="wallet-note">
+      <p className="sheet-note">
         Both days are included. Times in the files are UTC; numbers keep their stored units (seconds, bytes), named in
         each heading. A table of more than 50,000 rows asks for a shorter range.
       </p>
@@ -106,12 +106,12 @@ export function ExportTab({ onSignedOut }: { onSignedOut: (notice?: string) => v
         </p>
       )}
       {saved && (
-        <p className="wallet-note" role="status">
+        <p className="sheet-note" role="status">
           Saved {saved}.
         </p>
       )}
       <section className="admin-card" aria-label="Tables">
-        <table className="wallet-table admin-export-table" aria-label="Tables to export">
+        <table className="sheet-table admin-export-table" aria-label="Tables to export">
           <thead>
             <tr>
               <th>Table</th>
