@@ -22,13 +22,16 @@ const BASE = {
 };
 const ID = "1a2b3c4d-1a2b-1a2b-1a2b-1a2b3c4d5e6f";
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
+// Inputs a copy of this repository might give; no live site is named here (M18.5).
+const SITE = { domain: "fea.example.org", workerName: "fea-site" };
+const INPUTS = { ...SITE, databaseId: ID, accountId: ACCOUNT, commit: "abc1234" };
 
 describe("productionConfig", () => {
-  const config = productionConfig(BASE, { databaseId: ID, accountId: ACCOUNT, commit: "abc1234" });
+  const config = productionConfig(BASE, INPUTS);
 
-  it("serves the site and the API from one Worker on the custom domain only", () => {
-    expect(config.name).toBe("clearfea");
-    expect(config.routes).toEqual([{ pattern: "clearfea.triyalabs.com", custom_domain: true }]);
+  it("serves the site and the API from one Worker, named as given, on the given domain only", () => {
+    expect(config.name).toBe("fea-site");
+    expect(config.routes).toEqual([{ pattern: "fea.example.org", custom_domain: true }]);
     expect(config.workers_dev).toBe(false);
     expect(config.preview_urls).toBe(false);
     expect(config.assets).toEqual({
@@ -60,7 +63,7 @@ describe("productionConfig", () => {
     expect(config.vars).toEqual({
       CLEARFEA_COMMIT: "abc1234",
       AUTH_MODE: "google",
-      BETTER_AUTH_URL: "https://clearfea.triyalabs.com",
+      BETTER_AUTH_URL: "https://fea.example.org",
       MACHINES: "vps",
       R2_ACCOUNT_ID: ACCOUNT,
       R2_BUCKET: "clearfea-files",
@@ -69,28 +72,56 @@ describe("productionConfig", () => {
 
   it("refuses a missing or malformed account id", () => {
     for (const accountId of [undefined, "", "my-account"]) {
-      expect(() => productionConfig(BASE, { databaseId: ID, accountId, commit: "abc1234" })).toThrow(/section 1\.5/);
+      expect(() => productionConfig(BASE, { ...INPUTS, accountId })).toThrow(/section 1\.5/);
     }
   });
 
   it("refuses a missing or malformed database id", () => {
-    expect(() => productionConfig(BASE, { databaseId: undefined, accountId: ACCOUNT, commit: "abc1234" })).toThrow(
+    expect(() => productionConfig(BASE, { ...INPUTS, databaseId: undefined })).toThrow(
       /CLOUDFLARE_D1_DATABASE_ID/,
     );
-    expect(() => productionConfig(BASE, { databaseId: "clearfea", accountId: ACCOUNT, commit: "abc1234" })).toThrow(/section 1\.4/);
+    expect(() => productionConfig(BASE, { ...INPUTS, databaseId: "clearfea" })).toThrow(/section 1\.4/);
   });
 
   it("refuses to deploy without a commit", () => {
-    expect(() => productionConfig(BASE, { databaseId: ID, accountId: ACCOUNT, commit: " " })).toThrow(/CLEARFEA_COMMIT/);
+    expect(() => productionConfig(BASE, { ...INPUTS, commit: " " })).toThrow(/CLEARFEA_COMMIT/);
   });
 
   it("names the worker image the solver host loads when the deploy gives one (M12.5)", () => {
     const tag = "src-0123456789abcdef0123";
-    const withImage = productionConfig(BASE, { databaseId: ID, accountId: ACCOUNT, commit: "abc1234", workerImage: tag });
+    const withImage = productionConfig(BASE, { ...INPUTS, workerImage: tag });
     expect(withImage.vars).toMatchObject({ WORKER_IMAGE_TAG: tag });
     expect(config.vars).not.toHaveProperty("WORKER_IMAGE_TAG");
     expect(() =>
-      productionConfig(BASE, { databaseId: ID, accountId: ACCOUNT, commit: "abc1234", workerImage: "latest" }),
+      productionConfig(BASE, { ...INPUTS, workerImage: "latest" }),
     ).toThrow(/CLEARFEA_WORKER_IMAGE/);
+  });
+
+  it("takes the domain as given, trimmed and in lower case, and refuses anything but a domain", () => {
+    const upper = productionConfig(BASE, { ...INPUTS, domain: " FEA.Example.ORG " });
+    expect(upper.routes).toEqual([{ pattern: "fea.example.org", custom_domain: true }]);
+    for (const domain of [undefined, "", "https://fea.example.org", "fea.example.org/app", "localhost", "fea..example.org", "-fea.example.org"]) {
+      expect(() => productionConfig(BASE, { ...INPUTS, domain }), String(domain)).toThrow(/CLEARFEA_DOMAIN/);
+    }
+  });
+
+  it("refuses a missing or malformed Worker name", () => {
+    for (const workerName of [undefined, "", "Fea-Site", "fea_site", "-fea", "fea-", "a".repeat(64)]) {
+      expect(() => productionConfig(BASE, { ...INPUTS, workerName }), String(workerName)).toThrow(/CLEARFEA_WORKER_NAME/);
+    }
+    expect(productionConfig(BASE, { ...INPUTS, workerName: "a".repeat(63) }).name).toBe("a".repeat(63));
+  });
+
+  it("names the live site only as an example in its messages (M18.5)", () => {
+    expect(() => productionConfig(BASE, { ...INPUTS, domain: undefined })).toThrow(/like [a-z.]+\. /);
+    expect(() => productionConfig(BASE, { ...INPUTS, workerName: undefined })).toThrow(/like [a-z-]+\. /);
+  });
+
+  it("adds the commit a server's own build gives, for /api/health, and nothing without one", () => {
+    expect(config.vars).not.toHaveProperty("CLEARFEA_SERVER_COMMIT");
+    const withServer = productionConfig(BASE, { ...INPUTS, serverCommit: " def5678 " });
+    expect(withServer.vars).toMatchObject({ CLEARFEA_COMMIT: "abc1234", CLEARFEA_SERVER_COMMIT: "def5678" });
+    expect(productionConfig(BASE, { ...INPUTS, serverCommit: "  " }).vars).not.toHaveProperty("CLEARFEA_SERVER_COMMIT");
+    expect(() => productionConfig(BASE, { ...INPUTS, serverCommit: "two words" })).toThrow(/CLEARFEA_SERVER_COMMIT/);
   });
 });

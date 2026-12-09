@@ -347,8 +347,8 @@ As decided in ADR-095. Setup steps for the maintainer are in `DEPLOYMENT.md`.
 1. Resolve the tag to its commit and refuse a tag whose commit is not on main; every later job checks out that commit.
 2. The fast tier (`make test`) on it.
 3. Worker image, only when no archive of the tag's `worker/` and `packages/spec/` is stored: build it and store it in R2 as a `docker save` archive (ADR-110, ADR-131); the solver VPS loads the image the deployed API names between jobs.
-4. Site and API: build the web app, write the production configuration from `wrangler.jsonc` (`deploy:config`, ADR-096), apply D1 migrations (`deploy:migrate`), copy secrets from GitHub to the Worker, `wrangler deploy` (`deploy:worker`).
-5. Check that `https://clearfea.triyalabs.com/api/health` reports the tag's commit.
+4. Site and API: build the web app, write the production configuration from `wrangler.jsonc` with the domain and Worker name of the repository variables `CLEARFEA_DOMAIN` and `CLEARFEA_WORKER_NAME` (`deploy:config`, ADR-096, ADR-170), apply D1 migrations (`deploy:migrate`), copy secrets from GitHub to the Worker, `wrangler deploy` (`deploy:worker`).
+5. Check that `/api/health` at that domain reports the tag's commit. A server's own build may set `CLEARFEA_SERVER_COMMIT` as well; `/api/health` then reports it as `serverCommit` beside `commit` (ADR-170).
 
 GitHub authenticates to AWS with an OIDC role and to Cloudflare with an API token. A job-protocol change stays compatible with the previous API or worker for one deploy. Rollback is a manual run with an earlier release tag; D1 Time Travel restores data.
 

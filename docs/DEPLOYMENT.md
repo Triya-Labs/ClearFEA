@@ -309,6 +309,8 @@ The repository's **Settings** → **Secrets and variables** → **Actions** shou
 | --- | --- | --- |
 | `CLOUDFLARE_ACCOUNT_ID` | Variable | 1.5 |
 | `CLOUDFLARE_D1_DATABASE_ID` | Variable | 1.4 |
+| `CLEARFEA_DOMAIN` | Variable | The site's domain on its own, without `https://`: `clearfea.triyalabs.com` for the closed beta (ADR-170) |
+| `CLEARFEA_WORKER_NAME` | Variable | The Worker's name in Cloudflare: `clearfea` for the closed beta (ADR-170) |
 | `CLOUDFLARE_API_TOKEN` | Secret | 1.6 |
 | `R2_ACCESS_KEY_ID` | Secret | 1.7 |
 | `R2_SECRET_ACCESS_KEY` | Secret | 1.7 |
@@ -401,7 +403,7 @@ Dashboard → **Overview**: the solver host with its latest CPU, memory and disk
 
 ### 7.7 Run the live checks
 
-GitHub → **Actions** → **Live checks** → **Run workflow**, and pick a suite: `quick` (the coarse verification tier, a few minutes of solver time), `acceptance` (cases A and B, the Phase 0 gate's item 1) or `limits` (a model at each solver's element limit, about six hours of solver time on the VPS, gate item 4; that is longer than the workflow's 340-minute limit, so run it in two parts, first with `cases` set to every key except `modal-spooles-2`, then `modal-spooles-2` alone (about four hours); the solve lane takes one job at a time, so colleagues' runs wait behind it: pause invitations or warn them first). The result table is on the run's summary page. They sign in as the verification account (`VERIFY_TOKEN`, section 3), get through Cloudflare Access with the service token (1.8), and the account is not an admin. It shows on the dashboard as "Verification account (live checks)". Nothing starts them on their own.
+GitHub → **Actions** → **Live checks** → **Run workflow**, type the site's address under **site** (`https://clearfea.triyalabs.com` for the closed beta; ADR-170), and pick a suite: `quick` (the coarse verification tier, a few minutes of solver time), `acceptance` (cases A and B, the Phase 0 gate's item 1) or `limits` (a model at each solver's element limit, about six hours of solver time on the VPS, gate item 4; that is longer than the workflow's 340-minute limit, so run it in two parts, first with `cases` set to every key except `modal-spooles-2`, then `modal-spooles-2` alone (about four hours); the solve lane takes one job at a time, so colleagues' runs wait behind it: pause invitations or warn them first). The result table is on the run's summary page. They sign in as the verification account (`VERIFY_TOKEN`, section 3), get through Cloudflare Access with the service token (1.8), and the account is not an admin. It shows on the dashboard as "Verification account (live checks)". Nothing starts them on their own.
 
 ## 8. When something goes wrong
 

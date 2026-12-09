@@ -31,3 +31,7 @@ class HealthResponse(BaseModel):
     """
     The git commit the API was deployed from (CLEARFEA_COMMIT), or "development" when it runs locally. The deploy checks it to know the new version is live.
     """
+    server_commit: Annotated[str | None, Field(alias="serverCommit", min_length=1)] = None
+    """
+    A second commit, present only when the server's own build gives one (CLEARFEA_SERVER_COMMIT): the commit of the code a server adds to this repository's (SPEC 17.12, 17.15).
+    """

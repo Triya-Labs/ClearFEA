@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Live checks (M10.9, ADR-095 item 11, ADR-104): the verification harness run against the live site
-# at clearfea.triyalabs.com, signed in as the verification account with the VERIFY_TOKEN secret.
+# Live checks (M10.9, ADR-095 item 11, ADR-104): the verification harness run against a deployed site,
+# whose address is given when the run is started (M18.5, ADR-170), signed in as the verification
+# account with the VERIFY_TOKEN secret.
 # Started by hand from the Actions tab; nothing runs it on its own, since every solve uses solver
 # time the maintainer pays for. The site is behind Cloudflare Access, so every request carries the
 # Access service token from the CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET secrets (ADR-111).
@@ -14,6 +15,10 @@ name: Live checks
 on:
   workflow_dispatch:
     inputs:
+      site:
+        description: The site's address, starting with https:// (the domain the Deploy workflow serves)
+        type: string
+        required: true
       suite:
         description: What to run against the live site
         type: choice
@@ -33,7 +38,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SITE_URL: https://clearfea.triyalabs.com
+  SITE_INPUT: ${{ inputs.site }}
   SUITE: ${{ inputs.suite }}
   CASES: ${{ inputs.cases }}
   # Read by verification/harness/client.py; empty when the site is not behind Access.
@@ -47,6 +52,18 @@ jobs:
     # The limit models take about four hours, mostly the modal 10-node run.
     timeout-minutes: 340
     steps:
+      # The address as typed: https:// and a host, any trailing slash dropped (M18.5).
+      - name: Check the address
+        run: |
+          site=$(printf '%s' "$SITE_INPUT" | tr -d '[:space:]')
+          site=${site%/}
+          if ! [[ "$site" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
+            echo "::error::Nothing was run. '$SITE_INPUT' is not a site's address: give https:// and the domain only, such as https://clearfea.example.org."
+            exit 1
+          fi
+          echo "SITE_URL=$site" >> "$GITHUB_ENV"
+          echo "Checking $site." | tee -a "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
