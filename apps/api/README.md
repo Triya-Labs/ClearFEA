@@ -14,7 +14,9 @@ pnpm --filter @clearfea/api typecheck
 | --- | --- |
 | `wrangler.jsonc` | Bindings: `DB` (D1), `FILES` (R2) |
 | `migrations/` | D1 migrations, numbered |
-| `src/index.ts` | Hono app and routes |
+| `src/index.ts` | The Worker's main module: `export default buildWorker(openDefaults)` |
+| `src/buildWorker.ts` | `buildWorker(ext)`: the Hono app with every route and the scheduled handler. The package's entry |
+| `src/extensions.ts` | The extension seam: the interfaces through which a server adds rules of its own, and the open defaults (`docs/ARCHITECTURE.md` section 14) |
 | `src/db/` | Data-access layer. Route handlers do not write SQL |
 | `src/session/` | Session layer: password hashes, signed cookie, `requireUser` (ADR-022) |
 | `src/routes/` | Public routes under `/api` |

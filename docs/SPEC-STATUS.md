@@ -312,7 +312,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 
 | SPEC | Item | Status | Evidence | Oct | Plan | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 17.1 | Web app, API, database, files, hosts, worker image, sign-in | Built | `apps/web/`, `api/index.ts`, `apps/api/migrations/`, `api/jobs/presign.ts`, `worker/clearfea_worker/manager/`, `worker/Dockerfile` | 17, 18 | – | Each with the additions listed in its own rows |
+| 17.1 | Web app, API, database, files, hosts, worker image, sign-in | Built | `apps/web/`, `api/buildWorker.ts`, `apps/api/migrations/`, `api/jobs/presign.ts`, `worker/clearfea_worker/manager/`, `worker/Dockerfile` | 17, 18 | – | Each with the additions listed in its own rows |
 | 17.3 | Job state machine | Built | `apps/api/migrations/0002_jobs.sql`, `api/db/jobs.ts`, `api/jobs/outcome.ts` | 18 | – | |
 | 17.4 | Jobs `import`, `mesh`, `solve`, `report` | Built | `worker/clearfea_worker/jobs.py` | 17 | – | |
 | 17.4 | Job `prepare` | Not built | `apps/api/migrations/0002_jobs.sql` (job types) | – | M20.3 | |
@@ -325,16 +325,16 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 17.6 | Hosts move files through presigned URLs; uploads stream through the Worker | Built | `api/jobs/presign.ts`, `api/routes/geometries.ts` | 18 | – | |
 | 17.7 | Database rules 1, 2, 5 | Built | `api/db/`, `apps/api/migrations/` | – | – | Plain numbered migrations; all access through `api/db/` with an owner id; the simulation spec carries a version |
 | 17.7 | Rule 3, space-owned records | Not built | `api/db/` | 52 | M19.4 | |
-| 17.7 | Rule 6, a nightly export and a restore drill | Not built | `api/index.ts` (`scheduled`) | – | not placed | |
+| 17.7 | Rule 6, a nightly export and a restore drill | Not built | `api/buildWorker.ts` (`scheduled`) | – | not placed | |
 | 17.8 | Metering: a `job_stats` row per try, `host_stats` | Built | `apps/api/migrations/0031_statistics.sql`, `api/db/stats.ts` | 10 | M23.1 | Without the additions (slot class, element counts per type, threads, the estimate) |
 | 17.8 | Estimator; telemetry from real runs | Partly | `packages/spec/estimator.json`, `worker/benchmarks/solver/` | 10 | M23.3 | Fitted from the benchmark only |
 | 17.9 | Isolation as built | Built | `worker/clearfea_worker/manager/containers.py` | 17, 20 | – | Non-root, all capabilities dropped, read-only root, memory limit with swap off, process limit, a time limit in the manager |
 | 17.9 | Launch additions 1 to 6 | Not built | `worker/clearfea_worker/manager/containers.py` | 20 | M24.1 | A job container has network access for its whole life |
-| 17.10 | `GET /api/health` | Built | `api/index.ts` | 18 | – | Database, file store and commit |
+| 17.10 | `GET /api/health` | Built | `api/buildWorker.ts` | 18 | – | Database, file store and commit |
 | 17.11 | Self-hosting | Partly | `docs/SELF_HOSTING.md`, `infra/dev.sh` | 30 | M18.5 | `make dev` on one machine is built and documented. Deploying to your own Cloudflare account follows `docs/DEPLOYMENT.md`, which is written for one named site |
 | 17.12 | This repository deploys nothing and names no live site | Not built | `.github/workflows/deploy.yml`, `apps/api/scripts/productionConfig.mjs` | – | M18.5, held | A workflow deploys release tags to a named site (ADR-146) |
-| 17.14 | The extension seam | Not built | `api/` (no `extensions.ts`) | – | M18.1 to M18.3 | |
-| 17.15 | Capabilities | Not built | `api/index.ts` | – | M18.2, M22 | |
+| 17.14 | The extension seam | Partly | `api/extensions.ts`, `api/buildWorker.ts`, `apps/api/test/extensions.test.ts` | – | M18.2, M18.3 | The file, the open defaults, `buildWorker(ext)` and the import check are built (M18.1, ADR-165). No call site asks an interface yet; no recording or denying fake; `Lane` and `SlotClass` are the lanes as built |
+| 17.15 | Capabilities | Partly | `api/extensions.ts` (`Capabilities`), `api/buildWorker.ts` | – | M18.2, M22 | The shape and its open default are built (M18.1); no `GET /api/capabilities`, and no screen reads it |
 
 ## 18. Security, privacy and the open repository
 
