@@ -588,10 +588,11 @@ class _Builder:
             rows.append(
                 ["Stress-free temperature", self.q(spec.stress_free_temperature, "temperature")]
             )
-        if run.machine is not None:
-            rows.append(["Machine size", run.machine.size])
-        if run.cost is not None:
-            rows.append(["Billed solve time", f"{run.cost.billed_seconds} s"])
+        # Where it ran and the solver time it used (M18.4, ADR-169); sizes and rates are internal.
+        lane = f"{run.slot.slot_class} lane"
+        rows.append(["Slot", lane if run.slot.host is None else f"{lane} on {run.slot.host}"])
+        if run.usage is not None:
+            rows.append(["Solve time", f"{run.usage.seconds} s"])
         s = run.software
         versions = [
             ["ClearFEA", s.clearfea],

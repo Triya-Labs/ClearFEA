@@ -44,7 +44,7 @@ from .cases import (
     unexpected_warnings,
 )
 from .client import ApiError, Client
-from .ledger import entries_for_run, reconcile
+from .ledger import jobs_for_run, reconcile
 
 ROOT = Path(__file__).resolve().parents[2]
 CASES = ROOT / "verification" / "cases"
@@ -52,7 +52,7 @@ CASES = ROOT / "verification" / "cases"
 ACCEPTANCE = ROOT / "verification" / "acceptance"
 LOGIN, PASSWORD = "alice", "alice-local"  # seeded local test user (ADR-022)
 #: The row group of the ledger check over the whole run, shown in the table like a case.
-LEDGER = Case("Ledger", "Wallet ledger over the suite", CASES, "m", {}, {}, [], [], {})
+LEDGER = Case("Ledger", "Solver time over the suite", CASES, "m", {}, {}, [], [], {})
 
 
 @dataclass
@@ -73,13 +73,13 @@ class Outcome:
     software: dict[str, Any] = field(default_factory=dict)
     seconds: float = 0.0
     problem: str | None = None
-    #: The solve's estimated and billed seconds (M8.9). Shown, not checked: the estimator is
+    #: The solve's estimated and measured seconds (M8.9). Shown, not checked: the estimator is
     #: fitted on the benchmark machine and checked there (benchmarks/solver/check.py).
     estimated_seconds: int | None = None
     billed_seconds: int | None = None
-    #: The run the case made and the cost its record shows, for the ledger check (M8 exit).
+    #: The run the case made and the usage its record shows, for the ledger check (M18.4).
     run_id: str | None = None
-    cost: dict[str, Any] | None = None
+    usage: dict[str, Any] | None = None
 
     @property
     def ok(self) -> bool:
@@ -92,11 +92,11 @@ def _shown(value: float, check: Check) -> str:
 
 
 def ledger_outcome(api: Client, outcomes: list[Outcome]) -> Outcome:
-    """The M8 exit check over the whole suite (docs/PLAN.md): the harness user's ledger, the
-    costs its runs recorded and its wallet agree to the micro-credit."""
+    """The ledger check over the whole suite (M8 exit, in seconds since M18.4): the harness
+    user's Usage page and the solve time its runs recorded agree to the second."""
     outcome = Outcome(LEDGER)
-    runs = {o.run_id: o.cost for o in outcomes if o.run_id is not None and o.cost is not None}
-    for r in reconcile(api.json("GET", "/api/wallet")["wallet"], runs):
+    runs = {o.run_id: o.usage for o in outcomes if o.run_id is not None and o.usage is not None}
+    for r in reconcile(api.json("GET", "/api/usage/jobs")["usage"], runs):
         outcome.rows.append(Row(r.check, r.expected, r.found, "", "exact", r.ok))
     return outcome
 
@@ -321,21 +321,21 @@ def run_case(api: Client, case: Case, tier: str, work: Path, timeout: float) -> 
             not warnings,
         )
     )
-    cost = run["cost"]
+    usage = run["usage"]
     outcome.estimated_seconds = run["estimate"] and run["estimate"]["seconds"]
-    outcome.billed_seconds = cost and cost["billedSeconds"]
-    outcome.run_id, outcome.cost = rid, cost
-    ledger = len(entries_for_run(api.json("GET", "/api/wallet")["wallet"], rid))
-    billed = cost is not None and cost["charged"] and cost["billedSeconds"] >= 1
+    outcome.billed_seconds = usage and usage["seconds"]
+    outcome.run_id, outcome.usage = rid, usage
+    listed = [j["seconds"] for j in jobs_for_run(api.json("GET", "/api/usage/jobs")["usage"], rid)]
+    counted = usage is not None and usage["counted"] and usage["seconds"] >= 1
     outcome.rows.append(
         Row(
-            "Billable seconds recorded, one ledger entry",
-            "at least 1 s charged, 1 entry",
-            f"{cost and cost['billedSeconds']} s, charged {cost and cost['charged']}, "
-            f"{ledger} {'entry' if ledger == 1 else 'entries'}",
+            "Solve time recorded and counted, listed once",
+            "at least 1 s counted, listed once",
+            f"{usage and usage['seconds']} s, counted {usage and usage['counted']}, "
+            f"listed {listed or 'never'}",
             "",
             "",
-            billed and ledger == 1,
+            counted and listed == [usage["seconds"]],
         )
     )
     outcome.seconds = time.monotonic() - started
@@ -362,7 +362,7 @@ def table(outcomes: list[Outcome], tier: str) -> str:
         versions = ", ".join(f"{k} {v}" for k, v in o.software.items() if v is not None)
         solve = ""
         if o.estimated_seconds is not None and o.billed_seconds is not None:
-            solve = f"; solve estimated {o.estimated_seconds} s, billed {o.billed_seconds} s"
+            solve = f"; solve estimated {o.estimated_seconds} s, used {o.billed_seconds} s"
         lines.append(
             f"- {o.case.id} {o.case.title}: mesh {o.mesh or 'none'}; {o.seconds:.0f} s{solve}; "
             f"{versions}"

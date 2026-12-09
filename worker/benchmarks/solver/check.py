@@ -9,7 +9,7 @@ within one billed second (ADR-081).
 Each row is priced as the platform prices a run. The estimate is the estimator's fitted job
 time (packages/spec/estimator.json) rounded up to whole seconds, as ``estimateMesh`` does in
 packages/spec/src/estimator.ts; the measured cost is the row's job time rounded up to whole
-seconds, as ``billedSeconds`` bills a job in apps/api/src/billing/cost.ts. Both are then the
+seconds, as ``billedSeconds`` counts a job in apps/api/src/billing/usage.ts. Both are then the
 same hourly rate times those seconds (``costOf``), and the solver runs on one thread on every
 machine size (ADR-048), so the relative error of the cost is that of the billed seconds on every
 size, to within one micro-credit. Prints a markdown table; exits 1 when a row is outside the
