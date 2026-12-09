@@ -80,7 +80,7 @@ The **Settings** → **Cloud machines** group (monthly limit of machine hours, s
 | Cloudflare Workers Paid | $5 a month | Fixed. The site, API, database and the first 10 GB of files. Cloudflare Access is on its free plan. |
 | Google sign-in, GitHub | Free | |
 
-Nothing grows with use until the files pass Cloudflare's included storage, so there is no machine-hour limit to watch. The **Month** tab shows a month's jobs, machine time and solver time used per user and per job type beside these two fixed amounts spread over the month's machine hours and runs; set the two amounts on **Settings** → **Hosting** to what you actually pay. The bills themselves are in Contabo's control panel and Cloudflare → **Manage account** → **Billing** (DEPLOYMENT.md section 7.4).
+Nothing grows with use until the files pass Cloudflare's included storage, so there is no machine-hour limit to watch. The **Month** tab shows a month's jobs, machine time and solver time used per user and per job type beside these two fixed amounts spread over the month's machine hours and runs; set the two amounts on **Settings** → **Hosting** to what you actually pay. The bills themselves are in the solver server's provider's control panel and Cloudflare → **Manage account** → **Billing** (DEPLOYMENT.md section 7.4).
 
 ## 7. The tutorial trial (M9.8)
 
