@@ -1,12 +1,15 @@
-<!-- docs/SPEC.md: the master product specification for Phase 0 and Phase 1, as received from the maintainer on 2026-10-31.
+<!-- docs/SPEC.md: the product specification of the ClearFEA workbench, the public repository (Triya-Labs/clearfea).
+     Version 3.0, 2026-12-09. It replaces the specification of 2026-10-27 on main. Version 2.0 of 2026-11-21 was never
+     merged; its workbench content is carried here and its hosted-service content now lives with the hosted service.
      Status: intent, not inventory. Where this document and docs/ARCHITECTURE.md disagree about what exists, ARCHITECTURE.md
      describes what is built and this document describes what is wanted; docs/SPEC-STATUS.md maps one to the other.
-     Items the specification marks [inferred] or [unverified] are not facts and must be checked before they are built.
-     The launch scope and its cut lines are in docs/SAAS-LAUNCH-REPORT.md and docs/PLAN.md. -->
+     Items marked [inferred] or [unverified] are not facts and must be checked before they are built.
+     Figures marked "starting value" are settings to be tuned from real data, not constants.
+     docs/SAAS-LAUNCH-REPORT.md is superseded and is removed from main by the change that adds this file. -->
 
-# ClearFEA Phase 0 and 1 Product Specification: Master Development Guide
+# ClearFEA Workbench Specification: Launch Scope and the Road to Phase 1
 
-**Bottom line.** ClearFEA can reach "no major hurdle" parity with SimScale, Ansys Mechanical, SolidWorks Simulation, Fusion and Onshape for the analyses an engineer runs most often, by copying a small, well-documented set of conventions rather than the whole feature surface: a top-to-bottom simulation tree whose nodes must all turn green before a run ([SimScale Platform docs](https://www.simscale.com/docs/platform/)), a one-slider mesh with local refinements and a pre-generation size/cost estimate ([SimScale Meshing overview](https://www.simscale.com/docs/simulation-setup/meshing/)), auto-detected bonded contact as the default for every touching pair ([Ansys Contact Definition](https://ansyshelp.ansys.com/public/Views/Secured/corp/v261/en/wb_sim/ds_Contact_Definition.html)), Ansys-named supports and loads with "Program Controlled" defaults everywhere ([Ansys Step Controls](https://ansyshelp.ansys.com/public/Views/Secured/corp/v261/en/wb_sim/ds_Step_Controls.html)), a Messages pane with Go-To-Object actions ([Ansys Messages window](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_sim/ds_mess_win.html)), and a Fusion-style result-summary table with min/max per quantity ([Fusion 360 Studies Report example](https://fabacademy.org/2023/labs/kochi/students/sreyas-george/assignments/week2/Studies_Report_2023-02-07.html)). The three things no competitor in this class offers, and which this specification therefore treats as Phase 0 must-haves rather than extras, are a structured report with a verification record, ASME VIII-2 Annex 5-A / EN 13445-3 Annex C stress linearisation with odd-point SCLs and user-owned classification (absent even in PrePoMax 3.0 ([PrePoMax](https://prepomax.fs.um.si/version-3-0-0/))), and published per-second machine prices with a pre-run estimate. Everything in this document is split into Must-have (M) and Good-to-have (G) per phase, gated by three complexity levels (L1 designer, L2 analyst, L3 expert) so that simple mode shows an engineer only what Ansys or SimScale would show by default, and advanced mode exposes the CalculiX-specific controls. Where a fact comes from the research notes it is cited inline; where it is an engineering inference or could not be verified it is labelled **[inferred]** or **[unverified]**.
+**Bottom line.** ClearFEA is an open-source (AGPL v3) FEA workbench on CalculiX, with Code_Aster to follow, built in public by one maintainer as a long-term project of Triya Labs. This repository is the whole workbench: the browser application, the preparation and meshing engine, the solver pipeline, the verification suite and an API that one organisation can run on its own server. The hosted service at clearfea.com runs this code together with a private operations layer (sign-up, quotas, compute fleet, the website around the workbench); that layer plugs in through the small extension seam of Section 17.14 and is specified elsewhere. At launch the workbench offers the four analyses already built (linear static, modal, steady-state thermal, thermal stress), a short list of extra supports and loads, stress linearisation to ASME VIII-2 / EN 13445, and a report a reviewer can read. Three things are new in this version. Geometry preparation and meshing are taken over by the mesh0 engine, folded into the worker: healing with visible options, defeaturing, virtual topology, a full set of sizing controls, swept, stacked, revolved and block hexahedra with tetrahedra as the fallback per body, a quality report and automatic sliver repair. The interface is rebuilt as four workspaces (Prepare, Model, Solve, Results), each with its own ribbon, a command search and a start page. And the start page carries ready-to-open examples and the verification cases themselves, which anyone can open read-only and a signed-in user can copy and run to check ClearFEA against the reference with their own eyes. After launch the order is: a first nonlinear slice, the nozzle template, the rest of nonlinear, the remaining templates, Code_Aster, then platform features. Where a fact comes from research it is cited inline; where it is an engineering inference or could not be verified it is labelled **[inferred]** or **[unverified]**.
 
 ---
 
@@ -14,49 +17,72 @@
 
 ### 0.1 Purpose
 
-This document is the master product specification for ClearFEA Phase 0 and Phase 1. It is the single reference for the roadmap, the development backlog, the feature list, the UI and UX design, the backend architecture, user management, billing, the operator admin panel, verification and QA. It supersedes narrative notes; when a later design document disagrees with this one, this one wins unless a revision table entry says otherwise.
+This document is the master product specification for the ClearFEA workbench: everything in the public repository. It is the single reference for the workbench's feature list, UI and UX design, the preparation and meshing engine, the solver pipeline, results, the report, the single-organisation API, the extension seam, verification and QA, and the public half of the launch gate. It supersedes the specification of 2026-10-27 and the launch report of 2026-10-31. When a later design document disagrees with this one, this one wins unless a decision record in `docs/DECISIONS.md` says otherwise.
 
 ### 0.2 Scope
 
-In scope: everything a user or operator touches between uploading a STEP file and downloading a report, for the Phase 0 and Phase 1 analysis sets defined in 0.5. Out of scope (deferred to Phase 2 or later, see 1.5 non-goals): dynamics beyond modal frequencies, fatigue, fracture, CFD, topology optimisation, native CAD formats, parametric CAD links, and SOC 2 attestation.
+In scope: everything a user touches between uploading a STEP file and downloading a report, for the Phase 0 and Phase 1 sets defined in 0.5; the examples and verification cases shipped with the workbench; what one organisation needs to run ClearFEA on its own server (sign-in with an allowlist, usage metering, a queue on one solver host, the admin dashboard); and the interfaces through which a hosted service adds its own rules.
+
+Out of scope, because it belongs to the hosted service and is specified with it: open sign-up, the waitlist, quotas on solver time, scheduling across many hosts, compute vendors and spend limits, the public website, the operator console, the public library, payments and enterprise features. This document names those only where the workbench must leave a hook for them (15.5, 17.14, 17.15).
+
+Out of scope for any phase covered here (see 1.5): dynamics beyond modal frequencies, fatigue, fracture, CFD, topology optimisation, native CAD formats and parametric CAD links.
 
 ### 0.3 How to use this document
 
 | Reader | Read first | Then |
 |---|---|---|
-| Developer (solo) | Section 20 feature matrix and build order | The section for the feature being built; Section 17 for backend contracts |
-| UI/UX design | Sections 1, 13, then 3, 4, 7, 8, 9, 11 (per-panel conventions) | Section 0.6 for which controls appear at which level |
-| Verification/QA | Sections 19, 10.5, 2 (validation checks per analysis) | Section 12.6 (verification record in the report) |
-| Enterprise evaluator / beta reviewer | Sections 1, 12, 14, 18 | Section 21 open questions |
+| Developer or coding agent | Section 20 (where the build stands, launch scope, cut line, order after launch) and 0.7 (what changed) | The section for the feature being built; Section 17 for backend contracts and the extension seam; `docs/SPEC-STATUS.md` for what already exists |
+| UI/UX design | Sections 1 and 13, then 3, 4, 7, 8, 9, 11 (per-panel conventions) | Section 0.6 for which controls appear at which level; 13.3 for the ribbon catalogue |
+| Verification/QA | Sections 19, 10.5, 2 (validation checks per analysis) | Section 4.11 (mesh quality gate and repair); 19.5 (gates for launch features); 19.6 (verification examples) |
+| Someone running their own server | Sections 14 to 17 | `docs/SELF_HOSTING.md` and `docs/DEPLOYMENT.md` |
+| Contributor or reviewer | Sections 1, 18.5, 22 | Section 21 open questions |
 
-Each feature row carries: **Phase** (0, 1 or 2), **M/G** (Must-have or Good-to-have), **Level** (L1/L2/L3 exposure), and where relevant the solver keyword generated. "Must-have" is defined by the least-friction criterion in 1.3: an engineer used to a popular FEA platform must be able to perform that analysis without a workaround, a support ticket or a hand-edited deck.
+Each feature row carries: **Phase** (0, 1 or 2), **M/G** (Must-have or Good-to-have), **Level** (L1/L2/L3 exposure), and where relevant the solver keyword generated. "Must-have" is defined by the least-friction criterion in 1.3: an engineer used to a popular FEA platform must be able to perform that analysis without a workaround, a support ticket or a hand-edited deck. A Phase 0 row marked **cut N** may move to the first releases after launch under the cut line of 20.2; it then shows greyed in the ribbon until it ships.
 
 ### 0.4 Glossary
 
 | Term | Meaning in this document |
 |---|---|
-| Project | Container owned by a user or org; holds geometries, simulations and runs |
-| Geometry | Immutable uploaded STEP (or later IGES/STL) with its healed B-rep and tessellation |
-| Simulation | Mutable setup (analysis type, mesh settings, materials, connections, BCs, loads, solver settings) referencing one geometry |
-| Run | Immutable snapshot of a simulation at submit time plus mesh, deck, log, results, metering |
+| Workspace | One of the four working areas of the workbench: Prepare, Model, Solve, Results (13.1). Each has its own ribbon |
+| Ribbon | The band of tabs, groups and large buttons at the top of a workspace (13.3) |
+| Space | The owner of projects and materials. Every user has one personal space; shared team spaces come in Phase 1 (14.2). Version 2.0 called this a workspace; it is renamed because the interface now uses that word |
+| Project | Container owned by a space; holds geometries, simulations and runs. Always private |
+| Geometry | Immutable uploaded STEP file with its import result |
+| Preparation | An immutable, versioned result of applying a prep recipe to a geometry: the model that is meshed and loaded, with its own bodies, faces and edges (3.8) |
+| Prep recipe | The versioned list of preparation steps (heal, split, imprint, defeature, merge faces and so on) that turns a geometry into a preparation; targets are referenced by fingerprint (3.8) |
+| Simulation | Mutable setup (analysis type, mesh settings, materials, connections, supports, loads, solver settings) referencing one preparation |
+| Run | Immutable snapshot of a simulation at submit time plus mesh, deck, log, results and solver time used |
 | Saved selection | Named set of faces/edges/bodies/vertices, stored with topological reference plus geometric fingerprint |
 | Tree | The left-hand simulation tree; every node carries a status mark |
 | Status mark | Icon on a tree node: complete, missing input, optional, error, suppressed |
 | Deck | The CalculiX `.inp` file generated by the platform for a run |
 | SCL | Stress classification line for linearisation |
+| Solver time | The unit of use: seconds a mesh or solve job occupies a slot. Replaces "credits", "wallet" and "cost" everywhere in the product |
+| Host | A machine running the compute manager; stateless; pulls jobs from the API |
+| Slot class | A fixed container size on a host: Standard, Quick or Light (10.4) |
+| Lane | Quick or Standard: the class of a solve job, decided from its estimated time (10.4) |
+| Example | A ready-made model shipped with the workbench, with a stored run, on the start page's Examples tab (13.4) |
+| Verification case | A model with a reference value from a closed-form solution or a published benchmark, run through the full platform path (Section 19) and openable from the start page's Verification tab (19.6) |
+| Visitor | Someone using the workbench without being signed in; may open examples and verification cases read-only where the server allows it (13.4) |
+| Planned item | A feature specified for a later block; shown greyed in the ribbon with a "planned" tag (13.3) |
+| Extension seam | The interfaces in `apps/api/src/extensions.ts` through which a hosted service adds its own rules; every one has an open default (17.14) |
+| Open default | The behaviour of an extension interface in this repository: what a self-hosted server does |
+| Capabilities | What the server tells the web app it may show (17.15) |
 | M / G | Must-have / Good-to-have |
 | L1 / L2 / L3 | Complexity level: designer / analyst / expert (0.6) |
 | Program Controlled | A setting whose value the platform chooses; shown read-only at L1 |
 
-### 0.5 Phase definitions (agreed; not changed by this document)
+### 0.5 Phase definitions
 
-| Phase | Analyses | Elements | Connections | Platform |
+| Phase | Analyses | Elements | Connections | Workbench |
 |---|---|---|---|---|
-| **Phase 0** (private beta → public release) | Linear static; modal (frequencies only, no participation factors until verified); steady-state thermal; thermal stress | Solid tet10 only (C3D10); C3D4 blocked for structural runs | Bonded multi-body via auto-detected `*TIE` with review list | STEP-only input; auto tet10 (Gmsh/Netgen) with local refinement; pre-run size/cost estimate; per-field units with project default; materials library + custom temperature-dependent materials; project → simulations → runs with frozen snapshots; per-second billing on published machine sizes; failed runs paid by cause; free private Community tier (100k-node cap, Hetzner box); structured PDF/Word report with selectable sections, title block and logo; "analysis tool, no compliance verdict"; verification record in every report; nightly verification suite through the full platform path; stress linearisation (ASME VIII-2 Part 5 / EN 13445) in the public release; Cloudflare front + one fresh VM per paid job; solver version pinned per run; live log; cancel; per-run stop limit; standard tier about 1M tet10 on the direct solver |
-| **Phase 1** | Contact (bonded auto-detect, frictionless, frictional, no-separation); elastic-plastic; large deformation (NLGEOM); linear buckling with guards (unit load, ≥5 modes); shells and beams routed to Code_Aster | Swept hex20 for thin/extruded/revolved bodies + tet10 elsewhere (no pyramids to CalculiX); Code_Aster shell/beam elements | Frictionless/frictional contact, bolt pretension, remote points/couplings, springs | Convergence helper (3-size runs); templates (nozzle, lug, saddle); Python API + MCP server; teams; real payments (Pro/Team) |
-| **Phase 2+** | Harmonic, transient, seismic response spectrum, fatigue, creep, fracture, CFD-CHT | Hex-dominant with pyramids (Code_Aster), solid-shell | Mortar contact, thermal contact conductance, compression-only support | SAML/SCIM, SOC 2, spot economy tier, parametric sweeps |
+| **Phase 0** (launch) | Linear static; modal (frequencies only, no participation factors until verified); steady-state thermal; thermal stress | Solid tet10 (C3D10) by default, with C3D4 blocked for structural runs; swept hex20 (C3D20R) from one-to-one, stacked, revolved and block sweeps, tied to tet10 elsewhere | Bonded multi-body, auto-detected with a review list; shared-face meshing as an option per group of bodies | STEP input; geometry check and healing with visible options; split by plane, imprint, defeaturing, virtual topology; fineness presets and the full sizing set; hex per body with tet fallback; quality report and automatic sliver repair; pre-run size and time estimate; per-field units; materials library plus custom temperature-dependent materials; project → simulations → runs with frozen snapshots; cylindrical support, bearing load, line load, pressure by formula, load-case combinations; stress linearisation (ASME VIII-2 Part 5 / EN 13445); path and XY plots; structured PDF/Word report; four workspaces with ribbons, command search and a start page with Examples and Verification tabs; read-only visitor mode; usage shown as solver time; Google and GitHub sign-in with an allowlist; verification suite through the full platform path; solver version pinned per run; live log; cancel; stop limit; the extension seam |
+| **Phase 1** (reached block by block, Section 20.3) | Contact (frictionless, frictional); elastic-plastic; large deformation (NLGEOM); linear buckling with guards (unit load, ≥5 modes); shells and beams routed to Code_Aster | Code_Aster shell and beam elements; wedges with inflation layers | Frictionless/frictional contact, bolt pretension with the fastener manager, remote points/couplings, springs | Static-equipment templates (nozzle, lug, saddle); mid-surface extraction and shell meshing; convergence helper (3-size runs); geometry replace from a new STEP file; Triya CAD 3D round trip; Python API + MCP server; shared team spaces |
+| **Phase 2+** | Harmonic, transient, seismic response spectrum, fatigue, creep, fracture, CFD-CHT (OpenFOAM is a possibility, not a commitment) | Hex-dominant with pyramids (Code_Aster), solid-shell | Mortar contact, thermal contact conductance, compression-only support | STL input with wrap; large-assembly instancing; parametric sweeps |
 
-One agreed Phase 1 item is flagged here rather than silently accepted: "no-separation" contact has no exact CalculiX law; the research found only candidate implementations (`PRESSURE-OVERCLOSURE=TIED` or a linear law with a tension cut-off) that must be validated before the feature is labelled Must-have ([CalculiX face-to-face contact](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node112.html)). It is carried in Phase 1 as Good-to-have pending validation (see 7.3).
+Phase 1 is not a date or a single milestone. It is the point at which the maintainer judges ClearFEA ready as a professional tool; Section 20.4 lists the capabilities that judgement is made of, so that progress towards it is visible to the community.
+
+One Phase 1 item is flagged here rather than silently accepted: "no-separation" contact has no exact CalculiX law; the research found only candidate implementations (`PRESSURE-OVERCLOSURE=TIED` or a linear law with a tension cut-off) that must be validated before the feature is labelled Must-have ([CalculiX face-to-face contact](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node112.html)). It is carried in Phase 1 as Good-to-have pending validation (see 7.3).
 
 ### 0.6 Complexity levels used to gate UI exposure
 
@@ -66,7 +92,42 @@ The whole UI has two modes, **Simple** (shows L1 controls) and **Advanced** (sho
 |---|---|---|---|
 | **L1 Designer** | Mechanical designer who runs a check before releasing a drawing; SolidWorks Simulation / Fusion / Onshape habits | Analysis type, geometry, material pick, fineness slider, Fixed/Force/Pressure/Gravity, Run, von Mises/displacement/safety factor | Every L1 control has a default that produces a valid run; no CalculiX names anywhere; one screen per tree node |
 | **L2 Analyst** | FEA analyst used to Ansys Mechanical / SimScale | Local mesh sizing, element order, all supports and loads, contact settings, solver type, output requests, SCL tool, probes, report sections | Ansys vocabulary ("Frictionless Support", "Remote Force", "Program Controlled"); worksheet views; tabular data |
-| **L3 Expert** | CalculiX/Code_Aster user, consultant, verification engineer | Generated keywords shown next to each setting, `*CONTROLS` constants, contact stiffness factor, `*TIE` tolerance, thread counts, deck preview and download, raw `.frd/.dat`, unaveraged results | Everything the deck does is visible; nothing is editable in the deck itself on the hosted service (bring-your-own-deck is a separate Phase 1 paid job type) |
+| **L3 Expert** | CalculiX/Code_Aster user, consultant, verification engineer | Generated keywords shown next to each setting, `*CONTROLS` constants, contact stiffness factor, `*TIE` tolerance, thread counts, deck preview and download, raw `.frd/.dat`, unaveraged results | Everything the deck does is visible; nothing is editable in the deck itself on the hosted service (bring-your-own-deck is a separate, later job type, in the platform block) |
+
+### 0.7 What changed
+
+Against the specification on `main` (27 October) and the unmerged version 2.0 (21 November).
+
+| Area | Before | This specification |
+|---|---|---|
+| Open and private | One public repository holding everything | The workbench is public and complete for one organisation. The hosted service's operations layer is private and plugs in through the extension seam (17.14). Nothing already published moves |
+| Scope of this document | Product and hosted service together | The workbench only. Sign-up policy, quotas, fleet scheduling, compute vendors, the website, the operator console and the library are specified with the hosted service |
+| Philosophy | October: break-even SaaS with per-second pricing. Version 2.0: free until Phase 1 | Free until Phase 1 on the hosted service; no money anywhere in the workbench; usage is shown as solver time |
+| Preparation and meshing | Gmsh tets with global and local sizes; version 2.0 added one-to-one swept hex, split and imprint | The mesh0 engine folded into the worker (Section 4): healing options, defeaturing, virtual topology, the full sizing set, swept, stacked, revolved and block hex, quality report, sliver repair. Preparations and prep recipes (3.8) |
+| Where meshing runs | Server | Server only. The browser keeps the STEP preview and pre-upload checks |
+| Interface | Tree, one ribbon with five tabs, floating settings panel | Four workspaces (Prepare, Model, Solve, Results), each with ribbon tabs; command search; start page; planned items greyed in the ribbon; Ansys wording kept (Section 13) |
+| First try | A private tutorial project after sign-in | Examples and verification cases on the start page, open read-only to visitors, copyable by signed-in users (13.4, 19.6) |
+| Launch analyses | Four linear analyses | The same four, plus cylindrical support, bearing load, line load, pressure by formula, load-case combinations, path and XY plots |
+| Wedge elements | Version 2.0 planned C3D15 fillers in sweeps at launch | Not at launch: the engine's sweeps are all-hex per body. Wedges return with inflation layers |
+| Usage | Wallet in credits, refused when empty unless self-hosting | Metering in seconds of solver time, a Usage page, no refusal. Quotas are a hosted-service rule added through the seam (15.5) |
+| Sign-in | Google with an allowlist | Google and GitHub with an allowlist. Open sign-up and waitlists are hosted-service rules |
+| Owner of projects | User; version 2.0 introduced "workspaces" | "Spaces" (same design, renamed; 14.2) |
+| Library and requests board | Version 2.0: launch features | Hosted-service features, built after launch; not in this repository |
+| Contributions | DCO sign-off | Contributor licence agreement (18.5) |
+| Self-hosting | Version 2.0: "the same deployment as the hosted service" | The workbench for one organisation on its own Cloudflare account and solver host (17.11). The hosted service's fleet and sign-up machinery are not part of it |
+| Order after launch | Templates, nonlinear, Code_Aster, platform | First nonlinear slice, nozzle template, rest of nonlinear, remaining templates, Code_Aster, platform (20.3) |
+| Shells in mesh0 | mesh0's Wave D writes CalculiX shell decks | The mid-surface and shell code comes along switched off; shells stay on the Code_Aster route (2.2.7) until the shell block re-tests that rule |
+
+### 0.8 Precedence and conventions
+
+1. `docs/SPEC.md` (this file) is intent. `docs/ARCHITECTURE.md` is what is built. `docs/SPEC-STATUS.md` maps one to the other. `docs/DECISIONS.md` records decisions; a decision recorded there after this document's date wins over this document.
+2. A session builds a specification item only when `docs/PLAN.md` names it. Nothing in this document is permission to start work outside the current milestone.
+3. "As built" in this document means the state recorded in `docs/PROGRESS.md` on 2026-10-31 (milestones M0 to M17 closed, `main` at `2df76a7`). It must be confirmed against the code before being relied on.
+4. Every figure called a "starting value" is stored in the `settings` table and changed from the admin dashboard; code must never hard-code it.
+5. "The roadmap report" in the carried engineering sections means the solver-comparison research of October 2026 that preceded the first specification; its findings are quoted here and it is not a repository document.
+6. The words "credits", "wallet", "balance", "cost", "price", "rate" and "charge" do not appear in the user interface, the reports, the emails or the user documentation. The product speaks only of solver time used.
+7. **Public by default, and public first.** A feature belongs in this repository if one organisation running its own server would need it. Anything the hosted service needs from the workbench arrives here first, as a change to the extension seam with an open default and a test (17.14). This repository never imports private code and never names the hosted service's vendors, thresholds or secrets.
+8. "mesh0" names the preparation and meshing engine that was developed in its own repository until December 2026 and is folded into the worker as the package `worker/mesh0_mesher/` (4.9). Its own documents (`docs/prep/`) are the detailed description of what it does; this document states what the workbench exposes and how the two fit.
 
 ---
 
@@ -74,7 +135,14 @@ The whole UI has two modes, **Simple** (shows L1 controls) and **Advanced** (sho
 
 ### 1.1 Product statement
 
-ClearFEA is an AGPL v3, browser-based FEA workbench on CalculiX (Code_Aster later) that gives an engineer the SimScale-style loop of upload → check → set up → mesh → run → post-process → report, with three additions aimed at enterprise acceptance: a verification record and public dossier stamped on every report, code-oriented post-processing (stress linearisation and classification as reference only), and transparent per-second pricing with self-hosting as a first-class option. The commercial logic behind these choices (2.5–3× markup floor, Community tier on one flat-rate box, pressure-vessel engineers first) is set out in the earlier roadmap report and is not repeated here.
+ClearFEA is an AGPL v3, browser-based FEA workbench on CalculiX (Code_Aster later) that gives an engineer the loop of upload → prepare → mesh → set up → run → post-process → report. It is one of the products of Triya Labs, whose purpose is accessible software for the engineering community. It differs from the tools around it in four ways:
+
+1. **Established solvers with a verification record you can run yourself.** CalculiX and Code_Aster are named, version-pinned and verified through the full platform path, and every report carries that record. The verification cases are on the start page: anyone can open one, and a signed-in user can copy it, press Run and compare the result with the reference (19.6). Reviewers accept established software documented by name and version (12.5); a new in-house solver does not have that standing.
+2. **Preparation and meshing at the level of commercial tools.** Healing with visible options, defeaturing, virtual topology, the sizing controls an Ansys Meshing or HyperMesh user expects, and hexahedra by sweeping wherever a body allows it, with a quality verdict before anything is solved (Sections 3 and 4).
+3. **Static-equipment depth on a general core.** Any engineer can run a bracket, a frame or a housing. The extra polish goes where the maintainer has domain knowledge: nozzles, lugs, saddles and flanges, stress linearisation with user-owned classification, and a report an inspector can read. Nothing is gated to pressure-vessel users.
+4. **Open, and stated plainly where it is not.** The whole workbench is open source and one organisation can run it on its own accounts and hardware (17.11). The hosted service at clearfea.com is free to use and runs this code plus a private operations layer; the site says so and shows the commit it runs.
+
+ClearFEA is not in a race with other open FEA projects. FieldCraft from tangency-labs, for example, is building its own solvers and meshers in Rust for desktop and browser use ([FieldCraft repository](https://github.com/tangency-labs/fieldcraft)); ClearFEA is a workbench around solvers that already exist. The workspace-and-ribbon structure of Section 13 follows FieldCraft's lead openly. The two are companions with the same goal, and Section 22.3 lists concrete ways to cooperate.
 
 ### 1.2 Personas
 
@@ -83,32 +151,47 @@ ClearFEA is an AGPL v3, browser-based FEA workbench on CalculiX (Code_Aster late
 | **Pressure-vessel / static-equipment engineer (EPC, fabricator, freelancer)** | Nozzle-on-shell, lug, saddle, flange: linear static with pressure + nozzle loads, SCL linearisation, thermal stress; later bolt pretension and elastic-plastic | PV-Elite, COMPRESS, Nozzle-FEM, Ansys Mechanical | Any SCL tool that does not give membrane/bending/peak at both ends with odd-point sampling; a report an Authorized Inspector cannot read; a free tier that makes client geometry public | L2 |
 | **Machine designer** | Bracket, frame, shaft, housing: static, modal, maybe contact | SolidWorks Simulation, Fusion, Onshape | More than five clicks from STEP to von Mises; needing to name element types; a mesh that fails without saying which face | L1 |
 | **Freelance FEA analyst / small consultancy** | Client jobs of all four Phase 0 types; wants decks, raw results and reproducibility | Ansys, Abaqus, PrePoMax | Hidden solver settings; no deck download; no API; opaque credits | L2/L3 |
-| **Student / researcher / teacher** | Course exercises, thesis models under the free cap | Ansys Student, FreeCAD FEM, PrePoMax | Public-only projects; quota surprises; no explanation of what the solver did | L1/L2 |
+| **Student / researcher / teacher** | Course exercises, thesis models on a free service | Ansys Student, FreeCAD FEM, PrePoMax | Public-only projects; quota surprises; no explanation of what the solver did | L1/L2 |
 | **Enterprise reviewer (EPC checker, AI, class surveyor)** | Reads the report, checks inputs, mesh justification, equilibrium, software version, assumptions | Vendor reports, hand calcs, NAFEMS checklists | A report without software version, material source, load-case table, reaction balance or mesh evidence ([NAFEMS India webinar](https://www.nafems.org/downloads/india/webinar/mar_10/accepted_fe_practices_nafems_india.pdf)) | Reads L2 output |
 
 ### 1.3 UX principles (the least-friction criteria)
 
 1. **All-green-before-run.** The tree is set up top to bottom; each node carries a status mark; the Run button is enabled only when every required node is complete. This is SimScale's documented gate ("a run can start only when every node is green") ([SimScale Platform docs](https://www.simscale.com/docs/platform/)) and matches Ansys's Underdefined / Error / Ok symbols ([Ansys Outline conventions](https://ansyshelp.ansys.com/public/Views/Secured/corp/v261/en/wb_sim/ds_Outline_Conventions.html)).
 2. **Defaults that run.** Every setting has a Program-Controlled default; a Phase 0 linear static needs only geometry, one material, one support and one load. CalculiX's own convergence and incrementation constants (Rn=0.005, 16 iterations, 5 cutbacks) are sensible out of the box and are not exposed at L1/L2 ([ccx *CONTROLS](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node179.html)).
-3. **Ansys vocabulary, SimScale layout.** Supports, loads and results use Ansys Mechanical names because that is the vocabulary most analysts share; the layout is SimScale's web workbench (tree, floating settings panel, central viewer, job panel).
+3. **Ansys vocabulary, SimScale layout.** Supports, loads and results use Ansys Mechanical names because that is the vocabulary most analysts share; the layout keeps SimScale's tree, settings panel and central viewer, organised into four workspaces with ribbons in the manner of FieldCraft (Section 13).
 4. **Entity-anchored messages.** Every error or warning names the body, face or node set, highlights it in the viewer and offers an action, never a kernel status code. Ansys's Messages window with Go To Object and Show Problematic Geometry is the model ([Ansys Messages window](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_sim/ds_mess_win.html)).
 5. **Enter saves, Esc discards, navigation autosaves.** The settings-panel contract is exactly SimScale's ([SimScale Platform docs](https://www.simscale.com/docs/platform/)).
 6. **Units on every field.** Each numeric field shows its unit with a per-field dropdown and a project default; the deck is always written in one consistent system (see 6.5).
 7. **Nothing hidden from the reviewer.** The deck, solver version, mesh statistics, warnings and verification record are always downloadable and always in the report. Simple mode hides controls, never evidence.
-8. **Pay-by-cause and estimate-first.** Every run shows an estimate before submission and a live cost during the run; platform-caused failures are not charged ([SimScale KB: Core hours deducted](https://www.simscale.com/knowledge-base/core-hours-deducted/)).
+8. **Estimate-first and draw-by-cause, in solver time.** Every run shows its estimated solver time before submission and the time used while it runs; platform-caused failures count nothing against the user (SimScale applies the same rule to core hours ([SimScale KB: Core hours deducted](https://www.simscale.com/knowledge-base/core-hours-deducted/))).
 9. **Honest results.** Averaged versus integration-point stresses, the error estimate map and convergence evidence are first-class, because the most likely wrong answers come from mesh and platform choices, not the solver.
+10. **Honest waiting.** A shared solver will sometimes be busy. A job's place in the queue and its progress are always visible, and a refusal, whether it comes from the checks, the lane limits or a server's own rule, names the reason and, where one is known, a time to try again (17.5, 17.14).
 
 ### 1.4 Validation philosophy
 
-Validation runs at three moments: on edit (field-level, immediate), on tree-node save (node-level, status mark), and pre-run (model-level checklist, Section 10.5). Pre-run checks are free and never consume quota. A failed check produces a Messages-pane entry with severity (Error blocks the run, Warning allows it with an acknowledgement, Info is silent).
+Validation runs at three moments: on edit (field-level, immediate), on tree-node save (node-level, status mark), and pre-run (model-level checklist, Section 10.5). Pre-run checks are free and never draw solver time. A failed check produces a Messages-pane entry with severity (Error blocks the run, Warning allows it with an acknowledgement, Info is silent).
 
 ### 1.5 Non-goals per phase
 
 | Phase | Explicit non-goals |
 |---|---|
-| **0** | Native CAD formats (SolidWorks, NX, Creo, CATIA); IGES and STL (G, may slip in); mid-surfacing; shells and beams; any contact other than bonded tie; participation factors / effective mass; linear buckling; unaveraged element-nodal results; public API; teams/orgs; SAML; a chat agent; an in-browser CAD editor beyond split/scale/transform/delete |
-| **1** | Mortar contact in the UI; thermal contact conductance; compression-only support (G at best); automatic mid-surface extraction (no mature open-source tool exists per the roadmap report); fully automatic all-hex meshing of arbitrary CAD; pyramids to CalculiX; harmonic/transient dynamics; fatigue; SCIM; SOC 2 attestation |
-| **Any** | Compliance verdicts (pass/fail against ASME/EN limits); ITAR-hosted data; running user-supplied executables or user subroutines on the hosted service |
+| **0** | Any money in the product; native CAD formats (SolidWorks, NX, Creo, CATIA); IGES, STL and OBJ input, and wrapping of faceted geometry; meshing in the browser; inflation layers and wedge elements; shell and beam meshes; large-assembly instancing; mid-surfacing; any contact other than bonded; participation factors / effective mass; linear buckling; unaveraged element-nodal results; automatic all-hex meshing of arbitrary CAD (a body that cannot be swept or cut into sweepable blocks gets tetrahedra, and says why); public API; shared team spaces; email-and-password sign-in; SAML; a chat agent; an in-browser CAD editor inside ClearFEA (geometry creation is Triya CAD 3D's job, 3.7); a second solver |
+| **1** | Mortar contact in the UI; thermal contact conductance; compression-only support (G at best); fully automatic mid-surface extraction of arbitrary parts; fully automatic all-hex meshing of arbitrary CAD; pyramids to CalculiX; harmonic/transient dynamics; fatigue; SCIM; SOC 2 attestation |
+| **Any** | Compliance verdicts (pass/fail against ASME/EN limits); running user-supplied executables or user subroutines; a second, hand-written path to the solver input (the deck generator is the only writer of decks); private code or the hosted service's settings in this repository |
+
+### 1.6 Philosophy and public promises
+
+These statements are published with the project and bind later decisions.
+
+1. **The workbench is open source, always.** This repository stays public under AGPL v3 through development, at Phase 1 and after it. One organisation can run the workbench on its own accounts and hardware, free, with every analysis, the whole preparation and meshing engine, the report and the verification suite.
+2. **Stated plainly where it is not open.** The hosted service adds a private operations layer: sign-up and waitlist, quotas, the compute fleet, the website, payments if they ever come. That layer reaches the workbench only through the extension seam of 17.14, which is public, documented and tested. The running site shows both commits.
+3. **Private means private.** A project is visible to its owner only. The admin dashboard shows numbers and logs, never geometry or results (18.2).
+4. **No verdicts.** ClearFEA is an analysis tool. It prints numbers, the limits the user entered and the ratios between them, never "pass" or "compliant".
+5. **Honest about limits.** A known-limitations page and the verification results are part of the product, not marketing.
+6. **Verify it yourself.** Every verification case can be opened, copied and rerun by a user (19.6). Trust is offered as something to check, not something to take.
+7. **Built with users.** Requests and bug reports feed the roadmap, and every release contains at least one community-requested item (20.5).
+
+The hosted service publishes its own promises about its free allowance and what happens if it ever closes; they are its to make and are not repeated here.
 
 ---
 
@@ -118,7 +201,7 @@ Validation runs at three moments: on edit (field-level, immediate), on tree-node
 
 Every simulation has exactly one analysis type chosen at creation (SimScale pattern: "Create Simulation" → pick type → tree appears ([SimScale Simulation Setup](https://www.simscale.com/docs/simulation-setup/))). Changing the type later keeps compatible settings (SimScale Workbench 2.0 behaviour ([SimScale Workbench 2.0 blog](https://www.simscale.com/blog/simscale-workbench-2-0/))) and flags incompatible nodes. The tree only shows nodes relevant to the chosen type.
 
-Tree order (Phase 0, structural): Analysis settings → Geometry → Saved selections → Connections → Mesh → Materials → Supports → Loads → Solver → Output requests → Runs. Thermal replaces Supports/Loads with Thermal conditions. Phase 1 adds Contacts under Connections, Load steps under Analysis settings, and Coordinate systems under Geometry.
+Tree order (Phase 0, structural): Analysis settings → Geometry → Saved selections → Connections → Mesh → Materials → Supports → Loads → Solver → Output requests → Runs. Thermal replaces Supports/Loads with Thermal conditions. Coordinate systems sit under Geometry (Cartesian systems are built). Phase 1 adds Contacts under Connections and Load steps under Analysis settings.
 
 ### 2.2 Per-analysis specification
 
@@ -227,17 +310,19 @@ The notes give a training-knowledge mapping to be checked against U4.44.01, U4.4
 |---|---|---|---|---|
 | STEP AP203/AP214/AP242 | Read via OCCT XDE (`STEPCAFControl_Reader`) with names, colours, product structure and validation properties; OCCT 8 reads AP214 (CC2, CD, DIS), AP203 and parts of AP242 ([OCCT STEP user guide](https://occt3d.com/dev/doc/overview/html/occt_user_guides__step.html)) | 0 | M | L1 |
 | Zip of STEP files | Each STEP becomes a geometry; one zip = one upload session | 0 | G | L1 |
-| Drag-and-drop upload with progress; size limit | Direct-to-R2 presigned PUT (Workers body cap is 100–200 MB on Free/Pro/Business plans ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/))); limits 50 MB Community, 2 GB paid **[inferred]** | 0 | M | L1 |
+| Drag-and-drop upload with progress; size limit | Streamed through the Worker into R2, as built; a direct presigned upload is the option if the limit must rise (Workers body cap is 100–200 MB on Free/Pro/Business plans ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/))); limit 100 MB per file, checked in the browser before upload (as built, ADR-140) | 0 | M | L1 |
 | Units read from file | OCCT takes length and plane-angle units from the file's `shape_representation`; `xstep.cascade.unit` default MM ([OCCT STEP user guide](https://occt3d.com/dev/doc/overview/html/occt_user_guides__step.html)). UI shows a banner "Model units: mm (from file)" with a Scale escape hatch; SimScale only asks for units on STL ([SimScale CAD Preparation](https://www.simscale.com/docs/cad-preparation/)) | 0 | M | L1 |
 | Validation-property cross-check | Compare STEP-declared volume/area/centroid with OCCT-computed values after healing; surface deviations >0.5% as a Warning in the Geometry check panel **[inferred threshold]** | 0 | G | L2 |
 | Assembly structure and body naming | Product names → body names; duplicates suffixed; disallowed characters sanitised with a visible warning (Ansys pattern ([Ansys DM Import Options](https://ansyshelp.ansys.com/public/views/secured/corp/v252/en/wb_dm/agpImportAttachSect2.html))); fallback `Body N` | 0 | M | L1 |
 | `NS_` name tags → saved selections | Any body/face named `NS_xxx` in CAD becomes a saved selection on upload (SimScale pattern, works with any CAD if names survive STEP ([SimScale: NS_ tags](https://www.simscale.com/knowledge-base/simulation-templates-using-ns_-tags/))) | 0 | M | L2 |
 | IGES with stitch tolerance Normal/Loose/User | Ansys defaults 1.0e-4 m / 1.5e-3 m ([Ansys DM Import Options](https://ansyshelp.ansys.com/public/views/secured/corp/v252/en/wb_dm/agpImportAttachSect2.html)) | 1 | G | L2 |
-| STL with units prompt and facet split by angle (default 30°) | SimScale facet-split default 30° ([SimScale CAD mode](https://www.simscale.com/docs/cad-preparation/cad-mode/)) | 1 | G | L2 |
+| STL with units prompt and facet split by angle (default 30°) | SimScale facet-split default 30° ([SimScale CAD mode](https://www.simscale.com/docs/cad-preparation/cad-mode/)); held back with wrapping (4.12) | 2 | G | L2 |
 | Native CAD formats | Not achievable with an open stack; mitigated by documented STEP export presets per CAD tool and the `NS_` convention | – | Non-goal | – |
-| Advanced import options | OCC healing knobs as in Gmsh: `OCCFixDegenerated`, `OCCFixSmallEdges`, `OCCFixSmallFaces`, `OCCSewFaces`, `OCCMakeSolids` (all default 0, `OCCAutoFix` 1 ([Gmsh DefaultOptions.h](https://raw.githubusercontent.com/live-clones/gmsh/master/src/common/DefaultOptions.h))) exposed as toggles | 0 | G | L3 |
+| Healing options | Visible and chosen per import, never hidden. Sewing and solid creation run only on surface-only files, so multi-body solids are never merged. The options are the OpenCASCADE healing knobs as in Gmsh: `OCCFixDegenerated`, `OCCFixSmallEdges`, `OCCFixSmallFaces`, `OCCSewFaces`, `OCCMakeSolids` (all default 0, `OCCAutoFix` 1 ([Gmsh DefaultOptions.h](https://raw.githubusercontent.com/live-clones/gmsh/master/src/common/DefaultOptions.h))) exposed as toggles | 0 | M | L2 |
 
 ### 3.2 Healing and checks
+
+The engine of 4.9 implements this pipeline, including a self-interference check that a validity check alone misses; the steps and table below are the behaviour the workbench must show. Where the engine's detection thresholds differ from the starting values in the table, the engine's are used and are shown in the panel.
 
 Pipeline on import: STEP shape processing (OCCT applies a ShapeFix sequence after translation by default, precision mode "File" ([OCCT STEP user guide](https://occt3d.com/dev/doc/overview/html/occt_user_guides__step.html))) → per-solid `ShapeFix_Shape` → `BRepCheck`-style validity → sewing for sheet input → `ShapeAnalysis_ShapeTolerance`, `ShapeAnalysis_CheckSmallFace`, `ShapeAnalysis_FreeBounds` for the check report ([OCCT Shape Healing guide](https://occt3d.com/dev/doc/overview/html/occt_user_guides__shape_healing.html)).
 
@@ -269,14 +354,15 @@ Every auto-fix shows before/after counts and is undoable. Blocking only on inval
 | Criteria (worksheet) selections | Size, Type, Location X/Y/Z, Radius, Shared Across Bodies with Equal/Range/Smallest/Largest operators, Generate on Refresh ([Ansys NS worksheet criteria](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_sim/ds_NS_Criteria.html)) | 1 | G | L2 |
 | Split body by plane (symmetry) | Position + normal; keep one or both sides (SimScale Split) | 0 | M | L1 |
 | Imprint between touching bodies | Automatic on import with tolerance (default 0.1 mm, SpaceClaim's default ([Ansys forum: imprinting](https://innovationspace.ansys.com/forum/?p=47057))); reports "n interfaces found"; without imprint a face touching two bodies gives partial interfaces ([SimScale: what does imprint do](https://www.simscale.com/knowledge-base/what-does-imprint-do/)); implemented with OCCT General Fuse / Gmsh `occ.fragment` | 0 | M | L2 (auto at L1) |
-| Share topology (merge to one part, conformal mesh) | Per group opt-in; Ansys users want it when bonded-contact element counts explode ([Ansys forum: share topology](https://innovationspace.ansys.com/forum/?p=164304)); PrePoMax Compound Part requires exact fit ([PrePoMax v2.6.0 manual](https://prepomax.fs.um.si/wp-content/uploads/2026/09/PrePoMax-v2.6.0-manual.pdf)) | 0 | G | L2 |
+| Share topology (merge to one part, conformal mesh) | Per group opt-in; Ansys users want it when bonded-contact element counts explode ([Ansys forum: share topology](https://innovationspace.ansys.com/forum/?p=164304)); PrePoMax Compound Part requires exact fit ([PrePoMax v2.6.0 manual](https://prepomax.fs.um.si/wp-content/uploads/2026/09/PrePoMax-v2.6.0-manual.pdf)). The group is meshed with common nodes on its shared faces and no bond is written inside it (7.1) | 0 | M | L2 |
 | Face split for load patches | By plane; by projected circle/rectangle sketch on a face (SolidWorks Split Lines idiom); PrePoMax "split face using two points" | 1 | G (plane split M in 0) | L2 |
 | Delete face with Heal / Cap / Leave open | SimScale CAD-mode semantics ([SimScale CAD mode](https://www.simscale.com/docs/cad-preparation/cad-mode/)) | 1 | G | L2 |
-| Defeature: remove fillets/chamfers/holes below size | OCCT defeaturing as PrePoMax does; each use replaces geometry (new geometry version) | 1 | G | L2 |
+| Defeature: remove fillets, chamfers and holes | By picked faces or by size, with a preview of what goes; each use makes a new preparation (3.8) | 0 | M (cut 2) | L2 |
+| Virtual topology: merge faces, collapse short edges | Small faces and short edges are merged for meshing without changing the CAD shape; offered in one click from the small-feature list, with the deviation it introduces stated | 0 | M (cut 2) | L2 |
 | Simplify to primitive; unify same-domain faces | SimScale Simplify; OCCT `ShapeUpgrade_UnifySameDomain` | 1 | G | L3 |
 | Mid-surface extraction | Face-pair offset with thickness carry-over and normal flip (Ansys/Simcenter pattern); no mature open-source automatic tool, so semi-manual (pick face pairs) | 1 | G | L2 |
 | Convert solid↔shell; thicken | PrePoMax operations | 1 | G | L2 |
-| Local coordinate systems | Rectangular or cylindrical from centre + axis point + plane point (PrePoMax); used by loads, supports, results, SCL hoop direction | 1 | M (needed by cylindrical support/results) | L2 |
+| Local coordinate systems | Rectangular or cylindrical from centre + axis point + plane point (PrePoMax); used by loads, supports, results, SCL hoop direction | 0 for Cartesian systems (built); 1 for cylindrical systems by three points | M | L2 |
 | Transform: translate/rotate/scale; Add CAD | SimScale Transform semantics incl. the warning that scaling can invalidate setup | 0 | M (scale) / G (others) | L2 |
 | Measure | 1 entity → area/length/radius; 2 entities → min distance + angle, hover line (SimScale) | 0 | M | L1 |
 | Mass properties | Per body and total: volume, mass (needs ρ), CoM, bbox, moments of inertia | 0 | M | L1 |
@@ -285,7 +371,7 @@ Every auto-fix shows before/after counts and is undoable. Blocking only on inval
 
 SimScale flags a modified CAD with a warning icon, never auto-updates the simulation, and on Update "swaps the geometry and reports how entities were mapped" ([SimScale CAD mode](https://www.simscale.com/docs/cad-preparation/cad-mode/)); users complained that mesh refinements were dropped on replacement ([SimScale forum: refinements not carried over](https://www.simscale.com/forum/t/mesh-refinements-and-geometry-primitives-for-meshing-are-not-carried-over-when-geometry-changes/85679)). PrePoMax distinguishes ID-based selections (survive when topology is unchanged) from location-based ones ([PrePoMax v2.6.0 manual](https://prepomax.fs.um.si/wp-content/uploads/2026/09/PrePoMax-v2.6.0-manual.pdf)).
 
-**ClearFEA rules (Phase 0, M, L2):**
+**ClearFEA rules (Phase 0 within one geometry, where they govern the move from one preparation to the next, 3.8; Phase 1 for a new upload of revised CAD; M, L2):**
 
 1. Every assignment stores both a topological reference (body index, face tag) and a geometric fingerprint (face centroid, area, surface type, normal at centroid; body volume and bbox) from day one.
 2. "Replace geometry" runs a three-tier matcher: (a) name match (STEP names, `NS_` tags); (b) topology-stable ID match when body/face counts are unchanged; (c) geometric match within tolerance (centroid distance < 1% bbox diagonal and area within 2% **[inferred]**).
@@ -310,39 +396,91 @@ SimScale flags a modified CAD with a warning icon, never auto-updates the simula
 | Axis-locked orbit (hold x/y/z) | G | SimScale |
 | Named camera views | G (needed for report figures, see 11.9) | SimScale saved views |
 
-### 3.6 Implementation notes (OCCT / Gmsh)
+### 3.6 Implementation notes (engine)
 
-Geometry service: OCCT via OCP/build123d or a C++ microservice; XDE reader with ReadName/ReadColor/ReadProps per call (the guide recommends per-call `DESTEP_Parameters` for thread safety ([OCCT STEP user guide](https://occt3d.com/dev/doc/overview/html/occt_user_guides__step.html))); tessellation to glTF/binary buffers with a face-tag → triangle-range index for picking (build123d defaults linear deflection 0.001 and angular 0.1 are a starting point; "too small a linear value produces very large meshes" ([build123d import/export](https://build123d.readthedocs.io/en/latest/import_export.html))). Gmsh imports STEP through OpenCASCADE with labels and colours and addresses every entity by (dimension, tag) ([Gmsh reference manual](https://gmsh.info/doc/texinfo/gmsh.html)), which is the stable face-ID scheme; physical groups map saved selections to node/element sets in the deck. STEP parsing runs in a separate short-lived container with a timeout and memory cap ("STEP bomb" defence, Section 18).
+Import, checks and preparation run in the worker on the mesh0 engine (4.9). Gmsh reads the STEP file through its own OpenCASCADE and addresses every entity by (dimension, tag) ([Gmsh reference manual](https://gmsh.info/doc/texinfo/gmsh.html)); the engine's geometry kernel (OpenCASCADE 8 through the pinned `cadquery-ocp-novtk` bindings) supplies what Gmsh's wrapper lacks: the assembly tree and names, the validity and self-interference checks, sweep classification, defeaturing, virtual topology and block decomposition. The two libraries cannot share shapes in memory, so the kernel hands models to Gmsh as BREP files with a tag map that is verified on every hand-over (volume, area or length and centre of every body, face, edge and vertex within 1e-9); a mismatch stops the job as a platform fault. Kernel work runs in helper processes, never in the API.
+
+The display mesh is tessellated per face and written in ClearFEA's own format (`packages/spec/display-mesh.md`) with a face-tag → triangle-range index for picking. STEP parsing runs in a Light slot with its own time and memory caps ("STEP bomb" defence, Section 18).
+
+### 3.7 Geometry from Triya CAD 3D (browser handoff)
+
+A new project will offer two starting points: **Import geometry** (a STEP file, 3.1) and **Create geometry in Triya CAD 3D**. Triya CAD 3D is a separate product of Triya Labs: a no-login, offline-capable parametric CAD app on its own domain, built on a fork of SolidCraft under a permissive licence. ClearFEA does not contain it, does not share accounts with it and does not sync a database with it. The two are connected by a handoff inside the user's browser, in the way an embedded editor hands a file back to its host application. ClearFEA is the only store.
+
+| Stage | Behaviour | Phase |
+|---|---|---|
+| 1. One-way | ClearFEA opens the CAD app in a new tab (or an embedded frame) with a one-time handoff code. The user models there and presses "Send to ClearFEA". The CAD app passes the STEP file, and optionally its own source file, to the ClearFEA page with `window.postMessage`. ClearFEA treats the STEP exactly like an uploaded file (3.1, 3.2) and stores the CAD source file as an attachment of the geometry | After launch (block T2, 20.3); greyed on the start page until then |
+| 2. Round trip | "Edit in Triya CAD 3D" on a geometry that has a CAD source attachment sends that file back to the CAD app; the returned STEP becomes a new geometry version and the geometry-replace matcher (3.4) carries loads, supports, bonds and mesh controls across | 1 |
+| 3. Named faces | Face and body names given in the CAD app arrive as `NS_` names in the STEP and become saved selections (3.1) | 1 |
+
+Rules:
+
+1. **Origins are checked both ways.** ClearFEA accepts handoff messages only from the origins listed in the `cad_handoff_origins` setting and only when the one-time code matches the one it issued; the CAD app posts only to the ClearFEA origin it was opened from. The message format carries a version (`clearfea-cad-handoff/1`).
+2. **Nothing personal travels in a URL.** The address used to open the CAD app carries the one-time code and nothing else.
+3. **A handed-over file is untrusted input**, subject to the same size cap, browser pre-check and server-side import sandbox as any upload (18.3).
+4. **Fallback.** If the ClearFEA tab is gone, the CAD app offers "Download STEP", and the user imports the file by hand.
+5. **Separation.** No CAD source code lives in the ClearFEA repository; each product keeps its own licence, release pace and promises.
+
+### 3.8 Preparations and the prep recipe (Phase 0, M)
+
+Until now a simulation pointed straight at an uploaded geometry, and nothing could change that geometry. With splitting, imprinting, defeaturing and virtual topology, the model that is meshed and loaded is no longer the file as uploaded. The data model gains one record to keep the face identity chain (ARCHITECTURE section 3) intact.
+
+| Record | Holds | Changes? |
+|---|---|---|
+| Geometry | The uploaded STEP file, its unit, its import result | Never |
+| Preparation | A prep recipe and its result: bodies, faces and edges with tags, fingerprints, check report, sweep class per body, display mesh | Never; a changed recipe makes a new preparation |
+| Simulation | Points at one preparation; loads, supports and mesh settings reference that preparation's tags | Mutable |
+
+Rules:
+
+1. **Every geometry has a first preparation**, made by the import job: the recipe holds only the healing options, and the result is the model as imported. A user who never prepares anything sees no difference from today.
+2. **The recipe holds geometry-changing steps only**: heal, split, imprint, share-topology groups, defeature, merge faces, collapse edges, suppress body. Mesh settings (sizes, method per body, blocks, repair) do not change the model and stay in the simulation's mesh settings.
+3. **The recipe is a versioned JSON document** (`prep-recipe.schema.json` in `packages/spec`, version 1), generated into TypeScript and Pydantic like every other shared shape. Each step names its targets by fingerprint, with the tag only as a hint. Unknown step kinds, unknown fields and other versions are refused, so a recipe is never half-understood.
+4. **Applying a recipe is a `prepare` job** in a Light slot. It draws no solver time. Every step can be previewed before it is applied, with before and after counts of bodies, faces and edges, and what the step would remove shown in the viewer.
+5. **Tags are valid inside one preparation**, for the pinned engine versions. The mesh job loads the preparation's model and verifies it against the stored topology before meshing, as the import check does today.
+6. **A new preparation never silently changes a simulation.** When a simulation already has loads, supports, bonds, selections or mesh controls and the user changes the recipe, the re-mapping rules of 3.4 apply: matched by name, then by tag where the step left an entity untouched, then by fingerprint; a mapping report lists Matched, Ambiguous and Unmatched; the simulation moves to the new preparation only when the user accepts the report, and the old preparation stays.
+7. **A recipe can be replayed** on a new upload of revised CAD, because its targets are fingerprints. Replaying onto a new file is the "geometry replace" feature and belongs to Phase 1 (block T1, 20.3); within one geometry it is Phase 0.
+8. **Undo is "go back to a preparation".** Preparations of a geometry are listed with their step lists; any of them can be made current again.
+
+The recipe format descends from mesh0's `mesh0.prep-recipe` version 1; the adapter of 4.9 translates between the two until the engine reads ClearFEA's schema directly.
 
 ---
 
 ## 4. Meshing
 
+Meshing is done by the mesh0 engine in the worker (4.9). This section states what the workbench exposes, in which phase, and the rules that keep a mesh honest. The engine's own documents describe its algorithms.
+
 ### 4.1 Auto mode (Phase 0, M, L1)
 
 | Control | Spec | Mapping |
 |---|---|---|
-| Fineness slider 1–10, default 5 | SimScale's Standard mesher offers fineness 1 (very coarse) to 10 (very fine), default 5 "recommended for a first trial" ([SimScale Standard mesher](https://www.simscale.com/docs/simulation-setup/meshing/standard/)) | Slider → max size as a fraction of bbox diagonal, curvature elements-per-circle and growth, via a lookup calibrated on the verification suite |
-| Curvature capture | On by default (Ansys "Capture Curvature" for nonlinear/CFD; SolidWorks blended curvature-based default) | `Mesh.MeshSizeFromCurvature` = elements per 2π ([Gmsh reference manual](https://gmsh.info/doc/texinfo/gmsh.html)) |
-| Proximity capture | On; cells across gaps (SimScale Gap Refinement Factor default 0.05; "1.5 gives about 1–2 cells across the minimum gap") | Distance + Threshold fields near close faces **[inferred]** |
-| Growth / gradation | Default 1.2–1.22 (SimScale Global Gradation Rate 1.22, range 1–3) | No single Gmsh option; emulated with `MeshSizeExtendFromBoundary` plus Distance/Threshold fields, or Netgen `grading` 0.3 |
-| Element order | Quadratic (recommended) / Linear with the manual's own warning that C3D4 is too stiff ([CalculiX C3D4](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node32.html)); Linear is blocked for structural runs and allowed only for pure thermal | `Mesh.ElementOrder = 2`, `Mesh.SecondOrderIncomplete = 1` (**[unverified]** option name), `Mesh.HighOrderOptimize = 2` |
-| Small-feature suppression | Default relative to bbox; SimScale "Small Feature Suppression" (0 = resolve all) | OCC fix small edges/faces at import or mesh size floor |
+| Fineness slider 1–10, default 5 | SimScale's Standard mesher offers fineness 1 (very coarse) to 10 (very fine), default 5 "recommended for a first trial" ([SimScale Standard mesher](https://www.simscale.com/docs/simulation-setup/meshing/standard/)) | Step n is the engine's fineness of 10 n percent. At 50 percent the maximum size is about 4 percent of the bounding-box diagonal and the minimum is a twentieth of that; the lookup is recalibrated on the verification suite |
+| Presets | Mechanical (default) and Nonlinear. The engine's CFD-grade preset is not offered | Each preset sets curvature angle, growth and minimum size together; changing any of them by hand shows "Custom" |
+| Curvature capture | On by default, automatic angle: 36° for quadratic elements (10 elements per full circle) and 18° for linear at mid fineness, finer with the slider, clamped to 3–90°. Ansys ranges from 18° to 70° by preset | Normal-angle curvature sizing in the engine |
+| Proximity capture | On; cells across narrow gaps between faces of the same body (SimScale Gap Refinement Factor default 0.05; "1.5 gives about 1–2 cells across the minimum gap") | The engine's gap refinement on narrow face pairs |
+| Growth | Default 1.5 for Mechanical (Ansys 1.2–1.85), lower for Nonlinear | Size fields with a growth-derived influence distance |
+| Element order | Quadratic (recommended) / Linear with the manual's own warning that C3D4 is too stiff ([CalculiX C3D4](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node32.html)); Linear is blocked for structural runs and allowed only for pure thermal | Second-order elements are curved onto the CAD and checked (4.11) |
+| Method | Automatic: every body the engine can sweep gets hexahedra, every other body gets tetrahedra, with the reason per body (4.10) | Per-body choice at L2 |
+
+A Phase 0 linear static needs only the slider. Everything in 4.2 is optional.
 
 ### 4.2 Advanced controls (L2/L3)
 
 | Control | Spec | Phase | M/G |
 |---|---|---|---|
-| Global max / min size; elements per circle; growth rate; defeature size | Ansys Sizing group with Adaptive Sizing = No shows Growth Rate, Max Size, Defeature Size, Curvature Min Size/Normal Angle, Proximity Min Size/Gap Factor ([Ansys Sizing Group](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_msh/ds_Sizing_Group.html)) | 0 | M |
-| Local sizing on body / face / edge / saved selection | Hard (uniform) or soft; finer wins on overlap (SimScale rule) | 0 | M |
-| Sphere / box of influence | Gmsh Ball/Box field | 1 | G |
-| Refinement by distance levels from a face | SimScale Volume Custom Sizing "Distance" mode | 1 | G |
-| Thin-body sweep with N elements through thickness | Ansys Automatic Thin sweep (largest-area face as source; `Sweep Num Divs` for multiple elements through thickness ([Ansys Sweep Method Control](https://ansyshelp.ansys.com/public/Views/Secured/corp/v251/en/wb_msh/ds_sweep_method_option.html))); SimScale Extrusion refinement needs exactly one Start and one End face per volume ([SimScale Standard mesher](https://www.simscale.com/docs/simulation-setup/meshing/standard/)) | 1 | M |
-| Sweep on extruded / revolved bodies with automatic source/target detection and manual override | Ansys Src/Trg Automatic / Manual; "Show sweepable bodies" pre-check; fall back to tets with a message (Ansys Fall-Back Mesh Type) | 1 | M |
-| Element order per body | Ansys per-Method element order | 1 | G |
-| Edge bias; mapped face meshing; inflation layers; MultiZone | CFD-centric or hex-expert | 2 | G |
+| Global maximum and minimum size; curvature angle; growth; volume algorithm (Program Controlled, HXT, Delaunay, Frontal) | Ansys Sizing group with Adaptive Sizing = No shows Growth Rate, Max Size, Defeature Size, Curvature Min Size/Normal Angle, Proximity Min Size/Gap Factor ([Ansys Sizing Group](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_msh/ds_Sizing_Group.html)). The algorithm choice is L3 | 0 | M |
+| Local size on body / face / edge / vertex / saved selection | Hard or soft; finer wins on overlap (SimScale rule); a local size is never clipped by the global minimum | 0 | M |
+| Edge divisions | A fixed count along an edge; on a sweep's linking edge it sets the number of layers | 0 | M |
+| Sphere and box regions of influence | A size inside a region placed in the viewer | 0 | M |
+| Gap refinement | Cells across a narrow gap, per face pair or everywhere | 0 | M |
+| Method per body | Automatic / Tetrahedra / Swept hex; "Show sweepable bodies" lists each body's sweep class and, where it has none, why (4.10) | 0 | M |
+| Source and target of a sweep | Automatic, with a manual pick as override | 0 | M |
+| Blocks | Let the engine cut a body with no sweep direction into sweepable blocks (4.10) | 0 | M (cut 1) |
+| Integration scheme for hex | Reduced (C3D20R, default) / Full (C3D20) at L3 | 0 | G |
+| Repair | Automatic (default) / Off, with the contract's target (4.11) at L3 | 0 | M |
+| Per-body regenerate; update only unmeshed parts | Ansys Generate/Update semantics ([Ansys Generating Mesh](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_msh/ds_Generating_Mesh.html)) | 1 | G |
+| Inflation layers | Prism layers grown inward from faces | 1 | G (planned, 4.12) |
+| Shell meshes on surface bodies and mid-surfaces | With the Code_Aster block | 1 | M (planned, 4.12) |
 | Mesh import (UNV/INP/MED) | SimScale allows uploaded meshes but no quality view for them | 2 | G |
-| Per-body regenerate; Update only unmeshed parts | Ansys Generate/Update semantics ([Ansys Generating Mesh](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_msh/ds_Generating_Mesh.html)) | 1 | G |
 
 ### 4.3 Quality metrics and thresholds
 
@@ -366,39 +504,130 @@ Nonlinear (Phase 1) runs switch to the stricter Jacobian warn (< 0.04 corner nod
 
 ### 4.4 Statistics UI (Phase 0, M, L1 summary / L2 detail)
 
-Nodes; elements by type (C3D10, C3D20R, C3D15 …); DOF (3 × nodes structural, 1 × nodes thermal, shells ≈ 3 × 4 × shell nodes after CalculiX expansion); per metric min / max / mean / std / 99.9th (or 0.1st) percentile and % warning / % failed (Ansys Details and SimScale log patterns); a 10-bin histogram per element shape where clicking a bin isolates those elements (Ansys Mesh Metric view ([Ansys Mesh Metric](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_msh/msh_metrics.html))); a green/yellow/red badge on the Mesh node; "Create saved selection of failed/warning elements" and "Isolate failed element bodies" (Ansys worksheet actions ([Ansys Check Mesh Quality](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_msh/msh_check_mesh_quality.html))); mesh clip plane.
+Nodes; elements by type (C3D10, C3D20R …); DOF (3 × nodes structural, 1 × nodes thermal, shells ≈ 3 × 4 × shell nodes after CalculiX expansion); per metric min / max / mean / std / 99.9th (or 0.1st) percentile and % warning / % failed (Ansys Details and SimScale log patterns); a 10-bin histogram per element shape where clicking a bin isolates those elements (Ansys Mesh Metric view ([Ansys Mesh Metric](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_msh/msh_metrics.html))); a green/yellow/red badge on the Mesh node; "Create saved selection of failed/warning elements" and "Isolate failed element bodies" (Ansys worksheet actions ([Ansys Check Mesh Quality](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_msh/msh_check_mesh_quality.html))); mesh clip plane.
 
 ### 4.5 Failure diagnostics (Phase 0, M)
 
-Gmsh reports the entity tag on failure; the platform maps the tag to the STEP face/edge, highlights it, auto-creates a saved selection (Ansys inserts a Named Selection on mesher failure ([Ansys Named Selections object reference](https://ansyshelp.ansys.com/public/Views/Secured/corp/v242/en/mech_obj/ds_Named_Selections_o_r.html))) and offers one-click retries: increase defeature size; enable OCC small-edge/face fix; coarsen locally; switch 2D algorithm (Gmsh auto-triggers MeshAdapt when Delaunay fails; 3D Delaunay is "the most robust" ([Gmsh reference manual](https://gmsh.info/doc/texinfo/gmsh.html))). SolidWorks' "automatic trials" with a smaller global size is the idiom users expect (**[unverified]** from vendor docs).
+A mesh job that cannot finish says which body, face or edge stopped it, highlights it and offers what to try. The engine supplies the evidence; the workbench turns it into Messages entries with actions.
 
-### 4.6 Cost/size estimate card (Phase 0, M, L1)
+| Situation | What the user sees | Actions offered |
+|---|---|---|
+| A body cannot be meshed at the asked size | The body and the faces in the way, as an auto-created saved selection (Ansys inserts a Named Selection on mesher failure ([Ansys Named Selections object reference](https://ansyshelp.ansys.com/public/Views/Secured/corp/v242/en/mech_obj/ds_Named_Selections_o_r.html))) | Coarsen or refine locally; merge the small faces (virtual topology); defeature; retry with another algorithm |
+| A body asked for hex cannot be swept | Its sweep class is "none" with the reason: ends differ, wall split or imprinted, round imprint on a wall, contact along an edge, no source mesh good enough | Mesh it with tetrahedra (the default in Automatic); split it; change the source face |
+| Small features | The list from the geometry check (short edges, small faces, slivers, tiny bodies) with a hint each | Merge faces, collapse edges, defeature, or accept |
+| Bodies crossing each other | The crossing bodies named; they are left out, never meshed through | Fix interferences (3.2); suppress |
+| The mesher itself crashed | The job is contained: the crashed step is reported for the body it was on, and the rest of the model is kept where possible | Retry; report |
+| Elements fail the quality gate after repair | Count and location; "isolate failed elements" | Refine there; change method; accept is not offered for FAIL rows |
 
-Before Generate and before Run: estimated node and element range, DOF, RAM band, time band and cost per machine tier (SimScale shows "an estimated range of cells and nodes, approximate time, and core-hour consumption" before meshing ([SimScale Meshing overview](https://www.simscale.com/docs/simulation-setup/meshing/))). Estimator inputs and formulas are in 10.3. Node ratios (tet10 ≈ 1.3–1.5 nodes/element **[inferred]**) must be calibrated from real Gmsh output.
+Nothing fails silently and nothing is silently replaced: when a body falls back from hex to tetrahedra, or a repair operator changes elements, the mesh report and the PDF report say so.
+
+### 4.6 Size and time estimate card (Phase 0, M, L1)
+
+Before Generate and before Run: estimated node and element range, DOF, memory band, time band, the lane the run will go to (quick or standard, 10.4) and the solver time it is expected to use (SimScale shows "an estimated range of cells and nodes, approximate time, and core-hour consumption" before meshing ([SimScale Meshing overview](https://www.simscale.com/docs/simulation-setup/meshing/))). Where the server reports a queue wait or a quota (17.15), the card shows those too. A model too large or too slow for the standard lane is refused here, with the limit, how far over it the model is, and the usual remedies (a coarser mesh, or hexahedra on the bodies that can be swept). Estimator inputs and formulas are in 10.3; the estimator needs rows for hexahedral meshes before launch (17.8). After every run the card shows estimate against actual, and both are stored for the estimator telemetry (17.8).
 
 ### 4.7 Convergence helper (Phase 1, M)
 
 Three automatic runs at fineness f, f+1, f+2 (or h, h/1.5, h/2.25) on the same setup, reporting a chosen probe (max von Mises on a saved selection, displacement, frequency) with % change between runs and a Richardson-style extrapolated value; presented as a table (nodes, elements, value, change %) in the Ansys/Fusion manner. Fusion treats < 1–2% change as converged ([Fusion Mesh convergence](https://help.autodesk.com/cloudhelp/ENU/Fusion-Simulate/files/SIM-MESH-CONVERGENCE.htm)); Ansys's adaptive convergence defaults to 20% allowable change with refinement depth 2 ([Ansys Convergence](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_sim/ds_Convergence.html)). CalculiX's ZZS/ERR Zienkiewicz-Zhu estimate ([CalculiX ZZ estimator](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node157.html)) is shown as a "stress error" contour and, as a Phase 1 G item, drives "refine faces where error > X%" suggestions. True adaptive remeshing is Phase 2.
 
+The three runs use solver time like any others, so the helper shows their total estimate before it starts.
+
 ### 4.8 Mesh reuse and invalidation (Phase 0, M)
 
-A mesh is an object attached to a geometry and reused by any run whose geometry hash and mesh-settings hash match (content-addressed cache, Section 17.6); meshes are generated on demand or automatically at run start (SimScale behaviour). Any geometry or mesh-setting change marks the mesh out of date (Ansys rule).
+A mesh is an object attached to a preparation and reused by any run whose preparation hash and mesh-settings hash match (content-addressed cache, Section 17.6); meshes are generated on demand or automatically at run start (SimScale behaviour). Any change of preparation or mesh setting marks the mesh out of date (Ansys rule).
 
-### 4.9 Gmsh / Netgen parameter mapping
+### 4.9 The engine and the hand-over to the solver path
 
-| ClearFEA control | Gmsh | Netgen (via Gmsh Frontal or direct) |
+**What is folded in.** The mesh0 engine enters this repository as the Python package `worker/mesh0_mesher/`, intact, at the commit where its Wave D gate run was merged, relicensed AGPL-3.0-or-later by its author. It brings its geometry kernel (`geometry_kernel/`), its Gmsh workers (`worker/`), its repair engine (`repair/`), its data contracts (`models.py`) and its re-mapping code (`remap.py`). Its web service, job store, pricing and its `.inp` writer are not part of the product path. Its part corpus, pilot models and tests become a test tier of this repository (19.5). Its browser engine is not carried over: meshing runs on the server only.
+
+**Pinned versions.** Gmsh 4.15.2 (as today), `cadquery-ocp-novtk` 8.0.1.1.0 and `mmgpy` 0.18.0 with SciPy join `worker/uv.lock`. Face identifiers and results depend on them; a bump is its own pull request with a full verification run and the corpus tier.
+
+**How a job runs.** The ClearFEA worker stays the only thing the API talks to. Its `import`, `prepare` and `mesh` handlers call the engine through one adapter, `worker/clearfea_worker/prep/`:
+
+1. The adapter writes the engine's job folder (model file, recipe, mesh settings in the engine's contracts) and starts the engine's worker as a child process, as the engine expects: one process per job, because Gmsh keeps global state.
+2. The engine's progress lines become the job's stage and log through the heartbeats that exist today.
+3. The adapter reads the engine's result and writes ClearFEA's own files: `topology.json` (now also carrying fingerprints, the check report and the sweep class per body), the display mesh, the volume mesh `mesh.bin`, and the quality summary.
+4. Nothing downstream reads an engine file. The deck generator, the result reader, the viewer and the report read ClearFEA's files only.
+
+**The deck rule stands.** The CalculiX input is written only by the deck generator from a `SimulationSpec` and a mesh (CLAUDE.md hard rule). The engine's own `.inp` writer stays in its tests as an independent check of node ordering and face numbers; it is never on the path to a run.
+
+**Volume mesh, version 3.** `packages/spec/volume-mesh.md` gains a version that holds more than tetrahedra:
+
+| Part | Change from version 2 |
+|---|---|
+| Element blocks | A table of blocks, each with an element type code (C3D4, C3D10, C3D8, C3D20), nodes per element, first element and count. A body is one block: all hex or all tet |
+| Elements | Stored block by block, node order as the mesher gives it; the deck generator maps to CalculiX's order per type |
+| Face entries | `(element, localFace)` as before; `localFace` is defined per element type in the format document, four faces for tetrahedra and six for hexahedra |
+| Interfaces | For each pair of bodies joined at a face: the two face tags and which side is finer, so bonds between a swept body and its neighbour need no second detection |
+| Reserved | Type codes for wedges (C3D6, C3D15), unused at launch |
+
+Version 2 files stay readable: a stored run must always open.
+
+**Identity.** ClearFEA's `topology.json` of a preparation remains the reference for which face is which. The engine's fingerprints (centre, size, surface type, neighbours) are stored beside the tags and are used for three things only: verifying every hand-over, re-mapping after a recipe change (3.8), and replaying a recipe on revised CAD.
+
+**Units.** The engine works in the model's length unit as imported; the adapter converts to metres at the same place the import does today. No conversion factor is written anywhere else (CLAUDE.md hard rule).
+
+### 4.10 Hexahedral meshing (Phase 0, M, L2)
+
+Hexahedra matter for the same reason as before: a thin-walled vessel needs far fewer second-order hexahedra than tetrahedra for the same accuracy through the wall, which is what lets real static-equipment models fit the lanes of 10.4. The engine's rule is simple and is shown to the user as such: **a body is all hex or not hex**, hex means swept, and a body that cannot be swept gets tetrahedra with the reason. There is no subdivision of tetrahedra into hexahedra and no silent method change.
+
+| Method | Bodies it covers | Phase |
 |---|---|---|
-| Max size | `Mesh.MeshSizeMax` | `maxh` |
-| Min size | `Mesh.MeshSizeMin` | `minh` |
-| Elements per circle | `Mesh.MeshSizeFromCurvature` | `curvaturesafety` (elements per radius; presets 1/1.5/2/3/5) |
-| Growth | Distance+Threshold fields / `MeshSizeExtendFromBoundary` | `grading` (0.7/0.5/0.3/0.2/0.1 very coarse→very fine ([Netgen meshing.py](https://raw.githubusercontent.com/NGSolve/netgen/master/python/meshing.py))) |
-| Local size | `MeshSize{PointsOf{…}}`, per-surface `MeshSize` | refinement file of points/segments (PrePoMax pattern) |
-| Order | `Mesh.ElementOrder=2`, `HighOrderOptimize=2`, thresholds 0.1–2.0 | `secondorder` |
-| 3D algorithm | Delaunay default; HXT for parallel speed; Frontal = Netgen ([Gmsh DefaultOptions.h](https://raw.githubusercontent.com/live-clones/gmsh/master/src/common/DefaultOptions.h)) | `delaunay` true |
-| Optimise | `Mesh.Optimize=1`, `OptimizeThreshold=0.3`; `OptimizeNetgen=1` opt-in | `optsteps3d` 3–5 |
-| Sweep hex | Transfinite + Recombine or `Extrude … Layers{} Recombine`, or app-side sweep from a quad-meshed source face | `quad`, `try_hexes` (not production) |
+| One-to-one sweep | Flat parallel end faces of the same shape, walls not split or imprinted: plates, extrusions, straight shells | 0, M |
+| Stacked sweep | Plane caps at three or more levels along one axis: stepped shafts, a flange with a hub, plates with blind pockets, bosses or ribs | 0, M (cut 1, after blocks) |
+| Revolved sweep | A solid of revolution whose section stays off the axis, through a full or partial turn: shells, heads away from the axis, rings | 0, M (cut 1, after blocks) |
+| Blocks | A body with no sweep direction is searched for plane cuts at straight concave edges that leave sweepable blocks (at most 3 cuts in a row and 16 blocks, under a time budget). The model is not cut; the blocks exist only for meshing and share nodes on the faces between them | 0, M (cut 1, first to slip) |
+| In assemblies | Each body is decided on its own. A swept body builds its own nodes; where it meets a neighbour the two are joined by a bond (7.1) | 0, M |
 
-Gmsh is the primary mesher because it owns the OCC import, the field system and the quad pipeline; Netgen is reachable through Gmsh's Frontal algorithm and as PrePoMax does via its own binary. Never enable `Recombine3DAll` on bodies that touch tet regions: Gmsh Delaunay is the only algorithm producing pyramids and CalculiX has none ([CalculiX element index](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node25.html)); hex and tet regions stay separate volumes joined by `*TIE`.
+Rules the workbench shows and enforces:
+
+| Item | Specification |
+|---|---|
+| Sweep class | Every body of a preparation carries one of: one-to-one, stacked, revolve, blocks, or none with a reason and the faces in the way. "Show sweepable bodies" lists them |
+| Source mesh | The source face is quad-meshed by a ladder of methods, from mapped and structured patterns to a graded quad mesh for faces with short edges. A source must reach a corner scaled Jacobian of at least 0.35 at its worst element and 0.85 at its median, or the body gets tetrahedra with the reason "no source mesh good enough" |
+| Layers | Follow the size along the axis; edge divisions on a linking edge set the count. For thin bodies the control reads "elements through the thickness" (default 2 **[inferred]**) |
+| Checks | The built mesh must put every boundary node on its CAD entity, reproduce the body's volume and pass the Jacobian gate before it is kept |
+| Elements | C3D20R by default, C3D20 as an L3 option. With linear order (thermal only), C3D8I. Never C3D8 or C3D8R by default, never pyramids, and no wedges at launch |
+| Per-body override | Tetrahedra keeps a body out of the sweep; Swept hex asks for it and reports why if it cannot be done |
+| Determinism | The same job gives the same mesh; no random step in the source ladder |
+
+**Platform work that hexahedra force** (each is physics-critical):
+
+1. Pressure, traction, convection, heat-flux and radiation loads are written per element face, and the face numbering of hexahedra (six faces) differs from tetrahedra. Every face-based load in Sections 8 and 9 needs its hex mapping.
+2. Consistent nodal forces for a quadratic hex face differ from those of a quadratic triangle (corner nodes of an 8-node face carry a negative share under uniform traction). Force-on-face, remote-load, hydrostatic and bearing translation must handle both.
+3. Bonds are written as equations between the finer side's nodes and the coarser side's faces (7.1); the shape functions of an 8-node quadrilateral face join those of the 6-node triangle.
+4. The result reader, exterior-surface extraction, cut planes, iso-surfaces, probes and SCL sampling must handle meshes that mix C3D10 and C3D20R.
+5. Reduced-integration hex can show hourglass patterns under point loads (Section 5); a point or edge load on a C3D20R body gets a Warning.
+
+**Done when** (these are the gate, not the calendar): the hex verification cases of 19.5 pass through the full platform path; deck snapshot tests cover every face-based load on hex faces; the corpus tier is green; and the nozzle-on-shell acceptance model with a swept shell runs inside the standard lane on the staging host.
+
+### 4.11 Quality gate and automatic repair (Phase 0, M)
+
+The thresholds are those of 4.3. The verdict of a mesh is PASS, WARN or FAIL; it describes the mesh, never the design.
+
+| Step | Behaviour |
+|---|---|
+| Metrics | Element Quality in Ansys's definition, SICN, gamma, aspect ratio, skewness for tetrahedra, scaled Jacobian and Jacobian ratio, each with a histogram and the 25 worst elements, which can be located in the viewer |
+| Curving | Second-order tetrahedra are curved onto the CAD, then checked. An element that would fail only because it was curved gets straight edges again, within a stated limit on how far a boundary mid-side node may move (a fifth of its edge or 0.5 percent of the body's diagonal); the count is reported |
+| Repair, when set to Automatic | Runs between the linear mesh and the quadratic step, on the patches around failing tetrahedra only: local surgery first (collapse a short boundary edge, snap a node, peel a flat element), then a re-mesh of the patch with the surface frozen, then one re-mesh with a finer local size. Each operator runs under a time budget, and an overrun or a crash means "no change" |
+| Never worse | A patch result is kept only if it leaves no more failing-or-warned elements than before. The one stated exception is the last operator, which may trade more warned elements for taking the mesh from FAIL to not FAIL, and says how many |
+| Scope | Tetrahedra of volume meshes only. Swept hexahedra are held to their own gate (4.10). Faces between bodies and bonded faces are not moved |
+| Record | What ran, on how many elements, with what result, is in the mesh summary, the run record and the report's mesh section |
+| Gate | FAIL blocks a run (10.5 row 11). WARN allows it after an acknowledgement. Both are in the report |
+
+### 4.12 Present in the engine, held back from the workbench
+
+These exist in `worker/mesh0_mesher/` and are not reachable from the API or the ribbon until the block named. Each shows greyed as a planned item (13.3).
+
+| Capability | Why it waits | Arrives with |
+|---|---|---|
+| STL and OBJ input, and "wrap and mesh" | Faceted input has no CAD faces, so loads cannot be applied by face; wrapping changes the geometry | Phase 2 |
+| Inflation layers (prisms) | A CFD need; brings wedge elements through the deck generator and result reader | Phase 1, good-to-have |
+| Shell meshes, mid-surface extraction | No solver route until Code_Aster; the engine's CalculiX shell decks are re-tested against the Code_Aster-only rule there | Block A (20.3) |
+| Fastener manager (bolts found from geometry, beam shank with coupling and preload) | Needs contact and pretension in the solver path | Nonlinear block, with bolt pretension (7.4) |
+| Large-assembly instancing | Targets assemblies of a thousand bodies, far beyond the lanes | Phase 2 |
+| IGES and BREP input | The engine reads them; ClearFEA's unit confirmation, naming and identity checks are written for STEP | Phase 1, good-to-have |
+
+A held-back capability is switched on by a change to the adapter's allow-list, together with its verification cases and its rows in `docs/VERIFICATION.md`, never by a setting.
 
 ---
 
@@ -408,9 +637,9 @@ Gmsh is the primary mesher because it owns the OCC import, the field system and 
 |---|---|---|---|---|---|
 | Quadratic tetrahedral (default) | C3D10 (4 integration points, "behaves very well" ([CalculiX C3D10](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node33.html))) | TETRA10 | All solid bodies | L1 as "Quadratic"; code shown in mesh stats and report | 0 |
 | Linear tetrahedral | C3D4 ("too stiff … use C3D10 instead" ([CalculiX C3D4](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node32.html))) | TETRA4 | Blocked for structural; pure thermal pre-solve only | L2 toggle with warning | 0 |
-| Quadratic hexahedral (swept) | C3D20R ("best results for the same number of DOF"; reduced integration hourglass risk under point loads noted on the shell page ([CalculiX S8/S8R](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node39.html))) with C3D20 as L3 option | HEXA20 | Thin, extruded, revolved bodies | L2 "Swept hexahedral" | 1 |
-| Linear hexahedral | C3D8I (incompatible modes; "should be used in all instances in which linear elements are subject to bending" ([CalculiX C3D8I](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node28.html))); never C3D8/C3D8R by default | HEXA8 | Only when order = Linear on a swept body | L3 | 1 |
-| Wedge fillers | C3D15 / C3D6 | PENTA15 / PENTA6 | Tri source faces in sweeps | automatic | 1 |
+| Quadratic hexahedral (swept) | C3D20R ("best results for the same number of DOF"; reduced integration hourglass risk under point loads noted on the shell page ([CalculiX S8/S8R](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node39.html))) with C3D20 as L3 option | HEXA20 | Thin, extruded, revolved bodies | L2 "Swept hexahedral" | 0 |
+| Linear hexahedral | C3D8I (incompatible modes; "should be used in all instances in which linear elements are subject to bending" ([CalculiX C3D8I](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node28.html))); never C3D8/C3D8R by default | HEXA8 | Only when order = Linear on a swept body, which is allowed for thermal runs only (21.2) | L3 | 0 |
+| Wedges | C3D15 / C3D6 | PENTA15 / PENTA6 | Not produced at launch: the engine's sweeps are all-hex per body. They return with inflation layers (4.12) | automatic | 1 |
 | Pyramids | none (no official pyramid; maintainer said "no such plan" in Aug 2026, roadmap report) | PYRAM5/13 (**[unverified]**) | Never sent to CalculiX | – | 2 (Code_Aster) |
 | Quadratic shell | S8R (expanded to C3D20R; three new nodes per shell node; knots where normals differ ([CalculiX S8/S8R](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node39.html))) — fallback only under the roadmap's conditions (OUTPUT=3D, no symmetry/rotation BCs, no rigid couplings) | COQUE_3D (QUAD9/TRIA7), DKT/DKQ thin, DST/DSQ thick | Surface bodies / mid-surfaces | L2 "Shell (mid-surface)" | 1 (Code_Aster) |
 | Beam | B31/B32 (expanded; buggy in 2.23 for non-axis-aligned beams with moments, roadmap report) | POU_D_T / POU_D_E | Line bodies | L2 | 1 (Code_Aster) |
@@ -420,6 +649,8 @@ Gmsh is the primary mesher because it owns the OCC import, the field system and 
 | Gap | GAPUNI (**[unverified]** page not fetched) | – | Compression-only support | L3 | 2 |
 
 Element names are never required input; they appear in the mesh statistics, the deck preview (L3) and the report, which is the SimScale convention of exposing only first/second order under "Element Technology" ([SimScale Standard mesher](https://www.simscale.com/docs/simulation-setup/meshing/standard/)). An "Advanced integration scheme" control (Full / Reduced / Incompatible modes) appears at L3 for linear hex only.
+
+As built on 2026-10-31, elastic support and remote force and moment already exist (prototype milestones M2.4 and M2.6); `docs/ARCHITECTURE.md` section 7 describes how they are translated, and where that differs from the element named in this table the built translation stands until a decision record changes it.
 
 ---
 
@@ -461,7 +692,9 @@ Neither SimScale nor Ansys enumerates its library on fetchable pages; the follow
 
 ### 6.5 Units
 
-CalculiX is unit-agnostic; its manual examples mix SI (`*DLOAD … GRAV,9810` in mm/s²) and MPa systems ([ccx *DLOAD](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node190.html)). ClearFEA stores every quantity in SI internally, lets each field display in the user's chosen unit (per-field dropdown, project default selectable among SI (m-kg-s-N-Pa-K), SI mm (mm-tonne-s-N-MPa-K) and US customary (in-lbf·s²/in-s-lbf-psi-°F) as PrePoMax offers ([PrePoMax v2.6.0 manual](https://prepomax.fs.um.si/wp-content/uploads/2026/09/PrePoMax-v2.6.0-manual.pdf))), and writes the deck in one declared consistent system (mm-tonne-s-MPa by default, because MPa is what engineers read in post-processing). Automatic pitfall guards: density written as 7.85e-9 tonne/mm³ in the mm system; gravity 9810 mm/s²; film coefficient W/(mm²·K) = 1e-6 × W/(m²·K); radiation temperatures converted to K and `*PHYSICAL CONSTANTS` written in the deck system. The report prints the deck unit system and the display units side by side.
+CalculiX is unit-agnostic; its manual examples mix SI (`*DLOAD … GRAV,9810` in mm/s²) and MPa systems ([ccx *DLOAD](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node190.html)). ClearFEA stores every quantity in SI base units (m, kg, s, K and the derived N, Pa, J, W) and, as built, also writes the deck in SI base units; this is a hard rule of the repository (`CLAUDE.md`), and all conversion happens at the edges from the single table in `packages/spec/units.json`. The October specification's default of a mm-tonne-s-MPa deck is withdrawn: one internal system removes a whole class of conversion errors, and the user never reads the deck's numbers except at L3.
+
+Each numeric field displays in the user's chosen unit (per-field dropdown, project default selectable among SI (m-kg-s-N-Pa-K), SI mm (mm-tonne-s-N-MPa-K) and US customary (in-lbf·s²/in-s-lbf-psi-°F) as PrePoMax offers ([PrePoMax v2.6.0 manual](https://prepomax.fs.um.si/wp-content/uploads/2026/09/PrePoMax-v2.6.0-manual.pdf))). Results, legends, tables and reports are shown in display units, with MPa and mm as the default for stress and length because that is what engineers read; display units can be switched without rerunning. Automatic pitfall guards on input: density that looks like tonne/mm³ typed into a kg/m³ field (and the reverse); film coefficient magnitude; radiation temperatures converted to K, with `*PHYSICAL CONSTANTS` written in SI. At L3 the deck preview states "deck units: SI (m, kg, s, K)" so that an expert reading the keywords is not misled. The report prints the deck unit system and the display units side by side.
 
 ---
 
@@ -477,7 +710,11 @@ Ansys auto-detects contact pairs on import based on a tolerance and defaults eve
 3. Slave = finer/smaller/more flexible face, master = coarser/stiffer (Ansys and SimScale rule); a face used as slave twice is an Error; a conflict is explained in the panel text.
 4. L2 option per pair: "Formulation: Tie (default) / Tied penalty (smoother stress)"; L3 shows the generated keywords.
 
-**Deck.** `*TIE,NAME=…,POSITION TOLERANCE=tol` per pair followed by `slave,master` surfaces; default tolerance 2.5% of typical element size when omitted; slave may be node- or face-based, master must be face-based; 3D elements only; a node on a dependent surface cannot be dependent in another SPC/MPC; unmatched nodes go to `WarnNodeMissMasterIntersect.nam` ([CalculiX *TIE](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node251.html)). The "Tied penalty" alternative writes `*CONTACT PAIR,TYPE=SURFACE TO SURFACE` + `*SURFACE BEHAVIOR,PRESSURE-OVERCLOSURE=TIED` with K ≈ 10–50 × E, which "usually gives a noticeably smoother stress distribution than MPCs generated by *TIE" but adds compliance and contact elements ([CalculiX face-to-face contact](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node112.html)). The platform parses the warn file after the run and reports the count of unmatched slave nodes as a Warning with highlight.
+**As built.** The prototype writes each bond as platform-generated `*EQUATION` constraints between the slave nodes and the master face, with the same detection, review list and unmatched-node reporting described here. That is equivalent for the user and stands as built; the `*TIE` description below remains the reference for behaviour and for the tied-penalty option. Swept hex bodies join tet bodies through this same mechanism (4.10).
+
+**Shared faces instead of bonds.** Where a group of bodies is set to share topology (3.3), the engine meshes the group with common nodes on the shared faces and no bond is written inside the group. Bonds remain the default: they are built and verified, hex and tet bodies cannot share nodes, and contact will need separate faces.
+
+**Deck (reference behaviour).** `*TIE,NAME=…,POSITION TOLERANCE=tol` per pair followed by `slave,master` surfaces; default tolerance 2.5% of typical element size when omitted; slave may be node- or face-based, master must be face-based; 3D elements only; a node on a dependent surface cannot be dependent in another SPC/MPC; unmatched nodes go to `WarnNodeMissMasterIntersect.nam` ([CalculiX *TIE](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node251.html)). The "Tied penalty" alternative writes `*CONTACT PAIR,TYPE=SURFACE TO SURFACE` + `*SURFACE BEHAVIOR,PRESSURE-OVERCLOSURE=TIED` with K ≈ 10–50 × E, which "usually gives a noticeably smoother stress distribution than MPCs generated by *TIE" but adds compliance and contact elements ([CalculiX face-to-face contact](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node112.html)). The platform parses the warn file after the run and reports the count of unmatched slave nodes as a Warning with highlight.
 
 ### 7.2 Contact types and settings (Phase 1)
 
@@ -542,7 +779,7 @@ All structural supports reduce to `*BOUNDARY` on node sets (DOF 1–3 translatio
 | Symmetry Region | planar faces (one per plane) | – | same as Frictionless; antisymmetry (fix the two in-plane DOFs) as G | 0 | M | L1 |
 | Cylindrical Support | cylindrical faces; Radial / Tangential / Axial each Free / Fixed | Radial fixed, others free | `*TRANSFORM,TYPE=C` with axis from the CAD cylinder + `*BOUNDARY` DOF 1/2/3 | 0 | M | L2 |
 | Remote Displacement | remote point; 6 DOFs Free / value; Rigid / Deformable | all Free, centroid | `*COUPLING`+`*KINEMATIC` or DCOUP3D + `*BOUNDARY` on the ref node; in modal only zero values are valid (Ansys rule) | 1 | M | L2 |
-| Elastic Support | foundation stiffness (F/L³) | – | grounded SPRINGA (7.6) | 1 | G | L2 |
+| Elastic Support | foundation stiffness (F/L³) | – | grounded SPRINGA (7.6) | 0 (built) | M | L2 |
 | Compression Only Support | faces | – | rigid plane + frictionless contact, or `*GAP` per node | 2 | G | L2 |
 | Hinge / pin (SimScale Hinge) | cylindrical face | – | Cylindrical support with radial + axial fixed, tangential free | 0 | G | L2 |
 | Thermal: Temperature | T | – | `*BOUNDARY set,11,11,T` (never `*TEMPERATURE` in a thermal step ([ccx *TEMPERATURE](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node250.html))) | 0 | M | L1 |
@@ -580,12 +817,12 @@ Ansys's per-component "Free / 0 / value" pattern is adopted (SimScale's checkbox
 |---|---|---|---|---|---|---|
 | Force (face / edge / vertex) | vector or components; CS | `*CLOAD` per node with consistent nodal forces computed by the platform; when the force is normal to a face, `*DLOAD Pk` as an equivalent traction | For quadratic tets the consistent nodal pattern is non-intuitive (corner nodes get zero/negative share for uniform traction), so never split a force evenly by node count | 0 | M | L1 |
 | Pressure (normal, uniform) | p; positive into the body in Ansys, SimScale and CalculiX alike | element-face sets per tet face index k = 1..4 + `*DLOAD set,Pk,p` (face numbering 1:1-2-3, 2:1-4-2, 3:2-4-3, 4:3-4-1 ([ccx *DLOAD](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node190.html))) | Total force = Σ p·A·(−n) displayed in the panel (SimScale shows this ([SimScale Pressure](https://www.simscale.com/docs/simulation-setup/boundary-conditions/pressure/))) | 0 | M | L1 |
-| Hydrostatic Pressure | fluid density, gravity direction, free-surface point, faces | one `*DLOAD` line per element face with p = ρ g (h_fs − h_centroid) computed by the platform | `PxNU` needs the `dload.f` user routine, which a hosted platform cannot allow; per-face decomposition is exact to element-face resolution | 1 | G (M for PV users) | L2 |
-| Spatially varying pressure (formula in X,Y,Z) | expression | same per-face decomposition on undeformed coordinates | SimScale evaluates tables/formulas on undeformed geometry | 1 | G | L2 |
-| Bearing Load | cylindrical face, force vector | per-face `*DLOAD` with p(θ) = p0 cos θ on the compressive half, p0 solved so ∫ p cos θ dA = F; no axial component | Ansys semantics from product knowledge (**[unverified]** page) | 1 | G | L2 |
+| Hydrostatic Pressure | fluid density, gravity direction, free-surface point, faces | one `*DLOAD` line per element face with p = ρ g (h_fs − h_centroid) computed by the platform | `PxNU` needs the `dload.f` user routine, which a hosted platform cannot allow; per-face decomposition is exact to element-face resolution | 0 (built) | M | L2 |
+| Spatially varying pressure (formula in X,Y,Z) | expression | same per-face decomposition on undeformed coordinates | SimScale evaluates tables/formulas on undeformed geometry | 0 | M (cut 3) | L2 |
+| Bearing Load | cylindrical face, force vector | per-face `*DLOAD` with p(θ) = p0 cos θ on the compressive half, p0 solved so ∫ p cos θ dA = F; no axial component | Ansys semantics from product knowledge (**[unverified]** page) | 0 | M (cut 3) | L2 |
 | Moment (on a face) | vector | `*COUPLING`+`*DISTRIBUTING` (or `*RIGID BODY` ROT node) + `*CLOAD` DOF 4–6 | flagged "verify per CalculiX version" | 1 | M | L2 |
-| Remote Force / Remote Moment | remote point, force and moment components, Rigid / Deformable, search radius | coupling at the ref node placed at the remote point + `*CLOAD` DOF 1–6; with DCOUP3D coordinates do not matter (no moment transfer) | SimScale notes force distribution depends on mesh density and that Multfront is slow with >1000 nodes — irrelevant for CalculiX but the node-count warning is kept | 1 | M | L2 |
-| Line Pressure (force/length on an edge) | magnitude, direction | `*CLOAD` with consistent split along the edge | – | 1 | G | L2 |
+| Remote Force / Remote Moment | remote point, force and moment components, Rigid / Deformable, search radius | coupling at the ref node placed at the remote point + `*CLOAD` DOF 1–6; with DCOUP3D coordinates do not matter (no moment transfer) | SimScale notes force distribution depends on mesh density and that Multfront is slow with >1000 nodes — irrelevant for CalculiX but the node-count warning is kept | 0 (built) | M | L2 |
+| Line Pressure (force/length on an edge) | magnitude, direction | `*CLOAD` with consistent split along the edge | – | 0 | M (cut 3) | L2 |
 | Standard Earth Gravity | direction | `*DLOAD Eall,GRAV,g,nx,ny,nz` ("gravity here means any acceleration vector"; multiple GRAV lines allowed) | needs ρ | 0 | M | L1 |
 | Acceleration | vector | `GRAV` with the sign convention documented (Ansys Acceleration is the frame acceleration, opposite to gravity) | – | 0 | M | L2 |
 | Rotational Velocity | ω (rpm or rad/s), axis point and direction | `*DLOAD Eall,CENTRIF,ω²,px,py,pz,ax,ay,az` (one per element set) | platform squares ω | 0 | M | L2 |
@@ -595,7 +832,7 @@ Ansys's per-component "Free / 0 / value" pattern is adopted (SimScale's checkbox
 | Point mass / distributed mass | mass at a remote point | `*MASS` (page not fetched, **[unverified]**) on a coupled ref node | modal with attachments | 1 | G | L2 |
 | Follower pressure | – | pressure under NLGEOM follows the deformed normal by default in CalculiX (**[unverified]**) | – | 1 | G | L3 |
 | Tabular / stepped loads and load steps | per-step magnitudes; Active / Deactivated per step | multiple `*STEP` blocks with `OP=MOD` (same-face load in a new step replaces, within a step adds) and `*AMPLITUDE` for in-step histories | Ansys per-step worksheet with Activate/Deactivate is the model; deactivating a force = 0, deactivating a displacement ≠ 0 ([Ansys Step Controls](https://ansyshelp.ansys.com/public/Views/Secured/corp/v261/en/wb_sim/ds_Step_Controls.html)) | 1 | M | L2 |
-| Load cases and combinations | linear superposition of linear static runs with factors | platform-side (Ansys Solution Combination pattern) | – | 1 | G | L2 |
+| Load cases and combinations | linear superposition of linear static runs with factors | platform-side (Ansys Solution Combination pattern) | – | 0 | M (cut 3) | L2 |
 
 ### 9.2 Panel conventions
 
@@ -619,13 +856,15 @@ Pressure positive into the body; gravity as a direction with magnitude g; Calcul
 | SPOOLES | Excluded from the default path; available at L3 as a fallback with a warning | Slow, memory-hungry, in-core limit ~250k equations at 2 GB ([ccx *STATIC](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node243.html)) |
 | MKL PARDISO on self-hosted builds | Opt-in build flag; PaStiX + SPOOLES is the default open stack | PARDISO "is proprietary" and must be linked by the user ([CalculiX manual: parallel](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node3.html)); MKL redistribution terms are an open legal item (Section 21) |
 
+As built on 2026-10-31: static and thermal runs use PaStiX on one thread with an in-job fallback to SPOOLES after a PaStiX crash; modal runs use SPOOLES (up to 100 modes); the iterative solvers are available within measured element limits (ADR-063, ADR-122, ADR-132). Thread counts and the modal solver are re-decided from the host benchmark (10.4).
+
 ### 10.2 Threads and memory
 
-CalculiX's direct-solver speed-up flattens at about 6–8 threads; practitioners advise prioritising clock speed and memory over cores ([PrePoMax forum: calculation time](https://prepomax.discourse.group/t/could-you-tell-me-how-much-the-calculation-time-can-be-shortened/542); [CalculiX discourse: PARDISO threads](https://calculix.discourse.group/t/how-to-set-pardiso-solver/2001)). Environment: `OMP_NUM_THREADS=min(cores,8)` for the solver, `CCX_NPROC_STIFFNESS=cores`, `CCX_NPROC_RESULTS=cores` (element loops parallelise well), `CCX_NPROC_EQUATION_SOLVER=min(cores,8)` ([CalculiX manual: parallel](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node3.html); [UF Research Computing CalculiX docs](https://docs.rc.ufl.edu/software/apps/calculix/)). Memory is enforced with a cgroup limit equal to the tier RAM minus headroom and swap disabled so that out-of-memory is deterministic and classifiable.
+CalculiX's direct-solver speed-up flattens at about 6–8 threads; practitioners advise prioritising clock speed and memory over cores ([PrePoMax forum: calculation time](https://prepomax.discourse.group/t/could-you-tell-me-how-much-the-calculation-time-can-be-shortened/542); [CalculiX discourse: PARDISO threads](https://calculix.discourse.group/t/how-to-set-pardiso-solver/2001)). Environment: `OMP_NUM_THREADS=min(cores,8)` for the solver, `CCX_NPROC_STIFFNESS=cores`, `CCX_NPROC_RESULTS=cores` (element loops parallelise well), `CCX_NPROC_EQUATION_SOLVER=min(cores,8)` ([CalculiX manual: parallel](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node3.html); [UF Research Computing CalculiX docs](https://docs.rc.ufl.edu/software/apps/calculix/)). Memory is enforced with a cgroup limit equal to the slot's memory (10.4) and swap disabled so that out-of-memory is deterministic and classifiable.
 
 ### 10.3 Pre-run estimator (Phase 0, M)
 
-Inputs: nodes, element order, DOF per node (3 structural, 1 thermal, 4 coupled), analysis type, solver, steps/increments, contact pairs. Outputs: recommended tier, estimated RAM, wall-time band, cost per tier. Prior formulas, to be replaced by fits from the run-telemetry table (nodes, elements, order, analysis, solver, peak RSS, wall time, cores) that every run writes:
+Inputs: nodes, element order, DOF per node (3 structural, 1 thermal, 4 coupled), analysis type, solver, steps/increments, contact pairs. Outputs: the lane and slot class (10.4), estimated RAM, the wall-time band, and the solver time the run is expected to draw. Prior formulas, to be replaced by fits from the run-telemetry table (nodes, elements, order, analysis, solver, peak RSS, wall time, cores) that every run writes:
 
 - RAM ≈ k × MDOF with k ≈ 1 GB (iterative / out-of-core assembly) to 10 GB (direct in-core factor), +30–100% for quadratic 3D — Ansys's documented sparse-solver rule of thumb, which is solver-agnostic in structure ([Ansys solver memory](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/ans_per/perlineqsolv.html)).
 - Time ∝ DOF^1.3–1.5 for direct solvers; anchor point 82,592 nodes solved in 15.6 s (PARDISO) / 14.1 s (PaStiX) on an 8-core desktop ([PrePoMax forum: calculation time](https://prepomax.discourse.group/t/could-you-tell-me-how-much-the-calculation-time-can-be-shortened/542)).
@@ -633,25 +872,40 @@ Inputs: nodes, element order, DOF per node (3 structural, 1 thermal, 4 coupled),
 
 The estimate card shows the ratio of actual to estimate after every run and feeds the fit. Ansys's accuracy expectation for an unconverged quality mesh (peak stress < 20% error, displacement 1–5%, frequency ≤ 5% ([Ansys Convergence](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_sim/ds_Convergence.html))) is quoted in the card's help text to set expectations.
 
-### 10.4 Machine catalogue and recommendation (Phase 0, M)
+From launch the fit is fed by every real run, not only by benchmarks: Section 17.8 specifies the telemetry and the refit procedure, and the dashboard's Export tab (16.2) carries the rows.
 
-Present tiers as memory tiers with threads set automatically, because beyond 8 threads the user is buying RAM, not speed.
+### 10.4 Lanes and slot classes (Phase 0, M)
 
-| Tier | vCPU / RAM | Provider | List cost (before margin) | Typical use |
-|---|---|---|---|---|
-| Community | 2 threads / 6 GB slot on a shared dedicated box | Hetzner AX41/AX42 | flat-rate | ≤100k nodes, Phase 0 analyses |
-| S | 4 / 16 GB | Hetzner CCX23 | €0.1386/h ([Hetzner General Purpose](https://www.hetzner.com/cloud/general-purpose/)) | ≤150k nodes |
-| M | 8 / 32 GB | Hetzner CCX33 | €0.2227/h | ≤350k nodes |
-| L | 16 / 64 GB | Hetzner CCX43 | €0.4431/h | ≤700k nodes |
-| XL | 32 / 128 GB | Hetzner CCX53 | €0.8558/h | ≤1M nodes direct |
-| XXL | 48 / 192 GB | Hetzner CCX63 (largest) | €1.3686/h | 1M+ direct |
-| HiMem | 48 / 384 GB | AWS r7a.12xlarge | $3.652/h on-demand, $1.199/h spot ([instances.vantage.sh r7a.12xlarge](https://instances.vantage.sh/aws/ec2/r7a.12xlarge)) | Large tier, iterative path |
+The user never chooses a machine. Every solve job is sorted into a lane from its estimate, and every host runs jobs in a fixed set of container sizes called slot classes. This replaces the October specification's catalogue of priced machine sizes.
 
-Node thresholds per tier are placeholders to be set by the estimator fit. Published user prices are 2.5–3× these costs (roadmap report). Hetzner bills hourly rounded up ([Hetzner billing FAQ](https://docs.hetzner.com/cloud/billing/faq/)) while AWS bills per second with a 1-minute minimum ([AWS per-second billing](https://aws.amazon.com/blogs/aws/new-per-second-billing-for-ec2-instances-and-ebs-volumes/)); the consequences for short jobs are handled in Section 15.
+**Lanes.** All figures are starting values held in `settings`.
+
+| Lane | Admitted when the estimated solve time is | Stopped at | Runs in |
+|---|---|---|---|
+| Quick | up to 60 s | 120 s | A Quick slot, or a free Standard slot when no standard job is waiting |
+| Standard | up to 300 s | 450 s | A Standard slot |
+| None | above 300 s, or more memory than a Standard slot holds | Refused before it is queued (4.6, 10.5) | – |
+
+A job must also fit its slot's memory by the existing rule (usable 85 percent of the slot, margin 1.25, ADR-063); a job that is quick by time but needs more than a Quick slot's memory goes to the standard lane. The stop limit sits above the admission limit so that a run slightly slower than its estimate still finishes. A user may set a lower stop limit for a run, never a higher one. Nonlinear runs will need a longer lane; that lane is defined with the first nonlinear slice (20.3).
+
+**Slot classes.** A host's slot table is part of its compute manager's settings (today's two lanes on the solver host become slot classes). Two starting tables:
+
+| Host | Standard | Quick | Light (import, prepare, mesh, report) |
+|---|---|---|---|
+| 8 shared vCPUs, 24 GB (the closed beta's host, as built) | 1 × (6 cores pinned, 17 GB), which also takes quick jobs | – | 1 × (1 core, 4 GB) |
+| 6 dedicated cores, 64 GB **[starting point, to be benchmarked]** | 1 × (2 cores, 18 GB) | 2 × (1 core, 8 GB) | 2 × (1 core, 4 GB) |
+
+Every job runs in its own hardened container sized to its slot class, with swap off so that running out of memory is deterministic and classifiable (10.2, 17.9). Mesh jobs run in Light slots so that they never wait behind solves. A mesh job that needs more than a Light slot's memory is refused at the estimate with the same kind of message as a solve.
+
+**What the lanes mean in model size.** Element limits are never hard-coded. They are fitted per host class from the job-step benchmark and shown to the user as "about N elements for this analysis" in the estimate card. For orientation only, the closed beta's shared-vCPU host (one PaStiX thread, ADR-132) solved 97,000 second-order tetrahedra in 183 s and 145,000 in 361 s, with a memory ceiling near 148,000 elements in 17 GiB; on that hardware the quick lane would hold roughly 35,000 to 50,000 elements **[inferred from two points]**. There is no fit yet for hexahedral meshes (17.8).
+
+**Benchmark condition.** Sparse direct solvers compete for memory bandwidth, so several jobs at once each run slower than one alone. A host's slot table is therefore confirmed by running the job-step benchmark with every slot busy. On the shared host two PaStiX threads saved 16 to 20 percent and more threads were slower (ADR-132), which is the signature of contended cores and must be re-measured on any other hardware.
+
+**One server or many.** The open default serves the hosts that hold the server's worker token: each checks in, claims jobs that fit its free slots, and is treated alike (17.5). Per-host tokens and states, speed factors between unlike hosts, admission by estimated wait and starting machines on demand are scheduling rules a hosted service adds through the seam (17.14); a single organisation with one or two solver hosts does not need them.
 
 ### 10.5 Pre-run validation checklist (Phase 0, M)
 
-Runs free of charge on Submit; results appear in the Messages pane; Errors block.
+Runs on Submit and draws no solver time; results appear in the Messages pane; Errors block.
 
 | # | Check | Severity |
 |---|---|---|
@@ -659,36 +913,37 @@ Runs free of charge on Submit; results appear in the Messages pane; Errors block
 | 2 | Every unsuppressed body has a material with the properties required by the analysis (6.4) | Error |
 | 3 | Static: ≥1 support and ≥1 load; thermal: ≥1 sink | Error |
 | 4 | Free-body check: each connected component (bodies linked by ties/contacts/couplings) has supports | Error ("unconstrained body") |
-| 5 | Rigid-body DOF count per component (cheap count); optional "constraint pre-check" that runs `*FREQUENCY` with 6 modes on the Community box and flags near-zero frequencies | Warning / Info |
+| 5 | Rigid-body DOF count per component (cheap count); optional "constraint pre-check" that runs `*FREQUENCY` with 6 modes in a Quick slot and flags near-zero frequencies | Warning / Info |
 | 6 | SPC on a tie-slave or coupling node; same node slave in two ties; two transforms on a node; contact slave face used twice | Error |
 | 7 | Remote point not set; bolt pretension face inside a bonded tie | Error |
 | 8 | Radiation in °C (auto-convert); film coefficient unit sanity | Info / Warning |
 | 9 | Unit sanity on materials and loads (6.4, 9.3) | Warning |
 | 10 | C3D4 in a structural run; SPOOLES > 2 threads in an eigen run; modal with non-zero displacement | Error |
 | 11 | Mesh quality FAIL rows (4.3) | Error |
-| 12 | Estimated nodes over the tier cap or the free cap | Error with an upsell line |
-| 13 | Deck keyword allow-list (no `*INCLUDE`, `*USER MATERIAL`, user routines) — relevant for the Phase 1 bring-your-own-deck job | Error |
+| 12 | Estimated size, memory or time over the standard lane's limits (10.4), or a rule of the server refusing the job (17.14) | Error naming the limit, how far over it the model is, and the usual remedies |
+| 13 | Deck keyword allow-list (no `*INCLUDE`, `*USER MATERIAL`, user routines) — relevant for the later bring-your-own-deck job (platform block) | Error |
 
 ### 10.6 Run monitoring (Phase 0, M)
 
 | Element | Spec |
 |---|---|
-| States | draft → queued → estimating → provisioning → booting → preprocessing (mesh) → solving → postprocessing → uploading → done / failed(user) / failed(platform) / cancelled / timed_out (Section 17.3) |
-| Job status panel | Status, elapsed time, running cost against the estimate, progress % parsed from `.sta` (step/increment table) and `.cvg`, queue position (G), solver and version. SimScale's panel shows status, runtime and consumption ([SimScale Platform docs](https://www.simscale.com/docs/platform/)); the estimate-vs-live-cost display is ClearFEA's counter to opaque credit models |
-| Live log | ccx stdout streamed line-buffered through a per-run Durable Object WebSocket with sequence numbers and replay on reconnect; full log persisted to R2 |
+| States | As built (ARCHITECTURE section 6): queued → claimed → running → succeeded, failed or cancelled, with a stage and, on failure, a category. This specification adds no state: a job that is refused (10.5, 17.5) is never created |
+| Job status panel | Status; while waiting, the place in the queue and the estimated start time; elapsed time; solver time used against the estimate; progress % parsed from `.sta` (step/increment table) and `.cvg`; solver and version. SimScale's panel shows status, runtime and consumption ([SimScale Platform docs](https://www.simscale.com/docs/platform/)) |
+| Live log | ccx output shown while the run solves, through the single polling hook as built (2 s backing off to 30 s, paused in hidden tabs, ADR-112); the full log is kept in R2 |
 | Convergence chart (Phase 1) | Residual and increment size per iteration from `.cvg`; contact penetration from `ContactElementsInIteration` files when enabled |
-| Cancel | SIGTERM to the process group, then VM delete; last completed increment kept where possible (SimScale keeps the last calculated step on manual cancel ([SimScale KB: Core hours deducted](https://www.simscale.com/knowledge-base/core-hours-deducted/))) |
-| Per-run stop limit | `max_runtime` (SimScale "Maximum runtime" ([SimScale docs: Simulation control](https://www.simscale.com/docs/simulation-setup/simulation-control/))) and `max_cost` (default 2× estimate); the Workflow cancels when either is hit |
-| Notifications | In-app and email on finished / failed / cancelled with status, project / simulation / run names, runtime and cost — exactly the items SimScale users have asked for since 2018 ([SimScale forum: run-finished mail](https://www.simscale.com/forum/t/include-more-details-in-simulation-run-finished-mail/38378)); per-event toggles |
+| Cancel | A queued job ends at once and draws no solver time. A running job is stopped at its next heartbeat; the deck, log and last completed increment are kept where possible (SimScale keeps the last calculated step on manual cancel ([SimScale KB: Core hours deducted](https://www.simscale.com/knowledge-base/core-hours-deducted/))) and the time used is drawn |
+| Stop limit | Per run, a multiple of the estimate as built (ADR-087), capped by the lane's stop time (10.4); SimScale's "Maximum runtime" is the model ([SimScale docs: Simulation control](https://www.simscale.com/docs/simulation-setup/simulation-control/)) |
+| Notifications | Phase 0: in-app, plus a browser notification when a run finishes, fails or is stopped (permission is asked the first time a run is queued, never on page load). After launch, where the server has email set up: email with status, project / simulation / run names and runtime — the items SimScale users have asked for since 2018 ([SimScale forum: run-finished mail](https://www.simscale.com/forum/t/include-more-details-in-simulation-run-finished-mail/38378)); per-event toggles |
 
-### 10.7 Failure classification and refunds (Phase 0, M)
+### 10.7 Failure classification and what draws solver time (Phase 0, M)
 
-| Class | Examples | Billing |
+| Class | Examples | Solver time |
 |---|---|---|
-| user | `*ERROR` from deck semantics after a valid deck (unconstrained model, non-convergence after max increments, bad material), user cancel, timeout at the user's stop limit, OOM after ignoring the recommended tier | Charged at actual seconds |
-| platform | VM provisioning failure, Spot interruption, image pull failure, worker crash before solver start, storage upload failure, OOM on the recommended tier, mesher crash on a geometry that passed checks | Not charged; hold released; optional goodwill credit |
+| user | `*ERROR` from deck semantics after a valid deck (unconstrained model, non-convergence after max increments, bad material), a mesh failure on the user's geometry, user cancel, a stop at a limit the user lowered | Drawn: the seconds actually used |
+| platform | Host lost or silent, container start failure, image problem, storage upload failure, out of memory inside the slot the platform chose, a stop at the lane's limit when the estimate was inside the lane (an estimator under-prediction), a PaStiX crash that is solved again with SPOOLES (the crashed attempt) | Nothing drawn. Machine faults are queued again automatically, at most twice, as built (ADR-108, ADR-122) |
+| refused | A pre-run check Error, a model over the standard lane's limits, or a rule of the server (17.14) | Never queued; nothing drawn |
 
-Run status colours tie to billing outcome (SimScale: green/yellow consumed, red system error not charged ([SimScale KB: Core hours deducted](https://www.simscale.com/knowledge-base/core-hours-deducted/))). The class is stored on the run so disputes are auditable (Section 15.6).
+Run status colours follow the outcome (SimScale: green/yellow consumed, red system error not charged ([SimScale KB: Core hours deducted](https://www.simscale.com/knowledge-base/core-hours-deducted/))). The class is stored on the run and shown to the user with its reason. An admin can reclassify a failure with a recorded reason, which returns the solver time (16). Every platform-class stop at a lane limit is written to the estimator telemetry as an under-prediction (17.8).
 
 ---
 
@@ -717,10 +972,11 @@ Deformation scale (Undeformed, True scale, Auto, custom); undeformed overlay as 
 | Point / vertex / coordinate probe | Value + element / node ID; SimScale "Inspect point" |
 | Face / body statistics | Min / max / average / integral with "Highlight in model" (SimScale Statistics) |
 | Plot over path | Two points or polyline, N points, selectable field, CSV download (SimScale Plot over path) |
+| XY plot | Any result value at a probe, a face statistic or a reaction, against load case or mode number; several curves on one plot; CSV download (cut 4) |
 | Reaction probe | Force and moment about a point on any support set (Phase 1: on any contact or bolt set); computed from `.dat` RF totals in global coordinates because RF at nodes with local-system SPCs "are not delivered correctly" and MPC forces are not calculated ([CalculiX manual *NODE PRINT](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node226.html)) |
 | Mass and CG per part | From `*EL PRINT EVOL,TOTALS=ONLY` and density | 
 
-### 11.4 Stress linearisation tool (Phase 0 public release, M, L2)
+### 11.4 Stress linearisation tool (Phase 0, M, L2)
 
 **SCL definition.** Two-point line picked on the inner and outer surfaces with snap-to-surface and an auto-normal option; the line must lie within the solid; a warning if it is not perpendicular to the surfaces or crosses a material boundary. Guidance encoded in help: straight line through the thickness, normal to the mid-surface, away from singular corners ([EPCland: Local primary membrane stresses guide](https://epcland.com/local-primary-membrane-stresses-guide/)).
 
@@ -764,7 +1020,7 @@ Contour of pressure, penetration, slip, status (discrete legend); per-pair works
 | Saved views (camera + filters + legend range + visibility) reusable across runs and in the report; named cut planes and 1:1 scale bar were explicit 2026 user requests to SimScale ([SimScale forum: post-processing improvements](https://www.simscale.com/forum/t/post-processing-improvements/101004)) | 0 | M |
 | CSV for every table; XLSX | 0 / 1 | M / G |
 | VTU + PVD per step; surface VTP; raw `.inp/.frd/.dat/.sta/.cvg` bundle (SimScale offers a zip with case.pvd ([SimScale docs: 3rd-party post-processing](https://www.simscale.com/docs/post-processing/post-processing-via-3rd-party-solution/))) | 0 | M |
-| Read-only share link to a results view | 1 | G |
+| Read-only share link to a results view | 0 (built) | M |
 
 ### 11.10 Web viewer performance approach (Phase 0, M)
 
@@ -782,7 +1038,7 @@ SimScale deactivated its report function years ago and still redirects users to 
 
 | # | Section | Content | M/G |
 |---|---|---|---|
-| 1 | Cover / title block | Project, equipment tag, document number, revision, date, author, checker, approver, company logo, client logo (G), software name + version, solver name + pinned version, mesher version, "analysis tool — no compliance verdict" disclaimer, Community watermark where applicable | M |
+| 1 | Cover / title block | Project, equipment tag, document number, revision, date, author, checker, approver, company logo, client logo (G), software name + version, solver name + pinned version, mesher version, "analysis tool — no compliance verdict" disclaimer | M |
 | 2 | Revision table and sign-off lines | Rev, date, description, by/checked/approved | M |
 | 3 | Scope and objective | User text with template prompts | M |
 | 4 | Assumptions | Auto-generated list from the model (linear elastic, small deformation, bonded contact, nodal-averaged stresses, steady state …) plus user text | M |
@@ -794,8 +1050,8 @@ SimScale deactivated its report function years ago and still redirects users to 
 | 10 | Connections | Bonded pairs table (master/slave, area, tolerance, unmatched nodes); contact pairs with type, μ, stiffness factor (Phase 1); bolts | M |
 | 11 | Supports and loads | One table per category with scope, magnitude, CS, steps, and an image per item (Fusion pattern); load-case / combination table | M |
 | 12 | Analysis settings | Analysis type, solver, steps/increments, NLGEOM, output requests; keyword summary (L3 users may include the full keyword list) | M |
-| 13 | Solution information | Solver version, run ID, date, machine tier, elapsed time, peak memory, iterations, warnings verbatim, failure class | M |
-| 14 | Verification record | Reaction-vs-applied balance table per load case and direction with imbalance %; unit checks; mesh quality gate outcome; ERR error-estimate summary; integration-point vs nodal maximum ratio; rigid-mode count (modal); hand-calculation comparison slot (user-entered value, source, % difference); link and hash of the nightly verification dossier page for the solver/mesher versions used (the "every report carries a benchmark link" commitment) | M |
+| 13 | Solution information | Solver version, run ID, date, slot class and host, elapsed time, peak memory, iterations, warnings verbatim, failure class | M |
+| 14 | Verification record | Reaction-vs-applied balance table per load case and direction with imbalance %; unit checks; mesh quality gate outcome; ERR error-estimate summary; integration-point vs nodal maximum ratio; rigid-mode count (modal); hand-calculation comparison slot (user-entered value, source, % difference); link and hash of the nightly verification dossier page for the solver/mesher versions used (the "every report carries a benchmark link" commitment) | M (first release after launch) |
 | 15 | Result summary | Min/max/location per quantity per load case | M |
 | 16 | Result figures | User-selected saved views rendered server-side at fixed resolution with legend, deformation scale, caption; automatic standard views (G) | M |
 | 17 | Probes, paths and SCL tables | Probe values; path plots; per-SCL linearisation tables in the local frame with category tags and user-entered reference limits as ratios, no verdict | M |
@@ -821,22 +1077,135 @@ Solver and mesher versions with build hashes; the dossier page for those version
 
 ---
 
-## 13. Platform UI
+## 13. Workbench UI
 
-### 13.1 Workbench layout (Phase 0, M)
+The interface is rebuilt around four workspaces, each with its own ribbon, following the structure FieldCraft made familiar in open FEA, with the wording of Ansys Mechanical that static-equipment and SimScale users already know (1.3 principle 3). What does not change: the simulation tree with its status marks is the spine of every workspace, the Run button is enabled only when every required node is complete, and the settings panel keeps its Enter / Esc / autosave contract.
 
-SimScale's Workbench is the reference: Navigation Tree (geometries and meshes above, simulations below), Settings Panel that floats over the viewer, Scene Tree of bodies/faces/sets, Viewer Toolbar (view mode, render mode, selection-mode picker, box select, mesh clip), orientation cube, central Viewer, and a Job Status Panel ([SimScale Platform docs](https://www.simscale.com/docs/platform/)). Ansys's layout contributes the Details pane, Messages window, Worksheet, Graph/Tabular Data and a status bar with selection feedback ([Ansys Help: Meshing interface overview](https://ansyshelp.ansys.com/public/Views/Secured/corp/v261/en/wb_msh/msh_interface.html)).
+### 13.1 Layout (Phase 0, M)
 
 | Region | Content | Notes |
 |---|---|---|
-| Left: Project tree | Geometries (with versions), Meshes, Simulations (each with its setup tree), Runs | Status mark per node; "+" to add; search/filter (G) |
-| Centre: Viewer | 3D scene, toolbar, orientation cube, legend, section-plane widget, scale bar (G) | Full-screen toggle (F11) |
-| Right/floating: Settings panel | Bound to the selected node; Enter saves, Esc discards, navigation autosaves ([SimScale Platform docs](https://www.simscale.com/docs/platform/)); Simple/Advanced mode toggle; L3 keyword preview strip at the bottom | – |
-| Bottom (collapsible): Messages pane | Errors / Warnings / Info with counts, filters, Merge similar, Go to object, Show problematic geometry (Ansys Messages window ([Ansys Help: Messages window](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_sim/ds_mess_win.html))) | New messages pop for 5 s then collapse to a status-bar count |
-| Bottom-right: Job status panel | Current and recent jobs with state, elapsed, cost vs estimate, progress | Click a finished job for exact resources used (SimScale) |
-| Top bar | Project name, units default, wallet balance / free quota remaining, notifications bell, help, user menu | Wallet always visible (Section 15) |
+| Title bar | App menu (start page, new, open, recent), project name, the workspace switcher, command search, solver time used today, notifications bell, help, user menu | Where the server reports a quota or a queue load (17.15), the meter and a load indicator appear here |
+| Ribbon | The current workspace's tabs; each tab is labelled groups of large buttons with short labels and full names as tooltips | 13.3. Collapsible to tabs only (Ctrl+F1) |
+| Left: tree | Geometries with their preparations, Meshes, Simulations (each with its setup tree), Runs | Status mark per node; the same tree in every workspace; search/filter (G) |
+| Centre: viewer | 3D scene, viewer toolbar (selection filter, box select, render mode, section plane, fit), orientation cube, legend, scale bar (G) | Full-screen toggle (F11) |
+| Right: settings panel | Bound to the selected node or the ribbon command in progress; Enter saves, Esc discards, navigation autosaves ([SimScale Platform docs](https://www.simscale.com/docs/platform/)); Simple/Advanced toggle; L3 keyword preview strip at the bottom | – |
+| Bottom (collapsible): dock | Messages (errors, warnings, info with counts, filters, Go to object, Show problematic geometry; Ansys Messages window ([Ansys Help: Messages window](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_sim/ds_mess_win.html))), Log, Statistics, Quality, Issues | New messages pop for 5 s then collapse to a status-bar count |
+| Status bar | Units, selection feedback, job strip (current and recent jobs with state, place in the queue, elapsed time, progress), engine versions | Click a finished job for the resources it used |
 
-### 13.2 Tree status marks
+### 13.2 The four workspaces
+
+| Workspace | For | Ribbon tabs | Viewer shows |
+|---|---|---|---|
+| **Prepare** | Getting from a STEP file to a model worth meshing, and meshing it | Geometry, Mesh, Tools | CAD with checks and selections; the mesh with quality colouring |
+| **Model** | Describing the physics | Materials, Connections, Supports, Loads, Analysis, Tools | CAD or mesh with load and support glyphs, bonds in master/slave colours |
+| **Solve** | Checking, estimating, running, watching | Solve, Tools | The model, the pre-run checklist, the live log |
+| **Results** | Reading results and making the report | Results, Report, Tools | Contours, deformed shape, probes, cut planes, SCLs |
+
+Rules:
+
+1. **Workspaces change the ribbon and the viewer's mode, never the model.** The tree is the same everywhere.
+2. **Selecting a tree node moves to its workspace.** Clicking a load opens its panel and shows the Model ribbon; clicking a run shows Results. The switcher and Ctrl+1 to Ctrl+4 move by hand.
+3. **A workspace shows what it is waiting for.** The switcher carries the worst status mark of the nodes that belong to each workspace, so a missing material is visible from Results.
+4. **Finishing a step offers the next.** A finished mesh offers Model; a finished run offers Results; neither switches without being asked.
+5. **Simple mode trims the ribbon.** It shows L1 commands only; Advanced shows L1 to L3 (0.6). A node whose L2/L3 setting was changed keeps its "advanced settings changed" badge in Simple mode.
+6. **Planned items are visible.** A feature specified for a later block appears greyed in its place with a "planned" tag and, on hover, the block it belongs to (20.3) and a link to the roadmap. Planned items are never shown in Simple mode, and never more than the items this document names.
+
+### 13.3 Ribbon catalogue
+
+Commands are L1 unless marked. "cut N" refers to the cut line of 20.2. The Planned column is what shows greyed.
+
+**Prepare**
+
+| Tab / group | Commands at launch | Planned (block) |
+|---|---|---|
+| Geometry / Import | Import STEP | Create in Triya CAD 3D (after launch); IGES (Phase 1); STL with wrap (Phase 2) |
+| Geometry / Inspect | Bodies; Check geometry; Small features; Measure; Mass properties | – |
+| Geometry / Heal | Healing options (L2); Re-import with options (L2) | – |
+| Geometry / Prepare | Split by plane; Imprint; Share topology (L2); Suppress body; Defeature (L2, cut 2); Merge faces (L2, cut 2); Collapse edges (L2, cut 2); Preparations (history) | Mid-surface (Code_Aster block); Fasteners (nonlinear block); Replace geometry (templates block) |
+| Geometry / Selections | Saved selection; From CAD names | Criteria selection (Phase 1) |
+| Geometry / Reference | Coordinate system | – |
+| Mesh / Mesh | Settings (fineness, preset, order); Estimate; Generate | Convergence helper (templates block) |
+| Mesh / Size | Body size; Face size; Edge size; Vertex size (L2); Edge divisions (L2); Sphere of influence (L2); Box of influence (L2); Gap refinement (L2) | – |
+| Mesh / Method | Method per body (L2); Sweepable bodies; Source and target (L2); Blocks (L2, cut 1) | Inflation layers (Phase 1); Shell mesh (Code_Aster block) |
+| Mesh / Quality | Quality report; Worst elements; Colour by quality; Section cut; Repair (L2) | – |
+| Mesh / Export | Mesh file (MSH, VTK, UNV, BDF) (L2) | – |
+
+**Model**
+
+| Tab / group | Commands at launch | Planned (block) |
+|---|---|---|
+| Materials / Materials | New material; Library; Assign to bodies | Plasticity (first nonlinear slice); Orthotropic (Phase 1) |
+| Connections / Bonds | Bonds (review list); Re-detect; Swap sides (L2) | – |
+| Connections / Contact | – | Contact pair, Find contacts (first nonlinear slice); Bolt pretension (rest of nonlinear); Remote point, Spring (rest of nonlinear) |
+| Supports / Structural | Fixed; Displacement; Frictionless; Symmetry; Elastic support (L2); Cylindrical (L2) | Remote displacement (rest of nonlinear) |
+| Loads / Structural | Force; Pressure; Remote force and moment (L2); Hydrostatic pressure (L2); Bearing load (L2, cut 3); Line load (L2, cut 3); Pressure by formula (L2, cut 3) | – |
+| Loads / Body | Gravity; Acceleration (L2); Rotational velocity (L2); Thermal condition | – |
+| Loads / Thermal | Temperature; Convection; Heat flux; Heat flow (L2); Heat generation (L2); Radiation (L2) | – |
+| Loads / Cases | Load cases and combinations (L2, cut 3) | Load steps (first nonlinear slice) |
+| Analysis / Type | Analysis type; Analysis settings; Output requests (L2) | Large deflection (first nonlinear slice); Buckling (rest of nonlinear) |
+
+**Solve**
+
+| Tab / group | Commands at launch | Planned (block) |
+|---|---|---|
+| Solve / Check | Check model (the pre-run checklist of 10.5) | – |
+| Solve / Run | Estimate; Run; Stop limit; Cancel | – |
+| Solve / Solver | Solver settings (L2); Threads (L3, read-only) | – |
+| Solve / Files | Deck (view and download, L3); Log; Raw output (L3) | – |
+| Solve / Runs | Runs (list, rerun, pin) | Compare runs (Phase 1) |
+
+**Results**
+
+| Tab / group | Commands at launch | Planned (block) |
+|---|---|---|
+| Results / Display | Quantity; Component; Deformed shape; Legend; Animate | Unaveraged results (Phase 1) |
+| Results / Query | Probe; Min and max; Statistics; Reactions; Safety factor; Linearize (L2) | Contact results (first nonlinear slice) |
+| Results / Plots | Path plot (L2); XY plot (L2, cut 4) | – |
+| Results / View | Cut plane; Iso-surface; Threshold; Saved views; Capture (picture, video) | – |
+| Results / Export | CSV; VTK; Share link | – |
+| Report / Report | Sections; Title block; Figures; Generate (Word, PDF) | Verification record (first releases after launch) |
+
+**Tools** (the same tab in every workspace)
+
+| Group | Commands |
+|---|---|
+| Model | Model info; Units |
+| File | Start page; New project; Examples; Open; Duplicate |
+| View | Show all; Section view; Render mode; Named views |
+| History | Undo and redo of setup edits (G) |
+| Help | User guide; Keyboard map; Feedback (sends a note with the project or run identifier and the browser details, never the model) |
+
+Every ribbon command is one entry in a single command registry: its name, tooltip, icon, level, workspace, tab and group, whether it is planned, the shortcut, and what it does. The ribbon, the command search, the keyboard map and the greyed state are all drawn from that registry, so they cannot drift apart.
+
+### 13.4 Start page, examples and visitor mode (Phase 0, M)
+
+The start page is the workbench's front door, at `/app`, and replaces the plain projects home.
+
+| Area | Content |
+|---|---|
+| New | Cards: Import a STEP file; Start from an example. Greyed: Create in Triya CAD 3D |
+| Recent and Projects | As built in M14: recent projects, My projects with the folder tree, Trash; grid or list, sort, search |
+| **Examples** tab | Ready-made models, each with a picture, one line on what it shows, its analysis type and how long it takes to solve. Opening one lands in the real workbench with setup, mesh and stored results loaded |
+| **Verification** tab | Every verification case and the two acceptance cases, each with its reference value, ClearFEA's result and the difference (19.6) |
+| Usage | Solver time used today and this month, storage used |
+
+**Examples at launch** (each made for this project, each sized for the quick lane): plate with a hole (the tutorial); nozzle on a cylindrical shell with pressure and nozzle loads and SCLs at the junction; flanged pipe with a temperature gradient; lifting lug on a pad; saddle-supported vessel with contents; bracket with bolt holes; stepped shaft in torsion on a hex mesh; cantilever frequencies; heat sink with convection; bimetal strip; two-body bonded assembly; rotating disc.
+
+**Visitor mode.** A person who is not signed in can open any example or verification case read-only at `/app/s/<id>`:
+
+1. Everything that needs no server job works: the tree and every panel (read-only), the viewer, contours, probes, cut planes, linearisation tables, the report download.
+2. Anything that would change the model or queue a job (edit, Generate, Run, Copy) opens a prompt. Its wording comes from the server's capabilities (17.15): "Sign in to copy and run this model" by default.
+3. A signed-in user presses **Copy to my projects** and gets a private, editable project with the stored run included, so results show at once without using solver time.
+4. The routes that serve examples carry no private data and accept no writes. A server can switch visitor mode off, which leaves examples to signed-in users only.
+
+**Where examples live.** Their definitions are files in this repository: `packages/spec/samples/manifest.json` and the models beside it, and `verification/cases/` for the verification tab. A server holds them as records of a system-owned space, created and refreshed by running each one through the full platform path. The nightly verification run refreshes the stored runs; a refresh that fails its checks keeps the previous stored run and raises an event.
+
+### 13.5 Command search (Phase 0, M, cut 4)
+
+Ctrl+K opens a search over the command registry: every ribbon command in every workspace, by name and by the words of its tooltip. Choosing a command moves to its workspace and starts it. Planned items are listed with their tag and open the roadmap. Simple mode hides L2 and L3 commands here as in the ribbon.
+
+### 13.6 Tree status marks
 
 | Mark | Meaning | Source convention |
 |---|---|---|
@@ -847,245 +1216,554 @@ SimScale's Workbench is the reference: Navigation Tree (geometries and meshes ab
 | Grey strike | Suppressed | Ansys Suppressed |
 | Orange outline | Potential problem with a matching Messages entry | Ansys orange highlight ([Ansys Help: Outline conventions](https://ansyshelp.ansys.com/public/Views/Secured/corp/v261/en/wb_sim/ds_Outline_Conventions.html)) |
 | Clock / yellow bolt / green bolt / check / red bolt | Run: queued / not solved / solving / done / failed | Ansys solve icons |
-| Circular arrows + warning | Geometry outdated (new version uploaded) | SimScale |
+| Circular arrows + warning | Preparation or geometry outdated (a newer preparation or upload exists) | SimScale |
 
-### 13.3 Settings panel conventions
+### 13.7 Settings panel conventions
 
-Field order: scope first, then Define By, then magnitudes with unit dropdowns, then coordinate system, then Advanced disclosure (L2/L3), then Suppressed. Every numeric field accepts typed units ("25 mm", "3 ksi") and converts (PrePoMax converts typed values into the model unit on Enter ([PrePoMax v2.6.0 manual](https://prepomax.fs.um.si/wp-content/uploads/2026/09/PrePoMax-v2.6.0-manual.pdf))). Tabular inputs open a table editor with graph preview (SimScale table/formula widget). Help icon per field links to the manual page and, at L3, shows the generated keyword.
+Field order: scope first, then Define By, then magnitudes with unit dropdowns, then coordinate system, then Advanced disclosure (L2/L3), then Suppressed. Every numeric field accepts typed units ("25 mm", "3 ksi") and converts (PrePoMax converts typed values into the model unit on Enter ([PrePoMax v2.6.0 manual](https://prepomax.fs.um.si/wp-content/uploads/2026/09/PrePoMax-v2.6.0-manual.pdf))). Tabular inputs open a table editor with graph preview (SimScale table/formula widget). Help icon per field links to the manual page and, at L3, shows the generated keyword. A preparation step's panel always has Preview before Apply (3.8).
 
-### 13.4 Dashboard and project page
+### 13.8 Project page, run dialog and notifications
 
-New-project dialog: Title, Description, Category, Tags, default unit system, Visibility (private by default on every tier; SimScale's Community projects are public, which is the gap ClearFEA fills), "Allow API access" (SimScale per-project flag ([SimScale Dashboard, Folders and Spaces](https://www.simscale.com/docs/platform/dashboard-folders-and-spaces/))). Dashboard: project cards with last run status, folders, shared-with-me, public gallery (opt-in publication earns extra free quota per the roadmap), usage panel (runs this month, quota, wallet), announcements. Project page: geometries with versions, simulations, runs table (name, state, machine, duration, cost, charged/not-charged colour), run comparison (Phase 1), report list, sharing panel, activity log.
+**New-project dialog.** Title, description, default unit system, and the starting point: Import a STEP file, or Start from an example. Every project is private; there is no visibility switch on a project (14.3).
 
-### 13.5 Run status panel and notifications
+**Project page.** Geometries with their preparations, simulations, a runs table (name, state, lane, duration, solver time used), reports, share links and an activity log.
 
-As 10.6; the run dialog before submit shows recommended tier with override, estimated seconds and cost, `max_runtime`, `max_cost`, and the Community quota impact. Notifications: in-app bell and email on finished / failed / cancelled with status, names, runtime and cost; separate toggles for mesh and run events; weekly usage digest (G).
+**Run dialog.** Before submit: the lane, the estimated solve time, the solver time it will use, and the stop limit. If the run cannot be accepted, the dialog says which rule refused it and what to do, in plain words and with a time where one is known. Refusals can come from the pre-run checks (10.5), from the lane limits (10.4), or from a rule the server adds through the seam (17.14); the dialog shows the server's own words for the last kind.
 
-### 13.6 First-run experience
+**Notifications.** In-app, plus a browser notification when a run finishes, fails or is stopped (permission is asked the first time a run is queued, never on page load). Email is a server option after launch (10.6).
 
-A lightweight overlay tour (no vendor documents a first-run tour; SimScale relies on an interactive demo and tutorials ([SimScale Platform docs](https://www.simscale.com/docs/platform/))) plus a "Tutorial: bracket" project pre-loaded with a STEP, a run and a report, and a "Nozzle on shell" template project in Phase 1. Empty states in every panel say what to do next.
+### 13.9 First-run experience
 
-### 13.7 Keyboard shortcuts (Phase 0, M; Ansys-compatible where possible)
+A new user's first sign-in creates their personal space and opens the start page on the Examples tab, with the tutorial (the plate with a hole, written up in `docs/USER_GUIDE.md`) marked "start here". Opening it copies it into their projects and runs a short guided overlay: look at the geometry, check the material, see the support and the load, press Run, read the result, make the report. The target is a first result within about five minutes of signing in, using only the quick lane. Empty states in every panel say what to do next.
 
-Enter/Esc (panel); `a`/F7 fit; `b` box select; `h` hide selection; F9 / Ctrl+F9 / Shift+F9 hide / isolate / show all bodies; F8 / Shift+F8 faces; F6 render mode; Ctrl+B/F/E/P and 1–4 selection filters; Ctrl+A select all of the active filter; N create saved selection; I selection information; F2 rename; F3 find in tree; numpad views; Ctrl+Z/Y undo/redo of setup edits (G; no vendor doc describes undo for web FEA, so scope it to tree edits only). A key-map page lists them; a custom key map import/export is G (Ansys has a Key Assignments pane).
+### 13.10 Keyboard shortcuts (Phase 0, M; Ansys-compatible where possible)
 
-### 13.8 Dark mode and accessibility
+Ctrl+K command search; Ctrl+1 to Ctrl+4 workspaces; Ctrl+F1 collapse the ribbon; Enter/Esc (panel); `a`/F7 fit; `b` box select; `h` hide selection; F9 / Ctrl+F9 / Shift+F9 hide / isolate / show all bodies; F8 / Shift+F8 faces; F6 render mode; Ctrl+B/F/E/P and 1–4 selection filters; Ctrl+A select all of the active filter; N create saved selection; I selection information; F2 rename; F3 find in tree; numpad views; `x` section cut; `g` generate mesh; Ctrl+Z/Y undo/redo of setup edits (G; scoped to tree edits only). The key-map page is drawn from the command registry; a custom key map import/export is G.
 
-Dark theme from Phase 0 (Ansys has a Color Theme section; SimScale documents none); contours use colour maps that remain legible in both themes; WCAG 2.1 AA as the target for all non-viewer UI (procurement increasingly asks for an Accessibility Conformance Report; a VPAT costs about $350 plus a $1,250–2,750 audit and 2–4 weeks ([Accessible.org: VPATs for SaaS](https://accessible.org/vpats-saas/))) — produce the ACR when the first university or government buyer asks. Keyboard navigation of the tree and panels; screen-reader labels on all form fields; legend values available as a table for non-visual access.
+### 13.11 Dark mode, accessibility and screen sizes
 
-### 13.9 Responsiveness
+Dark and light themes from Phase 0, dark by default in the workbench; contours use colour maps that remain legible in both; WCAG 2.1 AA as the target for all non-viewer UI. Keyboard navigation of the ribbon (arrow keys within a tab, as a toolbar), the tree and the panels; screen-reader labels on all form fields and ribbon buttons; legend values available as a table for non-visual access. Desktop-first; the workbench needs ≥1280 px. Tablet shows the start page, run status and reports but not the full workbench (G). Phone: run status only.
 
-Desktop-first; the viewer and tree need ≥1280 px. Tablet view shows the project page, run status and reports but not the full workbench (G). Phone: notifications and run status only.
+### 13.12 Implementation notes
+
+The workbench keeps its present stack: React, its own style tokens (`src/styles.css`), and its own three.js viewer, which carries the picking, result drawing, cut planes and capture that the browser tests cover. The mesh0 panels (geometry check, issues, sizing editors, sweep report, quality report, mapping dialog) are rebuilt in this stack against ClearFEA's API; their logic is reused where it fits, notably the interior section cut in a web worker and the quality colouring. Nothing from mesh0's browser engine is shipped. The `SimulationSpec` stays the single source of truth for setup, and the recipe for preparation; no setting lives only in component state.
 
 ---
 
-## 14. User management and sharing
+## 14. Accounts, spaces and projects
+
+This section covers what one organisation's server needs. Who may sign up beyond an allowlist, waitlists and account standing are rules a hosted service adds through the seam (17.14).
 
 ### 14.1 Authentication
 
 | Feature | Phase | M/G | Notes |
 |---|---|---|---|
-| Email + password with verification | 0 | M | Salted hashes; disposable-email blocklist (roadmap report) |
-| Google OIDC | 0 | M | SimScale offers Google and Microsoft Entra via OIDC with automatic account linking by email ([SimScale KB: Single Sign-On](https://www.simscale.com/knowledge-base/simscale-single-sign-on-sso/)) |
-| GitHub OIDC | 0 | M | Natural for an AGPL audience; no FEA vendor offers it |
-| Microsoft OIDC | 1 | M | Enterprise users |
-| TOTP 2FA | 1 | G | None of the three simulation vendors documents native 2FA; OIDC covers most needs |
-| "SSO only" org toggle | 1 | G | SimScale pattern |
-| SAML 2.0 with enforcement; SCIM | 2 | G | Onshape ships Enterprise SAML but explicitly no SCIM ([Onshape tech tip](https://www.onshape.com/en/resource-center/tech-tips/manage-users-teams-onshape-standard-professional-enterprise-plans)) |
-| Session list with revoke; password/session policies | 1 | G | Rescale admins set password rules, session duration and failed-login handling ([Rescale Security](https://rescale.com/security/)) |
-| Cloudflare Turnstile at signup and submit | 0 | M | Free tier abuse control (roadmap report) |
+| Google sign-in (OIDC) | 0 | M | As built (Better Auth) |
+| GitHub sign-in (OIDC) | 0 | M | Natural for an open-source audience; a second provider for people without a Google account |
+| Email allowlist | 0 | M | As built: only the admin and listed addresses may sign in. This is the open default |
+| Session list with "sign out the other browsers" | 0 | M | As built (M15.4) |
+| Local test logins | 0 | M | As built, for `make dev`, `make verify` and `make e2e` only |
+| Request rate limit per signed-in user | 0 | M | As built: 120 a minute |
+| Email and password | – | Non-goal | No passwords are stored |
+| Microsoft sign-in (OIDC) | 1 | G | With shared team spaces |
 
-### 14.2 Organisations and workspaces (Phase 1, M for Team plan)
+Viewing needs no account where the server allows visitor mode: examples and verification cases (13.4) and share links. Everything else needs a signed-in user.
 
-Organisation object with members, a shared wallet, policies ("members may publish public projects": SimScale org admins allow/disallow this ([SimScale Dashboard, Folders and Spaces](https://www.simscale.com/docs/platform/dashboard-folders-and-spaces/))), organisation materials and report templates, and Spaces (SimScale Teams/Enterprise feature; default Restricted; sharing No / Within space / Within organisation). Every user keeps a personal "My projects" space that cannot be deleted.
+### 14.2 Spaces
 
-### 14.3 Roles matrix
+Every owned record (project, folder, geometry, preparation, simulation, mesh, run, material, view, report, share link) belongs to a **space**. Each user has exactly one personal space, created at first sign-in, and is its only member. The personal space's id equals the user's id so that existing file keys under `owners/<id>/` do not move. Access is decided in one policy function (`can(user, action, record)`) in the data-access layer, which today reduces to "the user is the space's owner". One system-owned space holds the examples and verification cases (13.4); its records are readable by anyone where visitor mode is on and writable by no one.
+
+This is the one data-model change made now for the future: when teams arrive, a shared space is a new row with members and roles, not a migration of every table. The change is its own reviewed migration with isolation tests (17.7).
+
+### 14.3 Projects and visibility
+
+| Rule | Behaviour |
+|---|---|
+| Private, always | A project is visible to its space only. There is no "public project" switch |
+| Share link | Read-only link to one run, revocable, as built (M8.7). For showing a result to a colleague, a checker or support without giving them an account |
+| Copy from an example | A signed-in user copies an example or verification case into their own space (13.4). Files are content-addressed (17.6), so a copy stores nothing twice |
+| Limits per user (starting values) | Storage 2 GiB (15.6); projects unlimited |
+| Trash | As built (M14): 30 days, restorable; a project in the trash takes no new work (ADR-133) |
+
+### 14.4 Publishing
+
+The workbench has no public library. Publishing a user's project as a public, copyable entry, with licence terms, quality marks and moderation, is a hosted-service feature and is specified with it. The workbench leaves one hook: where the server's capabilities say so (17.15), a Publish command appears on a run and calls a route the server provides. What ships here in its place is the examples and verification cases, which are the project's own.
+
+### 14.5 Data export and deletion
+
+Self-service export of everything a user owns (as built for records, M15.4: a JSON download; extended at launch to include the files: STEP, recipes, setup JSON, decks, viewer results, reports) and self-service account deletion with a 30-day grace period, after which private projects and files are purged. This satisfies access, portability and erasure requests within about a month ([GDPR.eu checklist](https://gdpr.eu/checklist/)).
+
+### 14.6 Teams (Phase 1, platform block)
+
+Not at launch. When built: shared spaces with members, a small fixed role set, invitations by email, and per-project sharing modes. The intended model follows SimScale's and Rescale's small fixed role sets ([SimScale Dashboard, Folders and Spaces](https://www.simscale.com/docs/platform/dashboard-folders-and-spaces/); [Rescale Workspaces](https://rescale.com/documentation/main/rescale-advanced-features/workspaces/)).
 
 | Capability | Owner | Admin | Member | Viewer | Guest (per project) |
 |---|---|---|---|---|---|
-| Billing, plan, wallet top-up | ✓ | ✓ | – | – | – |
-| Invite / remove users; set per-member budgets | ✓ | ✓ | – | – | – |
-| Org policies, SSO, materials, templates | ✓ | ✓ | – | – | – |
+| Invite / remove members; space settings, materials, report templates | ✓ | ✓ | – | – | – |
 | Create projects / simulations / runs | ✓ | ✓ | ✓ | – | – |
-| Edit shared project | ✓ | ✓ | ✓ (if shared Edit) | – | ✓ (if shared Edit) |
+| Edit a shared project | ✓ | ✓ | ✓ (if shared Edit) | – | ✓ (if shared Edit) |
 | View results and reports | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Copy project | ✓ | ✓ | ✓ | ✓ (if Copy) | ✓ (if Copy) |
-| Export / download raw results | ✓ | ✓ | ✓ | policy | policy |
+| Copy a project | ✓ | ✓ | ✓ | ✓ (if Copy) | ✓ (if Copy) |
 | Transfer ownership | ✓ | ✓ | own projects | – | – |
-| Delete org | ✓ | – | – | – | – |
+| Delete the space | ✓ | – | – | – | – |
 
-The small fixed role set follows SimScale (org admin + project owner + space Admin/Edit/Copy/View) and Rescale (Organization Admin / Workspace Admin / member); Onshape Enterprise's View/Comment/Export/Edit/Link/Share/Copy permission types inform the per-project sharing modes ([Onshape Enterprise FAQ](https://www.onshape.com/en/enterprise/faq)). Custom roles are Phase 2.
-
-### 14.4 Invitations and sharing
-
-Invite by email with optional admin confirmation (SimScale: "Admins must confirm invitations that members send" ([SimScale Dashboard, Folders and Spaces](https://www.simscale.com/docs/platform/dashboard-folders-and-spaces/))). Project sharing modes: Can view, Can copy (default), Can edit (SimScale levels ([SimScale Collaboration docs](https://www.simscale.com/docs/platform/collaboration/))); share with a user, a team, or "Share with support" with an expiry. Link sharing points to the current state; a copy is an immutable snapshot that does not receive later changes (SimScale semantics). Public gallery publication is explicit and reversible.
-
-### 14.5 Ownership transfer and offboarding
-
-Removing a user forces the admin to choose an inheritor for all projects the user owned (SimScale) or to deactivate-and-delete versus deactivate-and-transfer (Rescale; transferred jobs keep billing storage to the original owner, which ClearFEA does not copy ([Rescale Workspaces](https://rescale.com/documentation/main/rescale-advanced-features/workspaces/))). Data from disabled accounts stays preserved for the organisation (Onshape); trash is restorable for 30 days.
-
-### 14.6 Data export and deletion
-
-Self-service export of a project (STEP, setup JSON, decks, results bundle, reports) and self-service account deletion with a 30-day grace period, satisfying GDPR access, portability and erasure within about a month, plus a published subprocessor list and a DPA template for Team customers ([GDPR.eu checklist](https://gdpr.eu/checklist/); SimScale publishes a subprocessor table ([SimScale data privacy](https://www.simscale.com/legal/data-privacy))). Neither SimScale nor Rescale documents a self-service deletion flow, so this is a modest differentiator.
+Shared team spaces are part of the open workbench, because a team is the main reason anyone runs their own server. Single sign-on through an identity provider, directory sync and audit export are not in this repository. Removing a member forces a choice of who inherits their projects. Custom roles are Phase 2.
 
 ### 14.7 API keys
 
-Per-user API keys managed on the account page (SimScale pattern) with scopes read / write / run, expiry, last-used, and a per-project "API access allowed" flag; keys are shown once; org admins can revoke any key; all key use is in the audit log. Phase 0 ships the key management page because the UI consumes the same API; the public API documentation is Phase 1.
+Per-user API keys with scopes read / write / run, expiry and last-used, shown once, revocable, every use in the audit log. Built with the public API (17.13); the web app itself keeps using session sign-in until then.
 
 ---
 
-## 15. Billing and plans
+## 15. Usage, storage and the quota hook
+
+There is no money in the workbench. The prototype's wallet in credits becomes a plain measure of solver time, and the workbench itself never refuses work for lack of it.
 
 ### 15.1 Model
 
-Prepaid wallet with top-ups (minimum $20 / ₹1,000, roadmap report), per-second machine rates published per tier, credits valid 12 months; plans: Self-host (free), Community (hosted free), Pay-as-you-go, Pro ($12/month or $120/year with equal credits included, priority queue, larger machines, no watermark, longer retention, templates), Student (~$5/month, verified), Team/Institution (on request). Fusion's token model (0/3/6/11 tokens per study type with no refund policy ([Autodesk Flex pay-per-result rate sheet](https://autodesk.com/flexratesheet-ppr))) and the criticism that per-use pricing discourages iteration and causes purchasing delays ([DEVELOP3D](https://develop3d.com/simulation/simulation-a-what-cost/)) are the counter-examples ClearFEA's estimate-first, pay-by-cause model answers.
+Every mesh and solve job records the seconds it held its slot. A user sees what they used; an admin sees what everyone used. On a server as this repository builds it, that is all: usage is information. Why seconds of solver time and not a count of runs: compute time is the scarce resource, and showing it makes users economical on their own. A coarse first mesh costs seconds, so people iterate cheaply and spend their time on the final run.
 
-### 15.2 Estimate versus actual
+A hosted service that gives compute away needs a quota on top. That quota is not here; 15.5 describes the hook it uses.
 
-Every run stores `estimate_seconds`, `estimate_cost`, `actual_seconds`, `actual_cost`; a hold of estimate × 1.3 (or the user's `max_cost`) is placed at submit and settled on completion; the ratio feeds the estimator and is shown on the run row.
+### 15.2 What counts as solver time
 
-### 15.3 Billable window and the Hetzner rounding problem
+| Job | Counts | Notes |
+|---|---|---|
+| Solve | Seconds the solve job occupies its slot, per started second | – |
+| Mesh | Seconds the mesh job occupies its slot | A mesh reused by settings hash counts nothing (4.8) |
+| Import, prepare, report, pre-run checks, viewing, exports | Nothing | – |
+| Queue wait | Nothing | – |
+| Failures and cancels | By cause, as 10.7 | Platform faults count nothing; a refused job never counts |
 
-Users are billed from solver-container start to end (boot absorbed as platform overhead, as SimScale absorbs instance boot with pooled EBS ([AWS dev.to podcast: SimScale](https://dev.to/aws/simscale-legacy-desktop-simulation-software-to-the-cloud-3a2j))). Hetzner bills a server for a full hour even if it runs minutes ([Hetzner billing FAQ](https://docs.hetzner.com/cloud/billing/faq/)), so a 90-second job costs the platform an hour of CCX23 while the user pays seconds. Rules: (a) a 60-second per-run minimum (mirrors AWS's 1-minute minimum); (b) short paid jobs (< 5 min estimate) run on the Community box or Cloudflare Containers in a paid priority lane; (c) AWS per-second for medium jobs, Hetzner for long jobs; (d) a Phase 2 warm pool of stopped EC2 instances (stopped instances cost only EBS ([Depot: faster EC2 boot time](https://depot.dev/blog/faster-ec2-boot-time))).
+### 15.3 Estimate against actual
 
-### 15.4 Budgets and alerts
+Every run stores its estimated and its actual seconds. The actual time is what is recorded. The ratio of actual to estimate is shown on the run and stored for the estimator telemetry (17.8). Where a server enforces a quota, the estimate is what a run is admitted on and the actual time is what is drawn; a run that outlasts its estimate still finishes, up to its stop limit.
 
-Per-user and per-org monthly caps with alerts at 50 / 80 / 100% (Rescale's non-configurable defaults ([Rescale Flexible Budgets](https://rescale.com/documentation/main/administration-portals/financials/flexible-budgets/))); Strict mode terminates running jobs when the cap is hit, Soft mode lets them finish; new submissions queue until the budget covers them; Rescale checks only the first hour at submission, whereas ClearFEA checks the full hold. Project-scoped budgets are G.
+### 15.4 Display and vocabulary
 
-### 15.5 Invoices and tax
+The title bar shows solver time used today. A Usage page lists runs and meshes with lane, seconds used and the reason when nothing was counted, and exports as CSV. The run dialog shows "this run: about 0:45" (13.8).
 
-India: GST at 18% on software/SaaS, CGST + SGST intrastate or IGST interstate, GSTIN on the invoice, e-invoicing via the IRP above 5 crore INR turnover, exports zero-rated ([Stripe: India GST guide](https://stripe.com/resources/more/india-vat-tax)); Razorpay issues invoices from the dashboard or API ([Razorpay Invoices docs](https://razorpay.com/docs/payments/invoices/)). Abroad: a merchant of record (Paddle / Lemon Squeezy, 5% + 50¢) handles VAT because a part-time founder cannot register everywhere (roadmap report). Invoice PDFs carry GSTIN/SAC and the tax split for Indian customers and 0%-export treatment for foreign ones; a chartered accountant confirms the SAC code before launch. Purchasing-power parity applies to the platform fee only, never to machine-second rates.
+The vocabulary rule of 0.8 applies everywhere: the product says "solver time" and "used". It never says credits, wallet, balance, cost, price, rate or charge. The prototype's Wallet page becomes the Usage page; machine sizes and hourly rates disappear from the user interface; the report's solution information states the slot class, the host and the solve time, with no amount.
 
-### 15.6 Failed-run policy and ledger
+### 15.5 The quota hook
 
-Pay-by-cause as in 10.7, published on the pricing page. Double-entry ledger in D1: `accounts`, `journal_entries` (idempotency_key unique), `postings` summing to zero per entry; lifecycle hold → settle → refund; idempotency keys `run:<id>:hold`, `run:<id>:settle`, `stripe:<event_id>`, `razorpay:<event_id>`; webhook handlers verify signatures, dedupe by event id, enqueue and return 200 quickly because Stripe may deliver events more than once, out of order, and retries for up to 3 days ([Stripe webhooks docs](https://docs.stripe.com/webhooks)); Razorpay semantics assumed similar (**[unverified]**).
+A server may ration solver time. The workbench provides the places a quota shows, and asks the server through the `Entitlements` interface of 17.14:
 
-### 15.7 Free-tier quota display
+| Question the workbench asks | Open default | Where the answer shows |
+|---|---|---|
+| May this account edit and run at all? (its standing: active, waiting, suspended) | Active | A waiting or suspended account sees a banner with the server's words and works read-only |
+| May this job be queued, given its estimate? | Yes | A refusal shows the server's reason and, where given, the time to try again, in the run dialog |
+| What should the usage meter say? | Used today | With a quota: time left, the allowance, and when the next block of time returns |
 
-Community: private projects, 100k-node cap (75k and ≤10 modes for modal), 10 runs/day and 50/month counted only when a run reaches the solver, 1 running + 2–3 queued, 180 s solve / 300 s job hard kill, 500 MB–1 GB storage, raw results deleted after 7–14 days unless pinned, +50% quota for publishing to the gallery (roadmap report). The header shows "Runs today 3/10 · this month 21/50 · nodes cap 100k"; the pre-run check refuses over-cap jobs with "this model is 340k nodes; run on paid for about $0.04".
+The arithmetic of solver time (what a job used, by cause, once per try) is always done by the code in this repository (15.7). A quota reads those records and may add grants; it never writes usage itself.
 
-### 15.8 Usage export
+### 15.6 Storage
 
-CSV of runs with machine, seconds, rate, amount, class, project and user; monthly statement PDF; org-level usage report per user/project (SimScale analytics lists users, active users, jobs, success rates and quota usage per project ([SimScale Dashboard, Folders and Spaces](https://www.simscale.com/docs/platform/dashboard-folders-and-spaces/))).
+| Rule | Starting value |
+|---|---|
+| Storage per user | 2 GiB (`storage_free_bytes`) |
+| Kept permanently | Geometry, recipes, setup, deck, log, viewer result files, reports (as built, ARCHITECTURE section 4) |
+| Raw solver output (`.frd`, `.dat`) | Removed after 14 days unless the run is pinned (`raw_output_retention_days`); regenerated by rerunning |
+| Over the limit | New uploads and runs are refused until the user frees space; nothing is deleted without the user |
+| Examples and verification cases | Belong to the system space; not counted against anyone |
+| Notice | The user is told in the app before raw output is removed |
+
+The prototype's daily storage charge (ADR-086) is switched off; its measurement of bytes per user stays.
+
+### 15.7 Ledger
+
+The append-only ledger stays as the single record of use, and it stays one of the physics-critical-grade modules listed in `CLAUDE.md`, because fairness on any server with a quota depends on it. Changes:
+
+1. The unit becomes integer seconds of solver time (the prototype stores micro-credits at one credit per hour; the conversion and its migration are recorded as an ADR before the change).
+2. Entry kinds: use (mesh, solve), return (an admin reclassified a failure), grant (extra time given by an admin or by a quota rule). The sign-up grant of play money and the storage charge kinds are retired.
+3. Idempotency stays: one entry per job try, keyed by the job, so a retried or re-queued job can never count twice.
+4. No balance is enforced here. The `SELF_HOSTED` switch (ADR-084) is retired: the workbench always behaves as it did with the switch on.
+5. One exported function, `grantSeconds(db, userId, seconds, reason, actor)`, is the only way code outside the billing module adds an entry.
+
+### 15.8 Promises about free use
+
+Whatever a hosted service promises about its free allowance is its own to publish and to keep. The workbench's part is that those promises can be checked: usage is recorded per job, by cause, and shown to the user who incurred it.
+
+### 15.9 After Phase 1
+
+Paid additions, if they ever come, are a hosted-service matter. The seam reserves an interface for a payment provider (17.14) that is not defined until then. The October specification's money design is not to be built from this repository's plan.
 
 ---
 
-## 16. Admin panel (operator)
+## 16. Admin dashboard
 
-No simulation vendor publishes its internal operator tooling; the specification below combines SimScale's customer-admin analytics, Rescale's budget controls and open-source SaaS admin patterns (Makerkit: stats tiles, user search, impersonate with banner, ban, session revoke ([Makerkit admin overview](https://makerkit.dev/docs/nextjs-drizzle/admin/overview)); Cal.com: impersonation gated by a user opt-in toggle and fully audited ([Cal.com admin docs](https://cal.com/docs/enterprise-features/admin))). It is a thin `/admin` area inside the same app keyed by a DB-level role, which fits the Workers + D1 stack.
+The prototype has a working dashboard (M13: Overview, Jobs and runs, Users, Events, Settings, Costs, Export, with an audit `events` table, queue pause, cancel and re-queue). It stays in this repository as the tool for whoever runs a server, with four changes.
 
-| Area | Phase 0 (M) | Phase 1 (M) | G |
-|---|---|---|---|
-| Metrics tiles | Signups, active users (24 h / 30 d), runs, success rate, failures by class, spend vs cloud bill, revenue, estimate-error ratio | Conversion, MRR, churn | Grafana embed |
-| Users | Search/filter by email, plan, status; profile, sessions (revoke), projects, runs, wallet; ban/unban with reason; delete (GDPR) | Org membership view | Bulk actions |
-| Plans and credits | View balance; manual credit grant / refund with reason, written to the ledger and audit log | Plan changes; invoice resend | Coupons |
-| Job monitor | Queued / running / failed list with state, tier, provider instance id, elapsed, cost; kill; view live log; reclassify failure (user ↔ platform) with reason | Requeue on a different provider | Queue priority override |
-| Fleet and cost | Active VMs vs active runs (orphan reconciler status), provisioning latency, per-provider spend, free-box slot utilisation and queue depth | Spot interruption stats | Forecast |
-| Abuse flags | Top users by runs/day, many accounts per IP/ASN, identical STEP hashes across accounts, CPU time per user (roadmap report controls) | Escalation switches (phone OTP, card verification) | Automated holds |
-| Feature flags | Per-user / per-org / global flags (e.g. participation factors, no-separation contact, Large tier) | Percentage rollouts | – |
-| Announcements | Maintenance banner, release notes pop-up; EnterpriseReady "change management" ([EnterpriseReady](https://www.enterpriseready.io/)) | Scheduled | – |
-| Audit log | Every admin action, login, key use, sharing change, billing event; who/when/from where (Onshape records all data access this way ([Onshape Enterprise FAQ](https://www.onshape.com/en/enterprise/faq))) | Export | Org-visible audit log |
-| Impersonation | Only with user opt-in toggle, banner showing the admin, every action audited (Cal.com); admins cannot be impersonated (Makerkit) | – | – |
-| Verification-suite status | Last nightly result per tier and case, pass/fail history, the published dossier link, estimator calibration drift | Release gating view | – |
-| Self-host parity | Same admin area ships in the self-hosted stack with the fleet view replaced by local-worker status | – | – |
+### 16.1 Changes for launch
+
+1. **A role, not an environment variable.** A `role` on the user record (user, admin) replaces the `ADMIN_EMAIL` check; `ADMIN_EMAIL` remains only to make the first admin.
+2. **Everything is logged, with a reason where it affects a user.** Cancel, re-queue, reclassify, grant, allowlist changes and settings changes each write an audit event with who, when, what and the stated reason.
+3. **Numbers only.** The dashboard shows sizes, counts, timings, logs, errors and usage. It has no control that opens a project's geometry, setup or results (18.2).
+4. **Solver-time wording.** The Costs tab and every table follow the vocabulary rule; hosting costs entered by the admin stay as a private note for that server.
+
+### 16.2 Tabs (as built)
+
+| Tab | Content |
+|---|---|
+| Overview | Alerts (no host, host silent, disk low, repeated platform failures, out of memory, queue paused), running and waiting jobs per lane, active users today, the pause switch |
+| Jobs and runs | Every job with user, state, lane, slot, host, tries, time, memory, log. Actions: cancel, re-queue, reclassify a failure with a reason |
+| Users | Sign-in provider, first and last sign-in, solver time used, runs and failure rate, storage. Actions: allowlist, grant time |
+| Events | The audit and event log with kind, level, user and time filters |
+| Settings | Every row of `settings` in its unit, each change an audited action |
+| Costs | The month's fixed costs as entered by the admin, solver hours, runs |
+| Export | Every table as CSV or Excel for a range of days, including the per-try job statistics the estimator is fitted from |
+
+### 16.3 What the admin cannot do
+
+No impersonation. No opening of private content. No editing of a user's projects. No changing a run's inputs or results (runs are frozen for everyone). No change to their own records without the same audit entry as for any user.
+
+### 16.4 A larger console
+
+A hosted service that runs a fleet, a waitlist and a library needs more than this dashboard. It builds its own console as a separate application against routes it mounts under `/api/admin/x/` (17.14). Those routes answer with data only; the workbench ships no screens for them.
 
 ---
 
 ## 17. Backend architecture
 
+The October specification described a control plane on Cloudflare Workflows, Queues and Durable Objects with a fresh virtual machine per job. The prototype took a simpler route that has been proven live, and this specification keeps it: the API holds the queue in the database, and a compute manager on each host pulls work. `docs/ARCHITECTURE.md` is the detailed description of what exists; this section states the target for launch and the seam a hosted service builds on.
+
 ### 17.1 Components
 
-| Component | Technology | Role |
-|---|---|---|
-| Web app | SPA (three.js viewer) served from Cloudflare | Workbench, dashboard, admin |
-| API | Cloudflare Workers (`/v1`, OpenAPI) | Auth, projects, estimates, runs, wallet; also the public API |
-| Control plane | Cloudflare Workflows (one instance per run) + Queues (submission, DLQ) + Durable Objects (one per run for live log fan-out) | Durable state machine; Workflows allow unlimited wall-clock per step, 10,000 retries per step, 1 GB state ([Workflows limits](https://developers.cloudflare.com/workflows/reference/limits/)); Queues give 100 retries, DLQ, 14-day retention ([Queues limits](https://developers.cloudflare.com/queues/platform/limits/)) |
-| Metadata | D1 (10 GB hard cap per database, single writer, 2 MB row cap ([D1 limits](https://developers.cloudflare.com/d1/platform/limits/))) | Pointers-only schema; Postgres on self-host |
-| Artefacts | R2 (free egress, $0.015/GB-month, free deletes, presigned URLs 1 s–7 days generated by an S3 client ([R2 pricing](https://developers.cloudflare.com/r2/pricing/); [R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/))) | STEP, meshes, decks, logs, results, reports |
-| Light compute | Cloudflare Containers (largest standard-4 = 4 vCPU / 12 GiB / 20 GB, cold start 1–3 s, billed per 10 ms ([Cloudflare Containers limits](https://developers.cloudflare.com/containers/platform-details/limits/); [Cloudflare Containers platform details](https://developers.cloudflare.com/containers/platform-details/))) | STEP tessellation, small/medium meshing, `.frd` → VTU, surface extraction, report rendering, zip bundling |
-| Paid solver compute | One fresh VM per run: Hetzner CCX (dedicated vCPU) or AWS EC2 (r7a/c7a) | SimScale runs batch jobs one per EC2 instance with Spot first and On-Demand fallback ([AWS dev.to podcast: SimScale](https://dev.to/aws/simscale-legacy-desktop-simulation-software-to-the-cloud-3a2j)) |
-| Free compute | One flat-rate dedicated box (Hetzner AX41/AX42) with 4 sandboxed slots | Community tier and nightly verification suite |
-| Worker image | `clearfea-worker`: Ubuntu + Gmsh (GPL2+ with linking exception ([gmsh.info](https://gmsh.info/))) + ccx built with PaStiX and SPOOLES + Python post-processor; stage entrypoints `tessellate`, `mesh`, `solve`, `post` | Same image everywhere: VM, Containers, free box, self-host |
-| Payments | Razorpay (INR) + merchant of record (rest of world) | Webhooks → Queue → ledger |
+| Component | Technology | Role | State |
+|---|---|---|---|
+| Web app | React SPA (Vite, TypeScript, three.js) served by the Worker | Start page, workbench, share view, usage, admin dashboard | Built; workspaces, ribbons, start page and visitor mode are new |
+| API | One Cloudflare Worker (Hono) | Sign-in, projects, preparations, estimates, the job queue, usage, the per-minute tick (lost jobs, silent hosts), the daily sweep, the extension seam | Built; seam, preparations, examples and lanes by estimate are new |
+| Database | Cloudflare D1 (SQLite) | Records and pointers only | Built; rules in 17.7 |
+| Files | Cloudflare R2 with presigned URLs | STEP, preparations, meshes, decks, logs, results, reports, the worker image archive | Built |
+| Hosts | Servers running the compute manager as a system service | Pull jobs, run each in its own hardened container, report statistics | Built for one host with two lanes; slot classes are new |
+| Worker image | `clearfea-worker`: Ubuntu, Gmsh (GPL2+ with linking exception ([gmsh.info](https://gmsh.info/))), the mesh0 engine with its geometry kernel and repair engine, ccx built with PaStiX and SPOOLES, the Python worker with stage entry points | The same image on every host, in CI and for anyone running their own server | Built; the engine is new |
+| Sign-in | Better Auth with Google; GitHub added | – | Google built |
+| Extension seam | `apps/api/src/extensions.ts`, `buildWorker(ext)` | Where a hosted service adds its rules | New (17.14) |
 
-### 17.2 Why not Kubernetes / Batch
+### 17.2 Why no scheduler machine, Kubernetes or per-job virtual machines
 
-One-VM-per-job needs no scheduler; Workflows provide the durable state machine; AWS Batch would hide the per-second machine timestamps the ledger needs and tie the stack to AWS (**[inferred]**). The self-host orchestrator is a small Node service over Postgres `SELECT … FOR UPDATE SKIP LOCKED` ([PostgreSQL SELECT docs](https://www.postgresql.org/docs/current/sql-select.html)).
+The control plane is stateless: every queue decision reads and writes the database, the per-minute tick already catches silent hosts and lost jobs, and files move directly between the browser, R2 and the host through presigned URLs. A separate scheduler machine would be one more thing to patch and secure with no benefit at this scale. Because hosts pull work and hold no data, where they run is not the workbench's concern: an always-on server, or a machine some other system starts when work is waiting, look the same to the API. The parked AWS launcher (ADR-106) stays in the repository as a reference for the second kind.
 
 ### 17.3 Job state machine
 
-`draft → queued → estimating → provisioning → booting → preprocessing(mesh) → solving → postprocessing → uploading → done | failed(user) | failed(platform) | cancelled | timed_out`. The run's Workflow is the single writer; transitions use compare-and-set (`UPDATE runs SET state=? WHERE id=? AND state=?`); every transition appends a `run_events` row (ts, from, to, reason, actor). Worker heartbeats every 10–30 s carry elapsed seconds and progress; N missed heartbeats → `failed(platform)`, VM deleted, hold released. Provisioning errors (capacity, Hetzner's 3,600 req/h limit) retry with backoff and alternate location/tier; solver failures are never auto-retried (deterministic); upload failures retry from the worker.
+As built: `queued → claimed → running → succeeded | failed | cancelled`, with a `stage` while running, a failure category and reason on failure, and one `job_stats` row per try. A host's manager claims a job atomically, heartbeats while it runs, and completes it; a job whose heartbeat goes silent past the timeout fails as a platform fault and is queued again, at most twice (ADR-108, ADR-122). Solver failures are never retried automatically, because they are deterministic. Cancel is a mark on the job that the next heartbeat answers. A refused job is never created (10.7).
 
 ### 17.4 Worker pipeline
 
-1. **tessellate**: OCC import (`gmsh.model.occ.importShapes`) → healing → checks → `generate(2)` with curvature sizing → per-face triangle ranges + face-tag index → glTF/binary to R2.
-2. **mesh**: Gmsh with the mapped options (4.9), physical groups from saved selections, order 2 with high-order optimisation, quality analysis, `.msh`/`.inp` mesh block, statistics JSON; wrapped in `timeout` + cgroup memory limit because Gmsh has no built-in timeout.
-3. **deck**: Jinja-templated `.inp` — `*NODE`, `*ELEMENT,TYPE=C3D10`, sets from physical groups, materials, sections, `*TIE`, `*BOUNDARY`, loads, `*STEP` blocks, output requests — stored in the run snapshot.
-4. **solve**: `ccx -i job` with `OMP_NUM_THREADS`/`CCX_NPROC_*` (10.2) under `systemd-run --scope -p MemoryMax=…` or Docker `--memory` with swap off; `timeout --signal=TERM --kill-after=30s`; `stdbuf -oL` stdout to log file + DO stream; `.sta`/`.cvg` parsed for progress; status from "Job finished" / `*ERROR` strings.
-5. **post**: compiled/vectorised `.frd` reader → per-step VTU (zlib appended arrays) + surface VTP + manifest JSON; `.dat` parser for reactions, eigenvalues, buckling factors, integration-point maxima; derived fields (von Mises, principals, signed von Mises — frd-reader produces the same set ([frd-reader quickstart](https://frd-reader.pyvista.org/gallery/plot_a_quickstart.html))); upload by presigned PUT.
-6. **report** (Container job): server-side renders of saved views + DOCX/PDF generation.
+As built and described in ARCHITECTURE section 7, with the engine of 4.9 behind the first three stages:
 
-Code_Aster (Phase 1 shells): Gmsh MED export → official `codeastersolver/codeaster-mpi` image via `as_run` with a per-run export file ([codeaster/container](https://github.com/codeaster/container)) → MED results → converter.
-
-### 17.5 Machine provisioning
-
-| Provider | Billing | Boot | Use |
+| Job | Does | Slot | Counts as solver time |
 |---|---|---|---|
-| AWS EC2 Linux | Per second, 1-minute minimum; Spot interrupted in the first hour is free, 2-minute best-effort notice polled every 5 s via IMDS ([AWS Spot billing](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/billing-for-interrupted-spot-instances.html); [AWS Spot notices](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-instance-termination-notices.html)) | "A minute or two" (SimScale CTO); 5 s possible with warmed EBS + stop/start ([Depot](https://depot.dev/blog/faster-ec2-boot-time)) | Medium jobs, HiMem tier, Phase 2 spot economy tier (opt-in, restartable analyses, billed only for the successful attempt) |
-| Hetzner Cloud CCX | Hourly rounded up, billed while the server exists ([Hetzner billing FAQ](https://docs.hetzner.com/cloud/billing/faq/)); API 3,600 req/h with action polling ([Jentic Hetzner Cloud API summary](https://jentic.com/apis/hetzner-cloud)) | Undocumented; measure (1–3 min **[inferred]**) | Long jobs; EU region |
-| Slim image | Bake solvers into the AMI/snapshot; no multi-GB fetch at boot (SimScale's lesson: pre-warmed EBS volumes with the software installed) | – | – |
-| Secrets | cloud-init `user_data` injects only a one-time run token (JWT scoped to the run); the worker exchanges it for presigned R2 URLs and the DO WebSocket URL; provider keys live only in Worker secrets; the VM is deleted from the control plane, never from inside | – | – |
-| Orphan reconciler | Cron every 5 min compares provider instance lists with active runs and deletes strays — the single most important cost-safety job | – | – |
+| `import` | Reads the STEP file, confirms the unit, makes the first preparation: topology, fingerprints, check report, sweep class per body, display mesh, candidate bonds | Light | No |
+| `prepare` | Applies a prep recipe to a geometry and writes the new preparation (3.8); also serves a step's preview | Light | No |
+| `mesh` | Verifies the preparation, meshes it with the simulation's mesh settings, runs the quality gate and repair, writes `mesh.bin` version 3, the quality summary and the mesh display file | Light | Yes |
+| `solve` | Generates the deck from the frozen spec and mesh, runs `ccx`, extracts results to viewer files and the reaction table | Quick or Standard | Yes |
+| `report` | Assembles DOCX and PDF | Light | No |
+
+The deck is written only by the deck generator. Launch additions in the solve stage: hexahedra in the deck generator and result reader (4.10), the small extras of Sections 8 and 9, and stress linearisation in the results tools (11.4).
+
+Code_Aster (20.3): MED export of the mesh → an official Code_Aster container via `as_run` with a per-run export file ([codeaster/container](https://github.com/codeaster/container)) → MED results → converter. It adds a second slot image, not a second scheduler.
+
+### 17.5 Hosts and scheduling on one server
+
+**Check-in.** A host's compute manager checks in every 30 s with its name, its slot table and its image tag (`hosts` table). While no host has checked in for 120 s, every route that queues a job answers "the solver is offline", and the dashboard says so (as built).
+
+**Submitting.** A route that queues a job first runs the pre-run checks (10.5), sorts a solve into its lane from the estimate (10.4), applies the queue limits, and then asks the seam (17.14) whether the server has any further rule. A refused job is never created.
+
+| Limit (starting values, as built) | Value | Setting |
+|---|---|---|
+| Waiting jobs per user and lane | 2 | `queue_waiting_per_user` |
+| Running jobs per user and lane | 1 | `queue_running_per_user` |
+| Waiting jobs in total | 20 | `queue_total_cap` |
+| Solve jobs per user per day | 30 | `runs_per_user_per_day` |
+| Requests per user per minute | 120 | rate-limit binding |
+
+**Claiming.** A host's manager asks for work with its free slots by class. The open default picks, among waiting jobs that fit a free slot: quick jobs before standard jobs; within a lane the job of the user served longest ago, then the oldest; and never a job whose owner already has a job running in that lane (the fairness rules are as built, ADR-121; quick before standard is new). The claim itself is one atomic statement, so two hosts can never take the same job.
+
+**While it runs.** Heartbeats carry stage, progress and log text; the answer tells the worker to cancel or stop. A job silent past the timeout fails as a platform fault and is queued again, at most twice (17.3).
+
+**Switches.** `queue_paused` (as built: nothing is claimed, new jobs still queue).
+
+**Runbooks** (kept in `docs/DEPLOYMENT.md`):
+
+| Task | Steps |
+|---|---|
+| Add a host | Run the bootstrap script on it; give it the worker token; set its slot table; run the benchmark with all slots busy; let it check in |
+| Remove or replace a host | Stop its manager after its jobs finish. No data moves, because no host holds data |
+| Update the worker image | A deploy builds the image from `worker/` and `packages/spec/` when no archive of that source exists and stores it in R2; each host's updater loads the image the deployed API names, between jobs (as built, ADR-131). A host reports the tag it runs; a job records the tag it ran on |
+| Host failure | Its jobs are queued again automatically; the Overview alerts; with no host left the site shows "solver offline" and everything else keeps working |
 
 ### 17.6 Storage and retention
 
-Entities: org → project → geometry (immutable, content-hash id) → simulation (mutable) → run (immutable snapshot: JSON copy of the spec + hashes of every input) → artifact (R2 key, sha256, bytes, kind). Content-addressed keys `cas/<sha256>` dedupe identical STEP files and identical meshes (same geometry hash + mesh-settings hash ⇒ mesh cache hit), which also makes the nightly suite cheap. Run layout `runs/<id>/{deck.inp, mesh.msh, log.txt, results/step_NNNN.vtu, surface.vtp, manifest.json, bundle.zip (lazy)}`. Retention: Community 7–14 days for volume results (manifest, surface, log and report kept longer); paid 90 days default with a Pin flag; Infrequent Access transition after 30 days (30-day minimum, $0.01/GB-month ([R2 pricing](https://developers.cloudflare.com/r2/pricing/))); per-org storage counter in D1. Logs stream through the DO and persist to R2, never to D1.
+Entities: space → project → geometry (immutable) → preparation (immutable) → simulation (mutable) → run (immutable snapshot: a copy of the spec plus references to every input) → files in R2. Files that are identical are stored once: geometry by content hash (a SHA-256 taken at upload and stored on the record), preparations by geometry hash plus recipe hash, meshes by preparation hash plus mesh-settings hash (as built for meshes, ADR-047). A copy of an example references the same files, so copying stores nothing twice. A file is removed only when no record references it.
 
-### 17.7 Cloudflare limits that shape the design
+Retention follows 15.6: lightweight items permanently; raw solver output 14 days unless pinned; the trash 30 days. Solver logs are kept as files in R2. Hosts move job files through presigned R2 URLs; browser uploads stream through the Worker into R2 (as built). The browser checks a STEP file before upload and refuses one that is not STEP, is unreadable, has no solids or is over 100 MB (as built, ADR-140).
 
-Workers request body 100–200 MB → direct-to-R2 presigned PUT (≤5 GiB single part) or multipart from the browser ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/); [R2 limits](https://developers.cloudflare.com/r2/platform/limits/)); Queue messages ≤128 KB → IDs only; D1 10 GB and 2 MB rows → pointers only, mesh stats and logs in R2, Postgres migration path kept (ANSI SQL, plain-SQL migrations); DO WebSocket hibernation keeps thousands of log viewers connected without billing idle time, batching messages every 50–100 ms ([DO WebSockets best practices](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)); Containers ≤4 vCPU / 12 GiB → pre/post stages only.
+### 17.7 Database rules
 
-### 17.8 Metering ledger
+ClearFEA stays on Cloudflare D1 (17.11). D1 holds records and pointers only; with meshes, results and logs in R2 its 10 GB limit per database ([D1 limits](https://developers.cloudflare.com/d1/platform/limits/)) is far away. Rules that keep the future open:
 
-Per run: `provision_requested_at`, `vm_ready_at`, `solve_started_at`, `solve_ended_at`, `vm_deleted_at`, `tier`, `rate_per_s`, `provider`, `provider_instance_id`, `exit_class`; both worker-reported and control-plane-observed timestamps, billing the lower if they diverge beyond tolerance. Ledger and idempotency as 15.6.
+1. **Portable SQL only.** No D1-specific features in queries; plain numbered migrations; additive, two-step changes (add, backfill, then switch) so that a deploy can be rolled back.
+2. **One door.** All access goes through the data-access layer, which requires a user and applies the space policy (14.2). No raw queries in route handlers (already a hard rule).
+3. **Space-owned records** from the launch migration onward (14.2).
+4. **Integer units.** Time in integer seconds or milliseconds, sizes in bytes, timestamps in UTC.
+5. **Versioned documents.** Every stored JSON document (simulation spec, view, report options) carries a schema version, and a stored run must always open (migrations for old versions, never silent reinterpretation).
+6. **Backups.** D1 Time Travel (30 days) plus a nightly export to R2, and a restore drill performed before launch and after every schema-heavy release.
+7. **Exit criteria, written down.** Move to Postgres when the database passes about 5 GB or measured write contention appears, using a tested export-and-import script. Until then, no second dialect is maintained.
+
+### 17.8 Metering, the estimator and telemetry
+
+**Metering.** As built: one `job_stats` row per try with queue wait, stage times, nodes, elements, unknowns, solver, peak memory, CPU, disk written, exit code, out-of-memory flag, host, lane and image; `host_stats` from each check-in. Additions: slot class, element counts per type (C3D10, C3D20R and so on), thread count, analysis type, and the estimate (time, memory) with the estimator version that produced it.
+
+**Estimator.** Fitted per element order and solver from the job-step benchmark (ADR-049, ADR-081, ADR-132). Two known problems must be closed before launch, because estimates decide lanes and, on a server with a quota, whether a run is admitted: the live estimator has over-predicted by up to 8× (recorded in the prototype's parked ideas), and there is no fit yet for hexahedral meshes or for the engine's mesh jobs.
+
+**Estimator telemetry from real runs.** Every run is a data point: its estimate beside its measured time and peak memory. The rows are in the dashboard's Export tab. Refitting is a deliberate release, not an automatic change: export, run the fit script, review the fit report, ship the new coefficients as estimator version N+1 in a pull request. `make test` already fails when `estimator.json` is not the fit of the committed data. The telemetry holds numbers only: sizes, timings, memory and identifiers. It contains no geometry, no file names and no results, which keeps it inside the numbers-only rule of 18.2. Users see their own run's estimate against actual on the run (15.3).
 
 ### 17.9 Isolation
 
-Paid runs: fresh VM (VM-grade isolation inherent) plus, inside, a non-root container with `--network none` after inputs are fetched, read-only rootfs, `/work` tmpfs/NVMe, `--pids-limit`, seccomp default, IMDS blocked on AWS; gVisor is unnecessary on single-tenant VMs and adds syscall overhead ([gVisor docs](https://gvisor.dev/docs/)). Shared free box: rootless container per job with all capabilities dropped, cgroups cpus=2 / memory=6 GB / swap off / pids≈256, SIGKILL at the wall-clock limit, `.frd` size cap, plus gVisor `runsc` or Firecracker microVMs (125 ms boot, ≤5 MiB overhead, KVM required ([Firecracker SPECIFICATION.md](https://raw.githubusercontent.com/firecracker-microvm/firecracker/main/SPECIFICATION.md))) as the extra layer. Input validation: STEP size caps; STEP parsed in a separate short-lived container; sha256 verified after upload; keyword allow-list for bring-your-own decks; no user executables ever.
+As built (ADR-107, ADR-121): each job runs in its own container as a non-root user with every capability dropped, a read-only root file system, a scratch volume, a memory limit with swap off, a process limit and a wall-clock stop. Launch additions, reviewed as a whole before a server is opened to people its operator does not know (18.3):
 
-### 17.10 Observability, backups, DR
+1. No network inside a job container once its inputs are fetched; inputs and outputs move through the manager, or the container's network is cut after download **[choose by experiment]**.
+2. STEP import runs in the Light slot with its own time and memory caps, because it parses untrusted files with large C++ libraries (the "STEP bomb" defence).
+3. Result and log size caps per job, so one run cannot fill the scratch disk.
+4. An extra isolation layer on the bare-metal host (gVisor's `runsc`, or Firecracker microVMs: about 125 ms start and at most 5 MiB overhead, KVM required ([Firecracker SPECIFICATION.md](https://raw.githubusercontent.com/firecracker-microvm/firecracker/main/SPECIFICATION.md))) is evaluated; adopted if the solver slowdown is acceptable **[measure]**.
+5. The scratch area of a job is wiped when the job ends; a deliberately out-of-memory job must not disturb its neighbours (tested).
+6. The engine's helper processes (4.9) run inside the job's container and count against its limits.
 
-Metrics (`run_duration_s{tier,stage}`, `provision_latency_s{provider}`, `failure_total{class}`, `queue_depth`, `estimate_error_ratio`, `spot_interruptions_total`, `wallet_negative_balance_total`) pushed to a hosted Grafana/Prometheus or Workers Analytics Engine (choice **[unverified]**); alerts on DLQ > 0, provisioning failure rate, orphaned VMs. Backups: D1 Time Travel 30 days ([D1 limits](https://developers.cloudflare.com/d1/platform/limits/)) + nightly export to R2; R2 write-once CAS keys; restore = run the self-host compose stack from exports. Status page: static page fed by the verification suite and an external uptime pinger.
+### 17.10 Observability and backups
 
-### 17.11 Self-hosting stack (Phase 0, M)
+Metrics kept in the database and shown in the dashboard: queue wait per lane, job duration by stage, failure counts by class, host load, estimator error, solver time used, storage. `GET /api/health` reports the database, the file store and the running commit. Backups as 17.7: D1 Time Travel plus a nightly export to R2, with a restore drill before a server is opened to users and after every schema-heavy release.
 
-`docker compose up` after `clearfea init`: `api` (Worker code under a local runtime or a thin Node/Hono port), `postgres` (or SQLite for single user), `minio` (S3 API, same presigned-URL path as R2), `orchestrator` (Workflow interface over Postgres + SKIP LOCKED), `worker` (same image), `caddy` (TLS). Three narrow interfaces keep parity: `Store` (D1 / Postgres), `Blob` (R2 / MinIO), `Queue/Durable` (Cloudflare / Postgres loop), plus `ComputeProvider` (`hetzner`, `aws`, `local-docker`, `static-host`). Licensing: ccx is GPL-2.0-only and Code_Aster GPLv3; both stay separate executables invoked by subprocess (mere aggregation), and self-host images that ship them must ship their corresponding source (roadmap report); PaStiX + SPOOLES is the default solver build, MKL PARDISO opt-in; Gmsh's Blossom recombination code is licensed only for use within Gmsh, so Gmsh is always called as its own program.
+### 17.11 Self-hosting
 
-### 17.12 API, SDK and MCP
+Self-hosting means one organisation running the workbench for its own people: on its own Cloudflare account (Worker, D1, R2, and Access if it wants a gate in front), its own domain, and one or more solver hosts of its own running the compute manager, following `docs/DEPLOYMENT.md`. It is free, complete for that purpose, and supported by the community. It includes every analysis, the whole preparation and meshing engine, examples and verification cases, reports, usage metering, the allowlist and the admin dashboard.
 
-REST `/v1` with per-user `X-API-Key` (SimScale's header ([simscale-python-sdk on GitHub](https://github.com/SimScaleGmbH/simscale-python-sdk))), OpenAPI published, RFC 9457 problem+json errors with stable codes (`insufficient_credits`, `tier_unavailable`), Idempotency-Key on run creation, documented rate limits. Resources: `POST /projects`, `POST /geometries` (→ upload URL), `GET /geometries/{id}/preview`, `POST /simulations`, `POST /simulations/{id}/estimate`, `POST /simulations/{id}/runs` (tier, max_cost, max_runtime, economy), `GET /runs/{id}`, `POST /runs/{id}/cancel`, `GET /runs/{id}/log?from=`, `WS /runs/{id}/stream`, `GET /runs/{id}/artifacts`, `GET /runs/{id}/download`, `GET /wallet`, `GET /wallet/ledger`. Python SDK generated from OpenAPI with a `clearfea.run(spec).wait()` convenience; webhooks for run finished/failed (G); MCP server exposing `list_projects`, `upload_geometry`, `estimate`, `submit_run`, `get_run`, `stream_log`, `get_results_summary` and run-manifest resources — the community CalculiX MCP's tool list (parse deck, modify variable, run, read key results, export for viewer, optimise) is the demand signal ([CalculiX MCP listing](https://mcpservers.org/servers/github-com-cai-aa-cae-agent-hub-tree-main-mcp-calculix)). SimScale gates its API to the Enterprise plan ([SimScale API and SDK documentation](https://www.simscale.com/docs/platform/api-and-sdk-documentation/)); ClearFEA offers it on Pro and self-host.
+It does not include what only a public service for strangers needs: open sign-up and waitlists, quotas, scheduling across a fleet, machines started on demand, a public website and library. Those are the hosted service's private layer. A self-hoster who wants such rules can write them against the same seam (17.14), which is public for exactly that reason.
+
+The documentation states the consequence honestly: self-hosted data lives in the self-hoster's own Cloudflare account and servers, which is "your own accounts", not "inside your own building". The one-command local mode (`make dev`) remains for development and evaluation on a single machine and must not be exposed to a network. A fully offline, in-house installation is a possible later, community-led effort and is not promised.
+
+Licensing: ccx is GPL-2.0-only and Code_Aster GPLv3; both stay separate executables invoked by subprocess (mere aggregation), and images that ship them must ship their corresponding source. PaStiX plus SPOOLES is the default solver build; MKL PARDISO is opt-in for self-hosters because of its redistribution terms. Gmsh is GPL-2.0-or-later; the engine that calls it lives in this AGPL repository, and the worker image ships both. OpenCASCADE is LGPL-2.1 with its bindings under Apache-2.0; MMG is LGPL with MIT bindings. The open licensing review of Section 21 still stands and now includes the engine's dependencies.
+
+### 17.12 Environments and releases
+
+| Environment | Runs from | Data |
+|---|---|---|
+| Local | `make dev` on the working tree | Local emulation |
+| Checks | `make test`, `make verify`, `make e2e`, the corpus tier (19.5) | Fresh, thrown away |
+| Your own deployment | The "deploy your own" workflow, started by hand in a copy of this repository, with the domain, Worker name and secrets that copy provides | Yours |
+
+This repository deploys nothing by itself and holds no deployment secrets. `apps/api/scripts/productionConfig.mjs` takes the domain and Worker name as inputs; nothing in the repository names a live site. Release tags (`v*`) mark states of the workbench that passed the full verification and browser tiers; a hosted service or a self-hoster pins a tag. `GET /api/health` and the app footer show the commit that is running, so anyone can check that what runs is what is published.
+
+### 17.13 API, SDK and MCP (Phase 1, platform block)
+
+The web app already uses an internal REST API. The public API is a documented, versioned subset with per-user keys (14.7), stable error codes, an idempotency key on run creation, and the same lanes, limits and server rules as the web app; a script gets no more compute than a person. A Python SDK generated from the API description and an MCP server (list projects, upload geometry, estimate, submit, follow, read a results summary) follow it; the community CalculiX MCP's tool list is the demand signal ([CalculiX MCP listing](https://mcpservers.org/servers/github-com-cai-aa-cae-agent-hub-tree-main-mcp-calculix)).
+
+### 17.14 The extension seam
+
+One file, `apps/api/src/extensions.ts`, defines the interfaces through which a server adds rules of its own, and the open defaults this repository runs with. The API package exports `buildWorker(ext)`, which returns the Worker's `fetch` and `scheduled` handlers; `apps/api/src/index.ts` ends with `export default buildWorker(openDefaults)`. Nothing else in this repository knows that any other implementation exists.
+
+| # | Interface | Asked | Open default |
+|---|---|---|---|
+| 1 | `AbusePolicy` | When an account is about to be created (`checkSignUp`); before a job is queued (`checkJob`, with the geometry's SHA-256) | Sign-up: the admin and allowlisted addresses only. Jobs: allow |
+| 2 | `Entitlements` | When a session starts and on every request that edits or runs (`standing`: active, waiting, suspended, banned); before a metered job is queued (`checkRun`, with the estimate); when the title bar asks (`usage`) | Active; allow; no quota |
+| 3 | `Scheduler` | When a job is submitted, after this repository's own limits (`admit`); when a host asks for work (`pick`, which names the job; the atomic claim stays here); when a host presents its token (`hostMayClaim`); for the load view (`load`) | The rules of 17.5; any host holding the worker token; load from the queue counts |
+| 4 | `ComputeProvisioner` | After a job is queued and on the per-minute tick (`ensure`, with the waiting demand per lane) | Nothing: hosts are always on |
+| 5 | `UsageHooks` | After the fact: an account was created, a job finished, a ledger entry was written | No-op |
+| 6 | `ExtraRoutes` | Once at start (`mount`), and on the scheduled ticks | No routes, no tasks |
+| 7 | `Capabilities` | `GET /api/capabilities` | Everything optional is off (17.15) |
+| 8 | `PaymentProvider` | Reserved. Not defined until payments are taken up | – |
+
+The shapes, as they are to be written:
+
+```ts
+// apps/api/src/extensions.ts (AGPL-3.0-or-later)
+
+/** Who is asking: read from the request, never trusted for anything that counts. */
+export interface RequestMeta {
+  ip: string | null;
+  country: string | null;
+  userAgent: string | null;
+  challengeToken?: string;
+}
+
+export type Verdict =
+  | { allow: true; flag?: string }                                   // flag: recorded as an event, not shown
+  | { allow: false; status: 403 | 429 | 503; error: string; retryAt?: string }; // error: plain words for the user
+
+export interface AbusePolicy {
+  checkSignUp(env: Env, user: { email: string; emailVerified: boolean; provider: string }, meta: RequestMeta): Promise<Verdict>;
+  checkJob(env: Env, job: { userId: string; type: JobType; geometrySha256?: string }, meta: RequestMeta): Promise<Verdict>;
+}
+
+export type Standing = "active" | "waiting" | "suspended" | "banned";
+
+export interface Entitlements {
+  standing(env: Env, userId: string): Promise<{ standing: Standing; message?: string }>;
+  checkRun(env: Env, job: { userId: string; type: JobType; estimateSeconds: number }): Promise<Verdict>;
+  /** null: this server has no quota, show "used" only. */
+  usage(env: Env, userId: string): Promise<{ allowanceSeconds: number; usedSeconds: number; nextReturnAt: string | null } | null>;
+}
+
+export interface Scheduler {
+  admit(env: Env, job: { userId: string; type: JobType; lane: Lane; estimateSeconds: number; memoryBytes: number }): Promise<Verdict & { waitSeconds?: number }>;
+  pick(env: Env, host: { name: string; freeSlots: Record<SlotClass, number> }, waiting: WaitingJob[]): Promise<string | null>;
+  hostMayClaim(env: Env, host: { name: string; token: string }): Promise<boolean>;
+  load(env: Env): Promise<{ state: "idle" | "busy" | "full" | "offline"; waitSeconds: Partial<Record<Lane, number>> }>;
+}
+
+export interface ComputeProvisioner {
+  ensure(env: Env, demand: Array<{ lane: Lane; waiting: number; oldestWaitSeconds: number; memoryBytes: number }>, at: Date): Promise<void>;
+}
+
+export interface UsageHooks {
+  onUserCreated(env: Env, userId: string): Promise<void>;
+  onJobFinished(env: Env, job: { id: string; ownerId: string; type: JobType; status: string; seconds: number; host: string | null }): Promise<void>;
+  onLedgerEntry(env: Env, entry: { ownerId: string; seconds: number; kind: string }): Promise<void>;
+}
+
+export interface ExtraRoutes {
+  mount(app: Hono<{ Bindings: Env }>): void;   // only under /api/x/*, /api/admin/x/* and /webhooks/*
+  scheduled: Array<{ cron: string; run(env: Env, at: Date): Promise<void> }>;
+}
+
+export interface Extensions {
+  abuse: AbusePolicy;
+  entitlements: Entitlements;
+  scheduler: Scheduler;
+  provisioner: ComputeProvisioner;
+  hooks: UsageHooks;
+  routes: ExtraRoutes;
+  capabilities(env: Env): Capabilities;      // 17.15
+}
+```
+
+Where each is called:
+
+| Call | Place in the code today |
+|---|---|
+| `abuse.checkSignUp` | The sign-in module's `user.create.before` hook (`apps/api/src/session/google.ts`), which today calls `isAllowed`; the allowlist check becomes the open default's answer |
+| `entitlements.standing` | The `session.create.before` hook (a banned account gets no session) and `requireUser` for every route that edits or queues; reading stays allowed for waiting and suspended accounts |
+| `abuse.checkJob`, `entitlements.checkRun`, `scheduler.admit` | `queueRefusal` in `apps/api/src/jobs/limits.ts`, in that order, after this repository's own limits; it already fronts every route that queues a job |
+| `scheduler.pick`, `scheduler.hostMayClaim` | `POST /internal/jobs/claim` and `POST /internal/hosts/check-in` (`apps/api/src/internal.ts`) |
+| `scheduler.load` | New `GET /api/load`, no sign-in, cached for a few seconds |
+| `provisioner.ensure` | Where `ensureMachines` is called today: after a request that queued a job (in `waitUntil`) and in the per-minute branch of `scheduled()` |
+| `hooks.*` | `user.create.after`; `recordOutcome` in `apps/api/src/jobs/outcome.ts` after the completion batch; `grantSeconds` and the usage entry |
+| `routes.mount`, `routes.scheduled` | `buildWorker`, after the public routes and after the existing sweeps |
+| `capabilities` | New `GET /api/capabilities` |
+
+Rules that keep the seam safe to depend on, and small:
+
+1. **Solver time is computed only here.** An extension may call `grantSeconds()` and read the ledger. It never writes ledger rows itself.
+2. **Hooks cannot block.** They run after the fact in `waitUntil`; a throw inside one is logged and never stops a job from completing or being recorded.
+3. **A refusal speaks for itself.** A `Verdict` with `allow: false` is returned to the user with its own words and status, the same way `queueRefusal` answers today.
+4. **Extra routes return data, not screens**, and only under the three prefixes named above.
+5. **An extension's tables are its own.** Its migrations are numbered 9000 and up, create tables with the prefix `ee_`, and never alter a table of this repository.
+6. **One direction.** This repository never imports an extension. The fast tier fails on any import of a private package name or of a path containing `commercial`.
+7. **A new interface, or a new method on one, lands here first**, with an ADR, an open default and a test.
+8. **Tested without any private code.** The suite runs against `openDefaults`, against a recording fake that sees every call, and against a denying fake: a denied sign-up, a denied job on each of the job routes, a waiting account that can read but not run, and a throwing hook that leaves the job recorded.
+
+### 17.15 Capabilities
+
+`GET /api/capabilities` tells the web app what this server offers, so that there is one build of the workbench and no private screens inside it. Read once at start; needs no sign-in.
+
+| Field | Open default | What the workbench does with it |
+|---|---|---|
+| `signIn.providers` | The providers configured: `google`, `github`, or `local` in development | Shows those buttons |
+| `signIn.challenge` | None | Loads a bot-check widget on the sign-in screen and sends its token |
+| `access` | `allowlist` | Wording of the visitor prompt and the sign-in screen: "sign in", "request access" for `waitlist`, or plain sign-up for `open` |
+| `quota` | None | The title-bar meter shows time left and when more returns, from `/api/usage`; without it, time used today |
+| `load` | Off | Shows the load indicator beside Run, from `/api/load` |
+| `visitorExamples` | On | Serves examples and verification cases to visitors (13.4) |
+| `publish` | Off | Shows the Publish command on a run (14.4) |
+| `feedback` | The repository's issue page | Where the Feedback command sends its note |
+| `links` | None | Footer links a server wants shown: home, status, terms, privacy |
+| `commits` | This repository's commit | The footer's "running" line; a server may add its own second commit |
+
+These are the only places where the workbench's screens change with the server: the sign-in screen, the visitor prompt, the banner for a waiting or suspended account, the title-bar meter, the load indicator, the run dialog's refusal text, the Publish command, the feedback target and the footer. Anything larger is a separate application.
 
 ---
 
-## 18. Security and compliance roadmap
+## 18. Security, privacy and the open repository
 
-### 18.1 Beta posture (Phase 0)
+### 18.1 Posture
 
-Matches the non-certified claims SimScale and Onshape make: TLS everywhere; encryption at rest by provider (R2/D1 details to be verified and cited on the security page); salted password hashes or OIDC; one fresh VM per paid job with wipe on termination (comparable to Rescale's "private, closed clusters" ([Rescale Security](https://rescale.com/security/))); published subprocessor list; DPA template for Team customers; `security@` address with coordinated disclosure; backup and retention statement; status page; "no training on customer data" and "we will not sell, trade or give away your CAD or simulation data" clauses (SimScale's wording ([SimScale security page](https://www.simscale.com/security/))); card details never touch ClearFEA servers (Onshape pattern ([Onshape security](https://www.onshape.com/en/security))). Multi-tenant tests in CI: run token A cannot fetch run B's artefacts (403); presigned URLs expire; every D1 query is org-scoped through a repository layer; the free box wipes `/work/<run>` between jobs; a deliberately OOM-ing job does not affect neighbours.
+TLS everywhere; encryption at rest by the storage provider; no passwords stored (sign-in is delegated to Google and GitHub); owner-scoped data access with isolation tests on every route and file key (as built, M8.8); presigned, expiring file URLs; hashed share tokens; hardened per-job containers (17.9); SSH by key only and a firewall on every host; request and queue limits; a `security@` address with private vulnerability reporting. No payment data exists anywhere in the system. No certification is claimed.
 
-### 18.2 Later milestones
+Tests that must stay green: user A cannot read or change user B's records or files (every route, every key); presigned URLs expire; a job container cannot reach another job's files; a deliberately out-of-memory job does not affect its neighbours; a visitor can read examples and nothing else; an account whose standing is waiting or suspended can read its own data and cannot queue work; a refused job counts no solver time.
 
-| Milestone | When | Cost / effort |
+### 18.2 Access to private content by whoever runs the server
+
+1. The admin dashboard shows numbers and logs only (16.1). It has no control that opens private geometry, setup or results.
+2. A user who wants help sends a **share link** to the run in question (built, M8.7): read-only, revocable, covering that run alone.
+3. A time-limited grant that lets an admin open one whole project read-only ("Share with support") is Phase 1.
+4. **The honest limit, to be stated on any server's privacy page:** this is a product control and a policy, not encryption. Whoever holds the infrastructure keys could read files directly. Users whose data must not be readable by any third party should run their own server (17.11), and the documentation says so.
+
+### 18.3 Job sandbox review
+
+Other people's STEP files pass through OpenCASCADE and Gmsh, which are large C++ code bases, through the engine's helper processes and its repair library, and through `ccx`. Before a server is opened to people its operator does not know, one review covers the container settings of 17.9 as a whole: capabilities, user, file system, network, limits, the image's contents and update path, what a job container can reach on the host, and the import job's caps. Its result is a short document in `docs/SECURITY.md` and any fixes it requires. The engine's child processes run inside the job's container and inherit its limits; the review confirms that. Bring-your-own-deck jobs stay out of scope until a keyword allow-list exists (10.5 row 13).
+
+### 18.4 Abuse controls
+
+What this repository provides: sign-in only through Google or GitHub and only for allowlisted addresses by default; 120 requests per user per minute; the queue limits of 17.5; the browser pre-check and size cap on uploads; the sandboxed import with time and memory caps; a SHA-256 of every uploaded geometry on its record, passed to the seam with every job. What a public service must add through the seam (17.14): bot checks, sign-up limits, signals across accounts, suspension and bans. Their rules and thresholds are deliberately not in a public repository.
+
+### 18.5 Repository and contribution security
+
+The repository is public and accepts outside contributions. A pull request changes nothing until the maintainer merges it, and nothing deploys from this repository (17.12). The remaining risks and their controls:
+
+| Risk | Control |
+|---|---|
+| A pull request's code runs in CI and reads deploy secrets | Workflows for pull requests from forks run without secrets and only after the maintainer approves the run; the `pull_request_target` trigger is never used to build or run fork code |
+| Fork code runs on a machine the project owns | Pull-request checks run only on GitHub-hosted runners. No self-hosted runner is attached to this repository |
+| Something reaches a live site without the maintainer | This repository holds no deployment secrets; a live site deploys from its own pinned tag of this repository. `main` and `v*` tags are protected |
+| A harmful change hides in a large pull request | Small pull requests only; sensitive paths are maintainer-only by policy and labelled automatically |
+| A poisoned dependency or action | Lockfiles; actions pinned to full commit hashes; dependency alerts and security updates; secret scanning with push protection; code scanning |
+| A vulnerability is posted publicly | `SECURITY.md` and private vulnerability reporting |
+
+**Settings checklist** (labels as GitHub names them at the time of writing; match by meaning if they have changed):
+
+1. *Account:* two-factor sign-in with a passkey or hardware key on GitHub and on Cloudflare. No collaborator has write access.
+2. *Actions → General:* require approval for all external contributors' workflow runs; default workflow token read-only; "allow Actions to create and approve pull requests" off; allowed actions limited to GitHub's own plus a named list; actions pinned to a commit hash.
+3. *Rules → Rulesets:* on `main`, require a pull request, the required status checks (fast tier, CLA), resolved conversations, and block force pushes and deletion; on tags matching `v*`, restrict creation, update and deletion to the maintainer.
+4. *Secrets:* none for deployment. The Cloudflare and solver-host secrets that the closed beta kept here are deleted once the live site deploys from elsewhere.
+5. *Code security:* dependency alerts and security updates, secret scanning with push protection, code scanning with the default setup, private vulnerability reporting.
+6. *Files:* `SECURITY.md`; `CODEOWNERS` naming the maintainer for everything and listing the sensitive paths explicitly; a pull-request template carrying the contribution rules; a labeler for sensitive paths; an explicit minimal `permissions:` block in every workflow.
+
+**Contribution policy** (in `CONTRIBUTING.md`):
+
+| Kind of change | Policy |
+|---|---|
+| Documentation, tutorials, translations, verification cases, library materials with a stated source | Open from day one; pull requests welcome |
+| Features and fixes in application code | Open an issue first; a pull request after the approach is agreed |
+| Sensitive paths: `.github/`, `infra/`, sign-in, the data-access layer, the usage ledger, the extension seam (`apps/api/src/extensions.ts` and its call sites), the compute manager, dependency manifests and lockfiles | Maintainer only. An outside pull request touching them is closed with thanks and turned into an issue |
+| Physics-critical modules (deck generator, load translation, result extraction, units, the engine adapter) | Outside pull requests accepted only with a verification case and its result table; read line by line by the maintainer |
+
+Every outside contributor signs the contributor licence agreement once, through a bot on their first pull request (22.2); no outside pull request is merged before that bot is in place. Outside code is read by the maintainer before merge; an agent review is a second pass, never the only one.
+
+**Licence.** The workbench is AGPL v3. Reusable libraries (the deck generator, the result reader, stress linearisation, mesh tools) may later be split into their own packages under MIT or Apache-2.0 so that permissively licensed projects can use them; each split is a recorded decision, and the contributor agreement keeps it possible. Code that links Gmsh, which is GPL, cannot be split out this way.
+
+### 18.6 Pages that ship with the workbench
+
+| Page | Where it lives | Content |
 |---|---|---|
-| VPAT / ACR (WCAG 2.1 AA) | First university or government buyer | ~$350 + $1,250–2,750 audit, 2–4 weeks ([Accessible.org](https://accessible.org/vpats-saas/)) |
-| SOC 2 Type I → Type II | Once Team/Enterprise revenue exists | Type II ~$30–60K and 8–17 months; SOC 2 is the US standard, ISO 27001 most requested in Europe ([Secureframe: SOC 2 vs ISO 27001](https://secureframe.com/blog/soc-2-vs-iso-27001)) |
-| ISO 27001 | EU enterprise demand | $10–50K audit |
-| SLA and uptime commitment | Team plan | – |
-| Pen test by a third party; bug bounty | Phase 1 | Onshape and SimScale both run these |
+| User guide | `docs/USER_GUIDE.md`, linked from Help | The main flow, with the tutorial model |
+| Known limitations | `docs/LIMITATIONS.md`, linked from Help | The advisory list of 19.4 |
+| Verification | The start page's Verification tab (19.6) and `docs/VERIFICATION_RESULTS.md` | The published results of Section 19 |
+| Keyboard map | In the app, from the command registry | 13.10 |
+| Licences | In the app's About box | This repository's licence and those of CalculiX, Gmsh, OpenCASCADE, MMG and the other bundled software, with where to get their source |
 
-### 18.3 Data residency and sovereignty
+Terms, privacy, acceptable-use and status pages belong to whoever runs a server; a server names its own through the `links` capability (17.15). Every report keeps the "analysis tool, no compliance verdict" statement whatever the server.
 
-Compute per job can be placed in EU (Hetzner), US or India (AWS) regions easily; R2/D1 location semantics must be researched before promising storage residency (**[unverified]**). Rescale assigns regions per workspace via its account team ([Rescale Workspaces](https://rescale.com/documentation/main/rescale-advanced-features/workspaces/)); ClearFEA offers a region choice per organisation at Team level. ITAR: not offered on the hosted service (non-US operator); ITAR/EAR users are pointed to self-hosting, which is the strongest sovereignty answer and an EnterpriseReady core category ("Deployment Options" ([EnterpriseReady](https://www.enterpriseready.io/))).
+### 18.7 Data location and export control
+
+A server's data lives where its operator's Cloudflare account and solver hosts are. This repository offers no data-residency machinery. Export-controlled work should run only on a server whose operator is entitled to hold it; running your own is the answer the documentation gives.
+
+### 18.8 Later milestones
+
+| Milestone | When |
+|---|---|
+| Third-party penetration test of the workbench and sandbox | Before or soon after Phase 1 |
+| Accessibility conformance report (WCAG 2.1 AA) | When the first university or public body asks |
+| "Share with support" project grant | Phase 1, with teams |
 
 ---
 
@@ -1099,11 +1777,11 @@ Compute per job can be placed in EU (Hetzner), US or India (AWS) regions easily;
 | B: NAFEMS with convergence tables | LE1, LE10, LE11, FV52, T1/T4 | LE10 ≤2%; LE11 ±3%; FV52 ≤1% above mode 4 | Published, must not regress |
 | C: pressure-vessel comparisons (documented, not pass/fail) | PTB-3 E5.2.1 head–shell–nozzle sector with SCLs; nozzle on cylinder vs WRC 537; the two founder acceptance cases | PTB-3 within ~5%; deviations explained | Published |
 | D: regression | CalculiX's own test decks via `compare` on every pinned build; deck-snapshot tests per PR; estimator drift | Bit-level or 1e-10 relative | CI gate |
-| E (new): platform-path unit tests | One closed-form unit test for every load and BC type (sign, units, face decomposition, hydrostatic and bearing integrals, consistent nodal forces on tet10), reaction balance, SCL on Lamé (membrane = exact hoop, bending ≈ 0 far field), report rendering | Exact to numerical precision | CI gate |
+| E (new): platform-path unit tests | One closed-form unit test for every load and BC type (sign, units, face decomposition, hydrostatic and bearing integrals, consistent nodal forces on tet10 and hex20), reaction balance, SCL on Lamé (membrane = exact hoop, bending ≈ 0 far field), report rendering | Exact to numerical precision | CI gate |
 
 ### 19.2 Nightly runner and published dossier
 
-A cron-triggered Workflow submits the CAS-cached cases across tiers (Community box idle capacity by default), compares scalars with stored references, records wall/RSS for the estimator, and publishes a static JSON + HTML dossier page per case (ID, source reference, shipped STEP, reference value and derivation, ≥3-mesh refinement table with DOF/result/% error, solver/mesher/git versions, link to the deck) in Code_Aster V-doc style (the roadmap report's format). Each report links the dossier page for its pinned versions.
+A scheduled job submits the cached cases across tiers (on idle host capacity, never while user jobs are waiting), compares scalars with stored references, records wall/RSS for the estimator, and publishes a static JSON + HTML dossier page per case (ID, source reference, shipped STEP, reference value and derivation, ≥3-mesh refinement table with DOF/result/% error, solver/mesher/git versions, link to the deck) in Code_Aster V-doc style (the roadmap report's format). Each report links the dossier page for its pinned versions.
 
 ### 19.3 Release gating
 
@@ -1113,103 +1791,143 @@ A solver or mesher version is promoted only when Tier A passes, Tier B is within
 
 Public page listing conditions under which results can be silently wrong and the guard ClearFEA applies: averaged nodal versus integration-point stress (ratio warning); buckling shift behaviour (unit load, ≥5 modes, near-shift warning); SPOOLES non-determinism above 2 threads (never used); PaStiX modal below 2.19 (version pinned); participation factors unverified (hidden); midside nodes off curved geometry (Jacobian check, auto-straightening); CalculiX shell expansion limitations (shells routed to Code_Aster); remote moments through distributing coupling (version-verify flag); no-separation contact law (not shipped until validated).
 
+### 19.5 Verification gates for the launch features
+
+The prototype's suite stands at 30 cases and 358 checks through the full platform path, two acceptance cases, ten limit models and twelve browser tests (PROGRESS, 2026-10-27). The launch adds:
+
+| Area | Cases and checks | Tolerance |
+|---|---|---|
+| Hex, structural | Thick cylinder under internal pressure on swept C3D20R meshes, one-to-one and revolved (Lamé); swept cantilever in bending with its first natural frequencies; stepped shaft in torsion on a stacked sweep; patch test on hexahedra | As Tier A: ≤0.5% displacement and frequency, ≤2% stress on the finest mesh |
+| Hex, thermal | Thermal slab and hollow cylinder with convection on swept meshes | As Tier A |
+| Hex bonded to tet | A bar in uniform tension and a cylinder under pressure, half swept hex and half tet10, joined by a bond | Stress continuity across the joint within 2% away from the interface; reaction balance within 0.1% |
+| Blocks | An L-bracket meshed through block decomposition: every element face is used twice or lies on a CAD face; results against the same model in tet10 | Conformity exact; results within the tet10 model's own convergence band |
+| Face-based loads on hex | One closed-form unit test per load and thermal condition on a hex face (sign, units, face numbering, consistent nodal forces) | Exact to numerical precision (Tier E) |
+| Engine corpus tier | The engine's part corpus and pilot models through the adapter: import, preparation, mesh, verdict, and for the pilot the share of models that reach a deck from ClearFEA's deck generator which CalculiX solves | No regression against the baseline recorded at fold-in; the engine's own unit tests green |
+| Preparations | The same recipe on the same geometry gives the same preparation; split, defeature and merge-faces cases re-map loads and selections as their mapping reports say; every hand-over verifies its tags | Exact |
+| Repair | The never-worse rule on the benchmark parts; with repair off the mesh is the one of the step before | Exact |
+| Small extras | Cylindrical support on a pressurised ring; bearing load whose integral equals the force with no axial part; line load summing to its force; pressure by formula reproducing the hydrostatic case V-05; a load-case combination equal to the direct run of the combined loads | Tier A or exact, as the case allows |
+| Stress linearisation | SCL through a Lamé cylinder wall: membrane equals the exact average hoop stress, bending and peak match the closed-form distribution; both linearisation modes; odd-point rule enforced; on tet10 and on hex | ≤1% on membrane and membrane-plus-bending |
+| Path and XY plots | Values along a path equal probes at the same points | Exact |
+| Acceptance | The nozzle-on-shell acceptance case rerun with a swept shell and SCLs at the junction, inside the standard lane on the staging host | Documented comparison with the tet10 result and the hand checks |
+| Usage ledger | Seconds by cause, nothing counted on platform faults and refusals, idempotency under retry and re-queue, `grantSeconds` | Exact |
+| Extension seam | The three suites of 17.14 rule 8 | Exact |
+| Isolation | The tests of 18.1, extended to spaces, preparations, examples and visitor mode | Exact |
+| Browser | End-to-end: a visitor opens an example read-only and is prompted on Run; sign in, copy, first result; split and defeature, hex mesh, run; workspace switching and command search; a verification case copied, run and compared; the admin actions of 16.2 | Pass |
+
+The nightly run uses idle host capacity and never starts while user jobs are waiting.
+
+### 19.6 Verification examples: open, copy, run, compare (Phase 0, M)
+
+The verification suite is not only a test for the maintainer. It is shown to users as models they can open and check, in the way SimScale publishes validation cases with linked projects.
+
+| Item | Specification |
+|---|---|
+| Where | The Verification tab of the start page (13.4). Every case of `verification/cases/` and both acceptance cases |
+| A case's page | What is being checked, in the project's own words; the reference value and where it comes from (a closed-form solution with its formula, or a published benchmark, cited); ClearFEA's result; the difference in percent; the mesh refinement table (nodes, elements, result, difference) |
+| Open | Anyone can open a case in the workbench read-only (visitor mode, 13.4): geometry, setup, mesh, stored results |
+| Copy and run | A signed-in user copies the case into their projects with the stored run included, and can run it themselves. Each case opens on a mesh that fits the quick lane, so checking costs seconds of solver time; the finer meshes are in the refinement table |
+| Compare | After the user's own run, a comparison panel shows the reference, their value and the difference, as numbers. No verdict words (1.6) |
+| Kept current | The nightly run refreshes stored results; each page shows the solver, mesher and workbench versions and the date it last ran |
+| Sources | Cases based on published benchmarks state the problem in the project's own words and cite the source; they do not reproduce a benchmark document's text, figures or copyrighted tables |
+| Cut line | Copy-and-run with the comparison panel may slip (cut 5); the read-only pages may not |
+
 ---
 
-## 20. Consolidated feature matrix and build order
+## 20. Where the build stands, the launch scope and the road to Phase 1
 
-### 20.1 Feature matrix
+### 20.1 Where the build stands
 
-Build cost is a solo-developer estimate: S ≤ 1 week, M 1–3 weeks, L 3–8 weeks, XL > 8 weeks (**[inferred]** throughout). Solver column: ccx = CalculiX, CA = Code_Aster, P = platform-side.
+The prototype is a working, deployed platform. Seventeen milestones (M0 to M17) closed between 2026-10-13 and 2026-10-27; `main` has stood at `2df76a7` since 2026-10-31. The summary below is taken from `docs/PROGRESS.md` and must be confirmed against the code by the status-map session (`docs/SPEC-STATUS.md`).
 
-| # | Feature | Phase | M/G | Level | Solver | Cost | Depends on |
-|---|---|---|---|---|---|---|---|
-| 1 | STEP import via OCCT XDE, units banner, body naming, `NS_` tags | 0 | M | L1 | P | M | – |
-| 2 | Healing + geometry check panel + auto-fixes | 0 | M | L1/L2 | P | M | 1 |
-| 3 | Tessellation with face-tag picking; viewer (orbit, views, section, hotkeys) | 0 | M | L1 | P | L | 1 |
-| 4 | Selection tools, saved selections, measure, mass properties | 0 | M | L1 | P | M | 3 |
-| 5 | Split by plane, scale/transform, delete body, suppress | 0 | M | L1 | P | S | 3 |
-| 6 | Imprint + interface detection + bonded `*TIE` review list | 0 | M | L2 | ccx | M | 2, 4 |
-| 7 | Gmsh auto tet10: slider, curvature, order 2 + high-order optimisation | 0 | M | L1 | P | M | 2 |
-| 8 | Local sizing (body/face/edge), advanced sizing controls | 0 | M | L2 | P | S | 7 |
-| 9 | Mesh quality gates, statistics, histogram, isolate, failure diagnostics | 0 | M | L1/L2 | P | M | 7 |
-| 10 | Pre-run estimate card + estimator telemetry table | 0 | M | L1 | P | M | 7, 24 |
-| 11 | Materials: library, custom, temperature tables, per-analysis validation, units engine | 0 | M | L1 | ccx | M | – |
-| 12 | Supports catalogue (Fixed, Displacement, Frictionless/Symmetry, Cylindrical) with `*TRANSFORM` | 0 | M | L1/L2 | ccx | M | 4 |
-| 13 | Loads catalogue (Force, Pressure, Gravity, Acceleration, Rotational velocity, Thermal condition) with consistent nodal forces | 0 | M | L1/L2 | ccx | M | 4 |
-| 14 | Thermal BCs (Temperature, Convection, Heat flux, Heat flow, Heat generation; Radiation G) | 0 | M | L1 | ccx | M | 4 |
-| 15 | Deck generator for linear static, modal, steady thermal, thermal stress | 0 | M | – | ccx | M | 11–14 |
-| 16 | Pre-run validation checklist + Messages pane | 0 | M | L1 | P | M | 15 |
-| 17 | Worker image (Gmsh + ccx PaStiX/SPOOLES + post) with stage entrypoints, cgroups, timeouts | 0 | M | – | ccx | M | – |
-| 18 | Control plane: Workflow state machine, Queue + DLQ, DO live log, heartbeats, reconciler | 0 | M | – | P | L | 17 |
-| 19 | Provisioning: Hetzner + AWS providers, slim images, run tokens, VM delete | 0 | M | – | P | M | 18 |
-| 20 | Community box: sandboxed slots, quotas, Turnstile, abuse monitors | 0 | M | – | P | M | 17 |
-| 21 | `.frd/.dat` parser → VTU/VTP/manifest; derived fields; reactions; eigenvalues | 0 | M | – | P | M | 17 |
-| 22 | Results viewer: contours, legend, deformation, section, probes, statistics, path plot, animation, saved views, PNG export | 0 | M | L1/L2 | P | L | 3, 21 |
-| 23 | Result summary, modal table, solution info, reaction balance, IP/nodal ratio, ERR map, safety factor | 0 | M | L1/L2 | P | M | 21 |
-| 24 | Runs: snapshots, status panel, cancel, stop limits, notifications, failure classes | 0 | M | L1 | P | M | 18 |
-| 25 | Auth (email, Google, GitHub), profile, API keys page, data export/delete | 0 | M | – | P | M | – |
-| 26 | Wallet, published rates, hold/settle ledger, pay-by-cause (payments live in Phase 1) | 0 (ledger) / 1 (payments) | M | – | P | M | 24 |
-| 27 | Report builder: sections, title block, logo, saved-view figures, verification record; PDF + DOCX | 0 | M | L1/L2 | P | L | 22, 23 |
-| 28 | SCL linearisation tool (Annex 5-A / Annex C modes, classification tags, reference ratios) | 0 (public release) | M | L2 | P | M | 22 |
-| 29 | Nightly verification suite Tiers A–E, dossier site, advisory page, release gating | 0 | M | – | P | L | 15–24 |
-| 30 | Self-host compose stack (Postgres, MinIO, orchestrator, worker, Caddy) | 0 | M | – | P | M | 18 |
-| 31 | Admin panel (users, credits, job monitor, fleet, flags, announcements, audit log) | 0 | M | – | P | M | 24, 26 |
-| 32 | Geometry replace with 3-tier matching and mapping report | 0 | M | L2 | P | M | 4, 6 |
-| 33 | Dark mode, first-run tour, tutorial project, keyboard map | 0 | M/G | L1 | P | S | 22 |
-| 34 | Criteria selections, face split by sketch, delete-face heal/cap, defeature | 1 | G | L2 | P | M | 2 |
-| 35 | Local coordinate systems | 1 | M | L2 | P | S | 4 |
-| 36 | Contact: frictionless/frictional, adjust-to-touch, stiffness factor, monitor, failure path | 1 | M | L1/L2 | ccx | L | 6, 15 |
-| 37 | No-separation / rough contact (validated law) | 1 | G | L2 | ccx | M | 36 |
-| 38 | Elastic-plastic (bilinear/multilinear, iso/kinematic) + PEEQ | 1 | M | L2 | ccx | M | 11 |
-| 39 | NLGEOM + auto time stepping + load steps worksheet + `*AMPLITUDE` | 1 | M | L2 | ccx | M | 15 |
-| 40 | Linear buckling with guards | 1 | M | L1/L2 | ccx | M | 15 |
-| 41 | Bolt pretension (Load/Adjustment/Lock per step, σ·A check) | 1 | M | L2 | ccx | M | 36, 39 |
-| 42 | Remote force/moment, remote displacement, remote points (couplings) | 1 | M | L2 | ccx | M | 35 |
-| 43 | Elastic support, springs, weak springs | 1 | G | L2 | ccx | S | 42 |
-| 44 | Hydrostatic, spatially varying, bearing, line pressure (per-face decomposition) | 1 | G (M for PV) | L2 | P | M | 13 |
-| 45 | Swept hex20 for thin/extruded/revolved bodies, tied to tet10 | 1 | M | L2 | P/ccx | L | 7 |
-| 46 | Convergence helper (3-size runs, extrapolation) + ERR-driven suggestions | 1 | M | L2 | P | M | 10, 23 |
-| 47 | Contact results, convergence chart, buckling tables, compare runs, MP4 | 1 | M/G | L2 | P | M | 22, 36 |
-| 48 | Shells and beams via Code_Aster (DKT/DKQ, COQUE_3D, beams), MED pipeline, shell suite | 1 | M | L2 | CA | XL | 17, 29 |
-| 49 | Mid-surface (semi-manual), solid↔shell, thicken | 1 | G | L2 | P | M | 48 |
-| 50 | Templates: nozzle on shell/head, lug, saddle (each a verification case) | 1 | M | L1 | P | M | 28, 44 |
-| 51 | Public REST API docs, Python SDK, MCP server, webhooks | 1 | M (API/MCP) / G (webhooks) | L3 | P | M | 25 |
-| 52 | Orgs, roles, invitations, spaces, sharing modes, ownership transfer, org materials/templates | 1 | M | – | P | L | 25 |
-| 53 | Razorpay + merchant-of-record payments, invoices with GST, budgets 50/80/100%, strict mode | 1 | M | – | P | M | 26 |
-| 54 | Microsoft OIDC, TOTP, SSO-only toggle, session policies | 1 | M/G | – | P | S | 25 |
-| 55 | Abaqus `.inp` import as a sandboxed paid job (keyword allow-list) | 1 | G | L3 | ccx | M | 17 |
-| 56 | Load-case combinations; XLSX; share links | 1 | G | L2 | P | S | 23 |
-| 57 | Spot economy tier, EC2 warm pool, Containers for pre/post stages | 2 | G | – | P | M | 19 |
-| 58 | SAML, SCIM, custom roles, SOC 2 | 2 | G | – | P | XL | 52 |
-| 59 | Compression-only support, thermal contact, mortar, cavity radiation, participation factors (after verification) | 2 | G | L2/L3 | ccx | M | 36 |
+| Area | Built | Missing for launch |
+|---|---|---|
+| Analyses | Linear static, steady thermal, thermal stress, modal (up to 100 modes); C3D10 default | Nothing |
+| Loads and supports | Fixed, displacement, frictionless/symmetry, elastic support; pressure, force, gravity, centrifugal, remote force and moment, hydrostatic, uniform temperature; five thermal conditions; Cartesian coordinate systems; supports on edges | Hex face mappings (4.10); cylindrical support, bearing load, line load, pressure by formula, load-case combinations |
+| Assemblies | Auto-detected bonds with a review list (written as equations) | Bonds between hex and tet bodies; shared-face meshing per group |
+| Geometry | STEP import with unit confirmation; browser preview and pre-upload checks | Preparations and recipes; check panel and healing options; split, imprint, defeature, virtual topology |
+| Meshing | Gmsh tet with global and local sizes, named reusable meshes, quality summary | The engine and its adapter; volume mesh version 3; the full sizing set; hexahedra; quality report; repair |
+| Results | Contours, principal stresses, cylindrical components, reactions with balance check, probes, cut planes, iso-surface, threshold, saved views, animation, screenshot and video, CSV/VTK, safety factor | Stress linearisation; mixed element types; path and XY plots |
+| Report | DOCX and PDF with title block, logo, figures, standing statements, selectable sections | Preparation and repair notes in the mesh section; verification record (first releases after launch) |
+| Interface | Tree, one ribbon with five tabs, results ribbon, floating panels, projects home | Command registry; four workspaces and their ribbons; command search; start page with Examples and Verification; visitor mode |
+| Accounts | Google sign-in with an allowlist; profile; JSON export; session list; projects home with folders and trash | GitHub; spaces; admin role; export with files; deletion |
+| Usage | Per-second metering, append-only ledger in micro-credits, estimator, stop limit, failure classes, storage accounting | Seconds; Usage page and wording; no balance refusal |
+| Compute | One host with a compute manager, two lanes, hardened per-job containers, fairness, re-queue, check-in, statistics, queue limits; a parked AWS launcher | Slot classes; lanes by estimate; estimator rows for hex and for the engine's mesh jobs |
+| Extension seam | Nothing | All of 17.14 and 17.15 |
+| Admin | Dashboard: Overview, Jobs, Users, Events, Settings, Costs, Export; alerts; audit events | Role on the user record; reasons; wording |
+| Deployment | Worker, D1, R2; a workflow that deploys release tags to the closed-beta site | "Deploy your own" by hand; no live site named in the repository |
+| Verification | 30 cases (358 checks), 2 acceptance cases, 10 limit models, 12 browser tests | The gates of 19.5; the corpus tier; nightly run; verification examples |
 
-### 20.2 Suggested build order for a solo developer
+### 20.2 The launch gate, workbench half
 
-The order follows dependencies and the roadmap's gates (private beta → Phase 0 public → Phase 1), and front-loads the pieces that make every later feature testable: the worker image, the verification harness and the deck generator.
+The workbench is ready for a public launch when every step below is green. The gate decides, not a date. Steps 2 to 4 are the bulk of the work and can overlap; `docs/PLAN.md` turns each step into milestones with numbered tasks.
 
-**Stage 1 — Vertical slice (features 17, 15, 21, 25, 30 minimal).** Worker image with Gmsh + ccx; a hand-written setup JSON → deck → ccx → `.frd` parse → VTU, run locally via the compose stack. Tier A cases scripted here first (feature 29 skeleton), so every subsequent feature is tested against closed-form answers from day one. No UI yet.
+| Step | Contents | Exit test |
+|---|---|---|
+| **1. Seam and housekeeping** | Contributor licence agreement; the documents realigned to this specification; `extensions.ts`, `buildWorker`, every call site, `/api/capabilities`, `/api/load`; usage in seconds, the Usage page and the vocabulary rule; SHA-256 on geometry upload; the production configuration taking its domain and Worker name as inputs; the "deploy your own" workflow | `make test` green with the three seam suites of 17.14; ledger tests green; an automated check finds none of the forbidden words in user-facing strings; no workflow in this repository can reach a live deployment |
+| **2. Workbench shell** | Command registry; the four workspaces with the ribbons of 13.3 (existing commands placed, planned items greyed); command search; start page; the launch examples; visitor mode; spaces migration; GitHub sign-in; admin role | Every existing browser test passes in the new shell; a visitor opens an example read-only and is prompted on Run; sign in and copy; isolation tests pass with spaces and the system space |
+| **3. Prepare** | The engine folded in at its pinned commit; the adapter; preparations, recipes and the `prepare` job; volume mesh version 3; the Prepare ribbon; hexahedra in the deck generator, in bonds and in the result reader; quality report and repair; the estimate card | The hex, bond, preparation and repair cases of 19.5; the corpus tier at its baseline; deck snapshots for every face-based load on hex faces; the nozzle with a swept shell runs in the standard lane on the staging host |
+| **4. Model, Solve, Results** | Stress linearisation; cylindrical support; bearing load, line load, pressure by formula; load-case combinations; path and XY plots; the Verification tab with copy-and-run and the comparison panel | The cases of 19.5 for each; a browser test copies, runs and compares a verification case |
+| **5. Touchpoints** | The places of 17.15 where the screens follow the server's capabilities: sign-in screen, visitor prompt, standing banner, meter, load indicator, refusal text, Publish command, footer | Each state rendered in unit tests with its capability on and off; with everything off the screens are exactly the open default |
+| **6. Lanes and estimator** | Slot classes in the compute manager; lanes by estimate; the estimator refitted, with rows for hex meshes and for the engine's mesh jobs; the over-prediction closed | Estimate within ±20% of measured on the benchmark set **[inferred target]**; one quick-lane and one standard-lane acceptance run finish inside their lanes on the staging host |
+| **7. Hardening** | Sandbox review with the engine inside the job container (18.3); isolation suite; `make kill-check` with slots; export with files and account deletion; licences and limitations pages; a release tag | Every item ticked in `docs/PROGRESS.md` with its evidence; verification, corpus and browser tiers green on the tag |
 
-**Stage 2 — Geometry and mesh (1–5, 7–9).** STEP import, healing and checks, tessellation and viewer, selections, auto tet10 with quality gates. Exit: Lamé cylinder STEP → meshed → quality report in the browser.
+The hosted service keeps a gate of its own for its own parts (its website, sign-up, quotas, compute and launch stages). The two share the step numbers so that plans line up, and the service launches on a tag of this repository that passed step 7.
 
-**Stage 3 — Physics setup (11–16, 6).** Materials and units engine, supports, loads, thermal BCs, bonded ties, deck generator for the four analyses, pre-run checks, Messages pane. Exit: all Tier A cases set up through the UI and solved locally.
+**Cut line.** If time presses, these move to the first releases after launch without reopening the gate, in this order, and show greyed in the ribbon until they ship:
 
-**Stage 4 — Control plane and runs (18–20, 24, 26 ledger, 10).** Workflows, Queue, DO log, provisioning on Hetzner and AWS, Community box sandbox, run snapshots and status, estimator with telemetry, ledger without payments. Exit: a run from the browser on a fresh VM with a live log and a cost line.
+1. Block hex, then stacked and revolved sweeps. One-to-one swept hex and tetrahedra stay.
+2. The defeaturing and virtual-topology commands. Healing, split, imprint and the geometry check stay.
+3. Bearing load, line load, pressure by formula and load-case combinations. Cylindrical support stays.
+4. Command search and XY plots. Path plots stay, because linearisation uses them.
+5. Copy-and-run on the Verification tab. The read-only verification pages stay.
 
-**Stage 5 — Results and report (22, 23, 27, 28, 32).** Results viewer, tables, reaction balance, SCL tool, report builder with verification record, geometry replace. Exit: private beta gate — Tier A pass, LE10/LE11/FV52 published, estimate within ±20%, two acceptance cases cross-checked (roadmap gate).
+**Never cut:** the extension seam; the workspace shell and the Examples tab; stress linearisation; the sandbox review and the isolation tests. If those are not green, the launch waits.
 
-**Stage 6 — Public Phase 0 (29 full, 31, 33, 20 hardening).** Dossier site, advisory page, admin panel, dark mode, tour, abuse controls. Exit: public release with Community tier.
+### 20.3 The road to Phase 1
 
-**Stage 7 — Phase 1 nonlinear (36, 38, 39, 40, 41, 42, 47, 46, 35, 44).** Contact first (it is the riskiest and the most requested), then plasticity, NLGEOM, buckling, bolts, remote loads, contact results, convergence helper, local CS, hydrostatic/bearing. Exit: Hertz and bonded-shaft benchmarks published.
+After launch, work proceeds in the order below. Each release also carries at least one community-requested item, whatever block it belongs to (20.5).
 
-**Stage 8 — Phase 1 platform (51, 52, 53, 54, 50, 45).** API/SDK/MCP, orgs and sharing, payments and invoices, SSO extras, templates, swept hex20.
+**First releases after launch.** Anything moved by the cut line; the verification record in the report (12.6); refinements to the geometry check panel and the quality report that the first users ask for.
 
-**Stage 9 — Code_Aster route (48, 49).** Shells and beams, MED pipeline, shell verification suite. Integrated last because it is the only new solver in Phase 1 and the roadmap's advice is one solver at a time.
+| Order | Block | Contents |
+|---|---|---|
+| 1 | **N1: first nonlinear slice** | Contact (frictionless, frictional, adjust to touch) with the convergence monitor and the honest failure path (7.2, 7.3); elastic-plastic materials (6.2); large deflection with load steps (2.2.5); contact results and the convergence chart (11.8); a longer lane for these runs (10.4) |
+| 2 | **T1: nozzle on a cylindrical shell** | The first template (below), with its supporting work: a recipe replayed on revised CAD, which is geometry replace (3.8 rule 7, 3.4); the convergence helper (4.7) |
+| 3 | **N2: the rest of nonlinear** | Linear buckling with guards (2.2.6); bolt pretension (7.4) together with the engine's fastener manager (4.12); remote displacement, remote points and springs (7.5, 7.6) |
+| 4 | **T2: the remaining templates** | Nozzle on a head (hemispherical, 2:1 ellipsoidal, torispherical); lifting lug on a shell with a pad; horizontal vessel on two saddles; the Triya CAD 3D handoff and round trip (3.7) |
+| 5 | **A: Code_Aster** | Shells and beams through a second solver (2.2.7, 2.4); the MED pipeline; a shell verification suite; the engine's mid-surface extraction and shell meshing (4.12). The block opens by testing the engine's CalculiX shell decks against a solid reference, to confirm or revise the rule that shells go to Code_Aster |
+| 6 | **P: platform** | Public API, Python SDK and MCP server (17.13); shared team spaces (14.6); Microsoft sign-in; a sandboxed bring-your-own-deck job with a keyword allow-list, which is also the route for the FieldCraft cross-check of 22.3 |
+
+A template is a guided, parametric model of a common piece of static equipment that produces geometry, a known-good mesh, loads, pre-placed stress classification lines and a report with almost no setup. Every template has: a parametric form; geometry generated by the worker **[or by Triya CAD 3D's pressure-vessel add-on: decide at the start of T1]**; a mesh recipe that prefers swept hexahedra; a verification or comparison case in Tier C of Section 19 (WRC 537, PTB-3) with deviations explained; a tutorial; an example on the start page; and the "Pressure-vessel DBA" report template (12.3). Dimension tables are entered by the project from public sources; no copyrighted code tables (6.3). T1's nozzle carries an optional reinforcing pad, internal pressure with pressure thrust, nozzle loads as remote force and moment at the nozzle end, and SCLs at the junction on the shell and nozzle sides.
+
+Code_Aster comes after the templates because a second solver doubles the physics-critical code: a second input generator, a second result reader and a second verification suite.
+
+### 20.4 What "Phase 1" is made of
+
+Phase 1 is declared by the maintainer when the tool feels ready for professional use. This list makes that judgement visible; it is published as the roadmap page with each line marked not started, in progress or shipped.
+
+1. Launch scope stable for three months.
+2. Contact, elastic-plastic materials, large deformation, buckling and bolt pretension, each with benchmark cases published.
+3. The four templates, each with its verification case.
+4. Shells and beams through Code_Aster with a published shell suite.
+5. The report's verification record, the known-limitations page and the nightly verification results in place for every solver and mesher version in use.
+6. Geometry replace, and the round trip with Triya CAD 3D.
+7. A public API and MCP server; shared team spaces.
+8. An estimator whose error stays inside its thresholds on real runs for three months.
+
+### 20.5 Releases and the community rule
+
+A release every two to four weeks after launch, by tag, with a changelog entry written for users. Every release contains at least one item that came from users (an issue, a discussion, or a request relayed by a server's operator) and says so in the changelog. Unfinished features ship behind flags or greyed as planned items; a milestone closes on a green verification, corpus and browser-test run on the release tag.
+
+### 20.6 The October feature numbers
+
+The October specification numbered 59 features. That table is retired with this version; `docs/SPEC-STATUS.md` maps the features of this document to the code, and keeps the October numbers in a column for anyone following older notes.
 
 ---
 
 ## 21. Open questions, risks and unverified items
 
-### 21.1 Items the research could not verify (resolve before implementing the affected feature)
+### 21.1 Items that are not verified (resolve before implementing the affected feature)
 
 | # | Item | Affects | Action |
 |---|---|---|---|
@@ -1218,36 +1936,96 @@ The order follows dependencies and the roadmap's gates (private beta → Phase 0
 | 3 | `*BUCKLE` shift behaviour in 2.23 and first-mode skipping | 2.2.6 | Euler column and cylinder cases in Tier A |
 | 4 | A "no separation" contact law in CalculiX | 7.2 | Validate TIED-with-low-stick-slope against a sliding-block case or drop the feature |
 | 5 | Whether `*TIE` ties the temperature DOF | 7.7 | Two-block conduction test |
-| 6 | Gmsh options `Mesh.SecondOrderIncomplete`, `Mesh.QualityType`, recombination/subdivision defaults, Ball field parameters; Geometry.OCC* defaults were verified from source but not their effect on real STEP files | 4.1, 4.9 | Read the options reference; test on the suite's STEP files |
-| 7 | Node/element ratios for tet10 meshes and CalculiX RAM/time per DOF | 4.6, 10.3 | Measure on 10k–1M-node nozzle models × solver × threads (roadmap next action 1) |
-| 8 | Hetzner VM creation and image-pull times; Cloudflare Containers regional placement | 15.3, 17.5 | Measure in Stage 4 |
-| 9 | R2/D1 encryption-at-rest and jurisdiction controls | 18.1, 18.3 | Read Cloudflare docs before publishing the security page |
-| 10 | Intel MKL redistribution terms; exact Gmsh linking-exception text and AGPL compatibility; GPLv2-only aggregation | 17.11 | Short review by an open-source licensing lawyer (roadmap next action 8) |
-| 11 | SPS = max(3S, 2Sy) formula and the VIII-2 clauses for Manufacturer's Design Report documentation | 11.4, 12.5 | Verify in VIII-2 5.5.6 and Part 2 before quoting |
-| 12 | SolidWorks report section list, Ansys hydrostatic/bearing semantics, Ansys result catalogue | 9.1, 11.1, 12.1 | Practitioner knowledge; verify against vendor help when accessible |
-| 13 | Code_Aster command mapping (entire 2.4) and v17 shell-to-solid coupling status; pyramid support | 2.2.7, 5 | Read U-docs; run EDF's mixed cantilever test |
-| 14 | Razorpay webhook retry/ordering semantics; SAC code for SaaS; e-invoice obligations | 15.5, 15.6 | Razorpay docs; chartered accountant |
-| 15 | Browser performance on 1–10M-element surfaces; vtk.js VTU reader support | 11.10 | Prototype in Stage 5 |
+| 6 | How the engine behaves inside a job container: its helper processes and time budgets were measured on a 4-core, 15 GB machine, and a Light slot is 1 core and 4 GB | 4.9, 10.4, 17.9 | Run the corpus tier inside the slot limits before fixing the slot table; give mesh jobs a larger Light class if needed |
+| 7 | How many of the engine's pilot models reach a deck that CalculiX solves when the deck comes from ClearFEA's generator instead of the engine's writer (the engine's own figure was 47 of 62 with default settings) | 4.9, 19.5 | Record the baseline at fold-in |
+| 8 | Node/element ratios, memory and time per unknown for hexahedral meshes; mesh job times for the engine | 4.6, 10.3, 17.8 | Benchmark in gate step 6 |
+| 9 | Licences of the engine's dependencies inside one AGPL image (OpenCASCADE LGPL-2.1 with Apache-2.0 bindings, MMG LGPL with MIT bindings, SciPy BSD); Intel MKL redistribution terms; exact Gmsh linking-exception text; GPLv2-only aggregation | 17.11 | Short review by an open-source licensing lawyer, together with the contributor agreement |
+| 10 | SPS = max(3S, 2Sy) formula and the VIII-2 clauses for Manufacturer's Design Report documentation | 11.4, 12.5 | Verify in VIII-2 5.5.6 and Part 2 before quoting |
+| 11 | SolidWorks report section list, Ansys hydrostatic/bearing semantics, Ansys result catalogue | 9.1, 11.1, 12.1 | Practitioner knowledge; verify against vendor help when accessible |
+| 12 | Code_Aster command mapping (entire 2.4) and v17 shell-to-solid coupling status; pyramid support | 2.2.7, 5 | Read U-docs; run EDF's mixed cantilever test |
+| 13 | Browser performance on 1–10M-element surfaces; drawing mixed hex and tet result meshes | 11.10 | Measure on the launch acceptance models |
+| 14 | The default of two elements through the thickness for thin swept bodies | 4.10 | Check against the Lamé and nozzle cases |
+| 15 | FieldCraft's interface beyond what its documentation and screenshots show; its live app could not be run when this document was written | 13 | Compare against the live app before the ribbon layout is frozen |
+| 16 | As-built details quoted here from PROGRESS (bond equations, modal solver, built loads, the dashboard's tabs) | 5, 7.1, 10.1, 16, 20.1 | Status-map session (`docs/SPEC-STATUS.md`) |
+| 17 | The estimator's reported over-prediction (up to 8× on the live host) and its cause | 17.8 | Reproduce and fix in gate step 6 |
 
-### 21.2 Risks
+### 21.2 Open questions for the maintainer
+
+| # | Question | Needed by |
+|---|---|---|
+| 1 | Templates: is geometry generated by the worker (OpenCASCADE) or by Triya CAD 3D's pressure-vessel add-on? | Start of T1 |
+| 2 | How long may a nonlinear run be, and what does the longer lane look like? The answer depends on the compute a server has | Start of N1 |
+| 3 | Is linear hex (C3D8I) offered at launch for thermal runs, or does a linear thermal mesh stay tetrahedral? | Gate step 3 |
+| 4 | How are preparations named in the tree: numbered, or by their last step? | Gate step 3 |
+| 5 | The final list and artwork of the launch examples (13.4) | Gate step 2 |
+| 6 | Does the Triya CAD 3D fork export STEP reliably yet? | Start of T2 |
+| 7 | Are private project titles numbers-only "metadata" the dashboard may show, or content? | Gate step 2 |
+
+### 21.3 Risks
 
 | Risk | Mitigation in this specification |
 |---|---|
-| Reviewers reject open-solver reports | Verification record, pinned versions, dossier link, hand-calc slot, "analysis tool" wording; beta users who put reports in front of real inspectors |
-| Contact proves fragile behind a simple UI | Conservative defaults, convergence monitor, honest failure path billed by cause, manual's own tips encoded as fixes; Code_Aster as a later fallback |
-| Silent wrong answers from platform-side errors (units, face decomposition, pressure sign) | Tier E closed-form unit tests for every load/BC type; reaction balance on every run |
-| Hetzner hour rounding erodes margin on short jobs | 60-second minimum, Community box lane for short paid jobs, AWS per-second for medium jobs |
-| D1's 10 GB cap and single writer | Pointers-only schema, R2 for everything bulky, Postgres path kept open |
-| Scope creep from the "enterprise polish" requirement | The M/G split and the L1/L2/L3 gating: enterprise polish is defined as reviewer-facing evidence, not control count |
-| Solo bandwidth versus Code_Aster | Shells last in Phase 1; one solver at a time |
+| One maintainer with a full-time job | A gate instead of a date; a written cut line (20.2); a fixed order after launch; planned items greyed instead of half-built; a staged contribution policy that protects review time (18.5) |
+| Folding in the engine takes longer than hoped | It enters intact, behind one adapter, with its own tests as a tier; hex methods beyond one-to-one are first on the cut line |
+| Silent wrong answers at the hand-over (units, hex face numbering, bonds between unlike meshes, tags that moved) | Tag verification on every hand-over; closed-form unit tests for every load on every face type; hex-to-tet bond cases; reaction balance on every run (11.6, 19.5) |
+| The interface rebuild breaks what worked | One command registry; every existing browser test must pass in the new shell before anything is added (gate step 2) |
+| The seam drifts or grows | The rules of 17.14; three test suites that run without private code; an ADR for any change |
+| The split is read as a retreat from openness | The line is stated plainly (1.6); the workbench is complete for one organisation, including the whole engine; the seam is public so anyone can build their own rules on it |
+| The estimator is wrong and lanes inherit the error | Refit with hex rows; telemetry from every run; under-predictions treated as platform faults so users do not pay for them (10.7, 17.8) |
+| Reviewers reject open-solver reports | Verification record, pinned versions, verification cases anyone can rerun (19.6), hand-calculation slot, "analysis tool" wording (12) |
+| Contact proves fragile behind a simple UI (N1) | Conservative defaults, the convergence monitor, a failure path that counts nothing for platform causes, the manual's own tips encoded as fixes |
+| A security hole in the job sandbox exposes other users' data | Per-job containers with no host token, no network after download, the review of 18.3 with the engine included, isolation tests |
+| Scope creep, or a stall caused by comparing with other projects | The cut line; the fixed order; other open projects treated as companions (22.3) |
+| D1's 10 GB cap and single writer | Pointers-only schema; files in R2; written exit criteria and a tested export (17.7) |
 
-### 21.3 Decisions this document makes that the earlier reports left open (for the asker to confirm)
+---
 
-1. Gmsh is the primary mesher; Netgen is reached through Gmsh's Frontal algorithm rather than integrated separately.
-2. The deck's consistent unit system defaults to mm-tonne-s-MPa; SI (m) is selectable per project.
-3. Phase 0 ships averaged stresses only, labelled as such, with the integration-point maximum shown alongside; unaveraged display is Phase 1.
-4. "No separation" contact moves to Good-to-have pending validation (flagged in 0.5).
-5. Local coordinate systems are pulled into Phase 1 as Must-have because remote loads, cylindrical results and SCL hoop directions depend on them.
-6. DOCX joins PDF as a Phase 0 Must-have report format.
-7. GitHub OIDC is a Phase 0 sign-in option alongside Google.
-8. The Community tier gets a 60-second billing floor equivalent on paid tiers (per-run minimum), not a change to its own quotas.
+## 22. Community and companion projects
+
+### 22.1 Where the community lives
+
+| Place | For | Notes |
+|---|---|---|
+| **Feedback command** in the workbench (Tools tab) | Users | Sends a note with the run or project identifier and the browser details, never the model. Where it goes is the server's choice (17.15); by default it opens this repository's issue form |
+| **GitHub** issues, pull requests and Discussions | Contributors, and users of their own servers | Bugs, code, design discussion, requests (18.5) |
+| **Changelog** | Everyone | Release notes written for users |
+
+### 22.2 Contributing
+
+Contributions are welcome under the staged policy of 18.5 and a contributor licence agreement. The agreement exists for one stated reason: the hosted service runs this code together with private code, which is only lawful if the project holds the right to do so for every line. It also keeps open the option of releasing reusable libraries under MIT or Apache-2.0 later.
+
+### 22.3 Companion projects
+
+1. **tangency-labs.** Write to them: say what ClearFEA is, acknowledge that the workspace-and-ribbon structure follows FieldCraft's, and propose one concrete experiment. FieldCraft can write Abaqus-format input decks ([FieldCraft repository](https://github.com/tangency-labs/fieldcraft)), and CalculiX reads a large part of that format. "Model offline in FieldCraft, cross-check on CalculiX in ClearFEA" would give both projects independent evidence, since two unrelated solvers agreeing is worth more than either alone. It needs the sandboxed deck job of the platform block. One thing to be straightforward about: FieldCraft's own rules keep its developers from reading GPL and AGPL code, so cooperation happens through files, formats and results, not shared source.
+2. **SolidCraft.** Triya CAD 3D is a fork; fixes that are not specific to pressure vessels go upstream.
+3. **CalculiX, Gmsh, OpenCASCADE, MMG, Code_Aster, PrePoMax.** Report bugs upstream with the minimal case; credit them in the app and in every report's software list.
+4. **Teachers.** A class using ClearFEA for coursework gives returning users, examples and plain feedback in one step. The verification cases are ready-made exercises.
+
+### 22.4 Continuity
+
+Maintenance mode is allowed. In a busy month the workbench stays at its last release; the roadmap page says so. The commitment is measured in years, not in weekly output. Because the workbench is complete and self-hostable, its users are never dependent on one server staying up.
+
+---
+
+## Appendix A. Decision record of 2026-12-09
+
+Decisions taken in the planning interview that produced this document, as far as they concern the workbench. `docs/DECISIONS.md` records each as an ADR. Decisions about the hosted service (its environments, compute, sign-up and launch) are recorded with it. Where a decision of 2026-11-21 is not listed here, it stands.
+
+| # | Topic | Decision | Section |
+|---|---|---|---|
+| 1 | Open and private | The workbench is public and complete for one organisation; a hosted service's operations layer is private and reaches it only through the extension seam | 1.6, 17.14 |
+| 2 | Screens | The workbench is one public application. A hosted service's website and console are separate applications; inside the workbench only the listed touchpoints follow the server's capabilities | 17.15 |
+| 3 | Grey-zone items | Public: usage metering and the Usage page, lanes and slots on one host, the estimator, Google and GitHub sign-in with an allowlist, spaces, share links, team spaces, examples, today's dashboard, the verification suite. Not in this repository: quotas, fleet scheduling, open sign-up and waitlists, the library, single sign-on | 14, 15, 16, 17 |
+| 4 | Contributions | A contributor licence agreement replaces DCO sign-off before any outside pull request is merged | 18.5, 22.2 |
+| 5 | Interface | Four workspaces with ribbons, command search and a start page, following FieldCraft's structure; Ansys wording; the tree and status marks stay | 13 |
+| 6 | Examples | Anyone can open them read-only; sign-in is needed to change or run | 13.4 |
+| 7 | Launch analyses | The four linear analyses plus cylindrical support, bearing load, line load, pressure by formula, load-case combinations, path and XY plots; planned items greyed in the ribbon | 0.5, 13.3 |
+| 8 | mesh0 | Folded in as an intact public package inside the worker, at its state after Wave D, then frozen as a separate project | 4.9 |
+| 9 | Where meshing runs | On the server only. A browser preview is a possible experiment after launch | 4.9, 13.12 |
+| 10 | Engine features at launch | Everything that serves solid structural and thermal analysis from STEP. STL with wrap, inflation layers, shell meshes and large-assembly instancing are held back. Bonds stay the default between bodies; shared-face meshing is an option per group | 4.12, 7.1 |
+| 11 | Shells and fasteners | The engine's mid-surface, shell and fastener code is present and switched off until the Code_Aster and nonlinear blocks | 4.12, 20.3 |
+| 12 | Verification examples | The verification cases are published on the start page; users can copy and run them and compare with the reference | 19.6 |
+| 13 | Library and requests board | Not part of the workbench; hosted-service features built after launch | 14.4 |
+| 14 | Order after launch | First nonlinear slice, nozzle template, rest of nonlinear, remaining templates, Code_Aster, platform | 20.3 |
+| 15 | Cut line | Five groups may slip in a stated order; four things may not | 20.2 |
+| 16 | Documents | This file specifies the workbench only; the hosted service has its own specification | 0.2 |

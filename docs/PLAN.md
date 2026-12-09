@@ -1,8 +1,8 @@
 # Plan
 
-Phase 0 builds a fully working prototype on localhost. It starts with a thin end-to-end slice and widens in steps. Every milestone ends in a usable state, with its verification cases passing.
+Milestones M0 to M17 built the prototype: a thin end-to-end slice first, widened in steps, then put live as a closed beta. They are closed and are kept below as history. Milestones M18 to M24 take the prototype to the launch scope of `docs/SPEC.md` version 3.0, one milestone per step of the launch gate (SPEC 20.2). Every milestone ends in a usable state, with its verification cases passing.
 
-Task status is tracked in `PROGRESS.md`. Scope questions are answered by `DECISIONS.md`.
+Task status is tracked in `PROGRESS.md`. Scope questions are answered by `SPEC.md` and `DECISIONS.md`; what already exists is in `SPEC-STATUS.md`. A session builds a specification item only when this file names it (SPEC 0.8).
 
 ## Milestone summary
 
@@ -26,6 +26,13 @@ Task status is tracked in `PROGRESS.md`. Scope questions are answered by `DECISI
 | M15 | Workbench tree and flow | SimScale-style tree, many meshes and runs per simulation, job status, profile page |
 | M16 | Coordinate systems and browser geometry | Local coordinate systems; STEP preview in the browser |
 | M17 | Results ribbon, polish and relaunch | Animation and a full results ribbon; design pass; colleagues back |
+| M18 | Gate step 1: seam and housekeeping | The extension seam with every call site; usage in seconds; no live site named in the code |
+| M19 | Gate step 2: workbench shell | Four workspaces from one command registry; start page, examples and visitor mode; spaces |
+| M20 | Gate step 3: Prepare | The engine behind one adapter; preparations and recipes; swept hexahedra; quality report and repair |
+| M21 | Gate step 4: Model, Solve, Results | Stress linearisation; the small extra supports and loads; path and XY plots; the Verification tab |
+| M22 | Gate step 5: touchpoints | The screens that follow the server's capabilities, each tested on and off |
+| M23 | Gate step 6: lanes and estimator | Slot classes, lanes by estimate, the estimator refitted |
+| M24 | Gate step 7: hardening | Sandbox review, isolation suite, export and deletion, a release tag |
 
 ## M0: Bootstrap
 
@@ -291,9 +298,136 @@ M16.1 then M16.2; M16.3 and M16.4 beside them.
 
 **Verification added across M11 to M17:** M16 adds cases for local coordinate systems; the rest changes no physics. Every milestone closes on a green phase-end run on main.
 
-## After Phase 0
+## The launch gate (M18 to M24)
 
-Not planned in detail yet. In order: shells, face splitting, stress linearisation, run comparison, geometry revisions, nonlinear milestone. Deployment to Cloudflare, machine launch on AWS and real authentication moved into M10 for the closed beta (ADR-095). The public beta (more users, guided overlay, email notifications, recruitment, real payments) is planned after M10.
+**Decided by Shubham on 2026-12-09** (ADR-148 to ADR-163, specification version 3.0). The workbench is ready for a public launch when every step of SPEC 20.2 is green. The gate decides, not a date. One milestone below is one gate step, with the step's contents as numbered tasks and the step's exit test. M19, M20 and M21 are the bulk of the work and can overlap; the others run in order.
+
+How to read a task:
+
+- It names the specification sections that define it. Read those sections and their rows in `SPEC-STATUS.md` first.
+- **Physics-critical** means it changes a module listed in `CLAUDE.md`: its pull request says so and carries the verification table. **Seam** means it changes `apps/api/src/extensions.ts` or a call site, and is flagged the same way. **Sensitive** means a maintainer-only path (SPEC 18.5).
+- **cut N** is the cut line of SPEC 20.2 (ADR-162): if time presses, the task moves to the first releases after launch, in that order, and its command shows greyed in the ribbon until it ships. **Never cut** marks the four things that may not slip.
+- Every new load, support or analysis type lands with at least one verification case and a row in the coverage matrix of `VERIFICATION.md`. The cases each step owes are in SPEC 19.5.
+
+### M18: Gate step 1, seam and housekeeping
+
+**Goal:** the extension seam exists with open defaults and every call site, usage is counted in seconds of solver time, and nothing in the code names a live site.
+
+Housekeeping done before the tasks:
+
+- [x] The contributor licence agreement replaces the DCO sign-off (ADR-147).
+- [x] The documents are realigned to specification version 3.0: `README.md`, `CLAUDE.md`, ADR-148 to ADR-163, this plan, `PROGRESS.md`, `SPEC-STATUS.md`, `SESSION-PROMPTS.md`; the launch report is removed.
+
+Tasks:
+
+- [ ] M18.1 **The seam's file, with no call sites.** `apps/api/src/extensions.ts` with the interfaces, the shared types and the open defaults of SPEC 17.14 and the capabilities shape of 17.15; `buildWorker(ext)` returning the Worker's `fetch` and `scheduled` handlers; `apps/api/src/index.ts` ends with `export default buildWorker(openDefaults)`. Nothing calls an interface yet, so behaviour does not change. The fast tier fails on an import of a private package name or of a path containing `commercial` (17.14 rule 6). `ARCHITECTURE.md` gains a section "Extensions". An ADR records the seam. Seam.
+- [ ] M18.2 **Call sites for people and jobs.** `abuse.checkSignUp` in the sign-in module's `user.create.before` hook, the allowlist check becoming the open default's answer; `entitlements.standing` at session creation and in `requireUser` for every route that edits or queues; `abuse.checkJob` and `entitlements.checkRun` in `queueRefusal`, after this repository's own limits; a SHA-256 of every uploaded geometry on its record, passed to `checkJob` (17.6, 18.4); `hooks.onUserCreated` and `hooks.onJobFinished`; `routes.mount` and `routes.scheduled` in `buildWorker`; `GET /api/capabilities` with everything optional off (17.15). The recording fake and the denying fake of 17.14 rule 8 with their suites. Seam.
+- [ ] M18.3 **Call sites for scheduling and machines.** `scheduler.admit` in `queueRefusal`; `scheduler.pick` and `scheduler.hostMayClaim` in `POST /internal/jobs/claim` and `POST /internal/hosts/check-in`, the atomic claim staying in this repository; `scheduler.load` behind a new `GET /api/load`; `provisioner.ensure` where `ensureMachines` is called today. The open defaults are the rules of SPEC 17.5 as built (ADR-112, ADR-121). Seam.
+- [ ] M18.4 **Usage in seconds.** SPEC 15 and 0.8 item 6. The ledger's unit becomes integer seconds of solver time, with the conversion and its migration recorded as an ADR before the change (15.7 item 1); entry kinds use, return and grant; `grantSeconds(db, userId, seconds, reason, actor)` as the only way in from outside the billing module, with `hooks.onLedgerEntry`; the `SELF_HOSTED` switch retired and no refusal for a balance; the daily storage charge switched off, its measurement kept (15.6); the Wallet page becomes the Usage page; the forbidden words leave every user-facing string, with an automated check that finds none. The storage settings start at 2 GiB free and 14 days for raw output, by a migration of the two rows (ADR-164). Physics-critical (`apps/api/src/billing/`).
+- [ ] M18.5 **Production configuration as inputs.** `apps/api/scripts/productionConfig.mjs` takes the domain and the Worker name as inputs; nothing in the repository's code names a live site (SPEC 17.12).
+
+Order: M18.1, M18.2, M18.3, M18.4, M18.5, one after another: each changes `apps/api/src/index.ts` or the files around it.
+
+Held for the maintainer's word (confirmed 2026-12-09, ADR-164): the "deploy your own" workflow (SPEC 17.12), which replaces the workflow that deploys release tags (ADR-146). It is part of this step and its exit test needs it, but it is not started until the maintainer says so, since it ends this repository's deploys.
+
+**Exit:** `make test` green with the three seam suites of SPEC 17.14 (open defaults, a recording fake, a denying fake); ledger tests green; an automated check finds none of the forbidden words in user-facing strings; no workflow in this repository can reach a live deployment.
+
+### M19: Gate step 2, workbench shell
+
+**Goal:** the interface is four workspaces drawn from one command registry, with a start page that carries examples anyone can open, and every owned record belongs to a space.
+
+- [ ] M19.1 Command registry (SPEC 13.3): every existing ribbon command as one entry (name, tooltip, icon, level, workspace, tab, group, planned or not, shortcut, action); the ribbon drawn from it.
+- [ ] M19.2 The four workspaces, Prepare, Model, Solve and Results, with the ribbons of SPEC 13.3: existing commands placed, planned items greyed with their block; the switcher, Ctrl+1 to Ctrl+4 and the rules of 13.2; Simple and Advanced modes (0.6); the layout of 13.1. Never cut.
+- [ ] M19.3 Every existing browser test (E-01 to E-12) passes in the new shell, before anything is added to it.
+- [ ] M19.4 Spaces (SPEC 14.2): every owned record belongs to a space; a personal space per user whose id equals the user's id; one policy function `can(user, action, record)` in the data-access layer; the system-owned space. Its own reviewed migration with isolation tests (17.7). Sensitive.
+- [ ] M19.5 Start page at `/app` (SPEC 13.4): New, Recent and Projects (as built in M14), the Examples and Verification tabs, Usage.
+- [ ] M19.6 The launch examples (SPEC 13.4): `packages/spec/samples/manifest.json` and the models beside it, each made for this project and sized for the quick lane; held as records of the system space by running each through the full platform path. The final list and artwork are the maintainer's (21.2 question 5). Never cut.
+- [ ] M19.7 Visitor mode (SPEC 13.4): read-only pages at `/app/s/<id>` for examples and verification cases; a prompt on edit, Generate, Run and Copy; "Copy to my projects" for a signed-in user, with the stored run. Isolation tests: a visitor reads examples and nothing else.
+- [ ] M19.8 GitHub sign-in beside Google, with the same allowlist (SPEC 14.1). Sensitive.
+- [ ] M19.9 Admin role (SPEC 16.1): a `role` on the user record in place of the `ADMIN_EMAIL` check, which stays only to make the first admin; a stated reason on every audited action that affects a user.
+- [ ] M19.10 Command search, Ctrl+K, over the registry (SPEC 13.5). cut 4.
+
+Order: M19.1, M19.2, M19.3 first; M19.4 before M19.6 and M19.7.
+
+**Exit:** every existing browser test passes in the new shell; a visitor opens an example read-only and is prompted on Run; sign in and copy; isolation tests pass with spaces and the system space.
+
+### M20: Gate step 3, Prepare
+
+**Goal:** geometry preparation and meshing run on the engine behind one adapter, bodies that can be swept are meshed with hexahedra, and a mesh carries a quality verdict before anything is solved.
+
+- [ ] M20.1 Fold the engine in, not connected (SPEC 4.9, ADR-155): `worker/mesh0_mesher/` intact at its pinned commit; its pinned dependencies in `worker/uv.lock`; its own tests and part corpus as a test tier; the baseline of that tier recorded (21.1 items 6 and 7).
+- [ ] M20.2 The adapter, `worker/clearfea_worker/prep/` (SPEC 4.9): the `import` job through the engine; `topology.json` with fingerprints, the check report and the sweep class per body; every hand-over verified; units converted at the adapter only. Physics-critical.
+- [ ] M20.3 Preparations and recipes (SPEC 3.8, 3.4): `prep-recipe.schema.json` version 1 in `packages/spec`; the preparation record and its migration; the `prepare` job in a Light slot, with a preview per step; re-mapping by name, tag and fingerprint with a mapping report; the preparations history.
+- [ ] M20.4 Volume mesh version 3 (SPEC 4.9), version 2 still readable; the `mesh` job through the engine with the sizing set of 4.1 and 4.2; reuse by preparation hash and mesh-settings hash (4.8).
+- [ ] M20.5 Hexahedra in the deck generator (SPEC 4.10, 5): C3D20R and C3D20, every face-based load of Sections 8 and 9 on hex faces, consistent nodal forces on 8-node faces; a deck snapshot per face-based load on hex faces. Physics-critical.
+- [ ] M20.6 Hexahedra in bonds (SPEC 7.1): a swept body tied to its tetrahedral neighbour by equations; shared-face meshing as an option per group of bodies (3.3). Physics-critical.
+- [ ] M20.7 Hexahedra in the result reader and the viewer (SPEC 4.10 item 4): fields, exterior surface, cut planes, iso-surfaces and probes on meshes that mix C3D10 and C3D20R. Physics-critical.
+- [ ] M20.8 Sweeps exposed (SPEC 4.10): one-to-one; then stacked and revolved (cut 1); then blocks (cut 1, the first to slip). Method per body, sweepable bodies with reasons, source and target.
+- [ ] M20.9 Quality gate, quality report and automatic repair (SPEC 4.3, 4.4, 4.11), and the failure diagnostics of 4.5.
+- [ ] M20.10 The Prepare ribbon's launch commands (SPEC 13.3, 3.1 to 3.3): healing options, the geometry check panel, small features, split by plane, imprint, share topology, suppress body; measure and mass properties; saved selections, with "From CAD names" for `NS_` tags; defeature, merge faces and collapse edges (cut 2); the size and method panels; mesh export.
+- [ ] M20.11 The estimate card (SPEC 4.6) before Generate and before Run.
+- [ ] M20.12 Verification (SPEC 19.5): the hex, hex-to-tet bond, blocks, preparation and repair cases; the corpus tier; the nozzle-on-shell acceptance case with a swept shell.
+
+Order: M20.1, M20.2, M20.3 and M20.4 in turn; M20.5 to M20.7 before M20.8.
+
+**Exit:** the hex, bond, preparation and repair cases of SPEC 19.5 pass; the corpus tier is at its baseline; deck snapshots cover every face-based load on hex faces; the nozzle with a swept shell runs in the standard lane on the staging host.
+
+### M21: Gate step 4, Model, Solve, Results
+
+**Goal:** the small extras of the launch scope, stress linearisation, and verification cases a user can run and compare.
+
+- [ ] M21.1 Stress linearisation (SPEC 11.4): the classification line, odd-point sampling, both linearisation modes, the tables per line, category tags and ratios against limits the user entered, the report tables; no verdict words. Physics-critical. Never cut.
+- [ ] M21.2 Cylindrical support (SPEC 8.1). Physics-critical.
+- [ ] M21.3 Bearing load, line load and pressure by formula (SPEC 9.1). Physics-critical. cut 3.
+- [ ] M21.4 Load cases and combinations (SPEC 9.1). cut 3.
+- [ ] M21.5 Path plots (SPEC 11.3); XY plots (cut 4).
+- [ ] M21.6 The Verification tab's case pages with copy-and-run and the comparison panel (SPEC 19.6). Copy-and-run with the panel is cut 5; the read-only pages may not slip.
+
+**Exit:** the cases of SPEC 19.5 for each task pass; a browser test copies, runs and compares a verification case.
+
+### M22: Gate step 5, touchpoints
+
+**Goal:** the places where the screens follow the server's capabilities (SPEC 17.15), and nowhere else.
+
+- [ ] M22.1 The web app reads `GET /api/capabilities` once at start; the sign-in screen follows `signIn.providers`, `signIn.challenge` and `access`.
+- [ ] M22.2 The visitor prompt's wording; the banner and read-only state for an account whose standing is waiting or suspended.
+- [ ] M22.3 The title-bar meter from `/api/usage` and the load indicator from `/api/load`.
+- [ ] M22.4 The run dialog's refusal text: the server's own words and, where given, the time to try again (SPEC 13.8).
+- [ ] M22.5 The Publish command on a run, the feedback target and the footer's links and commits.
+
+**Exit:** each state is rendered in unit tests with its capability on and off; with everything off the screens are exactly the open default.
+
+### M23: Gate step 6, lanes and estimator
+
+**Goal:** jobs are sorted into lanes from their estimate and run in slot classes, and the estimate can be relied on.
+
+- [ ] M23.1 Slot classes in the compute manager (SPEC 10.4, 17.5): a slot table per host in its settings, Standard, Quick and Light; the check-in carries it; the statistics additions of 17.8.
+- [ ] M23.2 Lanes by estimate (SPEC 10.4): admission and stop times as rows of `settings`; a model over the standard lane refused before it is queued, with the limit and the remedies; quick jobs claimed before standard ones (17.5).
+- [ ] M23.3 The estimator refitted (SPEC 17.8): rows for hexahedral meshes and for the engine's mesh jobs; the reported over-prediction reproduced and closed (21.1 item 17); estimate against actual stored per run.
+- [ ] M23.4 The job-step benchmark with every slot busy (SPEC 10.4), confirming the slot table.
+
+**Exit:** the estimate is within ±20% of measured on the benchmark set (an inferred target, SPEC 20.2); one quick-lane and one standard-lane acceptance run finish inside their lanes on the staging host.
+
+### M24: Gate step 7, hardening
+
+**Goal:** the workbench is safe to open to people its operator does not know, and a tag marks it.
+
+- [ ] M24.1 Sandbox review with the engine inside the job container (SPEC 18.3, 17.9); its result in `docs/SECURITY.md` with any fixes it requires. Never cut.
+- [ ] M24.2 The isolation suite of SPEC 18.1, extended to spaces, preparations, examples and visitor mode. Never cut.
+- [ ] M24.3 `make kill-check` with slot classes.
+- [ ] M24.4 Export with files, and account deletion with its 30-day grace period (SPEC 14.5).
+- [ ] M24.5 The licences in the About box and the known-limitations page, `docs/LIMITATIONS.md` (SPEC 18.6, 19.4).
+- [ ] M24.6 A release tag, created by the maintainer.
+
+**Exit:** every item ticked in `PROGRESS.md` with its evidence; the verification, corpus and browser tiers green on the tag.
+
+### Specified for launch, in no gate step
+
+`SPEC-STATUS.md` lists Phase 0 must-have rows of the specification that are not built and that no gate step's contents name (its "Plan" column says "not placed"). They are not tasks. Decided 2026-12-09 (ADR-164): they stay unplaced until the gate step they would belong to starts. The maintainer places each in a milestone above, or leaves it for the releases after launch; until then no session builds them.
+
+## After the launch gate
+
+Not planned in detail. The order is SPEC 20.3 (ADR-161): the first releases carry anything moved by the cut line and the report's verification record; then N1, a first nonlinear slice; T1, the nozzle on a cylindrical shell; N2, the rest of nonlinear; T2, the remaining templates; A, Code_Aster; P, platform features.
 
 ## Working method
 
@@ -301,3 +435,4 @@ Not planned in detail yet. In order: shells, face splitting, stress linearisatio
 - A task is complete when its code is merged, its tests exist, and `PROGRESS.md` is updated.
 - If a task turns out much larger than expected, stop, split it in this file, and note why in `PROGRESS.md`.
 - Milestones close only after a full verification run and a full end-to-end run are green.
+- From M18 on, a milestone closes when its exit test above is met and the phase-end run is green on `main`; the corpus tier joins that run once M20.1 adds it.
