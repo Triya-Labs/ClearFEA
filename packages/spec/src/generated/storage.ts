@@ -14,7 +14,7 @@ import { validator } from "../validate";
 export type StorageKind = "geometry" | "mesh" | "results" | "rawOutput" | "report";
 
 /**
- * Wire shapes of the storage route (M8.6, ADR-086; docs/ARCHITECTURE.md section 4). Sizes are in bytes; money is in whole micro-credits (1,000,000 is one credit). Each message is a definition under $defs.
+ * Wire shapes of the storage route (M8.6, ADR-086; docs/ARCHITECTURE.md section 4). Sizes are in bytes. Each message is a definition under $defs.
  */
 export interface Storage {
   [k: string]: unknown;
@@ -49,7 +49,7 @@ export interface StorageRun {
   keptUntil: string | null;
 }
 /**
- * The signed-in user's storage: every file kept for them, by kind, against the free allowance, and the runs that hold raw solver output, newest first. The daily sweep removes raw output past its retention period and charges the bytes above the allowance at the rate per GiB per day.
+ * The signed-in user's storage: every file kept for them, by kind, against the free allowance, and the runs that hold raw solver output, newest first. The daily sweep removes raw output past its retention period. Storage above the allowance is shown, not charged (SPEC 15.6, ADR-169).
  *
  * This interface was referenced by `Storage`'s JSON-Schema
  * via the `definition` "StorageView".
@@ -60,10 +60,6 @@ export interface StorageView {
    * The free allowance.
    */
   freeBytes: number;
-  /**
-   * Micro-credits per GiB per day stored above the allowance.
-   */
-  ratePerGibDay: number;
   /**
    * Days raw solver output is kept after a run ends unless the run is pinned.
    */

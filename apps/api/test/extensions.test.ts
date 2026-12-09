@@ -19,6 +19,7 @@ import {
   validateRunResponse,
   validateSessionResponse,
   validateSimulationResponse,
+  validateUsageMeter,
 } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
@@ -491,6 +492,9 @@ const throwing: Extensions = {
     onJobFinished: async () => {
       throw new Error("onJobFinished failed in the fake");
     },
+    onLedgerEntry: async () => {
+      throw new Error("onLedgerEntry failed in the fake");
+    },
   },
 };
 
@@ -861,8 +865,10 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
     const seen = recording();
     const { job, done } = await finishMesh(buildApp(seen.ext), "box-light");
     expect(done.status).toBe(200);
-    // 2.5 s on the machine is 3 billed seconds (per started second), charged since the mesh succeeded.
+    // 2.5 s on the machine is 3 seconds (per started second), counted since the mesh succeeded.
     expect(seen.of("hooks.onJobFinished")).toEqual([[{ id: job.id, ownerId: ALICE, type: "mesh", status: "succeeded", seconds: 3, host: "box" }]]);
+    // Its ledger entry is told to onLedgerEntry too (M18.4, ADR-169).
+    expect(seen.of("hooks.onLedgerEntry")).toEqual([[{ ownerId: ALICE, seconds: 3, kind: "use" }]]);
 
     // A job that is not metered counts no solver time; a worker that is no host's is named as it names itself.
     const noop = await createJob(env.DB, BOB, "noop");
@@ -874,6 +880,8 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
     });
     expect(ended.status).toBe(200);
     expect(seen.of("hooks.onJobFinished")[1]).toEqual([{ id: noop.id, ownerId: BOB, type: "noop", status: "succeeded", seconds: 0, host: "lone-worker" }]);
+    // A job that counts nothing has no ledger entry to tell.
+    expect(seen.of("hooks.onLedgerEntry")).toHaveLength(1);
   });
 
   it("a hook runs in waitUntil: the answer does not wait for it", async () => {
@@ -1134,7 +1142,7 @@ describe("the waiting-standing fake: an account held to reading", () => {
     expect(session.ok && session.value.user).toMatchObject({ id: ALICE, standing: "waiting", standingMessage: WAITING_WORDS });
 
     // Reading: its projects, its simulation, its run, its jobs.
-    for (const path of ["/api/projects", `/api/simulations/${work.meshed}`, `/api/runs/${work.runId}`, "/api/jobs", "/api/wallet"]) {
+    for (const path of ["/api/projects", `/api/simulations/${work.meshed}`, `/api/runs/${work.runId}`, "/api/jobs", "/api/usage"]) {
       expect((await call(built, "GET", path, { cookie: alice })).status, path).toBe(200);
     }
     expect((await call(built, "HEAD", "/api/projects", { cookie: alice })).status).toBe(200);
@@ -1222,29 +1230,31 @@ describe("a hook that throws changes nothing (SPEC 17.14 rule 2)", () => {
     const geometryId = await geometryRow();
     const simulationId = await simulationOn(geometryId, alice);
     expect((await call(app, "POST", `/api/simulations/${simulationId}/mesh`, { cookie: alice })).status).toBe(201);
-    const charged = async () => (await listLedger(env.DB, ALICE)).filter((entry) => entry.reason !== "grant");
-    const before = (await charged()).length;
+    const used = async () => (await listLedger(env.DB, ALICE)).filter((entry) => entry.kind === "use");
+    const before = (await used()).length;
 
     const { job, done } = await finishMesh(buildApp(throwing));
     // The worker is answered as ever.
     expect(done.status).toBe(200);
     expect((await done.json<{ job: { status: string } }>()).job.status).toBe("succeeded");
     // Recorded: the job has ended with its time, and its mesh is ready.
-    const row = await env.DB.prepare("SELECT status, billed_seconds, cost FROM jobs WHERE id = ?").bind(job.id).first<{ status: string; billed_seconds: number; cost: number }>();
+    const row = await env.DB.prepare("SELECT status, billed_seconds FROM jobs WHERE id = ?").bind(job.id).first<{ status: string; billed_seconds: number }>();
     expect(row).toMatchObject({ status: "succeeded", billed_seconds: 3 });
     const mesh = await env.DB.prepare("SELECT status, node_count FROM meshes WHERE id = ?").bind(job.targetId).first();
     expect(mesh).toEqual({ status: "ready", node_count: MESH_RESULT.nodes });
     // Counted: the ledger has its entry.
-    const entries = await charged();
+    const entries = await used();
     expect(entries).toHaveLength(before + 1);
-    expect(entries.at(-1)).toMatchObject({ jobId: job.id, amount: -(row?.cost ?? Number.NaN) });
-    // And the throw is logged, not lost.
-    expect(errors).toHaveBeenCalledTimes(1);
-    expect(String(errors.mock.calls[0]?.[0])).toContain("The onJobFinished hook of the extension seam threw");
+    expect(entries.at(-1)).toMatchObject({ jobId: job.id, kind: "use", seconds: row?.billed_seconds ?? Number.NaN });
+    // And both throws are logged, not lost.
+    expect(errors).toHaveBeenCalledTimes(2);
+    const logged = errors.mock.calls.map((call) => String(call[0]));
+    expect(logged.some((line) => line.includes("The onJobFinished hook of the extension seam threw"))).toBe(true);
+    expect(logged.some((line) => line.includes("The onLedgerEntry hook of the extension seam threw"))).toBe(true);
     errors.mockRestore();
   });
 
-  it("leaves the new account created, with its grant and its session", async () => {
+  it("leaves the new account created, with its session", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     await env.DB.prepare("INSERT INTO allowed_emails (email) VALUES ('unlucky@seam.test')").run();
     const built = buildApp(throwing);
@@ -1252,10 +1262,6 @@ describe("a hook that throws changes nothing (SPEC 17.14 rule 2)", () => {
     expect(location.searchParams.get("error")).toBeNull();
     expect(await userCount("unlucky@seam.test")).toBe(1);
     expect((await call(built, "GET", "/api/session", { config: GOOGLE, cookie })).status).toBe(200);
-    const grant = await env.DB.prepare(
-      "SELECT reason FROM ledger_entries WHERE owner_id = (SELECT id FROM users WHERE email = 'unlucky@seam.test')",
-    ).all();
-    expect(grant.results).toEqual([{ reason: "grant" }]);
     expect(errors.mock.calls.some(([message]) => String(message).includes("The onUserCreated hook of the extension seam threw"))).toBe(true);
     errors.mockRestore();
   });
@@ -1530,6 +1536,32 @@ describe("GET /api/load (SPEC 17.14 Scheduler.load, 17.15)", () => {
       expect(body.ok && body.value).toEqual({ state: "busy", waitSeconds: { solve: 240 } });
     }
     expect(asked).toEqual(["load"]);
+  });
+});
+
+describe("GET /api/usage (SPEC 15.5, 17.14 Entitlements.usage)", () => {
+  it("shows used today only with the open default, which has no quota", async () => {
+    const alice = await signIn("alice");
+    const seen = recording();
+    const response = await call(buildApp(seen.ext), "GET", "/api/usage", { cookie: alice });
+    expect(response.status).toBe(200);
+    const body = validateUsageMeter(await response.json());
+    if (!body.ok) throw new Error(body.errors.join(" "));
+    expect(body.value.quota).toBeNull();
+    expect(body.value.usedTodaySeconds).toBeGreaterThanOrEqual(0);
+    expect(seen.of("entitlements.usage")).toEqual([[ALICE]]);
+    expect(openDefaults.capabilities(env).quota).toBe(false);
+  });
+
+  it("shows a server's quota as its Entitlements.usage answers it", async () => {
+    const alice = await signIn("alice");
+    const quota = { allowanceSeconds: 3600, usedSeconds: 1200, nextReturnAt: "2026-12-10T00:00:00.000Z" };
+    const rationed: Extensions = {
+      ...openDefaults,
+      entitlements: { ...openDefaults.entitlements, usage: async () => quota },
+    };
+    const body = validateUsageMeter(await (await call(buildApp(rationed), "GET", "/api/usage", { cookie: alice })).json());
+    expect(body.ok && body.value.quota).toEqual(quota);
   });
 });
 

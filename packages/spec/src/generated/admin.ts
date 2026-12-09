@@ -42,7 +42,7 @@ export interface AdminUser {
    */
   lastSignIn: string | null;
   /**
-   * Billed machine seconds of their jobs that finished this calendar month (UTC).
+   * Seconds their jobs that finished this calendar month (UTC) held a slot, rounded up per job.
    */
   machineSecondsThisMonth: number;
   /**
@@ -607,17 +607,13 @@ export interface CostsUser {
    */
   solveRuns: number;
   /**
-   * Their billed machine seconds.
+   * Seconds their jobs held a slot, rounded up per job, whether or not they counted.
    */
   machineSeconds: number;
   /**
-   * Micro-credits charged for jobs in the month.
+   * Solver time counted as use in the month (ADR-169): ledger uses less returns written in it.
    */
-  jobMicroCredits: number;
-  /**
-   * Micro-credits charged for storage in the month.
-   */
-  storageMicroCredits: number;
+  usedSeconds: number;
 }
 /**
  * One job type's usage in the month.
@@ -632,13 +628,13 @@ export interface CostsJobType {
    */
   jobs: number;
   /**
-   * Their billed machine seconds.
+   * Seconds their jobs held a slot, rounded up per job, whether or not they counted.
    */
   machineSeconds: number;
   /**
-   * Micro-credits charged for jobs in the month.
+   * Solver time counted as use in the month (ADR-169): ledger uses less returns written in it.
    */
-  jobMicroCredits: number;
+  usedSeconds: number;
 }
 /**
  * The month's usage over all users.
@@ -656,20 +652,16 @@ export interface CostsTotals {
    */
   solveRuns: number;
   /**
-   * Their billed machine seconds.
+   * Seconds their jobs held a slot, rounded up per job, whether or not they counted.
    */
   machineSeconds: number;
   /**
-   * Micro-credits charged for jobs in the month.
+   * Solver time counted as use in the month (ADR-169): ledger uses less returns written in it.
    */
-  jobMicroCredits: number;
-  /**
-   * Micro-credits charged for storage in the month.
-   */
-  storageMicroCredits: number;
+  usedSeconds: number;
 }
 /**
- * Answer of GET /api/admin/costs?month=YYYY-MM (M13.3, ADR-128): one calendar month's (UTC) usage by user and by job type, and the beta's monthly costs from the settings.
+ * Answer of GET /api/admin/costs?month=YYYY-MM (M13.3, ADR-128): one calendar month's (UTC) usage by user and by job type, and the server's monthly hosting amounts from the settings, a note for whoever runs it (ADR-169).
  *
  * This interface was referenced by `Admin`'s JSON-Schema
  * via the `definition` "CostsResponse".
@@ -677,16 +669,16 @@ export interface CostsTotals {
 export interface CostsResponse {
   month: string;
   /**
-   * What the solver host costs a month, in US cents (setting solver_host_monthly_cents).
+   * The solver host a month, in US cents (setting solver_host_monthly_cents).
    */
   solverHostCents: number;
   /**
-   * What Cloudflare costs a month, in US cents (setting platform_monthly_cents).
+   * The platform a month, in US cents (setting platform_monthly_cents).
    */
   platformCents: number;
   totals: CostsTotals;
   /**
-   * Users with any job or charge in the month, the most machine time first.
+   * Users with any job or ledger entry in the month, the most machine time first.
    */
   byUser: CostsUser[];
   /**

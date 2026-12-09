@@ -24,7 +24,6 @@ storage.get("/", async (c) => {
     storage: {
       usedBytes: use.usedBytes,
       freeBytes: settings.freeBytes,
-      ratePerGibDay: settings.ratePerGibDay,
       retentionDays: settings.retentionDays,
       parts: use.parts,
       runs: runs.map((run) => ({

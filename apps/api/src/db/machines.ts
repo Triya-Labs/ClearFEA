@@ -10,7 +10,6 @@ interface MachineSizeRow {
   name: string;
   cores: number;
   memory_bytes: number;
-  rate_per_hour: number;
 }
 
 /**
@@ -38,7 +37,7 @@ export function vpsMachines(env: Pick<Env, "MACHINES">): boolean {
 
 /**
  * True when runs are offered only the cloud sizes switched on: on cloud machines and on the
- * solver host, where a size sets a run's estimate and rate (ADR-107 item 5). Locally every size.
+ * solver host, where a size sets a run's estimate (ADR-107 item 5). Locally every size.
  */
 export function switchedSizesOnly(env: Pick<Env, "MACHINES">): boolean {
   return machineMode(env) !== "local";
@@ -48,16 +47,15 @@ export function switchedSizesOnly(env: Pick<Env, "MACHINES">): boolean {
 export async function listMachineSizes(db: D1Database, cloud = false): Promise<MachineSize[]> {
   const { results } = await db
     .prepare(
-      `SELECT name, cores, memory_bytes, rate_per_hour FROM machine_sizes
+      `SELECT name, cores, memory_bytes FROM machine_sizes
         ${cloud ? "WHERE cloud = 'on'" : ""}
-        ORDER BY rate_per_hour, name`,
+        ORDER BY memory_bytes, cores, name`,
     )
     .all<MachineSizeRow>();
   return results.map((row) => ({
     name: row.name,
     cores: row.cores,
     memoryBytes: row.memory_bytes,
-    ratePerHour: row.rate_per_hour,
   }));
 }
 
@@ -71,7 +69,7 @@ export async function listCloudSizes(db: D1Database): Promise<CloudMachineSize[]
   const { results } = await db
     .prepare(
       `SELECT name, cores, memory_bytes, cloud, is_default FROM machine_sizes
-        WHERE cloud IS NOT NULL ORDER BY rate_per_hour, name`,
+        WHERE cloud IS NOT NULL ORDER BY memory_bytes, cores, name`,
     )
     .all<{ name: string; cores: number; memory_bytes: number; cloud: "on" | "off"; is_default: number }>();
   return results.map((row) => ({

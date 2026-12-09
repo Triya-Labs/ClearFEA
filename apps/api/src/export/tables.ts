@@ -2,10 +2,9 @@
 // The dashboard's tables as the admin exports them (M13.4, ADR-113, ADR-129): what each holds,
 // its columns, and which time picks its rows for a date range. Read through the data-access layer
 // as the tabs read them, by the admin only; ids, addresses, statistics and failure messages, never
-// a project's name, model or results. Values stay in their stored units (seconds, bytes,
-// micro-credits), named in each heading.
+// a project's name, model or results. Values stay in their stored units (seconds, bytes), named
+// in each heading.
 
-import { MICRO_CREDITS } from "@clearfea/spec";
 import { listAllowed, listUsers } from "../db/allowlist";
 import { listAdminJobs } from "../db/adminJobs";
 import { usageBetween } from "../db/costs";
@@ -31,8 +30,8 @@ export const EXPORT_TABLES = [
   "users",
   "invited",
   "settings",
-  "costs-by-user",
-  "costs-by-type",
+  "usage-by-user",
+  "usage-by-type",
 ] as const;
 
 export type ExportTable = (typeof EXPORT_TABLES)[number];
@@ -41,9 +40,6 @@ const text = (header: string): Column => ({ header, kind: "text" });
 const number = (header: string): Column => ({ header, kind: "number" });
 const time = (header: string): Column => ({ header, kind: "time" });
 const yesNo = (header: string): Column => ({ header, kind: "boolean" });
-
-/** Micro-credits as credits, the unit the wallet and Costs tab show. */
-const credits = (micro: number): number => micro / MICRO_CREDITS;
 
 interface Definition {
   sheet: string;
@@ -75,7 +71,7 @@ const DEFINITIONS: Record<ExportTable, Definition> = {
       text("Failure cause"),
       text("Failure message"),
       number("Peak memory (bytes)"),
-      number("Billed machine time (s)"),
+      number("Machine time (s)"),
     ],
     // Jobs created in the range, oldest first.
     rows: async (db, range, limit) =>
@@ -247,7 +243,7 @@ const DEFINITIONS: Record<ExportTable, Definition> = {
       time("Last Google sign-in (UTC)"),
       number("Jobs finished in range"),
       number("Failed jobs in range"),
-      number("Billed machine time in range (s)"),
+      number("Machine time in range (s)"),
     ],
     // Every user (as now), with the jobs that finished in the range.
     rows: async (db, range, limit) =>
@@ -290,19 +286,18 @@ const DEFINITIONS: Record<ExportTable, Definition> = {
         .slice(0, limit)
         .map((s) => [s.name, s.group, s.label, s.value / s.scale, s.unit, s.value, s.scale, s.min, s.max]),
   },
-  "costs-by-user": {
-    sheet: "Costs by user",
+  "usage-by-user": {
+    sheet: "Usage by user",
     columns: [
       text("User"),
       text("Name"),
       text("Address"),
       number("Jobs finished"),
       number("Runs solved"),
-      number("Billed machine time (s)"),
-      number("Charged for jobs (credits)"),
-      number("Charged for storage (credits)"),
+      number("Machine time (s)"),
+      number("Solver time used (s)"),
     ],
-    // As the Costs tab counts a month: jobs that finished and charges written in the range.
+    // As the Month tab counts a month: jobs that finished and ledger entries written in the range.
     rows: async (db, range, limit) =>
       (await usageBetween(db, range)).byUser
         .slice(0, limit)
@@ -313,17 +308,16 @@ const DEFINITIONS: Record<ExportTable, Definition> = {
           u.jobs,
           u.solveRuns,
           u.machineSeconds,
-          credits(u.jobMicroCredits),
-          credits(u.storageMicroCredits),
+          u.usedSeconds,
         ]),
   },
-  "costs-by-type": {
-    sheet: "Costs by job type",
-    columns: [text("Job type"), number("Jobs finished"), number("Billed machine time (s)"), number("Charged (credits)")],
+  "usage-by-type": {
+    sheet: "Usage by job type",
+    columns: [text("Job type"), number("Jobs finished"), number("Machine time (s)"), number("Solver time used (s)")],
     rows: async (db, range, limit) =>
       (await usageBetween(db, range)).byType
         .slice(0, limit)
-        .map((t) => [t.type, t.jobs, t.machineSeconds, credits(t.jobMicroCredits)]),
+        .map((t) => [t.type, t.jobs, t.machineSeconds, t.usedSeconds]),
   },
 };
 

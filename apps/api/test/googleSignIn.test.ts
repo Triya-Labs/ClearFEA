@@ -142,7 +142,7 @@ async function sessionUser(jar: Jar) {
 }
 
 describe("Google sign-in", () => {
-  it("lets the admin in by the configured address, in any case, and makes them a user with the grant", async () => {
+  it("lets the admin in by the configured address, in any case, and makes them a user with no ledger entry", async () => {
     const { location, jar } = await signInWithGoogle({ sub: "g-admin", email: "admin.person@gmail.com" });
     expect(location.pathname).toBe("/app");
     expect(location.searchParams.get("error")).toBeNull();
@@ -151,13 +151,12 @@ describe("Google sign-in", () => {
     expect(user).toMatchObject({ login: "admin.person@gmail.com", name: "Test Person", admin: true });
     expect(user?.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 
-    const ledger = await env.DB.prepare("SELECT amount, balance, reason FROM ledger_entries WHERE owner_id = ?")
-      .bind(user?.id)
-      .all();
-    expect(ledger.results).toEqual([{ amount: 100_000_000, balance: 100_000_000, reason: "grant" }]);
+    // The sign-up grant is retired (SPEC 15.7 item 2, ADR-169): a new account starts with nothing.
+    const ledger = await env.DB.prepare("SELECT * FROM ledger_entries WHERE owner_id = ?").bind(user?.id).all();
+    expect(ledger.results).toEqual([]);
 
     // Signed-in routes take the Google session as they took the local one.
-    expect((await call("GET", "/api/wallet", { jar })).status).toBe(200);
+    expect((await call("GET", "/api/usage", { jar })).status).toBe(200);
   });
 
   it("refuses an address that is not invited, and keeps no trace of it", async () => {
@@ -324,14 +323,12 @@ describe("Google sign-in", () => {
     ]);
   });
 
-  it("gives a returning user their same account and no second grant", async () => {
+  it("gives a returning user their same account", async () => {
     const first = await signInWithGoogle({ sub: "g-admin", email: ADMIN });
     const second = await signInWithGoogle({ sub: "g-admin", email: ADMIN });
     const a = await sessionUser(first.jar);
     const b = await sessionUser(second.jar);
     expect(b.user?.id).toBe(a.user?.id);
-    const grants = await env.DB.prepare("SELECT COUNT(*) AS n FROM ledger_entries WHERE reason = 'grant'").first<{ n: number }>();
-    expect(grants?.n).toBe(1);
   });
 
   it("signs out by ending the session, not only the cookie", async () => {
@@ -357,7 +354,7 @@ describe("Google sign-in", () => {
     const config = { ...GOOGLE, GOOGLE_CLIENT_ID: undefined, BETTER_AUTH_SECRET: "" };
     for (const [method, path] of [
       ["GET", "/api/session"],
-      ["GET", "/api/wallet"],
+      ["GET", "/api/usage"],
       ["POST", "/api/auth/sign-in/social"],
     ] as const) {
       const response = await call(method, path, { config, json: method === "POST" ? { provider: "google" } : undefined });
@@ -368,7 +365,7 @@ describe("Google sign-in", () => {
   });
 
   it("refuses everything signed-in for an unknown sign-in mode", async () => {
-    const response = await call("GET", "/api/wallet", { config: { ...GOOGLE, AUTH_MODE: "both" } });
+    const response = await call("GET", "/api/usage", { config: { ...GOOGLE, AUTH_MODE: "both" } });
     expect(response.status).toBe(503);
   });
 });

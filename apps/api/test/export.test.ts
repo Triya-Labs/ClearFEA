@@ -182,12 +182,12 @@ describe("GET /api/admin/export (M13.4)", () => {
     expect(rows[1]?.[19]).toBe("3600");
   });
 
-  it("counts the users' and costs' jobs by when they finished, as the tabs do", async () => {
+  it("counts the jobs of the users and usage tables by when they finished, as the tabs do", async () => {
     const users = await csvRows(await get("users.csv?from=2026-10-01&to=2026-10-31"));
     const aliceRow = users.find((row) => row[0] === ALICE);
     expect(aliceRow?.slice(5)).toEqual(["2", "1", "3610"]);
-    const costs = await csvRows(await get("costs-by-type.csv?from=2026-10-01&to=2026-10-01"));
-    expect(costs.slice(1).map((row) => row.slice(0, 3))).toEqual([
+    const byType = await csvRows(await get("usage-by-type.csv?from=2026-10-01&to=2026-10-01"));
+    expect(byType.slice(1).map((row) => row.slice(0, 3))).toEqual([
       ["solve", "1", "3600"],
       ["noop", "1", "10"],
     ]);
@@ -226,8 +226,8 @@ describe("GET /api/admin/export (M13.4)", () => {
       "Users",
       "Invited",
       "Settings",
-      "Costs by user",
-      "Costs by job type",
+      "Usage by user",
+      "Usage by job type",
     ]);
     expect(sheets.length).toBe(EXPORT_TABLES.length);
     expect(files["xl/worksheets/sheet1.xml"]).toContain("<t>oct22</t>");

@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Storage per user (M8.6, ADR-086): what is kept, by kind, against the free allowance; pins;
-// the daily sweep that removes raw solver output past its retention period and charges storage
-// above the allowance once a day; and a rerun of a run's frozen setup that regenerates it.
-import {
-  type SimulationSpec,
-  validateRunResponse,
-  validateStorageResponse,
-  validateWalletResponse,
-} from "@clearfea/spec";
+// the daily sweep that removes raw solver output past its retention period and, since M18.4,
+// charges nothing (ADR-169); and a rerun of a run's frozen setup that regenerates it.
+import { type SimulationSpec, validateRunResponse, validateStorageResponse } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { createScheduledController } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { GIB, storageDayCost } from "../src/billing/storage";
 import { storageKind, sweepStorage } from "../src/db/storage";
 import handler from "../src/index";
 import { userProject } from "../src/db/projects";
@@ -64,8 +58,8 @@ async function runRow(ageDays: number, status: "succeeded" | "solving" = "succee
   const finished = new Date(Date.now() - ageDays * DAY).toISOString();
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO jobs (id, owner_id, type, target_id, status, machine_size, rate_per_hour)
-       VALUES (?, ?, 'solve', ?, ?, 'small', 500000)`,
+      `INSERT INTO jobs (id, owner_id, type, target_id, status, machine_size)
+       VALUES (?, ?, 'solve', ?, ?, 'small')`,
     ).bind(jobId, aliceId, id, done ? status : "running"),
     env.DB.prepare(
       `INSERT INTO runs (id, owner_id, simulation_id, mesh_id, spec, status, job_id, files, result, created_at, finished_at)
@@ -112,19 +106,13 @@ async function runOf(id: string) {
   return checked.value.run;
 }
 
-async function walletOf(cookie: string) {
-  const response = await call("GET", "/api/wallet", cookie);
-  const checked = validateWalletResponse(await response.json());
-  if (!checked.ok) throw new Error(checked.errors.join(" "));
-  return checked.value.wallet;
-}
+const GIB = 2 ** 30;
 
 beforeEach(async () => {
   const listed = await env.FILES.list();
   if (listed.objects.length > 0) await env.FILES.delete(listed.objects.map((o) => o.key));
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM storage_charges"),
-    env.DB.prepare("DELETE FROM ledger_entries WHERE reason <> 'grant'"),
+    env.DB.prepare("DELETE FROM ledger_entries"),
     env.DB.prepare("DELETE FROM runs"),
     env.DB.prepare("DELETE FROM meshes"),
     env.DB.prepare("DELETE FROM jobs"),
@@ -132,7 +120,6 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM geometries"),
     env.DB.prepare("UPDATE settings SET value = 5368709120 WHERE name = 'storage_free_bytes'"),
     env.DB.prepare("UPDATE settings SET value = 30 WHERE name = 'raw_output_retention_days'"),
-    env.DB.prepare("UPDATE settings SET value = 10000 WHERE name = 'storage_rate_per_gib_day'"),
   ]);
   geometryId = crypto.randomUUID();
   simulationId = crypto.randomUUID();
@@ -159,29 +146,6 @@ beforeEach(async () => {
   await env.FILES.put(`owners/${aliceId}/report/logo`, "l".repeat(7));
 });
 
-describe("storageDayCost", () => {
-  it("is zero at or below the allowance", () => {
-    expect(storageDayCost(0, 0, 10000)).toBe(0);
-    expect(storageDayCost(GIB, GIB, 10000)).toBe(0);
-  });
-
-  it("charges the bytes above the allowance at the rate per GiB, rounded to the nearest micro-credit", () => {
-    expect(storageDayCost(3 * GIB, GIB, 10000)).toBe(20000);
-    expect(storageDayCost(GIB + GIB / 2, GIB, 3)).toBe(2); // 1.5 rounds up
-    expect(storageDayCost(GIB + GIB / 4, GIB, 2)).toBe(1); // 0.5 rounds up
-    expect(storageDayCost(GIB + 1000, GIB, 10000)).toBe(0); // 0.0093 rounds down
-  });
-
-  it("stays exact for sizes whose product passes 2^53", () => {
-    expect(storageDayCost(1000 * GIB, 0, 1_000_000_007)).toBe(1_000_000_007_000);
-  });
-
-  it("refuses sizes that are not whole numbers of bytes", () => {
-    expect(() => storageDayCost(1.5, 0, 1)).toThrow(RangeError);
-    expect(() => storageDayCost(1, -1, 1)).toThrow(RangeError);
-  });
-});
-
 describe("storageKind", () => {
   it("sorts every key the API writes", () => {
     expect(storageKind("geometries/g/model.step")).toBe("geometry");
@@ -202,7 +166,6 @@ describe("GET /api/storage", () => {
     const storage = await storageOf(alice);
     expect(storage.freeBytes).toBe(5 * GIB);
     expect(storage.retentionDays).toBe(30);
-    expect(storage.ratePerGibDay).toBe(10000);
     expect(storage.parts).toEqual([
       { kind: "geometry", bytes: 100, files: 1 },
       { kind: "mesh", bytes: 50, files: 1 },
@@ -285,37 +248,14 @@ describe("the storage sweep", () => {
     expect((await sweepStorage(env.DB, env.FILES, new Date())).removed).toBe(0);
   });
 
-  it("charges storage above the allowance once per day, and the ledger adds up exactly", async () => {
+  it("writes nothing to the ledger, however much is stored (SPEC 15.6, ADR-169)", async () => {
     await runRow(1);
-    // 2162 bytes stored against a 162-byte allowance: 2000 bytes above it.
+    // 2162 bytes stored against a 162-byte allowance: shown above it, never charged.
     await setting("storage_free_bytes", 162);
-    await setting("storage_rate_per_gib_day", GIB);
-    const before = (await walletOf(alice)).balance;
-    const day = new Date("2026-10-17T03:00:00Z");
-    expect((await sweepStorage(env.DB, env.FILES, day)).charged).toBe(1);
-    expect((await sweepStorage(env.DB, env.FILES, new Date("2026-10-17T15:00:00Z"))).charged).toBe(0);
-    const wallet = await walletOf(alice);
-    expect(wallet.balance).toBe(before - 2000);
-    expect(wallet.granted + wallet.charged).toBe(wallet.balance);
-    expect(wallet.entries[0]).toMatchObject({
-      reason: "storage",
-      amount: -2000,
-      balance: before - 2000,
-      job: null,
-      run: null,
-      mesh: null,
-      storage: { day: "2026-10-17", usedBytes: 2162, freeBytes: 162, ratePerGibDay: GIB },
-    });
-    // The next day is charged again; bob, with nothing stored, never is.
-    expect((await sweepStorage(env.DB, env.FILES, new Date("2026-10-18T03:00:00Z"))).charged).toBe(1);
-    expect((await walletOf(alice)).balance).toBe(before - 4000);
-    expect((await walletOf(bob)).entries.filter((e) => e.reason === "storage")).toEqual([]);
-  });
-
-  it("charges nothing within the allowance", async () => {
-    await runRow(1);
-    expect((await sweepStorage(env.DB, env.FILES, new Date())).charged).toBe(0);
-    expect((await walletOf(alice)).entries.filter((e) => e.reason === "storage")).toEqual([]);
+    expect(await sweepStorage(env.DB, env.FILES, new Date("2026-10-17T03:00:00Z"))).not.toHaveProperty("charged");
+    expect((await storageOf(alice)).usedBytes).toBeGreaterThan(162);
+    const entries = await env.DB.prepare("SELECT COUNT(*) AS n FROM ledger_entries").first<{ n: number }>();
+    expect(entries?.n).toBe(0);
   });
 
   it("runs from the scheduled handler", async () => {
@@ -357,8 +297,9 @@ describe("POST /api/runs/:id/rerun", () => {
     expect(run.simulationId).toBe(simulationId);
     expect(run.spec).toEqual((await runOf(old)).spec);
     expect(run.rawOutput.rerunOf).toBe(old);
-    // On the size the run was billed on.
-    expect(run.machine?.size).toBe("small");
+    // On the size the run was solved on, which the interface does not show.
+    const size = await env.DB.prepare("SELECT machine_size FROM jobs WHERE target_id = ?").bind(run.id).first<{ machine_size: string }>();
+    expect(size?.machine_size).toBe("small");
     // The old run predates the stop limit, so the rerun takes the default (M8.3).
     expect(run.stopLimit?.multiplier).toBe(3);
     const job = await env.DB.prepare("SELECT type, status, params FROM jobs WHERE target_id = ?")
@@ -380,16 +321,11 @@ describe("POST /api/runs/:id/rerun", () => {
     expect((await call("POST", `/api/runs/${run}/rerun`, alice)).status).toBe(409);
   });
 
-  it("refuses a rerun the wallet cannot cover", async () => {
+  it("is never refused for the solver time already used (SPEC 15.7 item 4)", async () => {
     const old = await runRow(31);
-    await env.DB.prepare(
-      `INSERT INTO ledger_entries (owner_id, amount, balance, reason)
-       SELECT ?, -balance, 0, 'solve' FROM ledger_entries WHERE owner_id = ? ORDER BY seq DESC LIMIT 1`,
-    )
-      .bind(aliceId, aliceId)
+    await env.DB.prepare("INSERT INTO ledger_entries (owner_id, kind, reason, seconds, actor) VALUES (?, 'grant', 'test', 1, 'test')")
+      .bind(aliceId)
       .run();
-    const response = await call("POST", `/api/runs/${old}/rerun`, alice);
-    expect(response.status).toBe(409);
-    expect(((await response.json()) as { error: string }).error).toContain("wallet");
+    expect((await call("POST", `/api/runs/${old}/rerun`, alice)).status).toBe(201);
   });
 });

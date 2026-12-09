@@ -13,8 +13,6 @@ export interface Env {
   WORKER_TOKEN?: string;
   /** Key that signs session cookies (ADR-022). Unset means signed-in routes refuse. */
   SESSION_SECRET?: string;
-  /** "true" turns on self-hosting mode: the wallet is informational and never refuses (ADR-084). */
-  SELF_HOSTED?: string;
   /**
    * How people sign in (M10.3, ADR-097): "local" (the default) for the seeded password logins of
    * `make dev`, `make verify` and `make e2e`; "google" on the live site, where the password login is refused.

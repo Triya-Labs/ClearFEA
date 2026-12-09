@@ -5,24 +5,21 @@
 
 /** The storage rules (M8.6, ADR-086). */
 export interface StorageSettings {
-  /** Bytes each user stores free of charge. */
+  /** Bytes each user may store (SPEC 15.6); what is above it is shown, not refused yet. */
   freeBytes: number;
   /** Days a run's raw solver output is kept after the run ends, unless the run is pinned. */
   retentionDays: number;
-  /** Micro-credits per GiB per day stored above the free allowance. */
-  ratePerGibDay: number;
 }
 
 const NAMES = {
   freeBytes: "storage_free_bytes",
   retentionDays: "raw_output_retention_days",
-  ratePerGibDay: "storage_rate_per_gib_day",
 } as const satisfies Record<keyof StorageSettings, string>;
 
 export async function storageSettings(db: D1Database): Promise<StorageSettings> {
   const { results } = await db
-    .prepare(`SELECT name, value FROM settings WHERE name IN (?, ?, ?)`)
-    .bind(NAMES.freeBytes, NAMES.retentionDays, NAMES.ratePerGibDay)
+    .prepare(`SELECT name, value FROM settings WHERE name IN (?, ?)`)
+    .bind(NAMES.freeBytes, NAMES.retentionDays)
     .all<{ name: string; value: number }>();
   const value = (name: string) => {
     const row = results.find((r) => r.name === name);
@@ -32,7 +29,6 @@ export async function storageSettings(db: D1Database): Promise<StorageSettings> 
   return {
     freeBytes: value(NAMES.freeBytes),
     retentionDays: value(NAMES.retentionDays),
-    ratePerGibDay: value(NAMES.ratePerGibDay),
   };
 }
 
@@ -157,8 +153,8 @@ export type SettingGroup = "accounts" | "queue" | "storage" | "machines" | "cost
 
 /**
  * A setting the admin may change on the dashboard: its row name, where and how it is shown, and
- * the stored values allowed. The stored value is a whole number (bytes, seconds, days,
- * micro-credits, cents); it is shown divided by `scale` in `unit`.
+ * the stored values allowed. The stored value is a whole number (bytes, seconds, days, cents);
+ * it is shown divided by `scale` in `unit`.
  */
 export interface SettingDefinition {
   name: string;
@@ -171,7 +167,6 @@ export interface SettingDefinition {
   max: number;
 }
 
-const MICRO = 1_000_000;
 const GIB = 2 ** 30;
 
 /**
@@ -180,17 +175,6 @@ const GIB = 2 ** 30;
  * migration; a test checks that every row is listed.
  */
 export const SETTINGS: readonly SettingDefinition[] = [
-  {
-    name: "signup_grant_micro_credits",
-    group: "accounts",
-    label: "Credits for a new user",
-    description:
-      "Play-money credits each user gets at their first sign-in. During the closed beta the wallet shows usage only and refuses nothing.",
-    unit: "credits",
-    scale: MICRO,
-    min: 0,
-    max: 1_000_000 * MICRO,
-  },
   {
     name: "queue_waiting_per_user",
     group: "queue",
@@ -246,21 +230,11 @@ export const SETTINGS: readonly SettingDefinition[] = [
     name: "storage_free_bytes",
     group: "storage",
     label: "Free storage per user",
-    description: "Stored files above this are charged once a day.",
+    description: "The Usage page shows each user what they store against this.",
     unit: "GiB",
     scale: GIB,
     min: 0,
     max: 1024 * GIB,
-  },
-  {
-    name: "storage_rate_per_gib_day",
-    group: "storage",
-    label: "Storage rate above the free amount",
-    description: "Charged by the daily storage sweep.",
-    unit: "credits per GiB per day",
-    scale: MICRO,
-    min: 0,
-    max: 100 * MICRO,
   },
   {
     name: "raw_output_retention_days",
@@ -319,7 +293,7 @@ export const SETTINGS: readonly SettingDefinition[] = [
     name: "solver_host_monthly_cents",
     group: "costs",
     label: "Solver host per month",
-    description: "What the VPS costs each month, used or not. Shown on the Costs tab only.",
+    description: "The VPS each month, used or not: a note for whoever runs this server. Shown on the Month tab only.",
     unit: "USD",
     scale: 100,
     min: 0,
@@ -329,7 +303,7 @@ export const SETTINGS: readonly SettingDefinition[] = [
     name: "platform_monthly_cents",
     group: "costs",
     label: "Cloudflare per month",
-    description: "Workers Paid, with D1 and R2 inside the included amounts. Shown on the Costs tab only.",
+    description: "Workers Paid, with D1 and R2 inside the included amounts: a note for whoever runs this server. Shown on the Month tab only.",
     unit: "USD",
     scale: 100,
     min: 0,
@@ -425,7 +399,7 @@ export async function setSetting(db: D1Database, name: string, value: number): P
   return row.value;
 }
 
-/** The solver host's and Cloudflare's monthly costs in US cents, for the Costs tab (M13.3). */
+/** The solver host's and Cloudflare's monthly amounts in US cents, for the Month tab (M13.3). */
 export async function fixedCosts(db: D1Database): Promise<{ solverHostCents: number; platformCents: number }> {
   const { results } = await db
     .prepare("SELECT name, value FROM settings WHERE name IN ('solver_host_monthly_cents', 'platform_monthly_cents')")

@@ -39,7 +39,7 @@ pnpm --filter @clearfea/api deploy:worker    # wrangler deploy; add --secrets-fi
 
 `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` must be in the environment for the last two. `/api/health` then reports `commit`. To try the production configuration locally, run `wrangler d1 migrations apply DB --local --config wrangler.production.json` and `wrangler dev --config wrangler.production.json` after `deploy:config` with any id.
 
-Local secrets live in `.dev.vars` (git-ignored); copy `.dev.vars.example` to start. `SELF_HOSTED=true` there turns on self-hosting mode: the wallet is informational and never refuses a run or mesh (ADR-084).
+Local secrets live in `.dev.vars` (git-ignored); copy `.dev.vars.example` to start.
 
 Routes so far:
 

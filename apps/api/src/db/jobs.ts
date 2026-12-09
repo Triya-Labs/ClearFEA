@@ -5,8 +5,8 @@
 // has claimed, never a user's other records.
 
 import type { FailureCategory, HeartbeatAction, JobStatus, JobType, WorkerSoftware } from "@clearfea/spec";
-import { chargeStatement } from "../billing/ledger";
-import { isMetered, type JobCharge } from "../billing/cost";
+import { useStatement } from "../billing/ledger";
+import { isMetered, type JobUse } from "../billing/usage";
 import type { WaitingJob } from "../extensions";
 import { QUEUE_PAUSED_SQL } from "./settings";
 
@@ -26,13 +26,11 @@ export interface Job {
   result: unknown;
   /** Versions the claiming worker reported, or null before a claim or when it sent none. */
   software: WorkerSoftware | null;
-  /** The machine size and its micro-credit rate per hour, fixed when a metered job is queued. */
+  /** The machine size, fixed when a metered job is queued; null for a job that is not metered. */
   machineSize: string | null;
-  ratePerHour: number | null;
-  /** What the worker measured and what the job cost, once a metered job has ended (ADR-033). */
+  /** What the worker measured, once a metered job has ended (ADR-033): whole milliseconds, and rounded up to seconds. */
   billableMs: number | null;
   billedSeconds: number | null;
-  cost: number | null;
   /** How the owner (or M8.3's stop limit) asked a running job to end, until the worker has stopped (M8.2). */
   stopRequested: StopReason | null;
   /** A run's stop limit (M8.3, ADR-087): the multiplier of its estimate and the seconds it gives; null without one. */
@@ -63,10 +61,8 @@ interface JobRow {
   result: string | null;
   software: string | null;
   machine_size: string | null;
-  rate_per_hour: number | null;
   billable_ms: number | null;
   billed_seconds: number | null;
-  cost: number | null;
   stop_requested: StopReason | null;
   stop_multiplier: number | null;
   stop_after_seconds: number | null;
@@ -94,10 +90,8 @@ function toJob(row: JobRow): Job {
     result: row.result === null ? null : JSON.parse(row.result),
     software: row.software === null ? null : JSON.parse(row.software),
     machineSize: row.machine_size,
-    ratePerHour: row.rate_per_hour,
     billableMs: row.billable_ms,
     billedSeconds: row.billed_seconds,
-    cost: row.cost,
     stopRequested: row.stop_requested,
     stopMultiplier: row.stop_multiplier,
     stopAfterSeconds: row.stop_after_seconds,
@@ -125,7 +119,7 @@ export interface NewJob {
 /**
  * The statement that queues a job, for callers that must create it in one batch with the
  * record it works on. Run it, then read the job back with getJob. A metered job takes the
- * machine size named, or the default one, and keeps that size's current rate (ADR-033); it is
+ * machine size named, or the default one, (ADR-033); it is
  * not inserted when no such size exists.
  */
 export function newJob(
@@ -143,14 +137,14 @@ export function newJob(
     : machineSize === undefined
       ? db
           .prepare(
-            `INSERT INTO jobs (id, owner_id, type, target_id, params, machine_size, rate_per_hour)
-             SELECT ?, ?, ?, ?, ?, name, rate_per_hour FROM machine_sizes WHERE is_default = 1`,
+            `INSERT INTO jobs (id, owner_id, type, target_id, params, machine_size)
+             SELECT ?, ?, ?, ?, ?, name FROM machine_sizes WHERE is_default = 1`,
           )
           .bind(...values)
       : db
           .prepare(
-            `INSERT INTO jobs (id, owner_id, type, target_id, params, machine_size, rate_per_hour)
-             SELECT ?, ?, ?, ?, ?, name, rate_per_hour FROM machine_sizes WHERE name = ?`,
+            `INSERT INTO jobs (id, owner_id, type, target_id, params, machine_size)
+             SELECT ?, ?, ?, ?, ?, name FROM machine_sizes WHERE name = ?`,
           )
           .bind(...values, machineSize);
   return { id, statement };
@@ -553,9 +547,9 @@ export async function getClaimedJob(
 }
 
 /**
- * Records the final outcome and what the worker measured. For a metered job, `charge` is its
- * cost at the job's own rate; a charged job gets its ledger entry in the same batch, so a job
- * is completed and charged together or not at all. Returns the job, or null if this worker
+ * Records the final outcome and what the worker measured. For a metered job, `use` is the solver
+ * time it counts; a counted job gets its ledger entry in the same batch, so a job is completed
+ * and counted together or not at all. Returns the job, or null if this worker
  * does not hold it.
  */
 export async function completeJob(
@@ -564,7 +558,7 @@ export async function completeJob(
   jobId: string,
   completion: Completion,
   billableMs: number,
-  charge: JobCharge | null,
+  use: JobUse | null,
   peakMemoryBytes: number | null = null,
 ): Promise<Job | null> {
   const succeeded = completion.status === "succeeded";
@@ -574,7 +568,7 @@ export async function completeJob(
       `UPDATE jobs
           SET status = ?, result = ?, failure_category = ?, failure_cause = ?,
               failure_message = ?, finished_at = ${NOW}, heartbeat_at = ${NOW},
-              billable_ms = ?, billed_seconds = ?, cost = ?, peak_memory_bytes = ?
+              billable_ms = ?, billed_seconds = ?, peak_memory_bytes = ?
         WHERE id = ? AND claimed_by = ? AND status IN ${ACTIVE}
         RETURNING *`,
     )
@@ -585,13 +579,12 @@ export async function completeJob(
       failed?.failureCause ?? null,
       failed?.failureMessage ?? null,
       billableMs,
-      charge?.billedSeconds ?? null,
-      charge?.cost ?? null,
+      use?.billedSeconds ?? null,
       peakMemoryBytes,
       jobId,
       workerId,
     );
-  const statements = charge?.charged ? [chargeStatement(db, workerId, jobId, charge.cost, ACTIVE), complete] : [complete];
+  const statements = use?.counted ? [useStatement(db, workerId, jobId, use.billedSeconds, ACTIVE), complete] : [complete];
   const results = await db.batch<JobRow>(statements);
   const row = results[results.length - 1]?.results[0];
   return row === undefined ? null : toJob(row);
@@ -623,7 +616,7 @@ export async function lostJobs(db: D1Database, timeoutSeconds: number, claimingW
 
 /**
  * Fails a lost job (M8.4) as a fault in ClearFEA, recording the time it is known to have had
- * the machine and no charge. Only while it has had no heartbeat since `job` was read, so a worker
+ * the machine, counted as nothing. Only while it has had no heartbeat since `job` was read, so a worker
  * that checks in again keeps its job. Returns the failed job, or null when it was not changed.
  */
 export async function failLostJob(
@@ -631,14 +624,14 @@ export async function failLostJob(
   job: Job,
   completion: Extract<Completion, { status: "failed" }>,
   billableMs: number,
-  charge: JobCharge | null,
+  use: JobUse | null,
 ): Promise<Job | null> {
-  if (charge?.charged) throw new Error("A lost job is a fault in ClearFEA and is never charged.");
+  if (use?.counted) throw new Error("A lost job is a fault in ClearFEA and never counts.");
   const row = await db
     .prepare(
       `UPDATE jobs
           SET status = 'failed', failure_category = ?, failure_cause = ?, failure_message = ?,
-              finished_at = ${NOW}, billable_ms = ?, billed_seconds = ?, cost = ?
+              finished_at = ${NOW}, billable_ms = ?, billed_seconds = ?
         WHERE id = ? AND status IN ${ACTIVE} AND claimed_by IS ? AND heartbeat_at IS ?
         RETURNING *`,
     )
@@ -647,8 +640,7 @@ export async function failLostJob(
       completion.failureCause,
       completion.failureMessage,
       billableMs,
-      charge?.billedSeconds ?? null,
-      charge?.cost ?? null,
+      use?.billedSeconds ?? null,
       job.id,
       job.claimedBy,
       job.heartbeatAt,
@@ -660,7 +652,7 @@ export async function failLostJob(
 /**
  * Queues a job again after a fault of the machine it ran on (M12.2, ADR-108): its claim, stage
  * and heartbeat are cleared, its attempt counted up and `note` added to its log, and nothing is
- * charged. Only while `job.claimedBy` still holds it, it was not asked to stop and it has had no
+ * counted. Only while `job.claimedBy` still holds it, it was not asked to stop and it has had no
  * heartbeat since `job` was read, so a worker that checks in again keeps it. Its creation time is
  * kept, so it goes back to the front of the queue. Returns the queued job, or null when it was not
  * changed.
@@ -793,7 +785,7 @@ export async function queuePlace(
 
 /**
  * Fails a job that is still queued, because no machine can run it (M10.7): a fault in ClearFEA,
- * never charged, since it never had a machine. Returns the failed job, or null when a worker
+ * never counted, since it never had a machine. Returns the failed job, or null when a worker
  * claimed it meanwhile.
  */
 export async function failQueuedJob(

@@ -121,7 +121,7 @@ function pointNamedMesh(db: D1Database, userId: string, simulationId: string, ke
 
 /**
  * Makes an existing mesh of the user the mesh of the simulation's named mesh `key` (M15.2),
- * without a new job or a charge. The mesh must be on the simulation's geometry and not failed;
+ * without a new job or any solver time. The mesh must be on the simulation's geometry and not failed;
  * returns false when it is not.
  */
 export async function linkMesh(

@@ -169,10 +169,9 @@ async function saveMesh(simulationId: string, mesh: Partial<SimulationSpec["mesh
   expect(put.status).toBe(200);
 }
 
-/** Rows of a table; for the ledger, its charges (the seed's grants left out). */
+/** Rows of a table. */
 async function count(table: "jobs" | "ledger_entries" | "meshes"): Promise<number> {
-  const where = table === "ledger_entries" ? " WHERE reason != 'grant'" : "";
-  const row = await env.DB.prepare(`SELECT count(*) AS n FROM ${table}${where}`).first<{ n: number }>();
+  const row = await env.DB.prepare(`SELECT count(*) AS n FROM ${table}`).first<{ n: number }>();
   return row?.n ?? 0;
 }
 
@@ -389,24 +388,21 @@ describe("a finished mesh job", () => {
   });
 });
 
-describe("meshing and the wallet (M8.1, ADR-080)", () => {
-  it("refuses a new mesh when the balance is not above zero, but still reuses one for free", async () => {
+describe("meshing and solver time used (M18.4, SPEC 15.7 item 4)", () => {
+  it("never refuses a new mesh for the solver time already used", async () => {
     const id = await simulation({ value: 4, unit: "mm" });
     await meshOf(await requestMesh(id));
     await runMesh();
-    await env.DB.prepare("DELETE FROM ledger_entries").run();
-    const reused = await requestMesh(id);
-    expect(reused.status).toBe(200);
+    // A day's worth of use already on the ledger refuses nothing.
+    await env.DB.prepare("UPDATE ledger_entries SET seconds = 86400").run();
     await saveMesh(id, { size: { value: 5, unit: "mm" } });
-    const refused = await requestMesh(id);
-    expect(refused.status).toBe(409);
-    expect(((await refused.json()) as { error: string }).error).toContain("so a mesh cannot be made");
-    expect(await count("jobs")).toBe(1);
+    expect((await requestMesh(id)).status).toBe(201);
+    expect(await count("jobs")).toBe(2);
   });
 });
 
 describe("reusing a mesh by its settings hash (M2.10)", () => {
-  it("reuses a ready mesh with the same settings without a new job or charge", async () => {
+  it("reuses a ready mesh with the same settings without a new job or solver time", async () => {
     const id = await simulation({ value: 4, unit: "mm" });
     const first = await requestMesh(id);
     expect(first.status).toBe(201);

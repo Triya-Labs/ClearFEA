@@ -56,7 +56,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM events"),
-    env.DB.prepare("DELETE FROM ledger_entries WHERE amount < 0"),
+    env.DB.prepare("DELETE FROM ledger_entries"),
     env.DB.prepare("DELETE FROM jobs"),
   ]);
 });
@@ -74,7 +74,7 @@ describe("the Settings tab (M13.3)", () => {
       expect(setting.min).toBeLessThanOrEqual(setting.value);
       expect(setting.max).toBeGreaterThanOrEqual(setting.value);
     }
-    expect(listed.find((s) => s.name === "storage_free_bytes")).toMatchObject({ unit: "GiB", scale: 2 ** 30, value: 5 * 2 ** 30 });
+    expect(listed.find((s) => s.name === "storage_free_bytes")).toMatchObject({ unit: "GiB", scale: 2 ** 30, value: 2 * 2 ** 30 });
     expect(listed.find((s) => s.name === "solver_host_monthly_cents")).toMatchObject({ group: "costs", unit: "USD", value: 1700 });
     expect(SETTINGS.map((s) => s.name)).toEqual(listed.map((s) => s.name));
   });
@@ -89,9 +89,9 @@ describe("the Settings tab (M13.3)", () => {
     expect(await actions()).toEqual([
       { message: 'Changed "Days in the trash" from 30 days to 14 days.', name: "trash_retention_days", from: 30, to: 14 },
       {
-        message: 'Changed "Free storage per user" from 5 GiB to 10 GiB.',
+        message: 'Changed "Free storage per user" from 2 GiB to 10 GiB.',
         name: "storage_free_bytes",
-        from: 5 * 2 ** 30,
+        from: 2 * 2 ** 30,
         to: 10 * 2 ** 30,
       },
       { message: 'Changed "Solver host per month" from 17 USD to 18.5 USD.', name: "solver_host_monthly_cents", from: 1700, to: 1850 },
@@ -100,7 +100,7 @@ describe("the Settings tab (M13.3)", () => {
     expect(row?.value).toBe(14);
     for (const [name, value] of [
       ["trash_retention_days", 30],
-      ["storage_free_bytes", 5 * 2 ** 30],
+      ["storage_free_bytes", 2 * 2 ** 30],
       ["solver_host_monthly_cents", 1700],
     ] as const) {
       expect((await put(name, value)).status).toBe(200);
@@ -129,28 +129,28 @@ describe("the Settings tab (M13.3)", () => {
   });
 });
 
-/** A finished job of `owner`'s with its billed time and, when `cost` is set, its charge. */
-async function finished(id: string, owner: string, type: string, status: string, seconds: number, cost: number, at: string) {
+/** A finished job of `owner`'s with its measured time and, when `counted`, its use on the ledger. */
+async function finished(id: string, owner: string, type: string, status: string, seconds: number, counted: boolean, at: string) {
   await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO jobs (id, owner_id, type, status, created_at, finished_at, billed_seconds, cost) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    ).bind(id, owner, type, status, at, at, seconds, cost),
-    ...(cost === 0
-      ? []
-      : [
+      "INSERT INTO jobs (id, owner_id, type, status, created_at, finished_at, billed_seconds) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).bind(id, owner, type, status, at, at, seconds),
+    ...(counted
+      ? [
           env.DB.prepare(
-            "INSERT INTO ledger_entries (owner_id, amount, balance, reason, job_id, created_at) VALUES (?, ?, 0, ?, ?, ?)",
-          ).bind(owner, -cost, type, id, at),
-        ]),
+            "INSERT INTO ledger_entries (owner_id, kind, reason, seconds, job_id, created_at) VALUES (?, 'use', ?, ?, ?, ?)",
+          ).bind(owner, type, seconds, id, at),
+        ]
+      : []),
   ]);
 }
 
 describe("the Users tab (M13.3)", () => {
   it("counts each user's jobs and failed jobs that finished this month", async () => {
     const now = new Date().toISOString();
-    await finished("a1", ALICE, "solve", "succeeded", 100, 0, now);
-    await finished("a2", ALICE, "mesh", "failed", 20, 0, now);
-    await finished("a3", ALICE, "mesh", "failed", 20, 0, "2020-01-15T00:00:00.000Z");
+    await finished("a1", ALICE, "solve", "succeeded", 100, false, now);
+    await finished("a2", ALICE, "mesh", "failed", 20, false, now);
+    await finished("a3", ALICE, "mesh", "failed", 20, false, "2020-01-15T00:00:00.000Z");
     const answer = validateAdminResponse(await (await call("GET", "/api/admin", { cookie: alice })).json());
     if (!answer.ok) throw new Error(answer.errors.join("; "));
     const users = answer.value.users;
@@ -159,7 +159,7 @@ describe("the Users tab (M13.3)", () => {
   });
 });
 
-describe("the Costs tab (M13.3)", () => {
+describe("the Month tab (M13.3, ADR-169)", () => {
   async function costs(query = "") {
     const response = await call("GET", `/api/admin/costs${query}`, { cookie: alice });
     expect(response.status).toBe(200);
@@ -168,37 +168,35 @@ describe("the Costs tab (M13.3)", () => {
     return answer.value;
   }
 
-  it("sums one month's machine time and charges by user and by job type", async () => {
-    await finished("a1", ALICE, "solve", "succeeded", 3000, 500_000, "2026-09-10T12:00:00.000Z");
-    await finished("a2", ALICE, "mesh", "succeeded", 600, 100_000, "2026-09-11T12:00:00.000Z");
-    await finished("b1", BOB, "solve", "failed", 0, 0, "2026-09-30T23:59:59.999Z");
-    await finished("b2", BOB, "solve", "succeeded", 900, 150_000, "2026-10-01T00:00:00.000Z");
-    await env.DB.prepare(
-      "INSERT INTO ledger_entries (owner_id, amount, balance, reason, created_at) VALUES (?, -2000, 0, 'storage', '2026-09-20T03:00:00.000Z')",
-    )
-      .bind(BOB)
-      .run();
+  it("sums one month's machine time and solver time used by user and by job type", async () => {
+    await finished("a1", ALICE, "solve", "succeeded", 3000, true, "2026-09-10T12:00:00.000Z");
+    await finished("a2", ALICE, "mesh", "succeeded", 600, true, "2026-09-11T12:00:00.000Z");
+    await finished("b1", BOB, "solve", "failed", 40, false, "2026-09-30T23:59:59.999Z");
+    await finished("b2", BOB, "solve", "succeeded", 900, true, "2026-10-01T00:00:00.000Z");
+    // A return of part of a1's time, and a grant to bob, which is not use.
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO ledger_entries (owner_id, kind, reason, seconds, job_id, actor, created_at) VALUES (?, 'return', 'reclassified', 1000, 'a1', 'admin', '2026-09-20T03:00:00.000Z')",
+      ).bind(ALICE),
+      env.DB.prepare(
+        "INSERT INTO ledger_entries (owner_id, kind, reason, seconds, actor, created_at) VALUES (?, 'grant', 'extra', 5000, 'admin', '2026-09-21T03:00:00.000Z')",
+      ).bind(BOB),
+    ]);
 
     const september = await costs("?month=2026-09");
     expect(september).toMatchObject({ month: "2026-09", solverHostCents: 1700, platformCents: 500 });
-    expect(september.totals).toEqual({
-      jobs: 3,
-      solveRuns: 2,
-      machineSeconds: 3600,
-      jobMicroCredits: 600_000,
-      storageMicroCredits: 2000,
-    });
-    expect(september.byUser.map((u) => [u.email, u.jobs, u.solveRuns, u.machineSeconds, u.jobMicroCredits, u.storageMicroCredits])).toEqual([
-      ["alice@clearfea.test", 2, 1, 3600, 600_000, 0],
-      ["bob@clearfea.test", 1, 1, 0, 0, 2000],
+    expect(september.totals).toEqual({ jobs: 3, solveRuns: 2, machineSeconds: 3640, usedSeconds: 2600 });
+    expect(september.byUser.map((u) => [u.email, u.jobs, u.solveRuns, u.machineSeconds, u.usedSeconds])).toEqual([
+      ["alice@clearfea.test", 2, 1, 3600, 2600],
+      ["bob@clearfea.test", 1, 1, 40, 0],
     ]);
     expect(september.byType).toEqual([
-      { type: "solve", jobs: 2, machineSeconds: 3000, jobMicroCredits: 500_000 },
-      { type: "mesh", jobs: 1, machineSeconds: 600, jobMicroCredits: 100_000 },
+      { type: "solve", jobs: 2, machineSeconds: 3040, usedSeconds: 2000 },
+      { type: "mesh", jobs: 1, machineSeconds: 600, usedSeconds: 600 },
     ]);
 
     const october = await costs("?month=2026-10");
-    expect(october.totals).toMatchObject({ jobs: 1, machineSeconds: 900, jobMicroCredits: 150_000 });
+    expect(october.totals).toMatchObject({ jobs: 1, machineSeconds: 900, usedSeconds: 900 });
     expect(october.byUser.map((u) => u.userId)).toEqual([BOB]);
     expect((await costs("?month=2020-01")).byUser).toEqual([]);
   });

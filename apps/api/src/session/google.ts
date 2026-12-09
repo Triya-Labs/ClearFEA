@@ -5,13 +5,12 @@
 // created and again whenever a session is created, and `entitlements.standing` at each session.
 // With the open defaults that is the rule as before: a sign-in is refused unless the account's
 // verified address is the admin's (ADMIN_EMAIL) or on the allowlist. A user's first sign-in
-// creates their ClearFEA user row, with their address as login, and the play-money grant, and
+// creates their ClearFEA user row, with their address as login, and
 // tells the seam's `onUserCreated` hook. Each sign-in and each refusal is an event (M13.1, ADR-125).
 
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { recordEvent } from "../db/events";
-import { grantStatement } from "../billing/ledger";
 import type { Env } from "../env";
 import type { Verdict } from "../extensions";
 import { notify, requestMeta, type Seam } from "../seam";
@@ -163,7 +162,6 @@ export function googleAuth(env: Env, seam: Seam) {
             return { data: { ...user, login: user.email.trim().toLowerCase() } };
           },
           after: async (user) => {
-            await grantStatement(db, user.id).run();
             await notify(seam, "onUserCreated", () => ext.hooks.onUserCreated(env, user.id));
           },
         },

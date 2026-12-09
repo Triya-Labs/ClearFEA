@@ -23,7 +23,7 @@ import {
   type WorkerImage,
 } from "@clearfea/spec";
 import { Hono } from "hono";
-import { chargeFor, type JobCharge } from "./billing/cost";
+import { type JobUse, useFor } from "./billing/usage";
 import { outOfMemoryFault } from "./billing/estimate";
 import { readBody } from "./body";
 import {
@@ -321,17 +321,17 @@ async function withMemoryFault(
   const estimate = run?.estimate ?? null;
   const category = outOfMemoryFault(estimate, job.machineSize);
   const size = estimate?.sizes.find((s) => s.size === job.machineSize);
-  const on = size === undefined ? `the ${job.machineSize} machine size` : `the ${size.size} machine size (${memory(size.memoryBytes)})`;
+  const on = size === undefined ? "the slot it ran in" : `a slot of ${memory(size.memoryBytes)}`;
   // The peak the worker measured, or the container limit the kernel stopped it at (M12.2, ADR-108).
   const peak = peakMemoryBytes === null ? "" : ` It used ${memory(peakMemoryBytes)} at its peak.`;
   const failureMessage =
     category === "user_fault"
-      ? `The run ran out of memory on ${on}, which was chosen although the estimate needs more memory than it has, so the time it used is charged.${peak} ${
+      ? `The run ran out of memory on ${on}, which was chosen although the estimate needs more memory than it has, so the time it used counts.${peak} ${
           estimate?.recommended
-            ? `Run it again on the recommended size, ${estimate.recommended}, or larger.`
-            : "Run it again on the largest size, or make the mesh coarser or use linear elements."
+            ? "Run it again without naming a machine size, so that it goes on the recommended one."
+            : "Make the mesh coarser or use linear elements, then run it again."
         }`
-      : `The run ran out of memory on ${on}, which by ClearFEA's estimate has enough memory, so the estimate was too low and the time is not charged.${peak} Run it again on a larger size; if it fails again, report it.`;
+      : `The run ran out of memory on ${on}, which by ClearFEA's estimate has enough memory, so the estimate was too low and the time does not count.${peak} Run it again; if it fails again, report it.`;
   return { ...completion, failureCategory: category, failureMessage };
 }
 
@@ -360,21 +360,20 @@ internal.post("/jobs/:id/complete", async (c) => {
     return c.json({ error: "Nobody asked this job to stop. Report how it ended instead." }, 409);
   }
   const checked = await checkedCompletion(c.env, held, request);
-  // A machine fault with tries left queues the job again, uncharged (M12.2, ADR-108).
+  // A machine fault with tries left queues the job again, counting nothing (M12.2, ADR-108).
   const requeued = await retryJob(c.env, held, checked);
   if (requeued !== null) {
     return c.json({ job: { ...payload(requeued), status: requeued.status } } satisfies CompleteResponse);
   }
   const { billableMs, peakMemoryBytes = null } = request.metering;
   const completion = await withMemoryFault(c.env.DB, held, finalMachineFault(held, checked), peakMemoryBytes);
-  // A metered job costs its measured time at the rate it was queued with (ADR-033).
-  const charge: JobCharge | null =
-    held.ratePerHour === null ? null : chargeFor(billableMs, held.ratePerHour, completion);
-  const job = await completeJob(c.env.DB, request.workerId, held.id, completion, billableMs, charge, peakMemoryBytes);
+  // A metered job counts its measured time, by cause (ADR-033, SPEC 15.2).
+  const use: JobUse | null = held.machineSize === null ? null : useFor(billableMs, completion);
+  const job = await completeJob(c.env.DB, request.workerId, held.id, completion, billableMs, use, peakMemoryBytes);
   if (job === null) return c.json({ error: gone }, 409);
   await endTry(c.env.DB, request.workerId, job, completion, await modelSize(c.env.DB, job, completion));
   await recordJobFailed(c.env.DB, held, completion);
-  await recordOutcome(c.env, job, completion, charge, seamOf(c));
+  await recordOutcome(c.env, job, completion, use, seamOf(c));
   return c.json({ job: { ...payload(job), status: job.status } } satisfies CompleteResponse);
 });
 

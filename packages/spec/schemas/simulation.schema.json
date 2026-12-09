@@ -785,7 +785,7 @@
       "required": ["mesh"],
       "properties": {
         "mesh": { "$ref": "#/$defs/MeshView" },
-        "reused": { "description": "Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or charged.", "type": "boolean" }
+        "reused": { "description": "Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or counted.", "type": "boolean" }
       }
     },
     "SimulationMeshResponse": {
@@ -1005,14 +1005,13 @@
       }
     },
     "RunProgress": {
-      "description": "A solving run as it goes (M8.2): when the worker took it (null while queued), the time since then when the answer was made, what that time costs so far at the run's rate (elapsed time rounded up to whole seconds, as metering bills it; null while queued and for runs that are not metered), and whether its owner has asked to cancel it and the worker has not stopped yet.",
+      "description": "A solving run as it goes (M8.2): when the worker took it (null while queued), the time since then when the answer was made, and whether its owner has asked to cancel it and the worker has not stopped yet.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["startedAt", "elapsedMs", "costSoFar", "cancelling"],
+      "required": ["startedAt", "elapsedMs", "cancelling"],
       "properties": {
         "startedAt": { "type": ["string", "null"] },
         "elapsedMs": { "type": ["integer", "null"], "minimum": 0 },
-        "costSoFar": { "description": "Micro-credits.", "type": ["integer", "null"], "minimum": 0 },
         "cancelling": { "type": "boolean" }
       }
     },
@@ -1045,18 +1044,18 @@
       "description": "A file a solve job stores for its run. deck.inp and solver.log can be viewed and downloaded through GET /api/runs/{id}/files/{name}; results.frd and results.dat, the raw solver output, can be downloaded there while they are kept (M8.6, ADR-086).",
       "enum": ["deck.inp", "solver.log", "results.frd", "results.dat", "surface.bin", "fields.bin", "nodes.bin"]
     },
-    "RunMachine": {
-      "description": "The machine size a run was billed on and its rate, fixed when the run started (ADR-033). Money is in whole micro-credits: 1,000,000 is one credit.",
+    "RunSlot": {
+      "description": "Where a run was solved (SPEC 15.4, ADR-169): its slot class (as built, the lane: a run is solved in the solve lane, ADR-165 item 2) and the host whose worker took it, null while it waits and for runs from before workers reported one.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["size", "ratePerHour"],
+      "required": ["slotClass", "host"],
       "properties": {
-        "size": { "type": "string", "minLength": 1 },
-        "ratePerHour": { "description": "Micro-credits per hour of billable time.", "type": "integer", "minimum": 0 }
+        "slotClass": { "type": "string", "enum": ["solve", "light"] },
+        "host": { "type": ["string", "null"] }
       }
     },
     "RunFailure": {
-      "description": "The failure classification of a failed run (M8.4, docs/ARCHITECTURE.md section 6): user_fault when the cause is the owner's setup or choice, so the time used is charged; platform_fault when it is a fault in ClearFEA, which is not charged. cause is the code the worker or the API gave, for example singular_matrix, out_of_memory or worker_lost. A cancelled or stopped run has no failure: its status says why it ended, and its time is charged.",
+      "description": "The failure classification of a failed run (M8.4, docs/ARCHITECTURE.md section 6): user_fault when the cause is the owner's setup or choice, so the time used counts; platform_fault when it is a fault in ClearFEA, which counts nothing. cause is the code the worker or the API gave, for example singular_matrix, out_of_memory or worker_lost. A cancelled or stopped run has no failure: its status says why it ended, and its time counts.",
       "type": "object",
       "additionalProperties": false,
       "required": ["category", "cause"],
@@ -1065,28 +1064,25 @@
         "cause": { "type": "string", "minLength": 1 }
       }
     },
-    "RunCost": {
-      "description": "What a finished run's solve job cost (ADR-033). billedSeconds is the measured time rounded up to whole seconds; amount is billedSeconds times the hourly rate over 3600, in micro-credits rounded to the nearest one. charged is false when the job failed through a fault in ClearFEA, which the user does not pay for; amount is then 0.",
+    "RunUsage": {
+      "description": "The solver time a finished run's solve job used (SPEC 15.2, ADR-169). seconds is the time it held its slot, rounded up to whole seconds; counted is false when the job failed through a fault in ClearFEA, whose time is recorded but not counted as the owner's use.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["billedSeconds", "amount", "charged"],
+      "required": ["seconds", "counted"],
       "properties": {
-        "billedSeconds": { "type": "integer", "minimum": 0 },
-        "amount": { "type": "integer", "minimum": 0 },
-        "charged": { "type": "boolean" }
+        "seconds": { "type": "integer", "minimum": 0 },
+        "counted": { "type": "boolean" }
       }
     },
     "SizeEstimate": {
-      "description": "What a run is estimated to cost on one machine size (M2.12, ADR-049). Money is in whole micro-credits: 1,000,000 is one credit.",
+      "description": "Whether a run fits one machine size (M2.12, ADR-049). Sizes are internal: the user interface does not show them (SPEC 15.4).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["size", "cores", "memoryBytes", "ratePerHour", "cost", "fits"],
+      "required": ["size", "cores", "memoryBytes", "fits"],
       "properties": {
         "size": { "type": "string", "minLength": 1 },
         "cores": { "type": "integer", "minimum": 1 },
         "memoryBytes": { "description": "The machine size's memory.", "type": "integer", "minimum": 1 },
-        "ratePerHour": { "description": "Micro-credits per hour of billable time.", "type": "integer", "minimum": 0 },
-        "cost": { "description": "The estimated seconds, billed at this size's rate.", "type": "integer", "minimum": 0 },
         "fits": {
           "description": "Whether the size's usable memory holds the estimated peak memory with the estimator's margin.",
           "type": "boolean"
@@ -1094,7 +1090,7 @@
       }
     },
     "RunEstimate": {
-      "description": "Memory, time and cost estimated for solving a simulation on its mesh, from the estimator's fitted coefficients (packages/spec/estimator.json, ADR-049), and the machine size recommended: the smallest that fits, or null when none does.",
+      "description": "Memory and time estimated for solving a simulation on its mesh, from the estimator's fitted coefficients (packages/spec/estimator.json, ADR-049), and the machine size recommended: the smallest that fits, or null when none does.",
       "type": "object",
       "additionalProperties": false,
       "required": ["estimator", "nodes", "memoryBytes", "seconds", "extrapolated", "sizes", "recommended"],
@@ -1170,7 +1166,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "id", "simulationId", "meshId", "spec", "mesh", "software", "files", "machine", "estimate", "stopLimit", "cost", "status", "stage",
+        "id", "simulationId", "meshId", "spec", "mesh", "software", "files", "slot", "estimate", "stopLimit", "usage", "status", "stage",
         "progress", "problem", "result", "createdAt", "finishedAt", "rawOutput"
       ],
       "properties": {
@@ -1185,10 +1181,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/RunFileName" }
         },
-        "machine": {
-          "description": "Null for runs made before M1.11, which were not metered.",
-          "oneOf": [{ "$ref": "#/$defs/RunMachine" }, { "type": "null" }]
-        },
+        "slot": { "$ref": "#/$defs/RunSlot" },
         "estimate": {
           "description": "The estimate made when the run started (ADR-049); null for runs made before M2.12.",
           "oneOf": [{ "$ref": "#/$defs/RunEstimate" }, { "type": "null" }]
@@ -1197,9 +1190,9 @@
           "description": "When the run is stopped if it has not finished (M8.3); null for runs made before it.",
           "oneOf": [{ "$ref": "#/$defs/StopLimit" }, { "type": "null" }]
         },
-        "cost": {
+        "usage": {
           "description": "Known once the run has finished; null while it solves and for runs that were not metered.",
-          "oneOf": [{ "$ref": "#/$defs/RunCost" }, { "type": "null" }]
+          "oneOf": [{ "$ref": "#/$defs/RunUsage" }, { "type": "null" }]
         },
         "status": { "$ref": "#/$defs/RunStatus" },
         "stage": { "description": "What the solve job is doing: queued, then the worker's stage.", "type": ["string", "null"] },
@@ -1265,7 +1258,7 @@
       }
     },
     "SharedRunView": {
-      "description": "A succeeded run as anyone holding its share link sees it (M8.7): the frozen setup, mesh, versions and results, without the owner's machine, estimate or cost.",
+      "description": "A succeeded run as anyone holding its share link sees it (M8.7): the frozen setup, mesh, versions and results, without the owner's slot, estimate or usage.",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "spec", "mesh", "software", "status", "result", "createdAt", "finishedAt"],

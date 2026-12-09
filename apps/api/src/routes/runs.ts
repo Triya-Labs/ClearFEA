@@ -20,10 +20,7 @@ import {
   validatePinRunRequest,
 } from "@clearfea/spec";
 import { type Context, Hono } from "hono";
-import { billedSeconds, costOf } from "../billing/cost";
 import { estimateRun, runSize, simulatedMachine } from "../billing/estimate";
-import { balanceOf } from "../billing/ledger";
-import { runFundsProblem } from "../billing/wallet";
 import { readBody } from "../body";
 import { readJobLog } from "../db/jobs";
 import { machineRefusal } from "../launcher";
@@ -40,7 +37,6 @@ import {
   runKey,
   setRunPinned,
 } from "../db/runs";
-import { balanceRefuses } from "../selfHosting";
 import { jobWait } from "../jobs/wait";
 import { simulationGeometrySha256 } from "../db/geometries";
 import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
@@ -55,10 +51,9 @@ runs.use("*", requireUser);
 const NOT_FOUND = "There is no run with that id in your account.";
 
 /**
- * A solving run's progress: what its time so far costs at its own rate, billed as metering
- * bills it (per started second). It counts from the claim, a little before the worker's
- * billable phase starts, so it is at most a second or so above what the run will be charged
- * for that time.
+ * A solving run's progress: the time since the worker took it. It counts from the claim, a
+ * little before the worker's measured phase starts, so it is at most a second or so above the
+ * solver time the run will count for that time.
  */
 function progressOf(run: Run): RunProgress | null {
   if (run.status !== "solving") return null;
@@ -66,7 +61,6 @@ function progressOf(run: Run): RunProgress | null {
   return {
     startedAt: run.jobClaimedAt,
     elapsedMs: elapsed,
-    costSoFar: elapsed === null || run.machine === null ? null : costOf(billedSeconds(elapsed), run.machine.ratePerHour),
     cancelling: run.stopRequested,
   };
 }
@@ -81,10 +75,10 @@ export function runView(run: Run): RunView {
     mesh: run.mesh,
     software: run.software,
     files: run.files,
-    machine: run.machine,
+    slot: run.slot,
     estimate: run.estimate,
     stopLimit: run.stopLimit,
-    cost: run.cost,
+    usage: run.usage,
     status: run.status,
     stage: run.status !== "solving" ? null : run.jobStatus === "queued" ? "queued" : run.jobStage,
     progress: progressOf(run),
@@ -106,8 +100,8 @@ runs.get("/:id", async (c) => {
 });
 
 /**
- * Cancels a solving run (M8.2, ADR-085). One still waiting for the worker ends at once and costs
- * nothing; one the worker is on is stopped at its next heartbeat, and the time it used is charged
+ * Cancels a solving run (M8.2, ADR-085). One still waiting for the worker ends at once and counts
+ * nothing; one the worker is on is stopped at its next heartbeat, and the time it used counts
  * when the worker reports it. Answers the run as it is now; cancelling twice changes nothing.
  */
 runs.post("/:id/cancel", async (c) => {
@@ -360,8 +354,8 @@ runs.put("/:id/pin", async (c) => {
  * Solves a finished run's frozen spec again on the same mesh, as a new run of the same
  * simulation, to regenerate raw solver output the sweep removed (M8.6, ADR-086). The setup is
  * the run's, not the simulation's current one, so the new raw output belongs to the same
- * results. The new run is estimated and charged like any other, on the run's machine size while
- * that size exists, else the recommended one, and refused when the wallet cannot cover it. It
+ * results. The new run is estimated and counted like any other, on the run's machine size while
+ * that size exists, else the recommended one. It
  * keeps the run's stop-limit multiplier, or takes the default for a run from before M8.3.
  */
 runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
@@ -383,12 +377,8 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
   const cannot = runSolverProblem(solver, kind) ?? elementLimitProblem(solver, mesh.order, mesh.elementCount, kind);
   if (cannot !== null) return c.json({ error: cannot }, 409);
   const estimate = estimateRun(mesh.nodeCount, mesh.order, await listMachineSizes(c.env.DB, switchedSizesOnly(c.env)), solver, kind);
-  const size = (run.machine === null ? undefined : runSize(estimate, run.machine.size)) ?? runSize(estimate);
+  const size = (run.machineSize === null ? undefined : runSize(estimate, run.machineSize)) ?? runSize(estimate);
   if (size === undefined) throw new Error("No machine sizes are configured.");
-  const noFunds = balanceRefuses(c.env)
-    ? runFundsProblem(await balanceOf(c.env.DB, c.var.userId), size.cost, size.size)
-    : null;
-  if (noFunds !== null) return c.json({ error: noFunds }, 409);
   // On the live site, no machine may be startable or the month's machine hours used up (M10.7).
   const noMachine = await machineRefusal(c.env);
   if (noMachine !== null) return c.json({ error: noMachine }, 409);

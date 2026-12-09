@@ -38,7 +38,7 @@ import { session } from "./routes/session";
 import { shared, shareLinks } from "./routes/shareLinks";
 import { simulations } from "./routes/simulations";
 import { storage } from "./routes/storage";
-import { wallet } from "./routes/wallet";
+import { usage } from "./routes/usage";
 
 /** The only places a server's own routes may be mounted (SPEC 17.14 rule 4). */
 export const EXTRA_ROUTE_PREFIXES = ["/api/x/", "/api/admin/x/", "/webhooks/"] as const;
@@ -138,7 +138,7 @@ export function buildApp(ext: Extensions): Hono<{ Bindings: Env }> {
   app.route("/api/shared", shared);
   app.route("/api/report-branding", reportBranding);
   app.route("/api/profile", profile);
-  app.route("/api/wallet", wallet);
+  app.route("/api/usage", usage);
   app.route("/api/storage", storage);
   app.route("/internal", internal);
   // After every route of this repository, so none of them can be replaced.
@@ -160,7 +160,7 @@ const DAILY = "0 3 * * *";
  * waits (M18.3, SPEC 17.14), which on cloud machines starts a machine again for work left
  * waiting (M10.7, ADR-100); a provisioner that throws is logged and the tick goes on. Daily, and on any other call such as `make dev`'s hourly one: the
  * storage sweep (M8.6, ADR-086), which purges the trash (M14.2, ADR-124), removes raw solver output
- * past its retention period and charges storage above the free allowance, after the lost-job
+ * past its retention period (it charges nothing since M18.4), after the lost-job
  * sweep, then removes the solver host's load samples past 14 days (M12.3, ADR-109). Both record
  * a solver host that has gone silent in the event log (M13.1).
  */
@@ -179,7 +179,7 @@ async function sweeps(controller: ScheduledController, env: Env, seam: Seam): Pr
   }
   const summary = await sweepStorage(env.DB, env.FILES, new Date(controller.scheduledTime));
   console.log(
-    `Storage sweep for ${summary.day}: purged ${summary.purgedProjects} projects and ${summary.purgedFolders} folders from the trash, removed the raw output of ${summary.removed} runs, charged ${summary.charged} users.`,
+    `Storage sweep for ${summary.day}: purged ${summary.purgedProjects} projects and ${summary.purgedFolders} folders from the trash, removed the raw output of ${summary.removed} runs.`,
   );
   const purged = await purgeHostLoad(env.DB);
   if (purged > 0) console.log(`Removed ${purged} solver host load samples older than ${HOST_STATS_DAYS} days.`);

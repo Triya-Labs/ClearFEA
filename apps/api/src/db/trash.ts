@@ -2,7 +2,7 @@
 // Purging the trash (M14.2, ADR-114, ADR-124): projects and folders in the trash past the
 // retention period are removed for good, with their geometries, simulations, meshes and runs and
 // every file of theirs in R2. Called only from the storage sweep, the one caller that goes over
-// every user. Jobs and ledger entries stay: they are the record of what was charged.
+// every user. Jobs and ledger entries stay: they are the record of the solver time used.
 
 import { projectFolderKey, trashCutoff } from "./projects";
 import { trashRetentionDays } from "./settings";

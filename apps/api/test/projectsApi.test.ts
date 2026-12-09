@@ -56,8 +56,7 @@ beforeEach(async () => {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM share_links"),
     env.DB.prepare("DELETE FROM report_figures"),
-    env.DB.prepare("DELETE FROM storage_charges"),
-    env.DB.prepare("DELETE FROM ledger_entries WHERE reason <> 'grant'"),
+    env.DB.prepare("DELETE FROM ledger_entries"),
     env.DB.prepare("DELETE FROM runs"),
     env.DB.prepare("DELETE FROM views"),
     env.DB.prepare("DELETE FROM report_options"),
@@ -127,13 +126,12 @@ async function work(projectId: string, marker = "w") {
   const options = { ...defaultReportOptions("Report", "si"), views: [ids.viewId] };
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO jobs (id, owner_id, type, target_id, status, machine_size, rate_per_hour, cost)
-       VALUES (?, ?, 'solve', ?, 'succeeded', 'small', 500000, 100)`,
+      `INSERT INTO jobs (id, owner_id, type, target_id, status, machine_size, billed_seconds)
+       VALUES (?, ?, 'solve', ?, 'succeeded', 'small', 720)`,
     ).bind(ids.jobId, aliceId, ids.runId),
     env.DB.prepare(
-      `INSERT INTO ledger_entries (owner_id, amount, balance, reason, job_id)
-       SELECT ?, -100, balance - 100, 'solve', ? FROM ledger_entries WHERE owner_id = ? ORDER BY seq DESC LIMIT 1`,
-    ).bind(aliceId, ids.jobId, aliceId),
+      `INSERT INTO ledger_entries (owner_id, kind, reason, seconds, job_id) VALUES (?, 'use', 'solve', 720, ?)`,
+    ).bind(aliceId, ids.jobId),
     env.DB.prepare(
       `INSERT INTO geometries (id, owner_id, project_id, name, size_bytes, status, confirmed_unit, scaling, body_count, face_count)
        VALUES (?, ?, ?, ?, 100, 'ready', 'mm', 1, 1, 3)`,
@@ -359,7 +357,7 @@ describe("the trash", () => {
     }
     expect(await count("SELECT COUNT(*) AS n FROM share_links WHERE run_id = ?", gone.runId)).toBe(0);
     expect(await count("SELECT COUNT(*) AS n FROM report_options WHERE simulation_id = ?", gone.simulationId)).toBe(0);
-    // The record of what was charged stays.
+    // The record of the solver time used stays.
     expect(await count("SELECT COUNT(*) AS n FROM jobs WHERE id = ?", gone.jobId)).toBe(1);
     expect(await count("SELECT COUNT(*) AS n FROM ledger_entries WHERE job_id = ?", gone.jobId)).toBe(1);
     expect(await count("SELECT COUNT(*) AS n FROM runs WHERE id = ?", stays.runId)).toBe(1);

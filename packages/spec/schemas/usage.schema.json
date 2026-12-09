@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Usage",
+  "description": "Wire shapes of the usage routes (M18.4, SPEC 15, ADR-169; docs/ARCHITECTURE.md sections 4 and 6). Usage is in whole seconds of solver time. Each message is a definition under $defs.",
+  "$defs": {
+    "LedgerKind": {
+      "description": "Which way a ledger entry counts (ADR-168): use is a mesh or solve job's solver time; return is time given back for a job whose failure was reclassified; grant is time given by an admin or a server's own rule.",
+      "type": "string",
+      "enum": ["use", "return", "grant"]
+    },
+    "UsageLane": {
+      "description": "The lane a job ran in (ADR-112): solve jobs in the solve lane, mesh jobs in the light lane.",
+      "type": "string",
+      "enum": ["solve", "light"]
+    },
+    "UsageRun": {
+      "description": "The run a solve job solved.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "simulationId", "simulationName"],
+      "properties": {
+        "id": { "type": "string" },
+        "simulationId": { "type": "string" },
+        "simulationName": { "type": "string" }
+      }
+    },
+    "UsageMesh": {
+      "description": "The mesh a mesh job made. A mesh belongs to a geometry and may serve several simulations (ADR-047), so it is named by its geometry. Counts are null when meshing failed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "geometryName", "elements", "nodes"],
+      "properties": {
+        "id": { "type": "string" },
+        "geometryName": { "type": "string" },
+        "elements": { "type": ["integer", "null"], "minimum": 0 },
+        "nodes": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "UsageJob": {
+      "description": "One mesh or solve job of the user's, as the Usage page lists it (SPEC 15.4). seconds is the solver time it counted (its use less any return), 0 when it counted nothing; measuredSeconds is the time it held its slot, rounded up to whole seconds, whether or not it counted (null while it runs and for jobs from before metering). notCounted says why nothing was counted, and is null when seconds is above 0: in_progress (still waiting or running), platform_fault (a fault in ClearFEA, SPEC 10.7), cancelled_before_start (cancelled before a worker took it), returned (given back after a reclassified failure), zero (counted, and measured as 0 s) or not_measured (from before metering).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "lane", "status", "queuedAt", "finishedAt", "measuredSeconds", "seconds", "notCounted", "run", "mesh"],
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string", "enum": ["mesh", "solve"] },
+        "lane": { "$ref": "#/$defs/UsageLane" },
+        "status": {
+          "type": "string",
+          "enum": ["queued", "claimed", "running", "succeeded", "failed", "cancelled", "stopped_at_limit"]
+        },
+        "queuedAt": { "type": "string" },
+        "finishedAt": { "type": ["string", "null"] },
+        "measuredSeconds": { "type": ["integer", "null"], "minimum": 0 },
+        "seconds": { "type": "integer", "minimum": 0 },
+        "notCounted": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": ["in_progress", "platform_fault", "cancelled_before_start", "returned", "zero", "not_measured"]
+            },
+            { "type": "null" }
+          ]
+        },
+        "run": { "oneOf": [{ "$ref": "#/$defs/UsageRun" }, { "type": "null" }] },
+        "mesh": { "oneOf": [{ "$ref": "#/$defs/UsageMesh" }, { "type": "null" }] }
+      }
+    },
+    "UsageView": {
+      "description": "The signed-in user's Usage page: the solver time they used in all, and every mesh and solve job, newest first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["usedSeconds", "jobs"],
+      "properties": {
+        "usedSeconds": { "type": "integer", "minimum": 0 },
+        "jobs": { "type": "array", "items": { "$ref": "#/$defs/UsageJob" } }
+      }
+    },
+    "UsageQuota": {
+      "description": "What a server's quota says (SPEC 15.5, Entitlements.usage): the allowance, what was used of it and when the next block of time returns (null when none is due).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowanceSeconds", "usedSeconds", "nextReturnAt"],
+      "properties": {
+        "allowanceSeconds": { "type": "integer", "minimum": 0 },
+        "usedSeconds": { "type": "integer", "minimum": 0 },
+        "nextReturnAt": { "type": ["string", "null"] }
+      }
+    },
+    "UsageMeter": {
+      "description": "Answer to GET /api/usage: what the title bar's meter shows (SPEC 15.4, 15.5). usedTodaySeconds is the solver time used since the start of the day the request names (since), or of the UTC day; quota is what the server's Entitlements.usage answers, null on a server without a quota.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["usedTodaySeconds", "since", "quota"],
+      "properties": {
+        "usedTodaySeconds": { "type": "integer", "minimum": 0 },
+        "since": { "description": "The start of the day counted, ISO 8601.", "type": "string" },
+        "quota": { "oneOf": [{ "$ref": "#/$defs/UsageQuota" }, { "type": "null" }] }
+      }
+    },
+    "UsageResponse": {
+      "description": "Answer to GET /api/usage/jobs: the Usage page.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["usage"],
+      "properties": {
+        "usage": { "$ref": "#/$defs/UsageView" }
+      }
+    }
+  }
+}

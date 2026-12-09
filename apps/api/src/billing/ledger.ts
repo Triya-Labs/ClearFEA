@@ -1,74 +1,116 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The ledger (docs/ARCHITECTURE.md sections 4 and 6, ADR-033): append-only entries with the
-// owner's running balance. Nothing here updates or deletes an entry. Reads are owner-scoped;
-// a charge is written for a job the worker holds, in the same batch that completes the job.
-// Play-money grants (M8.1, ADR-080) are written by the seed for the test users and, on the live
-// site, at a user's first Google sign-in (M10.3, `grantStatement`), never by a route; storage
-// charges (M8.6, ADR-086) by the daily storage sweep (db/storage.ts).
+// The ledger (SPEC 15.7, ADR-033, ADR-168, ADR-169): append-only entries of whole seconds of
+// solver time, each a use, a return or a grant. Nothing here updates or deletes an entry, and
+// nothing outside this module writes one: a job's use is written by `useStatement`, in the batch
+// that completes the job, and every other entry by `grantSeconds`. Reads are owner-scoped.
 
-import type { LedgerReason, LedgerRun, LedgerStorage, WalletEntry, WalletView } from "@clearfea/spec";
+import type { LedgerKind, UsageJob, UsageLane, UsageView } from "@clearfea/spec";
+import type { Env } from "../env";
+import { notify, type Seam } from "../seam";
 
 export interface LedgerEntry {
   seq: number;
-  /** Micro-credits; a charge is negative. */
-  amount: number;
-  /** The owner's balance after this entry, in micro-credits. */
-  balance: number;
+  kind: LedgerKind;
+  /** For a use, the job type; otherwise the stated reason. */
   reason: string;
+  /** Whole seconds, 0 or more; the kind says which way they count. */
+  seconds: number;
   jobId: string | null;
+  /** Who wrote a return or a grant; null for a use. */
+  actor: string | null;
   createdAt: string;
 }
 
 interface LedgerRow {
   seq: number;
-  amount: number;
-  balance: number;
+  kind: LedgerKind;
   reason: string;
+  seconds: number;
   job_id: string | null;
+  actor: string | null;
   created_at: string;
 }
 
-/**
- * The statement that charges `cost` micro-credits for a job, written only while `workerId`
- * still holds the job (so it runs once, together with the completion that follows it in the
- * same batch). The balance is the owner's previous balance minus the cost.
- */
-export function chargeStatement(
-  db: D1Database,
-  workerId: string,
-  jobId: string,
-  cost: number,
-  activeStatuses: string,
-): D1PreparedStatement {
-  return db
-    .prepare(
-      `INSERT INTO ledger_entries (owner_id, amount, balance, reason, job_id)
-       SELECT jobs.owner_id, ?,
-              COALESCE((SELECT l.balance FROM ledger_entries l
-                         WHERE l.owner_id = jobs.owner_id ORDER BY l.seq DESC LIMIT 1), 0) - ?,
-              jobs.type, jobs.id
-         FROM jobs WHERE jobs.id = ? AND jobs.claimed_by = ? AND jobs.status IN ${activeStatuses}`,
-    )
-    .bind(-cost, cost, jobId, workerId);
+function toEntry(row: LedgerRow): LedgerEntry {
+  return {
+    seq: row.seq,
+    kind: row.kind,
+    reason: row.reason,
+    seconds: row.seconds,
+    jobId: row.job_id,
+    actor: row.actor,
+    createdAt: row.created_at,
+  };
+}
+
+function wholeSeconds(seconds: number): void {
+  if (!Number.isSafeInteger(seconds) || seconds < 0) {
+    throw new RangeError(`seconds must be a whole number, 0 or more, not ${seconds}`);
+  }
 }
 
 /**
- * The statement that gives a new user the sign-up grant (the `signup_grant_micro_credits`
- * setting), once: a user who already has a grant gets nothing.
+ * The statement that writes a job's use of `seconds`, written only while `workerId` still holds
+ * the job (so it runs once, together with the completion that follows it in the same batch). The
+ * table allows one use per job (ADR-168 item 5).
  */
-export function grantStatement(db: D1Database, userId: string): D1PreparedStatement {
+export function useStatement(
+  db: D1Database,
+  workerId: string,
+  jobId: string,
+  seconds: number,
+  activeStatuses: string,
+): D1PreparedStatement {
+  wholeSeconds(seconds);
   return db
     .prepare(
-      `INSERT INTO ledger_entries (owner_id, amount, balance, reason)
-       SELECT ?1, g.value,
-              COALESCE((SELECT l.balance FROM ledger_entries l
-                         WHERE l.owner_id = ?1 ORDER BY l.seq DESC LIMIT 1), 0) + g.value,
-              'grant'
-         FROM settings g
-        WHERE g.name = 'signup_grant_micro_credits'
-          AND NOT EXISTS (SELECT 1 FROM ledger_entries WHERE owner_id = ?1 AND reason = 'grant')`,
+      `INSERT INTO ledger_entries (owner_id, kind, reason, seconds, job_id)
+       SELECT jobs.owner_id, 'use', jobs.type, ?, jobs.id
+         FROM jobs WHERE jobs.id = ? AND jobs.claimed_by = ? AND jobs.status IN ${activeStatuses}`,
     )
-    .bind(userId);
+    .bind(seconds, jobId, workerId);
+}
+
+/** What the seam's `onLedgerEntry` hook is told of an entry, through `waitUntil`. */
+export async function tellLedgerEntry(
+  env: Env,
+  seam: Seam,
+  entry: { ownerId: string; seconds: number; kind: LedgerKind },
+): Promise<void> {
+  await notify(seam, "onLedgerEntry", () => seam.ext.hooks.onLedgerEntry(env, entry));
+}
+
+/**
+ * Gives `userId` `seconds` of solver time (SPEC 15.7 item 5): the only way code outside this
+ * module adds a ledger entry. `seconds` is a whole number, 1 or more; `reason` says why and
+ * `actor` who (an admin's user id, or the name of a server's own rule), both required. The
+ * entry is written, then the seam's `onLedgerEntry` hook is told of it (ADR-169). The last
+ * argument carries the Worker's environment and the seam, which the hook needs.
+ */
+export async function grantSeconds(
+  db: D1Database,
+  userId: string,
+  seconds: number,
+  reason: string,
+  actor: string,
+  context: { env: Env; seam: Seam },
+): Promise<LedgerEntry> {
+  if (!Number.isSafeInteger(seconds) || seconds < 1) {
+    throw new RangeError(`a grant must be a whole number of seconds, 1 or more, not ${seconds}`);
+  }
+  if (reason.trim() === "") throw new RangeError("a grant must state its reason");
+  if (actor.trim() === "") throw new RangeError("a grant must name who gives it");
+  const row = await db
+    .prepare(
+      `INSERT INTO ledger_entries (owner_id, kind, reason, seconds, actor)
+       VALUES (?, 'grant', ?, ?, ?) RETURNING *`,
+    )
+    .bind(userId, reason.trim(), seconds, actor.trim())
+    .first<LedgerRow>();
+  if (row === null) throw new Error("Writing the grant returned no row.");
+  const entry = toEntry(row);
+  await tellLedgerEntry(context.env, context.seam, { ownerId: userId, seconds: entry.seconds, kind: entry.kind });
+  return entry;
 }
 
 /** The user's ledger entries, oldest first. */
@@ -77,121 +119,105 @@ export async function listLedger(db: D1Database, userId: string): Promise<Ledger
     .prepare("SELECT * FROM ledger_entries WHERE owner_id = ? ORDER BY seq")
     .bind(userId)
     .all<LedgerRow>();
-  return results.map((row) => ({
-    seq: row.seq,
-    amount: row.amount,
-    balance: row.balance,
-    reason: row.reason,
-    jobId: row.job_id,
-    createdAt: row.created_at,
-  }));
-}
-
-/** The user's balance: their last entry's balance, 0 before any entry. */
-export async function balanceOf(db: D1Database, userId: string): Promise<number> {
-  const row = await db
-    .prepare("SELECT balance FROM ledger_entries WHERE owner_id = ? ORDER BY seq DESC LIMIT 1")
-    .bind(userId)
-    .first<{ balance: number }>();
-  return row?.balance ?? 0;
-}
-
-interface WalletRow extends LedgerRow {
-  machine_size: string | null;
-  rate_per_hour: number | null;
-  billed_seconds: number | null;
-  run_id: string | null;
-  run_status: LedgerRun["status"] | null;
-  run_created_at: string | null;
-  simulation_id: string | null;
-  simulation_name: string | null;
-  mesh_id: string | null;
-  mesh_elements: number | null;
-  mesh_nodes: number | null;
-  geometry_name: string | null;
-  storage_day: string | null;
-  storage_used_bytes: number | null;
-  storage_free_bytes: number | null;
-  storage_rate_per_gib_day: number | null;
+  return results.map(toEntry);
 }
 
 /**
- * The user's wallet (M8.1, ADR-080): every ledger entry, newest first, with the job, run or mesh
- * it paid for. Every join is on the owner too, so nothing of another user's can be named here.
+ * The user's solver time used since `since` (an ISO 8601 time): their uses less their returns
+ * written from then on, in whole seconds. Grants are not use.
  */
-export async function walletOf(db: D1Database, userId: string): Promise<WalletView> {
-  const { results } = await db
+export async function usedSince(db: D1Database, userId: string, since: string): Promise<number> {
+  const row = await db
     .prepare(
-      `SELECT l.seq, l.amount, l.balance, l.reason, l.job_id, l.created_at,
-              j.machine_size, j.rate_per_hour, j.billed_seconds,
-              r.id AS run_id,
-              -- A cancelled or stopped run is 'failed' in its table; its job says which (ADR-085, ADR-087).
-              CASE WHEN r.status = 'failed' AND j.status = 'cancelled' THEN 'cancelled'
-                   WHEN r.status = 'failed' AND j.status = 'stopped_at_limit' THEN 'stopped'
-                   ELSE r.status END AS run_status, r.created_at AS run_created_at,
-              s.id AS simulation_id, s.name AS simulation_name,
-              m.id AS mesh_id, m.element_count AS mesh_elements, m.node_count AS mesh_nodes,
-              g.name AS geometry_name,
-              sc.day AS storage_day, sc.used_bytes AS storage_used_bytes, sc.free_bytes AS storage_free_bytes,
-              sc.rate_per_gib_day AS storage_rate_per_gib_day
-         FROM ledger_entries l
-         LEFT JOIN jobs j ON j.id = l.job_id AND j.owner_id = l.owner_id
-         LEFT JOIN runs r ON j.type = 'solve' AND r.job_id = j.id AND r.owner_id = l.owner_id
-         LEFT JOIN simulations s ON s.id = r.simulation_id AND s.owner_id = l.owner_id
-         LEFT JOIN meshes m ON j.type = 'mesh' AND m.id = j.target_id AND m.owner_id = l.owner_id
-         LEFT JOIN geometries g ON g.id = m.geometry_id AND g.owner_id = l.owner_id
-         LEFT JOIN storage_charges sc ON sc.ledger_seq = l.seq AND sc.owner_id = l.owner_id
-        WHERE l.owner_id = ?
-        ORDER BY l.seq DESC`,
+      `SELECT COALESCE(SUM(CASE kind WHEN 'use' THEN seconds WHEN 'return' THEN -seconds ELSE 0 END), 0) AS used
+         FROM ledger_entries WHERE owner_id = ? AND created_at >= ?`,
     )
-    .bind(userId)
-    .all<WalletRow>();
-  const entries = results.map(walletEntry);
-  const granted = entries.filter((e) => e.amount > 0).reduce((sum, e) => sum + e.amount, 0);
-  const charged = entries.filter((e) => e.amount < 0).reduce((sum, e) => sum + e.amount, 0);
-  return { balance: entries[0]?.balance ?? 0, granted, charged, entries };
+    .bind(userId, since)
+    .first<{ used: number }>();
+  return row?.used ?? 0;
 }
 
-function walletEntry(row: WalletRow): WalletEntry {
+interface UsageRow {
+  id: string;
+  type: "mesh" | "solve";
+  status: UsageJob["status"];
+  failure_category: string | null;
+  billable_ms: number | null;
+  billed_seconds: number | null;
+  created_at: string;
+  finished_at: string | null;
+  used: number | null;
+  returned: number | null;
+  run_id: string | null;
+  simulation_id: string | null;
+  simulation_name: string | null;
+  mesh_id: string | null;
+  geometry_name: string | null;
+  mesh_elements: number | null;
+  mesh_nodes: number | null;
+}
+
+/**
+ * The user's Usage page (SPEC 15.4, ADR-169): every mesh and solve job they queued, newest first,
+ * with its lane, the seconds it counted and, when it counted nothing, why. Every join is on the
+ * owner too, so nothing of another user's can be named here.
+ */
+export async function usageOf(db: D1Database, userId: string): Promise<UsageView> {
+  const { results } = await db
+    .prepare(
+      `SELECT j.id, j.type, j.status, j.failure_category, j.billable_ms, j.billed_seconds,
+              j.created_at, j.finished_at,
+              u.seconds AS used, ret.seconds AS returned,
+              r.id AS run_id, s.id AS simulation_id, s.name AS simulation_name,
+              m.id AS mesh_id, g.name AS geometry_name, m.element_count AS mesh_elements, m.node_count AS mesh_nodes
+         FROM jobs j
+         LEFT JOIN ledger_entries u ON u.job_id = j.id AND u.kind = 'use' AND u.owner_id = j.owner_id
+         LEFT JOIN ledger_entries ret ON ret.job_id = j.id AND ret.kind = 'return' AND ret.owner_id = j.owner_id
+         LEFT JOIN runs r ON j.type = 'solve' AND r.job_id = j.id AND r.owner_id = j.owner_id
+         LEFT JOIN simulations s ON s.id = r.simulation_id AND s.owner_id = j.owner_id
+         LEFT JOIN meshes m ON j.type = 'mesh' AND m.id = j.target_id AND m.owner_id = j.owner_id
+         LEFT JOIN geometries g ON g.id = m.geometry_id AND g.owner_id = j.owner_id
+        WHERE j.owner_id = ? AND j.type IN ('mesh', 'solve')
+        ORDER BY j.created_at DESC, j.id DESC`,
+    )
+    .bind(userId)
+    .all<UsageRow>();
+  const jobs = results.map(usageJob);
+  const usedSeconds = jobs.reduce((sum, job) => sum + job.seconds, 0);
+  return { usedSeconds, jobs };
+}
+
+const LANES: Record<UsageRow["type"], UsageLane> = { mesh: "light", solve: "solve" };
+
+function usageJob(row: UsageRow): UsageJob {
+  const seconds = Math.max(0, (row.used ?? 0) - (row.returned ?? 0));
   return {
-    seq: row.seq,
-    createdAt: row.created_at,
-    reason: row.reason as LedgerReason,
-    amount: row.amount,
-    balance: row.balance,
-    job:
-      row.job_id === null || row.machine_size === null
-        ? null
-        : {
-            id: row.job_id,
-            machineSize: row.machine_size,
-            ratePerHour: row.rate_per_hour ?? 0,
-            billedSeconds: row.billed_seconds ?? 0,
-          },
+    id: row.id,
+    type: row.type,
+    lane: LANES[row.type],
+    status: row.status,
+    queuedAt: row.created_at,
+    finishedAt: row.finished_at,
+    measuredSeconds: row.billed_seconds,
+    seconds,
+    notCounted: seconds > 0 ? null : notCountedBecause(row),
     run:
-      row.run_id === null || row.run_status === null
+      row.run_id === null
         ? null
-        : {
-            id: row.run_id,
-            simulationId: row.simulation_id ?? "",
-            simulationName: row.simulation_name ?? "",
-            startedAt: row.run_created_at ?? "",
-            status: row.run_status,
-          },
+        : { id: row.run_id, simulationId: row.simulation_id ?? "", simulationName: row.simulation_name ?? "" },
     mesh:
       row.mesh_id === null
         ? null
         : { id: row.mesh_id, geometryName: row.geometry_name ?? "", elements: row.mesh_elements, nodes: row.mesh_nodes },
-    storage: storageOf(row),
   };
 }
 
-function storageOf(row: WalletRow): LedgerStorage | null {
-  if (row.storage_day === null) return null;
-  return {
-    day: row.storage_day,
-    usedBytes: row.storage_used_bytes ?? 0,
-    freeBytes: row.storage_free_bytes ?? 0,
-    ratePerGibDay: row.storage_rate_per_gib_day ?? 0,
-  };
+/** Why a job counted no solver time (SPEC 15.4), or null when it did. */
+function notCountedBecause(row: UsageRow): UsageJob["notCounted"] {
+  if (row.returned !== null && row.used !== null) return "returned";
+  if (row.used !== null) return "zero";
+  if (row.status === "queued" || row.status === "claimed" || row.status === "running") return "in_progress";
+  if (row.status === "failed" && row.failure_category !== "user_fault") return "platform_fault";
+  if (row.status === "cancelled") return "cancelled_before_start";
+  return "not_measured";
 }

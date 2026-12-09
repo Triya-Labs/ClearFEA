@@ -10,7 +10,8 @@ import {
   validateMeshResult,
   validateSolveResult,
 } from "@clearfea/spec";
-import { chargeFor, type JobCharge } from "../billing/cost";
+import { tellLedgerEntry } from "../billing/ledger";
+import { type JobUse, useFor } from "../billing/usage";
 import { recordJobFailed, recordJobRetried } from "../db/events";
 import { recordImportOutcome } from "../db/geometries";
 import { hostOfWorker } from "../db/hosts";
@@ -111,7 +112,7 @@ export function retries(job: Job, completion: Completion): boolean {
 export function requeueNote(job: Job, cause: string): string {
   return (
     `\n[ClearFEA] Try ${job.attempt} of ${MAX_ATTEMPTS} stopped because ${MACHINE_FAULT[cause] ?? cause} (${cause}), ` +
-    `a fault in ClearFEA, not in your setup. Nothing is charged for it, and the job is queued again.\n`
+    `a fault in ClearFEA, not in your setup. No solver time is counted for it, and the job is queued again.\n`
   );
 }
 
@@ -132,7 +133,7 @@ export async function retryJob(env: Env, job: Job, completion: Completion): Prom
 
 /**
  * A machine fault that ends a job, with what its owner is told: what stopped it, how many tries
- * it had and that nothing is charged. Other completions pass unchanged.
+ * it had and that no solver time is counted. Other completions pass unchanged.
  */
 export function finalMachineFault(job: Job, completion: Completion): Completion {
   if (
@@ -148,7 +149,7 @@ export function finalMachineFault(job: Job, completion: Completion): Completion 
     ...completion,
     failureMessage:
       `${WORK[job.type]} stopped because ${what} (${completion.failureCause}). ` +
-      `This is a fault in ClearFEA, not in your setup, so nothing is charged.${tries(job)}${AGAIN[job.type]}`,
+      `This is a fault in ClearFEA, not in your setup, so no solver time is counted.${tries(job)}${AGAIN[job.type]}`,
   };
 }
 
@@ -161,12 +162,12 @@ function tries(job: Job): string {
 export const CANCELLED_BY_ADMIN = "cancelled_by_admin";
 export const REQUEUED_BY_ADMIN = "requeued_by_admin";
 
-/** Causes the API itself explains, whoever pays: its message replaces the generic fault text. */
+/** Causes the API itself explains, whoever's fault: its message replaces the generic fault text. */
 const EXPLAINED_BY_API = [OUT_OF_MEMORY, NO_MACHINE, MACHINE_HOURS_CAP, CANCELLED_BY_ADMIN, ...RETRIED_CAUSES];
 
 /**
  * What the owner is told about a failed job: the worker's message when it is their fault, and
- * the API's own when a run ran out of memory, whoever pays, or the worker was lost.
+ * the API's own when a run ran out of memory, whoever's fault it is, or the worker was lost.
  */
 function problem(completion: Exclude<Completion, { status: "succeeded" }>, ours: string): string {
   // Only runs are cancelled (M8.2), but every job type reads the same completion.
@@ -187,16 +188,16 @@ const MESH_FAULT =
   "Meshing stopped because of a fault in ClearFEA, not in your setup ({cause}). Generate the mesh again; if it fails again, report it.";
 
 /** What the owner is told about a run that stopped because it was asked to (M8.2, M8.3). */
-function stoppedProblem(reason: StopReason, charge: JobCharge | null, job: Job | null): string {
-  const time = charge === null ? "" : ` after ${usedTime(charge.billedSeconds)}`;
-  const charged = charge?.charged ? " The time it used is charged." : "";
-  if (reason === "cancelled") return `You cancelled the run${time}.${charged} Run it again for results.`;
+function stoppedProblem(reason: StopReason, use: JobUse | null, job: Job | null): string {
+  const time = use === null ? "" : ` after ${usedTime(use.billedSeconds)}`;
+  const counted = use?.counted ? " The time it used counts as solver time used." : "";
+  if (reason === "cancelled") return `You cancelled the run${time}.${counted} Run it again for results.`;
   const limit =
     job?.stopAfterSeconds == null || job.stopMultiplier === null
       ? ""
       : ` of ${usedTime(job.stopAfterSeconds)} (${atStopCeiling(job.stopAfterSeconds) ? "the 12-hour ceiling" : `${job.stopMultiplier} × the estimated time`})`;
   return (
-    `The run reached its stop limit${limit} and was stopped${time}.${charged} ` +
+    `The run reached its stop limit${limit} and was stopped${time}.${counted} ` +
     "If it needs longer, raise the stop limit and run it again; a coarser mesh or a faster solver also shortens it."
   );
 }
@@ -204,10 +205,12 @@ function stoppedProblem(reason: StopReason, charge: JobCharge | null, job: Job |
 /**
  * Applies an ended job to the record it worked on, then tells the seam's `onJobFinished` hook
  * (M18.2, SPEC 17.14): after the fact, so nothing the hook does or throws changes what was
- * recorded. `seconds` is the solver time the job counts: its billed seconds when it is charged,
- * 0 for a job that is not metered or not charged (a fault in ClearFEA).
+ * recorded. `seconds` is the solver time the job counts: its measured seconds when they count,
+ * 0 for a job that is not metered or counts nothing (a fault in ClearFEA). A job whose time
+ * counts got its ledger entry with its completion; the `onLedgerEntry` hook is told of it here
+ * too, after `onJobFinished` (ADR-169).
  */
-export async function recordOutcome(env: Env, job: Job, completion: Completion, charge: JobCharge | null, seam: Seam): Promise<void> {
+export async function recordOutcome(env: Env, job: Job, completion: Completion, use: JobUse | null, seam: Seam): Promise<void> {
   if (job.type === "import") {
     await recordImportOutcome(
       env.DB,
@@ -234,7 +237,7 @@ export async function recordOutcome(env: Env, job: Job, completion: Completion, 
         ? { status: "succeeded", result: validatedSolveResult(completion.result) }
         : completion.status === "failed"
           ? { status: "failed", problem: problem(completion, RUN_FAULT) }
-          : { status: completion.status, problem: stoppedProblem(completion.status, charge, job) },
+          : { status: completion.status, problem: stoppedProblem(completion.status, use, job) },
       await storedFiles(env, job),
     );
   }
@@ -245,10 +248,11 @@ export async function recordOutcome(env: Env, job: Job, completion: Completion, 
       ownerId: job.ownerId,
       type: job.type,
       status: job.status,
-      seconds: charge?.charged ? charge.billedSeconds : 0,
+      seconds: use?.counted ? use.billedSeconds : 0,
       host: job.claimedBy === null ? null : await hostOfWorker(env.DB, job.claimedBy),
     }),
   );
+  if (use?.counted) await tellLedgerEntry(env, seam, { ownerId: job.ownerId, seconds: use.billedSeconds, kind: "use" });
 }
 
 /** What to do again after a lost worker, per job type. */
@@ -276,7 +280,7 @@ export function lostCompletion(job: Job, timeoutSeconds: number): Extract<Comple
     failureCause: WORKER_LOST,
     failureMessage:
       `${WORK[job.type]} stopped because the machine working on it stopped responding ` +
-      `(no check-in for ${timeoutSeconds} s). This is a fault in ClearFEA, not in your setup, so nothing is charged.` +
+      `(no check-in for ${timeoutSeconds} s). This is a fault in ClearFEA, not in your setup, so no solver time is counted.` +
       tries(job) +
       AGAIN[job.type],
   };
@@ -291,7 +295,7 @@ export function lostBillableMs(job: Job): number {
 /**
  * Queues again or fails every job whose worker is lost (M8.4, M12.2): silent for the heartbeat
  * timeout (the cron), or, when `claimingWorker` is given, only the jobs held by that worker now
- * asking for a job, which had restarted (a claim). Each is a fault in ClearFEA, not charged. A job
+ * asking for a job, which had restarted (a claim). Each is a fault in ClearFEA, counting nothing. A job
  * with tries left is queued again (ADR-108); the rest fail, and their records say so. Returns how
  * many it queued again or failed.
  */
@@ -305,18 +309,18 @@ export async function sweepLostJobs(env: Env, seam: Seam, claimingWorker: string
       continue; // else it checked in or completed meanwhile
     }
     const billableMs = lostBillableMs(lost);
-    const charge = lost.ratePerHour === null ? null : chargeFor(billableMs, lost.ratePerHour, completion);
-    const job = await failLostJob(env.DB, lost, completion, billableMs, charge);
+    const use = lost.machineSize === null ? null : useFor(billableMs, completion);
+    const job = await failLostJob(env.DB, lost, completion, billableMs, use);
     if (job === null) continue; // it checked in or completed meanwhile
     if (lost.claimedBy !== null) await endTry(env.DB, lost.claimedBy, job, completion, await modelSize(env.DB, job, completion));
     await recordJobFailed(env.DB, lost, completion);
-    await recordOutcome(env, job, completion, charge, seam);
+    await recordOutcome(env, job, completion, use, seam);
     failed += 1;
   }
   return failed;
 }
 
-/** The completion of a job the admin cancelled: not the owner's doing, so never charged. */
+/** The completion of a job the admin cancelled: not the owner's doing, so it never counts. */
 export function adminCancelCompletion(job: Job): Extract<Completion, { status: "failed" }> {
   return {
     status: "failed",
@@ -324,13 +328,13 @@ export function adminCancelCompletion(job: Job): Extract<Completion, { status: "
     failureCause: CANCELLED_BY_ADMIN,
     failureMessage:
       `${WORK[job.type]} was stopped by the ClearFEA administrator (${CANCELLED_BY_ADMIN}). ` +
-      `This is not a fault in your setup, so nothing is charged.${AGAIN[job.type]}`,
+      `This is not a fault in your setup, so no solver time is counted.${AGAIN[job.type]}`,
   };
 }
 
 /**
  * Ends a queued, claimed or running job of any owner from the dashboard (M13.2, ADR-127): at once,
- * as a fault in ClearFEA, uncharged, with its record told why. A worker still on it is told to stop
+ * as a fault in ClearFEA, counting nothing, with its record told why. A worker still on it is told to stop
  * by its next heartbeat. Returns the ended job, or null when it had ended or changed meanwhile.
  */
 export async function cancelAsAdmin(env: Env, job: Job, seam: Seam): Promise<Job | null> {
@@ -342,19 +346,19 @@ export async function cancelAsAdmin(env: Env, job: Job, seam: Seam): Promise<Job
   }
   if (job.status !== "claimed" && job.status !== "running") return null;
   const billableMs = lostBillableMs(job);
-  const charge = job.ratePerHour === null ? null : chargeFor(billableMs, job.ratePerHour, completion);
-  const ended = await failLostJob(env.DB, job, completion, billableMs, charge);
+  const use = job.machineSize === null ? null : useFor(billableMs, completion);
+  const ended = await failLostJob(env.DB, job, completion, billableMs, use);
   if (ended === null) return null;
   if (job.claimedBy !== null) {
     await endTry(env.DB, job.claimedBy, ended, completion, await modelSize(env.DB, ended, completion));
   }
-  await recordOutcome(env, ended, completion, charge, seam);
+  await recordOutcome(env, ended, completion, use, seam);
   return ended;
 }
 
 /**
  * Takes a claimed or running job from its worker and queues it again from the dashboard (M13.2,
- * ADR-127), for a worker that hangs: uncharged, with a line in its log, its try ended and the
+ * ADR-127), for a worker that hangs: counting nothing, with a line in its log, its try ended and the
  * retry recorded. Its record keeps waiting. Returns the queued job, or null when it had ended,
  * been asked to stop or changed meanwhile.
  */
@@ -362,7 +366,7 @@ export async function requeueAsAdmin(env: Env, job: Job): Promise<Job | null> {
   if (job.status !== "claimed" && job.status !== "running") return null;
   const note =
     `\n[ClearFEA] The administrator stopped try ${job.attempt} and queued the job again, so it starts over. ` +
-    "Nothing is charged for the stopped try.\n";
+    "No solver time is counted for the stopped try.\n";
   const requeued = await requeueJob(env.DB, job, note);
   if (requeued === null) return null;
   const completion: Completion = {
