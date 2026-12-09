@@ -391,6 +391,38 @@ class JobListResponse(BaseModel):
     jobs: list[JobView]
 
 
+class WaitSeconds(BaseModel):
+    """
+    The expected wait before a new job of a lane starts, for each lane where the server knows one.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    solve: Annotated[float | None, Field(ge=0.0)] = None
+    light: Annotated[float | None, Field(ge=0.0)] = None
+
+
+class LoadResponse(BaseModel):
+    """
+    Body of GET /api/load (M18.3, SPEC 17.14 `Scheduler.load`, 17.15 `load`): how busy this server's solver is, for the load indicator beside Run that a server may switch on. Needs no sign-in; an answer is kept for 5 s. This repository's own answer counts the queue and estimates no wait.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    state: Literal["idle", "busy", "full", "offline"]
+    """
+    idle: nothing waiting or running; busy: work is waiting or running; full: the queue holds as many waiting jobs as it takes; offline: no solver host is there to start work.
+    """
+    wait_seconds: Annotated[WaitSeconds, Field(alias="waitSeconds")]
+    """
+    The expected wait before a new job of a lane starts, for each lane where the server knows one.
+    """
+
+
 class JobWait(BaseModel):
     """
     How a job that has not finished is getting on (M11.2, ADR-112). Sent as `wait` with the answers the screens poll while a job works on what they show: GET /api/jobs/{id}, /api/geometries/{id}, /api/simulations/{id}/mesh, /api/runs/{id} and /api/runs/{id}/report. Left out once the job has finished.

@@ -7,6 +7,7 @@
 import type { FailureCategory, HeartbeatAction, JobStatus, JobType, WorkerSoftware } from "@clearfea/spec";
 import { chargeStatement } from "../billing/ledger";
 import { isMetered, type JobCharge } from "../billing/cost";
+import type { WaitingJob } from "../extensions";
 import { QUEUE_PAUSED_SQL } from "./settings";
 
 export interface Job {
@@ -318,25 +319,68 @@ export async function queueLoad(db: D1Database): Promise<{ waiting: number; acti
   return row;
 }
 
+/** The work waiting to start in one lane, as a server's machines are told of it (SPEC 17.14, `ComputeProvisioner.ensure`). */
+export interface LaneDemand {
+  lane: Lane;
+  /** Jobs queued in the lane, every user's. */
+  waiting: number;
+  /** Seconds the oldest of them has waited; 0 with none. */
+  oldestWaitSeconds: number;
+  /** The most memory one of them is estimated to need: a run's estimate; 0 where nothing is estimated (ADR-166 item 6). */
+  memoryBytes: number;
+}
+
 /**
- * Marks the oldest queued job of one of the given types as claimed by this
- * worker and returns it, or null when nothing is queued. A single UPDATE
- * statement, so two workers can never claim the same job. A worker that names
- * its machine size (M10.6, ADR-099) gets only jobs queued for that size, and the
- * default size's worker also gets the jobs that have no size (import, report).
- * A job whose owner already has `queue_running_per_user` jobs claimed or running in its lane is
- * passed over, so it waits behind other users' jobs (M11.3, ADR-107 item 4, ADR-112). Among the
- * rest, users with nothing running come first and users take turns, oldest job first within a
- * user (M12.1, ADR-121). Nothing is claimed while the admin has paused the queue (M13.2, ADR-127).
+ * The waiting work per lane at a moment, both lanes always, an empty one with zeros. Counted
+ * over every user's queued jobs, whether or not the queue is paused; nothing of a job's inputs is
+ * read but a run's estimated memory.
  */
-export async function claimJob(
+export async function queueDemand(db: D1Database, at: Date): Promise<LaneDemand[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT ${laneSql("jobs.type")} AS lane, COUNT(*) AS waiting, MIN(jobs.created_at) AS oldest,
+              MAX(COALESCE(json_extract(runs.estimate, '$.memoryBytes'), 0)) AS memory_bytes
+         FROM jobs LEFT JOIN runs ON runs.job_id = jobs.id
+        WHERE jobs.status = 'queued'
+        GROUP BY lane`,
+    )
+    .all<{ lane: Lane; waiting: number; oldest: string; memory_bytes: number }>();
+  return (["solve", "light"] as const).map((lane) => {
+    const row = results.find((found) => found.lane === lane);
+    if (row === undefined) return { lane, waiting: 0, oldestWaitSeconds: 0, memoryBytes: 0 };
+    return {
+      lane,
+      waiting: row.waiting,
+      oldestWaitSeconds: Math.max(0, Math.floor((at.getTime() - Date.parse(row.oldest)) / 1000)),
+      memoryBytes: row.memory_bytes,
+    };
+  });
+}
+
+/** The most waiting jobs one claim loads and shows the scheduler (SPEC 17.14, `Scheduler.pick`). */
+export const WAITING_LIST_LIMIT = 100;
+
+/** A job's owner may start it: they have fewer than `queue_running_per_user` jobs claimed or running in its lane (M11.3, ADR-112). */
+const UNDER_RUNNING_LIMIT = (job: string) => `(SELECT COUNT(*) FROM jobs held
+                  WHERE held.owner_id = ${job}.owner_id AND held.status IN ${ACTIVE}
+                    AND ${laneSql("held.type")} = ${laneSql(`${job}.type`)})
+                < (SELECT value FROM settings WHERE name = 'queue_running_per_user')`;
+
+/**
+ * The queued jobs a claim may start now, at most `limit`, in the order the claim has always taken
+ * them, so the first is the job the claim took before the seam (M12.1, ADR-121). Only jobs of the
+ * given types, of the worker's machine size when it names one (M10.6, ADR-099: the default size's
+ * worker also gets the jobs that have no size), whose owner is under `queue_running_per_user` in
+ * their lane (M11.3, ADR-112); none while the admin has paused the queue (M13.2, ADR-127). Each
+ * job is described by what decides its turn and nothing of its inputs.
+ */
+export async function waitingJobs(
   db: D1Database,
-  workerId: string,
   types: readonly JobType[],
-  software: WorkerSoftware | null = null,
   machineSize: string | null = null,
-): Promise<Job | null> {
-  if (types.length === 0) return null;
+  limit = WAITING_LIST_LIMIT,
+): Promise<WaitingJob[]> {
+  if (types.length === 0) return [];
   const placeholders = types.map(() => "?").join(", ");
   const forSize =
     machineSize === null
@@ -346,37 +390,100 @@ export async function claimJob(
                      AND ? = (SELECT name FROM machine_sizes WHERE is_default = 1)))`,
           values: [machineSize, machineSize],
         };
+  const { results } = await db
+    .prepare(
+      `SELECT id, owner_id, type, created_at,
+              -- A user with a job active in either lane goes behind the others (ADR-107 item 4),
+              EXISTS (SELECT 1 FROM jobs busy
+                       WHERE busy.owner_id = candidate.owner_id AND busy.status IN ${ACTIVE}) AS owner_busy,
+              -- then the user this lane served least recently goes first, so one user's queued
+              -- jobs take turns with other users' (M12.1, ADR-121); a user never served is first,
+              (SELECT MAX(served.claimed_at) FROM jobs served
+                WHERE served.owner_id = candidate.owner_id AND served.claimed_at IS NOT NULL
+                  AND ${laneSql("served.type")} = ${laneSql("candidate.type")}) AS owner_served_at
+         FROM jobs candidate
+        WHERE status = 'queued' AND type IN (${placeholders}) ${forSize.sql}
+          AND ${QUEUE_PAUSED_SQL} = 0
+          AND ${UNDER_RUNNING_LIMIT("candidate")}
+        -- then first in, first out.
+        ORDER BY owner_busy, owner_served_at, created_at, id
+        LIMIT ?`,
+    )
+    .bind(...types, ...forSize.values, limit)
+    .all<{ id: string; owner_id: string; type: JobType; created_at: string; owner_busy: number; owner_served_at: string | null }>();
+  return results.map((row) => ({
+    id: row.id,
+    userId: row.owner_id,
+    type: row.type,
+    lane: laneOf(row.type),
+    queuedAt: row.created_at,
+    ownerBusy: row.owner_busy === 1,
+    ownerServedAt: row.owner_served_at,
+  }));
+}
+
+/**
+ * Marks one queued job as claimed by this worker and returns it, or null when it can no longer
+ * be claimed: another claim took it, it was cancelled, the queue was paused or its owner reached
+ * `queue_running_per_user` in its lane meanwhile. A single UPDATE statement, so two workers can
+ * never claim the same job.
+ */
+export async function claimQueuedJob(
+  db: D1Database,
+  workerId: string,
+  jobId: string,
+  software: WorkerSoftware | null = null,
+): Promise<Job | null> {
   const row = await db
     .prepare(
       `UPDATE jobs
          SET status = 'claimed', claimed_by = ?, claimed_at = ${NOW}, heartbeat_at = ${NOW},
              software = ?
-       WHERE id = (
-         SELECT id FROM jobs candidate
-          WHERE status = 'queued' AND type IN (${placeholders}) ${forSize.sql}
-            AND ${QUEUE_PAUSED_SQL} = 0
-            AND (SELECT COUNT(*) FROM jobs held
-                  WHERE held.owner_id = candidate.owner_id AND held.status IN ${ACTIVE}
-                    AND ${laneSql("held.type")} = ${laneSql("candidate.type")})
-                < (SELECT value FROM settings WHERE name = 'queue_running_per_user')
-          ORDER BY
-            -- A user with a job active in either lane goes behind the others (ADR-107 item 4),
-            EXISTS (SELECT 1 FROM jobs busy
-                     WHERE busy.owner_id = candidate.owner_id AND busy.status IN ${ACTIVE}),
-            -- then the user this lane served least recently goes first, so one user's queued
-            -- jobs take turns with other users' (M12.1, ADR-121); a user never served is first,
-            (SELECT MAX(served.claimed_at) FROM jobs served
-              WHERE served.owner_id = candidate.owner_id AND served.claimed_at IS NOT NULL
-                AND ${laneSql("served.type")} = ${laneSql("candidate.type")}),
-            -- then first in, first out.
-            created_at, id
-          LIMIT 1
-       )
+       WHERE id = ? AND status = 'queued'
+         AND ${QUEUE_PAUSED_SQL} = 0
+         AND ${UNDER_RUNNING_LIMIT("jobs")}
        RETURNING *`,
     )
-    .bind(workerId, software === null ? null : JSON.stringify(software), ...types, ...forSize.values)
+    .bind(workerId, software === null ? null : JSON.stringify(software), jobId)
     .first<JobRow>();
   return row === null ? null : toJob(row);
+}
+
+/** Names the job to claim among the waiting ones, or null for none: a server's `Scheduler.pick` (SPEC 17.14). */
+export type PickJob = (waiting: WaitingJob[]) => Promise<string | null>;
+
+/** The first waiting job in the order the claim has always taken them. */
+const firstInLine: PickJob = async (waiting) => waiting[0]?.id ?? null;
+
+/**
+ * Claims a queued job of one of the given types for this worker and returns it, or null when it
+ * gets none (M18.3, SPEC 17.5, 17.14). It loads the jobs the worker may start now
+ * (`waitingJobs`), lets `pick` name one, and claims that one in one statement
+ * (`claimQueuedJob`); when another claim took it first, it loads and asks once more. A name that
+ * is not on the list claims nothing. Without `pick`, the first job of the list is taken: the
+ * job the single claim statement took before the seam.
+ */
+export async function claimJob(
+  db: D1Database,
+  workerId: string,
+  types: readonly JobType[],
+  software: WorkerSoftware | null = null,
+  machineSize: string | null = null,
+  pick: PickJob = firstInLine,
+): Promise<Job | null> {
+  for (let ask = 0; ask < 2; ask++) {
+    const waiting = await waitingJobs(db, types, machineSize);
+    if (waiting.length === 0) return null;
+    const picked = await pick(waiting);
+    if (picked === null) return null;
+    if (!waiting.some((job) => job.id === picked)) {
+      console.error(`The scheduler picked ${picked}, which is not among the jobs this worker may start; nothing is claimed.`);
+      return null;
+    }
+    const claimed = await claimQueuedJob(db, workerId, picked, software);
+    if (claimed !== null) return claimed;
+  }
+  return null;
 }
 
 /** A job not yet asked to stop whose time since it was claimed has reached its stop limit. */

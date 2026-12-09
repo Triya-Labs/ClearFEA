@@ -5,7 +5,9 @@
 // against four fakes: a recording fake that sees every call, a denying fake that refuses
 // sign-up and each route that queues a job in words of its own, a fake that keeps one account
 // waiting, which can then read but not queue, and a hook that throws and leaves the job recorded
-// and counted.
+// and counted. Last its call sites for scheduling and machines (M18.3, ADR-167): the claim through
+// `pick` against the claim statement of before, claims that race for one job, a denying
+// scheduler, `GET /api/load` and the provisioner.
 import {
   type ClaimResponse,
   type MeshResult,
@@ -13,6 +15,7 @@ import {
   type Topology,
   validateCapabilities,
   validateClaimResponse,
+  validateLoadResponse,
   validateRunResponse,
   validateSessionResponse,
   validateSimulationResponse,
@@ -23,21 +26,24 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import apiPackage from "../package.json";
 import { listLedger } from "../src/billing/ledger";
-import { buildApp, buildWorker, EXTRA_ROUTE_PREFIXES, openDefaults as exportedDefaults } from "../src/buildWorker";
+import { buildApp, buildWorker, EXTRA_ROUTE_PREFIXES, LOAD_CACHE_SECONDS, openDefaults as exportedDefaults } from "../src/buildWorker";
 import { recordCheckIn } from "../src/db/hosts";
 import { claimJob, createJob, laneOf, laneSql } from "../src/db/jobs";
 import { userProject } from "../src/db/projects";
+import { QUEUE_PAUSED_SQL } from "../src/db/settings";
 import type { Env } from "../src/env";
 import {
   type Capabilities,
   type Extensions,
   FEEDBACK_URL,
   openDefaults,
+  type Scheduler,
   type Standing,
   type Verdict,
   type WaitingJob,
 } from "../src/extensions";
 import { app } from "../src/index";
+import { HOST_REFUSED } from "../src/internal";
 import { CHALLENGE_HEADER, requestMeta } from "../src/seam";
 import { STANDING_MESSAGE } from "../src/session";
 import { NOT_INVITED_MESSAGE, SIGN_IN_REFUSED } from "../src/session/google";
@@ -441,13 +447,25 @@ const DENIED = {
 };
 const RETRY_AT = "2099-01-01T00:00:00.000Z";
 
-/** The denying fake: sign-up and every job refused in its own words, with its own status and retry time. */
+/**
+ * A scheduler that refuses everything (M18.3): every job at `admit`, every host at
+ * `hostMayClaim`; it picks nothing and says the solver is offline.
+ */
+const denyingScheduler: Scheduler = {
+  admit: async () => ({ allow: false, status: 503, error: DENIED.admit }),
+  pick: async () => null,
+  hostMayClaim: async () => false,
+  load: async () => ({ state: "offline", waitSeconds: {} }),
+};
+
+/** The denying fake: sign-up, every job and every host refused in its own words, with its own status and retry time. */
 const denying: Extensions = {
   ...openDefaults,
   abuse: {
     checkSignUp: async () => ({ allow: false, status: 403, error: DENIED.signUp }),
     checkJob: async () => ({ allow: false, status: 429, error: DENIED.job, retryAt: RETRY_AT }),
   },
+  scheduler: denyingScheduler,
 };
 
 /** A fake that gives one account a standing, with or without words of its own; everyone else is active. */
@@ -757,7 +775,7 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
     expect(seen.of("hooks.onUserCreated")).toHaveLength(1);
   });
 
-  it("each route that queues a job asks checkJob, checkRun for a metered job, then admit, and each job is queued", async () => {
+  it("each route that queues a job asks checkJob, checkRun for a metered job, then admit, and each job is queued; the provisioner hears of it after", async () => {
     const alice = await signIn("alice");
     const work = await jobRoutes(alice, ASKING);
     const seen = recording();
@@ -773,6 +791,13 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
       expect(await jobCount(), route.name).toBe(before.jobs + 1);
 
       const asked = seen.calls.slice(before.calls).filter((noted) => noted.name !== "entitlements.standing");
+      // After the answer, the provisioner is told what waits in each lane, the new job included (M18.3).
+      const ensured = asked.pop();
+      expect(ensured?.name, route.name).toBe("provisioner.ensure");
+      const [demand, at] = (ensured?.args ?? []) as [Array<{ lane: string; waiting: number; oldestWaitSeconds: number; memoryBytes: number }>, Date];
+      expect(demand.map((lane) => lane.lane), route.name).toEqual(["solve", "light"]);
+      expect(demand.find((lane) => lane.lane === laneOf(route.type as "solve"))?.waiting, route.name).toBeGreaterThanOrEqual(1);
+      expect(at).toBeInstanceOf(Date);
       const metered = route.type === "mesh" || route.type === "solve";
       expect(asked.map((noted) => noted.name), route.name).toEqual(
         metered ? ["abuse.checkJob", "entitlements.checkRun", "scheduler.admit"] : ["abuse.checkJob", "scheduler.admit"],
@@ -787,6 +812,8 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
         expect(run.estimate?.seconds).toBeGreaterThan(0);
         expect(asked[1]?.args).toEqual([{ userId: ALICE, type: "solve", estimateSeconds: run.estimate?.seconds }]);
         expect(admitted).toMatchObject({ estimateSeconds: run.estimate?.seconds, memoryBytes: run.estimate?.memoryBytes });
+        // Only runs wait in the solve lane, each with this estimate: the demand carries its memory.
+        expect(demand[0]?.memoryBytes).toBe(run.estimate?.memoryBytes);
       } else {
         // This repository estimates nothing for the other jobs, and says so as 0.
         if (metered) expect(asked[1]?.args).toEqual([{ userId: ALICE, type: "mesh", estimateSeconds: 0 }]);
@@ -1231,5 +1258,343 @@ describe("a hook that throws changes nothing (SPEC 17.14 rule 2)", () => {
     expect(grant.results).toEqual([{ reason: "grant" }]);
     expect(errors.mock.calls.some(([message]) => String(message).includes("The onUserCreated hook of the extension seam threw"))).toBe(true);
     errors.mockRestore();
+  });
+});
+
+// The call sites for scheduling and machines (M18.3, ADR-167).
+
+/**
+ * The job the claim took before the seam: its single UPDATE's choice, word for word, as a
+ * SELECT (claimJob at commit 221a9e9, without a machine size). The claim through the seam must
+ * take the same one.
+ */
+async function nextAsBefore(types: readonly string[]): Promise<string | null> {
+  const ACTIVE = "('claimed', 'running')";
+  const placeholders = types.map(() => "?").join(", ");
+  const row = await env.DB.prepare(
+    `SELECT id FROM jobs candidate
+      WHERE status = 'queued' AND type IN (${placeholders})
+        AND ${QUEUE_PAUSED_SQL} = 0
+        AND (SELECT COUNT(*) FROM jobs held
+              WHERE held.owner_id = candidate.owner_id AND held.status IN ${ACTIVE}
+                AND ${laneSql("held.type")} = ${laneSql("candidate.type")})
+            < (SELECT value FROM settings WHERE name = 'queue_running_per_user')
+      ORDER BY
+        EXISTS (SELECT 1 FROM jobs busy
+                 WHERE busy.owner_id = candidate.owner_id AND busy.status IN ${ACTIVE}),
+        (SELECT MAX(served.claimed_at) FROM jobs served
+          WHERE served.owner_id = candidate.owner_id AND served.claimed_at IS NOT NULL
+            AND ${laneSql("served.type")} = ${laneSql("candidate.type")}),
+        created_at, id
+      LIMIT 1`,
+  )
+    .bind(...types)
+    .first<{ id: string }>();
+  return row?.id ?? null;
+}
+
+/** One claim through the route; the job's id, or null for "nothing to claim". */
+async function claimed(built: Built, workerId: string, jobTypes: string[]): Promise<string | null> {
+  const response = await call(built, "POST", "/internal/jobs/claim", { json: { workerId, jobTypes }, token: TOKEN });
+  if (response.status === 204) return null;
+  expect(response.status, await response.clone().text()).toBe(200);
+  return (await response.json<ClaimResponse>()).job.id;
+}
+
+async function queueAt(jobs: ReadonlyArray<readonly [string, "noop" | "solve"]>): Promise<string[]> {
+  const ids: string[] = [];
+  for (const [user, type] of jobs) ids.push((await createJob(env.DB, user, type)).id);
+  // Several jobs may share a millisecond: give each its own time, in this order.
+  await env.DB.batch(
+    ids.map((id, i) => env.DB.prepare("UPDATE jobs SET created_at = ? WHERE id = ?").bind(`2026-01-01T00:00:${String(i).padStart(2, "0")}.000Z`, id)),
+  );
+  return ids;
+}
+
+/**
+ * A scheduler that holds every pick until two claims have read their list, so that both choose
+ * before either claims: the race two hosts can run into. It then picks as the open default does.
+ */
+function racing(): { ext: Extensions; lists: string[][] } {
+  const lists: string[][] = [];
+  let release: () => void = () => {};
+  const both = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const ext: Extensions = {
+    ...openDefaults,
+    scheduler: {
+      ...openDefaults.scheduler,
+      async pick(given, host, waiting) {
+        lists.push(waiting.map((job) => job.id));
+        if (lists.length === 2) release();
+        await both;
+        return openDefaults.scheduler.pick(given, host, waiting);
+      },
+    },
+  };
+  return { ext, lists };
+}
+
+describe("the claim through the seam (SPEC 17.5, 17.14 Scheduler.pick)", () => {
+  it("takes, with the open default, the job the single claim statement took before the seam, at every step", async () => {
+    // Three users, both lanes, a user allowed two jobs at once so that a busy user's job is also a
+    // candidate, and claims from a solve lane, a light lane and a worker that takes everything.
+    await setting("queue_running_per_user", 2);
+    const CAROL = "00000000-0000-4000-8000-0000000ca201";
+    await env.DB.prepare("INSERT OR IGNORE INTO users (id, login, name, email) VALUES (?, 'carol-seam', 'Carol', 'carol@seam.test')").bind(CAROL).run();
+    await queueAt([
+      [ALICE, "noop"], [ALICE, "noop"], [BOB, "noop"], [ALICE, "solve"], [BOB, "solve"], [CAROL, "solve"],
+      [ALICE, "noop"], [CAROL, "noop"], [BOB, "noop"], [BOB, "solve"], [ALICE, "solve"], [CAROL, "noop"],
+      [BOB, "noop"], [CAROL, "solve"],
+    ]);
+    const built = buildApp(openDefaults);
+    // A worker asks again only once it holds nothing, so a claim from one that still holds a job
+    // fails that job first (M8.4): each claim here comes from a worker of its own.
+    const claims = [
+      { worker: "solve", types: ["solve"] },
+      { worker: "light", types: ["noop"] },
+      { worker: "both", types: ["noop", "solve"] },
+    ];
+    const started: string[] = [];
+    let compared = 0;
+    for (let step = 0; step < 120; step++) {
+      const { worker, types } = claims[step % claims.length] ?? { worker: "both", types: ["noop"] };
+      const before = await nextAsBefore(types);
+      const taken = await claimed(built, `${worker}-${step}`, types);
+      expect(taken, `step ${step}`).toBe(before);
+      compared += 1;
+      if (taken === null) {
+        if (step % claims.length !== claims.length - 1) continue;
+        // No claim found work: finish the oldest running job and go on.
+        const finished = started.shift();
+        if (finished === undefined) break;
+        await env.DB.prepare("UPDATE jobs SET status = 'succeeded' WHERE id = ?").bind(finished).run();
+        continue;
+      }
+      // Claims in one millisecond would tie on when a user was last served: space them out.
+      await env.DB.prepare("UPDATE jobs SET claimed_at = ? WHERE id = ?").bind(`2026-01-02T00:${String(step).padStart(4, "0").slice(0, 2)}:${String(step % 60).padStart(2, "0")}.000Z`, taken).run();
+      started.push(taken);
+    }
+    const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status = 'queued'").first<{ n: number }>();
+    expect(left?.n).toBe(0);
+    expect(compared).toBeGreaterThan(14);
+  });
+
+  it("claims nothing while the queue is paused, and only jobs of the worker's machine size", async () => {
+    const [job] = await queueAt([[ALICE, "noop"]]);
+    await setting("queue_paused", 1);
+    expect(await claimed(buildApp(openDefaults), "w1", ["noop"])).toBeNull();
+    await setting("queue_paused", 0);
+    const sized = await call(buildApp(openDefaults), "POST", "/internal/jobs/claim", {
+      json: { workerId: "w2", jobTypes: ["noop"], machineSize: "large" },
+      token: TOKEN,
+    });
+    expect(sized.status).toBe(204);
+    expect(await claimed(buildApp(openDefaults), "w1", ["noop"])).toBe(job);
+  });
+
+  it("never gives one job to two claims at once: the loser asks once more and takes the next", async () => {
+    const [first, second] = await queueAt([[ALICE, "noop"], [BOB, "noop"]]);
+    const race = racing();
+    const built = buildApp(race.ext);
+    const taken = await Promise.all([claimed(built, "host-1-light", ["noop"]), claimed(built, "host-2-light", ["noop"])]);
+    expect(taken.sort()).toEqual([first, second].sort());
+    // Both chose the first job from the same list; the one that lost the claim was shown the rest.
+    expect(race.lists).toEqual([[first, second], [first, second], [second]]);
+    const holders = await env.DB.prepare("SELECT claimed_by FROM jobs WHERE status = 'claimed' ORDER BY claimed_by").all<{ claimed_by: string }>();
+    expect(holders.results.map((row) => row.claimed_by)).toEqual(["host-1-light", "host-2-light"]);
+  });
+
+  it("never gives one job to two claims at once: with one job, one claim gets it and the other nothing", async () => {
+    const [only] = await queueAt([[ALICE, "noop"]]);
+    const race = racing();
+    const built = buildApp(race.ext);
+    const taken = await Promise.all([claimed(built, "host-1-light", ["noop"]), claimed(built, "host-2-light", ["noop"])]);
+    expect(taken.filter((id) => id !== null)).toEqual([only]);
+    // The loser found the list empty and asked no more.
+    expect(race.lists).toEqual([[only], [only]]);
+    const row = await env.DB.prepare("SELECT status, claimed_by FROM jobs WHERE id = ?").bind(only).first<{ status: string; claimed_by: string }>();
+    expect(row?.status).toBe("claimed");
+    expect(["host-1-light", "host-2-light"][taken.indexOf(only ?? "")]).toBe(row?.claimed_by);
+  });
+
+  it("gives each of many claims at once a different job", async () => {
+    await setting("queue_running_per_user", 10);
+    const ids = await queueAt([[ALICE, "noop"], [BOB, "noop"], [ALICE, "noop"], [BOB, "noop"], [ALICE, "noop"], [BOB, "noop"]]);
+    const built = buildApp(openDefaults);
+    const taken = await Promise.all(ids.map((_, i) => claimed(built, `w${i}`, ["noop"])));
+    const got = taken.filter((id): id is string => id !== null);
+    expect(new Set(got).size).toBe(got.length);
+    const rows = await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status = 'claimed'").first<{ n: number }>();
+    expect(rows?.n).toBe(got.length);
+    expect(got.length).toBeGreaterThan(0);
+  });
+
+  it("claims nothing when the scheduler names a job that is not on its list, or none", async () => {
+    const [job] = await queueAt([[ALICE, "noop"]]);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stray: Extensions = { ...openDefaults, scheduler: { ...openDefaults.scheduler, pick: async () => "not-a-waiting-job" } };
+    expect(await claimed(buildApp(stray), "w1", ["noop"])).toBeNull();
+    expect(String(errors.mock.calls[0]?.[0])).toContain("not among the jobs this worker may start");
+    errors.mockRestore();
+    const none: Extensions = { ...openDefaults, scheduler: { ...openDefaults.scheduler, pick: async () => null } };
+    expect(await claimed(buildApp(none), "w1", ["noop"])).toBeNull();
+    // Still waiting: the open build takes it.
+    expect(await claimed(app, "w1", ["noop"])).toBe(job);
+  });
+
+  it("tells the scheduler the host, its free lanes and the jobs it may start, without their inputs", async () => {
+    const seen = recording();
+    const built = buildApp(seen.ext);
+    expect((await call(built, "POST", "/internal/hosts/check-in", { json: { host: "host-7" }, token: TOKEN })).status).toBe(200);
+    const [noop, solve] = await queueAt([[ALICE, "noop"], [BOB, "solve"]]);
+    expect(await claimed(built, "host-7-solve", ["solve"])).toBe(solve);
+    expect(seen.of("scheduler.hostMayClaim")).toEqual([[{ name: "host-7", token: TOKEN }], [{ name: "host-7", token: TOKEN }]]);
+    const [host, waiting] = seen.of("scheduler.pick")[0] as [unknown, WaitingJob[]];
+    expect(host).toEqual({ name: "host-7", freeSlots: { solve: 1, light: 0 } });
+    expect(waiting).toEqual([
+      { id: solve, userId: BOB, type: "solve", lane: "solve", queuedAt: "2026-01-01T00:00:01.000Z", ownerBusy: false, ownerServedAt: null },
+    ]);
+    // A worker that is not a compute manager's lane is its own host, with room in both lanes.
+    expect(await claimed(built, "w1", ["noop", "solve"])).toBe(noop);
+    expect(seen.of("scheduler.pick")[1]?.[0]).toEqual({ name: "w1", freeSlots: { solve: 1, light: 1 } });
+  });
+});
+
+describe("hosts the scheduler refuses (SPEC 17.14 Scheduler.hostMayClaim)", () => {
+  it("get no job and are not recorded as checked in", async () => {
+    const [job] = await queueAt([[ALICE, "noop"]]);
+    const built = buildApp({ ...openDefaults, scheduler: denyingScheduler });
+    const claim = await call(built, "POST", "/internal/jobs/claim", { json: { workerId: "w1", jobTypes: ["noop"] }, token: TOKEN });
+    expect([claim.status, await claim.json()]).toEqual([403, { error: HOST_REFUSED }]);
+    const checkIn = await call(built, "POST", "/internal/hosts/check-in", { json: { host: "host-9" }, token: TOKEN });
+    expect([checkIn.status, await checkIn.json()]).toEqual([403, { error: HOST_REFUSED }]);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM hosts").first<{ n: number }>())?.n).toBe(0);
+    expect((await env.DB.prepare("SELECT status FROM jobs WHERE id = ?").bind(job).first<{ status: string }>())?.status).toBe("queued");
+  });
+
+  it("are asked only after the worker token: a request without it is refused before any extension hears of it", async () => {
+    const seen = recording();
+    const built = buildApp(seen.ext);
+    for (const path of ["/internal/jobs/claim", "/internal/hosts/check-in"]) {
+      const response = await call(built, "POST", path, { json: { workerId: "w1", jobTypes: ["noop"], host: "h" }, token: "wrong-token" });
+      expect(response.status, path).toBe(401);
+    }
+    expect(seen.names().filter((name) => name !== "routes.mount")).toEqual([]);
+  });
+});
+
+describe("a denying scheduler (SPEC 17.14 rule 8)", () => {
+  it("refuses a job on each route that queues one, in its own words, and queues nothing", async () => {
+    const alice = await signIn("alice");
+    const work = await jobRoutes(alice);
+    const built = buildApp({ ...openDefaults, scheduler: denyingScheduler });
+    const before = await jobCount();
+    for (const route of work.routes) {
+      const response = await route.send(built);
+      expect([response.status, await response.json()], route.name).toEqual([503, { error: DENIED.admit }]);
+    }
+    expect(await jobCount()).toBe(before);
+  });
+});
+
+describe("GET /api/load (SPEC 17.14 Scheduler.load, 17.15)", () => {
+  it("answers from the open default without sign-in, for a few seconds at a time", async () => {
+    const response = await call(buildApp(openDefaults), "GET", "/api/load");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe(`public, max-age=${LOAD_CACHE_SECONDS}`);
+    const body = validateLoadResponse(await response.json());
+    if (!body.ok) throw new Error(body.errors.join(" "));
+    expect(body.value).toEqual({ state: "idle", waitSeconds: {} });
+    // The open build says the same, and the web app shows nothing for it: the capability is off.
+    expect(await (await call(app, "GET", "/api/load")).json()).toEqual({ state: "idle", waitSeconds: {} });
+    expect(openDefaults.capabilities(env).load).toBe(false);
+  });
+
+  it("serves a server's own load with its waits, asking it once while the answer is kept", async () => {
+    const asked: string[] = [];
+    const busy: Extensions = {
+      ...openDefaults,
+      scheduler: {
+        ...openDefaults.scheduler,
+        load: async () => {
+          asked.push("load");
+          return { state: "busy", waitSeconds: { solve: 240 } };
+        },
+      },
+    };
+    const built = buildApp(busy);
+    for (let i = 0; i < 3; i++) {
+      const body = validateLoadResponse(await (await call(built, "GET", "/api/load")).json());
+      expect(body.ok && body.value).toEqual({ state: "busy", waitSeconds: { solve: 240 } });
+    }
+    expect(asked).toEqual(["load"]);
+  });
+});
+
+describe("the provisioner (SPEC 17.14 ComputeProvisioner.ensure)", () => {
+  const tick = async (worker: ReturnType<typeof buildWorker>, cron: string, at: number) => {
+    const ctx = createExecutionContext();
+    await worker.scheduled(createScheduledController({ scheduledTime: at, cron }), env, ctx);
+    await waitOnExecutionContext(ctx);
+  };
+
+  it("hears on the per-minute tick what waits in each lane, and not on the daily one", async () => {
+    const logged = vi.spyOn(console, "log").mockImplementation(() => {});
+    const seen = recording();
+    const worker = buildWorker(seen.ext);
+    const [, solve] = await queueAt([[ALICE, "noop"], [BOB, "solve"]]);
+    await env.DB.prepare("UPDATE jobs SET created_at = '2026-01-01T00:00:00.000Z' WHERE id = ?").bind(solve).run();
+    const at = Date.UTC(2026, 0, 1, 0, 10, 0);
+    await tick(worker, "* * * * *", at);
+    expect(seen.of("provisioner.ensure")).toEqual([
+      [
+        [
+          { lane: "solve", waiting: 1, oldestWaitSeconds: 600, memoryBytes: 0 },
+          { lane: "light", waiting: 1, oldestWaitSeconds: 600, memoryBytes: 0 },
+        ],
+        new Date(at),
+      ],
+    ]);
+    seen.calls.length = 0;
+    await tick(worker, "0 3 * * *", at);
+    expect(seen.of("provisioner.ensure")).toEqual([]);
+    logged.mockRestore();
+  });
+
+  it("is told of an empty queue with zeros, so a server can stop what it started", async () => {
+    const seen = recording();
+    await tick(buildWorker(seen.ext), "* * * * *", Date.UTC(2026, 0, 1));
+    expect(seen.of("provisioner.ensure")[0]?.[0]).toEqual([
+      { lane: "solve", waiting: 0, oldestWaitSeconds: 0, memoryBytes: 0 },
+      { lane: "light", waiting: 0, oldestWaitSeconds: 0, memoryBytes: 0 },
+    ]);
+  });
+
+  it("that throws is logged: the job stays queued and answered, the tick goes on to a server's tasks", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const ran: string[] = [];
+    const failing: Extensions = {
+      ...openDefaults,
+      provisioner: {
+        ensure: async () => {
+          throw new Error("ensure failed in the fake");
+        },
+      },
+      routes: { mount() {}, scheduled: [{ cron: "* * * * *", run: async () => void ran.push("task") }] },
+    };
+    const built = buildApp(failing);
+    const alice = await signIn("alice");
+    const queued = await call(built, "POST", "/api/jobs", { cookie: alice, json: { type: "noop" } });
+    expect(queued.status).toBe(201);
+    await tick(buildWorker(failing), "* * * * *", Date.now());
+    expect(ran).toEqual(["task"]);
+    expect(errors.mock.calls.map((args) => String(args[0]))).toEqual([
+      "Telling the machines about new work failed after a request:",
+      "Telling the machines about waiting work failed on the per-minute tick:",
+    ]);
+    errors.mockRestore();
+    expect(await jobCount()).toBe(1);
   });
 });

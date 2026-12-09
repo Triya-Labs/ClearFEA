@@ -6,8 +6,9 @@
 //
 // The extensions reach the routes on the request (`c.var.ext`, src/seam.ts); here they also
 // answer `GET /api/capabilities`, mount a server's own routes after this repository's and run
-// its own tasks after the scheduled sweeps (M18.2, ADR-166).
-import type { Capabilities, HealthResponse } from "@clearfea/spec";
+// its own tasks after the scheduled sweeps (M18.2, ADR-166), answer `GET /api/load` and hear
+// about waiting work on the per-minute tick (M18.3, ADR-167).
+import type { Capabilities, HealthResponse, LoadResponse } from "@clearfea/spec";
 import { Hono } from "hono";
 import { recordSilentHosts } from "./db/events";
 import { probeDatabase, probeStorage } from "./db/health";
@@ -21,7 +22,7 @@ import { type Seam, type SeamVariables, seamOf } from "./seam";
 import { authMode, configurationProblem } from "./session";
 import { googleAuth } from "./session/google";
 import { sweepLostJobs } from "./jobs/outcome";
-import { ensureMachines } from "./launcher";
+import { provision } from "./jobs/provision";
 import { admin } from "./routes/admin";
 import { geometries } from "./routes/geometries";
 import { jobs } from "./routes/jobs";
@@ -61,6 +62,9 @@ function extraRoutes(ext: Extensions): Hono<{ Bindings: Env }> {
   return extra;
 }
 
+/** Seconds an answer of `GET /api/load` is used again before the scheduler is asked anew (SPEC 17.14). */
+export const LOAD_CACHE_SECONDS = 5;
+
 /**
  * The Hono app with every route of this repository, then a server's own. Every request carries
  * the extensions the app was built with, which the call sites ask (src/seam.ts; the list is in
@@ -92,6 +96,19 @@ export function buildApp(ext: Extensions): Hono<{ Bindings: Env }> {
 
   // What this server offers, for the web app (SPEC 17.15): read once at start, without sign-in.
   app.get("/api/capabilities", (c) => c.json(ext.capabilities(c.env) satisfies Capabilities));
+
+  // How busy the solver is, for the load indicator a server may switch on (SPEC 17.14, 17.15):
+  // without sign-in, so it is asked of the scheduler at most once per LOAD_CACHE_SECONDS in this
+  // isolate and may be kept as long by the browser and any cache in front.
+  let load: { until: number; answer: LoadResponse } | null = null;
+  app.get("/api/load", async (c) => {
+    const now = Date.now();
+    if (load === null || load.until <= now) {
+      const { state, waitSeconds } = await ext.scheduler.load(c.env);
+      load = { until: now + LOAD_CACHE_SECONDS * 1000, answer: { state, waitSeconds } };
+    }
+    return c.json(load.answer satisfies LoadResponse, 200, { "Cache-Control": `public, max-age=${LOAD_CACHE_SECONDS}` });
+  });
 
   // Better Auth's own routes for Google sign-in (M10.3, ADR-097): the start, Google's callback,
   // the session and sign-out. Only in "google" mode; locally the seeded password logins are used.
@@ -139,8 +156,9 @@ const DAILY = "0 3 * * *";
 
 /**
  * The cron triggers in wrangler.jsonc. Each minute: fail jobs whose worker is lost (M8.4), the
- * only place that looks for them over all workers (M11.3, ADR-112), and on cloud machines start
- * a machine again for work left waiting (M10.7, ADR-100). Daily, and on any other call such as `make dev`'s hourly one: the
+ * only place that looks for them over all workers (M11.3, ADR-112), and tell the provisioner what
+ * waits (M18.3, SPEC 17.14), which on cloud machines starts a machine again for work left
+ * waiting (M10.7, ADR-100); a provisioner that throws is logged and the tick goes on. Daily, and on any other call such as `make dev`'s hourly one: the
  * storage sweep (M8.6, ADR-086), which purges the trash (M14.2, ADR-124), removes raw solver output
  * past its retention period and charges storage above the free allowance, after the lost-job
  * sweep, then removes the solver host's load samples past 14 days (M12.3, ADR-109). Both record
@@ -152,7 +170,11 @@ async function sweeps(controller: ScheduledController, env: Env, seam: Seam): Pr
   // A solver host gone silent is an event once (M13.1, ADR-125); nothing restarts it (ADR-106).
   for (const host of await recordSilentHosts(env.DB, HOST_SILENT_SECONDS)) console.log(`Solver host ${host} is offline.`);
   if (controller.cron === EVERY_MINUTE) {
-    await ensureMachines(env, seam);
+    try {
+      await provision(env, seam, new Date(controller.scheduledTime));
+    } catch (error) {
+      console.error("Telling the machines about waiting work failed on the per-minute tick:", error);
+    }
     return;
   }
   const summary = await sweepStorage(env.DB, env.FILES, new Date(controller.scheduledTime));

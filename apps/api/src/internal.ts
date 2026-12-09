@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Internal routes used by the job worker (docs/ARCHITECTURE.md sections 6 and 8).
-// Authenticated by the shared worker token, never by a user session.
+// Authenticated by the shared worker token, never by a user session. A claim and a host's
+// check-in then also ask the seam's scheduler whether that host may take work, and a claim lets
+// it pick the job (M18.3, SPEC 17.14, ADR-167).
 // Request and response shapes are the schemas in packages/spec/schemas/jobs.schema.json.
 
 import {
@@ -31,15 +33,17 @@ import {
   completeJob,
   getClaimedJob,
   type Job,
+  laneOf,
   recordHeartbeat,
 } from "./db/jobs";
 import { recordJobFailed } from "./db/events";
-import { HOST_CHECK_IN_SECONDS, recordCheckIn } from "./db/hosts";
+import { HOST_CHECK_IN_SECONDS, hostOfWorker, recordCheckIn } from "./db/hosts";
 import { machineSizeExists } from "./db/machines";
 import { getRun } from "./db/runs";
 import { endTry, modelSize, recordContainerStats, recordHostLoad, recordStage, startTry } from "./db/stats";
 import { recordContact } from "./db/workerStarts";
 import type { Env } from "./env";
+import type { Extensions, SlotClass } from "./extensions";
 import { seamOf } from "./seam";
 import { jobFiles, transfers } from "./jobs/files";
 import { WORKER_IMAGE_TAG, workerImage, workerImageKey } from "./jobs/workerImage";
@@ -53,6 +57,12 @@ async function sha256(text: string): Promise<ArrayBuffer> {
   return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
 }
 
+/** The token after `Bearer ` in the request's Authorization header; empty when there is none. */
+function bearerToken(header: string | undefined): string {
+  const value = header ?? "";
+  return value.startsWith("Bearer ") ? value.slice("Bearer ".length) : "";
+}
+
 internal.use("*", async (c, next) => {
   const expected = c.env.WORKER_TOKEN;
   if (!expected) {
@@ -64,8 +74,7 @@ internal.use("*", async (c, next) => {
       503,
     );
   }
-  const header = c.req.header("Authorization") ?? "";
-  const given = header.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
+  const given = bearerToken(c.req.header("Authorization"));
   // Compare digests so the comparison takes the same time whatever the input length.
   const match = crypto.subtle.timingSafeEqual(await sha256(given), await sha256(expected));
   if (!match) {
@@ -83,6 +92,27 @@ internal.use("*", async (c, next) => {
  */
 export const MAX_JOB_UPLOAD_BYTES = 5 * 1024 * 1024 * 1024;
 
+export const HOST_REFUSED =
+  "This solver host may not take work from this server: a rule of the server refused it. Ask the server's admin to let the host in.";
+
+/**
+ * Whether the host may take work (SPEC 17.14, `Scheduler.hostMayClaim`), asked after the worker
+ * token has been checked, so a server's rule can refuse a host but never let in a request
+ * without the token. The open default lets in every host holding it, as before the seam.
+ */
+async function hostMay(ext: Extensions, env: Env, name: string, authorization: string | undefined): Promise<boolean> {
+  return ext.scheduler.hostMayClaim(env, { name, token: bearerToken(authorization) });
+}
+
+/**
+ * What a claim has room for: one job in each lane whose job types it asks for. A worker or a
+ * compute manager's lane claims one job at a time (ADR-121).
+ */
+function freeSlotsFor(types: readonly Job["type"][]): Record<SlotClass, number> {
+  const lanes = new Set(types.map(laneOf));
+  return { solve: lanes.has("solve") ? 1 : 0, light: lanes.has("light") ? 1 : 0 };
+}
+
 function payload(job: Job) {
   return { id: job.id, type: job.type, targetId: job.targetId };
 }
@@ -91,6 +121,10 @@ internal.post("/jobs/claim", async (c) => {
   const body = await readBody(c.req.raw, validateClaimRequest, "ClaimRequest", SCHEMA);
   if ("error" in body) return c.json({ error: body.error }, 400);
   const { workerId } = body.value;
+  const { ext } = seamOf(c);
+  // A compute manager claims as `<host>-solve` and `<host>-light`; any other worker is its own host.
+  const host = await hostOfWorker(c.env.DB, workerId);
+  if (!(await hostMay(ext, c.env, host, c.req.header("Authorization")))) return c.json({ error: HOST_REFUSED }, 403);
   // A machine the launcher started is alive while it asks (M10.7, ADR-100).
   await recordContact(c.env.DB, workerId);
   // A job this worker still holds was lost when it restarted (it asks only when it holds none),
@@ -104,7 +138,13 @@ internal.post("/jobs/claim", async (c) => {
       400,
     );
   }
-  const job = await claimJob(c.env.DB, workerId, body.value.jobTypes, body.value.software ?? null, machineSize ?? null);
+  // The server's scheduler names the job among those this worker may start now; the claim of it
+  // is one statement here, so two hosts never take one job (SPEC 17.5).
+  const { jobTypes } = body.value;
+  const freeSlots = freeSlotsFor(jobTypes);
+  const job = await claimJob(c.env.DB, workerId, jobTypes, body.value.software ?? null, machineSize ?? null, (waiting) =>
+    ext.scheduler.pick(c.env, { name: host, freeSlots }, waiting),
+  );
   if (job === null) return c.body(null, 204);
   await startTry(c.env.DB, job);
   const origin = new URL(c.req.url).origin;
@@ -121,6 +161,10 @@ internal.post("/jobs/claim", async (c) => {
 internal.post("/hosts/check-in", async (c) => {
   const body = await readBody(c.req.raw, validateHostCheckIn, "HostCheckIn", SCHEMA);
   if ("error" in body) return c.json({ error: body.error }, 400);
+  // A host the server's rule refuses is not recorded, so it never counts as the solver being up.
+  if (!(await hostMay(seamOf(c).ext, c.env, body.value.host, c.req.header("Authorization")))) {
+    return c.json({ error: HOST_REFUSED }, 403);
+  }
   // Coming online and a restart of the manager are events (M13.1, ADR-125).
   await recordCheckIn(c.env.DB, body.value.host, body.value.managerVersion ?? null, body.value.startedAt ?? null);
   // Its load, kept 14 days for support (M12.3, ADR-109).
