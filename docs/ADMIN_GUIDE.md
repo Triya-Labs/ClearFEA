@@ -2,7 +2,7 @@
 
 How the admin runs ClearFEA's closed beta at <https://clearfea.triyalabs.com> day to day: inviting and removing engineers, what they are given, the solver server, what it all costs, and the tutorial trial that counts as gate item M9.8 (ADR-095). The one-time setup of Cloudflare, Google and the solver VPS, and its redeploy, are in [DEPLOYMENT.md](DEPLOYMENT.md); the guide for the invited engineers is [USER_GUIDE.md](USER_GUIDE.md).
 
-The admin is the Google account named by the `ADMIN_EMAIL` variable (DEPLOYMENT.md section 2.3). It is always allowed in, and it is the only account that sees **Admin** in the status bar along the bottom of the workbench and the projects home. Choose it to open the admin dashboard; **Close** goes back. Its tabs are **Overview** (the solver host, the queue and the alerts), **Jobs and runs**, **Users**, **Events** (every sign-in, setting change and alert), **Settings**, **Costs** and **Export** (CSV or Excel of any table over a range of days).
+The admin is the Google account named by the `ADMIN_EMAIL` variable (DEPLOYMENT.md section 2.3). It is always allowed in, and it is the only account that sees **Admin** in the status bar along the bottom of the workbench and the projects home. Choose it to open the admin dashboard; **Close** goes back. Its tabs are **Overview** (the solver host, the queue and the alerts), **Jobs and runs**, **Users**, **Events** (every sign-in, setting change and alert), **Settings**, **Month** and **Export** (CSV or Excel of any table over a range of days).
 
 ![The dashboard's Overview, on a local server: no solver host has checked in and the queue is paused](images/admin/admin-page.png)
 
@@ -11,7 +11,7 @@ The admin is the Google account named by the `ADMIN_EMAIL` variable (DEPLOYMENT.
 1. [Invite an engineer](#1-invite-an-engineer)
 2. [Remove someone](#2-remove-someone)
 3. [Who uses it](#3-who-uses-it)
-4. [Credits](#4-credits)
+4. [Usage](#4-usage)
 5. [The solver server](#5-the-solver-server)
 6. [What it costs](#6-what-it-costs)
 7. [The tutorial trial (M9.8)](#7-the-tutorial-trial-m98)
@@ -37,7 +37,7 @@ An invitation takes these steps, all needed. Ask for the exact Gmail address the
 > 2. Follow the tutorial in the user guide (about 20 minutes, a plate with a hole): https://github.com/shubhs650/ClearFEA/blob/main/docs/USER_GUIDE.md. The model file is linked in its first section.
 > 3. The site may first show a Cloudflare page asking you to sign in with this address. That is the beta's privacy screen.
 >
-> When something is unclear or breaks, send me a screenshot and a line on what you were doing (the guide's last section says how). Credits on the site are play money; it costs you nothing.
+> When something is unclear or breaks, send me a screenshot and a line on what you were doing (the guide's last section says how). Using the site costs you nothing.
 
 Replace ADDRESS with the address you added. The landing page links the user guide too ("Read the user guide", and "User guide" at the foot of the page).
 
@@ -45,28 +45,28 @@ An address is compared exactly after lower-casing, so `first.last@gmail.com` and
 
 ## 2. Remove someone
 
-Admin dashboard → **Users** → **Allowed addresses** → **Remove** next to the address. They are signed out at once and cannot sign in again. Their projects, runs and files stay. Adding the address again lets them back in to the same account, with the same projects and wallet.
+Admin dashboard → **Users** → **Allowed addresses** → **Remove** next to the address. They are signed out at once and cannot sign in again. Their projects, runs and files stay. Adding the address again lets them back in to the same account, with the same projects and usage.
 
 You can also remove them from Google's test users and the Access policy, but ClearFEA's list alone is enough.
 
 ## 3. Who uses it
 
-The **Users** tab's table lists everyone who has signed in at least once: name and email from Google, first and last sign-in (UTC), the machine time their jobs used this month, their jobs and failed jobs this month, and whether they can still sign in. The **Costs** tab shows a month's jobs, machine time and charges per user and per job type beside what the solver host and Cloudflare cost a month (set those two on **Settings** → **Costs**). An invited engineer appears here only after their first sign-in, so an address on the allowed list that has no user row has not tried yet.
+The **Users** tab's table lists everyone who has signed in at least once: name and email from Google, first and last sign-in (UTC), the machine time their jobs used this month, their jobs and failed jobs this month, and whether they can still sign in. The **Month** tab shows a month's jobs, machine time and solver time used per user and per job type beside what the solver host and Cloudflare take a month (set those two on **Settings** → **Hosting**). An invited engineer appears here only after their first sign-in, so an address on the allowed list that has no user row has not tried yet.
 
 The test users `alice` and `bob` appear only on a local `make dev` server; the live site has no password sign-in.
 
-## 4. Credits
+## 4. Usage
 
-Each account gets 100 credits of play money at its first sign-in (**Settings** → **Accounts** → **Credits for a new user**, ADR-080). Meshing and solving are counted per started second on the solver; importing, reusing a mesh and anything that fails through a fault of ClearFEA are free. During the closed beta the wallet shows usage only: no balance refuses work (ADR-106 item 6), so a user who runs out carries on, with a negative balance in the wallet.
+Meshing and solving count seconds of solver time, per started second on the solver; importing, reusing a mesh and anything that fails through a fault of ClearFEA count nothing (ADR-169). Each engineer sees their own on the **Usage** page and the meter in the title bar. Nothing is refused for the time used, and there is no grant to set.
 
-Credits are not money and are not linked to what you pay: the solver server is a fixed monthly price (section 6).
+Solver time is not money and is not linked to what you pay: the solver server is a fixed monthly price (section 6).
 
 ## 5. The solver server
 
 Every import, mesh, run and report runs on one always-on Contabo VPS (ADR-106), whose compute manager runs each job in a container of its own in one of two lanes: **solve** (runs; 6 vCPU, 17 GB) and **light** (imports, meshes and reports; 1 vCPU, 4 GB), one job at a time in each (DEPLOYMENT.md section 4.2). The element limits are those measured on the VPS (ADR-132); the **Settings** tab → **Machine sizes** shows the one size runs are offered, the solve lane.
 
 - **Overview** shows the host's latest CPU, memory and disk (it checks in every 30 s), each lane's running and waiting jobs with their place in the queue, and the alerts. **Pause the queue** holds every new job (one already running finishes); **Resume the queue** lets them start again.
-- **Alerts** are on the dashboard only; nothing emails you. Each says what to do: host offline (restart the VPS by hand, DEPLOYMENT.md section 4.4), disk low (section 7.5), out of memory, repeated platform failures, queue paused. While the host is offline new jobs are refused with a plain message and queued work waits; a job that was running is queued again, uncharged, at most twice.
+- **Alerts** are on the dashboard only; nothing emails you. Each says what to do: host offline (restart the VPS by hand, DEPLOYMENT.md section 4.4), disk low (section 7.5), out of memory, repeated platform failures, queue paused. While the host is offline new jobs are refused with a plain message and queued work waits; a job that was running is queued again, not counted, at most twice.
 - **Jobs and runs** lists every job with its user, state, tries, time and each try's memory, CPU and disk, and its log. Filter by user, status, type and day.
 - **Redeploying.** Only a release tag deploys (ADR-146): publishing a release with a new tag such as `v0.2.0-beta` on `main` deploys the site at once and the solver's worker image within about five minutes, between jobs; merges into `main` change nothing live (DEPLOYMENT.md sections 4.3 and 7.1). Never script creating or starting another VPS.
 
@@ -80,7 +80,7 @@ The **Settings** → **Cloud machines** group (monthly limit of machine hours, s
 | Cloudflare Workers Paid | $5 a month | Fixed. The site, API, database and the first 10 GB of files. Cloudflare Access is on its free plan. |
 | Google sign-in, GitHub | Free | |
 
-Nothing grows with use until the files pass Cloudflare's included storage, so there is no machine-hour limit to watch. The **Costs** tab shows a month's jobs, machine time and usage per user and per job type beside these two fixed costs spread over the month's machine hours and runs; set the two amounts on **Settings** → **Costs** to what you actually pay. The bills themselves are in Contabo's control panel and Cloudflare → **Manage account** → **Billing** (DEPLOYMENT.md section 7.4).
+Nothing grows with use until the files pass Cloudflare's included storage, so there is no machine-hour limit to watch. The **Month** tab shows a month's jobs, machine time and solver time used per user and per job type beside these two fixed amounts spread over the month's machine hours and runs; set the two amounts on **Settings** → **Hosting** to what you actually pay. The bills themselves are in Contabo's control panel and Cloudflare → **Manage account** → **Billing** (DEPLOYMENT.md section 7.4).
 
 ## 7. The tutorial trial (M9.8)
 

@@ -296,7 +296,7 @@ Since M12.7 the production configuration (`apps/api/scripts/productionConfig.mjs
 
 - Every job waits in the queue for the compute manager on the VPS, which claims it in the solve lane (solve jobs) or the light lane (import, mesh, report). Nothing starts a machine: the AWS launcher runs only with `MACHINES=cloud`, which nothing sets any more.
 - While the VPS has not checked in for 2 minutes, every import, mesh, run and report is refused with a plain "solver offline" message (503), and the dashboard shows the host alert (4.4). Jobs already queued wait for it; none is failed.
-- Runs are offered only the sizes switched on (the standard size, the solve lane, 7.3), and the wallet shows usage only: no balance refuses work (ADR-106 item 6).
+- Runs are offered only the sizes switched on (the standard size, the solve lane, 7.3), and nothing is refused for the solver time used (ADR-106 item 6, ADR-169).
 - To go back to no solver at all, pause the queue on the dashboard; do not change `MACHINES`.
 
 After the first deploy with it, M12.7 ran the live checks (7.7) against the VPS on 2026-10-26: the quick tier (314 of 314 checks), acceptance cases A and B (34 of 34) and all ten limit models were green.
@@ -340,7 +340,7 @@ After this, each new release goes live when you push its tag (7.1); running it b
 ### 6.2 Sign in as admin
 
 1. On the landing page, **Sign in with Google**, with your admin Gmail.
-2. The bar along the bottom of the workbench shows **Admin** next to **Wallet**. Open it.
+2. The bar along the bottom of the workbench shows **Admin** next to **Usage**. Open it.
 
 ### 6.3 Invite a colleague
 
