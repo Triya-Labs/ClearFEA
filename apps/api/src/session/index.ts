@@ -4,14 +4,20 @@
 // start and end functions used by the login routes. Two ways in (M10.3, ADR-097):
 // "local", the seeded password logins with a signed cookie, and "google", Better Auth
 // sessions on the live site (google.ts). AUTH_MODE picks one; the routes are the same.
+// `requireUser` also asks the extension seam for the account's standing (M18.2, SPEC 17.14,
+// ADR-166): a server's own rule may hold an account to reading, or shut it out.
 
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { getUser } from "../db/users";
 import type { Env } from "../env";
+import { seamOf } from "../seam";
 import { googleAuth, googleSettings } from "./google";
+import { STANDING_MESSAGE, standingOf } from "./standing";
 import { issueToken, readToken } from "./token";
 import { VERIFICATION_COOKIE, verificationUserId } from "./verification";
+
+export { type AccountStanding, STANDING_MESSAGE, standingOf } from "./standing";
 
 export type SessionVariables = { userId: string };
 export type SessionEnv = { Bindings: Env; Variables: SessionVariables };
@@ -79,7 +85,7 @@ export async function sessionUserId(c: Context<SessionEnv>): Promise<string | nu
   const verification = await verificationUserId(c);
   if (verification !== null) return verification;
   if (authMode(c.env) === "google") {
-    const found = await googleAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+    const found = await googleAuth(c.env, seamOf(c)).api.getSession({ headers: c.req.raw.headers });
     return found?.user.id ?? null;
   }
   const token = getCookie(c, SESSION_COOKIE);
@@ -91,21 +97,43 @@ export const REQUESTS_PER_MINUTE = 120;
 
 export const RATE_LIMITED_MESSAGE = `Your account sent more than ${REQUESTS_PER_MINUTE} requests in the last minute, the most the API answers. Wait a minute, then try again; if a page keeps doing this, reload it.`;
 
+/** The methods that only read; an account held to reading may send these to any of its routes. */
+const READING = new Set(["GET", "HEAD"]);
+
 /**
  * Refuses the request unless the session names a user who still exists (a wiped local
  * database leaves old cookies behind), then sets `c.var.userId`. Each user's requests are
  * counted by Workers rate limiting, and one over the limit is refused (M11.3, ADR-112).
+ *
+ * Then the account's standing (M18.2, ADR-166): a banned account is refused everything, as if
+ * it had no session. A waiting or suspended account may read (GET and HEAD); any other request
+ * is refused with 403 and the server's words, except on the routes of the account itself
+ * (`ownAccount`), where it may still edit its profile, export its data and delete its account.
+ * Signing out needs no session check and is always possible.
  */
-export const requireUser: MiddlewareHandler<SessionEnv> = async (c, next) => {
-  const problem = configurationProblem(c.env);
-  if (problem !== null) return c.json({ error: problem }, 503);
-  const userId = await sessionUserId(c);
-  if (userId === null || (await getUser(c.env.DB, userId)) === null) {
-    return c.json({ error: SIGNED_OUT_MESSAGE }, 401);
-  }
-  if (c.env.API_RATE_LIMIT !== undefined && !(await c.env.API_RATE_LIMIT.limit({ key: userId })).success) {
-    return c.json({ error: RATE_LIMITED_MESSAGE }, 429, { "Retry-After": "60" });
-  }
-  c.set("userId", userId);
-  await next();
-};
+function userGate(ownAccount: boolean): MiddlewareHandler<SessionEnv> {
+  return async (c, next) => {
+    const problem = configurationProblem(c.env);
+    if (problem !== null) return c.json({ error: problem }, 503);
+    const userId = await sessionUserId(c);
+    if (userId === null || (await getUser(c.env.DB, userId)) === null) {
+      return c.json({ error: SIGNED_OUT_MESSAGE }, 401);
+    }
+    if (c.env.API_RATE_LIMIT !== undefined && !(await c.env.API_RATE_LIMIT.limit({ key: userId })).success) {
+      return c.json({ error: RATE_LIMITED_MESSAGE }, 429, { "Retry-After": "60" });
+    }
+    const { standing, message } = await standingOf(seamOf(c).ext, c.env, userId);
+    const held = standing === "waiting" || standing === "suspended";
+    if (standing === "banned" || (held && !ownAccount && !READING.has(c.req.method))) {
+      return c.json({ error: message ?? STANDING_MESSAGE.banned }, 403);
+    }
+    c.set("userId", userId);
+    await next();
+  };
+}
+
+/** Every signed-in route but the account's own. */
+export const requireUser = userGate(false);
+
+/** The routes of the account itself (`/api/profile`), which a waiting or suspended account may still change. */
+export const requireAccountHolder = userGate(true);

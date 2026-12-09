@@ -94,6 +94,7 @@ import { deleteView, listViews, saveView } from "../db/views";
 import type { Env } from "../env";
 import { jobWait } from "../jobs/wait";
 import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
+import { requestMeta, seamOf } from "../seam";
 import { requireUser, type SessionEnv } from "../session";
 import { meshView } from "./meshes";
 import { projectUnitSystem } from "./projects";
@@ -324,7 +325,13 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
   // On the live site, no machine may be startable or the month's machine hours used up (M10.7).
   const noMachine = await machineRefusal(c.env);
   if (noMachine !== null) return c.json({ error: noMachine }, 409);
-  const full = await queueRefusal(c.env, c.var.userId, "mesh");
+  // This repository estimates no time for a mesh, so the seam is told none (ADR-166).
+  const full = await queueRefusal(
+    seamOf(c).ext,
+    c.env,
+    { userId: c.var.userId, type: "mesh", geometrySha256: geometry.sha256 },
+    requestMeta(c.req.raw),
+  );
   if (full !== null) return refused(c, full);
   const { mesh } = await createMesh(c.env.DB, c.var.userId, { ...meshRequest, simulationId: simulation.id, hash, key });
   return c.json({ mesh: meshView(mesh), reused: false } satisfies MeshResponse, 201);
@@ -473,7 +480,18 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   // On the live site, no machine may be startable or the month's machine hours used up (M10.7).
   const noMachine = await machineRefusal(c.env);
   if (noMachine !== null) return c.json({ error: noMachine }, 409);
-  const full = await queueRefusal(c.env, c.var.userId, "solve");
+  const full = await queueRefusal(
+    seamOf(c).ext,
+    c.env,
+    {
+      userId: c.var.userId,
+      type: "solve",
+      geometrySha256: geometry.sha256,
+      estimateSeconds: estimate.seconds,
+      memoryBytes: estimate.memoryBytes,
+    },
+    requestMeta(c.req.raw),
+  );
   if (full !== null) return refused(c, full);
   const multiplier = request.stopMultiplier ?? DEFAULT_STOP_MULTIPLIER;
   const created = await createRun(c.env.DB, c.var.userId, {

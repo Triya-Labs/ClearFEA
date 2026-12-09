@@ -447,6 +447,10 @@ export interface ProjectJobListResponse {
  */
 export interface ErrorResponse {
   error: string;
+  /**
+   * When trying again can work (UTC, ISO 8601), on a refusal by a server's own rule that says so (M18.2, SPEC 17.14); the same moment as the Retry-After header.
+   */
+  retryAt?: string;
 }
 
 export const JobTypeValues = ["noop", "import", "mesh", "solve", "report"] as const satisfies readonly JobType[];

@@ -56,6 +56,7 @@ import { toCsv, toXlsx } from "../export/sheet";
 import { EXPORT_TABLES, type ExportTable, exportTable, isSnapshot, MAX_EXPORT_ROWS, type Range } from "../export/tables";
 import { CANCELLED_BY_ADMIN, cancelAsAdmin, OUT_OF_MEMORY, REQUEUED_BY_ADMIN, requeueAsAdmin } from "../jobs/outcome";
 import { solverMachines } from "../launcher";
+import { seamOf } from "../seam";
 import { requireUser, type SessionEnv } from "../session";
 
 export const admin = new Hono<SessionEnv>();
@@ -444,7 +445,7 @@ admin.post("/jobs/:id/cancel", async (c) => {
   if (job.status !== "queued" && job.status !== "claimed" && job.status !== "running") {
     return c.json({ error: "The job has already ended, so there is nothing to cancel." }, 409);
   }
-  const ended = await cancelAsAdmin(c.env, job);
+  const ended = await cancelAsAdmin(c.env, job, seamOf(c));
   if (ended === null) return c.json({ error: "The job changed while you cancelled it. Reload and try again." }, 409);
   await recordAdminAction(
     c.env.DB,

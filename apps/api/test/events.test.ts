@@ -10,6 +10,7 @@ import { recordSilentHosts } from "../src/db/events";
 import { createJob } from "../src/db/jobs";
 import type { Env } from "../src/env";
 import { app } from "../src/index";
+import { OPEN } from "./seam";
 import { sweepLostJobs } from "../src/jobs/outcome";
 
 const TOKEN = "test-worker-token";
@@ -170,7 +171,7 @@ describe("jobs in the event log (M13.1)", () => {
     )
       .bind(job.id)
       .run();
-    await sweepLostJobs(BINDINGS);
+    await sweepLostJobs(BINDINGS, OPEN);
     expect(await log()).toEqual([
       ["job_failed", "error", BOB, job.id, null, "A no-op job failed on try 3: a fault in ClearFEA (worker_lost)."],
     ]);

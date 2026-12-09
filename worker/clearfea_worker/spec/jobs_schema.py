@@ -471,6 +471,10 @@ class ErrorResponse(BaseModel):
         populate_by_name=True,
     )
     error: str
+    retry_at: Annotated[str | None, Field(alias="retryAt")] = None
+    """
+    When trying again can work (UTC, ISO 8601), on a refusal by a server's own rule that says so (M18.2, SPEC 17.14); the same moment as the Retry-After header.
+    """
 
 
 class HostCheckIn(BaseModel):

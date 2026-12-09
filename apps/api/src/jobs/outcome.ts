@@ -13,6 +13,7 @@ import {
 import { chargeFor, type JobCharge } from "../billing/cost";
 import { recordJobFailed, recordJobRetried } from "../db/events";
 import { recordImportOutcome } from "../db/geometries";
+import { hostOfWorker } from "../db/hosts";
 import {
   type Completion,
   failLostJob,
@@ -27,6 +28,7 @@ import { recordRunOutcome } from "../db/runs";
 import { endTry, modelSize } from "../db/stats";
 import { heartbeatTimeoutSeconds } from "../db/settings";
 import type { Env } from "../env";
+import { notify, type Seam } from "../seam";
 import { jobFiles } from "./files";
 
 /** The worker's cause code for a solver stopped past its machine size's memory (M8.5, ADR-082). */
@@ -199,8 +201,13 @@ function stoppedProblem(reason: StopReason, charge: JobCharge | null, job: Job |
   );
 }
 
-/** Applies an ended job to the record it worked on. */
-export async function recordOutcome(env: Env, job: Job, completion: Completion, charge: JobCharge | null): Promise<void> {
+/**
+ * Applies an ended job to the record it worked on, then tells the seam's `onJobFinished` hook
+ * (M18.2, SPEC 17.14): after the fact, so nothing the hook does or throws changes what was
+ * recorded. `seconds` is the solver time the job counts: its billed seconds when it is charged,
+ * 0 for a job that is not metered or not charged (a fault in ClearFEA).
+ */
+export async function recordOutcome(env: Env, job: Job, completion: Completion, charge: JobCharge | null, seam: Seam): Promise<void> {
   if (job.type === "import") {
     await recordImportOutcome(
       env.DB,
@@ -232,6 +239,16 @@ export async function recordOutcome(env: Env, job: Job, completion: Completion, 
     );
   }
   // Report jobs are read from the job itself (db/reports.ts); noop jobs change nothing.
+  await notify(seam, "onJobFinished", async () =>
+    seam.ext.hooks.onJobFinished(env, {
+      id: job.id,
+      ownerId: job.ownerId,
+      type: job.type,
+      status: job.status,
+      seconds: charge?.charged ? charge.billedSeconds : 0,
+      host: job.claimedBy === null ? null : await hostOfWorker(env.DB, job.claimedBy),
+    }),
+  );
 }
 
 /** What to do again after a lost worker, per job type. */
@@ -278,7 +295,7 @@ export function lostBillableMs(job: Job): number {
  * with tries left is queued again (ADR-108); the rest fail, and their records say so. Returns how
  * many it queued again or failed.
  */
-export async function sweepLostJobs(env: Env, claimingWorker: string | null = null): Promise<number> {
+export async function sweepLostJobs(env: Env, seam: Seam, claimingWorker: string | null = null): Promise<number> {
   const timeout = await heartbeatTimeoutSeconds(env.DB);
   let failed = 0;
   for (const lost of await lostJobs(env.DB, timeout, claimingWorker)) {
@@ -293,7 +310,7 @@ export async function sweepLostJobs(env: Env, claimingWorker: string | null = nu
     if (job === null) continue; // it checked in or completed meanwhile
     if (lost.claimedBy !== null) await endTry(env.DB, lost.claimedBy, job, completion, await modelSize(env.DB, job, completion));
     await recordJobFailed(env.DB, lost, completion);
-    await recordOutcome(env, job, completion, charge);
+    await recordOutcome(env, job, completion, charge, seam);
     failed += 1;
   }
   return failed;
@@ -316,11 +333,11 @@ export function adminCancelCompletion(job: Job): Extract<Completion, { status: "
  * as a fault in ClearFEA, uncharged, with its record told why. A worker still on it is told to stop
  * by its next heartbeat. Returns the ended job, or null when it had ended or changed meanwhile.
  */
-export async function cancelAsAdmin(env: Env, job: Job): Promise<Job | null> {
+export async function cancelAsAdmin(env: Env, job: Job, seam: Seam): Promise<Job | null> {
   const completion = adminCancelCompletion(job);
   if (job.status === "queued") {
     const ended = await failQueuedJob(env.DB, job.id, completion);
-    if (ended !== null) await recordOutcome(env, ended, completion, null);
+    if (ended !== null) await recordOutcome(env, ended, completion, null, seam);
     return ended;
   }
   if (job.status !== "claimed" && job.status !== "running") return null;
@@ -331,7 +348,7 @@ export async function cancelAsAdmin(env: Env, job: Job): Promise<Job | null> {
   if (job.claimedBy !== null) {
     await endTry(env.DB, job.claimedBy, ended, completion, await modelSize(env.DB, ended, completion));
   }
-  await recordOutcome(env, ended, completion, charge);
+  await recordOutcome(env, ended, completion, charge, seam);
   return ended;
 }
 

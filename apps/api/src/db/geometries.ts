@@ -12,6 +12,8 @@ export interface Geometry {
   projectId: string;
   name: string;
   sizeBytes: number;
+  /** The SHA-256 of the uploaded STEP file, in hexadecimal (M18.2, SPEC 17.6); null for one uploaded before it was taken. */
+  sha256: string | null;
   status: GeometryStatus;
   problem: string | null;
   declaredUnit: string | null;
@@ -36,6 +38,7 @@ interface GeometryRow {
   project_id: string;
   name: string;
   size_bytes: number;
+  sha256: string | null;
   status: GeometryStatus;
   problem: string | null;
   declared_unit: string | null;
@@ -60,6 +63,7 @@ function toGeometry(row: GeometryRow): Geometry {
     projectId: row.project_id,
     name: row.name,
     sizeBytes: row.size_bytes,
+    sha256: row.sha256,
     status: row.status,
     problem: row.problem,
     declaredUnit: row.declared_unit,
@@ -98,17 +102,17 @@ export function geometryKey(ownerId: string, geometryId: string, file: GeometryF
 export async function createGeometry(
   db: D1Database,
   userId: string,
-  geometry: { id: string; projectId: string; name: string; sizeBytes: number },
+  geometry: { id: string; projectId: string; name: string; sizeBytes: number; sha256: string },
 ): Promise<{ geometry: Geometry; job: Job }> {
   const job = newJob(db, userId, "import", geometry.id, { confirmedUnit: null });
   await db.batch([
     job.statement,
     db
       .prepare(
-        `INSERT INTO geometries (id, owner_id, project_id, name, size_bytes, import_job_id)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO geometries (id, owner_id, project_id, name, size_bytes, sha256, import_job_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(geometry.id, userId, geometry.projectId, geometry.name, geometry.sizeBytes, job.id),
+      .bind(geometry.id, userId, geometry.projectId, geometry.name, geometry.sizeBytes, geometry.sha256, job.id),
   ]);
   const [created, queued] = await Promise.all([
     getGeometry(db, userId, geometry.id),
@@ -116,6 +120,22 @@ export async function createGeometry(
   ]);
   if (created === null || queued === null) throw new Error("Inserting the geometry returned no row.");
   return { geometry: created, job: queued };
+}
+
+/**
+ * The SHA-256 of the STEP file a simulation of the user's is built on, for the job checks of the
+ * extension seam (M18.2, SPEC 18.4); null when the simulation is not theirs or its file was
+ * uploaded before hashes were taken.
+ */
+export async function simulationGeometrySha256(db: D1Database, userId: string, simulationId: string): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `SELECT g.sha256 FROM simulations s JOIN geometries g ON g.id = s.geometry_id AND g.owner_id = s.owner_id
+        WHERE s.id = ? AND s.owner_id = ?`,
+    )
+    .bind(simulationId, userId)
+    .first<{ sha256: string | null }>();
+  return row?.sha256 ?? null;
 }
 
 export async function getGeometry(

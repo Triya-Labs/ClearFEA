@@ -2,13 +2,15 @@
 // The extension seam (SPEC 17.14, ADR-165): the interfaces through which a server adds rules of
 // its own, and the open defaults this repository runs with. The shapes are the specification's,
 // signature for signature; the types it names without giving (Lane, SlotClass, WaitingJob,
-// Capabilities) are defined here from the code as built. Nothing calls an interface yet: the
-// call sites arrive with M18.2 and M18.3 (docs/ARCHITECTURE.md, "Extensions").
+// Capabilities) are defined here from the code as built. The call sites for people and jobs
+// are wired (M18.2, ADR-166): sign-up, standing, the job checks, the two hooks, the extra routes
+// and tasks, and the capabilities. `pick`, `hostMayClaim`, `load`, `ensure`, `usage` and
+// `onLedgerEntry` are not asked yet (M18.3, M18.4; docs/ARCHITECTURE.md, "Extensions").
 //
 // This file imports nothing of an extension, and nothing else in this repository knows that
 // any implementation other than `openDefaults` exists.
 
-import type { JobType } from "@clearfea/spec";
+import type { Capabilities, JobType } from "@clearfea/spec";
 import type { Hono } from "hono";
 import { isAllowed } from "./db/allowlist";
 import { latestHost } from "./db/hosts";
@@ -94,34 +96,11 @@ export interface ExtraRoutes {
 }
 
 /**
- * What this server offers, for the web app (SPEC 17.15): one field per row of its table. The
- * route that serves it, `GET /api/capabilities`, arrives with M18.2 and the screens that follow
- * it with M22.
+ * What this server offers, for the web app (SPEC 17.15): one field per row of its table. Defined
+ * once, with the other shapes that cross the API, in packages/spec/schemas/capabilities.schema.json;
+ * `GET /api/capabilities` serves it (M18.2) and the screens that follow it arrive with M22.
  */
-export interface Capabilities {
-  signIn: {
-    /** The sign-in buttons to show. */
-    providers: Array<"google" | "github" | "local">;
-    /** A bot-check widget for the sign-in screen, whose token comes back as `RequestMeta.challengeToken`; null for none. */
-    challenge: { widget: string; siteKey: string } | null;
-  };
-  /** Who may get an account, which sets the wording of the visitor prompt and the sign-in screen. */
-  access: "allowlist" | "waitlist" | "open";
-  /** The server rations solver time: the title bar shows time left, from `Entitlements.usage`. */
-  quota: boolean;
-  /** Show the load indicator beside Run, from `Scheduler.load`. */
-  load: boolean;
-  /** Serve the examples and verification cases to visitors who are not signed in. */
-  visitorExamples: boolean;
-  /** Show the Publish command on a run; the route behind it is the server's own. */
-  publish: boolean;
-  /** Where the Feedback command sends its note: an address to open. */
-  feedback: string;
-  /** Footer links a server wants shown. */
-  links: { home?: string; status?: string; terms?: string; privacy?: string };
-  /** The footer's "running" line: this repository's commit, and a second one if the server adds its own. */
-  commits: { workbench: string; server?: string };
-}
+export type { Capabilities } from "@clearfea/spec";
 
 export interface Extensions {
   abuse: AbusePolicy;

@@ -24,8 +24,9 @@ import {
   listGeometries,
 } from "../db/geometries";
 import { getProject, userProject } from "../db/projects";
-import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
+import { launchesMachines, limitRefusal, queueRefusal, refused, seamRefusal } from "../jobs/limits";
 import { jobWait } from "../jobs/wait";
+import { requestMeta, seamOf } from "../seam";
 import { requireUser, type SessionEnv } from "../session";
 import { refusesInTrash } from "./trash";
 
@@ -113,6 +114,31 @@ function rejoined(start: Uint8Array, reader: ReadableStreamDefaultReader<Uint8Ar
   });
 }
 
+/**
+ * Passes a stream on unchanged while taking its SHA-256, so an upload is hashed as it is stored
+ * and never held in memory (M18.2, SPEC 17.6). The hash, in hexadecimal, is ready once the whole
+ * stream has gone through; it never settles for one that ended early.
+ */
+function hashed(stream: ReadableStream<Uint8Array>): { stream: ReadableStream<Uint8Array>; sha256: Promise<string> } {
+  const digest = new crypto.DigestStream("SHA-256");
+  const writer = digest.getWriter();
+  const through = new TransformStream<Uint8Array, Uint8Array>({
+    async transform(chunk, controller) {
+      await writer.write(chunk);
+      controller.enqueue(chunk);
+    },
+    async flush() {
+      await writer.close();
+    },
+  });
+  const sha256 = digest.digest.then((bytes) =>
+    [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join(""),
+  );
+  // An upload that fails is answered where it fails; its hash is never asked for.
+  sha256.catch(() => undefined);
+  return { stream: stream.pipeThrough(through), sha256 };
+}
+
 function looksLikeStep(head: Uint8Array): boolean {
   const text = new TextDecoder().decode(head).replace(/^[﻿\s]+/, "");
   return text.startsWith("ISO-10303-21");
@@ -146,8 +172,9 @@ geometries.post("/", launchesMachines, async (c) => {
   if (project === null || project.deletedAt !== null) {
     return c.json({ error: "There is no project with that id in your account outside the trash. Open a project and upload there." }, 404);
   }
-  // Refused before the file is stored, so a full queue costs no upload (M11.3, ADR-112).
-  const full = await queueRefusal(c.env, c.var.userId, "import");
+  // Refused before the file is stored, so a full queue costs no upload (M11.3, ADR-112). A
+  // server's own rules are asked once the file is stored, since they are told its hash.
+  const full = await limitRefusal(c.env, c.var.userId, "import");
   if (full !== null) return refused(c, full);
   // Streamed to storage, not read into memory: a Worker has 128 MB (ADR-095 item 4). Only the
   // first bytes are read here, to check that this is a STEP file before anything is stored.
@@ -165,8 +192,9 @@ geometries.post("/", launchesMachines, async (c) => {
   }
   const id = crypto.randomUUID();
   const key = geometryKey(c.var.userId, id, "model.step");
+  const upload = hashed(rejoined(start, reader));
   try {
-    await c.env.FILES.put(key, rejoined(start, reader).pipeThrough(new FixedLengthStream(declared)));
+    await c.env.FILES.put(key, upload.stream.pipeThrough(new FixedLengthStream(declared)));
   } catch {
     await c.env.FILES.delete(key);
     return c.json(
@@ -174,11 +202,23 @@ geometries.post("/", launchesMachines, async (c) => {
       400,
     );
   }
+  const sha256 = await upload.sha256;
+  const held = await seamRefusal(
+    seamOf(c).ext,
+    c.env,
+    { userId: c.var.userId, type: "import", geometrySha256: sha256 },
+    requestMeta(c.req.raw),
+  );
+  if (held !== null) {
+    await c.env.FILES.delete(key);
+    return refused(c, held);
+  }
   const { geometry } = await createGeometry(c.env.DB, c.var.userId, {
     id,
     projectId: project.id,
     name,
     sizeBytes: declared,
+    sha256,
   });
   return c.json({ geometry: view(geometry) } satisfies GeometryResponse, 201);
 });
@@ -248,7 +288,12 @@ geometries.post("/:id/unit", launchesMachines, refusesInTrash("geometry"), async
   const geometry = await getGeometry(c.env.DB, c.var.userId, c.req.param("id"));
   if (geometry === null) return c.json({ error: NOT_FOUND }, 404);
   if (UNIT_SETTABLE.includes(geometry.status) && !geometry.unitLocked && unitNeedsImport(geometry, unit)) {
-    const full = await queueRefusal(c.env, c.var.userId, "import");
+    const full = await queueRefusal(
+      seamOf(c).ext,
+      c.env,
+      { userId: c.var.userId, type: "import", geometrySha256: geometry.sha256 },
+      requestMeta(c.req.raw),
+    );
     if (full !== null) return refused(c, full);
   }
   const change = await confirmUnit(c.env.DB, c.var.userId, geometry, unit);

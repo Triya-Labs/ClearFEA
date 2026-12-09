@@ -289,7 +289,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 15.1, 15.2 | Every mesh and solve job records its seconds; import, report and reuse count nothing; failures by cause | Partly | `api/billing/cost.ts`, `api/billing/ledger.ts`, `apps/api/migrations/0009_metering.sql`, ADR-033 | 26 | M18.4 | The seconds are recorded and turned into an amount in micro-credits at the job's rate |
 | 15.3 | Estimate and actual stored per run | Partly | `sim.schema` (`RunEstimate`, `RunCost`) | 10 | M18.4, M23.3 | Both are stored on the run; the ratio is not shown or kept as telemetry |
 | 15.4 | Usage page; solver-time wording | Not built | `web/billing/WalletPage.tsx`, `api/routes/wallet.ts` | 26 | M18.4 | A Wallet page in credits |
-| 15.5 | The quota hook (`Entitlements`) | Not built | – | – | M18.2, M22.2, M22.3 | |
+| 15.5 | The quota hook (`Entitlements`) | Partly | `api/session/index.ts`, `api/session/standing.ts`, `api/jobs/limits.ts`, `apps/api/test/extensions.test.ts` | – | M22.2, M22.3 | The API asks `standing` and holds a waiting or suspended account to reading, and asks `checkRun` with the estimate before a mesh or a run is queued (M18.2, ADR-166); the session view carries the standing and the server's words. No banner, no refusal text in the run dialog and no meter: `usage` is not asked |
 | 15.6 | Storage measured per user; raw output removed after a period unless pinned; told before removal | Partly | `api/db/storage.ts`, `web/setup/RawOutput.tsx`, ADR-086 | 26 | M18.4, not placed | Measured, swept and pinned as specified, with "Kept until" shown on the run. Storage over the allowance is charged daily, not refused. See "Starting values" below |
 | 15.7 | Append-only ledger, one entry per job try | Partly | `api/billing/ledger.ts` | 26 | M18.4 | In micro-credits, with grant and storage entry kinds and a balance |
 | 15.7 | `grantSeconds`; no balance enforced; `SELF_HOSTED` retired | Not built | `api/billing/wallet.ts`, `api/selfHosting.ts` | 26 | M18.4 | A run or mesh is refused for the balance unless `SELF_HOSTED` or the always-on host mode is set |
@@ -306,7 +306,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 16.2 | Jobs and runs | Partly | `web/admin/JobsTab.tsx`, `api/routes/admin.ts` | 31 | not placed | Built with cancel and re-queue. No reclassify action |
 | 16.2 | Users | Partly | `web/admin/UsersTab.tsx`, `packages/spec/schemas/admin.schema.json` (`AdminUser`) | 31 | not placed | Name, email, first and last sign-in, machine time, jobs, failed jobs, the allowlist. No sign-in provider, no storage, no "grant time" |
 | 16.2 | Events; Settings; Costs; Export | Built | `web/admin/`, `api/db/settings.ts`, `api/export/` | 31 | – | |
-| 16.4 | Routes under `/api/admin/x/` for a larger console | Not built | – | – | M18.2 | |
+| 16.4 | Routes under `/api/admin/x/` for a larger console | Built | `api/buildWorker.ts` (`extraRoutes`), `apps/api/test/extensions.test.ts` | – | – | A server's own routes are mounted there, behind the admin routes' sign-in and admin check (M18.2, ADR-166); this repository has none of its own |
 
 ## 17. Backend architecture
 
@@ -321,7 +321,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 17.5 | Claiming: fairness between users; atomic claim | Built | `api/db/jobs.ts`, ADR-121 | 18 | M18.3, M23.2 | Quick before standard is new |
 | 17.5 | `queue_paused` | Built | `apps/api/migrations/0034_queue_paused.sql` | 31 | – | |
 | 17.5 | Runbooks in `docs/DEPLOYMENT.md` | Partly | `docs/DEPLOYMENT.md` section 4, `infra/vps/` | 30 | not placed | Written for the prototype's one host |
-| 17.6 | Files stored once by content hash | Partly | `api/db/meshes.ts`, ADR-047 | – | M18.2, M20.3 | Meshes are reused by a settings hash. No hash of a geometry at upload |
+| 17.6 | Files stored once by content hash | Partly | `api/db/meshes.ts`, ADR-047, `api/routes/geometries.ts`, `apps/api/migrations/0040_geometry_sha256.sql` | – | M20.3 | Meshes are reused by a settings hash. A geometry's SHA-256 is taken at upload and stored on its record (M18.2, ADR-166); identical geometry files are still stored once per upload |
 | 17.6 | Hosts move files through presigned URLs; uploads stream through the Worker | Built | `api/jobs/presign.ts`, `api/routes/geometries.ts` | 18 | – | |
 | 17.7 | Database rules 1, 2, 5 | Built | `api/db/`, `apps/api/migrations/` | – | – | Plain numbered migrations; all access through `api/db/` with an owner id; the simulation spec carries a version |
 | 17.7 | Rule 3, space-owned records | Not built | `api/db/` | 52 | M19.4 | |
@@ -333,8 +333,8 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 17.10 | `GET /api/health` | Built | `api/buildWorker.ts` | 18 | – | Database, file store and commit |
 | 17.11 | Self-hosting | Partly | `docs/SELF_HOSTING.md`, `infra/dev.sh` | 30 | M18.5 | `make dev` on one machine is built and documented. Deploying to your own Cloudflare account follows `docs/DEPLOYMENT.md`, which is written for one named site |
 | 17.12 | This repository deploys nothing and names no live site | Not built | `.github/workflows/deploy.yml`, `apps/api/scripts/productionConfig.mjs` | – | M18.5, held | A workflow deploys release tags to a named site (ADR-146) |
-| 17.14 | The extension seam | Partly | `api/extensions.ts`, `api/buildWorker.ts`, `apps/api/test/extensions.test.ts` | – | M18.2, M18.3 | The file, the open defaults, `buildWorker(ext)` and the import check are built (M18.1, ADR-165). No call site asks an interface yet; no recording or denying fake; `Lane` and `SlotClass` are the lanes as built |
-| 17.15 | Capabilities | Partly | `api/extensions.ts` (`Capabilities`), `api/buildWorker.ts` | – | M18.2, M22 | The shape and its open default are built (M18.1); no `GET /api/capabilities`, and no screen reads it |
+| 17.14 | The extension seam | Partly | `api/extensions.ts`, `api/buildWorker.ts`, `api/seam.ts`, `apps/api/test/extensions.test.ts` | – | M18.3, M18.4 | The file, the open defaults, `buildWorker(ext)` and the import check are built (M18.1, ADR-165). The call sites for people and jobs are wired (M18.2, ADR-166): `checkSignUp`, `standing`, `checkJob`, `checkRun`, `admit`, `onUserCreated`, `onJobFinished`, `mount`, `scheduled` and `capabilities`, tested against a recording fake, a denying fake, a waiting-standing fake and a throwing hook. Not asked yet: `pick`, `hostMayClaim`, `load`, `ensure` (M18.3), `usage`, `onLedgerEntry` (M18.4). A verdict's `flag` is not recorded. `Lane` and `SlotClass` are the lanes as built |
+| 17.15 | Capabilities | Partly | `packages/spec/schemas/capabilities.schema.json`, `api/buildWorker.ts`, `web/api/capabilities.ts` | – | M22 | The shape, its open default and `GET /api/capabilities` are built, and the web app reads it once at start (M18.1, M18.2); no screen follows it yet |
 
 ## 18. Security, privacy and the open repository
 
@@ -344,7 +344,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 18.1 | A `security@` address with private vulnerability reporting | Not built | (no `SECURITY.md`) | – | not placed | |
 | 18.2 | The dashboard shows numbers and logs only; share link for support | Built | `api/routes/admin.ts`, `api/routes/shareLinks.ts` | 31 | – | |
 | 18.3 | Job sandbox review, `docs/SECURITY.md` | Not built | – | – | M24.1 | |
-| 18.4 | Abuse controls this repository provides | Partly | `api/session/google.ts`, `api/jobs/limits.ts`, `web/geometry/stepCheck.ts` | 20 | M18.2 | No SHA-256 of a geometry; GitHub sign-in is not built |
+| 18.4 | Abuse controls this repository provides | Partly | `api/session/google.ts`, `api/jobs/limits.ts`, `api/routes/geometries.ts`, `web/geometry/stepCheck.ts` | 20 | M19.8 | The SHA-256 of every uploaded geometry is on its record and passed to the seam with every job on it (M18.2, ADR-166); a geometry uploaded before that has none. GitHub sign-in is not built |
 | 18.5 | Contributor licence agreement | Partly | `docs/CLA.md`, `CONTRIBUTING.md`, ADR-147 | – | – | The text and the rules are in place; the signing bot waits for the maintainer's steps (`PROGRESS.md`, "Maintainer to-do") |
 | 18.5 | Actions pinned to commit hashes; pull-request checks on GitHub-hosted runners | Built | `.github/workflows/fast.yml` | – | – | |
 | 18.5 | `SECURITY.md`, `CODEOWNERS`, a pull-request template, a labeler for sensitive paths | Not built | `.github/` | – | not placed | |

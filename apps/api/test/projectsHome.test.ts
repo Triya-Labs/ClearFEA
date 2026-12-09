@@ -166,7 +166,7 @@ describe("the data-access layer", () => {
     const project = await userProject(env.DB, ALICE);
     expect(project.name).toBe(FIRST_PROJECT_NAME);
     const id = crypto.randomUUID();
-    const { geometry } = await createGeometry(env.DB, ALICE, { id, projectId: project.id, name: "a.step", sizeBytes: 1 });
+    const { geometry } = await createGeometry(env.DB, ALICE, { id, projectId: project.id, name: "a.step", sizeBytes: 1, sha256: "0".repeat(64) });
     expect(geometry.projectId).toBe(project.id);
     await env.DB.prepare("UPDATE geometries SET status = 'ready' WHERE id = ?").bind(id).run();
     const simulation = await createSimulation(env.DB, ALICE, { id: crypto.randomUUID(), name: "S", spec: spec(id) });
@@ -175,7 +175,7 @@ describe("the data-access layer", () => {
 
   it("refuses an upload into another user's project", async () => {
     const bobs = await userProject(env.DB, BOB);
-    const upload = createGeometry(env.DB, ALICE, { id: crypto.randomUUID(), projectId: bobs.id, name: "a.step", sizeBytes: 1 });
+    const upload = createGeometry(env.DB, ALICE, { id: crypto.randomUUID(), projectId: bobs.id, name: "a.step", sizeBytes: 1, sha256: "0".repeat(64) });
     await expect(upload).rejects.toThrow(/must/);
   });
 

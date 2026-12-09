@@ -14,6 +14,7 @@ import { readBody } from "../body";
 import { createJob, getJob, type Job, listJobs } from "../db/jobs";
 import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
 import { jobWait } from "../jobs/wait";
+import { requestMeta, seamOf } from "../seam";
 import { requireUser, type SessionEnv } from "../session";
 
 export const jobs = new Hono<SessionEnv>();
@@ -44,7 +45,7 @@ jobs.post("/", launchesMachines, async (c) => {
     "jobs.schema.json",
   );
   if ("error" in body) return c.json({ error: body.error }, 400);
-  const full = await queueRefusal(c.env, c.var.userId, body.value.type);
+  const full = await queueRefusal(seamOf(c).ext, c.env, { userId: c.var.userId, type: body.value.type }, requestMeta(c.req.raw));
   if (full !== null) return refused(c, full);
   const job = await createJob(c.env.DB, c.var.userId, body.value.type);
   return c.json({ job: view(job) } satisfies JobResponse, 201);

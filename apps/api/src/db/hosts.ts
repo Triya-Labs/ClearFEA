@@ -70,6 +70,19 @@ export async function recordCheckIn(
   await db.batch(statements);
 }
 
+/**
+ * The solver host a worker id belongs to: the compute manager claims as `<host>-solve` and
+ * `<host>-light` (ADR-121), so a worker so named is that host's. Any other worker is named as
+ * it names itself.
+ */
+export async function hostOfWorker(db: D1Database, workerId: string): Promise<string> {
+  const row = await db
+    .prepare("SELECT name FROM hosts WHERE ?1 = name || '-solve' OR ?1 = name || '-light' ORDER BY length(name) DESC LIMIT 1")
+    .bind(workerId)
+    .first<{ name: string }>();
+  return row?.name ?? workerId;
+}
+
 /** The host that checked in last, or null when none ever has. */
 export async function latestHost(db: D1Database): Promise<SolverHost | null> {
   const row = await db

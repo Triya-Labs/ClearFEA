@@ -15,7 +15,7 @@ import {
   runReportStatements,
 } from "@clearfea/spec";
 import { Hono } from "hono";
-import { getGeometry } from "../db/geometries";
+import { getGeometry, simulationGeometrySha256 } from "../db/geometries";
 import { getMesh } from "../db/meshes";
 import { titleBlockNames } from "../db/profile";
 import { getProject } from "../db/projects";
@@ -26,6 +26,7 @@ import { getRun } from "../db/runs";
 import { getSimulation } from "../db/simulations";
 import { jobWait } from "../jobs/wait";
 import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
+import { requestMeta, seamOf } from "../seam";
 import { requireUser, type SessionEnv } from "../session";
 import { projectUnitSystem } from "./projects";
 import { runView } from "./runs";
@@ -110,7 +111,12 @@ reports.post("/:id/report", launchesMachines, refusesInTrash("run"), async (c) =
   }
   const params = await reportParams(c.env.DB, c.var.userId, run);
   if (params === null) return c.json({ error: "The run's simulation or geometry is no longer in your account." }, 409);
-  const full = await queueRefusal(c.env, c.var.userId, "report");
+  const full = await queueRefusal(
+    seamOf(c).ext,
+    c.env,
+    { userId: c.var.userId, type: "report", geometrySha256: await simulationGeometrySha256(c.env.DB, c.var.userId, run.simulationId) },
+    requestMeta(c.req.raw),
+  );
   if (full !== null) return refused(c, full);
   const job = await queueReport(c.env.DB, c.var.userId, run.id, params);
   return c.json({ report: reportView(job) } satisfies RunReportResponse, 202);

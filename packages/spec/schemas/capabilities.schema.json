@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Capabilities",
+  "description": "Body of GET /api/capabilities: what this server offers, for the web app (SPEC 17.15). Read once at start; needs no sign-in. A server's `capabilities(env)` of the extension seam (SPEC 17.14) answers it; this repository's own answer has everything optional off.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["signIn", "access", "quota", "load", "visitorExamples", "publish", "feedback", "links", "commits"],
+  "properties": {
+    "signIn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["providers", "challenge"],
+      "properties": {
+        "providers": {
+          "description": "The sign-in buttons to show.",
+          "type": "array",
+          "items": { "enum": ["google", "github", "local"] }
+        },
+        "challenge": {
+          "description": "A bot-check widget for the sign-in screen, whose token comes back as `RequestMeta.challengeToken`; null for none.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["widget", "siteKey"],
+              "properties": {
+                "widget": { "type": "string" },
+                "siteKey": { "type": "string" }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "access": {
+      "description": "Who may get an account, which sets the wording of the visitor prompt and the sign-in screen.",
+      "enum": ["allowlist", "waitlist", "open"]
+    },
+    "quota": {
+      "description": "The server rations solver time: the title bar shows time left, from `Entitlements.usage`.",
+      "type": "boolean"
+    },
+    "load": {
+      "description": "Show the load indicator beside Run, from `Scheduler.load`.",
+      "type": "boolean"
+    },
+    "visitorExamples": {
+      "description": "Serve the examples and verification cases to visitors who are not signed in.",
+      "type": "boolean"
+    },
+    "publish": {
+      "description": "Show the Publish command on a run; the route behind it is the server's own.",
+      "type": "boolean"
+    },
+    "feedback": {
+      "description": "Where the Feedback command sends its note: an address to open.",
+      "type": "string"
+    },
+    "links": {
+      "description": "Footer links a server wants shown.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "home": { "type": "string" },
+        "status": { "type": "string" },
+        "terms": { "type": "string" },
+        "privacy": { "type": "string" }
+      }
+    },
+    "commits": {
+      "description": "The footer's \"running\" line: this repository's commit, and a second one if the server adds its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workbench"],
+      "properties": {
+        "workbench": { "type": "string" },
+        "server": { "type": "string" }
+      }
+    }
+  }
+}

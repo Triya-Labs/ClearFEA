@@ -9,6 +9,7 @@ import { createJob } from "../src/db/jobs";
 import { modelSize, purgeHostLoad } from "../src/db/stats";
 import type { Env } from "../src/env";
 import { app } from "../src/index";
+import { OPEN } from "./seam";
 import { sweepLostJobs } from "../src/jobs/outcome";
 
 const TOKEN = "test-worker-token";
@@ -192,7 +193,7 @@ describe("a try's statistics (M12.3)", () => {
     const jobId = await claim("vps-1-light");
     await beat(jobId, "vps-1-light", "noop");
     await env.DB.prepare("UPDATE jobs SET heartbeat_at = '2026-01-01T00:00:00.000Z' WHERE id = ?").bind(jobId).run();
-    expect(await sweepLostJobs(BINDINGS)).toBe(1);
+    expect(await sweepLostJobs(BINDINGS, OPEN)).toBe(1);
     expect((await tries())[0]).toMatchObject({ status: "failed", failureCause: "worker_lost", lastStage: "noop" });
   });
 

@@ -40,6 +40,7 @@ import { getRun } from "./db/runs";
 import { endTry, modelSize, recordContainerStats, recordHostLoad, recordStage, startTry } from "./db/stats";
 import { recordContact } from "./db/workerStarts";
 import type { Env } from "./env";
+import { seamOf } from "./seam";
 import { jobFiles, transfers } from "./jobs/files";
 import { WORKER_IMAGE_TAG, workerImage, workerImageKey } from "./jobs/workerImage";
 import { finalMachineFault, OUT_OF_MEMORY, recordOutcome, retryJob, sweepLostJobs } from "./jobs/outcome";
@@ -95,7 +96,7 @@ internal.post("/jobs/claim", async (c) => {
   // A job this worker still holds was lost when it restarted (it asks only when it holds none),
   // so it is failed first and never left solving (M8.4). Silent workers' jobs are failed by the
   // per-minute cron only (M11.3, ADR-112).
-  await sweepLostJobs(c.env, workerId);
+  await sweepLostJobs(c.env, seamOf(c), workerId);
   const { machineSize } = body.value;
   if (machineSize !== undefined && !(await machineSizeExists(c.env.DB, machineSize))) {
     return c.json(
@@ -329,7 +330,7 @@ internal.post("/jobs/:id/complete", async (c) => {
   if (job === null) return c.json({ error: gone }, 409);
   await endTry(c.env.DB, request.workerId, job, completion, await modelSize(c.env.DB, job, completion));
   await recordJobFailed(c.env.DB, held, completion);
-  await recordOutcome(c.env, job, completion, charge);
+  await recordOutcome(c.env, job, completion, charge, seamOf(c));
   return c.json({ job: { ...payload(job), status: job.status } } satisfies CompleteResponse);
 });
 

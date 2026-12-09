@@ -7,7 +7,7 @@ type Reply = { status: number; body?: unknown } | Error;
 type Routes = Record<string, Reply | (() => Reply)>;
 
 const healthy = { status: 200, body: { status: "ok", database: "ok", storage: "ok", commit: "development" } };
-const alice = { id: "a", login: "alice", name: "Alice (test user)", admin: false };
+const alice = { id: "a", login: "alice", name: "Alice (test user)", admin: false, standing: "active" };
 const signedIn = { status: 200, body: { user: alice } };
 const signedOut = { status: 401, body: { error: "You are not signed in." } };
 const noGeometries = { status: 200, body: { geometries: [] } };

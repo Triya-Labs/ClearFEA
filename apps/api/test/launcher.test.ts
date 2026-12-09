@@ -17,6 +17,7 @@ import {
 import { jobWait } from "../src/jobs/wait";
 import { LAUNCH_PARAMETER } from "../src/launcher/aws";
 import { signRequest } from "../src/launcher/sigv4";
+import { OPEN } from "./seam";
 
 describe("signRequest", () => {
   it("matches AWS's get-vanilla example", async () => {
@@ -259,7 +260,7 @@ describe("ensureMachines", () => {
   it("does nothing on the local worker, and asks AWS nothing", async () => {
     await createJob(env.DB, "alice", "noop");
     const aws = fakeAws();
-    expect(await ensureMachines(env, aws.fetcher)).toEqual({ start: [], fail: [] });
+    expect(await ensureMachines(env, OPEN, aws.fetcher)).toEqual({ start: [], fail: [] });
     expect(aws.requests).toEqual([]);
     expect(await machineRefusal(env)).toBeNull();
   });
@@ -267,7 +268,7 @@ describe("ensureMachines", () => {
   it("starts one standard machine for queued work, signed, in the stack's subnets, and its worker takes the job", async () => {
     const queued = await createJob(env.DB, "alice", "noop");
     const aws = fakeAws();
-    await ensureMachines(cloud(), aws.fetcher);
+    await ensureMachines(cloud(), OPEN, aws.fetcher);
     expect(aws.requests.map((r) => [r.url, r.target])).toEqual([
       ["https://ssm.ap-south-1.amazonaws.com/", "AmazonSSM.GetParameter"],
       ["https://ecs.ap-south-1.amazonaws.com/", "AmazonEC2ContainerServiceV20141113.RunTask"],
@@ -299,7 +300,7 @@ describe("ensureMachines", () => {
     });
 
     // A second call while the machine is starting starts nothing more.
-    await ensureMachines(cloud(), aws.fetcher);
+    await ensureMachines(cloud(), OPEN, aws.fetcher);
     expect(aws.requests).toHaveLength(2);
 
     // The machine's worker makes contact with its claim and gets the job.
@@ -318,21 +319,21 @@ describe("ensureMachines", () => {
     const queued = await createJob(env.DB, "alice", "noop");
     await env.DB.prepare("UPDATE jobs SET created_at = ? WHERE id = ?").bind(new Date(Date.now() - 600_000).toISOString(), queued.id).run();
     const aws = fakeAws(() => Response.json({ __type: "com.amazon#AccessDeniedException", message: "not authorized to perform ecs:RunTask" }, { status: 400 }));
-    await ensureMachines(cloud(), aws.fetcher);
+    await ensureMachines(cloud(), OPEN, aws.fetcher);
     const refused = await env.DB.prepare("SELECT problem FROM worker_starts").all<{ problem: string }>();
     expect(refused.results.map((r) => r.problem)).toEqual(["AWS refused RunTask: AccessDeniedException: not authorized to perform ecs:RunTask"]);
     expect((await solverMachines(cloud())).starts[0]?.state).toBe("failed");
 
     // Within the minute nothing is tried; once the earlier refusals are older, it tries again.
-    await ensureMachines(cloud(), aws.fetcher);
+    await ensureMachines(cloud(), OPEN, aws.fetcher);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM worker_starts").first("n")).toBe(1);
     for (const n of [2, 3]) {
       await env.DB.prepare("UPDATE worker_starts SET requested_at = ?").bind(new Date(Date.now() - 90_000 * n).toISOString()).run();
-      await ensureMachines(cloud(), aws.fetcher);
+      await ensureMachines(cloud(), OPEN, aws.fetcher);
       expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM worker_starts").first("n")).toBe(n);
     }
     await env.DB.prepare("UPDATE worker_starts SET requested_at = ?").bind(new Date(Date.now() - 90_000).toISOString()).run();
-    await ensureMachines(cloud(), aws.fetcher);
+    await ensureMachines(cloud(), OPEN, aws.fetcher);
     const failed = await getJob(env.DB, "alice", queued.id);
     expect(failed?.status).toBe("failed");
     expect(failed?.failureCategory).toBe("platform_fault");
@@ -349,14 +350,14 @@ describe("ensureMachines", () => {
     const view = await solverMachines(unset);
     expect(view.launcher).toBe("not_set_up");
     expect(view.problem).toContain("AWS_LAUNCHER_SECRET_ACCESS_KEY");
-    await ensureMachines(unset, aws.fetcher);
+    await ensureMachines(unset, OPEN, aws.fetcher);
     expect(aws.requests).toEqual([]);
     expect((await getJob(env.DB, "alice", queued.id))?.failureMessage).toContain("not set up yet");
 
     await env.DB.prepare("UPDATE settings SET value = 0 WHERE name = 'machine_hours_cap'").run();
     expect(await machineRefusal(cloud())).toContain("used its 0 machine hours for this month");
     const capped = await createJob(env.DB, "alice", "noop");
-    await ensureMachines(cloud(), aws.fetcher);
+    await ensureMachines(cloud(), OPEN, aws.fetcher);
     expect(aws.requests).toEqual([]);
     expect((await getJob(env.DB, "alice", capped.id))?.failureCause).toBe("machine_hours_cap");
   });
@@ -372,7 +373,7 @@ describe("ensureMachines", () => {
     });
     expect(await jobWait(cloud(), "bob", queued.id)).toBeUndefined();
 
-    await ensureMachines(cloud(), fakeAws().fetcher);
+    await ensureMachines(cloud(), OPEN, fakeAws().fetcher);
     expect((await jobWait(cloud(), "alice", queued.id))?.machineStarting).toBe(true);
     const row = await env.DB.prepare("SELECT id FROM worker_starts").first<{ id: string }>();
     expect((await claim(`aws-${row?.id}`)).status).toBe(200);

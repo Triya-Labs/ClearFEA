@@ -2,7 +2,9 @@
 // What one user, and everyone together, may queue (M11.3, ADR-112), and the one place the launcher
 // runs from a request: after a route that queued a job. Every route that queues a job checks
 // `queueRefusal` first and is wrapped in `launchesMachines`. With MACHINES=vps the same check
-// refuses every job while the solver host is offline (M12.4, ADR-120).
+// refuses every job while the solver host is offline (M12.4, ADR-120). After this repository's
+// own limits it asks the extension seam, where a server adds rules of its own (M18.2, SPEC
+// 17.14, ADR-166).
 
 import type { JobType } from "@clearfea/spec";
 import type { Context, MiddlewareHandler } from "hono";
@@ -10,8 +12,11 @@ import { latestHost } from "../db/hosts";
 import { laneOf, queueCounts } from "../db/jobs";
 import { cloudMachines, vpsMachines } from "../db/machines";
 import { queueLimits } from "../db/settings";
+import { isMetered } from "../billing/cost";
 import type { Env } from "../env";
+import type { Extensions, RequestMeta, Verdict } from "../extensions";
 import { ensureMachines } from "../launcher";
+import { seamOf } from "../seam";
 import { VERIFICATION_USER_ID } from "../session/verification";
 
 const LANE_WORK = { solve: "runs", light: "imports, meshes and reports" } as const;
@@ -19,8 +24,25 @@ const LANE_WORK = { solve: "runs", light: "imports, meshes and reports" } as con
 /** Why a job may not be queued now, and the status that says so. */
 export interface Refusal {
   error: string;
-  /** 503 while the solver host is offline (nothing the user does fixes it), 429 for a limit (waiting does). */
-  status: 429 | 503;
+  /**
+   * 503 while the solver host is offline (nothing the user does fixes it), 429 for a limit
+   * (waiting does). A server's own rule, asked through the seam, may also answer 403.
+   */
+  status: 403 | 429 | 503;
+  /** When trying again can work (UTC, ISO 8601), where a server's own rule says so. */
+  retryAt?: string;
+}
+
+/** A job about to be queued, as the checks are told of it. */
+export interface AskedJob {
+  userId: string;
+  type: JobType;
+  /** The SHA-256 of the STEP file the job works on (SPEC 18.4); absent for a no-op job and for a file uploaded before hashes were taken. */
+  geometrySha256?: string | null;
+  /** A run's estimated time. Absent where this repository estimates none (a mesh), which the seam is told as 0. */
+  estimateSeconds?: number;
+  /** A run's estimated memory. Absent, and told as 0, for every other job. */
+  memoryBytes?: number;
 }
 
 export const HOST_OFFLINE =
@@ -37,17 +59,52 @@ export async function hostRefusal(env: Env): Promise<string | null> {
 }
 
 /**
- * Why a job of this type may not be queued for the user now, in plain words, or null when it
- * may. Checked before the job is queued, not in one statement with it, so two requests at the
- * same moment can each pass and queue one job over a limit; the limits only keep the queue fair.
- * The daily run count leaves out the verification account, whose quick live check alone starts
- * about 30 runs.
+ * Why a job may not be queued for the user now, in plain words, or null when it may: this
+ * repository's own limits first (`limitRefusal`), then a server's own rules through the seam
+ * (`seamRefusal`). The first refusal is the answer. Checked before the job is queued, not in one
+ * statement with it, so two requests at the same moment can each pass and queue one job over a
+ * limit; the limits only keep the queue fair.
  */
-export async function queueRefusal(env: Env, userId: string, type: JobType): Promise<Refusal | null> {
+export async function queueRefusal(ext: Extensions, env: Env, job: AskedJob, meta: RequestMeta): Promise<Refusal | null> {
+  return (await limitRefusal(env, job.userId, job.type)) ?? (await seamRefusal(ext, env, job, meta));
+}
+
+/**
+ * This repository's own limits: the solver host offline, then the queue limits. The daily run
+ * count leaves out the verification account, whose quick live check alone starts about 30 runs.
+ */
+export async function limitRefusal(env: Env, userId: string, type: JobType): Promise<Refusal | null> {
   const offline = await hostRefusal(env);
   if (offline !== null) return { error: offline, status: 503 };
   const problem = await limitProblem(env, userId, type);
   return problem === null ? null : { error: problem, status: 429 };
+}
+
+function refusalOf(verdict: Verdict): Refusal | null {
+  if (verdict.allow) return null;
+  return { error: verdict.error, status: verdict.status, ...(verdict.retryAt !== undefined && { retryAt: verdict.retryAt }) };
+}
+
+/**
+ * A server's own rules, asked through the seam in this order (SPEC 17.14): `abuse.checkJob` with
+ * the geometry's hash and who is asking; for a metered job `entitlements.checkRun` with the
+ * estimate; `scheduler.admit`. The first refusal is returned with its own words, status and
+ * retry time (rule 3); a later check is then not asked. With the open defaults all three allow.
+ */
+export async function seamRefusal(ext: Extensions, env: Env, job: AskedJob, meta: RequestMeta): Promise<Refusal | null> {
+  const { userId, type } = job;
+  const estimateSeconds = job.estimateSeconds ?? 0;
+  const abuse = refusalOf(
+    await ext.abuse.checkJob(env, { userId, type, ...(job.geometrySha256 != null && { geometrySha256: job.geometrySha256 }) }, meta),
+  );
+  if (abuse !== null) return abuse;
+  if (isMetered(type)) {
+    const entitled = refusalOf(await ext.entitlements.checkRun(env, { userId, type, estimateSeconds }));
+    if (entitled !== null) return entitled;
+  }
+  return refusalOf(
+    await ext.scheduler.admit(env, { userId, type, lane: laneOf(type), estimateSeconds, memoryBytes: job.memoryBytes ?? 0 }),
+  );
 }
 
 async function limitProblem(env: Env, userId: string, type: JobType): Promise<string | null> {
@@ -65,9 +122,15 @@ async function limitProblem(env: Env, userId: string, type: JobType): Promise<st
   return null;
 }
 
-/** The refusal as the API's answer. */
+/** The refusal as the API's answer; a retry time is given in the body and as `Retry-After`, in seconds from now. */
 export function refused(c: Context, refusal: Refusal): Response {
-  return c.json({ error: refusal.error }, refusal.status);
+  if (refusal.retryAt === undefined) return c.json({ error: refusal.error }, refusal.status);
+  const wait = Math.ceil((Date.parse(refusal.retryAt) - Date.now()) / 1000);
+  return c.json(
+    { error: refusal.error, retryAt: refusal.retryAt },
+    refusal.status,
+    Number.isFinite(wait) ? { "Retry-After": String(Math.max(0, wait)) } : {},
+  );
 }
 
 /**
@@ -85,6 +148,6 @@ export const launchesMachines: MiddlewareHandler<{ Bindings: Env }> = async (c, 
     return; // no execution context: app.request in tests, where nothing may reach AWS
   }
   context.waitUntil(
-    ensureMachines(c.env).catch((error) => console.error("The launcher failed after a request:", error)),
+    ensureMachines(c.env, seamOf(c)).catch((error) => console.error("The launcher failed after a request:", error)),
   );
 };

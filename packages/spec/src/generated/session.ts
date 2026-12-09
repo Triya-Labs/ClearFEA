@@ -33,6 +33,14 @@ export interface SessionUser {
    * True for the admin (ADMIN_EMAIL), who sees the admin page (M10.3).
    */
   admin: boolean;
+  /**
+   * The account's standing on this server (M18.2, SPEC 17.14): active unless a server's own rule holds it. A waiting or suspended account can read its work, edit its profile, export its data and sign out; every other request is refused (HTTP 403). A banned account has no session, so it is never seen here.
+   */
+  standing: "active" | "waiting" | "suspended";
+  /**
+   * What a waiting or suspended account is told, in the server's words. Absent for an active account.
+   */
+  standingMessage?: string;
 }
 /**
  * Answer to POST /api/session and GET /api/session when signed in (HTTP 200). Not signed in is HTTP 401 with an ErrorResponse.

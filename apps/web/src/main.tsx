@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { capabilities } from "./api/capabilities";
 import { App } from "./App";
 import { LandingPage } from "./landing/LandingPage";
 import { NotFoundPage } from "./layout/NotFoundPage";
@@ -15,6 +16,9 @@ if (!root) {
 }
 
 const page = pageOf(window.location.pathname);
+
+// What this server offers is read once, as the page starts (SPEC 17.15); whatever follows it reads the same answer.
+void capabilities();
 
 createRoot(root).render(
   <StrictMode>

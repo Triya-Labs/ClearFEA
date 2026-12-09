@@ -42,7 +42,9 @@ import {
 } from "../db/runs";
 import { balanceRefuses } from "../selfHosting";
 import { jobWait } from "../jobs/wait";
+import { simulationGeometrySha256 } from "../db/geometries";
 import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
+import { requestMeta, seamOf } from "../seam";
 import { requireUser, type SessionEnv } from "../session";
 import { refusesInTrash } from "./trash";
 
@@ -390,7 +392,18 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
   // On the live site, no machine may be startable or the month's machine hours used up (M10.7).
   const noMachine = await machineRefusal(c.env);
   if (noMachine !== null) return c.json({ error: noMachine }, 409);
-  const full = await queueRefusal(c.env, c.var.userId, "solve");
+  const full = await queueRefusal(
+    seamOf(c).ext,
+    c.env,
+    {
+      userId: c.var.userId,
+      type: "solve",
+      geometrySha256: await simulationGeometrySha256(c.env.DB, c.var.userId, run.simulationId),
+      estimateSeconds: estimate.seconds,
+      memoryBytes: estimate.memoryBytes,
+    },
+    requestMeta(c.req.raw),
+  );
   if (full !== null) return refused(c, full);
   const multiplier = run.stopLimit?.multiplier ?? DEFAULT_STOP_MULTIPLIER;
   const created = await createRun(c.env.DB, c.var.userId, {

@@ -27,12 +27,14 @@ import {
   setPicture,
 } from "../db/profile";
 import { imageInfo } from "../logo";
-import { authMode, requireUser, type SessionEnv } from "../session";
+import { authMode, requireAccountHolder, type SessionEnv } from "../session";
 import { googleAuth } from "../session/google";
+import { seamOf } from "../seam";
 
 export const profile = new Hono<SessionEnv>();
 
-profile.use("*", requireUser);
+// A waiting or suspended account may still read and edit its profile and export its data (M18.2, ADR-166).
+profile.use("*", requireAccountHolder);
 
 /** Largest picture accepted; it is shown a few dozen pixels wide. */
 export const MAX_PICTURE_BYTES = 1000 * 1000;
@@ -121,7 +123,7 @@ profile.delete("/picture", async (c) => {
 /** The id of the Google session that asked, or null with password sign-in. */
 async function currentSessionId(c: Context<SessionEnv>): Promise<string | null> {
   if (authMode(c.env) !== "google") return null;
-  const found = await googleAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+  const found = await googleAuth(c.env, seamOf(c)).api.getSession({ headers: c.req.raw.headers });
   return found?.session.id ?? null;
 }
 

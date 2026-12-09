@@ -27,7 +27,7 @@ interface Plan {
 }
 
 const GEOMETRY_COLUMNS =
-  "name, size_bytes, status, problem, declared_unit, detected_unit, unit_problem, reading_factor, confirmed_unit, scaling, body_count, face_count, size, bbox";
+  "name, size_bytes, sha256, status, problem, declared_unit, detected_unit, unit_problem, reading_factor, confirmed_unit, scaling, body_count, face_count, size, bbox";
 
 /** Adds the copy of one of the user's projects to the plan; "busy" while one of its geometries imports. */
 async function planProject(
