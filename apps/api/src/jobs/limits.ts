@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What one user, and everyone together, may queue (M11.3, ADR-112), and the one place the launcher
-// runs from a request: after a route that queued a job. Every route that queues a job checks
-// `queueRefusal` first and is wrapped in `launchesMachines`. With MACHINES=vps the same check
+// What one user, and everyone together, may queue (M11.3, ADR-112), and the one place a server's
+// machines are told about new work from a request: after a route that queued a job. Every route
+// that queues a job checks `queueRefusal` first and is wrapped in `launchesMachines`. With MACHINES=vps the same check
 // refuses every job while the solver host is offline (M12.4, ADR-120). After this repository's
 // own limits it asks the extension seam, where a server adds rules of its own (M18.2, SPEC
 // 17.14, ADR-166).
@@ -10,13 +10,13 @@ import type { JobType } from "@clearfea/spec";
 import type { Context, MiddlewareHandler } from "hono";
 import { latestHost } from "../db/hosts";
 import { laneOf, queueCounts } from "../db/jobs";
-import { cloudMachines, vpsMachines } from "../db/machines";
+import { vpsMachines } from "../db/machines";
 import { queueLimits } from "../db/settings";
 import { isMetered } from "../billing/cost";
 import type { Env } from "../env";
 import type { Extensions, RequestMeta, Verdict } from "../extensions";
-import { ensureMachines } from "../launcher";
 import { seamOf } from "../seam";
+import { provision } from "./provision";
 import { VERIFICATION_USER_ID } from "../session/verification";
 
 const LANE_WORK = { solve: "runs", light: "imports, meshes and reports" } as const;
@@ -134,13 +134,14 @@ export function refused(c: Context, refusal: Refusal): Response {
 }
 
 /**
- * Runs after a route that queues a job: on cloud machines the launcher then starts a machine for
- * it, after the answer has gone (M10.7, ADR-100). Only these routes and the per-minute cron run
- * the launcher (M11.3, ADR-112); polls and other changes never do.
+ * Runs after a route that queues a job: the seam's provisioner is told how much work waits in
+ * each lane, after the answer has gone (M18.3, SPEC 17.14). The open default starts nothing, except
+ * on cloud machines, where it runs the launcher as before (M10.7, ADR-100). Only these routes and
+ * the per-minute cron ask it (M11.3, ADR-112); polls and other changes never do.
  */
 export const launchesMachines: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
   await next();
-  if (c.res.status >= 400 || !cloudMachines(c.env)) return;
+  if (c.res.status >= 400) return;
   let context: typeof c.executionCtx;
   try {
     context = c.executionCtx;
@@ -148,6 +149,6 @@ export const launchesMachines: MiddlewareHandler<{ Bindings: Env }> = async (c, 
     return; // no execution context: app.request in tests, where nothing may reach AWS
   }
   context.waitUntil(
-    ensureMachines(c.env, seamOf(c)).catch((error) => console.error("The launcher failed after a request:", error)),
+    provision(c.env, seamOf(c)).catch((error) => console.error("Telling the machines about new work failed after a request:", error)),
   );
 };

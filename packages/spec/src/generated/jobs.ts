@@ -399,6 +399,25 @@ export interface JobListResponse {
   jobs: JobView[];
 }
 /**
+ * Body of GET /api/load (M18.3, SPEC 17.14 `Scheduler.load`, 17.15 `load`): how busy this server's solver is, for the load indicator beside Run that a server may switch on. Needs no sign-in; an answer is kept for 5 s. This repository's own answer counts the queue and estimates no wait.
+ *
+ * This interface was referenced by `Jobs`'s JSON-Schema
+ * via the `definition` "LoadResponse".
+ */
+export interface LoadResponse {
+  /**
+   * idle: nothing waiting or running; busy: work is waiting or running; full: the queue holds as many waiting jobs as it takes; offline: no solver host is there to start work.
+   */
+  state: "idle" | "busy" | "full" | "offline";
+  /**
+   * The expected wait before a new job of a lane starts, for each lane where the server knows one.
+   */
+  waitSeconds: {
+    solve?: number;
+    light?: number;
+  };
+}
+/**
  * A job of one project for the workbench's job status strip (M15.1, ADR-115): the import of one of its geometries, a mesh of one of them, or a run or report of one of its simulations. Timestamps are ISO 8601 UTC strings.
  *
  * This interface was referenced by `Jobs`'s JSON-Schema
@@ -485,6 +504,7 @@ export const validateCreateJobRequest = validator<CreateJobRequest>(schema, "Cre
 export const validateJobView = validator<JobView>(schema, "JobView");
 export const validateJobResponse = validator<JobResponse>(schema, "JobResponse");
 export const validateJobListResponse = validator<JobListResponse>(schema, "JobListResponse");
+export const validateLoadResponse = validator<LoadResponse>(schema, "LoadResponse");
 export const validateJobWait = validator<JobWait>(schema, "JobWait");
 export const validateProjectJob = validator<ProjectJob>(schema, "ProjectJob");
 export const validateProjectJobListResponse = validator<ProjectJobListResponse>(schema, "ProjectJobListResponse");

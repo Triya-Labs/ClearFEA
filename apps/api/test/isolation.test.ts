@@ -371,6 +371,8 @@ const ROUTES: Record<string, Route> = {
   "GET /api/health": { area: "public" },
   // What the server offers (SPEC 17.15): nothing of any user (extensions.test.ts).
   "GET /api/capabilities": { area: "public" },
+  // How busy the solver is (SPEC 17.14): queue counts only, nothing of any user (extensions.test.ts).
+  "GET /api/load": { area: "public" },
   "POST /api/session": { area: "public" },
   "GET /api/session": { area: "public" },
   "DELETE /api/session": { area: "public" },

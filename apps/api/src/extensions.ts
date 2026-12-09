@@ -4,8 +4,9 @@
 // signature for signature; the types it names without giving (Lane, SlotClass, WaitingJob,
 // Capabilities) are defined here from the code as built. The call sites for people and jobs
 // are wired (M18.2, ADR-166): sign-up, standing, the job checks, the two hooks, the extra routes
-// and tasks, and the capabilities. `pick`, `hostMayClaim`, `load`, `ensure`, `usage` and
-// `onLedgerEntry` are not asked yet (M18.3, M18.4; docs/ARCHITECTURE.md, "Extensions").
+// and tasks, and the capabilities; so are those for scheduling and machines (M18.3, ADR-167):
+// the claim's pick, the host's token, the load view and the provisioner. `usage` and
+// `onLedgerEntry` are not asked yet (M18.4; docs/ARCHITECTURE.md, "Extensions").
 //
 // This file imports nothing of an extension, and nothing else in this repository knows that
 // any implementation other than `openDefaults` exists.
@@ -15,9 +16,10 @@ import type { Hono } from "hono";
 import { isAllowed } from "./db/allowlist";
 import { latestHost } from "./db/hosts";
 import { type Lane, queueLoad } from "./db/jobs";
-import { vpsMachines } from "./db/machines";
+import { cloudMachines, vpsMachines } from "./db/machines";
 import { queueLimits } from "./db/settings";
 import type { Env } from "./env";
+import { ensureMachines } from "./launcher";
 import { authMode } from "./session";
 import { NOT_INVITED_MESSAGE } from "./session/google";
 
@@ -193,8 +195,14 @@ export const openDefaults: Extensions = {
     },
   },
   provisioner: {
-    /** Nothing: hosts are always on. */
-    async ensure() {},
+    /**
+     * Nothing: hosts are always on. Only with MACHINES=cloud the parked AWS launcher runs, as it
+     * ran before the seam (ADR-100, ADR-106 item 4), from its own reading of the queue. A job it
+     * fails for want of a machine is told to the open defaults' hooks, which do nothing.
+     */
+    async ensure(env) {
+      if (cloudMachines(env)) await ensureMachines(env, { ext: openDefaults, waitUntil: null });
+    },
   },
   hooks: {
     async onUserCreated() {},
