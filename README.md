@@ -41,7 +41,7 @@ No fluids, no nonlinear analysis, no shells or beams, no geometry editing. The f
 | [docs/PLAN.md](docs/PLAN.md) | Milestones, tasks and exit criteria |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Current status and session log |
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | Benchmark cases and test tiers |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute, DCO sign-off |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute, the contributor licence agreement ([docs/CLA.md](docs/CLA.md)) |
 | [CLAUDE.md](CLAUDE.md) | Working instructions for Claude Code sessions |
 
 ## Running it

@@ -7,21 +7,19 @@ Thank you for your interest. ClearFEA is a community project and is at an early 
 - Read [docs/DECISIONS.md](docs/DECISIONS.md), especially the non-goals. Pull requests for features on that list will be declined for now, however good.
 - For anything larger than a small fix, open an issue first so the approach can be agreed.
 
-## Developer Certificate of Origin
+## Contributor licence agreement
 
-ClearFEA uses the [Developer Certificate of Origin](https://developercertificate.org/) (DCO) and has no contributor licence agreement. You keep the copyright in your contribution and license it under AGPL v3 like the rest of the project.
+Before your first pull request can be merged, you sign the project's contributor licence agreement, [docs/CLA.md](docs/CLA.md). You sign once, and it covers your later contributions too.
 
-Every commit must carry a sign-off line:
+Why: the hosted ClearFEA service runs this code together with private code, which is only lawful if the project holds the right to do so for every line. It also keeps open the option of releasing reusable libraries under MIT or Apache-2.0 later. You keep the copyright in your contribution; the agreement gives the project owner a licence to use, modify, sublicense and relicense it, including under terms other than AGPL v3.
 
-```
-Signed-off-by: Your Name <your.email@example.com>
-```
+How: when you open your first pull request, a bot (CLA assistant) comments on it with a link. Follow the link, sign in with your GitHub account, read the agreement and accept it. The pull request's `license/cla` check then turns green. The bot does not ask again unless the agreement's text changes.
 
-Add it with `git commit -s`. By signing off you certify that you wrote the change or otherwise have the right to submit it under the project licence. A check on every pull request verifies the sign-off.
+No sign-off line is needed on commits.
 
 ## Contributions written with AI tools
 
-Much of this project is written with AI coding tools, and such contributions are welcome. The person who submits the change is responsible for it: you must understand it, have tested it, and be able to certify its origin under the DCO.
+Much of this project is written with AI coding tools, and such contributions are welcome. The person who submits the change is responsible for it: you must understand it, have tested it, and be able to make the statements of the contributor licence agreement about it (sections 5, 6 and 8 of [docs/CLA.md](docs/CLA.md)).
 
 ## Never commit
 

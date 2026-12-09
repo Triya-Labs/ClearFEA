@@ -244,6 +244,8 @@ Things only the maintainer can do.
 - [x] Delete AWS (done 2026-10-23, Shubham, Worker secrets included): empty the image store, delete the `clearfea` stack, remove the AWS variables and secrets from GitHub and the launcher secrets from the Cloudflare Worker (`docs/DEPLOYMENT.md` sections 7.6 and 5)
 - [x] M12.5: order the Contabo Cloud VPS 8 with your SSH key and note its IP address (done 2026-10-23; Ubuntu 24.04; the IP is in project memory, not the repository) (`docs/DEPLOYMENT.md` section 4.1)
 - [x] M12.5: (done 2026-10-23, the manager on contabo-1 since 10:07 UTC) once a deploy after the M12.5 merge shows a green **Worker image** job, set the VPS up: copy `infra/vps` to it and run `bash clearfea-vps/bootstrap.sh` as root, pasting `WORKER_TOKEN` and the Access Client ID and Secret when asked (`docs/DEPLOYMENT.md` section 4.3). M12.6 needs it
+- [ ] Contributor agreement (ADR-147), after its pull request merges: (1) at gist.github.com create a Gist holding the text of `docs/CLA.md`, in a file named `ClearFEA-CLA.md`; (2) at cla-assistant.io sign in with GitHub, choose **Configure CLA**, pick this repository and that Gist, and link them; (3) install the CLA assistant GitHub App (github.com/apps/cla-assistant) on the organisation, for this repository only; (4) in the linked repository's settings on cla-assistant.io, put your own account and the accounts Claude Code sessions commit under on the allow-list; (5) remove the DCO app from the repository (organisation settings, **GitHub Apps**); (6) once `license/cla` has reported on one pull request, add it to the required checks of the `main` ruleset; (7) open a test pull request from a second account and see the bot ask once
+- [ ] Send `docs/CLA.md` to a lawyer (the points to review are listed in the pull request of ADR-147); this does not block other work
 
 ## After the plan
 
@@ -267,6 +269,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | Phase end (CI) | 2026-10-27 (`phase-end.yml` by hand on main 8ea5000, [run 40504738769](https://github.com/shubhs650/ClearFEA/actions/runs/40504738769); closed M16) | Green: `make verify` full tier (30 cases) and `make e2e` (E-01 to E-12) |
 
 ## Handoff notes
+
+> Contributor agreement (2026-12-09, ADR-147, asked for by Shubham): `docs/CLA.md` is the individual contributor licence agreement, on the Apache pattern, with Shubham as the owner (an individual; successors and assigns included). Commits no longer carry a sign-off line. The signing check is the hosted CLA assistant app (status `license/cla`), chosen over the CLA Assistant Lite action because it needs no secret and no workflow here and the action's repository is archived. Nothing in the repository runs the check: it works only after the maintainer's steps under "Maintainer to-do" (Gist, link, app, allow-list, required check). Until the DCO app is removed it still reports on pull requests and fails on commits without a sign-off; it is not a required check, so it blocks nothing. Left as they were, since this task named neither: the comment in `.github/workflows/fast.yml` that still says the DCO app checks sign-offs, and the old mentions of sign-off in `docs/SESSION-PROMPTS.md`, `docs/SAAS-LAUNCH-REPORT.md` and M0.8 of `docs/PLAN.md`. Surprising: the `main` ruleset requires a check named "Triya CI", which no workflow here reports (the fast tier reports as "make test").
 
 > Deploy from release tags (2026-10-31, ADR-146, asked for by Shubham): `deploy.yml` now deploys a release tag (`v*` pushed, or typed into a run started by hand from `main`) and refuses one not on `main`; merges into `main` only run the fast tier. The live site runs `v0.1.0-beta` (854944d) from a hand run after this change merged. To release again: publish a GitHub release with a new tag on `main` (DEPLOYMENT.md 7.1). If the `production` environment ever limits deployment branches, it needs a `v*` tag rule.
 
@@ -628,6 +632,10 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 - Widen the Run panel's reaction and balance values: on a 1440-pixel window they wrap a few characters to a line (found in M9.3, see the guide's reactions screenshot).
 
 ## Log
+
+### 2026-12-09
+
+- Contributor agreement (ADR-147): `docs/CLA.md` replaces the DCO sign-off; `CONTRIBUTING.md`, `CLAUDE.md` and the README follow. Learned: the CLA Assistant Lite action's repository is archived and unmaintained; the hosted CLA assistant app keeps the signed text in a Gist, so the Gist has to be kept identical to `docs/CLA.md`.
 
 ### 2026-10-31
 

@@ -57,7 +57,7 @@ Product decisions for ClearFEA, from the interview of 2026-10-13, followed by a 
 ## Process decisions
 
 - **Licence.** AGPL v3.
-- **Contributions.** Developer Certificate of Origin sign-off on every commit. No contributor licence agreement.
+- **Contributions.** A contributor licence agreement (`docs/CLA.md`), signed once through a bot on the first pull request (ADR-147). Until 2026-12-09: Developer Certificate of Origin sign-off on every commit and no contributor licence agreement.
 - **Repository.** Public from the first commit. Decisions and roadmap live in the repository.
 - **Workflow.** All work on branches, merged through pull requests.
 - **Test tiers.** Pull requests run unit and snapshot tests, type checks and lint. Physics verification and browser tests run nightly and at milestones.
@@ -1694,3 +1694,25 @@ ADR-118 lists the cut plane, probes, saved views and downloads among what the re
 2026-10-31 · Asked for by Shubham ("change it to deploy from tag v0.1.0-beta"). Changes ADR-095 item 9 (every push to main deploys).
 
 `.github/workflows/deploy.yml` runs on a pushed tag that starts with `v` and a digit, and by hand from `main` with the tag typed in; a push to `main` no longer deploys. Its first job resolves the tag to its commit and refuses a tag whose commit is not on `main`, so only reviewed code goes live and an older tag on `main` rolls back. Every later job (the fast tier, the worker image, the site and API) checks out that commit, the API reports it as its commit, and the health check waits for it. The fast tier takes a `ref` input for this, and now also runs on every push to `main`, which the deploy used to test. The solver VPS needs no change: its image updater loads the image the deployed API names, so it follows the release. The VPS scripts are taken from the release's tag (DEPLOYMENT.md 4.3). The first release deployed this way is `v0.1.0-beta` (commit 854944d, the close of M17); since that commit predates this workflow, pushing it did not deploy and it is deployed by a run started by hand. Hand runs from `main` rather than "Use workflow from" a tag, so a tag older than this workflow still gets the tag check.
+
+### ADR-147: A contributor licence agreement replaces the Developer Certificate of Origin; the hosted CLA assistant app checks signatures
+2026-12-09 · Asked for by Shubham (specification version 3.0, sections 18.5 and 22.2). Supersedes the process decision "Contributions" and the DCO App's part of ADR-021.
+
+**Decision.** Every outside contributor signs an individual contributor licence agreement, `docs/CLA.md`, once, through a bot on their first pull request. Commits carry no sign-off line and the DCO App is removed. The agreement follows the pattern of the Apache individual agreement: the contributor keeps the copyright and grants the project owner a perpetual, worldwide, royalty-free licence to use, modify, sublicense and relicense the contribution, including under terms other than AGPL v3, with a patent licence and the usual statements that the work is theirs to give. The owner is the maintainer as an individual, and "Owner" includes his successors and assigns, so the rights pass to a company if he later moves the project into one.
+
+**Reason.** The sign-off only certified where a change came from and licensed it under AGPL v3 like the rest. The hosted ClearFEA service runs this code together with private code, which is only lawful if the project holds the right to do so for every line; an inbound AGPL licence alone does not give it. The agreement also keeps open releasing reusable libraries (the deck generator, the result reader and the like) under MIT or Apache-2.0 later. Every commit before this record is the maintainer's own or was written by Claude Code sessions working for him, so no earlier contribution has to be signed for afterwards.
+
+**The signing check.** Two tools were compared from their own documentation as it stood on 2026-12-09:
+
+| | CLA assistant (hosted app, cla-assistant.io) | CLA Assistant Lite (GitHub Action, `contributor-assistant/github-action`) |
+| --- | --- | --- |
+| State | Free hosted offering, provided by SAP; its README recommends installing its GitHub App | Its README says the repository is archived, read-only and no longer maintained; existing releases still run |
+| In this repository | Nothing: no workflow, no secret | A workflow on `pull_request_target` and `issue_comment` with `actions`, `contents`, `pull-requests` and `statuses` write permission |
+| Secret | None | None when signatures are kept in this repository (the built-in workflow token); a personal access token stored as a secret when they are kept in another repository |
+| Signatures | In the service's database (Microsoft Azure in Europe, by its README); the owner sees the list and exports it as CSV | A JSON file committed to a branch of the repository, which must not be a protected branch |
+| Agreement text | A GitHub Gist linked to the repository; a change to the Gist asks everyone to sign again | Any URL, so `docs/CLA.md` itself |
+| How a contributor signs | Follows the bot's link, signs in with GitHub and accepts | Posts a fixed sentence as a pull request comment |
+
+The hosted app is chosen. It needs no secret and no file in this repository, so the question of `pull_request_target` does not arise and no workflow holds a write token. The action is unmaintained, would need a write token on `pull_request_target`, and would commit signatures to a branch that `main`'s rules do not protect. The costs of the hosted app are accepted: the signature record is held by a third party (the owner exports it from time to time), and the text that is signed is a Gist that the maintainer keeps identical to `docs/CLA.md`. A change to the agreement is a pull request to `docs/CLA.md` with a new version line, then the same text pasted into the Gist.
+
+The app reports the commit status `license/cla`, which becomes a required check on `main` beside the fast tier. The maintainer's own account and the accounts that Claude Code sessions commit under are put on the app's allow-list, since the agreement is between an outside contributor and the owner. No outside pull request is merged before the check is in place.
