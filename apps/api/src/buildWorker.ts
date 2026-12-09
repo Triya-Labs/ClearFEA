@@ -3,7 +3,11 @@
 // and the scheduled handler. `src/index.ts`, the Worker's main module, builds it with the open
 // defaults. This module is the package's entry (`exports` in package.json), so it also hands on
 // the seam's types and the open defaults, which the main module cannot export itself.
-import type { HealthResponse } from "@clearfea/spec";
+//
+// The extensions reach the routes on the request (`c.var.ext`, src/seam.ts); here they also
+// answer `GET /api/capabilities`, mount a server's own routes after this repository's and run
+// its own tasks after the scheduled sweeps (M18.2, ADR-166).
+import type { Capabilities, HealthResponse } from "@clearfea/spec";
 import { Hono } from "hono";
 import { recordSilentHosts } from "./db/events";
 import { probeDatabase, probeStorage } from "./db/health";
@@ -13,6 +17,7 @@ import { sweepStorage } from "./db/storage";
 import type { Env } from "./env";
 import type { Extensions } from "./extensions";
 import { internal } from "./internal";
+import { type Seam, type SeamVariables, seamOf } from "./seam";
 import { authMode, configurationProblem } from "./session";
 import { googleAuth } from "./session/google";
 import { sweepLostJobs } from "./jobs/outcome";
@@ -34,13 +39,39 @@ import { simulations } from "./routes/simulations";
 import { storage } from "./routes/storage";
 import { wallet } from "./routes/wallet";
 
+/** The only places a server's own routes may be mounted (SPEC 17.14 rule 4). */
+export const EXTRA_ROUTE_PREFIXES = ["/api/x/", "/api/admin/x/", "/webhooks/"] as const;
+
 /**
- * The Hono app with every route of this repository. Nothing asks the extensions yet, so the
- * routes and their answers are the same whatever is passed; the call sites arrive with M18.2
- * and M18.3 (docs/ARCHITECTURE.md, "Extensions").
+ * A server's own routes (`ExtraRoutes.mount`), on an app of their own so that each can be
+ * checked: one outside the three prefixes stops the build, and so the Worker, with its path.
+ * Those under `/api/admin/x/` are behind the admin routes' own sign-in and admin check, which
+ * are registered first; the others answer whoever asks, as the extension decides.
  */
-export function buildApp(_ext: Extensions): Hono<{ Bindings: Env }> {
+function extraRoutes(ext: Extensions): Hono<{ Bindings: Env }> {
+  const extra = new Hono<{ Bindings: Env }>();
+  ext.routes.mount(extra);
+  for (const route of extra.routes) {
+    if (!EXTRA_ROUTE_PREFIXES.some((prefix) => route.path.startsWith(prefix))) {
+      throw new Error(
+        `An extension mounted ${route.method} ${route.path}. Its routes may only be under ${EXTRA_ROUTE_PREFIXES.join(", ")} (SPEC 17.14).`,
+      );
+    }
+  }
+  return extra;
+}
+
+/**
+ * The Hono app with every route of this repository, then a server's own. Every request carries
+ * the extensions the app was built with, which the call sites ask (src/seam.ts; the list is in
+ * docs/ARCHITECTURE.md, "Extensions").
+ */
+export function buildApp(ext: Extensions): Hono<{ Bindings: Env }> {
   const app = new Hono<{ Bindings: Env }>();
+  app.use<"*", { Bindings: Env; Variables: SeamVariables }>("*", async (c, next) => {
+    c.set("ext", ext);
+    await next();
+  });
 
   app.get("/api/health", async (c) => {
     const [database, storage] = await Promise.all([
@@ -59,6 +90,9 @@ export function buildApp(_ext: Extensions): Hono<{ Bindings: Env }> {
     );
   });
 
+  // What this server offers, for the web app (SPEC 17.15): read once at start, without sign-in.
+  app.get("/api/capabilities", (c) => c.json(ext.capabilities(c.env) satisfies Capabilities));
+
   // Better Auth's own routes for Google sign-in (M10.3, ADR-097): the start, Google's callback,
   // the session and sign-out. Only in "google" mode; locally the seeded password logins are used.
   app.on(["GET", "POST"], "/api/auth/*", (c) => {
@@ -67,7 +101,7 @@ export function buildApp(_ext: Extensions): Hono<{ Bindings: Env }> {
     }
     const problem = configurationProblem(c.env);
     if (problem !== null) return c.json({ error: problem }, 503);
-    return googleAuth(c.env).handler(c.req.raw);
+    return googleAuth(c.env, seamOf(c)).handler(c.req.raw);
   });
 
   app.route("/api/session", session);
@@ -90,6 +124,8 @@ export function buildApp(_ext: Extensions): Hono<{ Bindings: Env }> {
   app.route("/api/wallet", wallet);
   app.route("/api/storage", storage);
   app.route("/internal", internal);
+  // After every route of this repository, so none of them can be replaced.
+  app.route("/", extraRoutes(ext));
 
   return app;
 }
@@ -98,6 +134,8 @@ export function buildApp(_ext: Extensions): Hono<{ Bindings: Env }> {
  * The cron trigger that runs each minute (wrangler.jsonc); any other runs the daily sweep.
  */
 const EVERY_MINUTE = "* * * * *";
+/** The cron trigger of the daily sweep (wrangler.jsonc). */
+const DAILY = "0 3 * * *";
 
 /**
  * The cron triggers in wrangler.jsonc. Each minute: fail jobs whose worker is lost (M8.4), the
@@ -108,13 +146,13 @@ const EVERY_MINUTE = "* * * * *";
  * sweep, then removes the solver host's load samples past 14 days (M12.3, ADR-109). Both record
  * a solver host that has gone silent in the event log (M13.1).
  */
-async function scheduled(controller: ScheduledController, env: Env): Promise<void> {
-  const lost = await sweepLostJobs(env);
+async function sweeps(controller: ScheduledController, env: Env, seam: Seam): Promise<void> {
+  const lost = await sweepLostJobs(env, seam);
   if (lost > 0) console.log(`Failed ${lost} jobs whose worker stopped checking in.`);
   // A solver host gone silent is an event once (M13.1, ADR-125); nothing restarts it (ADR-106).
   for (const host of await recordSilentHosts(env.DB, HOST_SILENT_SECONDS)) console.log(`Solver host ${host} is offline.`);
   if (controller.cron === EVERY_MINUTE) {
-    await ensureMachines(env);
+    await ensureMachines(env, seam);
     return;
   }
   const summary = await sweepStorage(env.DB, env.FILES, new Date(controller.scheduledTime));
@@ -125,10 +163,36 @@ async function scheduled(controller: ScheduledController, env: Env): Promise<voi
   if (purged > 0) console.log(`Removed ${purged} solver host load samples older than ${HOST_STATS_DAYS} days.`);
 }
 
+/**
+ * The scheduled handler for a set of extensions: this repository's sweeps, then the server's
+ * own tasks whose cron is the trigger that fired (`ExtraRoutes.scheduled`, SPEC 17.14), each
+ * with what it throws caught and logged so that one cannot stop the next. A trigger that only a
+ * server's own task names (its deploy configuration adds it) runs that task alone, not the
+ * daily sweep that any other unknown trigger runs.
+ */
+function scheduledWith(ext: Extensions): WorkerHandlers["scheduled"] {
+  return async (controller, env, ctx) => {
+    const seam: Seam = { ext, waitUntil: ctx === undefined ? null : (work) => ctx.waitUntil(work) };
+    const tasks = ext.routes.scheduled.filter((task) => task.cron === controller.cron);
+    if (tasks.length === 0 || controller.cron === EVERY_MINUTE || controller.cron === DAILY) {
+      await sweeps(controller, env, seam);
+    }
+    const at = new Date(controller.scheduledTime);
+    for (const task of tasks) {
+      try {
+        await task.run(env, at);
+      } catch (error) {
+        console.error(`An extension's scheduled task for "${task.cron}" threw; the others still run.`, error);
+      }
+    }
+  };
+}
+
 /** What the Worker's main module exports as its default: the handlers workerd calls. */
 export interface WorkerHandlers {
   fetch: Hono<{ Bindings: Env }>["fetch"];
-  scheduled(controller: ScheduledController, env: Env): Promise<void>;
+  /** `ctx` is absent only where a test calls the handler without one. */
+  scheduled(controller: ScheduledController, env: Env, ctx?: ExecutionContext): Promise<void>;
 }
 
 /**
@@ -137,7 +201,7 @@ export interface WorkerHandlers {
  * server with rules of its own passes its implementations from a main module of its own.
  */
 export function buildWorker(ext: Extensions): WorkerHandlers {
-  return { fetch: buildApp(ext).fetch, scheduled } satisfies ExportedHandler<Env>;
+  return { fetch: buildApp(ext).fetch, scheduled: scheduledWith(ext) } satisfies ExportedHandler<Env>;
 }
 
 export type { Env } from "./env";

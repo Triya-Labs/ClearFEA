@@ -2,6 +2,9 @@
 // Sign in, check who is signed in, sign out (ADR-022). Shapes: packages/spec/schemas/session.schema.json.
 // In "google" mode (M10.3, ADR-097) people sign in through Better Auth at /api/auth, and the
 // password route here refuses; checking and ending the session work the same in both modes.
+// Each way a session starts here asks the extension seam for the account's standing (M18.2,
+// SPEC 17.14, ADR-166): a banned account gets no session, and the session view carries the
+// standing of the others.
 
 import { type SessionResponse, type SessionUser, type SignInOptions, validateLoginRequest } from "@clearfea/spec";
 import { Hono } from "hono";
@@ -9,13 +12,16 @@ import { readBody } from "../body";
 import { isAdminEmail } from "../db/allowlist";
 import { recordEvent } from "../db/events";
 import { findCredentials, getUser, type UserWithEmail } from "../db/users";
+import { seamOf } from "../seam";
 import {
+  type AccountStanding,
   authMode,
   configurationProblem,
   endSession,
   type SessionEnv,
   SIGNED_OUT_MESSAGE,
   sessionUserId,
+  standingOf,
   startSession,
 } from "../session";
 import { googleAuth } from "../session/google";
@@ -41,8 +47,17 @@ export const PASSWORD_OFF_MESSAGE =
 const DUMMY_HASH =
   "pbkdf2-sha256$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
-function sessionUser(user: UserWithEmail, adminEmail: string | undefined): SessionUser {
-  return { id: user.id, login: user.login, name: user.name, admin: isAdminEmail(user.email, adminEmail) };
+/** The session view of an account that may have a session; a banned one is refused before this. */
+function sessionUser(user: UserWithEmail, adminEmail: string | undefined, account: AccountStanding): SessionUser {
+  if (account.standing === "banned") throw new Error("A banned account has no session to show.");
+  return {
+    id: user.id,
+    login: user.login,
+    name: user.name,
+    admin: isAdminEmail(user.email, adminEmail),
+    standing: account.standing,
+    ...(account.message !== null && { standingMessage: account.message }),
+  };
 }
 
 session.get("/options", (c) => {
@@ -70,6 +85,17 @@ session.post("/", async (c) => {
     });
     return c.json({ error: "The login or password is wrong. Check both and try again." }, 401);
   }
+  const account = await standingOf(seamOf(c).ext, c.env, found.user.id);
+  if (account.standing === "banned") {
+    await recordEvent(c.env.DB, {
+      kind: "sign_in_refused",
+      level: "warning",
+      userId: found.user.id,
+      message: `A password sign-in as ${found.user.login} was refused: the account is banned.`,
+      detail: { method: "password", reason: "banned" },
+    });
+    return c.json({ error: account.message }, 403);
+  }
   await startSession(c, c.env.SESSION_SECRET ?? "", found.user.id);
   await recordEvent(c.env.DB, {
     kind: "sign_in",
@@ -78,7 +104,7 @@ session.post("/", async (c) => {
     message: `${found.user.login} signed in with a password.`,
     detail: { method: "password" },
   });
-  return c.json({ user: sessionUser(found.user, c.env.ADMIN_EMAIL) } satisfies SessionResponse);
+  return c.json({ user: sessionUser(found.user, c.env.ADMIN_EMAIL, account) } satisfies SessionResponse);
 });
 
 // The live checks' sign-in (M10.9, ADR-104): `Authorization: Bearer <VERIFY_TOKEN>` signs in the one
@@ -101,6 +127,17 @@ session.post("/verification", async (c) => {
     return c.json({ error: "The verification token is wrong." }, 401);
   }
   await ensureVerificationUser(c.env.DB);
+  const account = await standingOf(seamOf(c).ext, c.env, VERIFICATION_USER_ID);
+  if (account.standing === "banned") {
+    await recordEvent(c.env.DB, {
+      kind: "sign_in_refused",
+      level: "warning",
+      userId: VERIFICATION_USER_ID,
+      message: "A sign-in of the verification account was refused: the account is banned.",
+      detail: { method: "verification_token", reason: "banned" },
+    });
+    return c.json({ error: account.message }, 403);
+  }
   await startVerificationSession(c, wanted);
   const user = await getUser(c.env.DB, VERIFICATION_USER_ID);
   if (user === null) return c.json({ error: "The verification account could not be created." }, 500);
@@ -111,7 +148,7 @@ session.post("/verification", async (c) => {
     message: "The verification account signed in with its token (live checks).",
     detail: { method: "verification_token" },
   });
-  return c.json({ user: sessionUser(user, c.env.ADMIN_EMAIL) } satisfies SessionResponse);
+  return c.json({ user: sessionUser(user, c.env.ADMIN_EMAIL, account) } satisfies SessionResponse);
 });
 
 session.get("/", async (c) => {
@@ -120,13 +157,16 @@ session.get("/", async (c) => {
   const userId = await sessionUserId(c);
   const user = userId === null ? null : await getUser(c.env.DB, userId);
   if (user === null) return c.json({ error: SIGNED_OUT_MESSAGE }, 401);
-  return c.json({ user: sessionUser(user, c.env.ADMIN_EMAIL) } satisfies SessionResponse);
+  // An account banned since it signed in is told so in place of its session, as on every other route.
+  const account = await standingOf(seamOf(c).ext, c.env, user.id);
+  if (account.standing === "banned") return c.json({ error: account.message }, 403);
+  return c.json({ user: sessionUser(user, c.env.ADMIN_EMAIL, account) } satisfies SessionResponse);
 });
 
 session.delete("/", async (c) => {
   if (authMode(c.env) === "google" && configurationProblem(c.env) === null) {
     // Ends the session row and clears Better Auth's cookies.
-    const ended = await googleAuth(c.env).api.signOut({ headers: c.req.raw.headers, asResponse: true });
+    const ended = await googleAuth(c.env, seamOf(c)).api.signOut({ headers: c.req.raw.headers, asResponse: true });
     const headers = new Headers();
     for (const cookie of ended.headers.getSetCookie()) headers.append("Set-Cookie", cookie);
     headers.append("Set-Cookie", `${VERIFICATION_COOKIE}=; Path=/; Max-Age=0`);

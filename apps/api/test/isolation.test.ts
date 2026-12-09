@@ -369,6 +369,8 @@ const f = (i: Ids) => `/api/folders/${i.folderId}`;
  */
 const ROUTES: Record<string, Route> = {
   "GET /api/health": { area: "public" },
+  // What the server offers (SPEC 17.15): nothing of any user (extensions.test.ts).
+  "GET /api/capabilities": { area: "public" },
   "POST /api/session": { area: "public" },
   "GET /api/session": { area: "public" },
   "DELETE /api/session": { area: "public" },

@@ -96,7 +96,7 @@ describe("what the home shows", () => {
 type Reply = { status: number; body?: unknown };
 type Routes = Record<string, Reply | ((init?: RequestInit) => Reply)>;
 
-const alice = { id: "a", login: "alice", name: "Alice (test user)", admin: false };
+const alice = { id: "a", login: "alice", name: "Alice (test user)", admin: false, standing: "active" };
 
 /** Answers fetch calls by "METHOD /path"; anything not listed is a test error. */
 function serve(listed: Routes) {

@@ -211,7 +211,7 @@ function project(over: Partial<ProjectView> = {}): ProjectView {
 function routes(simulations: SimulationView[], extra: Record<string, Route> = {}): Record<string, Route> {
   return {
     "GET /api/health": { status: 200, json: { status: "ok", database: "ok", storage: "ok", commit: "development" } },
-    "GET /api/session": { status: 200, json: { user: { id: "a", login: "alice", name: "Alice", admin: false } } },
+    "GET /api/session": { status: 200, json: { user: { id: "a", login: "alice", name: "Alice", admin: false, standing: "active" } } },
     "GET /api/jobs": { status: 200, json: { jobs: [] } },
     "GET /api/geometries?projectId=p1": { status: 200, json: { geometries: [geometry()] } },
     "GET /api/geometries/g1/display": { status: 200, bytes: display },

@@ -24,6 +24,7 @@ import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { listLedger } from "../src/billing/ledger";
 import { app } from "../src/index";
+import { OPEN } from "./seam";
 import { getJob, LOG_CHUNKS_PER_READ } from "../src/db/jobs";
 import { MAX_ATTEMPTS, sweepLostJobs } from "../src/jobs/outcome";
 import { userProject } from "../src/db/projects";
@@ -979,7 +980,7 @@ describe("a worker that stops checking in (M8.4)", () => {
     await silentFor(job.id, 121);
     // Only the per-minute cron looks for silent workers (M11.3, ADR-112), not another worker's claim.
     await otherWorkerClaims();
-    expect(await sweepLostJobs(env)).toBe(1);
+    expect(await sweepLostJobs(env, OPEN)).toBe(1);
     expect(await readRun(run.id)).toMatchObject({ status: "solving", stage: "queued", problem: null, failure: null });
     expect(await getJob(env.DB, aliceId, job.id)).toMatchObject({ status: "queued", attempt: 2, claimedBy: null });
     expect((await readLog(run.id, 0)).text).toContain(
@@ -1003,7 +1004,7 @@ describe("a worker that stops checking in (M8.4)", () => {
     await silentFor(job.id, 121);
     await otherWorkerClaims();
     expect((await readRun(run.id)).status).toBe("solving");
-    expect(await sweepLostJobs(env)).toBe(1);
+    expect(await sweepLostJobs(env, OPEN)).toBe(1);
     const failed = await readRun(run.id);
     expect(failed).toMatchObject({
       status: "failed",
@@ -1024,14 +1025,14 @@ describe("a worker that stops checking in (M8.4)", () => {
     const { run, job } = await solving();
     expect((await call("POST", `/api/runs/${run.id}/cancel`, { cookie: alice })).status).toBe(200);
     await silentFor(job.id, 121);
-    expect(await sweepLostJobs(env)).toBe(1);
+    expect(await sweepLostJobs(env, OPEN)).toBe(1);
     expect((await readRun(run.id)).failure).toEqual({ category: "platform_fault", cause: "worker_lost" });
   });
 
   it("leaves a run whose worker checked in within the timeout", async () => {
     const { run, job } = await solving();
     await silentFor(job.id, 100);
-    expect(await sweepLostJobs(env)).toBe(0);
+    expect(await sweepLostJobs(env, OPEN)).toBe(0);
     expect((await readRun(run.id)).status).toBe("solving");
   });
 
@@ -1055,7 +1056,7 @@ describe("a worker that stops checking in (M8.4)", () => {
     const { run, job } = await solving();
     await lastTry(job.id);
     await silentFor(job.id, 121);
-    await sweepLostJobs(env);
+    await sweepLostJobs(env, OPEN);
     const beat = await call("POST", `/internal/jobs/${job.id}/heartbeat`, { json: { workerId: "w1" }, token: TOKEN });
     expect(await beat.json()).toEqual({ action: "cancel" });
     const late = await call("POST", `/internal/jobs/${job.id}/complete`, {
@@ -1072,7 +1073,7 @@ describe("a worker that stops checking in (M8.4)", () => {
     await requestMesh(id);
     const job = await claim("mesh");
     await silentFor(job.id, 121);
-    expect(await sweepLostJobs(env)).toBe(1);
+    expect(await sweepLostJobs(env, OPEN)).toBe(1);
     const status = () =>
       env.DB.prepare("SELECT status, problem FROM meshes WHERE job_id = ?")
         .bind(job.id)
@@ -1081,7 +1082,7 @@ describe("a worker that stops checking in (M8.4)", () => {
     const again = await claim("mesh");
     await lastTry(again.id);
     await silentFor(again.id, 121);
-    expect(await sweepLostJobs(env)).toBe(1);
+    expect(await sweepLostJobs(env, OPEN)).toBe(1);
     const mesh = await status();
     expect(mesh?.status).toBe("failed");
     expect(mesh?.problem).toContain("Meshing stopped because the machine working on it stopped responding");

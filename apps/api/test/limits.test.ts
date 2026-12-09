@@ -8,6 +8,7 @@ import { app } from "../src/index";
 import { queueRefusal } from "../src/jobs/limits";
 import { RATE_LIMITED_MESSAGE } from "../src/session";
 import { VERIFICATION_USER_ID } from "../src/session/verification";
+import { NO_META, OPEN } from "./seam";
 
 const ALICE = "00000000-0000-4000-8000-00000000a11c";
 const BOB = "00000000-0000-4000-8000-000000000b0b";
@@ -93,7 +94,7 @@ describe("queue limits (M11.3)", () => {
         "You already have 2 imports, meshes and reports waiting to start, the most one account may queue. Wait for one to start, or cancel one, then try again.",
     });
     // The other lane is counted on its own.
-    expect(await queueRefusal(env, ALICE, "solve")).toBeNull();
+    expect(await queueRefusal(OPEN.ext, env, { userId: ALICE, type: "solve" }, NO_META)).toBeNull();
     expect(await claim("w1")).not.toBeNull();
     expect((await call("POST", "/api/jobs", { json: { type: "noop" }, cookie: alice })).status).toBe(201);
   });
@@ -116,16 +117,16 @@ describe("queue limits (M11.3)", () => {
       await createJob(env.DB, ALICE, "solve");
       expect(await claim(`w${i}`, ["solve"])).not.toBeNull();
     }
-    expect(await queueRefusal(env, ALICE, "solve")).toEqual({
+    expect(await queueRefusal(OPEN.ext, env, { userId: ALICE, type: "solve" }, NO_META)).toEqual({
       error:
         "You have started 2 runs today, the most one account may start in a day. Runs can be started again after midnight UTC.",
       status: 429,
     });
     // Imports, meshes and reports are not runs.
-    expect(await queueRefusal(env, ALICE, "mesh")).toBeNull();
+    expect(await queueRefusal(OPEN.ext, env, { userId: ALICE, type: "mesh" }, NO_META)).toBeNull();
     // Yesterday's runs do not count.
     await env.DB.prepare("UPDATE jobs SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')").run();
-    expect(await queueRefusal(env, ALICE, "solve")).toBeNull();
+    expect(await queueRefusal(OPEN.ext, env, { userId: ALICE, type: "solve" }, NO_META)).toBeNull();
     await env.DB.prepare(
       "INSERT OR IGNORE INTO users (id, login, name) VALUES (?, 'verification', 'Verification')",
     )
@@ -135,7 +136,7 @@ describe("queue limits (M11.3)", () => {
       await createJob(env.DB, VERIFICATION_USER_ID, "solve");
       expect(await claim(`v${i}`, ["solve"])).not.toBeNull();
     }
-    expect(await queueRefusal(env, VERIFICATION_USER_ID, "solve")).toBeNull();
+    expect(await queueRefusal(OPEN.ext, env, { userId: VERIFICATION_USER_ID, type: "solve" }, NO_META)).toBeNull();
   });
 });
 

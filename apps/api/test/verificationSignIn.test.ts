@@ -66,6 +66,7 @@ describe("verification sign-in", () => {
         login: "verification",
         name: "Verification account (live checks)",
         admin: false,
+        standing: "active",
       });
 
       const cookie = cookieOf(response);

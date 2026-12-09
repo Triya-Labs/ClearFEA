@@ -424,7 +424,13 @@
       "description": "Body of any 4xx or 5xx answer: what is wrong and what to do about it.",
       "type": "object",
       "required": ["error"],
-      "properties": { "error": { "type": "string" } }
+      "properties": {
+        "error": { "type": "string" },
+        "retryAt": {
+          "type": "string",
+          "description": "When trying again can work (UTC, ISO 8601), on a refusal by a server's own rule that says so (M18.2, SPEC 17.14); the same moment as the Retry-After header."
+        }
+      }
     }
   }
 }

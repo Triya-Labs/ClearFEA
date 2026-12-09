@@ -25,6 +25,7 @@ import {
 } from "../db/workerStarts";
 import type { Env } from "../env";
 import { MACHINE_HOURS_CAP, NO_MACHINE, recordOutcome } from "../jobs/outcome";
+import type { Seam } from "../seam";
 import { type AwsAccess, awsAccess, type Fetch, type LaunchSettings, readLaunchSettings, runTask } from "./aws";
 
 export { MACHINE_HOURS_CAP, NO_MACHINE };
@@ -244,7 +245,7 @@ export async function machineRefusal(env: Env): Promise<string | null> {
  * Starts the machines the queue needs and fails the jobs none can run (ADR-100). Returns the
  * plan it applied. Does nothing locally.
  */
-export async function ensureMachines(env: Env, fetcher: Fetch = fetch): Promise<MachinePlan> {
+export async function ensureMachines(env: Env, seam: Seam, fetcher: Fetch = fetch): Promise<MachinePlan> {
   // Nothing would claim the work of a machine started while the queue is paused (M13.2, ADR-127).
   if (!cloudMachines(env) || (await queuePaused(env.DB))) return { start: [], fail: [] };
   const state = await readMachineState(env, fetcher);
@@ -255,7 +256,7 @@ export async function ensureMachines(env: Env, fetcher: Fetch = fetch): Promise<
     const failedJob = await failQueuedJob(env.DB, job.jobId, completion);
     if (failedJob === null) continue;
     await recordJobFailed(env.DB, failedJob, completion);
-    await recordOutcome(env, failedJob, completion, null);
+    await recordOutcome(env, failedJob, completion, null, seam);
   }
 
   if (plan.start.length === 0) return plan;
