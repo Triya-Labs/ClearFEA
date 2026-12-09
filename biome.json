@@ -8,6 +8,22 @@
 	"assist": { "enabled": false },
 	"linter": {
 		"enabled": true,
-		"rules": { "preset": "recommended" }
+		"rules": {
+			"preset": "recommended",
+			"correctness": { "noUndeclaredDependencies": "error" },
+			"style": {
+				"noRestrictedImports": {
+					"level": "error",
+					"options": {
+						"patterns": [
+							{
+								"group": ["*commercial*", "**/*commercial*", "**/*commercial*/**"],
+								"message": "This repository never imports an extension (SPEC 17.14 rule 6). A server's own rules are passed to buildWorker from outside it."
+							}
+						]
+					}
+				}
+			}
+		}
 	}
 }

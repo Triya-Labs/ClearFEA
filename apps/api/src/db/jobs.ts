@@ -302,6 +302,23 @@ export async function queueCounts(db: D1Database, userId: string, lane: Lane): P
 }
 
 /**
+ * How much work the queue holds over both lanes, for the load view (SPEC 17.14, `Scheduler.load`):
+ * the jobs waiting to start and the jobs claimed or running. Only counted: nothing of any
+ * user's records is read.
+ */
+export async function queueLoad(db: D1Database): Promise<{ waiting: number; active: number }> {
+  const row = await db
+    .prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM jobs WHERE status = 'queued') AS waiting,
+         (SELECT COUNT(*) FROM jobs WHERE status IN ${ACTIVE}) AS active`,
+    )
+    .first<{ waiting: number; active: number }>();
+  if (row === null) throw new Error("Counting the queue returned no row.");
+  return row;
+}
+
+/**
  * Marks the oldest queued job of one of the given types as claimed by this
  * worker and returns it, or null when nothing is queued. A single UPDATE
  * statement, so two workers can never claim the same job. A worker that names

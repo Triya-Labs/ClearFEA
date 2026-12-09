@@ -271,7 +271,7 @@ Admin dashboard (M13.2 to M13.5, ADR-113, ADR-127 to ADR-130): the admin page's 
 
 ## 8. API
 
-Hono on Cloudflare Workers, TypeScript.
+Hono on Cloudflare Workers, TypeScript. The app and the scheduled handler are built by `buildWorker(ext)` (`apps/api/src/buildWorker.ts`) from a set of extensions; `apps/api/src/index.ts`, the Worker's main module, builds them with the open defaults (section 14, "Extensions").
 
 - **Public routes** (`/api/...`): session login, projects and folders (`/api/projects`, `/api/folders`: the home with every folder and project, create, rename, move, duplicate, trash and restore, M14.2, ADR-124; `PUT` and `GET /api/projects/:id/thumbnail`, the project's picture for the home, M14.3, ADR-126; `GET /api/projects/:id/jobs`, the project's jobs for the workbench's job strip, M15.1, ADR-134; `GET /api/simulations/:id/meshes` and `POST /api/simulations/:id/mesh` with `{meshId}`, the simulation's named meshes, M15.2, ADR-135; a run's `number` in its simulation in `RunView`, M15.3, ADR-136; `/api/profile` with its picture, sessions and data download, M15.4, ADR-137; `/api/project`, the user's oldest project outside the trash, is no longer used by the web app), geometries, simulations, meshes, runs, materials, wallet, share links. JSON in and out, validated against the shared schemas.
 - **Internal routes** (`/internal/...`): job claim, heartbeat, completion, file transfer. Authenticated by worker token, never by user session.
@@ -374,3 +374,52 @@ Not built for the closed beta; the design must not block them.
 | Local R2 and D1 emulation differ from production | Keep storage and database access behind thin interfaces; the live verification run (M10.9) checks the real services |
 | A release breaks the live site for the beta users | Only release tags deploy (ADR-146); the fast tier runs before every deploy; the health check after it; redeploy an earlier tag to roll back; protocol changes stay compatible for one deploy |
 | Solver machines left running or a runaway bill | Workers exit after 10 idle minutes and a maximum lifetime; monthly machine-hours cap; AWS Budgets alarm |
+
+## 14. Extensions
+
+The extension seam (SPEC 17.14, ADR-165, M18.1). One file, `apps/api/src/extensions.ts`, defines the interfaces through which a server adds rules of its own, and `openDefaults`, the implementations this repository runs with. `buildWorker(ext)` in `apps/api/src/buildWorker.ts` takes an `Extensions` object and returns the Worker's `fetch` and `scheduled` handlers; `apps/api/src/index.ts` ends with `export default buildWorker(openDefaults)`. Nothing else in this repository knows that any other implementation exists.
+
+**As built today: the file and the builder, with no call site.** No route, sign-in hook, claim or sweep asks an interface yet, so the Worker behaves exactly as it did before the seam existed, whatever is passed to `buildWorker`. The column "Called from" below says where each call arrives and with which task. `GET /api/capabilities` and `GET /api/load` do not exist yet.
+
+**Using it.** The API package's entry (`"exports"` in `apps/api/package.json`) is `buildWorker.ts`. It exports `buildWorker`, `buildApp` (the Hono app alone, for tests), `openDefaults`, `Env` and the seam's types. A server with rules of its own has a main module of its own that ends with `export default buildWorker({ ...openDefaults, /* its implementations */ })`. `index.ts` exports nothing more than it did, because workerd takes every named export of a Worker's main module as a handler.
+
+### The interfaces
+
+The signatures are in `extensions.ts`, as SPEC 17.14 writes them.
+
+| Interface | Methods | Open default | Called from |
+| --- | --- | --- | --- |
+| `AbusePolicy` | `checkSignUp(env, user, meta)`, `checkJob(env, job, meta)` | Sign-up: the provider has verified the address and it is the admin's or on the allowlist (`isAllowed`); otherwise 403 with the sign-in page's words. Jobs: allow | Not yet. M18.2: the sign-in module's `user.create.before` hook; `queueRefusal` |
+| `Entitlements` | `standing(env, userId)`, `checkRun(env, job)`, `usage(env, userId)` | Active; allow; null (no quota) | Not yet. M18.2: session creation and `requireUser`; `queueRefusal`. The usage read comes with M18.4 |
+| `Scheduler` | `admit(env, job)`, `pick(env, host, waiting)`, `hostMayClaim(env, host)`, `load(env)` | Allow; the first waiting job in today's order whose lane has a free slot on the host; any host holding the worker token; load from the queue counts | Not yet. M18.3: `queueRefusal`, `POST /internal/jobs/claim`, `POST /internal/hosts/check-in`, a new `GET /api/load` |
+| `ComputeProvisioner` | `ensure(env, demand, at)` | Nothing: hosts are always on | Not yet. M18.3: where `ensureMachines` is called today |
+| `UsageHooks` | `onUserCreated`, `onJobFinished`, `onLedgerEntry` | No-ops | Not yet. M18.2 and M18.4 |
+| `ExtraRoutes` | `mount(app)`, `scheduled` | No routes, no tasks | Not yet. M18.2: `buildWorker`, after the public routes and after the existing sweeps |
+| `capabilities(env)` | Returns `Capabilities` (SPEC 17.15) | Everything optional off: the sign-in provider configured, no bot check, `allowlist` access, no quota, no load indicator, examples for visitors on, no Publish command, feedback to this repository's issues, no footer links, this repository's commit | Not yet. M18.2: a new `GET /api/capabilities`; the screens follow it from M22 |
+
+Shared types:
+
+- `Verdict` is `{ allow: true, flag? }` or `{ allow: false, status: 403 | 429 | 503, error, retryAt? }`. `error` is in plain words for the user; `flag` is recorded and not shown.
+- `RequestMeta` is who is asking, read from the request (`ip`, `country`, `userAgent`, `challengeToken`), never trusted for anything that counts.
+- `Standing` is `active`, `waiting`, `suspended` or `banned`.
+- `Lane` is the lane as built, `solve` or `light` (section 11, "Server protections"), and `SlotClass` is the same: a host runs one job at a time in each lane. Both change with the lanes and slot classes of SPEC 10.4 (M23.1).
+- `WaitingJob` is a queued job as `pick` is shown it: `id`, `userId`, `type`, `lane`, `queuedAt`, `ownerBusy` and `ownerServedAt`. The list holds only jobs that this repository's own rules let the asking host start now.
+
+**The default order of `pick`** is the order of the claim today (`claimJob` in `apps/api/src/db/jobs.ts`, ADR-107 item 4, ADR-121): a user with nothing claimed or running goes first; then the user whose lane served them longest ago, one never served before all; then the oldest job. `apps/api/test/extensions.test.ts` runs the default beside `claimJob` on the same queue and expects the same job at every step.
+
+**The default `load`** is `offline` while a server that waits for a solver host (`MACHINES=vps`) has heard from none for 120 s, `full` while `queue_total_cap` jobs wait, `idle` with nothing waiting or running, and `busy` otherwise. It estimates no wait.
+
+### The eight rules
+
+SPEC 17.14's rules, with what holds each today.
+
+1. **Solver time is computed only here.** An extension may call `grantSeconds()` and read the ledger; it never writes ledger rows itself. (`grantSeconds` arrives with M18.4.)
+2. **Hooks cannot block.** They run after the fact in `waitUntil`; a throw inside one is logged and never stops a job from completing or being recorded. (Held by the call sites, M18.2.)
+3. **A refusal speaks for itself.** A `Verdict` with `allow: false` goes to the user with its own words and status, the way `queueRefusal` answers today. (Held by the call sites, M18.2 and M18.3.)
+4. **Extra routes return data, not screens**, and only under `/api/x/*`, `/api/admin/x/*` and `/webhooks/*`.
+5. **An extension's tables are its own.** Its migrations are numbered 9000 and up, create tables with the prefix `ee_`, and never alter a table of this repository.
+6. **One direction.** This repository never imports an extension. The fast tier fails on it: the linter (`biome.json`, run by `make test`) refuses an import of any package that the importing package's manifest does not declare (`noUndeclaredDependencies`), which catches a private package whatever its name, and an import of a path containing `commercial` (`noRestrictedImports`).
+7. **A new interface, or a new method on one, lands here first**, with an ADR, an open default and a test.
+8. **Tested without any private code.** The suite runs against `openDefaults` (`apps/api/test/extensions.test.ts`, and every other API test, since the app they call is built with them). The recording fake that sees every call and the denying fake arrive with the call sites (M18.2).
+
+A change to `extensions.ts`, `buildWorker.ts` or a call site is flagged in its pull request (`CLAUDE.md`, "Physics-critical modules").
