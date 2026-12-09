@@ -1872,3 +1872,18 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 **Decision.** `docs/SPEC.md` version 3.0 is the specification of everything in this repository and of nothing else; a hosted service has its own specification, kept with it (SPEC 0.2). The order of precedence is SPEC 0.8: the specification is intent, `docs/ARCHITECTURE.md` is what is built, `docs/SPEC-STATUS.md` maps one to the other, and a decision recorded in this file after the specification's date wins over it. A session builds a specification item only when `docs/PLAN.md` names it.
 
 **What it changes.** The specification of 2026-10-27 is replaced. `docs/SAAS-LAUNCH-REPORT.md` (2026-10-31) is superseded and removed from the repository, and its plan is withdrawn: it was never entered in `PLAN.md` and was never recorded as decisions here, except for the deploy from release tags (ADR-146, now superseded as a plan by ADR-148). `PLAN.md` instead carries one milestone per gate step of SPEC 20.2 (M18 to M24), and `docs/SESSION-PROMPTS.md` keeps only prompts for workbench work. The October specification's 59 feature numbers are retired; `docs/SPEC-STATUS.md` keeps them in a column.
+
+### ADR-164: Where the code contradicts what the specification calls "as built", the specification wins, with two corrections to its text
+2026-12-09 · Accepted. Decided by Shubham on 2026-12-09, on the list in the pull request that realigned the documents (the last sections of `docs/SPEC-STATUS.md`).
+
+**Decision.**
+
+1. *The specification wins.* For rows 1, 2, 4 to 8 and 10 of the status map's contradiction table, and for its six starting values, the code is to follow `docs/SPEC.md`. Storage starts at 2 GiB free and 14 days for raw output (SPEC 15.6), not the 5 GiB and 30 days of ADR-086's migration.
+2. *Two corrections where the code is right.* There are seven job states, not six: a job stopped at its limit ends as `stopped_at_limit` (SPEC 10.6, 17.3). The export "as built for records" already lists the user's files, by name and size (SPEC 14.5). This record wins over those lines until the specification's next version carries them (SPEC 0.8).
+3. *No new task.* Each difference is closed by the task of `PLAN.md` that changes that code, and that task's pull request says so: the two storage values with M18.4, the check-in's slot table and image tag with M23.1, the published results page at the next full verification run. A difference that no task touches counts among the unplaced rows of item 4.
+4. *Unplaced rows wait.* The Phase 0 rows that no gate step names (`docs/SPEC-STATUS.md`, "not placed") stay unplaced until the gate step they would belong to starts; the maintainer places or defers them then. No session builds them before.
+5. *The "deploy your own" workflow stays held.* It is part of gate step 1 (SPEC 17.12, 20.2) and replaces the workflow of ADR-146, so this repository stops deploying the day it merges. M18.1 to M18.5 go ahead; the workflow is built when the maintainer says so, and M18 closes only after it.
+
+**Reason.** The specification is intent and the code is to be brought to it (SPEC 0.8); in the two corrected places the specification described the code wrongly. Nothing here blocks M18.1.
+
+**What it changes.** `docs/SPEC-STATUS.md`, `PLAN.md` and `PROGRESS.md` record the answers. No code changes with this record.

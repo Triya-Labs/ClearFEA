@@ -369,7 +369,9 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 
 ## Where the code contradicts what the specification calls "as built"
 
-The specification marks some things "as built" or "built", and says they must be confirmed against the code (SPEC 0.8 item 3, 21.1 item 16). These are the places where the code at `e10532b` does not match. Each is the maintainer's to decide: correct the specification, or make the code follow it in a named task.
+The specification marks some things "as built" or "built", and says they must be confirmed against the code (SPEC 0.8 item 3, 21.1 item 16). These are the places where the code at `e10532b` does not match. Each was the maintainer's to decide: correct the specification, or make the code follow it in a named task.
+
+**Decided 2026-12-09 (ADR-164):** the specification wins and the code is to follow it, closed by the task of `PLAN.md` that changes that code, except rows 3 and 9, where the code is right and ADR-164 corrects the specification's text.
 
 | # | SPEC | The specification says | The code does | Evidence |
 | --- | --- | --- | --- | --- |
@@ -386,7 +388,7 @@ The specification marks some things "as built" or "built", and says they must be
 
 ### Starting values that differ
 
-Not marked "as built" in the specification, but the code holds a different value in the `settings` table today. A task that touches them should not change them silently.
+Not marked "as built" in the specification, but the code holds a different value in the `settings` table today. A task that touches them should not change them silently. Decided 2026-12-09 (ADR-164): the specification's values win; the two storage values change with M18.4.
 
 | SPEC | Setting | Specification | Code | Evidence |
 | --- | --- | --- | --- | --- |
@@ -399,7 +401,7 @@ Not marked "as built" in the specification, but the code holds a different value
 
 ## Specified for Phase 0 as must-have, in no gate step
 
-Rows above whose Plan column says "not placed": the specification marks them Phase 0, they are not built, and the contents of no gate step (SPEC 20.2) name them. No session builds them until the maintainer places them in `docs/PLAN.md`. In short:
+Rows above whose Plan column says "not placed": the specification marks them Phase 0, they are not built, and the contents of no gate step (SPEC 20.2) name them. No session builds them until the maintainer places them in `docs/PLAN.md`, which he does when the gate step they would belong to starts (ADR-164). In short:
 
 - **Analysis and checks:** the error estimate (`ERR`) and the integration-point ratio; Tresca, maximum shear and the separate strains; the modal frequency range and the rigid-mode count check; linear tetrahedra blocked for structural runs; unit and magnitude sanity checks; constraint conflicts reported before the run.
 - **Geometry and selection:** the selection toolbar, box select, expand and invert; plane face split; scale; viewer keys.
