@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Deploy: a release tag goes live at clearfea.triyalabs.com (ADR-095 item 9, M10.2; from release tags
-# since ADR-146). Pushing a tag such as v0.2.0-beta deploys it, and so does a run started by hand from
+# Deploy: a release tag goes live at the domain in the repository variable CLEARFEA_DOMAIN, on the
+# Worker named by CLEARFEA_WORKER_NAME (ADR-095 item 9, M10.2; from release tags since ADR-146; the
+# domain and name are inputs since M18.5, ADR-170). Pushing a tag such as v0.2.0-beta deploys it, and so does a run started by hand from
 # the Actions tab with the tag typed in; a merge to main no longer deploys anything (the fast tier still
 # runs on every pull request). The tag must name a commit on main.
 # The fast tier first, on the tagged commit; then the production configuration (ADR-096), D1 migrations,
@@ -35,7 +36,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SITE_URL: https://clearfea.triyalabs.com
+  # The site's domain and the Worker's name are repository variables (M18.5, ADR-170); the code
+  # names no live site. The Site and API job stops and names them when either is missing.
+  SITE_URL: https://${{ vars.CLEARFEA_DOMAIN }}
 
 jobs:
   # Which tag and commit this run deploys: the pushed tag, or the one typed in a run started by hand.
@@ -186,7 +189,7 @@ jobs:
     timeout-minutes: 20
     environment:
       name: production
-      url: https://clearfea.triyalabs.com
+      url: https://${{ vars.CLEARFEA_DOMAIN }}
     defaults:
       run:
         working-directory: apps/api
@@ -194,6 +197,9 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
+      # Read by scripts/production-config.mjs (M18.5).
+      CLEARFEA_DOMAIN: ${{ vars.CLEARFEA_DOMAIN }}
+      CLEARFEA_WORKER_NAME: ${{ vars.CLEARFEA_WORKER_NAME }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -206,6 +212,8 @@ jobs:
           [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing secret CLOUDFLARE_API_TOKEN (section 1.6);"
           [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing variable CLOUDFLARE_ACCOUNT_ID (section 1.5);"
           [ -n "$CLOUDFLARE_D1_DATABASE_ID" ] || missing="$missing variable CLOUDFLARE_D1_DATABASE_ID (section 1.4);"
+          [ -n "$CLEARFEA_DOMAIN" ] || missing="$missing variable CLEARFEA_DOMAIN (section 5);"
+          [ -n "$CLEARFEA_WORKER_NAME" ] || missing="$missing variable CLEARFEA_WORKER_NAME (section 5);"
           if [ -n "$missing" ]; then
             echo "::error::Nothing was deployed. Add in GitHub (Settings, Secrets and variables, Actions), as docs/DEPLOYMENT.md says:$missing"
             exit 1
@@ -229,9 +237,9 @@ jobs:
       - name: Build the web app
         run: pnpm --filter @clearfea/web build
 
-      # Writes the git-ignored wrangler.production.json from wrangler.jsonc with the database id,
-      # the commit the health check looks for (ADR-096) and the worker image the VPS loads
-      # (ADR-110). Needs the built web app.
+      # Writes the git-ignored wrangler.production.json from wrangler.jsonc with the domain and the
+      # Worker's name (M18.5), the database id, the commit the health check looks for (ADR-096) and
+      # the worker image the VPS loads (ADR-110). Needs the built web app.
       - name: Write the production configuration
         env:
           CLEARFEA_COMMIT: ${{ needs.release.outputs.sha }}
@@ -307,5 +315,5 @@ jobs:
             echo "Attempt $attempt: not yet ($body)"
             sleep 10
           done
-          echo "::error::$SITE_URL/api/health did not report status ok and commit $RELEASE_SHA ($RELEASE_TAG) within 5 minutes. The Worker was uploaded; check its logs in Cloudflare (Compute, Workers, clearfea)."
+          echo "::error::$SITE_URL/api/health did not report status ok and commit $RELEASE_SHA ($RELEASE_TAG) within 5 minutes. The Worker was uploaded; check its logs in Cloudflare (Compute, Workers, $CLEARFEA_WORKER_NAME)."
           exit 1

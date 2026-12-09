@@ -3,28 +3,46 @@
 // the code, compatibility date, bindings and cron triggers are the ones every test runs against.
 // Kept free of I/O so the API tests can check it; scripts/production-config.mjs writes it out.
 
-/** The site's address: a custom domain of the Worker, which Cloudflare gives its DNS record and certificate. */
-export const PRODUCTION_DOMAIN = "clearfea.triyalabs.com";
-
-/** The Worker's name in the Cloudflare account (DEPLOYMENT.md section 7.6). */
-export const PRODUCTION_WORKER = "clearfea";
+// The domain and the Worker's name are inputs (M18.5, SPEC 17.12): the code names no live site. The deploy reads them from repository variables; a copy of this repository gives its own.
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ACCOUNT = /^[0-9a-f]{32}$/;
+/** A host name in lower case: labels of letters, digits and inner hyphens, joined by dots. */
+const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+/** Cloudflare's rule for a Worker's name: letters, digits and inner hyphens, at most 63. */
+const WORKER = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/** A commit or version label another build adds to /api/health: no spaces, at most 64 characters. */
+const LABEL = /^[0-9A-Za-z._+-]{1,64}$/;
 
 /**
  * The production configuration: the base configuration with its development-only keys removed,
  * the production D1 database, the built web app served as static assets on the same origin, and
  * the deployed commit for /api/health, and the account and bucket that job files' presigned R2
- * URLs name (M10.5, ADR-098).
+ * URLs name (M10.5, ADR-098), served by the Worker named `workerName` at `domain` (M18.5).
+ *
+ * The worker image's tag (M12.5, ADR-110), when given, names the archive the solver host loads.
+ * A server commit, when a caller's own build gives one, is reported by /api/health beside this
+ * repository's commit (M18.5).
  *
  * @param {Record<string, unknown>} base wrangler.jsonc as written
- * The worker image's tag (M12.5, ADR-110), when given, names the archive the solver host loads.
- *
- * @param {{ databaseId: string | undefined, accountId: string | undefined, commit: string | undefined, workerImage?: string | undefined }} production
+ * @param {{ domain: string | undefined, workerName: string | undefined, databaseId: string | undefined, accountId: string | undefined, commit: string | undefined, workerImage?: string | undefined, serverCommit?: string | undefined }} production
  * @returns {Record<string, unknown>}
  */
-export function productionConfig(base, { databaseId, accountId, commit, workerImage }) {
+export function productionConfig(base, { domain, workerName, databaseId, accountId, commit, workerImage, serverCommit }) {
+  const host = domain?.trim().toLowerCase() ?? "";
+  if (!DOMAIN.test(host)) {
+    throw new Error(
+      `CLEARFEA_DOMAIN must be the site's domain on its own, without https:// or a path, like clearfea.triyalabs.com${host === "" ? "" : `, got ${host}`}. ` +
+        "Set it to the custom domain the Worker is to serve (docs/DEPLOYMENT.md section 5).",
+    );
+  }
+  const name = workerName?.trim() ?? "";
+  if (!WORKER.test(name)) {
+    throw new Error(
+      `CLEARFEA_WORKER_NAME must be the Worker's name in the Cloudflare account, lower-case letters, digits and hyphens, like clearfea${name === "" ? "" : `, got ${name}`}. ` +
+        "A new name deploys a new Worker (docs/DEPLOYMENT.md section 5).",
+    );
+  }
   const id = databaseId?.trim().toLowerCase() ?? "";
   if (!ID.test(id)) {
     throw new Error(
@@ -48,6 +66,12 @@ export function productionConfig(base, { databaseId, accountId, commit, workerIm
       `CLEARFEA_WORKER_IMAGE must be a worker image tag such as src-0123456789abcdef0123 (infra/vps/worker-archive.sh tag), got ${image}.`,
     );
   }
+  const server = serverCommit?.trim() ?? "";
+  if (server !== "" && !LABEL.test(server)) {
+    throw new Error(
+      `CLEARFEA_SERVER_COMMIT must be a commit or version label without spaces, at most 64 characters, got ${server}.`,
+    );
+  }
   const databases = /** @type {Record<string, unknown>[]} */ (base.d1_databases ?? []);
   if (databases.length !== 1) {
     throw new Error(`wrangler.jsonc should bind one D1 database, not ${databases.length}.`);
@@ -62,11 +86,11 @@ export function productionConfig(base, { databaseId, accountId, commit, workerIm
   const { $schema, dev, ...shared } = base;
   return {
     ...shared,
-    name: PRODUCTION_WORKER,
+    name,
     // The site is reached at its domain only, not at *.workers.dev or preview addresses.
     workers_dev: false,
     preview_urls: false,
-    routes: [{ pattern: PRODUCTION_DOMAIN, custom_domain: true }],
+    routes: [{ pattern: host, custom_domain: true }],
     // The built web app (pnpm --filter @clearfea/web build). Paths the API answers reach the
     // Worker first; every other path that is not a file gets index.html, which picks the page.
     assets: {
@@ -84,12 +108,14 @@ export function productionConfig(base, { databaseId, accountId, commit, workerIm
     vars: {
       CLEARFEA_COMMIT: commit.trim(),
       AUTH_MODE: "google",
-      BETTER_AUTH_URL: `https://${PRODUCTION_DOMAIN}`,
+      BETTER_AUTH_URL: `https://${host}`,
       MACHINES: "vps",
       R2_ACCOUNT_ID: account,
       R2_BUCKET: files.bucket_name,
       // The solver host loads the image of this tag (M12.5, ADR-110).
       ...(image === "" ? {} : { WORKER_IMAGE_TAG: image }),
+      // A caller's own build adds its commit for /api/health (M18.5).
+      ...(server === "" ? {} : { CLEARFEA_SERVER_COMMIT: server }),
     },
     observability: { enabled: true },
     // Each signed-in user's requests to /api (M11.3, ADR-112): REQUESTS_PER_MINUTE in

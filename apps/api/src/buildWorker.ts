@@ -89,6 +89,7 @@ export function buildApp(ext: Extensions): Hono<{ Bindings: Env }> {
         database: database.ok ? "ok" : database.problem,
         storage: storage.ok ? "ok" : storage.problem,
         commit: c.env.CLEARFEA_COMMIT || "development",
+        ...(c.env.CLEARFEA_SERVER_COMMIT ? { serverCommit: c.env.CLEARFEA_SERVER_COMMIT } : {}),
       } satisfies HealthResponse,
       ok ? 200 : 503,
     );

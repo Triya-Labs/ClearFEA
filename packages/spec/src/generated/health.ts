@@ -22,6 +22,10 @@ export interface HealthResponse {
    * The git commit the API was deployed from (CLEARFEA_COMMIT), or "development" when it runs locally. The deploy checks it to know the new version is live.
    */
   commit: string;
+  /**
+   * A second commit, present only when the server's own build gives one (CLEARFEA_SERVER_COMMIT): the commit of the code a server adds to this repository's (SPEC 17.12, 17.15).
+   */
+  serverCommit?: string;
 }
 
 export const validateHealthResponse = validator<HealthResponse>(schema);

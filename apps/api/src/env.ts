@@ -35,6 +35,11 @@ export interface Env {
   /** The git commit a production deploy was made from, written by scripts/production-config.mjs (ADR-095). */
   CLEARFEA_COMMIT?: string;
   /**
+   * A second commit that a server's own build adds (M18.5), written by scripts/production-config.mjs
+   * from CLEARFEA_SERVER_COMMIT: /api/health reports it as `serverCommit`. Unset, the field is left out.
+   */
+  CLEARFEA_SERVER_COMMIT?: string;
+  /**
    * The R2 API token that signs job files' transfer URLs (M10.5, ADR-098). With these and the account
    * and bucket below, a claim hands the worker presigned R2 URLs; without them, as under `make dev`,
    * the API's own pass-through routes.
