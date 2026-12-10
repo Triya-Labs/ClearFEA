@@ -5,13 +5,14 @@
 
 import { type RunReport, validateRunReportResponse } from "@clearfea/spec";
 import { type Followed, readWait } from "./jobs";
+import { visitorUrl } from "../visit/reader";
 import { type ApiResult, apiRequest } from "./request";
 
 const reportPath = (runId: string) => `/api/runs/${encodeURIComponent(runId)}/report`;
 
 /** Where the run's latest finished report is downloaded; its id makes the browser fetch a new one. */
 export const reportFilePath = (runId: string, report: Pick<RunReport, "id">, format: "docx" | "pdf") =>
-  `${reportPath(runId)}/${format}?v=${encodeURIComponent(report.id)}`;
+  visitorUrl(`${reportPath(runId)}/${format}?v=${encodeURIComponent(report.id)}`);
 
 function report(result: ApiResult<{ report: RunReport | null }>): ApiResult<RunReport | null> {
   return result.kind === "ok" ? { kind: "ok", value: result.value.report } : result;

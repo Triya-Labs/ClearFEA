@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Shared plumbing for calls to the API: JSON in and out, the API's own error text,
-// and a distinct outcome for "not signed in" so the app can show the sign-in form.
+// and a distinct outcome for "not signed in" so the app can show the sign-in form. On an
+// example's page every request goes through the read-only workbench's reader (M19.7b).
 
 import { validateErrorResponse, type Validation } from "@clearfea/spec";
+import { visitorFetch } from "../visit/reader";
 
 export type ApiResult<T> =
   | { kind: "ok"; value: T }
@@ -60,7 +62,7 @@ async function send<T>(
 ): Promise<ApiResult<T>> {
   let response: Response;
   try {
-    response = await fetch(path, { ...init, credentials: "same-origin", redirect: "manual" });
+    response = await visitorFetch(path, { ...init, credentials: "same-origin", redirect: "manual" });
   } catch {
     return { kind: "error", problem: unreachable };
   }
@@ -86,7 +88,7 @@ async function send<T>(
 export async function apiBinary(path: string): Promise<ApiResult<ArrayBuffer>> {
   let response: Response;
   try {
-    response = await fetch(path, { credentials: "same-origin", redirect: "manual" });
+    response = await visitorFetch(path, { credentials: "same-origin", redirect: "manual" });
   } catch {
     return { kind: "error", problem: unreachable };
   }
@@ -116,7 +118,7 @@ export function attachmentName(header: string | null, fallback: string): string 
 export async function apiDownload(path: string, fallbackName: string): Promise<ApiResult<Download>> {
   let response: Response;
   try {
-    response = await fetch(path, { credentials: "same-origin", redirect: "manual" });
+    response = await visitorFetch(path, { credentials: "same-origin", redirect: "manual" });
   } catch {
     return { kind: "error", problem: unreachable };
   }

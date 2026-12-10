@@ -3657,3 +3657,87 @@ details > summary {
   color: var(--text);
   font-size: var(--text-md);
 }
+
+/* The read-only workbench of an example (SPEC 13.4, visitor mode, M19.7b): the title bar says
+   so in place of the save state, offers Copy to my projects and, to a visitor, Sign in; anything
+   that would change the model opens the prompt. */
+.app-read-only {
+  flex: none;
+}
+
+.app-read-only svg {
+  color: var(--header-muted);
+}
+
+.header-copy,
+.header-sign-in {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.header-copy {
+  border: 1px solid rgb(255 255 255 / 18%);
+  background: transparent;
+  color: var(--header-text);
+}
+
+.header-copy:hover:not(:disabled) {
+  background: var(--header-hover);
+}
+
+.header-sign-in,
+.header-sign-in:hover:not(:disabled) {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.header-sign-in:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.visitor-prompt-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.visitor-prompt-title svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.visitor-prompt-line {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+.visitor-prompt .home-dialog-actions {
+  margin-top: 6px;
+}
+
+.visitor-prompt-go,
+.visitor-prompt-go:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.visitor-prompt-go:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.signin-back {
+  align-self: center;
+  margin-top: 4px;
+}

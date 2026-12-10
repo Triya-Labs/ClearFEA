@@ -5,6 +5,7 @@
 
 import { type SessionUser, validateSessionResponse } from "@clearfea/spec";
 import { WORKBENCH_PATH } from "../pages";
+import { examplePath, visitedExample } from "../visit/address";
 import { type ApiResult, apiRequest } from "./request";
 
 export async function fetchSession(): Promise<ApiResult<SessionUser>> {
@@ -42,16 +43,19 @@ export function providerOfAddress(value: string | null): SignInProvider | null {
  * Starts sign-in with a provider: the API answers with the provider's address, and the browser
  * goes there. The provider sends it back to the workbench, signed in, or with `?error=<code>`
  * when refused; the error address also names the provider (`?via=`), so the screen can say
- * which account was refused.
+ * which account was refused. From an example opened read-only (M19.7b) it comes back to that
+ * example, whichever provider signed in.
  */
 export async function startProviderSignIn(provider: SignInProvider): Promise<ApiResult<undefined>> {
+  const example = visitedExample();
+  const back = example === null ? WORKBENCH_PATH : examplePath(example);
   let response: Response;
   try {
     response = await fetch("/api/auth/sign-in/social", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify({ provider, callbackURL: WORKBENCH_PATH, errorCallbackURL: `${WORKBENCH_PATH}?via=${provider}` }),
+      body: JSON.stringify({ provider, callbackURL: back, errorCallbackURL: `${WORKBENCH_PATH}?via=${provider}` }),
     });
   } catch {
     return { kind: "error", problem: "ClearFEA's server did not answer. Check your internet connection and try again in a minute." };

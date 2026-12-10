@@ -19,6 +19,7 @@ import {
   validateRunResponse,
 } from "@clearfea/spec";
 import { type Followed, readWait } from "./jobs";
+import { visitorUrl } from "../visit/reader";
 import { type ApiResult, apiBinary, apiRequest } from "./request";
 
 /** The simulation's runs, newest first. */
@@ -115,7 +116,7 @@ export function fetchRunNodes(runId: string): Promise<ApiResult<ArrayBuffer>> {
  */
 export function runFileUrl(runId: string, name: RunFileName, download = false): string {
   const path = `/api/runs/${encodeURIComponent(runId)}/files/${encodeURIComponent(name)}`;
-  return download ? `${path}?download=1` : path;
+  return visitorUrl(download ? `${path}?download=1` : path);
 }
 
 /** Pins the run so its raw solver output is kept, or unpins it (M8.6, ADR-086). */

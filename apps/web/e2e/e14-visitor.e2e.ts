@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E-14 (docs/VERIFICATION.md): a visitor reads an example (SPEC 13.4, visitor mode, M19.7b).
+// Without signing in, a person opens the tutorial plate that `make e2e`'s stack loaded into the
+// system space (M19.6a) at /app/s/plate-with-hole: the real workbench opens read-only on the
+// stored run's results, the tree and its panels can be looked at, and the peak stress at the side
+// of the hole reads about three times the stress away from it. An edit and Run open the prompt
+// "Sign in to copy and run this model", and nothing the page sends is a write. Signing in from
+// the prompt comes back to the example, still read-only. M19.7c continues it: copy, and the
+// result shows without a job.
+import { expect, type Locator, type Page, test } from "@playwright/test";
+
+const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
+
+/** The tutorial example of packages/spec/samples/manifest.json. */
+const EXAMPLE = "plate-with-hole";
+/** Peterson's 3.03 × 60 MPa at the side of the hole; the example's own check allows 5 %. */
+const PEAK_MPA = 3.03 * 60;
+
+function treeRow(page: Page, label: string): Locator {
+  return page.getByRole("navigation", { name: "Simulation tree" }).getByRole("button", { name: new RegExp(`^${label},`) });
+}
+
+function switcherTab(page: Page, workspace: string): Locator {
+  return page
+    .getByRole("banner")
+    .getByRole("tablist", { name: "Workspaces", exact: true })
+    .getByRole("tab", { name: new RegExp(`^${workspace}(,|$)`) });
+}
+
+/** The paths a visitor's page may ask: the example's read-only routes and the server's own state. */
+const VISITOR_READS = [/^\/api\/visit\//, /^\/api\/examples$/, /^\/api\/session(\/options)?$/, /^\/api\/capabilities$/, /^\/api\/health$/];
+
+test("E-14: a visitor opens the tutorial example read-only, reads a result and is prompted on Run", async ({ page }) => {
+  // Every request of the page to the API, as "METHOD /path", from the first load on.
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith("/api/")) sent.push(`${request.method()} ${url.pathname}`);
+  });
+  const prompt = page.getByRole("dialog", { name: "Sign in to copy and run this model" });
+  const settings = page.getByRole("complementary", { name: "Settings" });
+
+  await test.step("open the example without signing in: the workbench opens read-only on its results", async () => {
+    await page.goto(`/app/s/${EXAMPLE}`);
+    const banner = page.getByRole("banner");
+    await expect(banner.getByText("Example, read-only")).toBeVisible();
+    await expect(banner.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(banner.getByRole("button", { name: "Copy to my projects" })).toBeVisible();
+    await expect(banner.getByRole("button", { name: "User menu" })).toHaveCount(0);
+    await expect(switcherTab(page, "Results")).toHaveAttribute("aria-selected", "true", { timeout: 60_000 });
+    for (const row of ["Analysis settings", "Geometry", "Mesh", "Materials", "Supports", "Loads", "Solver", "Runs", "Report"]) {
+      await expect(treeRow(page, row)).toBeVisible();
+    }
+    // The stored run's result: the contour and its legend, as the example's view shows them.
+    const legend = page.getByRole("region", { name: "Legend", exact: true });
+    await expect(legend).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
+    await expect(settings.getByLabel("Run results")).toContainText("Largest von Mises stress");
+    await page.screenshot({ path: `${OUT}/e14-results.png` });
+  });
+
+  await test.step("read the peak stress at the side of the hole", async () => {
+    const max = page.locator(".viewer-marker-max");
+    await expect(max).toHaveText(/^Max [\d.e+-]+ MPa$/);
+    const peak = Number(/Max ([\d.e+-]+) MPa/.exec((await max.textContent()) ?? "")?.[1]);
+    expect(peak, "the peak at the hole, as the example's check reads it").toBeGreaterThan(PEAK_MPA * 0.95);
+    expect(peak).toBeLessThan(PEAK_MPA * 1.05);
+  });
+
+  await test.step("look at the setup: every panel opens; an edit opens the prompt and changes nothing", async () => {
+    await treeRow(page, "Supports").click();
+    await expect(switcherTab(page, "Model")).toHaveAttribute("aria-selected", "true");
+    await treeRow(page, "Materials").click();
+    await treeRow(page, "Carbon steel AISI 1025").click();
+    const modulus = settings.getByLabel("Young's modulus", { exact: true });
+    const before = await modulus.inputValue();
+    await modulus.fill("1");
+    await expect(prompt).toBeVisible();
+    await expect(prompt).toContainText("This example is read-only");
+    await page.screenshot({ path: `${OUT}/e14-prompt-edit.png` });
+    await prompt.getByRole("button", { name: "Keep looking" }).click();
+    await expect(prompt).toHaveCount(0);
+    await expect(settings.getByLabel("Young's modulus", { exact: true })).toHaveValue(before);
+  });
+
+  await test.step("Run opens the prompt; so do Generate and Copy", async () => {
+    await treeRow(page, "Solver").click();
+    await expect(switcherTab(page, "Solve")).toHaveAttribute("aria-selected", "true");
+    const control = page.getByRole("region", { name: "Simulation control", exact: true });
+    await control.getByRole("button", { name: /^Run( again)?$/ }).click();
+    await expect(prompt).toBeVisible();
+    await expect(prompt).toContainText("Running this model needs a copy of it of your own.");
+    await page.screenshot({ path: `${OUT}/e14-prompt-run.png` });
+    await page.keyboard.press("Escape");
+    await expect(prompt).toHaveCount(0);
+
+    await treeRow(page, "Mesh").click();
+    await page.getByRole("toolbar", { name: "Ribbon", exact: true }).getByRole("button", { name: "Generate", exact: true }).click();
+    await expect(prompt).toContainText("Generating a mesh needs a copy of this model of your own.");
+    await prompt.getByRole("button", { name: "Keep looking" }).click();
+
+    await page.getByRole("banner").getByRole("button", { name: "Copy to my projects" }).click();
+    await expect(prompt).toContainText("A copy is a private project of your own");
+    await prompt.getByRole("button", { name: "Keep looking" }).click();
+  });
+
+  await test.step("nothing the visitor's page sent was a write, or left the example's routes", async () => {
+    const writes = sent.filter((request) => !request.startsWith("GET ") && !request.startsWith("HEAD "));
+    expect(writes, "requests other than reads").toEqual([]);
+    const elsewhere = sent.filter((request) => !VISITOR_READS.some((path) => path.test(request.split(" ")[1] ?? "")));
+    expect(elsewhere, "reads outside the example's routes").toEqual([]);
+  });
+
+  await test.step("sign in from the prompt: the example opens again, read-only, for the signed-in user", async () => {
+    await treeRow(page, "Solver").click();
+    await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: /^Run( again)?$/ }).click();
+    await prompt.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("button", { name: "Back to the example" })).toBeVisible();
+    await page.getByLabel("Login").fill("alice");
+    await page.getByLabel("Password").fill("alice-local");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/s/${EXAMPLE}$`));
+    const banner = page.getByRole("banner");
+    await expect(banner.getByRole("button", { name: "User menu" })).toBeVisible();
+    await expect(banner.getByText("Example, read-only")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Legend", exact: true })).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
+    await treeRow(page, "Solver").click();
+    await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: /^Run( again)?$/ }).click();
+    const readOnly = page.getByRole("dialog", { name: "This example is read-only" });
+    await expect(readOnly).toBeVisible();
+    await page.screenshot({ path: `${OUT}/e14-signed-in-prompt.png` });
+    await readOnly.getByRole("button", { name: "Keep looking" }).click();
+    // Signed in or not, no run was started: the example's run is still its only one.
+    await treeRow(page, "Runs").click();
+    await expect(treeRow(page, "Run 1")).toBeVisible();
+    await expect(treeRow(page, "Run 2")).toHaveCount(0);
+  });
+});

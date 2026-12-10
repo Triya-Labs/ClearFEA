@@ -488,7 +488,7 @@ For every task of this milestone:
   - Implements: SPEC 13.4 (visitor mode, item 4), 14.2, 17.15 (`visitorExamples`), 18.1. Read-only routes for a record of the system space: its geometry, setup, mesh, stored run, result files and report. They need no session where the capability is on, need a session where it is off, read nothing outside the system space and accept no write.
   - Exit: isolation tests: a visitor reads every part of an example and gets a refusal for every other route and every file key outside the system space; every method but GET and HEAD is refused on the new routes; with the capability off a visitor gets nothing and a signed-in user still reads. The three seam suites pass.
   - Waits for: M19.6a.
-- [ ] M19.7b **Visitor mode: the read-only workbench.** Never cut (the Examples tab needs it).
+- [x] M19.7b **Visitor mode: the read-only workbench.** Never cut (the Examples tab needs it).
   - Changes: `apps/web/src/App.tsx` (the address `/app/s/<id>`), `apps/web/src/workbench/`, `apps/web/src/layout/`, `apps/web/src/setup/`, `apps/web/e2e/`.
   - Implements: SPEC 13.4 (visitor mode, items 1 and 2). An example opens in the real workbench with setup, mesh and stored results; the tree, every panel (read-only), the viewer, contours, probes, cut planes and the report download work; edit, Generate, Run and Copy open a prompt that reads "Sign in to copy and run this model". The wording from a server's capabilities is M22.2.
   - Exit: unit tests that no panel sends a write and that each of the four actions opens the prompt; a new browser test, E-14, in which a visitor opens the tutorial example read-only, reads a result and is prompted on Run.

@@ -109,6 +109,8 @@ export function AppHeader({
   settingsShown,
   onToggleTree,
   onToggleSettings,
+  readOnly,
+  actions,
 }: {
   /** The open project's name, once it has loaded. */
   project: string | null;
@@ -132,6 +134,10 @@ export function AppHeader({
   settingsShown: boolean;
   onToggleTree: () => void;
   onToggleSettings: () => void;
+  /** In the read-only workbench (M19.7b): said in place of the save state, which never changes. */
+  readOnly?: ReactNode;
+  /** Commands of the title bar before help, such as an example's Copy to my projects (M19.7b). */
+  actions?: ReactNode;
 }) {
   const problem = save.kind === "invalid" || save.kind === "failed";
   const SaveIcon = save.kind === "saving" ? LoaderCircle : problem ? CircleAlert : CircleCheck;
@@ -167,7 +173,8 @@ export function AppHeader({
             {geometry.name}
           </span>
         )}
-        {setup.kind === "open" && (
+        {readOnly}
+        {readOnly === undefined && setup.kind === "open" && (
           <span
             className={`app-save app-save-${save.kind}`}
             role={problem ? "alert" : "status"}
@@ -180,6 +187,7 @@ export function AppHeader({
       </div>
       {switcher}
       <div className="app-header-tools">
+        {actions}
         {meter}
         {help}
         <button

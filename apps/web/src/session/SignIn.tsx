@@ -47,8 +47,11 @@ function names(providers: SignInProvider[]): string {
 export function SignIn({
   onSignedIn,
   notice,
+  onBack,
 }: {
   onSignedIn: (user: SessionUser) => void;
+  /** Given on an example's page (M19.7b): goes back to the example, still signed out. */
+  onBack?: () => void;
   notice?: string;
 }) {
   const [offer, setOffer] = useState<Offer>({ kind: "checking" });
@@ -105,6 +108,11 @@ export function SignIn({
       <p className="signin-tagline">Open finite element analysis on CalculiX</p>
     </>
   );
+  const back = onBack && (
+    <button type="button" className="link-button signin-back" onClick={onBack}>
+      Back to the example
+    </button>
+  );
   const shownProblem = problem && (
     <p className="form-problem" role="alert">
       {problem}
@@ -148,6 +156,7 @@ export function SignIn({
               {`ClearFEA reads only your name and email address from ${names(providers)}, to know who you are.`}
             </p>
           )}
+          {back}
         </div>
       </main>
     );
@@ -185,6 +194,7 @@ export function SignIn({
         <p className="signin-hint">
           Local test users are listed in <code>apps/api/seed/test-users.sql</code>.
         </p>
+        {back}
       </form>
     </main>
   );
