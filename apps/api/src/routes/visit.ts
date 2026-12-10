@@ -42,7 +42,7 @@ import type { SessionEnv } from "../session";
 import { readOnly, visitorOrUser } from "../session/visitor";
 import { view as geometryView } from "./geometries";
 import { meshView } from "./meshes";
-import { projectView } from "./projects";
+import { NOT_AN_EXAMPLE, projectView } from "./projects";
 import { CONTENT_TYPES, reportFilename } from "./reports";
 import { resultFiles, runView, TEXT_FILES } from "./runs";
 import { reportOptionsView, view as simulationView } from "./simulations";
@@ -54,7 +54,8 @@ visit.use("*", readOnly, visitorOrUser);
 
 type C = Context<SessionEnv>;
 
-export const NOT_AN_EXAMPLE = "There is no example with that id on this server. The Examples tab of the start page lists the ones it holds.";
+// The words for an example the server does not hold, shared with the copy route (routes/projects.ts).
+export { NOT_AN_EXAMPLE };
 
 const notAnExample = (c: C) => c.json({ error: NOT_AN_EXAMPLE }, 404);
 

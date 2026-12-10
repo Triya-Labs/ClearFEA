@@ -88,6 +88,7 @@ export function runView(run: Run): RunView {
     createdAt: run.createdAt,
     finishedAt: run.finishedAt,
     rawOutput: { pinned: run.pinned, keptUntil: run.keptUntil, removedAt: run.rawRemovedAt, rerunOf: run.rerunOf },
+    copiedFrom: run.copiedFrom,
   };
 }
 

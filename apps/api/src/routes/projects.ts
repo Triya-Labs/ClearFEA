@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The signed-in user's projects and folders (M2.1, ADR-038; M14.2, ADR-114, ADR-124): the home
-// with every folder and project, create, rename, move, duplicate, trash and restore. /api/project
+// with every folder and project, create, rename, move, duplicate, trash and restore, and a copy
+// of one of the server's examples (M19.7c, ADR-184). /api/project
 // is the user's oldest project outside the trash, which the workbench uses until the home page
 // opens a chosen project (M14.3). Shapes: packages/spec/schemas/project.schema.json.
 
 import {
   type DuplicateRequest,
+  type ExampleCopyResponse,
   type FolderResponse,
   type FolderView,
   type HomeResponse,
@@ -16,6 +18,7 @@ import {
   type ProjectView,
   unitsTable,
   validateDuplicateRequest,
+  validateExampleId,
   validateFolderChange,
   validateFolderCreate,
   validateProjectChange,
@@ -25,7 +28,7 @@ import {
 import { type Context, Hono } from "hono";
 import { readBody } from "../body";
 import { imageInfo } from "../logo";
-import { type DuplicateRefusal, duplicateFolder, duplicateProject, MAX_DUPLICATED_GEOMETRIES } from "../db/duplicate";
+import { copyExample, type DuplicateRefusal, duplicateFolder, duplicateProject, MAX_DUPLICATED_GEOMETRIES } from "../db/duplicate";
 import {
   changeFolder,
   changeProject,
@@ -148,6 +151,9 @@ function trimmed(name: string | undefined): string | null | undefined {
 }
 
 const EMPTY_NAME = "Give a name with at least one letter or digit in it.";
+
+/** An example the server does not hold, as the visitor routes and the copy route answer it. */
+export const NOT_AN_EXAMPLE = "There is no example with that id on this server. The Examples tab of the start page lists the ones it holds.";
 
 /** A duplicate's body, which may be left out. */
 async function duplicateBody(c: AnyContext): Promise<{ value: DuplicateRequest } | { error: string }> {
@@ -325,6 +331,30 @@ home.post("/:id/duplicate", async (c) => {
   });
   if (isRefusal(result)) return refusal(c, "project", result);
   return c.json({ project: projectView(result) } satisfies ProjectResponse, 201);
+});
+
+/**
+ * Copy to my projects (M19.7c, SPEC 13.4 visitor mode item 3, 14.3; ADR-184): a new project of the
+ * user's own with the example's geometry, setup, mesh and stored run, so its results show without
+ * a job. The copied run counts no solver time. The body may be empty, or name the copy and the
+ * folder it goes in (default: the example's title, at the top of the home). An example the server
+ * does not hold answers as the visitor routes answer one.
+ */
+home.post("/examples/:exampleId/copy", async (c) => {
+  const body = await duplicateBody(c);
+  if ("error" in body) return c.json({ error: body.error }, 400);
+  const name = trimmed(body.value.name);
+  if (name === null) return c.json({ error: EMPTY_NAME }, 400);
+  const exampleId = c.req.param("exampleId");
+  const result = validateExampleId(exampleId).ok
+    ? await copyExample(c.env.DB, c.env.FILES, c.var.userId, exampleId, { name, folderId: body.value.folderId })
+    : "notFound";
+  if (result === "notFound") return c.json({ error: NOT_AN_EXAMPLE }, 404);
+  if (result === "folderNotFound") return refusal(c, "project", result);
+  return c.json(
+    { project: projectView(result.project), simulationId: result.simulationId, runId: result.runId } satisfies ExampleCopyResponse,
+    201,
+  );
 });
 
 home.post("/:id/trash", async (c) => {

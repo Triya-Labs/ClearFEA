@@ -1272,6 +1272,19 @@ class PinRunRequest(BaseModel):
     pinned: bool
 
 
+class RunCopiedFrom(BaseModel):
+    """
+    The example a copied run came from (M19.7c): its id in the server's catalogue and its title, as they were when the run was copied.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    example_id: Annotated[str, Field(alias="exampleId")]
+    title: str
+
+
 class ShareLinkView(BaseModel):
     """
     A run's active read-only share link as its owner sees it (M8.7). Only a hash of the link's token is stored, so the link itself is shown once, when it is made.
@@ -1760,6 +1773,10 @@ class RunView(BaseModel):
     created_at: Annotated[str, Field(alias="createdAt")]
     finished_at: Annotated[str | None, Field(alias="finishedAt")]
     raw_output: Annotated[RunRawOutput, Field(alias="rawOutput")]
+    copied_from: Annotated[RunCopiedFrom | None, Field(alias="copiedFrom")] = None
+    """
+    For a run copied from an example (M19.7c, SPEC 13.4 visitor mode item 3): the example it came from. No solver ran for the copy, so it used no solver time and its usage is null. Null for a run solved in its own simulation. The API always sends it; it is optional only so that run views frozen into report jobs before M19.7c stay valid.
+    """
 
 
 class RunResponse(BaseModel):
