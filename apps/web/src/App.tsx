@@ -98,6 +98,7 @@ import {
   runStatus,
   type SupportType,
   setupStatus,
+  treeName,
 } from "./setup/spec";
 import { useMaterials } from "./setup/useMaterials";
 import { useMesh } from "./setup/useMesh";
@@ -126,22 +127,14 @@ function currentPage(): Page {
 
 const GROUPS: readonly string[] = ["materials", "supports", "loads"] satisfies Group[];
 
-/** The names of the tree's fixed nodes, as a message's "Go to object" says them. */
+/**
+ * The names of the nodes a message's "Go to object" may name that are not fixed nodes of the open
+ * simulation; those take the tree's own names (`treeName`, M19.15).
+ */
 const NODE_NAMES: Readonly<Record<string, string>> = {
   geometry: "Geometry",
-  bodies: "Bodies",
   coordinates: "Coordinate systems",
-  meshes: "Meshes",
   mesh: "Mesh",
-  analysis: "Analysis",
-  bonds: "Bonds",
-  materials: "Materials",
-  conditions: "Boundary conditions",
-  supports: "Supports",
-  loads: "Loads",
-  control: "Simulation control",
-  runs: "Runs",
-  report: "Report",
 };
 
 /** The group a material, support or load belongs to, or null when the id names none. */
@@ -567,7 +560,7 @@ function Workbench({
     // Without a mesh size the pre-run list already asks for one.
     if (setup.spec.mesh.size !== null) {
       if (mesh === null || mesh.status === "failed") {
-        blockers.push({ message: "There is no mesh. Generate it under Meshes.", item: "mesh" });
+        blockers.push({ message: "There is no mesh. Generate it under Mesh.", item: "mesh" });
       } else if (!meshIsCurrent(setup.spec, mesh)) {
         blockers.push({
           message: sameMeshSettings(setup.spec, mesh)
@@ -911,16 +904,6 @@ function Workbench({
         />
       );
     }
-    if (selected === "conditions") {
-      // The boundary conditions (M15.1): the supports and loads groups, each with its add buttons.
-      return (
-        <>
-          {(["supports", "loads"] as const).map((group) => (
-            <GroupPanel key={group} group={group} status={statuses.get(group)} analysis={spec.analysis} onAdd={(type) => add(group, type)} />
-          ))}
-        </>
-      );
-    }
     if (GROUPS.includes(selected)) {
       const group = selected as Group;
       return (
@@ -974,7 +957,7 @@ function Workbench({
   /** Why the mesh cannot be generated from the ribbon now, or null when it can. */
   function generateBlocker(): string | null {
     if (spec === null) return "Start the setup first.";
-    if ((openMesh ?? spec.mesh).size === null) return "Enter the global size under Meshes first.";
+    if ((openMesh ?? spec.mesh).size === null) return "Enter the global size under Mesh first.";
     if (simulation.save.kind !== "saved") return "Wait until all changes are saved.";
     if (meshes.requesting !== null || meshes.wait !== null) return "A mesh is being made.";
     return null;
@@ -1182,7 +1165,7 @@ function Workbench({
     }
     const tag = bodyOf(item);
     if (tag !== null) return bodyLabels.get(tag) ?? `Body ${tag}`;
-    return NODE_NAMES[item] ?? item;
+    return treeName(item, spec) ?? NODE_NAMES[item] ?? item;
   }
 
   // The Messages pane (SPEC 13.1): what the pre-run checks and the project's jobs report.

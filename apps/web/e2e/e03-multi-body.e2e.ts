@@ -102,7 +102,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
   await test.step("start the setup", async () => {
     await page.getByRole("button", { name: "Start setup" }).click();
     await expect(treeRow(page, "Geometry")).toBeVisible();
-    await expect(treeRow(page, "Bonds")).toBeVisible();
+    await expect(treeRow(page, "Connections")).toBeVisible();
   });
 
   const settings = page.getByRole("complementary", { name: "Settings" });
@@ -147,7 +147,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
   const selection = page.getByRole("region", { name: "Selected faces", exact: true });
 
   await test.step("review the bond the import found (M4.2)", async () => {
-    await treeRow(page, "Bonds").click();
+    await treeRow(page, "Connections").click();
     const found = bonds.getByRole("list", { name: "Bonds found" }).getByRole("listitem");
     await expect(found).toHaveCount(1);
     await expect(found).toHaveAccessibleName(/^(Base to Lug|Lug to Base)$/);
@@ -206,26 +206,26 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
   const blockers = control.getByRole("region", { name: "Before running", exact: true });
 
   await test.step("without its bond, Lug is free and the run is refused (M4.4)", async () => {
-    await treeRow(page, "Bonds").click();
+    await treeRow(page, "Connections").click();
     const found = bonds.getByRole("list", { name: "Bonds found" }).getByRole("listitem");
     await found.getByRole("button", { name: /^Remove the bond / }).click();
     await expect(found).toContainText("Removed, not tied.");
     await saved(page);
-    await treeRow(page, "Simulation control").click();
+    await treeRow(page, "Solver").click();
     await expect(blockers).toContainText(
       'Body "Lug" is not bonded to a held body and no support holds it, so it is free to move. Add a support on one of its faces, or restore a removed bond under Bonds that joins it to a held body.',
     );
     await expect(control.getByRole("button", { name: "Run", exact: true })).toBeDisabled();
     await page.screenshot({ path: `${OUT}/e03-unheld.png` });
 
-    await treeRow(page, "Bonds").click();
+    await treeRow(page, "Connections").click();
     await found.getByRole("button", { name: /^Restore the bond / }).click();
     await expect(found).toContainText("Accepted, tied.");
     await saved(page);
   });
 
   await test.step("run and see the von Mises contour across both bodies (M4.3)", async () => {
-    await treeRow(page, "Simulation control").click();
+    await treeRow(page, "Solver").click();
     await expect(blockers).toHaveCount(0);
     await control.getByRole("button", { name: "Run", exact: true }).click();
     const results = run.getByLabel("Run results");
@@ -272,7 +272,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
   });
 
   await test.step("heat crosses the bond in a thermal stress analysis (M5.6)", async () => {
-    await treeRow(page, "Analysis type").click();
+    await treeRow(page, "Analysis settings").click();
     const analysis = settings.getByRole("region", { name: "Analysis", exact: true });
     await analysis.getByRole("radio", { name: "Thermal stress" }).check();
     await analysis.getByLabel("Stress-free temperature", { exact: true }).fill("20");
@@ -312,7 +312,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await convection.getByLabel("Ambient temperature", { exact: true }).fill("20");
     await saved(page);
 
-    await treeRow(page, "Simulation control").click();
+    await treeRow(page, "Solver").click();
     await expect(blockers).toHaveCount(0);
     // The structural run above is Run 1, so the button reads "Run again" and makes Run 2 (M15.3).
     await control.getByRole("button", { name: "Run again", exact: true }).click();
@@ -363,12 +363,12 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await simulations.getByRole("button", { name: "Create simulation" }).click();
     await expect(treeRow(page, "E-03 second look")).toBeVisible();
     await expect(treeRow(page, "Run 1")).toHaveCount(0);
-    await treeRow(page, "Analysis type").click();
+    await treeRow(page, "Analysis settings").click();
     await expect(settings.getByRole("region", { name: "Analysis", exact: true }).getByRole("radio", { name: "Linear static" })).toBeChecked();
 
     await tree.getByRole("button", { name: "Static structural", exact: true }).click();
     await expect(treeRow(page, "Run 2")).toBeVisible();
-    await treeRow(page, "Analysis type").click();
+    await treeRow(page, "Analysis settings").click();
     await expect(settings.getByRole("region", { name: "Analysis", exact: true }).getByRole("radio", { name: "Thermal stress" })).toBeChecked();
   });
 });

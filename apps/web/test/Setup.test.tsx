@@ -501,7 +501,7 @@ describe("setup tree", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Bonds, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Connections, incomplete" }));
     // Opening Bonds selects the faces of every tied bond.
     expect(scene.selections.at(-1)).toEqual([3, 7]);
     expect(settings().getByText(/touch within 0.01 mm are bonded/)).toBeTruthy();
@@ -509,7 +509,7 @@ describe("setup tree", () => {
     expect(bond().getByText("Faces 3 and 7, 400 mm². Detected, tied.")).toBeTruthy();
 
     fireEvent.click(settings().getByRole("button", { name: "Accept the bond Base plate to Lug" }));
-    expect(tree().getByRole("button", { name: "Bonds, complete" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Connections, complete" })).toBeTruthy();
     await waitFor(() => expect(sent.at(-1)?.bonds).toEqual([{ faces: [3, 7], status: "accepted" }]));
 
     fireEvent.click(settings().getByRole("button", { name: "Remove the bond Base plate to Lug" }));
@@ -523,16 +523,16 @@ describe("setup tree", () => {
     // Showing a bond selects its two faces.
     fireEvent.click(tree().getByRole("button", { name: "Base plate, incomplete" }));
     expect(scene.selections.at(-1)).toEqual([3]);
-    fireEvent.click(tree().getByRole("button", { name: "Bonds, complete" }));
+    fireEvent.click(tree().getByRole("button", { name: "Connections, complete" }));
     fireEvent.click(settings().getByRole("button", { name: "Show the bond Base plate to Lug, faces 3 and 7" }));
     expect(scene.selections.at(-1)).toEqual([3, 7]);
   });
 
-  it("has no Bonds item for a single body, and says when a geometry predates bond detection", async () => {
+  it("has no Connections item for a single body, and says when a geometry predates bond detection", async () => {
     serve(routes([simulation()]));
     render(<App />);
     expect(await screen.findByRole("button", { name: "Materials, incomplete" })).toBeTruthy();
-    expect(tree().queryByRole("button", { name: /^Bonds/ })).toBeNull();
+    expect(tree().queryByRole("button", { name: /^Connections/ })).toBeNull();
     cleanup();
 
     const older = {
@@ -550,7 +550,7 @@ describe("setup tree", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Bonds, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Connections, complete" }));
     expect(settings().getByText(/imported before bonds were detected. Upload the STEP file again/)).toBeTruthy();
   });
 
@@ -1136,7 +1136,7 @@ describe("named meshes (M15.2)", () => {
     const { sent, route } = saves();
     serve(routes([simulation(meshed)], { "PUT /api/simulations/s1/spec": route }));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Meshes, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mesh, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add mesh" }));
     // The new mesh starts from the size of the one runs use.
     expect(settings().getByRole("heading", { name: "Mesh 2" })).toBeTruthy();
@@ -1202,7 +1202,7 @@ describe("named meshes (M15.2)", () => {
     expect(tree().getByRole("button", { name: "Fine, complete" })).toBeTruthy();
 
     // The Meshes panel lists both, with the one runs use.
-    fireEvent.click(tree().getByRole("button", { name: "Meshes, complete" }));
+    fireEvent.click(tree().getByRole("button", { name: "Mesh, complete" }));
     expect(settings().getByText("used by runs; 4,000 elements")).toBeTruthy();
     expect(settings().getByText("9,000 elements")).toBeTruthy();
   });
@@ -1408,7 +1408,7 @@ describe("run", () => {
     };
     serve(routes([simulation(incomplete)], { "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } } }));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     const list = within(await settings().findByLabelText("Before running"));
     expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
     expect(list.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
@@ -1423,9 +1423,9 @@ describe("run", () => {
   it("waits for a current mesh, then solves and shows the solver log", async () => {
     serve(routes([simulation(supported)]));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
-    expect(settings().getByText("There is no mesh. Generate it under Meshes.")).toBeTruthy();
+    expect(settings().getByText("There is no mesh. Generate it under Mesh.")).toBeTruthy();
     cleanup();
 
     const fetchMock = serve(
@@ -1437,7 +1437,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     const button = settings().getByRole("button", { name: "Run" });
     await waitFor(() => expect(button).toHaveProperty("disabled", false));
     // The estimate for the mesh: memory and time, with no machine size to pick (M18.4).
@@ -1461,7 +1461,7 @@ describe("run", () => {
     expect(tree().getByRole("button", { name: "Run 1, incomplete" }).getAttribute("title")).toBe(
       "The simulation is being solved.",
     );
-    fireEvent.click(tree().getByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", true);
     expect(settings().getByText("A run of this simulation is solving. Run again once it has finished.")).toBeTruthy();
     const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
@@ -1479,7 +1479,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     const estimate = within(await settings().findByLabelText("Estimate"));
     const limit = estimate.getByRole("spinbutton", { name: "Stop limit (× the estimated time)" });
     const hint = estimate.getByTestId("stop-limit-hint");
@@ -1549,7 +1549,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     const estimate = within(await settings().findByLabelText("Estimate"));
     expect(estimate.queryByRole("combobox")).toBeNull();
     expect(
@@ -1629,7 +1629,7 @@ describe("run", () => {
     expect(
       within(settings().getByLabelText("Run record")).getByText("None: the run was cancelled before the solver started."),
     ).toBeTruthy();
-    fireEvent.click(tree().getByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", false);
   });
 
@@ -1646,7 +1646,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     const solver = (await settings().findByRole("combobox", { name: "Equation solver" })) as HTMLSelectElement;
     expect(solver.value).toBe("pastix");
     expect([...solver.options].map((o) => o.value)).toEqual(["pastix", "spooles", "iterative_cholesky", "iterative_scaling"]);
@@ -1672,7 +1672,7 @@ describe("run", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     const problem = elementLimitProblem("pastix", 2, elements) ?? "";
     expect(await settings().findByText(problem)).toBeTruthy();
     expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
@@ -1752,7 +1752,7 @@ describe("run", () => {
     );
     expect(within(settings().getByLabelText("Run record")).getByTestId("run-solve-time").textContent).toBe("13 s");
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
-    fireEvent.click(tree().getByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", false);
   });
 
@@ -2364,17 +2364,17 @@ describe("steady-state thermal analysis (M5.1)", () => {
     const { sent, route } = saves();
     serve(routes([simulation(supported)], { "PUT /api/simulations/s1/spec": route }));
     render(<App />);
-    // The simulation's rows (M15.1): its geometry with the bodies, then the analysis type.
-    const analysis = await screen.findByRole("button", { name: "Analysis type, complete" });
+    // The simulation's rows (M15.1, in SPEC 2.1's order since M19.15): the analysis settings, then its geometry with the bodies.
+    const analysis = await screen.findByRole("button", { name: "Analysis settings, complete" });
     const rows = tree().getAllByRole("button").map((b) => b.getAttribute("aria-label"));
     expect(rows.slice(0, 7)).toEqual([
       "Geometries",
       "bracket.step, complete",
       "Simulations",
       "Static structural, incomplete",
+      "Analysis settings, complete",
       "Geometry, complete",
       "Body 1, complete",
-      "Analysis type, complete",
     ]);
     fireEvent.click(analysis);
     const linear = settings().getByRole("radio", { name: "Linear static" });
@@ -2402,7 +2402,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     fireEvent.click(tree().getByRole("button", { name: "Base, has a problem" }));
     fireEvent.click(settings().getByRole("button", { name: "Delete support" }));
     expect(tree().queryByRole("button", { name: /^Supports,/ })).toBeNull();
-    fireEvent.click(tree().getByRole("button", { name: "Analysis type, complete" }));
+    fireEvent.click(tree().getByRole("button", { name: "Analysis settings, complete" }));
     fireEvent.click(settings().getByRole("radio", { name: "Linear static" }));
     expect(tree().getByRole("button", { name: "Supports, incomplete" })).toBeTruthy();
     expect(tree().getByRole("button", { name: "Top, complete" })).toBeTruthy();
@@ -2418,12 +2418,12 @@ describe("steady-state thermal analysis (M5.1)", () => {
     render(<App />);
     await screen.findByText(/Click a face to select it/);
     expect(tree().queryByRole("button", { name: /^Supports,/ })).toBeNull();
-    expect(tree().getByRole("button", { name: "Loads, incomplete" }).getAttribute("title")).toBe(
+    expect(tree().getByRole("button", { name: "Thermal conditions, incomplete" }).getAttribute("title")).toBe(
       "Add a fixed temperature, convection or radiation.",
     );
 
     act(() => scene.events[0]?.onPick(3));
-    fireEvent.click(tree().getByRole("button", { name: "Loads, incomplete" }));
+    fireEvent.click(tree().getByRole("button", { name: "Thermal conditions, incomplete" }));
     expect(
       settings().getByText(
         "Select faces in the viewer first to give a new fixed temperature, heat flux, convection or radiation those faces. Heat generation acts on the bodies you tick. Every body needs a fixed temperature, convection or radiation.",
@@ -2521,7 +2521,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     await screen.findByText(/Click a face to select it/);
 
     act(() => scene.events[0]?.onPick(7));
-    fireEvent.click(tree().getByRole("button", { name: "Loads, incomplete" }));
+    fireEvent.click(tree().getByRole("button", { name: "Thermal conditions, incomplete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add convection" }));
     expect(settings().getByRole("heading", { name: "Convection" })).toBeTruthy();
     expect(settings().getByText("Enter the convection coefficient.")).toBeTruthy();
@@ -2529,7 +2529,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     fireEvent.change(settings().getByLabelText("Ambient temperature"), { target: { value: "20" } });
     expect(tree().getByRole("button", { name: "Convection 1, complete" })).toBeTruthy();
     // Convection sets the temperature, so the setup needs no fixed temperature.
-    expect(tree().getByRole("button", { name: "Loads, complete" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Thermal conditions, complete" })).toBeTruthy();
     await waitFor(() =>
       expect(sent.at(-1)?.loads).toEqual([
         {
@@ -2543,7 +2543,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
       ]),
     );
 
-    fireEvent.click(tree().getByRole("button", { name: "Loads, complete" }));
+    fireEvent.click(tree().getByRole("button", { name: "Thermal conditions, complete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add radiation" }));
     fireEvent.change(settings().getByLabelText("Emissivity"), { target: { value: "1.5" } });
     expect(settings().getByText("Enter a value above 0 and at most 1.")).toBeTruthy();
@@ -2552,7 +2552,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     // The same face as the convection: radiation and convection may share a face.
     expect(tree().getByRole("button", { name: "Radiation 1, complete" })).toBeTruthy();
 
-    fireEvent.click(tree().getByRole("button", { name: "Loads, complete" }));
+    fireEvent.click(tree().getByRole("button", { name: "Thermal conditions, complete" }));
     fireEvent.click(settings().getByRole("button", { name: "Add heat generation" }));
     expect(settings().getByRole("checkbox", { name: "Body 1" })).toHaveProperty("checked", true);
     expect(settings().getByLabelText("Heat per volume unit")).toHaveProperty("value", "W/m³");
@@ -2596,14 +2596,14 @@ describe("steady-state thermal analysis (M5.1)", () => {
     const { sent, route } = saves();
     serve(routes([simulation({ ...stressed, stressFreeTemperature: null })], { "PUT /api/simulations/s1/spec": route }));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Analysis type, incomplete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Analysis settings, incomplete" }));
     expect(settings().getByRole("radio", { name: "Thermal stress" })).toHaveProperty("checked", true);
     expect(settings().getByText("Enter the stress-free temperature.")).toBeTruthy();
     // Supports and both kinds of load are offered; a uniform temperature change is not.
     expect(tree().getByRole("button", { name: "Base, complete" })).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Stress-free temperature"), { target: { value: "20" } });
     await waitFor(() => expect(sent.at(-1)?.stressFreeTemperature).toEqual({ value: 20, unit: "°C" }));
-    expect(tree().getByRole("button", { name: "Analysis type, complete" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Analysis settings, complete" })).toBeTruthy();
     fireEvent.click(tree().getByRole("button", { name: /^Loads,/ }));
     const adds = within(settings().getByRole("region", { name: "Loads" }))
       .getAllByRole("button")
@@ -2782,7 +2782,7 @@ describe("modal analysis (M6.1)", () => {
     const { sent, route } = saves();
     serve(routes([simulation(supported)], { "PUT /api/simulations/s1/spec": route }));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Analysis type, complete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Analysis settings, complete" }));
     fireEvent.click(settings().getByRole("radio", { name: "Modal" }));
     await waitFor(() => expect(sent.at(-1)?.analysis).toBe("modal"));
     expect(sent.at(-1)?.modes).toBe(10);
@@ -2814,7 +2814,7 @@ describe("modal analysis (M6.1)", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     const solver = (await settings().findByRole("combobox", { name: "Equation solver" })) as HTMLSelectElement;
     expect([...solver.options].map((o) => o.text)).toEqual([
       "PaStiX (direct, fastest), not for modal analysis",
@@ -3127,13 +3127,14 @@ describe("project tree (M15.1)", () => {
     expect(await screen.findByRole("button", { name: "Geometry, incomplete" })).toBeTruthy();
     expect(tree().getByRole("heading", { name: "My project" })).toBeTruthy();
     const names = tree().getAllByRole("button").map((b) => b.getAttribute("aria-label"));
-    expect(names.slice(0, 7)).toEqual([
+    expect(names.slice(0, 8)).toEqual([
       "Geometries",
       "plate.step, complete",
       "housing.step, complete",
       "bracket.step, complete",
       "Simulations",
       "Bolt load, incomplete",
+      "Analysis settings, complete",
       "Geometry, incomplete",
     ]);
     expect(tree().getByRole("button", { name: "Static structural" })).toBeTruthy();
@@ -3306,17 +3307,16 @@ describe("workspaces (M19.2a)", () => {
       ["Geometry, complete", "Prepare", "Geometry"],
       ["Body 1, complete", "Prepare", "Geometry"],
       ["Coordinate systems, complete", "Prepare", "Geometry"],
-      ["Meshes, complete", "Prepare", "Mesh"],
+      ["Mesh, complete", "Prepare", "Mesh"],
       ["Mesh 1, complete", "Prepare", "Mesh"],
-      ["Analysis type, complete", "Model", "Analysis"],
+      ["Analysis settings, complete", "Model", "Analysis"],
       ["Materials, complete", "Model", "Materials"],
       ["Steel, complete", "Model", "Materials"],
-      ["Boundary conditions, complete", "Model", "Supports"],
       ["Supports, complete", "Model", "Supports"],
       ["Base, complete", "Model", "Supports"],
       ["Loads, complete", "Model", "Loads"],
       ["Top, complete", "Model", "Loads"],
-      ["Simulation control, complete", "Solve", "Solve"],
+      ["Solver, complete", "Solve", "Solve"],
       ["Runs, complete", "Solve", "Solve"],
       ["Run 1, complete", "Results", "Results"],
       ["Report, complete", "Results", "Report"],
@@ -3457,7 +3457,7 @@ describe("workspaces (M19.2a)", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     expect(shown()).toBe("Solve");
     const start = settings().getByRole("button", { name: "Run" });
     await waitFor(() => expect(start).toHaveProperty("disabled", false));
@@ -3498,7 +3498,7 @@ describe("workspaces (M19.2a)", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     const start = settings().getByRole("button", { name: "Run" });
     await waitFor(() => expect(start).toHaveProperty("disabled", false));
     fireEvent.click(start);
@@ -3805,7 +3805,7 @@ describe("Simple and Advanced modes (M19.2d)", () => {
   it("opens a simulation saved before the modes unchanged, in the user's mode, and saves nothing", async () => {
     const fetchMock = serve(routes([simulation(supported)], profileRoute("advanced")));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     expect(await settings().findByRole("combobox", { name: "Equation solver" })).toBeTruthy();
     expect((modeSwitch().getByRole("radio", { name: "Advanced" }) as HTMLInputElement).checked).toBe(true);
     expect(settings().getByText("Your default, from your profile.")).toBeTruthy();
@@ -3816,7 +3816,7 @@ describe("Simple and Advanced modes (M19.2d)", () => {
   it("trims the ribbon, the panels and the help menu to L1 in Simple mode, without greyed commands", async () => {
     serve(routes([simulation(supported)], profileRoute("simple")));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     await waitFor(() => expect((modeSwitch().getByRole("radio", { name: "Simple" }) as HTMLInputElement).checked).toBe(true));
     // The solver is chosen automatically at L1 (SPEC 10.1).
     expect(settings().queryByRole("combobox", { name: "Equation solver" })).toBeNull();
@@ -3852,7 +3852,7 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     const { sent, route } = modes(supported);
     const fetchMock = serve(routes([simulation(supported)], { ...profileRoute("simple"), "PUT /api/simulations/s1/mode": route }));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     await waitFor(() => expect((modeSwitch().getByRole("radio", { name: "Simple" }) as HTMLInputElement).checked).toBe(true));
     fireEvent.click(modeSwitch().getByRole("radio", { name: "Advanced" }));
     expect(await settings().findByRole("combobox", { name: "Equation solver" })).toBeTruthy();
@@ -3876,7 +3876,7 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     const route = () => new Promise<{ status: number; json: unknown }>((resolve) => (answer = resolve));
     serve(routes([simulation(supported)], { ...profileRoute("simple"), "PUT /api/simulations/s1/mode": route }));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     const radio = (name: string) => modeSwitch().getByRole("radio", { name }) as HTMLInputElement;
     await waitFor(() => expect(radio("Simple").checked).toBe(true));
     fireEvent.click(radio("Advanced"));
@@ -3900,8 +3900,8 @@ describe("Simple and Advanced modes (M19.2d)", () => {
       }),
     );
     render(<App />);
-    const control = () => tree().getByRole("button", { name: /^Simulation control,/ });
-    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    const control = () => tree().getByRole("button", { name: /^Solver,/ });
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     await waitFor(() => expect((modeSwitch().getByRole("radio", { name: "Simple" }) as HTMLInputElement).checked).toBe(true));
     expect(control().getAttribute("aria-label")).not.toContain("advanced settings changed");
     expect(settings().queryByRole("note", { name: "Advanced settings changed" })).toBeNull();

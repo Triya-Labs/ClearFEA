@@ -208,14 +208,14 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
     await pressure.getByLabel("Magnitude unit").selectOption("MPa");
     await saved(page);
 
-    await treeRow(page, "Analysis type").click();
+    await treeRow(page, "Analysis settings").click();
     await expectWorkspace(page, "Model", "Analysis");
     // The workspace keeps the tab the tree last opened in it.
     await page.keyboard.press("Control+4");
     await page.keyboard.press("Control+2");
     await expectWorkspace(page, "Model", "Analysis");
 
-    await treeRow(page, "Simulation control").click();
+    await treeRow(page, "Solver").click();
     await expectWorkspace(page, "Solve", "Solve");
     await treeRow(page, "Runs").click();
     await expectWorkspace(page, "Solve", "Solve");
@@ -245,7 +245,7 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
   });
 
   await test.step("a finished run offers Results and stays in Solve; its node in the tree opens Results", async () => {
-    await treeRow(page, "Simulation control").click();
+    await treeRow(page, "Solver").click();
     await expectWorkspace(page, "Solve", "Solve");
     const control = page.getByRole("region", { name: "Simulation control", exact: true });
     await expect(control.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });

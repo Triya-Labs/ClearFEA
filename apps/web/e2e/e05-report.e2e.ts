@@ -150,7 +150,7 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
   });
 
   await test.step("run and save a view of the stress", async () => {
-    await treeRow(page, "Simulation control").click();
+    await treeRow(page, "Solver").click();
     const run = settings.getByRole("region", { name: "Run", exact: true });
     await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true }).click();

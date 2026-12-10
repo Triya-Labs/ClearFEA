@@ -214,7 +214,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
   });
 
   await test.step("a second named mesh, then back to one (M15.2)", async () => {
-    await treeRow(page, "Meshes").click();
+    await treeRow(page, "Mesh").click();
     await settings.getByRole("region", { name: "Meshes", exact: true }).getByRole("button", { name: "Add mesh" }).click();
     await expect(treeRow(page, "Mesh 2")).toBeVisible();
     await expect(treeRow(page, "Mesh 1 \\(used by runs\\)")).toBeVisible();
@@ -226,7 +226,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
 
   await test.step("run and see the von Mises contour", async () => {
     // How the run is solved is the simulation control (M15.3); the run then opens in its own panel.
-    await treeRow(page, "Simulation control").click();
+    await treeRow(page, "Solver").click();
     const control = settings.getByRole("region", { name: "Simulation control", exact: true });
     const run = settings.getByRole("region", { name: "Run", exact: true });
     await expect(control.getByRole("region", { name: "Before running", exact: true })).toHaveCount(0);

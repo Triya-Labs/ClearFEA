@@ -168,7 +168,7 @@ test("E-11: a force along a local coordinate system's axes", async ({ page }) =>
     await saved(page);
     await mesh.getByRole("button", { name: "Generate mesh" }).click();
     await expect(page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/)).toBeVisible({ timeout: 120_000 });
-    await treeRow(page, "Simulation control").click();
+    await treeRow(page, "Solver").click();
     const control = page.getByRole("region", { name: "Simulation control", exact: true });
     await expect(control.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     await control.getByRole("button", { name: "Run", exact: true }).click();

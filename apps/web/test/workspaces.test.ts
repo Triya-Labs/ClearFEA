@@ -61,7 +61,6 @@ describe("the workspace of a tree node (SPEC 13.2 rule 2)", () => {
           "bonds",
           "materials",
           "material-1",
-          "conditions",
           "supports",
           "fixed-1",
           "loads",
@@ -88,7 +87,6 @@ describe("the workspace of a tree node (SPEC 13.2 rule 2)", () => {
       bonds: "model / Connections",
       materials: "model / Materials",
       "material-1": "model / Materials",
-      conditions: "model / Supports",
       supports: "model / Supports",
       "fixed-1": "model / Supports",
       loads: "model / Loads",
@@ -113,8 +111,9 @@ describe("the workspace of a tree node (SPEC 13.2 rule 2)", () => {
     expect(where("run", spec, true)).toBe("results / Results");
   });
 
-  it("opens the boundary conditions of a steady-state thermal analysis on its loads", () => {
-    expect(where("conditions", { ...spec, analysis: "steady_thermal" })).toBe("model / Loads");
+  it("opens a steady-state thermal analysis's Thermal conditions on the Loads tab, and has no Boundary conditions node (M19.15)", () => {
+    expect(where("loads", { ...spec, analysis: "steady_thermal" })).toBe("model / Loads");
+    expect(where("conditions")).toBeNull();
   });
 
   it("leaves the workspace as it is for the simulations list, a simulation's own row and a node that is gone", () => {
