@@ -196,6 +196,7 @@ function project(over: Partial<ProjectView> = {}): ProjectView {
   return {
     id: "p1",
     name: "My project",
+    description: null,
     unitSystem: "metric-mm",
     folderId: null,
     deletedAt: null,
@@ -3772,7 +3773,7 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     await waitFor(() => expect(window.location.pathname).toBe("/app/p/p2"));
   });
 
-  it("goes to the projects asking for a new project's name from New project", async () => {
+  it("goes to the start page's new-project dialog from New project (M19.5a)", async () => {
     serve(
       routes([simulation(supported)], {
         ...finishedRun(),
@@ -3784,7 +3785,8 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     fireEvent.click(header().getByRole("button", { name: "App menu" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "New project" }));
     await waitFor(() => expect(window.location.pathname).toBe("/app"));
-    expect(((await screen.findByLabelText("Project name")) as HTMLInputElement).value).toBe("New project");
+    const dialog = within(await screen.findByRole("dialog", { name: "New project" }));
+    expect((dialog.getByLabelText("Title") as HTMLInputElement).value).toBe("New project");
   });
 
   it("offers the Tools tab's help commands in the help menu, those not built yet greyed", async () => {

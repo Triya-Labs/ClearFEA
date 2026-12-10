@@ -15,6 +15,7 @@ import {
   validateSimulationResponse,
 } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
+import { applyD1Migrations } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sweepStorage } from "../src/db/storage";
@@ -224,6 +225,94 @@ describe("the home", () => {
     expect(housing.lastOpenedAt).toBeNull();
     expect((await project(alice, housing.id, "opened")).lastOpenedAt).not.toBeNull();
     expect((await call("POST", `/api/projects/${housing.id}/opened`, bob)).status).toBe(404);
+  });
+});
+
+describe("the new-project dialog's fields (M19.5a, ADR-188)", () => {
+  async function create(cookie: string, body: unknown, status = 201): Promise<ProjectView> {
+    return (await json(await call("POST", "/api/projects", cookie, body), status, validateProjectResponse)).project;
+  }
+
+  it("keeps the description, trimmed, and the unit system chosen, and gives both back", async () => {
+    const made = await create(alice, { name: "Valve body", description: "  Body of the 2 in gate valve, bolted bonnet.  ", unitSystem: "us-in" });
+    expect(made).toMatchObject({ name: "Valve body", description: "Body of the 2 in gate valve, bolted bonnet.", unitSystem: "us-in" });
+    expect(await project(alice, made.id)).toMatchObject({ description: "Body of the 2 in gate valve, bolted bonnet.", unitSystem: "us-in" });
+    expect((await homeOf(alice)).projects.find((p) => p.id === made.id)?.description).toBe("Body of the 2 in gate valve, bolted bonnet.");
+    // Bob reads nothing of it.
+    expect((await call("GET", `/api/projects/${made.id}`, bob)).status).toBe(404);
+  });
+
+  it("keeps an empty description, or none, as null", async () => {
+    expect((await create(alice, { name: "A", description: "   " })).description).toBeNull();
+    expect((await create(alice, { name: "B", description: "" })).description).toBeNull();
+    expect((await create(alice, { name: "C" })).description).toBeNull();
+  });
+
+  it("starts in the profile's unit system when the dialog names none, and in the one it names otherwise", async () => {
+    await env.DB.prepare("UPDATE users SET default_unit_system = 'si' WHERE id = ?").bind(aliceId).run();
+    try {
+      expect((await create(alice, { name: "From the profile" })).unitSystem).toBe("si");
+      expect((await create(alice, { name: "Chosen", unitSystem: "us-in" })).unitSystem).toBe("us-in");
+    } finally {
+      await env.DB.prepare("UPDATE users SET default_unit_system = NULL WHERE id = ?").bind(aliceId).run();
+    }
+  });
+
+  it("refuses a unit system units.json does not list and a description over 1000 characters, making nothing", async () => {
+    const before = (await homeOf(alice)).projects.length;
+    expect(await errorOf(await call("POST", "/api/projects", alice, { name: "X", unitSystem: "cgs" }), 400)).toBe(
+      "'cgs' is not a unit system. Use one of: metric-mm, si, us-in.",
+    );
+    expect(await errorOf(await call("POST", "/api/projects", alice, { name: "X", description: "a".repeat(1001) }), 400)).toMatch(/ProjectCreate/);
+    expect((await homeOf(alice)).projects.length).toBe(before);
+  });
+
+  it("is copied with the project by Duplicate", async () => {
+    const made = await create(alice, { name: "Housing", description: "Pump housing, cast iron." });
+    const copy = await project(alice, made.id, "duplicate", undefined, 201);
+    expect(copy).toMatchObject({ name: "Housing (copy)", description: "Pump housing, cast iron." });
+  });
+});
+
+describe("migration 0048", () => {
+  const SCRIPTS = import.meta.glob("../scripts/0048-*.sql", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+  it("adds the project's description only, and its undo script takes it out again", async () => {
+    const db = env.MIGRATION_DB;
+    const index = env.TEST_MIGRATIONS.findIndex((m) => m.name.startsWith("0048_"));
+    expect(index).toBeGreaterThan(0);
+    await applyD1Migrations(db, env.TEST_MIGRATIONS.slice(0, index));
+    // The workbench's own tables only: a server may add tables of its own.
+    const schema = async () =>
+      (
+        await db
+          .prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name <> 'd1_migrations' AND name NOT LIKE 'ee\\_%' ESCAPE '\\' ORDER BY name")
+          .all<{ type: string; name: string; sql: string | null }>()
+      ).results;
+    const before = await schema();
+    await applyD1Migrations(db, env.TEST_MIGRATIONS.slice(0, index + 1));
+    const after = await schema();
+    const changed = after.filter((object) => !before.some((old) => JSON.stringify(old) === JSON.stringify(object)));
+    expect(changed.map((object) => `${object.type} ${object.name}`)).toEqual(["table projects"]);
+    expect(changed[0]?.sql).toContain("description TEXT");
+    expect(after.length).toBe(before.length);
+
+    const undo = (SCRIPTS["../scripts/0048-project-description-undo.sql"] ?? "")
+      .split("\n")
+      .filter((line) => !line.trimStart().startsWith("--"))
+      .join("\n")
+      .split(";")
+      .map((statement) => statement.trim())
+      .filter((statement) => statement !== "");
+    expect(undo.length).toBe(2);
+    await db.batch(undo.map((sql) => db.prepare(sql)));
+    expect((await db.prepare("SELECT name FROM pragma_table_info('projects') WHERE name = 'description'").all()).results).toEqual([]);
+    expect((await db.prepare("SELECT name FROM d1_migrations WHERE name LIKE '0048%'").all()).results).toEqual([]);
+    // It applies again, to the same end.
+    await applyD1Migrations(db, env.TEST_MIGRATIONS.slice(0, index + 1));
+    expect((await db.prepare("SELECT name FROM pragma_table_info('projects') WHERE name = 'description'").all()).results).toEqual([
+      { name: "description" },
+    ]);
   });
 });
 

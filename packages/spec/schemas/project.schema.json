@@ -12,10 +12,14 @@
     "ProjectView": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name", "unitSystem", "folderId", "deletedAt", "lastOpenedAt", "thumbnailAt", "createdAt", "updatedAt"],
+      "required": ["id", "name", "description", "unitSystem", "folderId", "deletedAt", "lastOpenedAt", "thumbnailAt", "createdAt", "updatedAt"],
       "properties": {
         "id": { "type": "string" },
         "name": { "type": "string" },
+        "description": {
+          "type": ["string", "null"],
+          "description": "What the project is for, as given in the new-project dialog (SPEC 13.8, ADR-188); null when none was given."
+        },
         "unitSystem": {
           "type": "string",
           "description": "Id of a unit system in packages/spec/units.json: the unit every quantity field offers first and the unit results are shown in."
@@ -73,14 +77,21 @@
       "required": ["unitSystem"],
       "properties": { "unitSystem": { "type": "string", "minLength": 1, "maxLength": 50 } }
     },
+    "Description": {
+      "description": "A project's description. Spaces at either end are removed; an empty one is kept as none.",
+      "type": "string",
+      "maxLength": 1000
+    },
     "ProjectCreate": {
-      "description": "Body of POST /api/projects: a new, empty project, at the top of the home (folderId null or left out) or in a folder outside the trash.",
+      "description": "Body of POST /api/projects: a new, empty project, at the top of the home (folderId null or left out) or in a folder outside the trash, as the new-project dialog makes it (SPEC 13.8, ADR-188). description is left out or empty for none; unitSystem, one units.json lists, is left out for the unit system of the user's profile.",
       "type": "object",
       "additionalProperties": false,
       "required": ["name"],
       "properties": {
         "name": { "$ref": "#/$defs/Name" },
-        "folderId": { "type": ["string", "null"] }
+        "folderId": { "type": ["string", "null"] },
+        "description": { "$ref": "#/$defs/Description" },
+        "unitSystem": { "type": "string", "minLength": 1, "maxLength": 50 }
       }
     },
     "ProjectChange": {

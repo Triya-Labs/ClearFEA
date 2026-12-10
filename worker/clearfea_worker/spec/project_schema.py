@@ -27,6 +27,10 @@ class ProjectView(BaseModel):
     )
     id: str
     name: str
+    description: str | None
+    """
+    What the project is for, as given in the new-project dialog (SPEC 13.8, ADR-188); null when none was given.
+    """
     unit_system: Annotated[str, Field(alias="unitSystem")]
     """
     Id of a unit system in packages/spec/units.json: the unit every quantity field offers first and the unit results are shown in.
@@ -117,9 +121,15 @@ class ProjectUpdate(BaseModel):
     unit_system: Annotated[str, Field(alias="unitSystem", max_length=50, min_length=1)]
 
 
+type Description = Annotated[str, Field(max_length=1000)]
+"""
+A project's description. Spaces at either end are removed; an empty one is kept as none.
+"""
+
+
 class ProjectCreate(BaseModel):
     """
-    Body of POST /api/projects: a new, empty project, at the top of the home (folderId null or left out) or in a folder outside the trash.
+    Body of POST /api/projects: a new, empty project, at the top of the home (folderId null or left out) or in a folder outside the trash, as the new-project dialog makes it (SPEC 13.8, ADR-188). description is left out or empty for none; unitSystem, one units.json lists, is left out for the unit system of the user's profile.
     """
 
     model_config = ConfigDict(
@@ -128,6 +138,10 @@ class ProjectCreate(BaseModel):
     )
     name: Name
     folder_id: Annotated[str | None, Field(alias="folderId")] = None
+    description: Description | None = None
+    unit_system: Annotated[str | None, Field(alias="unitSystem", max_length=50, min_length=1)] = (
+        None
+    )
 
 
 class ProjectChange(BaseModel):

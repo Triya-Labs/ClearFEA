@@ -14,7 +14,8 @@ describe("migration 0001", () => {
     // password_hash is added by migration 0003; email to updated_at by 0022 (Google sign-in);
     // folder_id to thumbnail_at by 0029 (projects home); default_unit_system to title_block by
     // 0039 (profile page); space_id by 0042 (spaces, ADR-174); interface_mode by 0045 (Simple and
-    // Advanced modes, ADR-183); role by 0047 (the admin role, ADR-186).
+    // Advanced modes, ADR-183); role by 0047 (the admin role, ADR-186); a project's description by
+    // 0048 (ADR-188).
     expect(await columns("users")).toEqual([
       "id",
       "login",
@@ -44,6 +45,7 @@ describe("migration 0001", () => {
       "last_opened_at",
       "thumbnail_at",
       "space_id",
+      "description",
     ]);
   });
 
