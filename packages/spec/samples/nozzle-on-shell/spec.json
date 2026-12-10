@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (example values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200, "unit": "GPa" },
+      "poissonsRatio": 0.3,
+      "density": { "value": 7850, "unit": "kg/m³" }
+    }
+  ],
+  "supports": [{ "id": "held-end", "type": "fixed", "name": "Held end", "faces": ["held-end"] }],
+  "loads": [
+    {
+      "id": "pressure",
+      "type": "pressure",
+      "name": "Internal pressure",
+      "faces": ["shell-inside", "nozzle-bore"],
+      "magnitude": { "value": 4, "unit": "MPa" }
+    },
+    {
+      "id": "shell-thrust",
+      "type": "force",
+      "name": "Head's pressure thrust",
+      "faces": ["free-end"],
+      "x": { "value": 125.664, "unit": "kN" },
+      "y": { "value": 0, "unit": "kN" },
+      "z": { "value": 0, "unit": "kN" }
+    },
+    {
+      "id": "nozzle-thrust",
+      "type": "force",
+      "name": "Nozzle's pressure thrust",
+      "faces": ["nozzle-end"],
+      "x": { "value": 0, "unit": "kN" },
+      "y": { "value": 11.31, "unit": "kN" },
+      "z": { "value": 0, "unit": "kN" }
+    },
+    {
+      "id": "piping-load",
+      "type": "remote",
+      "name": "Piping load",
+      "faces": ["nozzle-end"],
+      "point": {
+        "x": { "value": 0, "unit": "mm" },
+        "y": { "value": 200, "unit": "mm" },
+        "z": { "value": 0, "unit": "mm" }
+      },
+      "force": {
+        "x": { "value": 2, "unit": "kN" },
+        "y": { "value": -3, "unit": "kN" },
+        "z": { "value": 1.5, "unit": "kN" }
+      },
+      "moment": {
+        "x": { "value": 0.8, "unit": "kN·m" },
+        "y": { "value": 0.3, "unit": "kN·m" },
+        "z": { "value": 0.5, "unit": "kN·m" }
+      }
+    }
+  ],
+  "mesh": {
+    "size": { "value": 11, "unit": "mm" },
+    "order": 2,
+    "local": [
+      {
+        "id": "nozzle",
+        "name": "Nozzle",
+        "scope": "faces",
+        "tags": ["nozzle-outside", "nozzle-bore"],
+        "size": { "value": 6, "unit": "mm" }
+      }
+    ]
+  }
+}

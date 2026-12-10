@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }, { "tag": 2, "material": "brass" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (example values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200, "unit": "GPa" },
+      "poissonsRatio": 0.3,
+      "density": { "value": 7850, "unit": "kg/m³" },
+      "thermalExpansion": { "value": 12, "unit": "µm/(m·K)" }
+    },
+    {
+      "id": "brass",
+      "name": "Brass (example values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 100, "unit": "GPa" },
+      "poissonsRatio": 0.34,
+      "density": { "value": 8500, "unit": "kg/m³" },
+      "thermalExpansion": { "value": 19, "unit": "µm/(m·K)" }
+    }
+  ],
+  "supports": [{ "id": "root", "type": "fixed", "name": "Held end", "faces": ["steel-root", "brass-root"] }],
+  "loads": [
+    {
+      "id": "warm",
+      "type": "temperature",
+      "name": "Warmed by 80 K",
+      "change": { "value": 80, "unit": "K" }
+    }
+  ],
+  "mesh": { "size": { "value": 1.5, "unit": "mm" }, "order": 2 }
+}

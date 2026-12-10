@@ -5,11 +5,35 @@
 // verification/harness/tests/test_examples.py, which reads the geometry.
 import { describe, expect, it } from "vitest";
 import raw from "../samples/manifest.json";
+import bimetalStrip from "../samples/bimetal-strip/spec.json";
+import bondedAssembly from "../samples/bonded-assembly/spec.json";
+import bracket from "../samples/bracket/spec.json";
+import cantileverFrequencies from "../samples/cantilever-frequencies/spec.json";
+import flangedPipe from "../samples/flanged-pipe/spec.json";
+import heatSink from "../samples/heat-sink/spec.json";
+import liftingLug from "../samples/lifting-lug/spec.json";
+import nozzleOnShell from "../samples/nozzle-on-shell/spec.json";
 import plateWithHole from "../samples/plate-with-hole/spec.json";
+import rotatingDisc from "../samples/rotating-disc/spec.json";
+import saddleVessel from "../samples/saddle-vessel/spec.json";
+import steppedShaft from "../samples/stepped-shaft/spec.json";
 import { checkSimulationSpec, materialLibrary, validateExampleManifest, validateSimulationSpec, validateViewSettings } from "../src";
 
 // Each example's spec.json by its folder; an example added to the manifest adds its import here.
-const SPECS: Record<string, unknown> = { "plate-with-hole": plateWithHole };
+const SPECS: Record<string, unknown> = {
+  "plate-with-hole": plateWithHole,
+  "nozzle-on-shell": nozzleOnShell,
+  "flanged-pipe": flangedPipe,
+  "lifting-lug": liftingLug,
+  "saddle-vessel": saddleVessel,
+  "bracket": bracket,
+  "stepped-shaft": steppedShaft,
+  "cantilever-frequencies": cantileverFrequencies,
+  "heat-sink": heatSink,
+  "bimetal-strip": bimetalStrip,
+  "bonded-assembly": bondedAssembly,
+  "rotating-disc": rotatingDisc,
+};
 
 type Setup = { supports: { id: string; faces?: string[] }[]; loads: { faces?: string[] }[]; materials: Record<string, unknown>[] };
 const setupOf = (folder: string): Setup => JSON.parse(JSON.stringify(SPECS[folder] ?? null));
@@ -19,8 +43,9 @@ describe("the examples' manifest", () => {
   if (!checked.ok) throw new Error(`manifest.json: ${checked.errors.join("; ")}`);
   const examples = checked.value.examples;
 
-  it("holds the tutorial plate, and no id twice", () => {
-    expect(examples.map((example) => example.id)).toEqual(["plate-with-hole"]);
+  it("holds the tutorial plate and the eleven other examples of SPEC 13.4, and no id twice", () => {
+    expect(examples.map((example) => example.id)).toEqual(Object.keys(SPECS));
+    expect(examples).toHaveLength(12);
     expect(new Set(examples.map((example) => example.id)).size).toBe(examples.length);
   });
 
@@ -38,7 +63,10 @@ describe("the examples' manifest", () => {
       it("has a setup that is a SimulationSpec once its faces are tags", () => {
         const names = Object.keys(example.faces);
         const tagged = JSON.parse(JSON.stringify(spec), (key: string, value: unknown) =>
-          (key === "faces" || key === "tags") && Array.isArray(value) ? value.map((name: string) => names.indexOf(name) + 1) : value,
+          // A local size on bodies already names them by tag.
+          (key === "faces" || key === "tags") && Array.isArray(value)
+            ? value.map((name: string | number) => (typeof name === "string" ? names.indexOf(name) + 1 : name))
+            : value,
         );
         tagged.geometryId = "geometry";
         const valid = validateSimulationSpec(tagged);

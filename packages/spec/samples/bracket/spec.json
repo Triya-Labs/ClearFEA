@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (example values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200, "unit": "GPa" },
+      "poissonsRatio": 0.3,
+      "density": { "value": 7850, "unit": "kg/m³" }
+    }
+  ],
+  "supports": [
+    {
+      "id": "bolts",
+      "type": "fixed",
+      "name": "Bolts",
+      "faces": ["hole-1", "hole-2", "hole-3", "hole-4"]
+    }
+  ],
+  "loads": [
+    {
+      "id": "push",
+      "type": "force",
+      "name": "Side push",
+      "faces": ["top"],
+      "x": { "value": -800, "unit": "N" },
+      "y": { "value": 0, "unit": "N" },
+      "z": { "value": 0, "unit": "N" }
+    }
+  ],
+  "mesh": {
+    "size": { "value": 5, "unit": "mm" },
+    "order": 2,
+    "local": [
+      {
+        "id": "holes",
+        "name": "Bolt holes",
+        "scope": "faces",
+        "tags": ["hole-1", "hole-2", "hole-3", "hole-4"],
+        "size": { "value": 2, "unit": "mm" }
+      }
+    ]
+  }
+}
