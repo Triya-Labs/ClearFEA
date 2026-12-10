@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The shape of an entry of the command registry (SPEC 13.3, M19.1). Every ribbon command is one
+// entry: its name, tooltip, icon, level, workspace, tab and group, whether it is planned, its
+// shortcut and what it does. A control that is a list, such as the contour or the number of
+// bands, is an entry too, with its control as what it does. An entry is the same whatever the
+// workbench shows; how it looks now (greyed, marked, pressed, under another label) is worked out
+// from the context it is drawn in.
+
+import type { AnalysisType, IsotropicMaterial, LocalMeshScope, RunView } from "@clearfea/spec";
+import type { LucideIcon } from "lucide-react";
+import type { MutableRefObject, ReactNode } from "react";
+import type { ResultPanel, ViewerTools } from "../layout/Viewer";
+import type { ExportKind } from "../setup/RunExport";
+import type { ResultChoice } from "../setup/RunPanel";
+import type { LoadType, SupportType } from "../setup/spec";
+
+/** The complexity level of SPEC 0.6: 1 for L1 (Simple mode shows it), 2 and 3 for Advanced. */
+export type Level = 1 | 2 | 3;
+
+/** The four workspaces of SPEC 13.2. */
+export type Workspace = "prepare" | "model" | "solve" | "results";
+
+/** How a command looks now, where that differs from its entry. */
+export type CommandState = {
+  /** Not offered now, such as a load the analysis type does not take: it is not drawn. */
+  hidden?: boolean;
+  /** The label now, where it is not the entry's name ("Pause" while the shape moves). */
+  label?: string;
+  /** The tooltip now, where it is not the entry's: mostly why the command cannot be used. */
+  tooltip?: string;
+  /** The icon now, where it is not the entry's. */
+  icon?: LucideIcon;
+  disabled?: boolean;
+  /** Whether the tree item this command opens is the one open. */
+  active?: boolean;
+  /** For a command that turns something on and off: whether it is on. */
+  pressed?: boolean;
+};
+
+type Entry<Context> = {
+  /** Its name in code; no two entries share one. */
+  id: string;
+  /** Its name as the ribbon shows it. */
+  name: string;
+  /** What it does, in a sentence; null for a list that shows none. */
+  tooltip: string | null;
+  /** Null for a list, which is drawn with its label and no icon. */
+  icon: LucideIcon | null;
+  level: Level;
+  /** Where SPEC 13.3 places it: the workspace, and the tab and the group by their names there. */
+  workspace: Workspace;
+  tab: string;
+  group: string;
+  /** True for a command of a later block, drawn greyed (SPEC 13.2 rule 6). */
+  planned: boolean;
+  /** Its key as SPEC 13.10 writes it, or null while no key starts it. */
+  shortcut: string | null;
+  /** How it looks in this context; left out when it always looks as its entry says. */
+  state?: (context: Context) => CommandState;
+};
+
+/** A command that is a button: what it does is what a click starts. */
+export type ActionCommand<Context> = Entry<Context> & {
+  kind: "action";
+  icon: LucideIcon;
+  tooltip: string;
+  /** Drawn as the step's main command (Generate, Solve). */
+  primary?: boolean;
+  run: (context: Context) => void;
+};
+
+/** A command that is a list or a number: what it does is its control. */
+export type ControlCommand<Context> = Entry<Context> & {
+  kind: "control";
+  control: (context: Context) => ReactNode;
+};
+
+export type CommandEntry<Context> = ActionCommand<Context> | ControlCommand<Context>;
+
+/** What the commands of the setup, the mesh and the run's start read and call: the workbench. */
+export type WorkbenchContext = {
+  /** The tree item open now: it marks the command that opened it. */
+  selected: string;
+  /** Whether the setup has started, so its commands can work. */
+  open: boolean;
+  analysis: AnalysisType | null;
+  multiBody: boolean;
+  hasResults: boolean;
+  onOpen: (item: string) => void;
+  onAddMaterial: (material?: IsotropicMaterial) => void;
+  onAddSupport: (type: SupportType) => void;
+  onAddLoad: (type: LoadType) => void;
+  onAddLocal: (scope: LocalMeshScope) => void;
+  /** Generates the mesh, or null when it cannot be generated now (with the reason). */
+  generate: { run: () => void; disabled: string | null };
+  /** Starts a run with the default machine and stop limit, or null when it cannot start now. */
+  solve: { run: () => void; disabled: string | null };
+  /** Cancels the running job, or null when none is running. */
+  cancel: (() => void) | null;
+};
+
+/** What the commands of a finished run's results read and call: the run shown and its view. */
+export type ResultContext = {
+  run: RunView;
+  /** The choice as the run can show it (runChoice). */
+  choice: ResultChoice;
+  onChange: (next: Partial<ResultChoice>) => void;
+  /** The result panels open over the viewer. */
+  panels: ReadonlySet<ResultPanel>;
+  /** Opens a result panel, or closes it when it is open. */
+  toggle: (panel: ResultPanel) => void;
+  /** The viewer's cut plane, saved views and probes. */
+  tools: MutableRefObject<ViewerTools | null>;
+  /** The export file being prepared, if one is. */
+  exporting: ExportKind | null;
+  /** Whether a video of the view is being recorded. */
+  recording: boolean;
+  screenshot: () => void;
+  record: () => void;
+  save: (kind: ExportKind) => void;
+};
+
+/** An entry of the registry: a command with the context it needs named. */
+export type WorkbenchCommand = CommandEntry<WorkbenchContext> & { needs: "workbench" };
+export type ResultCommand = CommandEntry<ResultContext> & { needs: "run" };
+export type RegistryEntry = WorkbenchCommand | ResultCommand;
