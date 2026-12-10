@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }, { "tag": 2, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (example values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200, "unit": "GPa" },
+      "poissonsRatio": 0.3,
+      "density": { "value": 7850, "unit": "kg/m³" }
+    }
+  ],
+  "supports": [
+    {
+      "id": "mid-length",
+      "type": "frictionless",
+      "name": "Mid-length plane",
+      "faces": ["mid-length"]
+    },
+    {
+      "id": "symmetry",
+      "type": "frictionless",
+      "name": "Symmetry plane z = 0",
+      "faces": ["cut-lower", "cut-upper", "saddle-cut"]
+    },
+    { "id": "saddle-base", "type": "fixed", "name": "Saddle's base", "faces": ["saddle-base"] }
+  ],
+  "loads": [
+    {
+      "id": "water",
+      "type": "hydrostatic",
+      "name": "Water",
+      "faces": ["shell-inside", "head-inside"],
+      "fluidDensity": { "value": 1000, "unit": "kg/m³" },
+      "gravity": {
+        "x": { "value": 0, "unit": "m/s²" },
+        "y": { "value": -9.81, "unit": "m/s²" },
+        "z": { "value": 0, "unit": "m/s²" }
+      },
+      "freeSurface": {
+        "x": { "value": 0, "unit": "mm" },
+        "y": { "value": 200, "unit": "mm" },
+        "z": { "value": 0, "unit": "mm" }
+      }
+    },
+    {
+      "id": "weight",
+      "type": "gravity",
+      "name": "Weight",
+      "x": { "value": 0, "unit": "m/s²" },
+      "y": { "value": -9.81, "unit": "m/s²" },
+      "z": { "value": 0, "unit": "m/s²" }
+    }
+  ],
+  "mesh": { "size": { "value": 12, "unit": "mm" }, "order": 2 }
+}

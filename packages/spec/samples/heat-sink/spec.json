@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "analysis": "steady_thermal",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "aluminium" }],
+  "materials": [
+    {
+      "id": "aluminium",
+      "name": "Aluminium alloy (example values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 70, "unit": "GPa" },
+      "poissonsRatio": 0.33,
+      "density": { "value": 2700, "unit": "kg/m³" },
+      "thermalConductivity": { "value": 200, "unit": "W/(m·K)" }
+    }
+  ],
+  "supports": [],
+  "loads": [
+    {
+      "id": "heat",
+      "type": "heat_flux",
+      "name": "Heat from the device",
+      "faces": ["bottom"],
+      "flux": { "value": 2500, "unit": "W/m²" }
+    },
+    {
+      "id": "air",
+      "type": "convection",
+      "name": "Still air",
+      "faces": [
+        "side-left",
+        "side-right",
+        "end-front",
+        "end-back",
+        "base-top-1",
+        "base-top-2",
+        "base-top-3",
+        "base-top-4",
+        "base-top-5",
+        "base-top-6",
+        "fin-1-left",
+        "fin-1-tip",
+        "fin-1-right",
+        "fin-2-left",
+        "fin-2-tip",
+        "fin-2-right",
+        "fin-3-left",
+        "fin-3-tip",
+        "fin-3-right",
+        "fin-4-left",
+        "fin-4-tip",
+        "fin-4-right",
+        "fin-5-left",
+        "fin-5-tip",
+        "fin-5-right"
+      ],
+      "coefficient": { "value": 10, "unit": "W/(m²·K)" },
+      "ambientTemperature": { "value": 25, "unit": "°C" }
+    }
+  ],
+  "mesh": { "size": { "value": 3, "unit": "mm" }, "order": 2 }
+}

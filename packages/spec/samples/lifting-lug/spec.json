@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (example values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200, "unit": "GPa" },
+      "poissonsRatio": 0.3,
+      "density": { "value": 7850, "unit": "kg/m³" }
+    }
+  ],
+  "supports": [{ "id": "pad-bottom", "type": "fixed", "name": "Pad's underside", "faces": ["pad-bottom"] }],
+  "loads": [
+    {
+      "id": "pin",
+      "type": "force",
+      "name": "Pin pull",
+      "faces": ["hole-upper"],
+      "x": { "value": 0, "unit": "kN" },
+      "y": { "value": 40, "unit": "kN" },
+      "z": { "value": 0, "unit": "kN" }
+    }
+  ],
+  "mesh": {
+    "size": { "value": 8, "unit": "mm" },
+    "order": 2,
+    "local": [
+      {
+        "id": "hole",
+        "name": "Hole",
+        "scope": "faces",
+        "tags": ["hole-upper", "hole-lower"],
+        "size": { "value": 2.5, "unit": "mm" }
+      }
+    ]
+  }
+}

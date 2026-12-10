@@ -6,7 +6,10 @@ No API, worker or solver: `make e2e`'s stack loads the examples through the plat
 """
 
 import json
+import math
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -33,11 +36,26 @@ from harness.examples import (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
+#: SPEC 13.4's examples at launch, the tutorial first (M19.6a, M19.6c).
+EXAMPLES = [
+    "plate-with-hole",
+    "nozzle-on-shell",
+    "flanged-pipe",
+    "lifting-lug",
+    "saddle-vessel",
+    "bracket",
+    "stepped-shaft",
+    "cantilever-frequencies",
+    "heat-sink",
+    "bimetal-strip",
+    "bonded-assembly",
+    "rotating-disc",
+]
 
 
 def test_the_manifest_reads_and_each_example_is_complete() -> None:
     definitions = read_manifest()
-    assert [d.id for d in definitions] == ["plate-with-hole"]
+    assert [d.id for d in definitions] == EXAMPLES
     for d in definitions:
         assert d.kind == "example"
         assert d.case.step is not None and d.case.step.is_file()
@@ -46,7 +64,8 @@ def test_the_manifest_reads_and_each_example_is_complete() -> None:
         assert d.view["result"] is not None, "an example's view shows its result"
         items = d.case.spec["supports"] + d.case.spec["loads"]
         faces = {f for item in items for f in item.get("faces", [])}
-        faces |= {t for s in d.case.spec["mesh"].get("local", []) for t in s["tags"]}
+        local = d.case.spec["mesh"].get("local", [])
+        faces |= {t for s in local if s["scope"] == "faces" for t in s["tags"]}
         assert faces <= set(d.case.faces), f"{d.id} names a face it does not define"
 
 
@@ -74,7 +93,7 @@ def test_each_example_names_its_faces_on_its_own_step_file(
 
 
 def test_the_tutorial_examples_checks_follow_from_its_hand_checks() -> None:
-    [plate] = read_manifest()
+    plate = read_manifest()[0]
     checks = {c.name: c for c in plate.case.checks}
     force, area = 30e3, 0.1 * 0.005
     assert checks["Reaction at the fixed end"].reference == pytest.approx(-force)
@@ -83,6 +102,144 @@ def test_the_tutorial_examples_checks_follow_from_its_hand_checks() -> None:
         3.03 * force / area, rel=2e-3
     )
     assert plate.case.spec["loads"][0]["x"] == {"value": 30, "unit": "kN"}
+
+
+@pytest.mark.parametrize("example", EXAMPLES[1:])
+def test_each_examples_step_file_is_what_its_script_writes(example: str, tmp_path: Path) -> None:
+    # The committed model is the output of the geometry.py beside it, byte for byte, so it was
+    # made for this project by a script in the repository (M19.6c, samples/stepfile.py).
+    folder = SAMPLES / example
+    out = tmp_path / f"{example}.step"
+    subprocess.run(
+        [sys.executable, str(folder / "geometry.py"), str(out)], check=True, capture_output=True
+    )
+    assert out.read_bytes() == (folder / f"{example}.step").read_bytes(), (
+        f"{example}.step is not what geometry.py writes; run it again and commit the file"
+    )
+
+
+def hand_checks() -> dict[str, dict[str, float]]:
+    """Each example's reference values worked out again from its hand checks, in SI units: the
+    formulas and figures each check's `why` states (M19.6c)."""
+    pi, sqrt, log = math.pi, math.sqrt, math.log
+    e_steel, rho_steel, nu_steel = 200e9, 7850.0, 0.3
+    # Nozzle on a shell: Lamé with closed ends at the outside; statics at the held end.
+    p, ri, ro = 4e6, 0.100, 0.110
+    hoop = 2 * p * ri**2 / (ro**2 - ri**2)
+    # Flanged pipe: log temperature through a long free tube (Timoshenko and Goodier).
+    a, b, t_in, t_out, alpha = 0.050, 0.070, 150.0, 50.0, 12e-6
+    lab = log(b / a)
+    k = alpha * e_steel * (t_in - t_out) / (2 * (1 - nu_steel) * lab)
+    # Saddle vessel: a quarter of the water and the steel; saddle as box less the seat.
+    g, edge, r_seat = 9.81, math.radians(60), 0.208
+    width, top = r_seat * math.sin(edge), -r_seat * math.cos(edge)
+    seat = (width * sqrt(r_seat**2 - width**2) + r_seat**2 * math.asin(width / r_seat)) / 2
+    saddle = 0.060 * (width * (top + 0.260) - (seat + top * width))
+    steel = pi / 2 * (0.208**2 - 0.200**2) * 0.400 + pi / 2 * 0.208**2 * 0.016 + saddle
+    water = pi * 0.200**2 * 0.200
+    # Cantilever: Euler-Bernoulli, first and second roots.
+    f1 = 1.875104**2 / (2 * pi) * sqrt(e_steel * 0.010**2 / (12 * rho_steel)) / 0.300**2
+    # Heat sink: fin efficiency and the areas the air reaches.
+    m = sqrt(2 * 10 / (200 * 0.003))
+    eta = math.tanh(m * 0.030) / (m * 0.030)
+    fins = 5 * (2 * 0.030 * 0.060 + 0.003 * 0.060 + 2 * 0.003 * 0.030)
+    base = 0.060**2 - 5 * 0.003 * 0.060 + 4 * 0.060 * 0.006
+    rise = 2500 * 0.060**2 / (10 * (base + eta * fins)) + 2500 * 0.006 / 200
+    # Bimetal: Timoshenko, equal layers (m = 1), E ratio n = 2.
+    n = 2.0
+    kappa = 6 * 7e-6 * 80 * 4 / (0.004 * (12 + (1 + n) * (1 + 1 / n)))
+    # Rotating disc: plane stress with a free bore.
+    w2 = rho_steel * (10000 * 2 * pi / 60) ** 2
+    rim = w2 / 4 * ((3 + nu_steel) * 0.020**2 + (1 - nu_steel) * 0.100**2)
+    return {
+        "nozzle-on-shell": {
+            "Reaction at the held end along x": -(p * pi * ri**2 + 2e3),
+            "Reaction at the held end along y": 3e3,
+            "Membrane stress under the shell between the nozzle and the free end": hoop
+            * sqrt(1 - 0.5 + 0.25),
+        },
+        "flanged-pipe": {
+            "Temperature in the middle of the wall": 273.15
+            + t_in
+            + (t_out - t_in) * log(0.060 / a) / lab,
+            "Thermal stress at the bore away from the flange": -k
+            * (1 - 2 * b**2 * lab / (b**2 - a**2)),
+            "Thermal stress at the outside away from the flange": k
+            * (1 - 2 * a**2 * lab / (b**2 - a**2)),
+        },
+        "lifting-lug": {
+            "Reaction under the pad": -40e3,
+            "Stress in the lug halfway up": 40e3 / (0.080 * 0.016),
+        },
+        "saddle-vessel": {"Weight carried by the saddle": g * (1000 * water + rho_steel * steel)},
+        "bracket": {
+            "Reaction at the bolts": 800.0,
+            "Bending stress halfway up the upright": -800 * 0.075 / (0.080 * 0.010**2 / 6),
+        },
+        "stepped-shaft": {
+            "Moment at the held end": -100.0,
+            "Torsion stress in the thin part": sqrt(3) * 16 * 100 / (pi * 0.024**3),
+            "Torsion stress in the thick part": sqrt(3) * 16 * 100 / (pi * 0.040**3),
+        },
+        "cantilever-frequencies": {
+            "First frequency, bending across the thickness": f1,
+            "Second frequency, bending across the depth": 2 * f1,
+            "Third frequency, second bending across the thickness": f1 * (4.694091 / 1.875104) ** 2,
+        },
+        "heat-sink": {
+            "Heat carried away by the air": -2500 * 0.060**2,
+            "Temperature of the heated base": 273.15 + 25 + rise,
+        },
+        "bimetal-strip": {"Deflection of the free end": -kappa * 0.100**2 / 2},
+        "bonded-assembly": {
+            "Reaction under the plate": 18e3,
+            "Stress in the post halfway up": 18e3 / 0.030**2,
+        },
+        "rotating-disc": {
+            "Hoop stress at the bore": (3 + nu_steel)
+            / 4
+            * w2
+            * (0.100**2 + (1 - nu_steel) / (3 + nu_steel) * 0.020**2),
+            "Hoop stress at the rim": rim,
+            "Growth of the rim": 0.100 * rim / e_steel,
+        },
+    }
+
+
+@pytest.mark.parametrize("definition", read_manifest()[1:], ids=lambda d: d.id)
+def test_each_examples_references_follow_from_its_hand_checks(definition: Definition) -> None:
+    expected = hand_checks()[definition.id]
+    found = {c.name: c.reference for c in definition.case.checks}
+    assert set(found) == set(expected)
+    for name, value in expected.items():
+        assert found[name] == pytest.approx(value, rel=2e-4), name
+
+
+def test_the_hand_checks_use_the_values_the_setups_give() -> None:
+    specs = {d.id: d.case.spec for d in read_manifest()}
+    loads = {i: {x["id"]: x for x in s["loads"]} for i, s in specs.items()}
+    nozzle = loads["nozzle-on-shell"]
+    assert nozzle["pressure"]["magnitude"] == {"value": 4, "unit": "MPa"}
+    # The thrusts are the pressure times the bores' areas.
+    assert nozzle["shell-thrust"]["x"]["value"] == pytest.approx(4 * math.pi * 100**2 / 1e3, 1e-5)
+    assert nozzle["nozzle-thrust"]["y"]["value"] == pytest.approx(4 * math.pi * 30**2 / 1e3, 1e-4)
+    assert nozzle["piping-load"]["force"]["x"] == {"value": 2, "unit": "kN"}
+    assert nozzle["piping-load"]["force"]["y"] == {"value": -3, "unit": "kN"}
+    pipe = loads["flanged-pipe"]
+    assert pipe["hot"]["temperature"] == {"value": 150, "unit": "°C"}
+    assert pipe["cool"]["temperature"] == {"value": 50, "unit": "°C"}
+    assert loads["lifting-lug"]["pin"]["y"] == {"value": 40, "unit": "kN"}
+    water = loads["saddle-vessel"]["water"]
+    assert water["fluidDensity"] == {"value": 1000, "unit": "kg/m³"}
+    assert water["freeSurface"]["y"] == {"value": 200, "unit": "mm"}
+    assert loads["bracket"]["push"]["x"] == {"value": -800, "unit": "N"}
+    assert loads["stepped-shaft"]["torque"]["moment"]["x"] == {"value": 100, "unit": "N·m"}
+    assert loads["heat-sink"]["heat"]["flux"] == {"value": 2500, "unit": "W/m²"}
+    assert loads["heat-sink"]["air"]["coefficient"] == {"value": 10, "unit": "W/(m²·K)"}
+    assert loads["bimetal-strip"]["warm"]["change"] == {"value": 80, "unit": "K"}
+    assert loads["bonded-assembly"]["press"]["y"] == {"value": -18, "unit": "kN"}
+    assert loads["rotating-disc"]["spin"]["angularVelocity"] == {"value": 10000, "unit": "rpm"}
+    assert specs["cantilever-frequencies"]["modes"] == 6
 
 
 def copy_samples(tmp_path: Path) -> Path:
@@ -97,8 +254,8 @@ def edit(path: Path, change: Any) -> None:
 
 
 def test_the_fingerprint_is_stable_and_changes_with_any_part(tmp_path: Path) -> None:
-    [first] = read_manifest()
-    [again] = read_manifest()
+    first = read_manifest()[0]
+    again = read_manifest()[0]
     assert first.fingerprint == again.fingerprint
     manifest = copy_samples(tmp_path)
     # The same definition written differently is the same definition.
@@ -157,7 +314,7 @@ def test_verification_cases_are_definitions_of_their_own() -> None:
 
 
 def test_an_unchanged_definition_is_not_loaded_again() -> None:
-    [plate] = read_manifest()
+    plate = read_manifest()[0]
     held = {"fingerprint": plate.fingerprint, "runId": "r1", "projectId": "p1"}
     assert decide(plate, held, force=False, expect_unchanged=False).status == "unchanged"
     assert decide(plate, held, force=False, expect_unchanged=True).status == "unchanged"
@@ -195,7 +352,7 @@ def outcome_of(plate: Definition, rows: list[Row], estimate: int | None = 20) ->
 def test_a_load_reports_every_check_and_saves_the_view(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    [plate] = read_manifest()
+    plate = read_manifest()[0]
     seen: dict[str, Any] = {}
 
     def run_case(api, case, tier, work, timeout, project_id):  # noqa: ANN001, ANN202
@@ -228,7 +385,7 @@ def test_a_load_reports_every_check_and_saves_the_view(
 def test_a_load_over_the_quick_lane_or_failing_a_check_is_reported_as_failing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    [plate] = read_manifest()
+    plate = read_manifest()[0]
     slow = outcome_of(plate, [Row("Stress", "60 MPa", "60 MPa", "", "1 %", True)], estimate=61)
     monkeypatch.setattr(examples, "run_case", lambda *args: slow)
     api = FakeApi(stored=False)
@@ -243,7 +400,7 @@ def test_a_load_over_the_quick_lane_or_failing_a_check_is_reported_as_failing(
 def test_a_load_whose_run_fails_reports_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    [plate] = read_manifest()
+    plate = read_manifest()[0]
 
     def run_case(*args: Any) -> Outcome:
         raise ApiError("POST /api/simulations/s/runs answered 503: no solver host")
