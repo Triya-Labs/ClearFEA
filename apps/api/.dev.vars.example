@@ -5,7 +5,8 @@ WORKER_TOKEN=local-dev-worker-token
 SESSION_SECRET=local-dev-session-secret-change-me
 # Sign-in (M10.3, ADR-097). AUTH_MODE=local (the default) uses the seeded test logins above. The
 # admin sees the admin page; the seed gives alice this address. The live site sets
-# AUTH_MODE=google with BETTER_AUTH_SECRET, BETTER_AUTH_URL, GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.
+# AUTH_MODE=google with BETTER_AUTH_SECRET, BETTER_AUTH_URL and the client of each provider it offers:
+# GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET, or both (M19.8).
 ADMIN_EMAIL=alice@clearfea.test
 # Presigned R2 URLs for job files (M10.5, ADR-098) are for production only. Leave these unset under
 # make dev: the worker then moves files through the API's own /internal routes.

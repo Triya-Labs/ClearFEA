@@ -8,6 +8,7 @@ import type { GeometryView, MeshView, ProjectView, RunView, SimulationSpec, Simu
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
+import { forgetCapabilities } from "../src/api/capabilities";
 import { runFileUrl } from "../src/api/runs";
 import { reportFilePath } from "../src/api/reports";
 import { pageOf } from "../src/pages";
@@ -209,7 +210,21 @@ function visitorRoutes(signedIn = false): Record<string, Reply> {
     "GET /api/session": signedIn
       ? { status: 200, json: { user: { id: "a", login: "alice", name: "Alice", admin: false, standing: "active" } } }
       : { status: 401, json: { error: "Sign in first." } },
-    "GET /api/session/options": { status: 200, json: { signIn: "password" } },
+    // The sign-in screen offers what the capabilities list (M19.8): here the local password form.
+    "GET /api/capabilities": {
+      status: 200,
+      json: {
+        signIn: { providers: ["local"], challenge: null },
+        access: "allowlist",
+        quota: false,
+        load: false,
+        visitorExamples: true,
+        publish: false,
+        feedback: "https://github.com/Triya-Labs/ClearFEA/issues",
+        links: {},
+        commits: { workbench: "development" },
+      },
+    },
     [visit("project")]: { status: 200, json: { project } },
     [visit("geometry")]: { status: 200, json: { geometry } },
     [visit("geometry/topology")]: { status: 200, json: topology },
@@ -279,6 +294,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  forgetCapabilities();
 });
 
 describe("the example's address", () => {

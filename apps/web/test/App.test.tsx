@@ -43,13 +43,31 @@ function job(status: string) {
   };
 }
 
+/** What this server offers (SPEC 17.15), with the sign-in providers a test names; the local password form by default. */
+function offered(providers: string[] = ["local"]) {
+  return {
+    status: 200,
+    body: {
+      signIn: { providers, challenge: null },
+      access: "allowlist",
+      quota: false,
+      load: false,
+      visitorExamples: true,
+      publish: false,
+      feedback: "https://github.com/Triya-Labs/ClearFEA/issues",
+      links: {},
+      commits: { workbench: "development" },
+    },
+  };
+}
+
 /**
  * Answers fetch calls by "METHOD /path"; anything not listed is a test error. The sign-in screen
- * asks how to sign in; it is the password form unless a test says otherwise.
+ * offers what the capabilities list; it is the password form unless a test says otherwise.
  */
 function serve(listed: Routes) {
   const routes: Routes = {
-    "GET /api/session/options": { status: 200, body: { signIn: "password" } },
+    "GET /api/capabilities": offered(),
     "GET /api/projects/p1": { status: 200, body: { project } },
     "POST /api/projects/p1/opened": { status: 200, body: { project } },
     ...listed,
@@ -156,7 +174,7 @@ describe("sign-in", () => {
 });
 
 describe("Google sign-in (M10.3)", () => {
-  const google = { status: 200, body: { signIn: "google" } };
+  const google = offered(["google"]);
 
   afterEach(() => {
     window.history.replaceState(null, "", "/");
@@ -168,7 +186,7 @@ describe("Google sign-in (M10.3)", () => {
     const fetchMock = serve({
       "GET /api/health": healthy,
       "GET /api/session": signedOut,
-      "GET /api/session/options": google,
+      "GET /api/capabilities": google,
       "POST /api/auth/sign-in/social": {
         status: 200,
         body: { url: "https://accounts.google.com/o/oauth2/v2/auth?state=s", redirect: true },
@@ -182,7 +200,7 @@ describe("Google sign-in (M10.3)", () => {
       "/api/auth/sign-in/social",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ provider: "google", callbackURL: "/app", errorCallbackURL: "/app" }),
+        body: JSON.stringify({ provider: "google", callbackURL: "/app", errorCallbackURL: "/app?via=google" }),
       }),
     );
   });
@@ -191,7 +209,7 @@ describe("Google sign-in (M10.3)", () => {
     serve({
       "GET /api/health": healthy,
       "GET /api/session": signedOut,
-      "GET /api/session/options": google,
+      "GET /api/capabilities": google,
       "POST /api/auth/sign-in/social": { status: 403, body: { message: "Missing or null Origin", code: "MISSING_OR_NULL_ORIGIN" } },
     });
     render(<App />);
@@ -206,7 +224,7 @@ describe("Google sign-in (M10.3)", () => {
     serve({
       "GET /api/health": healthy,
       "GET /api/session": signedOut,
-      "GET /api/session/options": google,
+      "GET /api/capabilities": google,
       "POST /api/auth/sign-in/social": { status: 403, body: "error code: 1010" },
     });
     render(<App />);
@@ -218,7 +236,7 @@ describe("Google sign-in (M10.3)", () => {
 
   it("says why Google sign-in was refused, and takes the code out of the address", async () => {
     window.history.replaceState(null, "", "/app?error=NOT_INVITED&error_description=x");
-    serve({ "GET /api/health": healthy, "GET /api/session": signedOut, "GET /api/session/options": google });
+    serve({ "GET /api/health": healthy, "GET /api/session": signedOut, "GET /api/capabilities": google });
     render(<App />);
     expect((await screen.findByRole("alert")).textContent).toContain("not invited to the ClearFEA closed beta");
     expect(window.location.search).toBe("");
@@ -226,11 +244,79 @@ describe("Google sign-in (M10.3)", () => {
 
   it("does not repeat an unexpected error text from the address", async () => {
     window.history.replaceState(null, "", "/app?error=Call%20this%20number");
-    serve({ "GET /api/health": healthy, "GET /api/session": signedOut, "GET /api/session/options": google });
+    serve({ "GET /api/health": healthy, "GET /api/session": signedOut, "GET /api/capabilities": google });
     render(<App />);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Google sign-in did not finish.");
     expect(alert.textContent).not.toContain("number");
+  });
+
+  it("offers a button for each provider the capabilities list, and goes to GitHub (M19.8)", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, href: window.location.href, assign });
+    const fetchMock = serve({
+      "GET /api/health": healthy,
+      "GET /api/session": signedOut,
+      "GET /api/capabilities": offered(["google", "github"]),
+      "POST /api/auth/sign-in/social": {
+        status: 200,
+        body: { url: "https://github.com/login/oauth/authorize?client_id=c&state=s", redirect: true },
+      },
+    });
+    render(<App />);
+    const github = await screen.findByRole("button", { name: "Sign in with GitHub" });
+    const buttons = within(screen.getByRole("main", { name: "Sign in" }))
+      .getAllByRole("button")
+      .map((button) => button.textContent);
+    expect(buttons).toEqual(["Sign in with Google", "Sign in with GitHub"]);
+    expect(screen.getByText(/Sign in with the Google or GitHub account whose email address you were invited with/)).toBeTruthy();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    fireEvent.click(github);
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("https://github.com/login/oauth/authorize?client_id=c&state=s"));
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/auth/sign-in/social",
+      expect.objectContaining({ body: JSON.stringify({ provider: "github", callbackURL: "/app", errorCallbackURL: "/app?via=github" }) }),
+    );
+  });
+
+  it("offers GitHub alone when only GitHub is configured, and refuses an answer that is not GitHub's", async () => {
+    serve({
+      "GET /api/health": healthy,
+      "GET /api/session": signedOut,
+      "GET /api/capabilities": offered(["github"]),
+      "POST /api/auth/sign-in/social": { status: 200, body: { url: "https://accounts.google.com/o/oauth2/v2/auth", redirect: true } },
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with GitHub" }));
+    expect(screen.queryByRole("button", { name: "Sign in with Google" })).toBeNull();
+    expect((await screen.findByRole("alert")).textContent).toContain("The answer has no GitHub sign-in address.");
+  });
+
+  it("says why GitHub sign-in was refused, naming GitHub, and takes the code and the provider out of the address", async () => {
+    window.history.replaceState(null, "", "/app?via=github&error=NOT_INVITED&error_description=x");
+    serve({ "GET /api/health": healthy, "GET /api/session": signedOut, "GET /api/capabilities": offered(["google", "github"]) });
+    render(<App />);
+    const alert = (await screen.findByRole("alert")).textContent ?? "";
+    expect(alert).toContain("This GitHub account is not invited to the ClearFEA closed beta.");
+    expect(alert).toContain("GitHub must have verified it");
+    expect(window.location.search).toBe("");
+  });
+
+  it("explains an address that is already an account through the other provider", async () => {
+    window.history.replaceState(null, "", "/app?error=account_not_linked&via=github");
+    serve({ "GET /api/health": healthy, "GET /api/session": signedOut, "GET /api/capabilities": offered(["google", "github"]) });
+    render(<App />);
+    const alert = (await screen.findByRole("alert")).textContent ?? "";
+    expect(alert).toContain("already has a ClearFEA account through another sign-in provider");
+    expect(alert).toContain("verify the address with GitHub");
+  });
+
+  it("says plainly that no provider is set up when the server lists none", async () => {
+    serve({ "GET /api/health": healthy, "GET /api/session": signedOut, "GET /api/capabilities": offered([]) });
+    render(<App />);
+    expect(await screen.findByText(/no sign-in provider is set up on its server/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Sign in/ })).toBeNull();
+    expect(screen.queryByLabelText("Password")).toBeNull();
   });
 });
 
