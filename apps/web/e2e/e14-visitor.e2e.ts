@@ -5,8 +5,9 @@
 // stored run's results, the tree and its panels can be looked at, and the peak stress at the side
 // of the hole reads about three times the stress away from it. An edit and Run open the prompt
 // "Sign in to copy and run this model", and nothing the page sends is a write. Signing in from
-// the prompt comes back to the example, still read-only. M19.7c continues it: copy, and the
-// result shows without a job.
+// the prompt comes back to the example, still read-only. Then (M19.7c) the signed-in user copies
+// it with Copy to my projects: a project of their own opens on the copied run's results, which
+// show without a job, and the run says which example it came from and that it used no solver time.
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -30,7 +31,9 @@ function switcherTab(page: Page, workspace: string): Locator {
 /** The paths a visitor's page may ask: the example's read-only routes and the server's own state. */
 const VISITOR_READS = [/^\/api\/visit\//, /^\/api\/examples$/, /^\/api\/session(\/options)?$/, /^\/api\/capabilities$/, /^\/api\/health$/];
 
-test("E-14: a visitor opens the tutorial example read-only, reads a result and is prompted on Run", async ({ page }) => {
+test("E-14: a visitor opens the tutorial example read-only, reads a result, is prompted on Run, signs in and copies it", async ({
+  page,
+}) => {
   // Every request of the page to the API, as "METHOD /path", from the first load on.
   const sent: string[] = [];
   page.on("request", (request) => {
@@ -133,5 +136,42 @@ test("E-14: a visitor opens the tutorial example read-only, reads a result and i
     await treeRow(page, "Runs").click();
     await expect(treeRow(page, "Run 1")).toBeVisible();
     await expect(treeRow(page, "Run 2")).toHaveCount(0);
+  });
+
+  await test.step("copy to my projects: a project of one's own opens on the result, without a job", async () => {
+    const before = sent.length;
+    const banner = page.getByRole("banner");
+    await banner.getByRole("button", { name: "Copy to my projects" }).click();
+    await expect(page).toHaveURL(/\/app\/p\/[^/]+$/, { timeout: 30_000 });
+    await expect(banner.getByText("Example, read-only")).toHaveCount(0);
+    await expect(banner.getByRole("button", { name: "Copy to my projects" })).toHaveCount(0);
+    await expect(switcherTab(page, "Results")).toHaveAttribute("aria-selected", "true", { timeout: 60_000 });
+    const legend = page.getByRole("region", { name: "Legend", exact: true });
+    await expect(legend).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
+    await expect(settings.getByLabel("Run results")).toContainText("Largest von Mises stress");
+    await expect(settings.getByTestId("run-copied")).toHaveText(
+      "Copied from the example “Plate with a hole”. No solver ran for this copy, so it used no solver time.",
+    );
+    await expect(settings.getByTestId("run-solve-time")).toHaveText("None: the run was copied from an example, not solved.");
+    // The same peak as the example's stored run: the copy holds its results.
+    const max = page.locator(".viewer-marker-max");
+    await expect(max).toHaveText(/^Max [\d.e+-]+ MPa$/);
+    const peak = Number(/Max ([\d.e+-]+) MPa/.exec((await max.textContent()) ?? "")?.[1]);
+    expect(peak).toBeGreaterThan(PEAK_MPA * 0.95);
+    expect(peak).toBeLessThan(PEAK_MPA * 1.05);
+    await page.screenshot({ path: `${OUT}/e14-copy-results.png` });
+    // No job: the project's job strip is empty, and nothing was meshed or solved.
+    await expect(page.getByRole("region", { name: "Jobs" })).toContainText("No jobs in the last day.");
+    const writes = sent.slice(before).filter((request) => !request.startsWith("GET ") && !request.startsWith("HEAD "));
+    expect(writes.filter((request) => request.endsWith("/copy"))).toEqual([`POST /api/projects/examples/${EXAMPLE}/copy`]);
+    expect(writes.filter((request) => /\/(runs|mesh|meshes|rerun)(\/|$)/.test(request)), "no mesh or run was started").toEqual([]);
+    // The copy is the user's own: its tree holds the one copied run, and its setup can be changed.
+    await treeRow(page, "Runs").click();
+    await expect(treeRow(page, "Run 1")).toBeVisible();
+    await expect(treeRow(page, "Run 2")).toHaveCount(0);
+    await treeRow(page, "Materials").click();
+    await treeRow(page, "Carbon steel AISI 1025").click();
+    await expect(settings.getByLabel("Young's modulus", { exact: true })).toBeEditable();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 });
