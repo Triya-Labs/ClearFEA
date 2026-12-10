@@ -468,7 +468,7 @@ For every task of this milestone:
 
 #### Start page, examples and visitor mode
 
-- [ ] M19.5a **Start page at `/app`.**
+- [x] M19.5a **Start page at `/app`.** (ADR-188: also keeps a project's description, migration 0048, since the dialog asks for one)
   - Changes: `apps/web/src/home/`, `apps/web/src/App.tsx`.
   - Implements: SPEC 13.4 (New, Recent and Projects, Usage, and the two tabs' frames), 13.8 (new-project dialog), 3.7 (the greyed card). New: Import a STEP file, Start from an example, and greyed Create in Triya CAD 3D. Recent and Projects as built in M14. Usage: solver time used today and this month, storage used. The new-project dialog asks for title, description, default unit system and the starting point. The Examples and Verification tabs are present and say that this server holds none yet, until M19.6b fills them.
   - Exit: unit tests for each area and the dialog; E-10 passes; `make e2e` green.

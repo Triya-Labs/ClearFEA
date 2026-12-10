@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The projects home at /app (M14.3, ADR-114, ADR-124): Recent, My projects with the folder tree,
-// and the Trash; folders and projects as a grid of thumbnails or a list, sorted and searched;
-// an info panel for the chosen item with its actions. Every change goes to the API and the home
-// is read again from its one listing.
+// The start page at /app (SPEC 13.4, M19.5a, ADR-188), which grew from the projects home (M14.3,
+// ADR-114, ADR-124). New across the top: Import a STEP file and Start from an example, and the
+// greyed Create in Triya CAD 3D (3.7). Below it three tabs: Projects, with Recent, My projects
+// with the folder tree and the Trash, folders and projects as a grid of thumbnails or a list,
+// sorted and searched, and an info panel for the chosen item with its actions; Examples and
+// Verification, which say the server holds none until M19.6b fills them. Usage sits under the
+// side bar. A new project is made in the new-project dialog (13.8). Every change goes to the API
+// and the home is read again from its one listing.
 
 import type { FolderView, HomeResponse, ProjectView, SessionUser } from "@clearfea/spec";
 import { unitsTable } from "@clearfea/spec";
 import {
   Box,
   ChevronRight,
+  ClipboardList,
   Clock,
   Copy,
   Folder,
@@ -16,6 +21,7 @@ import {
   FolderOpen,
   FolderPlus,
   LayoutGrid,
+  LibraryBig,
   List,
   Moon,
   Pencil,
@@ -24,6 +30,7 @@ import {
   Search,
   Sun,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -37,6 +44,7 @@ import {
   thumbnailUrl,
 } from "../api/projects";
 import type { ApiResult } from "../api/request";
+import { command } from "../commands/registry";
 import { Logo } from "../layout/AppHeader";
 import type { Theme } from "../layout/theme";
 import {
@@ -59,8 +67,17 @@ import {
 } from "./tree";
 import "./home.css";
 import { Loading } from "../ui/Loading";
+import { type NewProject, NewProjectDialog } from "./NewProjectDialog";
+import { UsageSummary } from "./UsageSummary";
 
 type Section = { kind: "recent" } | { kind: "folder"; id: string | null } | { kind: "trash" };
+/** The start page's tabs (SPEC 13.4): the user's projects, the server's examples and its verification cases. */
+type Tab = "projects" | "examples" | "verification";
+const TABS: readonly { id: Tab; name: string }[] = [
+  { id: "projects", name: "Projects" },
+  { id: "examples", name: "Examples" },
+  { id: "verification", name: "Verification" },
+];
 type Layout = "grid" | "list";
 type Loaded = { kind: "loading" } | { kind: "ok"; home: HomeResponse } | { kind: "error"; problem: string };
 
@@ -90,6 +107,8 @@ export function HomePage({
   overlays,
   userMenu,
   startNew = false,
+  defaultUnitSystem = null,
+  onUsage,
 }: {
   user: SessionUser;
   theme: Theme;
@@ -101,17 +120,22 @@ export function HomePage({
   overlays: ReactNode;
   /** The user menu of the title bar (M19.2c): Profile, Usage, Admin and Sign out. */
   userMenu?: ReactNode;
-  /** Opens with a new project's name asked for, as the workbench's New project does (M19.2c). */
+  /** Opens with the new-project dialog, as the workbench's New project does (M19.2c). */
   startNew?: boolean;
+  /** The unit system of the user's profile, which the new-project dialog offers first; null until read. */
+  defaultUnitSystem?: string | null;
+  /** Opens the Usage page from the Usage area. */
+  onUsage?: () => void;
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [section, setSection] = useState<Section | null>(null);
+  const [tab, setTab] = useState<Tab>("projects");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("opened");
   const [layout, setLayout] = useState<Layout>("grid");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState<"project" | "folder" | null>(startNew ? "project" : null);
-  const [newName, setNewName] = useState(startNew ? "New project" : "");
+  const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
@@ -158,6 +182,7 @@ export function HomePage({
   const selected = items.find((item) => itemId(item) === selectedId) ?? null;
 
   function go(next: Section) {
+    setTab("projects");
     setSection(next);
     setSelectedId(null);
     setCreating(null);
@@ -174,16 +199,24 @@ export function HomePage({
   // New items go into the folder on show, or at the top from Recent and a search.
   const target = shown.kind === "folder" && !searching ? shown.id : null;
 
+  /** Makes the project the dialog describes and opens it; a STEP file is imported in its workbench. */
+  async function createNew(made: NewProject) {
+    setBusy(true);
+    const description = made.description.trim();
+    const project = handle(
+      await createProject(made.name, target, {
+        ...(description === "" ? {} : { description }),
+        ...(made.unitSystem === undefined ? {} : { unitSystem: made.unitSystem }),
+      }),
+    );
+    setBusy(false);
+    if (project) onOpenProject(project.id);
+  }
+
   async function create(event: FormEvent) {
     event.preventDefault();
-    if (creating === null) return;
+    if (creating !== "folder") return;
     setBusy(true);
-    if (creating === "project") {
-      const project = handle(await createProject(newName, target));
-      setBusy(false);
-      if (project) onOpenProject(project.id);
-      return;
-    }
     const folder = handle(await createFolder(newName, target));
     if (folder) {
       setCreating(null);
@@ -209,7 +242,23 @@ export function HomePage({
     return value !== undefined;
   }
 
-  const title = searching ? "Search" : shown.kind === "recent" ? "Recent" : shown.kind === "trash" ? "Trash" : "My projects";
+  const title =
+    tab === "examples"
+      ? "Examples"
+      : tab === "verification"
+        ? "Verification"
+        : searching
+          ? "Search"
+          : shown.kind === "recent"
+            ? "Recent"
+            : shown.kind === "trash"
+              ? "Trash"
+              : "My projects";
+  const whereNew = target === null || home === null ? "My projects" : pathOf(home, target).map((f) => f.name).join(" / ");
+  const newProject = () => {
+    setProblem(undefined);
+    setCreating("project");
+  };
 
   return (
     <div className="home-shell">
@@ -241,7 +290,7 @@ export function HomePage({
         <button
           type="button"
           className="home-nav-item"
-          aria-current={shown.kind === "recent" ? "page" : undefined}
+          aria-current={tab === "projects" && shown.kind === "recent" ? "page" : undefined}
           onClick={() => go({ kind: "recent" })}
         >
           <Clock size={16} aria-hidden="true" />
@@ -250,185 +299,239 @@ export function HomePage({
         <button
           type="button"
           className="home-nav-item"
-          aria-current={shown.kind === "folder" && shown.id === null ? "page" : undefined}
+          aria-current={tab === "projects" && shown.kind === "folder" && shown.id === null ? "page" : undefined}
           onClick={() => go({ kind: "folder", id: null })}
         >
           <Box size={16} aria-hidden="true" />
           My projects
         </button>
-        {home !== null && <FolderTree home={home} parentId={null} depth={1} shown={shown} onGo={go} />}
+        {home !== null && <FolderTree home={home} parentId={null} depth={1} shown={tab === "projects" ? shown : null} onGo={go} />}
         <button
           type="button"
-          className="home-nav-item"
-          aria-current={shown.kind === "trash" ? "page" : undefined}
+          className="home-nav-item home-nav-trash"
+          aria-current={tab === "projects" && shown.kind === "trash" ? "page" : undefined}
           onClick={() => go({ kind: "trash" })}
         >
           <Trash2 size={16} aria-hidden="true" />
           Trash
         </button>
+        <UsageSummary onOpen={onUsage} />
       </nav>
 
       <main className="home-main" aria-label={title}>
-        <div className="home-toolbar">
-          <div className="home-heading">
-            {shown.kind === "folder" && !searching && home !== null ? (
-              <Breadcrumb home={home} folderId={shown.id} onGo={go} />
-            ) : (
-              <h1>{title}</h1>
-            )}
-          </div>
-          {shown.kind !== "trash" && (
-            <label className="home-search">
-              <Search size={15} aria-hidden="true" />
-              <input
-                type="search"
-                placeholder="Search projects and folders"
-                aria-label="Search projects and folders"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setSelectedId(null);
-                }}
-              />
-            </label>
-          )}
-          <label className="ribbon-field home-sort">
-            <span>Sort by</span>
-            <select value={sort} onChange={(event) => setSort(event.target.value as Sort)} disabled={shown.kind === "recent" && !searching}>
-              {(Object.keys(SORTS) as Sort[])
-                .filter((s) => shown.kind !== "trash" || s !== "opened")
-                .map((s) => (
-                  <option key={s} value={s}>
-                    {SORTS[s]}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <div className="home-layout">
-            <button type="button" className="header-icon" aria-pressed={layout === "grid"} aria-label="Grid" title="Show as a grid" onClick={() => setLayout("grid")}>
-              <LayoutGrid size={16} aria-hidden="true" />
+        {!(tab === "projects" && shown.kind === "trash") && (
+          <StartNew
+            onImport={newProject}
+            onExample={() => {
+              setTab("examples");
+              setSelectedId(null);
+              setCreating(null);
+            }}
+          />
+        )}
+        <div className="home-tabs" role="tablist" aria-label="Start page">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              id={`home-tab-${t.id}`}
+              aria-selected={tab === t.id}
+              aria-controls="home-tab-panel"
+              className="home-tab"
+              onClick={() => {
+                setTab(t.id);
+                setSelectedId(null);
+                setCreating(null);
+                setQuery("");
+              }}
+            >
+              {t.name}
             </button>
-            <button type="button" className="header-icon" aria-pressed={layout === "list"} aria-label="List" title="Show as a list" onClick={() => setLayout("list")}>
-              <List size={16} aria-hidden="true" />
-            </button>
-          </div>
-          {shown.kind !== "trash" && (
-            <div className="home-new">
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => {
-                  setCreating("folder");
-                  setNewName("New folder");
-                }}
-              >
-                <FolderPlus size={16} aria-hidden="true" />
-                New folder
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCreating("project");
-                  setNewName("New project");
-                }}
-              >
-                <Plus size={16} aria-hidden="true" />
-                New project
-              </button>
-            </div>
-          )}
+          ))}
         </div>
-
-        {creating !== null && (
-          <form className="home-create" onSubmit={create}>
-            <label className="field">
-              <span>{creating === "project" ? "Project name" : "Folder name"}</span>
-              {/* biome-ignore lint/a11y/noAutofocus: the form opens because the user asked to name a new item */}
-              <input value={newName} maxLength={120} autoFocus onChange={(event) => setNewName(event.target.value)} />
-            </label>
-            <button type="submit" disabled={busy || newName.trim() === ""}>
-              {creating === "project" ? "Create and open" : "Create"}
-            </button>
-            <button type="button" className="secondary" onClick={() => setCreating(null)}>
-              Cancel
-            </button>
-            <span className="home-create-where">
-              In {target === null || home === null ? "My projects" : pathOf(home, target).map((f) => f.name).join(" / ")}
-            </span>
-          </form>
-        )}
-
-        {problem && (
-          <p className="form-problem" role="alert">
-            {problem}
-          </p>
-        )}
-        {shown.kind === "trash" && home !== null && (
-          <p className="home-note">
-            Items in the trash are removed for good {home.trashRetentionDays} days after they were put there, with
-            their files. Restore an item to work in it again.
-          </p>
-        )}
-
-        {loaded.kind === "loading" && <Loading label="Loading your projects…" />}
-        {home !== null && items.length === 0 && <Empty section={shown} searching={searching} />}
-        {home !== null && items.length > 0 && layout === "grid" && (
-          <ul className="home-grid" aria-label={`${title}, as a grid`}>
-            {items.map((item) => (
-              <li key={itemId(item)}>
-                <button
-                  type="button"
-                  className="home-card"
-                  aria-pressed={itemId(item) === selectedId}
-                  title={shown.kind === "trash" ? itemName(item) : `${itemName(item)}: double-click to open`}
-                  onClick={() => setSelectedId(itemId(item))}
-                  onDoubleClick={() => open(item)}
-                >
-                  <Picture item={item} />
-                  <span className="home-card-name">{itemName(item)}</span>
-                  <span className="home-card-meta">{cardMeta(home, item, shown)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {home !== null && items.length > 0 && layout === "list" && (
-          <table className="home-list" aria-label={`${title}, as a list`}>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Location</th>
-                <th scope="col">{shown.kind === "trash" ? "Put in the trash" : "Last modified"}</th>
-                <th scope="col">Last opened</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={itemId(item)} aria-selected={itemId(item) === selectedId}>
-                  <td>
+        <div className="home-tab-panel" id="home-tab-panel" role="tabpanel" aria-labelledby={`home-tab-${tab}`}>
+          {tab !== "projects" ? (
+            <Library tab={tab} />
+          ) : (
+            <>
+              <div className="home-toolbar">
+                <div className="home-heading">
+                  {shown.kind === "folder" && !searching && home !== null ? (
+                    <Breadcrumb home={home} folderId={shown.id} onGo={go} />
+                  ) : (
+                    <h1>{title}</h1>
+                  )}
+                </div>
+                {shown.kind !== "trash" && (
+                  <label className="home-search">
+                    <Search size={15} aria-hidden="true" />
+                    <input
+                      type="search"
+                      placeholder="Search projects and folders"
+                      aria-label="Search projects and folders"
+                      value={query}
+                      onChange={(event) => {
+                        setQuery(event.target.value);
+                        setSelectedId(null);
+                      }}
+                    />
+                  </label>
+                )}
+                <label className="ribbon-field home-sort">
+                  <span>Sort by</span>
+                  <select value={sort} onChange={(event) => setSort(event.target.value as Sort)} disabled={shown.kind === "recent" && !searching}>
+                    {(Object.keys(SORTS) as Sort[])
+                      .filter((s) => shown.kind !== "trash" || s !== "opened")
+                      .map((s) => (
+                        <option key={s} value={s}>
+                          {SORTS[s]}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <div className="home-layout">
+                  <button type="button" className="header-icon" aria-pressed={layout === "grid"} aria-label="Grid" title="Show as a grid" onClick={() => setLayout("grid")}>
+                    <LayoutGrid size={16} aria-hidden="true" />
+                  </button>
+                  <button type="button" className="header-icon" aria-pressed={layout === "list"} aria-label="List" title="Show as a list" onClick={() => setLayout("list")}>
+                    <List size={16} aria-hidden="true" />
+                  </button>
+                </div>
+                {shown.kind !== "trash" && (
+                  <div className="home-new">
                     <button
                       type="button"
-                      className="home-row"
-                      aria-pressed={itemId(item) === selectedId}
-                      onClick={() => setSelectedId(itemId(item))}
-                      onDoubleClick={() => open(item)}
+                      className="secondary"
+                      onClick={() => {
+                        setCreating("folder");
+                        setNewName("New folder");
+                      }}
                     >
-                      {item.kind === "folder" ? <Folder size={16} aria-hidden="true" /> : <Box size={16} aria-hidden="true" />}
-                      {itemName(item)}
+                      <FolderPlus size={16} aria-hidden="true" />
+                      New folder
                     </button>
-                  </td>
-                  <td>{locationOf(home, item)}</td>
-                  <td>{when(shown.kind === "trash" ? deletedAt(item) : item.kind === "folder" ? item.folder.updatedAt : item.project.updatedAt)}</td>
-                  <td>{item.kind === "project" ? when(item.project.lastOpenedAt) : ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    <button type="button" onClick={newProject}>
+                      <Plus size={16} aria-hidden="true" />
+                      New project
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {creating === "folder" && (
+                <form className="home-create" onSubmit={create}>
+                  <label className="field">
+                    <span>Folder name</span>
+                    {/* biome-ignore lint/a11y/noAutofocus: the form opens because the user asked to name a new item */}
+                    <input value={newName} maxLength={120} autoFocus onChange={(event) => setNewName(event.target.value)} />
+                  </label>
+                  <button type="submit" disabled={busy || newName.trim() === ""}>
+                    Create
+                  </button>
+                  <button type="button" className="secondary" onClick={() => setCreating(null)}>
+                    Cancel
+                  </button>
+                  <span className="home-create-where">In {whereNew}</span>
+                </form>
+              )}
+
+              {problem && creating !== "project" && (
+                <p className="form-problem" role="alert">
+                  {problem}
+                </p>
+              )}
+              {shown.kind === "trash" && home !== null && (
+                <p className="home-note">
+                  Items in the trash are removed for good {home.trashRetentionDays} days after they were put there, with
+                  their files. Restore an item to work in it again.
+                </p>
+              )}
+
+              {loaded.kind === "loading" && <Loading label="Loading your projects…" />}
+              {home !== null && items.length === 0 && <Empty section={shown} searching={searching} />}
+              {home !== null && items.length > 0 && layout === "grid" && (
+                <ul className="home-grid" aria-label={`${title}, as a grid`}>
+                  {items.map((item) => (
+                    <li key={itemId(item)}>
+                      <button
+                        type="button"
+                        className="home-card"
+                        aria-pressed={itemId(item) === selectedId}
+                        title={shown.kind === "trash" ? itemName(item) : `${itemName(item)}: double-click to open`}
+                        onClick={() => setSelectedId(itemId(item))}
+                        onDoubleClick={() => open(item)}
+                      >
+                        <Picture item={item} />
+                        <span className="home-card-name">{itemName(item)}</span>
+                        <span className="home-card-meta">{cardMeta(home, item, shown)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {home !== null && items.length > 0 && layout === "list" && (
+                <table className="home-list" aria-label={`${title}, as a list`}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Name</th>
+                      <th scope="col">Location</th>
+                      <th scope="col">{shown.kind === "trash" ? "Put in the trash" : "Last modified"}</th>
+                      <th scope="col">Last opened</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((item) => (
+                      <tr key={itemId(item)} aria-selected={itemId(item) === selectedId}>
+                        <td>
+                          <button
+                            type="button"
+                            className="home-row"
+                            aria-pressed={itemId(item) === selectedId}
+                            onClick={() => setSelectedId(itemId(item))}
+                            onDoubleClick={() => open(item)}
+                          >
+                            {item.kind === "folder" ? <Folder size={16} aria-hidden="true" /> : <Box size={16} aria-hidden="true" />}
+                            {itemName(item)}
+                          </button>
+                        </td>
+                        <td>{locationOf(home, item)}</td>
+                        <td>{when(shown.kind === "trash" ? deletedAt(item) : item.kind === "folder" ? item.folder.updatedAt : item.project.updatedAt)}</td>
+                        <td>{item.kind === "project" ? when(item.project.lastOpenedAt) : ""}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
+          )}
+        </div>
+        {creating === "project" && (
+          <NewProjectDialog
+            where={whereNew}
+            defaultUnitSystem={defaultUnitSystem}
+            busy={busy}
+            problem={problem}
+            onCreate={(made) => void createNew(made)}
+            onCancel={() => {
+              setCreating(null);
+              setProblem(undefined);
+            }}
+          />
         )}
       </main>
 
       <aside className="pane home-info" aria-label="Details">
-        {home !== null && selected !== null ? (
+        {tab !== "projects" ? (
+          <>
+            <h2 className="pane-title">Details</h2>
+            <p className="pane-empty">
+              {tab === "examples"
+                ? "Choose an example to see what it shows and how long it takes to solve."
+                : "Choose a verification case to see its reference value, ClearFEA's result and the difference."}
+            </p>
+          </>
+        ) : home !== null && selected !== null ? (
           <Info
             key={itemId(selected)}
             home={home}
@@ -522,6 +625,71 @@ function Picture({ item }: { item: Item }) {
   );
 }
 
+/**
+ * The start page's New area (SPEC 13.4): Import a STEP file opens the new-project dialog; Start
+ * from an example goes to the Examples tab; Create in Triya CAD 3D is greyed until block T2 (3.7),
+ * drawn from the registry's own entry so the two say the same.
+ */
+function StartNew({ onImport, onExample }: { onImport: () => void; onExample: () => void }) {
+  const cad = command("geometry.cad");
+  const CadIcon = cad.icon;
+  return (
+    <section className="home-start" aria-labelledby="home-start-title">
+      <h2 id="home-start-title" className="home-start-title">
+        New
+      </h2>
+      <div className="home-start-cards">
+        <button type="button" className="home-start-card" onClick={onImport}>
+          <Upload size={22} aria-hidden="true" />
+          <span className="home-start-name">Import a STEP file</span>
+          <span className="home-start-text">Upload a model and start a project from it.</span>
+        </button>
+        <button type="button" className="home-start-card" onClick={onExample}>
+          <LibraryBig size={22} aria-hidden="true" />
+          <span className="home-start-name">Start from an example</span>
+          <span className="home-start-text">A ready-made model with its setup, mesh and results.</span>
+        </button>
+        <button type="button" className="home-start-card" disabled title={cad.tooltip ?? undefined} aria-describedby="home-start-cad">
+          {CadIcon && <CadIcon size={22} aria-hidden="true" />}
+          <span className="home-start-name">
+            {cad.name}
+            <span className="ribbon-tag">planned</span>
+          </span>
+          <span className="home-start-text" id="home-start-cad">
+            Model the part in Triya CAD 3D and send it here. Planned for after launch.
+          </span>
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** The Examples and Verification tabs while the server holds none (SPEC 13.4; M19.6b fills them). */
+function Library({ tab }: { tab: "examples" | "verification" }) {
+  return (
+    <>
+      <div className="home-toolbar">
+        <div className="home-heading">
+          <h1>{tab === "examples" ? "Examples" : "Verification"}</h1>
+        </div>
+      </div>
+      <div className="home-empty">
+        {tab === "examples" ? (
+          <LibraryBig size={40} strokeWidth={1.3} aria-hidden="true" />
+        ) : (
+          <ClipboardList size={40} strokeWidth={1.3} aria-hidden="true" />
+        )}
+        <p>{tab === "examples" ? "This server holds no examples yet." : "This server holds no verification cases yet."}</p>
+        <p className="home-empty-more">
+          {tab === "examples"
+            ? "Ready-made models appear here, each with a picture, what it shows, its analysis type and how long it takes to solve. Opening one shows its setup, mesh and stored results."
+            : "Each verification case and the two acceptance cases appear here, with its reference value, ClearFEA's result and the difference between them."}
+        </p>
+      </div>
+    </>
+  );
+}
+
 function Empty({ section, searching }: { section: Section; searching: boolean }) {
   const text = searching
     ? "No project or folder has that name. Check the spelling, or search for part of the name."
@@ -549,7 +717,8 @@ function FolderTree({
   home: HomeResponse;
   parentId: string | null;
   depth: number;
-  shown: Section;
+  /** The section on show, or null on the Examples and Verification tabs. */
+  shown: Section | null;
   onGo: (section: Section) => void;
 }) {
   const folders = liveFolders(home)
@@ -564,7 +733,7 @@ function FolderTree({
             type="button"
             className="home-nav-item"
             style={{ paddingLeft: `${10 + depth * 14}px` }}
-            aria-current={shown.kind === "folder" && shown.id === folder.id ? "page" : undefined}
+            aria-current={shown !== null && shown.kind === "folder" && shown.id === folder.id ? "page" : undefined}
             onClick={() => onGo({ kind: "folder", id: folder.id })}
           >
             <Folder size={15} aria-hidden="true" />
@@ -754,6 +923,12 @@ function Info({
 function ProjectFacts({ project }: { project: ProjectView }) {
   return (
     <>
+      {project.description !== null && (
+        <>
+          <dt>Description</dt>
+          <dd className="home-details-description">{project.description}</dd>
+        </>
+      )}
       <dt>Unit system</dt>
       <dd>{unitSystemName(project.unitSystem)}</dd>
       <dt>Created</dt>

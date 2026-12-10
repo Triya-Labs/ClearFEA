@@ -83,8 +83,8 @@ async function planProject(
   plan.statements.push(
     db
       .prepare(
-        `INSERT INTO projects (id, owner_id, space_id, name, default_unit_system, folder_id, thumbnail_at)
-         SELECT ?, owner_id, ?, ?, default_unit_system, ?, thumbnail_at FROM projects WHERE id = ? AND space_id = ?`,
+        `INSERT INTO projects (id, owner_id, space_id, name, description, default_unit_system, folder_id, thumbnail_at)
+         SELECT ?, owner_id, ?, ?, description, default_unit_system, ?, thumbnail_at FROM projects WHERE id = ? AND space_id = ?`,
       )
       .bind(copy.id, space, copy.name, copy.folderId, sourceId, space),
   );

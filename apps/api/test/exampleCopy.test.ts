@@ -197,7 +197,7 @@ beforeAll(async () => {
   const o = SYSTEM_ACCOUNT_ID;
   await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO projects (id, owner_id, space_id, name, default_unit_system, thumbnail_at) VALUES (?, ?, ?, 'Plate with a hole', 'metric-mm', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+      "INSERT INTO projects (id, owner_id, space_id, name, description, default_unit_system, thumbnail_at) VALUES (?, ?, ?, 'Plate with a hole', 'The tutorial plate.', 'metric-mm', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
     ).bind(example.projectId, o, s),
     env.DB.prepare(
       `INSERT INTO geometries (id, owner_id, space_id, project_id, name, size_bytes, sha256, status, declared_unit, detected_unit, reading_factor,
@@ -246,7 +246,7 @@ beforeAll(async () => {
 });
 
 interface Copied {
-  project: { id: string; name: string; folderId: string | null; unitSystem: string; thumbnailAt: string | null };
+  project: { id: string; name: string; description: string | null; folderId: string | null; unitSystem: string; thumbnailAt: string | null };
   simulationId: string;
   runId: string;
 }
@@ -273,6 +273,8 @@ describe("copy to my projects", () => {
 
   it("makes a project of the user's own with the example's geometry, setup, saved views, mesh and stored run", async () => {
     expect(mine.project).toMatchObject({ name: "Plate with a hole", folderId: null, unitSystem: "metric-mm" });
+    // The example's description is not copied: the copy is named after the example (ADR-188 item 8).
+    expect(mine.project.description).toBeNull();
     expect(mine.project.thumbnailAt).not.toBeNull();
     const ids = [mine.project.id, mine.simulationId, mine.runId];
     for (const id of ids) expect([example.projectId, example.simulationId, example.runId]).not.toContain(id);
@@ -414,7 +416,8 @@ describe("copy to my projects", () => {
     // The example a visitor opens is as it was.
     const visited = await json<{ simulation: { spec: SimulationSpec } }>(await call("GET", `/api/visit/${EXAMPLE}/simulation`));
     expect(visited.simulation.spec).toEqual(example.spec);
-    expect((await json<{ project: { name: string } }>(await call("GET", `/api/visit/${EXAMPLE}/project`))).project.name).toBe("Plate with a hole");
+    const visitedProject = (await json<{ project: { name: string; description: string | null } }>(await call("GET", `/api/visit/${EXAMPLE}/project`))).project;
+    expect(visitedProject).toMatchObject({ name: "Plate with a hole", description: "The tutorial plate." });
   });
 
   it("writes no ledger entry and counts no solver time, no run of the day and no job of the project", async () => {
