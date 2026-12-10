@@ -2,13 +2,15 @@
 // The dashboard's Settings (M13.3, ADR-128): every setting in its group, each changed on its own
 // and recorded in the event log; the cloud machine sizes switched on (M10.6, ADR-099); and the
 // solver machines with their hours this month (M10.7, ADR-100) or, with MACHINES=vps, the solver
-// host (M12.4, ADR-120).
+// host (M12.4, ADR-120). One reason field above them is taken, not demanded, for the next change
+// made on the tab, and kept with it in the event log (M19.9, ADR-186 item 5).
 
 import type { AdminResponse, AdminSetting, MachineStart, SolverHost, SolverMachines } from "@clearfea/spec";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { fetchSettings, setSetting, switchCloudSize } from "../api/admin";
 import type { ApiResult } from "../api/request";
 import { utc } from "./format";
+import { ReasonField, reasonOf } from "./Reason";
 import { useAdminView } from "./useAdminView";
 import { Loading } from "../ui/Loading";
 
@@ -28,6 +30,7 @@ type SettingsState =
 
 export function SettingsTab({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
   const [state, setState] = useState<SettingsState>({ kind: "loading" });
+  const [reason, setReason] = useState("");
   const view = useAdminView(onSignedOut);
 
   const show = useCallback(
@@ -48,10 +51,15 @@ export function SettingsTab({ onSignedOut }: { onSignedOut: (notice?: string) =>
   }, [show]);
 
   async function save(name: string, value: number): Promise<string | undefined> {
-    const problem = show(await setSetting(name, value));
+    const problem = show(await setSetting(name, value, reasonOf(reason)));
+    if (problem === undefined) setReason("");
     // The Solver machines card shows the hours cap too.
     if (problem === undefined && name === "machine_hours_cap") await view.reload();
     return problem;
+  }
+
+  async function switchSize(name: string, enabled: boolean) {
+    if (await view.change(() => switchCloudSize(name, enabled, reasonOf(reason)))) setReason("");
   }
 
   return (
@@ -61,6 +69,12 @@ export function SettingsTab({ onSignedOut }: { onSignedOut: (notice?: string) =>
         <p className="form-problem" role="alert">
           {state.problem}
         </p>
+      )}
+      {state.kind === "loaded" && (
+        <section className="admin-card admin-reason-card" aria-label="Reason for a change">
+          <ReasonField value={reason} onChange={setReason} required={false} />
+          <p className="sheet-note">Kept with the next setting or machine size you change here, in the event log.</p>
+        </section>
       )}
       {state.kind === "loaded" && (
         <div className="admin-grid">
@@ -92,7 +106,7 @@ export function SettingsTab({ onSignedOut }: { onSignedOut: (notice?: string) =>
             admin={view.state.admin}
             busy={view.busy}
             problem={view.problem}
-            onSwitch={(name, enabled) => view.change(() => switchCloudSize(name, enabled))}
+            onSwitch={(name, enabled) => void switchSize(name, enabled)}
           />
           {view.state.admin.machines === "vps" ? (
             <SolverHostCard host={view.state.admin.solverHost} />

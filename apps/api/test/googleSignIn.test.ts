@@ -179,7 +179,7 @@ describe("Google sign-in", () => {
 
   it("lets in an address the admin added, and locks it out again when it is removed", async () => {
     const { jar: admin } = await signInWithGoogle({ sub: "g-admin", email: ADMIN });
-    const added = await call("POST", "/api/admin/allowed", { jar: admin, json: { email: "  Colleague@Gmail.com " } });
+    const added = await call("POST", "/api/admin/allowed", { jar: admin, json: { email: "  Colleague@Gmail.com ", reason: "Invited to try the beta." } });
     expect(added.status).toBe(200);
     const view = validateAdminResponse(await added.json());
     expect(view.ok && view.value.allowed.map((a) => a.email)).toEqual(["colleague@gmail.com"]);
@@ -200,7 +200,7 @@ describe("Google sign-in", () => {
       ]),
     );
 
-    const removed = await call("DELETE", "/api/admin/allowed/colleague%40gmail.com", { jar: admin });
+    const removed = await call("DELETE", "/api/admin/allowed/colleague%40gmail.com", { jar: admin, json: { reason: "Left the beta." } });
     expect(removed.status).toBe(200);
     // Signed out at once, and refused at the next sign-in although the user row stays.
     expect((await sessionUser(colleague)).status).toBe(401);
@@ -270,13 +270,13 @@ describe("Google sign-in", () => {
     const { jar: admin } = await signInWithGoogle({ sub: "g-admin", email: ADMIN });
     await signInWithGoogle({ sub: "g-stranger", email: "stranger@gmail.com" });
     await signInWithGoogle({ sub: "g-unverified", email: "unverified@gmail.com", verified: false });
-    expect((await call("POST", "/api/admin/allowed", { jar: admin, json: { email: "Colleague@Gmail.com" } })).status).toBe(200);
+    expect((await call("POST", "/api/admin/allowed", { jar: admin, json: { email: "Colleague@Gmail.com", reason: "Invited to try the beta." } })).status).toBe(200);
     await signInWithGoogle({ sub: "g-colleague", email: "colleague@gmail.com" });
-    expect((await call("DELETE", "/api/admin/allowed/colleague%40gmail.com", { jar: admin })).status).toBe(200);
+    expect((await call("DELETE", "/api/admin/allowed/colleague%40gmail.com", { jar: admin, json: { reason: "Left the beta." } })).status).toBe(200);
     // Refused at session creation now, as a known user.
     await signInWithGoogle({ sub: "g-colleague", email: "colleague@gmail.com" });
     expect((await call("PUT", "/api/admin/machine-sizes/large", { jar: admin, json: { enabled: true } })).status).toBe(200);
-    expect((await call("PUT", "/api/admin/machine-hours-cap", { jar: admin, json: { hours: 60 } })).status).toBe(200);
+    expect((await call("PUT", "/api/admin/machine-hours-cap", { jar: admin, json: { hours: 60, reason: "  Budget for the month.  " } })).status).toBe(200);
     // Refused changes are not actions.
     expect((await call("PUT", "/api/admin/machine-sizes/medium", { jar: admin, json: { enabled: false } })).status).toBe(400);
 
@@ -292,6 +292,14 @@ describe("Google sign-in", () => {
       answer.value.events.reverse().map((e) => [e.kind, e.level, e.userId, e.message, e.detail]),
     ).toEqual([
       ["sign_in", "info", adminId, "admin.person@gmail.com signed in with Google.", { method: "google", email: "admin.person@gmail.com" }],
+      // The first-admin rule (M19.9, ADR-186): ADMIN_EMAIL's verified address, while no user held the role.
+      [
+        "admin_action",
+        "info",
+        adminId,
+        "admin.person@gmail.com became the first admin: it is the address ADMIN_EMAIL names, and no user held the admin role.",
+        { action: "first_admin", email: "admin.person@gmail.com" },
+      ],
       [
         "sign_in_refused",
         "warning",
@@ -306,14 +314,14 @@ describe("Google sign-in", () => {
         "A Google sign-in as unverified@gmail.com was refused: Google has not verified the address.",
         { method: "google", email: "unverified@gmail.com", reason: "unverified" },
       ],
-      ["admin_action", "info", adminId, "Invited colleague@gmail.com.", { action: "allowlist_add", email: "colleague@gmail.com" }],
+      ["admin_action", "info", adminId, "Invited colleague@gmail.com.", { action: "allowlist_add", email: "colleague@gmail.com", reason: "Invited to try the beta." }],
       ["sign_in", "info", colleagueId, "colleague@gmail.com signed in with Google.", { method: "google", email: "colleague@gmail.com" }],
       [
         "admin_action",
         "info",
         adminId,
         "Removed colleague@gmail.com from the invited addresses and ended their sessions.",
-        { action: "allowlist_remove", email: "colleague@gmail.com" },
+        { action: "allowlist_remove", email: "colleague@gmail.com", reason: "Left the beta." },
       ],
       [
         "sign_in_refused",
@@ -323,7 +331,7 @@ describe("Google sign-in", () => {
         { method: "google", email: "colleague@gmail.com", reason: "not_invited" },
       ],
       ["admin_action", "info", adminId, "Switched the large machine size on.", { action: "machine_size", size: "large", enabled: true }],
-      ["admin_action", "info", adminId, "Set the monthly machine-hours cap to 60 h.", { action: "machine_hours_cap", hours: 60 }],
+      ["admin_action", "info", adminId, "Set the monthly machine-hours cap to 60 h.", { action: "machine_hours_cap", hours: 60, reason: "Budget for the month." }],
     ]);
   });
 

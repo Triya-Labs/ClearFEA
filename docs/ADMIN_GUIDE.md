@@ -4,7 +4,7 @@ How the admin of a ClearFEA server runs it day to day: inviting and removing eng
 
 In this guide `fea.example.com` stands for your site's domain, as in DEPLOYMENT.md.
 
-The admin is the Google account named by the `ADMIN_EMAIL` variable (DEPLOYMENT.md section 2.3). It is always allowed in, and it is the only account that sees **Admin** in the status bar along the bottom of the workbench and the projects home. Choose it to open the admin dashboard; **Close** goes back. Its tabs are **Overview** (the solver host, the queue and the alerts), **Jobs and runs**, **Users**, **Events** (every sign-in, setting change and alert), **Settings**, **Month** and **Export** (CSV or Excel of any table over a range of days).
+An admin is a user whose role is admin (ADR-186). The first admin is made by the `ADMIN_EMAIL` variable (DEPLOYMENT.md section 2.3): when that Google account signs in and no user is an admin yet, it becomes one, and the **Events** tab records it. That address is always allowed in. Only an admin sees **Admin** in the user menu of the title bar; choose it to open the admin dashboard; **Close** goes back. If you were signed in before your server had roles (before M19.9), sign out and in once to become its admin. Its tabs are **Overview** (the solver host, the queue and the alerts), **Jobs and runs**, **Users**, **Events** (every sign-in, setting change and alert), **Settings**, **Month** and **Export** (CSV or Excel of any table over a range of days).
 
 ![The dashboard's Overview, on a local server: no solver host has checked in and the queue is paused](images/admin/admin-page.png)
 
@@ -19,6 +19,7 @@ The admin is the Google account named by the `ADMIN_EMAIL` variable (DEPLOYMENT.
 7. [A first trial with your engineers](#7-a-first-trial-with-your-engineers)
 8. [When an engineer is stuck](#8-when-an-engineer-is-stuck)
 9. [Examples](#9-examples)
+10. [A second admin, or one fewer](#10-a-second-admin-or-one-fewer)
 
 ## 1. Invite an engineer
 
@@ -30,7 +31,7 @@ The admin is the Google account named by the `ADMIN_EMAIL` variable (DEPLOYMENT.
 An invitation takes these steps. Ask for the exact Google address they will sign in with; many people have a second Google account (a work one, say) that would be refused.
 
 0. **Cloudflare Access (only if the site is behind it):** Cloudflare dashboard → **Zero Trust** → **Access** → **Applications** → the application for `fea.example.com` → **Policies** → the policy for people → add the address (or the rule that covers it) → **Save**. Leave the `Machines` policy alone.
-1. **ClearFEA:** admin dashboard → **Users** → **Allowed addresses** → type the address → **Add**. It is listed in lower case with the time it was added.
+1. **ClearFEA:** admin dashboard → **Users** → **Allowed addresses** → type the address and a reason (who they are, why they are invited) → **Add**. It is listed in lower case with the time it was added, and the reason is kept with the invitation on **Events**.
 2. **Google (while the client is in Testing):** <https://console.cloud.google.com> → your project → **Google Auth Platform** (or **APIs & Services** → **OAuth consent screen**) → **Audience** → **Test users** → **Add users** → the same address → **Save**. While the Google client is in Testing, Google itself refuses anyone not on this list, before ClearFEA sees them (DEPLOYMENT.md section 2.2). Google allows up to 100 test users.
 3. **The invitation:** send them a message like the one below. They need nothing else: no install, no password.
 
@@ -48,13 +49,13 @@ An address is compared exactly after lower-casing, so `first.last@gmail.com` and
 
 ## 2. Remove someone
 
-Admin dashboard → **Users** → **Allowed addresses** → **Remove** next to the address. They are signed out at once and cannot sign in again. Their projects, runs and files stay. Adding the address again lets them back in to the same account, with the same projects and usage.
+Admin dashboard → **Users** → **Allowed addresses** → **Remove** next to the address → type why → **Yes, remove**. They are signed out at once and cannot sign in again. Their projects, runs and files stay. Adding the address again lets them back in to the same account, with the same projects and usage.
 
 You can also remove them from Google's test users and the Access policy, but ClearFEA's list alone is enough.
 
 ## 3. Who uses it
 
-The **Users** tab's table lists everyone who has signed in at least once: name and email from Google, first and last sign-in (UTC), the machine time their jobs used this month, their jobs and failed jobs this month, and whether they can still sign in. The **Month** tab shows a month's jobs, machine time and solver time used per user and per job type beside what the solver host and Cloudflare take a month (set those two on **Settings** → **Hosting**). An invited engineer appears here only after their first sign-in, so an address on the allowed list that has no user row has not tried yet.
+The **Users** tab's table lists everyone who has signed in at least once: name and email from Google, first and last sign-in (UTC), the machine time their jobs used this month, their jobs and failed jobs this month, their role (User or Admin) and whether they can still sign in. The **Month** tab shows a month's jobs, machine time and solver time used per user and per job type beside what the solver host and Cloudflare take a month (set those two on **Settings** → **Hosting**). An invited engineer appears here only after their first sign-in, so an address on the allowed list that has no user row has not tried yet.
 
 The test users `alice` and `bob` appear only on a local `make dev` server; a deployed server has no password sign-in.
 
@@ -68,9 +69,10 @@ Solver time is not money and is not linked to what you pay: the solver host is a
 
 Every import, mesh, run and report runs on your always-on solver host (ADR-106), whose compute manager runs each job in a container of its own in one of two lanes: **solve** (runs; 6 vCPU, 17 GB) and **light** (imports, meshes and reports; 1 vCPU, 4 GB), one job at a time in each (DEPLOYMENT.md section 4.2). The element limits are those measured on a host of the size DEPLOYMENT.md section 4.1 names (ADR-132); the **Settings** tab → **Machine sizes** shows the one size runs are offered, the solve lane.
 
-- **Overview** shows the host's latest CPU, memory and disk (it checks in every 30 s), each lane's running and waiting jobs with their place in the queue, and the alerts. **Pause the queue** holds every new job (one already running finishes); **Resume the queue** lets them start again.
+- **Overview** shows the host's latest CPU, memory and disk (it checks in every 30 s), each lane's running and waiting jobs with their place in the queue, and the alerts. **Pause the queue** holds every new job (one already running finishes); **Resume the queue** lets them start again. A reason typed beside the button is kept with it on **Events**; none is needed.
 - **Alerts** are on the dashboard only; nothing emails you. Each says what to do: host offline (restart the server by hand, DEPLOYMENT.md section 4.4), disk low (section 7.5), out of memory, repeated platform failures, queue paused. While the host is offline new jobs are refused with a plain message and queued work waits; a job that was running is queued again, not counted, at most twice.
-- **Jobs and runs** lists every job with its user, state, tries, time and each try's memory, CPU and disk, and its log. Filter by user, status, type and day.
+- **Jobs and runs** lists every job with its user, state, tries, time and each try's memory, CPU and disk, and its log. Filter by user, status, type and day. **Cancel job** and **Queue again** ask you to confirm with a reason, which **Events** shows with the action.
+- **Reasons** (ADR-186). Cancel, queue again, inviting and removing an address need one; a setting, a machine size and the pause switch take one if you type it (on **Settings**, the field at the top goes with your next change there). Your own records follow the same rules as anyone's.
 - **Redeploying.** A release goes live only when you run **Deploy your own** in your copy of the repository with its tag (ADR-171): the site at once and the solver's worker image within about five minutes, between jobs (DEPLOYMENT.md sections 4.3 and 7.1). Nothing deploys by itself. Never script creating or starting another server.
 
 The **Settings** → **Cloud machines** group (monthly limit of machine hours, start wait, machines at once) applies only to the parked AWS launcher (DEPLOYMENT.md appendix A); leave it as it is.
@@ -141,3 +143,12 @@ The examples are ready-made models every server holds in its **system space**, a
 
 **On your own computer.** `make e2e` loads the examples into the server it starts before its browser tests. Against `make dev`, add a `VERIFY_TOKEN` line of 32 characters or more to `apps/api/.dev.vars`, restart `make dev`, then run `cd verification && CLEARFEA_VERIFY_TOKEN=<the same token> uv run --project ../worker --locked python -m harness.examples --api http://127.0.0.1:8787`.
 
+## 10. A second admin, or one fewer
+
+The dashboard has no control that makes or removes an admin (ADR-173 reading 10, ADR-186). Do it in the database:
+
+1. Invite the person (section 1) and have them sign in once, so that they have a user row.
+2. Cloudflare dashboard → **Storage & databases** → **D1** → your server's database → **Console**, and run `UPDATE users SET role = 'admin' WHERE login = 'their.address@example.com';` (a Google user's login is their address in lower case). They see **Admin** at their next page load. On a local `make dev` server the same statement goes through `pnpm --filter @clearfea/api exec wrangler d1 execute DB --local --command "…"`.
+3. To remove an admin, the same statement with `role = 'user'`. Keep at least one admin: if none is left, the next sign-in of the address `ADMIN_EMAIL` names becomes the admin again.
+
+A change made this way is not on **Events**, since it is made outside ClearFEA; note it yourself.

@@ -39,15 +39,29 @@ export async function recordEvent(db: D1Database, event: NewEvent): Promise<void
   await eventStatement(db, event).run();
 }
 
-/** An action of the admin, for the audit trail, with the job it acted on if any (M13.2). */
+/**
+ * An action of an admin, for the audit trail, with the job it acted on if any (M13.2) and the
+ * reason the admin stated (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored as the detail's
+ * `reason`. A route that demands a reason has checked it before acting; where one is only taken,
+ * none leaves `reason` out. The event is the same whoever's record the action changed, the
+ * admin's own included (SPEC 16.3).
+ */
 export async function recordAdminAction(
   db: D1Database,
   adminId: string,
   message: string,
   detail: Record<string, unknown>,
-  jobId: string | null = null,
+  options: { jobId?: string; reason?: string | null } = {},
 ): Promise<void> {
-  await recordEvent(db, { kind: "admin_action", level: "info", userId: adminId, jobId, message, detail });
+  const reason = options.reason ?? null;
+  await recordEvent(db, {
+    kind: "admin_action",
+    level: "info",
+    userId: adminId,
+    jobId: options.jobId ?? null,
+    message,
+    detail: reason === null ? detail : { ...detail, reason },
+  });
 }
 
 /** When the admin last paused the queue (M13.2, ADR-127), or null when never. */

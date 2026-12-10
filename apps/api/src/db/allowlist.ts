@@ -3,12 +3,18 @@
 // item 3, ADR-097). Not owner-scoped, like `findCredentials`: sign-in runs before anyone is known,
 // and the admin routes call these only after `requireAdmin` has checked the caller.
 
+import type { Role } from "./users";
+
 /** An address as it is stored and compared: trimmed and lower case. */
 export function normalEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-/** True when this is the admin's address. No admin is configured when `adminEmail` is unset. */
+/**
+ * True when this is the address ADMIN_EMAIL names, which may always sign in under the open
+ * default's allowlist and makes the first admin (M19.9, ADR-186). It does not say who is an admin:
+ * the role does (`isAdmin` in users.ts). False when `adminEmail` is unset.
+ */
 export function isAdminEmail(email: string | null, adminEmail: string | undefined): boolean {
   if (email === null || !adminEmail?.trim()) return false;
   return normalEmail(email) === normalEmail(adminEmail);
@@ -65,6 +71,8 @@ export interface UserSummary {
   jobsThisMonth: number;
   /** Of those, the ones that failed, whoever's fault (M13.3). */
   failedJobsThisMonth: number;
+  /** Their role (M19.9, ADR-186). */
+  role: Role;
 }
 
 /**
@@ -85,7 +93,7 @@ export async function listUsers(db: D1Database, range?: { from: string; to: stri
        SELECT u.id, u.name, u.email, u.created_at AS createdAt,
               (SELECT MAX(s.created_at) FROM auth_sessions s WHERE s.user_id = u.id) AS lastSignIn,
               COALESCE(m.seconds, 0) AS machineSecondsThisMonth, COALESCE(m.jobs, 0) AS jobsThisMonth,
-              COALESCE(m.failed, 0) AS failedJobsThisMonth
+              COALESCE(m.failed, 0) AS failedJobsThisMonth, u.role
          FROM users u LEFT JOIN month m ON m.owner_id = u.id ORDER BY u.created_at DESC, u.id`,
     )
     .bind(range?.from ?? null, range?.to ?? null)
