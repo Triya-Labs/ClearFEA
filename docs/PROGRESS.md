@@ -8,6 +8,7 @@ Current state of the project. Update this file at the end of every working sessi
 - **Current milestone:** M18, gate step 1: the extension seam and housekeeping, closed 2026-12-10; M19 (gate step 2) is next. Its housekeeping is done (the contributor agreement, ADR-147; the documents realigned to the specification, 2026-12-09)
 - **Next task:** none of M18's tasks is left. M18.1 to M18.5 (ADR-165 to ADR-170) and M18.6, the "deploy your own" workflow (ADR-171, released by the maintainer on 2026-12-10 with the closed beta's site), are done. The maintainer deleted this repository's deployment values on 2026-12-10, and M18's exit test was checked item by item the same day: every item is met (log, 2026-12-10). M18 closed on 2026-12-10 with a green phase-end run on `main`. Next: M19, gate step 2
 - **The plan for the whole launch gate** (ADR-172) was accepted by the maintainer on 2026-12-10. It places the 81 Phase 0 rows that no gate step names (75 as tasks, 6 after launch), fixes the order across M19 to M24 by dependency, and puts a browser-test tooling task, M19.0, first. M19.0 is the next task
+- **M19 is planned in detail** (ADR-173, proposed 2026-12-10): 34 tasks after M19.0, each with its modules, sections, exit test and what it waits for (`PLAN.md`, M19). Fifteen readings of the specification wait for the maintainer; a task that rests on one does not start before he accepts it. M19.1, M19.16, M19.4a and M19.4b rest on none but reading 8, which M19.4a's own record settles
 - **Blocked on:** nothing. The closed beta's site is retired (2026-12-10); this repository deploys nothing by itself (SPEC 17.12, ADR-171)
 
 ## Milestones
@@ -45,6 +46,46 @@ Status values: Not started, In progress, Verifying, Done.
 ## Current milestone tasks
 
 Copy the task list for the current milestone from `PLAN.md` here when the milestone starts, and tick tasks as they merge.
+
+### M19 Gate step 2, workbench shell (planned in detail 2026-12-10, ADR-173)
+
+Full wording of each task, what it changes, its exit test and what it waits for are in `PLAN.md`. "reading N" is an item of ADR-173 the task waits for.
+
+- [ ] M19.0 Browser-test tooling (sensitive: a dependency manifest)
+- [ ] M19.1 Command registry, with no visible change
+- [ ] M19.2a The four workspaces and the switcher (never cut; reading 2; the maintainer looks at the screenshots)
+- [ ] M19.2b The rest of the catalogue, greyed (never cut; reading 1; the maintainer looks at the screenshots)
+- [ ] M19.2c The layout of SPEC 13.1 (never cut; the maintainer looks at the screenshots)
+- [ ] M19.2d Simple and Advanced modes (leaves the keyword preview out, reading 4)
+- [ ] M19.3 Every existing browser test passes in the new shell; E-13, workspace switching; a phase-end run on `main`
+- [ ] M19.15 The tree's order and names (reading 3)
+- [ ] M19.4a Spaces: the decision record and the migration (sensitive; reading 8)
+- [ ] M19.4b Spaces: the policy function, and the data-access layer switched to it (sensitive)
+- [ ] M19.6a Examples: the manifest, the loader and the first example (sensitive; reading 8)
+- [ ] M19.7a Visitor mode: the routes (sensitive; seam)
+- [ ] M19.7b Visitor mode: the read-only workbench; E-14 (never cut)
+- [ ] M19.6b The Examples and Verification tabs (never cut; readings 5 and 9)
+- [ ] M19.7c Copy to my projects (sensitive; reading 14)
+- [ ] M19.6c The other eleven examples
+- [ ] M19.6d Verification cases as records of the system space
+- [ ] M19.5a Start page at `/app`
+- [ ] M19.5b Project page (reading 7)
+- [ ] M19.9 Admin role (sensitive; readings 10 and 11)
+- [ ] M19.13a Admin: reclassify a failure (physics-critical, the usage ledger; reading 12)
+- [ ] M19.13b Admin: grant time, and what the tabs still lack; E-08 extended
+- [ ] M19.8 GitHub sign-in beside Google (sensitive; seam; reading 13)
+- [ ] M19.16 What the API package's entry gives a server's own routes and hooks: the sign-in gates and `grantSeconds` exported (sensitive; seam; may run early)
+- [ ] M19.11a Selection filter
+- [ ] M19.11b Box select, invert and select other
+- [ ] M19.11c Expand selection
+- [ ] M19.11d Hide, isolate, show all, and the views
+- [ ] M19.12a Dark by default, the keyboard map and the remaining keys
+- [ ] M19.12b The panel contract
+- [ ] M19.12c Typed units in numeric fields (physics-critical: `apps/web/src/units/`)
+- [ ] M19.12d Model info and the remaining tree marks
+- [ ] M19.14a First-run experience
+- [ ] M19.14b The user guide for the new shell
+- [ ] M19.10 Command search (cut 4, last)
 
 ### M18 Gate step 1, seam and housekeeping (started 2026-12-09)
 
@@ -273,6 +314,8 @@ Things only the maintainer can do.
 - [x] Say when the "deploy your own" workflow of gate step 1 may be built (said 2026-12-10; built as M18.6, ADR-171)
 - [x] (done 2026-12-10, reported by the maintainer; a session cannot list a repository's Actions secrets, so this rests on his word) After M18.6 merges (ADR-171): this repository's **Settings** → **Secrets and variables** → **Actions**: delete every repository secret (`CLOUDFLARE_API_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BETTER_AUTH_SECRET`, `WORKER_TOKEN`, `VERIFY_TOKEN`, and `AWS_LAUNCHER_ACCESS_KEY_ID`, `AWS_LAUNCHER_SECRET_ACCESS_KEY` if still there) and every repository variable (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`, `ADMIN_EMAIL`, and `CLEARFEA_DOMAIN`, `CLEARFEA_WORKER_NAME`, `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN` if present); then **Settings** → **Environments** → `production` → **Delete environment** (it may hold its own copies; the Machine logs workflow assumed its AWS role through it). No workflow here needs any of them: the fast tier, phase-end and the contributor-agreement check read none. Then end what they held: the closed beta's Worker, its Cloudflare deploy and R2 tokens, its Access service token and application, and its Google client's address
 - [ ] Answer the open points of ADR-172 that are left (none blocks M19; answered on 2026-12-10 and recorded there: the launch examples and their pictures, project titles on the admin dashboard, V-26, and that the engine's Wave D is merged and its development paused): confirm the engine's commit and the relicensing statement in M20.1's pull request when it opens; linear hexahedra for thermal runs and how preparations are named (questions 3 and 4, needed by M20); the security address (M24.7)
+- [ ] Accept or change the fifteen readings of ADR-173 (gate step 2 in detail): how a launch command that is not built yet shows in the ribbon (1); the specification's names for existing commands, with browser-test selectors following (2); the tree's order (3); the keyword preview (4); where an example's picture comes from (5); the screen sizes of screenshots (6); the project page and its activity log (7); who writes the system-owned space (8); what a visitor sees at `/app` (9); no dashboard control for making an admin (10); which admin actions demand a reason (11); reclassify from user to platform only (12); one address through two sign-in providers is one account (13); a copy of an example copies its files until M20.3 (14); two interface tasks side by side (15). A task that rests on a reading waits for it; M19.1, M19.16, M19.4a and M19.4b wait for none
+- [ ] Look at the screenshots of M19.2a, M19.2b and M19.2c before each merges
 - [ ] Look at the errors found in `docs/SPEC.md` (listed in the same pull request; the file itself was not changed) and correct them through a decision record when convenient
 
 ## After the plan
@@ -298,6 +341,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 - [ ] Read M18.4's physics-critical changes line by line (ADR-168, ADR-169): `apps/api/migrations/0041_usage_seconds.sql` and `apps/api/src/billing/`; and decide whether the cloud launcher's failure message ("nothing is charged", `apps/api/src/launcher/index.ts`) should say "no solver time is counted", left as it was because the launcher's code is yours to review (ADR-106)
 
 ## Handoff notes
+
+> Gate step 2 planned in detail (2026-12-10, ADR-173, proposed; documents only, no code, no physics-critical module, ledger or seam touched). M19 is 34 tasks after M19.0; the numbers M19.0 to M19.14 stay and split tasks carry letters, with two new tasks: M19.15, the tree's order, and M19.16, the API package's entry exporting the sign-in gates and `grantSeconds` (today it exports only `buildWorker`, `buildApp`, `openDefaults` and the seam's types, so a server's own route cannot tell who is signed in). **Read a task's block in `PLAN.md` before starting it:** it names the modules, the sections, the exit test and what it waits for, and "reading N" beside a task means it waits for the maintainer's answer to item N of ADR-173. What the code showed while planning: the two ribbon components hold about 50 commands and controls, and only E-01 finds anything by the ribbon (the browser tests work through the tree and the panels), so the registry (M19.1) can be seen to change nothing; the status bar holds Profile, Usage and Admin, which SPEC 13.1 moves to the title bar's user menu (M19.2c), and E-01, E-06, E-08 and E-10 find them there by name; 20 modules of `apps/api/src/db/` name an owner and the file keys are `owners/<id>/`, so a personal space with the user's id moves no file; nothing writes a return entry to the ledger yet, so M19.13a adds the first writer in `billing/ledger.ts`; `apps/web/src/units/` is physics-critical, so typed units are their own task (M19.12c); the topology file has no radius per face, so "same fillet radius" waits for the adapter's topology. Surprising: the specification gives three different trees (2.1, 13.1 and the code after ADR-134), and its keyword preview has no source that keeps the hard rule that only the deck generator writes deck content. Four questions for the planning of M22 and M24 are written under those milestones in `PLAN.md`. Next: M19.1 in the interface lane and M19.4a in the server lane, once M19.0 is merged; neither waits for a reading, and neither does M19.16. Next free ADR 174.
 
 > The launch plan (2026-12-10, ADR-172, accepted by the maintainer the same day; documents only). M19.0 goes first and alone; then M19.1 (interface lane) and M19.4 (server lane) may run side by side, as `PLAN.md`, "The launch scope and the order across milestones", allows. Each milestone still opens with a short planning pull request that splits tasks found too large. The open points for the maintainer are in "Maintainer to-do"; the errors found in `docs/SPEC.md` while planning are in the log entry of 2026-12-10 and in the pull request, and the file itself was not changed.
 
@@ -682,6 +727,7 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 
 ### 2026-12-10
 
+- Gate step 2 planned in detail, ADR-173 (proposed; documents only). `PLAN.md` M19: eight tasks split (M19.2 into four, M19.4 into two, M19.5 into two, M19.6 into four, M19.7 into three, M19.11 into four, M19.12 into four, M19.13 and M19.14 into two each) and two added (M19.15, the tree's order; M19.16, the sign-in gates and `grantSeconds` exported from the API package's entry), 34 after M19.0, each with the modules it changes, the sections it implements, its exit test and what it waits for; the flags (physics-critical: M19.12c and M19.13a; the ledger: M19.13a; seam: M19.16, M19.8, M19.7a; sensitive: M19.0, M19.4a, M19.4b, M19.6a, M19.7a, M19.7c, M19.8, M19.9, M19.13a, M19.16); what may run side by side; the cut-line task (M19.10) last. `SPEC-STATUS.md` names the part that delivers each row. Fifteen places where the specification is unclear, says two things or differs from the code are listed in ADR-173 with a proposed reading each, and five errors in `docs/SPEC.md` are reported there and in the pull request; the file itself was not changed.
 - A plan for the whole launch gate, ADR-172, accepted by the maintainer the same day with every recommendation as written (documents only; no code, no physics-critical module, ledger or seam touched). `PLAN.md` gains the order across M19 to M24 by dependency, with lanes and bottleneck files, a browser-test tooling task M19.0, and 20 tasks that place 75 of the 81 Phase 0 rows no gate step names; 6 rows and 4 parts wait for the first releases after launch. `SPEC-STATUS.md` names a task in every Plan column. Learned from reading the specification end to end against the plan: two of the twelve launch examples of gate step 2 need work of steps 3 and 4 (the nozzle's classification lines, the stepped shaft's hexahedral mesh); the browser test of SPEC 19.5 covers admin actions that no gate step built; SPEC 2.2.1 lists weak springs at launch where 7.6 places them in Phase 1; SPEC 11.1 cites the safety factor as 11.7 where the tool is 11.5; the roadmap page that planned items link to (13.2 rule 6, 20.4) has no stated home in this repository.
 
 - M18's exit test (SPEC 20.2, step 1), checked item by item on `main` 6e65f4e. (1) `make test` green with the three seam suites of SPEC 17.14: the fast tier on `main` ([run 48499601660](https://github.com/Triya-Labs/ClearFEA/actions/runs/48499601660)) and again in a session (spec 155, web 510, API 525 Vitest tests, 822 + 94 pytest); the suites against `openDefaults`, the recording fake and the denying fake are in `apps/api/test/extensions.test.ts`. (2) Ledger tests green: `billing.test.ts` with `extensions.test.ts`, 76 of 76. (3) The word check (`apps/web/test/words.test.ts`) finds no forbidden word, 5 of 5. (4) No workflow here can reach a live deployment: `deploy.yml` (Deploy your own) starts by hand only, is disabled in this repository, and reads only repository values, which were deleted on 2026-12-10 together with the `production` environment; `live-checks.yml` starts by hand with a typed address and reads only `VERIFY_TOKEN` and `CF_ACCESS_CLIENT_ID`/`_SECRET`, now absent, so it can reach no more than any visitor; `machine-logs.yml` assumes an AWS role through the deleted `production` environment and reads only `AWS_REGION` and `AWS_DEPLOY_ROLE_ARN`, now absent; `fast.yml`, `phase-end.yml` and `nightly.yml` read no secret or variable. The phase-end run on `main` ([run 48505153159](https://github.com/Triya-Labs/ClearFEA/actions/runs/48505153159)) passed `make verify` (full tier) and 11 of 12 browser tests; E-08 expected free storage of 5 GiB where migration 0041 sets 2 GiB (ADR-164), and now expects 2. Learned: the browser tests read settings' starting values, so a migration that changes one needs a phase-end run before its milestone closes, not only the fast tier.

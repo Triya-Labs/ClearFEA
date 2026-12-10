@@ -14,7 +14,7 @@ The map from `docs/SPEC.md` (version 3.0, intent) to the code (what exists). Rea
 | Status | **Built**: the code does what the row says. **Partly**: some of it exists; the Note says what is missing or different. **Not built**: nothing of it exists |
 | Evidence | The file that shows the status. For "Not built" it is the file where the feature would be seen and is not |
 | Oct | The feature number in the October specification's table of 59 (retired, SPEC 20.6), for anyone following older notes. "–" where the October table had no such feature |
-| Plan | The task of `docs/PLAN.md` that delivers what is missing. "–": nothing is missing. "after launch": left for the first releases after launch (see the last section). Until 2026-12-10 a row that no gate step of SPEC 20.2 names read "not placed"; ADR-172 gives each such row a task or "after launch" |
+| Plan | The task of `docs/PLAN.md` that delivers what is missing. "–": nothing is missing. "after launch": left for the first releases after launch (see the last section). Until 2026-12-10 a row that no gate step of SPEC 20.2 names read "not placed"; ADR-172 gives each such row a task or "after launch". Since 2026-12-10 a row of M19 names the part of its task that delivers it (ADR-173) |
 
 Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.schema.json`; `prerun.ts` is `packages/spec/src/prerun.ts`; `deck/` is `worker/clearfea_worker/deck/`; `results/` is `worker/clearfea_worker/results/`; `web/` is `apps/web/src/`; `api/` is `apps/api/src/`.
 
@@ -23,7 +23,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | SPEC | Item | Status | Evidence | Oct | Plan | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2.1 | One analysis type per simulation; tree shows only the relevant nodes | Built | `sim.schema` (`AnalysisType`), `web/layout/SimulationTree.tsx` | 15 | – | The type can be changed later in the Analysis type panel |
-| 2.1 | Tree order of the specification; Saved selections, Output requests nodes | Partly | `web/layout/SimulationTree.tsx` | 4 | M19.2 | The tree is Geometry, Analysis type, Bonds, Materials, Boundary conditions, Meshes, Simulation control, Runs, Report (ADR-134). No saved selections, no output requests |
+| 2.1 | Tree order of the specification; Saved selections, Output requests nodes | Partly | `web/layout/SimulationTree.tsx` | 4 | M19.15; the two nodes with M20.10 and M21.9 | The tree is Geometry, Analysis type, Bonds, Materials, Boundary conditions, Meshes, Simulation control, Runs, Report (ADR-134). No saved selections, no output requests |
 | 2.2.1 | Linear static: deck (`*STATIC`, `SOLVER=`, U, S, E, reactions per support set) | Partly | `deck/generator.py` (`*STATIC`, `*NODE FILE`, `*EL FILE`, `*NODE PRINT`) | 15 | M21.7 | No `ERR` request, so no error estimate |
 | 2.2.1 | L1: "Large deflection: Off" shown read-only | Not built | `web/setup/` | – | M21.9 | |
 | 2.2.1 | L2: solver type; weak springs; output requests | Partly | `sim.schema` (`Solver`), `web/setup/RunPanel.tsx` | 15 | M21.9; weak springs after launch | The solver is chosen among PaStiX, SPOOLES and two iterative solvers; there are no levels, no weak springs, no output requests |
@@ -37,7 +37,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 2.2.3 | Steady-state thermal: deck, validation, temperature and heat flux, heat flow per load | Built | `deck/generator.py` (`*HEAT TRANSFER, STEADY STATE`), `deck/loads/heat.py`, `results/heat.py`, `prerun.ts` (`thermalProblems`) | 14, 15 | – | Radiation to ambient is built. No initial temperature, no L3 settings |
 | 2.2.4 | Thermal stress: one run, a thermal step then a static step on the same mesh; stress-free temperature; uniform temperature shortcut | Built | `deck/generator.py`, `sim.schema` (`stressFreeTemperature`, `TemperatureLoad`), ADR-067 | 15 | – | |
 | 2.2.4 | Thermal and mechanical strain as separate results | Not built | `packages/spec/result-fields.md` | 23 | M21.7 | Only total strain is written |
-| 2.3 | Settings exposure by level (L1, L2, L3); keyword preview | Not built | `web/setup/` | – | M19.2 | No Simple and Advanced modes. The deck is viewable and downloadable after a run (`web/setup/RunPanel.tsx`) |
+| 2.3 | Settings exposure by level (L1, L2, L3); keyword preview | Not built | `web/setup/` | – | M19.2d; the keyword preview is open (ADR-173 reading 4) | No Simple and Advanced modes. The deck is viewable and downloadable after a run (`web/setup/RunPanel.tsx`) |
 
 ## 3. Geometry pipeline
 
@@ -53,8 +53,8 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 3.1 | Healing options, visible and chosen per import | Not built | `worker/clearfea_worker/geometry/importer.py` | 2 | M20.10 | |
 | 3.2 | Healing pipeline and the geometry check panel (all eight checks) | Not built | `web/geometry/GeometryPanel.tsx` | 2 | M20.2, M20.10 | The import refuses a file with no solids; nothing else is checked or healed |
 | 3.3 | Body list | Partly | `web/setup/BodyPanels.tsx`, `web/layout/Viewer.tsx` (Bodies panel) | 4 | M20.10 | Names, a material per body, hide and show, see-through display. No rename, colour, isolate, suppress, or volume and mass readout |
-| 3.3 | Selection filter toolbar | Partly | `web/viewer/ModelView.ts` | 4 | M19.11 | Faces or edges are picked, as the open panel asks; no body or vertex picking, no toolbar or keys |
-| 3.3 | Box select; expand selection; invert; select other | Not built | `web/viewer/ModelView.ts` | 4 | M19.11 | A click toggles one face or edge |
+| 3.3 | Selection filter toolbar | Partly | `web/viewer/ModelView.ts` | 4 | M19.11a | Faces or edges are picked, as the open panel asks; no body or vertex picking, no toolbar or keys |
+| 3.3 | Box select; expand selection; invert; select other | Not built | `web/viewer/ModelView.ts` | 4 | M19.11b, M19.11c; "same fillet radius" with M20.10 | A click toggles one face or edge |
 | 3.3 | Saved selections panel | Not built | `sim.schema` | 4 | M20.10 | |
 | 3.3 | Split body by plane | Not built | – | 5 | M20.3, M20.10 | |
 | 3.3 | Imprint between touching bodies | Not built | `worker/clearfea_worker/geometry/bonds.py` | 6 | M20.3, M20.10 | Bonds are found without imprinting (ADR-059) |
@@ -66,14 +66,14 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 3.3 | Measure; mass properties | Not built | `web/layout/Viewer.tsx` | 4 | M20.10 | |
 | 3.4 | Re-mapping rules between preparations | Not built | – | 32 | M20.3 | Assignments store face and body tags only (`sim.schema`); no fingerprints |
 | 3.5 | Orbit, pan, zoom; fit | Built | `web/viewer/ModelView.ts`, `web/layout/Viewer.tsx` | 3 | – | `F` frames the model; a button gives the isometric view |
-| 3.5 | Views: orientation cube | Partly | `web/viewer/ViewCube.tsx` | 3 | M19.11 | The cube is built; the numpad keys are not |
-| 3.5 | Hide, isolate, show; render modes; hover tooltip | Partly | `web/layout/Viewer.tsx` (Bodies, Display style) | 3 | M19.11 | Hide and show per body, three display styles and hover text are built; no isolate, no function keys |
+| 3.5 | Views: orientation cube | Partly | `web/viewer/ViewCube.tsx` | 3 | M19.11d | The cube is built; the numpad keys are not |
+| 3.5 | Hide, isolate, show; render modes; hover tooltip | Partly | `web/layout/Viewer.tsx` (Bodies, Display style) | 3 | M19.11d | Hide and show per body, three display styles and hover text are built; no isolate, no function keys |
 | 3.5 | Section plane | Built | `web/viewer/section.ts`, `web/layout/Viewer.tsx` (Cut plane) | 3 | – | Works on geometry, mesh and results (ADR-094) |
-| 3.5 | Box select; axis-locked orbit (G) | Not built | `web/viewer/ModelView.ts` | 3 | M19.11; axis-locked orbit after launch | |
+| 3.5 | Box select; axis-locked orbit (G) | Not built | `web/viewer/ModelView.ts` | 3 | M19.11b; axis-locked orbit after launch | |
 | 3.5 | Named camera views (G) | Built | `api/routes/` (views), `web/setup/useViews.ts`, ADR-055 | 22 | – | |
 | 3.6 | Display mesh in ClearFEA's own format with a face index | Built | `packages/spec/display-mesh.md`, `worker/clearfea_worker/geometry/display.py` | 3 | – | |
 | 3.6 | Import in a Light slot with its own caps; the engine's kernel | Partly | `worker/clearfea_worker/manager/config.py` (`DEFAULT_LIGHT`) | – | M20.2, M24.1 | Import runs in the light lane (1 CPU, 4 GB) under the manager; without the manager, in the one worker container |
-| 3.7 | Geometry from Triya CAD 3D | Not built | – | – | After launch (T2) | Shown greyed on the start page at launch (M19.5) |
+| 3.7 | Geometry from Triya CAD 3D | Not built | – | – | After launch (T2) | Shown greyed on the start page at launch (M19.5a) |
 | 3.8 | Preparations and the prep recipe (all eight rules) | Not built | `apps/api/migrations/` (no preparation table) | – | M20.3 | A simulation points straight at a geometry |
 
 ## 4. Meshing
@@ -193,7 +193,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 10.6 | Stop limit | Partly | `packages/spec/src/stopLimit.ts`, ADR-087 | 24 | M23.2 | A multiple of the estimate; not yet capped by a lane |
 | 10.6 | Notifications: in-app and browser | Not built | `web/ui/` | 24 | M22.6 | Toasts exist for other things; nothing tells the user a run has ended when the page is not open on it |
 | 10.7 | Failure classes user and platform; what is counted | Built | `api/jobs/outcome.ts`, `api/billing/ledger.ts`, ADR-089, ADR-108 | 24 | – | Platform faults are queued again at most twice (`MAX_ATTEMPTS` 3) |
-| 10.7 | An admin reclassifies a failure with a reason | Not built | `api/routes/admin.ts` | 31 | M19.13 | |
+| 10.7 | An admin reclassifies a failure with a reason | Not built | `api/routes/admin.ts` | 31 | M19.13a | |
 
 ## 11. Results and post-processing
 
@@ -240,25 +240,25 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 
 | SPEC | Item | Status | Evidence | Oct | Plan | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 13.1 | Layout: title bar, ribbon, tree, viewer, settings panel, status bar with a job strip | Partly | `web/layout/` (`AppHeader`, `Ribbon`, `SimulationTree`, `Viewer`, `SettingsPanel`, `StatusBar`), `web/workbench/JobStrip.tsx` | 3, 16 | M19.2 | No workspace switcher, no command search, no bottom dock with a Messages pane |
-| 13.2 | The four workspaces and their rules | Not built | `web/layout/Ribbon.tsx` | – | M19.2 | One ribbon with five tabs: Model, Setup, Mesh, Solve, Results (ADR-094, ADR-118) |
-| 13.3 | Ribbon catalogue from one command registry; planned items greyed | Not built | `web/layout/Ribbon.tsx`, `web/layout/ResultRibbon.tsx` | – | M19.1, M19.2 | Commands are written into the two ribbon components |
+| 13.1 | Layout: title bar, ribbon, tree, viewer, settings panel, status bar with a job strip | Partly | `web/layout/` (`AppHeader`, `Ribbon`, `SimulationTree`, `Viewer`, `SettingsPanel`, `StatusBar`), `web/workbench/JobStrip.tsx` | 3, 16 | M19.2a, M19.2c | No workspace switcher, no command search, no bottom dock with a Messages pane |
+| 13.2 | The four workspaces and their rules | Not built | `web/layout/Ribbon.tsx` | – | M19.2a; rule 5 M19.2d; rule 6 M19.2b | One ribbon with five tabs: Model, Setup, Mesh, Solve, Results (ADR-094, ADR-118) |
+| 13.3 | Ribbon catalogue from one command registry; planned items greyed | Not built | `web/layout/Ribbon.tsx`, `web/layout/ResultRibbon.tsx` | – | M19.1, M19.2a, M19.2b | Commands are written into the two ribbon components |
 | 13.3 | Prepare commands at launch | Partly | `web/layout/Ribbon.tsx` | 1 to 9 | M20.10 | Exist today: Import STEP, Body list, Coordinate system, mesh Settings, Generate, sizes on faces, edges and bodies |
 | 13.3 | Model commands at launch | Partly | `web/layout/Ribbon.tsx` | 11 to 14 | M21.2 to M21.4, M21.9, M20.13 | Exist today: New material, Library, Bonds, the four supports, the six structural and body loads, five thermal conditions, Analysis type. Missing (M21.9; Swap sides with M20.13): Heat flow, a separate Acceleration, Output requests, Swap sides |
 | 13.3 | Solve commands at launch | Partly | `web/layout/Ribbon.tsx`, `web/setup/RunPanel.tsx`, `web/setup/RunsPanel.tsx` | 24 | M21.9, M23.5 | Exist today: solver and estimate, Solve, Stop, stop limit, deck, log, raw output, the runs list with rerun and pin. Missing: Check model as a command, Threads |
 | 13.3 | Results and Report commands at launch | Partly | `web/layout/ResultRibbon.tsx` | 22, 27 | M21.1, M21.5 | Exist today: every Display, View and Export command, Probe, Min and max, Statistics, Reactions, Safety factor, Share link, the report commands. Missing: Linearize, Path plot, XY plot |
-| 13.3 | Tools tab | Not built | `web/layout/Ribbon.tsx` | 33 | M19.2, M19.12, M22.6 | Units, the user guide link and the projects home exist elsewhere in the interface; Model info, Keyboard map, Feedback, Undo and redo do not |
+| 13.3 | Tools tab | Not built | `web/layout/Ribbon.tsx` | 33 | M19.2a, M19.11d, M19.12a, M19.12d, M22.6 | Units, the user guide link and the projects home exist elsewhere in the interface; Model info, Keyboard map, Feedback, Undo and redo do not |
 | 13.4 | Start page: Recent and Projects | Built | `web/home/HomePage.tsx`, `api/routes/projects.ts`, `api/routes/trash.ts`, ADR-114 | – | – | |
-| 13.4 | Start page: New cards, Examples and Verification tabs, Usage | Not built | `web/home/HomePage.tsx` | – | M19.5, M19.6 | |
-| 13.4 | Visitor mode | Not built | `api/session/index.ts` | – | M19.7 | Every route but the share link needs a signed-in user |
+| 13.4 | Start page: New cards, Examples and Verification tabs, Usage | Not built | `web/home/HomePage.tsx` | – | M19.5a, M19.6a to M19.6d | |
+| 13.4 | Visitor mode | Not built | `api/session/index.ts` | – | M19.7a, M19.7b | Every route but the share link needs a signed-in user |
 | 13.5 | Command search (cut 4) | Not built | – | – | M19.10 | |
-| 13.6 | Tree status marks | Partly | `web/layout/SimulationTree.tsx`, `web/setup/spec.ts`, ADR-027 | 16 | M19.12, M20.3 | Complete, missing, error and job-state marks. No suppressed, potential-problem or outdated marks |
-| 13.7 | Settings panel conventions | Partly | `web/layout/SettingsPanel.tsx`, `web/setup/fields.tsx` | – | M19.12 | Panels save shortly after each edit (ADR-027), not on Enter with Esc to discard. No typed units ("25 mm"), no help icon per field, no table graph |
-| 13.8 | New-project dialog; project page | Partly | `web/home/HomePage.tsx`, `web/workbench/` | – | M19.5 | Projects are private with no visibility switch. A project is opened as its workbench; there is no page with a runs table, reports and an activity log |
+| 13.6 | Tree status marks | Partly | `web/layout/SimulationTree.tsx`, `web/setup/spec.ts`, ADR-027 | 16 | M19.12d, M20.3 | Complete, missing, error and job-state marks. No suppressed, potential-problem or outdated marks |
+| 13.7 | Settings panel conventions | Partly | `web/layout/SettingsPanel.tsx`, `web/setup/fields.tsx` | – | M19.12b, M19.12c | Panels save shortly after each edit (ADR-027), not on Enter with Esc to discard. No typed units ("25 mm"), no help icon per field, no table graph |
+| 13.8 | New-project dialog; project page | Partly | `web/home/HomePage.tsx`, `web/workbench/` | – | M19.5a, M19.5b | Projects are private with no visibility switch. A project is opened as its workbench; there is no page with a runs table, reports and an activity log |
 | 13.8 | Run dialog | Partly | `web/setup/RunPanel.tsx` | 24 | M18.4, M22.4, M23.2 | Estimate, size and stop limit in the Simulation control panel, in amounts as well as time. Refusals are shown in the API's words |
-| 13.9 | First-run experience | Not built | `web/App.tsx` | 33 | M19.6, M19.14 | The tutorial is a guide (`docs/USER_GUIDE.md`) and a STEP file the user uploads. No guided overlay |
-| 13.10 | Keyboard shortcuts | Not built | `web/layout/Viewer.tsx` | 33 | M19.2, M19.12 | Only `F` (frame) and Esc (clear selection) |
-| 13.11 | Dark and light themes | Partly | `web/layout/theme.ts` | 33 | M19.12 | Both exist; light is the default where the specification says dark |
+| 13.9 | First-run experience | Not built | `web/App.tsx` | 33 | M19.6a, M19.14a, M19.14b | The tutorial is a guide (`docs/USER_GUIDE.md`) and a STEP file the user uploads. No guided overlay |
+| 13.10 | Keyboard shortcuts | Not built | `web/layout/Viewer.tsx` | 33 | M19.2a, M19.2c, M19.11a to M19.11d, M19.12a | Only `F` (frame) and Esc (clear selection) |
+| 13.11 | Dark and light themes | Partly | `web/layout/theme.ts` | 33 | M19.12a | Both exist; light is the default where the specification says dark |
 | 13.11 | Accessibility target; screen sizes | Partly | `web/` (ARIA labels throughout) | – | after launch | Labels and roles are present; no conformance check has been made |
 | 13.12 | The stack | Built | `apps/web/package.json`, `web/styles.css`, `web/viewer/ModelView.ts` | 3 | – | |
 
@@ -272,10 +272,10 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 14.1 | Session list with "sign out the other browsers" | Built | `api/routes/profile.ts` | 25 | – | |
 | 14.1 | Local test logins | Built | `api/session/password.ts`, `apps/api/seed/test-users.sql` | – | – | |
 | 14.1 | Request rate limit, 120 a minute | Built | `apps/api/scripts/productionConfig.mjs` (`API_RATE_LIMIT`) | 20 | – | Added to the production configuration only |
-| 14.2 | Spaces; the policy function; the system space | Not built | `api/db/` | 52 | M19.4 | Every record has an owner id; files are under `owners/<id>/` |
+| 14.2 | Spaces; the policy function; the system space | Not built | `api/db/` | 52 | M19.4a, M19.4b | Every record has an owner id; files are under `owners/<id>/` |
 | 14.3 | Private, always | Built | `api/db/projects.ts`, `apps/api/test/isolation.test.ts` | – | – | |
 | 14.3 | Share link | Built | `api/routes/shareLinks.ts`, ADR-083 | 56 | – | |
-| 14.3 | Copy from an example | Not built | – | – | M19.7 | |
+| 14.3 | Copy from an example | Not built | – | – | M19.7c | |
 | 14.3 | Storage limit per user | Partly | `apps/api/migrations/0019_storage.sql`, `api/db/storage.ts` | 26 | M23.5 | See "Starting values" below |
 | 14.3 | Trash, 30 days | Built | `api/db/trash.ts`, `apps/api/migrations/0032_trash_retention.sql`, ADR-133 | – | – | |
 | 14.4 | The Publish hook | Not built | – | – | M22.5 | |
@@ -302,9 +302,9 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 16.1 item 2 | Every action logged, with a reason where it affects a user | Partly | `api/db/events.ts`, ADR-125 | 31 | M19.9 | Admin actions write events; none takes a reason |
 | 16.1 item 3 | Numbers only | Built | `api/routes/admin.ts`, ADR-113 | 31 | – | |
 | 16.1 item 4 | Solver-time wording | Not built | `web/admin/CostsTab.tsx` | 31 | M18.4 | |
-| 16.2 | Overview | Partly | `web/admin/OverviewTab.tsx`, `api/routes/admin.ts` (`alerts`) | 31 | M19.13 | The six alerts, jobs per lane and the pause switch are built. "Active users today" is not shown |
-| 16.2 | Jobs and runs | Partly | `web/admin/JobsTab.tsx`, `api/routes/admin.ts` | 31 | M19.13 | Built with cancel and re-queue. No reclassify action |
-| 16.2 | Users | Partly | `web/admin/UsersTab.tsx`, `packages/spec/schemas/admin.schema.json` (`AdminUser`) | 31 | M19.13 | Name, email, first and last sign-in, machine time, jobs, failed jobs, the allowlist. No sign-in provider, no storage, no "grant time" |
+| 16.2 | Overview | Partly | `web/admin/OverviewTab.tsx`, `api/routes/admin.ts` (`alerts`) | 31 | M19.13b | The six alerts, jobs per lane and the pause switch are built. "Active users today" is not shown |
+| 16.2 | Jobs and runs | Partly | `web/admin/JobsTab.tsx`, `api/routes/admin.ts` | 31 | M19.13a | Built with cancel and re-queue. No reclassify action |
+| 16.2 | Users | Partly | `web/admin/UsersTab.tsx`, `packages/spec/schemas/admin.schema.json` (`AdminUser`) | 31 | M19.13b | Name, email, first and last sign-in, machine time, jobs, failed jobs, the allowlist. No sign-in provider, no storage, no "grant time" |
 | 16.2 | Events; Settings; Costs; Export | Built | `web/admin/`, `api/db/settings.ts`, `api/export/` | 31 | – | |
 | 16.4 | Routes under `/api/admin/x/` for a larger console | Built | `api/buildWorker.ts` (`extraRoutes`), `apps/api/test/extensions.test.ts` | – | – | A server's own routes are mounted there, behind the admin routes' sign-in and admin check (M18.2, ADR-166); this repository has none of its own |
 
@@ -324,7 +324,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 17.6 | Files stored once by content hash | Partly | `api/db/meshes.ts`, ADR-047, `api/routes/geometries.ts`, `apps/api/migrations/0040_geometry_sha256.sql` | – | M20.3 | Meshes are reused by a settings hash. A geometry's SHA-256 is taken at upload and stored on its record (M18.2, ADR-166); identical geometry files are still stored once per upload |
 | 17.6 | Hosts move files through presigned URLs; uploads stream through the Worker | Built | `api/jobs/presign.ts`, `api/routes/geometries.ts` | 18 | – | |
 | 17.7 | Database rules 1, 2, 5 | Built | `api/db/`, `apps/api/migrations/` | – | – | Plain numbered migrations; all access through `api/db/` with an owner id; the simulation spec carries a version |
-| 17.7 | Rule 3, space-owned records | Not built | `api/db/` | 52 | M19.4 | |
+| 17.7 | Rule 3, space-owned records | Not built | `api/db/` | 52 | M19.4a, M19.4b | |
 | 17.7 | Rule 6, a nightly export and a restore drill | Not built | `api/buildWorker.ts` (`scheduled`) | – | M24.8 | |
 | 17.8 | Metering: a `job_stats` row per try, `host_stats` | Built | `apps/api/migrations/0031_statistics.sql`, `api/db/stats.ts` | 10 | M23.1 | Without the additions (slot class, element counts per type, threads, the estimate) |
 | 17.8 | Estimator; telemetry from real runs | Partly | `packages/spec/estimator.json`, `worker/benchmarks/solver/` | 10 | M23.3 | Fitted from the benchmark only |
@@ -350,7 +350,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 18.5 | `SECURITY.md`, `CODEOWNERS`, a pull-request template, a labeler for sensitive paths | Not built | `.github/` | – | M24.7 | |
 | 18.5 | No deployment secrets in this repository | Partly | `.github/workflows/deploy.yml` | – | M18.6 | The workflow reads only the caller's own values (ADR-171); the repository's settings still hold the closed beta's until the maintainer deletes them (`PROGRESS.md`, "Maintainer to-do") |
 | 18.6 | User guide; verification results | Built | `docs/USER_GUIDE.md`, `docs/VERIFICATION_RESULTS.md` | 29, 33 | – | The published results page is from the run of 27 cases; 30 exist |
-| 18.6 | Known limitations page; keyboard map; licences in an About box | Not built | – | 33 | M24.5, M19.12 | The keyboard map is M19.12 |
+| 18.6 | Known limitations page; keyboard map; licences in an About box | Not built | – | 33 | M24.5, M19.12a | The keyboard map is M19.12a |
 
 ## 19. Verification and QA
 
@@ -365,7 +365,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 19.3 | Release gating; versions pinned per run | Partly | `sim.schema` (`RunSoftware`), `.github/workflows/phase-end.yml` | 29 | M24.6 | Versions are recorded on every run; the phase-end run gates a milestone |
 | 19.4 | Known-issues advisory page | Not built | – | 29 | M24.5 | |
 | 19.5 | Gates for the launch features | Not built | – | – | Each with its task | |
-| 19.6 | Verification examples: open, copy, run, compare | Not built | `verification/results/`, `docs/VERIFICATION_RESULTS.md` | – | M19.5, M21.6 | The results are published as a page of the repository (ADR-092) |
+| 19.6 | Verification examples: open, copy, run, compare | Not built | `verification/results/`, `docs/VERIFICATION_RESULTS.md` | – | M19.6b, M19.6d, M21.6 | The results are published as a page of the repository (ADR-092) |
 
 ## Where the code contradicts what the specification calls "as built"
 
