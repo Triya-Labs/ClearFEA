@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "material-1" }],
+  "materials": [
+    {
+      "id": "material-1",
+      "name": "Carbon steel AISI 1025",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 29000, "unit": "ksi" },
+      "poissonsRatio": 0.32,
+      "density": { "value": 0.284, "unit": "lb/in³" },
+      "thermalExpansion": null,
+      "yieldStrength": { "value": 36, "unit": "ksi" },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 2.2.1.0(b), page 2-7: AISI 1025 sheet, strip, plate, tubing and bar. Yield strength Fty from Table 2.2.1.0(b), page 2-7: sheet, strip and plate, annealed, S basis, L and LT."
+    }
+  ],
+  "supports": [{ "id": "fixed", "type": "fixed", "name": "Fixed end", "faces": ["fixed"] }],
+  "loads": [
+    {
+      "id": "pull",
+      "type": "force",
+      "name": "Pull",
+      "faces": ["end"],
+      "x": { "value": 30, "unit": "kN" },
+      "y": { "value": 0, "unit": "kN" },
+      "z": { "value": 0, "unit": "kN" }
+    }
+  ],
+  "mesh": {
+    "size": { "value": 5, "unit": "mm" },
+    "order": 2,
+    "local": [{ "id": "hole", "name": "Hole", "scope": "faces", "tags": ["hole"], "size": { "value": 0.5, "unit": "mm" } }]
+  }
+}

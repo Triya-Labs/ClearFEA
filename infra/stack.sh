@@ -11,6 +11,7 @@
 #   state    an empty temporary folder for the API's local D1 and R2 (removed on exit)
 #   out      the folder for api.log and worker.log
 # then calls stack_checks, stack_start, and anything else it runs in the background is added to pids.
+# stack_load_examples then loads the examples into the API's system space (M19.6a, ADR-181).
 
 stack_checks() {
   [ -d node_modules ] || die "Dependencies are not installed. Run 'make install' first."
@@ -75,8 +76,13 @@ stack_start() {
     --command "UPDATE settings SET value = 1000 WHERE name = 'runs_per_user_per_day'" >>"$out/api.log" 2>&1 ||
     die "Raising the daily run limit failed; see $out/api.log."
 
+  # A verification token of this run's own, so the examples loader can sign in as the system account
+  # (ADR-174 item 5). The harness of `make verify` signs in as alice whatever the API's token.
+  verify_token=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
+
   say "Starting the API on :$port and the $runner container (logs in $out)."
-  "${wrangler[@]}" dev --port "$port" --persist-to "$state" </dev/null >>"$out/api.log" 2>&1 &
+  "${wrangler[@]}" dev --port "$port" --persist-to "$state" --var "VERIFY_TOKEN:$verify_token" \
+    </dev/null >>"$out/api.log" 2>&1 &
   pids+=("$(jobs -p %%)")
   "${compose[@]}" up --build "$runner" </dev/null >"$out/worker.log" 2>&1 &
   local worker_pid
@@ -96,6 +102,19 @@ stack_start() {
     sleep 1
   done
   die "The API has not answered on :$port after two minutes; see $out/api.log."
+}
+
+# The examples of packages/spec/samples/manifest.json, loaded into the system space through the
+# platform as a server holds them (SPEC 13.4); then a second load, which must find every definition
+# unchanged and start nothing. Results in $out/examples.
+stack_load_examples() {
+  local loader=(uv run --project ../worker --locked python -m harness.examples --api "http://127.0.0.1:$port")
+  say "Loading the examples into the system space (log in $out/examples.log)."
+  (cd verification && CLEARFEA_VERIFY_TOKEN="$verify_token" "${loader[@]}" --out "$out/examples") \
+    >"$out/examples.log" 2>&1 || die "Loading the examples failed; the table is in $out/examples.log."
+  (cd verification && CLEARFEA_VERIFY_TOKEN="$verify_token" "${loader[@]}" --expect-unchanged --out "$out/examples-again") \
+    >>"$out/examples.log" 2>&1 || die "A second load of the unchanged examples did something; see $out/examples.log."
+  sed -n '/^| Definition/,/stored run of this definition\./p' "$out/examples/results.md"
 }
 
 stack_stop() {

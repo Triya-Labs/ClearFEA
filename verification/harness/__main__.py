@@ -80,6 +80,8 @@ class Outcome:
     #: The run the case made and the usage its record shows, for the ledger check (M18.4).
     run_id: str | None = None
     usage: dict[str, Any] | None = None
+    #: The simulation the run belongs to, where the examples loader saves its view (M19.6a).
+    simulation_id: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -177,14 +179,27 @@ def heat_balance_rows(
     )
 
 
-def run_case(api: Client, case: Case, tier: str, work: Path, timeout: float) -> Outcome:
+def run_case(
+    api: Client,
+    case: Case,
+    tier: str,
+    work: Path,
+    timeout: float,
+    project_id: str | None = None,
+) -> Outcome:
+    """Runs the case through the platform as the signed-in user, into `project_id` or else the
+    user's own first project, and reads its checks."""
     outcome = Outcome(case)
     started = time.monotonic()
-    step = work / f"{case.id}.step"
-    subprocess.run([sys.executable, str(case.folder / "geometry.py"), str(step)], check=True,
-                   capture_output=True)  # fmt: skip
+    if case.step is not None:
+        step = case.step
+    else:
+        step = work / f"{case.id}.step"
+        subprocess.run([sys.executable, str(case.folder / "geometry.py"), str(step)], check=True,
+                       capture_output=True)  # fmt: skip
 
-    geometry = api.upload(f"/api/geometries?name={step.name}", step.read_bytes())["geometry"]
+    into = "" if project_id is None else f"&projectId={project_id}"
+    geometry = api.upload(f"/api/geometries?name={step.name}{into}", step.read_bytes())["geometry"]
     geometry = api.wait(f"/api/geometries/{geometry['id']}", "geometry", {"importing"}, timeout)
     if geometry["status"] == "failed":
         raise CaseError(f"The import failed: {geometry['problem']}")
@@ -214,6 +229,7 @@ def run_case(api: Client, case: Case, tier: str, work: Path, timeout: float) -> 
         "POST", "/api/simulations", {"geometryId": geometry["id"], "name": case.title, "spec": spec}
     )["simulation"]
     sid = simulation["id"]
+    outcome.simulation_id = sid
     api.json("POST", f"/api/simulations/{sid}/mesh")
     mesh = api.wait(f"/api/simulations/{sid}/mesh", "mesh", {"meshing"}, timeout)
     if mesh["status"] != "ready":

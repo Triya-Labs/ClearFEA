@@ -27,14 +27,16 @@ import {
 import { googleAuth } from "../session/google";
 import { verifyPassword } from "../session/password";
 import {
+  ensureSystemUser,
   ensureVerificationUser,
   MAX_FAILURES_PER_HOUR,
   recentFailures,
   recordFailure,
   startVerificationSession,
+  TOKEN_ACCOUNTS,
+  type TokenAccount,
   tokenMatches,
   VERIFICATION_COOKIE,
-  VERIFICATION_USER_ID,
   verificationToken,
 } from "../session/verification";
 
@@ -109,9 +111,23 @@ session.post("/", async (c) => {
 
 // The live checks' sign-in (M10.9, ADR-104): `Authorization: Bearer <VERIFY_TOKEN>` signs in the one
 // verification account. Answers 404, as if the route did not exist, unless the token is configured.
+// With `?account=system` the same token signs in the system account instead, the examples loader's
+// (M19.6a, ADR-174 item 5, ADR-181); no other account can be asked for.
+const TOKEN_ACCOUNT_WORDS: Record<TokenAccount, { name: string; purpose: string }> = {
+  verification: { name: "verification account", purpose: "live checks" },
+  system: { name: "system account", purpose: "examples loader" },
+};
+
 session.post("/verification", async (c) => {
   const wanted = verificationToken(c.env);
   if (wanted === null) return c.json({ error: "Not found." }, 404);
+  const asked = c.req.query("account") ?? "verification";
+  if (!Object.hasOwn(TOKEN_ACCOUNTS, asked)) {
+    return c.json({ error: "The verification token signs in account=verification (the default) or account=system, nothing else." }, 400);
+  }
+  const which = asked as TokenAccount;
+  const userId = TOKEN_ACCOUNTS[which];
+  const words = TOKEN_ACCOUNT_WORDS[which];
   if ((await recentFailures(c.env.DB)) >= MAX_FAILURES_PER_HOUR) {
     return c.json({ error: "Too many wrong verification tokens in the last hour. Try again later." }, 429);
   }
@@ -126,26 +142,26 @@ session.post("/verification", async (c) => {
     });
     return c.json({ error: "The verification token is wrong." }, 401);
   }
-  await ensureVerificationUser(c.env.DB);
-  const account = await standingOf(seamOf(c).ext, c.env, VERIFICATION_USER_ID);
+  await (which === "system" ? ensureSystemUser(c.env.DB) : ensureVerificationUser(c.env.DB));
+  const account = await standingOf(seamOf(c).ext, c.env, userId);
   if (account.standing === "banned") {
     await recordEvent(c.env.DB, {
       kind: "sign_in_refused",
       level: "warning",
-      userId: VERIFICATION_USER_ID,
-      message: "A sign-in of the verification account was refused: the account is banned.",
+      userId,
+      message: `A sign-in of the ${words.name} was refused: the account is banned.`,
       detail: { method: "verification_token", reason: "banned" },
     });
     return c.json({ error: account.message }, 403);
   }
-  await startVerificationSession(c, wanted);
-  const user = await getUser(c.env.DB, VERIFICATION_USER_ID);
-  if (user === null) return c.json({ error: "The verification account could not be created." }, 500);
+  await startVerificationSession(c, wanted, userId);
+  const user = await getUser(c.env.DB, userId);
+  if (user === null) return c.json({ error: `The ${words.name} could not be created.` }, 500);
   await recordEvent(c.env.DB, {
     kind: "sign_in",
     level: "info",
     userId: user.id,
-    message: "The verification account signed in with its token (live checks).",
+    message: `The ${words.name} signed in with its token (${words.purpose}).`,
     detail: { method: "verification_token" },
   });
   return c.json({ user: sessionUser(user, c.env.ADMIN_EMAIL, account) } satisfies SessionResponse);

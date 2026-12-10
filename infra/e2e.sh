@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # `make e2e`: the browser end-to-end tests (apps/web/e2e, docs/VERIFICATION.md).
 # Starts a fresh API on :8789 and a worker container (infra/stack.sh) and the web app's dev
-# server on :5174 in front of it, writes the test model, runs Playwright, and stops everything.
+# server on :5174 in front of it, writes the test model, loads the examples into the system space
+# (M19.6a), runs Playwright, and stops everything.
 # It does not touch the state of `make dev` or `make verify`, which can run beside it.
 #
 #   E2E_API_PORT (default 8789), E2E_WEB_PORT (default 5174); extra arguments go to Playwright.
@@ -32,6 +33,7 @@ uv run --project worker --locked python apps/web/e2e/assembly.py "$out/assembly.
   die "Writing the two-body test model with Gmsh failed; see $out/model.log."
 
 stack_start
+stack_load_examples
 
 say "Starting the web app on :$web_port."
 CLEARFEA_API_ORIGIN="http://127.0.0.1:$port" pnpm --silent --filter @clearfea/web exec \

@@ -5,6 +5,7 @@
 export * from "./admin";
 export * from "./capabilities";
 export * from "./estimator";
+export * from "./examples";
 export * from "./geometry";
 export * from "./health";
 export * from "./jobs";

@@ -28,6 +28,7 @@ import { googleAuth } from "./session/google";
 import { sweepLostJobs } from "./jobs/outcome";
 import { provision } from "./jobs/provision";
 import { admin } from "./routes/admin";
+import { examples } from "./routes/examples";
 import { geometries } from "./routes/geometries";
 import { jobs } from "./routes/jobs";
 import { materials } from "./routes/materials";
@@ -147,6 +148,7 @@ export function buildApp(ext: Extensions): Hono<{ Bindings: Env }> {
   app.route("/api/profile", profile);
   app.route("/api/usage", usage);
   app.route("/api/storage", storage);
+  app.route("/api/examples", examples);
   app.route("/internal", internal);
   // After every route of this repository, so none of them can be replaced.
   app.route("/", extraRoutes(ext));

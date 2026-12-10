@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "examples": [
+    {
+      "id": "plate-with-hole",
+      "title": "Plate with a hole",
+      "summary": "A steel plate pulled at one end: the stress at the sides of the hole is about three times the stress away from it.",
+      "folder": "plate-with-hole",
+      "step": "plate-with-hole.step",
+      "unit": "mm",
+      "faces": {
+        "fixed": { "min": [0, 0, 0], "max": [0, 100, 5] },
+        "end": { "min": [300, 0, 0], "max": [300, 100, 5] },
+        "hole": { "min": [145, 45, 0], "max": [155, 55, 5] }
+      },
+      "view": {
+        "camera": { "position": [0.15, 0.05, 0.4], "target": [0.15, 0.05, 0.0025] },
+        "hiddenBodies": [],
+        "result": { "quantity": "vonMises", "deformation": "auto", "extremes": true, "cut": null, "legend": null }
+      },
+      "checks": [
+        {
+          "name": "Reaction at the fixed end",
+          "quantity": "reaction.x",
+          "support": "fixed",
+          "reference": { "value": -30, "unit": "kN" },
+          "tolerance": 0.001,
+          "why": "The fixed end holds the whole pull of 30 kN along x, in the opposite direction."
+        },
+        {
+          "name": "Stress at the pulled end",
+          "quantity": "vonMises",
+          "face": "end",
+          "reference": { "value": 60, "unit": "MPa" },
+          "tolerance": 0.01,
+          "why": "Force over the cross-section: 30 kN / (100 mm × 5 mm) = 60 MPa, uniaxial where the end is free to contract."
+        },
+        {
+          "name": "Peak stress at the side of the hole",
+          "quantity": "vonMises",
+          "face": "hole",
+          "box": { "min": [149.9, 54.9, 0], "max": [150.1, 55.1, 5] },
+          "reference": { "value": 182, "unit": "MPa" },
+          "tolerance": 0.05,
+          "why": "A hole a tenth of the plate's width has a stress concentration factor of about 3.03 on the gross section (Howland), so 3.03 × 60 MPa ≈ 182 MPa in plane stress; the mean through the 5 mm thickness differs from it by a few percent with a Poisson's ratio of 0.32, and the tutorial's mesh is coarse."
+        }
+      ]
+    }
+  ]
+}
