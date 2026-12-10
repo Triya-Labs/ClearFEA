@@ -7,58 +7,141 @@
 // An entry's name, workspace, tab and group are the ones SPEC 13.3 gives the command, and the
 // entries stand in 13.3's order, which is the order the ribbon draws them in (M19.2a, ADR-176).
 // A tooltip says what the command does, as it did before the four workspaces.
+//
+// Since M19.2b the lists of Prepare, Model and Solve hold every command of 13.3 in its place: a
+// command the workbench does in a panel of the tree opens that panel (a door), and one it does
+// not do yet is a greyed entry (`greyed.ts`, ADR-178).
 
 import { analysisLoads, loadKinds, supportKinds } from "@clearfea/spec";
 import {
   Activity,
+  Anchor,
   ArrowDown,
   ArrowDownToLine,
   ArrowRightLeft,
+  ArrowRightToLine,
+  Axis3d,
+  Bandage,
+  Blocks,
+  BookmarkPlus,
   Box,
   Boxes,
+  Calculator,
   ChartColumn,
+  CircleDot,
   CircleStop,
+  ClipboardCheck,
+  Columns2,
+  Combine,
   Cpu,
+  Crosshair,
+  Cylinder,
+  Dot,
+  Download,
   Droplets,
+  Eraser,
+  EyeOff,
+  FileArchive,
+  FileBox,
+  FileCode,
+  FileInput,
+  FileOutput,
   FileText,
   FileUp,
   Flame,
+  FlipHorizontal2,
+  FoldVertical,
+  Gauge,
+  GitCompare,
+  Globe,
+  Grid2x2,
   Grid3x3,
+  Hammer,
+  Handshake,
+  Heater,
+  History,
+  Images,
   Layers,
+  Layers3,
   Library,
   Link2,
+  List,
+  ListChecks,
+  ListFilter,
+  ListOrdered,
+  ListStart,
+  ListTree,
   Lock,
   type LucideIcon,
+  MemoryStick,
+  Minimize2,
   Move3d,
+  MoveHorizontal,
   MoveRight,
+  Nut,
+  PaintBucket,
+  Palette,
+  PanelTop,
+  PenTool,
   Play,
   Radiation,
+  RefreshCw,
+  Repeat,
+  Replace,
   RotateCw,
+  Rows3,
+  Ruler,
+  Scale,
+  ScanLine,
+  ScanSearch,
+  ScrollText,
+  Search,
+  SeparatorHorizontal,
+  Settings,
+  Settings2,
+  Shapes,
+  Share2,
+  Shell,
+  Sigma,
+  Slice,
   SlidersHorizontal,
   Spline,
   Square,
+  SquareDashed,
+  SquareSplitHorizontal,
+  Stamp,
   Sun,
+  Tags,
   Thermometer,
   ThermometerSun,
+  Timer,
+  TrendingDown,
+  TrendingUp,
+  TriangleAlert,
   Waves,
+  Waypoints,
   Weight,
   Wind,
+  Workflow,
+  Wrench,
+  ZoomIn,
 } from "lucide-react";
 import type { LoadType, SupportType } from "../setup/spec";
+import { at, notYet, planned } from "./greyed";
 import type { ActionCommand, CommandState, Level, WorkbenchCommand, WorkbenchContext } from "./types";
 
-type Draft = Omit<ActionCommand<WorkbenchContext>, "kind" | "planned" | "shortcut">;
+type Draft = Omit<ActionCommand<WorkbenchContext>, "kind" | "planned" | "cut" | "shortcut">;
 
 /** A command that exists today and that no key starts yet (the keys arrive with M19.12a). */
-const command = (draft: Draft): WorkbenchCommand => ({ kind: "action", needs: "workbench", planned: false, shortcut: null, ...draft });
+export const command = (draft: Draft): WorkbenchCommand => ({ kind: "action", needs: "workbench", planned: null, cut: null, shortcut: null, ...draft });
 
 const NEEDS_SETUP = "Start the setup first.";
 
 /** A command that waits for the setup: greyed, with the reason as its tooltip, until it has started. */
-const afterSetup = (context: WorkbenchContext): CommandState => (context.open ? {} : { disabled: true, tooltip: NEEDS_SETUP });
+export const afterSetup = (context: WorkbenchContext): CommandState => (context.open ? {} : { disabled: true, tooltip: NEEDS_SETUP });
 
 /** A command that opens a tree item's panel once the setup has started, and is marked while it is open. */
-const opens = (item: string) => (context: WorkbenchContext): CommandState => ({
+export const opens = (item: string) => (context: WorkbenchContext): CommandState => ({
   ...afterSetup(context),
   active: context.selected === item,
 });
@@ -138,7 +221,13 @@ function loadTarget(type: LoadType): string {
   return type === "heat_generation" ? " in the bodies you tick" : " on the faces selected in the viewer";
 }
 
-const supports: WorkbenchCommand[] = (Object.keys(SUPPORT_NAMES) as SupportType[]).map((type) =>
+/** Supports belong to the analyses with a static step and to a modal one. */
+const takesSupports = (analysis: WorkbenchContext["analysis"]) => analysis !== null && analysis !== "steady_thermal";
+
+/** Whether the analysis takes a load of this type. */
+const takesLoad = (analysis: WorkbenchContext["analysis"], type: LoadType) => analysis !== null && analysisLoads[analysis].includes(type);
+
+const support = (type: SupportType): WorkbenchCommand =>
   command({
     id: `supports.${type}`,
     name: SUPPORT_NAMES[type],
@@ -148,13 +237,11 @@ const supports: WorkbenchCommand[] = (Object.keys(SUPPORT_NAMES) as SupportType[
     workspace: "model",
     tab: "Supports",
     group: "Structural",
-    // Supports belong to the analyses with a static step and to a modal one.
-    state: ({ open, analysis }) => ({ hidden: analysis === null || analysis === "steady_thermal", disabled: !open }),
+    state: ({ open, analysis }) => ({ hidden: !takesSupports(analysis), disabled: !open }),
     run: (context) => context.onAddSupport(type),
-  }),
-);
+  });
 
-const loads: WorkbenchCommand[] = (Object.keys(LOAD_NAMES) as LoadType[]).map((type) =>
+const load = (type: LoadType): WorkbenchCommand =>
   command({
     id: `loads.${type}`,
     name: LOAD_NAMES[type],
@@ -165,10 +252,15 @@ const loads: WorkbenchCommand[] = (Object.keys(LOAD_NAMES) as LoadType[]).map((t
     tab: "Loads",
     group: LOAD_GROUPS[type],
     // Offered when the analysis type takes the load.
-    state: ({ open, analysis }) => ({ hidden: analysis === null || !analysisLoads[analysis].includes(type), disabled: !open }),
+    state: ({ open, analysis }) => ({ hidden: !takesLoad(analysis, type), disabled: !open }),
     run: (context) => context.onAddLoad(type),
-  }),
-);
+  });
+
+/** A greyed support is offered where the built ones are, and a greyed load where the analysis
+ * takes the built loads of its group (here, the load named), so that a tab never shows greyed
+ * commands for what its note says the analysis does not take. */
+const withSupports = ({ analysis }: WorkbenchContext): CommandState => ({ hidden: !takesSupports(analysis) });
+const withLoad = (type: LoadType) => ({ analysis }: WorkbenchContext): CommandState => ({ hidden: !takesLoad(analysis, type) });
 
 const importStep = command({
   id: "geometry.import",
@@ -196,32 +288,34 @@ const bodies = command({
   run: ({ onOpen }) => onOpen("bodies"),
 });
 
-const mesh: WorkbenchCommand[] = [
-  command({
-    id: "mesh.settings",
-    name: "Settings",
-    tooltip: "Element size, order and quality",
-    icon: SlidersHorizontal,
-    level: 1,
-    workspace: "prepare",
-    tab: "Mesh",
-    group: "Mesh",
-    state: opens("mesh"),
-    run: ({ onOpen }) => onOpen("mesh"),
-  }),
-  command({
-    id: "mesh.generate",
-    name: "Generate",
-    tooltip: "Make the mesh with the settings as they are",
-    icon: Grid3x3,
-    level: 1,
-    workspace: "prepare",
-    tab: "Mesh",
-    group: "Mesh",
-    primary: true,
-    state: ({ generate }) => (generate.disabled === null ? {} : { disabled: true, tooltip: generate.disabled }),
-    run: ({ generate }) => generate.run(),
-  }),
+const meshSettings = command({
+  id: "mesh.settings",
+  name: "Settings",
+  tooltip: "Element size, order and quality",
+  icon: SlidersHorizontal,
+  level: 1,
+  workspace: "prepare",
+  tab: "Mesh",
+  group: "Mesh",
+  state: opens("mesh"),
+  run: ({ onOpen }) => onOpen("mesh"),
+});
+
+const meshGenerate = command({
+  id: "mesh.generate",
+  name: "Generate",
+  tooltip: "Make the mesh with the settings as they are",
+  icon: Grid3x3,
+  level: 1,
+  workspace: "prepare",
+  tab: "Mesh",
+  group: "Mesh",
+  primary: true,
+  state: ({ generate }) => (generate.disabled === null ? {} : { disabled: true, tooltip: generate.disabled }),
+  run: ({ generate }) => generate.run(),
+});
+
+const meshSizes: WorkbenchCommand[] = [
   command({
     id: "mesh.size.bodies",
     name: "Body size",
@@ -316,69 +410,308 @@ const analysisType = command({
   run: ({ onOpen }) => onOpen("analysis"),
 });
 
-const solve: WorkbenchCommand[] = [
-  command({
-    id: "solve.control",
-    // SPEC 13.3 has no one command for the simulation control's panel, which holds the estimate
-    // and the stop limit beside the solver. It stands under the first of them (ADR-176).
-    name: "Estimate",
-    tooltip: "Equation solver, estimate and stop limit",
-    icon: Cpu,
-    // The estimate and the stop limit are L1; the solver beside them is L2.
+const estimate = command({
+  id: "solve.control",
+  // SPEC 13.3 has no one command for the simulation control's panel, which holds the estimate
+  // and the stop limit beside the solver. It stands under the first of them (ADR-176).
+  name: "Estimate",
+  tooltip: "Equation solver, estimate and stop limit",
+  icon: Cpu,
+  // The estimate and the stop limit are L1; the solver beside them is L2.
+  level: 1,
+  workspace: "solve",
+  tab: "Solve",
+  group: "Run",
+  state: opens("control"),
+  run: ({ onOpen }) => onOpen("control"),
+});
+
+const runCommand = command({
+  id: "solve.run",
+  name: "Run",
+  tooltip: "Solve with the stop limit at 3 × the estimate",
+  icon: Play,
+  level: 1,
+  workspace: "solve",
+  tab: "Solve",
+  group: "Run",
+  primary: true,
+  state: ({ solve }) => (solve.disabled === null ? {} : { disabled: true, tooltip: solve.disabled }),
+  run: ({ solve }) => solve.run(),
+});
+
+const cancel = command({
+  id: "solve.cancel",
+  name: "Cancel",
+  tooltip: "Cancel the job that is solving",
+  icon: CircleStop,
+  level: 1,
+  workspace: "solve",
+  tab: "Solve",
+  group: "Run",
+  state: ({ cancel }) => (cancel === null ? { disabled: true, tooltip: "Nothing is solving" } : {}),
+  run: ({ cancel }) => cancel?.(),
+});
+
+/**
+ * A command of 13.3 whose work the workbench already does in a panel of the tree, which the
+ * command opens (M19.2b, ADR-178), as Estimate, Reactions and Generate do (ADR-176 item 3).
+ */
+export const door = (draft: Omit<Draft, "state" | "run"> & { item: string; state?: Draft["state"] }): WorkbenchCommand => {
+  const { item, ...rest } = draft;
+  return command({ state: opens(item), ...rest, run: ({ onOpen }) => onOpen(item) });
+};
+
+/** A door to the panel of the run shown, which needs the setup open, as Reactions does. */
+const toRun = ({ open, selected, hasResults }: WorkbenchContext): CommandState => ({
+  disabled: !open,
+  active: selected === "run",
+  ...(hasResults ? {} : { tooltip: "Solve the simulation to see results" }),
+});
+
+const GEOMETRY_IMPORT = at("prepare", "Geometry", "Import");
+const GEOMETRY_INSPECT = at("prepare", "Geometry", "Inspect");
+const GEOMETRY_HEAL = at("prepare", "Geometry", "Heal");
+const GEOMETRY_PREPARE = at("prepare", "Geometry", "Prepare");
+const GEOMETRY_SELECTIONS = at("prepare", "Geometry", "Selections");
+const MESH_MESH = at("prepare", "Mesh", "Mesh");
+const MESH_SIZE = at("prepare", "Mesh", "Size");
+const MESH_METHOD = at("prepare", "Mesh", "Method");
+const MESH_QUALITY = at("prepare", "Mesh", "Quality");
+const MESH_EXPORT = at("prepare", "Mesh", "Export");
+
+/** The commands of Prepare, in the order of SPEC 13.3. */
+const PREPARE: readonly WorkbenchCommand[] = [
+  importStep,
+  planned(GEOMETRY_IMPORT, { id: "geometry.cad", name: "Create in Triya CAD 3D", icon: PenTool, block: "after launch" }),
+  planned(GEOMETRY_IMPORT, { id: "geometry.iges", name: "IGES", icon: FileInput, block: "Phase 1" }),
+  planned(GEOMETRY_IMPORT, { id: "geometry.stl", name: "STL with wrap", icon: FileBox, block: "Phase 2" }),
+  bodies,
+  notYet(GEOMETRY_INSPECT, { id: "geometry.check", name: "Check geometry", icon: ScanSearch }),
+  notYet(GEOMETRY_INSPECT, { id: "geometry.small", name: "Small features", icon: ZoomIn }),
+  notYet(GEOMETRY_INSPECT, { id: "geometry.measure", name: "Measure", icon: Ruler }),
+  notYet(GEOMETRY_INSPECT, { id: "geometry.mass", name: "Mass properties", icon: Scale }),
+  notYet(GEOMETRY_HEAL, { id: "geometry.heal", name: "Healing options", icon: Bandage, level: 2 }),
+  notYet(GEOMETRY_HEAL, { id: "geometry.reimport", name: "Re-import with options", icon: RefreshCw, level: 2 }),
+  notYet(GEOMETRY_PREPARE, { id: "geometry.split", name: "Split by plane", icon: SquareSplitHorizontal }),
+  notYet(GEOMETRY_PREPARE, { id: "geometry.imprint", name: "Imprint", icon: Stamp }),
+  notYet(GEOMETRY_PREPARE, { id: "geometry.share", name: "Share topology", icon: Workflow, level: 2 }),
+  notYet(GEOMETRY_PREPARE, { id: "geometry.suppress", name: "Suppress body", icon: EyeOff }),
+  notYet(GEOMETRY_PREPARE, { id: "geometry.defeature", name: "Defeature", icon: Eraser, level: 2, cut: 2 }),
+  notYet(GEOMETRY_PREPARE, { id: "geometry.merge", name: "Merge faces", icon: Combine, level: 2, cut: 2 }),
+  notYet(GEOMETRY_PREPARE, { id: "geometry.collapse", name: "Collapse edges", icon: Minimize2, level: 2, cut: 2 }),
+  notYet(GEOMETRY_PREPARE, { id: "geometry.preparations", name: "Preparations", full: "Preparations (history)", icon: History }),
+  planned(GEOMETRY_PREPARE, { id: "geometry.midsurface", name: "Mid-surface", icon: Layers3, block: "Code_Aster block" }),
+  planned(GEOMETRY_PREPARE, { id: "geometry.fasteners", name: "Fasteners", icon: Wrench, block: "nonlinear block" }),
+  planned(GEOMETRY_PREPARE, { id: "geometry.replace", name: "Replace geometry", icon: Replace, block: "templates block" }),
+  notYet(GEOMETRY_SELECTIONS, { id: "geometry.selection", name: "Saved selection", icon: BookmarkPlus }),
+  notYet(GEOMETRY_SELECTIONS, { id: "geometry.cadnames", name: "From CAD names", icon: Tags }),
+  planned(GEOMETRY_SELECTIONS, { id: "geometry.criteria", name: "Criteria selection", icon: ListFilter, block: "Phase 1" }),
+  door({
+    id: "geometry.coordinates",
+    name: "Coordinate system",
+    tooltip: "Local coordinate systems for the directions of loads, supports and results",
+    icon: Axis3d,
     level: 1,
-    workspace: "solve",
-    tab: "Solve",
-    group: "Run",
-    state: opens("control"),
-    run: ({ onOpen }) => onOpen("control"),
+    workspace: "prepare",
+    tab: "Geometry",
+    group: "Reference",
+    item: "coordinates",
+    state: opens("coordinates"),
   }),
-  command({
-    id: "solve.run",
-    name: "Run",
-    tooltip: "Solve with the stop limit at 3 × the estimate",
-    icon: Play,
+  meshSettings,
+  notYet(MESH_MESH, { id: "mesh.estimate", name: "Estimate", icon: Calculator }),
+  meshGenerate,
+  planned(MESH_MESH, { id: "mesh.convergence", name: "Convergence helper", icon: TrendingDown, block: "templates block" }),
+  ...meshSizes,
+  notYet(MESH_SIZE, { id: "mesh.size.vertex", name: "Vertex size", icon: Dot, level: 2 }),
+  notYet(MESH_SIZE, { id: "mesh.size.divisions", name: "Edge divisions", icon: SeparatorHorizontal, level: 2 }),
+  notYet(MESH_SIZE, { id: "mesh.size.sphere", name: "Sphere of influence", icon: Globe, level: 2 }),
+  notYet(MESH_SIZE, { id: "mesh.size.box", name: "Box of influence", icon: SquareDashed, level: 2 }),
+  notYet(MESH_SIZE, { id: "mesh.size.gap", name: "Gap refinement", icon: Columns2, level: 2 }),
+  notYet(MESH_METHOD, { id: "mesh.method", name: "Method per body", icon: Shapes, level: 2 }),
+  notYet(MESH_METHOD, { id: "mesh.sweepable", name: "Sweepable bodies", icon: Cylinder }),
+  notYet(MESH_METHOD, { id: "mesh.source", name: "Source and target", icon: ArrowRightToLine, level: 2 }),
+  notYet(MESH_METHOD, { id: "mesh.blocks", name: "Blocks", icon: Blocks, level: 2, cut: 1 }),
+  planned(MESH_METHOD, { id: "mesh.inflation", name: "Inflation layers", icon: Rows3, block: "Phase 1" }),
+  planned(MESH_METHOD, { id: "mesh.shell", name: "Shell mesh", icon: Shell, block: "Code_Aster block" }),
+  notYet(MESH_QUALITY, { id: "mesh.quality.report", name: "Quality report", icon: ClipboardCheck }),
+  notYet(MESH_QUALITY, { id: "mesh.quality.worst", name: "Worst elements", icon: TriangleAlert }),
+  notYet(MESH_QUALITY, { id: "mesh.quality.colour", name: "Colour by quality", icon: Palette }),
+  notYet(MESH_QUALITY, { id: "mesh.quality.section", name: "Section cut", icon: Slice }),
+  notYet(MESH_QUALITY, { id: "mesh.quality.repair", name: "Repair", icon: Hammer, level: 2 }),
+  notYet(MESH_EXPORT, { id: "mesh.export", name: "Mesh file", full: "Mesh file (MSH, VTK, UNV, BDF)", icon: Download, level: 2 }),
+];
+
+const MATERIALS = at("model", "Materials", "Materials");
+const BONDS = at("model", "Connections", "Bonds");
+const CONTACT = at("model", "Connections", "Contact");
+const SUPPORTS = at("model", "Supports", "Structural");
+const LOADS_STRUCTURAL = at("model", "Loads", "Structural");
+const LOADS_BODY = at("model", "Loads", "Body");
+const LOADS_THERMAL = at("model", "Loads", "Thermal");
+const LOADS_CASES = at("model", "Loads", "Cases");
+const ANALYSIS = at("model", "Analysis", "Type");
+
+/** The commands of Model, in the order of SPEC 13.3. */
+const MODEL: readonly WorkbenchCommand[] = [
+  ...materials,
+  door({
+    // Each body's material is chosen in the bodies' panel (ADR-178).
+    id: "materials.assign",
+    name: "Assign to bodies",
+    tooltip: "Give each body its material, in the list of bodies",
+    icon: PaintBucket,
     level: 1,
-    workspace: "solve",
-    tab: "Solve",
-    group: "Run",
-    primary: true,
-    state: ({ solve }) => (solve.disabled === null ? {} : { disabled: true, tooltip: solve.disabled }),
-    run: ({ solve }) => solve.run(),
+    ...MATERIALS,
+    item: "bodies",
+    state: afterSetup,
   }),
-  command({
-    id: "solve.cancel",
-    name: "Cancel",
-    tooltip: "Cancel the job that is solving",
-    icon: CircleStop,
+  planned(MATERIALS, { id: "materials.plasticity", name: "Plasticity", icon: TrendingUp, block: "first nonlinear slice" }),
+  planned(MATERIALS, { id: "materials.orthotropic", name: "Orthotropic", icon: Grid2x2, block: "Phase 1" }),
+  bonds,
+  notYet(BONDS, { id: "connections.redetect", name: "Re-detect", icon: ScanLine }),
+  notYet(BONDS, { id: "connections.swap", name: "Swap sides", icon: Repeat, level: 2 }),
+  planned(CONTACT, { id: "connections.contact", name: "Contact pair", icon: Handshake, block: "first nonlinear slice" }),
+  planned(CONTACT, { id: "connections.find", name: "Find contacts", icon: Search, block: "first nonlinear slice" }),
+  planned(CONTACT, { id: "connections.bolt", name: "Bolt pretension", icon: Nut, block: "rest of nonlinear" }),
+  planned(CONTACT, { id: "connections.remote", name: "Remote point", icon: Crosshair, block: "rest of nonlinear" }),
+  planned(CONTACT, { id: "connections.spring", name: "Spring", icon: Waypoints, block: "rest of nonlinear" }),
+  support("fixed"),
+  support("displacement"),
+  support("frictionless"),
+  notYet(SUPPORTS, { id: "supports.symmetry", name: "Symmetry", icon: FlipHorizontal2, state: withSupports }),
+  support("elastic"),
+  notYet(SUPPORTS, { id: "supports.cylindrical", name: "Cylindrical", icon: Cylinder, level: 2, state: withSupports }),
+  planned(SUPPORTS, { id: "supports.remote", name: "Remote displacement", icon: Anchor, block: "rest of nonlinear", state: withSupports }),
+  load("force"),
+  load("pressure"),
+  load("remote"),
+  load("hydrostatic"),
+  notYet(LOADS_STRUCTURAL, { id: "loads.bearing", name: "Bearing load", icon: CircleDot, level: 2, cut: 3, state: withLoad("force") }),
+  notYet(LOADS_STRUCTURAL, { id: "loads.line", name: "Line load", icon: MoveHorizontal, level: 2, cut: 3, state: withLoad("force") }),
+  notYet(LOADS_STRUCTURAL, { id: "loads.formula", name: "Pressure by formula", icon: Sigma, level: 2, cut: 3, state: withLoad("pressure") }),
+  load("gravity"),
+  notYet(LOADS_BODY, { id: "loads.acceleration", name: "Acceleration", icon: Gauge, level: 2, state: withLoad("gravity") }),
+  load("centrifugal"),
+  load("temperature"),
+  load("fixed_temperature"),
+  load("convection"),
+  load("heat_flux"),
+  notYet(LOADS_THERMAL, { id: "loads.heat_flow", name: "Heat flow", icon: Heater, level: 2, state: withLoad("heat_flux") }),
+  load("heat_generation"),
+  load("radiation"),
+  notYet(LOADS_CASES, {
+    id: "loads.cases",
+    name: "Load cases and combinations",
+    icon: ListOrdered,
+    level: 2,
+    cut: 3,
+    state: withLoad("force"),
+  }),
+  planned(LOADS_CASES, { id: "loads.steps", name: "Load steps", icon: ListStart, block: "first nonlinear slice", state: withLoad("force") }),
+  analysisType,
+  door({
+    // The analysis panel holds each type's own settings: the stress-free temperature, the number of modes.
+    id: "analysis.settings",
+    name: "Analysis settings",
+    tooltip: "The settings of the analysis type, such as the number of modes",
+    icon: Settings2,
     level: 1,
-    workspace: "solve",
-    tab: "Solve",
-    group: "Run",
-    state: ({ cancel }) => (cancel === null ? { disabled: true, tooltip: "Nothing is solving" } : {}),
-    run: ({ cancel }) => cancel?.(),
+    ...ANALYSIS,
+    item: "analysis",
   }),
+  notYet(ANALYSIS, { id: "analysis.outputs", name: "Output requests", icon: FileOutput, level: 2 }),
+  planned(ANALYSIS, { id: "analysis.large", name: "Large deflection", icon: Spline, block: "first nonlinear slice" }),
+  planned(ANALYSIS, { id: "analysis.buckling", name: "Buckling", icon: FoldVertical, block: "rest of nonlinear" }),
+];
+
+const SOLVE_TAB = { workspace: "solve", tab: "Solve" } as const;
+
+/** The commands of Solve, in the order of SPEC 13.3. */
+const SOLVE: readonly WorkbenchCommand[] = [
+  notYet(at("solve", "Solve", "Check"), { id: "solve.check", name: "Check model", full: "Check model (the pre-run checklist)", icon: ListChecks }),
+  estimate,
+  runCommand,
+  door({
+    id: "solve.stop",
+    name: "Stop limit",
+    tooltip: "When a run is stopped: a multiple of the estimate, in the simulation control",
+    icon: Timer,
+    level: 1,
+    ...SOLVE_TAB,
+    group: "Run",
+    item: "control",
+  }),
+  cancel,
+  door({
+    id: "solve.settings",
+    name: "Solver settings",
+    tooltip: "The equation solver, in the simulation control",
+    icon: Settings,
+    level: 2,
+    ...SOLVE_TAB,
+    group: "Solver",
+    item: "control",
+  }),
+  notYet(at("solve", "Solve", "Solver"), { id: "solve.threads", name: "Threads", icon: MemoryStick, level: 3 }),
+  door({
+    id: "solve.deck",
+    name: "Deck",
+    tooltip: "View and download the run's solver input, in its panel",
+    icon: FileCode,
+    level: 3,
+    ...SOLVE_TAB,
+    group: "Files",
+    item: "run",
+    state: toRun,
+  }),
+  door({
+    id: "solve.log",
+    name: "Log",
+    tooltip: "The run's solver log, in its panel",
+    icon: ScrollText,
+    level: 1,
+    ...SOLVE_TAB,
+    group: "Files",
+    item: "run",
+    state: toRun,
+  }),
+  door({
+    id: "solve.raw",
+    name: "Raw output",
+    tooltip: "Download the solver's own output files, in the run's panel",
+    icon: FileArchive,
+    level: 3,
+    ...SOLVE_TAB,
+    group: "Files",
+    item: "run",
+    state: toRun,
+  }),
+  door({
+    id: "solve.runs",
+    name: "Runs",
+    tooltip: "The simulation's runs: open one, run it again or pin it",
+    icon: List,
+    level: 1,
+    ...SOLVE_TAB,
+    group: "Runs",
+    item: "runs",
+    state: opens("runs"),
+  }),
+  planned(at("solve", "Solve", "Runs"), { id: "solve.compare", name: "Compare runs", icon: GitCompare, block: "Phase 1" }),
 ];
 
 /** The commands of Prepare, Model and Solve, in the order of SPEC 13.3. */
-export const SETUP_COMMANDS: readonly WorkbenchCommand[] = [
-  importStep,
-  bodies,
-  ...mesh,
-  ...materials,
-  bonds,
-  ...supports,
-  ...loads,
-  analysisType,
-  ...solve,
-];
+export const SETUP_COMMANDS: readonly WorkbenchCommand[] = [...PREPARE, ...MODEL, ...SOLVE];
 
 /**
- * The two commands of Results that open a panel of the tree and need no run with results: the
- * run's own panel and the report's. They follow the commands of the run shown in the registry,
- * which is where SPEC 13.3 has them in their groups.
+ * The commands of Results that open a panel of the tree and need no run with results: the run's
+ * own panel and the report's. `results.tsx` places them among the commands of the run shown, in
+ * the order of SPEC 13.3.
  */
-export const RESULT_DOORS: readonly WorkbenchCommand[] = [
-  command({
+export const RESULT_DOORS = {
+  reactions: door({
     id: "results.details",
     // SPEC 13.3 has no one command for the run's panel, which holds the largest values, the
     // reactions, the export files and the run record. It stands under "Reactions" (ADR-176).
@@ -389,17 +722,59 @@ export const RESULT_DOORS: readonly WorkbenchCommand[] = [
     workspace: "results",
     tab: "Results",
     group: "Query",
-    state: ({ open, selected, hasResults }) => ({
-      disabled: !open,
-      active: selected === "run",
-      ...(hasResults ? {} : { tooltip: "Solve the simulation to see results" }),
-    }),
-    run: ({ onOpen }) => onOpen("run"),
+    item: "run",
+    state: toRun,
   }),
-  command({
+  share: door({
+    id: "results.share",
+    name: "Share link",
+    tooltip: "Make, copy or revoke a read-only link to a succeeded run, in its panel",
+    icon: Share2,
+    level: 1,
+    workspace: "results",
+    tab: "Results",
+    group: "Export",
+    item: "run",
+    state: toRun,
+  }),
+  // The report's panel holds its sections, title block and figures and makes the files; each of
+  // those commands opens it (ADR-176, ADR-178).
+  sections: door({
+    id: "report.sections",
+    name: "Sections",
+    tooltip: "Which sections the report holds, in the report's panel",
+    icon: ListTree,
+    level: 1,
+    workspace: "results",
+    tab: "Report",
+    group: "Report",
+    item: "report",
+  }),
+  titleBlock: door({
+    id: "report.title",
+    name: "Title block",
+    tooltip: "The report's title, number, revision and who prepared, checked and approved it, in the report's panel",
+    icon: PanelTop,
+    level: 1,
+    workspace: "results",
+    tab: "Report",
+    group: "Report",
+    item: "report",
+  }),
+  figures: door({
+    id: "report.figures",
+    name: "Figures",
+    tooltip: "The pictures the report holds, in the report's panel",
+    icon: Images,
+    level: 1,
+    workspace: "results",
+    tab: "Report",
+    group: "Report",
+    item: "report",
+  }),
+  generate: door({
     id: "report.open",
-    // The report's panel holds its sections, title block and figures and makes the files; the
-    // command that opens it stands under "Generate (Word, PDF)" (ADR-176).
+    // The command that makes the files stands under "Generate (Word, PDF)" (ADR-176).
     name: "Generate",
     tooltip: "Make the Word and PDF report",
     icon: FileText,
@@ -407,7 +782,6 @@ export const RESULT_DOORS: readonly WorkbenchCommand[] = [
     workspace: "results",
     tab: "Report",
     group: "Report",
-    state: opens("report"),
-    run: ({ onOpen }) => onOpen("report"),
+    item: "report",
   }),
-];
+} as const;

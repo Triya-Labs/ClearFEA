@@ -8,7 +8,8 @@
 //
 // No command is written here: every one is an entry of the command registry (`../commands/`,
 // SPEC 13.3), drawn in the workspace, tab and group the entry itself names, in the registry's
-// order. A group none of whose entries is offered now is not drawn.
+// order. A group none of whose entries is offered now is not drawn. A command of 13.3 the
+// workbench does not do yet is drawn greyed in its place (M19.2b, ADR-178).
 
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { Command } from "../commands/parts";
@@ -44,6 +45,10 @@ function drawn<Context>(entry: CommandEntry<Context>, context: Context): ReactNo
   const state = entry.state?.(context) ?? {};
   if (state.hidden ?? false) return null;
   if (entry.kind === "control") return entry.control(context);
+  if (entry.kind === "greyed") {
+    // It starts nothing; a planned one carries its tag (SPEC 13.2 rule 6, ADR-173 reading 1).
+    return <Command icon={entry.icon} label={entry.name} title={entry.tooltip} greyed tag={entry.planned === null ? undefined : "planned"} />;
+  }
   return (
     <Command
       icon={state.icon ?? entry.icon}

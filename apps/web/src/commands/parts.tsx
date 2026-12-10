@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What the ribbon draws a command with (M19.2a): the large button of a command, and the frame
 // that holds the parts of a command with more than one control under the command's name, such
-// as the legend's colours, bands and range (ADR-173 reading 2).
+// as the legend's colours, bands and range (ADR-173 reading 2). A greyed command (M19.2b) is the
+// same button, marked and starting nothing.
 
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -15,29 +16,39 @@ export function Command({
   active = false,
   pressed,
   primary = false,
+  greyed = false,
+  tag,
 }: {
   icon: LucideIcon;
   label: string;
   title: string;
-  onClick: () => void;
+  /** Left out for a greyed command, which starts nothing. */
+  onClick?: () => void;
   disabled?: boolean;
   active?: boolean;
   /** For a command that turns something on and off (M17.1): whether it is on. */
   pressed?: boolean;
   primary?: boolean;
+  /** A command of SPEC 13.3 the workbench does not do yet (M19.2b): drawn greyed, it starts
+   * nothing. It stays focusable and keeps its tooltip, which says why. */
+  greyed?: boolean;
+  /** A word drawn under the label, such as "planned" for a command of a later block. */
+  tag?: string;
 }) {
   return (
     <button
       type="button"
-      className={`ribbon-command${primary ? " ribbon-primary" : ""}`}
+      className={`ribbon-command${primary ? " ribbon-primary" : ""}${greyed ? " ribbon-greyed" : ""}`}
       aria-current={active ? "true" : undefined}
       aria-pressed={pressed}
+      aria-disabled={greyed ? "true" : undefined}
       title={title}
       disabled={disabled}
-      onClick={onClick}
+      onClick={greyed ? undefined : onClick}
     >
       <Icon size={22} strokeWidth={1.6} aria-hidden="true" />
       <span>{label}</span>
+      {tag !== undefined && <span className="ribbon-tag">{tag}</span>}
     </button>
   );
 }

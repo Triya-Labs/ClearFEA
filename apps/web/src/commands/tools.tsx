@@ -4,15 +4,17 @@
 // title bar's list, the start page is the way back to the projects, the section view and the
 // render mode are the viewer's own tools, and the user guide is the page the landing page links.
 // The others of 13.3's Tools table (model info, new project, examples, open, duplicate, show all,
-// named views, undo and redo, keyboard map, feedback) join with the tasks that build them.
+// named views, undo and redo, keyboard map, feedback) are greyed in their places until the tasks
+// that build them switch them on (M19.2b, ADR-178).
 
-import { BookOpen, House, Paintbrush, Scissors } from "lucide-react";
+import { Bookmark, BookOpen, Copy, Eye, FilePlus, FolderOpen, House, Info, Keyboard, LibraryBig, MessageSquare, Paintbrush, Scissors, Undo2 } from "lucide-react";
 import { USER_GUIDE_URL } from "../landing/content";
+import { at, notYet } from "./greyed";
 import type { ActionCommand, ControlCommand, WorkbenchCommand, WorkbenchContext } from "./types";
 
-const PLACE = { needs: "workbench", planned: false, shortcut: null, level: 1, workspace: "every", tab: "Tools" } as const;
+const PLACE = { needs: "workbench", planned: null, cut: null, shortcut: null, level: 1, workspace: "every", tab: "Tools" } as const;
 
-type Placed = "kind" | "planned" | "shortcut" | "level" | "workspace" | "tab";
+type Placed = "kind" | "planned" | "cut" | "shortcut" | "level" | "workspace" | "tab";
 
 const command = (draft: Omit<ActionCommand<WorkbenchContext>, Placed>): WorkbenchCommand => ({ kind: "action", ...PLACE, ...draft });
 
@@ -25,7 +27,10 @@ const list = (draft: Omit<ControlCommand<WorkbenchContext>, Placed | "icon">): W
 
 const UNITS_TOOLTIP = "Units offered first and used for results. Values keep the unit they were entered in.";
 
+const inTools = (group: string) => at("every", "Tools", group);
+
 export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
+  notYet(inTools("Model"), { id: "tools.info", name: "Model info", icon: Info }),
   list({
     id: "tools.units",
     name: "Units",
@@ -52,6 +57,11 @@ export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
     group: "File",
     run: ({ onHome }) => onHome(),
   }),
+  notYet(inTools("File"), { id: "tools.new", name: "New project", icon: FilePlus }),
+  notYet(inTools("File"), { id: "tools.examples", name: "Examples", icon: LibraryBig }),
+  notYet(inTools("File"), { id: "tools.open", name: "Open", icon: FolderOpen }),
+  notYet(inTools("File"), { id: "tools.duplicate", name: "Duplicate", icon: Copy }),
+  notYet(inTools("View"), { id: "tools.showall", name: "Show all", icon: Eye }),
   command({
     id: "tools.section",
     name: "Section view",
@@ -68,6 +78,9 @@ export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
     group: "View",
     run: ({ tools }) => tools.current?.style(),
   }),
+  notYet(inTools("View"), { id: "tools.views", name: "Named views", icon: Bookmark }),
+  // SPEC 13.3 marks it G (good-to-have); no task of the launch gate builds it yet.
+  notYet(inTools("History"), { id: "tools.undo", name: "Undo and redo", full: "Undo and redo of setup edits", icon: Undo2 }),
   command({
     id: "tools.guide",
     name: "User guide",
@@ -75,5 +88,12 @@ export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
     icon: BookOpen,
     group: "Help",
     run: () => void window.open(USER_GUIDE_URL, "_blank", "noopener,noreferrer"),
+  }),
+  notYet(inTools("Help"), { id: "tools.keys", name: "Keyboard map", icon: Keyboard }),
+  notYet(inTools("Help"), {
+    id: "tools.feedback",
+    name: "Feedback",
+    full: "Feedback: a note with the project or run identifier and the browser details, never the model",
+    icon: MessageSquare,
   }),
 ];

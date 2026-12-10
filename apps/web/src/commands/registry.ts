@@ -4,20 +4,13 @@
 // (M19.2b, M19.10, M19.12a), so they cannot drift apart.
 //
 // The entries stand in the order of SPEC 13.3: workspace by workspace, and in each group as 13.3
-// lists its commands. The ribbon draws a group's entries in this order (M19.2a).
+// lists its commands. The ribbon draws a group's entries in this order (M19.2a). Since M19.2b it
+// holds every command of 13.3, those the workbench does not do yet greyed (ADR-178).
 
-import { RESULT_COMMANDS } from "./results";
+import { RESULTS } from "./results";
 import { TOOLS_COMMANDS } from "./tools";
 import type { RegistryEntry, Workspace } from "./types";
-import { RESULT_DOORS, SETUP_COMMANDS } from "./workbench";
-
-/** The doors to the run's and the report's panels, each after the entry SPEC 13.3 lists before it. */
-const DOOR_AFTER: Readonly<Record<string, string>> = { "results.details": "results.statistics", "report.open": "results.export.vtk" };
-
-const RESULTS: readonly RegistryEntry[] = RESULT_COMMANDS.flatMap((entry) => [
-  entry,
-  ...RESULT_DOORS.filter((door) => DOOR_AFTER[door.id] === entry.id),
-]);
+import { SETUP_COMMANDS } from "./workbench";
 
 export const COMMANDS: readonly RegistryEntry[] = [...SETUP_COMMANDS, ...RESULTS, ...TOOLS_COMMANDS];
 

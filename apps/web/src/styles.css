@@ -1394,6 +1394,34 @@ fieldset.field {
   min-width: 120px;
 }
 
+/* A command of SPEC 13.3 the workbench does not do yet (M19.2b, ADR-178): greyed as a disabled
+   command is, and starting nothing; it stays focusable, so its tooltip says why. A planned one
+   carries a small "planned" tag under its label (13.2 rule 6). */
+.ribbon-command.ribbon-greyed {
+  cursor: default;
+  color: var(--muted);
+  opacity: 0.65;
+}
+
+.ribbon-command.ribbon-greyed svg {
+  color: var(--muted);
+}
+
+.ribbon-command.ribbon-greyed:hover {
+  background: transparent;
+}
+
+.ribbon-tag {
+  margin-top: -2px;
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  line-height: 13px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
 .ribbon-command[aria-pressed="true"] {
   background: var(--accent-soft);
   color: var(--accent-text);

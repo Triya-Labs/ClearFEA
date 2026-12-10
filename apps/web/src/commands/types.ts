@@ -10,6 +10,9 @@
 // several controls for one command of 13.3 (the legend's colours, bands and range; the
 // animation's play, stop and speed), they are that one entry's parts, drawn together under its
 // name and each under its own label (ADR-173 reading 2, ADR-176).
+//
+// Since M19.2b the registry holds every command of 13.3: what the workbench does not do yet is a
+// greyed entry in its place, planned for a later block or not built yet (ADR-178).
 
 import type { AnalysisType, IsotropicMaterial, LocalMeshScope, RunView } from "@clearfea/spec";
 import type { LucideIcon } from "lucide-react";
@@ -57,8 +60,12 @@ type Entry<Context> = {
   workspace: Workspace | "every";
   tab: string;
   group: string;
-  /** True for a command of a later block, drawn greyed (SPEC 13.2 rule 6). */
-  planned: boolean;
+  /** For a command of a later block, the block as SPEC 13.3 names it ("Phase 1", "Code_Aster
+   * block"): drawn greyed with a "planned" tag, the block on hover (SPEC 13.2 rule 6, 20.3).
+   * Null for a launch command. */
+  planned: string | null;
+  /** For a command under the cut line of SPEC 20.2, its cut number; null for any other. */
+  cut: number | null;
   /** Its key as SPEC 13.10 writes it, or null while no key starts it. */
   shortcut: string | null;
   /** How it looks in this context; left out when it always looks as its entry says. */
@@ -81,7 +88,19 @@ export type ControlCommand<Context> = Entry<Context> & {
   control: (context: Context) => ReactNode;
 };
 
-export type CommandEntry<Context> = ActionCommand<Context> | ControlCommand<Context>;
+/**
+ * A command of 13.3 that the workbench does not do yet (M19.2b): drawn greyed in its place, and
+ * it starts nothing. A planned one carries its block (SPEC 13.2 rule 6); a launch command not
+ * built yet carries none and says it is not available yet (ADR-173 reading 1). The task that
+ * builds it makes it an action or a control in its place.
+ */
+export type GreyedCommand<Context> = Entry<Context> & {
+  kind: "greyed";
+  icon: LucideIcon;
+  tooltip: string;
+};
+
+export type CommandEntry<Context> = ActionCommand<Context> | ControlCommand<Context> | GreyedCommand<Context>;
 
 /** What the commands of the setup, the mesh and the run's start read and call: the workbench. */
 export type WorkbenchContext = {
