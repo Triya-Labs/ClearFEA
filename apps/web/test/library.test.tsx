@@ -70,7 +70,7 @@ function example(id: string, title: string, over: Partial<Example> = {}): Exampl
 const PLATE = example("plate-with-hole", "Plate with a hole", {
   summary: "A steel plate pulled at one end: the stress at the sides of the hole is about three times the stress away from it.",
 });
-const DISC = example("rotating-disc", "Rotating disc", { analysis: "modal", usedSeconds: null, estimatedSeconds: 125 });
+const DISC = example("spinning-wheel", "Spinning wheel", { analysis: "modal", usedSeconds: null, estimatedSeconds: 125 });
 const V10 = example("V-10", "Thick cylinder under pressure", {
   kind: "verification",
   checks: [
@@ -222,7 +222,7 @@ describe("the Examples tab", () => {
     await onTab("Examples");
     const grid = within(await screen.findByRole("list", { name: "Examples, as a grid" }));
     const cards = grid.getAllByRole("button");
-    expect(cards.map((c) => c.querySelector(".home-card-name")?.textContent)).toEqual(["Plate with a hole", "Rotating disc"]);
+    expect(cards.map((c) => c.querySelector(".home-card-name")?.textContent)).toEqual(["Plate with a hole", "Spinning wheel"]);
     const plate = cards[0] as HTMLElement;
     expect(plate.textContent).toContain("about three times the stress away from it");
     expect(plate.textContent).toContain("Linear static · about 8 s to solve");
@@ -251,8 +251,8 @@ describe("the Examples tab", () => {
     cleanup();
     window.history.replaceState(null, "", "/app");
     await onTab("Examples");
-    fireEvent.doubleClick(await screen.findByRole("button", { name: /^Rotating disc/ }));
-    await waitFor(() => expect(window.location.pathname).toBe("/app/s/rotating-disc"));
+    fireEvent.doubleClick(await screen.findByRole("button", { name: /^Spinning wheel/ }));
+    await waitFor(() => expect(window.location.pathname).toBe("/app/s/spinning-wheel"));
   });
 
   it("says when the server holds no examples, and when they cannot be read", async () => {
@@ -370,7 +370,7 @@ describe("Start from an example in the new-project dialog", () => {
   it("copies the chosen example under the title given and opens the copy", async () => {
     const copy = project("p9", "Plate study");
     const fetchMock = serve({
-      "POST /api/projects/examples/rotating-disc/copy": {
+      "POST /api/projects/examples/spinning-wheel/copy": {
         status: 201,
         body: { project: copy, simulationId: "s9", runId: "r9" },
       },
@@ -391,9 +391,9 @@ describe("Start from an example in the new-project dialog", () => {
     const choice = dialog().getByLabelText("Example") as HTMLSelectElement;
     expect(choice.value).toBe("plate-with-hole");
     expect((dialog().getByLabelText("Title") as HTMLInputElement).value).toBe("Plate with a hole");
-    expect([...choice.options].map((o) => o.textContent)).toEqual(["Plate with a hole", "Rotating disc"]);
-    fireEvent.change(choice, { target: { value: "rotating-disc" } });
-    expect((dialog().getByLabelText("Title") as HTMLInputElement).value).toBe("Rotating disc");
+    expect([...choice.options].map((o) => o.textContent)).toEqual(["Plate with a hole", "Spinning wheel"]);
+    fireEvent.change(choice, { target: { value: "spinning-wheel" } });
+    expect((dialog().getByLabelText("Title") as HTMLInputElement).value).toBe("Spinning wheel");
     // The copy keeps the example's units and starts without a description.
     expect((dialog().getByLabelText("Description") as HTMLTextAreaElement).disabled).toBe(true);
     expect((dialog().getByLabelText("Default unit system") as HTMLSelectElement).disabled).toBe(true);
@@ -401,10 +401,10 @@ describe("Start from an example in the new-project dialog", () => {
     fireEvent.change(choice, { target: { value: "plate-with-hole" } });
     // A typed title stays.
     expect((dialog().getByLabelText("Title") as HTMLInputElement).value).toBe("Plate study");
-    fireEvent.change(choice, { target: { value: "rotating-disc" } });
+    fireEvent.change(choice, { target: { value: "spinning-wheel" } });
     fireEvent.click(dialog().getByRole("button", { name: "Create and open" }));
     await waitFor(() => expect(window.location.pathname).toBe("/app/p/p9"));
-    expect(sentBody(fetchMock, "POST /api/projects/examples/rotating-disc/copy")).toEqual([{ name: "Plate study", folderId: null }]);
+    expect(sentBody(fetchMock, "POST /api/projects/examples/spinning-wheel/copy")).toEqual([{ name: "Plate study", folderId: null }]);
     expect(requested(fetchMock)).not.toContain("POST /api/projects");
   });
 
