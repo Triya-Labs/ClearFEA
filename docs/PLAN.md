@@ -377,7 +377,7 @@ Order: M18.1, M18.2, M18.3, M18.4, M18.5, one after another: each changes `apps/
 
 **Planned in detail on 2026-12-10 (ADR-173).** The numbers M19.0 to M19.14 stay. A task found too large for one pull request is split into parts with a letter (M19.2a to M19.2d); a reference elsewhere in this plan to M19.2, M19.4, M19.5, M19.6, M19.7, M19.11, M19.12, M19.13 or M19.14 means all of its parts. Two tasks are new, M19.15 and M19.16. That makes 34 tasks after M19.0.
 
-How to read a task here: **Changes** is the modules it touches; **Implements** the specification sections; **Exit** what must be true before its pull request merges, beyond `make test`; **Waits for** the tasks that must be merged first. A task marked **reading N** rests on item N of ADR-173, which the maintainer has not accepted yet; it does not start before he has.
+How to read a task here: **Changes** is the modules it touches; **Implements** the specification sections; **Exit** what must be true before its pull request merges, beyond `make test`; **Waits for** the tasks that must be merged first. A task marked **reading N** follows item N of ADR-173, which the maintainer accepted on 2026-12-10 with the other fourteen; read the item before starting the task.
 
 For every task of this milestone:
 
@@ -406,7 +406,7 @@ For every task of this milestone:
   - Changes: `apps/web/src/commands/`, `apps/web/src/layout/Ribbon.tsx`, `apps/web/src/styles.css`.
   - Implements: SPEC 13.2 rule 6, 13.3, 20.2 (cut line). Every command of 13.3 that M19.2a did not place becomes an entry. An item of the Planned column is drawn greyed with its "planned" tag and, on hover, the block it belongs to; the link to the roadmap is added by M24.11, which writes the roadmap. A launch command that is not built yet is drawn greyed without the tag until the task that builds it switches its entry on (reading 1). A cut-line command carries its cut number in the registry.
   - Exit: a unit test holds the catalogue of 13.3 as a table (workspace, tab, group, command, level, cut number, planned block) and finds the registry equal to it, entry for entry; no greyed entry starts anything; `make e2e` 12 of 12. The maintainer looks at the screenshots before it merges.
-  - Waits for: M19.2a; reading 1.
+  - Waits for: M19.2a.
 - [ ] M19.2c **The layout of SPEC 13.1.** Never cut.
   - Changes: `apps/web/src/layout/` (`AppHeader`, `StatusBar`, `SettingsPanel`, a new dock), `apps/web/src/workbench/JobStrip.tsx`, `apps/web/src/App.tsx`, `apps/web/src/styles.css`.
   - Implements: SPEC 13.1. The title bar's app menu (start page, new, open, recent), project name, solver time used today, help and the user menu, which takes Profile, Usage, Admin and Sign out from the status bar; the ribbon collapsed to its tabs (Ctrl+F1); the viewer full screen (F11); the bottom dock with Messages (the problems the pre-run checks and failed jobs already report, with counts, filters and "Go to object", shown for 5 s and then as a count in the status bar) and Log (the open run's log); the status bar with units, selection feedback, the job strip and the engine versions. Left to the task that builds what they show: the notifications bell (M22.6), command search (M19.10), the meter and load indicator of a server's capabilities (M22.3), and the dock's Statistics, Quality and Issues (M20.9, M20.10).
@@ -426,7 +426,7 @@ For every task of this milestone:
   - Changes: `apps/web/src/layout/SimulationTree.tsx`, `apps/web/src/setup/spec.ts`, `apps/web/src/commands/` (which workspace a node belongs to).
   - Implements: SPEC 2.1 and the tree row of 13.1: an open simulation's nodes in the order Analysis settings, Geometry, Connections, Mesh, Materials, Supports, Loads, Solver, Runs, with thermal conditions in place of supports and loads for a thermal analysis. Saved selections, Output requests and preparations join the tree with the tasks that build them (M20.10, M21.9, M20.3). The project's lists of geometries and simulations stay as built (ADR-134).
   - Exit: unit tests for the order per analysis type; every mark and every panel opens as before; `make e2e` 13 of 13.
-  - Waits for: M19.3; reading 3.
+  - Waits for: M19.3.
 
 #### Spaces, roles and sign-in (server lane, one after another, beside the shell)
 
@@ -477,7 +477,7 @@ For every task of this milestone:
   - Changes: `apps/web/src/home/` or a new `apps/web/src/project/`, `apps/api/src/routes/projects.ts`, `apps/api/src/db/projects.ts`, `packages/spec/schemas/project.schema.json`.
   - Implements: SPEC 13.8 (project page): a project's geometries, simulations, a runs table (name, state, lane, duration, solver time used), reports, share links and an activity log read from what the server already records for the project.
   - Exit: API tests that the page's route answers for the owner only; unit tests for the tables; a screenshot of a project with runs in each state.
-  - Waits for: M19.5a, M19.4b; reading 7.
+  - Waits for: M19.5a, M19.4b.
 - [ ] M19.6a **Examples: the manifest, the loader and the first example.** Sensitive (it writes to the system space; `infra/`; `.github/workflows/live-checks.yml`, which this task names).
   - Changes: `packages/spec/samples/` (`manifest.json`, the tutorial plate's model beside it), a schema for the manifest in `packages/spec/schemas/` (bottleneck: the shared schemas), `verification/harness/` (the loader), `apps/api/src/routes/` and `apps/api/src/db/` (a route that lists what the system space holds), `infra/stack.sh`, `.github/workflows/live-checks.yml` (a suite that loads the examples into the site typed in), `docs/ADMIN_GUIDE.md`, the Commands section of `CLAUDE.md`.
   - Implements: SPEC 13.4 ("Where examples live"). A definition is a STEP file, a setup, mesh settings, a saved view, one line on what it shows and the checks its result must meet. The loader runs each definition through the full platform path (upload, import, mesh, solve) into the system-owned space, as the record of M19.4a says it is written; a second load of an unchanged definition does nothing; a load whose checks fail keeps the stored run it had. It takes verification cases from `verification/cases/` in the same way (M19.6d uses that).
@@ -497,12 +497,12 @@ For every task of this milestone:
   - Changes: `apps/web/src/home/`, `apps/web/src/App.tsx`, `packages/spec/samples/` (the picture of each example).
   - Implements: SPEC 13.4 (the two tabs), 19.6 (Where). A card per example: its picture, one line on what it shows, its analysis type and how long it takes to solve; a row per verification case the server holds: its reference value, the stored result and the difference, as numbers. Opening one goes to `/app/s/<id>`. A picture is a file beside the example's model, drawn from the example's saved view of its own stored result by a script of the browser tests and committed (reading 5). A visitor at `/app` sees these two tabs and a way to sign in, where the server serves visitors; otherwise the sign-in screen as today (reading 9).
   - Exit: unit tests for cards, rows and the empty state; E-14 starts from the start page; no verdict word in either tab (`apps/web/test/words.test.ts` extended to them).
-  - Waits for: M19.5a, M19.7b; readings 5 and 9.
+  - Waits for: M19.5a, M19.7b.
 - [ ] M19.7c **Copy to my projects.** Sensitive (the data-access layer).
   - Changes: `apps/api/src/db/duplicate.ts`, `apps/api/src/routes/projects.ts`, `apps/api/test/`, `apps/web/src/workbench/`, `apps/web/e2e/`.
   - Implements: SPEC 13.4 (visitor mode, item 3), 14.3 ("Copy from an example"). A signed-in user gets a private project in their own space with the example's geometry, setup, mesh and stored run, so results show at once; the copied run says which example it came from and counts no solver time. The files are copied under the user's own keys, as Duplicate copies them today, until M20.3 stores a file once (reading 14).
   - Exit: API tests: the copy is the user's alone and editable; the example is unchanged; no ledger entry is written; the copy survives the example's next refresh. E-14 continues: sign in, copy, the result shows without a job.
-  - Waits for: M19.7b; reading 14.
+  - Waits for: M19.7b.
 - [ ] M19.6c **The other eleven examples.**
   - Changes: `packages/spec/samples/` (models, their scripts, manifest entries), `docs/VERIFICATION.md` where an example covers a load no case covers.
   - Implements: SPEC 13.4 ("Examples at launch"): nozzle on a cylindrical shell, flanged pipe with a temperature gradient, lifting lug on a pad, saddle-supported vessel with contents, bracket with bolt holes, stepped shaft in torsion, cantilever frequencies, heat sink with convection, bimetal strip, two-body bonded assembly, rotating disc. Each made for this project by a script in the repository, each with a hand check of its main result stated in its definition. The nozzle ships without classification lines and the shaft on tetrahedra until M21.1 and M20.8 finish them (ADR-172).
@@ -579,7 +579,7 @@ Only one task at a time changes the viewer (`apps/web/src/viewer/`, `apps/web/sr
 
 **Order.** M19.0 alone and first. Then two lines of work side by side:
 
-- Interface lane, in turn: M19.1, M19.2a, M19.2b, M19.2c, M19.2d, M19.3, and M19.15 once reading 3 is accepted; then M19.5a, M19.7b, M19.6b, M19.14a; then M19.11a to M19.11d and M19.12a to M19.12d; then M19.14b.
+- Interface lane, in turn: M19.1, M19.2a, M19.2b, M19.2c, M19.2d, M19.3, M19.15; then M19.5a, M19.7b, M19.6b, M19.14a; then M19.11a to M19.11d and M19.12a to M19.12d; then M19.14b.
 - Server lane, in turn: M19.4a, M19.4b, M19.6a, M19.7a, then M19.9, M19.13a, M19.13b and M19.8, with M19.7c and M19.5b taken in between as soon as what they wait for is merged. The examples and visitor mode come before the admin's tasks because gate step 2's exit test needs them. M19.16 at any time, as its block says.
 
 Across the lanes: M19.7b after M19.7a and M19.3; M19.6b after M19.5a and M19.7b; M19.7c after M19.7b; M19.5b after M19.5a and M19.4b; M19.14a after M19.7c and M19.6b; M19.14b after M19.14a and M19.12b. M19.6c and M19.6d are in the engine and physics lane and may run at any time after M19.6a. M19.10 last.
