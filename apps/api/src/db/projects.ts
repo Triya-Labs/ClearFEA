@@ -4,6 +4,8 @@
 // function takes the acting user's id and filters on owner_id; migration 0029's triggers also
 // refuse a folder, project, geometry or simulation placed in another user's folder or project.
 
+import { personalSpaceId } from "./users";
+
 export interface Project {
   id: string;
   name: string;
@@ -92,10 +94,10 @@ export const FIRST_PROJECT_NAME = "My first project";
 export async function userProject(db: D1Database, userId: string): Promise<Project> {
   await db
     .prepare(
-      `INSERT INTO projects (id, owner_id, name)
-       SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM projects WHERE owner_id = ? AND deleted_at IS NULL)`,
+      `INSERT INTO projects (id, owner_id, space_id, name)
+       SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM projects WHERE owner_id = ? AND deleted_at IS NULL)`,
     )
-    .bind(crypto.randomUUID(), userId, FIRST_PROJECT_NAME, userId)
+    .bind(crypto.randomUUID(), userId, personalSpaceId(userId), FIRST_PROJECT_NAME, userId)
     .run();
   const row = await db
     .prepare(
@@ -158,11 +160,11 @@ export async function createProject(
   const result = await db
     .prepare(
       // A new project starts in the unit system of the user's profile (M15.4), if they chose one.
-      `INSERT INTO projects (id, owner_id, name, folder_id, default_unit_system)
-       SELECT ?, ?, ?, ?, (SELECT default_unit_system FROM users WHERE id = ?) WHERE ? IS NULL
+      `INSERT INTO projects (id, owner_id, space_id, name, folder_id, default_unit_system)
+       SELECT ?, ?, ?, ?, ?, (SELECT default_unit_system FROM users WHERE id = ?) WHERE ? IS NULL
           OR EXISTS (SELECT 1 FROM folders WHERE id = ? AND owner_id = ? AND deleted_at IS NULL)`,
     )
-    .bind(project.id, userId, project.name, project.folderId, userId, project.folderId, project.folderId, userId)
+    .bind(project.id, userId, personalSpaceId(userId), project.name, project.folderId, userId, project.folderId, project.folderId, userId)
     .run();
   if (result.meta.changes !== 1) return null;
   return getProject(db, userId, project.id);
@@ -246,11 +248,11 @@ export async function createFolder(
 ): Promise<Folder | null> {
   const result = await db
     .prepare(
-      `INSERT INTO folders (id, owner_id, name, parent_id)
-       SELECT ?, ?, ?, ? WHERE ? IS NULL
+      `INSERT INTO folders (id, owner_id, space_id, name, parent_id)
+       SELECT ?, ?, ?, ?, ? WHERE ? IS NULL
           OR EXISTS (SELECT 1 FROM folders WHERE id = ? AND owner_id = ? AND deleted_at IS NULL)`,
     )
-    .bind(folder.id, userId, folder.name, folder.parentId, folder.parentId, folder.parentId, userId)
+    .bind(folder.id, userId, personalSpaceId(userId), folder.name, folder.parentId, folder.parentId, folder.parentId, userId)
     .run();
   if (result.meta.changes !== 1) return null;
   return getFolder(db, userId, folder.id);

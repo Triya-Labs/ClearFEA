@@ -9,6 +9,7 @@ import { useStatement } from "../billing/ledger";
 import { isMetered, type JobUse } from "../billing/usage";
 import type { WaitingJob } from "../extensions";
 import { QUEUE_PAUSED_SQL } from "./settings";
+import { personalSpaceId } from "./users";
 
 export interface Job {
   id: string;
@@ -131,20 +132,20 @@ export function newJob(
   machineSize?: string,
 ): NewJob {
   const id = crypto.randomUUID();
-  const values = [id, userId, type, targetId, params === null ? null : JSON.stringify(params)];
+  const values = [id, userId, personalSpaceId(userId), type, targetId, params === null ? null : JSON.stringify(params)];
   const statement = !isMetered(type)
-    ? db.prepare("INSERT INTO jobs (id, owner_id, type, target_id, params) VALUES (?, ?, ?, ?, ?)").bind(...values)
+    ? db.prepare("INSERT INTO jobs (id, owner_id, space_id, type, target_id, params) VALUES (?, ?, ?, ?, ?, ?)").bind(...values)
     : machineSize === undefined
       ? db
           .prepare(
-            `INSERT INTO jobs (id, owner_id, type, target_id, params, machine_size)
-             SELECT ?, ?, ?, ?, ?, name FROM machine_sizes WHERE is_default = 1`,
+            `INSERT INTO jobs (id, owner_id, space_id, type, target_id, params, machine_size)
+             SELECT ?, ?, ?, ?, ?, ?, name FROM machine_sizes WHERE is_default = 1`,
           )
           .bind(...values)
       : db
           .prepare(
-            `INSERT INTO jobs (id, owner_id, type, target_id, params, machine_size)
-             SELECT ?, ?, ?, ?, ?, name FROM machine_sizes WHERE name = ?`,
+            `INSERT INTO jobs (id, owner_id, space_id, type, target_id, params, machine_size)
+             SELECT ?, ?, ?, ?, ?, ?, name FROM machine_sizes WHERE name = ?`,
           )
           .bind(...values, machineSize);
   return { id, statement };

@@ -4,6 +4,7 @@
 // acting user's id and filters on owner_id. Options and figures are checked by the caller.
 
 import type { ReportBranding, ReportFigure, ReportFigureKind, ReportLogo, ReportOptions } from "@clearfea/spec";
+import { personalSpaceId } from "./users";
 
 export function logoKey(ownerId: string): string {
   return `owners/${ownerId}/report/logo`;
@@ -34,13 +35,13 @@ export async function saveReportOptions(
 ): Promise<{ updatedAt: string } | null> {
   const row = await db
     .prepare(
-      `INSERT INTO report_options (simulation_id, owner_id, options)
-        SELECT id, owner_id, ? FROM simulations WHERE id = ? AND owner_id = ?
+      `INSERT INTO report_options (simulation_id, owner_id, space_id, options)
+        SELECT id, owner_id, ?, ? FROM simulations WHERE id = ? AND owner_id = ?
         ON CONFLICT (simulation_id) DO UPDATE
           SET options = excluded.options, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
         RETURNING updated_at`,
     )
-    .bind(JSON.stringify(options), simulationId, userId)
+    .bind(personalSpaceId(userId), JSON.stringify(options), simulationId, userId)
     .first<{ updated_at: string }>();
   return row === null ? null : { updatedAt: row.updated_at };
 }
@@ -84,11 +85,11 @@ export async function getBranding(db: D1Database, userId: string): Promise<Repor
 export async function saveCompanyName(db: D1Database, userId: string, companyName: string): Promise<ReportBranding> {
   await db
     .prepare(
-      `INSERT INTO report_branding (owner_id, company_name) VALUES (?, ?)
+      `INSERT INTO report_branding (owner_id, space_id, company_name) VALUES (?, ?, ?)
         ON CONFLICT (owner_id) DO UPDATE
           SET company_name = excluded.company_name, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
     )
-    .bind(userId, companyName)
+    .bind(userId, personalSpaceId(userId), companyName)
     .run();
   return getBranding(db, userId);
 }
@@ -101,14 +102,21 @@ export async function saveLogo(
 ): Promise<ReportBranding> {
   await db
     .prepare(
-      `INSERT INTO report_branding (owner_id, logo_type, logo_bytes, logo_width, logo_height, logo_updated_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, CASE WHEN ?2 IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END)
+      `INSERT INTO report_branding (owner_id, space_id, logo_type, logo_bytes, logo_width, logo_height, logo_updated_at)
+        VALUES (?1, ?6, ?2, ?3, ?4, ?5, CASE WHEN ?2 IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END)
         ON CONFLICT (owner_id) DO UPDATE
           SET logo_type = excluded.logo_type, logo_bytes = excluded.logo_bytes, logo_width = excluded.logo_width,
               logo_height = excluded.logo_height, logo_updated_at = excluded.logo_updated_at,
               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
     )
-    .bind(userId, logo?.contentType ?? null, logo?.sizeBytes ?? null, logo?.width ?? null, logo?.height ?? null)
+    .bind(
+      userId,
+      logo?.contentType ?? null,
+      logo?.sizeBytes ?? null,
+      logo?.width ?? null,
+      logo?.height ?? null,
+      personalSpaceId(userId),
+    )
     .run();
   return getBranding(db, userId);
 }
@@ -166,14 +174,15 @@ export async function saveFigure(
 ): Promise<ReportFigure | null> {
   const row = await db
     .prepare(
-      `INSERT INTO report_figures (run_id, owner_id, kind, item, caption, position, width, height, size_bytes)
-        SELECT id, owner_id, ?, ?, ?, ?, ?, ?, ? FROM runs WHERE id = ? AND owner_id = ?
+      `INSERT INTO report_figures (run_id, owner_id, space_id, kind, item, caption, position, width, height, size_bytes)
+        SELECT id, owner_id, ?, ?, ?, ?, ?, ?, ?, ? FROM runs WHERE id = ? AND owner_id = ?
         ON CONFLICT (run_id, kind, item) DO UPDATE
           SET caption = excluded.caption, position = excluded.position, width = excluded.width,
               height = excluded.height, size_bytes = excluded.size_bytes, created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
         RETURNING kind, item, caption, position, width, height, size_bytes, created_at`,
     )
     .bind(
+      personalSpaceId(userId),
       figure.kind,
       figure.item,
       figure.caption,

@@ -30,6 +30,7 @@ import type {
 } from "@clearfea/spec";
 import { getJob, type Job, newJob } from "./jobs";
 import { RETENTION_DAYS_SQL } from "./settings";
+import { personalSpaceId } from "./users";
 
 export interface Run {
   id: string;
@@ -267,8 +268,8 @@ export async function createRun(
     db
       .prepare(
         // The mesh's versions come from its own job's MeshResult.
-        `INSERT INTO runs (id, owner_id, simulation_id, mesh_id, spec, job_id, estimate, rerun_of, software)
-         SELECT ?, ?, ?, meshes.id, ?, ?, ?, ?,
+        `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, job_id, estimate, rerun_of, software)
+         SELECT ?, ?, ?, ?, meshes.id, ?, ?, ?, ?,
                 json_object('gmsh', json_extract(jobs.result, '$.software.gmsh'),
                             'occt', json_extract(jobs.result, '$.software.occt'))
            FROM meshes LEFT JOIN jobs ON jobs.id = meshes.job_id
@@ -278,6 +279,7 @@ export async function createRun(
       .bind(
         id,
         userId,
+        personalSpaceId(userId),
         request.simulationId,
         JSON.stringify(request.spec),
         job.id,

@@ -3,6 +3,7 @@
 // user's id and filters on owner_id. Specs are checked by the caller before they get here.
 
 import type { SimulationSpec } from "@clearfea/spec";
+import { personalSpaceId } from "./users";
 
 export interface Simulation {
   id: string;
@@ -55,13 +56,14 @@ export async function createSimulation(
   const { spec } = simulation;
   const result = await db
     .prepare(
-      `INSERT INTO simulations (id, owner_id, geometry_id, project_id, name, analysis_type, spec_version, spec)
-       SELECT ?, ?, id, project_id, ?, ?, ?, ? FROM geometries
+      `INSERT INTO simulations (id, owner_id, space_id, geometry_id, project_id, name, analysis_type, spec_version, spec)
+       SELECT ?, ?, ?, id, project_id, ?, ?, ?, ? FROM geometries
         WHERE id = ? AND owner_id = ? AND status = 'ready'`,
     )
     .bind(
       simulation.id,
       userId,
+      personalSpaceId(userId),
       simulation.name,
       spec.analysis,
       spec.version,

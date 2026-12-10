@@ -155,6 +155,10 @@ describe("Google sign-in", () => {
     const ledger = await env.DB.prepare("SELECT * FROM ledger_entries WHERE owner_id = ?").bind(user?.id).all();
     expect(ledger.results).toEqual([]);
 
+    // The database made their personal space with the user row (M19.4a, ADR-174).
+    const spaces = await env.DB.prepare("SELECT id, kind, owner_id FROM spaces WHERE owner_id = ?").bind(user?.id).all();
+    expect(spaces.results).toEqual([{ id: user?.id, kind: "personal", owner_id: user?.id }]);
+
     // Signed-in routes take the Google session as they took the local one.
     expect((await call("GET", "/api/usage", { jar })).status).toBe(200);
   });

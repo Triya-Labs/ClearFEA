@@ -3,6 +3,7 @@
 // owner_id. Materials are checked by the caller before they get here.
 
 import type { IsotropicMaterial } from "@clearfea/spec";
+import { personalSpaceId } from "./users";
 
 interface MaterialRow {
   id: string;
@@ -33,8 +34,8 @@ export async function saveMaterial(
 ): Promise<IsotropicMaterial | null> {
   const saved = { ...material, id: crypto.randomUUID() };
   const result = await db
-    .prepare("INSERT OR IGNORE INTO materials (id, owner_id, name, material) VALUES (?, ?, ?, ?)")
-    .bind(saved.id, userId, saved.name, JSON.stringify(saved))
+    .prepare("INSERT OR IGNORE INTO materials (id, owner_id, space_id, name, material) VALUES (?, ?, ?, ?, ?)")
+    .bind(saved.id, userId, personalSpaceId(userId), saved.name, JSON.stringify(saved))
     .run();
   return result.meta.changes === 1 ? saved : null;
 }
