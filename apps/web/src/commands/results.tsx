@@ -14,11 +14,11 @@
 
 import type { ColourMap } from "@clearfea/spec";
 import {
-  ArrowUpDown,
   Camera,
   ChartLine,
   ChartSpline,
   Combine,
+  Crosshair,
   FileCheck,
   LayoutGrid,
   Route,
@@ -326,14 +326,14 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
     ),
   }),
   command({
-    // The statistics panel gives the smallest and largest value drawn and where they are; the
-    // viewer marks both on the model (M3.3). Min and max opens that panel (ADR-178).
+    // The viewer marks the smallest and largest value on the model with its own Min and max
+    // toggle (M3.3); the ribbon's command works the same toggle (ADR-178).
     id: "results.minmax",
     name: "Min and max",
-    tooltip: "Smallest and largest value drawn and where they are, in the statistics panel",
-    icon: ArrowUpDown,
+    tooltip: "Mark the smallest and largest value on the model, or take the marks away",
+    icon: Crosshair,
     group: "Query",
-    ...panel("statistics"),
+    run: ({ tools }) => tools.current?.extremes(),
   }),
   command({
     id: "results.statistics",

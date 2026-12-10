@@ -1481,7 +1481,7 @@ workspace Results
     group "Query" (named "Query commands")
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
-      command "Min and max" | tooltip "Smallest and largest value drawn and where they are, in the statistics panel" | icon lucide-arrow-up-down | pressed false
+      command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
@@ -1562,7 +1562,7 @@ workspace Results
     group "Query" (named "Query commands")
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
-      command "Min and max" | tooltip "Smallest and largest value drawn and where they are, in the statistics panel" | icon lucide-arrow-up-down | pressed true
+      command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed true
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
@@ -1641,7 +1641,7 @@ workspace Results
     group "Query" (named "Query commands")
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
-      command "Min and max" | tooltip "Smallest and largest value drawn and where they are, in the statistics panel" | icon lucide-arrow-up-down | pressed false
+      command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
@@ -1720,7 +1720,7 @@ workspace Results
     group "Query" (named "Query commands")
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
-      command "Min and max" | tooltip "Smallest and largest value drawn and where they are, in the statistics panel" | icon lucide-arrow-up-down | pressed false
+      command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
@@ -1799,7 +1799,7 @@ workspace Results
     group "Query" (named "Query commands")
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
-      command "Min and max" | tooltip "Smallest and largest value drawn and where they are, in the statistics panel" | icon lucide-arrow-up-down | pressed false
+      command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
@@ -1878,7 +1878,7 @@ workspace Results
     group "Query" (named "Query commands")
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
-      command "Min and max" | tooltip "Smallest and largest value drawn and where they are, in the statistics panel" | icon lucide-arrow-up-down | pressed false
+      command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
@@ -1957,7 +1957,7 @@ workspace Results
     group "Query" (named "Query commands")
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
-      command "Min and max" | tooltip "Smallest and largest value drawn and where they are, in the statistics panel" | icon lucide-arrow-up-down | pressed false
+      command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
@@ -2023,7 +2023,7 @@ workspace Results
     group "Query" (named "Query commands")
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
-      command "Min and max" | tooltip "Smallest and largest value drawn and where they are, in the statistics panel" | icon lucide-arrow-up-down | pressed false
+      command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
@@ -2092,7 +2092,7 @@ workspace Results
     group "Query" (named "Query commands")
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
-      command "Min and max" | tooltip "Smallest and largest value drawn and where they are, in the statistics panel" | icon lucide-arrow-up-down | pressed false
+      command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
@@ -2170,7 +2170,7 @@ workspace Results
     group "Query" (named "Query commands")
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
-      command "Min and max" | tooltip "Smallest and largest value drawn and where they are, in the statistics panel" | icon lucide-arrow-up-down | pressed false
+      command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
@@ -2250,7 +2250,7 @@ workspace Results
     group "Query" (named "Query commands")
       parts "Probe"
         command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
-      command "Min and max" | tooltip "Smallest and largest value drawn and where they are, in the statistics panel" | icon lucide-arrow-up-down | pressed false
+      command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
