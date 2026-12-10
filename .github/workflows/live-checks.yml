@@ -9,7 +9,10 @@
 #   quick       the coarse verification tier (every V case) and the wallet ledger check
 #   acceptance  acceptance cases A and B at the full tier (Phase 0 gate item 1)
 #   limits      a model at each solver's element limit (gate item 4; about four hours)
-# `cases` narrows a suite, for example "V-01 V-02", "A" or "pastix-2 spooles-1".
+#   examples    loads the examples of packages/spec/samples/manifest.json into the site's system space
+#               as the system account, with the same token (M19.6a, ADR-181); an unchanged example
+#               is not loaded again, and one whose checks fail leaves the site's stored run in place
+# `cases` narrows a suite, for example "V-01 V-02", "A", "pastix-2 spooles-1" or "plate-with-hole".
 name: Live checks
 
 on:
@@ -22,7 +25,7 @@ on:
       suite:
         description: What to run against the live site
         type: choice
-        options: [quick, acceptance, limits]
+        options: [quick, acceptance, limits, examples]
         default: quick
       cases:
         description: Case ids or keys, separated by spaces (empty for the whole suite)
@@ -123,6 +126,7 @@ jobs:
             quick) uv run --project ../worker --locked python -m harness --api "$SITE_URL" --tier coarse --out "$OUT" $CASES ;;
             acceptance) uv run --project ../worker --locked python -m harness --api "$SITE_URL" --tier full --out "$OUT" ${CASES:-A B} ;;
             limits) uv run --project ../worker --locked python -m harness.limits --api "$SITE_URL" --out "$OUT" $CASES ;;
+            examples) uv run --project ../worker --locked python -m harness.examples --api "$SITE_URL" --out "$OUT" $CASES ;;
           esac
 
       - name: Result table

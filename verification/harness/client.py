@@ -95,6 +95,19 @@ class Client:
         else:
             self.json("POST", "/api/session", {"login": login, "password": password})
 
+    def sign_in_system(self) -> None:
+        """Signs in as the system account, the one writer of the system space, with the server's
+        verification token from CLEARFEA_VERIFY_TOKEN (the examples loader, M19.6a, ADR-174
+        item 5)."""
+        token = os.environ.get("CLEARFEA_VERIFY_TOKEN", "").strip()
+        if not token:
+            raise ApiError(
+                "Set CLEARFEA_VERIFY_TOKEN to the server's VERIFY_TOKEN: the examples loader signs "
+                "in as the system account with it (docs/ADMIN_GUIDE.md, Examples)."
+            )
+        headers = {"Authorization": f"Bearer {token}"}
+        self._send("POST", "/api/session/verification?account=system", None, None, headers)
+
     def wait(self, path: str, key: str, busy: set[str], timeout: float) -> dict[str, Any]:
         """Polls GET path until body[key].status leaves `busy`; returns body[key]."""
         deadline = time.monotonic() + timeout

@@ -169,7 +169,7 @@ openssl rand -base64 32
 | --- | --- |
 | `BETTER_AUTH_SECRET` | Signs sign-in sessions. Changing it signs everyone out. |
 | `WORKER_TOKEN` | The key the solver host's compute manager and its job containers use to talk to the API. The same value goes into the host's environment file (4.3). Changing it means changing it in both places, or the host stops getting jobs. |
-| `VERIFY_TOKEN` | For the live checks (7.7): signs the verification account in, so the checks run without a Google account. At least 32 characters; leave it out and that sign-in does not exist. Changing it ends the account's sign-in. |
+| `VERIFY_TOKEN` | For the live checks (7.7): signs the verification account in, so the checks run without a Google account. The same token signs in the examples loader as the system account, the one writer of the examples (ADMIN_GUIDE.md section 9), so whoever holds it can change what every visitor reads. At least 32 characters; leave it out and neither sign-in exists, and the server holds no examples. Changing it ends both sign-ins. |
 
 ## 4. The solver host
 
@@ -407,7 +407,7 @@ Dashboard → **Overview**: the solver host with its latest CPU, memory and disk
 
 ### 7.7 Run the live checks
 
-GitHub → your copy → **Actions** → **Live checks** → **Run workflow**, type your site's address under **site** (such as `https://fea.example.com`; ADR-170), and pick a suite: `quick` (the coarse verification tier, a few minutes of solver time), `acceptance` (cases A and B) or `limits` (a model at each solver's element limit, about six hours of solver time on the host; that is longer than the workflow's 340-minute limit, so run it in two parts, first with `cases` set to every key except `modal-spooles-2`, then `modal-spooles-2` alone (about four hours); the solve lane takes one job at a time, so your engineers' runs wait behind it: warn them first). The result table is on the run's summary page. They sign in as the verification account (`VERIFY_TOKEN`, section 3), get through Cloudflare Access with the service token when the site is behind Access (1.8), and the account is not an admin. It shows on the dashboard as "Verification account (live checks)". Nothing starts them on their own.
+GitHub → your copy → **Actions** → **Live checks** → **Run workflow**, type your site's address under **site** (such as `https://fea.example.com`; ADR-170), and pick a suite: `quick` (the coarse verification tier, a few minutes of solver time), `acceptance` (cases A and B), `examples` (loads the examples into your site's system space as the system account, ADMIN_GUIDE.md section 9; an unchanged example is not loaded again) or `limits` (a model at each solver's element limit, about six hours of solver time on the host; that is longer than the workflow's 340-minute limit, so run it in two parts, first with `cases` set to every key except `modal-spooles-2`, then `modal-spooles-2` alone (about four hours); the solve lane takes one job at a time, so your engineers' runs wait behind it: warn them first). The result table is on the run's summary page. They sign in as the verification account (`VERIFY_TOKEN`, section 3), get through Cloudflare Access with the service token when the site is behind Access (1.8), and the account is not an admin. It shows on the dashboard as "Verification account (live checks)". Nothing starts them on their own.
 
 ## 8. When something goes wrong
 

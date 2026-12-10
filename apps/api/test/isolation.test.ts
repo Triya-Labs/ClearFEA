@@ -329,7 +329,7 @@ function expectNoSecrets(label: string, text: string): void {
   for (const secret of aliceSecrets()) expect(text.includes(secret), `${label} shows ${secret}`).toBe(false);
 }
 
-type Area = "owned" | "account" | "public" | "worker" | "admin";
+type Area = "owned" | "account" | "public" | "worker" | "admin" | "system";
 
 interface Route {
   area: Area;
@@ -534,6 +534,11 @@ const ROUTES: Record<string, Route> = {
   "GET /api/usage": { area: "account" },
   "GET /api/usage/jobs": { area: "account" },
   "GET /api/storage": { area: "account" },
+  // The examples of the system space (M19.6a): the list names the definitions' own words and the
+  // records' ids (examples.test.ts).
+  "GET /api/examples": { area: "account" },
+  // The examples loader's report: the system account's alone (examples.test.ts).
+  "POST /api/examples/:id/loads": { area: "system" },
   "GET /api/profile": { area: "account" },
   "PATCH /api/profile": { area: "account" },
   "PUT /api/profile/picture": { area: "account" },
@@ -589,6 +594,7 @@ const ACCOUNT_CALLS: Record<string, Request> = {
   "GET /api/usage": { path: "/api/usage" },
   "GET /api/usage/jobs": { path: "/api/usage/jobs" },
   "GET /api/storage": { path: "/api/storage" },
+  "GET /api/examples": { path: "/api/examples" },
   "GET /api/profile": { path: "/api/profile" },
   "PATCH /api/profile": { path: "/api/profile", json: { name: "Bob B" } },
   "PUT /api/profile/picture": { path: "/api/profile/picture", bytes: png(16, 16) },
@@ -620,6 +626,21 @@ const ADMIN_CALLS: Record<string, Request> = {
   "PUT /api/admin/settings/:name": { path: "/api/admin/settings/trash_retention_days", json: { value: 7 } },
   "GET /api/admin/costs": { path: "/api/admin/costs" },
   "GET /api/admin/export/:file": { path: "/api/admin/export/all.xlsx" },
+};
+
+/** The routes only the system account may call (M19.6a), with a body each would take from it. */
+const SYSTEM_CALLS: Record<string, Request> = {
+  "POST /api/examples/:id/loads": {
+    path: "/api/examples/plate-with-hole/loads",
+    json: {
+      kind: "example",
+      title: "Not an example",
+      summary: "Not an example",
+      fingerprint: "0".repeat(64),
+      runId: "a-run",
+      checks: [{ name: "c", expected: "", found: "", error: "", tolerance: "", ok: true }],
+    },
+  },
 };
 
 /** The allowlist, the cloud size list and the settings as they stand, to show a refused call changed nothing. */
@@ -654,12 +675,13 @@ describe("the isolation sweep", () => {
     for (const [key, route] of routesIn("owned")) expect(route.owned, key).toBeDefined();
     for (const [key] of routesIn("account")) expect(ACCOUNT_CALLS[key], key).toBeDefined();
     for (const [key] of routesIn("admin")) expect(ADMIN_CALLS[key], key).toBeDefined();
+    for (const [key] of routesIn("system")) expect(SYSTEM_CALLS[key], key).toBeDefined();
   });
 
   it("refuses every owned, account and admin route without a sign-in", async () => {
-    for (const [key, route] of [...routesIn("owned"), ...routesIn("account"), ...routesIn("admin")]) {
+    for (const [key, route] of [...routesIn("owned"), ...routesIn("account"), ...routesIn("admin"), ...routesIn("system")]) {
       const method = key.split(" ")[0] ?? "";
-      const request = route.owned?.(aliceIds()) ?? ACCOUNT_CALLS[key] ?? ADMIN_CALLS[key];
+      const request = route.owned?.(aliceIds()) ?? ACCOUNT_CALLS[key] ?? ADMIN_CALLS[key] ?? SYSTEM_CALLS[key];
       if (request === undefined) throw new Error(key);
       const response = await call(method, request);
       expect(response.status, key).toBe(401);
@@ -1089,6 +1111,28 @@ describe("the system space", () => {
     await nothingOnAccountRoutes(bob, secrets());
     await nothingOnAccountRoutes(alice, secrets());
   }, SWEEP_TIMEOUT_MS);
+
+  it("finds no route of the system account's for a signed-in user, the admin included, and changes nothing through one", async () => {
+    // The examples loader's report (M19.6a) makes a run of the system space an example's stored run.
+    const unknown = await call("POST", { path: "/api/no-such-route", json: {} }, bob);
+    expect(unknown.status).toBe(404);
+    const unknownText = await textOf(unknown);
+    for (const cookie of [bob, alice]) {
+      for (const [key] of routesIn("system")) {
+        const method = key.split(" ")[0] ?? "";
+        const request = SYSTEM_CALLS[key];
+        if (request === undefined) throw new Error(key);
+        for (const runId of [examples.ids.runId, mine.runId]) {
+          const response = await call(method, { ...request, json: { ...(request.json as object), runId } }, cookie);
+          const text = await textOf(response);
+          expect(response.status, `${key}: ${text}`).toBe(404);
+          expect(text, key).toBe(unknownText);
+        }
+      }
+    }
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM examples").first()).toEqual({ n: 0 });
+    expect(await spaceSnapshot(SYSTEM_SPACE_ID)).toBe(before);
+  });
 
   it("takes no record from a signed-in user: what they make goes to their own space", async () => {
     const made = await call("POST", { path: "/api/projects", json: { name: "Not an example" } }, alice);
