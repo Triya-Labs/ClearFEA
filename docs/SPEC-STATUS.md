@@ -14,7 +14,7 @@ The map from `docs/SPEC.md` (version 3.0, intent) to the code (what exists). Rea
 | Status | **Built**: the code does what the row says. **Partly**: some of it exists; the Note says what is missing or different. **Not built**: nothing of it exists |
 | Evidence | The file that shows the status. For "Not built" it is the file where the feature would be seen and is not |
 | Oct | The feature number in the October specification's table of 59 (retired, SPEC 20.6), for anyone following older notes. "–" where the October table had no such feature |
-| Plan | The task of `docs/PLAN.md` that delivers what is missing. "–": nothing is missing. "not placed": no gate step of SPEC 20.2 names it, so no task does (see the last section) |
+| Plan | The task of `docs/PLAN.md` that delivers what is missing. "–": nothing is missing. "after launch": left for the first releases after launch (see the last section). Until 2026-12-10 a row that no gate step of SPEC 20.2 names read "not placed"; ADR-172 (proposed) gives each such row a task or "after launch" |
 
 Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.schema.json`; `prerun.ts` is `packages/spec/src/prerun.ts`; `deck/` is `worker/clearfea_worker/deck/`; `results/` is `worker/clearfea_worker/results/`; `web/` is `apps/web/src/`; `api/` is `apps/api/src/`.
 
@@ -24,19 +24,19 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | --- | --- | --- | --- | --- | --- | --- |
 | 2.1 | One analysis type per simulation; tree shows only the relevant nodes | Built | `sim.schema` (`AnalysisType`), `web/layout/SimulationTree.tsx` | 15 | – | The type can be changed later in the Analysis type panel |
 | 2.1 | Tree order of the specification; Saved selections, Output requests nodes | Partly | `web/layout/SimulationTree.tsx` | 4 | M19.2 | The tree is Geometry, Analysis type, Bonds, Materials, Boundary conditions, Meshes, Simulation control, Runs, Report (ADR-134). No saved selections, no output requests |
-| 2.2.1 | Linear static: deck (`*STATIC`, `SOLVER=`, U, S, E, reactions per support set) | Partly | `deck/generator.py` (`*STATIC`, `*NODE FILE`, `*EL FILE`, `*NODE PRINT`) | 15 | not placed | No `ERR` request, so no error estimate |
-| 2.2.1 | L1: "Large deflection: Off" shown read-only | Not built | `web/setup/` | – | not placed | |
-| 2.2.1 | L2: solver type; weak springs; output requests | Partly | `sim.schema` (`Solver`), `web/setup/RunPanel.tsx` | 15 | not placed | The solver is chosen among PaStiX, SPOOLES and two iterative solvers; there are no levels, no weak springs, no output requests |
-| 2.2.1 | L3: thread counts, `*EL PRINT` toggle | Not built | `worker/clearfea_worker/solver.py` | – | not placed | One thread always |
-| 2.2.1 | Validation | Partly | `prerun.ts` | 16 | not placed | Built: a support, a load, material properties per analysis, density for mass loads, a body no support or bond reaches. Not built: first-order tetrahedra blocked for structural runs |
-| 2.2.1 | Results | Partly | `results/fields.py`, `packages/spec/result-fields.md` | 21, 23 | M21.1, not placed | See 11.1 |
+| 2.2.1 | Linear static: deck (`*STATIC`, `SOLVER=`, U, S, E, reactions per support set) | Partly | `deck/generator.py` (`*STATIC`, `*NODE FILE`, `*EL FILE`, `*NODE PRINT`) | 15 | M21.7 | No `ERR` request, so no error estimate |
+| 2.2.1 | L1: "Large deflection: Off" shown read-only | Not built | `web/setup/` | – | M21.9 | |
+| 2.2.1 | L2: solver type; weak springs; output requests | Partly | `sim.schema` (`Solver`), `web/setup/RunPanel.tsx` | 15 | M21.9; weak springs after launch | The solver is chosen among PaStiX, SPOOLES and two iterative solvers; there are no levels, no weak springs, no output requests |
+| 2.2.1 | L3: thread counts, `*EL PRINT` toggle | Not built | `worker/clearfea_worker/solver.py` | – | M23.5; the `*EL PRINT` toggle after launch | One thread always |
+| 2.2.1 | Validation | Partly | `prerun.ts` | 16 | M20.13 | Built: a support, a load, material properties per analysis, density for mass loads, a body no support or bond reaches. Not built: first-order tetrahedra blocked for structural runs |
+| 2.2.1 | Results | Partly | `results/fields.py`, `packages/spec/result-fields.md` | 21, 23 | M21.1, M21.7 | See 11.1 |
 | 2.2.2 | Modal: number of modes; deck (`*FREQUENCY`); frequency table; mode shapes with animation | Built | `sim.schema` (`modes`, 1 to 100), `deck/generator.py`, `results/modal.py`, `web/viewer/resultFields.ts` | 15, 23 | – | Solved with SPOOLES alone (ADR-072) |
-| 2.2.2 | L2: frequency range | Not built | `sim.schema` | – | not placed | |
-| 2.2.2 | Validation: density; free bodies allowed; rigid-mode count compared after the solve | Partly | `prerun.ts` (`modalProblems`) | 16 | not placed | Density and the number of modes are checked. The expected rigid-mode count is not computed or compared |
+| 2.2.2 | L2: frequency range | Not built | `sim.schema` | – | M21.9 | |
+| 2.2.2 | Validation: density; free bodies allowed; rigid-mode count compared after the solve | Partly | `prerun.ts` (`modalProblems`) | 16 | M21.8 | Density and the number of modes are checked. The expected rigid-mode count is not computed or compared |
 | 2.2.2 | No participation factors shown | Built | `results/modal.py` | 59 | – | They are not parsed either |
 | 2.2.3 | Steady-state thermal: deck, validation, temperature and heat flux, heat flow per load | Built | `deck/generator.py` (`*HEAT TRANSFER, STEADY STATE`), `deck/loads/heat.py`, `results/heat.py`, `prerun.ts` (`thermalProblems`) | 14, 15 | – | Radiation to ambient is built. No initial temperature, no L3 settings |
 | 2.2.4 | Thermal stress: one run, a thermal step then a static step on the same mesh; stress-free temperature; uniform temperature shortcut | Built | `deck/generator.py`, `sim.schema` (`stressFreeTemperature`, `TemperatureLoad`), ADR-067 | 15 | – | |
-| 2.2.4 | Thermal and mechanical strain as separate results | Not built | `packages/spec/result-fields.md` | 23 | not placed | Only total strain is written |
+| 2.2.4 | Thermal and mechanical strain as separate results | Not built | `packages/spec/result-fields.md` | 23 | M21.7 | Only total strain is written |
 | 2.3 | Settings exposure by level (L1, L2, L3); keyword preview | Not built | `web/setup/` | – | M19.2 | No Simple and Advanced modes. The deck is viewable and downloadable after a run (`web/setup/RunPanel.tsx`) |
 
 ## 3. Geometry pipeline
@@ -44,32 +44,32 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | SPEC | Item | Status | Evidence | Oct | Plan | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 3.1 | STEP import | Partly | `worker/clearfea_worker/geometry/importer.py` | 1 | M20.2 | Read through Gmsh's OpenCASCADE (`occ.importShapes`), not through XDE; colours and validation properties are not read |
-| 3.1 | Zip of STEP files (G) | Not built | `api/routes/geometries.ts` | 1 | not placed | |
+| 3.1 | Zip of STEP files (G) | Not built | `api/routes/geometries.ts` | 1 | after launch | |
 | 3.1 | Drag-and-drop upload with progress; 100 MB limit checked in the browser | Built | `api/routes/geometries.ts` (`MAX_STEP_BYTES`), `web/geometry/stepCheck.ts` | 1 | – | Streamed through the Worker into R2 |
 | 3.1 | Units read from the file, confirmed by the user | Built | `worker/clearfea_worker/geometry/step_units.py`, `web/geometry/GeometryPanel.tsx` | 1 | – | |
-| 3.1 | Validation-property cross-check (G) | Not built | `worker/clearfea_worker/geometry/importer.py` | 1 | not placed | |
+| 3.1 | Validation-property cross-check (G) | Not built | `worker/clearfea_worker/geometry/importer.py` | 1 | after launch | |
 | 3.1 | Body naming from product names | Built | `worker/clearfea_worker/geometry/importer.py` (`body_name`), ADR-058 | 1 | – | |
 | 3.1 | `NS_` name tags become saved selections | Not built | `worker/clearfea_worker/geometry/importer.py` | 1 | M20.10 | There are no saved selections |
 | 3.1 | Healing options, visible and chosen per import | Not built | `worker/clearfea_worker/geometry/importer.py` | 2 | M20.10 | |
 | 3.2 | Healing pipeline and the geometry check panel (all eight checks) | Not built | `web/geometry/GeometryPanel.tsx` | 2 | M20.2, M20.10 | The import refuses a file with no solids; nothing else is checked or healed |
 | 3.3 | Body list | Partly | `web/setup/BodyPanels.tsx`, `web/layout/Viewer.tsx` (Bodies panel) | 4 | M20.10 | Names, a material per body, hide and show, see-through display. No rename, colour, isolate, suppress, or volume and mass readout |
-| 3.3 | Selection filter toolbar | Partly | `web/viewer/ModelView.ts` | 4 | not placed | Faces or edges are picked, as the open panel asks; no body or vertex picking, no toolbar or keys |
-| 3.3 | Box select; expand selection; invert; select other | Not built | `web/viewer/ModelView.ts` | 4 | not placed | A click toggles one face or edge |
+| 3.3 | Selection filter toolbar | Partly | `web/viewer/ModelView.ts` | 4 | M19.11 | Faces or edges are picked, as the open panel asks; no body or vertex picking, no toolbar or keys |
+| 3.3 | Box select; expand selection; invert; select other | Not built | `web/viewer/ModelView.ts` | 4 | M19.11 | A click toggles one face or edge |
 | 3.3 | Saved selections panel | Not built | `sim.schema` | 4 | M20.10 | |
 | 3.3 | Split body by plane | Not built | – | 5 | M20.3, M20.10 | |
 | 3.3 | Imprint between touching bodies | Not built | `worker/clearfea_worker/geometry/bonds.py` | 6 | M20.3, M20.10 | Bonds are found without imprinting (ADR-059) |
 | 3.3 | Share topology per group | Not built | – | – | M20.6 | |
-| 3.3 | Plane face split (M in Phase 0) | Not built | – | 34 | not placed | |
+| 3.3 | Plane face split (M in Phase 0) | Not built | – | 34 | M20.14 | |
 | 3.3 | Defeature; virtual topology (cut 2) | Not built | – | 34 | M20.10 | |
 | 3.3 | Local coordinate systems, Cartesian | Built | `sim.schema` (`CoordinateSystem`), `deck/coordinates.py`, `web/setup/CoordinatePanels.tsx` | 35 | – | Results can also be read in cylindrical components about a system's z axis (ADR-139) |
-| 3.3 | Transform: scale (M) | Not built | – | 5 | not placed | The only scaling is the unit confirmed at import |
+| 3.3 | Transform: scale (M) | Not built | – | 5 | M20.14 | The only scaling is the unit confirmed at import |
 | 3.3 | Measure; mass properties | Not built | `web/layout/Viewer.tsx` | 4 | M20.10 | |
 | 3.4 | Re-mapping rules between preparations | Not built | – | 32 | M20.3 | Assignments store face and body tags only (`sim.schema`); no fingerprints |
 | 3.5 | Orbit, pan, zoom; fit | Built | `web/viewer/ModelView.ts`, `web/layout/Viewer.tsx` | 3 | – | `F` frames the model; a button gives the isometric view |
-| 3.5 | Views: orientation cube | Partly | `web/viewer/ViewCube.tsx` | 3 | not placed | The cube is built; the numpad keys are not |
-| 3.5 | Hide, isolate, show; render modes; hover tooltip | Partly | `web/layout/Viewer.tsx` (Bodies, Display style) | 3 | not placed | Hide and show per body, three display styles and hover text are built; no isolate, no function keys |
+| 3.5 | Views: orientation cube | Partly | `web/viewer/ViewCube.tsx` | 3 | M19.11 | The cube is built; the numpad keys are not |
+| 3.5 | Hide, isolate, show; render modes; hover tooltip | Partly | `web/layout/Viewer.tsx` (Bodies, Display style) | 3 | M19.11 | Hide and show per body, three display styles and hover text are built; no isolate, no function keys |
 | 3.5 | Section plane | Built | `web/viewer/section.ts`, `web/layout/Viewer.tsx` (Cut plane) | 3 | – | Works on geometry, mesh and results (ADR-094) |
-| 3.5 | Box select; axis-locked orbit (G) | Not built | `web/viewer/ModelView.ts` | 3 | not placed | |
+| 3.5 | Box select; axis-locked orbit (G) | Not built | `web/viewer/ModelView.ts` | 3 | M19.11; axis-locked orbit after launch | |
 | 3.5 | Named camera views (G) | Built | `api/routes/` (views), `web/setup/useViews.ts`, ADR-055 | 22 | – | |
 | 3.6 | Display mesh in ClearFEA's own format with a face index | Built | `packages/spec/display-mesh.md`, `worker/clearfea_worker/geometry/display.py` | 3 | – | |
 | 3.6 | Import in a Light slot with its own caps; the engine's kernel | Partly | `worker/clearfea_worker/manager/config.py` (`DEFAULT_LIGHT`) | – | M20.2, M24.1 | Import runs in the light lane (1 CPU, 4 GB) under the manager; without the manager, in the one worker container |
@@ -81,7 +81,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | SPEC | Item | Status | Evidence | Oct | Plan | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 4.1 | Fineness slider; presets; curvature and proximity capture; growth | Not built | `worker/clearfea_worker/meshing/mesher.py` (`mesh_options`) | 7 | M20.4, M20.10 | The global control is one maximum size; curvature sizing is off; local sizes grow at a fixed 20 percent (ADR-045) |
-| 4.1 | Element order, quadratic by default | Partly | `sim.schema` (`ElementOrder`), `mesher.py` | 7 | not placed | Linear is allowed for structural runs too (verification case V-26), where the specification blocks it |
+| 4.1 | Element order, quadratic by default | Partly | `sim.schema` (`ElementOrder`), `mesher.py` | 7 | M20.13 | Linear is allowed for structural runs too (verification case V-26), where the specification blocks it |
 | 4.1 | Method: automatic hex or tet per body | Not built | `mesher.py` | 45 | M20.8 | Tetrahedra only |
 | 4.2 | Global maximum and minimum size, curvature angle, growth, algorithm | Partly | `mesher.py` | 8 | M20.4 | Maximum size only |
 | 4.2 | Local size on body, face, edge | Built | `sim.schema` (`LocalMeshSize`), `mesher.py` (`local_size_fields`) | 8 | – | Not on vertices or saved selections |
@@ -102,7 +102,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | SPEC | Item | Status | Evidence | Oct | Plan | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 5 | Quadratic tetrahedral, C3D10, default | Built | `deck/elements.py`, `mesher.py` | 7 | – | |
-| 5 | Linear tetrahedral, C3D4, blocked for structural runs | Partly | `sim.schema` (`ElementOrder`) | 7 | not placed | Selectable for any analysis; not blocked |
+| 5 | Linear tetrahedral, C3D4, blocked for structural runs | Partly | `sim.schema` (`ElementOrder`) | 7 | M20.13 | Selectable for any analysis; not blocked |
 | 5 | Quadratic hexahedral (swept), C3D20R; linear hexahedral, C3D8I | Not built | `deck/elements.py` | 45 | M20.5 | |
 | 5 | Element names in mesh statistics, deck and report only | Built | `worker/clearfea_worker/report/content.py`, `web/setup/MeshPanel.tsx` | – | – | |
 
@@ -112,25 +112,25 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | --- | --- | --- | --- | --- | --- | --- |
 | 6.1 | One material per body; library and the user's own materials; a source field | Built | `sim.schema` (`BodyAssignment`, `IsotropicMaterial.source`), `api/routes/materials.ts`, `web/setup/MaterialLibrary.tsx` | 11 | – | |
 | 6.2 | Density; Young's modulus and Poisson's ratio; thermal expansion with reference temperature; conductivity | Built | `sim.schema`, `deck/materials.py` | 11 | – | E, ν, α and k may be tables against temperature (ADR-068); density is a constant |
-| 6.2 | Specific heat, stored (G) | Not built | `sim.schema` | 11 | not placed | |
-| 6.2 | Yield strength and tensile strength | Partly | `sim.schema` (`yieldStrength`) | 11 | not placed | Yield strength only |
+| 6.2 | Specific heat, stored (G) | Not built | `sim.schema` | 11 | after launch | |
+| 6.2 | Yield strength and tensile strength | Partly | `sim.schema` (`yieldStrength`) | 11 | M21.10 | Yield strength only |
 | 6.2 | Allowable stress table S(T) (G) | Not built | `sim.schema` | 28 | M21.1 | The linearisation tool takes S as typed (SPEC 11.4) |
-| 6.3 | Library content | Partly | `packages/spec/library/materials.json` | 11 | not placed | 24 metals with values as printed in MIL-HDBK-5G (ADR-046). The pressure-vessel steels, cast iron, concrete and plastics of the specification's list are not in it, and no entry has temperature tables |
+| 6.3 | Library content | Partly | `packages/spec/library/materials.json` | 11 | M21.10 | 24 metals with values as printed in MIL-HDBK-5G (ADR-046). The pressure-vessel steels, cast iron, concrete and plastics of the specification's list are not in it, and no entry has temperature tables |
 | 6.4 | Required properties per analysis | Built | `prerun.ts` | 11, 16 | – | |
-| 6.4 | Table editor | Partly | `web/setup/PropertyTableField.tsx` | 11 | not placed | Rows typed in; no paste from a spreadsheet, no graph |
-| 6.4 | Sanity ranges on material values | Not built | `prerun.ts` | 11 | not placed | |
+| 6.4 | Table editor | Partly | `web/setup/PropertyTableField.tsx` | 11 | M21.10 | Rows typed in; no paste from a spreadsheet, no graph |
+| 6.4 | Sanity ranges on material values | Not built | `prerun.ts` | 11 | M21.8 | |
 | 6.5 | SI storage; deck in SI; one conversion table | Built | `packages/spec/units.json`, `worker/clearfea_worker/units.py`, `web/units/convert.ts` | 11 | – | |
 | 6.5 | Unit per field with a project default; three unit systems; results switched without rerunning | Built | `web/units/QuantityInput.tsx`, `packages/spec/units.json` (`metric-mm`, `si`, `us-in`), `web/setup/displayUnits.ts` | 11 | – | |
-| 6.5 | Pitfall guards on input; deck-units line in the preview; report prints both systems | Partly | `worker/clearfea_worker/report/units.py` | 11 | not placed | The report prints in a chosen unit system (ADR-076). No guards, no deck-units line |
+| 6.5 | Pitfall guards on input; deck-units line in the preview; report prints both systems | Partly | `worker/clearfea_worker/report/units.py` | 11 | M21.8, M21.12 | The report prints in a chosen unit system (ADR-076). No guards, no deck-units line |
 
 ## 7. Connections and contact
 
 | SPEC | Item | Status | Evidence | Oct | Plan | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 7.1 | Bonds found automatically between touching faces | Partly | `worker/clearfea_worker/geometry/bonds.py`, ADR-059 | 6 | M20.3 | Found at import within a fixed tolerance of 1e-4 of the model size, without imprinting; no tolerance control, no "Re-detect" |
-| 7.1 | Review list | Partly | `web/setup/BondPanels.tsx` | 6 | not placed | One row per pair with its area, Accept, Remove and "Accept all". No gap or penetration, no swap of sides, no bulk edit, no formulation choice |
+| 7.1 | Review list | Partly | `web/setup/BondPanels.tsx` | 6 | M20.13 | One row per pair with its area, Accept, Remove and "Accept all". No gap or penetration, no swap of sides, no bulk edit, no formulation choice |
 | 7.1 | Bonds written as equations; bonds carry heat | Built | `deck/loads/tie.py`, ADR-060, ADR-069 | 6 | – | Which side follows is chosen by the generator |
-| 7.1 | Count of unmatched nodes reported as a Warning | Not built | `deck/loads/tie.py` | 6 | not placed | Nodes left untied are counted inside the generator and not shown |
+| 7.1 | Count of unmatched nodes reported as a Warning | Not built | `deck/loads/tie.py` | 6 | M20.13 | Nodes left untied are counted inside the generator and not shown |
 | 7.1 | Shared faces instead of bonds, per group | Not built | – | – | M20.6 | |
 
 ## 8. Boundary conditions
@@ -139,34 +139,34 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | --- | --- | --- | --- | --- | --- | --- |
 | 8.1 | Fixed support | Built | `sim.schema` (`FixedSupport`), `deck/loads/fixed.py` | 12 | – | On faces and edges (ADR-105) |
 | 8.1 | Displacement, per component, optional coordinate system | Built | `sim.schema` (`PrescribedDisplacement`), `deck/loads/displacement.py` | 12 | – | |
-| 8.1 | Frictionless support; symmetry region | Partly | `sim.schema` (`FrictionlessSupport`), `deck/loads/frictionless.py` | 12 | not placed | One support type serves both; there is no separate Symmetry item, no antisymmetry |
-| 8.1 | Cylindrical support; hinge (G) | Not built | `sim.schema` (`Support`) | 12 | M21.2 | Hinge is not placed |
+| 8.1 | Frictionless support; symmetry region | Partly | `sim.schema` (`FrictionlessSupport`), `deck/loads/frictionless.py` | 12 | M21.9 | One support type serves both; there is no separate Symmetry item, no antisymmetry |
+| 8.1 | Cylindrical support; hinge (G) | Not built | `sim.schema` (`Support`) | 12 | M21.2 | The hinge (good-to-have) is left for after launch |
 | 8.1 | Elastic support | Built | `sim.schema` (`ElasticSupport`), `deck/loads/elastic.py`, ADR-043 | 43 | – | Normal stiffness only |
 | 8.1 | Thermal: temperature, convection, heat flux, internal heat generation, radiation to ambient | Built | `sim.schema`, `deck/loads/heat.py`, ADR-064, ADR-065 | 14 | – | |
-| 8.1 | Thermal: heat flow (W on a face) | Not built | `sim.schema` (`Load`) | 14 | not placed | |
-| 8.1 | Thermal: perfectly insulated, listed | Not built | `web/layout/Ribbon.tsx` | 14 | not placed | |
-| 8.2 | Panel conventions; supports worksheet | Partly | `web/setup/ItemPanels.tsx` | 12 | not placed | Scope with a count, components free or a value, a coordinate system. No saved-selection scoping, no Suppressed toggle, no worksheet |
-| 8.3 | Validation rules | Partly | `prerun.ts`, `deck/constraints.py` | 16 | not placed | Built: no support (unless modal), no heat sink, conflicting thermal conditions on a face. A node both tied and held is resolved inside the generator, not reported; the two-transform conflict and the rigid-body count warning are not checked before the run |
+| 8.1 | Thermal: heat flow (W on a face) | Not built | `sim.schema` (`Load`) | 14 | M21.9 | |
+| 8.1 | Thermal: perfectly insulated, listed | Not built | `web/layout/Ribbon.tsx` | 14 | M21.9 | |
+| 8.2 | Panel conventions; supports worksheet | Partly | `web/setup/ItemPanels.tsx` | 12 | M21.9 | Scope with a count, components free or a value, a coordinate system. No saved-selection scoping, no Suppressed toggle, no worksheet |
+| 8.3 | Validation rules | Partly | `prerun.ts`, `deck/constraints.py` | 16 | M21.8 | Built: no support (unless modal), no heat sink, conflicting thermal conditions on a face. A node both tied and held is resolved inside the generator, not reported; the two-transform conflict and the rigid-body count warning are not checked before the run |
 
 ## 9. Loads
 
 | SPEC | Item | Status | Evidence | Oct | Plan | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 9.1 | Force on a face, edge or vertex | Partly | `sim.schema` (`ForceLoad`), `deck/loads/force.py`, ADR-040 | 13 | not placed | On faces only, as a uniform traction with consistent nodal loads |
+| 9.1 | Force on a face, edge or vertex | Partly | `sim.schema` (`ForceLoad`), `deck/loads/force.py`, ADR-040 | 13 | M21.9 | On faces only, as a uniform traction with consistent nodal loads |
 | 9.1 | Pressure | Built | `sim.schema` (`PressureLoad`), `deck/loads/pressure.py` | 13 | – | |
 | 9.1 | Hydrostatic pressure | Built | `sim.schema` (`HydrostaticLoad`), `deck/loads/hydrostatic.py`, ADR-042 | 44 | – | |
 | 9.1 | Pressure by formula (cut 3) | Not built | `sim.schema` (`Load`) | 44 | M21.3 | |
 | 9.1 | Bearing load (cut 3) | Not built | `sim.schema` (`Load`) | 44 | M21.3 | |
-| 9.1 | Remote force and remote moment | Partly | `sim.schema` (`RemoteLoad`), `deck/loads/remote.py`, ADR-041 | 42 | not placed | Written as the statically equivalent traction on the faces. No rigid or deformable choice, no search radius |
+| 9.1 | Remote force and remote moment | Partly | `sim.schema` (`RemoteLoad`), `deck/loads/remote.py`, ADR-041 | 42 | after launch | Written as the statically equivalent traction on the faces. No rigid or deformable choice, no search radius |
 | 9.1 | Line pressure (cut 3) | Not built | `sim.schema` (`Load`) | 44 | M21.3 | |
-| 9.1 | Standard earth gravity; acceleration | Partly | `sim.schema` (`GravityLoad`), `deck/loads/body.py` | 13 | not placed | One load type takes an acceleration vector; there is no separate Acceleration item |
+| 9.1 | Standard earth gravity; acceleration | Partly | `sim.schema` (`GravityLoad`), `deck/loads/body.py` | 13 | M21.9 | One load type takes an acceleration vector; there is no separate Acceleration item |
 | 9.1 | Rotational velocity | Built | `sim.schema` (`CentrifugalLoad`), `deck/loads/body.py` | 13 | – | |
 | 9.1 | Thermal condition (uniform temperature change) | Built | `sim.schema` (`TemperatureLoad`), `deck/loads/thermal.py`, ADR-044 | 13 | – | |
 | 9.1 | Imported body temperature (from the thermal step) | Built | `deck/generator.py`, ADR-067 | 13 | – | From the same run's thermal step; not from another run |
 | 9.1 | Load cases and combinations (cut 3) | Not built | `sim.schema` | 56 | M21.4 | |
-| 9.2 | Panel conventions; loads worksheet | Partly | `web/setup/ItemPanels.tsx` | 13 | not placed | As 8.2 |
+| 9.2 | Panel conventions; loads worksheet | Partly | `web/setup/ItemPanels.tsx` | 13 | M21.9 | As 8.2 |
 | 9.3 | Applied totals stored for the reaction balance | Built | `deck/applied.py`, `sim.schema` (`LoadTotal`, `BalanceCheck`), ADR-051 | 23 | – | |
-| 9.3 | Warnings on implausible magnitudes | Not built | `prerun.ts` | 16 | not placed | |
+| 9.3 | Warnings on implausible magnitudes | Not built | `prerun.ts` | 16 | M21.8 | |
 
 ## 10. Solver
 
@@ -180,10 +180,10 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 10.5 row 1 | Mesh exists and matches | Built | `api/routes/runs.ts`, `api/db/meshes.ts` | 16 | – | |
 | 10.5 rows 2, 3 | Materials per analysis; a support and a load; a heat sink | Built | `prerun.ts` | 16 | – | |
 | 10.5 row 4 | Free-body check per connected group | Built | `prerun.ts` (`unheldBodyMessages`), ADR-061 | 16 | – | |
-| 10.5 row 5 | Rigid-body count; optional constraint pre-check | Partly | `deck/constraints.py`, ADR-039 | 16 | not placed | The rigid-body check runs in the deck generator, at the start of the solve job, not before it is queued. No modal pre-check |
-| 10.5 row 6 | Constraint conflicts | Partly | `deck/constraints.py`, `deck/loads/tie.py` | 16 | not placed | Resolved in the generator by rule; not reported as an error before the run |
-| 10.5 rows 8, 9 | Unit sanity; radiation in °C | Partly | `web/units/` | 16 | not placed | Temperatures are converted through the units table; there are no sanity checks |
-| 10.5 row 10 | C3D4 in a structural run; modal with a non-zero displacement | Not built | `prerun.ts` | 16 | not placed | |
+| 10.5 row 5 | Rigid-body count; optional constraint pre-check | Partly | `deck/constraints.py`, ADR-039 | 16 | M21.8 | The rigid-body check runs in the deck generator, at the start of the solve job, not before it is queued. No modal pre-check |
+| 10.5 row 6 | Constraint conflicts | Partly | `deck/constraints.py`, `deck/loads/tie.py` | 16 | M21.8 | Resolved in the generator by rule; not reported as an error before the run |
+| 10.5 rows 8, 9 | Unit sanity; radiation in °C | Partly | `web/units/` | 16 | M21.8 | Temperatures are converted through the units table; there are no sanity checks |
+| 10.5 row 10 | C3D4 in a structural run; modal with a non-zero displacement | Not built | `prerun.ts` | 16 | M20.13, M21.8 | |
 | 10.5 row 11 | Mesh quality FAIL rows | Partly | `mesher.py` (`_inverted`) | 9 | M20.9 | Only inverted elements, at mesh time |
 | 10.5 row 12 | Over the lane's limits, or a rule of the server | Partly | `api/billing/estimate.ts`, `api/jobs/limits.ts` | 10 | M23.2 | A run over its solver's element limit is refused; the queue limits refuse; a server's own rule refuses through the seam (`checkJob`, `checkRun`, `admit`, M18.2); there are no lanes by estimate |
 | 10.6 | Job states | Built | `apps/api/migrations/0002_jobs.sql` | 24 | – | There is a seventh state, `stopped_at_limit`, which the specification's list omits |
@@ -191,34 +191,34 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 10.6 | Live log | Built | `web/jobs/usePolling.ts`, `api/routes/runs.ts` | 24 | – | |
 | 10.6 | Cancel | Built | `api/routes/runs.ts`, ADR-085 | 24 | – | |
 | 10.6 | Stop limit | Partly | `packages/spec/src/stopLimit.ts`, ADR-087 | 24 | M23.2 | A multiple of the estimate; not yet capped by a lane |
-| 10.6 | Notifications: in-app and browser | Not built | `web/ui/` | 24 | not placed | Toasts exist for other things; nothing tells the user a run has ended when the page is not open on it |
+| 10.6 | Notifications: in-app and browser | Not built | `web/ui/` | 24 | M22.6 | Toasts exist for other things; nothing tells the user a run has ended when the page is not open on it |
 | 10.7 | Failure classes user and platform; what is counted | Built | `api/jobs/outcome.ts`, `api/billing/ledger.ts`, ADR-089, ADR-108 | 24 | – | Platform faults are queued again at most twice (`MAX_ATTEMPTS` 3) |
-| 10.7 | An admin reclassifies a failure with a reason | Not built | `api/routes/admin.ts` | 31 | not placed | |
+| 10.7 | An admin reclassifies a failure with a reason | Not built | `api/routes/admin.ts` | 31 | M19.13 | |
 
 ## 11. Results and post-processing
 
 | SPEC | Item | Status | Evidence | Oct | Plan | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 11.1 | Static and thermal stress quantities | Partly | `packages/spec/result-fields.md`, `web/viewer/resultFields.ts` | 21, 23 | not placed | Built: displacement and its components, von Mises, three principal stresses, stress and strain components (global, local or cylindrical), safety factor, reactions per support. Not built: Tresca, maximum shear, equivalent strain, thermal and mechanical strain, the error map, signed von Mises |
-| 11.1 | Modal quantities | Partly | `results/modal.py` | 23 | not placed | Frequency table and mode shapes; no rigid-mode count check |
+| 11.1 | Static and thermal stress quantities | Partly | `packages/spec/result-fields.md`, `web/viewer/resultFields.ts` | 21, 23 | M21.7 | Built: displacement and its components, von Mises, three principal stresses, stress and strain components (global, local or cylindrical), safety factor, reactions per support. Not built: Tresca, maximum shear, equivalent strain, thermal and mechanical strain, the error map, signed von Mises |
+| 11.1 | Modal quantities | Partly | `results/modal.py` | 23 | M21.8 | Frequency table and mode shapes; no rigid-mode count check |
 | 11.1 | Steady thermal quantities | Built | `results/heat.py` | 21 | – | |
-| 11.1 | "Nodal-averaged" label; integration-point maximum beside the nodal maximum | Not built | `results/fields.py` | 23 | not placed | |
-| 11.2 | Display controls | Partly | `web/layout/Viewer.tsx`, `web/layout/ResultRibbon.tsx`, `web/viewer/` | 22 | not placed | Built: deformation scale, body visibility, cut plane, iso-surface, threshold, legend with 3 to 16 bands, fixed range and four colour maps, min and max markers, animation, saved views. Different: cut planes and iso-surfaces are worked out in the browser (ADR-053, ADR-143), not on the server. Not built: log scale, continuous legend |
+| 11.1 | "Nodal-averaged" label; integration-point maximum beside the nodal maximum | Not built | `results/fields.py` | 23 | M21.7 | |
+| 11.2 | Display controls | Partly | `web/layout/Viewer.tsx`, `web/layout/ResultRibbon.tsx`, `web/viewer/` | 22 | M21.11 | Built: deformation scale, body visibility, cut plane, iso-surface, threshold, legend with 3 to 16 bands, fixed range and four colour maps, min and max markers, animation, saved views. Different: cut planes and iso-surfaces are worked out in the browser (ADR-053, ADR-143), not on the server. Not built: log scale, continuous legend |
 | 11.3 | Point probe | Built | `web/layout/Viewer.tsx` (Probes), ADR-052 | 22 | – | Reads the nearest surface node |
-| 11.3 | Face and body statistics | Partly | `web/viewer/statistics.ts` | 22 | not placed | Minimum, maximum and area-weighted mean of what is drawn, per body. No integral, no per-face statistics |
+| 11.3 | Face and body statistics | Partly | `web/viewer/statistics.ts` | 22 | M21.11 | Minimum, maximum and area-weighted mean of what is drawn, per body. No integral, no per-face statistics |
 | 11.3 | Plot over path | Not built | `web/viewer/` | 22 | M21.5 | |
 | 11.3 | XY plot (cut 4) | Not built | `web/viewer/` | – | M21.5 | |
 | 11.3 | Reaction probe | Built | `results/summary.py`, `sim.schema` (`SupportReaction`), ADR-051 | 23 | – | Force per support, and moment about the support's centroid |
-| 11.3 | Mass and centre of gravity per part | Not built | `results/` | 4 | not placed | |
+| 11.3 | Mass and centre of gravity per part | Not built | `results/` | 4 | M21.11 | |
 | 11.4 | Stress linearisation tool | Not built | `web/viewer/`, `results/` | 28 | M21.1 | |
-| 11.5 | Safety factor tool | Partly | `results/safety.py`, ADR-054 | 23 | not placed | Yield strength over von Mises, capped at 15. No other theory, no other limit source, no margin or ratio output |
+| 11.5 | Safety factor tool | Partly | `results/safety.py`, ADR-054 | 23 | M21.11 | Yield strength over von Mises, capped at 15. No other theory, no other limit source, no margin or ratio output |
 | 11.6 | Reaction balance check | Built | `results/summary.py`, `sim.schema` (`BalanceCheck`), ADR-051 | 23 | – | One load case |
-| 11.7 | Tables | Partly | `web/setup/RunPanel.tsx`, `web/setup/RunsPanel.tsx` | 23 | not placed | Largest values, the frequency table, reactions, software versions, mesh counts. No single result summary with locations per quantity |
-| 11.9 | Animation; export | Partly | `web/viewer/capture.ts`, ADR-142 | 22 | not placed | Animation is built; the video is WebM, not GIF |
-| 11.9 | PNG screenshot with legend, rendered on the server | Partly | `web/viewer/capture.ts`, `web/viewer/figure.ts` | 22 | not placed | Drawn in the browser (ADR-011, ADR-075), so a report needs the browser open |
+| 11.7 | Tables | Partly | `web/setup/RunPanel.tsx`, `web/setup/RunsPanel.tsx` | 23 | M21.11 | Largest values, the frequency table, reactions, software versions, mesh counts. No single result summary with locations per quantity |
+| 11.9 | Animation; export | Partly | `web/viewer/capture.ts`, ADR-142 | 22 | M21.11 | Animation is built; the video is WebM, not GIF |
+| 11.9 | PNG screenshot with legend, rendered on the server | Partly | `web/viewer/capture.ts`, `web/viewer/figure.ts` | 22 | after launch | Drawn in the browser (ADR-011, ADR-075), so a report needs the browser open |
 | 11.9 | Saved views | Built | `packages/spec/schemas/view.schema.json`, ADR-055 | 22 | – | |
-| 11.9 | CSV for every table | Partly | `web/viewer/resultExport.ts`, ADR-057 | 22 | not placed | Nodes, reactions and heat flows |
-| 11.9 | VTU and PVD per step; raw file bundle | Partly | `web/viewer/resultExport.ts`, `web/setup/RawOutput.tsx` | 21 | not placed | One legacy VTK file with every field; the deck, log, `.frd` and `.dat` are downloaded one by one |
+| 11.9 | CSV for every table | Partly | `web/viewer/resultExport.ts`, ADR-057 | 22 | M21.11 | Nodes, reactions and heat flows |
+| 11.9 | VTU and PVD per step; raw file bundle | Partly | `web/viewer/resultExport.ts`, `web/setup/RawOutput.tsx` | 21 | M21.11 | One legacy VTK file with every field; the deck, log, `.frd` and `.dat` are downloaded one by one |
 | 11.9 | Read-only share link | Built | `api/routes/shareLinks.ts`, `web/share/`, ADR-083 | 56 | – | |
 | 11.10 | Viewer performance approach | Partly | `results/surface.py`, `packages/spec/result-fields.md` | 21, 22 | M20.7 | The solve job writes the surface and its fields once; the browser draws the surface only. Cut planes, probes and iso-surfaces work in the browser from fetched node values |
 
@@ -227,13 +227,13 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | SPEC | Item | Status | Evidence | Oct | Plan | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 12.2 | Sections 1, 6, 7, 8, 9, 11, 13, 15, 16 (title block, units, geometry, materials, mesh, supports and loads, solution information, result summary, figures) | Partly | `packages/spec/schemas/report.schema.json` (`ReportSection`), `worker/clearfea_worker/report/content.py` | 27 | M20.9 | The report has ten sections: project, geometry, materials, mesh, loads and supports, solver, results, reactions, extremes, warnings. Simplifications, the geometry check and repair notes are missing from 7 and 9 |
-| 12.2 | Sections 2, 3, 4, 5, 10, 12, 19, 20 (revision table, scope, assumptions, codes, connections, analysis settings, conclusion, appendix) | Not built | `report.schema.json` | 27 | not placed | The standing statements cover part of "assumptions" (ADR-073); a tied-interface note covers part of "connections" (ADR-062) |
+| 12.2 | Sections 2, 3, 4, 5, 10, 12, 19, 20 (revision table, scope, assumptions, codes, connections, analysis settings, conclusion, appendix) | Not built | `report.schema.json` | 27 | M21.12 | The standing statements cover part of "assumptions" (ADR-073); a tied-interface note covers part of "connections" (ADR-062) |
 | 12.2 | Section 14, verification record | Partly | `worker/clearfea_worker/report/content.py` | 27 | After launch | The reaction balance is printed. The rest is for the first releases after launch (SPEC 20.3) |
 | 12.2 | Section 17, probes, paths and linearisation tables | Not built | `report.schema.json` | 28 | M21.1, M21.5 | |
 | 12.2 | Section 18, modal table | Built | `worker/clearfea_worker/report/content.py` | 27 | – | |
-| 12.3 | Report builder | Partly | `web/setup/ReportPanel.tsx`, `web/setup/ReportFigures.tsx`, ADR-074 | 27 | not placed | Sections ticked, title block, company name and logo, figures from saved views, made by a background job. No ordering, no templates, no standard-text blocks, no live preview |
+| 12.3 | Report builder | Partly | `web/setup/ReportPanel.tsx`, `web/setup/ReportFigures.tsx`, ADR-074 | 27 | M21.12; templates, standard text and preview after launch | Sections ticked, title block, company name and logo, figures from saved views, made by a background job. No ordering, no templates, no standard-text blocks, no live preview |
 | 12.4 | PDF and DOCX | Built | `worker/clearfea_worker/report/docx.py`, `worker/clearfea_worker/report/pdf.py`, ADR-077, ADR-078 | 27 | – | |
-| 12.4 | Run id and content hash on every page footer | Partly | `worker/clearfea_worker/report/docx.py` (`_header_footer`) | 27 | not placed | A footer exists; it carries no content hash |
+| 12.4 | Run id and content hash on every page footer | Partly | `worker/clearfea_worker/report/docx.py` (`_header_footer`) | 27 | M21.12 | A footer exists; it carries no content hash |
 | 12.5 | No pass or fail printed | Built | `packages/spec/report-notes.json` | – | – | |
 
 ## 13. Workbench UI
@@ -244,22 +244,22 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 13.2 | The four workspaces and their rules | Not built | `web/layout/Ribbon.tsx` | – | M19.2 | One ribbon with five tabs: Model, Setup, Mesh, Solve, Results (ADR-094, ADR-118) |
 | 13.3 | Ribbon catalogue from one command registry; planned items greyed | Not built | `web/layout/Ribbon.tsx`, `web/layout/ResultRibbon.tsx` | – | M19.1, M19.2 | Commands are written into the two ribbon components |
 | 13.3 | Prepare commands at launch | Partly | `web/layout/Ribbon.tsx` | 1 to 9 | M20.10 | Exist today: Import STEP, Body list, Coordinate system, mesh Settings, Generate, sizes on faces, edges and bodies |
-| 13.3 | Model commands at launch | Partly | `web/layout/Ribbon.tsx` | 11 to 14 | M21.2 to M21.4, not placed | Exist today: New material, Library, Bonds, the four supports, the six structural and body loads, five thermal conditions, Analysis type. Missing and not placed: Heat flow, a separate Acceleration, Output requests, Swap sides |
-| 13.3 | Solve commands at launch | Partly | `web/layout/Ribbon.tsx`, `web/setup/RunPanel.tsx`, `web/setup/RunsPanel.tsx` | 24 | not placed | Exist today: solver and estimate, Solve, Stop, stop limit, deck, log, raw output, the runs list with rerun and pin. Missing: Check model as a command, Threads |
+| 13.3 | Model commands at launch | Partly | `web/layout/Ribbon.tsx` | 11 to 14 | M21.2 to M21.4, M21.9, M20.13 | Exist today: New material, Library, Bonds, the four supports, the six structural and body loads, five thermal conditions, Analysis type. Missing (M21.9; Swap sides with M20.13): Heat flow, a separate Acceleration, Output requests, Swap sides |
+| 13.3 | Solve commands at launch | Partly | `web/layout/Ribbon.tsx`, `web/setup/RunPanel.tsx`, `web/setup/RunsPanel.tsx` | 24 | M21.9, M23.5 | Exist today: solver and estimate, Solve, Stop, stop limit, deck, log, raw output, the runs list with rerun and pin. Missing: Check model as a command, Threads |
 | 13.3 | Results and Report commands at launch | Partly | `web/layout/ResultRibbon.tsx` | 22, 27 | M21.1, M21.5 | Exist today: every Display, View and Export command, Probe, Min and max, Statistics, Reactions, Safety factor, Share link, the report commands. Missing: Linearize, Path plot, XY plot |
-| 13.3 | Tools tab | Not built | `web/layout/Ribbon.tsx` | 33 | M19.2, not placed | Units, the user guide link and the projects home exist elsewhere in the interface; Model info, Keyboard map, Feedback, Undo and redo do not |
+| 13.3 | Tools tab | Not built | `web/layout/Ribbon.tsx` | 33 | M19.2, M19.12, M22.6 | Units, the user guide link and the projects home exist elsewhere in the interface; Model info, Keyboard map, Feedback, Undo and redo do not |
 | 13.4 | Start page: Recent and Projects | Built | `web/home/HomePage.tsx`, `api/routes/projects.ts`, `api/routes/trash.ts`, ADR-114 | – | – | |
 | 13.4 | Start page: New cards, Examples and Verification tabs, Usage | Not built | `web/home/HomePage.tsx` | – | M19.5, M19.6 | |
 | 13.4 | Visitor mode | Not built | `api/session/index.ts` | – | M19.7 | Every route but the share link needs a signed-in user |
 | 13.5 | Command search (cut 4) | Not built | – | – | M19.10 | |
-| 13.6 | Tree status marks | Partly | `web/layout/SimulationTree.tsx`, `web/setup/spec.ts`, ADR-027 | 16 | not placed | Complete, missing, error and job-state marks. No suppressed, potential-problem or outdated marks |
-| 13.7 | Settings panel conventions | Partly | `web/layout/SettingsPanel.tsx`, `web/setup/fields.tsx` | – | not placed | Panels save shortly after each edit (ADR-027), not on Enter with Esc to discard. No typed units ("25 mm"), no help icon per field, no table graph |
+| 13.6 | Tree status marks | Partly | `web/layout/SimulationTree.tsx`, `web/setup/spec.ts`, ADR-027 | 16 | M19.12, M20.3 | Complete, missing, error and job-state marks. No suppressed, potential-problem or outdated marks |
+| 13.7 | Settings panel conventions | Partly | `web/layout/SettingsPanel.tsx`, `web/setup/fields.tsx` | – | M19.12 | Panels save shortly after each edit (ADR-027), not on Enter with Esc to discard. No typed units ("25 mm"), no help icon per field, no table graph |
 | 13.8 | New-project dialog; project page | Partly | `web/home/HomePage.tsx`, `web/workbench/` | – | M19.5 | Projects are private with no visibility switch. A project is opened as its workbench; there is no page with a runs table, reports and an activity log |
 | 13.8 | Run dialog | Partly | `web/setup/RunPanel.tsx` | 24 | M18.4, M22.4, M23.2 | Estimate, size and stop limit in the Simulation control panel, in amounts as well as time. Refusals are shown in the API's words |
-| 13.9 | First-run experience | Not built | `web/App.tsx` | 33 | M19.6, not placed | The tutorial is a guide (`docs/USER_GUIDE.md`) and a STEP file the user uploads. No guided overlay |
-| 13.10 | Keyboard shortcuts | Not built | `web/layout/Viewer.tsx` | 33 | M19.2, not placed | Only `F` (frame) and Esc (clear selection) |
-| 13.11 | Dark and light themes | Partly | `web/layout/theme.ts` | 33 | not placed | Both exist; light is the default where the specification says dark |
-| 13.11 | Accessibility target; screen sizes | Partly | `web/` (ARIA labels throughout) | – | not placed | Labels and roles are present; no conformance check has been made |
+| 13.9 | First-run experience | Not built | `web/App.tsx` | 33 | M19.6, M19.14 | The tutorial is a guide (`docs/USER_GUIDE.md`) and a STEP file the user uploads. No guided overlay |
+| 13.10 | Keyboard shortcuts | Not built | `web/layout/Viewer.tsx` | 33 | M19.2, M19.12 | Only `F` (frame) and Esc (clear selection) |
+| 13.11 | Dark and light themes | Partly | `web/layout/theme.ts` | 33 | M19.12 | Both exist; light is the default where the specification says dark |
+| 13.11 | Accessibility target; screen sizes | Partly | `web/` (ARIA labels throughout) | – | after launch | Labels and roles are present; no conformance check has been made |
 | 13.12 | The stack | Built | `apps/web/package.json`, `web/styles.css`, `web/viewer/ModelView.ts` | 3 | – | |
 
 ## 14. Accounts, spaces and projects
@@ -276,7 +276,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 14.3 | Private, always | Built | `api/db/projects.ts`, `apps/api/test/isolation.test.ts` | – | – | |
 | 14.3 | Share link | Built | `api/routes/shareLinks.ts`, ADR-083 | 56 | – | |
 | 14.3 | Copy from an example | Not built | – | – | M19.7 | |
-| 14.3 | Storage limit per user | Partly | `apps/api/migrations/0019_storage.sql`, `api/db/storage.ts` | 26 | not placed | See "Starting values" below |
+| 14.3 | Storage limit per user | Partly | `apps/api/migrations/0019_storage.sql`, `api/db/storage.ts` | 26 | M23.5 | See "Starting values" below |
 | 14.3 | Trash, 30 days | Built | `api/db/trash.ts`, `apps/api/migrations/0032_trash_retention.sql`, ADR-133 | – | – | |
 | 14.4 | The Publish hook | Not built | – | – | M22.5 | |
 | 14.5 | Data export | Partly | `api/routes/profile.ts` (`/export`) | 25 | M24.4 | A JSON download of the records and a list of the files; not the files |
@@ -290,7 +290,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 15.3 | Estimate and actual stored per run | Partly | `sim.schema` (`RunEstimate`, `RunUsage`) | 10 | M23.3 | Both are stored on the run; the ratio is not shown or kept as telemetry |
 | 15.4 | Usage page; solver-time wording | Partly | `web/billing/UsagePage.tsx`, `web/layout/UsageMeter.tsx`, `api/routes/usage.ts`, `apps/web/test/words.test.ts`, ADR-169 | 26 | M23.3 | Built: the title bar's meter, the Usage page with lane, seconds, the reason and CSV, no sizes or rates on screen, the report's slot, host and solve time, and the word check in `make test`. Not built: the run dialog's "this run: about 0:45", which waits for the run dialog (13.8) |
 | 15.5 | The quota hook (`Entitlements`) | Partly | `api/session/index.ts`, `api/session/standing.ts`, `api/jobs/limits.ts`, `apps/api/test/extensions.test.ts` | – | M22.2, M22.3 | The API asks `standing` and holds a waiting or suspended account to reading, and asks `checkRun` with the estimate before a mesh or a run is queued (M18.2, ADR-166); the session view carries the standing and the server's words. The title bar's meter shows the time left, the allowance and the next return when the quota capability is on and `usage` answers (M18.4, ADR-169). No banner and no refusal text in the run dialog |
-| 15.6 | Storage measured per user; raw output removed after a period unless pinned; told before removal | Partly | `api/db/storage.ts`, `web/setup/RawOutput.tsx`, ADR-086 | 26 | M18.4, not placed | Measured, swept and pinned as specified, with "Kept until" shown on the run; 2 GiB free and 14 days since M18.4 (ADR-168). Storage over the allowance is neither charged (since M18.4) nor refused. See "Starting values" below |
+| 15.6 | Storage measured per user; raw output removed after a period unless pinned; told before removal | Partly | `api/db/storage.ts`, `web/setup/RawOutput.tsx`, ADR-086 | 26 | M18.4, M23.5 | Measured, swept and pinned as specified, with "Kept until" shown on the run; 2 GiB free and 14 days since M18.4 (ADR-168). Storage over the allowance is neither charged (since M18.4) nor refused. See "Starting values" below |
 | 15.7 | Append-only ledger, one entry per job try | Built | `api/billing/ledger.ts`, `apps/api/migrations/0041_usage_seconds.sql`, `apps/api/test/billing.test.ts`, ADR-168 | 26 | – | Whole seconds; kinds use, return and grant; one use and at most one return per job; no balance column |
 | 15.7 | `grantSeconds`; no balance enforced; `SELF_HOSTED` retired | Built | `api/billing/ledger.ts`, `apps/api/test/billing.test.ts`, ADR-169 | 26 | – | `grantSeconds` takes `{env, seam}` as a sixth argument for the hook (ADR-169 item 1); no route calls it yet |
 
@@ -302,9 +302,9 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 16.1 item 2 | Every action logged, with a reason where it affects a user | Partly | `api/db/events.ts`, ADR-125 | 31 | M19.9 | Admin actions write events; none takes a reason |
 | 16.1 item 3 | Numbers only | Built | `api/routes/admin.ts`, ADR-113 | 31 | – | |
 | 16.1 item 4 | Solver-time wording | Not built | `web/admin/CostsTab.tsx` | 31 | M18.4 | |
-| 16.2 | Overview | Partly | `web/admin/OverviewTab.tsx`, `api/routes/admin.ts` (`alerts`) | 31 | not placed | The six alerts, jobs per lane and the pause switch are built. "Active users today" is not shown |
-| 16.2 | Jobs and runs | Partly | `web/admin/JobsTab.tsx`, `api/routes/admin.ts` | 31 | not placed | Built with cancel and re-queue. No reclassify action |
-| 16.2 | Users | Partly | `web/admin/UsersTab.tsx`, `packages/spec/schemas/admin.schema.json` (`AdminUser`) | 31 | not placed | Name, email, first and last sign-in, machine time, jobs, failed jobs, the allowlist. No sign-in provider, no storage, no "grant time" |
+| 16.2 | Overview | Partly | `web/admin/OverviewTab.tsx`, `api/routes/admin.ts` (`alerts`) | 31 | M19.13 | The six alerts, jobs per lane and the pause switch are built. "Active users today" is not shown |
+| 16.2 | Jobs and runs | Partly | `web/admin/JobsTab.tsx`, `api/routes/admin.ts` | 31 | M19.13 | Built with cancel and re-queue. No reclassify action |
+| 16.2 | Users | Partly | `web/admin/UsersTab.tsx`, `packages/spec/schemas/admin.schema.json` (`AdminUser`) | 31 | M19.13 | Name, email, first and last sign-in, machine time, jobs, failed jobs, the allowlist. No sign-in provider, no storage, no "grant time" |
 | 16.2 | Events; Settings; Costs; Export | Built | `web/admin/`, `api/db/settings.ts`, `api/export/` | 31 | – | |
 | 16.4 | Routes under `/api/admin/x/` for a larger console | Built | `api/buildWorker.ts` (`extraRoutes`), `apps/api/test/extensions.test.ts` | – | – | A server's own routes are mounted there, behind the admin routes' sign-in and admin check (M18.2, ADR-166); this repository has none of its own |
 
@@ -320,12 +320,12 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 17.5 | Queue limits as settings | Built | `apps/api/migrations/0027_queue_limits.sql`, `api/jobs/limits.ts` | 20 | – | 2 waiting, 1 running, 20 in total, 30 runs a day |
 | 17.5 | Claiming: fairness between users; atomic claim | Built | `api/db/jobs.ts` (`waitingJobs`, `claimQueuedJob`, `claimJob`), ADR-121, ADR-167 | 18 | M23.2 | The order is the open default of `Scheduler.pick` (M18.3); the claim of the job it names is one statement. Quick before standard is new |
 | 17.5 | `queue_paused` | Built | `apps/api/migrations/0034_queue_paused.sql` | 31 | – | |
-| 17.5 | Runbooks in `docs/DEPLOYMENT.md` | Partly | `docs/DEPLOYMENT.md` section 4, `infra/vps/` | 30 | not placed | Written for the prototype's one host |
+| 17.5 | Runbooks in `docs/DEPLOYMENT.md` | Partly | `docs/DEPLOYMENT.md` section 4, `infra/vps/` | 30 | M24.8 | Written for the prototype's one host |
 | 17.6 | Files stored once by content hash | Partly | `api/db/meshes.ts`, ADR-047, `api/routes/geometries.ts`, `apps/api/migrations/0040_geometry_sha256.sql` | – | M20.3 | Meshes are reused by a settings hash. A geometry's SHA-256 is taken at upload and stored on its record (M18.2, ADR-166); identical geometry files are still stored once per upload |
 | 17.6 | Hosts move files through presigned URLs; uploads stream through the Worker | Built | `api/jobs/presign.ts`, `api/routes/geometries.ts` | 18 | – | |
 | 17.7 | Database rules 1, 2, 5 | Built | `api/db/`, `apps/api/migrations/` | – | – | Plain numbered migrations; all access through `api/db/` with an owner id; the simulation spec carries a version |
 | 17.7 | Rule 3, space-owned records | Not built | `api/db/` | 52 | M19.4 | |
-| 17.7 | Rule 6, a nightly export and a restore drill | Not built | `api/buildWorker.ts` (`scheduled`) | – | not placed | |
+| 17.7 | Rule 6, a nightly export and a restore drill | Not built | `api/buildWorker.ts` (`scheduled`) | – | M24.8 | |
 | 17.8 | Metering: a `job_stats` row per try, `host_stats` | Built | `apps/api/migrations/0031_statistics.sql`, `api/db/stats.ts` | 10 | M23.1 | Without the additions (slot class, element counts per type, threads, the estimate) |
 | 17.8 | Estimator; telemetry from real runs | Partly | `packages/spec/estimator.json`, `worker/benchmarks/solver/` | 10 | M23.3 | Fitted from the benchmark only |
 | 17.9 | Isolation as built | Built | `worker/clearfea_worker/manager/containers.py` | 17, 20 | – | Non-root, all capabilities dropped, read-only root, memory limit with swap off, process limit, a time limit in the manager |
@@ -341,27 +341,27 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | SPEC | Item | Status | Evidence | Oct | Plan | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 18.1 | Owner-scoped access with isolation tests; presigned expiring URLs; hashed share tokens; hardened containers; request and queue limits | Built | `apps/api/test/isolation.test.ts`, `apps/api/test/presign.test.ts`, `api/db/shareLinks.ts` | 20 | M24.2 | |
-| 18.1 | A `security@` address with private vulnerability reporting | Not built | (no `SECURITY.md`) | – | not placed | |
+| 18.1 | A `security@` address with private vulnerability reporting | Not built | (no `SECURITY.md`) | – | M24.7 | |
 | 18.2 | The dashboard shows numbers and logs only; share link for support | Built | `api/routes/admin.ts`, `api/routes/shareLinks.ts` | 31 | – | |
 | 18.3 | Job sandbox review, `docs/SECURITY.md` | Not built | – | – | M24.1 | |
 | 18.4 | Abuse controls this repository provides | Partly | `api/session/google.ts`, `api/jobs/limits.ts`, `api/routes/geometries.ts`, `web/geometry/stepCheck.ts` | 20 | M19.8 | The SHA-256 of every uploaded geometry is on its record and passed to the seam with every job on it (M18.2, ADR-166); a geometry uploaded before that has none. GitHub sign-in is not built |
 | 18.5 | Contributor licence agreement | Partly | `docs/CLA.md`, `CONTRIBUTING.md`, ADR-147 | – | – | The text and the rules are in place; the signing bot waits for the maintainer's steps (`PROGRESS.md`, "Maintainer to-do") |
 | 18.5 | Actions pinned to commit hashes; pull-request checks on GitHub-hosted runners | Built | `.github/workflows/fast.yml` | – | – | |
-| 18.5 | `SECURITY.md`, `CODEOWNERS`, a pull-request template, a labeler for sensitive paths | Not built | `.github/` | – | not placed | |
+| 18.5 | `SECURITY.md`, `CODEOWNERS`, a pull-request template, a labeler for sensitive paths | Not built | `.github/` | – | M24.7 | |
 | 18.5 | No deployment secrets in this repository | Partly | `.github/workflows/deploy.yml` | – | M18.6 | The workflow reads only the caller's own values (ADR-171); the repository's settings still hold the closed beta's until the maintainer deletes them (`PROGRESS.md`, "Maintainer to-do") |
 | 18.6 | User guide; verification results | Built | `docs/USER_GUIDE.md`, `docs/VERIFICATION_RESULTS.md` | 29, 33 | – | The published results page is from the run of 27 cases; 30 exist |
-| 18.6 | Known limitations page; keyboard map; licences in an About box | Not built | – | 33 | M24.5, not placed | The keyboard map is not placed |
+| 18.6 | Known limitations page; keyboard map; licences in an About box | Not built | – | 33 | M24.5, M19.12 | The keyboard map is M19.12 |
 
 ## 19. Verification and QA
 
 | SPEC | Item | Status | Evidence | Oct | Plan | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 19.1 | Tier A, closed-form cases through the full path | Partly | `verification/cases/` (30 cases), `verification/harness/` | 29 | M20.12, M21 | Run by `make verify` against stated tolerances (`docs/VERIFICATION.md`). Not every case of the specification's list exists (no patch test, thick sphere, shaft torsion) |
-| 19.1 | Tier B, NAFEMS with convergence tables | Partly | `verification/cases/V-23-thick-plate/` | 29 | not placed | LE10 only; no LE1, LE11, FV52, T1, T4; no convergence tables |
+| 19.1 | Tier B, NAFEMS with convergence tables | Partly | `verification/cases/V-23-thick-plate/` | 29 | M21.13 | LE10 only; no LE1, LE11, FV52, T1, T4; no convergence tables |
 | 19.1 | Tier C, pressure-vessel comparisons | Partly | `verification/acceptance/` | 29 | M20.12 | The two acceptance cases, with hand checks and a second model |
-| 19.1 | Tier D, regression | Partly | `worker/tests/snapshots/deck/`, `worker/benchmarks/solver/check.py` | 29 | not placed | Deck snapshots and the estimator check run on every pull request. CalculiX's own test decks are not run |
+| 19.1 | Tier D, regression | Partly | `worker/tests/snapshots/deck/`, `worker/benchmarks/solver/check.py` | 29 | M24.10 | Deck snapshots and the estimator check run on every pull request. CalculiX's own test decks are not run |
 | 19.1 | Tier E, a closed-form unit test per load and support | Partly | `worker/tests/test_loads.py`, `worker/spikes/load_check/` | 29 | M20.5 | For tetrahedra |
-| 19.2 | Nightly runner and published dossier | Not built | `.github/workflows/nightly.yml` (a placeholder) | 29 | not placed | The suites run at the end of each milestone (ADR-037) |
+| 19.2 | Nightly runner and published dossier | Not built | `.github/workflows/nightly.yml` (a placeholder) | 29 | M24.9 | The suites run at the end of each milestone (ADR-037) |
 | 19.3 | Release gating; versions pinned per run | Partly | `sim.schema` (`RunSoftware`), `.github/workflows/phase-end.yml` | 29 | M24.6 | Versions are recorded on every run; the phase-end run gates a milestone |
 | 19.4 | Known-issues advisory page | Not built | – | 29 | M24.5 | |
 | 19.5 | Gates for the launch features | Not built | – | – | Each with its task | |
@@ -372,6 +372,8 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 The specification marks some things "as built" or "built", and says they must be confirmed against the code (SPEC 0.8 item 3, 21.1 item 16). These are the places where the code at `e10532b` does not match. Each was the maintainer's to decide: correct the specification, or make the code follow it in a named task.
 
 **Decided 2026-12-09 (ADR-164):** the specification wins and the code is to follow it, closed by the task of `PLAN.md` that changes that code, except rows 3 and 9, where the code is right and ADR-164 corrects the specification's text.
+
+**Proposed 2026-12-10 (ADR-172):** the tasks that close them are row 1 with M20.13; rows 4 to 6 with M19.13; rows 7 and 8 with M23.1; row 10 at the next full verification run. Row 2 is the one change of course: the remote load stays as built (ADR-041) until remote points arrive after launch, and the specification's "0 (built)" is read as that.
 
 | # | SPEC | The specification says | The code does | Evidence |
 | --- | --- | --- | --- | --- |
@@ -388,7 +390,7 @@ The specification marks some things "as built" or "built", and says they must be
 
 ### Starting values that differ
 
-Not marked "as built" in the specification, but the code holds a different value in the `settings` table today. A task that touches them should not change them silently. Decided 2026-12-09 (ADR-164): the specification's values win; the two storage values changed with M18.4 (migration 0041, ADR-168).
+Not marked "as built" in the specification, but the code holds a different value in the `settings` table today. A task that touches them should not change them silently. Decided 2026-12-09 (ADR-164): the specification's values win; the two storage values changed with M18.4 (migration 0041, ADR-168). Proposed 2026-12-10 (ADR-172): refusal over the storage limit and the offline setting with M23.5; dark by default with M19.12; linear tetrahedra blocked with M20.13.
 
 | SPEC | Setting | Specification | Code | Evidence |
 | --- | --- | --- | --- | --- |
@@ -401,12 +403,14 @@ Not marked "as built" in the specification, but the code holds a different value
 
 ## Specified for Phase 0 as must-have, in no gate step
 
-Rows above whose Plan column says "not placed": the specification marks them Phase 0, they are not built, and the contents of no gate step (SPEC 20.2) name them. No session builds them until the maintainer places them in `docs/PLAN.md`, which he does when the gate step they would belong to starts (ADR-164). In short:
+The contents of no gate step (SPEC 20.2) name 81 of the rows above, though the specification marks them Phase 0 and they are not fully built. ADR-164 left them unplaced until their gate step started. **ADR-172 (proposed 2026-12-10; in force once the maintainer merges it)** places them all at once in `docs/PLAN.md`, and each row's Plan column now names its task:
 
-- **Analysis and checks:** the error estimate (`ERR`) and the integration-point ratio; Tresca, maximum shear and the separate strains; the modal frequency range and the rigid-mode count check; linear tetrahedra blocked for structural runs; unit and magnitude sanity checks; constraint conflicts reported before the run.
-- **Geometry and selection:** the selection toolbar, box select, expand and invert; plane face split; scale; viewer keys.
-- **Materials:** tensile strength, specific heat, the library's content and temperature tables, the table editor's paste and graph.
-- **Loads and supports:** force on edges and vertices; heat flow on a face; separate Symmetry and Acceleration items; worksheets.
-- **Results and report:** face statistics with integrals, mass and centre of gravity, the other safety-factor theories, a result summary table, GIF, server-drawn pictures, the VTU bundle; the report's missing sections, templates and footer hash.
-- **Interface:** browser notifications; typed units; the first-run overlay; the keyboard map; dark by default; the Tools tab's Model info and Feedback commands.
-- **Running a server:** a nightly database export and restore drill; the nightly verification runner and its published pages; an admin's reclassify and grant actions; refusal over the storage limit; `SECURITY.md`, `CODEOWNERS`, a pull-request template and a labeler.
+- **Analysis and checks:** the error estimate (`ERR`), the integration-point ratio, Tresca, maximum shear and the separate strains in M21.7; the checks before a run in M21.8; linear tetrahedra blocked for structural runs in M20.13.
+- **Geometry and selection:** the selection toolbar, box select, expand and invert, and the viewer keys in M19.11; plane face split and scale in M20.14.
+- **Materials:** M21.10.
+- **Loads and supports:** the missing Model items and the worksheets in M21.9; the bond review list in M20.13.
+- **Results and report:** M21.11 and M21.12; the published benchmark cases in M21.13.
+- **Interface:** dark by default, the keyboard map, the panel contract and the Tools tab in M19.12; the first-run overlay in M19.14; the Feedback command and notifications in M22.6.
+- **Running a server:** the admin's reclassify and grant actions in M19.13; refusal over the storage limit in M23.5; `SECURITY.md`, `CODEOWNERS`, the pull-request template and the labeler in M24.7; the nightly export and restore drill in M24.8; the nightly verification run in M24.9; CalculiX's own test decks in M24.10.
+
+Six rows, and one part of four others, are left for the first releases after launch ("after launch" in the Plan column; the list and the reason for each are in `docs/PLAN.md`, "After the launch gate"): a zip of STEP files, the validation-property cross-check, specific heat, the remote load's rigid or deformable choice, pictures drawn on the server, the accessibility check with the tablet and phone layouts; and weak springs, the `*EL PRINT` toggle, axis-locked orbit, and the report builder's templates, standard text and live preview.

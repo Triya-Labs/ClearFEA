@@ -72,7 +72,7 @@ Done when: no paragraph of the changed sections contradicts the code, docs/SPEC-
 
 ## W4. Repository files (SPEC 18.5 item 6)
 
-Not in `docs/PLAN.md` yet. These files live under `.github/` and at the repository root, which are sensitive paths: the maintainer runs this prompt himself, once he has placed the work in a milestone.
+Task M24.7 of `docs/PLAN.md` once ADR-172 is merged (proposed 2026-12-10); it may run early. These files live under `.github/` and at the repository root, which are sensitive paths: the task names them, and the maintainer gives the security address.
 
 ```text
 Task: add the repository files of SPEC 18.5 item 6.
@@ -91,7 +91,7 @@ Done when: the templates render on GitHub, CODEOWNERS matches CLAUDE.md's list o
 
 ## W5. Changelog: CHANGELOG.md
 
-Not in `docs/PLAN.md` yet. SPEC 20.5 asks for a changelog entry written for users with every release; the first one belongs with the launch gate's release tag (M24.6).
+Task M24.11 of `docs/PLAN.md` once ADR-172 is merged (proposed 2026-12-10). SPEC 20.5 asks for a changelog entry written for users with every release; the first one belongs with the launch gate's release tag (M24.6).
 
 ```text
 Task: start CHANGELOG.md in the "Keep a Changelog" format, with an Unreleased section and one entry per release tag that exists on main.
