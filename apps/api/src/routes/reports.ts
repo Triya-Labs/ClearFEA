@@ -122,7 +122,7 @@ reports.post("/:id/report", launchesMachines, refusesInTrash("run"), async (c) =
   return c.json({ report: reportView(job) } satisfies RunReportResponse, 202);
 });
 
-const CONTENT_TYPES: Record<ReportFormat, string> = {
+export const CONTENT_TYPES: Record<ReportFormat, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   pdf: "application/pdf",
 };

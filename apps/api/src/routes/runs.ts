@@ -274,7 +274,7 @@ runs.get("/:id/nodes", async (c) => {
 });
 
 /** The run's files the owner may read as text. */
-const TEXT_FILES: readonly string[] = ["deck.inp", "solver.log"] satisfies RunFile[];
+export const TEXT_FILES: readonly string[] = ["deck.inp", "solver.log"] satisfies RunFile[];
 
 /**
  * The run's solver input or solver log as plain text, shown in the browser, or with ?download=1
