@@ -388,7 +388,7 @@ For every task of this milestone:
 
 #### Before anything else
 
-- [ ] M19.0 **Browser-test tooling.** Move the pinned `@playwright/test` in `apps/web/package.json` and `pnpm-lock.yaml` to a version whose browser build the machines that run sessions carry, so that a session can run `make e2e` as CI does. No test changes; E-01 to E-12 pass as they are. Sensitive (a dependency manifest).
+- [x] M19.0 **Browser-test tooling.** Move the pinned `@playwright/test` in `apps/web/package.json` and `pnpm-lock.yaml` to a version whose browser build the machines that run sessions carry, so that a session can run `make e2e` as CI does. No test changes; E-01 to E-12 pass as they are. Sensitive (a dependency manifest).
 
 #### The shell (interface lane, one after another)
 
