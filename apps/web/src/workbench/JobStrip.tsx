@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The project's job status strip (M15.1, ADR-115): every import, mesh, run and report of the open
-// project that has not finished, with its place in the queue or its stage, and those that
-// finished in the last day. It loads when the project opens and whenever the workbench says a
+// The project's job status strip (M15.1, ADR-115; in the status bar since M19.2c): every import,
+// mesh, run and report of the open project that has not finished, with its place in the queue or
+// its stage, and those that finished in the last day. It loads when the project opens and whenever the workbench says a
 // job may have started or ended; it asks again on its own only while one of its jobs has not
 // finished, through the shared polling hook (ADR-112). Selecting a job opens what it works on.
 
@@ -59,18 +59,16 @@ function signature(jobs: readonly ProjectJob[]): string {
   return jobs.map((j) => `${j.id}:${j.status}:${j.stage ?? ""}:${j.wait?.queuePosition ?? ""}`).join("|");
 }
 
-export function JobStrip({
-  projectId,
-  refresh,
-  onOpen,
-  onSignedOut,
-}: {
-  projectId: string;
-  /** Changes whenever the workbench sees a job start or end, so the strip loads again. */
-  refresh: string;
-  onOpen: (job: ProjectJob) => void;
-  onSignedOut: (problem: string) => void;
-}) {
+/**
+ * The project's jobs as the strip shows them, and what went wrong reading them. The Messages pane
+ * reads the same list (M19.2c), so the strip and the pane never disagree.
+ */
+export function useProjectJobs(
+  projectId: string,
+  /** Changes whenever the workbench sees a job start or end, so the list loads again. */
+  refresh: string,
+  onSignedOut: (problem: string) => void,
+): { jobs: ProjectJob[] | null; problem: string | undefined } {
   const [jobs, setJobs] = useState<ProjectJob[] | null>(null);
   const [problem, setProblem] = useState<string>();
 
@@ -105,7 +103,19 @@ export function JobStrip({
     const hints = next.flatMap((j) => (j.wait ? [j.wait.retryAfter] : []));
     return { changed, retryAfter: hints.length > 0 ? Math.min(...hints) : undefined };
   });
+  return { jobs, problem };
+}
 
+/** The strip itself, in the status bar since M19.2c (SPEC 13.1). */
+export function JobStrip({
+  jobs,
+  problem,
+  onOpen,
+}: {
+  jobs: ProjectJob[] | null;
+  problem: string | undefined;
+  onOpen: (job: ProjectJob) => void;
+}) {
   const shown = (jobs ?? []).slice(0, SHOWN);
   const more = (jobs?.length ?? 0) - shown.length;
   return (

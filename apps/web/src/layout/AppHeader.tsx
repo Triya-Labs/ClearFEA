@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The bar across the top of the workbench (UI redesign, ADR-094): the ClearFEA mark with the
-// way back to the projects home (M14.3), the project's name, the open geometry's file and
-// whether the setup is saved, the workspace switcher (SPEC 13.1, 13.2; M19.2a), the solver time
-// used today (M18.4), the project's unit system and the light or dark theme.
+// The bar across the top of the workbench (UI redesign, ADR-094; SPEC 13.1, M19.2c): the app
+// menu behind the ClearFEA mark, the way back to the projects home (M14.3), the project's name,
+// the open geometry's file and whether the setup is saved, the workspace switcher (13.2, M19.2a),
+// the solver time used today (M18.4), help, the light or dark theme and the user menu. The
+// project's unit system moved to the status bar (13.1).
 
 import type { GeometryView } from "@clearfea/spec";
 import { ChevronRight, CircleAlert, CircleCheck, FileBox, House, LoaderCircle, Moon, PanelLeft, PanelRight, Sun } from "lucide-react";
@@ -97,9 +98,11 @@ export function AppHeader({
   geometry,
   setup,
   save,
-  units,
+  appMenu,
   meter,
   switcher,
+  help,
+  userMenu,
   theme,
   onTheme,
   treeShown,
@@ -113,12 +116,16 @@ export function AppHeader({
   geometry: GeometryView | null;
   setup: Setup;
   save: SaveState;
-  /** The project's unit system choice. */
-  units: ReactNode;
+  /** The app menu (M19.2c), drawn as the ClearFEA mark. */
+  appMenu: ReactNode;
   /** The usage meter (M18.4), when it is shown. */
   meter?: ReactNode;
   /** The workspace switcher (M19.2a). */
   switcher?: ReactNode;
+  /** The help menu (M19.2c). */
+  help?: ReactNode;
+  /** The user menu (M19.2c): Profile, Usage, Admin and Sign out. */
+  userMenu?: ReactNode;
   theme: Theme;
   onTheme: (next: Theme) => void;
   treeShown: boolean;
@@ -130,12 +137,7 @@ export function AppHeader({
   const SaveIcon = save.kind === "saving" ? LoaderCircle : problem ? CircleAlert : CircleCheck;
   return (
     <header className="app-header">
-      <div className="app-brand">
-        <Logo />
-        <span className="app-name">
-          Clear<strong>FEA</strong>
-        </span>
-      </div>
+      <div className="app-brand">{appMenu}</div>
       <button
         type="button"
         className="header-icon"
@@ -179,7 +181,7 @@ export function AppHeader({
       {switcher}
       <div className="app-header-tools">
         {meter}
-        <div className="app-units">{units}</div>
+        {help}
         <button
           type="button"
           className="header-icon"
@@ -199,6 +201,7 @@ export function AppHeader({
         >
           <PanelRight size={17} aria-hidden="true" />
         </button>
+        {userMenu}
       </div>
     </header>
   );

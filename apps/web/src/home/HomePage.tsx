@@ -88,6 +88,8 @@ export function HomePage({
   onSignedOut,
   statusBar,
   overlays,
+  userMenu,
+  startNew = false,
 }: {
   user: SessionUser;
   theme: Theme;
@@ -97,6 +99,10 @@ export function HomePage({
   statusBar: ReactNode;
   /** The Usage or admin page, drawn over the home. */
   overlays: ReactNode;
+  /** The user menu of the title bar (M19.2c): Profile, Usage, Admin and Sign out. */
+  userMenu?: ReactNode;
+  /** Opens with a new project's name asked for, as the workbench's New project does (M19.2c). */
+  startNew?: boolean;
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [section, setSection] = useState<Section | null>(null);
@@ -104,8 +110,8 @@ export function HomePage({
   const [sort, setSort] = useState<Sort>("opened");
   const [layout, setLayout] = useState<Layout>("grid");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [creating, setCreating] = useState<"project" | "folder" | null>(null);
-  const [newName, setNewName] = useState("");
+  const [creating, setCreating] = useState<"project" | "folder" | null>(startNew ? "project" : null);
+  const [newName, setNewName] = useState(startNew ? "New project" : "");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
@@ -227,6 +233,7 @@ export function HomePage({
           >
             {theme === "dark" ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
           </button>
+          {userMenu}
         </div>
       </header>
 

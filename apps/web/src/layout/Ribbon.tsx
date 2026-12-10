@@ -10,8 +10,13 @@
 // SPEC 13.3), drawn in the workspace, tab and group the entry itself names, in the registry's
 // order. A group none of whose entries is offered now is not drawn. A command of 13.3 the
 // workbench does not do yet is drawn greyed in its place (M19.2b, ADR-178).
+//
+// The ribbon folds to its tabs alone (SPEC 13.1, Ctrl+F1 or its own button; M19.2c, ADR-180).
+// Folded, a click on a tab shows that tab's commands over the viewer until one is used, the
+// pointer goes down elsewhere or Escape is pressed.
 
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { ChevronUp, Pin } from "lucide-react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { Command } from "../commands/parts";
 import { entriesOf } from "../commands/registry";
 import type { CommandEntry, RegistryEntry, ResultContext, WorkbenchContext, Workspace } from "../commands/types";
@@ -100,10 +105,13 @@ export type RibbonProps = WorkbenchContext & {
   place: Place | null;
   /** What the commands of the run shown read and call, while a run with results is shown. */
   results: ResultContext | null;
+  /** Folded to its tabs (Ctrl+F1). */
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
 };
 
 export function Ribbon(props: RibbonProps) {
-  const { workspace, place, results, ...workbench } = props;
+  const { workspace, place, results, collapsed = false, onCollapsedChange, ...workbench } = props;
   const { open, analysis, hasResults } = workbench;
   // The tab each workspace last showed; its first one until then.
   const [shown, setShown] = useState<Partial<Record<Workspace, string>>>({});
@@ -113,13 +121,48 @@ export function Ribbon(props: RibbonProps) {
   useEffect(() => {
     if (placeWorkspace !== undefined && placeTab !== undefined) setShown((was) => ({ ...was, [placeWorkspace]: placeTab }));
   }, [placeWorkspace, placeTab]);
+  // Folded, the tab clicked shows its commands for a moment.
+  const [peek, setPeek] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    void workspace;
+    if (!collapsed) setPeek(false);
+  }, [collapsed, workspace]);
+  useEffect(() => {
+    if (!peek) return;
+    const away = (event: MouseEvent) => {
+      if (root.current !== null && !root.current.contains(event.target as Node)) setPeek(false);
+    };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPeek(false);
+    };
+    // A command used from the folded ribbon folds it again, once its own click has run.
+    const used = (event: MouseEvent) => {
+      const target = event.target as Element | null;
+      if (target?.closest(".ribbon-panel .ribbon-command") != null && root.current?.contains(target)) setPeek(false);
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", onEscape);
+    document.addEventListener("click", used);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", onEscape);
+      document.removeEventListener("click", used);
+    };
+  }, [peek]);
   const tabs = tabsOf(workspace);
   const tab = tabs.find(({ name }) => name === shown[workspace]) ?? tabs[0];
   if (tab === undefined) return null;
   const id = (name: string) => `ribbon-tab-${workspace}-${name.toLowerCase()}`;
   const model = workspace === "model";
   return (
-    <div className="ribbon" role="toolbar" aria-label="Ribbon" data-workspace={workspace}>
+    <div
+      ref={root}
+      className={`ribbon${collapsed ? " ribbon-collapsed" : ""}`}
+      role="toolbar"
+      aria-label="Ribbon"
+      data-workspace={workspace}
+    >
       <div className="ribbon-tabs" role="tablist" aria-label={`${workspaceEntry(workspace).name} tabs`}>
         {tabs.map(({ name }) => (
           <button
@@ -130,13 +173,35 @@ export function Ribbon(props: RibbonProps) {
             aria-selected={tab.name === name}
             aria-controls="ribbon-panel"
             className="ribbon-tab"
-            onClick={() => setShown((was) => ({ ...was, [workspace]: name }))}
+            onClick={() => {
+              setShown((was) => ({ ...was, [workspace]: name }));
+              if (collapsed) setPeek(!(peek && tab.name === name));
+            }}
           >
             {name}
           </button>
         ))}
+        {onCollapsedChange !== undefined && (
+          <button
+            type="button"
+            className="ribbon-fold"
+            aria-pressed={collapsed}
+            aria-keyshortcuts="Control+F1"
+            aria-label="Collapse the ribbon"
+            title={collapsed ? "Show the ribbon's commands all the time (Ctrl+F1)" : "Collapse the ribbon to its tabs (Ctrl+F1)"}
+            onClick={() => onCollapsedChange(!collapsed)}
+          >
+            {collapsed ? <Pin size={14} aria-hidden="true" /> : <ChevronUp size={15} aria-hidden="true" />}
+          </button>
+        )}
       </div>
-      <div className="ribbon-panel" id="ribbon-panel" role="tabpanel" aria-labelledby={id(tab.name)}>
+      {(!collapsed || peek) && (
+      <div
+        className={`ribbon-panel${peek ? " ribbon-panel-peek" : ""}`}
+        id="ribbon-panel"
+        role="tabpanel"
+        aria-labelledby={id(tab.name)}
+      >
         {tab.groups.map((group) => (
           <CommandGroup
             key={group}
@@ -159,6 +224,7 @@ export function Ribbon(props: RibbonProps) {
           <p className="ribbon-note">Solve the simulation to see its results here.</p>
         )}
       </div>
+      )}
     </div>
   );
 }

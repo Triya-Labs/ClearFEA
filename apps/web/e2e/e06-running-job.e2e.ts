@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject } from "./home";
+import { newProject, userMenu } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -186,7 +186,7 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
   });
 
   await test.step("the Usage page lists the cancelled run's solver time", async () => {
-    await page.getByRole("contentinfo", { name: "Status" }).getByRole("button", { name: "Usage" }).click();
+    await userMenu(page, "Usage");
     const table = page.getByRole("region", { name: "Usage" }).getByRole("table", { name: "Runs and meshes" });
     await expect(table.getByRole("row", { name: /Run of “.*\(cancelled\)/ }).first()).toBeVisible();
     await page.screenshot({ path: `${OUT}/e06-usage.png` });
@@ -230,7 +230,7 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
     await expect(record.getByTestId("run-solve-time")).toHaveText(/^[\d,]+ s$/);
     await expect(record.getByRole("link", { name: "View solver.log" })).toBeVisible();
     await page.screenshot({ path: `${OUT}/e06-stopped.png` });
-    await page.getByRole("contentinfo", { name: "Status" }).getByRole("button", { name: "Usage" }).click();
+    await userMenu(page, "Usage");
     const table = page.getByRole("region", { name: "Usage" }).getByRole("table", { name: "Runs and meshes" });
     await expect(table.getByRole("row", { name: /Run of “.*\(stopped at its limit\)/ }).first()).toBeVisible();
   });

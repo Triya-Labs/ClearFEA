@@ -173,9 +173,9 @@ const CATALOGUE: readonly (readonly [
   ["tools.info", "every", "Tools", "Model", "Model info", 1, null, null, "greyed"],
   ["tools.units", "every", "Tools", "Model", "Units", 1, null, null, "built"],
   ["tools.start", "every", "Tools", "File", "Start page", 1, null, null, "built"],
-  ["tools.new", "every", "Tools", "File", "New project", 1, null, null, "greyed"],
+  ["tools.new", "every", "Tools", "File", "New project", 1, null, null, "built"],
   ["tools.examples", "every", "Tools", "File", "Examples", 1, null, null, "greyed"],
-  ["tools.open", "every", "Tools", "File", "Open", 1, null, null, "greyed"],
+  ["tools.open", "every", "Tools", "File", "Open", 1, null, null, "built"],
   ["tools.duplicate", "every", "Tools", "File", "Duplicate", 1, null, null, "greyed"],
   ["tools.showall", "every", "Tools", "View", "Show all", 1, null, null, "greyed"],
   ["tools.section", "every", "Tools", "View", "Section view", 1, null, null, "built"],
@@ -470,6 +470,7 @@ function spied() {
     solve: vi.fn(),
     cancel: vi.fn(),
     onHome: vi.fn(),
+    onNewProject: vi.fn(),
     units: vi.fn(),
   };
   const shown: Shown = {
@@ -484,6 +485,7 @@ function spied() {
     solve: { run: calls.solve, disabled: null },
     cancel: calls.cancel,
     onHome: calls.onHome,
+    onNewProject: calls.onNewProject,
   };
   return { calls, shown };
 }
@@ -556,5 +558,21 @@ describe("the rest of the catalogue (M19.2b)", () => {
       view.unmount();
     }
     expect(found.sort()).toEqual([...Object.keys(DOORS), ...RUN_DOORS].sort());
+  });
+});
+
+describe("the Tools tab's File group after the app menu (M19.2c)", () => {
+  it("starts a new project from New project and goes to the projects from Open and Start page, as the app menu does", () => {
+    const { calls, shown } = spied();
+    const view = render(<Shell workspace="model" shown={shown} result={STATIC_RUN} />);
+    const ribbon = within(view.container).getByRole("toolbar", { name: "Ribbon" });
+    fireEvent.click(within(ribbon).getByRole("tab", { name: "Tools" }));
+    fireEvent.click(drawnOf(ribbon, "tools.new") as Element);
+    expect(calls.onNewProject).toHaveBeenCalledTimes(1);
+    expect(calls.onHome).not.toHaveBeenCalled();
+    fireEvent.click(drawnOf(ribbon, "tools.open") as Element);
+    fireEvent.click(drawnOf(ribbon, "tools.start") as Element);
+    expect(calls.onHome).toHaveBeenCalledTimes(2);
+    expect(calls.onNewProject).toHaveBeenCalledTimes(1);
   });
 });

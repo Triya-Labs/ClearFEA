@@ -17,3 +17,9 @@ export async function newProject(page: Page, name: string): Promise<void> {
   await expect(page).toHaveURL(/\/app\/p\/[^/]+$/);
   await expect(page.getByRole("banner").getByText(name)).toBeVisible();
 }
+
+/** Opens the title bar's user menu (SPEC 13.1, M19.2c), on the home or in a workbench, and picks an item. */
+export async function userMenu(page: Page, item: string): Promise<void> {
+  await page.getByRole("banner").getByRole("button", { name: "User menu" }).click();
+  await page.getByRole("menu", { name: "User menu" }).getByRole("menuitem", { name: item }).click();
+}

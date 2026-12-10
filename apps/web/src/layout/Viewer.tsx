@@ -42,9 +42,11 @@ import { bodyLabels as labelBodies } from "@clearfea/spec";
 import {
   Boxes,
   Crosshair,
+  Expand,
   Eye,
   Layers3,
   Maximize,
+  Shrink,
   Paintbrush,
   Scissors,
   X,
@@ -1265,6 +1267,7 @@ export function Viewer({
   onResultPanelsChange,
   capture,
   tools,
+  fullScreen,
 }: {
   /** The geometry to draw; a shared run's page passes what it knows of it (M8.7). */
   geometry: Pick<GeometryView, "id" | "status" | "scaling"> | null;
@@ -1302,6 +1305,8 @@ export function Viewer({
   capture?: MutableRefObject<ViewerCapture | null>;
   /** Set to the viewer's tools the ribbon works (close of M17). */
   tools?: MutableRefObject<ViewerTools | null>;
+  /** The viewer alone on the screen (SPEC 13.1, F11; M19.2c): whether it is, and the toggle. */
+  fullScreen?: { on: boolean; onToggle: () => void };
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const view = useRef<ModelView | null>(null);
@@ -1935,6 +1940,19 @@ export function Viewer({
               <Maximize size={18} aria-hidden="true" />
               <span className="tool-label">Reset view</span>
             </button>
+            {fullScreen !== undefined && (
+              <button
+                type="button"
+                className="tool"
+                aria-pressed={fullScreen.on}
+                aria-keyshortcuts="F11"
+                title={fullScreen.on ? "Bring back the tree, panels and ribbon (F11 or Escape)" : "Give the viewer the whole screen (F11)"}
+                onClick={fullScreen.onToggle}
+              >
+                {fullScreen.on ? <Shrink size={18} aria-hidden="true" /> : <Expand size={18} aria-hidden="true" />}
+                <span className="tool-label">Full screen</span>
+              </button>
+            )}
             <button
               type="button"
               className="tool"
