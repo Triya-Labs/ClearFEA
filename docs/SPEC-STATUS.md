@@ -14,7 +14,7 @@ The map from `docs/SPEC.md` (version 3.0, intent) to the code (what exists). Rea
 | Status | **Built**: the code does what the row says. **Partly**: some of it exists; the Note says what is missing or different. **Not built**: nothing of it exists |
 | Evidence | The file that shows the status. For "Not built" it is the file where the feature would be seen and is not |
 | Oct | The feature number in the October specification's table of 59 (retired, SPEC 20.6), for anyone following older notes. "–" where the October table had no such feature |
-| Plan | The task of `docs/PLAN.md` that delivers what is missing. "–": nothing is missing. "after launch": left for the first releases after launch (see the last section). Until 2026-12-10 a row that no gate step of SPEC 20.2 names read "not placed"; ADR-172 (proposed) gives each such row a task or "after launch" |
+| Plan | The task of `docs/PLAN.md` that delivers what is missing. "–": nothing is missing. "after launch": left for the first releases after launch (see the last section). Until 2026-12-10 a row that no gate step of SPEC 20.2 names read "not placed"; ADR-172 gives each such row a task or "after launch" |
 
 Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.schema.json`; `prerun.ts` is `packages/spec/src/prerun.ts`; `deck/` is `worker/clearfea_worker/deck/`; `results/` is `worker/clearfea_worker/results/`; `web/` is `apps/web/src/`; `api/` is `apps/api/src/`.
 
@@ -373,7 +373,7 @@ The specification marks some things "as built" or "built", and says they must be
 
 **Decided 2026-12-09 (ADR-164):** the specification wins and the code is to follow it, closed by the task of `PLAN.md` that changes that code, except rows 3 and 9, where the code is right and ADR-164 corrects the specification's text.
 
-**Proposed 2026-12-10 (ADR-172):** the tasks that close them are row 1 with M20.13; rows 4 to 6 with M19.13; rows 7 and 8 with M23.1; row 10 at the next full verification run. Row 2 is the one change of course: the remote load stays as built (ADR-041) until remote points arrive after launch, and the specification's "0 (built)" is read as that.
+**Decided 2026-12-10 (ADR-172):** the tasks that close them are row 1 with M20.13; rows 4 to 6 with M19.13; rows 7 and 8 with M23.1; row 10 at the next full verification run. Row 2 is the one change of course: the remote load stays as built (ADR-041) until remote points arrive after launch, and the specification's "0 (built)" is read as that.
 
 | # | SPEC | The specification says | The code does | Evidence |
 | --- | --- | --- | --- | --- |
@@ -390,7 +390,7 @@ The specification marks some things "as built" or "built", and says they must be
 
 ### Starting values that differ
 
-Not marked "as built" in the specification, but the code holds a different value in the `settings` table today. A task that touches them should not change them silently. Decided 2026-12-09 (ADR-164): the specification's values win; the two storage values changed with M18.4 (migration 0041, ADR-168). Proposed 2026-12-10 (ADR-172): refusal over the storage limit and the offline setting with M23.5; dark by default with M19.12; linear tetrahedra blocked with M20.13.
+Not marked "as built" in the specification, but the code holds a different value in the `settings` table today. A task that touches them should not change them silently. Decided 2026-12-09 (ADR-164): the specification's values win; the two storage values changed with M18.4 (migration 0041, ADR-168). Decided 2026-12-10 (ADR-172): refusal over the storage limit and the offline setting with M23.5; dark by default with M19.12; linear tetrahedra blocked with M20.13.
 
 | SPEC | Setting | Specification | Code | Evidence |
 | --- | --- | --- | --- | --- |
@@ -403,7 +403,7 @@ Not marked "as built" in the specification, but the code holds a different value
 
 ## Specified for Phase 0 as must-have, in no gate step
 
-The contents of no gate step (SPEC 20.2) name 81 of the rows above, though the specification marks them Phase 0 and they are not fully built. ADR-164 left them unplaced until their gate step started. **ADR-172 (proposed 2026-12-10; in force once the maintainer merges it)** places them all at once in `docs/PLAN.md`, and each row's Plan column now names its task:
+The contents of no gate step (SPEC 20.2) name 81 of the rows above, though the specification marks them Phase 0 and they are not fully built. ADR-164 left them unplaced until their gate step started. **ADR-172 (accepted 2026-12-10)** places them all at once in `docs/PLAN.md`, and each row's Plan column now names its task:
 
 - **Analysis and checks:** the error estimate (`ERR`), the integration-point ratio, Tresca, maximum shear and the separate strains in M21.7; the checks before a run in M21.8; linear tetrahedra blocked for structural runs in M20.13.
 - **Geometry and selection:** the selection toolbar, box select, expand and invert, and the viewer keys in M19.11; plane face split and scale in M20.14.

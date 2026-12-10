@@ -311,7 +311,7 @@ How to read a task:
 
 ### The launch scope and the order across milestones
 
-**Proposed 2026-12-10 (ADR-172); it takes effect when the maintainer merges the pull request that adds it.**
+**Accepted by the maintainer on 2026-12-10 (ADR-172).**
 
 **What the gate delivers.** Phase 0 of SPEC 0.5 is the launch scope. The seven gate steps of SPEC 20.2 name most of it. The status map found 81 Phase 0 rows that are not fully built and that no gate step names; ADR-172 places each of them, as a task in the milestone it belongs to (M19.11 to M19.14, M20.13, M20.14, M21.7 to M21.13, M22.6, M23.5, M24.7 to M24.11) or in the list under "After the launch gate". When M19 to M24 are closed, every Phase 0 must-have of the specification is built except the rows on that list, and the specification's own "first releases after launch" items (the report's verification record, SPEC 12.2 row 14; email notifications, 10.6).
 
@@ -493,7 +493,7 @@ Order: M24.7, M24.8 and M24.10 at any time; M24.4 at any time after M19.4. M24.1
 
 ### Specified for launch, in no gate step
 
-`SPEC-STATUS.md` found 81 Phase 0 rows of the specification that are not fully built and that no gate step's contents name. ADR-164 left them unplaced until their gate step started. ADR-172 (proposed 2026-12-10) places them all at once, so that the plan as a whole can be judged: 75 are in the tasks marked "placed by ADR-172" above, four of them with one part left for later, and their rows in `SPEC-STATUS.md` name the task; the other 6, and those four parts, are in the list below. Nothing is placed until the maintainer merges that record.
+`SPEC-STATUS.md` found 81 Phase 0 rows of the specification that are not fully built and that no gate step's contents name. ADR-164 left them unplaced until their gate step started. ADR-172 (accepted 2026-12-10) places them all at once, so that the plan as a whole can be judged: 75 are in the tasks marked "placed by ADR-172" above, four of them with one part left for later, and their rows in `SPEC-STATUS.md` name the task; the other 6, and those four parts, are in the list below. Nothing is placed until the maintainer merges that record.
 
 ## After the launch gate
 
