@@ -156,18 +156,23 @@ export function useSimulation(
     return () => clearTimeout(timer);
   }, [open, failed]);
 
-  /** Sets the open simulation's interface mode, or null to follow the user's (M19.2d). */
+  /**
+   * Sets the open simulation's interface mode, or null to follow the user's (M19.2d). The new
+   * mode shows at once, as a radio button's choice does, and goes back if the save is refused.
+   */
   const setMode = useCallback(
     async (mode: InterfaceMode | null): Promise<void> => {
       const simulationId = openId.current;
       if (simulationId === null) return;
+      const before = override?.id === simulationId ? override.mode : null;
+      setOverride({ id: simulationId, mode });
       const result = await saveSimulationMode(simulationId, mode);
       if (openId.current !== simulationId) return;
       const problem = failed(result);
       setModeProblem(problem ?? undefined);
-      if (result.kind === "ok") setOverride({ id: simulationId, mode: result.value.mode ?? null });
+      setOverride({ id: simulationId, mode: result.kind === "ok" ? (result.value.mode ?? null) : before });
     },
-    [failed],
+    [failed, override],
   );
 
   const mode = open !== null && override?.id === open.id ? override.mode : null;

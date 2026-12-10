@@ -3871,6 +3871,23 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     expect(fetchMock.mock.calls.some(([path]) => path === "/api/simulations/s1/spec")).toBe(false);
   });
 
+  it("shows the chosen mode at once and goes back to the one before when the save is refused", async () => {
+    let answer: (value: { status: number; json: unknown }) => void = () => {};
+    const route = () => new Promise<{ status: number; json: unknown }>((resolve) => (answer = resolve));
+    serve(routes([simulation(supported)], { ...profileRoute("simple"), "PUT /api/simulations/s1/mode": route }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    const radio = (name: string) => modeSwitch().getByRole("radio", { name }) as HTMLInputElement;
+    await waitFor(() => expect(radio("Simple").checked).toBe(true));
+    fireEvent.click(radio("Advanced"));
+    // Checked before the server answers, as a radio button is.
+    await waitFor(() => expect(radio("Advanced").checked).toBe(true));
+    answer({ status: 500, json: { error: "The database is not answering." } });
+    await waitFor(() => expect(radio("Simple").checked).toBe(true));
+    expect(settings().getByRole("alert").textContent).toBeTruthy();
+    expect(settings().queryByRole("combobox", { name: "Equation solver" })).toBeNull();
+  });
+
   it("badges a node whose L2 setting is changed in Simple mode, and drops the badge when it is set back", async () => {
     const { route: modeRoute } = modes(supported);
     const { sent, route } = saves();
