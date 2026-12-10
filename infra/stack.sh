@@ -11,7 +11,8 @@
 #   state    an empty temporary folder for the API's local D1 and R2 (removed on exit)
 #   out      the folder for api.log and worker.log
 # then calls stack_checks, stack_start, and anything else it runs in the background is added to pids.
-# stack_load_examples then loads the examples into the API's system space (M19.6a, ADR-181).
+# stack_load_examples then loads the examples into the API's system space (M19.6a, ADR-181), and
+# stack_load_cases the verification cases, after `make verify` has run them (M19.6d, ADR-196).
 
 stack_checks() {
   [ -d node_modules ] || die "Dependencies are not installed. Run 'make install' first."
@@ -115,6 +116,18 @@ stack_load_examples() {
   (cd verification && CLEARFEA_VERIFY_TOKEN="$verify_token" "${loader[@]}" --expect-unchanged --out "$out/examples-again") \
     >>"$out/examples.log" 2>&1 || die "A second load of the unchanged examples did something; see $out/examples.log."
   sed -n '/^| Definition/,/stored run of this definition\./p' "$out/examples/results.md"
+}
+
+# The verification cases named (case ids such as V-01, or V, A and B for every case of a set), loaded
+# into the system space on their coarse mesh, each stored run with its report, after the harness
+# has run the same cases on this server; each case's differences must equal the harness's
+# ($out/results.json). Results in $out/cases.
+stack_load_cases() {
+  local loader=(uv run --project ../worker --locked python -m harness.examples --api "http://127.0.0.1:$port")
+  say "Loading the cases into the system space (log in $out/cases.log)."
+  (cd verification && CLEARFEA_VERIFY_TOKEN="$verify_token" "${loader[@]}" --compare "$out/results.json" --out "$out/cases" "$@") \
+    >"$out/cases.log" 2>&1 || die "Loading the cases failed; the table is in $out/cases.log."
+  sed -n '/^| Definition/,/stored run of this definition\./p' "$out/cases/results.md"
 }
 
 stack_stop() {
