@@ -2,7 +2,7 @@
 // Read-only share links of runs (M8.7, ADR-083). Functions used on behalf of a user take the
 // user's id and scope their statements to the space the policy gives (db/policy.ts, M19.4b).
 // resolveShareLink is the one lookup without a user id: the link's token is the credential, and
-// it answers only the run the token was made for and the user who shared it, as whom the caller
+// it answers only the run the token was made for and the link's owner, as whom the caller
 // then reads the run through the same scoped functions. Only the token's hash is stored.
 
 import type { ShareLinkView } from "@clearfea/spec";
@@ -72,9 +72,11 @@ export async function revokeShareLink(db: D1Database, userId: string, runId: str
 }
 
 /**
- * The run an active link's token opens and the user who shared it, or null for a revoked, replaced
- * or unknown token. No user acts here, so no space is compared: the token is the credential. The
- * caller reads the run as the user who shared it, through the policy like any read of theirs.
+ * The run an active link's token opens and the link's owner, or null for a revoked, replaced or
+ * unknown token. No user acts here, so no space is compared: the token is the credential. The
+ * caller reads the run as the link's owner, through the policy like any read of theirs. A link
+ * takes its owner from its run (`createShareLink`), so that is the user who made the run, who
+ * is also the one who shared it for as long as every space has one member.
  */
 export async function resolveShareLink(
   db: D1Database,

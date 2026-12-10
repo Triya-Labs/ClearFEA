@@ -989,7 +989,7 @@ describe("a record of another space", () => {
     await nothingOnAccountRoutes(bob, secrets(), ["GET /api/usage/jobs"]);
   }, SWEEP_TIMEOUT_MS);
 
-  it("is not opened by a share link whose sharer cannot read it", async () => {
+  it("is not opened by a share link whose owner cannot read it", async () => {
     for (const [key] of routesIn("public").filter(([k]) => k.includes(":token"))) {
       const path = (key.split(" ")[1] ?? "").replace(":token", stray.shareToken);
       const response = await call("GET", { path });
@@ -1224,7 +1224,7 @@ const SERVER_QUERIES: Record<string, string> = {
   "trash.ts: purgeProject": "the storage sweep purging one expired project, within that project's space",
   "trash.ts: purgeTrash": "the storage sweep finding expired projects and empty folders over every space",
   "storage.ts: sweepStorage": "the storage sweep removing expired raw output over every space, by each run's own space",
-  "shareLinks.ts: resolveShareLink": "a share link's token is the credential; the run it names is then read as its sharer, through the policy",
+  "shareLinks.ts: resolveShareLink": "a share link's token is the credential; the run it names is then read as the link's owner, through the policy",
   "health.ts: probeDatabase": "the health check reads no row's content",
 };
 
