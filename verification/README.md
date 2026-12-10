@@ -40,6 +40,14 @@ Every case also gets the automatic checks: the STEP unit detected, reactions bal
 
 A tolerance is never loosened to make a case pass without a written reason in `reference.md` (docs/VERIFICATION.md).
 
+## Examples (M19.6a)
+
+`python -m harness.examples` loads the examples of `packages/spec/samples/manifest.json` into a server's system space, signed in as the system account with the server's verification token (ADR-174 item 5, ADR-181). Each runs through `run_case`, the same steps as a case, into its own project of the system space, with one more check (its estimated solve time is at most 60 s, the quick lane) and its saved view; the run and its table go to `POST /api/examples/<id>/loads`, and the server makes the run the example's stored run only when every row passed. A definition whose fingerprint equals the stored one is not loaded again. A case id (such as `V-01`) loads that case in the same way, on its coarse mesh (M19.6d). `make e2e` runs it before its browser tests; the Live checks workflow's `examples` suite runs it against a site.
+
+```
+cd verification && CLEARFEA_VERIFY_TOKEN=... uv run --project ../worker --locked python -m harness.examples --api http://127.0.0.1:8787 [--force | --expect-unchanged] [plate-with-hole V-01 ...]
+```
+
 ## Element limits (M9.1)
 
 `python -m harness.limits` is not part of `make verify`. It runs the M2.11 benchmark block at each solver's element limit (ADR-063, ADR-072) through a running API and worker, by default `make dev`'s on :8787, and prints elements, estimated and measured time, estimated and measured solver memory and the host's least free memory per limit (ADR-093). The ten runs take about four hours and need the 16 GB machine the limits are for.

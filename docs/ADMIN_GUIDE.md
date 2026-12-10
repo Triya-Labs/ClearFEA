@@ -18,6 +18,7 @@ The admin is the Google account named by the `ADMIN_EMAIL` variable (DEPLOYMENT.
 6. [What it costs](#6-what-it-costs)
 7. [A first trial with your engineers](#7-a-first-trial-with-your-engineers)
 8. [When an engineer is stuck](#8-when-an-engineer-is-stuck)
+9. [Examples](#9-examples)
 
 ## 1. Invite an engineer
 
@@ -120,3 +121,21 @@ Before you open the server to everyone, have two or three engineers complete the
 | "Google sign-in could not start: the server answered HTTP 403 (Internet Security by Zscaler …)" (or another company filter's name) | Their company's web filter blocks the site, not ClearFEA. Ask their IT to allow `fea.example.com`; meanwhile they can sign in from a phone on mobile data or a home network. |
 
 For anything about deploys, keys or the solver host, see DEPLOYMENT.md section 8.
+
+## 9. Examples
+
+The examples are ready-made models every server holds in its **system space**, a space that belongs to the server and to no user (SPEC 13.4, 14.2). Their definitions are files in the repository, `packages/spec/samples/manifest.json` and the models beside it: a STEP file, a setup with its mesh settings, a saved view, one line on what each shows, and the checks its result must meet. Today it holds one, the tutorial's plate with a hole; the others follow.
+
+**Loading them.** A server starts with an empty system space. The **examples loader** runs each definition through the whole platform, as an engineer's model would go: upload, import, mesh, solve. It signs in as the **system account**, "Examples (system account)", the one account that may write the system space; it signs in with the server's `VERIFY_TOKEN` (DEPLOYMENT.md section 3), so a server without that token has no loader and no examples. On your site: GitHub → your copy → **Actions** → **Live checks** → **Run workflow**, type your site's address under **site**, and pick the suite `examples` (DEPLOYMENT.md section 7.7). Run it again after each release that changes an example.
+
+- An example whose definition has not changed since its last load is not loaded again: nothing is uploaded and no job starts.
+- A load whose checks are all met becomes the example's **stored run**. A load whose checks are not all met leaves the stored run it had in place, and the failure is kept beside it; the run's table says which check failed and by how much.
+- Every example is sized for a short run: its estimated solve time must be at most 60 seconds (SPEC 10.4), or its load fails that check.
+- Its jobs show on **Jobs and runs** and **Users** under "Examples (system account)" and count their solver time there, as any account's do. The daily run limit does not apply to it. **Cancel** and **Queue again** on the dashboard refuse its jobs: nobody signed in changes the system space, the admin included (ADR-177); a stuck job of it is ended by its stop limit.
+- A server that adds its own rule through the extension seam, an account standing (`entitlements.standing`) or a check before a job (`entitlements.checkRun`), must give the system account active standing and let its jobs through, as for the verification account; otherwise the loader's uploads and runs are refused and the examples are not loaded. Both accounts have fixed ids (`SYSTEM_ACCOUNT_ID` in `apps/api/src/db/policy.ts`, `VERIFICATION_USER_ID` in `apps/api/src/session/verification.ts`).
+- Ten wrong tokens in an hour, from anyone, refuse the verification route for the rest of that hour; that stops the loader as it stops the live checks (`MAX_FAILURES_PER_HOUR` in `apps/api/src/session/verification.ts`).
+
+**Who can change them.** Only the system account, so only whoever holds the `VERIFY_TOKEN`. That token therefore decides what every visitor will read once visitors can open the examples: keep it as you keep the other secrets, and change it if it may have leaked (changing it ends the loader's session and the live checks' at once).
+
+**On your own computer.** `make e2e` loads the examples into the server it starts before its browser tests. Against `make dev`, add a `VERIFY_TOKEN` line of 32 characters or more to `apps/api/.dev.vars`, restart `make dev`, then run `cd verification && CLEARFEA_VERIFY_TOKEN=<the same token> uv run --project ../worker --locked python -m harness.examples --api http://127.0.0.1:8787`.
+

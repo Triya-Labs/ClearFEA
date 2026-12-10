@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Examples",
+  "description": "The examples a server holds in its system space (SPEC 13.4, M19.6a, ADR-181): the manifest that defines them (packages/spec/samples/manifest.json), what the loader reports after running one through the platform, and the list of what the system space holds. Lengths in a definition are in its STEP file's unit; a view's are in metres. Each message is a definition under $defs.",
+  "$defs": {
+    "ExampleId": {
+      "description": "An example's id in the manifest (lower case, digits and hyphens), or a verification case's id such as V-01.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,63}$"
+    },
+    "ExampleKind": {
+      "description": "An example of the manifest, or a verification case of verification/cases (M19.6d).",
+      "type": "string",
+      "enum": ["example", "verification"]
+    },
+    "ExamplePoint": {
+      "description": "x, y, z in the definition's unit.",
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "ExampleBox": {
+      "description": "An axis-aligned box in the definition's unit. A face is named by the one face of the geometry whose bounding box this is (within 0.01 of the unit); a check's box limits it to the part of its face inside.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max"],
+      "properties": {
+        "min": { "$ref": "#/$defs/ExamplePoint" },
+        "max": { "$ref": "#/$defs/ExamplePoint" }
+      }
+    },
+    "ExampleReference": {
+      "description": "A check's expected value as entered, in any unit of packages/spec/units.json for its quantity.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "unit"],
+      "properties": {
+        "value": { "type": "number" },
+        "unit": { "type": "string", "minLength": 1 }
+      }
+    },
+    "ExampleDefinitionCheck": {
+      "description": "A check the example's result must meet, read as a verification case's check is (verification/README.md): a quantity on a named face (optionally inside a box), or a support's reaction. A load whose checks are not all met keeps the stored run it had.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "quantity", "reference", "tolerance", "why"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "quantity": { "description": "A quantity of the verification harness, such as vonMises, displacement.x or reaction.x.", "type": "string", "minLength": 1 },
+        "face": { "description": "The named face it is read on.", "type": "string", "minLength": 1 },
+        "support": { "description": "For a reaction or moment: the id of a support in spec.json.", "type": "string", "minLength": 1 },
+        "load": { "description": "For a heat flow: the id of a load in spec.json.", "type": "string", "minLength": 1 },
+        "mode": { "description": "For a frequency or mode shape: the mode, from 1.", "type": "integer", "minimum": 1 },
+        "box": { "$ref": "#/$defs/ExampleBox" },
+        "reference": { "$ref": "#/$defs/ExampleReference" },
+        "tolerance": { "description": "The relative difference allowed, such as 0.01 for 1 percent.", "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "why": { "description": "The hand check behind the expected value, in one or two sentences.", "type": "string", "minLength": 1 }
+      }
+    },
+    "ExampleDefinition": {
+      "description": "One example: a STEP file, a setup with its mesh settings (spec.json in the folder, faces by the names below), a saved view, one line on what it shows, and the checks its result must meet. Made for this project.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "summary", "folder", "step", "unit", "faces", "view", "checks"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ExampleId" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "summary": { "description": "One line on what it shows.", "type": "string", "minLength": 1, "maxLength": 200 },
+        "folder": { "description": "Its folder beside the manifest.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+        "step": { "description": "Its STEP file in that folder.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.(step|stp)$" },
+        "unit": { "description": "The length unit the STEP file declares, confirmed after the upload.", "type": "string", "minLength": 1 },
+        "faces": {
+          "description": "Each face the setup and the checks name, by its bounding box.",
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/ExampleBox" }
+        },
+        "edges": {
+          "description": "Each edge a support names, by its bounding box (ADR-105).",
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/ExampleBox" }
+        },
+        "view": {
+          "description": "The saved view of the example's result, a ViewSettings of view.schema.json; packages/spec/test/examples.test.ts checks it against that definition, and the API does again when the loader saves it.",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "checks": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/ExampleDefinitionCheck" } }
+      }
+    },
+    "ExampleManifest": {
+      "description": "packages/spec/samples/manifest.json.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "examples"],
+      "properties": {
+        "version": { "const": 1 },
+        "examples": { "type": "array", "items": { "$ref": "#/$defs/ExampleDefinition" } }
+      }
+    },
+    "ExampleCheckResult": {
+      "description": "One row of a load's result table, as the loader printed it: the expected and found values with their units, the difference and what was allowed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "expected", "found", "error", "tolerance", "ok"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "expected": { "type": "string", "maxLength": 200 },
+        "found": { "type": "string", "maxLength": 300 },
+        "error": { "type": "string", "maxLength": 200 },
+        "tolerance": { "type": "string", "maxLength": 100 },
+        "ok": { "type": "boolean" }
+      }
+    },
+    "ExampleChecks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": { "$ref": "#/$defs/ExampleCheckResult" }
+    },
+    "ExampleLoadRequest": {
+      "description": "Body of POST /api/examples/{id}/loads, sent by the loader signed in as the system account: a succeeded run of the system space and how its checks came out. With every check met the run becomes the example's stored run; otherwise the stored run stays and the failure is kept beside it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "title", "summary", "fingerprint", "runId", "checks"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/ExampleKind" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "fingerprint": { "description": "The definition's SHA-256 as the loader computed it, in hex: an unchanged definition is not loaded again.", "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "runId": { "type": "string", "minLength": 1 },
+        "checks": { "$ref": "#/$defs/ExampleChecks" }
+      }
+    },
+    "ExampleFailure": {
+      "description": "The last load whose checks were not all met, kept beside the stored run it did not replace; null when the stored run is the last load.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "fingerprint", "runId", "checks"],
+      "properties": {
+        "at": { "type": "string" },
+        "fingerprint": { "type": "string" },
+        "runId": { "type": "string" },
+        "checks": { "$ref": "#/$defs/ExampleChecks" }
+      }
+    },
+    "Example": {
+      "description": "What the system space holds for one definition: its stored run, the records it belongs to, and how its checks came out. Names and words come from the definition, never from a user's records.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "summary",
+        "analysis",
+        "fingerprint",
+        "projectId",
+        "simulationId",
+        "runId",
+        "estimatedSeconds",
+        "usedSeconds",
+        "checks",
+        "loadedAt",
+        "lastFailure"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/ExampleId" },
+        "kind": { "$ref": "#/$defs/ExampleKind" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "analysis": { "description": "The stored run's analysis type, as its spec names it.", "type": "string" },
+        "fingerprint": { "type": "string" },
+        "projectId": { "type": "string" },
+        "simulationId": { "type": "string" },
+        "runId": { "description": "The stored run.", "type": "string" },
+        "estimatedSeconds": { "description": "The stored run's estimated solve time; null when it has none.", "type": ["integer", "null"] },
+        "usedSeconds": { "description": "The solver time the stored run used, in whole seconds; null when not recorded.", "type": ["integer", "null"] },
+        "checks": { "$ref": "#/$defs/ExampleChecks" },
+        "loadedAt": { "description": "When the stored run became the example's.", "type": "string" },
+        "lastFailure": { "oneOf": [{ "$ref": "#/$defs/ExampleFailure" }, { "type": "null" }] }
+      }
+    },
+    "ExampleListResponse": {
+      "description": "Answer to GET /api/examples: every definition the system space holds a stored run for, by id.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["examples"],
+      "properties": { "examples": { "type": "array", "items": { "$ref": "#/$defs/Example" } } }
+    },
+    "ExampleLoadResponse": {
+      "description": "Answer to POST /api/examples/{id}/loads: whether the run became the stored run, and what the system space now holds for the definition (null when a first load failed its checks).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stored", "example"],
+      "properties": {
+        "stored": { "type": "boolean" },
+        "example": { "oneOf": [{ "$ref": "#/$defs/Example" }, { "type": "null" }] }
+      }
+    }
+  }
+}

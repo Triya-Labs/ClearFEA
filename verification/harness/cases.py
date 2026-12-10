@@ -97,6 +97,8 @@ class Case:
     allowed_warnings: list[re.Pattern[str]]
     spec: dict[str, Any]  # spec.json, faces and edges by name
     edges: dict[str, Box] = field(default_factory=dict)  # supports on edges (ADR-105)
+    #: A STEP file kept in the repository (an example, M19.6a); None to write it with geometry.py.
+    step: Path | None = None
 
 
 #: Tensor components in fields.bin order (result-fields.md): xx, yy, zz, xy, yz, zx.
@@ -180,6 +182,12 @@ def _mode(item: dict[str, Any], key: str, folder: Path) -> int | None:
 def load_case(folder: Path) -> Case:
     raw = yaml.safe_load((folder / "case.yaml").read_text())
     spec = json.loads((folder / "spec.json").read_text())
+    return parse_case(raw, spec, folder)
+
+
+def parse_case(raw: dict[str, Any], spec: dict[str, Any], folder: Path) -> Case:
+    """A case from its case.yaml as read and its spec.json; an example's definition is turned into
+    the same shape (examples.py)."""
     unit = raw["geometry"]["unit"]
     faces = {
         name: _box(box, unit, f"{folder.name} face {name}") for name, box in raw["faces"].items()

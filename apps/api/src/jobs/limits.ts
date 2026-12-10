@@ -17,7 +17,11 @@ import type { Env } from "../env";
 import type { Extensions, RequestMeta, Verdict } from "../extensions";
 import { seamOf } from "../seam";
 import { provision } from "./provision";
+import { SYSTEM_ACCOUNT_ID } from "../db/policy";
 import { VERIFICATION_USER_ID } from "../session/verification";
+
+/** The accounts the token signs in, whose runs a day are not counted: the live checks' and the examples loader's. */
+const UNLIMITED_RUNS = new Set([VERIFICATION_USER_ID, SYSTEM_ACCOUNT_ID]);
 
 const LANE_WORK = { solve: "runs", light: "imports, meshes and reports" } as const;
 
@@ -71,7 +75,8 @@ export async function queueRefusal(ext: Extensions, env: Env, job: AskedJob, met
 
 /**
  * This repository's own limits: the solver host offline, then the queue limits. The daily run
- * count leaves out the verification account, whose quick live check alone starts about 30 runs.
+ * count leaves out the verification account, whose quick live check alone starts about 30 runs,
+ * and the system account, whose loader runs every example and verification case (M19.6a).
  */
 export async function limitRefusal(env: Env, userId: string, type: JobType): Promise<Refusal | null> {
   const offline = await hostRefusal(env);
@@ -116,7 +121,7 @@ async function limitProblem(env: Env, userId: string, type: JobType): Promise<st
   if (counts.userWaiting >= limits.waitingPerUser) {
     return `You already have ${counts.userWaiting} ${LANE_WORK[lane]} waiting to start, the most one account may queue. Wait for one to start, or cancel one, then try again.`;
   }
-  if (type === "solve" && userId !== VERIFICATION_USER_ID && counts.runsToday >= limits.runsPerDay) {
+  if (type === "solve" && !UNLIMITED_RUNS.has(userId) && counts.runsToday >= limits.runsPerDay) {
     return `You have started ${counts.runsToday} runs today, the most one account may start in a day. Runs can be started again after midnight UTC.`;
   }
   return null;
