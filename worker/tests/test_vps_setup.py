@@ -51,12 +51,13 @@ def _manager_sources() -> str:
 
 def test_template_with_its_secrets_filled_in_gives_the_vps_lanes() -> None:
     env = _template() | {
+        "CLEARFEA_API_URL": "https://fea.example.com",
         "CLEARFEA_WORKER_TOKEN": "t" * 40,
         "CLEARFEA_ACCESS_CLIENT_ID": "id.access",
         "CLEARFEA_ACCESS_CLIENT_SECRET": "secret",
     }
     settings = load_manager_settings(env)
-    assert settings.worker.api_url == "https://clearfea.triyalabs.com"
+    assert settings.worker.api_url == "https://fea.example.com"
     assert settings.image == "clearfea-worker:current"
     assert settings.network == "bridge"
     lanes = {lane.name: lane for lane in settings.lanes}
@@ -69,6 +70,8 @@ def test_template_with_its_secrets_filled_in_gives_the_vps_lanes() -> None:
 def test_template_leaves_the_secrets_to_bootstrap() -> None:
     template = _template()
     for name in (
+        # The site's address is the host owner's own (SPEC 17.12): bootstrap.sh asks for it.
+        "CLEARFEA_API_URL",
         "CLEARFEA_WORKER_TOKEN",
         "CLEARFEA_ACCESS_CLIENT_ID",
         "CLEARFEA_ACCESS_CLIENT_SECRET",

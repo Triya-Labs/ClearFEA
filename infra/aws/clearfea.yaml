@@ -37,19 +37,17 @@ Parameters:
     Description: Monthly AWS spending in US dollars at which the alarm emails you (at 80% forecast and 100% actual).
   GitHubRepository:
     Type: String
-    Default: shubhs650/ClearFEA
     AllowedPattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
-    Description: The repository whose deploy workflow may push worker images and register machine definitions (owner/name).
+    Description: Your copy of the repository, whose deploy workflow may push worker images and register machine definitions (owner/name).
   GitHubRepositoryIds:
     Type: String
-    Default: shubhs650@221185337/ClearFEA@1419578936
+    Default: ""
     AllowedPattern: "^$|^[A-Za-z0-9_.-]+@[0-9]+/[A-Za-z0-9_.-]+@[0-9]+$"
     Description: The same repository with GitHub's numeric ids (owner@id/name@id), which GitHub names some repositories by in a deploy's identity; a refused deploy prints it (DEPLOYMENT.md section 8). Empty if GitHub uses owner/name.
   ApiUrl:
     Type: String
-    Default: https://clearfea.triyalabs.com
     AllowedPattern: "^https://[^/\\s]+$"
-    Description: The site the solver machines report to, without a trailing slash.
+    Description: Your site, which the solver machines report to, such as https://fea.example.com, without a trailing slash.
   LargeSizeEnabled:
     Type: String
     Default: "false"

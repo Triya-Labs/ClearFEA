@@ -1,29 +1,27 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Deploy: a release tag goes live at the domain in the repository variable CLEARFEA_DOMAIN, on the
-# Worker named by CLEARFEA_WORKER_NAME (ADR-095 item 9, M10.2; from release tags since ADR-146; the
-# domain and name are inputs since M18.5, ADR-170). Pushing a tag such as v0.2.0-beta deploys it, and so does a run started by hand from
-# the Actions tab with the tag typed in; a merge to main no longer deploys anything (the fast tier still
-# runs on every pull request). The tag must name a commit on main.
-# The fast tier first, on the tagged commit; then the production configuration (ADR-096), D1 migrations,
-# the Worker with the built web app and the secrets copied from GitHub, and a health check that the site
-# reports the tagged commit, through Cloudflare Access with its service token (ADR-111). Before the site,
-# the worker image for the solver VPS is stored in R2 as a compressed `docker save` archive when no
-# archive of the tag's worker/ and packages/spec/ exists (M12.5, ADR-110, ADR-131); the deployed API
-# names it, and the VPS's image updater loads it between jobs. The AWS solver image job (M10.8, ADR-101)
-# is gone since AWS was switched off and deleted (ADR-106); infra/aws/worker-image.sh stays for
-# production later.
-# Roll back by running it by hand with an older tag (docs/DEPLOYMENT.md sections 6.1, 7.1 and 7.2).
-# Settings come from GitHub repository secrets and variables (DEPLOYMENT.md section 5); none is stored
-# in the repository.
-name: Deploy
+# Deploy your own (SPEC 17.12, M18.6, ADR-171): deploys a release tag of this workbench to your own
+# Cloudflare account, on the domain in the repository variable CLEARFEA_DOMAIN and the Worker named by
+# CLEARFEA_WORKER_NAME, with the database, files and secrets your copy of the repository provides.
+# It runs only when started by hand from the Actions tab of your copy, with the tag typed in; pushing
+# a tag or merging into main deploys nothing. The project's own repository holds no deployment
+# secrets and deploys nothing, so there the run stops at "Check the deploy settings".
+# The tag must name a commit on main. The fast tier runs first, on the tagged commit; then the
+# production configuration (ADR-096), D1 migrations, the Worker with the built web app and the secrets
+# copied from GitHub, and a health check that the site reports the tagged commit, through Cloudflare
+# Access with its service token when the site is behind Access (ADR-111). Before the site, the worker
+# image for your solver host is stored in R2 as a compressed `docker save` archive when no archive of
+# the tag's worker/ and packages/spec/ exists (ADR-110, ADR-131); the deployed API names it, and the
+# host's image updater loads it between jobs.
+# Roll back by running it again with an older tag (docs/DEPLOYMENT.md sections 6.1, 7.1 and 7.2).
+# Every setting is a secret or variable of your copy (DEPLOYMENT.md section 5); none is stored in the
+# repository.
+name: Deploy your own
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to deploy, for example v0.1.0-beta (run it from main)
+        description: Release tag to deploy, for example v0.10.0 (run it from main)
         required: true
         type: string
 
@@ -36,12 +34,13 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The site's domain and the Worker's name are repository variables (M18.5, ADR-170); the code
-  # names no live site. The Site and API job stops and names them when either is missing.
+  # Your site's domain and your Worker's name are repository variables of your copy (M18.5,
+  # ADR-170); the repository names no site. The Site and API job stops and names them when either
+  # is missing.
   SITE_URL: https://${{ vars.CLEARFEA_DOMAIN }}
 
 jobs:
-  # Which tag and commit this run deploys: the pushed tag, or the one typed in a run started by hand.
+  # Which tag and commit this run deploys: the one typed in when the run was started.
   # Every later job checks out exactly this commit.
   release:
     name: Release tag
@@ -54,11 +53,11 @@ jobs:
       - name: Check the tag
         id: tag
         env:
-          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          TAG: ${{ inputs.tag }}
         run: |
           TAG=$(printf '%s' "$TAG" | tr -d '[:space:]')
           if ! [[ "$TAG" =~ ^v[0-9][0-9A-Za-z.+-]*$ ]]; then
-            echo "::error::Nothing was deployed. '$TAG' is not a release tag: give a tag that starts with v and a digit, such as v0.1.0-beta (docs/DEPLOYMENT.md section 7.1)."
+            echo "::error::Nothing was deployed. '$TAG' is not a release tag: give a tag that starts with v and a digit, such as v0.10.0 (docs/DEPLOYMENT.md section 7.1)."
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -90,15 +89,13 @@ jobs:
     with:
       ref: ${{ needs.release.outputs.sha }}
 
-  # The worker image for the solver VPS (M12.5, ADR-110, ADR-131): built and stored in R2 only when
-  # no archive of this worker/ and packages/spec/ source is there yet. The repository is private and
-  # AWS is gone, so no registry is used; the API hands the VPS a presigned link to the archive.
+  # The worker image for the solver host (M12.5, ADR-110, ADR-131): built and stored in R2 only when
+  # no archive of this worker/ and packages/spec/ source is there yet. No registry is used; the API
+  # hands the host a presigned link to the archive. The site job waits for it, so the API never names
+  # an image that is not stored.
   image:
     name: Worker image
     needs: [release, test]
-    # Runs whenever the site job does, which waits for it, so the API never names an image that is
-    # not stored.
-    if: github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_ACCOUNT_ID != ''
     runs-on: ubuntu-24.04
     # A build without cache compiles CalculiX with PaStiX: about half an hour.
     timeout-minutes: 90
@@ -117,7 +114,7 @@ jobs:
           persist-credentials: false
 
       # The R2 API token of section 1.7 also stores the archive. Without it the site still deploys,
-      # naming no image, and the VPS keeps the image it has.
+      # naming no image, and the solver host keeps the image it has.
       - name: Check the deploy settings
         id: settings
         run: |
@@ -128,7 +125,7 @@ jobs:
             [ -n "$bucket" ] || { echo "::error::apps/api/wrangler.jsonc names no R2 bucket."; exit 1; }
             echo "R2_BUCKET=$bucket" >> "$GITHUB_ENV"
           else
-            echo "::warning::The worker image was not stored, so the solver VPS keeps the image it has. Add the variable CLOUDFLARE_ACCOUNT_ID and the secrets R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY in GitHub (docs/DEPLOYMENT.md sections 1.5 and 1.7)."
+            echo "::warning::The worker image was not stored, so the solver host keeps the image it has. Add the variable CLOUDFLARE_ACCOUNT_ID and the secrets R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY in GitHub (docs/DEPLOYMENT.md sections 1.5 and 1.7)."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -182,9 +179,6 @@ jobs:
   site:
     name: Site and API
     needs: [release, test, image]
-    # Until the Cloudflare setup is done (DEPLOYMENT.md section 1), a pushed tag skips the deploy
-    # instead of failing; a run started by hand always runs and names what is missing.
-    if: github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_ACCOUNT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
@@ -239,7 +233,7 @@ jobs:
 
       # Writes the git-ignored wrangler.production.json from wrangler.jsonc with the domain and the
       # Worker's name (M18.5), the database id, the commit the health check looks for (ADR-096) and
-      # the worker image the VPS loads (ADR-110). Needs the built web app.
+      # the worker image the solver host loads (ADR-110). Needs the built web app.
       - name: Write the production configuration
         env:
           CLEARFEA_COMMIT: ${{ needs.release.outputs.sha }}
@@ -282,7 +276,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/worker-secrets.json"
 
       # A new custom domain can take a few minutes for its certificate on the first deploy.
-      # The site is behind Cloudflare Access (ADR-111): the service token gets the check past
+      # When the site is behind Cloudflare Access (ADR-111), the service token gets the check past
       # its sign-in page, which otherwise answers every request with a redirect.
       - name: Check the site runs the tagged commit
         env:
@@ -295,7 +289,7 @@ jobs:
           if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then
             access=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET")
           fi
-          ua="ClearFEA-deploy/1.0 (+https://github.com/shubhs650/ClearFEA)"
+          ua="ClearFEA-deploy/1.0 (+$GITHUB_SERVER_URL/$GITHUB_REPOSITORY)"
           for attempt in $(seq 1 30); do
             rm -f "$RUNNER_TEMP/health.json"
             answer=$(curl -sS --max-time 10 -A "$ua" "${access[@]}" -o "$RUNNER_TEMP/health.json" \

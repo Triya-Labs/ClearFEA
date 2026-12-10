@@ -1,6 +1,8 @@
-# Running the closed beta: admin guide
+# Running your server: admin guide
 
-How the admin runs ClearFEA's closed beta at <https://clearfea.triyalabs.com> day to day: inviting and removing engineers, what they are given, the solver server, what it all costs, and the tutorial trial that counts as gate item M9.8 (ADR-095). The one-time setup of Cloudflare, Google and the solver VPS, and its redeploy, are in [DEPLOYMENT.md](DEPLOYMENT.md); the guide for the invited engineers is [USER_GUIDE.md](USER_GUIDE.md).
+How the admin of a ClearFEA server runs it day to day: inviting and removing engineers, what they are given, the solver host, what it costs, and a first trial with your engineers. The one-time setup of Cloudflare, Google and the solver host, and how a release goes live, are in [DEPLOYMENT.md](DEPLOYMENT.md); what self-hosting covers is in [SELF_HOSTING.md](SELF_HOSTING.md); the guide for your engineers is [USER_GUIDE.md](USER_GUIDE.md).
+
+In this guide `fea.example.com` stands for your site's domain, as in DEPLOYMENT.md.
 
 The admin is the Google account named by the `ADMIN_EMAIL` variable (DEPLOYMENT.md section 2.3). It is always allowed in, and it is the only account that sees **Admin** in the status bar along the bottom of the workbench and the projects home. Choose it to open the admin dashboard; **Close** goes back. Its tabs are **Overview** (the solver host, the queue and the alerts), **Jobs and runs**, **Users**, **Events** (every sign-in, setting change and alert), **Settings**, **Month** and **Export** (CSV or Excel of any table over a range of days).
 
@@ -12,34 +14,34 @@ The admin is the Google account named by the `ADMIN_EMAIL` variable (DEPLOYMENT.
 2. [Remove someone](#2-remove-someone)
 3. [Who uses it](#3-who-uses-it)
 4. [Usage](#4-usage)
-5. [The solver server](#5-the-solver-server)
+5. [The solver host](#5-the-solver-host)
 6. [What it costs](#6-what-it-costs)
-7. [The tutorial trial (M9.8)](#7-the-tutorial-trial-m98)
+7. [A first trial with your engineers](#7-a-first-trial-with-your-engineers)
 8. [When an engineer is stuck](#8-when-an-engineer-is-stuck)
 
 ## 1. Invite an engineer
 
 **Before you invite anyone, two things to know.**
 
-- **Company networks can block sign-in.** A corporate web filter such as Zscaler can block the Google sign-in request to the site: the sign-in card then says "Google sign-in could not start: the server answered HTTP 403", usually with the filter's name in brackets. ClearFEA never sees the request, so nothing on the admin page helps. Tell colleagues on a company network up front: either their IT adds `clearfea.triyalabs.com` to the filter's allow list, or they sign in from a non-corporate network (home broadband, or a phone on mobile data). Your own sign-in hit this on 2026-10-20.
-- **Cloudflare Access comes first.** Until the public beta the site is behind Cloudflare Access (ADR-111): a person reaches the sign-in page only if the Access application's policy for people lets them through. If that policy lists addresses, add theirs there too (step 0 below).
+- **Company networks can block sign-in.** A corporate web filter such as Zscaler can block the Google sign-in request to the site: the sign-in card then says "Google sign-in could not start: the server answered HTTP 403", usually with the filter's name in brackets. ClearFEA never sees the request, so nothing on the admin page helps. Tell engineers on a company network up front: either their IT adds `fea.example.com` to the filter's allow list, or they sign in from a non-corporate network (home broadband, or a phone on mobile data).
+- **Cloudflare Access comes first, if you use it.** When the site is behind Cloudflare Access (ADR-111, DEPLOYMENT.md section 1.8), a person reaches the sign-in page only if the Access application's policy for people lets them through. If that policy lists addresses, add theirs there too (step 0 below).
 
-An invitation takes these steps, all needed. Ask for the exact Gmail address they will sign in with; many people have a second Google account (a work one, say) that would be refused.
+An invitation takes these steps. Ask for the exact Google address they will sign in with; many people have a second Google account (a work one, say) that would be refused.
 
-0. **Cloudflare Access:** Cloudflare dashboard → **Zero Trust** → **Access** → **Applications** → the application for `clearfea.triyalabs.com` → **Policies** → the policy for people → add the address (or the rule that covers it) → **Save**. Leave the `Machines` policy alone.
+0. **Cloudflare Access (only if the site is behind it):** Cloudflare dashboard → **Zero Trust** → **Access** → **Applications** → the application for `fea.example.com` → **Policies** → the policy for people → add the address (or the rule that covers it) → **Save**. Leave the `Machines` policy alone.
 1. **ClearFEA:** admin dashboard → **Users** → **Allowed addresses** → type the address → **Add**. It is listed in lower case with the time it was added.
-2. **Google:** <https://console.cloud.google.com> → project `ClearFEA` → **Google Auth Platform** (or **APIs & Services** → **OAuth consent screen**) → **Audience** → **Test users** → **Add users** → the same address → **Save**. While the Google client is in Testing, Google itself refuses anyone not on this list, before ClearFEA sees them (DEPLOYMENT.md section 2.2). Google allows up to 100 test users.
-3. **The invitation:** send them the message below. They need nothing else: no install, no password.
+2. **Google (while the client is in Testing):** <https://console.cloud.google.com> → your project → **Google Auth Platform** (or **APIs & Services** → **OAuth consent screen**) → **Audience** → **Test users** → **Add users** → the same address → **Save**. While the Google client is in Testing, Google itself refuses anyone not on this list, before ClearFEA sees them (DEPLOYMENT.md section 2.2). Google allows up to 100 test users.
+3. **The invitation:** send them a message like the one below. They need nothing else: no install, no password.
 
-> Hi! You're invited to try ClearFEA, the finite element analysis tool I'm building, in a closed beta. It runs in the browser, so there is nothing to install.
+> Hi! You're invited to use ClearFEA, a finite element analysis tool that runs in the browser, so there is nothing to install.
 >
-> 1. Open https://clearfea.triyalabs.com on a laptop or desktop and choose Sign in with Google, with this Google account: ADDRESS
-> 2. Follow the tutorial in the user guide (about 20 minutes, a plate with a hole): https://github.com/shubhs650/ClearFEA/blob/main/docs/USER_GUIDE.md. The model file is linked in its first section.
-> 3. The site may first show a Cloudflare page asking you to sign in with this address. That is the beta's privacy screen.
+> 1. Open https://fea.example.com on a laptop or desktop and choose Sign in with Google, with this Google account: ADDRESS
+> 2. Follow the tutorial in the user guide (about 20 minutes, a plate with a hole): docs/USER_GUIDE.md in the ClearFEA repository on GitHub. The model file is linked in its first section.
+> 3. The site may first show a Cloudflare page asking you to sign in with this address. That is our privacy screen.
 >
-> When something is unclear or breaks, send me a screenshot and a line on what you were doing (the guide's last section says how). Using the site costs you nothing.
+> When something is unclear or breaks, send me a screenshot and a line on what you were doing (the guide's last section says how).
 
-Replace ADDRESS with the address you added. The landing page links the user guide too ("Read the user guide", and "User guide" at the foot of the page).
+Replace ADDRESS with the address you added and the link with your site's. The landing page links the user guide too ("Read the user guide", and "User guide" at the foot of the page).
 
 An address is compared exactly after lower-casing, so `first.last@gmail.com` and `firstlast@gmail.com` are two addresses to ClearFEA even though Gmail treats them as one (ADR-097). Add the one they actually type.
 
@@ -53,38 +55,38 @@ You can also remove them from Google's test users and the Access policy, but Cle
 
 The **Users** tab's table lists everyone who has signed in at least once: name and email from Google, first and last sign-in (UTC), the machine time their jobs used this month, their jobs and failed jobs this month, and whether they can still sign in. The **Month** tab shows a month's jobs, machine time and solver time used per user and per job type beside what the solver host and Cloudflare take a month (set those two on **Settings** → **Hosting**). An invited engineer appears here only after their first sign-in, so an address on the allowed list that has no user row has not tried yet.
 
-The test users `alice` and `bob` appear only on a local `make dev` server; the live site has no password sign-in.
+The test users `alice` and `bob` appear only on a local `make dev` server; a deployed server has no password sign-in.
 
 ## 4. Usage
 
 Meshing and solving count seconds of solver time, per started second on the solver; importing, reusing a mesh and anything that fails through a fault of ClearFEA count nothing (ADR-169). Each engineer sees their own on the **Usage** page and the meter in the title bar. Nothing is refused for the time used, and there is no grant to set.
 
-Solver time is not money and is not linked to what you pay: the solver server is a fixed monthly price (section 6).
+Solver time is not money and is not linked to what you pay: the solver host is a fixed monthly price (section 6).
 
-## 5. The solver server
+## 5. The solver host
 
-Every import, mesh, run and report runs on one always-on Contabo VPS (ADR-106), whose compute manager runs each job in a container of its own in one of two lanes: **solve** (runs; 6 vCPU, 17 GB) and **light** (imports, meshes and reports; 1 vCPU, 4 GB), one job at a time in each (DEPLOYMENT.md section 4.2). The element limits are those measured on the VPS (ADR-132); the **Settings** tab → **Machine sizes** shows the one size runs are offered, the solve lane.
+Every import, mesh, run and report runs on your always-on solver host (ADR-106), whose compute manager runs each job in a container of its own in one of two lanes: **solve** (runs; 6 vCPU, 17 GB) and **light** (imports, meshes and reports; 1 vCPU, 4 GB), one job at a time in each (DEPLOYMENT.md section 4.2). The element limits are those measured on a host of the size DEPLOYMENT.md section 4.1 names (ADR-132); the **Settings** tab → **Machine sizes** shows the one size runs are offered, the solve lane.
 
 - **Overview** shows the host's latest CPU, memory and disk (it checks in every 30 s), each lane's running and waiting jobs with their place in the queue, and the alerts. **Pause the queue** holds every new job (one already running finishes); **Resume the queue** lets them start again.
-- **Alerts** are on the dashboard only; nothing emails you. Each says what to do: host offline (restart the VPS by hand, DEPLOYMENT.md section 4.4), disk low (section 7.5), out of memory, repeated platform failures, queue paused. While the host is offline new jobs are refused with a plain message and queued work waits; a job that was running is queued again, not counted, at most twice.
+- **Alerts** are on the dashboard only; nothing emails you. Each says what to do: host offline (restart the server by hand, DEPLOYMENT.md section 4.4), disk low (section 7.5), out of memory, repeated platform failures, queue paused. While the host is offline new jobs are refused with a plain message and queued work waits; a job that was running is queued again, not counted, at most twice.
 - **Jobs and runs** lists every job with its user, state, tries, time and each try's memory, CPU and disk, and its log. Filter by user, status, type and day.
-- **Redeploying.** Only a release tag deploys (ADR-146): publishing a release with a new tag such as `v0.2.0-beta` on `main` deploys the site at once and the solver's worker image within about five minutes, between jobs; merges into `main` change nothing live (DEPLOYMENT.md sections 4.3 and 7.1). Never script creating or starting another VPS.
+- **Redeploying.** A release goes live only when you run **Deploy your own** in your copy of the repository with its tag (ADR-171): the site at once and the solver's worker image within about five minutes, between jobs (DEPLOYMENT.md sections 4.3 and 7.1). Nothing deploys by itself. Never script creating or starting another server.
 
-The **Settings** → **Cloud machines** group (monthly limit of machine hours, start wait, machines at once) applies only to AWS machines, which are off and deleted (DEPLOYMENT.md appendix A); leave it as it is.
+The **Settings** → **Cloud machines** group (monthly limit of machine hours, start wait, machines at once) applies only to the parked AWS launcher (DEPLOYMENT.md appendix A); leave it as it is.
 
 ## 6. What it costs
 
 | What | Cost | Notes |
 | --- | --- | --- |
-| Contabo Cloud VPS 8 | about $17 a month | Fixed, paid in advance; runs 24 × 7 whether or not anyone works. Invoices at <https://my.contabo.com>. |
-| Cloudflare Workers Paid | $5 a month | Fixed. The site, API, database and the first 10 GB of files. Cloudflare Access is on its free plan. |
+| Solver host | Your provider's monthly price | Fixed; runs 24 × 7 whether or not anyone works. Invoices in your provider's control panel. |
+| Cloudflare Workers Paid | $5 a month at the time of writing | Fixed. The site, API, database and the first 10 GB of files. Cloudflare Access is on its free plan. |
 | Google sign-in, GitHub | Free | |
 
-Nothing grows with use until the files pass Cloudflare's included storage, so there is no machine-hour limit to watch. The **Month** tab shows a month's jobs, machine time and solver time used per user and per job type beside these two fixed amounts spread over the month's machine hours and runs; set the two amounts on **Settings** → **Hosting** to what you actually pay. The bills themselves are in the solver server's provider's control panel and Cloudflare → **Manage account** → **Billing** (DEPLOYMENT.md section 7.4).
+Nothing grows with use until the files pass Cloudflare's included storage, so there is no machine-hour limit to watch. The **Month** tab shows a month's jobs, machine time and solver time used per user and per job type beside these two fixed amounts spread over the month's machine hours and runs; set the two amounts on **Settings** → **Hosting** to what you actually pay. The bills themselves are in the solver host's provider's control panel and Cloudflare → **Manage account** → **Billing** (DEPLOYMENT.md section 7.4).
 
-## 7. The tutorial trial (M9.8)
+## 7. A first trial with your engineers
 
-Gate item 8 is met when two or three engineers complete the tutorial case unaided (ADR-095 item 12). The invited engineers do it on the live site.
+Before you open the server to everyone, have two or three engineers complete the tutorial case unaided. It shows where your own setup or the guide trips people up.
 
 1. Invite them (section 1) and agree a time, or let them do it when they have a free moment.
 2. Watch over a screen share if you can, without helping unless they are stuck for more than a few minutes; each time you help is a finding. If they do it alone, ask them to note where they hesitated.
@@ -94,13 +96,13 @@ Gate item 8 is met when two or three engineers complete the tutorial case unaide
    | Note | Example |
    | --- | --- |
    | Who, and the date | Engineer A, 2026-10-22 |
-   | Time from opening the invitation to the report | 35 min, of which 2 min waiting for the first machine |
+   | Time from opening the invitation to the report | 35 min, of which 2 min waiting in the queue |
    | Completed unaided? | Yes / with help at step … |
    | Where they hesitated or got stuck, in their words | "Could not find the far end face" |
    | Anything that broke | Screenshot, run link |
    | Largest von Mises stress they got | 183 MPa |
 
-5. Paste the notes in the project chat. A thread records the outcome under M9.8 in `docs/PROGRESS.md` and proposes fixes for the top problems, which is the rest of M9.8.
+5. Problems in ClearFEA itself are welcome as issues on its repository, with the notes and screenshots.
 
 ## 8. When an engineer is stuck
 
@@ -110,11 +112,11 @@ Gate item 8 is met when two or three engineers complete the tutorial case unaide
 | "Access blocked: ClearFEA has not completed the Google verification process" | The address is not a test user on Google's side: section 1, step 2. |
 | Google warns that it has not verified the app | Normal while the Google client is in Testing: they choose **Continue**. |
 | A job waits "… in the queue" for long | Look at **Overview**: the lane's running job and what waits. A paused queue says so at the top; resume it. A job that runs far past its estimate stops at its stop limit by itself. |
-| "The solver is offline, so no new imports, meshes, runs or reports can start" | The host has not checked in for 2 minutes: Overview's alert and DEPLOYMENT.md section 4.4 (restart the VPS by hand). |
+| "The solver is offline, so no new imports, meshes, runs or reports can start" | The host has not checked in for 2 minutes: Overview's alert and DEPLOYMENT.md section 4.4 (restart the server by hand). |
 | They see Cloudflare's page and cannot get past it | The Access policy for people does not let their address through: section 1, step 0. |
 | "You already have 2 … waiting to start", "The solver queue is full", "You have started 30 runs today" | The queue limits (M11.3): per account, 2 jobs waiting in each lane (runs; imports, meshes and reports) and 30 runs a day (UTC); 20 jobs waiting in all. One job per account runs at a time in each lane. Change them on the admin page → **Settings** → **Queue and workers**; each change is listed under **Events**. |
 | "Your account sent more than 120 requests in the last minute" | Workers rate limiting (M11.3). A page that keeps doing it is a bug: note the page and report it. The limit is in `apps/api/scripts/productionConfig.mjs` and changes with a deploy. |
 | A run stopped at "the 12-hour ceiling" | No run is let run longer than 12 hours (M11.3), whatever its stop limit; a coarser mesh or a faster solver shortens it. |
-| "Google sign-in could not start: the server answered HTTP 403 (Internet Security by Zscaler …)" (or another company filter's name) | Their company's web filter blocks the site, not ClearFEA. Ask their IT to allow `clearfea.triyalabs.com`; meanwhile they can sign in from a phone on mobile data or a home network. |
+| "Google sign-in could not start: the server answered HTTP 403 (Internet Security by Zscaler …)" (or another company filter's name) | Their company's web filter blocks the site, not ClearFEA. Ask their IT to allow `fea.example.com`; meanwhile they can sign in from a phone on mobile data or a home network. |
 
-For anything about deploys, keys or the VPS, see DEPLOYMENT.md section 8.
+For anything about deploys, keys or the solver host, see DEPLOYMENT.md section 8.

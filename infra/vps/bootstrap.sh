@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# Sets up the solver VPS (M12.5, ADR-106, ADR-110): run once as root on a fresh Contabo Cloud VPS
+# Sets up a solver host (M12.5, ADR-106, ADR-110): run once as root on a fresh VPS or server
 # with Ubuntu 24.04 or 22.04 LTS, from a copy of this folder (docs/DEPLOYMENT.md section 4.3):
 #
 #   bash bootstrap.sh
 #
 # It updates the system and turns on automatic security updates, closes every port but SSH and
 # allows SSH by key only, installs Docker from Docker's own packages, writes the manager's
-# environment file (asking for the three secrets), installs the image updater and the systemd
+# environment file (asking for your site's address and the secrets), installs the image updater and the systemd
 # units, loads the worker image the API names and starts the compute manager. Running it again
 # is safe: it keeps the environment file and redoes the rest, which is also how an updated copy
 # of this folder is installed.
@@ -37,7 +37,7 @@ case "${ID:-} ${VERSION_ID:-}" in
   "ubuntu 24.04" | "ubuntu 22.04") echo "${PRETTY_NAME:-Ubuntu ${VERSION_ID}}" ;;
   *)
     [ "${CLEARFEA_ANY_OS:-}" = 1 ] ||
-      die "this is ${PRETTY_NAME:-an unknown system}; the script is written for Ubuntu 24.04 and 22.04 LTS. Reinstall the VPS with Ubuntu 24.04 in Contabo's control panel (it erases the VPS, which holds nothing of record), or set CLEARFEA_ANY_OS=1 to try anyway."
+      die "this is ${PRETTY_NAME:-an unknown system}; the script is written for Ubuntu 24.04 and 22.04 LTS. Reinstall the server with Ubuntu 24.04 in your provider's control panel (it erases the server, which holds nothing of record), or set CLEARFEA_ANY_OS=1 to try anyway."
     ;;
 esac
 export DEBIAN_FRONTEND=noninteractive
@@ -133,9 +133,25 @@ ask() {
   [ -n "$value" ] || die "$name cannot be empty."
   set_setting "$name" "$value"
 }
+# Your site's address: not a secret, so it shows as you type.
+if grep -q -E "^CLEARFEA_API_URL=.+" "$ENV_FILE"; then
+  echo "CLEARFEA_API_URL is set."
+else
+  [ -t 0 ] || die "CLEARFEA_API_URL is empty in $ENV_FILE. Run this script in an SSH session to be asked for it, or write it into the file."
+  read -r -p "Your site's address, such as https://fea.example.com (docs/DEPLOYMENT.md section 4.2): " url
+  url=$(printf '%s' "$url" | tr -d '[:space:]')
+  url=${url%/}
+  [[ "$url" =~ ^https://[^/]+$ ]] || die "the site's address must start with https:// and have no path, such as https://fea.example.com; got '$url'."
+  set_setting CLEARFEA_API_URL "$url"
+fi
 ask CLEARFEA_WORKER_TOKEN "The WORKER_TOKEN secret (docs/DEPLOYMENT.md section 3; nothing shows as you paste)"
-ask CLEARFEA_ACCESS_CLIENT_ID "The Access service token's Client ID, ending in .access (section 1.8)"
-ask CLEARFEA_ACCESS_CLIENT_SECRET "The Access service token's Client Secret (section 1.8)"
+# The Access service token, only for a site behind Cloudflare Access (section 1.8): both or neither.
+if grep -q -E "^CLEARFEA_ACCESS_CLIENT_ID=.+" "$ENV_FILE" || [ "${CLEARFEA_NO_ACCESS:-}" != "1" ]; then
+  ask CLEARFEA_ACCESS_CLIENT_ID "The Access service token's Client ID, ending in .access (section 1.8)"
+  ask CLEARFEA_ACCESS_CLIENT_SECRET "The Access service token's Client Secret (section 1.8)"
+else
+  echo "No Access service token: CLEARFEA_NO_ACCESS=1, for a site that is not behind Cloudflare Access."
+fi
 
 step "Image updater and systemd units"
 install -d -m 0755 "$LIB_DIR"

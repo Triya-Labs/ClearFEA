@@ -2,7 +2,7 @@
 
 This guide walks through the main flow of ClearFEA with one small model: a steel plate with a hole, pulled at one end. It takes about twenty minutes and covers every step you need for your own parts: upload a STEP file, set up the analysis, mesh, run, read the results and make a report. The last part says how the other analysis types and assemblies differ.
 
-ClearFEA runs at **<https://clearfea.triyalabs.com>**, in a closed beta for invited engineers. There is nothing to install: you need a laptop or desktop with a current Chrome, Edge, Firefox or Safari, a mouse or trackpad, and the Google account you were invited with. The landing page reads well on a phone, but the workbench is made for a larger screen and a mouse.
+ClearFEA runs on a server that your organisation's admin sets up; its address is in your invitation. There is nothing to install: you need a laptop or desktop with a current Chrome, Edge, Firefox or Safari, a mouse or trackpad, and the Google account you were invited with. The landing page reads well on a phone, but the workbench is made for a larger screen and a mouse.
 
 ClearFEA can also run on your own computer; for that, see [Self-hosting ClearFEA](SELF_HOSTING.md), and sign in as section 2 says at the end. For what ClearFEA will and will not do, see [docs/DECISIONS.md](DECISIONS.md).
 
@@ -29,7 +29,7 @@ ClearFEA is an analysis tool. It gives numbers for the model you set up and neve
 
 A plate 300 mm long, 100 mm wide and 5 mm thick, with a 10 mm hole through its centre. One end is held fixed and the other is pulled along the plate with 30 kN.
 
-**Get the model.** Download **[plate-with-hole.step](https://clearfea.triyalabs.com/tutorial/plate-with-hole.step)** (19 KB) and save it where you will find it, for example in Downloads. You can also draw the plate in your own CAD program from the sizes above, with the plate's corner at the origin, and save it as STEP.
+**Get the model.** Download **[plate-with-hole.step](../apps/web/public/tutorial/plate-with-hole.step)** (19 KB; every ClearFEA server also serves it at `/tutorial/plate-with-hole.step`) and save it where you will find it, for example in Downloads. You can also draw the plate in your own CAD program from the sizes above, with the plate's corner at the origin, and save it as STEP.
 
 Developers can write the same file with the script it comes from, `docs/tutorial/plate_with_hole.py`, from the repository root after `make install`: `uv run --project worker python docs/tutorial/plate_with_hole.py plate-with-hole.step`. A self-hosted ClearFEA serves the file at `/tutorial/plate-with-hole.step` too, for example <http://localhost:5173/tutorial/plate-with-hole.step>.
 
@@ -37,13 +37,13 @@ Developers can write the same file with the script it comes from, `docs/tutorial
 
 ## 2. Sign in and upload the geometry
 
-Open <https://clearfea.triyalabs.com>. While the beta is private the site sits behind Cloudflare Access, so you may first see a Cloudflare page asking you to sign in; use the address you were invited with, as that page says. Then choose **Sign in with Google**, then **Sign in with Google** again on the sign-in card. Google asks which account to use: pick the one you were invited with. The first time, Google says that ClearFEA will see your name and email address, which is all it reads; it may also warn that Google has not verified the app, because ClearFEA is registered with Google in testing for the beta. Choose **Continue**. You then land on your projects home, already signed in the next time you open the site.
+Open your server's address, from your invitation. If the site sits behind Cloudflare Access, you may first see a Cloudflare page asking you to sign in; use the address you were invited with, as that page says. Then choose **Sign in with Google**, then **Sign in with Google** again on the sign-in card. Google asks which account to use: pick the one you were invited with. The first time, Google says that ClearFEA will see your name and email address, which is all it reads; it may also warn that Google has not verified the app, while the server's Google sign-in is still in testing. Choose **Continue**. You then land on your projects home, already signed in the next time you open the site.
 
 ![The sign-in card](images/guide/00-sign-in.png)
 
 If ClearFEA says "This Google account is not invited", you picked another Google account than the one on the invitation (a work account, say). Choose **Sign in with Google** again and pick the invited one, or ask the person who invited you to add the address you use. If Google itself says "Access blocked: ClearFEA has not completed the Google verification process", that address has not been added on Google's side yet; ask the person who invited you.
 
-On a company network, the company's web filter (Zscaler, for example) can block the sign-in: the card then says "Google sign-in could not start: the server answered HTTP 403", usually with the filter's name. ClearFEA is fine; the filter stopped the request before it arrived. Ask your IT to allow `clearfea.triyalabs.com`, or sign in from a home network or a phone on mobile data.
+On a company network, the company's web filter (Zscaler, for example) can block the sign-in: the card then says "Google sign-in could not start: the server answered HTTP 403", usually with the filter's name. ClearFEA is fine; the filter stopped the request before it arrived. Ask your IT to allow your ClearFEA server's domain, or sign in from a home network or a phone on mobile data.
 
 On a self-hosted ClearFEA, open <http://localhost:5173/app> instead and sign in as `alice`, password `alice-local`.
 
@@ -243,7 +243,7 @@ Every value has its own unit list, so you can enter a pressure in MPa next to a 
 | The run was stopped at its stop limit | Raise the stop limit and run again, or make the mesh coarser. |
 | A face is hard to click | Zoom in with the scroll wheel and orbit until the face looks towards you; the hover text says which face is under the pointer. |
 | "This Google account is not invited" | Sign in again with the Google account you were invited with, or ask the person who invited you to add this one. |
-| "Google sign-in could not start: the server answered HTTP 403" with a company filter's name (Zscaler, for example) | Your company's web filter blocks the site. Ask your IT to allow `clearfea.triyalabs.com`, or sign in from a home network or a phone on mobile data (section 2). |
+| "Google sign-in could not start: the server answered HTTP 403" with a company filter's name (Zscaler, for example) | Your company's web filter blocks the site. Ask your IT to allow your ClearFEA server's domain, or sign in from a home network or a phone on mobile data (section 2). |
 | Google says "Access blocked: ClearFEA has not completed the Google verification process" | Your address is not yet on Google's list of test users for ClearFEA. Ask the person who invited you to add it. |
 | The Jobs line says "… in the queue" | Others' jobs go first; yours starts by itself, even if you close the page. |
 | "The solver is offline, so no new imports, meshes, runs or reports can start" | The solver server stopped; the admin is told and restarts it by hand. Work already queued waits and starts when it is back. Try again later. |

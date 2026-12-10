@@ -161,7 +161,8 @@ function Screenshot({ light, dark, alt, hero = false }: { light: string; dark?: 
         <span />
         <span />
         <span />
-        <p>clearfea.triyalabs.com/app</p>
+        {/* The server this page is served from, so a server's own copy shows its own address. */}
+        <p>{window.location.host}/app</p>
       </div>
       <img className={dark ? "landing-shot landing-shot-light" : "landing-shot"} src={light} alt={alt} width={1600} height={900} />
       {dark && <img className="landing-shot landing-shot-dark" src={dark} alt="" width={1600} height={900} loading="lazy" />}

@@ -32,7 +32,7 @@ export function productionConfig(base, { domain, workerName, databaseId, account
   const host = domain?.trim().toLowerCase() ?? "";
   if (!DOMAIN.test(host)) {
     throw new Error(
-      `CLEARFEA_DOMAIN must be the site's domain on its own, without https:// or a path, like clearfea.triyalabs.com${host === "" ? "" : `, got ${host}`}. ` +
+      `CLEARFEA_DOMAIN must be the site's domain on its own, without https:// or a path, like fea.example.com${host === "" ? "" : `, got ${host}`}. ` +
         "Set it to the custom domain the Worker is to serve (docs/DEPLOYMENT.md section 5).",
     );
   }
