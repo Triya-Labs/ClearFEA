@@ -6,109 +6,26 @@
 // open in the tree; a click on a tab shows another one. The Results tab (M17.1, ADR-118) groups
 // what the result view shows (quantity, components, shape or mode), the legend (colours, bands,
 // range) and the result tools.
+//
+// Since M19.1 no command is written here: every one is an entry of the command registry
+// (`../commands/`, SPEC 13.3), and the five tabs are drawn from it through the layout table
+// (`../commands/layout.ts`), which M19.2a replaces with the four workspaces.
 
-import {
-  type AnalysisType,
-  analysisLoads,
-  type IsotropicMaterial,
-  type LocalMeshScope,
-  loadKinds,
-  supportKinds,
-} from "@clearfea/spec";
-import {
-  Activity,
-  ArrowDown,
-  ArrowDownToLine,
-  ArrowRightLeft,
-  Box,
-  Boxes,
-  ChartColumn,
-  CircleStop,
-  Cpu,
-  Droplets,
-  FileText,
-  FileUp,
-  Flame,
-  Grid3x3,
-  Layers,
-  Library,
-  Link2,
-  Lock,
-  type LucideIcon,
-  Move3d,
-  MoveRight,
-  Play,
-  Radiation,
-  RotateCw,
-  SlidersHorizontal,
-  Spline,
-  Square,
-  Sun,
-  Thermometer,
-  ThermometerSun,
-  Waves,
-  Weight,
-  Wind,
-} from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-import type { LoadType, SupportType } from "../setup/spec";
+import type { LucideIcon } from "lucide-react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { RIBBON_LAYOUT, type RibbonTab } from "../commands/layout";
+import { command, needsWorkbench } from "../commands/registry";
+import type { CommandEntry, WorkbenchContext } from "../commands/types";
 
-export type RibbonTab = "model" | "setup" | "mesh" | "solve" | "results";
+export type { RibbonTab } from "../commands/layout";
+// The tree draws a support or a load with the icon of the command that adds it.
+export { LOAD_ICONS, SUPPORT_ICONS } from "../commands/workbench";
 
-const TABS: { id: RibbonTab; label: string }[] = [
-  { id: "model", label: "Model" },
-  { id: "setup", label: "Setup" },
-  { id: "mesh", label: "Mesh" },
-  { id: "solve", label: "Solve" },
-  { id: "results", label: "Results" },
-];
-
-export const SUPPORT_ICONS: Record<SupportType, LucideIcon> = {
-  fixed: Lock,
-  displacement: MoveRight,
-  frictionless: ArrowRightLeft,
-  elastic: Waves,
-};
-
-export const LOAD_ICONS: Record<LoadType, LucideIcon> = {
-  pressure: ArrowDownToLine,
-  force: ArrowDown,
-  remote: Move3d,
-  hydrostatic: Droplets,
-  gravity: Weight,
-  centrifugal: RotateCw,
-  temperature: Thermometer,
-  fixed_temperature: ThermometerSun,
-  heat_flux: Sun,
-  convection: Wind,
-  radiation: Radiation,
-  heat_generation: Flame,
-};
-
-/** Short ribbon labels; the full kind names are the buttons' tooltips. */
-const SUPPORT_LABELS: Record<SupportType, string> = {
-  fixed: "Fixed",
-  displacement: "Displacement",
-  frictionless: "Frictionless",
-  elastic: "Elastic",
-};
-
-const LOAD_LABELS: Record<LoadType, string> = {
-  pressure: "Pressure",
-  force: "Force",
-  remote: "Remote",
-  hydrostatic: "Hydrostatic",
-  gravity: "Gravity",
-  centrifugal: "Centrifugal",
-  temperature: "Temperature change",
-  fixed_temperature: "Fixed temperature",
-  heat_flux: "Heat flux",
-  convection: "Convection",
-  radiation: "Radiation",
-  heat_generation: "Heat generation",
-};
-
-const THERMAL_LOADS: readonly LoadType[] = ["fixed_temperature", "heat_flux", "convection", "radiation", "heat_generation"];
+/** The present five tabs with the registry's entries of each group (the layout table, M19.1). */
+const TABS = RIBBON_LAYOUT.map((tab) => ({
+  ...tab,
+  groups: tab.groups.map((group) => ({ label: group.label, entries: group.commands.map(command) })),
+}));
 
 /** The tab that belongs to a tree item. */
 export function tabOf(item: string, hasResults: boolean): RibbonTab {
@@ -156,9 +73,18 @@ export function Command({
   );
 }
 
-export function Group({ label, children }: { label: string; children: ReactNode }) {
+export function Group({
+  label,
+  commands,
+  children,
+}: {
+  label: string;
+  /** The ids of the registry's entries the group draws, in order. */
+  commands?: readonly string[];
+  children: ReactNode;
+}) {
   return (
-    <fieldset className="ribbon-group" aria-label={`${label} commands`}>
+    <fieldset className="ribbon-group" aria-label={`${label} commands`} data-commands={commands?.join(" ")}>
       <div className="ribbon-group-body">{children}</div>
       <div className="ribbon-group-label" aria-hidden="true">
         {label}
@@ -167,40 +93,61 @@ export function Group({ label, children }: { label: string; children: ReactNode 
   );
 }
 
-export type RibbonProps = {
-  /** The tree item open now: it picks the tab and marks the command that opened it. */
-  selected: string;
-  /** Whether the setup has started, so its commands can work. */
-  open: boolean;
-  analysis: AnalysisType | null;
-  multiBody: boolean;
-  hasResults: boolean;
-  onOpen: (item: string) => void;
-  onAddMaterial: (material?: IsotropicMaterial) => void;
-  onAddSupport: (type: SupportType) => void;
-  onAddLoad: (type: LoadType) => void;
-  onAddLocal: (scope: LocalMeshScope) => void;
-  /** Generates the mesh, or null when it cannot be generated now (with the reason). */
-  generate: { run: () => void; disabled: string | null };
-  /** Starts a run with the default machine and stop limit, or null when it cannot start now. */
-  solve: { run: () => void; disabled: string | null };
-  /** Cancels the running job, or null when none is running. */
-  cancel: (() => void) | null;
+/**
+ * A group drawn from the registry: each entry offered in this context, as the context says it
+ * looks now, a button for a command and its control for a list. A group none of whose entries
+ * is offered is not drawn.
+ */
+export function CommandGroup<Context>({
+  label,
+  entries,
+  context,
+}: {
+  label: string;
+  entries: readonly CommandEntry<Context>[];
+  context: Context;
+}) {
+  const offered = entries
+    .map((entry) => ({ entry, state: entry.state?.(context) ?? {} }))
+    .filter(({ state }) => !(state.hidden ?? false));
+  if (offered.length === 0) return null;
+  return (
+    <Group label={label} commands={offered.map(({ entry }) => entry.id)}>
+      {offered.map(({ entry, state }) =>
+        entry.kind === "control" ? (
+          <Fragment key={entry.id}>{entry.control(context)}</Fragment>
+        ) : (
+          <Command
+            key={entry.id}
+            icon={state.icon ?? entry.icon}
+            label={state.label ?? entry.name}
+            title={state.tooltip ?? entry.tooltip}
+            disabled={state.disabled ?? false}
+            active={state.active ?? false}
+            pressed={state.pressed}
+            primary={entry.primary ?? false}
+            onClick={() => entry.run(context)}
+          />
+        ),
+      )}
+    </Group>
+  );
+}
+
+export type RibbonProps = WorkbenchContext & {
   /** The result, legend and tool groups of the run shown, when it has results (M17.1). */
   results?: ReactNode;
 };
 
 export function Ribbon(props: RibbonProps) {
-  const { selected, open, analysis, multiBody, hasResults, onOpen } = props;
+  const { selected, open, analysis, hasResults } = props;
   const context = tabOf(selected, hasResults);
   const [tab, setTab] = useState<RibbonTab>(context);
   // Opening another item in the tree brings its tab forward.
   useEffect(() => setTab(context), [context]);
-  const offered = analysis === null ? [] : analysisLoads[analysis];
-  const structural = offered.filter((type) => !THERMAL_LOADS.includes(type));
-  const thermal = offered.filter((type) => THERMAL_LOADS.includes(type));
-  const supports = analysis !== null && analysis !== "steady_thermal";
-  const needsSetup = open ? undefined : "Start the setup first.";
+  const groups = TABS.find(({ id }) => id === tab)?.groups ?? [];
+  // The groups of the run shown are drawn by the result ribbon, in the place of the first of them.
+  const firstOfRun = groups.findIndex((group) => !needsWorkbench(group.entries));
   return (
     <div className="ribbon" role="toolbar" aria-label="Ribbon">
       <div className="ribbon-tabs" role="tablist" aria-label="Ribbon tabs">
@@ -220,216 +167,20 @@ export function Ribbon(props: RibbonProps) {
         ))}
       </div>
       <div className="ribbon-panel" id="ribbon-panel" role="tabpanel" aria-labelledby={`ribbon-tab-${tab}`}>
-        {tab === "model" && (
-          <>
-            <Group label="Geometry">
-              <Command
-                icon={FileUp}
-                label="Import STEP"
-                title="Upload a STEP file and confirm its length unit"
-                active={selected === "geometry"}
-                onClick={() => onOpen("geometry")}
-              />
-            </Group>
-            <Group label="Analysis">
-              <Command
-                icon={Activity}
-                label="Analysis type"
-                title={needsSetup ?? "Linear static, steady-state thermal, thermal stress or modal"}
-                disabled={!open}
-                active={selected === "analysis"}
-                onClick={() => onOpen("analysis")}
-              />
-            </Group>
-            <Group label="Assembly">
-              <Command
-                icon={Box}
-                label="Body list"
-                title={needsSetup ?? "Each body's material and whether it is solved"}
-                disabled={!open}
-                active={selected === "bodies"}
-                onClick={() => onOpen("bodies")}
-              />
-              <Command
-                icon={Link2}
-                label="Bonds"
-                title={needsSetup ?? (multiBody ? "Where the bodies touch and are tied" : "Bonds join two or more bodies")}
-                disabled={!open || !multiBody}
-                active={selected === "bonds"}
-                onClick={() => onOpen("bonds")}
-              />
-            </Group>
-          </>
+        {groups.map((group, index) =>
+          needsWorkbench(group.entries) ? (
+            <CommandGroup key={group.label} label={group.label} entries={group.entries} context={props} />
+          ) : index === firstOfRun ? (
+            <Fragment key="run">{hasResults && props.results}</Fragment>
+          ) : null,
         )}
-        {tab === "setup" && (
-          <>
-            <Group label="Materials">
-              <Command
-                icon={Layers}
-                label="New material"
-                title={needsSetup ?? "Add an empty material to fill in"}
-                disabled={!open}
-                onClick={() => props.onAddMaterial()}
-              />
-              <Command
-                icon={Library}
-                label="Library"
-                title={needsSetup ?? "Pick a material from the library or your saved materials"}
-                disabled={!open}
-                active={selected === "materials"}
-                onClick={() => onOpen("materials")}
-              />
-            </Group>
-            {supports && (
-              <Group label="Supports">
-                {(Object.keys(supportKinds) as SupportType[]).map((type) => (
-                  <Command
-                    key={type}
-                    icon={SUPPORT_ICONS[type]}
-                    label={SUPPORT_LABELS[type]}
-                    title={`${supportKinds[type]} on the faces selected in the viewer`}
-                    disabled={!open}
-                    onClick={() => props.onAddSupport(type)}
-                  />
-                ))}
-              </Group>
-            )}
-            {structural.length > 0 && (
-              <Group label="Loads">
-                {structural.map((type) => (
-                  <Command
-                    key={type}
-                    icon={LOAD_ICONS[type]}
-                    label={LOAD_LABELS[type]}
-                    title={`${loadKinds[type]}${type === "gravity" || type === "centrifugal" || type === "temperature" ? " on every body" : " on the faces selected in the viewer"}`}
-                    disabled={!open}
-                    onClick={() => props.onAddLoad(type)}
-                  />
-                ))}
-              </Group>
-            )}
-            {thermal.length > 0 && (
-              <Group label="Thermal">
-                {thermal.map((type) => (
-                  <Command
-                    key={type}
-                    icon={LOAD_ICONS[type]}
-                    label={LOAD_LABELS[type]}
-                    title={`${loadKinds[type]}${type === "heat_generation" ? " in the bodies you tick" : " on the faces selected in the viewer"}`}
-                    disabled={!open}
-                    onClick={() => props.onAddLoad(type)}
-                  />
-                ))}
-              </Group>
-            )}
-            {!open && <p className="ribbon-note">Upload a STEP file and start the setup to add materials, supports and loads.</p>}
-            {open && analysis === "modal" && (
-              <p className="ribbon-note">A modal analysis takes no loads: it finds the natural frequencies as held.</p>
-            )}
-          </>
+        {tab === "setup" && !open && (
+          <p className="ribbon-note">Upload a STEP file and start the setup to add materials, supports and loads.</p>
         )}
-        {tab === "mesh" && (
-          <>
-            <Group label="Mesh">
-              <Command
-                icon={SlidersHorizontal}
-                label="Settings"
-                title={needsSetup ?? "Element size, order and quality"}
-                disabled={!open}
-                active={selected === "mesh"}
-                onClick={() => onOpen("mesh")}
-              />
-              <Command
-                icon={Grid3x3}
-                label="Generate"
-                title={props.generate.disabled ?? "Make the mesh with the settings as they are"}
-                disabled={props.generate.disabled !== null}
-                primary
-                onClick={props.generate.run}
-              />
-            </Group>
-            <Group label="Local sizes">
-              <Command
-                icon={Square}
-                label="On faces"
-                title={needsSetup ?? "A finer size on the faces selected in the viewer"}
-                disabled={!open}
-                onClick={() => props.onAddLocal("faces")}
-              />
-              <Command
-                icon={Spline}
-                label="On edges"
-                title={needsSetup ?? "A finer size on edges you pick in the viewer"}
-                disabled={!open}
-                onClick={() => props.onAddLocal("edges")}
-              />
-              <Command
-                icon={Boxes}
-                label="On bodies"
-                title={needsSetup ?? "Another size for whole bodies"}
-                disabled={!open}
-                onClick={() => props.onAddLocal("bodies")}
-              />
-            </Group>
-          </>
+        {tab === "setup" && open && analysis === "modal" && (
+          <p className="ribbon-note">A modal analysis takes no loads: it finds the natural frequencies as held.</p>
         )}
-        {tab === "solve" && (
-          <>
-            <Group label="Solver">
-              <Command
-                icon={Cpu}
-                label="Solver and estimate"
-                title={needsSetup ?? "Equation solver, estimate and stop limit"}
-                disabled={!open}
-                active={selected === "control"}
-                onClick={() => onOpen("control")}
-              />
-            </Group>
-            <Group label="Job">
-              <Command
-                icon={Play}
-                label="Solve"
-                title={props.solve.disabled ?? "Solve with the stop limit at 3 × the estimate"}
-                disabled={props.solve.disabled !== null}
-                primary
-                onClick={props.solve.run}
-              />
-              <Command
-                icon={CircleStop}
-                label="Stop"
-                title={props.cancel === null ? "Nothing is solving" : "Cancel the job that is solving"}
-                disabled={props.cancel === null}
-                onClick={() => props.cancel?.()}
-              />
-            </Group>
-          </>
-        )}
-        {tab === "results" && (
-          <>
-            <Group label="Results">
-              <Command
-                icon={ChartColumn}
-                label="Result details"
-                title={hasResults ? "Largest values, reactions, export and the run record" : "Solve the simulation to see results"}
-                disabled={!open}
-                active={selected === "run"}
-                onClick={() => onOpen("run")}
-              />
-            </Group>
-            {hasResults && props.results}
-            <Group label="Report">
-              <Command
-                icon={FileText}
-                label="Report"
-                title={needsSetup ?? "Make the Word and PDF report"}
-                disabled={!open}
-                active={selected === "report"}
-                onClick={() => onOpen("report")}
-              />
-            </Group>
-            {!hasResults && open && <p className="ribbon-note">Solve the simulation to see its results here.</p>}
-          </>
-        )}
+        {tab === "results" && !hasResults && open && <p className="ribbon-note">Solve the simulation to see its results here.</p>}
       </div>
     </div>
   );

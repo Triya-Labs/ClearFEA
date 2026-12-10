@@ -392,7 +392,7 @@ For every task of this milestone:
 
 #### The shell (interface lane, one after another)
 
-- [ ] M19.1 **Command registry, with no visible change.**
+- [x] M19.1 **Command registry, with no visible change.**
   - Changes: a new module `apps/web/src/commands/`; `apps/web/src/layout/Ribbon.tsx` and `ResultRibbon.tsx`, which draw from it.
   - Implements: SPEC 13.3 (last paragraph). Every command the two ribbon components draw today is one entry: name, tooltip, icon, level, workspace, tab, group, planned or not, shortcut, and what it does. A control of the results ribbon that is a list or a number (the contour, the colours, the bands, the scale) is an entry too, with its control as what it does. The present five tabs are drawn from the registry through one layout table, which M19.2a removes.
   - Exit: a unit test finds every command of the two ribbons in the registry exactly once; the ribbon's labels, tooltips, groups and order, tab by tab, equal a record taken before the change; no file of `apps/web/e2e/` and no existing test of `apps/web/test/` changes; `make e2e` 12 of 12.

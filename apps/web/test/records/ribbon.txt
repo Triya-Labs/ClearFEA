@@ -1,0 +1,707 @@
+The ribbon as drawn, tab by tab (M19.1). Each state lists the tab strip, then every tab's groups in
+order with their commands and lists. Written by apps/web/test/ribbonRecord.test.tsx.
+
+## No setup started
+tabs: Model (shown), Setup, Mesh, Solve, Results
+  tab Model
+    group "Geometry" (named "Geometry commands")
+      command "Import STEP" | tooltip "Upload a STEP file and confirm its length unit" | icon lucide-file-up | current
+    group "Analysis" (named "Analysis commands")
+      command "Analysis type" | tooltip "Start the setup first." | icon lucide-activity | disabled
+    group "Assembly" (named "Assembly commands")
+      command "Body list" | tooltip "Start the setup first." | icon lucide-box | disabled
+      command "Bonds" | tooltip "Start the setup first." | icon lucide-link2 lucide-link-2 | disabled
+  tab Setup
+    group "Materials" (named "Materials commands")
+      command "New material" | tooltip "Start the setup first." | icon lucide-layers | disabled
+      command "Library" | tooltip "Start the setup first." | icon lucide-library | disabled
+    note "Upload a STEP file and start the setup to add materials, supports and loads."
+  tab Mesh
+    group "Mesh" (named "Mesh commands")
+      command "Settings" | tooltip "Start the setup first." | icon lucide-sliders-horizontal | disabled
+      command "Generate" | tooltip "Upload a STEP file first." | icon lucide-grid3x3 lucide-grid-3x3 | primary | disabled
+    group "Local sizes" (named "Local sizes commands")
+      command "On faces" | tooltip "Start the setup first." | icon lucide-square | disabled
+      command "On edges" | tooltip "Start the setup first." | icon lucide-spline | disabled
+      command "On bodies" | tooltip "Start the setup first." | icon lucide-boxes | disabled
+  tab Solve
+    group "Solver" (named "Solver commands")
+      command "Solver and estimate" | tooltip "Start the setup first." | icon lucide-cpu | disabled
+    group "Job" (named "Job commands")
+      command "Solve" | tooltip "Upload a STEP file first." | icon lucide-play | primary | disabled
+      command "Stop" | tooltip "Nothing is solving" | icon lucide-circle-stop | disabled
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Solve the simulation to see results" | icon lucide-chart-column | disabled
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Start the setup first." | icon lucide-file-text | disabled
+
+## Linear static, one body, mesh and run not ready
+tabs: Model (shown), Setup, Mesh, Solve, Results
+  tab Model
+    group "Geometry" (named "Geometry commands")
+      command "Import STEP" | tooltip "Upload a STEP file and confirm its length unit" | icon lucide-file-up
+    group "Analysis" (named "Analysis commands")
+      command "Analysis type" | tooltip "Linear static, steady-state thermal, thermal stress or modal" | icon lucide-activity | current
+    group "Assembly" (named "Assembly commands")
+      command "Body list" | tooltip "Each body's material and whether it is solved" | icon lucide-box
+      command "Bonds" | tooltip "Bonds join two or more bodies" | icon lucide-link2 lucide-link-2 | disabled
+  tab Setup
+    group "Materials" (named "Materials commands")
+      command "New material" | tooltip "Add an empty material to fill in" | icon lucide-layers
+      command "Library" | tooltip "Pick a material from the library or your saved materials" | icon lucide-library
+    group "Supports" (named "Supports commands")
+      command "Fixed" | tooltip "Fixed support on the faces selected in the viewer" | icon lucide-lock
+      command "Displacement" | tooltip "Prescribed displacement on the faces selected in the viewer" | icon lucide-move-right
+      command "Frictionless" | tooltip "Frictionless support on the faces selected in the viewer" | icon lucide-arrow-right-left
+      command "Elastic" | tooltip "Elastic support on the faces selected in the viewer" | icon lucide-waves
+    group "Loads" (named "Loads commands")
+      command "Pressure" | tooltip "Pressure on the faces selected in the viewer" | icon lucide-arrow-down-to-line
+      command "Force" | tooltip "Force on the faces selected in the viewer" | icon lucide-arrow-down
+      command "Remote" | tooltip "Remote load on the faces selected in the viewer" | icon lucide-move3d lucide-move-3d
+      command "Hydrostatic" | tooltip "Hydrostatic pressure on the faces selected in the viewer" | icon lucide-droplets
+      command "Gravity" | tooltip "Gravity on every body" | icon lucide-weight
+      command "Centrifugal" | tooltip "Centrifugal load on every body" | icon lucide-rotate-cw
+      command "Temperature change" | tooltip "Temperature change on every body" | icon lucide-thermometer
+  tab Mesh
+    group "Mesh" (named "Mesh commands")
+      command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal
+      command "Generate" | tooltip "Give the mesh a size first." | icon lucide-grid3x3 lucide-grid-3x3 | primary | disabled
+    group "Local sizes" (named "Local sizes commands")
+      command "On faces" | tooltip "A finer size on the faces selected in the viewer" | icon lucide-square
+      command "On edges" | tooltip "A finer size on edges you pick in the viewer" | icon lucide-spline
+      command "On bodies" | tooltip "Another size for whole bodies" | icon lucide-boxes
+  tab Solve
+    group "Solver" (named "Solver commands")
+      command "Solver and estimate" | tooltip "Equation solver, estimate and stop limit" | icon lucide-cpu
+    group "Job" (named "Job commands")
+      command "Solve" | tooltip "Body 1 has no material." | icon lucide-play | primary | disabled
+      command "Stop" | tooltip "Nothing is solving" | icon lucide-circle-stop | disabled
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+    note "Solve the simulation to see its results here."
+
+## Linear static, two bodies, ready, a job solving
+tabs: Model (shown), Setup, Mesh, Solve, Results
+  tab Model
+    group "Geometry" (named "Geometry commands")
+      command "Import STEP" | tooltip "Upload a STEP file and confirm its length unit" | icon lucide-file-up
+    group "Analysis" (named "Analysis commands")
+      command "Analysis type" | tooltip "Linear static, steady-state thermal, thermal stress or modal" | icon lucide-activity
+    group "Assembly" (named "Assembly commands")
+      command "Body list" | tooltip "Each body's material and whether it is solved" | icon lucide-box
+      command "Bonds" | tooltip "Where the bodies touch and are tied" | icon lucide-link2 lucide-link-2 | current
+  tab Setup
+    group "Materials" (named "Materials commands")
+      command "New material" | tooltip "Add an empty material to fill in" | icon lucide-layers
+      command "Library" | tooltip "Pick a material from the library or your saved materials" | icon lucide-library
+    group "Supports" (named "Supports commands")
+      command "Fixed" | tooltip "Fixed support on the faces selected in the viewer" | icon lucide-lock
+      command "Displacement" | tooltip "Prescribed displacement on the faces selected in the viewer" | icon lucide-move-right
+      command "Frictionless" | tooltip "Frictionless support on the faces selected in the viewer" | icon lucide-arrow-right-left
+      command "Elastic" | tooltip "Elastic support on the faces selected in the viewer" | icon lucide-waves
+    group "Loads" (named "Loads commands")
+      command "Pressure" | tooltip "Pressure on the faces selected in the viewer" | icon lucide-arrow-down-to-line
+      command "Force" | tooltip "Force on the faces selected in the viewer" | icon lucide-arrow-down
+      command "Remote" | tooltip "Remote load on the faces selected in the viewer" | icon lucide-move3d lucide-move-3d
+      command "Hydrostatic" | tooltip "Hydrostatic pressure on the faces selected in the viewer" | icon lucide-droplets
+      command "Gravity" | tooltip "Gravity on every body" | icon lucide-weight
+      command "Centrifugal" | tooltip "Centrifugal load on every body" | icon lucide-rotate-cw
+      command "Temperature change" | tooltip "Temperature change on every body" | icon lucide-thermometer
+  tab Mesh
+    group "Mesh" (named "Mesh commands")
+      command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal
+      command "Generate" | tooltip "Make the mesh with the settings as they are" | icon lucide-grid3x3 lucide-grid-3x3 | primary
+    group "Local sizes" (named "Local sizes commands")
+      command "On faces" | tooltip "A finer size on the faces selected in the viewer" | icon lucide-square
+      command "On edges" | tooltip "A finer size on edges you pick in the viewer" | icon lucide-spline
+      command "On bodies" | tooltip "Another size for whole bodies" | icon lucide-boxes
+  tab Solve
+    group "Solver" (named "Solver commands")
+      command "Solver and estimate" | tooltip "Equation solver, estimate and stop limit" | icon lucide-cpu
+    group "Job" (named "Job commands")
+      command "Solve" | tooltip "Solve with the stop limit at 3 × the estimate" | icon lucide-play | primary
+      command "Stop" | tooltip "Cancel the job that is solving" | icon lucide-circle-stop
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+    note "Solve the simulation to see its results here."
+
+## Steady-state thermal
+tabs: Model, Setup (shown), Mesh, Solve, Results
+  tab Model
+    group "Geometry" (named "Geometry commands")
+      command "Import STEP" | tooltip "Upload a STEP file and confirm its length unit" | icon lucide-file-up
+    group "Analysis" (named "Analysis commands")
+      command "Analysis type" | tooltip "Linear static, steady-state thermal, thermal stress or modal" | icon lucide-activity
+    group "Assembly" (named "Assembly commands")
+      command "Body list" | tooltip "Each body's material and whether it is solved" | icon lucide-box
+      command "Bonds" | tooltip "Bonds join two or more bodies" | icon lucide-link2 lucide-link-2 | disabled
+  tab Setup
+    group "Materials" (named "Materials commands")
+      command "New material" | tooltip "Add an empty material to fill in" | icon lucide-layers
+      command "Library" | tooltip "Pick a material from the library or your saved materials" | icon lucide-library | current
+    group "Thermal" (named "Thermal commands")
+      command "Fixed temperature" | tooltip "Fixed temperature on the faces selected in the viewer" | icon lucide-thermometer-sun
+      command "Heat flux" | tooltip "Heat flux on the faces selected in the viewer" | icon lucide-sun
+      command "Convection" | tooltip "Convection on the faces selected in the viewer" | icon lucide-wind
+      command "Radiation" | tooltip "Radiation on the faces selected in the viewer" | icon lucide-radiation
+      command "Heat generation" | tooltip "Heat generation in the bodies you tick" | icon lucide-flame
+  tab Mesh
+    group "Mesh" (named "Mesh commands")
+      command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal
+      command "Generate" | tooltip "Make the mesh with the settings as they are" | icon lucide-grid3x3 lucide-grid-3x3 | primary
+    group "Local sizes" (named "Local sizes commands")
+      command "On faces" | tooltip "A finer size on the faces selected in the viewer" | icon lucide-square
+      command "On edges" | tooltip "A finer size on edges you pick in the viewer" | icon lucide-spline
+      command "On bodies" | tooltip "Another size for whole bodies" | icon lucide-boxes
+  tab Solve
+    group "Solver" (named "Solver commands")
+      command "Solver and estimate" | tooltip "Equation solver, estimate and stop limit" | icon lucide-cpu
+    group "Job" (named "Job commands")
+      command "Solve" | tooltip "Solve with the stop limit at 3 × the estimate" | icon lucide-play | primary
+      command "Stop" | tooltip "Nothing is solving" | icon lucide-circle-stop | disabled
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+    note "Solve the simulation to see its results here."
+
+## Thermal stress
+tabs: Model, Setup, Mesh (shown), Solve, Results
+  tab Model
+    group "Geometry" (named "Geometry commands")
+      command "Import STEP" | tooltip "Upload a STEP file and confirm its length unit" | icon lucide-file-up
+    group "Analysis" (named "Analysis commands")
+      command "Analysis type" | tooltip "Linear static, steady-state thermal, thermal stress or modal" | icon lucide-activity
+    group "Assembly" (named "Assembly commands")
+      command "Body list" | tooltip "Each body's material and whether it is solved" | icon lucide-box
+      command "Bonds" | tooltip "Bonds join two or more bodies" | icon lucide-link2 lucide-link-2 | disabled
+  tab Setup
+    group "Materials" (named "Materials commands")
+      command "New material" | tooltip "Add an empty material to fill in" | icon lucide-layers
+      command "Library" | tooltip "Pick a material from the library or your saved materials" | icon lucide-library
+    group "Supports" (named "Supports commands")
+      command "Fixed" | tooltip "Fixed support on the faces selected in the viewer" | icon lucide-lock
+      command "Displacement" | tooltip "Prescribed displacement on the faces selected in the viewer" | icon lucide-move-right
+      command "Frictionless" | tooltip "Frictionless support on the faces selected in the viewer" | icon lucide-arrow-right-left
+      command "Elastic" | tooltip "Elastic support on the faces selected in the viewer" | icon lucide-waves
+    group "Loads" (named "Loads commands")
+      command "Pressure" | tooltip "Pressure on the faces selected in the viewer" | icon lucide-arrow-down-to-line
+      command "Force" | tooltip "Force on the faces selected in the viewer" | icon lucide-arrow-down
+      command "Remote" | tooltip "Remote load on the faces selected in the viewer" | icon lucide-move3d lucide-move-3d
+      command "Hydrostatic" | tooltip "Hydrostatic pressure on the faces selected in the viewer" | icon lucide-droplets
+      command "Gravity" | tooltip "Gravity on every body" | icon lucide-weight
+      command "Centrifugal" | tooltip "Centrifugal load on every body" | icon lucide-rotate-cw
+    group "Thermal" (named "Thermal commands")
+      command "Fixed temperature" | tooltip "Fixed temperature on the faces selected in the viewer" | icon lucide-thermometer-sun
+      command "Heat flux" | tooltip "Heat flux on the faces selected in the viewer" | icon lucide-sun
+      command "Convection" | tooltip "Convection on the faces selected in the viewer" | icon lucide-wind
+      command "Radiation" | tooltip "Radiation on the faces selected in the viewer" | icon lucide-radiation
+      command "Heat generation" | tooltip "Heat generation in the bodies you tick" | icon lucide-flame
+  tab Mesh
+    group "Mesh" (named "Mesh commands")
+      command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal | current
+      command "Generate" | tooltip "Make the mesh with the settings as they are" | icon lucide-grid3x3 lucide-grid-3x3 | primary
+    group "Local sizes" (named "Local sizes commands")
+      command "On faces" | tooltip "A finer size on the faces selected in the viewer" | icon lucide-square
+      command "On edges" | tooltip "A finer size on edges you pick in the viewer" | icon lucide-spline
+      command "On bodies" | tooltip "Another size for whole bodies" | icon lucide-boxes
+  tab Solve
+    group "Solver" (named "Solver commands")
+      command "Solver and estimate" | tooltip "Equation solver, estimate and stop limit" | icon lucide-cpu
+    group "Job" (named "Job commands")
+      command "Solve" | tooltip "Solve with the stop limit at 3 × the estimate" | icon lucide-play | primary
+      command "Stop" | tooltip "Nothing is solving" | icon lucide-circle-stop | disabled
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+    note "Solve the simulation to see its results here."
+
+## Modal
+tabs: Model, Setup, Mesh, Solve (shown), Results
+  tab Model
+    group "Geometry" (named "Geometry commands")
+      command "Import STEP" | tooltip "Upload a STEP file and confirm its length unit" | icon lucide-file-up
+    group "Analysis" (named "Analysis commands")
+      command "Analysis type" | tooltip "Linear static, steady-state thermal, thermal stress or modal" | icon lucide-activity
+    group "Assembly" (named "Assembly commands")
+      command "Body list" | tooltip "Each body's material and whether it is solved" | icon lucide-box
+      command "Bonds" | tooltip "Bonds join two or more bodies" | icon lucide-link2 lucide-link-2 | disabled
+  tab Setup
+    group "Materials" (named "Materials commands")
+      command "New material" | tooltip "Add an empty material to fill in" | icon lucide-layers
+      command "Library" | tooltip "Pick a material from the library or your saved materials" | icon lucide-library
+    group "Supports" (named "Supports commands")
+      command "Fixed" | tooltip "Fixed support on the faces selected in the viewer" | icon lucide-lock
+      command "Displacement" | tooltip "Prescribed displacement on the faces selected in the viewer" | icon lucide-move-right
+      command "Frictionless" | tooltip "Frictionless support on the faces selected in the viewer" | icon lucide-arrow-right-left
+      command "Elastic" | tooltip "Elastic support on the faces selected in the viewer" | icon lucide-waves
+    note "A modal analysis takes no loads: it finds the natural frequencies as held."
+  tab Mesh
+    group "Mesh" (named "Mesh commands")
+      command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal
+      command "Generate" | tooltip "Make the mesh with the settings as they are" | icon lucide-grid3x3 lucide-grid-3x3 | primary
+    group "Local sizes" (named "Local sizes commands")
+      command "On faces" | tooltip "A finer size on the faces selected in the viewer" | icon lucide-square
+      command "On edges" | tooltip "A finer size on edges you pick in the viewer" | icon lucide-spline
+      command "On bodies" | tooltip "Another size for whole bodies" | icon lucide-boxes
+  tab Solve
+    group "Solver" (named "Solver commands")
+      command "Solver and estimate" | tooltip "Equation solver, estimate and stop limit" | icon lucide-cpu | current
+    group "Job" (named "Job commands")
+      command "Solve" | tooltip "Solve with the stop limit at 3 × the estimate" | icon lucide-play | primary
+      command "Stop" | tooltip "Nothing is solving" | icon lucide-circle-stop | disabled
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+    note "Solve the simulation to see its results here."
+
+## Results of a static run
+tabs: Model, Setup, Mesh, Solve, Results (shown)
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
+    group "Show" (named "Show commands")
+      list "Contour"
+        [Displacement: "Displacement magnitude", "Displacement ux", "Displacement uy", "Displacement uz"], [Stress: "Von Mises stress" (chosen), "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σxx", "Normal stress σyy", "Normal stress σzz", "Shear stress τxy", "Shear stress τyz", "Shear stress τzx"], [Strain: "Normal strain εxx", "Normal strain εyy", "Normal strain εzz", "Shear strain εxy (γxy / 2)", "Shear strain εyz (γyz / 2)", "Shear strain εzx (γzx / 2)"], [Safety factor: "Safety factor against yield"]
+      list "Deformation"
+        "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
+    group "Legend" (named "Legend commands")
+      list "Colours" | narrow
+        "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
+      list "Bands" | narrow
+        "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+      command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
+    group "Animation" (named "Animation commands")
+      command "Play" | tooltip "Grow the deformed shape from the undeformed one and back" | icon lucide-play | pressed false
+      command "Stop" | tooltip "Stop the motion at the deformed shape" | icon lucide-square | disabled
+      list "Speed" | narrow
+        "0.25 ×", "0.5 ×", "1 ×" (chosen), "2 ×"
+      list "Scale" | narrow | tooltip "How many times the deformation chosen is drawn"
+        "0.5 × as chosen", "As chosen" (chosen), "2 × as chosen", "5 × as chosen", "10 × as chosen"
+    group "Capture" (named "Capture commands")
+      command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
+      command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+    group "View" (named "View commands")
+      command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Saved views" | tooltip "Save the camera, hidden bodies and result display, and go back to them" | icon lucide-eye
+      command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
+    group "Tools" (named "Tools commands")
+      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
+      command "Threshold" | tooltip "Only the elements whose value lies in a range, drawn solid inside the see-through model" | icon lucide-funnel | pressed false
+    group "Export" (named "Export commands")
+      command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "Reactions CSV" | tooltip "Save Reactions and loads (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "VTK file" | tooltip "Save Mesh and results (VTK): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-box
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+
+## Results of a static run with a coordinate system: a directed quantity, undeformed, a fixed range, every panel open, no node file
+tabs: Model, Setup, Mesh, Solve, Results (shown)
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
+    group "Show" (named "Show commands")
+      list "Contour"
+        [Displacement: "Displacement magnitude", "Displacement ur", "Displacement uθ", "Displacement uz"], [Stress: "Von Mises stress", "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σrr" (chosen), "Normal stress σθθ", "Normal stress σzz", "Shear stress τrθ", "Shear stress τθz", "Shear stress τzr"], [Strain: "Normal strain εrr", "Normal strain εθθ", "Normal strain εzz", "Shear strain εrθ (γrθ / 2)", "Shear strain εθz (γθz / 2)", "Shear strain εzr (γzr / 2)"], [Safety factor: "Safety factor against yield"]
+      list "Components"
+        "Global axes", "Along Tube axis", "Cylindrical about Tube axis's z axis" (chosen)
+      list "Deformation"
+        "Deformed, exaggerated to be seen", "Deformed, true scale", "Undeformed" (chosen)
+    group "Legend" (named "Legend commands")
+      list "Colours" | narrow
+        "Rainbow", "Cool to warm", "Viridis" (chosen), "Greyscale"
+      list "Bands" | narrow
+        "3", "4", "5", "6", "7", "8", "9", "10", "11", "12" (chosen), "13", "14", "15", "16"
+      command "Fixed range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed true
+    group "Animation" (named "Animation commands")
+      command "Play" | tooltip "Choose a deformed shape to animate it" | icon lucide-play | disabled | pressed false
+      command "Stop" | tooltip "Stop the motion at the deformed shape" | icon lucide-square | disabled
+      list "Speed" | narrow
+        "0.25 ×", "0.5 ×", "1 ×" (chosen), "2 ×"
+      list "Scale" | narrow | tooltip "How many times the deformation chosen is drawn" | disabled
+        "0.5 × as chosen", "As chosen" (chosen), "2 × as chosen", "5 × as chosen", "10 × as chosen"
+    group "Capture" (named "Capture commands")
+      command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
+      command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+    group "View" (named "View commands")
+      command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Saved views" | tooltip "Save the camera, hidden bodies and result display, and go back to them" | icon lucide-eye
+      command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
+    group "Tools" (named "Tools commands")
+      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed true
+      command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed true
+      command "Threshold" | tooltip "Only the elements whose value lies in a range, drawn solid inside the see-through model" | icon lucide-funnel | pressed true
+    group "Export" (named "Export commands")
+      command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet | disabled
+      command "Reactions CSV" | tooltip "Save Reactions and loads (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "VTK file" | tooltip "Save Mesh and results (VTK): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-box | disabled
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+
+## Results of a static run, the shape moving
+tabs: Model, Setup, Mesh, Solve, Results (shown)
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
+    group "Show" (named "Show commands")
+      list "Contour"
+        [Displacement: "Displacement magnitude", "Displacement ux", "Displacement uy", "Displacement uz"], [Stress: "Von Mises stress" (chosen), "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σxx", "Normal stress σyy", "Normal stress σzz", "Shear stress τxy", "Shear stress τyz", "Shear stress τzx"], [Strain: "Normal strain εxx", "Normal strain εyy", "Normal strain εzz", "Shear strain εxy (γxy / 2)", "Shear strain εyz (γyz / 2)", "Shear strain εzx (γzx / 2)"], [Safety factor: "Safety factor against yield"]
+      list "Deformation"
+        "Deformed, exaggerated to be seen", "Deformed, true scale" (chosen), "Undeformed"
+    group "Legend" (named "Legend commands")
+      list "Colours" | narrow
+        "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
+      list "Bands" | narrow
+        "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+      command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
+    group "Animation" (named "Animation commands")
+      command "Pause" | tooltip "Hold the shape where it is" | icon lucide-pause | pressed true
+      command "Stop" | tooltip "Stop the motion at the deformed shape" | icon lucide-square
+      list "Speed" | narrow
+        "0.25 ×", "0.5 ×", "1 ×", "2 ×" (chosen)
+      list "Scale" | narrow | tooltip "How many times the deformation chosen is drawn"
+        "0.5 × as chosen", "As chosen", "2 × as chosen", "5 × as chosen" (chosen), "10 × as chosen"
+    group "Capture" (named "Capture commands")
+      command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
+      command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+    group "View" (named "View commands")
+      command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Saved views" | tooltip "Save the camera, hidden bodies and result display, and go back to them" | icon lucide-eye
+      command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
+    group "Tools" (named "Tools commands")
+      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
+      command "Threshold" | tooltip "Only the elements whose value lies in a range, drawn solid inside the see-through model" | icon lucide-funnel | pressed false
+    group "Export" (named "Export commands")
+      command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "Reactions CSV" | tooltip "Save Reactions and loads (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "VTK file" | tooltip "Save Mesh and results (VTK): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-box
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+
+## Results of a static run, the motion held
+tabs: Model, Setup, Mesh, Solve, Results (shown)
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
+    group "Show" (named "Show commands")
+      list "Contour"
+        [Displacement: "Displacement magnitude", "Displacement ux", "Displacement uy", "Displacement uz"], [Stress: "Von Mises stress" (chosen), "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σxx", "Normal stress σyy", "Normal stress σzz", "Shear stress τxy", "Shear stress τyz", "Shear stress τzx"], [Strain: "Normal strain εxx", "Normal strain εyy", "Normal strain εzz", "Shear strain εxy (γxy / 2)", "Shear strain εyz (γyz / 2)", "Shear strain εzx (γzx / 2)"], [Safety factor: "Safety factor against yield"]
+      list "Deformation"
+        "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
+    group "Legend" (named "Legend commands")
+      list "Colours" | narrow
+        "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
+      list "Bands" | narrow
+        "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+      command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
+    group "Animation" (named "Animation commands")
+      command "Play" | tooltip "Grow the deformed shape from the undeformed one and back" | icon lucide-play | pressed false
+      command "Stop" | tooltip "Stop the motion at the deformed shape" | icon lucide-square
+      list "Speed" | narrow
+        "0.25 ×", "0.5 ×", "1 ×" (chosen), "2 ×"
+      list "Scale" | narrow | tooltip "How many times the deformation chosen is drawn"
+        "0.5 × as chosen", "As chosen" (chosen), "2 × as chosen", "5 × as chosen", "10 × as chosen"
+    group "Capture" (named "Capture commands")
+      command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
+      command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+    group "View" (named "View commands")
+      command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Saved views" | tooltip "Save the camera, hidden bodies and result display, and go back to them" | icon lucide-eye
+      command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
+    group "Tools" (named "Tools commands")
+      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
+      command "Threshold" | tooltip "Only the elements whose value lies in a range, drawn solid inside the see-through model" | icon lucide-funnel | pressed false
+    group "Export" (named "Export commands")
+      command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "Reactions CSV" | tooltip "Save Reactions and loads (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "VTK file" | tooltip "Save Mesh and results (VTK): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-box
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+
+## Results of a static run while a video is recorded
+tabs: Model, Setup, Mesh, Solve, Results (shown)
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
+    group "Show" (named "Show commands")
+      list "Contour"
+        [Displacement: "Displacement magnitude", "Displacement ux", "Displacement uy", "Displacement uz"], [Stress: "Von Mises stress" (chosen), "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σxx", "Normal stress σyy", "Normal stress σzz", "Shear stress τxy", "Shear stress τyz", "Shear stress τzx"], [Strain: "Normal strain εxx", "Normal strain εyy", "Normal strain εzz", "Shear strain εxy (γxy / 2)", "Shear strain εyz (γyz / 2)", "Shear strain εzx (γzx / 2)"], [Safety factor: "Safety factor against yield"]
+      list "Deformation"
+        "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
+    group "Legend" (named "Legend commands")
+      list "Colours" | narrow
+        "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
+      list "Bands" | narrow
+        "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+      command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
+    group "Animation" (named "Animation commands")
+      command "Play" | tooltip "Grow the deformed shape from the undeformed one and back" | icon lucide-play | pressed false
+      command "Stop" | tooltip "Stop the motion at the deformed shape" | icon lucide-square | disabled
+      list "Speed" | narrow
+        "0.25 ×", "0.5 ×", "1 ×" (chosen), "2 ×"
+      list "Scale" | narrow | tooltip "How many times the deformation chosen is drawn"
+        "0.5 × as chosen", "As chosen" (chosen), "2 × as chosen", "5 × as chosen", "10 × as chosen"
+    group "Capture" (named "Capture commands")
+      command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
+      command "Recording…" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video | disabled
+    group "View" (named "View commands")
+      command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Saved views" | tooltip "Save the camera, hidden bodies and result display, and go back to them" | icon lucide-eye
+      command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
+    group "Tools" (named "Tools commands")
+      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
+      command "Threshold" | tooltip "Only the elements whose value lies in a range, drawn solid inside the see-through model" | icon lucide-funnel | pressed false
+    group "Export" (named "Export commands")
+      command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "Reactions CSV" | tooltip "Save Reactions and loads (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "VTK file" | tooltip "Save Mesh and results (VTK): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-box
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+
+## Results of a static run while a file is prepared
+tabs: Model, Setup, Mesh, Solve, Results (shown)
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
+    group "Show" (named "Show commands")
+      list "Contour"
+        [Displacement: "Displacement magnitude", "Displacement ux", "Displacement uy", "Displacement uz"], [Stress: "Von Mises stress" (chosen), "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σxx", "Normal stress σyy", "Normal stress σzz", "Shear stress τxy", "Shear stress τyz", "Shear stress τzx"], [Strain: "Normal strain εxx", "Normal strain εyy", "Normal strain εzz", "Shear strain εxy (γxy / 2)", "Shear strain εyz (γyz / 2)", "Shear strain εzx (γzx / 2)"], [Safety factor: "Safety factor against yield"]
+      list "Deformation"
+        "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
+    group "Legend" (named "Legend commands")
+      list "Colours" | narrow
+        "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
+      list "Bands" | narrow
+        "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+      command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
+    group "Animation" (named "Animation commands")
+      command "Play" | tooltip "Grow the deformed shape from the undeformed one and back" | icon lucide-play | pressed false
+      command "Stop" | tooltip "Stop the motion at the deformed shape" | icon lucide-square | disabled
+      list "Speed" | narrow
+        "0.25 ×", "0.5 ×", "1 ×" (chosen), "2 ×"
+      list "Scale" | narrow | tooltip "How many times the deformation chosen is drawn"
+        "0.5 × as chosen", "As chosen" (chosen), "2 × as chosen", "5 × as chosen", "10 × as chosen"
+    group "Capture" (named "Capture commands")
+      command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
+      command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+    group "View" (named "View commands")
+      command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Saved views" | tooltip "Save the camera, hidden bodies and result display, and go back to them" | icon lucide-eye
+      command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
+    group "Tools" (named "Tools commands")
+      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
+      command "Threshold" | tooltip "Only the elements whose value lies in a range, drawn solid inside the see-through model" | icon lucide-funnel | pressed false
+    group "Export" (named "Export commands")
+      command "Preparing…" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet | disabled
+      command "Reactions CSV" | tooltip "Save Reactions and loads (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet | disabled
+      command "VTK file" | tooltip "Save Mesh and results (VTK): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-box | disabled
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+
+## Results of a run without a result record
+tabs: Model, Setup, Mesh, Solve, Results (shown)
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
+    group "Show" (named "Show commands")
+      list "Contour"
+        [Displacement: "Displacement magnitude", "Displacement ux", "Displacement uy", "Displacement uz"], [Stress: "Von Mises stress" (chosen), "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σxx", "Normal stress σyy", "Normal stress σzz", "Shear stress τxy", "Shear stress τyz", "Shear stress τzx"], [Strain: "Normal strain εxx", "Normal strain εyy", "Normal strain εzz", "Shear strain εxy (γxy / 2)", "Shear strain εyz (γyz / 2)", "Shear strain εzx (γzx / 2)"], [Safety factor: "Safety factor against yield"]
+      list "Deformation"
+        "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
+    group "Legend" (named "Legend commands")
+      list "Colours" | narrow
+        "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
+      list "Bands" | narrow
+        "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+      command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
+    group "Animation" (named "Animation commands")
+      command "Play" | tooltip "Grow the deformed shape from the undeformed one and back" | icon lucide-play | pressed false
+      command "Stop" | tooltip "Stop the motion at the deformed shape" | icon lucide-square | disabled
+      list "Speed" | narrow
+        "0.25 ×", "0.5 ×", "1 ×" (chosen), "2 ×"
+      list "Scale" | narrow | tooltip "How many times the deformation chosen is drawn"
+        "0.5 × as chosen", "As chosen" (chosen), "2 × as chosen", "5 × as chosen", "10 × as chosen"
+    group "Capture" (named "Capture commands")
+      command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
+      command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+    group "View" (named "View commands")
+      command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Saved views" | tooltip "Save the camera, hidden bodies and result display, and go back to them" | icon lucide-eye
+      command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
+    group "Tools" (named "Tools commands")
+      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
+      command "Threshold" | tooltip "Only the elements whose value lies in a range, drawn solid inside the see-through model" | icon lucide-funnel | pressed false
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+
+## Results of a thermal run
+tabs: Model, Setup, Mesh, Solve, Results (shown)
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
+    group "Show" (named "Show commands")
+      list "Contour"
+        [Temperature: "Temperature" (chosen)], [Heat flux: "Heat flux magnitude", "Heat flux qx", "Heat flux qy", "Heat flux qz"]
+    group "Legend" (named "Legend commands")
+      list "Colours" | narrow
+        "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
+      list "Bands" | narrow
+        "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+      command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
+    group "Capture" (named "Capture commands")
+      command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
+      command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+    group "View" (named "View commands")
+      command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Saved views" | tooltip "Save the camera, hidden bodies and result display, and go back to them" | icon lucide-eye
+      command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
+    group "Tools" (named "Tools commands")
+      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
+      command "Threshold" | tooltip "Only the elements whose value lies in a range, drawn solid inside the see-through model" | icon lucide-funnel | pressed false
+    group "Export" (named "Export commands")
+      command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "Heat flows CSV" | tooltip "Save Heat flows (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "VTK file" | tooltip "Save Mesh and results (VTK): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-box
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+
+## Results of a thermal run solved before heat flows were kept
+tabs: Model, Setup, Mesh, Solve, Results (shown)
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
+    group "Show" (named "Show commands")
+      list "Contour"
+        [Temperature: "Temperature" (chosen)], [Heat flux: "Heat flux magnitude", "Heat flux qx", "Heat flux qy", "Heat flux qz"]
+    group "Legend" (named "Legend commands")
+      list "Colours" | narrow
+        "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
+      list "Bands" | narrow
+        "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+      command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
+    group "Capture" (named "Capture commands")
+      command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
+      command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+    group "View" (named "View commands")
+      command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Saved views" | tooltip "Save the camera, hidden bodies and result display, and go back to them" | icon lucide-eye
+      command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
+    group "Tools" (named "Tools commands")
+      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
+      command "Threshold" | tooltip "Only the elements whose value lies in a range, drawn solid inside the see-through model" | icon lucide-funnel | pressed false
+    group "Export" (named "Export commands")
+      command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "Heat flows CSV" | tooltip "Save Heat flows (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet | disabled
+      command "VTK file" | tooltip "Save Mesh and results (VTK): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-box
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+
+## Results of a thermal stress run
+tabs: Model, Setup, Mesh, Solve, Results (shown)
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
+    group "Show" (named "Show commands")
+      list "Contour"
+        [Displacement: "Displacement magnitude", "Displacement ux", "Displacement uy", "Displacement uz"], [Stress: "Von Mises stress" (chosen), "Maximum principal stress σ1", "Middle principal stress σ2", "Minimum principal stress σ3", "Normal stress σxx", "Normal stress σyy", "Normal stress σzz", "Shear stress τxy", "Shear stress τyz", "Shear stress τzx"], [Strain: "Normal strain εxx", "Normal strain εyy", "Normal strain εzz", "Shear strain εxy (γxy / 2)", "Shear strain εyz (γyz / 2)", "Shear strain εzx (γzx / 2)"], [Safety factor: "Safety factor against yield"], [Temperature: "Temperature"], [Heat flux: "Heat flux magnitude", "Heat flux qx", "Heat flux qy", "Heat flux qz"]
+      list "Deformation"
+        "Deformed, exaggerated to be seen" (chosen), "Deformed, true scale", "Undeformed"
+    group "Legend" (named "Legend commands")
+      list "Colours" | narrow
+        "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
+      list "Bands" | narrow
+        "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+      command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
+    group "Animation" (named "Animation commands")
+      command "Play" | tooltip "Grow the deformed shape from the undeformed one and back" | icon lucide-play | pressed false
+      command "Stop" | tooltip "Stop the motion at the deformed shape" | icon lucide-square | disabled
+      list "Speed" | narrow
+        "0.25 ×", "0.5 ×", "1 ×" (chosen), "2 ×"
+      list "Scale" | narrow | tooltip "How many times the deformation chosen is drawn"
+        "0.5 × as chosen", "As chosen" (chosen), "2 × as chosen", "5 × as chosen", "10 × as chosen"
+    group "Capture" (named "Capture commands")
+      command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
+      command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+    group "View" (named "View commands")
+      command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Saved views" | tooltip "Save the camera, hidden bodies and result display, and go back to them" | icon lucide-eye
+      command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
+    group "Tools" (named "Tools commands")
+      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
+      command "Threshold" | tooltip "Only the elements whose value lies in a range, drawn solid inside the see-through model" | icon lucide-funnel | pressed false
+    group "Export" (named "Export commands")
+      command "Nodes CSV" | tooltip "Save Results at every node (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "Reactions CSV" | tooltip "Save Reactions and loads (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "Heat flows CSV" | tooltip "Save Heat flows (CSV): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-spreadsheet
+      command "VTK file" | tooltip "Save Mesh and results (VTK): CSV in the units shown, VTK in SI units for ParaView" | icon lucide-file-box
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+
+## Results of a modal run
+tabs: Model, Setup, Mesh, Solve, Results (shown)
+  tab Results
+    group "Results" (named "Results commands")
+      command "Result details" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
+    group "Show" (named "Show commands")
+      list "Mode"
+        "Mode 1", "Mode 2", "Mode 3" (chosen), "Mode 4"
+      list "Shape"
+        "Deformed, exaggerated to be seen" (chosen), "Undeformed"
+    group "Legend" (named "Legend commands")
+      list "Colours" | narrow
+        "Rainbow" (chosen), "Cool to warm", "Viridis", "Greyscale"
+      list "Bands" | narrow
+        "3", "4", "5", "6", "7", "8", "9" (chosen), "10", "11", "12", "13", "14", "15", "16"
+      command "Range" | tooltip "The values the bands span: the values drawn or a fixed range" | icon lucide-ruler | pressed false
+    group "Animation" (named "Animation commands")
+      command "Pause" | tooltip "Hold the shape where it is" | icon lucide-pause | pressed true
+      command "Stop" | tooltip "Stop the motion at the deformed shape" | icon lucide-square
+      list "Speed" | narrow
+        "0.25 ×", "0.5 ×", "1 ×" (chosen), "2 ×"
+      list "Scale" | narrow | tooltip "How many times the deformation chosen is drawn"
+        "0.5 × as chosen", "As chosen" (chosen), "2 × as chosen", "5 × as chosen", "10 × as chosen"
+    group "Capture" (named "Capture commands")
+      command "Screenshot" | tooltip "Save the view as a PNG picture with its legend, markers and axes" | icon lucide-camera
+      command "Record video" | tooltip "Save a few seconds of the view as a WebM video with its legend: two cycles while the shape moves, else four seconds to turn the model" | icon lucide-video
+    group "View" (named "View commands")
+      command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Saved views" | tooltip "Save the camera, hidden bodies and result display, and go back to them" | icon lucide-eye
+      command "Clear probes" | tooltip "Take away the values probed by clicking on the model" | icon lucide-eraser
+    group "Tools" (named "Tools commands")
+      command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
+      command "Iso-surface" | tooltip "The surface inside the model where the quantity takes one value" | icon lucide-layers2 lucide-layers-2 | pressed false
+      command "Threshold" | tooltip "Only the elements whose value lies in a range, drawn solid inside the see-through model" | icon lucide-funnel | pressed false
+    group "Report" (named "Report commands")
+      command "Report" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+
+## The tab and the command marked for each tree item open
+  geometry: Model (shown), Setup, Mesh, Solve, Results; marked: Model / Import STEP
+  analysis: Model (shown), Setup, Mesh, Solve, Results; marked: Model / Analysis type
+  bodies: Model (shown), Setup, Mesh, Solve, Results; marked: Model / Body list
+  bonds: Model (shown), Setup, Mesh, Solve, Results; marked: Model / Bonds
+  materials: Model, Setup (shown), Mesh, Solve, Results; marked: Setup / Library
+  mesh: Model, Setup, Mesh (shown), Solve, Results; marked: Mesh / Settings
+  control: Model, Setup, Mesh, Solve (shown), Results; marked: Solve / Solver and estimate
+  run: Model, Setup, Mesh, Solve (shown), Results; marked: Results / Result details
+  report: Model, Setup, Mesh, Solve, Results (shown); marked: Results / Report
