@@ -57,7 +57,7 @@
   padding: 0;
 }
 
-.home-nav > .home-nav-item:last-child {
+.home-nav > .home-nav-trash {
   margin-top: 8px;
   border-top: 1px solid var(--border);
   border-radius: 0 0 6px 6px;
@@ -442,4 +442,283 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 280px;
+}
+
+/* The start page (M19.5a, SPEC 13.4): the New area, the three tabs and the Usage area. */
+.home-nav {
+  overflow-y: auto;
+}
+
+.home-start {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.home-start-title,
+.home-usage-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.home-start-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.home-start-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  row-gap: 2px;
+  align-items: start;
+  padding: 12px 14px;
+  text-align: left;
+  border-radius: var(--radius);
+  background: var(--pane);
+}
+
+.home-start-card > svg {
+  grid-row: 1 / span 2;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.home-start-card:disabled > svg {
+  color: var(--muted);
+}
+
+.home-start-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+}
+
+.home-start-name .ribbon-tag {
+  margin-top: 0;
+  font-weight: 400;
+}
+
+.home-start-text {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.home-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.home-tab {
+  margin-bottom: -1px;
+  padding: 7px 14px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.home-tab:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+}
+
+.home-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.home-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.home-empty-more {
+  max-width: 520px;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.home-empty p {
+  margin: 0;
+}
+
+.home-usage {
+  margin-top: auto;
+  padding: 12px 10px 4px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.home-usage-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.home-usage-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.home-usage-facts dt {
+  color: var(--muted);
+}
+
+.home-usage-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+.home-usage-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.home-usage-open {
+  align-self: flex-start;
+  font-size: var(--text-sm);
+}
+
+.home-details-description {
+  white-space: pre-wrap;
+}
+
+/* The new-project dialog (M19.5a, SPEC 13.8). */
+.home-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  background: rgb(10 15 26 / 45%);
+}
+
+.home-dialog {
+  width: min(480px, calc(100vw - 32px));
+  padding: 20px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.home-dialog-title {
+  margin: 0 0 14px;
+  font-size: var(--text-xl);
+  font-weight: 650;
+}
+
+.home-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.home-dialog-form textarea {
+  resize: vertical;
+  min-height: 64px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+}
+
+.home-dialog-form textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus);
+}
+
+.home-dialog-start {
+  margin: 0;
+  padding: 0;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.home-dialog-start legend {
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.home-dialog-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.home-dialog-choice:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.home-dialog-choice[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.home-dialog-choice input {
+  margin-top: 3px;
+}
+
+.home-dialog-choice span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.home-dialog-choice small {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.home-dialog-where {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.home-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.home-dialog-actions button[type="submit"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.home-dialog-actions button[type="submit"]:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }

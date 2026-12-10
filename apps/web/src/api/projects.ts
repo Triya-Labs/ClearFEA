@@ -34,8 +34,16 @@ export async function fetchProject(id: string): Promise<ApiResult<ProjectView>> 
   return project(await apiRequest("GET", projectPath(id), validateProjectResponse));
 }
 
-export async function createProject(name: string, folderId: string | null): Promise<ApiResult<ProjectView>> {
-  return project(await apiRequest("POST", "/api/projects", validateProjectResponse, { name, folderId }));
+/**
+ * Makes a project, as the new-project dialog asks for it (SPEC 13.8, M19.5a): its title, where it
+ * goes, and optionally a description and a unit system (left out for the profile's).
+ */
+export async function createProject(
+  name: string,
+  folderId: string | null,
+  more: { description?: string; unitSystem?: string } = {},
+): Promise<ApiResult<ProjectView>> {
+  return project(await apiRequest("POST", "/api/projects", validateProjectResponse, { name, folderId, ...more }));
 }
 
 /** Renames or moves a project (folderId null for the top of the home), or sets its unit system. */

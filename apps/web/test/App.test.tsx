@@ -17,6 +17,7 @@ const noUsage = { status: 200, body: { usedTodaySeconds: 0, since: "2026-10-17T0
 const project = {
   id: "p1",
   name: "My first project",
+  description: null,
   unitSystem: "metric-mm",
   folderId: null,
   deletedAt: null,

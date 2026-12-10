@@ -23,6 +23,7 @@ function project(id: string, name: string, over: Partial<ProjectView> = {}): Pro
   return {
     id,
     name,
+    description: null,
     unitSystem: "metric-mm",
     folderId: null,
     deletedAt: null,
@@ -196,8 +197,11 @@ describe("the projects home", () => {
     render(<App />);
     fireEvent.click((await shown()).getByRole("button", { name: "Pumps" }));
     fireEvent.click(main().getByRole("button", { name: "New project" }));
-    fireEvent.change(main().getByLabelText("Project name"), { target: { value: "Valve body" } });
-    fireEvent.click(main().getByRole("button", { name: "Create and open" }));
+    // The new-project dialog (M19.5a, SPEC 13.8) says where the project goes.
+    const dialog = within(screen.getByRole("dialog", { name: "New project" }));
+    expect(dialog.getByText("In Pumps. Every project is private to you.")).toBeTruthy();
+    fireEvent.change(dialog.getByLabelText("Title"), { target: { value: "Valve body" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Create and open" }));
     expect(await screen.findByRole("navigation", { name: "Simulation tree" })).toBeTruthy();
     expect(window.location.pathname).toBe("/app/p/p9");
     expect(sent(fetchMock, "POST /api/projects")).toEqual([{ name: "Valve body", folderId: "f-pumps" }]);

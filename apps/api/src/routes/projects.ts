@@ -74,6 +74,7 @@ export function projectView(project: Project): ProjectView {
   return {
     id: project.id,
     name: project.name,
+    description: project.description,
     unitSystem: projectUnitSystem(project),
     folderId: project.folderId,
     deletedAt: project.deletedAt,
@@ -198,10 +199,16 @@ home.post("/", async (c) => {
   if ("error" in body) return c.json({ error: body.error }, 400);
   const name = trimmed(body.value.name);
   if (!name) return c.json({ error: EMPTY_NAME }, 400);
+  const { unitSystem } = body.value;
+  if (unitSystem !== undefined && !isUnitSystem(unitSystem)) return c.json({ error: unknownUnitSystem(unitSystem) }, 400);
+  // An empty description, or one of spaces only, is kept as none (ADR-188).
+  const description = body.value.description?.trim() || null;
   const project = await createProject(c.env.DB, c.var.userId, {
     id: crypto.randomUUID(),
     name,
     folderId: body.value.folderId ?? null,
+    description,
+    unitSystem: unitSystem ?? null,
   });
   if (project === null) return refusal(c, "project", "folderNotFound");
   return c.json({ project: projectView(project) } satisfies ProjectResponse, 201);

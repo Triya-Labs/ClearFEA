@@ -13,6 +13,8 @@ export interface Project {
   /** The space it belongs to, which its thumbnail is stored under (SPEC 14.2). */
   spaceId: string;
   name: string;
+  /** What the project is for, from the new-project dialog (ADR-188); null for none. */
+  description: string | null;
   /** Unit system id from packages/spec/units.json, or null for the table's default. */
   unitSystem: string | null;
   /** Null for a project at the top of the home. */
@@ -30,6 +32,7 @@ interface ProjectRow {
   id: string;
   space_id: string;
   name: string;
+  description: string | null;
   default_unit_system: string | null;
   folder_id: string | null;
   deleted_at: string | null;
@@ -44,6 +47,7 @@ function toProject(row: ProjectRow): Project {
     id: row.id,
     spaceId: row.space_id,
     name: row.name,
+    description: row.description,
     unitSystem: row.default_unit_system,
     folderId: row.folder_id,
     deletedAt: row.deleted_at,
@@ -86,7 +90,7 @@ function toFolder(row: FolderRow): Folder {
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 const PROJECT_COLUMNS =
-  "id, space_id, name, default_unit_system, folder_id, deleted_at, last_opened_at, thumbnail_at, created_at, updated_at";
+  "id, space_id, name, description, default_unit_system, folder_id, deleted_at, last_opened_at, thumbnail_at, created_at, updated_at";
 const FOLDER_COLUMNS = "id, name, parent_id, deleted_at, created_at, updated_at";
 
 /** The name of the project made for a user who has none. */
@@ -156,23 +160,38 @@ export async function listProjects(db: D1Database, userId: string): Promise<Proj
 }
 
 /**
- * Makes a project, at the top of the home or in one of the user's folders outside the trash.
- * Returns null when the folder is not such a folder.
+ * Makes a project, at the top of the home or in one of the user's folders outside the trash,
+ * with the description and unit system the new-project dialog gave (M19.5a, ADR-188), if any.
+ * Returns null when the folder is not such a folder. The caller checks the unit system against
+ * units.json.
  */
 export async function createProject(
   db: D1Database,
   userId: string,
-  project: { id: string; name: string; folderId: string | null },
+  project: { id: string; name: string; folderId: string | null; description?: string | null; unitSystem?: string | null },
 ): Promise<Project | null> {
   const space = scope(userId, "write");
   const result = await db
     .prepare(
-      // A new project starts in the unit system of the user's profile (M15.4), if they chose one.
-      `INSERT INTO projects (id, owner_id, space_id, name, folder_id, default_unit_system)
-       SELECT ?, ?, ?, ?, ?, (SELECT default_unit_system FROM users WHERE id = ?) WHERE ? IS NULL
+      // Without a unit system of its own, a new project starts in the one of the user's profile
+      // (M15.4), if they chose one.
+      `INSERT INTO projects (id, owner_id, space_id, name, description, folder_id, default_unit_system)
+       SELECT ?, ?, ?, ?, ?, ?, COALESCE(?, (SELECT default_unit_system FROM users WHERE id = ?)) WHERE ? IS NULL
           OR EXISTS (SELECT 1 FROM folders WHERE id = ? AND space_id = ? AND deleted_at IS NULL)`,
     )
-    .bind(project.id, userId, space, project.name, project.folderId, userId, project.folderId, project.folderId, space)
+    .bind(
+      project.id,
+      userId,
+      space,
+      project.name,
+      project.description ?? null,
+      project.folderId,
+      project.unitSystem ?? null,
+      userId,
+      project.folderId,
+      project.folderId,
+      space,
+    )
     .run();
   if (result.meta.changes !== 1) return null;
   return getProject(db, userId, project.id);

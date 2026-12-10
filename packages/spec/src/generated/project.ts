@@ -12,6 +12,13 @@ import { validator } from "../validate";
  * via the `definition` "Name".
  */
 export type Name = string;
+/**
+ * A project's description. Spaces at either end are removed; an empty one is kept as none.
+ *
+ * This interface was referenced by `Project`'s JSON-Schema
+ * via the `definition` "Description".
+ */
+export type Description = string;
 
 /**
  * Wire shapes of the project and folder routes (docs/ARCHITECTURE.md section 4, ADR-038, ADR-114, ADR-124). Each user has projects, at the top of their home or in folders; a deleted project or folder goes to the trash and is purged after the trash retention period. Times are ISO 8601 UTC. Each message is a definition under $defs.
@@ -26,6 +33,10 @@ export interface Project {
 export interface ProjectView {
   id: string;
   name: string;
+  /**
+   * What the project is for, as given in the new-project dialog (SPEC 13.8, ADR-188); null when none was given.
+   */
+  description: string | null;
   /**
    * Id of a unit system in packages/spec/units.json: the unit every quantity field offers first and the unit results are shown in.
    */
@@ -103,7 +114,7 @@ export interface ProjectUpdate {
   unitSystem: string;
 }
 /**
- * Body of POST /api/projects: a new, empty project, at the top of the home (folderId null or left out) or in a folder outside the trash.
+ * Body of POST /api/projects: a new, empty project, at the top of the home (folderId null or left out) or in a folder outside the trash, as the new-project dialog makes it (SPEC 13.8, ADR-188). description is left out or empty for none; unitSystem, one units.json lists, is left out for the unit system of the user's profile.
  *
  * This interface was referenced by `Project`'s JSON-Schema
  * via the `definition` "ProjectCreate".
@@ -111,6 +122,8 @@ export interface ProjectUpdate {
 export interface ProjectCreate {
   name: Name;
   folderId?: string | null;
+  description?: Description;
+  unitSystem?: string;
 }
 /**
  * Body of PATCH /api/projects/{id}: rename it, move it (folderId null for the top of the home), or set its unit system. At least one; a project in the trash is restored first.
@@ -172,6 +185,7 @@ export const validateProjectResponse = validator<ProjectResponse>(schema, "Proje
 export const validateFolderResponse = validator<FolderResponse>(schema, "FolderResponse");
 export const validateHomeResponse = validator<HomeResponse>(schema, "HomeResponse");
 export const validateProjectUpdate = validator<ProjectUpdate>(schema, "ProjectUpdate");
+export const validateDescription = validator<Description>(schema, "Description");
 export const validateProjectCreate = validator<ProjectCreate>(schema, "ProjectCreate");
 export const validateProjectChange = validator<ProjectChange>(schema, "ProjectChange");
 export const validateFolderCreate = validator<FolderCreate>(schema, "FolderCreate");

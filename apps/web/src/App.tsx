@@ -146,7 +146,7 @@ function groupOf(spec: SimulationSpec, id: string): Group | null {
 }
 
 /**
- * Sign-in form until a user is signed in, then the projects home at /app (M14.3) or a project's
+ * Sign-in form until a user is signed in, then the start page at /app (M14.3, M19.5a) or a project's
  * workbench at /app/p/<id>. Moving between them changes the address without loading the page
  * again; the browser's back button goes back. The Usage and admin pages are drawn over either.
  */
@@ -165,6 +165,8 @@ export function App() {
   // The mode the user's simulations open in (SPEC 0.6, M19.2d), read from the profile once signed
   // in; Advanced until it is read, or when it cannot be.
   const [userMode, setUserMode] = useState<InterfaceMode>(DEFAULT_MODE);
+  // The unit system of the profile, which the new-project dialog offers first (M19.5a); null until read.
+  const [defaultUnitSystem, setDefaultUnitSystem] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -184,7 +186,10 @@ export function App() {
     if (signedInId === null) return;
     let current = true;
     fetchProfile().then((result) => {
-      if (current && result.kind === "ok") setUserMode(result.value.interfaceMode);
+      if (current && result.kind === "ok") {
+        setUserMode(result.value.interfaceMode);
+        setDefaultUnitSystem(result.value.defaultUnitSystem);
+      }
     });
     return () => {
       current = false;
@@ -271,6 +276,7 @@ export function App() {
           onChanged={(profile) => {
             setSession((now) => (now.kind === "signedIn" ? { ...now, user: { ...now.user, name: profile.name } } : now));
             setUserMode(profile.interfaceMode);
+            setDefaultUnitSystem(profile.defaultUnitSystem);
           }}
         />
       )}
@@ -309,6 +315,8 @@ export function App() {
       statusBar={<StatusBar />}
       userMenu={userMenu}
       startNew={startNew}
+      defaultUnitSystem={defaultUnitSystem}
+      onUsage={openUsage}
       overlays={overlays}
     />
   );
