@@ -2,7 +2,10 @@
 // Builds the Worker from a set of extensions (SPEC 17.14, ADR-165): the Hono app with every route
 // and the scheduled handler. `src/index.ts`, the Worker's main module, builds it with the open
 // defaults. This module is the package's entry (`exports` in package.json), so it also hands on
-// the seam's types and the open defaults, which the main module cannot export itself.
+// the seam's types and the open defaults, which the main module cannot export itself, and what
+// a server's own routes and tasks need from the workbench (M19.16, ADR-179): the sign-in gates,
+// `requireUser` and `requireAccountHolder`, with the type of their context, and `grantSeconds`,
+// the one way to add time to the ledger (SPEC 17.14 rule 1, 15.7 item 5), with the seam it takes.
 //
 // The extensions reach the routes on the request (`c.var.ext`, src/seam.ts); here they also
 // answer `GET /api/capabilities`, mount a server's own routes after this repository's and run
@@ -48,7 +51,9 @@ export const EXTRA_ROUTE_PREFIXES = ["/api/x/", "/api/admin/x/", "/webhooks/"] a
  * A server's own routes (`ExtraRoutes.mount`), on an app of their own so that each can be
  * checked: one outside the three prefixes stops the build, and so the Worker, with its path.
  * Those under `/api/admin/x/` are behind the admin routes' own sign-in and admin check, which
- * are registered first; the others answer whoever asks, as the extension decides.
+ * are registered first; the others answer whoever asks, as the extension decides. A route that
+ * must know who is signed in puts `requireUser` (or, for the account's own routes,
+ * `requireAccountHolder`) in front of its handler, as this repository's routes do.
  */
 function extraRoutes(ext: Extensions): Hono<{ Bindings: Env }> {
   const extra = new Hono<{ Bindings: Env }>();
@@ -257,3 +262,8 @@ export type {
   WaitingJob,
 } from "./extensions";
 export { openDefaults } from "./extensions";
+// What a server's own routes and tasks may use (M19.16, ADR-179). Handed on as they are: nothing
+// here changes the gates or the ledger, and the ledger is still written only by billing/ledger.ts.
+export { grantSeconds, type LedgerEntry } from "./billing/ledger";
+export type { Seam } from "./seam";
+export { requireAccountHolder, requireUser, type SessionEnv } from "./session";
