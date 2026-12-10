@@ -22,6 +22,7 @@ import {
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
+import { useStatement } from "../src/billing/ledger";
 import { createJob, getJob, jobForAdmin } from "../src/db/jobs";
 import { actingSpace, adminCan, can, NO_SPACE, scope, SYSTEM_ACCOUNT_ID, VISITOR_ID } from "../src/db/policy";
 import { createProject, getProject, userProject } from "../src/db/projects";
@@ -427,6 +428,7 @@ const ROUTES: Record<string, Route> = {
   "GET /api/admin/jobs/:id/log": { area: "admin" },
   "POST /api/admin/jobs/:id/requeue": { area: "admin" },
   "POST /api/admin/jobs/:id/cancel": { area: "admin" },
+  "POST /api/admin/jobs/:id/reclassify": { area: "admin" },
   "GET /api/admin/settings": { area: "admin" },
   "PUT /api/admin/settings/:name": { area: "admin" },
   "GET /api/admin/costs": { area: "admin" },
@@ -667,6 +669,7 @@ const ADMIN_CALLS: Record<string, Request> = {
   "GET /api/admin/jobs/:id/log": { path: "/api/admin/jobs/:job/log" },
   "POST /api/admin/jobs/:id/requeue": { path: "/api/admin/jobs/:job/requeue", json: { reason: "isolation check" } },
   "POST /api/admin/jobs/:id/cancel": { path: "/api/admin/jobs/:job/cancel", json: { reason: "isolation check" } },
+  "POST /api/admin/jobs/:id/reclassify": { path: "/api/admin/jobs/:failed/reclassify", json: { reason: "isolation check" } },
   "GET /api/admin/settings": { path: "/api/admin/settings" },
   "PUT /api/admin/settings/:name": { path: "/api/admin/settings/trash_retention_days", json: { value: 7 } },
   "GET /api/admin/costs": { path: "/api/admin/costs" },
@@ -874,11 +877,19 @@ describe("alice, on her own records", () => {
     )
       .bind(held.id)
       .run();
+    // And a mesh job of hers that failed through her setup and counted its time, for reclassify (M19.13a).
+    const failed = await createJob(env.DB, aliceId, "mesh");
+    await env.DB.prepare("UPDATE jobs SET status = 'running', claimed_by = 'w-failed' WHERE id = ?").bind(failed.id).run();
+    await useStatement(env.DB, "w-failed", failed.id, 5, "('running')").run();
+    await env.DB.prepare("UPDATE jobs SET status = 'failed', failure_category = 'user_fault', failure_cause = 'mesh_failed', claimed_by = NULL WHERE id = ?")
+      .bind(failed.id)
+      .run();
     for (const [key] of routesIn("admin")) {
       const method = key.split(" ")[0] ?? "";
       const request = ADMIN_CALLS[key];
       if (request === undefined) throw new Error(key);
-      const response = await call(method, { ...request, path: request.path.replace(":job", held.id) }, alice);
+      const path = request.path.replace(":job", held.id).replace(":failed", failed.id);
+      const response = await call(method, { ...request, path }, alice);
       expect(response.status, `${key}: ${await textOf(response.clone())}`).toBe(200);
     }
     // The admin's pause above must not hold up the tests after this one.
@@ -1135,10 +1146,10 @@ describe("the system space", () => {
   }, SWEEP_TIMEOUT_MS);
 
   it("lets the admin's job controls change none of its jobs, which they may still see", async () => {
-    // The dashboard's cancel and re-queue reach every user's jobs (ADR-127); a job of the
-    // system space they leave as it is. Its fourth job is running, so either would act on it.
+    // The dashboard's cancel, re-queue and reclassify reach every user's jobs (ADR-127, ADR-189);
+    // a job of the system space they leave as it is. Its fourth job is running, so either would act on it.
     const running = examples.owned.jobIds[3];
-    for (const control of ["cancel", "requeue"]) {
+    for (const control of ["cancel", "requeue", "reclassify"]) {
       const response = await call("POST", { path: `/api/admin/jobs/${running}/${control}`, json: { reason: "isolation check" } }, alice);
       expect(response.status, `${control}: ${await textOf(response.clone())}`).toBe(403);
       expect(await textOf(response)).toContain("belongs to the examples");

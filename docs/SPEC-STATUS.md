@@ -193,7 +193,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 10.6 | Stop limit | Partly | `packages/spec/src/stopLimit.ts`, ADR-087 | 24 | M23.2 | A multiple of the estimate; not yet capped by a lane |
 | 10.6 | Notifications: in-app and browser | Not built | `web/ui/` | 24 | M22.6 | Toasts exist for other things; nothing tells the user a run has ended when the page is not open on it |
 | 10.7 | Failure classes user and platform; what is counted | Built | `api/jobs/outcome.ts`, `api/billing/ledger.ts`, ADR-089, ADR-108 | 24 | – | Platform faults are queued again at most twice (`MAX_ATTEMPTS` 3) |
-| 10.7 | An admin reclassifies a failure with a reason | Not built | `api/routes/admin.ts` | 31 | M19.13a | |
+| 10.7 | An admin reclassifies a failure with a reason | Built | `api/routes/admin.ts`, `api/billing/ledger.ts` (`returnSeconds`), `apps/api/test/runs.test.ts`, `apps/api/test/billing.test.ts`, ADR-189 | 31 | – | User to platform only, one return entry per job of exactly its use; the class and the reason show on the run; the job's reported class is kept |
 
 ## 11. Results and post-processing
 
@@ -293,7 +293,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 15.5 | The quota hook (`Entitlements`) | Partly | `api/session/index.ts`, `api/session/standing.ts`, `api/jobs/limits.ts`, `apps/api/test/extensions.test.ts` | – | M22.2, M22.3 | The API asks `standing` and holds a waiting or suspended account to reading, and asks `checkRun` with the estimate before a mesh or a run is queued (M18.2, ADR-166); the session view carries the standing and the server's words. The title bar's meter shows the time left, the allowance and the next return when the quota capability is on and `usage` answers (M18.4, ADR-169). No banner and no refusal text in the run dialog |
 | 15.6 | Storage measured per user; raw output removed after a period unless pinned; told before removal | Partly | `api/db/storage.ts`, `web/setup/RawOutput.tsx`, ADR-086 | 26 | M18.4, M23.5 | Measured, swept and pinned as specified, with "Kept until" shown on the run; 2 GiB free and 14 days since M18.4 (ADR-168). Storage over the allowance is neither charged (since M18.4) nor refused. See "Starting values" below |
 | 15.7 | Append-only ledger, one entry per job try | Built | `api/billing/ledger.ts`, `apps/api/migrations/0041_usage_seconds.sql`, `apps/api/test/billing.test.ts`, ADR-168 | 26 | – | Whole seconds; kinds use, return and grant; one use and at most one return per job; no balance column |
-| 15.7 | `grantSeconds`; no balance enforced; `SELF_HOSTED` retired | Built | `api/billing/ledger.ts`, `apps/api/test/billing.test.ts`, ADR-169 | 26 | – | `grantSeconds` takes `{env, seam}` as a sixth argument for the hook (ADR-169 item 1); no route of this repository calls it yet. The package's entry exports it for a server's own code (M19.16, ADR-179) |
+| 15.7 | `grantSeconds`; no balance enforced; `SELF_HOSTED` retired | Built | `api/billing/ledger.ts`, `apps/api/test/billing.test.ts`, ADR-169 | 26 | – | `grantSeconds` takes `{env, seam}` as a sixth argument for the hook (ADR-169 item 1); no route of this repository calls it yet. A return is written only by `returnSeconds` (M19.13a, ADR-189). The package's entry exports it for a server's own code (M19.16, ADR-179) |
 
 ## 16. Admin dashboard
 
@@ -304,7 +304,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 16.1 item 3 | Numbers only | Built | `api/routes/admin.ts`, ADR-113 | 31 | – | |
 | 16.1 item 4 | Solver-time wording | Not built | `web/admin/CostsTab.tsx` | 31 | M18.4 | |
 | 16.2 | Overview | Partly | `web/admin/OverviewTab.tsx`, `api/routes/admin.ts` (`alerts`) | 31 | M19.13b | The six alerts, jobs per lane and the pause switch are built. "Active users today" is not shown |
-| 16.2 | Jobs and runs | Partly | `web/admin/JobsTab.tsx`, `api/routes/admin.ts` | 31 | M19.13a | Built with cancel and re-queue. No reclassify action |
+| 16.2 | Jobs and runs | Built | `web/admin/JobsTab.tsx`, `api/routes/admin.ts`, ADR-189 | 31 | – | Cancel, re-queue and reclassify, each with a reason (M19.13a). The slot shows as the worker's name (Worker column); no column of its own |
 | 16.2 | Users | Partly | `web/admin/UsersTab.tsx`, `packages/spec/schemas/admin.schema.json` (`AdminUser`) | 31 | M19.13b | Name, email, first and last sign-in, machine time, jobs, failed jobs, the allowlist. No sign-in provider, no storage, no "grant time" |
 | 16.2 | Events; Settings; Costs; Export | Built | `web/admin/`, `api/db/settings.ts`, `api/export/` | 31 | – | |
 | 16.3 | What the admin cannot do | Built | `api/routes/admin.ts`, `apps/api/test/adminRole.test.ts` ("the same event for the admin's own record"), `apps/api/test/isolation.test.ts`, ADR-186 item 7 | – | – | No route impersonates, opens a project's content, edits a user's projects or changes a run; an admin's change to their own record writes the same event as for any user (M19.9) |
@@ -383,7 +383,7 @@ The specification marks some things "as built" or "built", and says they must be
 | 2 | 9.1 Remote force and moment, "0 (built)" | Rigid or deformable behaviour and a search radius | One behaviour: the statically equivalent traction on the faces (ADR-041) | `worker/clearfea_worker/deck/loads/remote.py` |
 | 3 | 10.6 and 17.3 | Six job states; "this specification adds no state" | Seven: a job stopped at its limit ends as `stopped_at_limit` | `apps/api/migrations/0002_jobs.sql` |
 | 4 | 16.2 "Tabs (as built)", Overview | Shows active users today | Not shown | `apps/web/src/admin/OverviewTab.tsx` |
-| 5 | 16.2 "Tabs (as built)", Jobs and runs | Actions include reclassifying a failure with a reason; a slot column | No reclassify route or button; no slot | `apps/api/src/routes/admin.ts` |
+| 5 | 16.2 "Tabs (as built)", Jobs and runs | Actions include reclassifying a failure with a reason; a slot column | Reclassify built (M19.13a, ADR-189). The slot shows only as the worker's name in the Worker column (such as `solver-1-solve`); no task names a column of its own | `apps/api/src/routes/admin.ts` |
 | 6 | 16.2 "Tabs (as built)", Users | Sign-in provider, storage, and a "grant time" action | None of the three | `apps/web/src/admin/UsersTab.tsx`, `packages/spec/schemas/admin.schema.json` |
 | 7 | 17.5 Check-in | The check-in carries the host's slot table and image tag; the offline refusal is general | It carries name, manager version, start time and load. The image is recorded per job try. The refusal exists only with `MACHINES=vps` | `apps/api/src/internal.ts`, `apps/api/src/db/hosts.ts` |
 | 8 | 17.5 "Update the worker image" (as built) | "A host reports the tag it runs" | A host reports its manager version; the image tag is on each job try's statistics | `apps/api/migrations/0028_hosts.sql`, `apps/api/migrations/0031_statistics.sql` |

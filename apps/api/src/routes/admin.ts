@@ -4,11 +4,12 @@
 // their monthly hours cap (M10.7, ADR-100), and the statistics of each try of a job and of the solver
 // host's load (M12.3, ADR-109), and the event log, where each change made here is recorded (M13.1,
 // ADR-113, ADR-125), and the dashboard's Overview with pause and resume, and every user's jobs with
-// their logs, cancel and re-queue (M13.2, ADR-127), and every setting and each month's costs
+// their logs, cancel and re-queue (M13.2, ADR-127), and the reclassify of a failure that returns
+// its solver time (M19.13a, ADR-189), and every setting and each month's costs
 // (M13.3, ADR-128), and every table as CSV or Excel by date range (M13.4, ADR-129), and the alerts
 // on the Overview (M13.5, ADR-130). Only a user with the admin role reaches them (M19.9, ADR-186);
-// to anyone else they answer as if they did not exist. Cancel, re-queue and allowlist changes
-// demand a reason and the settings, machine sizes and pause switch take one (ADR-186 item 5); each
+// to anyone else they answer as if they did not exist. Cancel, re-queue, reclassify and allowlist
+// changes demand a reason and the settings, machine sizes and pause switch take one (ADR-186 item 5); each
 // is stored with the action's audit event. Shapes: packages/spec/schemas/admin.schema.json.
 
 import {
@@ -38,7 +39,8 @@ import { readBody } from "../body";
 import { addAllowed, isAdminEmail, listAllowed, listUsers, normalEmail, removeAllowed } from "../db/allowlist";
 import { adminJob, laneJobs, listAdminJobs } from "../db/adminJobs";
 import { currentMonth, monthCosts } from "../db/costs";
-import { lastPausedAt, listEvents, recordAdminAction } from "../db/events";
+import { jobEntries, returnSeconds } from "../billing/ledger";
+import { adminActionEvent, eventStatement, lastPausedAt, listEvents, recordAdminAction } from "../db/events";
 import { latestHost } from "../db/hosts";
 import { jobForAdmin, readJobLogForAdmin } from "../db/jobs";
 import { adminCan } from "../db/policy";
@@ -546,6 +548,61 @@ admin.post("/jobs/:id/requeue", async (c) => {
     { action: "job_requeue", jobId: job.id, owner: job.ownerId, worker: job.claimedBy, attempt: job.attempt },
     { jobId: job.id, reason: body.reason },
   );
+  return c.json({ job: (await adminJob(c.env.DB, job.id)) as AdminJob } satisfies AdminJobResponse);
+});
+
+/** A job of the system space is reclassified by no signed-in user, the admin included (SPEC 14.2). */
+const EXAMPLES_FAILURE = "This job belongs to the examples, which no signed-in user can change, so its failure cannot be reclassified here.";
+
+/**
+ * Reclassifies a failure of class user as a fault in ClearFEA (M19.13a, SPEC 10.7, 16.2, ADR-189):
+ * the job's solver time returns to its owner through one return entry of the ledger, at most one
+ * per job, with the reason the admin states, which the owner reads on the run. The other direction
+ * is not built (ADR-173 reading 12). The return entry and the audit event are one batch.
+ */
+admin.post("/jobs/:id/reclassify", async (c) => {
+  const body = await readReasoned(c.req.raw, validateJobActionRequest, "JobActionRequest", true);
+  if ("error" in body) return c.json({ error: body.error }, 400);
+  const reason = body.reason;
+  if (reason === null) return c.json({ error: REASON_WANTED }, 400);
+  const job = await jobForAdmin(c.env.DB, c.req.param("id"));
+  if (job === null) return c.json({ error: NO_JOB }, 404);
+  if (!adminCan("write", job)) return c.json({ error: EXAMPLES_FAILURE }, 403);
+  const { use, returned } = await jobEntries(c.env.DB, job.ownerId, job.id);
+  if (returned !== null) {
+    return c.json(
+      { error: `This failure was reclassified at ${returned.createdAt} and its solver time returned then. A job is reclassified once.` },
+      409,
+    );
+  }
+  if (job.status !== "failed") {
+    return c.json({ error: "Only a failed job can be reclassified, and this one did not fail. Nothing was changed." }, 409);
+  }
+  if (job.failureCategory !== "user_fault") {
+    return c.json(
+      { error: "This failure is already a fault in ClearFEA, which counts no solver time, so there is nothing to reclassify." },
+      409,
+    );
+  }
+  if (use === null) {
+    return c.json(
+      { error: "This job counted no solver time (only mesh and solve jobs do), so there is nothing to return. Nothing was changed." },
+      409,
+    );
+  }
+  const seconds = use.seconds;
+  const audit = eventStatement(
+    c.env.DB,
+    adminActionEvent(
+      c.var.userId,
+      `Reclassified the failure of a ${JOB_NAME[job.type]} as a fault in ClearFEA; ${seconds} s of solver time returned to its owner.`,
+      { action: "job_reclassify", jobId: job.id, owner: job.ownerId, cause: job.failureCause, seconds },
+      { jobId: job.id, reason },
+    ),
+    { afterAChange: true },
+  );
+  const entry = await returnSeconds(c.env.DB, job.id, reason, c.var.userId, { env: c.env, seam: seamOf(c) }, audit);
+  if (entry === null) return c.json({ error: "The job changed while you reclassified it. Reload and try again." }, 409);
   return c.json({ job: (await adminJob(c.env.DB, job.id)) as AdminJob } satisfies AdminJobResponse);
 });
 

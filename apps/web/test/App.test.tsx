@@ -643,6 +643,7 @@ describe("admin dashboard (M13.2)", () => {
     peakMemoryBytes: null,
     billedSeconds: null,
     queuePosition: null,
+    reclassified: null,
   });
 
   it("shows the alerts and lanes, and pauses the queue", async () => {
@@ -711,6 +712,96 @@ describe("admin dashboard (M13.2)", () => {
     await waitFor(() => expect(within(details).getByTestId("job-status").textContent).toBe("Failed"));
     expect(within(details).getByText(/The user was told: The run was stopped by the ClearFEA administrator/)).toBeTruthy();
     expect(within(details).queryByRole("button", { name: "Cancel job" })).toBeNull();
+  });
+
+  it("reclassifies a failure of the user's setup after asking for a reason, once (M19.13a, ADR-189)", async () => {
+    const failed = {
+      ...adminJob("failed"),
+      failureCategory: "user_fault",
+      failureCause: "singular_matrix",
+      failureMessage: "The model is not held: add a support.",
+      billedSeconds: 42,
+    };
+    const reclassified = {
+      ...failed,
+      reclassified: {
+        at: "2026-10-22T19:00:00.000Z",
+        reason: "The solver host lost its disk during the solve.",
+        seconds: 42,
+        byId: "a",
+        byEmail: "alice@clearfea.test",
+      },
+    };
+    const fetchMock = serve({
+      ...base,
+      "GET /api/admin/overview": overview(),
+      "GET /api/admin/jobs?limit=50": { status: 200, body: { jobs: [failed] } },
+      "GET /api/admin/stats/jobs?job=11111111-2222-4333-8444-555555555555": { status: 200, body: { tries: [] } },
+      "GET /api/admin/jobs/11111111-2222-4333-8444-555555555555/log?after=0": {
+        status: 200,
+        body: { text: "", next: 0, more: false },
+      },
+      "POST /api/admin/jobs/11111111-2222-4333-8444-555555555555/reclassify": { status: 200, body: { job: reclassified } },
+    });
+    render(<App />);
+    fireEvent.click(await userMenuItem("Admin"));
+    fireEvent.click(await screen.findByRole("tab", { name: "Jobs and runs" }));
+    const table = await screen.findByRole("table", { name: "Jobs" });
+    expect(within(table).getByText("singular_matrix (the user's setup)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Details of job 11111111-2222-4333-8444-555555555555" }));
+    const details = await screen.findByRole("region", { name: "Job details" });
+    // A failed job has nothing to cancel or queue again.
+    expect(within(details).queryByRole("button", { name: "Cancel job" })).toBeNull();
+    expect(within(details).queryByRole("button", { name: "Queue again" })).toBeNull();
+    fireEvent.click(within(details).getByRole("button", { name: "Reclassify as a fault in ClearFEA" }));
+    expect(within(details).getByText(/The user reads your reason on the run/)).toBeTruthy();
+    const yes = within(details).getByRole("button", { name: "Yes, reclassify it" }) as HTMLButtonElement;
+    expect(yes.disabled).toBe(true);
+    fireEvent.change(within(details).getByLabelText("Reason"), { target: { value: "  The solver host lost its disk during the solve. " } });
+    fireEvent.click(yes);
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/jobs/11111111-2222-4333-8444-555555555555/reclassify",
+        expect.objectContaining({ method: "POST", body: JSON.stringify({ reason: "The solver host lost its disk during the solve." }) }),
+      ),
+    );
+    const note = await within(details).findByTestId("job-reclassified");
+    expect(note.textContent).toBe(
+      "Reclassified as a fault in ClearFEA at 2026-10-22 19:00 UTC by alice@clearfea.test; 42 s of solver time returned. Reason: The solver host lost its disk during the solve.",
+    );
+    expect(within(table).getByText("singular_matrix (ClearFEA, reclassified)")).toBeTruthy();
+    // Once: the control is gone.
+    expect(within(details).queryByRole("button", { name: "Reclassify as a fault in ClearFEA" })).toBeNull();
+  });
+
+  it("offers no reclassify for a fault in ClearFEA, a running job or an import (ADR-189)", async () => {
+    const ids = ["11111111-2222-4333-8444-555555555551", "11111111-2222-4333-8444-555555555552", "11111111-2222-4333-8444-555555555553"];
+    const jobs = [
+      { ...adminJob("failed"), id: ids[0] },
+      { ...adminJob("running"), id: ids[1] },
+      { ...adminJob("failed"), id: ids[2], type: "import", failureCategory: "user_fault", failureCause: "step_invalid" },
+    ];
+    const routes: Record<string, unknown> = {
+      ...base,
+      "GET /api/admin/overview": overview(),
+      "GET /api/admin/jobs?limit=50": { status: 200, body: { jobs } },
+    };
+    for (const id of ids) {
+      routes[`GET /api/admin/stats/jobs?job=${id}`] = { status: 200, body: { tries: [] } };
+      routes[`GET /api/admin/jobs/${id}/log?after=0`] = { status: 200, body: { text: "", next: 0, more: false } };
+    }
+    serve(routes as never);
+    render(<App />);
+    fireEvent.click(await userMenuItem("Admin"));
+    fireEvent.click(await screen.findByRole("tab", { name: "Jobs and runs" }));
+    await screen.findByRole("table", { name: "Jobs" });
+    for (const id of ids) {
+      fireEvent.click(screen.getByRole("button", { name: `Details of job ${id}` }));
+      const details = await screen.findByRole("region", { name: "Job details" });
+      expect(within(details).getByText(id)).toBeTruthy();
+      expect(within(details).queryByRole("button", { name: "Reclassify as a fault in ClearFEA" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: `Details of job ${id}` }));
+    }
   });
 
   it("filters the jobs by user and by days in UTC", async () => {

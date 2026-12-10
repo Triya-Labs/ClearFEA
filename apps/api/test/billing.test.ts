@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The usage module (M18.4, SPEC 15, ADR-168, ADR-169): solver time by cause, the ledger's entries
-// and their constraints, grantSeconds and its hook, the rule that nothing outside billing/ writes
+// and their constraints, grantSeconds and its hook, returnSeconds for a reclassified failure
+// (M19.13a, ADR-189), the rule that nothing outside billing/ writes
 // a ledger entry, and the migration that converted the ledger from micro-credits to seconds.
 import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
-import { grantSeconds, listLedger, usedSince, useStatement } from "../src/billing/ledger";
+import { grantSeconds, jobEntries, listLedger, returnSeconds, usedSince, useStatement } from "../src/billing/ledger";
+import { eventStatement } from "../src/db/events";
 import { billedSeconds, isMetered, useFor } from "../src/billing/usage";
 import { type Extensions, openDefaults } from "../src/extensions";
 import type { Seam } from "../src/seam";
@@ -157,6 +159,122 @@ describe("the ledger's table (ADR-168 item 5)", () => {
       .bind(user, job)
       .run();
     expect(await usedSince(env.DB, user, "2000-01-01T00:00:00.000Z")).toBe(0);
+  });
+});
+
+describe("returnSeconds, a reclassified failure (M19.13a, SPEC 10.7, ADR-189)", () => {
+  const SINCE = "2000-01-01T00:00:00.000Z";
+
+  /** A job of `userId`'s that ended as `end` says, having counted `seconds` of use (none when null). */
+  async function endedJob(
+    userId: string,
+    end: { status: string; category: string | null },
+    seconds: number | null,
+    type = "solve",
+  ): Promise<string> {
+    const worker = `w-${crypto.randomUUID()}`;
+    const job = await heldJob(userId, worker);
+    if (seconds !== null) await useStatement(env.DB, worker, job, seconds, "('running')").run();
+    await env.DB.prepare("UPDATE jobs SET type = ?, status = ?, failure_category = ?, failure_cause = 'singular_matrix', claimed_by = NULL WHERE id = ?")
+      .bind(type, end.status, end.category, job)
+      .run();
+    return job;
+  }
+
+  const USER_FAULT = { status: "failed", category: "user_fault" };
+
+  /** An audit event written only with the entry, as the admin's route writes it. */
+  const audit = (jobId: string) =>
+    eventStatement(env.DB, { kind: "admin_action", level: "info", jobId, message: "reclassified", detail: { action: "job_reclassify" } }, { afterAChange: true });
+  const audits = async (jobId: string) =>
+    (await env.DB.prepare("SELECT COUNT(*) AS n FROM events WHERE job_id = ? AND kind = 'admin_action'").bind(jobId).first<{ n: number }>())?.n;
+
+  it("returns exactly the job's use, to the second, with the reason and the admin, and tells the hook", async () => {
+    const user = await newUser("reclassified");
+    const other = await endedJob(user, { status: "succeeded", category: null }, 15);
+    const job = await endedJob(user, USER_FAULT, 4321);
+    expect(await usedSince(env.DB, user, SINCE)).toBe(15 + 4321);
+    const { seam, told } = recording();
+    const entry = await returnSeconds(env.DB, job, "  The host lost its disk. ", "admin-1", { env, seam }, audit(job));
+    expect(entry).toMatchObject({ kind: "return", reason: "The host lost its disk.", seconds: 4321, jobId: job, actor: "admin-1" });
+    expect(told).toEqual([{ ownerId: user, seconds: 4321, kind: "return" }]);
+    // The user's total falls by exactly the job's use; the other job still counts.
+    expect(await usedSince(env.DB, user, SINCE)).toBe(15);
+    expect(await jobEntries(env.DB, user, job)).toMatchObject({ use: { seconds: 4321 }, returned: entry });
+    expect(await jobEntries(env.DB, user, other)).toMatchObject({ use: { seconds: 15 }, returned: null });
+    expect(await audits(job)).toBe(1);
+  });
+
+  it("writes nothing the second time: one return per job", async () => {
+    const user = await newUser("twice");
+    const job = await endedJob(user, USER_FAULT, 60);
+    const { seam, told } = recording();
+    expect(await returnSeconds(env.DB, job, "first", "admin-1", { env, seam }, audit(job))).not.toBeNull();
+    expect(await returnSeconds(env.DB, job, "second", "admin-2", { env, seam }, audit(job))).toBeNull();
+    expect((await listLedger(env.DB, user)).map((e) => [e.kind, e.reason, e.seconds])).toEqual([
+      ["use", "solve", 60],
+      ["return", "first", 60],
+    ]);
+    expect(told).toHaveLength(1);
+    expect(await audits(job)).toBe(1);
+    expect(await usedSince(env.DB, user, SINCE)).toBe(0);
+  });
+
+  it("writes nothing, and no audit event, for a job that is not a failure of class user that counted", async () => {
+    const user = await newUser("not-user-class");
+    const jobs = [
+      await endedJob(user, { status: "failed", category: "platform_fault" }, 30),
+      await endedJob(user, { status: "succeeded", category: null }, 30),
+      await endedJob(user, { status: "cancelled", category: null }, 30),
+      await endedJob(user, { status: "stopped_at_limit", category: null }, 30),
+      await endedJob(user, USER_FAULT, null, "import"),
+      await endedJob(user, USER_FAULT, null),
+    ];
+    const { seam, told } = recording();
+    for (const job of jobs) {
+      expect(await returnSeconds(env.DB, job, "why", "admin-1", { env, seam }, audit(job)), job).toBeNull();
+      expect(await audits(job)).toBe(0);
+    }
+    expect(await returnSeconds(env.DB, "no-such-job", "why", "admin-1", { env, seam })).toBeNull();
+    expect((await listLedger(env.DB, user)).filter((e) => e.kind === "return")).toEqual([]);
+    expect(told).toEqual([]);
+  });
+
+  it("refuses an empty reason or actor, writing nothing", async () => {
+    const user = await newUser("reasonless");
+    const job = await endedJob(user, USER_FAULT, 9);
+    const { seam, told } = recording();
+    await expect(returnSeconds(env.DB, job, " \n", "admin-1", { env, seam })).rejects.toThrow(RangeError);
+    await expect(returnSeconds(env.DB, job, "why", " ", { env, seam })).rejects.toThrow(RangeError);
+    expect((await jobEntries(env.DB, user, job)).returned).toBeNull();
+    expect(told).toEqual([]);
+  });
+
+  it("never takes a span's time used below 0: a use of yesterday returned today leaves today at 0 (ADR-189 item 7)", async () => {
+    const user = await newUser("yesterday");
+    const job = await endedJob(user, USER_FAULT, 42);
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const yesterday = new Date(today.getTime() - 3_600_000).toISOString();
+    await env.DB.prepare("UPDATE ledger_entries SET created_at = ? WHERE job_id = ? AND kind = 'use'").bind(yesterday, job).run();
+    expect(await usedSince(env.DB, user, today.toISOString())).toBe(0);
+    expect(await returnSeconds(env.DB, job, "why", "admin-1", { env, seam: OPEN })).toMatchObject({ seconds: 42 });
+    // The return is today's; the use was yesterday's. Today shows 0, not -42; the whole history nets to 0.
+    expect(await usedSince(env.DB, user, today.toISOString())).toBe(0);
+    expect(await usedSince(env.DB, user, SINCE)).toBe(0);
+    // The clamp's cost, kept on purpose (ADR-189 item 7): 7 s used later today nets against the
+    // 42 s returned today, so today still shows 0 until today's use passes the return.
+    await endedJob(user, { status: "succeeded", category: null }, 7);
+    expect(await usedSince(env.DB, user, today.toISOString())).toBe(0);
+    await endedJob(user, { status: "succeeded", category: null }, 40);
+    expect(await usedSince(env.DB, user, today.toISOString())).toBe(5);
+  });
+
+  it("returns a zero-second use as a zero-second return, which still marks the failure reclassified", async () => {
+    const user = await newUser("zero");
+    const job = await endedJob(user, USER_FAULT, 0);
+    expect(await returnSeconds(env.DB, job, "why", "admin-1", { env, seam: OPEN })).toMatchObject({ kind: "return", seconds: 0 });
+    expect(await returnSeconds(env.DB, job, "why", "admin-1", { env, seam: OPEN })).toBeNull();
   });
 });
 

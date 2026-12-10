@@ -2,7 +2,9 @@
 // The dashboard's Jobs and runs (M13.2, ADR-127): every user's jobs, newest first, by status,
 // type, user and day; a job's details with its tries' statistics (M12.3) and its log; and the admin's cancel
 // (uncharged, at once) and re-queue (for a job whose worker hangs), each with the reason the admin
-// states (M19.9, ADR-186). Read when opened, filtered or refreshed, not polled.
+// states (M19.9, ADR-186); and the reclassify of a failure of the user's setup as a fault in
+// ClearFEA, which returns the job's solver time (M19.13a, ADR-189). Read when opened, filtered or
+// refreshed, not polled.
 
 import type { AdminJob, JobTry } from "@clearfea/spec";
 import { useCallback, useEffect, useState } from "react";
@@ -187,8 +189,34 @@ export function JobsTab({ onSignedOut }: Signed) {
 }
 
 function faultName(job: AdminJob): string {
+  if (job.reclassified !== null) return "ClearFEA, reclassified";
   return job.failureCategory === "user_fault" ? "the user's setup" : "ClearFEA";
 }
+
+/** A failure of the user's setup that counted its time can be reclassified once (ADR-189). */
+function reclassifiable(job: AdminJob): boolean {
+  return (
+    job.status === "failed" &&
+    job.failureCategory === "user_fault" &&
+    job.reclassified === null &&
+    (job.type === "mesh" || job.type === "solve")
+  );
+}
+
+type Action = "cancel" | "requeue" | "reclassify";
+
+const QUESTION: Record<Action, string> = {
+  cancel: "End this job now? Its user is told the administrator stopped it, and no solver time is counted.",
+  requeue: "Take this job from its worker and queue it again? It starts over, and the stopped try is not counted.",
+  reclassify:
+    "Reclassify this failure as a fault in ClearFEA? The solver time it used is returned to its user, once. The user reads your reason on the run.",
+};
+
+const YES: Record<Action, string> = {
+  cancel: "Yes, cancel it",
+  requeue: "Yes, queue it again",
+  reclassify: "Yes, reclassify it",
+};
 
 function statusText(job: AdminJob): string {
   const name = STATUS_NAMES[job.status];
@@ -200,11 +228,11 @@ function statusText(job: AdminJob): string {
 
 type AnswerOf = <T>(result: ApiResult<T>) => T | undefined;
 
-/** One job: what it is, its tries, its log, and the admin's cancel and re-queue. */
+/** One job: what it is, its tries, its log, and the admin's cancel, re-queue and reclassify. */
 function JobDetails({ job, answerOf, onChanged }: { job: AdminJob; answerOf: AnswerOf; onChanged: (job: AdminJob) => void }) {
   const [tries, setTries] = useState<JobTry[] | null>(null);
   const [log, setLog] = useState<{ text: string; next: number; more: boolean } | null>(null);
-  const [confirming, setConfirming] = useState<"cancel" | "requeue" | null>(null);
+  const [confirming, setConfirming] = useState<Action | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -224,12 +252,12 @@ function JobDetails({ job, answerOf, onChanged }: { job: AdminJob; answerOf: Ans
     if (answer !== undefined) setLog({ text: log.text + answer.text, next: answer.next, more: answer.more });
   }
 
-  function confirm(action: "cancel" | "requeue" | null) {
+  function confirm(action: Action | null) {
     setConfirming(action);
     setReason("");
   }
 
-  async function act(action: "cancel" | "requeue") {
+  async function act(action: Action) {
     const stated = reasonOf(reason);
     if (stated === undefined) return;
     setBusy(true);
@@ -274,29 +302,39 @@ function JobDetails({ job, answerOf, onChanged }: { job: AdminJob; answerOf: Ans
         </div>
       </dl>
       {job.failureMessage !== null && <p className="sheet-note">The user was told: {job.failureMessage}</p>}
-      {active && (
+      {job.reclassified !== null && (
+        <p className="sheet-note" data-testid="job-reclassified">
+          Reclassified as a fault in ClearFEA at {utc(job.reclassified.at)} UTC by{" "}
+          {job.reclassified.byEmail ?? job.reclassified.byId}; {job.reclassified.seconds} s of solver time returned. Reason:{" "}
+          {job.reclassified.reason}
+        </p>
+      )}
+      {(active || reclassifiable(job)) && (
         <div className="admin-actions">
           {confirming === null ? (
             <>
-              <button type="button" disabled={busy} onClick={() => confirm("cancel")}>
-                Cancel job
-              </button>
+              {active && (
+                <button type="button" disabled={busy} onClick={() => confirm("cancel")}>
+                  Cancel job
+                </button>
+              )}
               {held && job.stopRequested === null && (
                 <button type="button" disabled={busy} onClick={() => confirm("requeue")}>
                   Queue again
                 </button>
               )}
+              {reclassifiable(job) && (
+                <button type="button" disabled={busy} onClick={() => confirm("reclassify")}>
+                  Reclassify as a fault in ClearFEA
+                </button>
+              )}
             </>
           ) : (
             <>
-              <span>
-                {confirming === "cancel"
-                  ? "End this job now? Its user is told the administrator stopped it, and no solver time is counted."
-                  : "Take this job from its worker and queue it again? It starts over, and the stopped try is not counted."}
-              </span>
+              <span>{QUESTION[confirming]}</span>
               <ReasonField value={reason} onChange={setReason} required />
               <button type="button" disabled={busy || reasonOf(reason) === undefined} onClick={() => void act(confirming)}>
-                {confirming === "cancel" ? "Yes, cancel it" : "Yes, queue it again"}
+                {YES[confirming]}
               </button>
               <button type="button" className="link-button" disabled={busy} onClick={() => confirm(null)}>
                 Keep it

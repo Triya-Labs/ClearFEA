@@ -687,12 +687,15 @@ function version(value: string | number | null): string {
 export const ORDERS = { 1: "linear tetrahedra (4 nodes)", 2: "quadratic tetrahedra (10 nodes)" } as const;
 
 /** The solver time a run used, or why none is shown or counted (M18.4, ADR-169). */
-export function solveTimeText(run: Pick<RunView, "usage" | "status">): string {
+export function solveTimeText(run: Pick<RunView, "usage" | "status"> & { failure?: RunView["failure"] }): string {
   if (run.usage === null) {
     return run.status === "solving" ? "Counted when the run has finished." : "Not measured: the run was made before metering.";
   }
   const time = `${run.usage.seconds.toLocaleString("en-US")} s`;
   if (!run.usage.counted && run.status === "cancelled") return "None: the run was cancelled before the solver started.";
+  if (!run.usage.counted && run.failure?.reclassified !== undefined) {
+    return `${time}, returned: the administrator reclassified the failure as a fault in ClearFEA.`;
+  }
   if (!run.usage.counted) return `${time}, not counted: the run stopped because of a fault in ClearFEA.`;
   return time;
 }
@@ -724,9 +727,15 @@ const FAILURE_CAUSES: Record<string, string> = {
   internal_error: "an internal error",
 };
 
-/** Who is at fault for a failed run and why, with what that means for the time counted (M8.4). */
+/**
+ * Who is at fault for a failed run and why, with what that means for the time counted (M8.4), and
+ * the administrator's reason when they reclassified it (M19.13a, ADR-189).
+ */
 export function failureText(failure: RunFailure): string {
   const cause = FAILURE_CAUSES[failure.cause] ?? failure.cause;
+  if (failure.reclassified !== undefined) {
+    return `A fault in ClearFEA: ${cause}. The administrator reclassified it, so the time it used is returned and no solver time is counted. Their reason: ${failure.reclassified.reason}`;
+  }
   return failure.category === "user_fault"
     ? `Your setup or choice: ${cause}. The time it used counts.`
     : `A fault in ClearFEA: ${cause}. No solver time is counted.`;

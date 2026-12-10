@@ -394,94 +394,26 @@ class EventsResponse(BaseModel):
     events: list[AdminEvent]
 
 
-class AdminJob(BaseModel):
+class AdminReclassified(BaseModel):
     """
-    A job of any user as the dashboard's Overview and Jobs and runs tabs show it (M13.2, ADR-113, ADR-127): its state, tries and failure, for support. Ids and an address, never a project's name, model or results.
+    A reclassified failure, from its return entry on the ledger (ADR-168 item 1, ADR-189): when, the reason stated (which the job's owner reads on the run), the seconds returned, and the admin who did it.
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    id: str
-    type: Literal["noop", "import", "mesh", "solve", "report"]
-    lane: Literal["solve", "light"]
-    """
-    Solve jobs run in the solve lane, the rest in the light lane (ADR-107).
-    """
-    status: Literal[
-        "queued", "claimed", "running", "succeeded", "failed", "cancelled", "stopped_at_limit"
-    ]
-    stage: str | None
-    """
-    The stage its worker reported last.
-    """
-    owner_id: Annotated[str, Field(alias="ownerId")]
-    owner_email: Annotated[str | None, Field(alias="ownerEmail")]
-    """
-    The owner's address; null for a local test user without one.
-    """
-    target_id: Annotated[str | None, Field(alias="targetId")]
-    """
-    The geometry, mesh or run the job works on: a run id for a solve job.
-    """
-    attempt: Annotated[int, Field(ge=1)]
-    machine_size: Annotated[str | None, Field(alias="machineSize")]
-    claimed_by: Annotated[str | None, Field(alias="claimedBy")]
-    """
-    The worker id holding it, or that last held it.
-    """
-    stop_requested: Annotated[
-        Literal["cancelled", "stopped_at_limit"] | None, Field(alias="stopRequested")
-    ]
-    """
-    How its owner or its stop limit asked it to end, while it still runs.
-    """
-    created_at: Annotated[str, Field(alias="createdAt")]
+    at: str
     """
     ISO 8601 UTC.
     """
-    claimed_at: Annotated[str | None, Field(alias="claimedAt")]
-    heartbeat_at: Annotated[str | None, Field(alias="heartbeatAt")]
-    finished_at: Annotated[str | None, Field(alias="finishedAt")]
-    failure_category: Annotated[
-        Literal["user_fault", "platform_fault"] | None, Field(alias="failureCategory")
-    ]
-    failure_cause: Annotated[str | None, Field(alias="failureCause")]
-    failure_message: Annotated[str | None, Field(alias="failureMessage")]
+    reason: Annotated[str, Field(min_length=1)]
+    seconds: Annotated[int, Field(ge=0)]
     """
-    What its owner was told, for support.
+    Exactly the seconds the job's use entry counted.
     """
-    peak_memory_bytes: Annotated[int | None, Field(alias="peakMemoryBytes")]
-    billed_seconds: Annotated[int | None, Field(alias="billedSeconds")]
-    queue_position: Annotated[int | None, Field(alias="queuePosition", ge=1)]
-    """
-    Its place among the queued jobs of its lane, oldest first; null unless queued.
-    """
-
-
-class AdminJobsResponse(BaseModel):
-    """
-    Answer of GET /api/admin/jobs: jobs newest first, filtered by ?status=, ?type=, ?user= and ?before= (a creation time, to page on), at most ?limit= (up to 500).
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    jobs: list[AdminJob]
-
-
-class AdminJobResponse(BaseModel):
-    """
-    Answer of POST /api/admin/jobs/{id}/cancel and /requeue: the job as it is now.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    job: AdminJob
+    by_id: Annotated[str, Field(alias="byId", min_length=1)]
+    by_email: Annotated[str | None, Field(alias="byEmail")]
 
 
 class AdminJobLogResponse(BaseModel):
@@ -496,23 +428,6 @@ class AdminJobLogResponse(BaseModel):
     text: str
     next: Annotated[int, Field(ge=0)]
     more: bool
-
-
-class AdminLane(BaseModel):
-    """
-    One lane of the solver host (ADR-107): the jobs running in it and the jobs waiting for it, oldest first.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    lane: Literal["solve", "light"]
-    running: list[AdminJob]
-    """
-    Claimed or running.
-    """
-    queued: list[AdminJob]
 
 
 class AdminAlert(BaseModel):
@@ -534,48 +449,15 @@ class AdminAlert(BaseModel):
     """
 
 
-class OverviewResponse(BaseModel):
-    """
-    Answer of GET /api/admin/overview and PUT /api/admin/queue-paused: the solver host and its latest load, the lanes and their queues, whether the queue is paused, and the alerts.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    machines: Literal["cloud", "vps", "local"]
-    paused: bool
-    """
-    True while the admin has paused the queue: no job starts, running jobs finish, new jobs still queue.
-    """
-    paused_at: Annotated[str | None, Field(alias="pausedAt")]
-    """
-    When the admin paused it, ISO 8601 UTC; null while it runs.
-    """
-    host: SolverHost | None
-    """
-    The solver host that checked in last; null when none ever has.
-    """
-    load: HostLoadSample | None
-    """
-    That host's latest load sample in the last 10 minutes, or null.
-    """
-    lanes: list[AdminLane]
-    """
-    The solve lane, then the light lane.
-    """
-    alerts: list[AdminAlert]
-
-
 type AdminReason = Annotated[str, Field(max_length=500, min_length=1, pattern="\\S")]
 """
-Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.
+Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue, reclassify (ADR-189) and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.
 """
 
 
 class JobActionRequest(BaseModel):
     """
-    Body of POST /api/admin/jobs/{id}/cancel and /api/admin/jobs/{id}/requeue: the reason, which is demanded (ADR-186 item 5).
+    Body of POST /api/admin/jobs/{id}/cancel, /requeue and /reclassify: the reason, which is demanded (ADR-186 item 5, ADR-189).
     """
 
     model_config = ConfigDict(
@@ -833,3 +715,147 @@ class CostsResponse(BaseModel):
     """
     Job types with any job in the month, the most machine time first.
     """
+
+
+class AdminJob(BaseModel):
+    """
+    A job of any user as the dashboard's Overview and Jobs and runs tabs show it (M13.2, ADR-113, ADR-127): its state, tries and failure, for support. Ids and an address, never a project's name, model or results.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: str
+    type: Literal["noop", "import", "mesh", "solve", "report"]
+    lane: Literal["solve", "light"]
+    """
+    Solve jobs run in the solve lane, the rest in the light lane (ADR-107).
+    """
+    status: Literal[
+        "queued", "claimed", "running", "succeeded", "failed", "cancelled", "stopped_at_limit"
+    ]
+    stage: str | None
+    """
+    The stage its worker reported last.
+    """
+    owner_id: Annotated[str, Field(alias="ownerId")]
+    owner_email: Annotated[str | None, Field(alias="ownerEmail")]
+    """
+    The owner's address; null for a local test user without one.
+    """
+    target_id: Annotated[str | None, Field(alias="targetId")]
+    """
+    The geometry, mesh or run the job works on: a run id for a solve job.
+    """
+    attempt: Annotated[int, Field(ge=1)]
+    machine_size: Annotated[str | None, Field(alias="machineSize")]
+    claimed_by: Annotated[str | None, Field(alias="claimedBy")]
+    """
+    The worker id holding it, or that last held it.
+    """
+    stop_requested: Annotated[
+        Literal["cancelled", "stopped_at_limit"] | None, Field(alias="stopRequested")
+    ]
+    """
+    How its owner or its stop limit asked it to end, while it still runs.
+    """
+    created_at: Annotated[str, Field(alias="createdAt")]
+    """
+    ISO 8601 UTC.
+    """
+    claimed_at: Annotated[str | None, Field(alias="claimedAt")]
+    heartbeat_at: Annotated[str | None, Field(alias="heartbeatAt")]
+    finished_at: Annotated[str | None, Field(alias="finishedAt")]
+    failure_category: Annotated[
+        Literal["user_fault", "platform_fault"] | None, Field(alias="failureCategory")
+    ]
+    failure_cause: Annotated[str | None, Field(alias="failureCause")]
+    failure_message: Annotated[str | None, Field(alias="failureMessage")]
+    """
+    What its owner was told, for support.
+    """
+    peak_memory_bytes: Annotated[int | None, Field(alias="peakMemoryBytes")]
+    billed_seconds: Annotated[int | None, Field(alias="billedSeconds")]
+    queue_position: Annotated[int | None, Field(alias="queuePosition", ge=1)]
+    """
+    Its place among the queued jobs of its lane, oldest first; null unless queued.
+    """
+    reclassified: AdminReclassified | None
+    """
+    When an admin reclassified this job's failure as a fault in ClearFEA (M19.13a, SPEC 10.7, ADR-189): the return entry that gave its solver time back. failureCategory stays as the worker reported it. Null when it was never reclassified.
+    """
+
+
+class AdminJobsResponse(BaseModel):
+    """
+    Answer of GET /api/admin/jobs: jobs newest first, filtered by ?status=, ?type=, ?user= and ?before= (a creation time, to page on), at most ?limit= (up to 500).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    jobs: list[AdminJob]
+
+
+class AdminJobResponse(BaseModel):
+    """
+    Answer of POST /api/admin/jobs/{id}/cancel, /requeue and /reclassify: the job as it is now.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    job: AdminJob
+
+
+class AdminLane(BaseModel):
+    """
+    One lane of the solver host (ADR-107): the jobs running in it and the jobs waiting for it, oldest first.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    lane: Literal["solve", "light"]
+    running: list[AdminJob]
+    """
+    Claimed or running.
+    """
+    queued: list[AdminJob]
+
+
+class OverviewResponse(BaseModel):
+    """
+    Answer of GET /api/admin/overview and PUT /api/admin/queue-paused: the solver host and its latest load, the lanes and their queues, whether the queue is paused, and the alerts.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    machines: Literal["cloud", "vps", "local"]
+    paused: bool
+    """
+    True while the admin has paused the queue: no job starts, running jobs finish, new jobs still queue.
+    """
+    paused_at: Annotated[str | None, Field(alias="pausedAt")]
+    """
+    When the admin paused it, ISO 8601 UTC; null while it runs.
+    """
+    host: SolverHost | None
+    """
+    The solver host that checked in last; null when none ever has.
+    """
+    load: HostLoadSample | None
+    """
+    That host's latest load sample in the last 10 minutes, or null.
+    """
+    lanes: list[AdminLane]
+    """
+    The solve lane, then the light lane.
+    """
+    alerts: list[AdminAlert]

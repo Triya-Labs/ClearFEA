@@ -20,10 +20,16 @@ export interface NewEvent {
   detail?: Record<string, unknown> | null;
 }
 
-/** The statement that records an event, for a batch with the change it records. */
-export function eventStatement(db: D1Database, event: NewEvent): D1PreparedStatement {
+/**
+ * The statement that records an event, for a batch with the change it records. With
+ * `afterAChange` it writes only when the statement before it in the batch changed a row
+ * (`changes() = 1`), so an event and a change that may not happen are written together or not at
+ * all.
+ */
+export function eventStatement(db: D1Database, event: NewEvent, options: { afterAChange?: boolean } = {}): D1PreparedStatement {
+  const values = options.afterAChange ? "SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1" : "VALUES (?, ?, ?, ?, ?, ?, ?)";
   return db
-    .prepare("INSERT INTO events (kind, level, user_id, job_id, host, message, detail) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .prepare(`INSERT INTO events (kind, level, user_id, job_id, host, message, detail) ${values}`)
     .bind(
       event.kind,
       event.level,
@@ -53,15 +59,25 @@ export async function recordAdminAction(
   detail: Record<string, unknown>,
   options: { jobId?: string; reason?: string | null } = {},
 ): Promise<void> {
+  await recordEvent(db, adminActionEvent(adminId, message, detail, options));
+}
+
+/** The event `recordAdminAction` writes, for a route that writes it in a batch with its change. */
+export function adminActionEvent(
+  adminId: string,
+  message: string,
+  detail: Record<string, unknown>,
+  options: { jobId?: string; reason?: string | null } = {},
+): NewEvent {
   const reason = options.reason ?? null;
-  await recordEvent(db, {
+  return {
     kind: "admin_action",
     level: "info",
     userId: adminId,
     jobId: options.jobId ?? null,
     message,
     detail: reason === null ? detail : { ...detail, reason },
-  });
+  };
 }
 
 /** When the admin last paused the queue (M13.2, ADR-127), or null when never. */

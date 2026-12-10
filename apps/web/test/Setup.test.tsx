@@ -1909,6 +1909,43 @@ describe("run", () => {
     );
   });
 
+  it("shows a failure the administrator reclassified, with their reason and the time returned (M19.13a, ADR-189)", async () => {
+    serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "GET /api/simulations/s1/runs": {
+          status: 200,
+          json: {
+            runs: [
+              run({
+                status: "failed",
+                stage: null,
+                problem: "The model is not held.",
+                failure: {
+                  category: "platform_fault",
+                  cause: "singular_matrix",
+                  reclassified: { at: "2026-10-15T13:00:00.000Z", reason: "The host lost its disk during the solve." },
+                },
+                usage: { seconds: 42, counted: false },
+                finishedAt: "2026-10-15T12:01:00.000Z",
+              }),
+            ],
+          },
+        },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, has a problem" }));
+    const record = within(settings().getByLabelText("Run record"));
+    expect(record.getByTestId("run-failure").textContent).toBe(
+      "A fault in ClearFEA: part of the model is free to move. The administrator reclassified it, so the time it used is returned and no solver time is counted. Their reason: The host lost its disk during the solve.",
+    );
+    expect(record.getByTestId("run-solve-time").textContent).toBe(
+      "42 s, returned: the administrator reclassified the failure as a fault in ClearFEA.",
+    );
+  });
+
   it("names a cause it has no words for by its code, and shows no failure for a cancelled run", async () => {
     expect(failureText({ category: "platform_fault", cause: "something_new" })).toBe(
       "A fault in ClearFEA: something_new. No solver time is counted.",

@@ -307,7 +307,8 @@
         "failureMessage",
         "peakMemoryBytes",
         "billedSeconds",
-        "queuePosition"
+        "queuePosition",
+        "reclassified"
       ],
       "properties": {
         "id": {
@@ -458,7 +459,24 @@
           ],
           "minimum": 1,
           "description": "Its place among the queued jobs of its lane, oldest first; null unless queued."
+        },
+        "reclassified": {
+          "description": "When an admin reclassified this job's failure as a fault in ClearFEA (M19.13a, SPEC 10.7, ADR-189): the return entry that gave its solver time back. failureCategory stays as the worker reported it. Null when it was never reclassified.",
+          "oneOf": [{ "$ref": "#/$defs/AdminReclassified" }, { "type": "null" }]
         }
+      }
+    },
+    "AdminReclassified": {
+      "description": "A reclassified failure, from its return entry on the ledger (ADR-168 item 1, ADR-189): when, the reason stated (which the job's owner reads on the run), the seconds returned, and the admin who did it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "reason", "seconds", "byId", "byEmail"],
+      "properties": {
+        "at": { "type": "string", "description": "ISO 8601 UTC." },
+        "reason": { "type": "string", "minLength": 1 },
+        "seconds": { "type": "integer", "minimum": 0, "description": "Exactly the seconds the job's use entry counted." },
+        "byId": { "type": "string", "minLength": 1 },
+        "byEmail": { "type": ["string", "null"] }
       }
     },
     "AdminJobsResponse": {
@@ -478,7 +496,7 @@
       }
     },
     "AdminJobResponse": {
-      "description": "Answer of POST /api/admin/jobs/{id}/cancel and /requeue: the job as it is now.",
+      "description": "Answer of POST /api/admin/jobs/{id}/cancel, /requeue and /reclassify: the job as it is now.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -645,14 +663,14 @@
       }
     },
     "AdminReason": {
-      "description": "Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.",
+      "description": "Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue, reclassify (ADR-189) and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.",
       "type": "string",
       "minLength": 1,
       "maxLength": 500,
       "pattern": "\\S"
     },
     "JobActionRequest": {
-      "description": "Body of POST /api/admin/jobs/{id}/cancel and /api/admin/jobs/{id}/requeue: the reason, which is demanded (ADR-186 item 5).",
+      "description": "Body of POST /api/admin/jobs/{id}/cancel, /requeue and /reclassify: the reason, which is demanded (ADR-186 item 5, ADR-189).",
       "type": "object",
       "additionalProperties": false,
       "required": ["reason"],

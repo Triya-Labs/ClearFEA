@@ -2,7 +2,8 @@
 // Every user's jobs as the admin dashboard shows them (M13.2, ADR-113, ADR-127): the lanes and
 // their queues on the Overview, and the Jobs and runs tab. Read by the admin only, so not
 // owner-scoped; each job carries ids, its owner's address, its state and its failure for support,
-// never a project's name, model or results.
+// and, when an admin reclassified that failure, the return entry that records it (M19.13a,
+// ADR-189); never a project's name, model or results.
 
 import type { AdminJob, JobStatus, JobType } from "@clearfea/spec";
 import { type Lane, laneSql } from "./jobs";
@@ -43,6 +44,11 @@ interface AdminJobRow {
   peak_memory_bytes: number | null;
   billed_seconds: number | null;
   queue_position: number | null;
+  returned_at: string | null;
+  returned_reason: string | null;
+  returned_seconds: number | null;
+  returned_by: string | null;
+  returned_by_email: string | null;
 }
 
 /** Jobs newest first (or oldest first), with each queued job's place in its lane. */
@@ -87,8 +93,12 @@ export async function listAdminJobs(db: D1Database, filter: AdminJobFilter): Pro
                   WHERE ahead.status = 'queued' AND ${laneSql("ahead.type")} = ${laneSql("jobs.type")}
                     AND (ahead.created_at < jobs.created_at
                          OR (ahead.created_at = jobs.created_at AND ahead.id <= jobs.id)))
-              END AS queue_position
+              END AS queue_position,
+              ret.created_at AS returned_at, ret.reason AS returned_reason, ret.seconds AS returned_seconds,
+              ret.actor AS returned_by, actor.email AS returned_by_email
          FROM jobs LEFT JOIN users ON users.id = jobs.owner_id
+         LEFT JOIN ledger_entries ret ON ret.job_id = jobs.id AND ret.kind = 'return' AND ret.owner_id = jobs.owner_id
+         LEFT JOIN users actor ON actor.id = ret.actor
         ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""}
         ORDER BY jobs.created_at ${order}, jobs.id ${order} LIMIT ?`,
     )
@@ -121,6 +131,16 @@ function toAdminJob(row: AdminJobRow): AdminJob {
     peakMemoryBytes: row.peak_memory_bytes,
     billedSeconds: row.billed_seconds,
     queuePosition: row.queue_position,
+    reclassified:
+      row.returned_at === null
+        ? null
+        : {
+            at: row.returned_at,
+            reason: row.returned_reason ?? "",
+            seconds: row.returned_seconds ?? 0,
+            byId: row.returned_by ?? "",
+            byEmail: row.returned_by_email,
+          },
   };
 }
 

@@ -2,7 +2,8 @@
 // The ledger (SPEC 15.7, ADR-033, ADR-168, ADR-169): append-only entries of whole seconds of
 // solver time, each a use, a return or a grant. Nothing here updates or deletes an entry, and
 // nothing outside this module writes one: a job's use is written by `useStatement`, in the batch
-// that completes the job, and every other entry by `grantSeconds`. Reads are owner-scoped.
+// that completes the job, a return by `returnSeconds` when an admin reclassifies a failure
+// (ADR-189), and a grant by `grantSeconds`. Reads are owner-scoped.
 
 import type { LedgerKind, UsageJob, UsageLane, UsageView } from "@clearfea/spec";
 import type { Env } from "../env";
@@ -23,6 +24,7 @@ export interface LedgerEntry {
 
 interface LedgerRow {
   seq: number;
+  owner_id: string;
   kind: LedgerKind;
   reason: string;
   seconds: number;
@@ -113,6 +115,68 @@ export async function grantSeconds(
   return entry;
 }
 
+/**
+ * A job's `use` entry and its `return` entry, either null when the job has none. Read for the
+ * admin's reclassify (ADR-189), scoped to the job's owner as every read here is.
+ */
+export async function jobEntries(
+  db: D1Database,
+  ownerId: string,
+  jobId: string,
+): Promise<{ use: LedgerEntry | null; returned: LedgerEntry | null }> {
+  const { results } = await db
+    .prepare("SELECT * FROM ledger_entries WHERE owner_id = ? AND job_id = ? AND kind IN ('use', 'return')")
+    .bind(ownerId, jobId)
+    .all<LedgerRow>();
+  const entries = results.map(toEntry);
+  return {
+    use: entries.find((entry) => entry.kind === "use") ?? null,
+    returned: entries.find((entry) => entry.kind === "return") ?? null,
+  };
+}
+
+/**
+ * Gives back a job's solver time after an admin reclassified its failure as a fault in ClearFEA
+ * (SPEC 10.7, 16.2; ADR-168 item 1, ADR-189): the one writer of a `return` entry. The entry holds
+ * exactly the seconds of the job's `use` entry, the stated `reason` and the admin as `actor`, and
+ * is written only while the job is a failure of class user (failed, `user_fault`) that counted a
+ * use. The table allows one return per job (`UNIQUE (job_id, kind)`), so a second call, or a call
+ * for any other job, writes nothing and answers null.
+ *
+ * `audit` goes in the same batch, after the entry, and must be a statement that writes only when
+ * the entry was written (`changes() = 1`, as `eventStatement`'s `afterAChange` makes it), so the
+ * reclassification and its audit event are written together or not at all. A written entry is
+ * then told to the seam's `onLedgerEntry` hook, like every other entry (ADR-169).
+ */
+export async function returnSeconds(
+  db: D1Database,
+  jobId: string,
+  reason: string,
+  actor: string,
+  context: { env: Env; seam: Seam },
+  audit?: D1PreparedStatement,
+): Promise<LedgerEntry | null> {
+  if (reason.trim() === "") throw new RangeError("a return must state its reason");
+  if (actor.trim() === "") throw new RangeError("a return must name who gives it");
+  const insert = db
+    .prepare(
+      `INSERT INTO ledger_entries (owner_id, kind, reason, seconds, job_id, actor)
+       SELECT used.owner_id, 'return', ?, used.seconds, used.job_id, ?
+         FROM ledger_entries used JOIN jobs ON jobs.id = used.job_id AND jobs.owner_id = used.owner_id
+        WHERE used.job_id = ? AND used.kind = 'use'
+          AND jobs.status = 'failed' AND jobs.failure_category = 'user_fault'
+       ON CONFLICT (job_id, kind) DO NOTHING
+       RETURNING *`,
+    )
+    .bind(reason.trim(), actor.trim(), jobId);
+  const [written] = await db.batch<LedgerRow>(audit === undefined ? [insert] : [insert, audit]);
+  const row = written?.results[0];
+  if (row === undefined) return null;
+  const entry = toEntry(row);
+  await tellLedgerEntry(context.env, context.seam, { ownerId: row.owner_id, seconds: entry.seconds, kind: entry.kind });
+  return entry;
+}
+
 /** The user's ledger entries, oldest first. */
 export async function listLedger(db: D1Database, userId: string): Promise<LedgerEntry[]> {
   const { results } = await db
@@ -124,12 +188,14 @@ export async function listLedger(db: D1Database, userId: string): Promise<Ledger
 
 /**
  * The user's solver time used since `since` (an ISO 8601 time): their uses less their returns
- * written from then on, in whole seconds. Grants are not use.
+ * written from then on, in whole seconds, never below 0. Grants are not use. A return counts on
+ * the day it is written (ADR-169), so a job used on an earlier day and reclassified within the
+ * span would take the sum below 0; the span then shows 0 (ADR-189 item 7).
  */
 export async function usedSince(db: D1Database, userId: string, since: string): Promise<number> {
   const row = await db
     .prepare(
-      `SELECT COALESCE(SUM(CASE kind WHEN 'use' THEN seconds WHEN 'return' THEN -seconds ELSE 0 END), 0) AS used
+      `SELECT MAX(0, COALESCE(SUM(CASE kind WHEN 'use' THEN seconds WHEN 'return' THEN -seconds ELSE 0 END), 0)) AS used
          FROM ledger_entries WHERE owner_id = ? AND created_at >= ?`,
     )
     .bind(userId, since)

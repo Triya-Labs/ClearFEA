@@ -192,7 +192,7 @@ describe("reasons (SPEC 16.1 item 2, reading 11)", () => {
 
   it("refuses cancel and re-queue without a reason, changing nothing, and stores the one given", async () => {
     const job = await heldJob(BOB);
-    for (const action of ["cancel", "requeue"]) {
+    for (const action of ["cancel", "requeue", "reclassify"]) {
       for (const json of MISSING) {
         const response = await call("POST", `/api/admin/jobs/${job.id}/${action}`, { cookie: alice, json });
         expect(response.status, `${action} ${JSON.stringify(json)}`).toBe(400);

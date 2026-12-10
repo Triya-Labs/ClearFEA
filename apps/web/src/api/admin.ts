@@ -95,7 +95,7 @@ export function fetchAdminJobLog(jobId: string, after: number): Promise<ApiResul
   );
 }
 
-export function adminJobAction(jobId: string, action: "cancel" | "requeue", reason: string): Promise<ApiResult<AdminJobResponse>> {
+export function adminJobAction(jobId: string, action: "cancel" | "requeue" | "reclassify", reason: string): Promise<ApiResult<AdminJobResponse>> {
   return apiRequest("POST", `/api/admin/jobs/${encodeURIComponent(jobId)}/${action}`, validateAdminJobResponse, { reason });
 }
 
