@@ -238,6 +238,11 @@ describe("job wait (M11.2)", () => {
   it("gives a queued job its place among every user's queued jobs, and nothing once it has finished", async () => {
     const first = await createJob(env.DB, "bob", "noop");
     const second = await createJob(env.DB, "alice", "noop");
+    // Jobs made back to back can share a millisecond, and the queue breaks that tie by id.
+    await env.DB.batch([
+      env.DB.prepare("UPDATE jobs SET created_at = '2026-01-01T00:00:00.000Z' WHERE id = ?").bind(first.id),
+      env.DB.prepare("UPDATE jobs SET created_at = '2026-01-01T00:00:01.000Z' WHERE id = ?").bind(second.id),
+    ]);
     expect(await jobWait(env, "alice", second.id)).toEqual({
       status: "queued",
       queuePosition: 2,

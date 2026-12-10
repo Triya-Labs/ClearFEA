@@ -1192,7 +1192,8 @@ describe("named meshes (M15.2)", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Fine, incomplete" }));
-    expect(tree().getByRole("button", { name: "Coarse (used by runs), complete" })).toBeTruthy();
+    // The tree item opens before the meshes list has answered; wait for it.
+    expect(await tree().findByRole("button", { name: "Coarse (used by runs), complete" })).toBeTruthy();
     expect(screen.queryByText(/^Mesh: /)).toBeNull();
     fireEvent.click(settings().getByRole("button", { name: "Generate mesh" }));
     expect(await settings().findByText("9,000")).toBeTruthy();
@@ -3164,7 +3165,10 @@ describe("project tree (M15.1)", () => {
       }),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Simulations" }));
+    // The tree's headings come before the project's lists answer; wait for both lists.
+    expect(await screen.findByRole("button", { name: "plate.step, complete" })).toBeTruthy();
+    expect(await tree().findByRole("button", { name: "Bolt load, incomplete" })).toBeTruthy();
+    fireEvent.click(tree().getByRole("button", { name: "Simulations" }));
     const panel = within(settings().getByRole("region", { name: "Simulations" }));
     expect(panel.getByLabelText("Name")).toHaveProperty("value", "Simulation 3");
     // Offered on the geometry shown first.
