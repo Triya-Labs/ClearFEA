@@ -15,6 +15,7 @@ import {
   type MeshView,
   type SimulationSpec,
 } from "@clearfea/spec";
+import { levelShown, ORDER_LEVEL, useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import { QuantityInput } from "../units/QuantityInput";
 import { Notes } from "./ItemPanels";
@@ -170,6 +171,9 @@ export function MeshPanel({
   const meshing = mesh?.status === "meshing";
   const current = meshIsCurrent(spec, mesh);
   const canGenerate = size !== null && saved && !requesting && !meshing && !(current && mesh?.status === "ready");
+  // Choosing first-order elements is an L2 setting (SPEC 5, linear tetrahedra): Simple mode shows
+  // the order without the choice (M19.2d).
+  const orderChosen = levelShown(useMode(), ORDER_LEVEL);
   return (
     <section className="setup-panel" aria-label="Mesh">
       <h2 className="pane-title">{named?.name ?? "Mesh"}</h2>
@@ -202,18 +206,29 @@ export function MeshPanel({
         onChange={(next) => onChange({ ...spec, mesh: { ...spec.mesh, size: next } })}
       />
       <div className="field">
-        <label htmlFor="mesh-order">Element order</label>
-        <select
-          id="mesh-order"
-          value={order}
-          onChange={(event) => onChange({ ...spec, mesh: { ...spec.mesh, order: Number(event.target.value) as ElementOrder } })}
-        >
-          {orders.map((o) => (
-            <option key={o.order} value={o.order}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+        {orderChosen ? (
+          <>
+            <label htmlFor="mesh-order">Element order</label>
+            <select
+              id="mesh-order"
+              value={order}
+              onChange={(event) => onChange({ ...spec, mesh: { ...spec.mesh, order: Number(event.target.value) as ElementOrder } })}
+            >
+              {orders.map((o) => (
+                <option key={o.order} value={o.order}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </>
+        ) : (
+          <>
+            <span>Element order</span>
+            <span className="field-value">
+              {orders.find((o) => o.order === order)?.label}
+            </span>
+          </>
+        )}
         <span className="field-hint">
           {order === 2
             ? "Edges follow curved faces. Recommended for stresses."

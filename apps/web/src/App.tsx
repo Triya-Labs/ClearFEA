@@ -17,6 +17,7 @@ import {
   sameMeshSettings,
   specRunKind,
   specSolver,
+  type InterfaceMode,
   type SessionUser,
   type SimulationSpec,
   type SimulationView,
@@ -26,6 +27,7 @@ import {
 import { X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminPage } from "./admin/AdminPage";
+import { fetchProfile } from "./api/profile";
 import { fetchSession, signOut } from "./api/session";
 import { UsagePage } from "./billing/UsagePage";
 import { ProfilePage } from "./profile/ProfilePage";
@@ -34,10 +36,13 @@ import type { StepPreview } from "./geometry/stepPreview";
 import { HomePage } from "./home/HomePage";
 import { storeThumbnail } from "./home/thumbnail";
 import { TestJobs } from "./jobs/TestJobs";
+import { advancedChanges, DEFAULT_MODE, ModeContext, modeOf } from "./commands/modes";
 import type { WorkbenchContext, Workspace } from "./commands/types";
 import { placeOf, workspaceEntry, workspaceMarks, workspaceOfKey } from "./commands/workspaces";
 import { AppHeader, WorkspaceSwitcher } from "./layout/AppHeader";
 import { Dock, type DockTab, MessagePop, usePoppedMessages } from "./layout/Dock";
+import { AdvancedNote } from "./layout/AdvancedNote";
+import { ModeSwitch } from "./layout/ModeSwitch";
 import { AppMenu, HelpMenu, UserMenu } from "./layout/HeaderMenus";
 import { countsOf, type Message, messagesOf } from "./layout/messages";
 import { UsageMeter } from "./layout/UsageMeter";
@@ -164,6 +169,9 @@ export function App() {
   // The projects home opens asking for a new project's name after New project (M19.2c).
   const [startNew, setStartNew] = useState(false);
   const [theme, setTheme] = useTheme();
+  // The mode the user's simulations open in (SPEC 0.6, M19.2d), read from the profile once signed
+  // in; Advanced until it is read, or when it cannot be.
+  const [userMode, setUserMode] = useState<InterfaceMode>(DEFAULT_MODE);
 
   useEffect(() => {
     let current = true;
@@ -177,6 +185,18 @@ export function App() {
       current = false;
     };
   }, []);
+
+  const signedInId = session.kind === "signedIn" ? session.user.id : null;
+  useEffect(() => {
+    if (signedInId === null) return;
+    let current = true;
+    fetchProfile().then((result) => {
+      if (current && result.kind === "ok") setUserMode(result.value.interfaceMode);
+    });
+    return () => {
+      current = false;
+    };
+  }, [signedInId]);
 
   useEffect(() => {
     const back = () => setPage(currentPage());
@@ -255,9 +275,10 @@ export function App() {
         <ProfilePage
           onClose={() => setProfileOpen(false)}
           onSignedOut={signedOut}
-          onChanged={(profile) =>
-            setSession((now) => (now.kind === "signedIn" ? { ...now, user: { ...now.user, name: profile.name } } : now))
-          }
+          onChanged={(profile) => {
+            setSession((now) => (now.kind === "signedIn" ? { ...now, user: { ...now.user, name: profile.name } } : now));
+            setUserMode(profile.interfaceMode);
+          }}
         />
       )}
     </>
@@ -269,6 +290,7 @@ export function App() {
         key={page.id}
         projectId={page.id}
         user={user}
+        userMode={userMode}
         theme={theme}
         onTheme={setTheme}
         onHome={() => navigate(WORKBENCH_PATH)}
@@ -317,6 +339,7 @@ type Offer = {
 function Workbench({
   projectId,
   user,
+  userMode,
   theme,
   onTheme: setTheme,
   onHome,
@@ -329,6 +352,8 @@ function Workbench({
 }: {
   projectId: string;
   user: SessionUser;
+  /** The mode the user's simulations open in unless one names its own (SPEC 0.6). */
+  userMode: InterfaceMode;
   theme: Theme;
   onTheme: (next: Theme) => void;
   onHome: () => void;
@@ -443,7 +468,11 @@ function Workbench({
   // The simulation needs its own geometry loaded; while another is still shown, it waits.
   const simulation = useSimulation(geometry !== null && geometry.id === shownGeometryId ? geometry : null, openSimulationId, signedOut);
   const { setup, edit } = simulation;
+  // Simple or Advanced (SPEC 0.6, 13.2 rule 5; M19.2d): the open simulation's own mode, else the user's.
+  const mode = setup.kind === "open" ? modeOf(simulation.mode, userMode) : userMode;
   const spec = setup.kind === "open" ? setup.spec : null;
+  // The items whose L2 or L3 settings are not their defaults, badged in Simple mode (SPEC 0.6).
+  const advancedNow = useMemo(() => (spec === null ? new Map<string, readonly string[]>() : advancedChanges(spec)), [spec]);
   const meshes = useMesh(setup.kind === "open" ? setup.id : null, signedOut);
   // The named mesh runs use (M15.2, ADR-135) and its latest mesh.
   const chosenId = spec === null ? null : chosenMeshId(spec);
@@ -1262,6 +1291,7 @@ function Workbench({
   };
 
   return (
+    <ModeContext.Provider value={mode}>
     <UnitSystemProvider value={unitSystem}>
     <div
       className={`shell${treeShown ? "" : " shell-no-tree"}${settingsShown ? "" : " shell-no-settings"}${viewerFull ? " shell-viewer-full" : ""}`}
@@ -1303,6 +1333,7 @@ function Workbench({
         setup={setup}
         bodyLabels={bodyLabels}
         statuses={treeStatuses}
+        advanced={mode === "simple" ? advancedNow : undefined}
         runs={runs.runs}
         shownRunId={run?.id ?? null}
         onPickRun={showRun}
@@ -1347,7 +1378,16 @@ function Workbench({
           </button>
         </div>
       )}
-      <SettingsPanel>
+      <SettingsPanel
+        modeSwitch={
+          setup.kind === "open" && !showGeometry ? (
+            <>
+              <ModeSwitch mode={mode} own={simulation.mode} user={userMode} problem={simulation.modeProblem} onChange={simulation.setMode} />
+              {mode === "simple" && advancedNow.has(selected) && <AdvancedNote changes={advancedNow.get(selected) ?? []} />}
+            </>
+          ) : undefined
+        }
+      >
         {/* Kept mounted while hidden: it loads the geometry and follows its import. */}
         <div hidden={!showGeometry}>
           <GeometryPanel
@@ -1414,5 +1454,6 @@ function Workbench({
       />
     </div>
     </UnitSystemProvider>
+    </ModeContext.Provider>
   );
 }

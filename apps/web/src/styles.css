@@ -2048,6 +2048,12 @@ fieldset.field {
   line-height: 15px;
 }
 
+/* "Advanced settings changed" on a tree row in Simple mode (SPEC 0.6, M19.2d). */
+.tree-advanced {
+  flex: none;
+  color: var(--warn);
+}
+
 .mark {
   flex: none;
   width: 8px;
@@ -3482,4 +3488,92 @@ details > summary {
 .shell-viewer-full > .dock,
 .shell-viewer-full > .pane-status {
   display: none;
+}
+
+/* The Simple/Advanced switch at the top of the settings panel (SPEC 13.1, M19.2d). */
+.mode-switch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.mode-switch-buttons {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--pane-2);
+}
+
+.mode-switch-button {
+  position: relative;
+  flex: 1;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* The radio itself is drawn as the whole button. */
+.mode-switch-button input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.mode-switch-button:hover {
+  background: var(--row-hover);
+  color: var(--text);
+}
+
+.mode-switch-button:has(input:checked) {
+  background: var(--pane);
+  color: var(--accent-text);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 12%);
+}
+
+.mode-switch-button:has(input:focus-visible) {
+  box-shadow: var(--focus);
+}
+
+.mode-switch-buttons:disabled .mode-switch-button {
+  cursor: progress;
+}
+
+.mode-switch-hint {
+  margin: 0;
+}
+
+/* A panel's line saying which of its settings Simple mode hides (SPEC 0.6, M19.2d). */
+.advanced-note {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  font-size: var(--text-sm);
+}
+
+.advanced-note svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+/* A setting shown without its choice, such as the element order in Simple mode (M19.2d). */
+.field-value {
+  color: var(--text);
+  font-size: var(--text-md);
 }

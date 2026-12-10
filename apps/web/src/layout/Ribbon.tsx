@@ -14,9 +14,13 @@
 // The ribbon folds to its tabs alone (SPEC 13.1, Ctrl+F1 or its own button; M19.2c, ADR-180).
 // Folded, a click on a tab shows that tab's commands over the viewer until one is used, the
 // pointer goes down elsewhere or Escape is pressed.
+//
+// Simple mode trims it to the L1 commands, without the greyed ones (SPEC 13.2 rules 5 and 6,
+// M19.2d, ADR-183); a group left with none is not drawn.
 
 import { ChevronUp, Pin } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { entryShown, useMode } from "../commands/modes";
 import { Command } from "../commands/parts";
 import { entriesOf } from "../commands/registry";
 import type { CommandEntry, RegistryEntry, ResultContext, WorkbenchContext, Workspace } from "../commands/types";
@@ -71,7 +75,8 @@ function drawn<Context>(entry: CommandEntry<Context>, context: Context): ReactNo
 /**
  * A group drawn from the registry: each entry offered now, as its context says it looks, a
  * button for a command and its control for a list or a command with several parts. An entry of
- * the run shown is offered only while a run with results is shown.
+ * the run shown is offered only while a run with results is shown. Simple mode offers only the
+ * L1 commands the workbench does (SPEC 13.2 rules 5 and 6, M19.2d).
  */
 function CommandGroup({
   label,
@@ -84,7 +89,9 @@ function CommandGroup({
   workbench: WorkbenchContext;
   results: ResultContext | null;
 }) {
+  const mode = useMode();
   const offered = entries.flatMap((entry) => {
+    if (!entryShown(mode, entry)) return [];
     const element = entry.needs === "workbench" ? drawn(entry, workbench) : results === null ? null : drawn(entry, results);
     return element === null ? [] : [{ id: entry.id, element }];
   });

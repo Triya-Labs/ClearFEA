@@ -7,6 +7,10 @@
 // (M7.6) and draw the report's figures (M7.2), all through the UI. The model is a 40 × 20 × 10 mm block (e2e/block.py), fixed at its
 // x = 40 mm end and pressed on its top face, z = 10 mm. Both faces look towards the viewer's
 // starting camera, so they can be clicked without turning the model.
+//
+// With CLEARFEA_E2E_MODE=simple the same steps run in Simple mode (M19.2d, ADR-183): alice's
+// profile is set to Simple first and back to Advanced at the end, and the one L2 setting the test
+// changes, the equation solver, is reached by switching that simulation to Advanced and back.
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { deflateSync } from "node:zlib";
@@ -15,6 +19,17 @@ import { newProject, userMenu } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
+const SIMPLE = process.env.CLEARFEA_E2E_MODE === "simple";
+
+/** Sets the mode alice's simulations open in (M19.2d); the page reads it when it loads. */
+async function setMode(page: Page, interfaceMode: "simple" | "advanced"): Promise<void> {
+  const reply = await page.request.patch("/api/profile", { data: { interfaceMode } });
+  expect(reply.ok()).toBe(true);
+}
+
+test.afterEach(async ({ page }) => {
+  if (SIMPLE) await setMode(page, "advanced");
+});
 
 type Face = { tag: number; bbox: number[] };
 
@@ -118,6 +133,11 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await page.getByLabel("Login").fill("alice");
     await page.getByLabel("Password").fill("alice-local");
     await page.getByRole("button", { name: "Sign in" }).click();
+    if (SIMPLE) {
+      await expect(page.getByRole("button", { name: "User menu" })).toBeVisible();
+      await setMode(page, "simple");
+      await page.reload();
+    }
     await newProject(page, "E-01 block");
   });
 
@@ -215,6 +235,12 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(estimate).toContainText(/about [\d.]+ (MiB|GiB) at its peak/);
     await expect(estimate.getByLabel("Machine size")).toHaveCount(0);
     await page.screenshot({ path: `${OUT}/e01-estimate.png` });
+    // In Simple mode the solver is chosen automatically (SPEC 10.1): it is chosen in Advanced.
+    const modes = settings.getByRole("group", { name: "Interface mode" });
+    if (SIMPLE) {
+      await expect(control.getByRole("region", { name: "Solver", exact: true })).toHaveCount(0);
+      await modes.getByRole("radio", { name: "Advanced" }).check();
+    }
     // The equation solver (ADR-063): PaStiX by default; an iterative one shows its accuracy note.
     const solver = control.getByRole("region", { name: "Solver", exact: true });
     const choice = solver.getByLabel("Equation solver");
@@ -225,6 +251,11 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await choice.selectOption("pastix");
     await expect(solver).not.toContainText("Iterative solvers stop");
     await page.screenshot({ path: `${OUT}/e01-solver.png` });
+    if (SIMPLE) {
+      await settings.getByRole("button", { name: "Use my default (Simple)" }).click();
+      await expect(modes.getByRole("radio", { name: "Simple" })).toBeChecked();
+      await expect(solver).toHaveCount(0);
+    }
     await expect(control.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     await control.getByRole("button", { name: "Run", exact: true }).click();
     await expect(run.getByRole("heading", { name: "Run 1" })).toBeVisible();

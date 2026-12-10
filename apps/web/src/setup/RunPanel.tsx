@@ -64,6 +64,7 @@ import {
 import { Fragment, useEffect, useState } from "react";
 import { runFileUrl } from "../api/runs";
 import { duration, memory } from "../billing/estimate";
+import { levelShown, SOLVER_LEVEL, useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import type { Deformation } from "../layout/Viewer";
 import { fromSi } from "../units/convert";
@@ -1116,6 +1117,10 @@ export function SimulationControlPanel({
   // The stop limit's multiplier as typed; kept for the next run while the panel is open.
   const [multiplier, setMultiplier] = useState(String(DEFAULT_STOP_MULTIPLIER));
   const factor = stopMultiplier(multiplier);
+  // The equation solver is chosen automatically at L1 and by hand at L2 (SPEC 10.1, M19.2d):
+  // Simple mode shows the choice only when the solver chosen cannot solve this analysis.
+  const kind = specRunKind(currentSpec);
+  const solverShown = levelShown(useMode(), SOLVER_LEVEL) || runSolverProblem(solver, kind) !== null;
   return (
     <section className="setup-panel" aria-label="Simulation control">
       <h2 className="pane-title">Simulation control</h2>
@@ -1123,7 +1128,7 @@ export function SimulationControlPanel({
         A run solves the setup as it is saved now, on {meshName}, and keeps a frozen copy of it. Change anything and run
         again to make another run; earlier runs and their results stay under Runs.
       </p>
-      <SolverChoice solver={solver} order={meshOrder} kind={specRunKind(currentSpec)} onChange={onSolverChange} />
+      {solverShown && <SolverChoice solver={solver} order={meshOrder} kind={kind} onChange={onSolverChange} />}
       <Estimate state={estimate} multiplier={multiplier} onMultiplierChange={setMultiplier} />
       <button
         type="button"

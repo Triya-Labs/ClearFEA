@@ -4,7 +4,7 @@
 // the browsers they are signed in on, and a download of everything ClearFEA keeps about them.
 // Drawn over the page, as the Usage and admin pages are.
 
-import type { DefaultTitleBlock, ReportBranding, SignInSessionListResponse, UserProfile } from "@clearfea/spec";
+import type { DefaultTitleBlock, InterfaceMode, ReportBranding, SignInSessionListResponse, UserProfile } from "@clearfea/spec";
 import { useCallback, useEffect, useId, useState } from "react";
 import {
   deletePicture,
@@ -33,9 +33,17 @@ type Outcome = { kind: "ok"; message: string } | { kind: "failed"; problem: stri
 interface Draft {
   name: string;
   defaultUnitSystem: string;
+  /** The mode the user's simulations open in (SPEC 0.6, M19.2d). */
+  interfaceMode: InterfaceMode;
   titleBlock: DefaultTitleBlock;
   companyName: string;
 }
+
+/** The two modes of SPEC 0.6, as the profile offers them. */
+const MODES: { mode: InterfaceMode; label: string; hint: string }[] = [
+  { mode: "simple", label: "Simple", hint: "The essential commands and settings, each with a default that gives a valid run." },
+  { mode: "advanced", label: "Advanced", hint: "Every command and setting, the analyst's and the expert's too." },
+];
 
 const NAME_FIELDS: { field: keyof DefaultTitleBlock; label: string }[] = [
   { field: "preparedBy", label: "Prepared by" },
@@ -47,6 +55,7 @@ function draftOf(profile: UserProfile, branding: ReportBranding): Draft {
   return {
     name: profile.name,
     defaultUnitSystem: profile.defaultUnitSystem,
+    interfaceMode: profile.interfaceMode,
     titleBlock: profile.titleBlock,
     companyName: branding.companyName,
   };
@@ -167,10 +176,16 @@ export function ProfilePage({
     const profileChanged =
       draft.name !== saved.name ||
       draft.defaultUnitSystem !== saved.defaultUnitSystem ||
+      draft.interfaceMode !== saved.interfaceMode ||
       JSON.stringify(draft.titleBlock) !== JSON.stringify(saved.titleBlock);
     const [profileResult, brandingResult] = await Promise.all([
       profileChanged
-        ? saveProfile({ name: draft.name, defaultUnitSystem: draft.defaultUnitSystem, titleBlock: draft.titleBlock })
+        ? saveProfile({
+            name: draft.name,
+            defaultUnitSystem: draft.defaultUnitSystem,
+            titleBlock: draft.titleBlock,
+            ...(draft.interfaceMode === saved.interfaceMode ? {} : { interfaceMode: draft.interfaceMode }),
+          })
         : Promise.resolve(null),
       draft.companyName === saved.companyName ? Promise.resolve(null) : saveCompanyName(draft.companyName),
     ]);
@@ -277,6 +292,29 @@ export function ProfilePage({
             </select>
           </div>
           <span className="field-hint">New projects start in this unit system. A project keeps its own once made.</span>
+        </fieldset>
+
+        <fieldset className="setup-bodies">
+          <legend>Interface mode</legend>
+          {MODES.map(({ mode, label, hint }) => (
+            <div key={mode}>
+              <label className="checkbox">
+                <input
+                  type="radio"
+                  name="interface-mode"
+                  value={mode}
+                  checked={draft.interfaceMode === mode}
+                  onChange={() => edit({ interfaceMode: mode })}
+                />
+                {label}
+              </label>
+              <p className="field-hint">{hint}</p>
+            </div>
+          ))}
+          <span className="field-hint">
+            Your simulations open in this mode. The switch at the top of a simulation's settings changes it for that
+            simulation alone. Neither changes a setup.
+          </span>
         </fieldset>
 
         <fieldset className="setup-bodies">

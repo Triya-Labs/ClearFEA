@@ -3770,3 +3770,163 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     expect(screen.queryByRole("menu", { name: "Help" })).toBeNull();
   });
 });
+
+describe("Simple and Advanced modes (M19.2d)", () => {
+  const PROFILE = {
+    id: "a",
+    login: "alice",
+    name: "Alice",
+    email: null,
+    picture: null,
+    defaultUnitSystem: "metric-mm",
+    titleBlock: { preparedBy: "", checkedBy: "", approvedBy: "" },
+    signIn: "password",
+    createdAt: "2026-10-14T12:00:00.000Z",
+  };
+  const profileRoute = (interfaceMode: "simple" | "advanced"): Record<string, Route> => ({
+    "GET /api/profile": { status: 200, json: { profile: { ...PROFILE, interfaceMode } } },
+  });
+  /** Answers PUT /mode as the API does, recording each mode sent. */
+  const modes = (spec: SimulationSpec) => {
+    const sent: unknown[] = [];
+    const route = (init?: RequestInit): Reply => {
+      const { mode } = JSON.parse(String(init?.body)) as { mode: unknown };
+      sent.push(mode);
+      return { status: 200, json: { simulation: { ...simulation(spec), mode } } };
+    };
+    return { sent, route };
+  };
+  const modeSwitch = () => within(settings().getByRole("group", { name: "Interface mode" }));
+  const ribbon = () => within(screen.getByRole("toolbar", { name: "Ribbon" }));
+  const go = (name: string) =>
+    fireEvent.click(within(screen.getByRole("tablist", { name: "Workspaces" })).getByRole("tab", { name: new RegExp(`^${name}`) }));
+  const tab = (name: string) => fireEvent.click(ribbon().getByRole("tab", { name }));
+
+  it("opens a simulation saved before the modes unchanged, in the user's mode, and saves nothing", async () => {
+    const fetchMock = serve(routes([simulation(supported)], profileRoute("advanced")));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    expect(await settings().findByRole("combobox", { name: "Equation solver" })).toBeTruthy();
+    expect((modeSwitch().getByRole("radio", { name: "Advanced" }) as HTMLInputElement).checked).toBe(true);
+    expect(settings().getByText("Your default, from your profile.")).toBeTruthy();
+    // Opening it writes nothing: no setup and no mode.
+    expect(fetchMock.mock.calls.filter(([, init]) => (init?.method ?? "GET") !== "GET" && init?.method !== "POST")).toEqual([]);
+  });
+
+  it("trims the ribbon, the panels and the help menu to L1 in Simple mode, without greyed commands", async () => {
+    serve(routes([simulation(supported)], profileRoute("simple")));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    await waitFor(() => expect((modeSwitch().getByRole("radio", { name: "Simple" }) as HTMLInputElement).checked).toBe(true));
+    // The solver is chosen automatically at L1 (SPEC 10.1).
+    expect(settings().queryByRole("combobox", { name: "Equation solver" })).toBeNull();
+    expect(settings().getByRole("button", { name: "Run" })).toBeTruthy();
+    go("Model");
+    tab("Supports");
+    expect(ribbon().getByRole("button", { name: "Fixed" })).toBeTruthy();
+    expect(ribbon().queryByRole("button", { name: "Elastic support" })).toBeNull();
+    expect(ribbon().queryByRole("button", { name: "Symmetry" })).toBeNull();
+    tab("Loads");
+    expect(ribbon().getByRole("button", { name: "Force" })).toBeTruthy();
+    expect(ribbon().queryByRole("button", { name: "Remote force and moment" })).toBeNull();
+    expect(ribbon().queryByRole("group", { name: "Cases commands" })).toBeNull();
+    go("Solve");
+    expect(ribbon().queryByRole("group", { name: "Solver commands" })).toBeNull();
+    expect(ribbon().queryByRole("group", { name: "Check commands" })).toBeNull();
+    // The Loads group's panel offers the L1 loads only.
+    fireEvent.click(tree().getByRole("button", { name: /^Loads,/ }));
+    const adds = within(await settings().findByRole("region", { name: "Loads" })).getAllByRole("button").map((b) => b.textContent);
+    expect(adds).toEqual(["Add a pressure", "Add a force", "Add gravity", "Add a temperature change"]);
+    // The mesh shows its element order without the choice.
+    fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
+    const mesh = within(await settings().findByRole("region", { name: "Mesh" }));
+    expect(mesh.queryByRole("combobox", { name: "Element order" })).toBeNull();
+    expect(mesh.getByText("Second order (10-node tetrahedra)")).toBeTruthy();
+    // Help leaves out what is not built yet.
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    const help = within(screen.getByRole("menu", { name: "Help" }));
+    expect(help.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide"]);
+  });
+
+  it("switches one simulation to Advanced and back to the user's mode, saving the mode and never the setup", async () => {
+    const { sent, route } = modes(supported);
+    const fetchMock = serve(routes([simulation(supported)], { ...profileRoute("simple"), "PUT /api/simulations/s1/mode": route }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    await waitFor(() => expect((modeSwitch().getByRole("radio", { name: "Simple" }) as HTMLInputElement).checked).toBe(true));
+    fireEvent.click(modeSwitch().getByRole("radio", { name: "Advanced" }));
+    expect(await settings().findByRole("combobox", { name: "Equation solver" })).toBeTruthy();
+    expect(sent).toEqual(["advanced"]);
+    expect(settings().getByText("For this simulation only.")).toBeTruthy();
+    go("Model");
+    tab("Supports");
+    expect(ribbon().getByRole("button", { name: "Elastic support" })).toBeTruthy();
+    tab("Loads");
+    expect(ribbon().getByRole("button", { name: "Remote force and moment" })).toBeTruthy();
+    tab("Supports");
+    fireEvent.click(settings().getByRole("button", { name: "Use my default (Simple)" }));
+    await waitFor(() => expect(settings().queryByRole("combobox", { name: "Equation solver" })).toBeNull());
+    expect(sent).toEqual(["advanced", null]);
+    expect(ribbon().queryByRole("button", { name: "Elastic support" })).toBeNull();
+    expect(fetchMock.mock.calls.some(([path]) => path === "/api/simulations/s1/spec")).toBe(false);
+  });
+
+  it("badges a node whose L2 setting is changed in Simple mode, and drops the badge when it is set back", async () => {
+    const { route: modeRoute } = modes(supported);
+    const { sent, route } = saves();
+    serve(
+      routes([simulation(supported)], {
+        ...profileRoute("simple"),
+        "PUT /api/simulations/s1/mode": modeRoute,
+        "PUT /api/simulations/s1/spec": route,
+        "GET /api/simulations/s1/estimate?solver=spooles&analysis=linear_static": { status: 200, json: { estimate: ESTIMATE } },
+      }),
+    );
+    render(<App />);
+    const control = () => tree().getByRole("button", { name: /^Simulation control,/ });
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    await waitFor(() => expect((modeSwitch().getByRole("radio", { name: "Simple" }) as HTMLInputElement).checked).toBe(true));
+    expect(control().getAttribute("aria-label")).not.toContain("advanced settings changed");
+    expect(settings().queryByRole("note", { name: "Advanced settings changed" })).toBeNull();
+    // An L2 setting is changed in Advanced mode...
+    fireEvent.click(modeSwitch().getByRole("radio", { name: "Advanced" }));
+    const solver = (await settings().findByRole("combobox", { name: "Equation solver" })) as HTMLSelectElement;
+    fireEvent.change(solver, { target: { value: "spooles" } });
+    await waitFor(() => expect(sent.at(-1)?.solver).toBe("spooles"));
+    // ...and Advanced mode draws no badge, since every setting is in view.
+    expect(control().getAttribute("aria-label")).not.toContain("advanced settings changed");
+    // Back in Simple mode the node carries it, and its panel says what differs.
+    fireEvent.click(modeSwitch().getByRole("radio", { name: "Simple" }));
+    await waitFor(() => expect(control().getAttribute("aria-label")).toContain("advanced settings changed"));
+    expect(control().getAttribute("title")).toContain("Equation solver: SPOOLES.");
+    expect(settings().getByRole("note", { name: "Advanced settings changed" }).textContent).toContain("Equation solver: SPOOLES.");
+    // Set back to its default, the badge goes.
+    fireEvent.click(modeSwitch().getByRole("radio", { name: "Advanced" }));
+    fireEvent.change(await settings().findByRole("combobox", { name: "Equation solver" }), { target: { value: "pastix" } });
+    await waitFor(() => expect(sent.at(-1)?.solver).toBe("pastix"));
+    fireEvent.click(modeSwitch().getByRole("radio", { name: "Simple" }));
+    await waitFor(() => expect(settings().queryByRole("combobox", { name: "Equation solver" })).toBeNull());
+    expect(control().getAttribute("aria-label")).not.toContain("advanced settings changed");
+    expect(settings().queryByRole("note", { name: "Advanced settings changed" })).toBeNull();
+  });
+
+  it("badges an Advanced support and a first-order mesh in Simple mode, and leaves their panels open to read", async () => {
+    const spec: SimulationSpec = {
+      ...supported,
+      mesh: { ...supported.mesh, order: 1 },
+      supports: [...supported.supports, { id: "elastic-1", type: "elastic", name: "Ground", faces: [4], stiffness: { value: 1, unit: "N/mm³" } }],
+    };
+    serve(routes([simulation(spec)], profileRoute("simple")));
+    render(<App />);
+    const ground = await screen.findByRole("button", { name: /^Ground,/ });
+    expect(ground.getAttribute("aria-label")).toContain("advanced settings changed");
+    expect(tree().getByRole("button", { name: /^Base,/ }).getAttribute("aria-label")).not.toContain("advanced settings changed");
+    expect(tree().getByRole("button", { name: /^Mesh 1,/ }).getAttribute("aria-label")).toContain("advanced settings changed");
+    fireEvent.click(ground);
+    expect((await settings().findByRole("note", { name: "Advanced settings changed" })).textContent).toContain("Elastic support is an Advanced support.");
+    expect(within(settings().getByRole("region", { name: "Elastic support" })).getByLabelText("Foundation stiffness")).toBeTruthy();
+    fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
+    expect(within(await settings().findByRole("region", { name: "Mesh" })).getByText("First order (4-node tetrahedra)")).toBeTruthy();
+    expect(settings().getByRole("note", { name: "Advanced settings changed" }).textContent).toContain("Element order: Linear.");
+  });
+});

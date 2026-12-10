@@ -8,6 +8,7 @@
 import {
   checkSimulationSpec,
   type GeometryView,
+  type InterfaceMode,
   type SimulationSpec,
   type SimulationView,
   type Topology,
@@ -16,7 +17,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchTopology } from "../api/geometries";
 import type { ApiResult } from "../api/request";
-import { createSimulation, getSimulation, saveSimulationSpec } from "../api/simulations";
+import { createSimulation, getSimulation, saveSimulationMode, saveSimulationSpec } from "../api/simulations";
 
 /** How long after the last edit the spec is saved, so typing a number is one save, not one per key. */
 export const SAVE_DELAY_MS = 400;
@@ -50,6 +51,10 @@ export function useSimulation(
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [starting, setStarting] = useState(false);
   const [startProblem, setStartProblem] = useState<string>();
+  // The open simulation's own interface mode, null to follow the user's (M19.2d, ADR-183). It is
+  // kept beside the setup, not in it: it is not part of the spec, and changing it saves no spec.
+  const [override, setOverride] = useState<{ id: string; mode: InterfaceMode | null } | null>(null);
+  const [modeProblem, setModeProblem] = useState<string>();
   // Edits since the simulation was opened; a save answers only for the revision it sent.
   const revision = useRef(0);
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -91,6 +96,8 @@ export function useSimulation(
       if (opened === null) return setSetup({ kind: "absent", topology: topology.value });
       if (opened.kind !== "ok") return;
       openId.current = opened.value.id;
+      setOverride({ id: opened.value.id, mode: opened.value.mode ?? null });
+      setModeProblem(undefined);
       setSetup({ kind: "open", id: opened.value.id, spec: opened.value.spec, topology: topology.value });
     });
     return () => {
@@ -112,6 +119,8 @@ export function useSimulation(
       }
       setStartProblem(undefined);
       openId.current = result.value.id;
+      setOverride({ id: result.value.id, mode: result.value.mode ?? null });
+      setModeProblem(undefined);
       setSetup({ kind: "open", id: result.value.id, spec: result.value.spec, topology: setup.topology });
       return result.value;
     },
@@ -147,5 +156,20 @@ export function useSimulation(
     return () => clearTimeout(timer);
   }, [open, failed]);
 
-  return { setup, save, start, starting, startProblem, edit };
+  /** Sets the open simulation's interface mode, or null to follow the user's (M19.2d). */
+  const setMode = useCallback(
+    async (mode: InterfaceMode | null): Promise<void> => {
+      const simulationId = openId.current;
+      if (simulationId === null) return;
+      const result = await saveSimulationMode(simulationId, mode);
+      if (openId.current !== simulationId) return;
+      const problem = failed(result);
+      setModeProblem(problem ?? undefined);
+      if (result.kind === "ok") setOverride({ id: simulationId, mode: result.value.mode ?? null });
+    },
+    [failed],
+  );
+
+  const mode = open !== null && override?.id === open.id ? override.mode : null;
+  return { setup, save, start, starting, startProblem, edit, mode, setMode, modeProblem };
 }

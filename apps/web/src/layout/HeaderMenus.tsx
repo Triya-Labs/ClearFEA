@@ -5,7 +5,8 @@
 //   registry's entries of the Tools tab's File group (so the menu and the ribbon cannot differ),
 //   then the projects opened most recently.
 // - Help: the registry's entries of the Tools tab's Help group (User guide, Keyboard map,
-//   Feedback), those not built yet shown as the ribbon shows them.
+//   Feedback), those not built yet shown as the ribbon shows them. In Simple mode both menus
+//   leave out what the ribbon leaves out: L2 and L3 commands and greyed ones (M19.2d, ADR-183).
 // - The user menu: who is signed in, then Profile, Usage, Admin (for the admin) and Sign out,
 //   which stood in the status bar before.
 
@@ -13,6 +14,7 @@ import type { SessionUser } from "@clearfea/spec";
 import { ChevronDown, CircleHelp, FolderClosed, Gauge, LogOut, Shield, UserRound } from "lucide-react";
 import { useCallback, useState } from "react";
 import { fetchHome } from "../api/projects";
+import { entryShown, useMode } from "../commands/modes";
 import { command, entriesOf } from "../commands/registry";
 import type { RegistryEntry, WorkbenchContext } from "../commands/types";
 import { recentOf } from "../home/tree";
@@ -50,6 +52,7 @@ export function AppMenu({
   projectId: string | null;
   onOpenProject: (id: string) => void;
 }) {
+  const mode = useMode();
   const [recent, setRecent] = useState<Recent>({ kind: "loading" });
   // The list is read each time the menu opens, so it follows what was opened meanwhile.
   const load = useCallback(() => {
@@ -62,7 +65,9 @@ export function AppMenu({
     });
   }, []);
   const entries: MenuEntry[] = [
-    ...APP_MENU_COMMANDS.map((id) => entryItem(command(id), context)),
+    ...APP_MENU_COMMANDS.map((id) => command(id))
+      .filter((entry) => entryShown(mode, entry))
+      .map((entry) => entryItem(entry, context)),
     { kind: "separator" },
     { kind: "heading", label: "Recent" },
     ...(recent.kind === "loading"
@@ -106,13 +111,15 @@ export function AppMenu({
 
 /** The help menu: the Tools tab's Help group, the same in every workspace. */
 export function HelpMenu({ context }: { context: WorkbenchContext }) {
+  const mode = useMode();
+  const entries = entriesOf("prepare", "Tools", "Help").filter((entry) => entryShown(mode, entry));
   return (
     <Menu
       label="Help"
       title="Help"
       className="header-menu"
       align="end"
-      entries={entriesOf("prepare", "Tools", "Help").map((entry) => entryItem(entry, context))}
+      entries={entries.map((entry) => entryItem(entry, context))}
       button={<CircleHelp size={17} aria-hidden="true" />}
     />
   );

@@ -9,6 +9,8 @@
 // A steady-state thermal analysis has no supports, so their group is left out unless the setup still lists some to delete.
 // Each row of the open simulation carries a complete / incomplete / error mark; selecting a row opens its settings.
 // Since the UI redesign (ADR-094) each row has an icon for its kind of item.
+// In Simple mode a row whose L2 or L3 settings are not their defaults carries the "advanced
+// settings changed" badge, so that nothing is hidden from a reviewer (SPEC 0.6, M19.2d).
 
 import {
   chosenMeshId,
@@ -39,10 +41,12 @@ import {
   Scan,
   Settings2,
   Shapes,
+  SlidersHorizontal,
   Target,
   Zap,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { ADVANCED_CHANGED } from "../commands/modes";
 import { runName } from "../setup/RunsPanel";
 import { bodyItem, type Group, type ItemStatus, type Mark, runStatus, worst } from "../setup/spec";
 import type { Setup } from "../setup/useSimulation";
@@ -74,6 +78,7 @@ function Row({
   depth = 0,
   icon: Icon,
   badge,
+  advanced,
 }: {
   id: string;
   label: string;
@@ -85,20 +90,28 @@ function Row({
   onSelect: (id: string) => void;
   depth?: number;
   icon: LucideIcon;
+  /** In Simple mode, what differs from the defaults among the row's L2 and L3 settings. */
+  advanced?: readonly string[];
 }) {
   const mark = status === null ? null : (status?.mark ?? "incomplete");
+  const changed = advanced !== undefined && advanced.length > 0;
   return (
     <button
       type="button"
       className={`tree-row tree-depth-${depth}`}
       aria-current={current ? "true" : undefined}
-      aria-label={[badge === undefined ? label : `${label} (${badge})`, ...(mark === null ? [] : [markLabels[mark]])].join(", ")}
-      title={status?.notes.join(" ")}
+      aria-label={[
+        badge === undefined ? label : `${label} (${badge})`,
+        ...(mark === null ? [] : [markLabels[mark]]),
+        ...(changed ? [ADVANCED_CHANGED] : []),
+      ].join(", ")}
+      title={changed ? [...(status?.notes ?? []), `Advanced settings changed: ${advanced.join(" ")}`].join(" ") : status?.notes.join(" ")}
       onClick={() => onSelect(id)}
     >
       <Icon className="tree-icon" size={15} strokeWidth={1.8} aria-hidden="true" />
       <span className="tree-label">{label}</span>
       {badge !== undefined && <span className="tree-badge">{badge}</span>}
+      {changed && <SlidersHorizontal className="tree-advanced" size={12} strokeWidth={2} aria-hidden="true" />}
       {mark !== null && <span className={`mark mark-${mark}`} aria-hidden="true" />}
     </button>
   );
@@ -160,6 +173,7 @@ export function SimulationTree({
   runs = [],
   shownRunId = null,
   onPickRun,
+  advanced,
 }: {
   /** The open project's name, the tree's title; null while it loads. */
   projectName: string | null;
@@ -192,6 +206,8 @@ export function SimulationTree({
   shownRunId?: string | null;
   /** Opens a run's panel. */
   onPickRun?: (id: string) => void;
+  /** In Simple mode, the rows whose L2 or L3 settings are not their defaults, with what differs (M19.2d). */
+  advanced?: ReadonlyMap<string, readonly string[]>;
 }) {
   const open = setup.kind === "open" ? setup : null;
   const row = (id: string, label: string, icon: LucideIcon, depth = 0, status = statuses.get(id), badge?: string) => (
@@ -204,6 +220,7 @@ export function SimulationTree({
       onSelect={onSelect}
       depth={depth}
       badge={badge}
+      advanced={advanced?.get(id)}
     />
   );
   const geometryStatus = (listed: GeometryView): ItemStatus => {
