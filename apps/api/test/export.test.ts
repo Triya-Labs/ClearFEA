@@ -9,6 +9,7 @@ import type { Env } from "../src/env";
 import { columnName, type Table, toCsv, toXlsx } from "../src/export/sheet";
 import { EXPORT_TABLES } from "../src/export/tables";
 import { app } from "../src/index";
+import { repairSpaces } from "../src/db/spaces";
 
 const BINDINGS: Env = { ...env, ADMIN_EMAIL: "alice@clearfea.test" };
 const ALICE = "00000000-0000-4000-8000-00000000a11c";
@@ -162,6 +163,8 @@ describe("GET /api/admin/export (M13.4)", () => {
            ('2026-11-01T00:00:00.000Z', 'sign_in', 'info', ?1, 'next month')`,
       ).bind(ALICE),
     ]);
+    // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+    await repairSpaces(env.DB);
   });
 
   const get = (path: string, cookie = alice) => call("GET", `/api/admin/export/${path}`, { cookie });

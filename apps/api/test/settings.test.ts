@@ -9,6 +9,7 @@ import { currentMonth } from "../src/db/costs";
 import { SETTINGS } from "../src/db/settings";
 import type { Env } from "../src/env";
 import { app } from "../src/index";
+import { repairSpaces } from "../src/db/spaces";
 
 const BINDINGS: Env = { ...env, ADMIN_EMAIL: "alice@clearfea.test" };
 const ALICE = "00000000-0000-4000-8000-00000000a11c";
@@ -143,6 +144,8 @@ async function finished(id: string, owner: string, type: string, status: string,
         ]
       : []),
   ]);
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
 }
 
 describe("the Users tab (M13.3)", () => {

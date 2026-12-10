@@ -3,11 +3,11 @@
 // with its files (STEP file, topology, display mesh) and each simulation with its spec, saved
 // views and report options. Meshes, runs and reports are not copied, since a run is a frozen
 // record of what was solved; the copy is meshed and run again. Every function takes the acting
-// user's id and reads only that user's rows.
+// user's id and reads and writes only rows of the space the policy gives (db/policy.ts, M19.4b).
 
 import { deletePrefix } from "./trash";
 import { getFolder, getProject, type Folder, type Project, type Refusal } from "./projects";
-import { personalSpaceId } from "./users";
+import { scope } from "./policy";
 
 /** Geometries one duplicate may copy, which bounds the R2 calls of one request. */
 export const MAX_DUPLICATED_GEOMETRIES = 50;
@@ -38,30 +38,30 @@ async function planProject(
   copy: { id: string; name: string; folderId: string | null },
   plan: Plan,
 ): Promise<"busy" | null> {
-  const owner = `owners/${userId}`;
-  // A copy is made in the space its maker works in, whatever the source row holds.
-  const space = personalSpaceId(userId);
+  // A copy is made in the space its maker acts in, from that space's rows and files only.
+  const space = scope(userId, "write");
+  const owner = `owners/${space}`;
   const [geometries, simulations, views, options] = await db.batch([
     db
-      .prepare("SELECT id, status FROM geometries WHERE project_id = ? AND owner_id = ? ORDER BY created_at, id")
-      .bind(sourceId, userId),
+      .prepare("SELECT id, status FROM geometries WHERE project_id = ? AND space_id = ? ORDER BY created_at, id")
+      .bind(sourceId, space),
     db
       .prepare(
-        "SELECT id, geometry_id, spec FROM simulations WHERE project_id = ? AND owner_id = ? ORDER BY created_at, id",
+        "SELECT id, geometry_id, spec FROM simulations WHERE project_id = ? AND space_id = ? ORDER BY created_at, id",
       )
-      .bind(sourceId, userId),
+      .bind(sourceId, space),
     db
       .prepare(
         `SELECT v.id, v.simulation_id FROM views v JOIN simulations s ON s.id = v.simulation_id
-          WHERE s.project_id = ? AND v.owner_id = ? ORDER BY v.created_at, v.id`,
+          WHERE s.project_id = ? AND v.space_id = ? AND s.space_id = v.space_id ORDER BY v.created_at, v.id`,
       )
-      .bind(sourceId, userId),
+      .bind(sourceId, space),
     db
       .prepare(
         `SELECT o.simulation_id, o.options FROM report_options o JOIN simulations s ON s.id = o.simulation_id
-          WHERE s.project_id = ? AND o.owner_id = ?`,
+          WHERE s.project_id = ? AND o.space_id = ? AND s.space_id = o.space_id`,
       )
-      .bind(sourceId, userId),
+      .bind(sourceId, space),
   ]);
   const geometryRows = (geometries?.results ?? []) as Array<{ id: string; status: string }>;
   if (geometryRows.some((g) => g.status === "importing")) return "busy";
@@ -70,9 +70,9 @@ async function planProject(
     db
       .prepare(
         `INSERT INTO projects (id, owner_id, space_id, name, default_unit_system, folder_id, thumbnail_at)
-         SELECT ?, owner_id, ?, ?, default_unit_system, ?, thumbnail_at FROM projects WHERE id = ? AND owner_id = ?`,
+         SELECT ?, owner_id, ?, ?, default_unit_system, ?, thumbnail_at FROM projects WHERE id = ? AND space_id = ?`,
       )
-      .bind(copy.id, space, copy.name, copy.folderId, sourceId, userId),
+      .bind(copy.id, space, copy.name, copy.folderId, sourceId, space),
   );
   plan.copies.push({ from: `${owner}/projects/${sourceId}/`, to: `${owner}/projects/${copy.id}/` });
   const geometryIds = new Map<string, string>();
@@ -84,9 +84,9 @@ async function planProject(
       db
         .prepare(
           `INSERT INTO geometries (id, owner_id, space_id, project_id, ${GEOMETRY_COLUMNS})
-           SELECT ?, owner_id, ?, ?, ${GEOMETRY_COLUMNS} FROM geometries WHERE id = ? AND owner_id = ?`,
+           SELECT ?, owner_id, ?, ?, ${GEOMETRY_COLUMNS} FROM geometries WHERE id = ? AND space_id = ?`,
         )
-        .bind(id, space, copy.id, geometry.id, userId),
+        .bind(id, space, copy.id, geometry.id, space),
     );
   }
   const simulationIds = new Map<string, string>();
@@ -101,9 +101,9 @@ async function planProject(
       db
         .prepare(
           `INSERT INTO simulations (id, owner_id, space_id, project_id, geometry_id, name, analysis_type, spec_version, spec)
-           SELECT ?, owner_id, ?, ?, ?, name, analysis_type, spec_version, ? FROM simulations WHERE id = ? AND owner_id = ?`,
+           SELECT ?, owner_id, ?, ?, ?, name, analysis_type, spec_version, ? FROM simulations WHERE id = ? AND space_id = ?`,
         )
-        .bind(id, space, copy.id, geometryId, JSON.stringify(spec), simulation.id, userId),
+        .bind(id, space, copy.id, geometryId, JSON.stringify(spec), simulation.id, space),
     );
   }
   const viewIds = new Map<string, string>();
@@ -114,9 +114,9 @@ async function planProject(
       db
         .prepare(
           `INSERT INTO views (id, owner_id, space_id, simulation_id, name, settings)
-           SELECT ?, owner_id, ?, ?, name, settings FROM views WHERE id = ? AND owner_id = ?`,
+           SELECT ?, owner_id, ?, ?, name, settings FROM views WHERE id = ? AND space_id = ?`,
         )
-        .bind(id, space, simulationIds.get(view.simulation_id), view.id, userId),
+        .bind(id, space, simulationIds.get(view.simulation_id), view.id, space),
     );
   }
   for (const saved of (options?.results ?? []) as Array<{ simulation_id: string; options: string }>) {
@@ -207,16 +207,17 @@ export async function duplicateFolder(
   if (source.deletedAt !== null) return "inTrash";
   const parentId = await targetFolder(db, userId, options.folderId, source.parentId);
   if (parentId === "folderNotFound") return parentId;
+  const space = scope(userId, "write");
   const { results: tree } = await db
     .prepare(
       `WITH RECURSIVE tree(id, depth) AS (
-         SELECT id, 0 FROM folders WHERE id = ?1 AND owner_id = ?2 AND deleted_at IS NULL
+         SELECT id, 0 FROM folders WHERE id = ?1 AND space_id = ?2 AND deleted_at IS NULL
          UNION ALL SELECT f.id, tree.depth + 1 FROM folders f JOIN tree ON f.parent_id = tree.id
-          WHERE f.owner_id = ?2 AND f.deleted_at IS NULL
+          WHERE f.space_id = ?2 AND f.deleted_at IS NULL
        ) SELECT folders.id, folders.parent_id, folders.name FROM tree JOIN folders ON folders.id = tree.id
           ORDER BY tree.depth, folders.created_at, folders.id`,
     )
-    .bind(source.id, userId)
+    .bind(source.id, space)
     .all<{ id: string; parent_id: string | null; name: string }>();
   const plan: Plan = { copies: [], statements: [], geometries: 0 };
   const folderIds = new Map<string, string>();
@@ -230,7 +231,7 @@ export async function duplicateFolder(
         .bind(
           id,
           userId,
-          personalSpaceId(userId),
+          space,
           root ? parentId : (folderIds.get(folder.parent_id ?? "") ?? null),
           root ? (options.name ?? copyName(folder.name)) : folder.name,
         ),
@@ -239,10 +240,10 @@ export async function duplicateFolder(
   const { results: projects } = await db
     .prepare(
       `SELECT id, name, folder_id FROM projects
-        WHERE owner_id = ? AND deleted_at IS NULL AND folder_id IN (SELECT value FROM json_each(?))
+        WHERE space_id = ? AND deleted_at IS NULL AND folder_id IN (SELECT value FROM json_each(?))
         ORDER BY created_at, id`,
     )
-    .bind(userId, JSON.stringify([...folderIds.keys()]))
+    .bind(space, JSON.stringify([...folderIds.keys()]))
     .all<{ id: string; name: string; folder_id: string }>();
   for (const project of projects) {
     const copy = { id: crypto.randomUUID(), name: project.name, folderId: folderIds.get(project.folder_id) ?? null };

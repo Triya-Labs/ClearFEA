@@ -36,7 +36,8 @@ import { adminJob, laneJobs, listAdminJobs } from "../db/adminJobs";
 import { currentMonth, monthCosts } from "../db/costs";
 import { lastPausedAt, listEvents, recordAdminAction } from "../db/events";
 import { latestHost } from "../db/hosts";
-import { jobForAdmin, readJobLog } from "../db/jobs";
+import { jobForAdmin, readJobLogForAdmin } from "../db/jobs";
+import { adminCan } from "../db/policy";
 import { listCloudSizes, machineMode, switchCloudSize } from "../db/machines";
 import {
   type AlertSettings,
@@ -426,7 +427,7 @@ admin.get("/jobs/:id/log", async (c) => {
   }
   const job = await jobForAdmin(c.env.DB, c.req.param("id"));
   if (job === null) return c.json({ error: NO_JOB }, 404);
-  const log = await readJobLog(c.env.DB, job.ownerId, job.id, after);
+  const log = await readJobLogForAdmin(c.env.DB, job, after);
   return c.json(log satisfies AdminJobLogResponse);
 });
 
@@ -438,10 +439,14 @@ const JOB_NAME: Record<AdminJob["type"], string> = {
   report: "report job",
 };
 
+/** A job of the system space is changed by no signed-in user, the admin included (SPEC 14.2, db/policy.ts). */
+const EXAMPLES_JOB = "This job belongs to the examples, which no signed-in user can change, so it cannot be cancelled or queued again here.";
+
 /** Ends a queued, claimed or running job of any user, counting nothing, and records who did. */
 admin.post("/jobs/:id/cancel", async (c) => {
   const job = await jobForAdmin(c.env.DB, c.req.param("id"));
   if (job === null) return c.json({ error: NO_JOB }, 404);
+  if (!adminCan("write", job)) return c.json({ error: EXAMPLES_JOB }, 403);
   if (job.status !== "queued" && job.status !== "claimed" && job.status !== "running") {
     return c.json({ error: "The job has already ended, so there is nothing to cancel." }, 409);
   }
@@ -461,6 +466,7 @@ admin.post("/jobs/:id/cancel", async (c) => {
 admin.post("/jobs/:id/requeue", async (c) => {
   const job = await jobForAdmin(c.env.DB, c.req.param("id"));
   if (job === null) return c.json({ error: NO_JOB }, 404);
+  if (!adminCan("write", job)) return c.json({ error: EXAMPLES_JOB }, 403);
   if (job.status !== "claimed" && job.status !== "running") {
     return c.json(
       {

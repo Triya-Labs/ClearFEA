@@ -14,6 +14,7 @@ import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { imageInfo } from "../src/logo";
 import { userProject } from "../src/db/projects";
+import { repairSpaces } from "../src/db/spaces";
 
 function call(
   method: string,
@@ -75,6 +76,8 @@ beforeEach(async () => {
        VALUES (?, ?, ?, ?, 'Bracket', 'linear_static', 1, ?)`,
     ).bind(simulationId, aliceId, geometryId, projectId, JSON.stringify(spec)),
   ]);
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
 });
 
 const viewSettings: ViewSettings = {

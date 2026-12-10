@@ -118,10 +118,9 @@ function view(simulation: Simulation): SimulationView {
 /** The geometry's topology.json, or a plain-language reason it cannot be read. */
 async function topologyOf(
   env: Env,
-  userId: string,
   geometry: Geometry,
 ): Promise<{ topology: Topology } | { error: string }> {
-  const object = await env.FILES.get(geometryKey(userId, geometry.id, "topology.json"));
+  const object = await env.FILES.get(geometryKey(geometry.spaceId, geometry.id, "topology.json"));
   const checked = object === null ? null : validateTopology(await object.json());
   if (checked === null || !checked.ok) {
     return {
@@ -161,7 +160,7 @@ simulations.post("/", async (c) => {
   if (request.spec !== undefined && request.spec.geometryId !== geometry.id) {
     return c.json({ error: "The spec's geometryId must be the geometry the simulation is created on." }, 400);
   }
-  const read = await topologyOf(c.env, c.var.userId, geometry);
+  const read = await topologyOf(c.env, geometry);
   if ("error" in read) return c.json({ error: read.error }, 500);
   const spec = request.spec ?? emptySimulationSpec(geometry.id, read.topology);
   const problem = specProblem(spec, read.topology);
@@ -217,7 +216,7 @@ simulations.put("/:id/spec", refusesInTrash("simulation"), async (c) => {
   }
   const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
   if (geometry === null) throw new Error("A simulation's geometry disappeared.");
-  const read = await topologyOf(c.env, c.var.userId, geometry);
+  const read = await topologyOf(c.env, geometry);
   if ("error" in read) return c.json({ error: read.error }, 500);
   const problem = specProblem(spec, read.topology);
   if (problem !== null) return c.json({ error: problem }, 400);
@@ -434,7 +433,7 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
   const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
   if (geometry === null) throw new Error("A simulation's geometry disappeared.");
-  const read = await topologyOf(c.env, c.var.userId, geometry);
+  const read = await topologyOf(c.env, geometry);
   if ("error" in read) return c.json({ error: read.error }, 500);
   const problems = preRunProblems(simulation.spec, read.topology);
   if (problems.length > 0) {

@@ -12,6 +12,7 @@ import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { userProject } from "../src/db/projects";
+import { repairSpaces } from "../src/db/spaces";
 
 function call(
   method: string,
@@ -71,6 +72,8 @@ async function runRow(status: "succeeded" | "solving"): Promise<string> {
       `INSERT INTO runs (id, owner_id, simulation_id, mesh_id, spec, status, job_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, aliceId, simulationId, meshId, JSON.stringify({ ...fixture, geometryId }), status, jobId),
   ]);
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
   return id;
 }
 
@@ -99,6 +102,8 @@ beforeEach(async () => {
        VALUES (?, ?, ?, ?, 'Bracket', 'linear_static', 1, ?)`,
     ).bind(simulationId, aliceId, geometryId, projectId, JSON.stringify(spec)),
   ]);
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
   runId = await runRow("succeeded");
 });
 

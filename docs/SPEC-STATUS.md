@@ -272,7 +272,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 14.1 | Session list with "sign out the other browsers" | Built | `api/routes/profile.ts` | 25 | – | |
 | 14.1 | Local test logins | Built | `api/session/password.ts`, `apps/api/seed/test-users.sql` | – | – | |
 | 14.1 | Request rate limit, 120 a minute | Built | `apps/api/scripts/productionConfig.mjs` (`API_RATE_LIMIT`) | 20 | – | Added to the production configuration only |
-| 14.2 | Spaces; the policy function; the system space | Partly | `apps/api/migrations/0042_spaces.sql`, `api/db/users.ts`, `apps/api/test/spaces.test.ts` | 52 | M19.4a (done), M19.4b | Built (ADR-174): the `spaces` table, a personal space per user with the user's id, the system space's row, a `space_id` written on every space-owned record. Not built: the policy function; every query still filters on the owner id; the system account and its loader (M19.6a) |
+| 14.2 | Spaces; the policy function; the system space | Partly | `apps/api/migrations/0042_spaces.sql`, `0043_space_rules.sql`, `api/db/policy.ts`, `apps/api/test/isolation.test.ts`, `apps/api/test/spaces.test.ts` | 52 | M19.4a (done), M19.4b (done), M19.6a, M19.7a | Built (ADR-174, ADR-177): the `spaces` table, a personal space per user with the user's id, the system space's row, a `space_id` on every space-owned record; `can(user, action, record)` in `api/db/policy.ts`, asked by every statement the data-access layer runs for a user; the system space refuses every signed-in user, the admin included. Not built: the system account and its loader (M19.6a); the routes through which a visitor reads the system space (M19.7a) |
 | 14.3 | Private, always | Built | `api/db/projects.ts`, `apps/api/test/isolation.test.ts` | – | – | |
 | 14.3 | Share link | Built | `api/routes/shareLinks.ts`, ADR-083 | 56 | – | |
 | 14.3 | Copy from an example | Not built | – | – | M19.7c | |
@@ -323,8 +323,8 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 17.5 | Runbooks in `docs/DEPLOYMENT.md` | Partly | `docs/DEPLOYMENT.md` section 4, `infra/vps/` | 30 | M24.8 | Written for the prototype's one host |
 | 17.6 | Files stored once by content hash | Partly | `api/db/meshes.ts`, ADR-047, `api/routes/geometries.ts`, `apps/api/migrations/0040_geometry_sha256.sql` | – | M20.3 | Meshes are reused by a settings hash. A geometry's SHA-256 is taken at upload and stored on its record (M18.2, ADR-166); identical geometry files are still stored once per upload |
 | 17.6 | Hosts move files through presigned URLs; uploads stream through the Worker | Built | `api/jobs/presign.ts`, `api/routes/geometries.ts` | 18 | – | |
-| 17.7 | Database rules 1, 2, 5 | Built | `api/db/`, `apps/api/migrations/` | – | – | Plain numbered migrations; all access through `api/db/` with an owner id; the simulation spec carries a version |
-| 17.7 | Rule 3, space-owned records | Partly | `apps/api/migrations/0042_spaces.sql`, `api/db/` | 52 | M19.4a (done), M19.4b | Fourteen tables carry `space_id` and every insert writes it (ADR-174); nothing reads it until M19.4b |
+| 17.7 | Database rules 1, 2, 5 | Built | `api/db/`, `api/db/policy.ts`, `apps/api/migrations/` | – | – | Plain numbered migrations; all access through `api/db/` with a user id and the space policy (M19.4b, ADR-177), and a test fails on a query there that names a space-owned table without asking it; the simulation spec carries a version |
+| 17.7 | Rule 3, space-owned records | Built | `apps/api/migrations/0042_spaces.sql`, `0043_space_rules.sql`, `api/db/`, `api/db/spaces.ts` | 52 | M19.4a (done), M19.4b (done) | Fourteen tables carry `space_id`, every insert writes it and every statement for a user reads by it (ADR-174, ADR-177); a record that code from before migration 0042 wrote without one is given its owner's space on the scheduled tick |
 | 17.7 | Rule 6, a nightly export and a restore drill | Not built | `api/buildWorker.ts` (`scheduled`) | – | M24.8 | |
 | 17.8 | Metering: a `job_stats` row per try, `host_stats` | Built | `apps/api/migrations/0031_statistics.sql`, `api/db/stats.ts` | 10 | M23.1 | Without the additions (slot class, element counts per type, threads, the estimate) |
 | 17.8 | Estimator; telemetry from real runs | Partly | `packages/spec/estimator.json`, `worker/benchmarks/solver/` | 10 | M23.3 | Fitted from the benchmark only |
@@ -340,7 +340,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 
 | SPEC | Item | Status | Evidence | Oct | Plan | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 18.1 | Owner-scoped access with isolation tests; presigned expiring URLs; hashed share tokens; hardened containers; request and queue limits | Built | `apps/api/test/isolation.test.ts`, `apps/api/test/presign.test.ts`, `api/db/shareLinks.ts` | 20 | M24.2 | |
+| 18.1 | Owner-scoped access with isolation tests; presigned expiring URLs; hashed share tokens; hardened containers; request and queue limits | Built | `apps/api/test/isolation.test.ts`, `apps/api/test/presign.test.ts`, `api/db/shareLinks.ts` | 20 | M24.2 | Access is scoped by space since M19.4b (ADR-177): the isolation suite also refuses a record of another space to the user who made it, on every route and file key, and every signed-in user on the system space |
 | 18.1 | A `security@` address with private vulnerability reporting | Not built | (no `SECURITY.md`) | – | M24.7 | |
 | 18.2 | The dashboard shows numbers and logs only; share link for support | Built | `api/routes/admin.ts`, `api/routes/shareLinks.ts` | 31 | – | |
 | 18.3 | Job sandbox review, `docs/SECURITY.md` | Not built | – | – | M24.1 | |

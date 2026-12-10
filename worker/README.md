@@ -55,7 +55,7 @@ cp apps/api/.dev.vars.example apps/api/.dev.vars
 pnpm --filter @clearfea/api dev &
 cd apps/api && npx wrangler d1 execute DB --local --command \
   "INSERT OR IGNORE INTO users (id, login, name) VALUES ('demo', 'demo', 'Demo');
-   INSERT INTO jobs (id, owner_id, type) VALUES ('noop-1', 'demo', 'noop');" && cd ../..
+   INSERT INTO jobs (id, owner_id, space_id, type) VALUES ('noop-1', 'demo', 'demo', 'noop');" && cd ../..
 
 # Linux: the worker shares the host network to reach wrangler on 127.0.0.1 (ADR-016).
 docker compose -f infra/docker-compose.yml -f infra/docker-compose.linux.yml up --build worker

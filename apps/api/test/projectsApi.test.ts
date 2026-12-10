@@ -18,6 +18,7 @@ import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sweepStorage } from "../src/db/storage";
+import { repairSpaces } from "../src/db/spaces";
 
 function call(method: string, path: string, cookie: string, body?: unknown): Promise<Response> {
   return exports.default.fetch(`http://localhost${path}`, {
@@ -157,6 +158,8 @@ async function work(projectId: string, marker = "w") {
        VALUES (?, ?, ?, ?, ?, 'succeeded', ?, '["deck.inp"]', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`,
     ).bind(ids.runId, aliceId, ids.simulationId, ids.meshId, JSON.stringify(spec), ids.jobId),
   ]);
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
   const owner = `owners/${aliceId}`;
   for (const file of ["model.step", "topology.json", "display.bin"]) {
     await env.FILES.put(`${owner}/geometries/${ids.geometryId}/${file}`, `${marker} ${file}`);
@@ -319,6 +322,8 @@ describe("the trash", () => {
     const gone = await work(housing.id, "gone");
     const stays = await work(kept.id, "stays");
     await env.DB.prepare("INSERT INTO share_links (run_id, owner_id, token_hash) VALUES (?, ?, 'hash-gone')").bind(gone.runId, aliceId).run();
+    // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+    await repairSpaces(env.DB);
     await folder(alice, pumps.id, "trash");
 
     // Not yet past the period: nothing goes.
@@ -556,6 +561,8 @@ describe("the job status strip", () => {
       insert("old-1", "import", ids.geometryId, "succeeded", 3000, 2999),
       insert("other-1", "mesh", elsewhere.meshId, "queued", 5, null),
     ]);
+    // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+    await repairSpaces(env.DB);
     const { jobs } = await json(await call("GET", `/api/projects/${housing.id}/jobs`, alice), 200, validateProjectJobListResponse);
     expect(jobs.map((j) => j.id)).toEqual(["report-1", "mesh-1", "import-1"]);
     const [report, mesh, imported] = jobs;

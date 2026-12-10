@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Read-only share links of runs (M8.7, ADR-083). Functions used on behalf of the owner take the
-// owner's id and filter on owner_id. resolveShareLink is the one lookup without a user id: the
-// link's token is the credential, and it answers only the owner and run the token was made for,
-// which the caller then reads through the owner-scoped functions. Only the token's hash is stored.
+// Read-only share links of runs (M8.7, ADR-083). Functions used on behalf of a user take the
+// user's id and scope their statements to the space the policy gives (db/policy.ts, M19.4b).
+// resolveShareLink is the one lookup without a user id: the link's token is the credential, and
+// it answers only the run the token was made for and the link's owner, as whom the caller
+// then reads the run through the same scoped functions. Only the token's hash is stored.
 
 import type { ShareLinkView } from "@clearfea/spec";
-import { personalSpaceId } from "./users";
+import { scope } from "./policy";
 
 /** The form of a token: 32 random bytes in base64url without padding. */
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -28,8 +29,8 @@ export async function hashShareToken(token: string): Promise<string> {
 /** The run's active share link, or null when it has none or the run is not the user's. */
 export async function getShareLink(db: D1Database, userId: string, runId: string): Promise<ShareLinkView | null> {
   const row = await db
-    .prepare("SELECT created_at FROM share_links WHERE run_id = ? AND owner_id = ?")
-    .bind(runId, userId)
+    .prepare("SELECT created_at FROM share_links WHERE run_id = ? AND space_id = ?")
+    .bind(runId, scope(userId, "read"))
     .first<{ created_at: string }>();
   return row === null ? null : { createdAt: row.created_at };
 }
@@ -46,14 +47,16 @@ export async function createShareLink(
   token: string,
 ): Promise<ShareLinkView | null> {
   const hash = await hashShareToken(token);
+  const space = scope(userId, "write");
   const result = await db
     .prepare(
       `INSERT INTO share_links (run_id, owner_id, space_id, token_hash)
-       SELECT id, owner_id, ?, ? FROM runs WHERE id = ? AND owner_id = ? AND status = 'succeeded'
+       SELECT id, owner_id, ?, ? FROM runs WHERE id = ? AND space_id = ? AND status = 'succeeded'
        ON CONFLICT (run_id) DO UPDATE SET token_hash = excluded.token_hash,
-                                          created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+                                          created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                                    WHERE share_links.space_id = excluded.space_id`,
     )
-    .bind(personalSpaceId(userId), hash, runId, userId)
+    .bind(space, hash, runId, space)
     .run();
   if (result.meta.changes !== 1) return null;
   return getShareLink(db, userId, runId);
@@ -62,13 +65,19 @@ export async function createShareLink(
 /** Revokes the run's share link, if it has one; returns whether one was revoked. */
 export async function revokeShareLink(db: D1Database, userId: string, runId: string): Promise<boolean> {
   const result = await db
-    .prepare("DELETE FROM share_links WHERE run_id = ? AND owner_id = ?")
-    .bind(runId, userId)
+    .prepare("DELETE FROM share_links WHERE run_id = ? AND space_id = ?")
+    .bind(runId, scope(userId, "write"))
     .run();
   return result.meta.changes > 0;
 }
 
-/** The owner and run an active link's token opens, or null for a revoked, replaced or unknown token. */
+/**
+ * The run an active link's token opens and the link's owner, or null for a revoked, replaced or
+ * unknown token. No user acts here, so no space is compared: the token is the credential. The
+ * caller reads the run as the link's owner, through the policy like any read of theirs. A link
+ * takes its owner from its run (`createShareLink`), so that is the user who made the run, who
+ * is also the one who shared it for as long as every space has one member.
+ */
 export async function resolveShareLink(
   db: D1Database,
   token: string,

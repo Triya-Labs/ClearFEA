@@ -55,7 +55,7 @@ reportFigures.delete("/:id/figures", refusesInTrash("run"), async (c) => {
   const figures = await listFigures(c.env.DB, c.var.userId, run.id);
   await deleteFigures(c.env.DB, c.var.userId, run.id);
   if (figures.length > 0) {
-    await c.env.FILES.delete(figures.map((f) => figureKey(c.var.userId, run.id, f.kind, f.item)));
+    await c.env.FILES.delete(figures.map((f) => figureKey(run.spaceId, run.id, f.kind, f.item)));
   }
   return c.json({ figures: [] } satisfies ReportFigureListResponse);
 });
@@ -103,7 +103,7 @@ reportFigures.put("/:id/figures/:kind/:item", refusesInTrash("run"), async (c) =
   if (info.width > MAX_FIGURE_PIXELS || info.height > MAX_FIGURE_PIXELS) {
     return c.json({ error: `A figure must be at most ${MAX_FIGURE_PIXELS} pixels wide and high.` }, 400);
   }
-  await c.env.FILES.put(figureKey(c.var.userId, run.id, kind, item), content, {
+  await c.env.FILES.put(figureKey(run.spaceId, run.id, kind, item), content, {
     httpMetadata: { contentType: "image/png" },
   });
   const figure = await saveFigure(c.env.DB, c.var.userId, run.id, {
@@ -125,7 +125,7 @@ reportFigures.get("/:id/figures/:kind/:item", async (c) => {
   const run = await getRun(c.env.DB, c.var.userId, c.req.param("id"));
   if (run === null) return c.json({ error: NOT_FOUND }, 404);
   const listed = (await listFigures(c.env.DB, c.var.userId, run.id)).some((f) => f.kind === kind && f.item === item);
-  const object = listed ? await c.env.FILES.get(figureKey(c.var.userId, run.id, kind, item)) : null;
+  const object = listed ? await c.env.FILES.get(figureKey(run.spaceId, run.id, kind, item)) : null;
   if (object === null) return c.json({ error: "This run has no such figure. Capture the figures under Report." }, 404);
   return new Response(object.body, {
     headers: {

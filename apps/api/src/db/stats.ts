@@ -100,8 +100,8 @@ export async function modelSize(db: D1Database, job: Job, completion: Completion
     meshId === null
       ? null
       : await db
-          .prepare("SELECT node_count, element_count FROM meshes WHERE id = ? AND owner_id = ?")
-          .bind(meshId, job.ownerId)
+          .prepare("SELECT node_count, element_count FROM meshes WHERE id = ? AND space_id = ?")
+          .bind(meshId, job.spaceId)
           .first<{ node_count: number | null; element_count: number | null }>();
   const analysis = typeof spec?.analysis === "string" ? spec.analysis : null;
   const nodes = mesh?.node_count ?? null;
