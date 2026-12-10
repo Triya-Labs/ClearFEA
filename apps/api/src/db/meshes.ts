@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Meshes (docs/ARCHITECTURE.md section 4, ADR-028). Functions used on behalf of a user take the
-// user id and filter on owner_id. recordMeshOutcome is called for a job the worker holds, and
-// touches only that job's own mesh. A mesh is reused, not made again, when a ready or
-// still-meshing mesh of the user has the same settings hash (M2.10, ADR-047).
+// user id and scope their statements to the space the policy gives (db/policy.ts, M19.4b).
+// recordMeshOutcome is called for a job the worker holds, and touches only that job's own mesh,
+// in the job's space. A mesh is reused, not made again, when a ready or still-meshing mesh of
+// the space has the same settings hash (M2.10, ADR-047).
 
 import {
   type ElementOrder,
@@ -14,11 +15,14 @@ import {
   type Quantity,
 } from "@clearfea/spec";
 import { getJob, type Job, newJob } from "./jobs";
-import { personalSpaceId } from "./users";
+import { NO_SPACE, scope } from "./policy";
 
 export interface Mesh {
   id: string;
+  /** The user who made it. */
   ownerId: string;
+  /** The space it belongs to, which its files are stored under (SPEC 14.2). */
+  spaceId: string;
   geometryId: string;
   size: Quantity;
   order: ElementOrder;
@@ -37,6 +41,7 @@ export interface Mesh {
 interface MeshRow {
   id: string;
   owner_id: string;
+  space_id: string | null;
   geometry_id: string;
   size: string;
   element_order: ElementOrder;
@@ -55,6 +60,7 @@ function toMesh(row: MeshRow): Mesh {
   return {
     id: row.id,
     ownerId: row.owner_id,
+    spaceId: row.space_id ?? NO_SPACE,
     geometryId: row.geometry_id,
     size: JSON.parse(row.size),
     order: row.element_order,
@@ -75,8 +81,9 @@ const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /** The files of a mesh in R2. */
 export type MeshFile = "mesh.bin" | "display.bin";
 
-export function meshKey(ownerId: string, meshId: string, file: MeshFile): string {
-  return `owners/${ownerId}/meshes/${meshId}/${file}`;
+/** Where a mesh's file is stored: under the mesh's space (ADR-174 item 6). */
+export function meshKey(spaceId: string, meshId: string, file: MeshFile): string {
+  return `owners/${spaceId}/meshes/${meshId}/${file}`;
 }
 
 /** What a mesh is made from: the geometry at its scaling, and the mesh settings. */
@@ -101,23 +108,25 @@ export async function meshSettingsHash(request: MeshRequest): Promise<string> {
 export async function findReusableMesh(db: D1Database, userId: string, hash: string): Promise<Mesh | null> {
   const row = await db
     .prepare(
-      `SELECT * FROM meshes WHERE owner_id = ? AND settings_hash = ? AND status IN ('ready', 'meshing')
+      `SELECT * FROM meshes WHERE space_id = ? AND settings_hash = ? AND status IN ('ready', 'meshing')
         ORDER BY status = 'ready' DESC, created_at DESC, id DESC LIMIT 1`,
     )
-    .bind(userId, hash)
+    .bind(scope(userId, "read"), hash)
     .first<MeshRow>();
   return row === null ? null : toMesh(row);
 }
 
 /** Points the simulation's named mesh `key` at a mesh (M15.2): the latest made or reused for it. */
 function pointNamedMesh(db: D1Database, userId: string, simulationId: string, key: string, meshId: string): D1PreparedStatement {
+  const space = scope(userId, "write");
   return db
     .prepare(
       `INSERT INTO simulation_meshes (simulation_id, owner_id, space_id, mesh_key, mesh_id)
-       SELECT id, owner_id, ?, ?, ? FROM simulations WHERE id = ? AND owner_id = ?
-       ON CONFLICT (simulation_id, mesh_key) DO UPDATE SET mesh_id = excluded.mesh_id, updated_at = ${NOW}`,
+       SELECT id, owner_id, ?, ?, ? FROM simulations WHERE id = ? AND space_id = ?
+       ON CONFLICT (simulation_id, mesh_key) DO UPDATE SET mesh_id = excluded.mesh_id, updated_at = ${NOW}
+        WHERE simulation_meshes.space_id = excluded.space_id`,
     )
-    .bind(personalSpaceId(userId), key, meshId, simulationId, userId);
+    .bind(space, key, meshId, simulationId, space);
 }
 
 /**
@@ -132,14 +141,15 @@ export async function linkMesh(
   meshId: string,
   key: string,
 ): Promise<boolean> {
+  const space = scope(userId, "write");
   const linked = await db
     .prepare(
       `UPDATE simulations SET mesh_id = ?, updated_at = ${NOW}
-        WHERE id = ? AND owner_id = ?
+        WHERE id = ? AND space_id = ?
           AND geometry_id = (SELECT geometry_id FROM meshes
-                              WHERE id = ? AND owner_id = ? AND status IN ('ready', 'meshing'))`,
+                              WHERE id = ? AND space_id = ? AND status IN ('ready', 'meshing'))`,
     )
-    .bind(meshId, simulationId, userId, meshId, userId)
+    .bind(meshId, simulationId, space, meshId, space)
     .run();
   if (linked.meta.changes !== 1) return false;
   await pointNamedMesh(db, userId, simulationId, key, meshId).run();
@@ -157,6 +167,7 @@ export async function createMesh(
   request: MeshRequest & { simulationId: string; hash: string; key: string },
 ): Promise<{ mesh: Mesh; job: Job }> {
   const id = crypto.randomUUID();
+  const space = scope(userId, "write");
   const job = newJob(db, userId, "mesh", id, {
     geometryId: request.geometryId,
     scaling: request.scaling,
@@ -174,7 +185,7 @@ export async function createMesh(
       .bind(
         id,
         userId,
-        personalSpaceId(userId),
+        space,
         request.geometryId,
         JSON.stringify(request.size),
         request.order,
@@ -185,9 +196,9 @@ export async function createMesh(
     db
       .prepare(
         `UPDATE simulations SET mesh_id = ?, updated_at = ${NOW}
-          WHERE id = ? AND owner_id = ? AND geometry_id = ?`,
+          WHERE id = ? AND space_id = ? AND geometry_id = ?`,
       )
-      .bind(id, request.simulationId, userId, request.geometryId),
+      .bind(id, request.simulationId, space, request.geometryId),
     pointNamedMesh(db, userId, request.simulationId, request.key, id),
   ]);
   if (linked?.meta.changes !== 1) throw new Error("The simulation of a new mesh disappeared.");
@@ -198,8 +209,8 @@ export async function createMesh(
 
 export async function getMesh(db: D1Database, userId: string, meshId: string): Promise<Mesh | null> {
   const row = await db
-    .prepare("SELECT * FROM meshes WHERE id = ? AND owner_id = ?")
-    .bind(meshId, userId)
+    .prepare("SELECT * FROM meshes WHERE id = ? AND space_id = ?")
+    .bind(meshId, scope(userId, "read"))
     .first<MeshRow>();
   return row === null ? null : toMesh(row);
 }
@@ -214,24 +225,26 @@ export async function simulationMesh(
   simulationId: string,
   key: string,
 ): Promise<Mesh | null> {
+  const space = scope(userId, "read");
   const row = await db
     .prepare(
       `SELECT meshes.* FROM meshes JOIN simulation_meshes sm ON sm.mesh_id = meshes.id
-        WHERE sm.simulation_id = ? AND sm.mesh_key = ? AND sm.owner_id = ? AND meshes.owner_id = ?`,
+        WHERE sm.simulation_id = ? AND sm.mesh_key = ? AND sm.space_id = ? AND meshes.space_id = ?`,
     )
-    .bind(simulationId, key, userId, userId)
+    .bind(simulationId, key, space, space)
     .first<MeshRow>();
   return row === null ? null : toMesh(row);
 }
 
 /** The latest mesh of each named mesh of the simulation that has one, by the named mesh's id (M15.2). */
 export async function simulationMeshes(db: D1Database, userId: string, simulationId: string): Promise<Map<string, Mesh>> {
+  const space = scope(userId, "read");
   const { results } = await db
     .prepare(
       `SELECT sm.mesh_key AS mesh_key, meshes.* FROM meshes JOIN simulation_meshes sm ON sm.mesh_id = meshes.id
-        WHERE sm.simulation_id = ? AND sm.owner_id = ? AND meshes.owner_id = ?`,
+        WHERE sm.simulation_id = ? AND sm.space_id = ? AND meshes.space_id = ?`,
     )
-    .bind(simulationId, userId, userId)
+    .bind(simulationId, space, space)
     .all<MeshRow & { mesh_key: string }>();
   return new Map(results.map((row) => [row.mesh_key, toMesh(row)]));
 }
@@ -243,11 +256,11 @@ export type MeshOutcome =
 /** Applies a finished mesh job to its mesh. Only the mesh's own job may change it. */
 export async function recordMeshOutcome(db: D1Database, job: Job, outcome: MeshOutcome): Promise<void> {
   if (job.targetId === null) return;
-  const scope = "WHERE id = ? AND owner_id = ? AND job_id = ? AND status = 'meshing'";
+  const own = "WHERE id = ? AND space_id = ? AND job_id = ? AND status = 'meshing'";
   if (outcome.status === "failed") {
     await db
-      .prepare(`UPDATE meshes SET status = 'failed', problem = ?, updated_at = ${NOW} ${scope}`)
-      .bind(outcome.problem, job.targetId, job.ownerId, job.id)
+      .prepare(`UPDATE meshes SET status = 'failed', problem = ?, updated_at = ${NOW} ${own}`)
+      .bind(outcome.problem, job.targetId, job.spaceId, job.id)
       .run();
     return;
   }
@@ -256,7 +269,7 @@ export async function recordMeshOutcome(db: D1Database, job: Job, outcome: MeshO
       `UPDATE meshes
           SET status = 'ready', problem = NULL, node_count = ?, element_count = ?, quality = ?,
               edge_count = ?, updated_at = ${NOW}
-        ${scope}`,
+        ${own}`,
     )
     .bind(
       outcome.result.nodes,
@@ -264,7 +277,7 @@ export async function recordMeshOutcome(db: D1Database, job: Job, outcome: MeshO
       JSON.stringify(outcome.result.quality),
       outcome.result.edges ?? null,
       job.targetId,
-      job.ownerId,
+      job.spaceId,
       job.id,
     )
     .run();

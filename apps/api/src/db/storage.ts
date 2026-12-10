@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Storage per user (M8.6, ADR-086): what each user keeps in R2, measured from the files
-// themselves under owners/<id>/, and the daily sweep that removes raw solver output past its
-// retention period. Storage above the free allowance is shown, not charged (SPEC 15.6, ADR-169).
-// Reads are owner-scoped; the
-// sweep is the one caller that goes over every user, and it runs only from the scheduled handler.
+// themselves under owners/<id>/, where the id is that of the space the user acts in, and the
+// daily sweep that removes raw solver output past its retention period. Storage above the free
+// allowance is shown, not charged (SPEC 15.6, ADR-169). Reads are scoped to the space the policy
+// gives (db/policy.ts, M19.4b); the sweep is the one caller that goes over every space, and it
+// runs only from the scheduled handler.
 
 import type { RunFileName, StorageKind, StoragePart } from "@clearfea/spec";
+import { scope } from "./policy";
 import { RAW_OUTPUT, runKey } from "./runs";
 import { storageSettings } from "./settings";
 import { purgeTrash } from "./trash";
@@ -38,9 +40,9 @@ export interface StorageUse {
   rawBytesByRun: Map<string, number>;
 }
 
-/** Every file kept for the user, listed from R2 and added up by kind. */
+/** Every file kept in the space the user acts in, listed from R2 and added up by kind. */
 export async function measureStorage(files: R2Bucket, userId: string): Promise<StorageUse> {
-  const prefix = `owners/${userId}/`;
+  const prefix = `owners/${scope(userId, "read")}/`;
   const parts = new Map<StorageKind, StoragePart>(KINDS.map((kind) => [kind, { kind, bytes: 0, files: 0 }]));
   const rawBytesByRun = new Map<string, number>();
   let usedBytes = 0;
@@ -81,12 +83,12 @@ export async function runsWithRawOutput(db: D1Database, userId: string): Promise
     .prepare(
       `SELECT runs.id, runs.simulation_id, simulations.name AS simulation_name, runs.created_at,
               runs.pinned, runs.finished_at, runs.files
-         FROM runs JOIN simulations ON simulations.id = runs.simulation_id AND simulations.owner_id = runs.owner_id
-        WHERE runs.owner_id = ? AND runs.raw_removed_at IS NULL
+         FROM runs JOIN simulations ON simulations.id = runs.simulation_id AND simulations.space_id = runs.space_id
+        WHERE runs.space_id = ? AND runs.raw_removed_at IS NULL
           AND EXISTS (SELECT 1 FROM json_each(runs.files) f WHERE f.value IN ('results.frd', 'results.dat'))
         ORDER BY runs.created_at DESC, runs.id DESC`,
     )
-    .bind(userId)
+    .bind(scope(userId, "read"))
     .all<{
       id: string;
       simulation_id: string;
@@ -130,12 +132,14 @@ export async function sweepStorage(db: D1Database, files: R2Bucket, now: Date): 
   const cutoff = new Date(now.getTime() - settings.retentionDays * 86_400_000).toISOString();
   const { results: expired } = await db
     .prepare(
-      `SELECT id, owner_id FROM runs
+      // A run without a space waits for the repair (db/spaces.ts), which gives it one within a minute.
+      `SELECT id, space_id FROM runs
         WHERE pinned = 0 AND raw_removed_at IS NULL AND finished_at IS NOT NULL AND finished_at <= ?
+          AND space_id IS NOT NULL
           AND EXISTS (SELECT 1 FROM json_each(runs.files) f WHERE f.value IN ('results.frd', 'results.dat'))`,
     )
     .bind(cutoff)
-    .all<{ id: string; owner_id: string }>();
+    .all<{ id: string; space_id: string }>();
   let removed = 0;
   for (const run of expired) {
     // Marked first, and only while still unpinned: a pin that lands meanwhile wins, and a pin
@@ -145,7 +149,7 @@ export async function sweepStorage(db: D1Database, files: R2Bucket, now: Date): 
       .bind(stamp, run.id)
       .run();
     if (marked.meta.changes !== 1) continue;
-    await files.delete(RAW_OUTPUT.map((name) => runKey(run.owner_id, run.id, name)));
+    await files.delete(RAW_OUTPUT.map((name) => runKey(run.space_id, run.id, name)));
     removed += 1;
   }
   return { day, purgedProjects: purged.projects, purgedFolders: purged.folders, removed };

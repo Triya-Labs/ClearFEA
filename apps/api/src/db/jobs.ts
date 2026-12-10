@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Jobs (docs/ARCHITECTURE.md section 6). Functions used on behalf of a user take
-// the user id and filter on owner_id. Functions used by the worker take the
-// worker id instead: the worker serves every owner, so its scope is the jobs it
-// has claimed, never a user's other records.
+// the user id and scope their statements to the space the policy gives
+// (db/policy.ts, M19.4b). Functions used by the worker take the worker id
+// instead: the worker serves every space, so its scope is the jobs it has
+// claimed, never a space's other records. The queue's limits count per user,
+// by who queued a job (owner_id), whatever the space.
 
 import type { FailureCategory, HeartbeatAction, JobStatus, JobType, WorkerSoftware } from "@clearfea/spec";
 import { useStatement } from "../billing/ledger";
 import { isMetered, type JobUse } from "../billing/usage";
 import type { WaitingJob } from "../extensions";
 import { QUEUE_PAUSED_SQL } from "./settings";
-import { personalSpaceId } from "./users";
+import { NO_SPACE, scope } from "./policy";
+import { repairSpaces } from "./spaces";
 
 export interface Job {
   id: string;
+  /** The user who queued it: whose solver time it counts as and whose queue limits it falls under. */
   ownerId: string;
+  /** The space of the record it works on, which its files are stored under (SPEC 14.2). */
+  spaceId: string;
   type: JobType;
   targetId: string | null;
   status: JobStatus;
@@ -49,6 +55,7 @@ export interface Job {
 interface JobRow {
   id: string;
   owner_id: string;
+  space_id: string | null;
   type: JobType;
   target_id: string | null;
   status: JobStatus;
@@ -78,6 +85,7 @@ function toJob(row: JobRow): Job {
   return {
     id: row.id,
     ownerId: row.owner_id,
+    spaceId: row.space_id ?? NO_SPACE,
     type: row.type,
     targetId: row.target_id,
     status: row.status,
@@ -132,7 +140,7 @@ export function newJob(
   machineSize?: string,
 ): NewJob {
   const id = crypto.randomUUID();
-  const values = [id, userId, personalSpaceId(userId), type, targetId, params === null ? null : JSON.stringify(params)];
+  const values = [id, userId, scope(userId, "write"), type, targetId, params === null ? null : JSON.stringify(params)];
   const statement = !isMetered(type)
     ? db.prepare("INSERT INTO jobs (id, owner_id, space_id, type, target_id, params) VALUES (?, ?, ?, ?, ?, ?)").bind(...values)
     : machineSize === undefined
@@ -168,8 +176,8 @@ export async function createJob(
 
 export async function getJob(db: D1Database, userId: string, jobId: string): Promise<Job | null> {
   const row = await db
-    .prepare("SELECT * FROM jobs WHERE id = ? AND owner_id = ?")
-    .bind(jobId, userId)
+    .prepare("SELECT * FROM jobs WHERE id = ? AND space_id = ?")
+    .bind(jobId, scope(userId, "read"))
     .first<JobRow>();
   return row === null ? null : toJob(row);
 }
@@ -179,15 +187,29 @@ export async function getJob(db: D1Database, userId: string, jobId: string): Pro
  * every owner's jobs; the routes behind it answer the admin only.
  */
 export async function jobForAdmin(db: D1Database, jobId: string): Promise<Job | null> {
-  const row = await db.prepare("SELECT * FROM jobs WHERE id = ?").bind(jobId).first<JobRow>();
+  const read = () => db.prepare("SELECT * FROM jobs WHERE id = ?").bind(jobId).first<JobRow>();
+  const row = await withItsSpace(db, await read(), read);
   return row === null ? null : toJob(row);
+}
+
+/**
+ * A job row the server reads by its id for work of its own (a worker's report, the admin's
+ * controls), with its space. A job that code from before migration 0042 queued has none until
+ * the scheduled repair has run, and what is then written for it (its run's, mesh's or
+ * geometry's outcome) is written within the job's space; so for such a row the repair runs
+ * first and the row is read again (db/spaces.ts, ADR-177 item 8).
+ */
+async function withItsSpace(db: D1Database, row: JobRow | null, read: () => Promise<JobRow | null>): Promise<JobRow | null> {
+  if (row === null || row.space_id !== null) return row;
+  await repairSpaces(db);
+  return read();
 }
 
 /** The user's most recent jobs, newest first. */
 export async function listJobs(db: D1Database, userId: string, limit = 20): Promise<Job[]> {
   const { results } = await db
-    .prepare("SELECT * FROM jobs WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT ?")
-    .bind(userId, limit)
+    .prepare("SELECT * FROM jobs WHERE space_id = ? ORDER BY created_at DESC, id DESC LIMIT ?")
+    .bind(scope(userId, "read"), limit)
     .all<JobRow>();
   return results.map(toJob);
 }
@@ -211,7 +233,7 @@ const PROJECT_FINISHED_HOURS = 24;
 /**
  * The project's unfinished jobs and its jobs that finished in the last 24 hours (at most
  * PROJECT_FINISHED_JOBS), newest first: imports of its geometries, meshes of them, and runs and
- * reports of its simulations. Owner-scoped: every joined row is the user's as well.
+ * reports of its simulations. Scoped by space: every joined row is of the job's space as well.
  */
 export async function projectJobs(db: D1Database, userId: string, projectId: string): Promise<ProjectJobRow[]> {
   const recent = `(j.status IN ('queued', 'claimed', 'running') OR j.finished_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${PROJECT_FINISHED_HOURS} hours'))`;
@@ -219,23 +241,23 @@ export async function projectJobs(db: D1Database, userId: string, projectId: str
     .prepare(
       `SELECT j.*, g.id AS p_geometry_id, g.name AS p_geometry_name, NULL AS p_simulation_id,
               NULL AS p_simulation_name, NULL AS p_run_id, NULL AS p_run_number
-         FROM jobs j JOIN geometries g ON g.id = j.target_id AND g.owner_id = j.owner_id
-        WHERE j.type = 'import' AND j.owner_id = ?1 AND g.project_id = ?2 AND ${recent}
+         FROM jobs j JOIN geometries g ON g.id = j.target_id AND g.space_id = j.space_id
+        WHERE j.type = 'import' AND j.space_id = ?1 AND g.project_id = ?2 AND ${recent}
        UNION ALL
        SELECT j.*, g.id, g.name, NULL, NULL, NULL, NULL
-         FROM jobs j JOIN meshes m ON m.id = j.target_id AND m.owner_id = j.owner_id
-         JOIN geometries g ON g.id = m.geometry_id AND g.owner_id = j.owner_id
-        WHERE j.type = 'mesh' AND j.owner_id = ?1 AND g.project_id = ?2 AND ${recent}
+         FROM jobs j JOIN meshes m ON m.id = j.target_id AND m.space_id = j.space_id
+         JOIN geometries g ON g.id = m.geometry_id AND g.space_id = j.space_id
+        WHERE j.type = 'mesh' AND j.space_id = ?1 AND g.project_id = ?2 AND ${recent}
        UNION ALL
        SELECT j.*, s.geometry_id, NULL, s.id, s.name, r.id,
-              (SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = r.simulation_id AND r2.owner_id = ?1
+              (SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = r.simulation_id AND r2.space_id = ?1
                  AND (r2.created_at < r.created_at OR (r2.created_at = r.created_at AND r2.rowid <= r.rowid)))
-         FROM jobs j JOIN runs r ON r.id = j.target_id AND r.owner_id = j.owner_id
-         JOIN simulations s ON s.id = r.simulation_id AND s.owner_id = j.owner_id
-        WHERE j.type IN ('solve', 'report') AND j.owner_id = ?1 AND s.project_id = ?2 AND ${recent}
+         FROM jobs j JOIN runs r ON r.id = j.target_id AND r.space_id = j.space_id
+         JOIN simulations s ON s.id = r.simulation_id AND s.space_id = j.space_id
+        WHERE j.type IN ('solve', 'report') AND j.space_id = ?1 AND s.project_id = ?2 AND ${recent}
        ORDER BY created_at DESC, id DESC`,
     )
-    .bind(userId, projectId)
+    .bind(scope(userId, "read"), projectId)
     .all<
       JobRow & {
         p_geometry_id: string | null;
@@ -398,6 +420,8 @@ export async function waitingJobs(
                   AND ${laneSql("served.type")} = ${laneSql("candidate.type")}) AS owner_served_at
          FROM jobs candidate
         WHERE status = 'queued' AND type IN (${placeholders}) ${forSize.sql}
+          -- A job without a space waits for the repair (db/spaces.ts): its files are under its space.
+          AND space_id IS NOT NULL
           AND ${QUEUE_PAUSED_SQL} = 0
           AND ${UNDER_RUNNING_LIMIT("candidate")}
         -- then first in, first out.
@@ -434,7 +458,7 @@ export async function claimQueuedJob(
       `UPDATE jobs
          SET status = 'claimed', claimed_by = ?, claimed_at = ${NOW}, heartbeat_at = ${NOW},
              software = ?
-       WHERE id = ? AND status = 'queued'
+       WHERE id = ? AND status = 'queued' AND space_id IS NOT NULL
          AND ${QUEUE_PAUSED_SQL} = 0
          AND ${UNDER_RUNNING_LIMIT("jobs")}
        RETURNING *`,
@@ -540,10 +564,12 @@ export async function getClaimedJob(
   workerId: string,
   jobId: string,
 ): Promise<Job | null> {
-  const row = await db
-    .prepare(`SELECT * FROM jobs WHERE id = ? AND claimed_by = ? AND status IN ${ACTIVE}`)
-    .bind(jobId, workerId)
-    .first<JobRow>();
+  const read = () =>
+    db
+      .prepare(`SELECT * FROM jobs WHERE id = ? AND claimed_by = ? AND status IN ${ACTIVE}`)
+      .bind(jobId, workerId)
+      .first<JobRow>();
+  const row = await withItsSpace(db, await read(), read);
   return row === null ? null : toJob(row);
 }
 
@@ -700,23 +726,22 @@ export async function appendJobLog(db: D1Database, jobId: string, text: string):
 /** Most log chunks one read returns; a client reads on from the `next` it gets back. */
 export const LOG_CHUNKS_PER_READ = 100;
 
-/**
- * The user's job's log text after chunk `after`, the chunk number to read on from, and whether more
- * chunks were already written than one read returns (so a client asks again only then).
- */
-export async function readJobLog(
-  db: D1Database,
-  userId: string,
-  jobId: string,
-  after: number,
-): Promise<{ text: string; next: number; more: boolean }> {
+/** What one read of a job's log returns. */
+export interface JobLogRead {
+  text: string;
+  next: number;
+  more: boolean;
+}
+
+/** The log of the job with that id in that space, after chunk `after`. */
+async function jobLogIn(db: D1Database, spaceId: string, jobId: string, after: number): Promise<JobLogRead> {
   const { results } = await db
     .prepare(
       `SELECT job_logs.seq, job_logs.text FROM job_logs JOIN jobs ON jobs.id = job_logs.job_id
-        WHERE job_logs.job_id = ? AND jobs.owner_id = ? AND job_logs.seq > ?
+        WHERE job_logs.job_id = ? AND jobs.space_id = ? AND job_logs.seq > ?
         ORDER BY job_logs.seq LIMIT ?`,
     )
-    .bind(jobId, userId, after, LOG_CHUNKS_PER_READ + 1)
+    .bind(jobId, spaceId, after, LOG_CHUNKS_PER_READ + 1)
     .all<{ seq: number; text: string }>();
   const read = results.slice(0, LOG_CHUNKS_PER_READ);
   return {
@@ -724,6 +749,22 @@ export async function readJobLog(
     next: read.length === 0 ? after : (read[read.length - 1]?.seq ?? after),
     more: results.length > LOG_CHUNKS_PER_READ,
   };
+}
+
+/**
+ * The user's job's log text after chunk `after`, the chunk number to read on from, and whether more
+ * chunks were already written than one read returns (so a client asks again only then).
+ */
+export async function readJobLog(db: D1Database, userId: string, jobId: string, after: number): Promise<JobLogRead> {
+  return jobLogIn(db, scope(userId, "read"), jobId, after);
+}
+
+/**
+ * The same for a job the admin dashboard read with `jobForAdmin` (M13.2, ADR-127): the admin
+ * reads the log of any space's job for support, so no user's access is asked.
+ */
+export async function readJobLogForAdmin(db: D1Database, job: Job, after: number): Promise<JobLogRead> {
+  return jobLogIn(db, job.spaceId, job.id, after);
 }
 
 /** A queued job as the launcher sees it (M10.7): the machine size it needs and when it was queued. */
@@ -777,9 +818,9 @@ export async function queuePlace(
                   AND ${sameQueue}
                   AND (ahead.created_at < jobs.created_at
                        OR (ahead.created_at = jobs.created_at AND ahead.id <= jobs.id))) AS position
-         FROM jobs WHERE jobs.id = ? AND jobs.owner_id = ? AND jobs.status = 'queued'`,
+         FROM jobs WHERE jobs.id = ? AND jobs.space_id = ? AND jobs.status = 'queued'`,
     )
-    .bind(jobId, userId)
+    .bind(jobId, scope(userId, "read"))
     .first<{ size: string | null; position: number }>();
   return row === null ? null : { position: row.position, machineSize: row.size };
 }

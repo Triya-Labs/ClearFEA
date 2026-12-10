@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Runs (docs/ARCHITECTURE.md section 4, ADR-030). Functions used on behalf of a user take the
-// user id and filter on owner_id. recordRunOutcome is called for a job the worker holds, and
-// touches only that job's own run. A run's spec and mesh are written once, at creation; its
+// user id and scope their statements to the space the policy gives (db/policy.ts, M19.4b).
+// recordRunOutcome is called for a job the worker holds, and touches only that job's own run,
+// in the job's space. A run's spec and mesh are written once, at creation; its
 // versions and file list are completed once, when its job ends (ADR-032). Its machine size, slot
 // and solver time are its solve job's, fixed when the job is queued, claimed and ended (ADR-033,
 // ADR-169); its
@@ -30,11 +31,14 @@ import type {
 } from "@clearfea/spec";
 import { getJob, type Job, newJob } from "./jobs";
 import { RETENTION_DAYS_SQL } from "./settings";
-import { personalSpaceId } from "./users";
+import { NO_SPACE, scope } from "./policy";
 
 export interface Run {
   id: string;
+  /** The user who started it. */
   ownerId: string;
+  /** The space it belongs to, which its files are stored under (SPEC 14.2). */
+  spaceId: string;
   simulationId: string;
   /** Its number in its simulation, 1 for the first (M15.3). */
   number: number;
@@ -105,6 +109,7 @@ const DAY_MS = 86_400_000;
 interface RunRow {
   id: string;
   owner_id: string;
+  space_id: string | null;
   simulation_id: string;
   mesh_id: string;
   spec: string;
@@ -145,6 +150,7 @@ function toRun(row: RunRow): Run {
   return {
     id: row.id,
     ownerId: row.owner_id,
+    spaceId: row.space_id ?? NO_SPACE,
     simulationId: row.simulation_id,
     number: row.run_number,
     meshId: row.mesh_id,
@@ -218,7 +224,7 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                          AS job_counted,
                        meshes.size AS mesh_size, meshes.element_order AS mesh_order,
                        meshes.node_count AS mesh_nodes, meshes.element_count AS mesh_elements,
-                       (SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = runs.simulation_id AND r2.owner_id = runs.owner_id
+                       (SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = runs.simulation_id AND r2.space_id = runs.space_id
                            AND (r2.created_at < runs.created_at OR (r2.created_at = runs.created_at AND r2.rowid <= runs.rowid)))
                          AS run_number,
                        ${RETENTION_DAYS_SQL} AS retention_days
@@ -230,8 +236,9 @@ const UNKNOWN_SOFTWARE: RunSoftware = { clearfea: null, deckFormat: null, calcul
 /** The files of a run in R2. */
 export type RunFile = RunFileName;
 
-export function runKey(ownerId: string, runId: string, file: RunFile): string {
-  return `owners/${ownerId}/runs/${runId}/${file}`;
+/** Where a run's file is stored: under the run's space (ADR-174 item 6). */
+export function runKey(spaceId: string, runId: string, file: RunFile): string {
+  return `owners/${spaceId}/runs/${runId}/${file}`;
 }
 
 /**
@@ -257,14 +264,15 @@ export async function createRun(
   },
 ): Promise<{ run: Run; job: Job } | null> {
   const id = crypto.randomUUID();
+  const space = scope(userId, "write");
   const params: SolveParams = { meshId: request.meshId, spec: request.spec, machine: request.machine };
   if (request.fallbackSolver) params.fallbackSolver = request.fallbackSolver;
   const job = newJob(db, userId, "solve", id, { ...params }, request.machine.size);
   const [, , inserted] = await db.batch([
     job.statement,
     db
-      .prepare("UPDATE jobs SET stop_multiplier = ?, stop_after_seconds = ? WHERE id = ? AND owner_id = ?")
-      .bind(request.stopLimit.multiplier, request.stopLimit.seconds, job.id, userId),
+      .prepare("UPDATE jobs SET stop_multiplier = ?, stop_after_seconds = ? WHERE id = ? AND space_id = ?")
+      .bind(request.stopLimit.multiplier, request.stopLimit.seconds, job.id, space),
     db
       .prepare(
         // The mesh's versions come from its own job's MeshResult.
@@ -273,28 +281,28 @@ export async function createRun(
                 json_object('gmsh', json_extract(jobs.result, '$.software.gmsh'),
                             'occt', json_extract(jobs.result, '$.software.occt'))
            FROM meshes LEFT JOIN jobs ON jobs.id = meshes.job_id
-          WHERE meshes.id = ? AND meshes.owner_id = ? AND meshes.status = 'ready'
-            AND EXISTS (SELECT 1 FROM jobs queued WHERE queued.id = ? AND queued.owner_id = ?)`,
+          WHERE meshes.id = ? AND meshes.space_id = ? AND meshes.status = 'ready'
+            AND EXISTS (SELECT 1 FROM jobs queued WHERE queued.id = ? AND queued.space_id = ?)`,
       )
       .bind(
         id,
         userId,
-        personalSpaceId(userId),
+        space,
         request.simulationId,
         JSON.stringify(request.spec),
         job.id,
         JSON.stringify(request.estimate),
         request.rerunOf ?? null,
         request.meshId,
-        userId,
+        space,
         job.id,
-        userId,
+        space,
       ),
   ]);
   if (inserted?.meta.changes !== 1) {
     // The mesh stopped being ready, or the size was removed, in between; the queued job (if
     // any) must not run without its run.
-    await db.prepare("DELETE FROM jobs WHERE id = ? AND owner_id = ? AND status = 'queued'").bind(job.id, userId).run();
+    await db.prepare("DELETE FROM jobs WHERE id = ? AND space_id = ? AND status = 'queued'").bind(job.id, space).run();
     return null;
   }
   const [run, queued] = await Promise.all([getRun(db, userId, id), getJob(db, userId, job.id)]);
@@ -304,8 +312,8 @@ export async function createRun(
 
 export async function getRun(db: D1Database, userId: string, runId: string): Promise<Run | null> {
   const row = await db
-    .prepare(`${SELECT} WHERE runs.id = ? AND runs.owner_id = ?`)
-    .bind(runId, userId)
+    .prepare(`${SELECT} WHERE runs.id = ? AND runs.space_id = ?`)
+    .bind(runId, scope(userId, "read"))
     .first<RunRow>();
   return row === null ? null : toRunWithRetention(row);
 }
@@ -314,10 +322,10 @@ export async function getRun(db: D1Database, userId: string, runId: string): Pro
 export async function listRuns(db: D1Database, userId: string, simulationId: string, limit = 20): Promise<Run[]> {
   const { results } = await db
     .prepare(
-      `${SELECT} WHERE runs.simulation_id = ? AND runs.owner_id = ?
+      `${SELECT} WHERE runs.simulation_id = ? AND runs.space_id = ?
         ORDER BY runs.created_at DESC, runs.id DESC LIMIT ?`,
     )
-    .bind(simulationId, userId, limit)
+    .bind(simulationId, scope(userId, "read"), limit)
     .all<RunRow>();
   return results.map(toRunWithRetention);
 }
@@ -344,7 +352,7 @@ export async function recordRunOutcome(
       `UPDATE runs SET status = ?, problem = ?, result = ?, files = ?, finished_at = ${NOW},
               software = json_set(COALESCE(software, '{}'),
                                   '$.clearfea', ?, '$.deckFormat', ?, '$.calculix', ?)
-        WHERE id = ? AND owner_id = ? AND job_id = ? AND status = 'solving'`,
+        WHERE id = ? AND space_id = ? AND job_id = ? AND status = 'solving'`,
     )
     .bind(
       // Every run that ended without results is 'failed' in the table (ADR-085).
@@ -356,7 +364,7 @@ export async function recordRunOutcome(
       worker?.deckFormat ?? null,
       worker?.calculix ?? null,
       job.targetId,
-      job.ownerId,
+      job.spaceId,
       job.id,
     )
     .run();
@@ -369,9 +377,9 @@ export async function recordRunOutcome(
 export async function setRunPinned(db: D1Database, userId: string, runId: string, pinned: boolean): Promise<boolean> {
   const result = await db
     .prepare(
-      `UPDATE runs SET pinned = ? WHERE id = ? AND owner_id = ? AND (? = 0 OR raw_removed_at IS NULL)`,
+      `UPDATE runs SET pinned = ? WHERE id = ? AND space_id = ? AND (? = 0 OR raw_removed_at IS NULL)`,
     )
-    .bind(pinned ? 1 : 0, runId, userId, pinned ? 1 : 0)
+    .bind(pinned ? 1 : 0, runId, scope(userId, "write"), pinned ? 1 : 0)
     .run();
   return result.meta.changes === 1;
 }
@@ -389,7 +397,8 @@ const CANCELLED_QUEUED = "You cancelled the run before the solver started, so no
  * "finished" when the run had already ended (or is not the user's).
  */
 export async function cancelRun(db: D1Database, userId: string, runId: string): Promise<CancelOutcome> {
-  const job = "(SELECT job_id FROM runs WHERE id = ? AND owner_id = ?)";
+  const job = "(SELECT job_id FROM runs WHERE id = ? AND space_id = ?)";
+  const space = scope(userId, "write");
   const [ended, , asked] = await db.batch([
     db
       .prepare(
@@ -397,22 +406,22 @@ export async function cancelRun(db: D1Database, userId: string, runId: string): 
             SET status = 'cancelled', stop_requested = 'cancelled', stop_requested_at = ${NOW},
                 finished_at = ${NOW}, billable_ms = 0,
                 billed_seconds = CASE WHEN machine_size IS NULL THEN NULL ELSE 0 END
-          WHERE id = ${job} AND owner_id = ? AND status = 'queued'`,
+          WHERE id = ${job} AND space_id = ? AND status = 'queued'`,
       )
-      .bind(runId, userId, userId),
+      .bind(runId, space, space),
     db
       .prepare(
         `UPDATE runs SET status = 'failed', problem = ?, files = '[]', finished_at = ${NOW}
-          WHERE id = ? AND owner_id = ? AND status = 'solving'
+          WHERE id = ? AND space_id = ? AND status = 'solving'
             AND EXISTS (SELECT 1 FROM jobs WHERE jobs.id = runs.job_id AND jobs.status = 'cancelled')`,
       )
-      .bind(CANCELLED_QUEUED, runId, userId),
+      .bind(CANCELLED_QUEUED, runId, space),
     db
       .prepare(
         `UPDATE jobs SET stop_requested = 'cancelled', stop_requested_at = ${NOW}
-          WHERE id = ${job} AND owner_id = ? AND status IN ('claimed', 'running') AND stop_requested IS NULL`,
+          WHERE id = ${job} AND space_id = ? AND status IN ('claimed', 'running') AND stop_requested IS NULL`,
       )
-      .bind(runId, userId, userId),
+      .bind(runId, space, space),
   ]);
   if ((ended?.meta.changes ?? 0) > 0) return "ended";
   if ((asked?.meta.changes ?? 0) > 0) return "asked";

@@ -9,6 +9,7 @@ import { billedSeconds, isMetered, useFor } from "../src/billing/usage";
 import { type Extensions, openDefaults } from "../src/extensions";
 import type { Seam } from "../src/seam";
 import { OPEN } from "./seam";
+import { repairSpaces } from "../src/db/spaces";
 
 describe("measured seconds", () => {
   it("rounds the measured milliseconds up to whole seconds", () => {
@@ -66,6 +67,8 @@ async function heldJob(userId: string, worker: string): Promise<string> {
   )
     .bind(id, userId, worker)
     .run();
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
   return id;
 }
 
@@ -247,6 +250,8 @@ describe("migration 0041, the ledger in seconds (ADR-168)", () => {
       job("cat-s1", "cat", "solve", 500_000, 12),
       entry("cat", -417, "solve", "cat-s1"), // 1.5012 s: rounds up to 2
     ]);
+    // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+    await repairSpaces(env.DB);
     await applyD1Migrations(db(), env.TEST_MIGRATIONS);
   });
 

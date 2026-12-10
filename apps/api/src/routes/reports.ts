@@ -139,7 +139,7 @@ reports.get("/:id/report/:format{docx|pdf}", async (c) => {
   if (format === "pdf" && reportView(job).pdfSizeBytes === null) {
     return c.json({ error: "This report was made before reports had a PDF. Make the report again to get one." }, 404);
   }
-  const object = await c.env.FILES.get(reportKey(c.var.userId, run.id, job.id, format));
+  const object = await c.env.FILES.get(reportKey(run.spaceId, run.id, job.id, format));
   if (object === null) return c.json({ error: "The report is missing from storage. Make it again." }, 500);
   return c.body(object.body, 200, {
     "Content-Type": CONTENT_TYPES[format],

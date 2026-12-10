@@ -166,7 +166,7 @@ const RESULT_FIELD = 36;
 export const resultFiles = {
   /** One of the run's viewer files: surface.bin or fields.bin. */
   async file(files: R2Bucket, run: Run, file: RunFile): Promise<Response> {
-    const object = await files.get(runKey(run.ownerId, run.id, file));
+    const object = await files.get(runKey(run.spaceId, run.id, file));
     if (object === null) return missing(file);
     return binary(object.body, object.size);
   },
@@ -176,7 +176,7 @@ export const resultFiles = {
    * share and never change (ADR-047), for cut planes (M3.4, ADR-053).
    */
   async mesh(files: R2Bucket, run: Run): Promise<Response> {
-    const object = await files.get(meshKey(run.ownerId, run.meshId, "mesh.bin"));
+    const object = await files.get(meshKey(run.spaceId, run.meshId, "mesh.bin"));
     if (object === null) return missing("mesh.bin");
     return binary(object.body, object.size);
   },
@@ -197,7 +197,7 @@ export const resultFiles = {
         { status: 404 },
       );
     }
-    const key = runKey(run.ownerId, run.id, "nodes.bin");
+    const key = runKey(run.spaceId, run.id, "nodes.bin");
     if (name === undefined) {
       const object = await files.get(key);
       if (object === null) return missing("nodes.bin");
@@ -304,7 +304,7 @@ runs.get("/:id/files/:name", async (c) => {
   if (raw && run.rawRemovedAt !== null) {
     return c.json({ error: RAW_REMOVED(run) }, 410);
   }
-  const object = await c.env.FILES.get(runKey(c.var.userId, run.id, name));
+  const object = await c.env.FILES.get(runKey(run.spaceId, run.id, name));
   if (object === null) {
     return c.json({ error: `The file ${name} of this run is missing from storage. Run the simulation again.` }, 500);
   }

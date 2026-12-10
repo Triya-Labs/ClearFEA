@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The signed-in user's profile (M15.4, ADR-137): their name and picture, the unit system their
 // new projects start with, their Google sign-in sessions, and every record kept about them for
-// the data download. Every query is the user's own.
+// the data download. Every query is the user's own: the user's row and sessions by their id, the
+// records of their personal space through the policy (db/policy.ts, M19.4b), and their ledger
+// entries by their id (the usage ledger is the account's, ADR-174 item 3).
 
 import { type DefaultTitleBlock, validateDefaultTitleBlock } from "@clearfea/spec";
+import { scope } from "./policy";
 
 export interface ProfileRow {
   id: string;
@@ -31,8 +34,9 @@ function titleBlockOf(text: string | null): DefaultTitleBlock {
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
-export function pictureKey(ownerId: string): string {
-  return `owners/${ownerId}/profile/picture`;
+/** Where a user's profile picture is stored: under the user's id, since it is the user's and no space's (ADR-174 item 3). */
+export function pictureKey(userId: string): string {
+  return `owners/${userId}/profile/picture`;
 }
 
 export async function getProfile(db: D1Database, userId: string): Promise<ProfileRow | null> {
@@ -128,35 +132,52 @@ function parsed(row: Record<string, unknown>): Record<string, unknown> {
   );
 }
 
+/** The space-owned tables the data download holds, each with the order of its rows. */
+const EXPORTED = {
+  folders: "SELECT * FROM folders WHERE space_id = ? ORDER BY created_at, id",
+  projects: "SELECT * FROM projects WHERE space_id = ? ORDER BY created_at, id",
+  geometries: "SELECT * FROM geometries WHERE space_id = ? ORDER BY created_at, id",
+  simulations: "SELECT * FROM simulations WHERE space_id = ? ORDER BY created_at, id",
+  meshes: "SELECT * FROM meshes WHERE space_id = ? ORDER BY created_at, id",
+  runs: "SELECT * FROM runs WHERE space_id = ? ORDER BY created_at, id",
+} as const;
+
 /**
- * A table's rows of the user, whole. The space column of migration 0042 is left out: nothing
- * reads it before M19.4b, which decides what the export shows of it (ADR-174 item 10).
+ * A table's rows of the user's space, whole but for the space column: the download is of one
+ * space, the user's personal one, whose id is the user's own, so the column would repeat that id
+ * on every row (ADR-177 item 6).
  */
-async function ownRows(db: D1Database, table: string, userId: string, order: string): Promise<Record<string, unknown>[]> {
+async function spaceRows(db: D1Database, table: keyof typeof EXPORTED, userId: string): Promise<Record<string, unknown>[]> {
+  const { results } = await db.prepare(EXPORTED[table]).bind(scope(userId, "read")).all<Record<string, unknown>>();
+  return results.map(({ space_id: _space, ...row }) => parsed(row));
+}
+
+/** The user's ledger entries, whole: the usage ledger is counted per account, not per space. */
+async function ledgerRows(db: D1Database, userId: string): Promise<Record<string, unknown>[]> {
   const { results } = await db
-    .prepare(`SELECT * FROM ${table} WHERE owner_id = ? ORDER BY ${order}`)
+    .prepare("SELECT * FROM ledger_entries WHERE owner_id = ? ORDER BY seq")
     .bind(userId)
     .all<Record<string, unknown>>();
-  return results.map(({ space_id: _space, ...row }) => parsed(row));
+  return results.map(parsed);
 }
 
 /** Every record ClearFEA keeps about the user, table by table, for the data download. */
 export async function exportRecords(db: D1Database, userId: string) {
   const [folders, projects, geometries, simulations, meshes, runs, ledger] = await Promise.all([
-    ownRows(db, "folders", userId, "created_at, id"),
-    ownRows(db, "projects", userId, "created_at, id"),
-    ownRows(db, "geometries", userId, "created_at, id"),
-    ownRows(db, "simulations", userId, "created_at, id"),
-    ownRows(db, "meshes", userId, "created_at, id"),
-    ownRows(db, "runs", userId, "created_at, id"),
-    ownRows(db, "ledger_entries", userId, "seq"),
+    spaceRows(db, "folders", userId),
+    spaceRows(db, "projects", userId),
+    spaceRows(db, "geometries", userId),
+    spaceRows(db, "simulations", userId),
+    spaceRows(db, "meshes", userId),
+    spaceRows(db, "runs", userId),
+    ledgerRows(db, userId),
   ]);
   return { folders, projects, geometries, simulations, meshes, runs, ledger };
 }
 
-/** Every stored file of the user, by its key under their folder, with its size. */
+/** Every stored file of the space the user acts in, by its key under the space's folder, with its size. */
 export async function listFiles(files: R2Bucket, userId: string): Promise<{ key: string; bytes: number }[]> {
-  const prefix = `owners/${userId}/`;
+  const prefix = `owners/${scope(userId, "read")}/`;
   const listed: { key: string; bytes: number }[] = [];
   let cursor: string | undefined;
   do {

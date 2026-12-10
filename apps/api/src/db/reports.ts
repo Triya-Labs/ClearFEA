@@ -2,27 +2,28 @@
 // A run's reports (M7.3, ADR-077). A report is a report job whose target is the run: its params
 // are the frozen input the report job prints and the DOCX and its PDF (M7.4, ADR-078) are stored
 // under the job's id, so every report asked for is kept. Every function takes the acting user's id
-// and filters on owner_id.
+// and scopes its statements to the space the policy gives (db/policy.ts, M19.4b).
 
 import type { ReportJobParams, ReportStatus, RunReport } from "@clearfea/spec";
 import { getJob, type Job, newJob } from "./jobs";
+import { scope } from "./policy";
 
 /** The files a report job makes: the Word report and its PDF. */
 export type ReportFormat = "docx" | "pdf";
 
 /** Where a report's DOCX or PDF is stored: beside its run's files, one per report job. */
-export function reportKey(ownerId: string, runId: string, reportId: string, format: ReportFormat): string {
-  return `owners/${ownerId}/runs/${runId}/reports/${reportId}.${format}`;
+export function reportKey(spaceId: string, runId: string, reportId: string, format: ReportFormat): string {
+  return `owners/${spaceId}/runs/${runId}/reports/${reportId}.${format}`;
 }
 
 /** The latest report job of one of the user's runs, or null when none was asked for. */
 export async function latestReportJob(db: D1Database, userId: string, runId: string): Promise<Job | null> {
   const row = await db
     .prepare(
-      `SELECT id FROM jobs WHERE type = 'report' AND target_id = ? AND owner_id = ?
+      `SELECT id FROM jobs WHERE type = 'report' AND target_id = ? AND space_id = ?
         ORDER BY created_at DESC, rowid DESC LIMIT 1`,
     )
-    .bind(runId, userId)
+    .bind(runId, scope(userId, "read"))
     .first<{ id: string }>();
   return row === null ? null : getJob(db, userId, row.id);
 }

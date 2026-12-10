@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Projects and the folders that hold them (docs/ARCHITECTURE.md section 4, ADR-038, ADR-114).
 // A project holds the default unit system, its geometries and their simulations. Every
-// function takes the acting user's id and filters on owner_id; migration 0029's triggers also
-// refuse a folder, project, geometry or simulation placed in another user's folder or project.
+// function takes the acting user's id and scopes its statements to the space the policy gives
+// (db/policy.ts, M19.4b); migration 0029's triggers also refuse a folder, project, geometry or
+// simulation placed in another user's folder or project, and migration 0043's one placed in
+// another space's.
 
-import { personalSpaceId } from "./users";
+import { scope } from "./policy";
 
 export interface Project {
   id: string;
+  /** The space it belongs to, which its thumbnail is stored under (SPEC 14.2). */
+  spaceId: string;
   name: string;
   /** Unit system id from packages/spec/units.json, or null for the table's default. */
   unitSystem: string | null;
@@ -24,6 +28,7 @@ export interface Project {
 
 interface ProjectRow {
   id: string;
+  space_id: string;
   name: string;
   default_unit_system: string | null;
   folder_id: string | null;
@@ -37,6 +42,7 @@ interface ProjectRow {
 function toProject(row: ProjectRow): Project {
   return {
     id: row.id,
+    spaceId: row.space_id,
     name: row.name,
     unitSystem: row.default_unit_system,
     folderId: row.folder_id,
@@ -80,31 +86,32 @@ function toFolder(row: FolderRow): Folder {
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 const PROJECT_COLUMNS =
-  "id, name, default_unit_system, folder_id, deleted_at, last_opened_at, thumbnail_at, created_at, updated_at";
+  "id, space_id, name, default_unit_system, folder_id, deleted_at, last_opened_at, thumbnail_at, created_at, updated_at";
 const FOLDER_COLUMNS = "id, name, parent_id, deleted_at, created_at, updated_at";
 
 /** The name of the project made for a user who has none. */
 export const FIRST_PROJECT_NAME = "My first project";
 
 /**
- * The user's oldest project outside the trash, created if they have none. The insert runs only
+ * The oldest project outside the trash of the space the user acts in, created if it has none. The insert runs only
  * when no such project exists, in the same statement, so two first requests cannot make two
  * projects. Until the home page lets the user pick one (M14.3), new geometries go here.
  */
 export async function userProject(db: D1Database, userId: string): Promise<Project> {
+  const space = scope(userId, "write");
   await db
     .prepare(
       `INSERT INTO projects (id, owner_id, space_id, name)
-       SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM projects WHERE owner_id = ? AND deleted_at IS NULL)`,
+       SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM projects WHERE space_id = ? AND deleted_at IS NULL)`,
     )
-    .bind(crypto.randomUUID(), userId, personalSpaceId(userId), FIRST_PROJECT_NAME, userId)
+    .bind(crypto.randomUUID(), userId, space, FIRST_PROJECT_NAME, space)
     .run();
   const row = await db
     .prepare(
       `SELECT ${PROJECT_COLUMNS} FROM projects
-        WHERE owner_id = ? AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1`,
+        WHERE space_id = ? AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1`,
     )
-    .bind(userId)
+    .bind(scope(userId, "read"))
     .first<ProjectRow>();
   if (row === null) throw new Error("The project was not created.");
   return toProject(row);
@@ -113,8 +120,8 @@ export async function userProject(db: D1Database, userId: string): Promise<Proje
 /** One of the user's projects, in the trash or not; null if they own no project of that id. */
 export async function getProject(db: D1Database, userId: string, projectId: string): Promise<Project | null> {
   const row = await db
-    .prepare(`SELECT ${PROJECT_COLUMNS} FROM projects WHERE id = ? AND owner_id = ?`)
-    .bind(projectId, userId)
+    .prepare(`SELECT ${PROJECT_COLUMNS} FROM projects WHERE id = ? AND space_id = ?`)
+    .bind(projectId, scope(userId, "read"))
     .first<ProjectRow>();
   return row === null ? null : toProject(row);
 }
@@ -122,18 +129,18 @@ export async function getProject(db: D1Database, userId: string, projectId: stri
 export type TrashScope = "project" | "geometry" | "simulation" | "run";
 
 const TRASH_QUERIES: Record<TrashScope, string> = {
-  project: "SELECT 1 FROM projects p WHERE p.id = ?1 AND p.owner_id = ?2 AND p.deleted_at IS NOT NULL",
+  project: "SELECT 1 FROM projects p WHERE p.id = ?1 AND p.space_id = ?2 AND p.deleted_at IS NOT NULL",
   geometry: `SELECT 1 FROM geometries g JOIN projects p ON p.id = g.project_id
-              WHERE g.id = ?1 AND g.owner_id = ?2 AND p.deleted_at IS NOT NULL`,
+              WHERE g.id = ?1 AND g.space_id = ?2 AND p.deleted_at IS NOT NULL`,
   simulation: `SELECT 1 FROM simulations s JOIN projects p ON p.id = s.project_id
-                WHERE s.id = ?1 AND s.owner_id = ?2 AND p.deleted_at IS NOT NULL`,
+                WHERE s.id = ?1 AND s.space_id = ?2 AND p.deleted_at IS NOT NULL`,
   run: `SELECT 1 FROM runs r JOIN simulations s ON s.id = r.simulation_id JOIN projects p ON p.id = s.project_id
-         WHERE r.id = ?1 AND r.owner_id = ?2 AND p.deleted_at IS NOT NULL`,
+         WHERE r.id = ?1 AND r.space_id = ?2 AND p.deleted_at IS NOT NULL`,
 };
 
 /** Whether the user's project, geometry, simulation or run of that id is in a project in the trash (ADR-133). */
-export async function inTrash(db: D1Database, userId: string, scope: TrashScope, id: string): Promise<boolean> {
-  return (await db.prepare(TRASH_QUERIES[scope]).bind(id, userId).first()) !== null;
+export async function inTrash(db: D1Database, userId: string, kind: TrashScope, id: string): Promise<boolean> {
+  return (await db.prepare(TRASH_QUERIES[kind]).bind(id, scope(userId, "read")).first()) !== null;
 }
 
 /** The user's projects outside the trash, oldest first. */
@@ -141,9 +148,9 @@ export async function listProjects(db: D1Database, userId: string): Promise<Proj
   const { results } = await db
     .prepare(
       `SELECT ${PROJECT_COLUMNS} FROM projects
-        WHERE owner_id = ? AND deleted_at IS NULL ORDER BY created_at, id`,
+        WHERE space_id = ? AND deleted_at IS NULL ORDER BY created_at, id`,
     )
-    .bind(userId)
+    .bind(scope(userId, "read"))
     .all<ProjectRow>();
   return results.map(toProject);
 }
@@ -157,14 +164,15 @@ export async function createProject(
   userId: string,
   project: { id: string; name: string; folderId: string | null },
 ): Promise<Project | null> {
+  const space = scope(userId, "write");
   const result = await db
     .prepare(
       // A new project starts in the unit system of the user's profile (M15.4), if they chose one.
       `INSERT INTO projects (id, owner_id, space_id, name, folder_id, default_unit_system)
        SELECT ?, ?, ?, ?, ?, (SELECT default_unit_system FROM users WHERE id = ?) WHERE ? IS NULL
-          OR EXISTS (SELECT 1 FROM folders WHERE id = ? AND owner_id = ? AND deleted_at IS NULL)`,
+          OR EXISTS (SELECT 1 FROM folders WHERE id = ? AND space_id = ? AND deleted_at IS NULL)`,
     )
-    .bind(project.id, userId, personalSpaceId(userId), project.name, project.folderId, userId, project.folderId, project.folderId, userId)
+    .bind(project.id, userId, space, project.name, project.folderId, userId, project.folderId, project.folderId, space)
     .run();
   if (result.meta.changes !== 1) return null;
   return getProject(db, userId, project.id);
@@ -173,8 +181,8 @@ export async function createProject(
 /** Records that the user opened the project, for Recent. False if they own no such project. */
 export async function markProjectOpened(db: D1Database, userId: string, projectId: string): Promise<boolean> {
   const result = await db
-    .prepare(`UPDATE projects SET last_opened_at = ${NOW} WHERE id = ? AND owner_id = ?`)
-    .bind(projectId, userId)
+    .prepare(`UPDATE projects SET last_opened_at = ${NOW} WHERE id = ? AND space_id = ?`)
+    .bind(projectId, scope(userId, "write"))
     .run();
   return result.meta.changes === 1;
 }
@@ -192,15 +200,15 @@ export async function markProjectThumbnail(
   if (project === null) return "notFound";
   if (project.deletedAt !== null) return "inTrash";
   await db
-    .prepare(`UPDATE projects SET thumbnail_at = ${NOW} WHERE id = ? AND owner_id = ? AND deleted_at IS NULL`)
-    .bind(projectId, userId)
+    .prepare(`UPDATE projects SET thumbnail_at = ${NOW} WHERE id = ? AND space_id = ? AND deleted_at IS NULL`)
+    .bind(projectId, scope(userId, "write"))
     .run();
   return (await getProject(db, userId, projectId)) ?? "notFound";
 }
 
-/** The R2 key of the project's thumbnail, in its own folder. */
-export function projectThumbnailKey(ownerId: string, projectId: string): string {
-  return `${projectFolderKey(ownerId, projectId)}thumbnail.png`;
+/** The R2 key of the project's thumbnail, in its own folder, under the project's space. */
+export function projectThumbnailKey(spaceId: string, projectId: string): string {
+  return `${projectFolderKey(spaceId, projectId)}thumbnail.png`;
 }
 
 /** Sets the default unit system of the user's project. The caller checks the id against units.json. */
@@ -209,9 +217,9 @@ export async function setProjectUnitSystem(db: D1Database, userId: string, unitS
   await db
     .prepare(
       `UPDATE projects SET default_unit_system = ?, updated_at = ${NOW}
-        WHERE id = ? AND owner_id = ?`,
+        WHERE id = ? AND space_id = ?`,
     )
-    .bind(unitSystem, project.id, userId)
+    .bind(unitSystem, project.id, scope(userId, "write"))
     .run();
   return { ...project, unitSystem };
 }
@@ -219,8 +227,8 @@ export async function setProjectUnitSystem(db: D1Database, userId: string, unitS
 /** One of the user's folders, in the trash or not; null if they own no folder of that id. */
 export async function getFolder(db: D1Database, userId: string, folderId: string): Promise<Folder | null> {
   const row = await db
-    .prepare(`SELECT ${FOLDER_COLUMNS} FROM folders WHERE id = ? AND owner_id = ?`)
-    .bind(folderId, userId)
+    .prepare(`SELECT ${FOLDER_COLUMNS} FROM folders WHERE id = ? AND space_id = ?`)
+    .bind(folderId, scope(userId, "read"))
     .first<FolderRow>();
   return row === null ? null : toFolder(row);
 }
@@ -230,9 +238,9 @@ export async function listFolders(db: D1Database, userId: string): Promise<Folde
   const { results } = await db
     .prepare(
       `SELECT ${FOLDER_COLUMNS} FROM folders
-        WHERE owner_id = ? AND deleted_at IS NULL ORDER BY created_at, id`,
+        WHERE space_id = ? AND deleted_at IS NULL ORDER BY created_at, id`,
     )
-    .bind(userId)
+    .bind(scope(userId, "read"))
     .all<FolderRow>();
   return results.map(toFolder);
 }
@@ -246,13 +254,14 @@ export async function createFolder(
   userId: string,
   folder: { id: string; name: string; parentId: string | null },
 ): Promise<Folder | null> {
+  const space = scope(userId, "write");
   const result = await db
     .prepare(
       `INSERT INTO folders (id, owner_id, space_id, name, parent_id)
        SELECT ?, ?, ?, ?, ? WHERE ? IS NULL
-          OR EXISTS (SELECT 1 FROM folders WHERE id = ? AND owner_id = ? AND deleted_at IS NULL)`,
+          OR EXISTS (SELECT 1 FROM folders WHERE id = ? AND space_id = ? AND deleted_at IS NULL)`,
     )
-    .bind(folder.id, userId, personalSpaceId(userId), folder.name, folder.parentId, folder.parentId, folder.parentId, userId)
+    .bind(folder.id, userId, space, folder.name, folder.parentId, folder.parentId, folder.parentId, space)
     .run();
   if (result.meta.changes !== 1) return null;
   return getFolder(db, userId, folder.id);
@@ -260,9 +269,10 @@ export async function createFolder(
 
 /** Every folder and project of the user, those in the trash included, oldest first. */
 export async function listHome(db: D1Database, userId: string): Promise<{ folders: Folder[]; projects: Project[] }> {
+  const space = scope(userId, "read");
   const [folders, projects] = await db.batch([
-    db.prepare(`SELECT ${FOLDER_COLUMNS} FROM folders WHERE owner_id = ? ORDER BY created_at, id`).bind(userId),
-    db.prepare(`SELECT ${PROJECT_COLUMNS} FROM projects WHERE owner_id = ? ORDER BY created_at, id`).bind(userId),
+    db.prepare(`SELECT ${FOLDER_COLUMNS} FROM folders WHERE space_id = ? ORDER BY created_at, id`).bind(space),
+    db.prepare(`SELECT ${PROJECT_COLUMNS} FROM projects WHERE space_id = ? ORDER BY created_at, id`).bind(space),
   ]);
   return {
     folders: ((folders?.results ?? []) as FolderRow[]).map(toFolder),
@@ -278,9 +288,9 @@ export function isRefusal<T extends object, R extends string>(result: T | R): re
   return typeof result === "string";
 }
 
-/** SQL true when ?<n> is null or one of the user's (?<owner>) folders outside the trash. */
-function liveFolderOrTop(folder: string, owner: string): string {
-  return `(${folder} IS NULL OR EXISTS (SELECT 1 FROM folders lf WHERE lf.id = ${folder} AND lf.owner_id = ${owner} AND lf.deleted_at IS NULL))`;
+/** SQL true when `folder` is null or a folder outside the trash of the space `space`. */
+function liveFolderOrTop(folder: string, space: string): string {
+  return `(${folder} IS NULL OR EXISTS (SELECT 1 FROM folders lf WHERE lf.id = ${folder} AND lf.space_id = ${space} AND lf.deleted_at IS NULL))`;
 }
 
 /**
@@ -300,9 +310,9 @@ export async function changeProject(
       `UPDATE projects
           SET name = COALESCE(?1, name), default_unit_system = COALESCE(?2, default_unit_system),
               folder_id = CASE WHEN ?3 = 1 THEN ?4 ELSE folder_id END, updated_at = ${NOW}
-        WHERE id = ?5 AND owner_id = ?6 AND deleted_at IS NULL AND (?3 = 0 OR ${liveFolderOrTop("?4", "?6")})`,
+        WHERE id = ?5 AND space_id = ?6 AND deleted_at IS NULL AND (?3 = 0 OR ${liveFolderOrTop("?4", "?6")})`,
     )
-    .bind(change.name ?? null, change.unitSystem ?? null, move ? 1 : 0, change.folderId ?? null, projectId, userId)
+    .bind(change.name ?? null, change.unitSystem ?? null, move ? 1 : 0, change.folderId ?? null, projectId, scope(userId, "write"))
     .run();
   const project = await getProject(db, userId, projectId);
   if (result.meta.changes === 1 && project !== null) return project;
@@ -324,16 +334,16 @@ export async function changeFolder(
   const move = change.parentId !== undefined;
   // The parent and the folders above it: the folder may be none of them.
   const above = `WITH RECURSIVE up(id) AS (
-      SELECT ?3 UNION SELECT f.parent_id FROM folders f JOIN up ON f.id = up.id WHERE f.parent_id IS NOT NULL
+      SELECT ?3 UNION SELECT f.parent_id FROM folders f JOIN up ON f.id = up.id WHERE f.parent_id IS NOT NULL AND f.space_id = ?5
     ) SELECT id FROM up`;
   const result = await db
     .prepare(
       `UPDATE folders
           SET name = COALESCE(?1, name), parent_id = CASE WHEN ?2 = 1 THEN ?3 ELSE parent_id END, updated_at = ${NOW}
-        WHERE id = ?4 AND owner_id = ?5 AND deleted_at IS NULL
+        WHERE id = ?4 AND space_id = ?5 AND deleted_at IS NULL
           AND (?2 = 0 OR ?3 IS NULL OR (${liveFolderOrTop("?3", "?5")} AND ?4 NOT IN (${above})))`,
     )
-    .bind(change.name ?? null, move ? 1 : 0, change.parentId ?? null, folderId, userId)
+    .bind(change.name ?? null, move ? 1 : 0, change.parentId ?? null, folderId, scope(userId, "write"))
     .run();
   const folder = await getFolder(db, userId, folderId);
   if (result.meta.changes === 1 && folder !== null) return folder;
@@ -347,18 +357,18 @@ export async function changeFolder(
 export async function trashProject(db: D1Database, userId: string, projectId: string): Promise<Project | Refusal> {
   await db
     .prepare(
-      `UPDATE projects SET deleted_at = ?, updated_at = ${NOW} WHERE id = ? AND owner_id = ? AND deleted_at IS NULL`,
+      `UPDATE projects SET deleted_at = ?, updated_at = ${NOW} WHERE id = ? AND space_id = ? AND deleted_at IS NULL`,
     )
-    .bind(new Date().toISOString(), projectId, userId)
+    .bind(new Date().toISOString(), projectId, scope(userId, "write"))
     .run();
   return (await getProject(db, userId, projectId)) ?? "notFound";
 }
 
-/** SQL for the ids of the folder ?1 of the user ?2 and every folder inside it whose deleted_at matches `trashed`. */
+/** SQL for the ids of the folder ?1 of the space ?2 and every folder inside it whose deleted_at matches `trashed`. */
 function subtree(trashed: string): string {
   return `WITH RECURSIVE tree(id) AS (
-      SELECT id FROM folders WHERE id = ?1 AND owner_id = ?2 AND ${trashed}
-      UNION SELECT f.id FROM folders f JOIN tree ON f.parent_id = tree.id WHERE f.owner_id = ?2 AND ${trashed.replaceAll("deleted_at", "f.deleted_at")}
+      SELECT id FROM folders WHERE id = ?1 AND space_id = ?2 AND ${trashed}
+      UNION SELECT f.id FROM folders f JOIN tree ON f.parent_id = tree.id WHERE f.space_id = ?2 AND ${trashed.replaceAll("deleted_at", "f.deleted_at")}
     ) SELECT id FROM tree`;
 }
 
@@ -369,17 +379,18 @@ function subtree(trashed: string): string {
 export async function trashFolder(db: D1Database, userId: string, folderId: string): Promise<Folder | Refusal> {
   const tree = subtree("deleted_at IS NULL");
   const stamp = new Date().toISOString();
+  const space = scope(userId, "write");
   // Projects first: the folders' statement changes the tree the projects' statement reads.
   await db.batch([
     db
       .prepare(
         `UPDATE projects SET deleted_at = ?3, updated_at = ${NOW}
-          WHERE owner_id = ?2 AND deleted_at IS NULL AND folder_id IN (${tree})`,
+          WHERE space_id = ?2 AND deleted_at IS NULL AND folder_id IN (${tree})`,
       )
-      .bind(folderId, userId, stamp),
+      .bind(folderId, space, stamp),
     db
-      .prepare(`UPDATE folders SET deleted_at = ?3, updated_at = ${NOW} WHERE id IN (${tree})`)
-      .bind(folderId, userId, stamp),
+      .prepare(`UPDATE folders SET deleted_at = ?3, updated_at = ${NOW} WHERE space_id = ?2 AND id IN (${tree})`)
+      .bind(folderId, space, stamp),
   ]);
   return (await getFolder(db, userId, folderId)) ?? "notFound";
 }
@@ -404,10 +415,10 @@ export async function restoreProject(
     .prepare(
       `UPDATE projects
           SET deleted_at = NULL, updated_at = ${NOW},
-              folder_id = CASE WHEN ${liveFolderOrTop("projects.folder_id", "projects.owner_id")} THEN folder_id ELSE NULL END
-        WHERE id = ? AND owner_id = ? AND deleted_at IS NOT NULL AND deleted_at > ?`,
+              folder_id = CASE WHEN ${liveFolderOrTop("projects.folder_id", "projects.space_id")} THEN folder_id ELSE NULL END
+        WHERE id = ? AND space_id = ? AND deleted_at IS NOT NULL AND deleted_at > ?`,
     )
-    .bind(projectId, userId, cutoff)
+    .bind(projectId, scope(userId, "write"), cutoff)
     .run();
   const project = await getProject(db, userId, projectId);
   if (project === null) return "notFound";
@@ -431,27 +442,28 @@ export async function restoreFolder(
   if (folder.deletedAt === null) return folder;
   if (folder.deletedAt <= cutoff) return "expired";
   const tree = subtree("deleted_at = ?3");
+  const space = scope(userId, "write");
   await db.batch([
     db
       .prepare(
         `UPDATE projects SET deleted_at = NULL, updated_at = ${NOW}
-          WHERE owner_id = ?2 AND deleted_at = ?3 AND folder_id IN (${tree})`,
+          WHERE space_id = ?2 AND deleted_at = ?3 AND folder_id IN (${tree})`,
       )
-      .bind(folderId, userId, folder.deletedAt),
+      .bind(folderId, space, folder.deletedAt),
     db
       .prepare(
         `UPDATE folders SET parent_id = NULL
-          WHERE id = ?1 AND owner_id = ?2 AND deleted_at = ?3 AND NOT ${liveFolderOrTop("folders.parent_id", "folders.owner_id")}`,
+          WHERE id = ?1 AND space_id = ?2 AND deleted_at = ?3 AND NOT ${liveFolderOrTop("folders.parent_id", "folders.space_id")}`,
       )
-      .bind(folderId, userId, folder.deletedAt),
+      .bind(folderId, space, folder.deletedAt),
     db
-      .prepare(`UPDATE folders SET deleted_at = NULL, updated_at = ${NOW} WHERE id IN (${tree})`)
-      .bind(folderId, userId, folder.deletedAt),
+      .prepare(`UPDATE folders SET deleted_at = NULL, updated_at = ${NOW} WHERE space_id = ?2 AND id IN (${tree})`)
+      .bind(folderId, space, folder.deletedAt),
   ]);
   return (await getFolder(db, userId, folderId)) ?? "notFound";
 }
 
 /** Where the viewer stores the project's thumbnail (M14.3); the folder holds nothing else. */
-export function projectFolderKey(ownerId: string, projectId: string): string {
-  return `owners/${ownerId}/projects/${projectId}/`;
+export function projectFolderKey(spaceId: string, projectId: string): string {
+  return `owners/${spaceId}/projects/${projectId}/`;
 }

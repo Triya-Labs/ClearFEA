@@ -5,6 +5,13 @@
 // must not show any of her data, and must leave her database rows and stored files unchanged.
 // Every route the app serves has to be listed below, so a new route fails this file until it is
 // added to the sweep.
+//
+// Since M19.4b (SPEC 14.2, 17.7 rule 2, ADR-177) access is decided by a record's space, in
+// db/policy.ts. The checks above stand as they were; the set-up now writes each record's space,
+// and the file gains: records of another space, which their own maker is refused on every route
+// and file key; the system space, which refuses every signed-in user, the admin included; and a
+// reading of the data-access layer's source that fails on a query that names a space-owned table
+// without asking the policy.
 import {
   defaultReportOptions,
   type SimulationSpec,
@@ -15,9 +22,13 @@ import {
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createJob, getJob } from "../src/db/jobs";
-import { userProject } from "../src/db/projects";
+import { createJob, getJob, jobForAdmin } from "../src/db/jobs";
+import { actingSpace, adminCan, can, NO_SPACE, scope, SYSTEM_ACCOUNT_ID } from "../src/db/policy";
+import { createProject, getProject, userProject } from "../src/db/projects";
 import { reportKey } from "../src/db/reports";
+import { hashShareToken, newShareToken } from "../src/db/shareLinks";
+import { SPACE_OWNED_TABLES } from "../src/db/spaces";
+import { SYSTEM_SPACE_ID } from "../src/db/users";
 import { app } from "../src/index";
 import { jobFiles } from "../src/jobs/files";
 
@@ -94,13 +105,17 @@ interface Owned {
   solvingRunId: string;
   jobIds: string[];
   spec: SimulationSpec;
+  /** The project the geometry and the simulation are in. */
+  projectId: string;
 }
 
 /**
  * Writes a user's records straight into the database and storage, as finished imports, meshes
  * and solves leave them. `marker` goes into every name so a leak of them can be searched for.
+ * Each record is in the user's personal space, whose id is the user's, unless `spaceId` names
+ * another space: then the records and their files lie there, in a project made for them.
  */
-async function ownedRecords(ownerId: string, marker: string): Promise<Owned> {
+async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId): Promise<Owned> {
   const ids = {
     geometryId: crypto.randomUUID(),
     simulationId: crypto.randomUUID(),
@@ -114,54 +129,58 @@ async function ownedRecords(ownerId: string, marker: string): Promise<Owned> {
   const solvingJob = crypto.randomUUID();
   const spec: SimulationSpec = { ...(JSON.parse(JSON.stringify(fixture)) as SimulationSpec), geometryId: ids.geometryId };
   const runSpec = JSON.stringify(spec);
-  const prefix = `owners/${ownerId}`;
-  const { id: projectId } = await userProject(env.DB, ownerId);
+  const prefix = `owners/${spaceId}`;
+  let projectId = crypto.randomUUID();
+  if (spaceId === ownerId) projectId = (await userProject(env.DB, ownerId)).id;
+  else {
+    await env.DB.prepare("INSERT INTO projects (id, owner_id, space_id, name) VALUES (?, ?, ?, ?)")
+      .bind(projectId, ownerId, spaceId, `${marker} project`)
+      .run();
+  }
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO jobs (id, owner_id, type, target_id, status, params) VALUES
-         (?, ?, 'import', ?, 'succeeded', NULL),
-         (?, ?, 'mesh', ?, 'succeeded', ?),
-         (?, ?, 'solve', ?, 'succeeded', ?),
-         (?, ?, 'solve', ?, 'running', ?)`,
+      `INSERT INTO jobs (id, owner_id, space_id, type, target_id, status, params) VALUES
+         (?3, ?1, ?2, 'import', ?4, 'succeeded', NULL),
+         (?5, ?1, ?2, 'mesh', ?6, 'succeeded', ?7),
+         (?8, ?1, ?2, 'solve', ?9, 'succeeded', ?10),
+         (?11, ?1, ?2, 'solve', ?12, 'running', ?13)`,
     ).bind(
-      importJob,
       ownerId,
+      spaceId,
+      importJob,
       ids.geometryId,
       meshJob,
-      ownerId,
       ids.meshId,
       JSON.stringify({ geometryId: ids.geometryId }),
       solveJob,
-      ownerId,
       ids.runId,
       JSON.stringify({ meshId: ids.meshId }),
       solvingJob,
-      ownerId,
       ids.solvingRunId,
       JSON.stringify({ meshId: ids.meshId }),
     ),
     env.DB.prepare(`INSERT INTO job_logs (job_id, seq, text) VALUES (?, 0, ?)`).bind(solveJob, `${marker} solver log`),
     env.DB.prepare(
-      `INSERT INTO geometries (id, owner_id, project_id, name, size_bytes, status, detected_unit, reading_factor,
+      `INSERT INTO geometries (id, owner_id, space_id, project_id, name, size_bytes, status, detected_unit, reading_factor,
          confirmed_unit, scaling, body_count, face_count, import_job_id)
-       VALUES (?, ?, ?, ?, 100, 'ready', 'mm', 0.001, 'mm', 1, 1, 3, ?)`,
-    ).bind(ids.geometryId, ownerId, projectId, `${marker}-bracket.step`, importJob),
+       VALUES (?, ?, ?, ?, ?, 100, 'ready', 'mm', 0.001, 'mm', 1, 1, 3, ?)`,
+    ).bind(ids.geometryId, ownerId, spaceId, projectId, `${marker}-bracket.step`, importJob),
     env.DB.prepare(
-      `INSERT INTO meshes (id, owner_id, geometry_id, size, element_order, status, node_count, element_count, job_id)
-       VALUES (?, ?, ?, '{"value":5,"unit":"mm"}', 2, 'ready', 100, 40, ?)`,
-    ).bind(ids.meshId, ownerId, ids.geometryId, meshJob),
+      `INSERT INTO meshes (id, owner_id, space_id, geometry_id, size, element_order, status, node_count, element_count, job_id)
+       VALUES (?, ?, ?, ?, '{"value":5,"unit":"mm"}', 2, 'ready', 100, 40, ?)`,
+    ).bind(ids.meshId, ownerId, spaceId, ids.geometryId, meshJob),
     env.DB.prepare(
-      `INSERT INTO simulations (id, owner_id, geometry_id, project_id, name, analysis_type, spec_version, spec, mesh_id)
-       VALUES (?, ?, ?, ?, ?, 'linear_static', 1, ?, ?)`,
-    ).bind(ids.simulationId, ownerId, ids.geometryId, projectId, `${marker} simulation`, runSpec, ids.meshId),
+      `INSERT INTO simulations (id, owner_id, space_id, geometry_id, project_id, name, analysis_type, spec_version, spec, mesh_id)
+       VALUES (?, ?, ?, ?, ?, ?, 'linear_static', 1, ?, ?)`,
+    ).bind(ids.simulationId, ownerId, spaceId, ids.geometryId, projectId, `${marker} simulation`, runSpec, ids.meshId),
     env.DB.prepare(
-      `INSERT INTO runs (id, owner_id, simulation_id, mesh_id, spec, status, job_id, files, result, finished_at)
-       VALUES (?, ?, ?, ?, ?, 'succeeded', ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`,
-    ).bind(ids.runId, ownerId, ids.simulationId, ids.meshId, runSpec, solveJob, JSON.stringify(RUN_FILES), JSON.stringify(RESULT)),
+      `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, status, job_id, files, result, finished_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'succeeded', ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`,
+    ).bind(ids.runId, ownerId, spaceId, ids.simulationId, ids.meshId, runSpec, solveJob, JSON.stringify(RUN_FILES), JSON.stringify(RESULT)),
     env.DB.prepare(
-      `INSERT INTO runs (id, owner_id, simulation_id, mesh_id, spec, status, job_id)
-       VALUES (?, ?, ?, ?, ?, 'solving', ?)`,
-    ).bind(ids.solvingRunId, ownerId, ids.simulationId, ids.meshId, runSpec, solvingJob),
+      `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, status, job_id)
+       VALUES (?, ?, ?, ?, ?, ?, 'solving', ?)`,
+    ).bind(ids.solvingRunId, ownerId, spaceId, ids.simulationId, ids.meshId, runSpec, solvingJob),
   ]);
   await env.FILES.put(`${prefix}/geometries/${ids.geometryId}/model.step`, `ISO-10303-21; ${marker}`);
   await env.FILES.put(`${prefix}/geometries/${ids.geometryId}/topology.json`, JSON.stringify(TOPOLOGY));
@@ -169,7 +188,7 @@ async function ownedRecords(ownerId: string, marker: string): Promise<Owned> {
   await env.FILES.put(`${prefix}/meshes/${ids.meshId}/mesh.bin`, `${marker} mesh`);
   await env.FILES.put(`${prefix}/meshes/${ids.meshId}/display.bin`, `${marker} mesh display`);
   for (const name of RUN_FILES) await env.FILES.put(`${prefix}/runs/${ids.runId}/${name}`, `${marker} ${name}`);
-  return { ...ids, jobIds: [importJob, meshJob, solveJob, solvingJob], spec };
+  return { ...ids, projectId, jobIds: [importJob, meshJob, solveJob, solvingJob], spec };
 }
 
 const ALICE_MARKER = "alice-private-7f3c";
@@ -817,3 +836,461 @@ describe("file keys", () => {
     expectNoSecrets("worker download", await download.text());
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Spaces (M19.4b, SPEC 14.2, 17.7 rule 2, 18.1; ADR-177). What follows is added to the checks
+// above, which stand unchanged.
+// ---------------------------------------------------------------------------------------------
+
+/** One of everything in one space, by direct insert: what `ownedRecords` makes and the records only the API made for alice. */
+async function recordsIn(ownerId: string, spaceId: string, marker: string): Promise<{ ids: Ids; owned: Owned; shareToken: string }> {
+  const owned = await ownedRecords(ownerId, marker, spaceId);
+  const ids: Ids = {
+    ...owned,
+    jobId: crypto.randomUUID(),
+    materialId: crypto.randomUUID(),
+    viewId: crypto.randomUUID(),
+    projectId: owned.projectId,
+    folderId: crypto.randomUUID(),
+  };
+  const reportJob = crypto.randomUUID();
+  const shareToken = newShareToken();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO jobs (id, owner_id, space_id, type, status) VALUES (?, ?, ?, 'noop', 'succeeded')").bind(ids.jobId, ownerId, spaceId),
+    env.DB.prepare("INSERT INTO materials (id, owner_id, space_id, name, material) VALUES (?, ?, ?, ?, ?)").bind(
+      ids.materialId,
+      ownerId,
+      spaceId,
+      `${marker} steel`,
+      JSON.stringify({ id: ids.materialId, name: `${marker} steel`, model: "isotropic_elastic", youngsModulus: { value: 205, unit: "GPa" }, poissonsRatio: 0.29 }),
+    ),
+    env.DB.prepare("INSERT INTO folders (id, owner_id, space_id, name) VALUES (?, ?, ?, ?)").bind(ids.folderId, ownerId, spaceId, `${marker} folder`),
+    env.DB.prepare("INSERT INTO views (id, owner_id, space_id, simulation_id, name, settings) VALUES (?, ?, ?, ?, ?, ?)").bind(
+      ids.viewId,
+      ownerId,
+      spaceId,
+      owned.simulationId,
+      `${marker} view`,
+      JSON.stringify({ camera: { position: [0.3, 0.2, 0.4], target: [0.05, 0.025, 0.01] }, hiddenBodies: [], result: null }),
+    ),
+    env.DB.prepare("INSERT INTO report_options (simulation_id, owner_id, space_id, options) VALUES (?, ?, ?, ?)").bind(
+      owned.simulationId,
+      ownerId,
+      spaceId,
+      JSON.stringify(defaultReportOptions(`${marker} report`, "si")),
+    ),
+    env.DB.prepare(
+      `INSERT INTO report_figures (run_id, owner_id, space_id, kind, item, caption, position, width, height, size_bytes)
+       VALUES (?, ?, ?, 'support', 'fixed-1', ?, 0, 64, 48, 33)`,
+    ).bind(owned.runId, ownerId, spaceId, `${marker} figure`),
+    env.DB.prepare(
+      "INSERT INTO jobs (id, owner_id, space_id, type, target_id, status, params, result) VALUES (?, ?, ?, 'report', ?, 'succeeded', ?, ?)",
+    ).bind(
+      reportJob,
+      ownerId,
+      spaceId,
+      owned.runId,
+      // As much of a report job's params as its file list reads (routes/reports.ts writes them).
+      JSON.stringify({
+        run: { spec: { geometryId: owned.geometryId }, files: ["solver.log"] },
+        figures: [{ file: "support-fixed-1.png", kind: "support", item: "fixed-1" }],
+        logo: {},
+      }),
+      JSON.stringify({ sizeBytes: 20, pdfSizeBytes: 20 }),
+    ),
+    env.DB.prepare("INSERT INTO share_links (run_id, owner_id, space_id, token_hash) VALUES (?, ?, ?, ?)").bind(
+      owned.runId,
+      ownerId,
+      spaceId,
+      await hashShareToken(shareToken),
+    ),
+    env.DB.prepare("UPDATE projects SET thumbnail_at = created_at WHERE id = ?").bind(owned.projectId),
+  ]);
+  const prefix = `owners/${spaceId}`;
+  await env.FILES.put(`${prefix}/projects/${owned.projectId}/thumbnail.png`, `${marker} thumbnail`);
+  await env.FILES.put(`${prefix}/runs/${owned.runId}/figures/support-fixed-1.png`, `${marker} figure`);
+  for (const format of ["docx", "pdf"] as const) await env.FILES.put(reportKey(spaceId, owned.runId, reportJob, format), `${marker} report`);
+  owned.jobIds.push(ids.jobId, reportJob);
+  return { ids, owned, shareToken };
+}
+
+/** Every row of a space in every space-owned table, and every file under the space's prefix. */
+async function spaceSnapshot(spaceId: string): Promise<string> {
+  const rows: Record<string, unknown[]> = {};
+  for (const table of SPACE_OWNED_TABLES) {
+    rows[table] = (await env.DB.prepare(`SELECT * FROM ${table} WHERE space_id = ? ORDER BY rowid`).bind(spaceId).all()).results;
+  }
+  const stored: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await env.FILES.list({ prefix: `owners/${spaceId}/`, cursor });
+    stored.push(...page.objects.map((o) => `${o.key} ${o.size} ${o.etag}`));
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor !== undefined);
+  return JSON.stringify({ rows, stored });
+}
+
+/** Calls every owned route with the ids given and expects exactly the answer for ids nobody owns. */
+async function refusedEverywhere(cookie: string, ids: Ids, secrets: string[]): Promise<void> {
+  for (const [key, route] of routesIn("owned")) {
+    const method = key.split(" ")[0] ?? "";
+    const build = route.owned;
+    if (build === undefined) throw new Error(key);
+    const theirs = await call(method, build(ids), cookie);
+    const nobodys = await call(method, build(nobodysIds()), cookie);
+    const text = await textOf(theirs);
+    expect(theirs.status, `${key}: ${text}`).toBe(404);
+    expect(text, key).toBe(await textOf(nobodys));
+    expect(theirs.headers.get("Content-Type"), key).toBe(nobodys.headers.get("Content-Type"));
+    for (const secret of secrets) expect(text.includes(secret), `${key} shows ${secret}`).toBe(false);
+  }
+}
+
+/** The reads that answer 404 while the account has stored no file of that kind. */
+const NO_FILE_YET = new Set(["GET /api/report-branding/logo", "GET /api/profile/picture"]);
+
+/** Calls every read of the signed-in user's own account and expects none of the strings in any answer. */
+async function nothingOnAccountRoutes(cookie: string, secrets: string[], except: string[] = []): Promise<void> {
+  for (const [key] of routesIn("account")) {
+    const method = key.split(" ")[0] ?? "";
+    const request = ACCOUNT_CALLS[key];
+    if (request === undefined) throw new Error(key);
+    // The reads: each lists or measures what the account holds. Its writes were swept above.
+    if (method !== "GET" || except.includes(key)) continue;
+    const response = await call(method, request, cookie);
+    const text = await textOf(response);
+    if (!(NO_FILE_YET.has(key) && response.status === 404)) expect(response.status, `${key}: ${text}`).toBeLessThan(400);
+    for (const secret of secrets) expect(text.includes(secret), `${key} shows ${secret}`).toBe(false);
+  }
+}
+
+describe("a record of another space", () => {
+  // Bob made these, so every one names him as its owner; they lie in alice's personal space. An
+  // owner check would hand them to bob. The space decides: he is refused, and she reads them.
+  const MARKER = "stray-51c8";
+  let stray: Awaited<ReturnType<typeof recordsIn>>;
+  let before = "";
+  const secrets = () => [MARKER, ...Object.values(stray.ids).filter((value): value is string => typeof value === "string"), ...stray.owned.jobIds];
+
+  beforeAll(async () => {
+    stray = await recordsIn(bobId, aliceId, MARKER);
+    before = await spaceSnapshot(aliceId);
+  });
+
+  it("is refused to the user who made it on every route, with the answer for an id nobody owns", async () => {
+    await refusedEverywhere(bob, stray.ids, secrets());
+  }, SWEEP_TIMEOUT_MS);
+
+  it("is on none of its maker's own lists, in his storage or in his download", async () => {
+    // But for one read: the Usage page lists the jobs the account itself queued, each with the
+    // name of the model it ran on, because solver time is counted per account and not per space
+    // (ADR-169, ADR-174 item 8). The usage ledger's module is not the data-access layer's and is
+    // left as it is (ADR-177 item 7).
+    await nothingOnAccountRoutes(bob, secrets(), ["GET /api/usage/jobs"]);
+  }, SWEEP_TIMEOUT_MS);
+
+  it("is not opened by a share link whose owner cannot read it", async () => {
+    for (const [key] of routesIn("public").filter(([k]) => k.includes(":token"))) {
+      const path = (key.split(" ")[1] ?? "").replace(":token", stray.shareToken);
+      const response = await call("GET", { path });
+      expect(response.status, key).toBe(404);
+      expect(await textOf(response), key).toBe(await textOf(await call("GET", { path: path.replace(stray.shareToken, "A".repeat(43)) })));
+    }
+  });
+
+  it("keeps every file key of its jobs under its space, where its maker's requests never look", async () => {
+    for (const id of stray.owned.jobIds) {
+      expect(await getJob(env.DB, bobId, id), id).toBeNull();
+      const job = await jobForAdmin(env.DB, id);
+      if (job === null) throw new Error(id);
+      expect(job.ownerId).toBe(bobId);
+      expect(job.spaceId).toBe(aliceId);
+      for (const file of jobFiles(job)) expect(file.key.startsWith(`owners/${aliceId}/`), file.key).toBe(true);
+    }
+    // Nothing of it is stored under its maker's prefix, by any key.
+    const listed = await env.FILES.list({ prefix: `owners/${bobId}/` });
+    for (const object of listed.objects) {
+      for (const id of [stray.ids.geometryId, stray.ids.meshId, stray.ids.runId, stray.ids.projectId]) expect(object.key.includes(id), object.key).toBe(false);
+    }
+  });
+
+  it("was left as it was, row by row and file by file", async () => {
+    expect(await spaceSnapshot(aliceId)).toBe(before);
+  });
+
+  it("is read by the owner of its space, whoever made it", async () => {
+    for (const path of [
+      g(stray.ids),
+      `${g(stray.ids)}/topology`,
+      s(stray.ids),
+      `${s(stray.ids)}/views`,
+      `/api/meshes/${stray.ids.meshId}/display`,
+      r(stray.ids),
+      `${r(stray.ids)}/surface`,
+      `${r(stray.ids)}/files/deck.inp`,
+      `${r(stray.ids)}/report/pdf`,
+      `${p(stray.ids)}/thumbnail`,
+      `/api/jobs/${stray.ids.jobId}`,
+    ]) {
+      const response = await call("GET", { path }, alice);
+      expect(response.status, `${path}: ${await textOf(response.clone())}`).toBe(200);
+    }
+    const stored = await textOf(await call("GET", { path: `${r(stray.ids)}/files/deck.inp` }, alice));
+    expect(stored).toBe(`${MARKER} deck.inp`);
+  });
+});
+
+describe("the system space", () => {
+  // The examples' space (SPEC 13.4, 14.2): its records are made by the system account, whose row
+  // the loader's sign-in makes (M19.6a). No signed-in user reads or changes them through any
+  // route of today's; visitors will read them through routes of their own (M19.7a).
+  const MARKER = "example-93ab";
+  let examples: Awaited<ReturnType<typeof recordsIn>>;
+  let before = "";
+  const secrets = () => [MARKER, SYSTEM_SPACE_ID, ...Object.values(examples.ids).filter((value): value is string => typeof value === "string"), ...examples.owned.jobIds];
+
+  beforeAll(async () => {
+    await env.DB.prepare("INSERT INTO users (id, login, name) VALUES (?, 'system', 'Examples (system account)')").bind(SYSTEM_ACCOUNT_ID).run();
+    examples = await recordsIn(SYSTEM_ACCOUNT_ID, SYSTEM_SPACE_ID, MARKER);
+    before = await spaceSnapshot(SYSTEM_SPACE_ID);
+  });
+
+  it("refuses every read and every write from a signed-in user, on every route", async () => {
+    await refusedEverywhere(bob, examples.ids, secrets());
+  }, SWEEP_TIMEOUT_MS);
+
+  it("refuses the admin the same", async () => {
+    // alice is the admin (ADMIN_EMAIL); the routes of her own account and records know no admin.
+    expect((await call("GET", { path: "/api/admin" }, alice)).status).toBe(200);
+    await refusedEverywhere(alice, examples.ids, secrets());
+  }, SWEEP_TIMEOUT_MS);
+
+  it("lets the admin's job controls change none of its jobs, which they may still see", async () => {
+    // The dashboard's cancel and re-queue reach every user's jobs (ADR-127); a job of the
+    // system space they leave as it is. Its fourth job is running, so either would act on it.
+    const running = examples.owned.jobIds[3];
+    for (const control of ["cancel", "requeue"]) {
+      const response = await call("POST", { path: `/api/admin/jobs/${running}/${control}` }, alice);
+      expect(response.status, `${control}: ${await textOf(response.clone())}`).toBe(403);
+      expect(await textOf(response)).toContain("belongs to the examples");
+    }
+    expect(await env.DB.prepare("SELECT status, stop_requested FROM jobs WHERE id = ?").bind(running).first()).toEqual({ status: "running", stop_requested: null });
+    expect((await call("GET", { path: `/api/admin/jobs/${running}/log` }, alice)).status).toBe(200);
+    // And the same controls still reach a job of another user's space.
+    const held = await createJob(env.DB, bobId, "noop");
+    await env.DB.prepare("UPDATE jobs SET status = 'running', claimed_by = 'w-admin' WHERE id = ?").bind(held.id).run();
+    expect((await call("POST", { path: `/api/admin/jobs/${held.id}/cancel` }, alice)).status).toBe(200);
+    expect(adminCan("read", { spaceId: SYSTEM_SPACE_ID })).toBe(true);
+    expect(adminCan("write", { spaceId: SYSTEM_SPACE_ID })).toBe(false);
+    expect(adminCan("write", { spaceId: bobId })).toBe(true);
+  });
+
+  it("shows nothing of itself on a user's or the admin's own lists", async () => {
+    await nothingOnAccountRoutes(bob, secrets());
+    await nothingOnAccountRoutes(alice, secrets());
+  }, SWEEP_TIMEOUT_MS);
+
+  it("takes no record from a signed-in user: what they make goes to their own space", async () => {
+    const made = await call("POST", { path: "/api/projects", json: { name: "Not an example" } }, alice);
+    expect(made.status).toBe(201);
+    const { project } = (await made.json()) as { project: { id: string } };
+    expect(await env.DB.prepare("SELECT space_id FROM projects WHERE id = ?").bind(project.id).first()).toEqual({ space_id: aliceId });
+    // Named as the place of a new record, a folder or a geometry of the system space is as little
+    // there as one with an id nobody owns: the same refusal, word for word, and nothing is made.
+    const nobodys = nobodysIds();
+    const places: Array<(ids: Ids) => Request & { method: string }> = [
+      (ids) => ({ method: "POST", path: "/api/projects", json: { name: "In the examples", folderId: ids.folderId } }),
+      (ids) => ({ method: "POST", path: "/api/simulations", json: { name: "On an example", geometryId: ids.geometryId } }),
+      (ids) => ({ method: "PATCH", path: `/api/projects/${project.id}`, json: { folderId: ids.folderId } }),
+      (ids) => ({ method: "POST", path: "/api/folders", json: { name: "Under the examples", parentId: ids.folderId } }),
+    ];
+    for (const place of places) {
+      const theirs = place(examples.ids);
+      const none = place(nobodys);
+      const refused = await call(theirs.method, theirs, alice);
+      const text = await textOf(refused);
+      expect(refused.status, `${theirs.method} ${theirs.path}: ${text}`).toBeGreaterThanOrEqual(400);
+      expect(refused.status, `${theirs.method} ${theirs.path}: ${text}`).toBeLessThan(500);
+      const unknown = await call(none.method, none, alice);
+      expect(refused.status, theirs.path).toBe(unknown.status);
+      expect(text, theirs.path).toBe(await textOf(unknown));
+    }
+    expect(await env.DB.prepare("SELECT folder_id FROM projects WHERE id = ?").bind(project.id).first()).toEqual({ folder_id: null });
+  });
+
+  it("was left as it was, row by row and file by file", async () => {
+    expect(await spaceSnapshot(SYSTEM_SPACE_ID)).toBe(before);
+  });
+
+  it("keeps its jobs' files under its own id", async () => {
+    for (const id of examples.owned.jobIds) {
+      const job = await jobForAdmin(env.DB, id);
+      if (job === null) throw new Error(id);
+      for (const file of jobFiles(job)) expect(file.key.startsWith(`owners/${SYSTEM_SPACE_ID}/`), file.key).toBe(true);
+    }
+  });
+
+  it("has one writer, the system account, which reaches no other space", async () => {
+    const example = await createProject(env.DB, SYSTEM_ACCOUNT_ID, { id: crypto.randomUUID(), name: "Plate with a hole", folderId: null });
+    expect(example?.spaceId).toBe(SYSTEM_SPACE_ID);
+    if (example === null) throw new Error("The system account's project was not made.");
+    expect(await getProject(env.DB, SYSTEM_ACCOUNT_ID, example.id)).not.toBeNull();
+    expect(await getProject(env.DB, aliceId, example.id)).toBeNull();
+    expect(await getProject(env.DB, bobId, example.id)).toBeNull();
+    expect(await getProject(env.DB, SYSTEM_ACCOUNT_ID, extra.projectId)).toBeNull();
+    await env.DB.prepare("DELETE FROM projects WHERE id = ?").bind(example.id).run();
+  });
+});
+
+describe("the policy", () => {
+  it("answers that the user is the owner of the record's space, for every user and every space there is", async () => {
+    const users = (await env.DB.prepare("SELECT id FROM users").all<{ id: string }>()).results;
+    const spaces = (await env.DB.prepare("SELECT id, kind, owner_id FROM spaces").all<{ id: string; kind: string; owner_id: string | null }>()).results;
+    expect(users.length).toBeGreaterThanOrEqual(3);
+    expect(spaces.map((space) => space.kind).sort()).toEqual([...users.slice(1).map(() => "personal"), "system"]);
+    for (const user of users) {
+      for (const space of spaces) {
+        // The owner of a personal space; for the system space, which has none, its one account.
+        const allowed = space.kind === "system" ? user.id === SYSTEM_ACCOUNT_ID : space.owner_id === user.id;
+        for (const action of ["read", "write"] as const) {
+          expect(can(user, action, { spaceId: space.id }), `${user.id} ${action} ${space.id}`).toBe(allowed);
+        }
+      }
+      // The space a user acts in is one the policy lets them read and write, and it exists.
+      expect(scope(user.id, "read")).toBe(actingSpace(user.id));
+      expect(scope(user.id, "write")).toBe(actingSpace(user.id));
+      expect(spaces.some((space) => space.id === actingSpace(user.id)), user.id).toBe(true);
+    }
+    expect(can({ id: aliceId }, "write", { spaceId: SYSTEM_SPACE_ID })).toBe(false);
+    expect(can({ id: aliceId }, "read", { spaceId: bobId })).toBe(false);
+    expect(can({ id: aliceId }, "read", { spaceId: NO_SPACE })).toBe(false);
+    expect(spaces.some((space) => space.id === NO_SPACE)).toBe(false);
+  });
+
+  it("is asked by every query of the data-access layer that names a space-owned table", () => {
+    const report = readDataAccess();
+    expect(report.files).toBeGreaterThan(20);
+    // A query for a user asks the policy for its space, compares the space and never the owner.
+    expect(report.asking.length).toBeGreaterThan(60);
+    expect(report.problems).toEqual([]);
+    // Every other query that names a space-owned table is the server's own work, listed with its reason.
+    expect(report.notAsking.sort().join("\n")).toBe(Object.keys(SERVER_QUERIES).sort().join("\n"));
+    // Outside the data-access layer only the usage ledger's module names such a table: it counts per account.
+    expect(report.outside).toEqual(["../src/billing/ledger.ts"]);
+  });
+
+  it("is the only module that decides a space, and the data-access layer the only one that runs a statement", () => {
+    for (const [path, text] of Object.entries(SOURCES)) {
+      if (path.endsWith("/db/policy.ts")) continue;
+      expect(text, path).not.toMatch(/function (can|adminCan|scope|actingSpace)\b/);
+      // A table named by a variable would pass the reading above unseen; only the repair does it, over its fixed list.
+      if (!path.endsWith("/db/spaces.ts")) expect(text, path).not.toMatch(/\b(FROM|JOIN|INTO|UPDATE)\s+\$\{/);
+    }
+  });
+});
+
+const SOURCES = import.meta.glob("../src/**/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+/**
+ * The queries of the data-access layer that name a space-owned table and do not ask the policy,
+ * because no user acts in them, each with its reason. A query added to `apps/api/src/db/` that
+ * names such a table must ask the policy (`scope`) or be added here, where the maintainer reads it.
+ */
+const SERVER_QUERIES: Record<string, string> = {
+  "geometries.ts: recordImportOutcome": "the worker's answer for a job it holds: only that job's own geometry, in the job's space",
+  "meshes.ts: recordMeshOutcome": "the worker's answer for a job it holds: only that job's own mesh, in the job's space",
+  "runs.ts: recordRunOutcome": "the worker's answer for a job it holds: only that job's own run, in the job's space",
+  "stats.ts: startTry": "the statistics of a job a worker holds, by the job's id",
+  "stats.ts: modelSize": "the size of the mesh a held job solved on, in the job's space",
+  "stats.ts: listTries": "the admin dashboard's list of tries: ids, times and sizes of every space's jobs, never a record's content",
+  "jobs.ts: jobForAdmin": "the admin dashboard's job controls act on any space's job (ADR-127): its work on a machine, never a record",
+  "jobs.ts: jobLogIn": "a job's log within the space its caller names: a user's through the policy (readJobLog), any job's for the admin (readJobLogForAdmin)",
+  "jobs.ts: queueCounts": "the queue's limits count per user, by who queued a job, and every user's waiting jobs as one number",
+  "jobs.ts: queueLoad": "counts of waiting and active jobs over every space, nothing of any record",
+  "jobs.ts: queueDemand": "counts of waiting jobs per lane over every space, for the machines",
+  "jobs.ts: waitingJobs": "the jobs a worker may start, over every space: ids, types and times only",
+  "jobs.ts: claimQueuedJob": "a worker's claim of one queued job, by its id",
+  "jobs.ts: recordHeartbeat": "a worker's heartbeat for the job it holds",
+  "jobs.ts: getClaimedJob": "the job a worker holds, by the job's id and the worker's",
+  "jobs.ts: completeJob": "a worker's completion of the job it holds",
+  "jobs.ts: lostJobs": "the sweep for jobs whose worker is lost, over every space",
+  "jobs.ts: failLostJob": "the sweep failing one lost job, by its id",
+  "jobs.ts: requeueJob": "the sweep or the admin queuing one job again, by its id",
+  "jobs.ts: queuedJobs": "the launcher's list of queued jobs over every space: ids, sizes and times only",
+  "jobs.ts: failQueuedJob": "the launcher failing one queued job no machine can run, by its id",
+  "adminJobs.ts: listAdminJobs": "the admin dashboard's list of every space's jobs: ids, states and failures, never a record's content",
+  "allowlist.ts: listUsers": "the admin dashboard's list of users with each one's job count and machine time",
+  "costs.ts: usageBetween": "the admin dashboard's month: machine time by user and by job type",
+  "trash.ts: purgeProject": "the storage sweep purging one expired project, within that project's space",
+  "trash.ts: purgeTrash": "the storage sweep finding expired projects and empty folders over every space",
+  "storage.ts: sweepStorage": "the storage sweep removing expired raw output over every space, by each run's own space",
+  "shareLinks.ts: resolveShareLink": "a share link's token is the credential; the run it names is then read as the link's owner, through the policy",
+  "health.ts: probeDatabase": "the health check reads no row's content",
+};
+
+const OWNED = SPACE_OWNED_TABLES.join("|");
+const NAMES_OWNED = new RegExp(`\\b(?:FROM|JOIN|INTO|UPDATE)\\s+(?:${OWNED})\\b`);
+
+/** A file's top-level declarations by name: each from its own first line to the next declaration's. */
+function declarations(text: string): Map<string, string> {
+  const starts = [...text.matchAll(/^(?:export\s+)?(?:async\s+)?(?:function|const|interface|type|class)\s+(\w+)/gm)];
+  const found = new Map<string, string>();
+  for (const [i, match] of starts.entries()) {
+    found.set(match[1] ?? "", text.slice(match.index, starts[i + 1]?.index ?? text.length));
+  }
+  return found;
+}
+
+/**
+ * Reads `apps/api/src/db/`. A query is a top-level function that prepares a statement; its text
+ * is its own and that of the SQL fragments of its file that it names (constants and helpers that
+ * prepare nothing), as far as they reach. A query that names a space-owned table either asks the
+ * policy, and then compares the space with a bound value (or writes it, where it only adds a record) and compares no owner, or is the
+ * server's own.
+ */
+function readDataAccess() {
+  const asking: string[] = [];
+  const notAsking: string[] = [];
+  const problems: string[] = [];
+  const outside: string[] = [];
+  let files = 0;
+  for (const [path, text] of Object.entries(SOURCES)) {
+    if (!path.startsWith("../src/db/")) {
+      if (NAMES_OWNED.test(text)) outside.push(path);
+      continue;
+    }
+    files += 1;
+    const file = path.slice("../src/db/".length);
+    const all = declarations(text);
+    const fragments = new Map([...all].filter(([, body]) => !body.includes(".prepare(")));
+    for (const [name, body] of all) {
+      if (!body.includes(".prepare(")) continue;
+      let whole = body;
+      const taken = new Set<string>();
+      for (let grew = true; grew; ) {
+        grew = false;
+        for (const [fragment, fragmentBody] of fragments) {
+          if (!taken.has(fragment) && new RegExp(`\\b${fragment}\\b`).test(whole)) {
+            taken.add(fragment);
+            whole += fragmentBody;
+            grew = true;
+          }
+        }
+      }
+      if (!NAMES_OWNED.test(whole)) continue;
+      const key = `${file}: ${name}`;
+      if (!/\bscope\(userId, "(read|write)"\)/.test(body)) {
+        notAsking.push(key);
+        continue;
+      }
+      asking.push(key);
+      // It compares the space with the value it bound, or, where it only adds a record, writes it.
+      const compares = /\bspace_id = \?/.test(whole);
+      const writes = /\bINTO\s+\w+\s*\([^)]*\bspace_id\b/.test(whole);
+      if (!compares && !writes) problems.push(`${key} asks the policy and neither compares nor writes a space`);
+      if (/\bowner_id\s*(=|IN\b|IS\b)/.test(whole)) problems.push(`${key} compares an owner`);
+      if (!/import \{[^}]*\bscope\b[^}]*\} from "\.\/policy";/.test(text)) problems.push(`${key} takes scope from elsewhere than db/policy.ts`);
+    }
+  }
+  return { files, asking, notAsking, problems, outside: outside.sort() };
+}

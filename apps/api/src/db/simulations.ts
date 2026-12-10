@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Simulations (docs/ARCHITECTURE.md section 4, ADR-026). Every function takes the acting
-// user's id and filters on owner_id. Specs are checked by the caller before they get here.
+// user's id and scopes its statements to the space the policy gives (db/policy.ts, M19.4b).
+// Specs are checked by the caller before they get here.
 
 import type { SimulationSpec } from "@clearfea/spec";
-import { personalSpaceId } from "./users";
+import { NO_SPACE, scope } from "./policy";
 
 export interface Simulation {
   id: string;
+  /** The user who made it. */
   ownerId: string;
+  /** The space it belongs to (SPEC 14.2). */
+  spaceId: string;
   /** Always the project of the geometry (migration 0029). */
   projectId: string;
   geometryId: string;
@@ -20,6 +24,7 @@ export interface Simulation {
 interface SimulationRow {
   id: string;
   owner_id: string;
+  space_id: string | null;
   project_id: string;
   geometry_id: string;
   name: string;
@@ -32,6 +37,7 @@ function toSimulation(row: SimulationRow): Simulation {
   return {
     id: row.id,
     ownerId: row.owner_id,
+    spaceId: row.space_id ?? NO_SPACE,
     projectId: row.project_id,
     geometryId: row.geometry_id,
     name: row.name,
@@ -54,22 +60,23 @@ export async function createSimulation(
   simulation: { id: string; name: string; spec: SimulationSpec },
 ): Promise<Simulation | null> {
   const { spec } = simulation;
+  const space = scope(userId, "write");
   const result = await db
     .prepare(
       `INSERT INTO simulations (id, owner_id, space_id, geometry_id, project_id, name, analysis_type, spec_version, spec)
        SELECT ?, ?, ?, id, project_id, ?, ?, ?, ? FROM geometries
-        WHERE id = ? AND owner_id = ? AND status = 'ready'`,
+        WHERE id = ? AND space_id = ? AND status = 'ready'`,
     )
     .bind(
       simulation.id,
       userId,
-      personalSpaceId(userId),
+      space,
       simulation.name,
       spec.analysis,
       spec.version,
       JSON.stringify(spec),
       spec.geometryId,
-      userId,
+      space,
     )
     .run();
   if (result.meta.changes !== 1) return null;
@@ -82,8 +89,8 @@ export async function getSimulation(
   simulationId: string,
 ): Promise<Simulation | null> {
   const row = await db
-    .prepare("SELECT * FROM simulations WHERE id = ? AND owner_id = ?")
-    .bind(simulationId, userId)
+    .prepare("SELECT * FROM simulations WHERE id = ? AND space_id = ?")
+    .bind(simulationId, scope(userId, "read"))
     .first<SimulationRow>();
   return row === null ? null : toSimulation(row);
 }
@@ -99,10 +106,10 @@ export async function listSimulations(
 ): Promise<Simulation[]> {
   const { results } = await db
     .prepare(
-      `SELECT * FROM simulations WHERE owner_id = ?1 AND (?2 IS NULL OR geometry_id = ?2) AND (?3 IS NULL OR project_id = ?3)
+      `SELECT * FROM simulations WHERE space_id = ?1 AND (?2 IS NULL OR geometry_id = ?2) AND (?3 IS NULL OR project_id = ?3)
         ORDER BY created_at DESC, id DESC LIMIT ?4`,
     )
-    .bind(userId, options.geometryId ?? null, options.projectId ?? null, options.limit ?? 50)
+    .bind(scope(userId, "read"), options.geometryId ?? null, options.projectId ?? null, options.limit ?? 50)
     .all<SimulationRow>();
   return results.map(toSimulation);
 }
@@ -117,9 +124,9 @@ export async function saveSpec(
   const result = await db
     .prepare(
       `UPDATE simulations SET spec = ?, analysis_type = ?, spec_version = ?, updated_at = ${NOW}
-        WHERE id = ? AND owner_id = ?`,
+        WHERE id = ? AND space_id = ?`,
     )
-    .bind(JSON.stringify(spec), spec.analysis, spec.version, simulationId, userId)
+    .bind(JSON.stringify(spec), spec.analysis, spec.version, simulationId, scope(userId, "write"))
     .run();
   if (result.meta.changes !== 1) return null;
   return getSimulation(db, userId, simulationId);
@@ -133,8 +140,8 @@ export async function renameSimulation(
   name: string,
 ): Promise<Simulation | null> {
   const result = await db
-    .prepare(`UPDATE simulations SET name = ?, updated_at = ${NOW} WHERE id = ? AND owner_id = ?`)
-    .bind(name, simulationId, userId)
+    .prepare(`UPDATE simulations SET name = ?, updated_at = ${NOW} WHERE id = ? AND space_id = ?`)
+    .bind(name, simulationId, scope(userId, "write"))
     .run();
   if (result.meta.changes !== 1) return null;
   return getSimulation(db, userId, simulationId);

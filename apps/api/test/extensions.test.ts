@@ -48,6 +48,7 @@ import { HOST_REFUSED } from "../src/internal";
 import { CHALLENGE_HEADER, requestMeta } from "../src/seam";
 import { STANDING_MESSAGE } from "../src/session";
 import { NOT_INVITED_MESSAGE, SIGN_IN_REFUSED } from "../src/session/google";
+import { repairSpaces } from "../src/db/spaces";
 
 const ALICE = "00000000-0000-4000-8000-00000000a11c";
 const BOB = "00000000-0000-4000-8000-000000000b0b";
@@ -537,6 +538,8 @@ async function geometryRow(sha256: string | null = HASH): Promise<string> {
   )
     .bind(id, ALICE, projectId, sha256)
     .run();
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
   await env.FILES.put(`owners/${ALICE}/geometries/${id}/topology.json`, JSON.stringify(TOPOLOGY));
   await env.FILES.put(`owners/${ALICE}/geometries/${id}/model.step`, "ISO-10303-21;");
   return id;

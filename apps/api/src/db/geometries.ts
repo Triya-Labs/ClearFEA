@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Geometries (docs/ARCHITECTURE.md section 4). Functions used on behalf of a user take the
-// user id and filter on owner_id. recordImportOutcome is called for a job the worker holds,
-// and touches only that job's own geometry.
+// user id and scope their statements to the space the policy gives (db/policy.ts, M19.4b).
+// recordImportOutcome is called for a job the worker holds, and touches only that job's own
+// geometry, in the job's space.
 
 import type { BoundingBox, GeometryStatus, ImportResult } from "@clearfea/spec";
 import { getJob, type Job, newJob } from "./jobs";
-import { personalSpaceId } from "./users";
+import { NO_SPACE, scope } from "./policy";
 
 export interface Geometry {
   id: string;
+  /** The user who made it. */
   ownerId: string;
+  /** The space it belongs to, which its files are stored under (SPEC 14.2). */
+  spaceId: string;
   projectId: string;
   name: string;
   sizeBytes: number;
@@ -36,6 +40,7 @@ export interface Geometry {
 interface GeometryRow {
   id: string;
   owner_id: string;
+  space_id: string | null;
   project_id: string;
   name: string;
   size_bytes: number;
@@ -61,6 +66,7 @@ function toGeometry(row: GeometryRow): Geometry {
   return {
     id: row.id,
     ownerId: row.owner_id,
+    spaceId: row.space_id ?? NO_SPACE,
     projectId: row.project_id,
     name: row.name,
     sizeBytes: row.size_bytes,
@@ -92,8 +98,9 @@ const SELECT = `SELECT geometries.*, ${USED} AS unit_locked FROM geometries`;
 /** The files of a geometry in R2. */
 export type GeometryFile = "model.step" | "topology.json" | "display.bin";
 
-export function geometryKey(ownerId: string, geometryId: string, file: GeometryFile): string {
-  return `owners/${ownerId}/geometries/${geometryId}/${file}`;
+/** Where a geometry's file is stored: under the geometry's space (ADR-174 item 6). */
+export function geometryKey(spaceId: string, geometryId: string, file: GeometryFile): string {
+  return `owners/${spaceId}/geometries/${geometryId}/${file}`;
 }
 
 /**
@@ -116,7 +123,7 @@ export async function createGeometry(
       .bind(
         geometry.id,
         userId,
-        personalSpaceId(userId),
+        scope(userId, "write"),
         geometry.projectId,
         geometry.name,
         geometry.sizeBytes,
@@ -140,10 +147,10 @@ export async function createGeometry(
 export async function simulationGeometrySha256(db: D1Database, userId: string, simulationId: string): Promise<string | null> {
   const row = await db
     .prepare(
-      `SELECT g.sha256 FROM simulations s JOIN geometries g ON g.id = s.geometry_id AND g.owner_id = s.owner_id
-        WHERE s.id = ? AND s.owner_id = ?`,
+      `SELECT g.sha256 FROM simulations s JOIN geometries g ON g.id = s.geometry_id AND g.space_id = s.space_id
+        WHERE s.id = ? AND s.space_id = ?`,
     )
-    .bind(simulationId, userId)
+    .bind(simulationId, scope(userId, "read"))
     .first<{ sha256: string | null }>();
   return row?.sha256 ?? null;
 }
@@ -154,8 +161,8 @@ export async function getGeometry(
   geometryId: string,
 ): Promise<Geometry | null> {
   const row = await db
-    .prepare(`${SELECT} WHERE id = ? AND owner_id = ?`)
-    .bind(geometryId, userId)
+    .prepare(`${SELECT} WHERE id = ? AND space_id = ?`)
+    .bind(geometryId, scope(userId, "read"))
     .first<GeometryRow>();
   return row === null ? null : toGeometry(row);
 }
@@ -168,10 +175,10 @@ export async function listGeometries(
 ): Promise<Geometry[]> {
   const { results } = await db
     .prepare(
-      `${SELECT} WHERE owner_id = ?1 AND (?2 IS NULL OR project_id = ?2)
+      `${SELECT} WHERE space_id = ?1 AND (?2 IS NULL OR project_id = ?2)
         ORDER BY created_at DESC, id DESC LIMIT ?3`,
     )
-    .bind(userId, options.projectId ?? null, options.limit ?? 20)
+    .bind(scope(userId, "read"), options.projectId ?? null, options.limit ?? 20)
     .all<GeometryRow>();
   return results.map(toGeometry);
 }
@@ -222,9 +229,9 @@ export async function confirmUnit(
     await db
       .prepare(
         `UPDATE geometries SET status = 'ready', confirmed_unit = ?, updated_at = ${NOW}
-          WHERE id = ? AND owner_id = ? AND NOT ${USED}`,
+          WHERE id = ? AND space_id = ? AND NOT ${USED}`,
       )
-      .bind(unit, geometry.id, userId)
+      .bind(unit, geometry.id, scope(userId, "write"))
       .run();
   } else {
     // If a simulation is created between the check above and this batch, the guarded update
@@ -237,9 +244,9 @@ export async function confirmUnit(
           `UPDATE geometries
               SET status = 'importing', confirmed_unit = ?, import_job_id = ?, problem = NULL,
                   updated_at = ${NOW}
-            WHERE id = ? AND owner_id = ? AND NOT ${USED}`,
+            WHERE id = ? AND space_id = ? AND NOT ${USED}`,
         )
-        .bind(unit, job.id, geometry.id, userId),
+        .bind(unit, job.id, geometry.id, scope(userId, "write")),
     ]);
     const [updated, queued] = await Promise.all([
       getGeometry(db, userId, geometry.id),
@@ -268,13 +275,13 @@ export async function recordImportOutcome(
   outcome: ImportOutcome,
 ): Promise<void> {
   if (job.targetId === null) return;
-  const scope = "WHERE id = ? AND owner_id = ? AND import_job_id = ?";
+  const own = "WHERE id = ? AND space_id = ? AND import_job_id = ?";
   if (outcome.status === "failed") {
     await db
       .prepare(
-        `UPDATE geometries SET status = 'failed', problem = ?, updated_at = ${NOW} ${scope}`,
+        `UPDATE geometries SET status = 'failed', problem = ?, updated_at = ${NOW} ${own}`,
       )
-      .bind(outcome.problem, job.targetId, job.ownerId, job.id)
+      .bind(outcome.problem, job.targetId, job.spaceId, job.id)
       .run();
     return;
   }
@@ -291,7 +298,7 @@ export async function recordImportOutcome(
           SET status = ?, problem = NULL, declared_unit = ?, detected_unit = ?, unit_problem = ?,
               reading_factor = ?, scaling = ?, body_count = ?, face_count = ?, size = ?, bbox = ?,
               updated_at = ${NOW}
-        ${scope}`,
+        ${own}`,
     )
     .bind(
       status,
@@ -305,7 +312,7 @@ export async function recordImportOutcome(
       result.size,
       JSON.stringify(result.bbox),
       job.targetId,
-      job.ownerId,
+      job.spaceId,
       job.id,
     )
     .run();

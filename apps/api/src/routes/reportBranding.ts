@@ -5,6 +5,7 @@
 import { type ReportBrandingResponse, validateSaveReportBrandingRequest } from "@clearfea/spec";
 import { Hono } from "hono";
 import { readBody } from "../body";
+import { scope } from "../db/policy";
 import { getBranding, logoKey, saveCompanyName, saveLogo } from "../db/report";
 import { imageInfo } from "../logo";
 import { requireUser, type SessionEnv } from "../session";
@@ -47,14 +48,14 @@ reportBranding.post("/logo", async (c) => {
   if (info === null) {
     return c.json({ error: "The logo must be a PNG or JPEG image. Save it in one of those formats and upload it again." }, 400);
   }
-  await c.env.FILES.put(logoKey(c.var.userId), content, { httpMetadata: { contentType: info.contentType } });
+  await c.env.FILES.put(logoKey(scope(c.var.userId, "write")), content, { httpMetadata: { contentType: info.contentType } });
   const branding = await saveLogo(c.env.DB, c.var.userId, { ...info, sizeBytes: content.byteLength });
   return c.json({ branding } satisfies ReportBrandingResponse);
 });
 
 reportBranding.get("/logo", async (c) => {
   const { logo } = await getBranding(c.env.DB, c.var.userId);
-  const object = logo === null ? null : await c.env.FILES.get(logoKey(c.var.userId));
+  const object = logo === null ? null : await c.env.FILES.get(logoKey(scope(c.var.userId, "read")));
   if (logo === null || object === null) return c.json({ error: "You have not uploaded a logo." }, 404);
   return new Response(object.body, {
     headers: {
@@ -67,7 +68,7 @@ reportBranding.get("/logo", async (c) => {
 });
 
 reportBranding.delete("/logo", async (c) => {
-  await c.env.FILES.delete(logoKey(c.var.userId));
+  await c.env.FILES.delete(logoKey(scope(c.var.userId, "write")));
   const branding = await saveLogo(c.env.DB, c.var.userId, null);
   return c.json({ branding } satisfies ReportBrandingResponse);
 });

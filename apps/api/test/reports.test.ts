@@ -15,6 +15,7 @@ import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { reportFilename } from "../src/routes/reports";
 import { userProject } from "../src/db/projects";
+import { repairSpaces } from "../src/db/spaces";
 
 const TOKEN = "test-worker-token";
 
@@ -91,6 +92,8 @@ async function runRow(status: "succeeded" | "solving"): Promise<string> {
       status === "succeeded" ? JSON.stringify(RESULT) : null,
     ),
   ]);
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
   return id;
 }
 
@@ -120,6 +123,8 @@ beforeEach(async () => {
        VALUES (?, ?, ?, ?, 'Bracket', 'linear_static', 1, ?)`,
     ).bind(simulationId, aliceId, geometryId, projectId, JSON.stringify(spec)),
   ]);
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
   runId = await runRow("succeeded");
 });
 
@@ -137,6 +142,8 @@ async function figureRow(kind: "support" | "load" | "view", item: string, positi
   )
     .bind(runId, aliceId, kind, item, `${kind} ${item}`, position)
     .run();
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
 }
 
 async function claimReport(): Promise<ClaimResponse["job"]> {
@@ -220,12 +227,16 @@ describe("a run's report", () => {
         }),
       )
       .run();
+    // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+    await repairSpaces(env.DB);
     await env.DB.prepare(
       `INSERT INTO report_branding (owner_id, company_name, logo_type, logo_bytes, logo_width, logo_height, logo_updated_at)
        VALUES (?, 'Acme', 'image/png', 10, 40, 20, '2026-10-17T00:00:00.000Z')`,
     )
       .bind(aliceId)
       .run();
+    // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+    await repairSpaces(env.DB);
     expect((await call("POST", `/api/runs/${runId}/report`, { cookie: alice })).status).toBe(202);
     const job = await claimReport();
     const params = job.params as unknown as ReportJobParams;
