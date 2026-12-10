@@ -13,7 +13,7 @@ import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { fetchExamples } from "../api/examples";
 import { duration } from "../billing/estimate";
 import { Loading } from "../ui/Loading";
-import { pictureUrl } from "./pictures";
+import { manifestPlace, pictureUrl } from "./pictures";
 
 export type LibraryTab = "examples" | "verification";
 
@@ -41,9 +41,13 @@ export function useLibrary(onSignedOut: (problem: string) => void): Library {
   return library;
 }
 
-/** The examples of a library, in the server's order. */
+/** The examples of a library, in the manifest's order (the tutorial plate first), others after them by title. */
 export function examplesOf(library: Library): Example[] {
-  return library.kind === "ok" ? library.examples.filter((e) => e.kind === "example") : [];
+  return library.kind === "ok"
+    ? library.examples
+        .filter((e) => e.kind === "example")
+        .sort((a, b) => manifestPlace(a.id) - manifestPlace(b.id) || a.title.localeCompare(b.title))
+    : [];
 }
 
 /** The verification cases of a library, by id (V-01, V-02, …, then the acceptance cases). */

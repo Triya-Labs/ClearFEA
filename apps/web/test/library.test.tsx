@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { forgetCapabilities } from "../src/api/capabilities";
-import { cardLine, casesOf, solveTime } from "../src/home/Library";
+import { cardLine, casesOf, examplesOf, solveTime } from "../src/home/Library";
 import { FROM_AN_EXAMPLE } from "../src/home/NewProjectDialog";
 import { pictureUrl } from "../src/home/pictures";
 
@@ -91,7 +91,8 @@ const V01 = example("V-01", "Bar in tension", {
   checks: [check("Reaction balance", "0", "0", "", true)],
 });
 
-const ALL = [PLATE, V10, DISC, V02, V01];
+// The server's order, which is not the manifest's: the tab puts the tutorial plate first.
+const ALL = [V10, DISC, PLATE, V02, V01];
 
 const alice = { id: "a", login: "alice", name: "Alice (test user)", admin: false, standing: "active" };
 const profile = {
@@ -203,6 +204,11 @@ describe("what a card and a row say", () => {
     expect(cardLine(DISC)).toBe("Modal · about 2.1 min to solve");
     expect(solveTime(example("x", "X", { usedSeconds: null, estimatedSeconds: null }))).toBeNull();
     expect(cardLine(example("x", "X", { usedSeconds: null, estimatedSeconds: null }))).toBe("Linear static");
+  });
+
+  it("lists the examples in the manifest's order, the tutorial plate first, and others after them", () => {
+    const shaft = example("stepped-shaft", "Stepped shaft");
+    expect(examplesOf({ kind: "ok", examples: [DISC, shaft, V01, PLATE] }).map((e) => e.id)).toEqual(["plate-with-hole", "stepped-shaft", "spinning-wheel"]);
   });
 
   it("lists the verification cases by their number, without the examples", () => {
