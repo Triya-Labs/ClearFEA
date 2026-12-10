@@ -72,11 +72,14 @@ Milestone M1 starts with a spike that proves this chain on three models before a
 
 ## 4. Data model
 
-D1 tables (SQLite). Every table except configuration has `owner_id`.
+D1 tables (SQLite). Every table except configuration has `owner_id`, the user who made the record.
+
+**Spaces (M19.4a, SPEC 14.2, ADR-174).** A record belongs to a space. Migration 0042 added the `spaces` table and a `space_id` on the fourteen space-owned tables: `projects`, `folders`, `geometries`, `simulations`, `meshes`, `simulation_meshes`, `runs`, `materials`, `views`, `report_options`, `report_figures`, `report_branding`, `share_links` and `jobs`. Every user has one personal space whose id is the user's id; the database makes it in the statement that makes the user row (the trigger `users_personal_space`, so an insert into `users` reports two changes). One system space, `SYSTEM_SPACE_ID` in `apps/api/src/db/users.ts`, owned by no user, will hold the examples and verification cases; the one account that may write it, the system account, has the same id and is made with the examples loader (M19.6a). The data-access layer writes `space_id` at every insert into a space-owned table (`personalSpaceId`), and a test fails on an insert that does not. **Nothing reads the column yet:** every query still filters on `owner_id`, and the policy function and the switch to spaces are M19.4b. The column can be null in the schema (SQLite cannot add a `NOT NULL` column without a default); a record without a space can only come from code older than the migration, and `apps/api/scripts/0042-spaces-repair.sql` gives it its owner's. The ledger, `retired_storage_charges`, `job_logs`, `job_stats` and `events` are not space-owned.
 
 | Table | Holds |
 | --- | --- |
 | `users` | Id, name, login. Solver time used is not stored: it is the sum of the user's ledger entries (ADR-168) |
+| `spaces` | Id, kind (`personal`, `system`), owner (the user of a personal space, whose id is the space's id; null for the system space), when it was made (migration 0042, ADR-174) |
 | `folders` | A user's folders on the home page: parent folder (null at the top), name, when it went to the trash (ADR-114) |
 | `projects` | Name, default unit system, visibility, folder (null at the top of the home), when it went to the trash, when it was last opened, when its thumbnail was stored. A user's first project ("My first project") is made on first use (ADR-038, ADR-114) |
 | `geometries` | Project (always one of the owner's; migration 0029's triggers refuse anything else), original file key, the SHA-256 of the uploaded file (migration 0040; null for an earlier upload), length unit as read and as confirmed, import status, counts of bodies and faces |
@@ -96,7 +99,7 @@ D1 tables (SQLite). Every table except configuration has `owner_id`.
 | `machine_sizes` | Name, cores, memory, hourly rate. Configuration |
 | `settings` | Free storage quota, retention days, storage rate (M8.6, ADR-086), stop-limit multiplier, queue limits (M11.3, ADR-112), trash retention days (M14.2, ADR-124). Configuration |
 
-Files in R2, keyed by owner and record id:
+Files in R2, keyed by space and record id (`owners/<space id>/`; a personal space's id is its user's id, so the keys are as they were before spaces, and until M19.4b the key functions are still given the owner's id, which is the same value):
 
 | File | Kept |
 | --- | --- |
