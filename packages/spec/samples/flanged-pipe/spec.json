@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "analysis": "thermal_stress",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (example values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200, "unit": "GPa" },
+      "poissonsRatio": 0.3,
+      "density": { "value": 7850, "unit": "kg/m³" },
+      "thermalExpansion": { "value": 12, "unit": "µm/(m·K)" },
+      "thermalConductivity": { "value": 50, "unit": "W/(m·K)" }
+    }
+  ],
+  "supports": [
+    { "id": "mid-plane", "type": "frictionless", "name": "Mid-length plane", "faces": ["mid-plane"] },
+    { "id": "cut-x", "type": "frictionless", "name": "Symmetry plane x = 0", "faces": ["cut-x"] },
+    { "id": "cut-y", "type": "frictionless", "name": "Symmetry plane y = 0", "faces": ["cut-y"] }
+  ],
+  "loads": [
+    {
+      "id": "hot",
+      "type": "fixed_temperature",
+      "name": "Hot bore",
+      "faces": ["bore"],
+      "temperature": { "value": 150, "unit": "°C" }
+    },
+    {
+      "id": "cool",
+      "type": "fixed_temperature",
+      "name": "Cooler outside",
+      "faces": ["pipe-outside"],
+      "temperature": { "value": 50, "unit": "°C" }
+    }
+  ],
+  "stressFreeTemperature": { "value": 20, "unit": "°C" },
+  "mesh": { "size": { "value": 6, "unit": "mm" }, "order": 2 }
+}

@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }, { "tag": 2, "material": "aluminium" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (example values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200, "unit": "GPa" },
+      "poissonsRatio": 0.3,
+      "density": { "value": 7850, "unit": "kg/m³" }
+    },
+    {
+      "id": "aluminium",
+      "name": "Aluminium alloy (example values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 70, "unit": "GPa" },
+      "poissonsRatio": 0.33,
+      "density": { "value": 2700, "unit": "kg/m³" },
+      "thermalConductivity": { "value": 200, "unit": "W/(m·K)" }
+    }
+  ],
+  "supports": [{ "id": "plate-bottom", "type": "fixed", "name": "Plate's underside", "faces": ["plate-bottom"] }],
+  "loads": [
+    {
+      "id": "press",
+      "type": "force",
+      "name": "Press",
+      "faces": ["post-top"],
+      "x": { "value": 0, "unit": "kN" },
+      "y": { "value": -18, "unit": "kN" },
+      "z": { "value": 0, "unit": "kN" }
+    }
+  ],
+  "mesh": {
+    "size": { "value": 8, "unit": "mm" },
+    "order": 2,
+    "local": [
+      {
+        "id": "post",
+        "name": "Post",
+        "scope": "bodies",
+        "tags": [2],
+        "size": { "value": 5, "unit": "mm" }
+      }
+    ]
+  }
+}

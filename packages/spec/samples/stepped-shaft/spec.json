@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (example values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200, "unit": "GPa" },
+      "poissonsRatio": 0.3,
+      "density": { "value": 7850, "unit": "kg/m³" }
+    }
+  ],
+  "supports": [{ "id": "big-end", "type": "fixed", "name": "Held end", "faces": ["big-end"] }],
+  "loads": [
+    {
+      "id": "torque",
+      "type": "remote",
+      "name": "Torque",
+      "faces": ["small-end"],
+      "point": {
+        "x": { "value": 220, "unit": "mm" },
+        "y": { "value": 0, "unit": "mm" },
+        "z": { "value": 0, "unit": "mm" }
+      },
+      "force": {
+        "x": { "value": 0, "unit": "N" },
+        "y": { "value": 0, "unit": "N" },
+        "z": { "value": 0, "unit": "N" }
+      },
+      "moment": {
+        "x": { "value": 100, "unit": "N·m" },
+        "y": { "value": 0, "unit": "N·m" },
+        "z": { "value": 0, "unit": "N·m" }
+      }
+    }
+  ],
+  "mesh": {
+    "size": { "value": 5, "unit": "mm" },
+    "order": 2,
+    "local": [
+      {
+        "id": "fillet",
+        "name": "Fillet",
+        "scope": "faces",
+        "tags": ["fillet"],
+        "size": { "value": 2, "unit": "mm" }
+      }
+    ]
+  }
+}

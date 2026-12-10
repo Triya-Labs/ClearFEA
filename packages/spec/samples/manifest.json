@@ -16,7 +16,13 @@
       "view": {
         "camera": { "position": [0.15, 0.05, 0.4], "target": [0.15, 0.05, 0.0025] },
         "hiddenBodies": [],
-        "result": { "quantity": "vonMises", "deformation": "auto", "extremes": true, "cut": null, "legend": null }
+        "result": {
+          "quantity": "vonMises",
+          "deformation": "auto",
+          "extremes": true,
+          "cut": null,
+          "legend": null
+        }
       },
       "checks": [
         {
@@ -43,6 +49,554 @@
           "reference": { "value": 182, "unit": "MPa" },
           "tolerance": 0.05,
           "why": "A hole a tenth of the plate's width has a stress concentration factor of about 3.03 on the gross section (Howland), so 3.03 × 60 MPa ≈ 182 MPa in plane stress; the mean through the 5 mm thickness differs from it by a few percent with a Poisson's ratio of 0.32, and the tutorial's mesh is coarse."
+        }
+      ]
+    },
+    {
+      "id": "nozzle-on-shell",
+      "title": "Nozzle on a cylindrical shell",
+      "summary": "A pressurised shell with a nozzle that carries a piping load: the stresses gather where the nozzle meets the shell.",
+      "folder": "nozzle-on-shell",
+      "step": "nozzle-on-shell.step",
+      "unit": "mm",
+      "faces": {
+        "held-end": { "min": [-200, -110, -110], "max": [-200, 110, 110] },
+        "free-end": { "min": [200, -110, -110], "max": [200, 110, 110] },
+        "shell-outside": { "min": [-200, -110, -110], "max": [200, 110, 110] },
+        "shell-inside": { "min": [-200, -100, -100], "max": [200, 100, 100] },
+        "nozzle-outside": { "min": [-36, 103.849, -36], "max": [36, 200, 36] },
+        "nozzle-bore": { "min": [-30, 95.394, -30], "max": [30, 200, 30] },
+        "nozzle-end": { "min": [-36, 200, -36], "max": [36, 200, 36] }
+      },
+      "view": {
+        "camera": { "position": [0.5015, 0.4964, 0.8025], "target": [0.0, 0.045, 0.0] },
+        "hiddenBodies": [],
+        "result": {
+          "quantity": "vonMises",
+          "deformation": "auto",
+          "extremes": true,
+          "cut": null,
+          "legend": null
+        }
+      },
+      "checks": [
+        {
+          "name": "Reaction at the held end along x",
+          "quantity": "reaction.x",
+          "support": "held-end",
+          "reference": { "value": -127.664, "unit": "kN" },
+          "tolerance": 0.001,
+          "why": "The held end takes the head's pressure thrust on the free end, 4 MPa × π × (100 mm)² = 125.664 kN, and the piping load's 2 kN along x, in the opposite direction; the pressure on the open shell and nozzle adds up to the nozzle's own thrust, which is applied at its end."
+        },
+        {
+          "name": "Reaction at the held end along y",
+          "quantity": "reaction.y",
+          "support": "held-end",
+          "reference": { "value": 3, "unit": "kN" },
+          "tolerance": 0.001,
+          "why": "Along y the pressure on the shell's bore, short of the nozzle's opening, pulls down by 4 MPa × π × (30 mm)² = 11.310 kN, which the nozzle's end thrust balances; what is left is the piping load's -3 kN."
+        },
+        {
+          "name": "Membrane stress under the shell between the nozzle and the free end",
+          "quantity": "vonMises",
+          "face": "shell-outside",
+          "box": { "min": [100, -111, -50], "max": [150, -95, 50] },
+          "reference": { "value": 32.991, "unit": "MPa" },
+          "tolerance": 0.04,
+          "why": "Past the nozzle no piping load reaches the shell, which carries only its pressure and end thrust: Lamé with closed ends at the outside, σθ = 2 p ri² / (ro² − ri²) = 38.095 MPa and σx = σθ / 2, so von Mises √(σθ² − σθ σx + σx²) = 32.991 MPa. 4 percent because one quadratic element through the 10 mm wall reads the outside hoop stress about 2.5 percent low, as acceptance case A found."
+        }
+      ]
+    },
+    {
+      "id": "flanged-pipe",
+      "title": "Flanged pipe with a temperature gradient",
+      "summary": "Hot inside and cooler outside: the temperature falls through the pipe wall and the wall's own restraint stresses it.",
+      "folder": "flanged-pipe",
+      "step": "flanged-pipe.step",
+      "unit": "mm",
+      "faces": {
+        "mid-plane": { "min": [0, 0, 0], "max": [70, 70, 0] },
+        "cut-x": { "min": [0, 50, 0], "max": [0, 120, 200] },
+        "cut-y": { "min": [50, 0, 0], "max": [120, 0, 200] },
+        "bore": { "min": [0, 0, 0], "max": [50, 50, 200] },
+        "pipe-outside": { "min": [0, 0, 0], "max": [70, 70, 170] },
+        "flange-back": { "min": [0, 0, 170], "max": [120, 120, 170] },
+        "flange-rim": { "min": [0, 0, 170], "max": [120, 120, 200] },
+        "flange-face": { "min": [0, 0, 200], "max": [120, 120, 200] }
+      },
+      "view": {
+        "camera": { "position": [0.4166, 0.2829, 0.3675], "target": [0.06, 0.06, 0.1] },
+        "hiddenBodies": [],
+        "result": {
+          "quantity": "temperature",
+          "deformation": "auto",
+          "extremes": true,
+          "cut": null,
+          "legend": null
+        }
+      },
+      "checks": [
+        {
+          "name": "Temperature in the middle of the wall",
+          "quantity": "temperature",
+          "face": "cut-x",
+          "box": { "min": [0, 57, 20], "max": [0, 63, 80] },
+          "reference": { "value": 95.814, "unit": "°C" },
+          "tolerance": 0.002,
+          "why": "Steady conduction through a long cylinder wall: T(r) = Ti + (To − Ti) ln(r/a) / ln(b/a) with a = 50 mm at 150 °C and b = 70 mm at 50 °C, so 95.814 °C at r = 60 mm, read across the cut x = 0 between r = 57 and 63 mm, 30 mm or more from the flange."
+        },
+        {
+          "name": "Thermal stress at the bore away from the flange",
+          "quantity": "vonMises",
+          "face": "bore",
+          "box": { "min": [0, 0, 20], "max": [50, 50, 80] },
+          "reference": { "value": 190.51, "unit": "MPa" },
+          "tolerance": 0.03,
+          "why": "A long tube free to grow, with that log temperature: at the bore σθ = σz = α E ΔT / (2 (1 − ν) ln(b/a)) × (1 − 2 b² ln(b/a) / (b² − a²)) = -190.51 MPa and σr = 0 (Timoshenko and Goodier), so von Mises 190.51 MPa, with α = 12 µm/(m·K), E = 200 GPa, ν = 0.3, ΔT = 100 K."
+        },
+        {
+          "name": "Thermal stress at the outside away from the flange",
+          "quantity": "vonMises",
+          "face": "pipe-outside",
+          "box": { "min": [0, 0, 20], "max": [70, 70, 80] },
+          "reference": { "value": 152.35, "unit": "MPa" },
+          "tolerance": 0.03,
+          "why": "The same solution at the outside: σθ = σz = α E ΔT / (2 (1 − ν) ln(b/a)) × (1 − 2 a² ln(b/a) / (b² − a²)) = 152.35 MPa, σr = 0."
+        }
+      ]
+    },
+    {
+      "id": "lifting-lug",
+      "title": "Lifting lug on a pad",
+      "summary": "A pin pulls up on a lug welded to a pad: the stress is highest beside the hole and flows down the lug into the pad.",
+      "folder": "lifting-lug",
+      "step": "lifting-lug.step",
+      "unit": "mm",
+      "faces": {
+        "pad-bottom": { "min": [-100, 0, -60], "max": [100, 0, 60] },
+        "pad-top": { "min": [-100, 12, -60], "max": [100, 12, 60] },
+        "lug-front": { "min": [-40, 12, 8], "max": [40, 200, 8] },
+        "lug-back": { "min": [-40, 12, -8], "max": [40, 200, -8] },
+        "hole-upper": { "min": [-15, 160, -8], "max": [15, 175, 8] },
+        "hole-lower": { "min": [-15, 145, -8], "max": [15, 160, 8] }
+      },
+      "view": {
+        "camera": { "position": [0.272, 0.2814, 0.4836], "target": [0.0, 0.1, 0.0] },
+        "hiddenBodies": [],
+        "result": {
+          "quantity": "vonMises",
+          "deformation": "auto",
+          "extremes": true,
+          "cut": null,
+          "legend": null
+        }
+      },
+      "checks": [
+        {
+          "name": "Reaction under the pad",
+          "quantity": "reaction.y",
+          "support": "pad-bottom",
+          "reference": { "value": -40, "unit": "kN" },
+          "tolerance": 0.001,
+          "why": "The pad's underside holds the whole 40 kN pull of the pin, downwards."
+        },
+        {
+          "name": "Stress in the lug halfway up",
+          "quantity": "vonMises",
+          "face": "lug-front",
+          "box": { "min": [-40, 80, 8], "max": [40, 92, 8] },
+          "reference": { "value": 31.25, "unit": "MPa" },
+          "tolerance": 0.03,
+          "why": "Halfway between the pad and the hole the lug carries the pull as a uniform tension: 40 kN / (80 mm × 16 mm) = 31.25 MPa, uniaxial, so von Mises is the same."
+        }
+      ]
+    },
+    {
+      "id": "saddle-vessel",
+      "title": "Saddle-supported vessel with contents",
+      "summary": "A vessel full of water resting on saddles: the weight of the water and the steel comes down through the saddles.",
+      "folder": "saddle-vessel",
+      "step": "saddle-vessel.step",
+      "unit": "mm",
+      "faces": {
+        "vessel-outside": { "min": [0, -208, 0], "max": [416, 208, 208] },
+        "head-outside": { "min": [416, -208, 0], "max": [416, 208, 208] },
+        "cut-lower": { "min": [0, -208, 0], "max": [416, 0, 0] },
+        "cut-upper": { "min": [0, 0, 0], "max": [416, 208, 0] },
+        "mid-length": { "min": [0, -208, 0], "max": [0, 208, 208] },
+        "shell-inside": { "min": [0, -200, 0], "max": [400, 200, 200] },
+        "head-inside": { "min": [400, -200, 0], "max": [400, 200, 200] },
+        "saddle-cut": { "min": [240, -260, 0], "max": [300, -208, 0] },
+        "saddle-base": { "min": [240, -260, 0], "max": [300, -260, 180.133] }
+      },
+      "view": {
+        "camera": { "position": [0.9285, 0.3342, 1.0646], "target": [0.208, -0.026, 0.104] },
+        "hiddenBodies": [],
+        "result": {
+          "quantity": "vonMises",
+          "deformation": "auto",
+          "extremes": true,
+          "cut": null,
+          "legend": null
+        }
+      },
+      "checks": [
+        {
+          "name": "Weight carried by the saddle",
+          "quantity": "reaction.y",
+          "support": "saddle-base",
+          "reference": { "value": 556.67, "unit": "N" },
+          "tolerance": 0.002,
+          "why": "The quarter model holds a quarter of the water, π (200 mm)² × 200 mm = 25.133 L, 246.55 N at 9.81 m/s², and 3.1382 L of shell and head plus 0.8889 L of saddle in steel at 7850 kg/m³, 310.12 N; the symmetry planes carry no vertical force, so the saddle's base carries all 556.67 N."
+        }
+      ]
+    },
+    {
+      "id": "bracket",
+      "title": "Bracket with bolt holes",
+      "summary": "An angle bracket bolted down through four holes and pushed sideways at the top: the upright bends like a cantilever.",
+      "folder": "bracket",
+      "step": "bracket.step",
+      "unit": "mm",
+      "faces": {
+        "upright-back": { "min": [0, 0, -40], "max": [0, 150, 40] },
+        "upright-front": { "min": [10, 16, -40], "max": [10, 150, 40] },
+        "top": { "min": [0, 150, -40], "max": [10, 150, 40] },
+        "hole-1": { "min": [44.5, 0, -25.5], "max": [55.5, 10, -14.5] },
+        "hole-2": { "min": [44.5, 0, 14.5], "max": [55.5, 10, 25.5] },
+        "hole-3": { "min": [94.5, 0, -25.5], "max": [105.5, 10, -14.5] },
+        "hole-4": { "min": [94.5, 0, 14.5], "max": [105.5, 10, 25.5] }
+      },
+      "view": {
+        "camera": { "position": [0.3236, 0.2068, 0.2636], "target": [0.06, 0.075, 0.0] },
+        "hiddenBodies": [],
+        "result": {
+          "quantity": "vonMises",
+          "deformation": "auto",
+          "extremes": true,
+          "cut": null,
+          "legend": null
+        }
+      },
+      "checks": [
+        {
+          "name": "Reaction at the bolts",
+          "quantity": "reaction.x",
+          "support": "bolts",
+          "reference": { "value": 800, "unit": "N" },
+          "tolerance": 0.001,
+          "why": "The four bolts take the whole 800 N push, in the opposite direction."
+        },
+        {
+          "name": "Bending stress halfway up the upright",
+          "quantity": "stress.yy",
+          "face": "upright-back",
+          "box": { "min": [0, 70, -20], "max": [0, 80, 20] },
+          "reference": { "value": -45, "unit": "MPa" },
+          "tolerance": 0.02,
+          "why": "Above the bend the upright is a cantilever: at 75 mm below the load the moment is 800 N × 75 mm = 60 N·m, and on a section 80 mm wide and 10 mm thick, with section modulus 80 × 10² / 6 = 1333.3 mm³, the stress along the upright at its surface is 45 MPa, in compression on the back face, which the push bends inwards."
+        }
+      ]
+    },
+    {
+      "id": "stepped-shaft",
+      "title": "Stepped shaft in torsion",
+      "summary": "A shaft twisted at its thin end: the shear stress is higher in the thinner part and peaks at the fillet of the step.",
+      "folder": "stepped-shaft",
+      "step": "stepped-shaft.step",
+      "unit": "mm",
+      "faces": {
+        "big-end": { "min": [0, -20, -20], "max": [0, 20, 20] },
+        "big-surface": { "min": [0, -20, -20], "max": [100, 20, 20] },
+        "shoulder": { "min": [100, -20, -20], "max": [100, 20, 20] },
+        "fillet": { "min": [100, -16.236, -16.236], "max": [105.13, 16.236, 16.236] },
+        "small-surface": { "min": [103, -12, -12], "max": [220, 12, 12] },
+        "small-end": { "min": [220, -12, -12], "max": [220, 12, 12] }
+      },
+      "view": {
+        "camera": { "position": [0.2189, 0.1225, 0.2178], "target": [0.11, 0.0, 0.0] },
+        "hiddenBodies": [],
+        "result": {
+          "quantity": "vonMises",
+          "deformation": "auto",
+          "extremes": true,
+          "cut": null,
+          "legend": null
+        }
+      },
+      "checks": [
+        {
+          "name": "Moment at the held end",
+          "quantity": "moment.x",
+          "support": "big-end",
+          "reference": { "value": -100, "unit": "N·m" },
+          "tolerance": 0.001,
+          "why": "The held end takes the whole 100 N·m torque, in the opposite sense."
+        },
+        {
+          "name": "Torsion stress in the thin part",
+          "quantity": "vonMises",
+          "face": "small-surface",
+          "box": { "min": [140, -12, -12], "max": [180, 12, 12] },
+          "reference": { "value": 63.811, "unit": "MPa" },
+          "tolerance": 0.02,
+          "why": "Surface shear τ = 16 T / (π d³) = 16 × 100 N·m / (π × (24 mm)³) = 36.841 MPa, pure shear, so von Mises √3 τ = 63.811 MPa, read 40 mm or more from the step and the end."
+        },
+        {
+          "name": "Torsion stress in the thick part",
+          "quantity": "vonMises",
+          "face": "big-surface",
+          "box": { "min": [20, -20, -20], "max": [70, 20, 20] },
+          "reference": { "value": 13.783, "unit": "MPa" },
+          "tolerance": 0.02,
+          "why": "The same at 40 mm diameter: τ = 7.9577 MPa, von Mises 13.783 MPa."
+        }
+      ]
+    },
+    {
+      "id": "cantilever-frequencies",
+      "title": "Cantilever frequencies",
+      "summary": "The natural frequencies of a steel bar held at one end: it bends most easily across its thinner side.",
+      "folder": "cantilever-frequencies",
+      "step": "cantilever-frequencies.step",
+      "unit": "mm",
+      "faces": {
+        "fixed": { "min": [0, 0, 0], "max": [0, 20, 10] },
+        "free-end": { "min": [300, 0, 0], "max": [300, 20, 10] }
+      },
+      "view": {
+        "camera": { "position": [0.2229, 0.1266, 0.2382], "target": [0.15, 0.01, 0.005] },
+        "hiddenBodies": [],
+        "result": {
+          "quantity": "modeShape",
+          "deformation": "auto",
+          "extremes": true,
+          "cut": null,
+          "legend": null,
+          "mode": 1
+        }
+      },
+      "checks": [
+        {
+          "name": "First frequency, bending across the thickness",
+          "quantity": "frequency",
+          "mode": 1,
+          "reference": { "value": 90.598, "unit": "Hz" },
+          "tolerance": 0.01,
+          "why": "Euler-Bernoulli cantilever: f = (1.8751² / 2π) √(E I / (ρ A L⁴)), with I / A = h² / 12 for h = 10 mm, E = 200 GPa, ρ = 7850 kg/m³ and L = 300 mm."
+        },
+        {
+          "name": "Second frequency, bending across the depth",
+          "quantity": "frequency",
+          "mode": 2,
+          "reference": { "value": 181.2, "unit": "Hz" },
+          "tolerance": 0.01,
+          "why": "The same with h = 20 mm, the bar's depth: twice the first."
+        },
+        {
+          "name": "Third frequency, second bending across the thickness",
+          "quantity": "frequency",
+          "mode": 3,
+          "reference": { "value": 567.77, "unit": "Hz" },
+          "tolerance": 0.02,
+          "why": "The second root, 4.6941 in place of 1.8751, so (4.6941 / 1.8751)² = 6.2669 times the first; 2 percent for the shear and rotary inertia that thin-beam theory leaves out."
+        }
+      ]
+    },
+    {
+      "id": "heat-sink",
+      "title": "Heat sink with convection",
+      "summary": "Heat comes in through the base and the fins pass it to the air: the aluminium is so conductive that it is nearly all one temperature.",
+      "folder": "heat-sink",
+      "step": "heat-sink.step",
+      "unit": "mm",
+      "faces": {
+        "bottom": { "min": [0, 0, 0], "max": [60, 0, 60] },
+        "side-left": { "min": [0, 0, 0], "max": [0, 6, 60] },
+        "side-right": { "min": [60, 0, 0], "max": [60, 6, 60] },
+        "end-front": { "min": [0, 0, 60], "max": [60, 36, 60] },
+        "end-back": { "min": [0, 0, 0], "max": [60, 36, 0] },
+        "base-top-1": { "min": [0, 6, 0], "max": [4.5, 6, 60] },
+        "base-top-2": { "min": [7.5, 6, 0], "max": [16.5, 6, 60] },
+        "base-top-3": { "min": [19.5, 6, 0], "max": [28.5, 6, 60] },
+        "base-top-4": { "min": [31.5, 6, 0], "max": [40.5, 6, 60] },
+        "base-top-5": { "min": [43.5, 6, 0], "max": [52.5, 6, 60] },
+        "base-top-6": { "min": [55.5, 6, 0], "max": [60, 6, 60] },
+        "fin-1-left": { "min": [4.5, 6, 0], "max": [4.5, 36, 60] },
+        "fin-1-tip": { "min": [4.5, 36, 0], "max": [7.5, 36, 60] },
+        "fin-1-right": { "min": [7.5, 6, 0], "max": [7.5, 36, 60] },
+        "fin-2-left": { "min": [16.5, 6, 0], "max": [16.5, 36, 60] },
+        "fin-2-tip": { "min": [16.5, 36, 0], "max": [19.5, 36, 60] },
+        "fin-2-right": { "min": [19.5, 6, 0], "max": [19.5, 36, 60] },
+        "fin-3-left": { "min": [28.5, 6, 0], "max": [28.5, 36, 60] },
+        "fin-3-tip": { "min": [28.5, 36, 0], "max": [31.5, 36, 60] },
+        "fin-3-right": { "min": [31.5, 6, 0], "max": [31.5, 36, 60] },
+        "fin-4-left": { "min": [40.5, 6, 0], "max": [40.5, 36, 60] },
+        "fin-4-tip": { "min": [40.5, 36, 0], "max": [43.5, 36, 60] },
+        "fin-4-right": { "min": [43.5, 6, 0], "max": [43.5, 36, 60] },
+        "fin-5-left": { "min": [52.5, 6, 0], "max": [52.5, 36, 60] },
+        "fin-5-tip": { "min": [52.5, 36, 0], "max": [55.5, 36, 60] },
+        "fin-5-right": { "min": [55.5, 6, 0], "max": [55.5, 36, 60] }
+      },
+      "view": {
+        "camera": { "position": [0.124, 0.0963, 0.1553], "target": [0.03, 0.018, 0.03] },
+        "hiddenBodies": [],
+        "result": {
+          "quantity": "temperature",
+          "deformation": "auto",
+          "extremes": true,
+          "cut": null,
+          "legend": null
+        }
+      },
+      "checks": [
+        {
+          "name": "Heat carried away by the air",
+          "quantity": "heatFlow",
+          "load": "air",
+          "reference": { "value": -9, "unit": "W" },
+          "tolerance": 0.001,
+          "why": "In steady state the air carries away all the heat put in: 2500 W/m² over the 60 mm × 60 mm base, 9 W."
+        },
+        {
+          "name": "Temperature of the heated base",
+          "quantity": "temperature",
+          "face": "bottom",
+          "reference": { "value": 62.98, "unit": "°C" },
+          "tolerance": 0.002,
+          "why": "The air takes 10 W/(m²·K) over 4140 mm² of base and 19800 mm² of fins whose efficiency tanh(mL) / mL is 0.990 (m = √(2h / k t), L = 30 mm), so the sink is 9 W / (10 W/(m²·K) × 0.023742 m²) = 37.91 K above the 25 °C air, plus q t / k = 0.08 K through the base."
+        }
+      ]
+    },
+    {
+      "id": "bimetal-strip",
+      "title": "Bimetal strip",
+      "summary": "Steel and brass bonded together and warmed: brass grows more than steel, so the strip curls towards the steel.",
+      "folder": "bimetal-strip",
+      "step": "bimetal-strip.step",
+      "unit": "mm",
+      "faces": {
+        "steel-root": { "min": [0, 0, 0], "max": [0, 10, 2] },
+        "brass-root": { "min": [0, 0, 2], "max": [0, 10, 4] },
+        "steel-tip": { "min": [100, 0, 0], "max": [100, 10, 2] },
+        "brass-tip": { "min": [100, 0, 2], "max": [100, 10, 4] }
+      },
+      "view": {
+        "camera": { "position": [0.0687, 0.0283, 0.0767], "target": [0.05, 0.005, 0.002] },
+        "hiddenBodies": [],
+        "result": {
+          "quantity": "displacement",
+          "deformation": "auto",
+          "extremes": true,
+          "cut": null,
+          "legend": null
+        }
+      },
+      "checks": [
+        {
+          "name": "Deflection of the free end",
+          "quantity": "displacement.z",
+          "face": "brass-tip",
+          "reference": { "value": -1.0182, "unit": "mm" },
+          "tolerance": 0.05,
+          "why": "Timoshenko's bimetal strip: with equal layers (m = 1) and E ratio n = 2, curvature κ = 6 Δα ΔT (1 + m)² / (h (3 (1 + m)² + (1 + m n)(m² + 1 / (m n)))) = 2.0364e-4 per mm for Δα = 7 µm/(m·K), ΔT = 80 K, h = 4 mm, and the end of the 100 mm strip moves κ L² / 2 = 1.0182 mm towards the steel. 5 percent because the formula is for a narrow beam: a strip 2.5 times as wide as it is thick also curls across its width, which bends it a few percent more (a wide plate bends 1 + ν times as much)."
+        }
+      ]
+    },
+    {
+      "id": "bonded-assembly",
+      "title": "Two-body bonded assembly",
+      "summary": "An aluminium post bonded to a steel plate and pressed from above: the load crosses the bond into the plate.",
+      "folder": "bonded-assembly",
+      "step": "bonded-assembly.step",
+      "unit": "mm",
+      "faces": {
+        "plate-bottom": { "min": [-60, 0, -60], "max": [60, 0, 60] },
+        "plate-top": { "min": [-60, 15, -60], "max": [60, 15, 60] },
+        "post-foot": { "min": [-15, 15, -15], "max": [15, 15, 15] },
+        "post-top": { "min": [-15, 115, -15], "max": [15, 115, 15] },
+        "post-side": { "min": [15, 15, -15], "max": [15, 115, 15] }
+      },
+      "view": {
+        "camera": { "position": [0.2206, 0.1862, 0.2941], "target": [0.0, 0.0575, 0.0] },
+        "hiddenBodies": [],
+        "result": {
+          "quantity": "vonMises",
+          "deformation": "auto",
+          "extremes": true,
+          "cut": null,
+          "legend": null
+        }
+      },
+      "checks": [
+        {
+          "name": "Reaction under the plate",
+          "quantity": "reaction.y",
+          "support": "plate-bottom",
+          "reference": { "value": 18, "unit": "kN" },
+          "tolerance": 0.001,
+          "why": "The plate's underside holds the whole 18 kN pressed down on the post."
+        },
+        {
+          "name": "Stress in the post halfway up",
+          "quantity": "vonMises",
+          "face": "post-side",
+          "box": { "min": [15, 55, -15], "max": [15, 75, 15] },
+          "reference": { "value": 20, "unit": "MPa" },
+          "tolerance": 0.02,
+          "why": "Halfway up the post carries the load as a uniform compression: 18 kN / (30 mm × 30 mm) = 20 MPa, uniaxial, so von Mises is the same."
+        }
+      ]
+    },
+    {
+      "id": "rotating-disc",
+      "title": "Rotating disc",
+      "summary": "A disc spinning at 10,000 rpm: the hoop stress is highest at the bore, about four times that at the rim.",
+      "folder": "rotating-disc",
+      "step": "rotating-disc.step",
+      "unit": "mm",
+      "faces": {
+        "rim": { "min": [0, 0, 0], "max": [100, 100, 5] },
+        "bore": { "min": [0, 0, 0], "max": [20, 20, 5] },
+        "cut-x": { "min": [0, 20, 0], "max": [0, 100, 5] },
+        "cut-y": { "min": [20, 0, 0], "max": [100, 0, 5] },
+        "mid-plane": { "min": [0, 0, 0], "max": [100, 100, 0] }
+      },
+      "view": {
+        "camera": { "position": [0.1032, 0.0855, 0.1444], "target": [0.05, 0.05, 0.0025] },
+        "hiddenBodies": [],
+        "result": {
+          "quantity": "vonMises",
+          "deformation": "auto",
+          "extremes": true,
+          "cut": null,
+          "legend": null
+        }
+      },
+      "checks": [
+        {
+          "name": "Hoop stress at the bore",
+          "quantity": "vonMises",
+          "face": "bore",
+          "reference": { "value": 71.623, "unit": "MPa" },
+          "tolerance": 0.02,
+          "why": "A thin disc with a free bore (plane stress): σθ(a) = (3 + ν)/4 ρ ω² (b² + (1 − ν)/(3 + ν) a²) = 71.623 MPa for a = 20 mm, b = 100 mm, ρ = 7850 kg/m³, ν = 0.3 and ω = 10,000 rpm; σr = 0 there, so von Mises is σθ."
+        },
+        {
+          "name": "Hoop stress at the rim",
+          "quantity": "vonMises",
+          "face": "rim",
+          "reference": { "value": 17.906, "unit": "MPa" },
+          "tolerance": 0.02,
+          "why": "The same at the rim: σθ(b) = ρ ω² ((3 + ν) a² + (1 − ν) b²) / 4 = 17.906 MPa, σr = 0."
+        },
+        {
+          "name": "Growth of the rim",
+          "quantity": "displacement.radial",
+          "face": "rim",
+          "reference": { "value": 0.0089528, "unit": "mm" },
+          "tolerance": 0.02,
+          "why": "With σr = 0 at the rim, u = b σθ(b) / E = 100 mm × 17.906 MPa / 200 GPa."
         }
       ]
     }
