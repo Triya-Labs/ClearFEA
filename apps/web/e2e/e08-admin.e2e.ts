@@ -61,8 +61,9 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await page.screenshot({ path: `${OUT}/e08-admin.png` });
 
     // Settings (M13.3): every setting in its group; the machine sizes and solver machines below them.
+    // Free storage starts at 2 GiB since migration 0041 (ADR-164, ADR-168).
     await admin.getByRole("tab", { name: "Settings" }).click();
-    await expect(admin.getByRole("region", { name: "Storage" }).getByLabel("Free storage per user", { exact: true })).toHaveValue("5");
+    await expect(admin.getByRole("region", { name: "Storage" }).getByLabel("Free storage per user", { exact: true })).toHaveValue("2");
     await page.screenshot({ path: `${OUT}/e08-dashboard-settings.png` });
 
     // The cloud size list (M10.6): standard (medium) always on, large switched on and off again.
