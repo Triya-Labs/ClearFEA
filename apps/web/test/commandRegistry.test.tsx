@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { COMMANDS, command } from "../src/commands/registry";
 import type { Level, Workspace } from "../src/commands/types";
 import { tabsOf, TOOLS_TAB, WORKSPACES } from "../src/commands/workspaces";
-import { outline, STATES } from "./ribbonStates";
+import { outline, type Shown, STATES, STATIC_RUN, Shell } from "./ribbonStates";
 
 afterEach(() => {
   cleanup();
@@ -19,63 +19,194 @@ afterEach(() => {
 });
 
 /**
- * The commands of SPEC 13.3 that exist, as 13.3 writes them: workspace, tab, group, name and
- * level, in its order, each with the registry's id for it. A command of the Tools tab, which is
- * the same in every workspace, stands under "every".
+ * The catalogue of SPEC 13.3, every command of it, as 13.3 writes it: the registry's id for it,
+ * the workspace, tab and group, the command's name, its level (L1 unless 13.3 marks it), its cut
+ * number (20.2) and the block of a planned one, in 13.3's order; and whether the workbench does
+ * it ("built") or draws it greyed (M19.2b). A command of the Tools tab, which is the same in every
+ * workspace, stands under "every".
  */
-const CATALOGUE: readonly (readonly [id: string, workspace: Workspace | "every", tab: string, group: string, name: string, level: Level])[] = [
-  ["geometry.import", "prepare", "Geometry", "Import", "Import STEP", 1],
-  ["geometry.bodies", "prepare", "Geometry", "Inspect", "Bodies", 1],
-  ["mesh.settings", "prepare", "Mesh", "Mesh", "Settings", 1],
-  ["mesh.generate", "prepare", "Mesh", "Mesh", "Generate", 1],
-  ["mesh.size.bodies", "prepare", "Mesh", "Size", "Body size", 1],
-  ["mesh.size.faces", "prepare", "Mesh", "Size", "Face size", 1],
-  ["mesh.size.edges", "prepare", "Mesh", "Size", "Edge size", 1],
-  ["materials.new", "model", "Materials", "Materials", "New material", 1],
-  ["materials.library", "model", "Materials", "Materials", "Library", 1],
-  ["connections.bonds", "model", "Connections", "Bonds", "Bonds", 1],
-  ["supports.fixed", "model", "Supports", "Structural", "Fixed", 1],
-  ["supports.displacement", "model", "Supports", "Structural", "Displacement", 1],
-  ["supports.frictionless", "model", "Supports", "Structural", "Frictionless", 1],
-  ["supports.elastic", "model", "Supports", "Structural", "Elastic support", 2],
-  ["loads.force", "model", "Loads", "Structural", "Force", 1],
-  ["loads.pressure", "model", "Loads", "Structural", "Pressure", 1],
-  ["loads.remote", "model", "Loads", "Structural", "Remote force and moment", 2],
-  ["loads.hydrostatic", "model", "Loads", "Structural", "Hydrostatic pressure", 2],
-  ["loads.gravity", "model", "Loads", "Body", "Gravity", 1],
-  ["loads.centrifugal", "model", "Loads", "Body", "Rotational velocity", 2],
-  ["loads.temperature", "model", "Loads", "Body", "Thermal condition", 1],
-  ["loads.fixed_temperature", "model", "Loads", "Thermal", "Temperature", 1],
-  ["loads.convection", "model", "Loads", "Thermal", "Convection", 1],
-  ["loads.heat_flux", "model", "Loads", "Thermal", "Heat flux", 1],
-  ["loads.heat_generation", "model", "Loads", "Thermal", "Heat generation", 2],
-  ["loads.radiation", "model", "Loads", "Thermal", "Radiation", 2],
-  ["analysis.type", "model", "Analysis", "Type", "Analysis type", 1],
-  ["solve.control", "solve", "Solve", "Run", "Estimate", 1],
-  ["solve.run", "solve", "Solve", "Run", "Run", 1],
-  ["solve.cancel", "solve", "Solve", "Run", "Cancel", 1],
-  ["results.quantity", "results", "Results", "Display", "Quantity", 1],
-  ["results.component", "results", "Results", "Display", "Component", 1],
-  ["results.deformation", "results", "Results", "Display", "Deformed shape", 1],
-  ["results.legend", "results", "Results", "Display", "Legend", 1],
-  ["results.animate", "results", "Results", "Display", "Animate", 1],
-  ["results.probe", "results", "Results", "Query", "Probe", 1],
-  ["results.statistics", "results", "Results", "Query", "Statistics", 1],
-  ["results.details", "results", "Results", "Query", "Reactions", 1],
-  ["results.view.cut", "results", "Results", "View", "Cut plane", 1],
-  ["results.iso", "results", "Results", "View", "Iso-surface", 1],
-  ["results.threshold", "results", "Results", "View", "Threshold", 1],
-  ["results.view.saved", "results", "Results", "View", "Saved views", 1],
-  ["results.capture", "results", "Results", "View", "Capture", 1],
-  ["results.export.csv", "results", "Results", "Export", "CSV", 1],
-  ["results.export.vtk", "results", "Results", "Export", "VTK", 1],
-  ["report.open", "results", "Report", "Report", "Generate", 1],
-  ["tools.units", "every", "Tools", "Model", "Units", 1],
-  ["tools.start", "every", "Tools", "File", "Start page", 1],
-  ["tools.section", "every", "Tools", "View", "Section view", 1],
-  ["tools.render", "every", "Tools", "View", "Render mode", 1],
-  ["tools.guide", "every", "Tools", "Help", "User guide", 1],
+const CATALOGUE: readonly (readonly [
+  id: string,
+  workspace: Workspace | "every",
+  tab: string,
+  group: string,
+  name: string,
+  level: Level,
+  cut: number | null,
+  planned: string | null,
+  drawn: "built" | "greyed",
+])[] = [
+  ["geometry.import", "prepare", "Geometry", "Import", "Import STEP", 1, null, null, "built"],
+  ["geometry.cad", "prepare", "Geometry", "Import", "Create in Triya CAD 3D", 1, null, "after launch", "greyed"],
+  ["geometry.iges", "prepare", "Geometry", "Import", "IGES", 1, null, "Phase 1", "greyed"],
+  ["geometry.stl", "prepare", "Geometry", "Import", "STL with wrap", 1, null, "Phase 2", "greyed"],
+  ["geometry.bodies", "prepare", "Geometry", "Inspect", "Bodies", 1, null, null, "built"],
+  ["geometry.check", "prepare", "Geometry", "Inspect", "Check geometry", 1, null, null, "greyed"],
+  ["geometry.small", "prepare", "Geometry", "Inspect", "Small features", 1, null, null, "greyed"],
+  ["geometry.measure", "prepare", "Geometry", "Inspect", "Measure", 1, null, null, "greyed"],
+  ["geometry.mass", "prepare", "Geometry", "Inspect", "Mass properties", 1, null, null, "greyed"],
+  ["geometry.heal", "prepare", "Geometry", "Heal", "Healing options", 2, null, null, "greyed"],
+  ["geometry.reimport", "prepare", "Geometry", "Heal", "Re-import with options", 2, null, null, "greyed"],
+  ["geometry.split", "prepare", "Geometry", "Prepare", "Split by plane", 1, null, null, "greyed"],
+  ["geometry.imprint", "prepare", "Geometry", "Prepare", "Imprint", 1, null, null, "greyed"],
+  ["geometry.share", "prepare", "Geometry", "Prepare", "Share topology", 2, null, null, "greyed"],
+  ["geometry.suppress", "prepare", "Geometry", "Prepare", "Suppress body", 1, null, null, "greyed"],
+  ["geometry.defeature", "prepare", "Geometry", "Prepare", "Defeature", 2, 2, null, "greyed"],
+  ["geometry.merge", "prepare", "Geometry", "Prepare", "Merge faces", 2, 2, null, "greyed"],
+  ["geometry.collapse", "prepare", "Geometry", "Prepare", "Collapse edges", 2, 2, null, "greyed"],
+  ["geometry.preparations", "prepare", "Geometry", "Prepare", "Preparations", 1, null, null, "greyed"],
+  ["geometry.midsurface", "prepare", "Geometry", "Prepare", "Mid-surface", 1, null, "Code_Aster block", "greyed"],
+  ["geometry.fasteners", "prepare", "Geometry", "Prepare", "Fasteners", 1, null, "nonlinear block", "greyed"],
+  ["geometry.replace", "prepare", "Geometry", "Prepare", "Replace geometry", 1, null, "templates block", "greyed"],
+  ["geometry.selection", "prepare", "Geometry", "Selections", "Saved selection", 1, null, null, "greyed"],
+  ["geometry.cadnames", "prepare", "Geometry", "Selections", "From CAD names", 1, null, null, "greyed"],
+  ["geometry.criteria", "prepare", "Geometry", "Selections", "Criteria selection", 1, null, "Phase 1", "greyed"],
+  ["geometry.coordinates", "prepare", "Geometry", "Reference", "Coordinate system", 1, null, null, "built"],
+  ["mesh.settings", "prepare", "Mesh", "Mesh", "Settings", 1, null, null, "built"],
+  ["mesh.estimate", "prepare", "Mesh", "Mesh", "Estimate", 1, null, null, "greyed"],
+  ["mesh.generate", "prepare", "Mesh", "Mesh", "Generate", 1, null, null, "built"],
+  ["mesh.convergence", "prepare", "Mesh", "Mesh", "Convergence helper", 1, null, "templates block", "greyed"],
+  ["mesh.size.bodies", "prepare", "Mesh", "Size", "Body size", 1, null, null, "built"],
+  ["mesh.size.faces", "prepare", "Mesh", "Size", "Face size", 1, null, null, "built"],
+  ["mesh.size.edges", "prepare", "Mesh", "Size", "Edge size", 1, null, null, "built"],
+  ["mesh.size.vertex", "prepare", "Mesh", "Size", "Vertex size", 2, null, null, "greyed"],
+  ["mesh.size.divisions", "prepare", "Mesh", "Size", "Edge divisions", 2, null, null, "greyed"],
+  ["mesh.size.sphere", "prepare", "Mesh", "Size", "Sphere of influence", 2, null, null, "greyed"],
+  ["mesh.size.box", "prepare", "Mesh", "Size", "Box of influence", 2, null, null, "greyed"],
+  ["mesh.size.gap", "prepare", "Mesh", "Size", "Gap refinement", 2, null, null, "greyed"],
+  ["mesh.method", "prepare", "Mesh", "Method", "Method per body", 2, null, null, "greyed"],
+  ["mesh.sweepable", "prepare", "Mesh", "Method", "Sweepable bodies", 1, null, null, "greyed"],
+  ["mesh.source", "prepare", "Mesh", "Method", "Source and target", 2, null, null, "greyed"],
+  ["mesh.blocks", "prepare", "Mesh", "Method", "Blocks", 2, 1, null, "greyed"],
+  ["mesh.inflation", "prepare", "Mesh", "Method", "Inflation layers", 1, null, "Phase 1", "greyed"],
+  ["mesh.shell", "prepare", "Mesh", "Method", "Shell mesh", 1, null, "Code_Aster block", "greyed"],
+  ["mesh.quality.report", "prepare", "Mesh", "Quality", "Quality report", 1, null, null, "greyed"],
+  ["mesh.quality.worst", "prepare", "Mesh", "Quality", "Worst elements", 1, null, null, "greyed"],
+  ["mesh.quality.colour", "prepare", "Mesh", "Quality", "Colour by quality", 1, null, null, "greyed"],
+  ["mesh.quality.section", "prepare", "Mesh", "Quality", "Section cut", 1, null, null, "greyed"],
+  ["mesh.quality.repair", "prepare", "Mesh", "Quality", "Repair", 2, null, null, "greyed"],
+  ["mesh.export", "prepare", "Mesh", "Export", "Mesh file", 2, null, null, "greyed"],
+  ["materials.new", "model", "Materials", "Materials", "New material", 1, null, null, "built"],
+  ["materials.library", "model", "Materials", "Materials", "Library", 1, null, null, "built"],
+  ["materials.assign", "model", "Materials", "Materials", "Assign to bodies", 1, null, null, "built"],
+  ["materials.plasticity", "model", "Materials", "Materials", "Plasticity", 1, null, "first nonlinear slice", "greyed"],
+  ["materials.orthotropic", "model", "Materials", "Materials", "Orthotropic", 1, null, "Phase 1", "greyed"],
+  ["connections.bonds", "model", "Connections", "Bonds", "Bonds", 1, null, null, "built"],
+  ["connections.redetect", "model", "Connections", "Bonds", "Re-detect", 1, null, null, "greyed"],
+  ["connections.swap", "model", "Connections", "Bonds", "Swap sides", 2, null, null, "greyed"],
+  ["connections.contact", "model", "Connections", "Contact", "Contact pair", 1, null, "first nonlinear slice", "greyed"],
+  ["connections.find", "model", "Connections", "Contact", "Find contacts", 1, null, "first nonlinear slice", "greyed"],
+  ["connections.bolt", "model", "Connections", "Contact", "Bolt pretension", 1, null, "rest of nonlinear", "greyed"],
+  ["connections.remote", "model", "Connections", "Contact", "Remote point", 1, null, "rest of nonlinear", "greyed"],
+  ["connections.spring", "model", "Connections", "Contact", "Spring", 1, null, "rest of nonlinear", "greyed"],
+  ["supports.fixed", "model", "Supports", "Structural", "Fixed", 1, null, null, "built"],
+  ["supports.displacement", "model", "Supports", "Structural", "Displacement", 1, null, null, "built"],
+  ["supports.frictionless", "model", "Supports", "Structural", "Frictionless", 1, null, null, "built"],
+  ["supports.symmetry", "model", "Supports", "Structural", "Symmetry", 1, null, null, "greyed"],
+  ["supports.elastic", "model", "Supports", "Structural", "Elastic support", 2, null, null, "built"],
+  ["supports.cylindrical", "model", "Supports", "Structural", "Cylindrical", 2, null, null, "greyed"],
+  ["supports.remote", "model", "Supports", "Structural", "Remote displacement", 1, null, "rest of nonlinear", "greyed"],
+  ["loads.force", "model", "Loads", "Structural", "Force", 1, null, null, "built"],
+  ["loads.pressure", "model", "Loads", "Structural", "Pressure", 1, null, null, "built"],
+  ["loads.remote", "model", "Loads", "Structural", "Remote force and moment", 2, null, null, "built"],
+  ["loads.hydrostatic", "model", "Loads", "Structural", "Hydrostatic pressure", 2, null, null, "built"],
+  ["loads.bearing", "model", "Loads", "Structural", "Bearing load", 2, 3, null, "greyed"],
+  ["loads.line", "model", "Loads", "Structural", "Line load", 2, 3, null, "greyed"],
+  ["loads.formula", "model", "Loads", "Structural", "Pressure by formula", 2, 3, null, "greyed"],
+  ["loads.gravity", "model", "Loads", "Body", "Gravity", 1, null, null, "built"],
+  ["loads.acceleration", "model", "Loads", "Body", "Acceleration", 2, null, null, "greyed"],
+  ["loads.centrifugal", "model", "Loads", "Body", "Rotational velocity", 2, null, null, "built"],
+  ["loads.temperature", "model", "Loads", "Body", "Thermal condition", 1, null, null, "built"],
+  ["loads.fixed_temperature", "model", "Loads", "Thermal", "Temperature", 1, null, null, "built"],
+  ["loads.convection", "model", "Loads", "Thermal", "Convection", 1, null, null, "built"],
+  ["loads.heat_flux", "model", "Loads", "Thermal", "Heat flux", 1, null, null, "built"],
+  ["loads.heat_flow", "model", "Loads", "Thermal", "Heat flow", 2, null, null, "greyed"],
+  ["loads.heat_generation", "model", "Loads", "Thermal", "Heat generation", 2, null, null, "built"],
+  ["loads.radiation", "model", "Loads", "Thermal", "Radiation", 2, null, null, "built"],
+  ["loads.cases", "model", "Loads", "Cases", "Load cases and combinations", 2, 3, null, "greyed"],
+  ["loads.steps", "model", "Loads", "Cases", "Load steps", 1, null, "first nonlinear slice", "greyed"],
+  ["analysis.type", "model", "Analysis", "Type", "Analysis type", 1, null, null, "built"],
+  ["analysis.settings", "model", "Analysis", "Type", "Analysis settings", 1, null, null, "built"],
+  ["analysis.outputs", "model", "Analysis", "Type", "Output requests", 2, null, null, "greyed"],
+  ["analysis.large", "model", "Analysis", "Type", "Large deflection", 1, null, "first nonlinear slice", "greyed"],
+  ["analysis.buckling", "model", "Analysis", "Type", "Buckling", 1, null, "rest of nonlinear", "greyed"],
+  ["solve.check", "solve", "Solve", "Check", "Check model", 1, null, null, "greyed"],
+  ["solve.control", "solve", "Solve", "Run", "Estimate", 1, null, null, "built"],
+  ["solve.run", "solve", "Solve", "Run", "Run", 1, null, null, "built"],
+  ["solve.stop", "solve", "Solve", "Run", "Stop limit", 1, null, null, "built"],
+  ["solve.cancel", "solve", "Solve", "Run", "Cancel", 1, null, null, "built"],
+  ["solve.settings", "solve", "Solve", "Solver", "Solver settings", 2, null, null, "built"],
+  ["solve.threads", "solve", "Solve", "Solver", "Threads", 3, null, null, "greyed"],
+  ["solve.deck", "solve", "Solve", "Files", "Deck", 3, null, null, "built"],
+  ["solve.log", "solve", "Solve", "Files", "Log", 1, null, null, "built"],
+  ["solve.raw", "solve", "Solve", "Files", "Raw output", 3, null, null, "built"],
+  ["solve.runs", "solve", "Solve", "Runs", "Runs", 1, null, null, "built"],
+  ["solve.compare", "solve", "Solve", "Runs", "Compare runs", 1, null, "Phase 1", "greyed"],
+  ["results.quantity", "results", "Results", "Display", "Quantity", 1, null, null, "built"],
+  ["results.component", "results", "Results", "Display", "Component", 1, null, null, "built"],
+  ["results.deformation", "results", "Results", "Display", "Deformed shape", 1, null, null, "built"],
+  ["results.legend", "results", "Results", "Display", "Legend", 1, null, null, "built"],
+  ["results.animate", "results", "Results", "Display", "Animate", 1, null, null, "built"],
+  ["results.unaveraged", "results", "Results", "Display", "Unaveraged results", 1, null, "Phase 1", "greyed"],
+  ["results.probe", "results", "Results", "Query", "Probe", 1, null, null, "built"],
+  ["results.minmax", "results", "Results", "Query", "Min and max", 1, null, null, "built"],
+  ["results.statistics", "results", "Results", "Query", "Statistics", 1, null, null, "built"],
+  ["results.details", "results", "Results", "Query", "Reactions", 1, null, null, "built"],
+  ["results.safety", "results", "Results", "Query", "Safety factor", 1, null, null, "built"],
+  ["results.linearize", "results", "Results", "Query", "Linearize", 2, null, null, "greyed"],
+  ["results.contact", "results", "Results", "Query", "Contact results", 1, null, "first nonlinear slice", "greyed"],
+  ["results.path", "results", "Results", "Plots", "Path plot", 2, null, null, "greyed"],
+  ["results.xy", "results", "Results", "Plots", "XY plot", 2, 4, null, "greyed"],
+  ["results.view.cut", "results", "Results", "View", "Cut plane", 1, null, null, "built"],
+  ["results.iso", "results", "Results", "View", "Iso-surface", 1, null, null, "built"],
+  ["results.threshold", "results", "Results", "View", "Threshold", 1, null, null, "built"],
+  ["results.view.saved", "results", "Results", "View", "Saved views", 1, null, null, "built"],
+  ["results.capture", "results", "Results", "View", "Capture", 1, null, null, "built"],
+  ["results.export.csv", "results", "Results", "Export", "CSV", 1, null, null, "built"],
+  ["results.export.vtk", "results", "Results", "Export", "VTK", 1, null, null, "built"],
+  ["results.share", "results", "Results", "Export", "Share link", 1, null, null, "built"],
+  ["report.sections", "results", "Report", "Report", "Sections", 1, null, null, "built"],
+  ["report.title", "results", "Report", "Report", "Title block", 1, null, null, "built"],
+  ["report.figures", "results", "Report", "Report", "Figures", 1, null, null, "built"],
+  ["report.open", "results", "Report", "Report", "Generate", 1, null, null, "built"],
+  ["report.verification", "results", "Report", "Report", "Verification record", 1, null, "first releases after launch", "greyed"],
+  ["tools.info", "every", "Tools", "Model", "Model info", 1, null, null, "greyed"],
+  ["tools.units", "every", "Tools", "Model", "Units", 1, null, null, "built"],
+  ["tools.start", "every", "Tools", "File", "Start page", 1, null, null, "built"],
+  ["tools.new", "every", "Tools", "File", "New project", 1, null, null, "greyed"],
+  ["tools.examples", "every", "Tools", "File", "Examples", 1, null, null, "greyed"],
+  ["tools.open", "every", "Tools", "File", "Open", 1, null, null, "greyed"],
+  ["tools.duplicate", "every", "Tools", "File", "Duplicate", 1, null, null, "greyed"],
+  ["tools.showall", "every", "Tools", "View", "Show all", 1, null, null, "greyed"],
+  ["tools.section", "every", "Tools", "View", "Section view", 1, null, null, "built"],
+  ["tools.render", "every", "Tools", "View", "Render mode", 1, null, null, "built"],
+  ["tools.views", "every", "Tools", "View", "Named views", 1, null, null, "greyed"],
+  ["tools.undo", "every", "Tools", "History", "Undo and redo", 1, null, null, "greyed"],
+  ["tools.guide", "every", "Tools", "Help", "User guide", 1, null, null, "built"],
+  ["tools.keys", "every", "Tools", "Help", "Keyboard map", 1, null, null, "greyed"],
+  ["tools.feedback", "every", "Tools", "Help", "Feedback", 1, null, null, "greyed"],
 ];
+
+/** The commands M19.2b added that the workbench already does: each opens the panel or draws the
+ * quantity that does it (ADR-178). */
+const DOORS: Readonly<Record<string, string>> = {
+  "geometry.coordinates": "coordinates",
+  "materials.assign": "bodies",
+  "analysis.settings": "analysis",
+  "solve.stop": "control",
+  "solve.settings": "control",
+  "solve.deck": "run",
+  "solve.log": "run",
+  "solve.raw": "run",
+  "solve.runs": "runs",
+  "results.share": "run",
+  "report.sections": "report",
+  "report.title": "report",
+  "report.figures": "report",
+};
+
+/** The two of them that are commands of the run shown. */
+const RUN_DOORS = ["results.minmax", "results.safety"];
 
 /**
  * The 55 commands and lists of the ribbon before the workspaces (M19.1's registry), by the tab,
@@ -201,21 +332,43 @@ function drawAll(): Drawn[] {
 }
 
 describe("the command registry in the four workspaces", () => {
-  it("holds the commands of SPEC 13.3 that exist, each once, with its workspace, tab, group, name and level, in 13.3's order", () => {
-    expect(COMMANDS.map(({ id, workspace, tab, group, name, level }) => [id, workspace, tab, group, name, level])).toEqual(CATALOGUE);
+  it("holds the catalogue of SPEC 13.3, entry for entry: workspace, tab, group, name, level, cut and planned block, in 13.3's order", () => {
+    expect(
+      COMMANDS.map(({ id, workspace, tab, group, name, level, cut, planned, kind }) => [
+        id,
+        workspace,
+        tab,
+        group,
+        name,
+        level,
+        cut,
+        planned,
+        kind === "greyed" ? "greyed" : "built",
+      ]),
+    ).toEqual(CATALOGUE);
+    expect(new Set(COMMANDS.map(({ id }) => id)).size).toBe(COMMANDS.length);
     for (const entry of COMMANDS) {
       // The tab is one of its workspace's, and the group one of the tab's (SPEC 13.2, 13.3).
       const tabs = entry.workspace === "every" ? [TOOLS_TAB] : tabsOf(entry.workspace).filter((tab) => tab !== TOOLS_TAB);
       expect(tabs.find(({ name }) => name === entry.tab)?.groups, `${entry.id} is in a group of a tab of its workspace`).toContain(entry.group);
-      expect(entry.planned, entry.id).toBe(false);
+      // A planned command and a cut-line command are not built yet, and a cut-line one is a launch command.
+      if (entry.planned !== null || entry.cut !== null) expect(entry.kind, entry.id).toBe("greyed");
+      if (entry.cut !== null) expect(entry.planned, entry.id).toBeNull();
       expect(entry.shortcut === null || entry.shortcut !== "", entry.id).toBe(true);
       // What it does: a command starts something, a list or a command with parts is its control.
       if (entry.kind === "action") {
         expect(typeof entry.run, entry.id).toBe("function");
         expect(entry.tooltip, entry.id).not.toBe("");
         expect(entry.icon, entry.id).toBeTruthy();
-      } else {
+      } else if (entry.kind === "control") {
         expect(typeof entry.control, entry.id).toBe("function");
+      } else {
+        // A greyed entry starts nothing, and its tooltip says why: the block it is planned for, or
+        // that it is not available yet (SPEC 13.2 rule 6, ADR-173 reading 1).
+        expect("run" in entry || "control" in entry, entry.id).toBe(false);
+        expect(entry.icon, entry.id).toBeTruthy();
+        const ending = entry.planned === null ? ". Not available yet." : `. Planned: ${entry.planned}.`;
+        expect(entry.tooltip.endsWith(ending), `${entry.id}: "${entry.tooltip}" ends with "${ending}"`).toBe(true);
       }
     }
   });
@@ -238,7 +391,7 @@ describe("the command registry in the four workspaces", () => {
       expect(entry, `${where} is an entry of the registry`).toBeDefined();
       if (entry === undefined) continue;
       // A command is drawn as a button; a list as its labelled control or, with parts, their frame.
-      expect(drawn.element.tagName, where).toBe(entry.kind === "action" ? "BUTTON" : drawn.element.matches(".ribbon-parts") ? "FIELDSET" : "LABEL");
+      expect(drawn.element.tagName, where).toBe(entry.kind !== "control" ? "BUTTON" : drawn.element.matches(".ribbon-parts") ? "FIELDSET" : "LABEL");
       expect([entry.workspace === "every" ? drawn.workspace : entry.workspace, entry.tab, entry.group], where).toEqual([
         drawn.workspace,
         drawn.tab,
@@ -269,8 +422,11 @@ describe("the command registry in the four workspaces", () => {
         new Set([`${entry.workspace} / ${entry.tab} / ${entry.group}`]),
       );
     }
-    // And the registry holds nothing else outside the Tools tab, which is new.
-    expect(new Set(BEFORE.map(([, id]) => id))).toEqual(new Set(COMMANDS.filter((entry) => entry.tab !== "Tools").map((entry) => entry.id)));
+    // And outside the Tools tab, which is new, the registry holds nothing else that the workbench
+    // does but the commands M19.2b added for what it already does in a panel (ADR-178).
+    expect(new Set([...BEFORE.map(([, id]) => id), ...Object.keys(DOORS), ...RUN_DOORS])).toEqual(
+      new Set(COMMANDS.filter((entry) => entry.tab !== "Tools" && entry.kind !== "greyed").map((entry) => entry.id)),
+    );
   });
 
   it("draws the same Tools tab in every workspace", () => {
@@ -299,5 +455,106 @@ describe("the command registry in the four workspaces", () => {
         ),
       ),
     );
+  });
+});
+
+/** Every callback the workbench gives the ribbon, each a spy, so that a test sees what a click starts. */
+function spied() {
+  const calls = {
+    onOpen: vi.fn(),
+    onAddMaterial: vi.fn(),
+    onAddSupport: vi.fn(),
+    onAddLoad: vi.fn(),
+    onAddLocal: vi.fn(),
+    generate: vi.fn(),
+    solve: vi.fn(),
+    cancel: vi.fn(),
+    onHome: vi.fn(),
+    units: vi.fn(),
+  };
+  const shown: Shown = {
+    open: true,
+    multiBody: true,
+    onOpen: calls.onOpen,
+    onAddMaterial: calls.onAddMaterial,
+    onAddSupport: calls.onAddSupport,
+    onAddLoad: calls.onAddLoad,
+    onAddLocal: calls.onAddLocal,
+    generate: { run: calls.generate, disabled: null },
+    solve: { run: calls.solve, disabled: null },
+    cancel: calls.cancel,
+    onHome: calls.onHome,
+  };
+  return { calls, shown };
+}
+
+/** The element a group of the tab shown draws for an entry, or null when it is not drawn. */
+function drawnOf(ribbon: HTMLElement, id: string): Element | null {
+  for (const group of ribbon.querySelectorAll(".ribbon-panel fieldset.ribbon-group")) {
+    const ids = (group.getAttribute("data-commands") ?? "").split(" ");
+    const k = ids.indexOf(id);
+    if (k >= 0) return group.querySelector(".ribbon-group-body")?.children[k] ?? null;
+  }
+  return null;
+}
+
+describe("the rest of the catalogue (M19.2b)", () => {
+  it("draws every greyed entry greyed in its place, a planned one with its tag and block, and none starts anything", () => {
+    vi.stubGlobal("open", vi.fn());
+    const greyed = COMMANDS.filter((entry) => entry.kind === "greyed");
+    const seen = new Set<string>();
+    // A greyed support or load is offered where the analysis takes its group, so two analyses show them all.
+    for (const analysis of ["linear_static", "steady_thermal"] as const) {
+      const { calls, shown } = spied();
+      for (const workspace of WORKSPACES) {
+        const view = render(<Shell workspace={workspace.id} shown={{ ...shown, analysis }} result={STATIC_RUN} />);
+        const ribbon = within(view.container).getByRole("toolbar", { name: "Ribbon" });
+        for (const tab of tabsOf(workspace.id)) {
+          fireEvent.click(within(ribbon).getByRole("tab", { name: tab.name }));
+          for (const entry of greyed.filter((e) => (e.workspace === "every" || e.workspace === workspace.id) && e.tab === tab.name)) {
+            const element = drawnOf(ribbon, entry.id);
+            if (element === null) continue;
+            seen.add(entry.id);
+            const where = `${analysis}, ${workspace.name} / ${tab.name}: ${entry.id}`;
+            if (!(element instanceof HTMLButtonElement)) throw new Error(`${where} is drawn as a button`);
+            expect(element.getAttribute("aria-disabled"), where).toBe("true");
+            expect(element.classList.contains("ribbon-greyed"), where).toBe(true);
+            // It stays reachable by the keyboard, so its tooltip can say why it is greyed.
+            expect(element.disabled, where).toBe(false);
+            expect(element.title, where).toBe(entry.tooltip);
+            expect(element.querySelector("span")?.textContent, where).toBe(entry.name);
+            expect(element.querySelector(".ribbon-tag")?.textContent ?? null, where).toBe(entry.planned === null ? null : "planned");
+            fireEvent.click(element);
+          }
+        }
+        view.unmount();
+      }
+      for (const [name, spy] of Object.entries(calls)) expect(spy, `a click on a greyed entry called ${name}`).not.toHaveBeenCalled();
+      expect(window.open).not.toHaveBeenCalled();
+    }
+    expect([...seen].sort()).toEqual(greyed.map(({ id }) => id).sort());
+  });
+
+  it("opens, with each command added for what the workbench already does, the panel that does it", () => {
+    const { calls, shown } = spied();
+    const found: string[] = [];
+    for (const workspace of WORKSPACES) {
+      const view = render(<Shell workspace={workspace.id} shown={shown} result={STATIC_RUN} />);
+      const ribbon = within(view.container).getByRole("toolbar", { name: "Ribbon" });
+      for (const tab of tabsOf(workspace.id)) {
+        fireEvent.click(within(ribbon).getByRole("tab", { name: tab.name }));
+        for (const [id, item] of Object.entries(DOORS)) {
+          const element = drawnOf(ribbon, id);
+          if (element === null) continue;
+          found.push(id);
+          calls.onOpen.mockClear();
+          fireEvent.click(element);
+          expect(calls.onOpen.mock.calls, id).toEqual([[item]]);
+        }
+        for (const id of RUN_DOORS) if (drawnOf(ribbon, id) !== null) found.push(id);
+      }
+      view.unmount();
+    }
+    expect(found.sort()).toEqual([...Object.keys(DOORS), ...RUN_DOORS].sort());
   });
 });

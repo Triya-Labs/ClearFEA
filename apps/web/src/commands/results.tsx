@@ -15,6 +15,14 @@
 import type { ColourMap } from "@clearfea/spec";
 import {
   Camera,
+  ChartLine,
+  ChartSpline,
+  Combine,
+  Crosshair,
+  FileCheck,
+  LayoutGrid,
+  Route,
+  ShieldCheck,
   ChartNoAxesColumn,
   Eraser,
   Eye,
@@ -45,14 +53,16 @@ import {
   type Quantity,
   runQuantities,
 } from "../viewer/resultFields";
+import { at, notYet, planned } from "./greyed";
 import { Command, Parts } from "./parts";
-import type { ActionCommand, ControlCommand, ResultCommand, ResultContext } from "./types";
+import type { ActionCommand, ControlCommand, RegistryEntry, ResultCommand, ResultContext } from "./types";
+import { RESULT_DOORS } from "./workbench";
 
-type Placed = "kind" | "planned" | "shortcut" | "level" | "workspace" | "tab";
+type Placed = "kind" | "planned" | "cut" | "shortcut" | "level" | "workspace" | "tab";
 
 /** Every result command exists today, is L1 in SPEC 13.3 and belongs to the Results tab of the
  * Results workspace; no key starts one yet (the keys arrive with M19.12a). */
-const PLACE = { needs: "run", planned: false, shortcut: null, level: 1, workspace: "results", tab: "Results" } as const;
+const PLACE = { needs: "run", planned: null, cut: null, shortcut: null, level: 1, workspace: "results", tab: "Results" } as const;
 
 const command = (draft: Omit<ActionCommand<ResultContext>, Placed>): ResultCommand => ({ kind: "action", ...PLACE, ...draft });
 
@@ -316,12 +326,32 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
     ),
   }),
   command({
+    // The viewer marks the smallest and largest value on the model with its own Min and max
+    // toggle (M3.3); the ribbon's command works the same toggle (ADR-178).
+    id: "results.minmax",
+    name: "Min and max",
+    tooltip: "Mark the smallest and largest value on the model, or take the marks away",
+    icon: Crosshair,
+    group: "Query",
+    run: ({ tools }) => tools.current?.extremes(),
+  }),
+  command({
     id: "results.statistics",
     name: "Statistics",
     tooltip: "Smallest and largest value with where they are, the mean over the area drawn, and each body's range",
     icon: ChartNoAxesColumn,
     group: "Query",
     ...panel("statistics"),
+  }),
+  command({
+    // The safety factor is a quantity of a structural run (SPEC 11.7); the command draws it.
+    id: "results.safety",
+    name: "Safety factor",
+    tooltip: "Draw the safety factor against yield",
+    icon: ShieldCheck,
+    group: "Query",
+    state: ({ run }) => ({ hidden: !runQuantities(run).includes("safetyFactor") }),
+    run: ({ onChange }) => onChange({ quantity: "safetyFactor" }),
   }),
   command({
     id: "results.view.cut",
@@ -410,3 +440,40 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
     run: ({ save }) => save("vtk"),
   }),
 ];
+
+const QUERY = at("results", "Results", "Query");
+const PLOTS = at("results", "Results", "Plots");
+
+/**
+ * What follows a command of the run shown in the Results workspace, in the order of SPEC 13.3:
+ * the doors to the run's and the report's panels, which need no run with results, and the
+ * greyed entries (M19.2b, ADR-178).
+ */
+const AFTER: Readonly<Record<string, readonly RegistryEntry[]>> = {
+  "results.animate": [
+    planned(at("results", "Results", "Display"), { id: "results.unaveraged", name: "Unaveraged results", icon: LayoutGrid, block: "Phase 1" }),
+  ],
+  "results.statistics": [RESULT_DOORS.reactions],
+  "results.safety": [
+    notYet(QUERY, { id: "results.linearize", name: "Linearize", icon: ChartLine, level: 2 }),
+    planned(QUERY, { id: "results.contact", name: "Contact results", icon: Combine, block: "first nonlinear slice" }),
+    notYet(PLOTS, { id: "results.path", name: "Path plot", icon: Route, level: 2 }),
+    notYet(PLOTS, { id: "results.xy", name: "XY plot", icon: ChartSpline, level: 2, cut: 4 }),
+  ],
+  "results.export.vtk": [
+    RESULT_DOORS.share,
+    RESULT_DOORS.sections,
+    RESULT_DOORS.titleBlock,
+    RESULT_DOORS.figures,
+    RESULT_DOORS.generate,
+    planned(at("results", "Report", "Report"), {
+      id: "report.verification",
+      name: "Verification record",
+      icon: FileCheck,
+      block: "first releases after launch",
+    }),
+  ],
+};
+
+/** Every command of the Results workspace, in the order of SPEC 13.3. */
+export const RESULTS: readonly RegistryEntry[] = RESULT_COMMANDS.flatMap((entry) => [entry, ...(AFTER[entry.id] ?? [])]);
