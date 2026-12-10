@@ -1296,6 +1296,8 @@ describe("the waiting-standing fake: an account held to reading", () => {
       await call(built, "POST", "/api/projects", { cookie: alice, json: { name: "New project" } }),
       await call(built, "PATCH", `/api/simulations/${work.meshed}`, { cookie: alice, json: { name: "Renamed" } }),
       await call(built, "DELETE", `/api/runs/${work.runId}/share`, { cookie: alice }),
+      // Copying an example makes a project, so it is taken from an account holder only (ADR-184 item 2).
+      await call(built, "POST", "/api/projects/examples/plate-with-hole/copy", { cookie: alice, json: {} }),
     ];
     for (const response of refused) expect([response.status, await response.json()]).toEqual([403, { error: WAITING_WORDS }]);
 
@@ -1324,6 +1326,8 @@ describe("the waiting-standing fake: an account held to reading", () => {
     const queued = await call(built, "POST", "/api/jobs", { cookie: alice, json: { type: "noop" } });
     expect([queued.status, await queued.json()]).toEqual([403, { error: STANDING_MESSAGE.suspended }]);
     expect(await jobCount()).toBe(0);
+    const copied = await call(built, "POST", "/api/projects/examples/plate-with-hole/copy", { cookie: alice, json: {} });
+    expect([copied.status, await copied.json()]).toEqual([403, { error: STANDING_MESSAGE.suspended }]);
   });
 
   it("a banned account gets no session and no answer", async () => {

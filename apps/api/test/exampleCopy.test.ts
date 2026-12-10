@@ -69,13 +69,18 @@ const TOPOLOGY: Topology = {
 };
 const VIEW = { camera: { position: [0.3, 0.2, 0.4], target: [0.05, 0.025, 0.01] }, hiddenBodies: [], result: null };
 
-function call(method: string, path: string, options: { json?: unknown; cookie?: string; token?: string } = {}): Promise<Response> {
+function call(
+  method: string,
+  path: string,
+  options: { json?: unknown; cookie?: string; token?: string } = {},
+  config: Env = CONFIG,
+): Promise<Response> {
   const headers: Record<string, string> = {};
   if (options.json !== undefined) headers["Content-Type"] = "application/json";
   if (options.cookie) headers.Cookie = options.cookie;
   if (options.token !== undefined) headers.Authorization = `Bearer ${options.token}`;
   const body = options.json !== undefined ? JSON.stringify(options.json) : undefined;
-  return Promise.resolve(app.fetch(new Request(`http://localhost${path}`, { method, headers, body }), CONFIG));
+  return Promise.resolve(app.fetch(new Request(`http://localhost${path}`, { method, headers, body }), config));
 }
 
 function cookieOf(response: Response, name: string): string {
@@ -479,6 +484,74 @@ describe("copy to my projects", () => {
     // Without a sign-in: a visitor reads the example but copies nothing.
     expect((await call("POST", `/api/projects/examples/${EXAMPLE}/copy`)).status).toBe(401);
     expect(await projects()).toBe(count);
+  });
+
+  it("takes the solver log only from a job in the system space", async () => {
+    // The stored run's job, moved into another space: its log is not read through the example.
+    const stored = await env.DB.prepare("SELECT r.job_id FROM examples e JOIN runs r ON r.id = e.run_id WHERE e.id = ?")
+      .bind(EXAMPLE)
+      .first<{ job_id: string }>();
+    const jobId = stored?.job_id ?? "";
+    await env.DB.prepare("UPDATE jobs SET space_id = ? WHERE id = ?").bind(bobId, jobId).run();
+    try {
+      const taken = await copied(alice);
+      const log = await json<{ text: string; next: number }>(await call("GET", `/api/runs/${taken.runId}/log?after=0`, { cookie: alice }));
+      expect(log).toMatchObject({ text: "", next: 0 });
+    } finally {
+      await env.DB.prepare("UPDATE jobs SET space_id = ? WHERE id = ?").bind(SYSTEM_SPACE_ID, jobId).run();
+    }
+    const again = await copied(alice);
+    const log = await json<{ text: string; next: number }>(await call("GET", `/api/runs/${again.runId}/log?after=0`, { cookie: alice }));
+    expect(log.text).toContain(`${MARKER}-next log one`);
+    expect(log.text).toContain(`${MARKER}-next log two`);
+  });
+});
+
+describe("a copy that fails partway", () => {
+  const projects = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM projects").first<{ n: number }>())?.n;
+  const keysOf = async (owner: string) => (await env.FILES.list({ prefix: `owners/${owner}/`, limit: 1000 })).objects.map((o) => o.key).sort();
+
+  // A binding of the test's own whose one method is replaced; every other method is the real one's.
+  function replaced<T extends object>(binding: T, method: string, by: (real: (...args: unknown[]) => unknown) => (...args: unknown[]) => unknown): T {
+    return new Proxy(binding, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop) as unknown;
+        if (typeof value !== "function") return value;
+        const real = (value as (...args: unknown[]) => unknown).bind(target);
+        return prop === method ? by(real) : real;
+      },
+    });
+  }
+
+  async function expectNothingLeft(response: Response, before: { count: number | undefined; keys: string[] }): Promise<void> {
+    expect(response.status).toBe(500);
+    expect(await projects()).toBe(before.count);
+    expect(await keysOf(aliceId)).toEqual(before.keys);
+  }
+
+  it("removes the files it copied when the records cannot be written", async () => {
+    const before = { count: await projects(), keys: await keysOf(aliceId) };
+    let batches = 0;
+    const DB = replaced(env.DB, "batch", () => () => {
+      batches += 1;
+      return Promise.reject(new Error("the test's database refuses the batch"));
+    });
+    const response = await call("POST", `/api/projects/examples/${EXAMPLE}/copy`, { cookie: alice, json: {} }, { ...CONFIG, DB });
+    expect(batches).toBe(1);
+    await expectNothingLeft(response, before);
+  });
+
+  it("removes the files it copied when a later file cannot be stored", async () => {
+    const before = { count: await projects(), keys: await keysOf(aliceId) };
+    let puts = 0;
+    const FILES = replaced(env.FILES, "put", (real) => (...args) => {
+      puts += 1;
+      return puts >= 3 ? Promise.reject(new Error("the test's bucket refuses the file")) : real(...args);
+    });
+    const response = await call("POST", `/api/projects/examples/${EXAMPLE}/copy`, { cookie: alice, json: {} }, { ...CONFIG, FILES });
+    // Two files were stored before the third was refused.
+    expect(puts).toBe(3);
+    await expectNothingLeft(response, before);
   });
 });
 
