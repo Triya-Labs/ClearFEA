@@ -10,7 +10,8 @@
 // The extensions reach the routes on the request (`c.var.ext`, src/seam.ts); here they also
 // answer `GET /api/capabilities`, mount a server's own routes after this repository's and run
 // its own tasks after the scheduled sweeps (M18.2, ADR-166), answer `GET /api/load` and hear
-// about waiting work on the per-minute tick (M18.3, ADR-167).
+// about waiting work on the per-minute tick (M18.3, ADR-167). The examples' routes for visitors
+// follow the `visitorExamples` capability (M19.7a, ADR-182, session/visitor.ts).
 import type { Capabilities, HealthResponse, LoadResponse } from "@clearfea/spec";
 import { Hono } from "hono";
 import { recordSilentHosts } from "./db/events";
@@ -44,6 +45,7 @@ import { shared, shareLinks } from "./routes/shareLinks";
 import { simulations } from "./routes/simulations";
 import { storage } from "./routes/storage";
 import { usage } from "./routes/usage";
+import { visit } from "./routes/visit";
 
 /** The only places a server's own routes may be mounted (SPEC 17.14 rule 4). */
 export const EXTRA_ROUTE_PREFIXES = ["/api/x/", "/api/admin/x/", "/webhooks/"] as const;
@@ -149,6 +151,9 @@ export function buildApp(ext: Extensions): Hono<{ Bindings: Env }> {
   app.route("/api/usage", usage);
   app.route("/api/storage", storage);
   app.route("/api/examples", examples);
+  // An example as a visitor opens it (M19.7a): read-only, and without a session where the
+  // server's capabilities serve examples to visitors (SPEC 13.4, 17.15).
+  app.route("/api/visit", visit);
   app.route("/internal", internal);
   // After every route of this repository, so none of them can be replaced.
   app.route("/", extraRoutes(ext));

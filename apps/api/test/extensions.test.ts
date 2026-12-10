@@ -67,6 +67,8 @@ import {
   STANDING_MESSAGE,
 } from "../src/session";
 import { NOT_INVITED_MESSAGE, SIGN_IN_REFUSED } from "../src/session/google";
+import { READ_ONLY_MESSAGE } from "../src/session/visitor";
+import { NOT_AN_EXAMPLE } from "../src/routes/visit";
 import { repairSpaces } from "../src/db/spaces";
 
 const ALICE = "00000000-0000-4000-8000-00000000a11c";
@@ -318,6 +320,17 @@ describe("open defaults: capabilities (SPEC 17.15)", () => {
     } satisfies Capabilities);
   });
 
+  it("serves the examples to visitors: the list and an example's routes answer without a sign-in (M19.7a)", async () => {
+    const list = await call(app, "GET", "/api/examples");
+    expect([list.status, await list.json()]).toEqual([200, { examples: [] }]);
+    // No such example: the visitor routes' own answer, not a sign-in's.
+    const run = await call(app, "GET", "/api/visit/no-such-example/run");
+    expect([run.status, await errorOf(run)]).toEqual([404, NOT_AN_EXAMPLE]);
+    // Read-only, whoever asks.
+    const write = await call(app, "POST", "/api/visit/no-such-example/run", { json: {} });
+    expect([write.status, write.headers.get("Allow"), await errorOf(write)]).toEqual([405, "GET, HEAD", READ_ONLY_MESSAGE]);
+  });
+
   it("names the sign-in provider configured and the commit deployed", () => {
     const live = openDefaults.capabilities({ ...env, AUTH_MODE: "google", CLEARFEA_COMMIT: "abc1234" });
     expect(live.signIn.providers).toEqual(["google"]);
@@ -511,9 +524,13 @@ const denyingScheduler: Scheduler = {
   load: async () => ({ state: "offline", waitSeconds: {} }),
 };
 
-/** The denying fake: sign-up, every job and every host refused in its own words, with its own status and retry time. */
+/**
+ * The denying fake: sign-up, every job and every host refused in its own words, with its own
+ * status and retry time; and no examples for visitors (M19.7a, `visitorExamples` off).
+ */
 const denying: Extensions = {
   ...openDefaults,
+  capabilities: (given) => ({ ...openDefaults.capabilities(given), visitorExamples: false }),
   abuse: {
     checkSignUp: async () => ({ allow: false, status: 403, error: DENIED.signUp }),
     checkJob: async () => ({ allow: false, status: 429, error: DENIED.job, retryAt: RETRY_AT }),
@@ -1096,6 +1113,20 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
     errors.mockRestore();
   });
 
+  it("the examples' routes ask the capabilities on each request a visitor may make, and follow them (M19.7a)", async () => {
+    const seen = recording();
+    const built = buildApp(seen.ext);
+    expect((await call(built, "GET", "/api/examples")).status).toBe(200);
+    expect(seen.of("capabilities")).toHaveLength(1);
+    expect((await call(built, "GET", "/api/visit/no-such-example/run")).status).toBe(404);
+    expect(seen.of("capabilities")).toHaveLength(2);
+    // A write is refused before the gate, so the capabilities are not asked for it.
+    expect((await call(built, "DELETE", "/api/visit/no-such-example/run")).status).toBe(405);
+    expect(seen.of("capabilities")).toHaveLength(2);
+    // Nothing else of the seam is asked for a visitor: there is no account to ask about.
+    expect(seen.names().filter((name) => name !== "routes.mount" && name !== "capabilities")).toEqual([]);
+  });
+
   it("GET /api/capabilities serves its capabilities, without sign-in", async () => {
     const seen = recording();
     const response = await call(buildApp(seen.ext), "GET", "/api/capabilities");
@@ -1135,6 +1166,23 @@ describe("the denying fake is answered in its own words (SPEC 17.14 rule 3)", ()
     // And lets the invited address in.
     expect((await signInWithGoogle(app, "invited@seam.test")).location.searchParams.get("error")).toBeNull();
     expect(await userCount("invited@seam.test")).toBe(1);
+  });
+
+  it("serves no examples to visitors: the examples' routes ask for a sign-in, and a signed-in user still reads (M19.7a)", async () => {
+    const built = buildApp(denying);
+    for (const path of ["/api/examples", "/api/visit/no-such-example/run"]) {
+      const visitor = await call(built, "GET", path);
+      expect([visitor.status, await errorOf(visitor)], path).toEqual([401, SIGNED_OUT_MESSAGE]);
+    }
+    const alice = await signIn("alice");
+    const list = await call(built, "GET", "/api/examples", { cookie: alice });
+    expect([list.status, await list.json()]).toEqual([200, { examples: [] }]);
+    const run = await call(built, "GET", "/api/visit/no-such-example/run", { cookie: alice });
+    expect([run.status, await errorOf(run)]).toEqual([404, NOT_AN_EXAMPLE]);
+    // Still read-only, signed in or not.
+    expect((await call(built, "PUT", "/api/visit/no-such-example/run", { json: {}, cookie: alice })).status).toBe(405);
+    // The same requests are answered by the open build without a sign-in.
+    expect((await call(app, "GET", "/api/examples")).status).toBe(200);
   });
 
   it("refuses a job on each route that queues one, with its words, status and retry time, and queues nothing", async () => {

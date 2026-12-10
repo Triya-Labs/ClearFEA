@@ -543,7 +543,7 @@ simulations.delete("/:id/views/:viewId", refusesInTrash("simulation"), async (c)
 // later is left out of the answer, and the report draws only the views still there. The report's
 // unit system (M7.6, ADR-076) starts as that of the simulation's project (ADR-114); options saved before M7.6 have none, and a
 // system units.json no longer lists is answered as the project's too.
-async function reportOptionsView(
+export async function reportOptionsView(
   db: D1Database,
   userId: string,
   simulation: Simulation,
