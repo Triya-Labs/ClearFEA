@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The Messages pane's list (SPEC 13.1, M19.2c, ADR-180): the problems the workbench already
+// reports, gathered in one place. Nothing here finds a new problem.
+//
+// - The pre-run checks: what stops the open setup from being run, each with the tree node that
+//   fixes it. One the tree marks as an error is an error; any other is a warning, as the tree's
+//   yellow mark is. A reason that names no node ("wait until all changes are saved") follows
+//   every edit and is left to the simulation control's own list.
+// - The project's jobs of the last day, as the job strip lists them: one that failed is an
+//   error, one stopped at its limit a warning, one cancelled an info message.
+//
+// Only a job's message is new news: it pops for 5 s (the Dock). A pre-run message follows the
+// user's own edits and is shown in the pane and counted, without popping.
+
+import type { JobType, ProjectJob } from "@clearfea/spec";
+import type { RunBlocker } from "../setup/RunPanel";
+import type { ItemStatus } from "../setup/spec";
+
+export type Severity = "error" | "warning" | "info";
+
+export const SEVERITIES: readonly Severity[] = ["error", "warning", "info"];
+
+/** Where a message's "Go to object" leads: a tree node, or what a job worked on. */
+export type MessageTarget = { kind: "item"; item: string } | { kind: "job"; job: ProjectJob };
+
+export type Message = {
+  /** Stays the same while the message does, so a new one can be told from one seen before. */
+  id: string;
+  severity: Severity;
+  text: string;
+  /** Who reports it: "Pre-run check", or the job's kind. */
+  source: string;
+  target: MessageTarget;
+  /** What "Go to object" opens, in words. */
+  object: string;
+};
+
+export const JOB_SOURCES: Record<JobType, string> = {
+  noop: "Test job",
+  import: "Import",
+  mesh: "Mesh",
+  solve: "Run",
+  report: "Report",
+};
+
+/** The messages of the pre-run checks and of the project's jobs, errors first. */
+export function messagesOf({
+  blockers,
+  statuses,
+  jobs,
+  objectOf,
+}: {
+  /** What stops the open setup from being run now. */
+  blockers: readonly RunBlocker[];
+  /** The tree's marks, to tell an error from a missing input. */
+  statuses: ReadonlyMap<string, ItemStatus>;
+  /** The project's jobs as the job strip lists them. */
+  jobs: readonly ProjectJob[];
+  /** A tree node's name. */
+  objectOf: (item: string) => string;
+}): Message[] {
+  const checks = blockers.flatMap((blocker): Message[] => {
+    if (blocker.item === null) return [];
+    return [
+      {
+        id: `check:${blocker.item}:${blocker.message}`,
+        severity: statuses.get(blocker.item)?.mark === "error" ? "error" : "warning",
+        text: blocker.message,
+        source: "Pre-run check",
+        target: { kind: "item", item: blocker.item },
+        object: objectOf(blocker.item),
+      },
+    ];
+  });
+  const fromJobs = jobs.flatMap((job): Message[] => {
+    const what = `${JOB_SOURCES[job.type]} "${job.label}"`;
+    const reason = job.failureMessage === null || job.failureMessage === "" ? "" : ` ${job.failureMessage}`;
+    const message = (severity: Severity, text: string): Message[] => [
+      { id: `job:${job.id}:${job.status}`, severity, text, source: JOB_SOURCES[job.type], target: { kind: "job", job }, object: job.label },
+    ];
+    switch (job.status) {
+      case "failed":
+        return message("error", `${what} failed.${reason}`);
+      case "stopped_at_limit":
+        return message("warning", `${what} was stopped at its limit.${reason}`);
+      case "cancelled":
+        return message("info", `${what} was cancelled.`);
+      default:
+        return [];
+    }
+  });
+  const order = (m: Message) => SEVERITIES.indexOf(m.severity);
+  return [...fromJobs, ...checks].sort((a, b) => order(a) - order(b));
+}
+
+export type Counts = Record<Severity, number>;
+
+export function countsOf(messages: readonly Message[]): Counts {
+  const counts: Counts = { error: 0, warning: 0, info: 0 };
+  for (const m of messages) counts[m.severity] += 1;
+  return counts;
+}
+
+const WORDS: Record<Severity, [string, string]> = {
+  error: ["error", "errors"],
+  warning: ["warning", "warnings"],
+  info: ["info", "info"],
+};
+
+/** "1 error, 2 warnings", leaving out what there is none of; "No messages" for none at all. */
+export function countText(counts: Counts): string {
+  const parts = SEVERITIES.filter((s) => counts[s] > 0).map((s) => `${counts[s]} ${WORDS[s][counts[s] === 1 ? 0 : 1]}`);
+  return parts.length === 0 ? "No messages" : parts.join(", ");
+}
+
+/** The word for a severity's filter: "Errors", "Warnings", "Info". */
+export function severityName(severity: Severity): string {
+  const [, many] = WORDS[severity];
+  return many.charAt(0).toUpperCase() + many.slice(1);
+}
+
+/** The messages that were not in the list before: those a new list adds. */
+export function newMessages(before: ReadonlySet<string>, now: readonly Message[]): Message[] {
+  return now.filter((m) => !before.has(m.id));
+}
