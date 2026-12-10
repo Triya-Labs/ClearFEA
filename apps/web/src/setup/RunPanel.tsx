@@ -686,8 +686,22 @@ function version(value: string | number | null): string {
 
 export const ORDERS = { 1: "linear tetrahedra (4 nodes)", 2: "quadratic tetrahedra (10 nodes)" } as const;
 
+/**
+ * What a run copied from an example says of it (M19.7c): which example, and that no solver ran
+ * for the copy; null for a run solved in its own simulation.
+ */
+export function copiedText(run: Pick<RunView, "copiedFrom">): string | null {
+  const from = run.copiedFrom ?? null;
+  return from === null
+    ? null
+    : `Copied from the example “${from.title}”. No solver ran for this copy, so it used no solver time.`;
+}
+
 /** The solver time a run used, or why none is shown or counted (M18.4, ADR-169). */
-export function solveTimeText(run: Pick<RunView, "usage" | "status"> & { failure?: RunView["failure"] }): string {
+export function solveTimeText(
+  run: Pick<RunView, "usage" | "status"> & { failure?: RunView["failure"]; copiedFrom?: RunView["copiedFrom"] },
+): string {
+  if (run.copiedFrom != null) return "None: the run was copied from an example, not solved.";
   if (run.usage === null) {
     return run.status === "solving" ? "Counted when the run has finished." : "Not measured: the run was made before metering.";
   }
@@ -701,7 +715,8 @@ export function solveTimeText(run: Pick<RunView, "usage" | "status"> & { failure
 }
 
 /** Where a run was solved: its slot class and the host whose worker took it (M18.4, ADR-169). */
-export function slotText(run: Pick<RunView, "slot">): string {
+export function slotText(run: Pick<RunView, "slot"> & { copiedFrom?: RunView["copiedFrom"] }): string {
+  if (run.copiedFrom != null) return "None: the run was copied from an example, not solved.";
   const lane = run.slot.slotClass === "solve" ? "solve lane" : `${run.slot.slotClass} lane`;
   return run.slot.host === null ? lane : `${lane} on ${run.slot.host}`;
 }
@@ -1215,6 +1230,11 @@ export function RunPanel({
     <section className="setup-panel" aria-label="Run">
       <h2 className="pane-title">{run.number === undefined ? "Run" : `Run ${run.number}`}</h2>
       <Notes status={status} />
+      {copiedText(run) !== null && (
+        <p className="field-hint run-copied" data-testid="run-copied">
+          {copiedText(run)}
+        </p>
+      )}
       {requestProblem && (
         <p className="form-problem" role="alert">
           {requestProblem}

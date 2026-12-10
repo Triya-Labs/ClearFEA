@@ -2,7 +2,9 @@
 // The prompt of the read-only workbench (SPEC 13.4, visitor mode item 2, M19.7b, ADR-190):
 // anything that would change an example or queue a job (an edit, Generate, Run, Copy) opens it
 // instead. Its words are 13.4's default; a server's own wording from its capabilities (17.15) is
-// M22.2's. A signed-in user is told the example is read-only; Copy to my projects is M19.7c's.
+// M22.2's. A signed-in user is told the example is read-only and offered Copy to my projects
+// (13.4 item 3, M19.7c), which the title bar's button does at once; the prompt also says why a
+// copy was not made.
 
 import { Lock } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
@@ -19,20 +21,29 @@ export const PROMPT_LINES: Record<PromptAction, string> = {
   copy: "A copy is a private project of your own with this example's results, ready to change and run.",
 };
 
-/** What a signed-in user is told until Copy to my projects is built (M19.7c). */
+/** What a signed-in user is told (M19.7c): the example stays as it is; a copy of their own can change. */
 export const READ_ONLY_HEADING = "This example is read-only";
-export const COPY_NOT_YET = "Copying an example to your projects is not available yet.";
+export const COPY_OFFER = "Copy it to your projects to change it and run it.";
 
 export function SignInPrompt({
   action,
   signedIn,
   onSignIn,
+  onCopy,
+  copying = false,
+  copyProblem,
   onClose,
 }: {
   action: PromptAction;
-  /** A signed-in user has nothing to sign in to. */
+  /** A signed-in user has nothing to sign in to, and is offered the copy instead. */
   signedIn: boolean;
   onSignIn: () => void;
+  /** Copies the example into the signed-in user's projects. */
+  onCopy: () => void;
+  /** While the copy is being made. */
+  copying?: boolean;
+  /** Why the last copy was not made. */
+  copyProblem?: string;
   onClose: () => void;
 }) {
   const titleId = useId();
@@ -77,12 +88,22 @@ export function SignInPrompt({
           {signedIn ? READ_ONLY_HEADING : SIGN_IN_PROMPT}
         </h2>
         <p className="visitor-prompt-line">{PROMPT_LINES[action]}</p>
-        {signedIn && <p className="visitor-prompt-line">{COPY_NOT_YET}</p>}
+        {signedIn && action !== "copy" && <p className="visitor-prompt-line">{COPY_OFFER}</p>}
+        {signedIn && copyProblem !== undefined && (
+          <p className="form-problem" role="alert">
+            The copy was not made. {copyProblem}
+          </p>
+        )}
         <div className="home-dialog-actions">
           {signedIn ? (
-            <button ref={first} type="button" className="visitor-prompt-go" onClick={onClose}>
-              Keep looking
-            </button>
+            <>
+              <button ref={first} type="button" className="visitor-prompt-go" onClick={onCopy} disabled={copying}>
+                {copying ? "Copying…" : copyProblem === undefined ? "Copy to my projects" : "Try again"}
+              </button>
+              <button type="button" onClick={onClose}>
+                Keep looking
+              </button>
+            </>
           ) : (
             <>
               <button ref={first} type="button" className="visitor-prompt-go" onClick={onSignIn}>

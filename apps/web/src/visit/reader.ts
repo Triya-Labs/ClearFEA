@@ -10,6 +10,8 @@
 //   share link, the user's own materials and report branding, a run's log in chunks) is answered
 //   here, without a request, with what an owner who had none would get;
 // - sign-in and the server's own state (session, capabilities, health) are sent as they are;
+// - the copy of the example shown into the signed-in user's projects (Copy to my projects,
+//   M19.7c) is sent as it is: the one write the page makes, and only for its own example;
 // - any other write is never sent: it is answered here with the prompt's words, and the
 //   workbench is told, so it opens the prompt (13.4 item 2).
 //
@@ -17,7 +19,7 @@
 // owner's path are not read.
 
 import { chosenMeshId, materialLibrary, namedMeshes, type SimulationSpec } from "@clearfea/spec";
-import { visitedExample } from "./address";
+import { exampleCopyPath, visitedExample } from "./address";
 
 /** The prompt's words while a server's own wording (17.15) is not read yet (M22.2). */
 export const SIGN_IN_PROMPT = "Sign in to copy and run this model";
@@ -156,6 +158,7 @@ export async function visitorFetch(path: string, init: RequestInit = {}): Promis
   const method = (init.method ?? "GET").toUpperCase();
   if (!isRead(method)) {
     if (OPEN.some((open) => open.test(path))) return fetch(path, init);
+    if (method === "POST" && path === exampleCopyPath(example)) return fetch(path, init);
     for (const listener of listeners) listener();
     return jsonResponse({ error: READ_ONLY_PROBLEM }, 403);
   }

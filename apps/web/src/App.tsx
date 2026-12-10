@@ -5,6 +5,7 @@ import {
   chosenMeshId,
   namedMeshes,
   supportEdges,
+  type ExampleCopyResponse,
   type GeometryView,
   type IsotropicMaterial,
   type ProjectJob,
@@ -28,6 +29,7 @@ import { Copy, Lock, LogIn, X } from "lucide-react";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminPage } from "./admin/AdminPage";
 import { fetchProfile } from "./api/profile";
+import { copyExample } from "./api/projects";
 import { fetchSession, signOut } from "./api/session";
 import { UsagePage } from "./billing/UsagePage";
 import { ProfilePage } from "./profile/ProfilePage";
@@ -179,6 +181,8 @@ export function App() {
   // On an example's page (M19.7b): the visitor asked to sign in, or the example's routes asked
   // for a session because the server serves no visitors. The sign-in form shows until then.
   const [signingIn, setSigningIn] = useState(false);
+  // A copy of an example just made (M19.7c): its project opens on the copied run's results, once.
+  const [opening, setOpening] = useState<Opening | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -209,7 +213,10 @@ export function App() {
   }, [signedInId]);
 
   useEffect(() => {
-    const back = () => setPage(currentPage());
+    const back = () => {
+      setPage(currentPage());
+      setOpening(null);
+    };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
   }, []);
@@ -221,6 +228,7 @@ export function App() {
     setUsageOpen(false);
     setAdminOpen(false);
     setProfileOpen(false);
+    setOpening(null);
   }, []);
 
   const signedOut = useCallback((notice?: string) => {
@@ -324,7 +332,15 @@ export function App() {
         key={`example:${page.id}`}
         projectId={page.id}
         user={user}
-        visitor={{ exampleId: page.id, signedIn: user !== null, onSignIn: () => setSigningIn(true) }}
+        visitor={{
+          exampleId: page.id,
+          signedIn: user !== null,
+          onSignIn: () => setSigningIn(true),
+          onCopied: (copy) => {
+            navigate(projectPath(copy.project.id));
+            setOpening({ projectId: copy.project.id, simulationId: copy.simulationId, runId: copy.runId });
+          },
+        }}
         userMode={userMode}
         theme={theme}
         onTheme={setTheme}
@@ -348,6 +364,7 @@ export function App() {
         key={page.id}
         projectId={page.id}
         user={user}
+        openOn={opening?.projectId === page.id ? opening : undefined}
         userMode={userMode}
         theme={theme}
         onTheme={setTheme}
@@ -398,7 +415,12 @@ export type Visiting = {
   signedIn: boolean;
   /** Goes to the sign-in form, from the prompt. */
   onSignIn: () => void;
+  /** Opens the copy of the example a signed-in user made with Copy to my projects (M19.7c). */
+  onCopied: (copy: ExampleCopyResponse) => void;
 };
+
+/** A run to open on its results once its project's workbench opens: a copy of an example (M19.7c). */
+type Opening = { projectId: string; simulationId: string; runId: string };
 
 /**
  * One project's workbench: the header and ribbon across the top (UI redesign, ADR-094), tree on
@@ -409,12 +431,17 @@ export type Visiting = {
  * With `visitor`, it is the read-only workbench of an example (M19.7b): every record is read from
  * the example's read-only routes (src/visit/reader.ts), it opens on the stored run's results, and
  * anything that would change the model or queue a job (an edit, Generate, Run, Copy) opens the
- * prompt instead. Nothing is written: the mode and the unit system chosen stay in the page.
+ * prompt instead. Nothing is written: the mode and the unit system chosen stay in the page. A
+ * signed-in user's Copy to my projects copies it into their projects (M19.7c) and opens the copy.
+ *
+ * With `openOn`, a project's workbench opens that simulation on that run's results, as an example
+ * opens on its stored run: the copy of an example just made (M19.7c).
  */
 function Workbench({
   projectId,
   user,
   visitor,
+  openOn,
   userMode,
   theme,
   onTheme: setTheme,
@@ -431,6 +458,8 @@ function Workbench({
   user: SessionUser | null;
   /** Given for an example opened read-only. */
   visitor?: Visiting;
+  /** The simulation and run to open on its results, once: a copy of an example just made. */
+  openOn?: Pick<Opening, "simulationId" | "runId">;
   /** The mode the user's simulations open in unless one names its own (SPEC 0.6). */
   userMode: InterfaceMode;
   theme: Theme;
@@ -496,6 +525,9 @@ function Workbench({
   const [prompt, setPrompt] = useState<PromptAction | null>(null);
   // Bumped when the prompt closes, so a panel drops a value typed into it and shows the setup again.
   const [promptClosed, setPromptClosed] = useState(0);
+  // Copy to my projects (M19.7c): while the copy is being made, and why the last one was not.
+  const [copying, setCopying] = useState(false);
+  const [copyProblem, setCopyProblem] = useState<string>();
   // A write the reader refused, from a panel this component does not stop first, opens it too.
   useEffect(() => (readOnly ? onRefusedWrite(() => setPrompt((open) => open ?? "edit")) : undefined), [readOnly]);
 
@@ -510,10 +542,12 @@ function Workbench({
   // Once the lists are loaded, the newest simulation opens with its geometry, or else the newest geometry.
   useEffect(() => {
     if (contents.state.kind !== "loaded" || shownGeometryId !== undefined) return;
-    const [newest] = contents.state.simulations;
-    setShownGeometryId(newest?.geometryId ?? contents.state.geometries[0]?.id ?? null);
-    setOpenSimulationId(newest?.id ?? null);
-  }, [contents.state, shownGeometryId]);
+    const { simulations } = contents.state;
+    // A copy just made opens its own simulation (M19.7c); it is the project's only one.
+    const first = simulations.find((s) => s.id === openOn?.simulationId) ?? simulations[0];
+    setShownGeometryId(first?.geometryId ?? contents.state.geometries[0]?.id ?? null);
+    setOpenSimulationId(first?.id ?? null);
+  }, [contents.state, shownGeometryId, openOn?.simulationId]);
 
   const showGeometryState = useCallback(
     (next: GeometryView | null) => {
@@ -592,9 +626,11 @@ function Workbench({
   );
   const { run } = runs;
   // An example opens on its stored run's results (SPEC 13.4), once, as its view "Example" shows
-  // them (ADR-181); the person moves about from there.
+  // them (ADR-181); the person moves about from there. So does a copy of one just made (M19.7c),
+  // whose saved views are the example's.
+  const opensOnResults = readOnly || openOn !== undefined;
   const openedOnResults = useRef(false);
-  const exampleViews = useViews(readOnly && setup.kind === "open" ? setup.id : null, signedOut);
+  const exampleViews = useViews(opensOnResults && setup.kind === "open" ? setup.id : null, signedOut);
   // Undefined while the views load; null when there is none, or they could not be read.
   const exampleView =
     exampleViews.list.kind === "ok"
@@ -603,7 +639,12 @@ function Workbench({
         ? null
         : undefined;
   useEffect(() => {
-    if (!readOnly || openedOnResults.current || spec === null || run?.status !== "succeeded" || exampleView === undefined) return;
+    if (!opensOnResults || openedOnResults.current || spec === null || exampleView === undefined) return;
+    if (openOn !== undefined && run !== null && run.id !== openOn.runId && runs.runs.some((r) => r.id === openOn.runId)) {
+      runs.show(openOn.runId);
+      return;
+    }
+    if (run?.status !== "succeeded") return;
     openedOnResults.current = true;
     const shows = exampleView?.settings.result ?? null;
     if (shows !== null) {
@@ -1116,6 +1157,24 @@ function Workbench({
   const solvingRun = runs.runs.find((r) => r.status === "solving") ?? null;
   const solving = solvingRun !== null;
 
+  /**
+   * Copy to my projects (SPEC 13.4 visitor mode item 3, M19.7c): a visitor is asked to sign in; a
+   * signed-in user gets a private project with the example's stored run, which opens on its
+   * results without a job. A copy that is not made says why in the prompt, with Try again.
+   */
+  async function copy() {
+    if (visitor === undefined || copying) return;
+    if (!visitor.signedIn) return setPrompt("copy");
+    setCopying(true);
+    setCopyProblem(undefined);
+    const result = await copyExample(visitor.exampleId);
+    setCopying(false);
+    if (result.kind === "ok") return visitor.onCopied(result.value);
+    if (result.kind === "signedOut") return signedOut(result.problem);
+    setCopyProblem(result.problem);
+    setPrompt("copy");
+  }
+
   /** Shows one of the simulation's runs in its panel (M15.3): in Results when it has results. */
   function showRun(id: string) {
     runs.show(id);
@@ -1455,9 +1514,9 @@ function Workbench({
         }
         actions={
           readOnly ? (
-            <button type="button" className="header-copy" onClick={() => setPrompt("copy")}>
+            <button type="button" className="header-copy" onClick={() => void copy()} disabled={copying}>
               <Copy size={15} aria-hidden="true" />
-              Copy to my projects
+              {copying ? "Copying…" : "Copy to my projects"}
             </button>
           ) : undefined
         }
@@ -1593,8 +1652,12 @@ function Workbench({
             setPrompt(null);
             visitor.onSignIn();
           }}
+          onCopy={() => void copy()}
+          copying={copying}
+          copyProblem={copyProblem}
           onClose={() => {
             setPrompt(null);
+            setCopyProblem(undefined);
             setPromptClosed((n) => n + 1);
           }}
         />
