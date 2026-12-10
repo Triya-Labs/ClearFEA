@@ -113,7 +113,7 @@ describe("job transfer URLs", () => {
   });
 
   it("are presigned GETs and PUTs of each file's own key when R2 is configured", async () => {
-    const list = await transfers(job(), "w1", "https://clearfea.triyalabs.com", configured);
+    const list = await transfers(job(), "w1", "https://fea.example.com", configured);
     expect(list.map((t) => [t.name, t.direction])).toEqual([
       ["model.step", "download"],
       ["topology.json", "upload"],

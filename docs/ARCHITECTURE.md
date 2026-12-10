@@ -23,9 +23,9 @@ ClearFEA has three parts that talk only over HTTPS.
 
 The same three parts run on localhost in Phase 0 and in the cloud in Phase 1. Only configuration differs.
 
-| Part | Phase 0 (localhost) | Live closed beta (M10, ADR-095) |
+| Part | Phase 0 (localhost) | A deployed server (M10, ADR-095; deployed by hand, ADR-171) |
 | --- | --- | --- |
-| Frontend | Vite dev server | Static assets of the API's Worker, same origin, at `clearfea.triyalabs.com` |
+| Frontend | Vite dev server | Static assets of the API's Worker, same origin, at the server's own domain |
 | API | `wrangler dev` (local Workers runtime) | Cloudflare Workers (Paid plan) |
 | Database | Local D1 (SQLite file) | Cloudflare D1 |
 | File storage | Local R2 emulation | Cloudflare R2; the worker moves files through presigned R2 URLs |
@@ -309,12 +309,12 @@ Design direction: quiet and dense enough for engineering work, with the viewer t
 - Automated tests prove that user A cannot read, list or modify user B's records or files through any route.
 - Secrets come from environment configuration and are never committed.
 
-## 11. Live closed beta (M10)
+## 11. A deployed server (M10)
 
-As decided in ADR-095. Setup steps for the maintainer are in `DEPLOYMENT.md`.
+As decided in ADR-095 for the closed beta, now deployed by whoever runs a server, from their own copy of the repository (ADR-171). Setup steps are in `DEPLOYMENT.md`. The diagram shows the parked AWS launcher of the closed beta's first weeks; a server today sends every job to its solver host (VPS mode below).
 
 ```
- Browser                        Cloudflare: clearfea.triyalabs.com        AWS, one region
+ Browser                        Cloudflare: the server's own domain       AWS, one region
 +------------------+  HTTPS  +----------------------------------+      +--------------------------+
 | landing    /     | <-----> | Worker "clearfea"                |      | ECS cluster on Fargate   |
 | workbench  /app  |         |  static assets (web app)         | ---> | standard: 4 vCPU, 16 GB  |
@@ -334,7 +334,7 @@ As decided in ADR-095. Setup steps for the maintainer are in `DEPLOYMENT.md`.
 
 **Server protections** (M11.3, ADR-112). Jobs run in two lanes, solve (solve jobs) and light (import, mesh, report, no-op). Every route that queues a job first asks `queueRefusal` (`apps/api/src/jobs/limits.ts`), which refuses with 429 and a plain message when the queue holds `queue_total_cap` waiting jobs (20), the user has `queue_waiting_per_user` waiting in the lane (2), or, for a run, the user has queued `runs_per_user_per_day` solve jobs since midnight UTC (30; the verification account is exempt). The check is not atomic with the insert, so two requests at once may pass one job over a limit. A claim passes over a queued job whose owner already has `queue_running_per_user` (1) jobs claimed or running in its lane, so that job waits behind other users' jobs. On the live site `requireUser` counts each signed-in user's requests with the `API_RATE_LIMIT` Workers rate-limiting binding (120 a minute, per Cloudflare location; bound by the production configuration only) and answers 429 with `Retry-After: 60` over it. `stopLimitSeconds` never gives more than 12 hours (`MAX_STOP_SECONDS`).
 
-**The worker on Fargate** (ADR-099). Same image and code as on localhost, with `CLEARFEA_API_URL=https://clearfea.triyalabs.com`, the worker token and its id given by the API when it starts the machine, `CLEARFEA_MACHINE_SIZE` (`medium` for standard, `large`), `CLEARFEA_IDLE_EXIT_SECONDS=600` and `CLEARFEA_MAX_LIFETIME_SECONDS=43200`. Each claim names its size and the API gives it only jobs queued for that size; the default size (standard) also takes the jobs that have no size (import and report; mesh jobs are queued on the default size). It runs one job at a time, exits 10 minutes after its last job, and claims nothing new once it has been up 12 hours, so it exits after the job it holds; ECS then stops the task and billing stops. API errors count as idle time, so a worker that cannot reach the API exits too. Its role has no AWS permissions; it holds only the worker token and the per-job presigned URLs. Ephemeral storage is raised to 50 GiB for raw output.
+**The worker on Fargate** (ADR-099). Same image and code as on localhost, with `CLEARFEA_API_URL` set to the site's address, the worker token and its id given by the API when it starts the machine, `CLEARFEA_MACHINE_SIZE` (`medium` for standard, `large`), `CLEARFEA_IDLE_EXIT_SECONDS=600` and `CLEARFEA_MAX_LIFETIME_SECONDS=43200`. Each claim names its size and the API gives it only jobs queued for that size; the default size (standard) also takes the jobs that have no size (import and report; mesh jobs are queued on the default size). It runs one job at a time, exits 10 minutes after its last job, and claims nothing new once it has been up 12 hours, so it exits after the job it holds; ECS then stops the task and billing stops. API errors count as idle time, so a worker that cannot reach the API exits too. Its role has no AWS permissions; it holds only the worker token and the per-job presigned URLs. Ephemeral storage is raised to 50 GiB for raw output.
 
 **The cloud size list** (ADR-099). `machine_sizes.cloud` is `on` for `medium` (standard), `off` for `large`, and null for the sizes only the local worker simulates. With `MACHINES=cloud` (the production configuration) estimates and runs offer only the sizes that are on, and a run asking for one that is off is refused saying so; the admin page switches large on and off, never the default size. Locally (`MACHINES` unset) every size is offered as before and the list changes nothing. Its role has no AWS permissions; it holds only the worker token and the per-job presigned URLs. Ephemeral storage is raised to 50 GiB for raw output.
 
@@ -342,15 +342,15 @@ As decided in ADR-095. Setup steps for the maintainer are in `DEPLOYMENT.md`.
 
 **Files.** In production `transfers()` returns presigned R2 S3 URLs (GET for inputs, PUT for outputs, up to 5 GiB each), signed with an R2 API token inside the API (`apps/api/src/jobs/presign.ts`) and valid until the job's stop limit plus an hour, or 24 hours for a job with no stop limit, at most 7 days (ADR-098). Without the R2 token, as under `make dev`, the claim returns the pass-through routes instead. Browser uploads (STEP files up to 100 MB, report figures, logos) stream through the Worker into R2; downloads stream out of R2 through the Worker.
 
-**Deploying.** `.github/workflows/deploy.yml` runs on every pushed release tag (`v*`) and by hand with a tag typed in, one run at a time (ADR-146); merges to main run only the fast tier:
+**Deploying.** `.github/workflows/deploy.yml`, **Deploy your own**, runs only when started by hand with a release tag typed in, one run at a time, in the copy of the repository that holds the server's own secrets and variables (ADR-146, ADR-171). Pushing a tag or merging into main deploys nothing; merges run only the fast tier. This repository holds no deployment secrets, so here a run stops at the settings check:
 
 1. Resolve the tag to its commit and refuse a tag whose commit is not on main; every later job checks out that commit.
 2. The fast tier (`make test`) on it.
 3. Worker image, only when no archive of the tag's `worker/` and `packages/spec/` is stored: build it and store it in R2 as a `docker save` archive (ADR-110, ADR-131); the solver VPS loads the image the deployed API names between jobs.
-4. Site and API: build the web app, write the production configuration from `wrangler.jsonc` with the domain and Worker name of the repository variables `CLEARFEA_DOMAIN` and `CLEARFEA_WORKER_NAME` (`deploy:config`, ADR-096, ADR-170), apply D1 migrations (`deploy:migrate`), copy secrets from GitHub to the Worker, `wrangler deploy` (`deploy:worker`).
+4. Site and API: check that the copy's settings are all there, build the web app, write the production configuration from `wrangler.jsonc` with the domain and Worker name of the repository variables `CLEARFEA_DOMAIN` and `CLEARFEA_WORKER_NAME` (`deploy:config`, ADR-096, ADR-170), apply D1 migrations (`deploy:migrate`), copy secrets from GitHub to the Worker, `wrangler deploy` (`deploy:worker`).
 5. Check that `/api/health` at that domain reports the tag's commit. A server's own build may set `CLEARFEA_SERVER_COMMIT` as well; `/api/health` then reports it as `serverCommit` beside `commit` (ADR-170).
 
-GitHub authenticates to AWS with an OIDC role and to Cloudflare with an API token. A job-protocol change stays compatible with the previous API or worker for one deploy. Rollback is a manual run with an earlier release tag; D1 Time Travel restores data.
+GitHub authenticates to Cloudflare with an API token (and, for the parked launcher's Machine logs workflow, to AWS with an OIDC role). A job-protocol change stays compatible with the previous API or worker for one deploy. Rollback is a manual run with an earlier release tag; D1 Time Travel restores data.
 
 **Costs (closed beta, us-east-1 on-demand, October 2026).** Workers Paid $5 a month; D1 and R2 within the included amounts. Fargate standard about $0.233 an hour of machine time (4 × $0.04048 + 16 × $0.004445), large about $0.466; 20 to 60 machine hours a month is about $5 to $14. ECR storage for ten 2 GB images about $2, logs and public IPv4 time a few cents. No NAT gateway, load balancer or always-on server.
 
