@@ -11,6 +11,14 @@ export function examplePath(id: string): string {
   return `/app/s/${encodeURIComponent(id)}`;
 }
 
+/**
+ * The route that copies an example into the signed-in user's projects (M19.7c, ADR-184): the one
+ * write the read-only workbench sends, and only for the example it shows.
+ */
+export function exampleCopyPath(id: string): string {
+  return `/api/projects/examples/${encodeURIComponent(id)}/copy`;
+}
+
 /** The example an address names, or null when it names none (or cannot be decoded). */
 export function exampleOf(pathname: string): string | null {
   const id = EXAMPLE.exec(pathname)?.[1];

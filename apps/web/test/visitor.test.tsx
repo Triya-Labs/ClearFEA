@@ -2,7 +2,8 @@
 // The read-only workbench of an example (SPEC 13.4, visitor mode, M19.7b, ADR-190): the reader
 // that sends an example's reads to its read-only routes and never sends a write, and the whole
 // app at /app/s/<id>, where no panel sends a write and an edit, Generate, Run and Copy each open
-// the prompt "Sign in to copy and run this model".
+// the prompt "Sign in to copy and run this model". A signed-in user's Copy to my projects copies
+// the example and opens the copy on its results without a job (M19.7c).
 
 import type { GeometryView, MeshView, ProjectView, RunView, SimulationSpec, SimulationView, SolveResult } from "@clearfea/spec";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -12,7 +13,7 @@ import { forgetCapabilities } from "../src/api/capabilities";
 import { runFileUrl } from "../src/api/runs";
 import { reportFilePath } from "../src/api/reports";
 import { pageOf } from "../src/pages";
-import { exampleOf, examplePath } from "../src/visit/address";
+import { exampleCopyPath, exampleOf, examplePath } from "../src/visit/address";
 import { onRefusedWrite, READ_ONLY_PROBLEM, visitorFetch, visitorUrl } from "../src/visit/reader";
 import { readFixture } from "./fixtures";
 import { twoFacesFields } from "./resultFiles";
@@ -242,6 +243,54 @@ function visitorRoutes(signedIn = false): Record<string, Reply> {
   };
 }
 
+/** The copy's records, as the owner's routes answer them once Copy to my projects has made it (M19.7c). */
+function copyRoutes(): Record<string, Reply> {
+  const copiedSpec: SimulationSpec = { ...spec, geometryId: "u-g1" };
+  const copied = {
+    project: { ...project, id: "u-p1" },
+    geometry: { ...geometry, id: "u-g1" },
+    simulation: { ...simulation, id: "u-s1", geometryId: "u-g1", spec: copiedSpec },
+    mesh: { ...mesh, id: "u-m1", geometryId: "u-g1" },
+    run: {
+      ...run,
+      id: "u-r1",
+      simulationId: "u-s1",
+      meshId: "u-m1",
+      spec: copiedSpec,
+      usage: null,
+      copiedFrom: { exampleId: EXAMPLE, title: "Plate with a hole" },
+    },
+  };
+  return {
+    [`POST ${exampleCopyPath(EXAMPLE)}`]: {
+      status: 201,
+      json: { project: copied.project, simulationId: "u-s1", runId: "u-r1" },
+    },
+    "GET /api/projects/u-p1": { status: 200, json: { project: copied.project } },
+    "GET /api/projects/u-p1/jobs": { status: 200, json: { jobs: [] } },
+    "GET /api/geometries?projectId=u-p1": { status: 200, json: { geometries: [copied.geometry] } },
+    "GET /api/geometries/u-g1": { status: 200, json: { geometry: copied.geometry } },
+    "GET /api/geometries/u-g1/topology": { status: 200, json: topology },
+    "GET /api/geometries/u-g1/display": { status: 200, bytes: display },
+    "GET /api/simulations?projectId=u-p1": { status: 200, json: { simulations: [copied.simulation] } },
+    "GET /api/simulations/u-s1": { status: 200, json: { simulation: copied.simulation } },
+    "GET /api/simulations/u-s1/views": { status: 200, json: { views: [{ ...exampleView, id: "u-v1" }] } },
+    "GET /api/simulations/u-s1/report-options": { status: 200, json: { options: reportOptions, saved: true, updatedAt: null } },
+    "GET /api/simulations/u-s1/mesh": { status: 200, json: { mesh: copied.mesh } },
+    "GET /api/simulations/u-s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: copied.mesh }] } },
+    "GET /api/simulations/u-s1/runs": { status: 200, json: { runs: [copied.run] } },
+    "GET /api/meshes/u-m1/display": { status: 200, bytes: display },
+    "GET /api/runs/u-r1": { status: 200, json: { run: copied.run } },
+    "GET /api/runs/u-r1/surface": { status: 200, bytes: display },
+    "GET /api/runs/u-r1/fields": { status: 200, bytes: twoFacesFields() },
+    "GET /api/runs/u-r1/log?after=0": { status: 200, json: { text: " Job finished\n", next: 1, more: false } },
+    "GET /api/runs/u-r1/report": { status: 200, json: { report: null } },
+    "GET /api/runs/u-r1/figures": { status: 200, json: { figures: [] } },
+    "GET /api/runs/u-r1/share": { status: 200, json: { share: null } },
+    "POST /api/projects/u-p1/opened": { status: 200, json: { project: copied.project } },
+  };
+}
+
 /**
  * Answers fetch by "METHOD /path". Anything else answers 404: the tests hold every request the
  * page sent to the paths a visitor's page may send, so an unexpected one fails there.
@@ -347,7 +396,8 @@ describe("the read-only workbench's reader", () => {
       ["POST", "/api/simulations/sys-s1/mesh"],
       ["PATCH", "/api/projects/sys-p1"],
       ["DELETE", "/api/runs/sys-r1/share"],
-      ["POST", "/api/projects/examples/plate-with-hole/copy"],
+      // Only the example shown is copied from its page.
+      ["POST", "/api/projects/examples/another-example/copy"],
     ] as const) {
       const response = await visitorFetch(path, { method, body: "{}" });
       expect(response.status).toBe(403);
@@ -356,6 +406,16 @@ describe("the read-only workbench's reader", () => {
     stop();
     expect(refused).toHaveBeenCalledTimes(6);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("sends the copy of the example shown as it is (M19.7c), and tells the workbench nothing", async () => {
+    const fetchMock = serve({ [`POST ${exampleCopyPath(EXAMPLE)}`]: { status: 201, json: {} } });
+    const refused = vi.fn();
+    const stop = onRefusedWrite(refused);
+    expect((await visitorFetch(exampleCopyPath(EXAMPLE), { method: "POST", body: "{}" })).status).toBe(201);
+    stop();
+    expect(refused).not.toHaveBeenCalled();
+    expect(sent(fetchMock)).toEqual(["POST /api/projects/examples/plate-with-hole/copy"]);
   });
 
   it("sends signing in and out as they are", async () => {
@@ -530,7 +590,7 @@ describe("the read-only workbench", () => {
     expect(sent(fetchMock).filter((request) => !request.startsWith("GET "))).toEqual([]);
   });
 
-  it("tells a signed-in user the example is read-only, with nothing to sign in to", async () => {
+  it("tells a signed-in user the example is read-only, and offers the copy instead of sign-in", async () => {
     const fetchMock = serve(visitorRoutes(true));
     await openExample();
     expect(await banner().findByRole("button", { name: "User menu" })).toBeTruthy();
@@ -539,10 +599,53 @@ describe("the read-only workbench", () => {
     fireEvent.click(settings().getByRole("button", { name: /^Run( again)?$/ }));
     const dialog = await screen.findByRole("dialog", { name: "This example is read-only" });
     expect(within(dialog).queryByRole("button", { name: "Sign in" })).toBeNull();
-    expect(dialog.textContent).toContain("Copying an example to your projects is not available yet.");
+    expect(dialog.textContent).toContain("Copy it to your projects to change it and run it.");
+    expect(within(dialog).getByRole("button", { name: "Copy to my projects" })).toBeTruthy();
     expect(sent(fetchMock).filter((request) => !request.startsWith("GET "))).toEqual([]);
     // A signed-in user reads the example through its read-only routes too.
     expect(sent(fetchMock).some((request) => request.startsWith("GET /api/simulations"))).toBe(false);
+  });
+
+  it("copies the example for a signed-in user and opens the copy on its results, without a job", async () => {
+    const fetchMock = serve({ ...visitorRoutes(true), ...copyRoutes() });
+    await openExample();
+    fireEvent.click(await banner().findByRole("button", { name: "Copy to my projects" }));
+    // The copy's own workbench, on the copied run's results as the example's view shows them.
+    await waitFor(() => expect(window.location.pathname).toBe("/app/p/u-p1"));
+    await waitFor(() => expect(banner().queryByText("Example, read-only")).toBeNull());
+    await waitFor(() => expect(banner().getByRole("tab", { name: /^Results/ }).getAttribute("aria-selected")).toBe("true"));
+    expect(await screen.findByText("Displacement magnitude (mm)")).toBeTruthy();
+    expect(settings().getByLabelText("Run results").textContent).toContain("Largest von Mises stress");
+    expect(settings().getByTestId("run-copied").textContent).toBe(
+      "Copied from the example “Plate with a hole”. No solver ran for this copy, so it used no solver time.",
+    );
+    expect(settings().getByTestId("run-solve-time").textContent).toBe("None: the run was copied from an example, not solved.");
+    expect(screen.getByRole("region", { name: "Jobs" }).textContent).toContain("No jobs in the last day.");
+    // The copy was asked once, of the example shown; nothing was meshed or solved.
+    const writes = sent(fetchMock).filter((request) => !request.startsWith("GET "));
+    expect(writes.filter((request) => request.includes("/copy"))).toEqual(["POST /api/projects/examples/plate-with-hole/copy"]);
+    expect(writes.filter((request) => /\/(runs|mesh|meshes|rerun)(\/|$)/.test(request))).toEqual([]);
+    // After the copy the page reads the user's own records, never the example's routes.
+    const afterCopy = sent(fetchMock).slice(sent(fetchMock).indexOf("POST /api/projects/examples/plate-with-hole/copy") + 1);
+    expect(afterCopy.filter((request) => request.includes("/api/visit/"))).toEqual([]);
+    expect(afterCopy).toContain("GET /api/simulations/u-s1/runs");
+  });
+
+  it("says why a copy was not made, and offers to try again", async () => {
+    const fetchMock = serve({
+      ...visitorRoutes(true),
+      [`POST ${exampleCopyPath(EXAMPLE)}`]: { status: 403, json: { error: "Your account is not active yet." } },
+    });
+    await openExample();
+    fireEvent.click(await banner().findByRole("button", { name: "Copy to my projects" }));
+    const dialog = await screen.findByRole("dialog", { name: "This example is read-only" });
+    expect(within(dialog).getByRole("alert").textContent).toBe("The copy was not made. Your account is not active yet.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(sent(fetchMock).filter((request) => request.startsWith("POST "))).toHaveLength(2));
+    expect(window.location.pathname).toBe(examplePath(EXAMPLE));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Keep looking" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(banner().getByText("Example, read-only")).toBeTruthy();
   });
 
   it("asks a visitor to sign in where the server serves no visitors", async () => {

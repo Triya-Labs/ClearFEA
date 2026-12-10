@@ -3,15 +3,18 @@
 // and project, and the changes made from it. Shapes: packages/spec/schemas/project.schema.json.
 
 import {
+  type ExampleCopyResponse,
   type FolderView,
   type HomeResponse,
   type ProjectJob,
   type ProjectView,
+  validateExampleCopyResponse,
   validateFolderResponse,
   validateHomeResponse,
   validateProjectJobListResponse,
   validateProjectResponse,
 } from "@clearfea/spec";
+import { exampleCopyPath } from "../visit/address";
 import { type ApiResult, apiRequest, apiUpload } from "./request";
 
 const projectPath = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
@@ -61,6 +64,15 @@ export async function markProjectOpened(id: string): Promise<ApiResult<ProjectVi
 
 export async function projectAction(id: string, action: "duplicate" | "trash" | "restore"): Promise<ApiResult<ProjectView>> {
   return project(await apiRequest("POST", `${projectPath(id)}/${action}`, validateProjectResponse, action === "duplicate" ? {} : undefined));
+}
+
+/**
+ * Copies an example into the signed-in user's projects (SPEC 13.4 visitor mode item 3, M19.7c,
+ * ADR-184): a private project with its geometry, setup, mesh and stored run, which used no solver
+ * time. The project is named as the example and goes to the top of the home.
+ */
+export function copyExample(exampleId: string): Promise<ApiResult<ExampleCopyResponse>> {
+  return apiRequest("POST", exampleCopyPath(exampleId), validateExampleCopyResponse, {});
 }
 
 export async function createFolder(name: string, parentId: string | null): Promise<ApiResult<FolderView>> {
