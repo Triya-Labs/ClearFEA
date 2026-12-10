@@ -28,7 +28,7 @@ import {
 } from "../db/profile";
 import { imageInfo } from "../logo";
 import { authMode, requireAccountHolder, type SessionEnv } from "../session";
-import { googleAuth } from "../session/google";
+import { providerAuth } from "../session/providers";
 import { seamOf } from "../seam";
 
 export const profile = new Hono<SessionEnv>();
@@ -125,7 +125,7 @@ profile.delete("/picture", async (c) => {
 /** The id of the Google session that asked, or null with password sign-in. */
 async function currentSessionId(c: Context<SessionEnv>): Promise<string | null> {
   if (authMode(c.env) !== "google") return null;
-  const found = await googleAuth(c.env, seamOf(c)).api.getSession({ headers: c.req.raw.headers });
+  const found = await providerAuth(c.env, seamOf(c)).api.getSession({ headers: c.req.raw.headers });
   return found?.session.id ?? null;
 }
 

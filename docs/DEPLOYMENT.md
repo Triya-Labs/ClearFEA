@@ -17,6 +17,7 @@ Throughout this guide, `fea.example.com` stands for your site's domain and `exam
 | Files | Cloudflare R2 | STEP files, meshes, results, reports and the worker image | Free up to 10 GB |
 | Hiding the site (optional) | Cloudflare Zero Trust (Access) | Only people and machines you let in reach the site (ADR-111) | Free plan |
 | Google sign-in | Google Cloud (OAuth client) | "Sign in with Google" | Free |
+| GitHub sign-in (optional) | GitHub (OAuth app) | "Sign in with GitHub", beside Google or instead of it (M19.8) | Free |
 | Solver host | A VPS or server of your own, 8 vCPU and 24 GB as measured (4.1) | Always on; its compute manager takes jobs from the API and runs each in its own container (ADR-106, ADR-107) | Your provider's price |
 | Deploys | GitHub Actions in your copy of the repository | Tests and deploys the release tag you type in when you start it by hand | Within the minutes GitHub includes |
 
@@ -38,6 +39,7 @@ Keep a private note (a password manager is best) of what you created, since some
 | Your copy of the repository | 0 |
 | Cloudflare plan, R2, D1, tokens | 1 |
 | Google sign-in client | 2 |
+| GitHub sign-in app (optional) | 2.4 |
 | Random keys | 3 |
 | R2 API token | 1.7 |
 | Access service token (only behind Cloudflare Access) | 1.8 |
@@ -156,6 +158,24 @@ The dashboard's menu names change now and then; if one is not where this says, s
 7. In GitHub, add the **variable** `ADMIN_EMAIL` with your admin Google address. That account is always allowed in, and at its first sign-in, while no user is an admin, it becomes the admin (ADR-186); ADMIN_GUIDE.md section 10 says how to add another.
 
 Your engineers' addresses do **not** go into GitHub. You add them on ClearFEA's admin dashboard after the first deploy (section 6.3).
+
+### 2.4 GitHub sign-in (optional)
+
+The sign-in screen shows a button for each provider whose client id and secret are both set: Google, GitHub or both (ADR-192). Leave this section out and the site offers Google alone; set GitHub's two values and leave out Google's, and it offers GitHub alone. The sign-in mode stays `AUTH_MODE=google` either way (the deploy sets it; the name is the one it had before GitHub).
+
+1. On GitHub, open your profile picture → **Settings** → **Developer settings** (at the bottom of the left column) → **OAuth Apps** → **New OAuth App**. For an app owned by an organisation instead: the organisation's page → **Settings** → **Developer settings** → **OAuth Apps** → **New OAuth App**.
+2. **Application name**: `ClearFEA`. **Homepage URL**: `https://fea.example.com`.
+3. **Authorization callback URL**: `https://fea.example.com/api/auth/callback/github`, with your domain. This is the callback address the server registers with GitHub; it must match exactly.
+4. Leave **Enable Device Flow** unticked. **Register application**.
+5. Copy the **Client ID**. Then **Generate a new client secret** and copy it at once: GitHub shows it only this time.
+6. Give the Worker the two values as **secrets** named `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. The **Deploy your own** workflow does not forward these two yet, so set them in Cloudflare yourself: **Compute (Workers)** → your Worker → **Settings** → **Variables and Secrets** → **Add** → type **Secret**, once for each name. A Worker keeps a secret across later deploys (section 5).
+
+What GitHub sign-in reads and checks:
+
+- It asks GitHub only for `user:email`: the account's public profile and its list of addresses. Of that list only the address GitHub marks **primary** is used, and only when GitHub has **verified** it; the profile's public address is never read. That address is checked against the same allowlist as a Google address (the admin's and the invited addresses), and a refusal is an event on the admin dashboard.
+- One address is one account, whichever provider it comes from: an engineer who first signed in with Google and then signs in with GitHub, with the same verified address, reaches the same projects. The two are joined only when both providers have verified the address; otherwise the second sign-in is refused and the screen says so.
+- `ADMIN_EMAIL` makes the first admin at its first sign-in through either provider, once that provider has verified the address.
+- An engineer whose GitHub primary address is not the one you invited is refused: invite that address, or ask them to make the invited address primary on GitHub (**Settings** → **Emails**).
 
 ## 3. Random keys
 
@@ -324,6 +344,8 @@ Your copy's **Settings** → **Secrets and variables** → **Actions** should sh
 | `CF_ACCESS_CLIENT_SECRET` | Secret | 1.8 (only behind Access) |
 | `GOOGLE_CLIENT_ID` | Secret | 2.3 |
 | `GOOGLE_CLIENT_SECRET` | Secret | 2.3 |
+| `GITHUB_CLIENT_ID` | Worker secret, set in Cloudflare | 2.4 (optional; the workflow does not forward it yet) |
+| `GITHUB_CLIENT_SECRET` | Worker secret, set in Cloudflare | 2.4 (optional; the workflow does not forward it yet) |
 | `ADMIN_EMAIL` | Variable | 2.3 |
 | `BETTER_AUTH_SECRET` | Secret | 3 |
 | `WORKER_TOKEN` | Secret | 3 |
@@ -418,6 +440,8 @@ GitHub → your copy → **Actions** → **Live checks** → **Run workflow**, t
 | Deploy fails at "Authenticate to Cloudflare" | `CLOUDFLARE_API_TOKEN` missing, mistyped or lacking a permission | Make a new token as in 1.6 and replace the secret |
 | Deploy's last step says "Cloudflare Access refused the health check" | The Access policy or service token of 1.8 is missing or was copied wrongly | Check 1.8 steps 4 and 5 |
 | Google says "Error 400: redirect_uri_mismatch" | The redirect URI in 2.3 differs from the site's | It must be exactly `https://fea.example.com/api/auth/callback/google`, with your domain |
+| GitHub says "The redirect_uri is not associated with this application" | The callback URL in 2.4 differs from the site's | It must be exactly `https://fea.example.com/api/auth/callback/github`, with your domain |
+| No "Sign in with GitHub" button | One of the two GitHub values is missing on the Worker | Set both `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (2.4 step 6); with only one, the site answers that the other is missing |
 | Google says "Access blocked: ClearFEA has not completed the Google verification process" | The account is not a test user | Add it under Test users (2.2 step 7) |
 | ClearFEA says the address is not invited | Not on the allowlist | Add it on the dashboard (6.3) |
 | Imports, meshes and runs are refused saying the solver is offline | The host has not checked in for 2 minutes (4.5) | Restart the server by hand (4.4) |
