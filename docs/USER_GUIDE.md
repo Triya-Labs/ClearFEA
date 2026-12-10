@@ -65,7 +65,7 @@ Only STEP files (`.step`, `.stp`) with solid bodies are taken. Surfaces, shells 
 
 Choose **Start setup**. Across the top are the header (the app menu behind the ClearFEA mark, the file, whether it is saved, help, a light or dark theme and your user menu) and the **ribbon**, which Ctrl+F1 folds to its tabs. The switcher in the header chooses one of four workspaces, **Prepare**, **Model**, **Solve** and **Results** (Ctrl+1 to Ctrl+4), and the ribbon shows that workspace's tabs with the main commands: a click on **Fixed** under Model's Supports tab or on **Pressure** under its Loads tab, for example, adds that support or load on the faces selected in the viewer. Opening an item in the tree moves to its workspace and tab, and a workspace never changes the model. The mark on each workspace is the worst of its items' marks in the tree. Below them are three columns:
 
-- **Model tree** on the left: the project's **Geometries** and **Simulations**. The open simulation unfolds into Geometry (its bodies), Analysis type, Bonds (with several bodies), Materials, Boundary conditions (Supports and Loads), **Meshes** (each named mesh), **Simulation control**, **Runs** (each run as "Run 1", "Run 2" and so on) and Report. A green dot means the item is complete; an orange ring means something is missing. Hover over an item to see what. The **Simulations** item starts another simulation on any confirmed geometry of the project; a simulation is renamed in its own panel.
+- **Model tree** on the left: the project's **Geometries** and **Simulations**. The open simulation unfolds into **Analysis settings**, **Geometry** (its bodies and coordinate systems), **Connections** (the bonds, with several bodies), **Mesh** (each named mesh), **Materials**, **Supports**, **Loads** (called **Thermal conditions** in a steady-state thermal analysis), **Solver**, **Runs** (each run as "Run 1", "Run 2" and so on) and **Report**. A green dot means the item is complete; an orange ring means something is missing. Hover over an item to see what. The **Simulations** item starts another simulation on any confirmed geometry of the project; a simulation is renamed in its own panel.
 - **Viewer** in the middle. Drag to orbit, right-drag to pan, scroll to zoom; press F to frame the model, choose **Reset view** for the isometric view, or click a face of the view cube at the top right to look from the front, top or a side. The tools under the cube pick a display **Style** (shaded, see-through or hidden lines), a **Cut plane**, which bodies are shown and saved **Views**. Hover over a face to see its number, type and area; click it to select it. Click again to unselect, or use **Clear** at the bottom.
 - **Settings** on the right, for the item picked in the tree.
 
@@ -73,7 +73,7 @@ Every change is saved by itself a moment after you make it; "All changes saved."
 
 ## 4. Analysis type and material
 
-**Analysis** is linear static by default. That is what the tutorial needs.
+**Analysis settings** is linear static by default. That is what the tutorial needs.
 
 ![The analysis types](images/guide/02-analysis.png)
 
@@ -105,11 +105,11 @@ The other supports are prescribed displacement, frictionless (a symmetry plane) 
 
 **Results in a local coordinate system.** Results are worked out in global axes. When a run's setup has a coordinate system and the contour is a component (a displacement, stress, strain or heat flux component), a **Components** menu appears beside **Quantity**: **Along** a system shows the components along its x, y and z axes, and **Cylindrical about** a system shows radial, hoop and axial components (r, θ, z) about its z axis through its origin, for example the hoop stress σθθ of a pipe. The menu then names the components (σrr, σθθ, τrθ, ur) and the legend names the system. Von Mises stress, principal stresses, the safety factor and magnitudes are the same in every system. A saved view keeps the choice, and so do its figures in the report; the result CSV export stays in global axes. The systems are those of the run's setup: add a system and run again to use a new one.
 
-Before a run, ClearFEA checks for free that every body has a material, that the model is held against rigid-body motion, and that every item has its faces and values. What is missing is listed at the top of the panel and under Simulation control.
+Before a run, ClearFEA checks for free that every body has a material, that the model is held against rigid-body motion, and that every item has its faces and values. What is missing is listed at the top of the panel and under Solver.
 
 ## 6. Mesh
 
-Open **Mesh 1** under **Meshes**. The **Global size** is the largest element edge; enter **5 mm**. The **Element order** is second order (10-node tetrahedra) by default, which is what stresses need; first order is there for large models where stresses matter less.
+Open **Mesh 1** under **Mesh**. The **Global size** is the largest element edge; enter **5 mm**. The **Element order** is second order (10-node tetrahedra) by default, which is what stresses need; first order is there for large models where stresses matter less.
 
 The hole needs smaller elements to show its peak. Zoom in on the hole, click the hole's face to select it, and choose **Add a local size on faces**. Name it "Hole" and enter a **Size** of **0.5 mm**. Elements grow by about 20 percent per element from the local size to the global size.
 
@@ -125,7 +125,7 @@ The tutorial mesh has about 25,000 elements and 46,000 nodes. A mesh is reused w
 
 ## 7. Run
 
-Open **Simulation control**. Before anything runs, the panel shows:
+Open **Solver**. Before anything runs, its panel, **Simulation control**, shows:
 
 - **Equation solver.** PaStiX, the default, is the fastest. SPOOLES is the other direct solver. The two iterative solvers take larger meshes with less memory, but stop at a fixed tolerance and were up to about 0.5 percent off on the verification cases, against 0.1 percent for the direct ones. Each solver has an element limit (see [Self-hosting, model size limits](SELF_HOSTING.md#model-size-limits)); a mesh above it is refused before the run.
 - **Estimate.** The solver's peak memory and the time, from a benchmark of the solver. The estimate is made for a stocky block; slender parts usually need less memory and time.
@@ -217,7 +217,7 @@ The report has twelve sections: about this report, project and revision, geometr
 
 The flow is the same for every analysis; what changes is the Analysis item and the loads offered.
 
-**Assemblies.** A STEP file with several solid bodies is imported as an assembly. Bodies are listed under **Bodies** by their part names, each with one material. Touching faces of different bodies are found at import and tied together; review them under **Bonds**, where **Show the bond** selects its two faces and you can accept or remove each one. Every body must be held, by a support or through a bond to a held body, or the run is refused. Stresses within a few millimetres of a bonded face can be off by up to about 13 percent; the results say so.
+**Assemblies.** A STEP file with several solid bodies is imported as an assembly. Bodies are listed under **Geometry** by their part names, each with one material. Touching faces of different bodies are found at import and tied together; review them under **Connections**, where **Show the bond** selects its two faces and you can accept or remove each one. Every body must be held, by a support or through a bond to a held body, or the run is refused. Stresses within a few millimetres of a bonded face can be off by up to about 13 percent; the results say so.
 
 **Steady-state thermal.** Pick it under **Analysis**. Loads are fixed temperature, heat flux, convection, radiation to the surroundings and heat generation; faces with none of these are insulated. Materials need thermal conductivity, which the library does not hold, so enter it in your own material. Results are temperature and heat flux, with each load's heat flow and the heat balance in place of reactions.
 
@@ -237,7 +237,7 @@ Every value has its own unit list, so you can enter a pressure in MPa next to a 
 | --- | --- |
 | The file's unit is wrong, so the part is 1000 times too big or small | Choose the right unit before **Confirm unit**. After a simulation uses the geometry its unit is locked; upload the file again. |
 | An item in the tree has an orange ring | Hover over it, or open it: the panel lists what it needs. |
-| **Run** is greyed out | Simulation control lists why, for example a body without a material, a model that is not held, or a mesh that is older than the setup. Each line names the item to fix. |
+| **Run** is greyed out | **Solver** lists why, for example a body without a material, a model that is not held, or a mesh that is older than the setup. Each line names the item to fix. |
 | "The mesh has … elements, more than … can solve" | Make the mesh coarser, use 4-node elements, or pick a solver with a higher limit, as the message says. |
 | The run failed | The run says why and whose fault it was. A model that is not held (a singular matrix) or a mesh that fails on the geometry counts its solver time; a fault in ClearFEA does not. Open **View solver.log** for CalculiX's own messages. |
 | The run was stopped at its stop limit | Raise the stop limit and run again, or make the mesh coarser. |

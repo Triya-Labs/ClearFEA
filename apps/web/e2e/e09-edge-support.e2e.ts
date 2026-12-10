@@ -140,7 +140,7 @@ test("E-09: a fixed support on edges picked in the viewer", async ({ page }) => 
     await saved(page);
     await mesh.getByRole("button", { name: "Generate mesh" }).click();
     await expect(page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/)).toBeVisible({ timeout: 120_000 });
-    await treeRow(page, "Simulation control").click();
+    await treeRow(page, "Solver").click();
     const settings = page.getByRole("complementary", { name: "Settings" });
     const run = settings.getByRole("region", { name: "Run", exact: true });
     await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
