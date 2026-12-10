@@ -10,11 +10,19 @@
 // class, such as "costs" or "/api/admin/costs") is code, not text, and is skipped. In
 // packages/spec/report-notes.json every string value, and in docs/USER_GUIDE.md every line but
 // the HTML comments.
+//
+// The start page's Examples and Verification tabs (M19.6b, SPEC 1.6 item 4, 19.6) give numbers and
+// never a verdict: their sources' strings, and the tabs drawn with checks that were and were not
+// within their tolerance, hold no pass, fail, compliant or the like.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import type { Example } from "@clearfea/spec";
+import { cleanup, render } from "@testing-library/react";
+import { createElement } from "react";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { ExamplesTab, type Library, LibraryDetails, VerificationTab } from "../src/home/Library";
 
 const ROOT = join(__dirname, "../../..");
 
@@ -125,5 +133,67 @@ const e = <p className="wallet">Your wallet</p>;`;
       .split("\n")
       .flatMap((text, index) => forbiddenWords(text).map((word) => `docs/USER_GUIDE.md:${index + 1}: "${word}" in ${text.trim()}`));
     expect(hits).toEqual([]);
+  });
+});
+
+/** Verdict words (SPEC 1.6 item 4): whole words, any case. */
+const VERDICTS = /\b(pass|passes|passed|passing|fail|fails|failed|failing|compliant|compliance|non-compliant|acceptable|unacceptable|approved|rejected|ok|okay|good|bad)\b/gi;
+
+/** The sources of the Examples and Verification tabs and a visitor's start page. */
+const TAB_SOURCES = ["apps/web/src/home/Library.tsx", "apps/web/src/home/VisitorHome.tsx"];
+
+function caseWith(id: string, kind: Example["kind"], ok: boolean): Example {
+  return {
+    id,
+    kind,
+    title: `Case ${id}`,
+    summary: "A bar pulled at one end.",
+    analysis: "linear_static",
+    fingerprint: "0".repeat(64),
+    projectId: "p",
+    simulationId: "s",
+    runId: "r",
+    estimatedSeconds: 12,
+    usedSeconds: 3,
+    checks: [{ name: "End displacement", expected: "1.000 mm", found: ok ? "1.001 mm" : "1.300 mm", error: ok ? "+0.10 %" : "+30.00 %", tolerance: "1 %", ok }],
+    loadedAt: "2026-12-10T12:00:00.000Z",
+    lastFailure: null,
+  };
+}
+
+describe("no verdict in the Examples and Verification tabs (M19.6b)", () => {
+  afterEach(cleanup);
+
+  it("finds the verdict words as whole words", () => {
+    expect("Root stress PASS; check failed, compliant".match(VERDICTS)).toEqual(["PASS", "failed", "compliant"]);
+    expect("passage, failsafe, okra, Verification".match(VERDICTS)).toBeNull();
+  });
+
+  it("finds none in the tabs' strings", () => {
+    const hits = TAB_SOURCES.flatMap((file) =>
+      userText(readFileSync(join(ROOT, file), "utf8"), file).flatMap(({ line, text }) =>
+        (text.match(VERDICTS) ?? []).map((word) => `${file}:${line}: "${word}" in ${JSON.stringify(text.trim())}`),
+      ),
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it("finds none on the tabs drawn with checks within and outside their tolerance", () => {
+    const library: Library = {
+      kind: "ok",
+      examples: [caseWith("plate", "example", true), caseWith("V-01", "verification", true), caseWith("V-02", "verification", false)],
+    };
+    const props = { library, selectedId: null, onSelect: () => {}, onOpen: () => {} };
+    for (const tab of [ExamplesTab, VerificationTab]) {
+      const { container } = render(createElement(tab, props));
+      expect(container.textContent).toContain(tab === VerificationTab ? "+30.00 %" : "Linear static");
+      expect(container.textContent?.match(VERDICTS) ?? []).toEqual([]);
+      cleanup();
+    }
+    for (const example of library.examples) {
+      const { container } = render(createElement(LibraryDetails, { example, onOpen: () => {} }));
+      expect(container.textContent?.match(VERDICTS) ?? []).toEqual([]);
+      cleanup();
+    }
   });
 });

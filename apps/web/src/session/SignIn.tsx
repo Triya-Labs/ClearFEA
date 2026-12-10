@@ -48,10 +48,13 @@ export function SignIn({
   onSignedIn,
   notice,
   onBack,
+  backTo = "the example",
 }: {
   onSignedIn: (user: SessionUser) => void;
-  /** Given on an example's page (M19.7b): goes back to the example, still signed out. */
+  /** Given on an example's page (M19.7b) and a visitor's start page (M19.6b): goes back, still signed out. */
   onBack?: () => void;
+  /** Where Back goes, as its words say it: the example, or the examples of a visitor's start page. */
+  backTo?: string;
   notice?: string;
 }) {
   const [offer, setOffer] = useState<Offer>({ kind: "checking" });
@@ -110,7 +113,7 @@ export function SignIn({
   );
   const back = onBack && (
     <button type="button" className="link-button signin-back" onClick={onBack}>
-      Back to the example
+      Back to {backTo}
     </button>
   );
   const shownProblem = problem && (

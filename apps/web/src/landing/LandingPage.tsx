@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The landing page at / (M10.4, ADR-095): what ClearFEA does, how it works, the analyses, the
 // verification results, open source and the closed beta, with the way in to the workbench at /app.
-// It never signs anyone in itself: every sign-in button is a link to /app, which shows the sign-in.
+// It never signs anyone in itself: every sign-in button is a link to /app?sign-in, which shows the sign-in.
 
 import {
   Activity,
@@ -29,7 +29,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { fetchSession } from "../api/session";
 import { Logo } from "../layout/AppHeader";
 import { useTheme } from "../layout/theme";
-import { WORKBENCH_PATH } from "../pages";
+import { SIGN_IN_PATH, WORKBENCH_PATH } from "../pages";
 import {
   REPOSITORY_URL,
   SELF_HOSTING_URL,
@@ -117,7 +117,7 @@ function SignInLink({ visitor, mode, size }: { visitor: Visitor; mode: SignInMod
     );
   }
   return (
-    <a className={className} href={WORKBENCH_PATH}>
+    <a className={className} href={SIGN_IN_PATH}>
       {size === "large" && mode === "google" && <GoogleMark />}
       {size === "large" && mode === "google" ? "Sign in with Google" : "Sign in"}
     </a>

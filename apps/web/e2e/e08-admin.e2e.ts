@@ -26,7 +26,7 @@ const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 
 async function signIn(page: Page, login: string, password: string): Promise<void> {
-  await page.goto("/app");
+  await page.goto("/app?sign-in");
   await page.getByLabel("Login").fill(login);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -40,7 +40,7 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
       const body = (await answer.json()) as { signIn: { providers: string[] } };
       await route.fulfill({ response: answer, json: { ...body, signIn: { ...body.signIn, providers: ["google", "github"] } } });
     });
-    await page.goto("/app");
+    await page.goto("/app?sign-in");
     await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign in with GitHub" })).toBeVisible();
     await expect(page.getByLabel("Password")).toHaveCount(0);

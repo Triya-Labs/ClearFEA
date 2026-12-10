@@ -65,7 +65,7 @@ test("E-11: a force along a local coordinate system's axes", async ({ page }) =>
   expect(MODEL, "CLEARFEA_E2E_MODEL names the STEP file; run the test with `make e2e`").not.toBe("");
 
   await test.step("sign in, upload the block and start the setup", async () => {
-    await page.goto("/app");
+    await page.goto("/app?sign-in");
     await page.getByLabel("Login").fill("alice");
     await page.getByLabel("Password").fill("alice-local");
     await page.getByRole("button", { name: "Sign in" }).click();
