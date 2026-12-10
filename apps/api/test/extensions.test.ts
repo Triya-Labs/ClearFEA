@@ -7,7 +7,9 @@
 // waiting, which can then read but not queue, and a hook that throws and leaves the job recorded
 // and counted. Last its call sites for scheduling and machines (M18.3, ADR-167): the claim through
 // `pick` against the claim statement of before, claims that race for one job, a denying
-// scheduler, `GET /api/load` and the provisioner.
+// scheduler, `GET /api/load` and the provisioner. The recording fake also mounts routes of its own
+// behind the sign-in gate and grants time, both through what the package's entry exports (M19.16,
+// ADR-179), as a server's own code would.
 import {
   type ClaimResponse,
   type MeshResult,
@@ -24,10 +26,22 @@ import {
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
+import { Hono } from "hono";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import apiPackage from "../package.json";
-import { listLedger } from "../src/billing/ledger";
-import { buildApp, buildWorker, EXTRA_ROUTE_PREFIXES, LOAD_CACHE_SECONDS, openDefaults as exportedDefaults } from "../src/buildWorker";
+import { grantSeconds as ledgerGrantSeconds, listLedger } from "../src/billing/ledger";
+import * as entry from "../src/buildWorker";
+import {
+  buildApp,
+  buildWorker,
+  EXTRA_ROUTE_PREFIXES,
+  grantSeconds,
+  LOAD_CACHE_SECONDS,
+  openDefaults as exportedDefaults,
+  requireUser,
+  type Seam,
+  type SessionEnv,
+} from "../src/buildWorker";
 import { recordCheckIn } from "../src/db/hosts";
 import { claimJob, createJob, laneOf, laneSql } from "../src/db/jobs";
 import { userProject } from "../src/db/projects";
@@ -46,7 +60,12 @@ import {
 import { app } from "../src/index";
 import { HOST_REFUSED } from "../src/internal";
 import { CHALLENGE_HEADER, requestMeta } from "../src/seam";
-import { STANDING_MESSAGE } from "../src/session";
+import {
+  requireAccountHolder as sessionRequireAccountHolder,
+  requireUser as sessionRequireUser,
+  SIGNED_OUT_MESSAGE,
+  STANDING_MESSAGE,
+} from "../src/session";
 import { NOT_INVITED_MESSAGE, SIGN_IN_REFUSED } from "../src/session/google";
 import { repairSpaces } from "../src/db/spaces";
 
@@ -338,6 +357,24 @@ describe("buildWorker", () => {
     expect(apiPackage.exports).toEqual({ ".": "./src/buildWorker.ts" });
     expect(exportedDefaults).toBe(openDefaults);
   });
+
+  it("hands a server's own code the sign-in gates and grantSeconds as they are, and nothing else (M19.16)", () => {
+    // Every value the entry exports; its types are checked where the recording fake uses them.
+    expect(Object.keys(entry).sort()).toEqual([
+      "EXTRA_ROUTE_PREFIXES",
+      "LOAD_CACHE_SECONDS",
+      "buildApp",
+      "buildWorker",
+      "grantSeconds",
+      "openDefaults",
+      "requireAccountHolder",
+      "requireUser",
+    ]);
+    // The same functions this repository's routes use, not copies or wrappers.
+    expect(entry.requireUser).toBe(sessionRequireUser);
+    expect(entry.requireAccountHolder).toBe(sessionRequireAccountHolder);
+    expect(entry.grantSeconds).toBe(ledgerGrantSeconds);
+  });
 });
 
 // The call sites for people and jobs (M18.2, ADR-166).
@@ -393,9 +430,15 @@ interface Noted {
 
 const ALLOW: Verdict = { allow: true };
 
+/** What the recording fake's own grant gives, and in whose name (M19.16). */
+const FAKE_GRANT = { seconds: 90, reason: "A test server's own rule gave this time.", actor: "test-server-rule" };
+
 /**
  * The recording fake: every interface of the seam answering as the open defaults do, with each
- * call noted. It also mounts a route under each allowed prefix and schedules two tasks.
+ * call noted. It also mounts a route under each allowed prefix and schedules two tasks. Two more
+ * routes use only what the package's entry exports, as a server's own code does (M19.16):
+ * `GET /api/x/me` answers the signed-in user's id behind `requireUser`, and `POST /api/x/grant`
+ * gives the signed-in user time through `grantSeconds`, with the fake as the seam.
  */
 function recording(): { ext: Extensions; calls: Noted[]; names: () => string[]; of: (name: string) => unknown[][] } {
   const calls: Noted[] = [];
@@ -421,6 +464,14 @@ function recording(): { ext: Extensions; calls: Noted[]; names: () => string[]; 
         extra.get("/api/x/ping", (c) => c.json({ from: "extension" }));
         extra.get("/api/admin/x/ping", (c) => c.json({ from: "extension", admin: true }));
         extra.post("/webhooks/ping", (c) => c.json({ from: "extension", webhook: true }));
+        extra.get("/api/x/me", requireUser, (c) => c.json({ userId: c.var.userId }));
+        const own = new Hono<SessionEnv>();
+        own.post("/", requireUser, async (c) => {
+          const seam: Seam = { ext, waitUntil: (work) => c.executionCtx.waitUntil(work) };
+          const { seconds, reason, actor } = FAKE_GRANT;
+          return c.json(await grantSeconds(c.env.DB, c.var.userId, seconds, reason, actor, { env: c.env, seam }));
+        });
+        extra.route("/api/x/grant", own);
       },
       scheduled: [
         { cron: "*/5 * * * *", run: async (_env, at) => void calls.push({ name: "routes.scheduled", args: ["*/5 * * * *", at] }) },
@@ -940,6 +991,42 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
     // Every route of this repository is registered before the first of the extension's.
     const paths = built.routes.map((route) => route.path);
     expect(paths.indexOf("/api/x/ping")).toBeGreaterThan(paths.lastIndexOf("/internal/jobs/claim"));
+  });
+
+  it("a route of its own behind the exported requireUser answers the signed-in user's id, and a visitor 401 (M19.16)", async () => {
+    const seen = recording();
+    const built = buildApp(seen.ext);
+    const [alice, bob] = [await signIn("alice"), await signIn("bob")];
+    const hers = await call(built, "GET", "/api/x/me", { cookie: alice });
+    expect([hers.status, await hers.json()]).toEqual([200, { userId: ALICE }]);
+    const his = await call(built, "GET", "/api/x/me", { cookie: bob });
+    expect([his.status, await his.json()]).toEqual([200, { userId: BOB }]);
+    // The gate asked the account's standing, as it does for this repository's routes.
+    expect(seen.of("entitlements.standing")).toEqual([[ALICE], [BOB]]);
+    const visitor = await call(built, "GET", "/api/x/me");
+    expect(visitor.status).toBe(401);
+    expect(await errorOf(visitor)).toBe(SIGNED_OUT_MESSAGE);
+    const forged = await call(built, "GET", "/api/x/me", { cookie: "clearfea_session=not-a-session" });
+    expect(forged.status).toBe(401);
+  });
+
+  it("a grant through the exported grantSeconds writes one grant entry and tells onLedgerEntry (M19.16)", async () => {
+    const seen = recording();
+    const built = buildApp(seen.ext);
+    const bob = await signIn("bob");
+    const before = await listLedger(env.DB, BOB);
+    const response = await call(built, "POST", "/api/x/grant", { cookie: bob });
+    expect(response.status).toBe(200);
+    const after = await listLedger(env.DB, BOB);
+    expect(after).toHaveLength(before.length + 1);
+    const written = after.at(-1);
+    expect(written).toMatchObject({ kind: "grant", ...FAKE_GRANT, jobId: null });
+    expect(await response.json()).toEqual(written);
+    expect(seen.of("hooks.onLedgerEntry")).toEqual([[{ ownerId: BOB, seconds: FAKE_GRANT.seconds, kind: "grant" }]]);
+    // A visitor is stopped at the gate: no entry, nothing told.
+    expect((await call(built, "POST", "/api/x/grant")).status).toBe(401);
+    expect(await listLedger(env.DB, BOB)).toHaveLength(after.length);
+    expect(seen.of("hooks.onLedgerEntry")).toHaveLength(1);
   });
 
   it("a route outside the three prefixes stops the build", () => {
