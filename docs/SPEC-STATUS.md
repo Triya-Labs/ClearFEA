@@ -37,7 +37,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 2.2.3 | Steady-state thermal: deck, validation, temperature and heat flux, heat flow per load | Built | `deck/generator.py` (`*HEAT TRANSFER, STEADY STATE`), `deck/loads/heat.py`, `results/heat.py`, `prerun.ts` (`thermalProblems`) | 14, 15 | – | Radiation to ambient is built. No initial temperature, no L3 settings |
 | 2.2.4 | Thermal stress: one run, a thermal step then a static step on the same mesh; stress-free temperature; uniform temperature shortcut | Built | `deck/generator.py`, `sim.schema` (`stressFreeTemperature`, `TemperatureLoad`), ADR-067 | 15 | – | |
 | 2.2.4 | Thermal and mechanical strain as separate results | Not built | `packages/spec/result-fields.md` | 23 | M21.7 | Only total strain is written |
-| 2.3 | Settings exposure by level (L1, L2, L3); keyword preview | Not built | `web/setup/` | – | M19.2d; the keyword preview is open (ADR-173 reading 4) | No Simple and Advanced modes. The deck is viewable and downloadable after a run (`web/setup/RunPanel.tsx`) |
+| 2.3 | Settings exposure by level (L1, L2, L3); keyword preview | Not built | `web/setup/` | – | M19.2d; the keyword preview is placed when gate step 4 is planned (ADR-173 reading 4) | No Simple and Advanced modes. The deck is viewable and downloadable after a run (`web/setup/RunPanel.tsx`) |
 
 ## 3. Geometry pipeline
 
