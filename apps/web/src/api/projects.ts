@@ -69,10 +69,13 @@ export async function projectAction(id: string, action: "duplicate" | "trash" | 
 /**
  * Copies an example into the signed-in user's projects (SPEC 13.4 visitor mode item 3, M19.7c,
  * ADR-184): a private project with its geometry, setup, mesh and stored run, which used no solver
- * time. The project is named as the example and goes to the top of the home.
+ * time. Without a name it is named as the example; without a folder it goes to the top of the home.
  */
-export function copyExample(exampleId: string): Promise<ApiResult<ExampleCopyResponse>> {
-  return apiRequest("POST", exampleCopyPath(exampleId), validateExampleCopyResponse, {});
+export function copyExample(
+  exampleId: string,
+  copy: { name?: string; folderId?: string | null } = {},
+): Promise<ApiResult<ExampleCopyResponse>> {
+  return apiRequest("POST", exampleCopyPath(exampleId), validateExampleCopyResponse, copy);
 }
 
 export async function createFolder(name: string, parentId: string | null): Promise<ApiResult<FolderView>> {

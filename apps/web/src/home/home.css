@@ -725,3 +725,108 @@
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }
+
+/* The Examples and Verification tabs (M19.6b, SPEC 13.4, 19.6): a card per example with its
+   picture and one line on what it shows; a row per check of each verification case, numbers set
+   to the right. A visitor's start page has no side bar. */
+.home-shell-visitor {
+  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-areas:
+    "header header"
+    "main info"
+    "status status";
+}
+
+.home-visitor-intro p {
+  margin: 0;
+  max-width: 720px;
+  color: var(--muted);
+}
+
+.home-examples {
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+}
+
+.home-example {
+  height: 100%;
+}
+
+.home-example-summary {
+  padding: 0 12px;
+  font-size: var(--text-sm);
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.home-example .home-card-meta {
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.home-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.home-list th.home-number {
+  text-align: right;
+}
+
+.home-cases td,
+.home-cases th[scope="rowgroup"] {
+  vertical-align: top;
+}
+
+.home-cases th[scope="rowgroup"] {
+  text-align: left;
+  font-weight: 400;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
+  max-width: 280px;
+}
+
+.home-cases tr[aria-selected="true"] th[scope="rowgroup"] {
+  background: var(--accent-soft);
+}
+
+.home-cases .home-row {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.home-cases .home-row svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.home-case-title {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.home-details-summary {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.home-case-checks {
+  font-size: var(--text-sm);
+}
+
+.home-case-checks th,
+.home-case-checks td {
+  padding: 4px 6px;
+}
+
+.home-dialog-example {
+  margin: 4px 0 0 26px;
+}
+
+.home-dialog-hint {
+  margin-top: -6px;
+}

@@ -90,6 +90,7 @@ function serve(listed: Routes) {
     "GET /api/session": { status: 200, body: { user: alice } },
     "GET /api/profile": { status: 200, body: { profile } },
     "GET /api/projects": { status: 200, body: home() },
+    "GET /api/examples": { status: 200, body: { examples: [] } },
     "GET /api/usage": { status: 200, body: { usedTodaySeconds: 75, since: now.toISOString(), quota: null } },
     "GET /api/usage/jobs": { status: 200, body: { usage: { usedSeconds: 735, jobs: JOBS } } },
     "GET /api/storage": {

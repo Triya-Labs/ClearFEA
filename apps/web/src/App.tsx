@@ -29,6 +29,7 @@ import { Copy, Lock, LogIn, X } from "lucide-react";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminPage } from "./admin/AdminPage";
 import { fetchProfile } from "./api/profile";
+import { capabilities } from "./api/capabilities";
 import { copyExample } from "./api/projects";
 import { fetchSession, signOut } from "./api/session";
 import { UsagePage } from "./billing/UsagePage";
@@ -36,6 +37,7 @@ import { ProfilePage } from "./profile/ProfilePage";
 import { GeometryPanel } from "./geometry/GeometryPanel";
 import type { StepPreview } from "./geometry/stepPreview";
 import { HomePage } from "./home/HomePage";
+import { VisitorHome } from "./home/VisitorHome";
 import { storeThumbnail } from "./home/thumbnail";
 import { TestJobs } from "./jobs/TestJobs";
 import { advancedChanges, DEFAULT_MODE, ModeContext, modeOf } from "./commands/modes";
@@ -119,6 +121,7 @@ import {
 import { UNIT_SYSTEMS, UnitSystemProvider } from "./units/system";
 import { useProject } from "./units/useProject";
 import { type Page, pageOf, projectPath, WORKBENCH_PATH } from "./pages";
+import { examplePath } from "./visit/address";
 
 type SessionState =
   | { kind: "checking" }
@@ -159,7 +162,8 @@ function groupOf(spec: SimulationSpec, id: string): Group | null {
  * again; the browser's back button goes back. The Usage and admin pages are drawn over either.
  * An example at /app/s/<id> opens read-only without sign-in (SPEC 13.4, M19.7b), where the
  * server lets visitors read it; where it does not, its routes ask for a session and the sign-in
- * form comes first.
+ * form comes first. Where the server serves visitors, /app shows a visitor the Examples and
+ * Verification tabs and Sign in (ADR-173 reading 9, M19.6b); otherwise the sign-in form.
  */
 export function App() {
   const [session, setSession] = useState<SessionState>({ kind: "checking" });
@@ -180,9 +184,14 @@ export function App() {
   const [defaultUnitSystem, setDefaultUnitSystem] = useState<string | null>(null);
   // On an example's page (M19.7b): the visitor asked to sign in, or the example's routes asked
   // for a session because the server serves no visitors. The sign-in form shows until then.
-  const [signingIn, setSigningIn] = useState(false);
+  // A provider's callback that refused the sign-in (`?error=`) comes back to the sign-in form, which
+  // says why, not to a visitor's start page.
+  const [signingIn, setSigningIn] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("error"));
   // A copy of an example just made (M19.7c): its project opens on the copied run's results, once.
   const [opening, setOpening] = useState<Opening | null>(null);
+  // Whether the server serves its examples to visitors (capability `visitorExamples`, M19.6b),
+  // read once nobody is signed in; null until then.
+  const [visitors, setVisitors] = useState<boolean | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -196,6 +205,18 @@ export function App() {
       current = false;
     };
   }, []);
+
+  const signedOutHome = session.kind === "signedOut" && page.kind === "home";
+  useEffect(() => {
+    if (!signedOutHome || visitors !== null) return;
+    let current = true;
+    capabilities().then((result) => {
+      if (current) setVisitors(result.kind === "ok" && result.value.visitorExamples);
+    });
+    return () => {
+      current = false;
+    };
+  }, [signedOutHome, visitors]);
 
   const signedInId = session.kind === "signedIn" ? session.user.id : null;
   useEffect(() => {
@@ -253,8 +274,13 @@ export function App() {
     signedOut();
   }
 
-  // A visitor reads an example without signing in (SPEC 13.4).
-  const visiting = page.kind === "example" && session.kind === "signedOut" && !signingIn;
+  // A visitor reads an example without signing in (SPEC 13.4), and finds them on /app where the
+  // server serves visitors (M19.6b).
+  const visitingHome = page.kind === "home" && session.kind === "signedOut" && !signingIn && visitors === true;
+  const visiting = (page.kind === "example" && session.kind === "signedOut" && !signingIn) || visitingHome;
+  // Nobody is signed in on /app and whether the server serves visitors is not read yet.
+  const undecided = page.kind === "home" && session.kind === "signedOut" && !signingIn && visitors === null;
+  if (undecided) return <div className="signin-page" />;
   if (session.kind !== "signedIn" && !visiting) {
     return (
       <div className="signin-page">
@@ -265,7 +291,8 @@ export function App() {
               setSession({ kind: "signedIn", user });
               setSigningIn(false);
             }}
-            onBack={page.kind === "example" ? () => setSigningIn(false) : undefined}
+            onBack={page.kind === "example" || (page.kind === "home" && visitors === true) ? () => setSigningIn(false) : undefined}
+            backTo={page.kind === "home" ? "the examples" : undefined}
           />
         )}
         <StatusBar />
@@ -308,6 +335,25 @@ export function App() {
       }
     />
   );
+  const openCopy = (copy: ExampleCopyResponse) => {
+    navigate(projectPath(copy.project.id));
+    setOpening({ projectId: copy.project.id, simulationId: copy.simulationId, runId: copy.runId });
+  };
+  if (visitingHome) {
+    return (
+      <VisitorHome
+        theme={theme}
+        onTheme={setTheme}
+        onOpenExample={(id) => navigate(examplePath(id))}
+        onSignedOut={(notice) => {
+          signedOut(notice);
+          setVisitors(false);
+        }}
+        signIn={userMenu}
+        statusBar={<StatusBar />}
+      />
+    );
+  }
   const overlays = (
     <>
       {usageOpen && <UsagePage onClose={() => setUsageOpen(false)} onSignedOut={signedOut} />}
@@ -336,10 +382,7 @@ export function App() {
           exampleId: page.id,
           signedIn: user !== null,
           onSignIn: () => setSigningIn(true),
-          onCopied: (copy) => {
-            navigate(projectPath(copy.project.id));
-            setOpening({ projectId: copy.project.id, simulationId: copy.simulationId, runId: copy.runId });
-          },
+          onCopied: openCopy,
         }}
         userMode={userMode}
         theme={theme}
@@ -393,6 +436,8 @@ export function App() {
       startNew={startNew}
       defaultUnitSystem={defaultUnitSystem}
       onUsage={openUsage}
+      onOpenExample={(id) => navigate(examplePath(id))}
+      onCopiedExample={openCopy}
       overlays={overlays}
     />
   );

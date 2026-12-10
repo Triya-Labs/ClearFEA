@@ -4,16 +4,16 @@
 // greyed Create in Triya CAD 3D (3.7). Below it three tabs: Projects, with Recent, My projects
 // with the folder tree and the Trash, folders and projects as a grid of thumbnails or a list,
 // sorted and searched, and an info panel for the chosen item with its actions; Examples and
-// Verification, which say the server holds none until M19.6b fills them. Usage sits under the
-// side bar. A new project is made in the new-project dialog (13.8). Every change goes to the API
-// and the home is read again from its one listing.
+// Verification, the server's examples and verification cases (M19.6b, ADR-195, Library.tsx), each
+// opening read-only at /app/s/<id>. Usage sits under the side bar. A new project is made in the
+// new-project dialog (13.8), from a STEP file or as a copy of an example. Every change goes to the
+// API and the home is read again from its one listing.
 
-import type { FolderView, HomeResponse, ProjectView, SessionUser } from "@clearfea/spec";
+import type { ExampleCopyResponse, FolderView, HomeResponse, ProjectView, SessionUser } from "@clearfea/spec";
 import { unitsTable } from "@clearfea/spec";
 import {
   Box,
   ChevronRight,
-  ClipboardList,
   Clock,
   Copy,
   Folder,
@@ -36,6 +36,7 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useSta
 import {
   changeFolder,
   changeProject,
+  copyExample,
   createFolder,
   createProject,
   fetchHome,
@@ -67,6 +68,7 @@ import {
 } from "./tree";
 import "./home.css";
 import { Loading } from "../ui/Loading";
+import { ExamplesTab, examplesOf, LibraryChoice, useLibrary, VerificationTab } from "./Library";
 import { type NewProject, NewProjectDialog } from "./NewProjectDialog";
 import { UsageSummary } from "./UsageSummary";
 
@@ -109,6 +111,8 @@ export function HomePage({
   startNew = false,
   defaultUnitSystem = null,
   onUsage,
+  onOpenExample,
+  onCopiedExample,
 }: {
   user: SessionUser;
   theme: Theme;
@@ -126,6 +130,10 @@ export function HomePage({
   defaultUnitSystem?: string | null;
   /** Opens the Usage page from the Usage area. */
   onUsage?: () => void;
+  /** Opens an example or verification case read-only at /app/s/<id> (M19.7b). */
+  onOpenExample: (id: string) => void;
+  /** Opens the user's copy of an example on its copied run's results (M19.7c). */
+  onCopiedExample: (copy: ExampleCopyResponse) => void;
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [section, setSection] = useState<Section | null>(null);
@@ -138,6 +146,9 @@ export function HomePage({
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
+  // The example or verification case chosen on its tab.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const library = useLibrary(onSignedOut);
 
   /** The value of an API answer, or undefined with its problem shown. */
   const handle = useCallback(
@@ -183,6 +194,7 @@ export function HomePage({
 
   function go(next: Section) {
     setTab("projects");
+    setChosen(null);
     setSection(next);
     setSelectedId(null);
     setCreating(null);
@@ -199,9 +211,18 @@ export function HomePage({
   // New items go into the folder on show, or at the top from Recent and a search.
   const target = shown.kind === "folder" && !searching ? shown.id : null;
 
-  /** Makes the project the dialog describes and opens it; a STEP file is imported in its workbench. */
+  /**
+   * Makes the project the dialog describes and opens it: a STEP file is imported in its workbench;
+   * a copy of an example (M19.7c) opens on its copied run's results.
+   */
   async function createNew(made: NewProject) {
     setBusy(true);
+    if (made.exampleId !== undefined) {
+      const copy = handle(await copyExample(made.exampleId, { name: made.name, folderId: target }));
+      setBusy(false);
+      if (copy) onCopiedExample(copy);
+      return;
+    }
     const description = made.description.trim();
     const project = handle(
       await createProject(made.name, target, {
@@ -325,6 +346,7 @@ export function HomePage({
             onExample={() => {
               setTab("examples");
               setSelectedId(null);
+              setChosen(null);
               setCreating(null);
             }}
           />
@@ -342,6 +364,7 @@ export function HomePage({
               onClick={() => {
                 setTab(t.id);
                 setSelectedId(null);
+                setChosen(null);
                 setCreating(null);
                 setQuery("");
               }}
@@ -351,8 +374,10 @@ export function HomePage({
           ))}
         </div>
         <div className="home-tab-panel" id="home-tab-panel" role="tabpanel" aria-labelledby={`home-tab-${tab}`}>
-          {tab !== "projects" ? (
-            <Library tab={tab} />
+          {tab === "examples" ? (
+            <ExamplesTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenExample} />
+          ) : tab === "verification" ? (
+            <VerificationTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenExample} />
           ) : (
             <>
               <div className="home-toolbar">
@@ -510,6 +535,7 @@ export function HomePage({
           <NewProjectDialog
             where={whereNew}
             defaultUnitSystem={defaultUnitSystem}
+            examples={library.kind === "ok" ? examplesOf(library) : null}
             busy={busy}
             problem={problem}
             onCreate={(made) => void createNew(made)}
@@ -523,14 +549,7 @@ export function HomePage({
 
       <aside className="pane home-info" aria-label="Details">
         {tab !== "projects" ? (
-          <>
-            <h2 className="pane-title">Details</h2>
-            <p className="pane-empty">
-              {tab === "examples"
-                ? "Choose an example to see what it shows and how long it takes to solve."
-                : "Choose a verification case to see its reference value, ClearFEA's result and the difference."}
-            </p>
-          </>
+          <LibraryChoice library={library} tab={tab} chosen={chosen} onOpen={onOpenExample} />
         ) : home !== null && selected !== null ? (
           <Info
             key={itemId(selected)}
@@ -661,32 +680,6 @@ function StartNew({ onImport, onExample }: { onImport: () => void; onExample: ()
         </button>
       </div>
     </section>
-  );
-}
-
-/** The Examples and Verification tabs while the server holds none (SPEC 13.4; M19.6b fills them). */
-function Library({ tab }: { tab: "examples" | "verification" }) {
-  return (
-    <>
-      <div className="home-toolbar">
-        <div className="home-heading">
-          <h1>{tab === "examples" ? "Examples" : "Verification"}</h1>
-        </div>
-      </div>
-      <div className="home-empty">
-        {tab === "examples" ? (
-          <LibraryBig size={40} strokeWidth={1.3} aria-hidden="true" />
-        ) : (
-          <ClipboardList size={40} strokeWidth={1.3} aria-hidden="true" />
-        )}
-        <p>{tab === "examples" ? "This server holds no examples yet." : "This server holds no verification cases yet."}</p>
-        <p className="home-empty-more">
-          {tab === "examples"
-            ? "Ready-made models appear here, each with a picture, what it shows, its analysis type and how long it takes to solve. Opening one shows its setup, mesh and stored results."
-            : "Each verification case and the two acceptance cases appear here, with its reference value, ClearFEA's result and the difference between them."}
-        </p>
-      </div>
-    </>
   );
 }
 
