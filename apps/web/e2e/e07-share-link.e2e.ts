@@ -196,7 +196,7 @@ test("E-07: a second user cannot open the first user's project, and a revoked sh
   await test.step("bob cannot open alice's project", async () => {
     const bob = await freshPage(browser);
     await signIn(bob, "bob", "bob-local");
-    await expect(bob.getByText("Signed in as")).toBeVisible();
+    await expect(bob.getByRole("banner").getByRole("button", { name: "User menu" })).toHaveAttribute("title", /^Signed in as /);
     const { geometries } = (await (await bob.request.get("/api/geometries")).json()) as { geometries: { id: string }[] };
     expect(geometries.map((g) => g.id)).not.toContain(ids.geometryId);
     for (const path of [
