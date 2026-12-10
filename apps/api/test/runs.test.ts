@@ -1463,6 +1463,19 @@ describe("the admin's reclassify of a failure (M19.13a, SPEC 10.7, 16.2, ADR-189
 
   const USER_FAULT = { status: "failed", failureCategory: "user_fault", failureCause: "singular_matrix", failureMessage: "The model is not held." };
 
+  const cancel = (runId: string) => call("POST", `/api/runs/${runId}/cancel`, { cookie: alice });
+  async function beat(jobId: string): Promise<unknown> {
+    const response = await call("POST", `/internal/jobs/${jobId}/heartbeat`, { json: { workerId: "w1", stage: "solving" }, token: TOKEN });
+    expect(response.status).toBe(200);
+    return response.json();
+  }
+  /** As if the worker had taken the job the given number of seconds ago. */
+  async function claimedAgo(jobId: string, seconds: number): Promise<void> {
+    await env.DB.prepare(`UPDATE jobs SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${seconds} seconds') WHERE id = ?`)
+      .bind(jobId)
+      .run();
+  }
+
   /** `json` undefined sends no body. */
   const reclassify = (jobId: string, json: unknown, cookie = alice) => call("POST", `/api/admin/jobs/${jobId}/reclassify`, { cookie, json });
 
@@ -1555,8 +1568,21 @@ describe("the admin's reclassify of a failure (M19.13a, SPEC 10.7, 16.2, ADR-189
   it("refuses a fault in ClearFEA, a success, a stopped or cancelled run and an unknown job, writing nothing", async () => {
     const platform = await ended({ status: "failed", failureCategory: "platform_fault", failureCause: "solver_error" });
     const succeeded = await ended({ status: "succeeded", result: SOLVED });
-    for (const { jobId } of [platform, succeeded]) {
-      expect((await reclassify(jobId, { reason: REASON })).status).toBe(409);
+    // A run its owner cancelled while the solver had it, and one stopped at its limit: both counted their time.
+    const cancelledRun = await runOf(await startRun(await meshed()));
+    const cancelledJob = await claim("solve");
+    await cancel(cancelledRun.id);
+    expect(await beat(cancelledJob.id)).toEqual({ action: "cancel" });
+    await complete(cancelledJob.id, { status: "stopped" });
+    const stoppedRun = await runOf(await startRun(await meshed(), alice, { stopMultiplier: 0.5 }));
+    const stoppedJob = await claim("solve");
+    await claimedAgo(stoppedJob.id, 31);
+    expect(await beat(stoppedJob.id)).toEqual({ action: "stop" });
+    await complete(stoppedJob.id, { status: "stopped" });
+    expect((await readRun(cancelledRun.id)).status).toBe("cancelled");
+    expect((await readRun(stoppedRun.id)).status).toBe("stopped");
+    for (const jobId of [platform.jobId, succeeded.jobId, cancelledJob.id, stoppedJob.id]) {
+      expect((await reclassify(jobId, { reason: REASON })).status, jobId).toBe(409);
     }
     expect((await reclassify("no-such-job", { reason: REASON })).status).toBe(404);
     expect((await listLedger(env.DB, aliceId)).filter((e) => e.kind === "return")).toEqual([]);

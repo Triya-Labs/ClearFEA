@@ -188,12 +188,14 @@ export async function listLedger(db: D1Database, userId: string): Promise<Ledger
 
 /**
  * The user's solver time used since `since` (an ISO 8601 time): their uses less their returns
- * written from then on, in whole seconds. Grants are not use.
+ * written from then on, in whole seconds, never below 0. Grants are not use. A return counts on
+ * the day it is written (ADR-169), so a job used on an earlier day and reclassified within the
+ * span would take the sum below 0; the span then shows 0 (ADR-189 item 7).
  */
 export async function usedSince(db: D1Database, userId: string, since: string): Promise<number> {
   const row = await db
     .prepare(
-      `SELECT COALESCE(SUM(CASE kind WHEN 'use' THEN seconds WHEN 'return' THEN -seconds ELSE 0 END), 0) AS used
+      `SELECT MAX(0, COALESCE(SUM(CASE kind WHEN 'use' THEN seconds WHEN 'return' THEN -seconds ELSE 0 END), 0)) AS used
          FROM ledger_entries WHERE owner_id = ? AND created_at >= ?`,
     )
     .bind(userId, since)

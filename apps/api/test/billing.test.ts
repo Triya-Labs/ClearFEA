@@ -250,6 +250,26 @@ describe("returnSeconds, a reclassified failure (M19.13a, SPEC 10.7, ADR-189)", 
     expect(told).toEqual([]);
   });
 
+  it("never takes a span's time used below 0: a use of yesterday returned today leaves today at 0 (ADR-189 item 7)", async () => {
+    const user = await newUser("yesterday");
+    const job = await endedJob(user, USER_FAULT, 42);
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const yesterday = new Date(today.getTime() - 3_600_000).toISOString();
+    await env.DB.prepare("UPDATE ledger_entries SET created_at = ? WHERE job_id = ? AND kind = 'use'").bind(yesterday, job).run();
+    expect(await usedSince(env.DB, user, today.toISOString())).toBe(0);
+    expect(await returnSeconds(env.DB, job, "why", "admin-1", { env, seam: OPEN })).toMatchObject({ seconds: 42 });
+    // The return is today's; the use was yesterday's. Today shows 0, not -42; the whole history nets to 0.
+    expect(await usedSince(env.DB, user, today.toISOString())).toBe(0);
+    expect(await usedSince(env.DB, user, SINCE)).toBe(0);
+    // The clamp's cost, kept on purpose (ADR-189 item 7): 7 s used later today nets against the
+    // 42 s returned today, so today still shows 0 until today's use passes the return.
+    await endedJob(user, { status: "succeeded", category: null }, 7);
+    expect(await usedSince(env.DB, user, today.toISOString())).toBe(0);
+    await endedJob(user, { status: "succeeded", category: null }, 40);
+    expect(await usedSince(env.DB, user, today.toISOString())).toBe(5);
+  });
+
   it("returns a zero-second use as a zero-second return, which still marks the failure reclassified", async () => {
     const user = await newUser("zero");
     const job = await endedJob(user, USER_FAULT, 0);
