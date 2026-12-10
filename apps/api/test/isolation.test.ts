@@ -1235,8 +1235,15 @@ const EXAMPLE_ID = "visited-plate";
 /** A catalogue row that names alice's records, as a corrupted catalogue could. */
 const STRAY_EXAMPLE_ID = "stray-catalogue-row";
 
+/** A catalogue row whose run is still solving: a later load that has not finished. */
+const SOLVING_EXAMPLE_ID = "solving-catalogue-row";
+/** A catalogue row whose run failed, although its row holds a result. */
+const FAILED_EXAMPLE_ID = "failed-catalogue-row";
+/** A catalogue row whose run is of another simulation than the one it names. */
+const MISMATCHED_EXAMPLE_ID = "mismatched-catalogue-row";
+
 /** Writes a catalogue row (M19.6a) naming a project, simulation and run, as the loader's report leaves it. */
-async function catalogue(id: string, owned: Owned): Promise<void> {
+async function catalogue(id: string, owned: Pick<Owned, "projectId" | "simulationId" | "runId">): Promise<void> {
   await env.DB.prepare(
     `INSERT INTO examples (id, kind, title, summary, analysis, fingerprint, project_id, simulation_id, run_id, estimated_seconds, used_seconds, checks)
      VALUES (?, 'example', 'Visited plate', 'A plate a visitor opens.', 'linear_static', ?, ?, ?, ?, 31, 8, '[]')`,
@@ -1269,6 +1276,18 @@ describe("a visitor", () => {
     example = await recordsIn(SYSTEM_ACCOUNT_ID, SYSTEM_SPACE_ID, MARKER);
     await catalogue(EXAMPLE_ID, example.owned);
     await catalogue(STRAY_EXAMPLE_ID, mine);
+    // Two rows the stored-run check must refuse although every record is of the system space.
+    await catalogue(SOLVING_EXAMPLE_ID, { ...example.owned, runId: example.owned.solvingRunId });
+    const failedRunId = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, status, job_id, files, result, finished_at)
+       SELECT ?, owner_id, space_id, simulation_id, mesh_id, spec, 'failed', job_id, files, result, finished_at FROM runs WHERE id = ?`,
+    )
+      .bind(failedRunId, example.owned.runId)
+      .run();
+    await catalogue(FAILED_EXAMPLE_ID, { ...example.owned, runId: failedRunId });
+    const other = await recordsIn(SYSTEM_ACCOUNT_ID, SYSTEM_SPACE_ID, `${MARKER}-other`);
+    await catalogue(MISMATCHED_EXAMPLE_ID, { ...example.owned, runId: other.owned.runId });
     before = { system: await spaceSnapshot(SYSTEM_SPACE_ID), alice: await aliceSnapshot() };
   });
 
@@ -1336,6 +1355,22 @@ describe("a visitor", () => {
         const signedIn = await call("GET", { path: path(key, STRAY_EXAMPLE_ID) }, cookie);
         expect(signedIn.status, key).toBe(404);
         expectNoSecrets(key, await textOf(signedIn));
+      }
+    }
+  }, SWEEP_TIMEOUT_MS);
+
+  it("gets the answer of an example that does not exist where the catalogue's run is not a finished run of its simulation", async () => {
+    // Every record here is of the system space, so the policy would serve it: the stored-run
+    // check alone refuses a run still solving, a failed run that kept a result, and a run of
+    // another simulation.
+    for (const [key] of visitorRoutes()) {
+      const unknown = await textOf(await call("GET", { path: path(key, "no-such-example") }));
+      for (const id of [SOLVING_EXAMPLE_ID, FAILED_EXAMPLE_ID, MISMATCHED_EXAMPLE_ID]) {
+        const response = await call("GET", { path: path(key, id) });
+        const text = await textOf(response);
+        expect(response.status, `${id} ${key}: ${text}`).toBe(404);
+        expect(text, `${id} ${key}`).toBe(unknown);
+        expect(text, `${id} ${key}`).not.toContain(MARKER);
       }
     }
   }, SWEEP_TIMEOUT_MS);
