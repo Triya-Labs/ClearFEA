@@ -49,13 +49,15 @@ import type { Setup } from "../setup/useSimulation";
 import { LOAD_ICONS, SUPPORT_ICONS } from "./Ribbon";
 import { Loading } from "../ui/Loading";
 
-const markLabels: Record<Mark, string> = {
+/** How a mark is read out, after the name of what carries it. */
+export const markLabels: Record<Mark, string> = {
   complete: "complete",
   incomplete: "incomplete",
   error: "has a problem",
 };
 
-const geometryMarks: Record<GeometryStatus, Mark> = {
+/** The mark of a geometry by how far its import has come. */
+export const geometryMarks: Record<GeometryStatus, Mark> = {
   importing: "incomplete",
   needs_unit: "incomplete",
   unconfirmed: "incomplete",

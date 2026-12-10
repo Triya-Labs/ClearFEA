@@ -4,8 +4,9 @@
 // doors to the results and the report. Each only calls what the tree and the settings panels
 // already do, so every command stays reachable there too (ADR-094).
 //
-// An entry's name and tooltip are the ones the ribbon shows today; its workspace, tab and group
-// are where SPEC 13.3 places the command, which the ribbon follows from M19.2a on (ADR-175).
+// An entry's name, workspace, tab and group are the ones SPEC 13.3 gives the command, and the
+// entries stand in 13.3's order, which is the order the ribbon draws them in (M19.2a, ADR-176).
+// A tooltip says what the command does, as it did before the four workspaces.
 
 import { analysisLoads, loadKinds, supportKinds } from "@clearfea/spec";
 import {
@@ -84,27 +85,30 @@ export const LOAD_ICONS: Record<LoadType, LucideIcon> = {
   heat_generation: Flame,
 };
 
-/** Short ribbon labels; the full kind names are the buttons' tooltips. */
-const SUPPORT_LABELS: Record<SupportType, string> = {
+/** The supports under the names of SPEC 13.3, in its order; the kinds' own names are the tooltips. */
+const SUPPORT_NAMES: Record<SupportType, string> = {
   fixed: "Fixed",
   displacement: "Displacement",
   frictionless: "Frictionless",
-  elastic: "Elastic",
+  elastic: "Elastic support",
 };
 
-const LOAD_LABELS: Record<LoadType, string> = {
-  pressure: "Pressure",
+/** The loads under the names of SPEC 13.3, group by group in its order: a centrifugal load is
+ * its "Rotational velocity", a temperature change on every body its "Thermal condition" (2.2)
+ * and a fixed temperature the "Temperature" of its thermal loads. */
+const LOAD_NAMES: Record<LoadType, string> = {
   force: "Force",
-  remote: "Remote",
-  hydrostatic: "Hydrostatic",
+  pressure: "Pressure",
+  remote: "Remote force and moment",
+  hydrostatic: "Hydrostatic pressure",
   gravity: "Gravity",
-  centrifugal: "Centrifugal",
-  temperature: "Temperature change",
-  fixed_temperature: "Fixed temperature",
-  heat_flux: "Heat flux",
+  centrifugal: "Rotational velocity",
+  temperature: "Thermal condition",
+  fixed_temperature: "Temperature",
   convection: "Convection",
-  radiation: "Radiation",
+  heat_flux: "Heat flux",
   heat_generation: "Heat generation",
+  radiation: "Radiation",
 };
 
 /** The supports SPEC 13.3 marks L2; the others are L1. */
@@ -134,10 +138,10 @@ function loadTarget(type: LoadType): string {
   return type === "heat_generation" ? " in the bodies you tick" : " on the faces selected in the viewer";
 }
 
-const supports: WorkbenchCommand[] = (Object.keys(supportKinds) as SupportType[]).map((type) =>
+const supports: WorkbenchCommand[] = (Object.keys(SUPPORT_NAMES) as SupportType[]).map((type) =>
   command({
     id: `supports.${type}`,
-    name: SUPPORT_LABELS[type],
+    name: SUPPORT_NAMES[type],
     tooltip: `${supportKinds[type]} on the faces selected in the viewer`,
     icon: SUPPORT_ICONS[type],
     level: SUPPORT_LEVELS[type] ?? 1,
@@ -150,10 +154,10 @@ const supports: WorkbenchCommand[] = (Object.keys(supportKinds) as SupportType[]
   }),
 );
 
-const loads: WorkbenchCommand[] = (Object.keys(loadKinds) as LoadType[]).map((type) =>
+const loads: WorkbenchCommand[] = (Object.keys(LOAD_NAMES) as LoadType[]).map((type) =>
   command({
     id: `loads.${type}`,
-    name: LOAD_LABELS[type],
+    name: LOAD_NAMES[type],
     tooltip: `${loadKinds[type]}${loadTarget(type)}`,
     icon: LOAD_ICONS[type],
     level: LOAD_LEVELS[type] ?? 1,
@@ -166,84 +170,33 @@ const loads: WorkbenchCommand[] = (Object.keys(loadKinds) as LoadType[]).map((ty
   }),
 );
 
-export const WORKBENCH_COMMANDS: readonly WorkbenchCommand[] = [
-  command({
-    id: "geometry.import",
-    name: "Import STEP",
-    tooltip: "Upload a STEP file and confirm its length unit",
-    icon: FileUp,
-    level: 1,
-    workspace: "prepare",
-    tab: "Geometry",
-    group: "Import",
-    state: ({ selected }) => ({ active: selected === "geometry" }),
-    run: ({ onOpen }) => onOpen("geometry"),
-  }),
-  command({
-    id: "analysis.type",
-    name: "Analysis type",
-    tooltip: "Linear static, steady-state thermal, thermal stress or modal",
-    icon: Activity,
-    level: 1,
-    workspace: "model",
-    tab: "Analysis",
-    group: "Type",
-    state: opens("analysis"),
-    run: ({ onOpen }) => onOpen("analysis"),
-  }),
-  command({
-    id: "geometry.bodies",
-    name: "Body list",
-    tooltip: "Each body's material and whether it is solved",
-    icon: Box,
-    level: 1,
-    workspace: "prepare",
-    tab: "Geometry",
-    group: "Inspect",
-    state: opens("bodies"),
-    run: ({ onOpen }) => onOpen("bodies"),
-  }),
-  command({
-    id: "connections.bonds",
-    name: "Bonds",
-    tooltip: "Where the bodies touch and are tied",
-    icon: Link2,
-    level: 1,
-    workspace: "model",
-    tab: "Connections",
-    group: "Bonds",
-    state: (context) => ({
-      ...(context.multiBody ? {} : { disabled: true, tooltip: "Bonds join two or more bodies" }),
-      ...opens("bonds")(context),
-    }),
-    run: ({ onOpen }) => onOpen("bonds"),
-  }),
-  command({
-    id: "materials.new",
-    name: "New material",
-    tooltip: "Add an empty material to fill in",
-    icon: Layers,
-    level: 1,
-    workspace: "model",
-    tab: "Materials",
-    group: "Materials",
-    state: afterSetup,
-    run: ({ onAddMaterial }) => onAddMaterial(),
-  }),
-  command({
-    id: "materials.library",
-    name: "Library",
-    tooltip: "Pick a material from the library or your saved materials",
-    icon: Library,
-    level: 1,
-    workspace: "model",
-    tab: "Materials",
-    group: "Materials",
-    state: opens("materials"),
-    run: ({ onOpen }) => onOpen("materials"),
-  }),
-  ...supports,
-  ...loads,
+const importStep = command({
+  id: "geometry.import",
+  name: "Import STEP",
+  tooltip: "Upload a STEP file and confirm its length unit",
+  icon: FileUp,
+  level: 1,
+  workspace: "prepare",
+  tab: "Geometry",
+  group: "Import",
+  state: ({ selected }) => ({ active: selected === "geometry" }),
+  run: ({ onOpen }) => onOpen("geometry"),
+});
+
+const bodies = command({
+  id: "geometry.bodies",
+  name: "Bodies",
+  tooltip: "Each body's material and whether it is solved",
+  icon: Box,
+  level: 1,
+  workspace: "prepare",
+  tab: "Geometry",
+  group: "Inspect",
+  state: opens("bodies"),
+  run: ({ onOpen }) => onOpen("bodies"),
+});
+
+const mesh: WorkbenchCommand[] = [
   command({
     id: "mesh.settings",
     name: "Settings",
@@ -270,8 +223,20 @@ export const WORKBENCH_COMMANDS: readonly WorkbenchCommand[] = [
     run: ({ generate }) => generate.run(),
   }),
   command({
+    id: "mesh.size.bodies",
+    name: "Body size",
+    tooltip: "Another size for whole bodies",
+    icon: Boxes,
+    level: 1,
+    workspace: "prepare",
+    tab: "Mesh",
+    group: "Size",
+    state: afterSetup,
+    run: ({ onAddLocal }) => onAddLocal("bodies"),
+  }),
+  command({
     id: "mesh.size.faces",
-    name: "On faces",
+    name: "Face size",
     tooltip: "A finer size on the faces selected in the viewer",
     icon: Square,
     level: 1,
@@ -283,7 +248,7 @@ export const WORKBENCH_COMMANDS: readonly WorkbenchCommand[] = [
   }),
   command({
     id: "mesh.size.edges",
-    name: "On edges",
+    name: "Edge size",
     tooltip: "A finer size on edges you pick in the viewer",
     icon: Spline,
     level: 1,
@@ -293,24 +258,73 @@ export const WORKBENCH_COMMANDS: readonly WorkbenchCommand[] = [
     state: afterSetup,
     run: ({ onAddLocal }) => onAddLocal("edges"),
   }),
+];
+
+const materials: WorkbenchCommand[] = [
   command({
-    id: "mesh.size.bodies",
-    name: "On bodies",
-    tooltip: "Another size for whole bodies",
-    icon: Boxes,
+    id: "materials.new",
+    name: "New material",
+    tooltip: "Add an empty material to fill in",
+    icon: Layers,
     level: 1,
-    workspace: "prepare",
-    tab: "Mesh",
-    group: "Size",
+    workspace: "model",
+    tab: "Materials",
+    group: "Materials",
     state: afterSetup,
-    run: ({ onAddLocal }) => onAddLocal("bodies"),
+    run: ({ onAddMaterial }) => onAddMaterial(),
   }),
   command({
+    id: "materials.library",
+    name: "Library",
+    tooltip: "Pick a material from the library or your saved materials",
+    icon: Library,
+    level: 1,
+    workspace: "model",
+    tab: "Materials",
+    group: "Materials",
+    state: opens("materials"),
+    run: ({ onOpen }) => onOpen("materials"),
+  }),
+];
+
+const bonds = command({
+  id: "connections.bonds",
+  name: "Bonds",
+  tooltip: "Where the bodies touch and are tied",
+  icon: Link2,
+  level: 1,
+  workspace: "model",
+  tab: "Connections",
+  group: "Bonds",
+  state: (context) => ({
+    ...(context.multiBody ? {} : { disabled: true, tooltip: "Bonds join two or more bodies" }),
+    ...opens("bonds")(context),
+  }),
+  run: ({ onOpen }) => onOpen("bonds"),
+});
+
+const analysisType = command({
+  id: "analysis.type",
+  name: "Analysis type",
+  tooltip: "Linear static, steady-state thermal, thermal stress or modal",
+  icon: Activity,
+  level: 1,
+  workspace: "model",
+  tab: "Analysis",
+  group: "Type",
+  state: opens("analysis"),
+  run: ({ onOpen }) => onOpen("analysis"),
+});
+
+const solve: WorkbenchCommand[] = [
+  command({
     id: "solve.control",
-    name: "Solver and estimate",
+    // SPEC 13.3 has no one command for the simulation control's panel, which holds the estimate
+    // and the stop limit beside the solver. It stands under the first of them (ADR-176).
+    name: "Estimate",
     tooltip: "Equation solver, estimate and stop limit",
     icon: Cpu,
-    // Its panel holds the estimate and the stop limit, which are L1, beside the solver, which is L2.
+    // The estimate and the stop limit are L1; the solver beside them is L2.
     level: 1,
     workspace: "solve",
     tab: "Solve",
@@ -320,7 +334,7 @@ export const WORKBENCH_COMMANDS: readonly WorkbenchCommand[] = [
   }),
   command({
     id: "solve.run",
-    name: "Solve",
+    name: "Run",
     tooltip: "Solve with the stop limit at 3 × the estimate",
     icon: Play,
     level: 1,
@@ -333,7 +347,7 @@ export const WORKBENCH_COMMANDS: readonly WorkbenchCommand[] = [
   }),
   command({
     id: "solve.cancel",
-    name: "Stop",
+    name: "Cancel",
     tooltip: "Cancel the job that is solving",
     icon: CircleStop,
     level: 1,
@@ -343,9 +357,32 @@ export const WORKBENCH_COMMANDS: readonly WorkbenchCommand[] = [
     state: ({ cancel }) => (cancel === null ? { disabled: true, tooltip: "Nothing is solving" } : {}),
     run: ({ cancel }) => cancel?.(),
   }),
+];
+
+/** The commands of Prepare, Model and Solve, in the order of SPEC 13.3. */
+export const SETUP_COMMANDS: readonly WorkbenchCommand[] = [
+  importStep,
+  bodies,
+  ...mesh,
+  ...materials,
+  bonds,
+  ...supports,
+  ...loads,
+  analysisType,
+  ...solve,
+];
+
+/**
+ * The two commands of Results that open a panel of the tree and need no run with results: the
+ * run's own panel and the report's. They follow the commands of the run shown in the registry,
+ * which is where SPEC 13.3 has them in their groups.
+ */
+export const RESULT_DOORS: readonly WorkbenchCommand[] = [
   command({
     id: "results.details",
-    name: "Result details",
+    // SPEC 13.3 has no one command for the run's panel, which holds the largest values, the
+    // reactions, the export files and the run record. It stands under "Reactions" (ADR-176).
+    name: "Reactions",
     tooltip: "Largest values, reactions, export and the run record",
     icon: ChartColumn,
     level: 1,
@@ -361,7 +398,9 @@ export const WORKBENCH_COMMANDS: readonly WorkbenchCommand[] = [
   }),
   command({
     id: "report.open",
-    name: "Report",
+    // The report's panel holds its sections, title block and figures and makes the files; the
+    // command that opens it stands under "Generate (Word, PDF)" (ADR-176).
+    name: "Generate",
     tooltip: "Make the Word and PDF report",
     icon: FileText,
     level: 1,

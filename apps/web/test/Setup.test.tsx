@@ -3225,3 +3225,286 @@ describe("project tree (M15.1)", () => {
     expect(settings().getByRole("heading", { name: "Run 1" })).toBeTruthy();
   });
 });
+
+describe("workspaces (M19.2a)", () => {
+  const switcher = () => within(screen.getByRole("tablist", { name: "Workspaces" }));
+  /** The workspace shown, as the switcher and the ribbon both say it. */
+  const shown = () => {
+    const name = switcher().getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+    expect(screen.getByRole("toolbar", { name: "Ribbon" }).getAttribute("data-workspace")).toBe(name?.toLowerCase());
+    return name;
+  };
+  const ribbonTab = () =>
+    within(screen.getByRole("toolbar", { name: "Ribbon" }))
+      .getAllByRole("tab")
+      .find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+  const go = (name: string) => fireEvent.click(switcher().getByRole("tab", { name: new RegExp(`^${name}`) }));
+  const key = (digit: string) => fireEvent.keyDown(window, { key: digit, ctrlKey: true });
+
+  const reportRoutes: Record<string, Route> = {
+    "GET /api/simulations/s1/report-options": {
+      status: 200,
+      json: {
+        options: {
+          sections: ["project", "geometry", "materials", "mesh", "loadsSupports", "solver", "results", "reactions", "extremes", "warnings"],
+          views: [],
+          titleBlock: { title: "Static structural", documentNumber: "", revision: "", preparedBy: "", checkedBy: "", approvedBy: "" },
+          unitSystem: "metric-mm",
+        },
+        saved: false,
+        updatedAt: null,
+      },
+    },
+    "GET /api/report-branding": { status: 200, json: { branding: { companyName: "", logo: null } } },
+    "GET /api/simulations/s1/views": { status: 200, json: { views: [] } },
+    "GET /api/runs/r1/report": { status: 200, json: { report: null } },
+    "GET /api/runs/r1/figures": { status: 200, json: { figures: [] } },
+  };
+
+  it("shows the four workspaces in the title bar, Prepare first, each with its tabs and the Tools tab", async () => {
+    serve(routes([simulation(supported)], finishedRun()));
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    expect(header().getByRole("tablist", { name: "Workspaces" })).toBeTruthy();
+    expect(switcher().getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Prepare", "Model", "Solve", "Results"]);
+    expect(shown()).toBe("Prepare");
+    const tabs = () => within(screen.getByRole("toolbar", { name: "Ribbon" })).getAllByRole("tab").map((tab) => tab.textContent);
+    expect(tabs()).toEqual(["Geometry", "Mesh", "Tools"]);
+    go("Model");
+    expect(shown()).toBe("Model");
+    expect(tabs()).toEqual(["Materials", "Connections", "Supports", "Loads", "Analysis", "Tools"]);
+    go("Solve");
+    expect(tabs()).toEqual(["Solve", "Tools"]);
+    go("Results");
+    expect(tabs()).toEqual(["Results", "Report", "Tools"]);
+    // Ctrl+1 to Ctrl+4 open them in the same order; another key or the digit alone does nothing.
+    for (const [digit, name] of [["2", "Model"], ["4", "Results"], ["1", "Prepare"], ["3", "Solve"]] as const) {
+      key(digit);
+      expect(shown()).toBe(name);
+    }
+    key("5");
+    fireEvent.keyDown(window, { key: "1" });
+    fireEvent.keyDown(window, { key: "1", ctrlKey: true, shiftKey: true });
+    expect(shown()).toBe("Solve");
+  });
+
+  it("moves to the workspace and tab of each kind of tree node that is opened", async () => {
+    serve(routes([simulation(supported)], { ...finishedRun(), ...reportRoutes, "GET /api/meshes/m1/display": { status: 200, bytes: display } }));
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    const nodes: readonly (readonly [node: string, workspace: string, tab: string])[] = [
+      ["bracket.step, complete", "Prepare", "Geometry"],
+      ["Geometry, complete", "Prepare", "Geometry"],
+      ["Body 1, complete", "Prepare", "Geometry"],
+      ["Coordinate systems, complete", "Prepare", "Geometry"],
+      ["Meshes, complete", "Prepare", "Mesh"],
+      ["Mesh 1, complete", "Prepare", "Mesh"],
+      ["Analysis type, complete", "Model", "Analysis"],
+      ["Materials, complete", "Model", "Materials"],
+      ["Steel, complete", "Model", "Materials"],
+      ["Boundary conditions, complete", "Model", "Supports"],
+      ["Supports, complete", "Model", "Supports"],
+      ["Base, complete", "Model", "Supports"],
+      ["Loads, complete", "Model", "Loads"],
+      ["Top, complete", "Model", "Loads"],
+      ["Simulation control, complete", "Solve", "Solve"],
+      ["Runs, complete", "Solve", "Solve"],
+      ["Run 1, complete", "Results", "Results"],
+      ["Report, complete", "Results", "Report"],
+    ];
+    for (const [node, workspace, tab] of nodes) {
+      // From a workspace that is not the node's, so that opening it is what moves.
+      go(workspace === "Solve" ? "Results" : "Solve");
+      fireEvent.click(tree().getByRole("button", { name: node }));
+      expect(shown(), node).toBe(workspace);
+      expect(ribbonTab(), node).toBe(tab);
+    }
+    // A simulation's own row spans all four and leaves the workspace as it is.
+    go("Model");
+    fireEvent.click(tree().getByRole("button", { name: "Static structural, complete" }));
+    expect(shown()).toBe("Model");
+  });
+
+  it("leaves the simulation byte for byte the same when the workspace changes", async () => {
+    /** The body of the save an edit of the element order makes, after `before` was done. */
+    async function saved(before: () => void): Promise<{ bodies: string[]; early: number }> {
+      const bodies: string[] = [];
+      serve(
+        routes([simulation(supported)], {
+          ...finishedRun(),
+          "GET /api/meshes/m1/display": { status: 200, bytes: display },
+          "PUT /api/simulations/s1/spec": (init) => {
+            bodies.push(String(init?.body));
+            return { status: 200, json: { simulation: simulation(JSON.parse(String(init?.body)) as SimulationSpec) } };
+          },
+        }),
+      );
+      render(<App />);
+      await screen.findByRole("button", { name: "Run 1, complete" });
+      before();
+      // Longer than the wait before a save: nothing was sent by the changes of workspace.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+      const early = bodies.length;
+      fireEvent.click(tree().getByRole("button", { name: "Mesh 1, complete" }));
+      fireEvent.change(settings().getByLabelText("Element order"), { target: { value: "1" } });
+      await waitFor(() => expect(bodies).toHaveLength(1));
+      cleanup();
+      vi.unstubAllGlobals();
+      return { bodies, early };
+    }
+    const still = await saved(() => {});
+    const moved = await saved(() => {
+      for (const name of ["Model", "Solve", "Results", "Prepare", "Results"]) {
+        go(name);
+        expect(shown()).toBe(name);
+      }
+      for (const digit of ["1", "2", "3", "4", "2"]) key(digit);
+      expect(shown()).toBe("Model");
+    });
+    expect(moved.early).toBe(0);
+    expect(moved.bodies).toEqual(still.bodies);
+    expect(JSON.parse(moved.bodies[0] ?? "")).toEqual({ ...supported, mesh: { ...supported.mesh, order: 1 } });
+  });
+
+  it("carries on each workspace the worst mark of its tree nodes", async () => {
+    // Nothing is set up: every workspace has something missing, and says what in its tooltip.
+    serve(routes([simulation()]));
+    render(<App />);
+    await screen.findByRole("button", { name: "Mesh 1, incomplete" });
+    expect(switcher().getAllByRole("tab").map((tab) => tab.getAttribute("aria-label"))).toEqual([
+      "Prepare, incomplete",
+      "Model, incomplete",
+      "Solve, incomplete",
+      "Results, incomplete",
+    ]);
+    expect(switcher().getByRole("tab", { name: "Prepare, incomplete" }).getAttribute("title")).toContain(
+      tree().getByRole("button", { name: "Mesh 1, incomplete" }).getAttribute("title") ?? "no note",
+    );
+    expect(switcher().getByRole("tab", { name: "Model, incomplete" }).getAttribute("title")).toContain(
+      tree().getByRole("button", { name: "Materials, incomplete" }).getAttribute("title") ?? "no note",
+    );
+    cleanup();
+
+    // A complete setup with a solved run: every node of the tree is complete, and so is every workspace.
+    serve(routes([simulation(supported)], finishedRun()));
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    expect(tree().queryByRole("button", { name: /, (incomplete|has a problem)$/ })).toBeNull();
+    await waitFor(() =>
+      expect(switcher().getAllByRole("tab").map((tab) => tab.getAttribute("aria-label"))).toEqual([
+        "Prepare, complete",
+        "Model, complete",
+        "Solve, complete",
+        "Results, complete",
+      ]),
+    );
+    cleanup();
+
+    // A mesh that failed is a problem of Prepare alone; Solve waits for it, and Model is complete.
+    serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": {
+          status: 200,
+          json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ status: "failed", problem: "The mesher stopped.", nodeCount: null, elementCount: null }) }] },
+        },
+      }),
+    );
+    render(<App />);
+    const failed = await screen.findByRole("button", { name: "Mesh 1, has a problem" });
+    expect(switcher().getByRole("tab", { name: "Prepare, has a problem" }).getAttribute("title")).toContain(failed.getAttribute("title") ?? "no note");
+    expect(switcher().getByRole("tab", { name: "Model, complete" })).toBeTruthy();
+    expect(switcher().getByRole("tab", { name: "Solve, incomplete" })).toBeTruthy();
+  });
+
+  it("offers Model when a mesh is ready and stays in Prepare until the offer is taken", async () => {
+    serve(
+      routes([simulation(meshed)], {
+        "POST /api/simulations/s1/mesh": { status: 201, json: { mesh: mesh() } },
+        "GET /api/meshes/m1/display": { status: 200, bytes: display },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, incomplete" }));
+    expect(screen.queryByRole("button", { name: /^Go to / })).toBeNull();
+    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh" }));
+    const offer = within((await screen.findByText("The mesh is ready.")).closest('[role="status"]') as HTMLElement);
+    expect(shown()).toBe("Prepare");
+    // The mesh is drawn where it was made, and the offer can be turned down.
+    expect(await screen.findByText("Mesh: 4,000 elements, 7,108 nodes")).toBeTruthy();
+    fireEvent.click(offer.getByRole("button", { name: "Go to Model" }));
+    expect(shown()).toBe("Model");
+    expect(screen.queryByText("The mesh is ready.")).toBeNull();
+  });
+
+  it("offers Results when a run finishes, and draws its results only there", async () => {
+    const finished = finishedRun();
+    const solved = (finished["GET /api/simulations/s1/runs"] as { json: { runs: RunView[] } }).json.runs[0];
+    serve(
+      routes([simulation(supported)], {
+        ...finished,
+        "GET /api/simulations/s1/runs": { status: 200, json: { runs: [] } },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1": { status: 200, json: { run: solved } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    expect(shown()).toBe("Solve");
+    const start = settings().getByRole("button", { name: "Run" });
+    await waitFor(() => expect(start).toHaveProperty("disabled", false));
+    fireEvent.click(start);
+    // The run is watched in Solve, in its own panel.
+    expect(await settings().findByRole("heading", { name: "Run 1" })).toBeTruthy();
+    expect(shown()).toBe("Solve");
+    expect(screen.queryByText("Run 1 has finished.")).toBeNull();
+
+    // The next check finds it solved: Results is offered, and nothing moves by itself.
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    const offer = within((await screen.findByText("Run 1 has finished.")).closest('[role="status"]') as HTMLElement);
+    expect(await tree().findByRole("button", { name: "Run 1, complete" })).toBeTruthy();
+    expect(shown()).toBe("Solve");
+    expect(screen.queryByLabelText("Legend")).toBeNull();
+
+    // Turned down, the offer goes and the workspace stays; the switcher still leads to the results.
+    fireEvent.click(offer.getByRole("button", { name: "Close the offer" }));
+    expect(screen.queryByText("Run 1 has finished.")).toBeNull();
+    expect(shown()).toBe("Solve");
+    go("Results");
+    expect((await screen.findByLabelText("Legend")).textContent).toContain("Von Mises stress (MPa)");
+    // Back in another workspace the model is drawn again, with the run still open.
+    go("Model");
+    await waitFor(() => expect(screen.queryByLabelText("Legend")).toBeNull());
+    expect(settings().getByRole("heading", { name: "Run 1" })).toBeTruthy();
+  });
+
+  it("takes the offer of a finished run to Results with that run's results", async () => {
+    const finished = finishedRun();
+    const solved = (finished["GET /api/simulations/s1/runs"] as { json: { runs: RunView[] } }).json.runs[0];
+    serve(
+      routes([simulation(supported)], {
+        ...finished,
+        "GET /api/simulations/s1/runs": { status: 200, json: { runs: [] } },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1": { status: 200, json: { run: solved } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Simulation control,/ }));
+    const start = settings().getByRole("button", { name: "Run" });
+    await waitFor(() => expect(start).toHaveProperty("disabled", false));
+    fireEvent.click(start);
+    await settings().findByRole("heading", { name: "Run 1" });
+    // Somewhere else when it finishes: the offer comes there too.
+    fireEvent.click(tree().getByRole("button", { name: "Steel, complete" }));
+    expect(shown()).toBe("Model");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    const offer = within((await screen.findByText("Run 1 has finished.")).closest('[role="status"]') as HTMLElement);
+    expect(shown()).toBe("Model");
+    fireEvent.click(offer.getByRole("button", { name: "Go to Results" }));
+    expect(shown()).toBe("Results");
+    expect(ribbonTab()).toBe("Results");
+    expect(settings().getByRole("heading", { name: "Run 1" })).toBeTruthy();
+    expect((await screen.findByLabelText("Legend")).textContent).toContain("Von Mises stress (MPa)");
+    expect(screen.queryByText("Run 1 has finished.")).toBeNull();
+  });
+});

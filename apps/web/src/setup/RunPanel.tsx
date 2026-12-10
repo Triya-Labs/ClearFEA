@@ -375,7 +375,7 @@ export function ComponentsField({
   const value = choice === null ? "global" : `${choice.kind}:${choice.system}`;
   return (
     <label className={ribbon ? "ribbon-field" : undefined}>
-      {ribbon ? <span>Components</span> : "Components"}
+      {ribbon ? <span>Component</span> : "Components"}
       <select
         value={value}
         onChange={(event) => {

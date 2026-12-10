@@ -1,32 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Results tab's own groups (M17.1, ADR-118): what the result view shows (the quantity, its
-// components and the shape, or a modal run's mode and shape), the legend (colours, number of
-// bands and the range panel), the animation, capture, the viewer's cut plane, saved views and
-// probes, the result tools (statistics, iso-surface, threshold) and the run's export files
-// (ADR-118). They change only what is drawn: the run's values stay as solved.
-//
-// Since M19.1 the commands and lists are entries of the command registry (`../commands/`,
-// SPEC 13.3). This component holds what they need of the run shown (its view, the file being
-// prepared, the recording) and draws the run's groups from the registry through the layout table.
+// What the registry's commands of a finished run's results need of the run shown (M17.1,
+// ADR-118; M19.1): its view, the file being prepared and the recording, with the screenshot, the
+// video and the export files they start. The commands themselves are entries of the command
+// registry (`../commands/results.tsx`, SPEC 13.3), which the ribbon draws in the Results
+// workspace; this hook gives them their context while a run with results is shown (M19.2a).
 
 import type { RunView } from "@clearfea/spec";
 import { type MutableRefObject, useState } from "react";
-import { RIBBON_LAYOUT } from "../commands/layout";
-import { command, needsRun } from "../commands/registry";
 import type { ResultContext } from "../commands/types";
 import { saveBlob } from "../saveBlob";
 import { type ExportKind, exportRun } from "../setup/RunExport";
 import type { ResultChoice } from "../setup/RunPanel";
 import { useToast } from "../ui/Toasts";
 import type { ExportUnits } from "../viewer/resultExport";
-import { CommandGroup } from "./Ribbon";
 import type { ResultPanel, ViewerCapture, ViewerTools } from "./Viewer";
-
-/** The groups of the run shown, in the layout table's order, with the registry's entries of each. */
-const GROUPS = RIBBON_LAYOUT.flatMap((tab) => tab.groups).flatMap((group) => {
-  const entries = group.commands.map(command);
-  return needsRun(entries) ? [{ label: group.label, entries }] : [];
-});
 
 /** A file name from what is drawn: lower case, words joined by hyphens. */
 export function captureName(name: string, extension: string): string {
@@ -38,7 +25,11 @@ export function captureName(name: string, extension: string): string {
   return `clearfea-${slug === "" ? "result" : slug}.${extension}`;
 }
 
-export function ResultRibbon({
+/**
+ * The context of the result commands for the run shown, or null when no run with results is
+ * shown. What is being prepared or recorded is kept here, so it outlives a change of tab.
+ */
+export function useResultCommands({
   run,
   choice,
   onChange,
@@ -48,7 +39,8 @@ export function ResultRibbon({
   tools,
   units,
 }: {
-  run: RunView;
+  /** The run shown when it has results, else null. */
+  run: RunView | null;
   /** The choice as the run can show it (runChoice). */
   choice: ResultChoice;
   onChange: (next: Partial<ResultChoice>) => void;
@@ -60,7 +52,7 @@ export function ResultRibbon({
   tools: MutableRefObject<ViewerTools | null>;
   /** The units the results are shown in, for the CSV files. */
   units: ExportUnits;
-}) {
+}): ResultContext | null {
   const [exporting, setExporting] = useState<ExportKind | null>(null);
   const [recording, setRecording] = useState(false);
   const toast = useToast();
@@ -88,8 +80,8 @@ export function ResultRibbon({
     toast.show(`Video saved as ${file}.`);
   };
   const save = (kind: ExportKind) => {
-    const result = run.result;
-    if (result === null || result === undefined) return;
+    const result = run?.result;
+    if (run === null || result === null || result === undefined) return;
     setExporting(kind);
     exportRun(kind, run, result, units)
       .then((file) => toast.show(`Saved ${file}.`))
@@ -102,7 +94,8 @@ export function ResultRibbon({
     else next.add(panel);
     onPanelsChange(next);
   };
-  const context: ResultContext = {
+  if (run === null) return null;
+  return {
     run,
     choice,
     onChange,
@@ -115,11 +108,4 @@ export function ResultRibbon({
     record: () => void recordVideo(),
     save,
   };
-  return (
-    <>
-      {GROUPS.map((group) => (
-        <CommandGroup key={group.label} label={group.label} entries={group.entries} context={context} />
-      ))}
-    </>
-  );
 }

@@ -232,6 +232,8 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(run.getByLabel("Run record")).toContainText(/Estimate.*about \d+ s/);
     await expect(run.getByLabel("Run record")).toContainText(/Solver\s*PaStiX/);
 
+    // A finished run offers Results and moves nowhere by itself (SPEC 13.2 rule 4): take the offer.
+    await page.getByRole("button", { name: "Go to Results", exact: true }).click();
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     await expect(legend).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
     await expect(legend.getByRole("listitem")).toHaveCount(9);
@@ -369,7 +371,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
   await test.step("choose the legend's colours, bands and range and read the statistics in the ribbon (M17.1)", async () => {
     const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
     await expect(ribbon.getByRole("tab", { name: "Results" })).toHaveAttribute("aria-selected", "true");
-    await ribbon.getByLabel("Contour").selectOption("vonMises");
+    await ribbon.getByLabel("Quantity").selectOption("vonMises");
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     const max = page.locator(".viewer-marker-max");
     await expect(legend).toContainText("Von Mises stress (MPa)");
@@ -407,10 +409,10 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
   await test.step("animate the deformed shape, take a screenshot and record a video in the ribbon (M17.2)", async () => {
     const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
     const legend = page.getByRole("region", { name: "Legend", exact: true });
-    await ribbon.getByLabel("Deformation").selectOption("auto");
+    await ribbon.getByLabel("Deformed shape").selectOption("auto");
     await expect(legend).toContainText(/Deformed shape, scale ×[\d,]+$/);
     const auto = Number(/scale ×([\d,]+)$/.exec((await legend.textContent()) ?? "")?.[1]?.replaceAll(",", ""));
-    // The Deformation and Colours fields list "scale" among their options, so match the label's start.
+    // The Deformed shape and Colours fields list "scale" among their options, so match the label's start.
     await ribbon.getByLabel(/^Scale/).selectOption("2");
     await expect(legend).toContainText(`Deformed shape, scale ×${(2 * auto).toLocaleString("en-US")}`);
     await ribbon.getByRole("button", { name: "Play" }).click();
@@ -445,7 +447,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
 
   await test.step("look inside with an iso-surface and a threshold from the ribbon (M17.3)", async () => {
     const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
-    await ribbon.getByLabel("Contour").selectOption("vonMises");
+    await ribbon.getByLabel("Quantity").selectOption("vonMises");
     await ribbon.getByRole("button", { name: "Iso-surface" }).click();
     const iso = page.getByRole("region", { name: "Iso-surface", exact: true });
     await expect(iso).toContainText(/Passes through [\d,]+ elements\./, { timeout: 60_000 });

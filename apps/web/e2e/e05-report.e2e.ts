@@ -155,6 +155,8 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
     await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
     await expect(run.getByLabel("Run results")).toContainText("Largest von Mises stress", { timeout: 180_000 });
+    // A finished run offers Results and moves nowhere by itself (SPEC 13.2 rule 4): take the offer.
+    await page.getByRole("button", { name: "Go to Results", exact: true }).click();
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     await expect(legend).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
     await page.getByRole("button", { name: "Views", exact: true }).click();

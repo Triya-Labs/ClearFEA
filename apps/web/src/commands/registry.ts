@@ -2,12 +2,24 @@
 // The command registry (SPEC 13.3, M19.1): every ribbon command, once. The ribbon is drawn from
 // it, and the command search, the keyboard map and the greyed state of what is planned will be
 // (M19.2b, M19.10, M19.12a), so they cannot drift apart.
+//
+// The entries stand in the order of SPEC 13.3: workspace by workspace, and in each group as 13.3
+// lists its commands. The ribbon draws a group's entries in this order (M19.2a).
 
 import { RESULT_COMMANDS } from "./results";
-import type { RegistryEntry, ResultCommand, WorkbenchCommand } from "./types";
-import { WORKBENCH_COMMANDS } from "./workbench";
+import { TOOLS_COMMANDS } from "./tools";
+import type { RegistryEntry, Workspace } from "./types";
+import { RESULT_DOORS, SETUP_COMMANDS } from "./workbench";
 
-export const COMMANDS: readonly RegistryEntry[] = [...WORKBENCH_COMMANDS, ...RESULT_COMMANDS];
+/** The doors to the run's and the report's panels, each after the entry SPEC 13.3 lists before it. */
+const DOOR_AFTER: Readonly<Record<string, string>> = { "results.details": "results.statistics", "report.open": "results.export.vtk" };
+
+const RESULTS: readonly RegistryEntry[] = RESULT_COMMANDS.flatMap((entry) => [
+  entry,
+  ...RESULT_DOORS.filter((door) => DOOR_AFTER[door.id] === entry.id),
+]);
+
+export const COMMANDS: readonly RegistryEntry[] = [...SETUP_COMMANDS, ...RESULTS, ...TOOLS_COMMANDS];
 
 const BY_ID: ReadonlyMap<string, RegistryEntry> = new Map(COMMANDS.map((entry) => [entry.id, entry]));
 
@@ -18,12 +30,9 @@ export function command(id: string): RegistryEntry {
   return entry;
 }
 
-/** True for the entries that read the workbench: the setup, the mesh and the run's start. */
-export function needsWorkbench(entries: readonly RegistryEntry[]): entries is readonly WorkbenchCommand[] {
-  return entries.every((entry) => entry.needs === "workbench");
-}
-
-/** True for the entries that read the run shown and its view. */
-export function needsRun(entries: readonly RegistryEntry[]): entries is readonly ResultCommand[] {
-  return entries.every((entry) => entry.needs === "run");
+/** The entries a workspace's ribbon draws in a group of a tab, in the registry's order. */
+export function entriesOf(workspace: Workspace, tab: string, group: string): readonly RegistryEntry[] {
+  return COMMANDS.filter(
+    (entry) => (entry.workspace === workspace || entry.workspace === "every") && entry.tab === tab && entry.group === group,
+  );
 }

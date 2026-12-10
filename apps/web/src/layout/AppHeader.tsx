@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The bar across the top of the workbench (UI redesign, ADR-094): the ClearFEA mark with the
 // way back to the projects home (M14.3), the project's name, the open geometry's file and
-// whether the setup is saved, the solver time used today (M18.4), the project's unit system and
-// the light or dark theme.
+// whether the setup is saved, the workspace switcher (SPEC 13.1, 13.2; M19.2a), the solver time
+// used today (M18.4), the project's unit system and the light or dark theme.
 
 import type { GeometryView } from "@clearfea/spec";
 import { ChevronRight, CircleAlert, CircleCheck, FileBox, House, LoaderCircle, Moon, PanelLeft, PanelRight, Sun } from "lucide-react";
 import type { ReactNode } from "react";
+import type { Workspace } from "../commands/types";
+import { WORKSPACES, type WorkspaceMarks } from "../commands/workspaces";
 import type { SaveState, Setup } from "../setup/useSimulation";
+import { markLabels } from "./SimulationTree";
 import type { Theme } from "./theme";
 
 /** The ClearFEA mark: a tetrahedral element, the solver's building block. */
@@ -40,6 +43,54 @@ function saveText(save: SaveState): string {
   }
 }
 
+/** How many of a workspace's notes its tooltip gives before it says there are more. */
+const NOTES_SHOWN = 3;
+
+/**
+ * The workspace switcher (SPEC 13.2): Prepare, Model, Solve and Results, the one shown marked.
+ * Each carries the worst mark of the tree nodes that belong to it (rule 3), drawn as the tree
+ * draws it, and says in its tooltip what the workspace is for, its key and what it waits for.
+ */
+export function WorkspaceSwitcher({
+  workspace,
+  marks,
+  onChange,
+}: {
+  workspace: Workspace;
+  marks: WorkspaceMarks;
+  onChange: (next: Workspace) => void;
+}) {
+  return (
+    <div className="workspace-switcher" role="tablist" aria-label="Workspaces">
+      {WORKSPACES.map(({ id, name, purpose }, index) => {
+        const status = marks[id];
+        const waiting = status === null || status.mark === "complete" ? [] : status.notes;
+        return (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            className="workspace-tab"
+            aria-selected={workspace === id}
+            aria-controls="ribbon-panel"
+            aria-keyshortcuts={`Control+${index + 1}`}
+            aria-label={status === null ? name : `${name}, ${markLabels[status.mark]}`}
+            title={[
+              `${purpose} (Ctrl+${index + 1}).`,
+              ...waiting.slice(0, NOTES_SHOWN),
+              ...(waiting.length > NOTES_SHOWN ? [`And ${waiting.length - NOTES_SHOWN} more in the tree.`] : []),
+            ].join(" ")}
+            onClick={() => onChange(id)}
+          >
+            <span>{name}</span>
+            {status !== null && <span className={`mark mark-${status.mark}`} aria-hidden="true" />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function AppHeader({
   project,
   onHome,
@@ -48,6 +99,7 @@ export function AppHeader({
   save,
   units,
   meter,
+  switcher,
   theme,
   onTheme,
   treeShown,
@@ -65,6 +117,8 @@ export function AppHeader({
   units: ReactNode;
   /** The usage meter (M18.4), when it is shown. */
   meter?: ReactNode;
+  /** The workspace switcher (M19.2a). */
+  switcher?: ReactNode;
   theme: Theme;
   onTheme: (next: Theme) => void;
   treeShown: boolean;
@@ -122,6 +176,7 @@ export function AppHeader({
           </span>
         )}
       </div>
+      {switcher}
       <div className="app-header-tools">
         {meter}
         <div className="app-units">{units}</div>
