@@ -14,6 +14,7 @@ import {
   type Quantity,
 } from "@clearfea/spec";
 import { getJob, type Job, newJob } from "./jobs";
+import { personalSpaceId } from "./users";
 
 export interface Mesh {
   id: string;
@@ -112,11 +113,11 @@ export async function findReusableMesh(db: D1Database, userId: string, hash: str
 function pointNamedMesh(db: D1Database, userId: string, simulationId: string, key: string, meshId: string): D1PreparedStatement {
   return db
     .prepare(
-      `INSERT INTO simulation_meshes (simulation_id, owner_id, mesh_key, mesh_id)
-       SELECT id, owner_id, ?, ? FROM simulations WHERE id = ? AND owner_id = ?
+      `INSERT INTO simulation_meshes (simulation_id, owner_id, space_id, mesh_key, mesh_id)
+       SELECT id, owner_id, ?, ?, ? FROM simulations WHERE id = ? AND owner_id = ?
        ON CONFLICT (simulation_id, mesh_key) DO UPDATE SET mesh_id = excluded.mesh_id, updated_at = ${NOW}`,
     )
-    .bind(key, meshId, simulationId, userId);
+    .bind(personalSpaceId(userId), key, meshId, simulationId, userId);
 }
 
 /**
@@ -167,12 +168,13 @@ export async function createMesh(
     job.statement,
     db
       .prepare(
-        `INSERT INTO meshes (id, owner_id, geometry_id, size, element_order, local_sizes, settings_hash, job_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO meshes (id, owner_id, space_id, geometry_id, size, element_order, local_sizes, settings_hash, job_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         id,
         userId,
+        personalSpaceId(userId),
         request.geometryId,
         JSON.stringify(request.size),
         request.order,

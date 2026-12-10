@@ -3,6 +3,7 @@
 // filters on owner_id. Settings are checked by the caller before they get here.
 
 import type { SavedView, ViewSettings } from "@clearfea/spec";
+import { personalSpaceId } from "./users";
 
 interface ViewRow {
   id: string;
@@ -42,13 +43,13 @@ export async function saveView(
   const id = crypto.randomUUID();
   const result = await db
     .prepare(
-      `INSERT INTO views (id, owner_id, simulation_id, name, settings)
-        SELECT ?, ?, id, ?, ? FROM simulations WHERE id = ? AND owner_id = ?
+      `INSERT INTO views (id, owner_id, space_id, simulation_id, name, settings)
+        SELECT ?, ?, ?, id, ?, ? FROM simulations WHERE id = ? AND owner_id = ?
         ON CONFLICT (simulation_id, name) DO UPDATE
           SET settings = excluded.settings, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
         RETURNING id, name, settings, updated_at`,
     )
-    .bind(id, userId, name, JSON.stringify(settings), simulationId, userId)
+    .bind(id, userId, personalSpaceId(userId), name, JSON.stringify(settings), simulationId, userId)
     .first<ViewRow>();
   return result === null ? null : { view: toView(result), created: result.id === id };
 }

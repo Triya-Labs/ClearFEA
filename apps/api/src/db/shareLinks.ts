@@ -5,6 +5,7 @@
 // which the caller then reads through the owner-scoped functions. Only the token's hash is stored.
 
 import type { ShareLinkView } from "@clearfea/spec";
+import { personalSpaceId } from "./users";
 
 /** The form of a token: 32 random bytes in base64url without padding. */
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -47,12 +48,12 @@ export async function createShareLink(
   const hash = await hashShareToken(token);
   const result = await db
     .prepare(
-      `INSERT INTO share_links (run_id, owner_id, token_hash)
-       SELECT id, owner_id, ? FROM runs WHERE id = ? AND owner_id = ? AND status = 'succeeded'
+      `INSERT INTO share_links (run_id, owner_id, space_id, token_hash)
+       SELECT id, owner_id, ?, ? FROM runs WHERE id = ? AND owner_id = ? AND status = 'succeeded'
        ON CONFLICT (run_id) DO UPDATE SET token_hash = excluded.token_hash,
                                           created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
     )
-    .bind(hash, runId, userId)
+    .bind(personalSpaceId(userId), hash, runId, userId)
     .run();
   if (result.meta.changes !== 1) return null;
   return getShareLink(db, userId, runId);

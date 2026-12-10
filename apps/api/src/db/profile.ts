@@ -128,12 +128,16 @@ function parsed(row: Record<string, unknown>): Record<string, unknown> {
   );
 }
 
+/**
+ * A table's rows of the user, whole. The space column of migration 0042 is left out: nothing
+ * reads it before M19.4b, which decides what the export shows of it (ADR-174 item 10).
+ */
 async function ownRows(db: D1Database, table: string, userId: string, order: string): Promise<Record<string, unknown>[]> {
   const { results } = await db
     .prepare(`SELECT * FROM ${table} WHERE owner_id = ? ORDER BY ${order}`)
     .bind(userId)
     .all<Record<string, unknown>>();
-  return results.map(parsed);
+  return results.map(({ space_id: _space, ...row }) => parsed(row));
 }
 
 /** Every record ClearFEA keeps about the user, table by table, for the data download. */

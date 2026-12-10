@@ -13,7 +13,7 @@ describe("migration 0001", () => {
   it("creates users and projects", async () => {
     // password_hash is added by migration 0003; email to updated_at by 0022 (Google sign-in);
     // folder_id to thumbnail_at by 0029 (projects home); default_unit_system to title_block by
-    // 0039 (profile page).
+    // 0039 (profile page); space_id by 0042 (spaces, ADR-174).
     expect(await columns("users")).toEqual([
       "id",
       "login",
@@ -40,6 +40,7 @@ describe("migration 0001", () => {
       "deleted_at",
       "last_opened_at",
       "thumbnail_at",
+      "space_id",
     ]);
   });
 

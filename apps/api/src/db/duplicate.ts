@@ -7,6 +7,7 @@
 
 import { deletePrefix } from "./trash";
 import { getFolder, getProject, type Folder, type Project, type Refusal } from "./projects";
+import { personalSpaceId } from "./users";
 
 /** Geometries one duplicate may copy, which bounds the R2 calls of one request. */
 export const MAX_DUPLICATED_GEOMETRIES = 50;
@@ -38,6 +39,8 @@ async function planProject(
   plan: Plan,
 ): Promise<"busy" | null> {
   const owner = `owners/${userId}`;
+  // A copy is made in the space its maker works in, whatever the source row holds.
+  const space = personalSpaceId(userId);
   const [geometries, simulations, views, options] = await db.batch([
     db
       .prepare("SELECT id, status FROM geometries WHERE project_id = ? AND owner_id = ? ORDER BY created_at, id")
@@ -66,10 +69,10 @@ async function planProject(
   plan.statements.push(
     db
       .prepare(
-        `INSERT INTO projects (id, owner_id, name, default_unit_system, folder_id, thumbnail_at)
-         SELECT ?, owner_id, ?, default_unit_system, ?, thumbnail_at FROM projects WHERE id = ? AND owner_id = ?`,
+        `INSERT INTO projects (id, owner_id, space_id, name, default_unit_system, folder_id, thumbnail_at)
+         SELECT ?, owner_id, ?, ?, default_unit_system, ?, thumbnail_at FROM projects WHERE id = ? AND owner_id = ?`,
       )
-      .bind(copy.id, copy.name, copy.folderId, sourceId, userId),
+      .bind(copy.id, space, copy.name, copy.folderId, sourceId, userId),
   );
   plan.copies.push({ from: `${owner}/projects/${sourceId}/`, to: `${owner}/projects/${copy.id}/` });
   const geometryIds = new Map<string, string>();
@@ -80,10 +83,10 @@ async function planProject(
     plan.statements.push(
       db
         .prepare(
-          `INSERT INTO geometries (id, owner_id, project_id, ${GEOMETRY_COLUMNS})
-           SELECT ?, owner_id, ?, ${GEOMETRY_COLUMNS} FROM geometries WHERE id = ? AND owner_id = ?`,
+          `INSERT INTO geometries (id, owner_id, space_id, project_id, ${GEOMETRY_COLUMNS})
+           SELECT ?, owner_id, ?, ?, ${GEOMETRY_COLUMNS} FROM geometries WHERE id = ? AND owner_id = ?`,
         )
-        .bind(id, copy.id, geometry.id, userId),
+        .bind(id, space, copy.id, geometry.id, userId),
     );
   }
   const simulationIds = new Map<string, string>();
@@ -97,10 +100,10 @@ async function planProject(
     plan.statements.push(
       db
         .prepare(
-          `INSERT INTO simulations (id, owner_id, project_id, geometry_id, name, analysis_type, spec_version, spec)
-           SELECT ?, owner_id, ?, ?, name, analysis_type, spec_version, ? FROM simulations WHERE id = ? AND owner_id = ?`,
+          `INSERT INTO simulations (id, owner_id, space_id, project_id, geometry_id, name, analysis_type, spec_version, spec)
+           SELECT ?, owner_id, ?, ?, ?, name, analysis_type, spec_version, ? FROM simulations WHERE id = ? AND owner_id = ?`,
         )
-        .bind(id, copy.id, geometryId, JSON.stringify(spec), simulation.id, userId),
+        .bind(id, space, copy.id, geometryId, JSON.stringify(spec), simulation.id, userId),
     );
   }
   const viewIds = new Map<string, string>();
@@ -110,10 +113,10 @@ async function planProject(
     plan.statements.push(
       db
         .prepare(
-          `INSERT INTO views (id, owner_id, simulation_id, name, settings)
-           SELECT ?, owner_id, ?, name, settings FROM views WHERE id = ? AND owner_id = ?`,
+          `INSERT INTO views (id, owner_id, space_id, simulation_id, name, settings)
+           SELECT ?, owner_id, ?, ?, name, settings FROM views WHERE id = ? AND owner_id = ?`,
         )
-        .bind(id, simulationIds.get(view.simulation_id), view.id, userId),
+        .bind(id, space, simulationIds.get(view.simulation_id), view.id, userId),
     );
   }
   for (const saved of (options?.results ?? []) as Array<{ simulation_id: string; options: string }>) {
@@ -121,8 +124,8 @@ async function planProject(
     const mapped = { ...parsed, views: (parsed.views ?? []).flatMap((id) => viewIds.get(id) ?? []) };
     plan.statements.push(
       db
-        .prepare("INSERT INTO report_options (simulation_id, owner_id, options) VALUES (?, ?, ?)")
-        .bind(simulationIds.get(saved.simulation_id), userId, JSON.stringify(mapped)),
+        .prepare("INSERT INTO report_options (simulation_id, owner_id, space_id, options) VALUES (?, ?, ?, ?)")
+        .bind(simulationIds.get(saved.simulation_id), userId, space, JSON.stringify(mapped)),
     );
   }
   return null;
@@ -223,10 +226,11 @@ export async function duplicateFolder(
     folderIds.set(folder.id, id);
     plan.statements.push(
       db
-        .prepare("INSERT INTO folders (id, owner_id, parent_id, name) VALUES (?, ?, ?, ?)")
+        .prepare("INSERT INTO folders (id, owner_id, space_id, parent_id, name) VALUES (?, ?, ?, ?, ?)")
         .bind(
           id,
           userId,
+          personalSpaceId(userId),
           root ? parentId : (folderIds.get(folder.parent_id ?? "") ?? null),
           root ? (options.name ?? copyName(folder.name)) : folder.name,
         ),

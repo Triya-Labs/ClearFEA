@@ -5,6 +5,7 @@
 
 import type { BoundingBox, GeometryStatus, ImportResult } from "@clearfea/spec";
 import { getJob, type Job, newJob } from "./jobs";
+import { personalSpaceId } from "./users";
 
 export interface Geometry {
   id: string;
@@ -109,10 +110,19 @@ export async function createGeometry(
     job.statement,
     db
       .prepare(
-        `INSERT INTO geometries (id, owner_id, project_id, name, size_bytes, sha256, import_job_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO geometries (id, owner_id, space_id, project_id, name, size_bytes, sha256, import_job_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(geometry.id, userId, geometry.projectId, geometry.name, geometry.sizeBytes, geometry.sha256, job.id),
+      .bind(
+        geometry.id,
+        userId,
+        personalSpaceId(userId),
+        geometry.projectId,
+        geometry.name,
+        geometry.sizeBytes,
+        geometry.sha256,
+        job.id,
+      ),
   ]);
   const [created, queued] = await Promise.all([
     getGeometry(db, userId, geometry.id),
