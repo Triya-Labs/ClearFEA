@@ -1116,17 +1116,20 @@ class RunSlot(BaseModel):
     host: str | None
 
 
-class RunFailure(BaseModel):
+class RunReclassified(BaseModel):
     """
-    The failure classification of a failed run (M8.4, docs/ARCHITECTURE.md section 6): user_fault when the cause is the owner's setup or choice, so the time used counts; platform_fault when it is a fault in ClearFEA, which counts nothing. cause is the code the worker or the API gave, for example singular_matrix, out_of_memory or worker_lost. A cancelled or stopped run has no failure: its status says why it ended, and its time counts.
+    When the failure was reclassified and the reason the admin stated (ADR-189).
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    category: Literal["user_fault", "platform_fault"]
-    cause: Annotated[str, Field(min_length=1)]
+    at: str
+    """
+    ISO 8601 UTC.
+    """
+    reason: Annotated[str, Field(min_length=1)]
 
 
 class RunUsage(BaseModel):
@@ -1711,6 +1714,20 @@ class SolveParams(BaseModel):
     """
     The solver the worker solves the run with again when its own solver crashes (M12.2, ADR-108): SPOOLES for a PaStiX run within SPOOLES's element limit, since both give the same answers (ADR-048). Absent when there is none, and for jobs queued before M12.2.
     """
+
+
+class RunFailure(BaseModel):
+    """
+    The failure classification of a failed run (M8.4, docs/ARCHITECTURE.md section 6): user_fault when the cause is the owner's setup or choice, so the time used counts; platform_fault when it is a fault in ClearFEA, which counts nothing. cause is the code the worker or the API gave, for example singular_matrix, out_of_memory or worker_lost. A cancelled or stopped run has no failure: its status says why it ended, and its time counts. reclassified is there when an admin reclassified a failure of the owner's setup as a fault in ClearFEA (M19.13a, SPEC 10.7, ADR-189); category is then platform_fault and the time is returned.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    category: Literal["user_fault", "platform_fault"]
+    cause: Annotated[str, Field(min_length=1)]
+    reclassified: RunReclassified | None = None
 
 
 class RunView(BaseModel):

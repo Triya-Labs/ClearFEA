@@ -1330,7 +1330,7 @@ export interface RunSlot {
   host: string | null;
 }
 /**
- * The failure classification of a failed run (M8.4, docs/ARCHITECTURE.md section 6): user_fault when the cause is the owner's setup or choice, so the time used counts; platform_fault when it is a fault in ClearFEA, which counts nothing. cause is the code the worker or the API gave, for example singular_matrix, out_of_memory or worker_lost. A cancelled or stopped run has no failure: its status says why it ended, and its time counts.
+ * The failure classification of a failed run (M8.4, docs/ARCHITECTURE.md section 6): user_fault when the cause is the owner's setup or choice, so the time used counts; platform_fault when it is a fault in ClearFEA, which counts nothing. cause is the code the worker or the API gave, for example singular_matrix, out_of_memory or worker_lost. A cancelled or stopped run has no failure: its status says why it ended, and its time counts. reclassified is there when an admin reclassified a failure of the owner's setup as a fault in ClearFEA (M19.13a, SPEC 10.7, ADR-189); category is then platform_fault and the time is returned.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "RunFailure".
@@ -1338,6 +1338,20 @@ export interface RunSlot {
 export interface RunFailure {
   category: "user_fault" | "platform_fault";
   cause: string;
+  reclassified?: RunReclassified;
+}
+/**
+ * When the failure was reclassified and the reason the admin stated (ADR-189).
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "RunReclassified".
+ */
+export interface RunReclassified {
+  /**
+   * ISO 8601 UTC.
+   */
+  at: string;
+  reason: string;
 }
 /**
  * The solver time a finished run's solve job used (SPEC 15.2, ADR-169). seconds is the time it held its slot, rounded up to whole seconds; counted is false when the job failed through a fault in ClearFEA, whose time is recorded but not counted as the owner's use.
@@ -1759,6 +1773,7 @@ export const RunFileNameValues = ["deck.inp", "solver.log", "results.frd", "resu
 export const validateRunFileName = validator<RunFileName>(schema, "RunFileName");
 export const validateRunSlot = validator<RunSlot>(schema, "RunSlot");
 export const validateRunFailure = validator<RunFailure>(schema, "RunFailure");
+export const validateRunReclassified = validator<RunReclassified>(schema, "RunReclassified");
 export const validateRunUsage = validator<RunUsage>(schema, "RunUsage");
 export const validateSizeEstimate = validator<SizeEstimate>(schema, "SizeEstimate");
 export const validateRunEstimate = validator<RunEstimate>(schema, "RunEstimate");

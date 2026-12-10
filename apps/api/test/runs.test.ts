@@ -18,6 +18,7 @@ import {
   validateRunResponse,
   validateSimulationResponse,
   validateUsageMeter,
+  validateAdminJobResponse,
   validateUsageResponse,
 } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
@@ -27,6 +28,7 @@ import { listLedger, usedSince } from "../src/billing/ledger";
 import { app } from "../src/index";
 import { OPEN } from "./seam";
 import { getJob, LOG_CHUNKS_PER_READ } from "../src/db/jobs";
+import { REASON_WANTED } from "../src/routes/admin";
 import { MAX_ATTEMPTS, sweepLostJobs } from "../src/jobs/outcome";
 import { userProject } from "../src/db/projects";
 import { repairSpaces } from "../src/db/spaces";
@@ -1442,6 +1444,131 @@ describe("metering (ADR-033, ADR-169)", () => {
     }
     expect(await usedSince(env.DB, aliceId, "2000-01-01T00:00:00.000Z")).toBe(54);
     expect(await charges((await signedInId("bob")) ?? "")).toEqual([]);
+  });
+});
+
+describe("the admin's reclassify of a failure (M19.13a, SPEC 10.7, 16.2, ADR-189)", () => {
+  const THREE_SECONDS = 3;
+  const REASON = "The solver host lost its scratch disk during this solve.";
+
+  /** A run of alice's that ended as `body` says, with its job's id. */
+  async function ended(body: Record<string, unknown>): Promise<{ run: RunView; jobId: string }> {
+    const id = await meshed();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    await upload(job, RUN_FILES);
+    await complete(job.id, body);
+    return { run: await readRun(run.id), jobId: job.id };
+  }
+
+  const USER_FAULT = { status: "failed", failureCategory: "user_fault", failureCause: "singular_matrix", failureMessage: "The model is not held." };
+
+  /** `json` undefined sends no body. */
+  const reclassify = (jobId: string, json: unknown, cookie = alice) => call("POST", `/api/admin/jobs/${jobId}/reclassify`, { cookie, json });
+
+  async function usagePage() {
+    const usage = validateUsageResponse(await (await call("GET", "/api/usage/jobs", { cookie: alice })).json());
+    if (!usage.ok) throw new Error(usage.errors.join(" "));
+    return usage.value.usage;
+  }
+
+  const actions = async () =>
+    (
+      await env.DB.prepare("SELECT user_id, job_id, message, detail FROM events WHERE kind = 'admin_action' ORDER BY id").all<{
+        user_id: string;
+        job_id: string;
+        message: string;
+        detail: string;
+      }>()
+    ).results.map((row) => ({ ...row, detail: JSON.parse(row.detail) as Record<string, unknown> }));
+
+  beforeEach(async () => {
+    await env.DB.prepare("DELETE FROM events").run();
+  });
+
+  it("returns the job's solver time once, and shows the class and the reason on the run", async () => {
+    const { run, jobId } = await ended(USER_FAULT);
+    expect(run.failure).toEqual({ category: "user_fault", cause: "singular_matrix" });
+    expect(run.usage).toEqual({ seconds: THREE_SECONDS, counted: true });
+    const before = await usagePage();
+    expect(before.usedSeconds).toBe(2 * THREE_SECONDS);
+
+    const response = await reclassify(jobId, { reason: REASON });
+    expect(response.status).toBe(200);
+    const answer = validateAdminJobResponse(await response.json());
+    if (!answer.ok) throw new Error(answer.errors.join(" "));
+    expect(answer.value.job).toMatchObject({
+      id: jobId,
+      status: "failed",
+      failureCategory: "user_fault",
+      reclassified: { reason: REASON, seconds: THREE_SECONDS, byId: aliceId, byEmail: "alice@clearfea.test" },
+    });
+
+    // The run: a fault in ClearFEA, with when and why, and its time no longer counted.
+    const after = await readRun(run.id);
+    expect(after.failure).toEqual({
+      category: "platform_fault",
+      cause: "singular_matrix",
+      reclassified: { at: answer.value.job.reclassified?.at, reason: REASON },
+    });
+    expect(after.usage).toEqual({ seconds: THREE_SECONDS, counted: false });
+    // The ledger: one return of exactly the use, by the admin, and the total falls by exactly that.
+    const ledger = await listLedger(env.DB, aliceId);
+    const use = ledger.find((e) => e.kind === "use" && e.jobId === jobId);
+    expect(ledger.filter((e) => e.kind === "return")).toEqual([
+      expect.objectContaining({ jobId, seconds: use?.seconds, reason: REASON, actor: aliceId }),
+    ]);
+    const page = await usagePage();
+    expect(page.usedSeconds).toBe(before.usedSeconds - THREE_SECONDS);
+    expect(page.jobs.find((j) => j.id === jobId)).toMatchObject({ seconds: 0, notCounted: "returned", measuredSeconds: THREE_SECONDS });
+    expect(await usedSince(env.DB, aliceId, "2000-01-01T00:00:00.000Z")).toBe(THREE_SECONDS);
+    // The audit event, with the reason, and no code word in its message.
+    expect(await actions()).toEqual([
+      {
+        user_id: aliceId,
+        job_id: jobId,
+        message: `Reclassified the failure of a solve as a fault in ClearFEA; ${THREE_SECONDS} s of solver time returned to its owner.`,
+        detail: { action: "job_reclassify", jobId, owner: aliceId, cause: "singular_matrix", seconds: THREE_SECONDS, reason: REASON },
+      },
+    ]);
+
+    // A second reclassify writes nothing.
+    const again = await reclassify(jobId, { reason: "Again." });
+    expect(again.status).toBe(409);
+    expect(((await again.json()) as { error: string }).error).toContain("A job is reclassified once.");
+    expect(await listLedger(env.DB, aliceId)).toEqual(ledger);
+    expect(await actions()).toHaveLength(1);
+  });
+
+  it("demands a reason, and writes nothing without one", async () => {
+    const { jobId } = await ended(USER_FAULT);
+    for (const json of [undefined, {}, { reason: "" }, { reason: " \t " }, { reason: 7 }]) {
+      const response = await reclassify(jobId, json);
+      expect(response.status, JSON.stringify(json)).toBe(400);
+      expect(await response.json()).toEqual({ error: REASON_WANTED });
+    }
+    expect((await reclassify(jobId, { reason: "x".repeat(501) })).status).toBe(400);
+    expect((await listLedger(env.DB, aliceId)).filter((e) => e.kind === "return")).toEqual([]);
+    expect(await actions()).toEqual([]);
+  });
+
+  it("refuses a fault in ClearFEA, a success, a stopped or cancelled run and an unknown job, writing nothing", async () => {
+    const platform = await ended({ status: "failed", failureCategory: "platform_fault", failureCause: "solver_error" });
+    const succeeded = await ended({ status: "succeeded", result: SOLVED });
+    for (const { jobId } of [platform, succeeded]) {
+      expect((await reclassify(jobId, { reason: REASON })).status).toBe(409);
+    }
+    expect((await reclassify("no-such-job", { reason: REASON })).status).toBe(404);
+    expect((await listLedger(env.DB, aliceId)).filter((e) => e.kind === "return")).toEqual([]);
+    expect(await actions()).toEqual([]);
+    expect((await readRun(platform.run.id)).failure).toEqual({ category: "platform_fault", cause: "solver_error" });
+  });
+
+  it("is the admin's alone: anyone else gets the same 404 as an unknown address", async () => {
+    const { jobId } = await ended(USER_FAULT);
+    const response = await reclassify(jobId, { reason: REASON }, bob);
+    expect(response.status).toBe(404);
+    expect((await listLedger(env.DB, aliceId)).filter((e) => e.kind === "return")).toEqual([]);
   });
 });
 

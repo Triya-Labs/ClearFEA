@@ -6,7 +6,7 @@ import schema from "../../schemas/admin.schema.json";
 import { validator } from "../validate";
 
 /**
- * Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.
+ * Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue, reclassify (ADR-189) and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.
  *
  * This interface was referenced by `Admin`'s JSON-Schema
  * via the `definition` "AdminReason".
@@ -417,6 +417,29 @@ export interface AdminJob {
    * Its place among the queued jobs of its lane, oldest first; null unless queued.
    */
   queuePosition: number | null;
+  /**
+   * When an admin reclassified this job's failure as a fault in ClearFEA (M19.13a, SPEC 10.7, ADR-189): the return entry that gave its solver time back. failureCategory stays as the worker reported it. Null when it was never reclassified.
+   */
+  reclassified: AdminReclassified | null;
+}
+/**
+ * A reclassified failure, from its return entry on the ledger (ADR-168 item 1, ADR-189): when, the reason stated (which the job's owner reads on the run), the seconds returned, and the admin who did it.
+ *
+ * This interface was referenced by `Admin`'s JSON-Schema
+ * via the `definition` "AdminReclassified".
+ */
+export interface AdminReclassified {
+  /**
+   * ISO 8601 UTC.
+   */
+  at: string;
+  reason: string;
+  /**
+   * Exactly the seconds the job's use entry counted.
+   */
+  seconds: number;
+  byId: string;
+  byEmail: string | null;
 }
 /**
  * Answer of GET /api/admin/jobs: jobs newest first, filtered by ?status=, ?type=, ?user= and ?before= (a creation time, to page on), at most ?limit= (up to 500).
@@ -428,7 +451,7 @@ export interface AdminJobsResponse {
   jobs: AdminJob[];
 }
 /**
- * Answer of POST /api/admin/jobs/{id}/cancel and /requeue: the job as it is now.
+ * Answer of POST /api/admin/jobs/{id}/cancel, /requeue and /reclassify: the job as it is now.
  *
  * This interface was referenced by `Admin`'s JSON-Schema
  * via the `definition` "AdminJobResponse".
@@ -506,7 +529,7 @@ export interface OverviewResponse {
   alerts: AdminAlert[];
 }
 /**
- * Body of POST /api/admin/jobs/{id}/cancel and /api/admin/jobs/{id}/requeue: the reason, which is demanded (ADR-186 item 5).
+ * Body of POST /api/admin/jobs/{id}/cancel, /requeue and /reclassify: the reason, which is demanded (ADR-186 item 5, ADR-189).
  *
  * This interface was referenced by `Admin`'s JSON-Schema
  * via the `definition` "JobActionRequest".
@@ -736,6 +759,7 @@ export const validateHostLoadResponse = validator<HostLoadResponse>(schema, "Hos
 export const validateAdminEvent = validator<AdminEvent>(schema, "AdminEvent");
 export const validateEventsResponse = validator<EventsResponse>(schema, "EventsResponse");
 export const validateAdminJob = validator<AdminJob>(schema, "AdminJob");
+export const validateAdminReclassified = validator<AdminReclassified>(schema, "AdminReclassified");
 export const validateAdminJobsResponse = validator<AdminJobsResponse>(schema, "AdminJobsResponse");
 export const validateAdminJobResponse = validator<AdminJobResponse>(schema, "AdminJobResponse");
 export const validateAdminJobLogResponse = validator<AdminJobLogResponse>(schema, "AdminJobLogResponse");

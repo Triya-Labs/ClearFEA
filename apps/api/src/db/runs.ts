@@ -130,6 +130,8 @@ interface RunRow {
   job_stage: string | null;
   job_failure_category: FailureCategory | null;
   job_failure_cause: string | null;
+  job_returned_at: string | null;
+  job_returned_reason: string | null;
   job_claimed_at: string | null;
   job_elapsed_ms: number | null;
   job_stop_requested: string | null;
@@ -187,7 +189,7 @@ function toRun(row: RunRow): Run {
     problem: row.problem,
     failure:
       row.status === "failed" && row.job_status === "failed" && row.job_failure_category !== null
-        ? { category: row.job_failure_category, cause: row.job_failure_cause ?? "unknown" }
+        ? failureOf(row.job_failure_category, row.job_failure_cause ?? "unknown", row.job_returned_at, row.job_returned_reason)
         : null,
     result: row.result === null ? null : JSON.parse(row.result),
     jobId: row.job_id,
@@ -206,6 +208,20 @@ function toRun(row: RunRow): Run {
   };
 }
 
+/**
+ * A failed run's class and cause. A failure of the user's setup that an admin reclassified (its
+ * job has a return entry, M19.13a, ADR-189) reads as a fault in ClearFEA, with when and why.
+ */
+function failureOf(
+  category: FailureCategory,
+  cause: string,
+  returnedAt: string | null,
+  returnedReason: string | null,
+): RunFailure {
+  if (category !== "user_fault" || returnedAt === null || returnedReason === null) return { category, cause };
+  return { category: "platform_fault", cause, reclassified: { at: returnedAt, reason: returnedReason } };
+}
+
 function toRunWithRetention(row: RunRow): Run {
   const run = toRun(row);
   return { ...run, keptUntil: rawOutputKeptUntil(run, row.retention_days) };
@@ -218,6 +234,7 @@ const JOB_RUN_STATUS: Partial<Record<JobStatus, RunStatus>> = { cancelled: "canc
 
 const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stage,
                        jobs.failure_category AS job_failure_category, jobs.failure_cause AS job_failure_cause,
+                       ret.created_at AS job_returned_at, ret.reason AS job_returned_reason,
                        jobs.claimed_at AS job_claimed_at, jobs.stop_requested AS job_stop_requested,
                        jobs.stop_multiplier AS job_stop_multiplier, jobs.stop_after_seconds AS job_stop_after_seconds,
                        CASE WHEN jobs.claimed_at IS NULL THEN NULL
@@ -236,7 +253,8 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                            AND (r2.created_at < runs.created_at OR (r2.created_at = runs.created_at AND r2.rowid <= runs.rowid)))
                          AS run_number,
                        ${RETENTION_DAYS_SQL} AS retention_days
-                  FROM runs JOIN jobs ON jobs.id = runs.job_id JOIN meshes ON meshes.id = runs.mesh_id`;
+                  FROM runs JOIN jobs ON jobs.id = runs.job_id JOIN meshes ON meshes.id = runs.mesh_id
+                  LEFT JOIN ledger_entries ret ON ret.job_id = jobs.id AND ret.kind = 'return'`;
 
 /** Versions not known: runs from before M1.10, or before the solving worker has reported. */
 const UNKNOWN_SOFTWARE: RunSoftware = { clearfea: null, deckFormat: null, calculix: null, gmsh: null, occt: null };
