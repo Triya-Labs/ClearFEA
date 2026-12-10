@@ -7,7 +7,7 @@ Current state of the project. Update this file at the end of every working sessi
 - **Phase:** the launch gate (M18 to M24, SPEC 20.2). The prototype, M0 to M17, is built and closed; `docs/SPEC.md` version 3.0 is the specification since 2026-12-09 (ADR-148 to ADR-163)
 - **Current milestone:** M18, gate step 1: the extension seam and housekeeping, closed 2026-12-10; M19 (gate step 2) is next. Its housekeeping is done (the contributor agreement, ADR-147; the documents realigned to the specification, 2026-12-09)
 - **Next task:** none of M18's tasks is left. M18.1 to M18.5 (ADR-165 to ADR-170) and M18.6, the "deploy your own" workflow (ADR-171, released by the maintainer on 2026-12-10 with the closed beta's site), are done. The maintainer deleted this repository's deployment values on 2026-12-10, and M18's exit test was checked item by item the same day: every item is met (log, 2026-12-10). M18 closed on 2026-12-10 with a green phase-end run on `main`. Next: M19, gate step 2
-- **The plan for the whole launch gate** (ADR-172) was accepted by the maintainer on 2026-12-10. It places the 81 Phase 0 rows that no gate step names (75 as tasks, 6 after launch), fixes the order across M19 to M24 by dependency, and puts a browser-test tooling task, M19.0, first. M19.0 is the next task
+- **The plan for the whole launch gate** (ADR-172) was accepted by the maintainer on 2026-12-10. It places the 81 Phase 0 rows that no gate step names (75 as tasks, 6 after launch), fixes the order across M19 to M24 by dependency, and puts a browser-test tooling task, M19.0, first. M19.0 is done (2026-12-10): a session runs `make e2e` as CI does. Next: M19.1 (interface lane) and M19.4 (server lane), which may run side by side
 - **Blocked on:** nothing. The closed beta's site is retired (2026-12-10); this repository deploys nothing by itself (SPEC 17.12, ADR-171)
 
 ## Milestones
@@ -33,7 +33,7 @@ Current state of the project. Update this file at the end of every working sessi
 | M16 | Coordinate systems and browser geometry | Done (phase-end run on main green, [run 40504738769](https://github.com/shubhs650/ClearFEA/actions/runs/40504738769), full tier and E-01 to E-12; locally before each merge `make verify` 358 of 358 in 30 cases and `make e2e` 12 of 12) | 2026-10-27 |
 | M17 | Results ribbon, polish and relaunch | Done (phase-end run on main green, [run 40546096304](https://github.com/shubhs650/ClearFEA/actions/runs/40546096304), full tier and E-01 to E-12, the e2e job on its second attempt after the first stalled 44 min building the worker image before any test; locally before each merge `make verify` 358 of 358 in 30 cases and `make e2e` 12 of 12; the relaunch with the colleagues deferred to "After the plan") | 2026-10-27 |
 | M18 | Gate step 1: seam and housekeeping | Done (exit test met 2026-12-10, see the log; phase-end run on main e6a4aa6 green, [run 48512497899](https://github.com/Triya-Labs/ClearFEA/actions/runs/48512497899), full tier and E-01 to E-12) | 2026-12-10 |
-| M19 | Gate step 2: workbench shell | Not started | |
+| M19 | Gate step 2: workbench shell | In progress (M19.0 done 2026-12-10) | |
 | M20 | Gate step 3: Prepare | Not started | |
 | M21 | Gate step 4: Model, Solve, Results | Not started | |
 | M22 | Gate step 5: touchpoints | Not started | |
@@ -45,6 +45,12 @@ Status values: Not started, In progress, Verifying, Done.
 ## Current milestone tasks
 
 Copy the task list for the current milestone from `PLAN.md` here when the milestone starts, and tick tasks as they merge.
+
+### M19 Gate step 2, workbench shell (started 2026-12-10)
+
+Full wording of each task, the order and the exit test are in `PLAN.md`.
+
+- [x] M19.0 Browser-test tooling (ADR-036 item 2, ADR-172 item 7; sensitive: a dependency manifest): `@playwright/test` pinned to 1.63.0 in `apps/web/package.json` and `pnpm-lock.yaml`, the version whose Chromium (build 1243) the machines that run sessions carry; no test changed, E-01 to E-12 pass as they are
 
 ### M18 Gate step 1, seam and housekeeping (started 2026-12-09)
 
@@ -292,12 +298,14 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 | Fast (pull request) | 2026-10-14 | Green (PR #9) |
 | Nightly coarse | 2026-10-16 (`make verify`, run locally; not scheduled, phase-end runs instead, ADR-037) | Green, V-20, V-21 and V-22 28 of 28 (M6.1, new modal cases; V-22 on SPOOLES); before that all 23 cases, all 23 cases, 271 of 271 checks (M5.6: new V-14 tube wall and V-27 two-layer tube); before that 249 of 249 (M5.5: new V-19); 230 of 230 (M5.4: new V-18 thermal stress cylinder); V-08, V-12, V-18 and V-24 61 of 61 again after the no-load balance scale change |
 | Full | 2026-10-27 (`VERIFY_TIER=full make verify`, local, before each M16 merge) | Green, all 30 cases, 358 of 358 checks (M16: new V-28 and V-29, loads in a local system, and V-30, a tilted thick cylinder read in cylindrical components); before that 2026-10-21, 27 cases, 314 of 314 (M9.10, V-23 NAFEMS LE10) |
-| Browser end-to-end | 2026-10-27 (`make e2e`, run locally) | Green, E-01 to E-12, 12 of 12 (M16: new E-11, a force and results in a coordinate system, and E-12, the STEP preview) |
+| Browser end-to-end | 2026-12-10 (`make e2e`, run in a session on Playwright 1.63.0, M19.0) | Green, E-01 to E-12, 12 of 12, no test changed; before that 2026-10-27, 12 of 12 (M16: new E-11, a force and results in a coordinate system, and E-12, the STEP preview) |
 | Live site | 2026-10-26 (Live checks workflow on the VPS, main 25cc0a8, M12.7) | Green: quick 314 of 314 checks in 27 cases; full-tier A and B 34 of 34; all ten limit models (two runs: the 340-minute workflow limit is shorter than the suite on the VPS); before that 2026-10-20 on AWS: quick 307 of 307, A and B 34 of 34, all ten limit models |
 | Phase end (CI) | 2026-12-10 (`phase-end.yml` by hand on main e6a4aa6, [run 48512497899](https://github.com/Triya-Labs/ClearFEA/actions/runs/48512497899); closed M18) | Green: `make verify` full tier and `make e2e` (E-01 to E-12) |
 - [ ] Read M18.4's physics-critical changes line by line (ADR-168, ADR-169): `apps/api/migrations/0041_usage_seconds.sql` and `apps/api/src/billing/`; and decide whether the cloud launcher's failure message ("nothing is charged", `apps/api/src/launcher/index.ts`) should say "no solver time is counted", left as it was because the launcher's code is yours to review (ADR-106)
 
 ## Handoff notes
+
+> M19.0 browser-test tooling (2026-12-10; sensitive: `apps/web/package.json` and `pnpm-lock.yaml`, which the task names; no physics-critical module, ledger or seam touched; no test changed). `@playwright/test` is pinned to 1.63.0, whose Chromium is build 1243, the build in `/opt/pw-browsers` on the machines that run sessions (they had moved on from build 1194, which 1.56.1 wants, so every test of `make e2e` failed there at the browser's launch, "Executable doesn't exist"). The lockfile changes only in the three Playwright packages and in `fsevents` 2.3.2, an optional macOS package the old version asked for; Playwright now wants Node 20 or later, and the repository runs Node 22. In a session: start the Docker daemon, then `E2E_OUT=<dir> make e2e BUILD_CA=/root/.ccr/ca-bundle.crt`; the worker image built in about 7 minutes this time (20 to 45 minutes on a slow mirror) and the twelve tests took 8.3 minutes. The pin follows the session machines (ADR-036 item 2), so it will need moving again when they change: the sign is that same message naming a `chromium-<build>` or `chromium_headless_shell-<build>` folder that `/opt/pw-browsers` does not hold, and the version to pin is the one whose `playwright-core/browsers.json` names the build that is there (`apps/web/README.md`). CI is unaffected by which build that is: `phase-end.yml` installs the pinned version's own Chromium. Not run in the session: `phase-end.yml` itself; start it by hand on this branch or after the merge to see the new version install its browser on GitHub's runner. Next: M19.1 and M19.4.
 
 > The launch plan (2026-12-10, ADR-172, accepted by the maintainer the same day; documents only). M19.0 goes first and alone; then M19.1 (interface lane) and M19.4 (server lane) may run side by side, as `PLAN.md`, "The launch scope and the order across milestones", allows. Each milestone still opens with a short planning pull request that splits tasks found too large. The open points for the maintainer are in "Maintainer to-do"; the errors found in `docs/SPEC.md` while planning are in the log entry of 2026-12-10 and in the pull request, and the file itself was not changed.
 
@@ -681,6 +689,8 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 ## Log
 
 ### 2026-12-10
+
+- M19.0: the browser tests' Playwright moves from 1.56.1 to 1.63.0 (Chromium build 1243), the version whose browser the machines that run sessions carry; `apps/web/package.json`, `pnpm-lock.yaml`, one line each in `apps/web/README.md` and ADR-036. In a session on the new pin: `make test` green (spec 155, web 510, API 525 Vitest tests, 822 + 94 pytest) and `make e2e` 12 of 12, E-01 to E-12, with no test changed. Learned: a pin chosen to match a machine image goes stale when the image moves; the README now says how to find the version to pin.
 
 - A plan for the whole launch gate, ADR-172, accepted by the maintainer the same day with every recommendation as written (documents only; no code, no physics-critical module, ledger or seam touched). `PLAN.md` gains the order across M19 to M24 by dependency, with lanes and bottleneck files, a browser-test tooling task M19.0, and 20 tasks that place 75 of the 81 Phase 0 rows no gate step names; 6 rows and 4 parts wait for the first releases after launch. `SPEC-STATUS.md` names a task in every Plan column. Learned from reading the specification end to end against the plan: two of the twelve launch examples of gate step 2 need work of steps 3 and 4 (the nozzle's classification lines, the stepped shaft's hexahedral mesh); the browser test of SPEC 19.5 covers admin actions that no gate step built; SPEC 2.2.1 lists weak springs at launch where 7.6 places them in Phase 1; SPEC 11.1 cites the safety factor as 11.7 where the tool is 11.5; the roadmap page that planned items link to (13.2 rule 6, 20.4) has no stated home in this repository.
 

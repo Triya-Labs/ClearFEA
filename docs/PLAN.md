@@ -375,7 +375,7 @@ Order: M18.1, M18.2, M18.3, M18.4, M18.5, one after another: each changes `apps/
 
 **Goal:** the interface is four workspaces drawn from one command registry, with a start page that carries examples anyone can open, and every owned record belongs to a space.
 
-- [ ] M19.0 Browser-test tooling, before anything else: move the pinned `@playwright/test` in `apps/web/package.json` and `pnpm-lock.yaml` to a version whose browser build the machines that run sessions carry, so that a session can run `make e2e` as CI does. No test changes; E-01 to E-12 pass as they are. Sensitive (a dependency manifest).
+- [x] M19.0 Browser-test tooling, before anything else: move the pinned `@playwright/test` in `apps/web/package.json` and `pnpm-lock.yaml` to a version whose browser build the machines that run sessions carry, so that a session can run `make e2e` as CI does. No test changes; E-01 to E-12 pass as they are. Sensitive (a dependency manifest).
 - [ ] M19.1 Command registry (SPEC 13.3): every existing ribbon command as one entry (name, tooltip, icon, level, workspace, tab, group, planned or not, shortcut, action); the ribbon drawn from it.
 - [ ] M19.2 The four workspaces, Prepare, Model, Solve and Results, with the ribbons of SPEC 13.3: existing commands placed, planned items greyed with their block; the switcher, Ctrl+1 to Ctrl+4 and the rules of 13.2; Simple and Advanced modes (0.6); the layout of 13.1. Never cut.
 - [ ] M19.3 Every existing browser test (E-01 to E-12) passes in the new shell, before anything is added to it.
