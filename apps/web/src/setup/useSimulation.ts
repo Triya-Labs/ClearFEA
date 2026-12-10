@@ -3,7 +3,8 @@
 // simulations is open; this loads it with its geometry's topology, creates one when the user
 // starts setup on a geometry without one, and saves the spec shortly after each edit. The spec
 // is checked in the browser first, so a problem shows at once and a spec the API would refuse is
-// never sent (ADR-026).
+// never sent (ADR-026). In the read-only workbench (M19.7b) the mode chosen is kept in the page
+// alone: an example's simulation is never written.
 
 import {
   checkSimulationSpec,
@@ -46,6 +47,7 @@ export function useSimulation(
   geometry: GeometryView | null,
   simulationId: string | null,
   onSignedOut: (problem: string) => void,
+  readOnly = false,
 ) {
   const [setup, setSetup] = useState<Setup>({ kind: "none" });
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
@@ -166,13 +168,14 @@ export function useSimulation(
       if (simulationId === null) return;
       const before = override?.id === simulationId ? override.mode : null;
       setOverride({ id: simulationId, mode });
+      if (readOnly) return;
       const result = await saveSimulationMode(simulationId, mode);
       if (openId.current !== simulationId) return;
       const problem = failed(result);
       setModeProblem(problem ?? undefined);
       setOverride({ id: simulationId, mode: result.kind === "ok" ? (result.value.mode ?? null) : before });
     },
-    [failed, override],
+    [failed, override, readOnly],
   );
 
   const mode = open !== null && override?.id === open.id ? override.mode : null;

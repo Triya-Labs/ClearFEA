@@ -24,8 +24,8 @@ import {
   specBonds,
   systemUnit,
 } from "@clearfea/spec";
-import { X } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Copy, Lock, LogIn, X } from "lucide-react";
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminPage } from "./admin/AdminPage";
 import { fetchProfile } from "./api/profile";
 import { fetchSession, signOut } from "./api/session";
@@ -104,9 +104,12 @@ import { useMaterials } from "./setup/useMaterials";
 import { useMesh } from "./setup/useMesh";
 import { useRun } from "./setup/useRun";
 import { useSimulation } from "./setup/useSimulation";
+import { useViews } from "./setup/useViews";
 import { JobStrip, useProjectJobs } from "./workbench/JobStrip";
 import { SimulationPanel, SimulationsPanel } from "./workbench/SimulationPanels";
 import { useProjectContents } from "./workbench/useProjectContents";
+import { type PromptAction, SignInPrompt } from "./workbench/SignInPrompt";
+import { onRefusedWrite } from "./visit/reader";
 import { UnitSystemField } from "./units/QuantityInput";
 import {
   runChoice,
@@ -126,6 +129,9 @@ function currentPage(): Page {
 }
 
 const GROUPS: readonly string[] = ["materials", "supports", "loads"] satisfies Group[];
+
+/** The saved view an example opens with, as its loader names it (ADR-181). */
+const EXAMPLE_VIEW = "Example";
 
 /**
  * The names of the nodes a message's "Go to object" may name that are not fixed nodes of the open
@@ -149,6 +155,9 @@ function groupOf(spec: SimulationSpec, id: string): Group | null {
  * Sign-in form until a user is signed in, then the start page at /app (M14.3, M19.5a) or a project's
  * workbench at /app/p/<id>. Moving between them changes the address without loading the page
  * again; the browser's back button goes back. The Usage and admin pages are drawn over either.
+ * An example at /app/s/<id> opens read-only without sign-in (SPEC 13.4, M19.7b), where the
+ * server lets visitors read it; where it does not, its routes ask for a session and the sign-in
+ * form comes first.
  */
 export function App() {
   const [session, setSession] = useState<SessionState>({ kind: "checking" });
@@ -167,6 +176,9 @@ export function App() {
   const [userMode, setUserMode] = useState<InterfaceMode>(DEFAULT_MODE);
   // The unit system of the profile, which the new-project dialog offers first (M19.5a); null until read.
   const [defaultUnitSystem, setDefaultUnitSystem] = useState<string | null>(null);
+  // On an example's page (M19.7b): the visitor asked to sign in, or the example's routes asked
+  // for a session because the server serves no visitors. The sign-in form shows until then.
+  const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -218,18 +230,34 @@ export function App() {
     setProfileOpen(false);
   }, []);
 
+  // An example's reads go to its read-only routes, which ask for a session only where the server
+  // serves no visitors, or once a signed-in user's session has ended: the sign-in form then.
+  const exampleSignedOut = useCallback(
+    (notice?: string) => {
+      signedOut(notice);
+      setSigningIn(true);
+    },
+    [signedOut],
+  );
+
   async function leave() {
     await signOut();
     signedOut();
   }
 
-  if (session.kind !== "signedIn") {
+  // A visitor reads an example without signing in (SPEC 13.4).
+  const visiting = page.kind === "example" && session.kind === "signedOut" && !signingIn;
+  if (session.kind !== "signedIn" && !visiting) {
     return (
       <div className="signin-page">
         {session.kind === "signedOut" && (
           <SignIn
             notice={session.notice}
-            onSignedIn={(user) => setSession({ kind: "signedIn", user })}
+            onSignedIn={(user) => {
+              setSession({ kind: "signedIn", user });
+              setSigningIn(false);
+            }}
+            onBack={page.kind === "example" ? () => setSigningIn(false) : undefined}
           />
         )}
         <StatusBar />
@@ -237,14 +265,21 @@ export function App() {
     );
   }
 
-  const { user } = session;
+  const user = session.kind === "signedIn" ? session.user : null;
   const openUsage = () => {
     setAdminOpen(false);
     setProfileOpen(false);
     setUsageOpen(true);
   };
-  // The title bar's user menu (SPEC 13.1, M19.2c), on the home and in the workbench.
-  const userMenu = (
+  // The title bar's user menu (SPEC 13.1, M19.2c), on the home and in the workbench; a visitor
+  // reading an example has Sign in in its place (M19.7b).
+  const userMenu =
+    user === null ? (
+      <button type="button" className="header-sign-in" onClick={() => setSigningIn(true)}>
+        <LogIn size={15} aria-hidden="true" />
+        Sign in
+      </button>
+    ) : (
     <UserMenu
       user={user}
       onSignOut={leave}
@@ -283,6 +318,30 @@ export function App() {
     </>
   );
 
+  if (page.kind === "example") {
+    return (
+      <Workbench
+        key={`example:${page.id}`}
+        projectId={page.id}
+        user={user}
+        visitor={{ exampleId: page.id, signedIn: user !== null, onSignIn: () => setSigningIn(true) }}
+        userMode={userMode}
+        theme={theme}
+        onTheme={setTheme}
+        onHome={() => navigate(WORKBENCH_PATH)}
+        onSignedOut={exampleSignedOut}
+        onUsage={openUsage}
+        onOpenProject={(id) => navigate(projectPath(id))}
+        onNewProject={() => {
+          navigate(WORKBENCH_PATH);
+          setStartNew(true);
+        }}
+        userMenu={userMenu}
+        overlays={overlays}
+      />
+    );
+  }
+  if (user === null) return null;
   if (page.kind === "project") {
     return (
       <Workbench
@@ -331,15 +390,31 @@ type Offer = {
   runId?: string;
 };
 
+/** An example opened read-only (SPEC 13.4, visitor mode, M19.7b, ADR-190). */
+export type Visiting = {
+  /** The example's id in the server's catalogue. */
+  exampleId: string;
+  /** Whether a user is signed in; the prompt offers Sign in to a visitor alone. */
+  signedIn: boolean;
+  /** Goes to the sign-in form, from the prompt. */
+  onSignIn: () => void;
+};
+
 /**
  * One project's workbench: the header and ribbon across the top (UI redesign, ADR-094), tree on
  * the left, viewer in the centre, settings on the right, status bar along the bottom. The ribbon
  * and the viewer's mode are those of the workspace shown (SPEC 13.2, M19.2a); the tree, the
  * panels and the setup are the same in all four.
+ *
+ * With `visitor`, it is the read-only workbench of an example (M19.7b): every record is read from
+ * the example's read-only routes (src/visit/reader.ts), it opens on the stored run's results, and
+ * anything that would change the model or queue a job (an edit, Generate, Run, Copy) opens the
+ * prompt instead. Nothing is written: the mode and the unit system chosen stay in the page.
  */
 function Workbench({
   projectId,
   user,
+  visitor,
   userMode,
   theme,
   onTheme: setTheme,
@@ -352,7 +427,10 @@ function Workbench({
   overlays,
 }: {
   projectId: string;
-  user: SessionUser;
+  /** The user signed in; null for a visitor reading an example. */
+  user: SessionUser | null;
+  /** Given for an example opened read-only. */
+  visitor?: Visiting;
   /** The mode the user's simulations open in unless one names its own (SPEC 0.6). */
   userMode: InterfaceMode;
   theme: Theme;
@@ -413,6 +491,13 @@ function Workbench({
   // The result view's screenshot and video (M17.2), which the ribbon calls.
   const capture = useRef<ViewerCapture | null>(null);
   const viewerTools = useRef<ViewerTools | null>(null);
+  // The read-only workbench's prompt (M19.7b): what the person tried, or null while it is closed.
+  const readOnly = visitor !== undefined;
+  const [prompt, setPrompt] = useState<PromptAction | null>(null);
+  // Bumped when the prompt closes, so a panel drops a value typed into it and shows the setup again.
+  const [promptClosed, setPromptClosed] = useState(0);
+  // A write the reader refused, from a panel this component does not stop first, opens it too.
+  useEffect(() => (readOnly ? onRefusedWrite(() => setPrompt((open) => open ?? "edit")) : undefined), [readOnly]);
 
   // Face tags belong to one geometry, so a different geometry starts with no selection.
   const geometryId = geometry?.id;
@@ -467,8 +552,22 @@ function Workbench({
   }
 
   // The simulation needs its own geometry loaded; while another is still shown, it waits.
-  const simulation = useSimulation(geometry !== null && geometry.id === shownGeometryId ? geometry : null, openSimulationId, signedOut);
-  const { setup, edit } = simulation;
+  const simulation = useSimulation(
+    geometry !== null && geometry.id === shownGeometryId ? geometry : null,
+    openSimulationId,
+    signedOut,
+    readOnly,
+  );
+  const { setup } = simulation;
+  // An example's setup is never changed: an edit opens the prompt.
+  const ownEdit = simulation.edit;
+  const edit = useCallback(
+    (next: SimulationSpec) => {
+      if (readOnly) setPrompt("edit");
+      else ownEdit(next);
+    },
+    [readOnly, ownEdit],
+  );
   // Simple or Advanced (SPEC 0.6, 13.2 rule 5; M19.2d): the open simulation's own mode, else the user's.
   const mode = setup.kind === "open" ? modeOf(simulation.mode, userMode) : userMode;
   const spec = setup.kind === "open" ? setup.spec : null;
@@ -492,6 +591,33 @@ function Workbench({
     signedOut,
   );
   const { run } = runs;
+  // An example opens on its stored run's results (SPEC 13.4), once, as its view "Example" shows
+  // them (ADR-181); the person moves about from there.
+  const openedOnResults = useRef(false);
+  const exampleViews = useViews(readOnly && setup.kind === "open" ? setup.id : null, signedOut);
+  // Undefined while the views load; null when there is none, or they could not be read.
+  const exampleView =
+    exampleViews.list.kind === "ok"
+      ? (exampleViews.list.views.find((v) => v.name === EXAMPLE_VIEW) ?? null)
+      : exampleViews.list.kind === "failed"
+        ? null
+        : undefined;
+  useEffect(() => {
+    if (!readOnly || openedOnResults.current || spec === null || run?.status !== "succeeded" || exampleView === undefined) return;
+    openedOnResults.current = true;
+    const shows = exampleView?.settings.result ?? null;
+    if (shows !== null) {
+      setResultChoice((was) => ({
+        ...was,
+        quantity: shows.quantity,
+        deformation: shows.deformation,
+        mode: shows.mode ?? 1,
+        components: shows.components ?? null,
+        legend: shows.legend ?? null,
+      }));
+    }
+    openItem("run", spec, true);
+  });
 
   /**
    * Opens a tree item and moves to the workspace it belongs to (SPEC 13.2 rule 2). `inSpec` is
@@ -506,14 +632,14 @@ function Workbench({
   // What the result view shows: the chosen quantity and shape, as far as the run has them (a
   // steady-state thermal run, M5.1, has the temperature alone, undeformed).
   const shownChoice = run?.status === "succeeded" ? runChoice(run, resultChoice) : resultChoice;
-  const project = useProject(projectId, true, signedOut);
+  const project = useProject(projectId, true, signedOut, readOnly);
   // The project's thumbnail on the home page (M14.3): drawn from the geometry once it is ready,
   // when the stored picture is older than the geometry, once per geometry.
   const thumbnailDrawn = useRef<string | null>(null);
   const openProject = project.state.kind === "open" ? project.state.project : null;
   const replaceProject = project.replace;
   useEffect(() => {
-    if (openProject === null || geometry === null || geometry.status !== "ready") return;
+    if (readOnly || openProject === null || geometry === null || geometry.status !== "ready") return;
     if (thumbnailDrawn.current === geometry.id) return;
     if (openProject.thumbnailAt !== null && openProject.thumbnailAt >= geometry.createdAt) return;
     thumbnailDrawn.current = geometry.id;
@@ -521,12 +647,12 @@ function Workbench({
       // A thumbnail is a convenience: the home shows an icon without one, so a failure is not shown.
       if (result.kind === "ok") replaceProject(result.value);
     });
-  }, [openProject, geometry, projectId, replaceProject]);
+  }, [readOnly, openProject, geometry, projectId, replaceProject]);
   const materials = useMaterials(setup.kind === "open", signedOut);
   const { unitSystem } = project;
   // The result view's display units (M3.7): one object per choice, so the viewer does not redraw
   // the results on every render.
-  const displayUnits = useDisplayUnits(user.id, unitSystem);
+  const displayUnits = useDisplayUnits(user?.id ?? null, unitSystem);
   const resultUnits = displayUnits.units;
   // What each body is called (M4.1): its part name from the STEP file, or "Body <tag>".
   const bodyLabels = useMemo(
@@ -645,6 +771,7 @@ function Workbench({
    * the selected edges, and on bodies the only body of a single-body geometry.
    */
   function addLocal(scope: LocalMeshScope) {
+    if (readOnly) return setPrompt("edit");
     if (spec === null) return;
     const sorted = (tags: ReadonlySet<number>) => [...tags].sort((a, b) => a - b);
     const tags =
@@ -665,6 +792,7 @@ function Workbench({
 
   /** Adds a copy of a library or saved material (M2.9). */
   function addFrom(material: IsotropicMaterial) {
+    if (readOnly) return setPrompt("edit");
     if (spec === null) return;
     const added = addMaterial(spec, material);
     edit(added.spec);
@@ -673,6 +801,7 @@ function Workbench({
 
   /** Adds an item to a group; a new support, pressure or force takes the faces selected in the viewer. */
   function add(group: Group, type?: SupportType | LoadType) {
+    if (readOnly) return setPrompt("edit");
     if (spec === null) return;
     const faces = [...selection].sort((a, b) => a - b);
     const added =
@@ -686,6 +815,7 @@ function Workbench({
   }
 
   async function start() {
+    if (readOnly) return setPrompt("edit");
     const created = await simulation.start();
     if (created !== null) opened(created);
   }
@@ -767,7 +897,7 @@ function Workbench({
             },
           }}
           onChange={(next) => edit(updateNamedMesh(spec, named.id, next.mesh))}
-          onGenerate={() => void meshes.generate(named.id)}
+          onGenerate={() => (readOnly ? setPrompt("generate") : void meshes.generate(named.id))}
           onAddLocal={addLocal}
         />
       );
@@ -803,6 +933,7 @@ function Workbench({
           requesting={runs.requesting}
           requestProblem={runs.requestProblem}
           onRun={(stopMultiplier) => {
+            if (readOnly) return setPrompt("run");
             // The run is watched in Solve; Results is offered when it has finished.
             openItem("run", spec, false);
             void runs.start(undefined, stopMultiplier);
@@ -835,8 +966,8 @@ function Workbench({
           onUnitReset={displayUnits.reset}
           requesting={runs.requesting}
           requestProblem={runs.requestProblem}
-          onCancel={() => void runs.cancel(run.id)}
-          onRerun={(id) => void runs.rerun(id)}
+          onCancel={() => (readOnly ? setPrompt("run") : void runs.cancel(run.id))}
+          onRerun={(id) => (readOnly ? setPrompt("run") : void runs.rerun(id))}
           onRunChanged={runs.replace}
           choice={shownChoice}
           onChoiceChange={(next) => {
@@ -1199,11 +1330,11 @@ function Workbench({
   if (project.state.kind === "unavailable") {
     return (
       <div className="signin-page">
-        <main className="project-unavailable" aria-label="Project not available">
-          <h1>This project cannot be opened</h1>
+        <main className="project-unavailable" aria-label={readOnly ? "Example not available" : "Project not available"}>
+          <h1>{readOnly ? "This example cannot be opened" : "This project cannot be opened"}</h1>
           <p role="alert">{project.state.problem}</p>
           <button type="button" className="link-button" onClick={onHome}>
-            Go to your projects
+            {readOnly ? "Go to the start page" : "Go to your projects"}
           </button>
         </main>
         <StatusBar />
@@ -1254,20 +1385,30 @@ function Workbench({
     onAddLocal: addLocal,
     generate: {
       run: () => {
+        if (readOnly) return setPrompt("generate");
         const id = openMesh?.id ?? chosenId;
         if (id === null) return;
         select(id);
         void meshes.generate(id);
       },
-      disabled: generateBlocker(),
+      // In an example nothing stops Generate or Run from asking: both open the prompt.
+      disabled: readOnly && spec !== null ? null : generateBlocker(),
     },
     solve: {
       run: () => {
+        if (readOnly) return setPrompt("run");
         // The run is watched in Solve; Results is offered when it has finished.
         openItem("run", spec, false);
         void runs.start(undefined, DEFAULT_STOP_MULTIPLIER);
       },
-      disabled: solving ? "The simulation is solving." : runs.requesting ? "Starting the run…" : (runBlockers()[0]?.message ?? null),
+      disabled:
+        readOnly && spec !== null
+          ? null
+          : solving
+            ? "The simulation is solving."
+            : runs.requesting
+              ? "Starting the run…"
+              : (runBlockers()[0]?.message ?? null),
     },
     cancel: solvingRun !== null ? () => void runs.cancel(solvingRun.id) : null,
     onHome,
@@ -1294,7 +1435,7 @@ function Workbench({
         setup={setup}
         save={simulation.save}
         appMenu={<AppMenu context={commandContext} projectId={projectId} onOpenProject={onOpenProject} />}
-        meter={<UsageMeter onOpen={onUsage} refresh={runs.latest?.status} />}
+        meter={user === null ? undefined : <UsageMeter onOpen={onUsage} refresh={runs.latest?.status} />}
         switcher={<WorkspaceSwitcher workspace={workspace} marks={marks} onChange={setWorkspace} />}
         help={<HelpMenu context={commandContext} />}
         userMenu={userMenu}
@@ -1304,6 +1445,22 @@ function Workbench({
         settingsShown={settingsShown}
         onToggleTree={() => setTreeShown((was) => !was)}
         onToggleSettings={() => setSettingsShown((was) => !was)}
+        readOnly={
+          readOnly ? (
+            <span className="app-save app-read-only" title="This example can be looked at, not changed.">
+              <Lock size={13} aria-hidden="true" />
+              Example, read-only
+            </span>
+          ) : undefined
+        }
+        actions={
+          readOnly ? (
+            <button type="button" className="header-copy" onClick={() => setPrompt("copy")}>
+              <Copy size={15} aria-hidden="true" />
+              Copy to my projects
+            </button>
+          ) : undefined
+        }
       />
       <Ribbon
         {...commandContext}
@@ -1373,7 +1530,14 @@ function Workbench({
         modeSwitch={
           setup.kind === "open" && !showGeometry ? (
             <>
-              <ModeSwitch mode={mode} own={simulation.mode} user={userMode} problem={simulation.modeProblem} onChange={simulation.setMode} />
+              <ModeSwitch
+                mode={mode}
+                own={simulation.mode}
+                user={userMode}
+                problem={simulation.modeProblem}
+                onChange={simulation.setMode}
+                pageOnly={readOnly}
+              />
               {mode === "simple" && advancedNow.has(selected) && <AdvancedNote changes={advancedNow.get(selected) ?? []} />}
             </>
           ) : undefined
@@ -1394,10 +1558,11 @@ function Workbench({
             }}
             refresh={geometryRefresh}
             onPreview={setStepPreview}
+            onReadOnly={readOnly ? () => setPrompt("edit") : undefined}
           />
-          {showGeometry && <TestJobs onSignedOut={signedOut} />}
+          {showGeometry && !readOnly && <TestJobs onSignedOut={signedOut} />}
         </div>
-        {itemPanel}
+        <Fragment key={promptClosed}>{itemPanel}</Fragment>
       </SettingsPanel>
       <Dock
         open={dockOpen}
@@ -1418,6 +1583,20 @@ function Workbench({
             setDockOpen(true);
           }}
           onClose={pop.dismiss}
+        />
+      )}
+      {prompt !== null && visitor !== undefined && (
+        <SignInPrompt
+          action={prompt}
+          signedIn={visitor.signedIn}
+          onSignIn={() => {
+            setPrompt(null);
+            visitor.onSignIn();
+          }}
+          onClose={() => {
+            setPrompt(null);
+            setPromptClosed((n) => n + 1);
+          }}
         />
       )}
       {overlays}

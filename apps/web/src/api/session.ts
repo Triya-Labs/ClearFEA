@@ -4,6 +4,7 @@
 
 import { type SessionUser, type SignInOptions, validateSessionResponse, validateSignInOptions } from "@clearfea/spec";
 import { WORKBENCH_PATH } from "../pages";
+import { examplePath, visitedExample } from "../visit/address";
 import { type ApiResult, apiRequest } from "./request";
 
 export async function fetchSession(): Promise<ApiResult<SessionUser>> {
@@ -30,16 +31,19 @@ export function fetchSignInOptions(): Promise<ApiResult<SignInOptions>> {
 
 /**
  * Starts Google sign-in: the API answers with Google's address, and the browser goes there.
- * Google sends it back to the workbench, signed in, or with `?error=<code>` when refused.
+ * Google sends it back to the workbench, signed in, or with `?error=<code>` when refused. From an
+ * example opened read-only (M19.7b) it comes back to that example.
  */
 export async function startGoogleSignIn(): Promise<ApiResult<undefined>> {
+  const example = visitedExample();
+  const back = example === null ? WORKBENCH_PATH : examplePath(example);
   let response: Response;
   try {
     response = await fetch("/api/auth/sign-in/social", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify({ provider: "google", callbackURL: WORKBENCH_PATH, errorCallbackURL: WORKBENCH_PATH }),
+      body: JSON.stringify({ provider: "google", callbackURL: back, errorCallbackURL: WORKBENCH_PATH }),
     });
   } catch {
     return { kind: "error", problem: "ClearFEA's server did not answer. Check your internet connection and try again in a minute." };

@@ -2,7 +2,8 @@
 // The open project and its unit system (M2.1, ADR-038; one of many since M14.3, ADR-114). Until
 // the project has loaded, or if it cannot be loaded, the table's default system is used, so the
 // app never waits on it. A system chosen before the project has loaded wins over the loaded one.
-// Opening the project records it for Recent on the home page.
+// Opening the project records it for Recent on the home page. An example opened read-only
+// (M19.7b) is recorded nowhere, and a system chosen for it is kept in the page alone.
 
 import { type ProjectView, unitsTable } from "@clearfea/spec";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -14,7 +15,7 @@ export type ProjectState =
   | { kind: "open"; project: ProjectView }
   | { kind: "unavailable"; problem: string };
 
-export function useProject(projectId: string, signedIn: boolean, onSignedOut: (problem: string) => void) {
+export function useProject(projectId: string, signedIn: boolean, onSignedOut: (problem: string) => void, readOnly = false) {
   const [state, setState] = useState<ProjectState>({ kind: "loading" });
   const [unitSystem, setUnitSystem] = useState(unitsTable.defaultSystem);
   const [problem, setProblem] = useState<string | undefined>();
@@ -49,12 +50,12 @@ export function useProject(projectId: string, signedIn: boolean, onSignedOut: (p
         setUnitSystem(project.unitSystem);
         setProblem(undefined);
       }
-      void markProjectOpened(projectId);
+      if (!readOnly) void markProjectOpened(projectId);
     });
     return () => {
       current = false;
     };
-  }, [projectId, signedIn, onSignedOut]);
+  }, [projectId, signedIn, onSignedOut, readOnly]);
 
   /** Chooses another system; shown at once, and put back if the API refuses it. */
   const changeUnitSystem = useCallback(
@@ -62,6 +63,7 @@ export function useProject(projectId: string, signedIn: boolean, onSignedOut: (p
       chosen.current = true;
       const before = unitSystem;
       setUnitSystem(next);
+      if (readOnly) return;
       setSaving(true);
       const result = await changeProject(projectId, { unitSystem: next });
       setSaving(false);
@@ -73,7 +75,7 @@ export function useProject(projectId: string, signedIn: boolean, onSignedOut: (p
       if (result.kind === "signedOut") onSignedOut(result.problem);
       else setProblem(`The unit system was not changed: ${result.problem}`);
     },
-    [projectId, unitSystem, onSignedOut],
+    [projectId, unitSystem, onSignedOut, readOnly],
   );
 
   /** Takes a newer view of the project, for example once its thumbnail is stored. */
