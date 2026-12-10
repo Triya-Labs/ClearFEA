@@ -10,6 +10,8 @@ import {
 } from "@clearfea/spec";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildApp } from "../src/buildWorker";
+import { openDefaults } from "../src/extensions";
 import { app } from "../src/index";
 import type { Env } from "../src/env";
 
@@ -41,7 +43,7 @@ function remember(jar: Jar, response: Response): void {
 function call(
   method: string,
   path: string,
-  options: { jar?: Jar; json?: unknown; config?: Env } = {},
+  options: { jar?: Jar; json?: unknown; config?: Env; server?: typeof app } = {},
 ): Promise<Response> {
   const headers: Record<string, string> = { Origin: "http://localhost" };
   if (options.json !== undefined) headers["Content-Type"] = "application/json";
@@ -54,7 +56,7 @@ function call(
     body: options.json === undefined ? undefined : JSON.stringify(options.json),
     redirect: "manual",
   });
-  return Promise.resolve(app.fetch(request, options.config ?? GOOGLE));
+  return Promise.resolve((options.server ?? app).fetch(request, options.config ?? GOOGLE));
 }
 
 /** An unsigned ID token: Better Auth reads the code flow's token from Google's own answer. */
@@ -113,10 +115,12 @@ beforeEach(async () => {
 async function signInWithGoogle(
   who: { sub: string; email: string; verified?: boolean; name?: string },
   jar: Jar = new Map(),
+  server: typeof app = app,
 ): Promise<{ location: URL; jar: Jar }> {
   account = { verified: true, name: "Test Person", ...who };
   const start = await call("POST", "/api/auth/sign-in/social", {
     jar,
+    server,
     json: { provider: "google", callbackURL: "/app", errorCallbackURL: "/app" },
   });
   expect(start.status, await start.clone().text()).toBe(200);
@@ -127,14 +131,14 @@ async function signInWithGoogle(
   expect(google.searchParams.get("redirect_uri")).toBe("http://localhost/api/auth/callback/google");
   const state = google.searchParams.get("state") ?? "";
 
-  const callback = await call("GET", `/api/auth/callback/google?code=test-code&state=${encodeURIComponent(state)}`, { jar });
+  const callback = await call("GET", `/api/auth/callback/google?code=test-code&state=${encodeURIComponent(state)}`, { jar, server });
   expect(callback.status, await callback.clone().text()).toBe(302);
   remember(jar, callback);
   return { location: new URL(callback.headers.get("Location") ?? "", "http://localhost"), jar };
 }
 
-async function sessionUser(jar: Jar) {
-  const response = await call("GET", "/api/session", { jar });
+async function sessionUser(jar: Jar, server: typeof app = app) {
+  const response = await call("GET", "/api/session", { jar, server });
   if (response.status !== 200) return { status: response.status, user: null };
   const checked = validateSessionResponse(await response.json());
   if (!checked.ok) throw new Error(checked.errors.join(" "));
@@ -177,9 +181,25 @@ describe("Google sign-in", () => {
     expect(location.searchParams.get("error")).toBe("NOT_INVITED");
   });
 
+  it("never makes the admin of an address Google has not verified, even when a server's own rule lets it in (M19.9)", async () => {
+    // A server's own rule (abuse.checkSignUp) that lets every address in, verified or not: the
+    // first-admin rule must still ask that Google verified the ADMIN_EMAIL address.
+    const everyone = buildApp({ ...openDefaults, abuse: { ...openDefaults.abuse, checkSignUp: async () => ({ allow: true }) } });
+    const { location, jar } = await signInWithGoogle({ sub: "g-admin", email: ADMIN, verified: false }, new Map(), everyone);
+    expect(location.searchParams.get("error")).toBeNull();
+    const signedIn = await sessionUser(jar, everyone);
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.user?.admin).toBe(false);
+    const row = await env.DB.prepare("SELECT role FROM users WHERE lower(email) = lower(?)").bind(ADMIN).first<{ role: string }>();
+    expect(row?.role).toBe("user");
+    expect((await call("GET", "/api/admin", { jar, server: everyone })).status).toBe(404);
+    const made = await env.DB.prepare("SELECT COUNT(*) AS n FROM events WHERE json_extract(detail, '$.action') = 'first_admin'").first<{ n: number }>();
+    expect(made?.n).toBe(0);
+  });
+
   it("lets in an address the admin added, and locks it out again when it is removed", async () => {
     const { jar: admin } = await signInWithGoogle({ sub: "g-admin", email: ADMIN });
-    const added = await call("POST", "/api/admin/allowed", { jar: admin, json: { email: "  Colleague@Gmail.com " } });
+    const added = await call("POST", "/api/admin/allowed", { jar: admin, json: { email: "  Colleague@Gmail.com ", reason: "Invited to try the beta." } });
     expect(added.status).toBe(200);
     const view = validateAdminResponse(await added.json());
     expect(view.ok && view.value.allowed.map((a) => a.email)).toEqual(["colleague@gmail.com"]);
@@ -200,7 +220,7 @@ describe("Google sign-in", () => {
       ]),
     );
 
-    const removed = await call("DELETE", "/api/admin/allowed/colleague%40gmail.com", { jar: admin });
+    const removed = await call("DELETE", "/api/admin/allowed/colleague%40gmail.com", { jar: admin, json: { reason: "Left the beta." } });
     expect(removed.status).toBe(200);
     // Signed out at once, and refused at the next sign-in although the user row stays.
     expect((await sessionUser(colleague)).status).toBe(401);
@@ -270,13 +290,13 @@ describe("Google sign-in", () => {
     const { jar: admin } = await signInWithGoogle({ sub: "g-admin", email: ADMIN });
     await signInWithGoogle({ sub: "g-stranger", email: "stranger@gmail.com" });
     await signInWithGoogle({ sub: "g-unverified", email: "unverified@gmail.com", verified: false });
-    expect((await call("POST", "/api/admin/allowed", { jar: admin, json: { email: "Colleague@Gmail.com" } })).status).toBe(200);
+    expect((await call("POST", "/api/admin/allowed", { jar: admin, json: { email: "Colleague@Gmail.com", reason: "Invited to try the beta." } })).status).toBe(200);
     await signInWithGoogle({ sub: "g-colleague", email: "colleague@gmail.com" });
-    expect((await call("DELETE", "/api/admin/allowed/colleague%40gmail.com", { jar: admin })).status).toBe(200);
+    expect((await call("DELETE", "/api/admin/allowed/colleague%40gmail.com", { jar: admin, json: { reason: "Left the beta." } })).status).toBe(200);
     // Refused at session creation now, as a known user.
     await signInWithGoogle({ sub: "g-colleague", email: "colleague@gmail.com" });
     expect((await call("PUT", "/api/admin/machine-sizes/large", { jar: admin, json: { enabled: true } })).status).toBe(200);
-    expect((await call("PUT", "/api/admin/machine-hours-cap", { jar: admin, json: { hours: 60 } })).status).toBe(200);
+    expect((await call("PUT", "/api/admin/machine-hours-cap", { jar: admin, json: { hours: 60, reason: "  Budget for the month.  " } })).status).toBe(200);
     // Refused changes are not actions.
     expect((await call("PUT", "/api/admin/machine-sizes/medium", { jar: admin, json: { enabled: false } })).status).toBe(400);
 
@@ -292,6 +312,14 @@ describe("Google sign-in", () => {
       answer.value.events.reverse().map((e) => [e.kind, e.level, e.userId, e.message, e.detail]),
     ).toEqual([
       ["sign_in", "info", adminId, "admin.person@gmail.com signed in with Google.", { method: "google", email: "admin.person@gmail.com" }],
+      // The first-admin rule (M19.9, ADR-186): ADMIN_EMAIL's verified address, while no user held the role.
+      [
+        "admin_action",
+        "info",
+        adminId,
+        "admin.person@gmail.com became the first admin: it is the address ADMIN_EMAIL names, and no user held the admin role.",
+        { action: "first_admin", email: "admin.person@gmail.com" },
+      ],
       [
         "sign_in_refused",
         "warning",
@@ -306,14 +334,14 @@ describe("Google sign-in", () => {
         "A Google sign-in as unverified@gmail.com was refused: Google has not verified the address.",
         { method: "google", email: "unverified@gmail.com", reason: "unverified" },
       ],
-      ["admin_action", "info", adminId, "Invited colleague@gmail.com.", { action: "allowlist_add", email: "colleague@gmail.com" }],
+      ["admin_action", "info", adminId, "Invited colleague@gmail.com.", { action: "allowlist_add", email: "colleague@gmail.com", reason: "Invited to try the beta." }],
       ["sign_in", "info", colleagueId, "colleague@gmail.com signed in with Google.", { method: "google", email: "colleague@gmail.com" }],
       [
         "admin_action",
         "info",
         adminId,
         "Removed colleague@gmail.com from the invited addresses and ended their sessions.",
-        { action: "allowlist_remove", email: "colleague@gmail.com" },
+        { action: "allowlist_remove", email: "colleague@gmail.com", reason: "Left the beta." },
       ],
       [
         "sign_in_refused",
@@ -323,7 +351,7 @@ describe("Google sign-in", () => {
         { method: "google", email: "colleague@gmail.com", reason: "not_invited" },
       ],
       ["admin_action", "info", adminId, "Switched the large machine size on.", { action: "machine_size", size: "large", enabled: true }],
-      ["admin_action", "info", adminId, "Set the monthly machine-hours cap to 60 h.", { action: "machine_hours_cap", hours: 60 }],
+      ["admin_action", "info", adminId, "Set the monthly machine-hours cap to 60 h.", { action: "machine_hours_cap", hours: 60, reason: "Budget for the month." }],
     ]);
   });
 

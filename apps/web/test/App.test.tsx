@@ -304,6 +304,7 @@ describe("admin page (M10.3)", () => {
           jobsThisMonth: 7,
           failedJobsThisMonth: 2,
           allowed: true,
+          role: "admin",
         },
       ],
       machines: "cloud",
@@ -362,15 +363,35 @@ describe("admin page (M10.3)", () => {
     const users = within(page).getByRole("table", { name: "Users" });
     expect(within(users).getByText("7")).toBeTruthy();
     expect(within(users).getByText("2")).toBeTruthy();
+    // The role is shown (M19.9, ADR-186).
+    expect(within(users).getByRole("columnheader", { name: "Role" })).toBeTruthy();
+    expect(within(users).getByText("Admin")).toBeTruthy();
     fireEvent.change(within(page).getByLabelText("Email address"), { target: { value: "colleague@gmail.com" } });
-    fireEvent.click(within(page).getByRole("button", { name: "Add" }));
+    // Adding demands a reason (ADR-186 item 5): Add waits for one.
+    const add = within(page).getByRole("button", { name: "Add" }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    fireEvent.change(within(page).getByLabelText("Reason"), { target: { value: "   " } });
+    expect(add.disabled).toBe(true);
+    fireEvent.change(within(page).getByLabelText("Reason"), { target: { value: " Joins the pilot. " } });
+    fireEvent.click(add);
     expect(await within(page).findByText("colleague@gmail.com")).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/admin/allowed",
-      expect.objectContaining({ method: "POST", body: JSON.stringify({ email: "colleague@gmail.com" }) }),
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ email: "colleague@gmail.com", reason: "Joins the pilot." }) }),
     );
+    expect((within(page).getByLabelText("Reason") as HTMLInputElement).value).toBe("");
+    // Removing asks first, with a reason of its own.
     fireEvent.click(within(page).getByRole("button", { name: "Remove colleague@gmail.com" }));
+    expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining("/api/admin/allowed/"), expect.anything());
+    const yes = within(page).getByRole("button", { name: "Yes, remove" }) as HTMLButtonElement;
+    expect(yes.disabled).toBe(true);
+    fireEvent.change(within(page).getByLabelText("Reason for removing colleague@gmail.com"), { target: { value: "Pilot ended." } });
+    fireEvent.click(yes);
     expect(await within(page).findByText("Nobody else is invited yet.")).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/admin/allowed/colleague%40gmail.com",
+      expect.objectContaining({ method: "DELETE", body: JSON.stringify({ reason: "Pilot ended." }) }),
+    );
     fireEvent.click(within(page).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("region", { name: "Admin" })).toBeNull();
   });
@@ -395,12 +416,16 @@ describe("admin page (M10.3)", () => {
     expect(medium.checked && medium.disabled).toBe(true);
     expect(within(sizes).getByText("8 vCPU, 32 GB")).toBeTruthy();
     expect(large.checked).toBe(false);
+    // A reason is taken, not demanded (ADR-186 item 5); the one typed goes with the next change.
+    const reason = within(await screen.findByRole("region", { name: "Reason for a change" })).getByLabelText("Reason (optional)") as HTMLInputElement;
+    fireEvent.change(reason, { target: { value: "Bigger models this week." } });
     fireEvent.click(large);
     await waitFor(() => expect(large.checked).toBe(true));
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/admin/machine-sizes/large",
-      expect.objectContaining({ method: "PUT", body: JSON.stringify({ enabled: true }) }),
+      expect.objectContaining({ method: "PUT", body: JSON.stringify({ enabled: true, reason: "Bigger models this week." }) }),
     );
+    await waitFor(() => expect(reason.value).toBe(""));
   });
 
   it("shows the solver machines and sets the monthly hours limit under Settings (M10.7, M13.3)", async () => {
@@ -585,6 +610,7 @@ describe("admin dashboard (M13.2)", () => {
             jobsThisMonth: 0,
             failedJobsThisMonth: 0,
             allowed: true,
+            role: "user",
           },
         ],
         machines: "vps",
@@ -671,7 +697,17 @@ describe("admin dashboard (M13.2)", () => {
     expect(within(details).getByText("No worker has taken it yet.")).toBeTruthy();
     fireEvent.click(within(details).getByRole("button", { name: "Cancel job" }));
     expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining("/cancel"), expect.anything());
-    fireEvent.click(within(details).getByRole("button", { name: "Yes, cancel it" }));
+    // Cancel demands a reason (M19.9, ADR-186 item 5).
+    const yes = within(details).getByRole("button", { name: "Yes, cancel it" }) as HTMLButtonElement;
+    expect(yes.disabled).toBe(true);
+    fireEvent.change(within(details).getByLabelText("Reason"), { target: { value: "The user asked by mail." } });
+    fireEvent.click(yes);
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/jobs/11111111-2222-4333-8444-555555555555/cancel",
+        expect.objectContaining({ method: "POST", body: JSON.stringify({ reason: "The user asked by mail." }) }),
+      ),
+    );
     await waitFor(() => expect(within(details).getByTestId("job-status").textContent).toBe("Failed"));
     expect(within(details).getByText(/The user was told: The run was stopped by the ClearFEA administrator/)).toBeTruthy();
     expect(within(details).queryByRole("button", { name: "Cancel job" })).toBeNull();
@@ -723,11 +759,19 @@ describe("admin dashboard (M13.2)", () => {
       "GET /api/admin/overview": overview(),
       "GET /api/admin/events?limit=100": {
         status: 200,
-        body: { events: [event(2, "host_offline", "The solver host vps-1 has not checked in."), event(1, "admin_action", "Resumed the queue.")] },
+        body: {
+          events: [
+            event(2, "host_offline", "The solver host vps-1 has not checked in."),
+            // A refused sign-in keeps a code word under the same name; only an admin action shows a reason.
+            { ...event(3, "sign_in_refused", "A sign-in was refused."), detail: { method: "google", reason: "not_invited" } },
+            event(1, "admin_action", "Resumed the queue."),
+          ],
+        },
       },
       "GET /api/admin/events?kind=admin_action&limit=100": {
         status: 200,
-        body: { events: [event(1, "admin_action", "Resumed the queue.")] },
+        // An admin action shows the reason stated with it (M19.9, ADR-186).
+        body: { events: [{ ...event(1, "admin_action", "Resumed the queue."), detail: { action: "queue_resume", reason: "Host back." } }] },
       },
       "GET /api/admin/events?kind=admin_action&before=2026-10-22T00%3A00%3A00.000Z&limit=100": {
         status: 200,
@@ -740,9 +784,12 @@ describe("admin dashboard (M13.2)", () => {
     const table = await screen.findByRole("table", { name: "Events" });
     expect(within(table).getByText("The solver host vps-1 has not checked in.")).toBeTruthy();
     expect(within(table).getByText("Host offline")).toBeTruthy();
+    expect(within(table).getByText("A sign-in was refused.")).toBeTruthy();
+    expect(within(table).queryByText(/Reason:/)).toBeNull();
     fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "admin_action" } });
     await waitFor(() => expect(screen.queryByText("The solver host vps-1 has not checked in.")).toBeNull());
     expect(screen.getByText("Resumed the queue.")).toBeTruthy();
+    expect(screen.getByText("Reason: Host back.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("To (UTC)"), { target: { value: "2026-10-21" } });
     await waitFor(() => expect(screen.queryByText("Resumed the queue.")).toBeNull());
     expect(screen.getByText("No events match.")).toBeTruthy();

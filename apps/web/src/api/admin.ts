@@ -27,16 +27,25 @@ export function fetchAdmin(): Promise<ApiResult<AdminResponse>> {
   return apiRequest("GET", "/api/admin", validateAdminResponse);
 }
 
-export function addAllowed(email: string): Promise<ApiResult<AdminResponse>> {
-  return apiRequest("POST", "/api/admin/allowed", validateAdminResponse, { email });
+// A reason (M19.9, ADR-186 item 5) is demanded by the allowlist changes, cancel and re-queue, and
+// taken by the others; one that is only taken is left out of the body when none is given.
+
+/** The body's `reason`, present only when one is given. */
+const withReason = (reason: string | undefined) => (reason === undefined ? {} : { reason });
+
+export function addAllowed(email: string, reason: string): Promise<ApiResult<AdminResponse>> {
+  return apiRequest("POST", "/api/admin/allowed", validateAdminResponse, { email, reason });
 }
 
-export function removeAllowed(email: string): Promise<ApiResult<AdminResponse>> {
-  return apiRequest("DELETE", `/api/admin/allowed/${encodeURIComponent(email)}`, validateAdminResponse);
+export function removeAllowed(email: string, reason: string): Promise<ApiResult<AdminResponse>> {
+  return apiRequest("DELETE", `/api/admin/allowed/${encodeURIComponent(email)}`, validateAdminResponse, { reason });
 }
 
-export function switchCloudSize(name: string, enabled: boolean): Promise<ApiResult<AdminResponse>> {
-  return apiRequest("PUT", `/api/admin/machine-sizes/${encodeURIComponent(name)}`, validateAdminResponse, { enabled });
+export function switchCloudSize(name: string, enabled: boolean, reason?: string): Promise<ApiResult<AdminResponse>> {
+  return apiRequest("PUT", `/api/admin/machine-sizes/${encodeURIComponent(name)}`, validateAdminResponse, {
+    enabled,
+    ...withReason(reason),
+  });
 }
 
 // The dashboard (M13.2, ADR-127): the Overview with pause and resume, every user's jobs with their
@@ -46,8 +55,8 @@ export function fetchOverview(): Promise<ApiResult<OverviewResponse>> {
   return apiRequest("GET", "/api/admin/overview", validateOverviewResponse);
 }
 
-export function setQueuePaused(paused: boolean): Promise<ApiResult<OverviewResponse>> {
-  return apiRequest("PUT", "/api/admin/queue-paused", validateOverviewResponse, { paused });
+export function setQueuePaused(paused: boolean, reason?: string): Promise<ApiResult<OverviewResponse>> {
+  return apiRequest("PUT", "/api/admin/queue-paused", validateOverviewResponse, { paused, ...withReason(reason) });
 }
 
 /** Query values of a list route, leaving out the ones not set. */
@@ -86,8 +95,8 @@ export function fetchAdminJobLog(jobId: string, after: number): Promise<ApiResul
   );
 }
 
-export function adminJobAction(jobId: string, action: "cancel" | "requeue"): Promise<ApiResult<AdminJobResponse>> {
-  return apiRequest("POST", `/api/admin/jobs/${encodeURIComponent(jobId)}/${action}`, validateAdminJobResponse);
+export function adminJobAction(jobId: string, action: "cancel" | "requeue", reason: string): Promise<ApiResult<AdminJobResponse>> {
+  return apiRequest("POST", `/api/admin/jobs/${encodeURIComponent(jobId)}/${action}`, validateAdminJobResponse, { reason });
 }
 
 export function fetchEvents(filter: {
@@ -113,8 +122,11 @@ export function fetchSettings(): Promise<ApiResult<SettingsResponse>> {
 }
 
 /** Sets a setting's stored value (bytes, seconds, cents), not the value as shown. */
-export function setSetting(name: string, value: number): Promise<ApiResult<SettingsResponse>> {
-  return apiRequest("PUT", `/api/admin/settings/${encodeURIComponent(name)}`, validateSettingsResponse, { value });
+export function setSetting(name: string, value: number, reason?: string): Promise<ApiResult<SettingsResponse>> {
+  return apiRequest("PUT", `/api/admin/settings/${encodeURIComponent(name)}`, validateSettingsResponse, {
+    value,
+    ...withReason(reason),
+  });
 }
 
 export function fetchCosts(month: string): Promise<ApiResult<CostsResponse>> {

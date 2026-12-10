@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The dashboard's Jobs and runs (M13.2, ADR-127): every user's jobs, newest first, by status,
 // type, user and day; a job's details with its tries' statistics (M12.3) and its log; and the admin's cancel
-// (uncharged, at once) and re-queue (for a job whose worker hangs). Read when opened, filtered or
-// refreshed, not polled.
+// (uncharged, at once) and re-queue (for a job whose worker hangs), each with the reason the admin
+// states (M19.9, ADR-186). Read when opened, filtered or refreshed, not polled.
 
 import type { AdminJob, JobTry } from "@clearfea/spec";
 import { useCallback, useEffect, useState } from "react";
 import { adminJobAction, fetchAdminJobLog, fetchAdminJobs, fetchJobTries } from "../api/admin";
+import { ReasonField, reasonOf } from "./Reason";
 import type { ApiResult } from "../api/request";
 import { ANY_USER_OR_DAY, dayBounds, type UserAndDays, UserAndDayFilters } from "./filters";
 import { bytes, duration, hours, utc } from "./format";
@@ -204,6 +205,7 @@ function JobDetails({ job, answerOf, onChanged }: { job: AdminJob; answerOf: Ans
   const [tries, setTries] = useState<JobTry[] | null>(null);
   const [log, setLog] = useState<{ text: string; next: number; more: boolean } | null>(null);
   const [confirming, setConfirming] = useState<"cancel" | "requeue" | null>(null);
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
   const read = useCallback(async () => {
@@ -222,11 +224,18 @@ function JobDetails({ job, answerOf, onChanged }: { job: AdminJob; answerOf: Ans
     if (answer !== undefined) setLog({ text: log.text + answer.text, next: answer.next, more: answer.more });
   }
 
+  function confirm(action: "cancel" | "requeue" | null) {
+    setConfirming(action);
+    setReason("");
+  }
+
   async function act(action: "cancel" | "requeue") {
+    const stated = reasonOf(reason);
+    if (stated === undefined) return;
     setBusy(true);
-    const answer = answerOf(await adminJobAction(job.id, action));
+    const answer = answerOf(await adminJobAction(job.id, action, stated));
     setBusy(false);
-    setConfirming(null);
+    confirm(null);
     if (answer === undefined) return;
     onChanged(answer.job);
     await read();
@@ -269,11 +278,11 @@ function JobDetails({ job, answerOf, onChanged }: { job: AdminJob; answerOf: Ans
         <div className="admin-actions">
           {confirming === null ? (
             <>
-              <button type="button" disabled={busy} onClick={() => setConfirming("cancel")}>
+              <button type="button" disabled={busy} onClick={() => confirm("cancel")}>
                 Cancel job
               </button>
               {held && job.stopRequested === null && (
-                <button type="button" disabled={busy} onClick={() => setConfirming("requeue")}>
+                <button type="button" disabled={busy} onClick={() => confirm("requeue")}>
                   Queue again
                 </button>
               )}
@@ -285,10 +294,11 @@ function JobDetails({ job, answerOf, onChanged }: { job: AdminJob; answerOf: Ans
                   ? "End this job now? Its user is told the administrator stopped it, and no solver time is counted."
                   : "Take this job from its worker and queue it again? It starts over, and the stopped try is not counted."}
               </span>
-              <button type="button" disabled={busy} onClick={() => void act(confirming)}>
+              <ReasonField value={reason} onChange={setReason} required />
+              <button type="button" disabled={busy || reasonOf(reason) === undefined} onClick={() => void act(confirming)}>
                 {confirming === "cancel" ? "Yes, cancel it" : "Yes, queue it again"}
               </button>
-              <button type="button" className="link-button" disabled={busy} onClick={() => setConfirming(null)}>
+              <button type="button" className="link-button" disabled={busy} onClick={() => confirm(null)}>
                 Keep it
               </button>
             </>

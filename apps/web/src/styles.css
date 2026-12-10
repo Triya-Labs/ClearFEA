@@ -3013,6 +3013,51 @@ details > summary {
   margin: 16px 0 6px;
 }
 
+/* The reason an admin states for an action (M19.9, ADR-186). */
+.admin-actions .admin-reason {
+  flex: 1;
+  min-width: 14rem;
+}
+
+/* The invite form wraps its reason onto a line of its own in a narrow card. */
+.admin-add-wrap {
+  flex-wrap: wrap;
+}
+
+.admin-add-wrap .field {
+  flex: 1 1 12rem;
+}
+
+.admin-allowed li:has(.admin-confirm) {
+  flex-wrap: wrap;
+}
+
+.admin-confirm {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-confirm .admin-reason {
+  flex: 1 1 12rem;
+}
+
+.admin-reason-card {
+  margin-bottom: 12px;
+}
+
+.admin-reason-card .sheet-note {
+  margin: 6px 0 0;
+}
+
+.admin-event-reason {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 .admin-log {
   max-height: 360px;
   overflow: auto;

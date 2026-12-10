@@ -6,8 +6,10 @@
 // ADR-113, ADR-125), and the dashboard's Overview with pause and resume, and every user's jobs with
 // their logs, cancel and re-queue (M13.2, ADR-127), and every setting and each month's costs
 // (M13.3, ADR-128), and every table as CSV or Excel by date range (M13.4, ADR-129), and the alerts
-// on the Overview (M13.5, ADR-130). Only the admin (ADMIN_EMAIL) reaches them; to
-// anyone else they answer as if they did not exist. Shapes: packages/spec/schemas/admin.schema.json.
+// on the Overview (M13.5, ADR-130). Only a user with the admin role reaches them (M19.9, ADR-186);
+// to anyone else they answer as if they did not exist. Cancel, re-queue and allowlist changes
+// demand a reason and the settings, machine sizes and pause switch take one (ADR-186 item 5); each
+// is stored with the action's audit event. Shapes: packages/spec/schemas/admin.schema.json.
 
 import {
   type AdminAlert,
@@ -24,6 +26,8 @@ import {
   type OverviewResponse,
   type SettingsResponse,
   validateAddAllowedRequest,
+  validateJobActionRequest,
+  validateRemoveAllowedRequest,
   validateSetMachineHoursCapRequest,
   validateSetQueuePausedRequest,
   validateSetSettingRequest,
@@ -51,7 +55,7 @@ import {
   setSetting,
 } from "../db/settings";
 import { latestHostLoad, listHostLoad, listTries, type RecentFaults, recentFaults } from "../db/stats";
-import { getUser } from "../db/users";
+import { isAdmin } from "../db/users";
 import type { Env } from "../env";
 import { toCsv, toXlsx } from "../export/sheet";
 import { EXPORT_TABLES, type ExportTable, exportTable, isSnapshot, MAX_EXPORT_ROWS, type Range } from "../export/tables";
@@ -64,12 +68,54 @@ export const admin = new Hono<SessionEnv>();
 
 const NOT_FOUND = "There is no such page.";
 
-/** Refuses everyone but the admin, with the same 404 an unknown address gets. */
+/**
+ * Refuses everyone without the admin role, with the same 404 an unknown address gets. The role
+ * alone decides (M19.9, ADR-186): ADMIN_EMAIL is not read here.
+ */
 const requireAdmin: MiddlewareHandler<SessionEnv> = async (c, next) => {
-  const user = await getUser(c.env.DB, c.var.userId);
-  if (user === null || !isAdminEmail(user.email, c.env.ADMIN_EMAIL)) return c.json({ error: NOT_FOUND }, 404);
+  if (!(await isAdmin(c.env.DB, c.var.userId))) return c.json({ error: NOT_FOUND }, 404);
   await next();
 };
+
+/** Longest reason an admin may state, as admin.schema.json's AdminReason says. */
+const MAX_REASON = 500;
+
+/** Said when a demanded reason is missing or blank (ADR-186 item 5). */
+export const REASON_WANTED = `State a reason for this, in up to ${MAX_REASON} characters, and try again. Nothing was changed.`;
+
+/** Said when a reason that is only taken is given blank. */
+const REASON_BLANK = "A reason, when given, holds some words. Write one or leave the reason out, and try again. Nothing was changed.";
+
+const REASON_LONG = `Keep the reason to ${MAX_REASON} characters and try again. Nothing was changed.`;
+
+/**
+ * Reads a body with a `reason` (ADR-186 item 5): demanded, or only taken. A reason that is
+ * missing where it is demanded, blank, or too long is refused in its own words (`ofReason`) before
+ * the rest of the body is checked; any other fault is the schema's. The reason comes back trimmed,
+ * or null when none was given.
+ */
+async function readReasoned<T extends { reason?: string }>(
+  request: Request,
+  validate: Parameters<typeof readBody<T>>[1],
+  name: string,
+  demanded: boolean,
+): Promise<{ value: T; reason: string | null } | { error: string; ofReason: boolean }> {
+  const raw: unknown = await request
+    .clone()
+    .json()
+    .catch(() => undefined);
+  const given = raw !== null && typeof raw === "object" ? (raw as { reason?: unknown }).reason : undefined;
+  if (given === undefined) {
+    if (demanded) return { error: REASON_WANTED, ofReason: true };
+  } else if (typeof given !== "string" || given.trim() === "") {
+    return { error: demanded ? REASON_WANTED : REASON_BLANK, ofReason: true };
+  } else if (given.length > MAX_REASON) {
+    return { error: REASON_LONG, ofReason: true };
+  }
+  const body = await readBody(request, validate, name, "admin.schema.json");
+  if ("error" in body) return { error: body.error, ofReason: false };
+  return { value: body.value, reason: body.value.reason?.trim() ?? null };
+}
 
 admin.use("*", requireUser, requireAdmin);
 
@@ -100,32 +146,37 @@ async function view(db: D1Database, env: Env): Promise<AdminResponse> {
 admin.get("/", async (c) => c.json(await view(c.env.DB, c.env)));
 
 admin.post("/allowed", async (c) => {
-  const body = await readBody(c.req.raw, validateAddAllowedRequest, "AddAllowedRequest", "admin.schema.json");
+  const body = await readReasoned(c.req.raw, validateAddAllowedRequest, "AddAllowedRequest", true);
   if ("error" in body) {
-    return c.json({ error: "Type one email address, such as colleague@gmail.com, and try again." }, 400);
+    return c.json({ error: body.ofReason ? body.error : "Type one email address, such as colleague@gmail.com, and try again." }, 400);
   }
   if (isAdminEmail(body.value.email, c.env.ADMIN_EMAIL)) {
-    return c.json({ error: "That is the admin's own address, which can always sign in. Nothing was added." }, 400);
+    return c.json({ error: "That is the address ADMIN_EMAIL names, which can always sign in. Nothing was added." }, 400);
   }
   await addAllowed(c.env.DB, body.value.email);
   const email = normalEmail(body.value.email);
-  await recordAdminAction(c.env.DB, c.var.userId, `Invited ${email}.`, { action: "allowlist_add", email });
+  await recordAdminAction(c.env.DB, c.var.userId, `Invited ${email}.`, { action: "allowlist_add", email }, { reason: body.reason });
   return c.json(await view(c.env.DB, c.env));
 });
 
 admin.delete("/allowed/:email", async (c) => {
+  const body = await readReasoned(c.req.raw, validateRemoveAllowedRequest, "RemoveAllowedRequest", true);
+  if ("error" in body) return c.json({ error: body.error }, 400);
   const removed = await removeAllowed(c.env.DB, c.req.param("email"));
   if (!removed) return c.json({ error: "That address is not on the list. Reload the admin page." }, 404);
   const email = normalEmail(c.req.param("email"));
-  await recordAdminAction(c.env.DB, c.var.userId, `Removed ${email} from the invited addresses and ended their sessions.`, {
-    action: "allowlist_remove",
-    email,
-  });
+  await recordAdminAction(
+    c.env.DB,
+    c.var.userId,
+    `Removed ${email} from the invited addresses and ended their sessions.`,
+    { action: "allowlist_remove", email },
+    { reason: body.reason },
+  );
   return c.json(await view(c.env.DB, c.env));
 });
 
 admin.put("/machine-sizes/:name", async (c) => {
-  const body = await readBody(c.req.raw, validateSwitchCloudSizeRequest, "SwitchCloudSizeRequest", "admin.schema.json");
+  const body = await readReasoned(c.req.raw, validateSwitchCloudSizeRequest, "SwitchCloudSizeRequest", false);
   if ("error" in body) return c.json({ error: body.error }, 400);
   const outcome = await switchCloudSize(c.env.DB, c.req.param("name"), body.value.enabled);
   if (outcome === "not_cloud") {
@@ -139,30 +190,30 @@ admin.put("/machine-sizes/:name", async (c) => {
   }
   const size = c.req.param("name");
   const { enabled } = body.value;
-  await recordAdminAction(c.env.DB, c.var.userId, `Switched the ${size} machine size ${enabled ? "on" : "off"}.`, {
-    action: "machine_size",
-    size,
-    enabled,
-  });
+  await recordAdminAction(
+    c.env.DB,
+    c.var.userId,
+    `Switched the ${size} machine size ${enabled ? "on" : "off"}.`,
+    { action: "machine_size", size, enabled },
+    { reason: body.reason },
+  );
   return c.json(await view(c.env.DB, c.env));
 });
 
 admin.put("/machine-hours-cap", async (c) => {
-  const body = await readBody(
-    c.req.raw,
-    validateSetMachineHoursCapRequest,
-    "SetMachineHoursCapRequest",
-    "admin.schema.json",
-  );
+  const body = await readReasoned(c.req.raw, validateSetMachineHoursCapRequest, "SetMachineHoursCapRequest", false);
   if ("error" in body) {
-    return c.json({ error: "Type a whole number of hours from 0 to 744, such as 60, and try again." }, 400);
+    return c.json({ error: body.ofReason ? body.error : "Type a whole number of hours from 0 to 744, such as 60, and try again." }, 400);
   }
   await setMachineHoursCap(c.env.DB, body.value.hours);
   const { hours } = body.value;
-  await recordAdminAction(c.env.DB, c.var.userId, `Set the monthly machine-hours cap to ${hours} h.`, {
-    action: "machine_hours_cap",
-    hours,
-  });
+  await recordAdminAction(
+    c.env.DB,
+    c.var.userId,
+    `Set the monthly machine-hours cap to ${hours} h.`,
+    { action: "machine_hours_cap", hours },
+    { reason: body.reason },
+  );
   return c.json(await view(c.env.DB, c.env));
 });
 
@@ -344,7 +395,7 @@ admin.get("/overview", async (c) => c.json(await overview(c.env)));
 
 /** Pauses or resumes the queue (ADR-127): while paused no job starts; running jobs finish. */
 admin.put("/queue-paused", async (c) => {
-  const body = await readBody(c.req.raw, validateSetQueuePausedRequest, "SetQueuePausedRequest", "admin.schema.json");
+  const body = await readReasoned(c.req.raw, validateSetQueuePausedRequest, "SetQueuePausedRequest", false);
   if ("error" in body) return c.json({ error: body.error }, 400);
   const { paused } = body.value;
   // Pausing a paused queue changes nothing, so it is not recorded twice.
@@ -354,6 +405,7 @@ admin.put("/queue-paused", async (c) => {
       c.var.userId,
       paused ? "Paused the queue: no job starts until it is resumed." : "Resumed the queue.",
       { action: paused ? "queue_pause" : "queue_resume" },
+      { reason: body.reason },
     );
   }
   return c.json(await overview(c.env));
@@ -444,6 +496,8 @@ const EXAMPLES_JOB = "This job belongs to the examples, which no signed-in user 
 
 /** Ends a queued, claimed or running job of any user, counting nothing, and records who did. */
 admin.post("/jobs/:id/cancel", async (c) => {
+  const body = await readReasoned(c.req.raw, validateJobActionRequest, "JobActionRequest", true);
+  if ("error" in body) return c.json({ error: body.error }, 400);
   const job = await jobForAdmin(c.env.DB, c.req.param("id"));
   if (job === null) return c.json({ error: NO_JOB }, 404);
   if (!adminCan("write", job)) return c.json({ error: EXAMPLES_JOB }, 403);
@@ -457,13 +511,15 @@ admin.post("/jobs/:id/cancel", async (c) => {
     c.var.userId,
     `Cancelled a ${JOB_NAME[job.type]} (${job.status}, try ${job.attempt}); no solver time is counted.`,
     { action: "job_cancel", jobId: job.id, owner: job.ownerId, status: job.status, attempt: job.attempt },
-    job.id,
+    { jobId: job.id, reason: body.reason },
   );
   return c.json({ job: (await adminJob(c.env.DB, job.id)) as AdminJob } satisfies AdminJobResponse);
 });
 
 /** Takes a claimed or running job from its worker and queues it again, counting nothing. */
 admin.post("/jobs/:id/requeue", async (c) => {
+  const body = await readReasoned(c.req.raw, validateJobActionRequest, "JobActionRequest", true);
+  if ("error" in body) return c.json({ error: body.error }, 400);
   const job = await jobForAdmin(c.env.DB, c.req.param("id"));
   if (job === null) return c.json({ error: NO_JOB }, 404);
   if (!adminCan("write", job)) return c.json({ error: EXAMPLES_JOB }, 403);
@@ -488,7 +544,7 @@ admin.post("/jobs/:id/requeue", async (c) => {
     c.var.userId,
     `Queued a ${JOB_NAME[job.type]} again, taking it from ${job.claimedBy ?? "its worker"} on try ${job.attempt}.`,
     { action: "job_requeue", jobId: job.id, owner: job.ownerId, worker: job.claimedBy, attempt: job.attempt },
-    job.id,
+    { jobId: job.id, reason: body.reason },
   );
   return c.json({ job: (await adminJob(c.env.DB, job.id)) as AdminJob } satisfies AdminJobResponse);
 });
@@ -507,7 +563,8 @@ admin.get("/settings", async (c) => c.json(await settingsView(c.env.DB)));
 admin.put("/settings/:name", async (c) => {
   const definition = SETTINGS.find((entry) => entry.name === c.req.param("name"));
   if (definition === undefined) return c.json({ error: "There is no setting of that name. Reload the dashboard." }, 404);
-  const body = await readBody(c.req.raw, validateSetSettingRequest, "SetSettingRequest", "admin.schema.json");
+  const body = await readReasoned(c.req.raw, validateSetSettingRequest, "SetSettingRequest", false);
+  if ("error" in body && body.ofReason) return c.json({ error: body.error }, 400);
   const { value } = "error" in body ? { value: Number.NaN } : body.value;
   if (!Number.isInteger(value) || value < definition.min || value > definition.max) {
     return c.json(
@@ -524,6 +581,7 @@ admin.put("/settings/:name", async (c) => {
       c.var.userId,
       `Changed "${definition.label}" from ${shown(definition, previous)} to ${shown(definition, value)}.`,
       { action: "setting", name: definition.name, from: previous, to: value },
+      { reason: "error" in body ? null : body.reason },
     );
   }
   return c.json(await settingsView(c.env.DB));

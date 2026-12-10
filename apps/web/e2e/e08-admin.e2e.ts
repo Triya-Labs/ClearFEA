@@ -10,7 +10,9 @@
 // table as one Excel workbook on Export (M13.4), then raises the disk alert of a solver host that
 // checks in from its setting on Settings and clears it again (M13.5); bob sees no Admin and the admin routes
 // answer him as unknown addresses. Real Google sign-in is checked on the live site, with the
-// maintainer's OAuth client.
+// maintainer's OAuth client. Since M19.9 (ADR-186) alice is the admin by her role, made at her first
+// sign-in by ADMIN_EMAIL; inviting, removing and cancelling each ask for a reason, which she types,
+// and the event log shows it.
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
@@ -50,10 +52,14 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await expect(admin.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
     await admin.getByRole("tab", { name: "Users" }).click();
     await expect(admin.getByText("alice@clearfea.test")).toHaveCount(2);
+    await expect(admin.getByRole("table", { name: "Users" }).getByRole("row").filter({ hasText: "Alice (test user)" })).toContainText("Admin");
     await admin.getByLabel("Email address").fill("  Colleague.One@Example.com ");
+    await expect(admin.getByRole("button", { name: "Add" })).toBeDisabled();
+    await admin.getByLabel("Reason", { exact: true }).fill("Joins the pilot.");
     await admin.getByRole("button", { name: "Add" }).click();
     await expect(admin.getByText("colleague.one@example.com")).toBeVisible();
     await admin.getByLabel("Email address").fill("colleague.two@example.com");
+    await admin.getByLabel("Reason", { exact: true }).fill("Joins the pilot too.");
     await admin.getByRole("button", { name: "Add" }).click();
     await expect(admin.getByText("colleague.two@example.com")).toBeVisible();
     await expect(admin.getByRole("table", { name: "Users" }).getByText("Bob (test user)")).toBeVisible();
@@ -99,9 +105,13 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await expect(machines.getByText("of 60 h used this month")).toBeVisible();
 
     await admin.getByRole("tab", { name: "Users" }).click();
-    await admin.getByRole("button", { name: "Remove colleague.one@example.com" }).click();
-    await expect(admin.getByText("colleague.one@example.com")).toHaveCount(0);
-    await admin.getByRole("button", { name: "Remove colleague.two@example.com" }).click();
+    for (const address of ["colleague.one@example.com", "colleague.two@example.com"]) {
+      await admin.getByRole("button", { name: `Remove ${address}` }).click();
+      await expect(admin.getByRole("button", { name: "Yes, remove" })).toBeDisabled();
+      await admin.getByLabel(`Reason for removing ${address}`).fill("The pilot ended.");
+      await admin.getByRole("button", { name: "Yes, remove" }).click();
+      await expect(admin.getByText(address)).toHaveCount(0);
+    }
     await expect(admin.getByText("Nobody else is invited yet.")).toBeVisible();
   });
 
@@ -110,6 +120,7 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await admin.getByRole("tab", { name: "Overview" }).click();
     const queue = admin.getByRole("region", { name: "Queue" });
     await expect(queue.getByTestId("queue-state")).toContainText("Running");
+    await queue.getByLabel("Reason (optional)").fill("Restarting the host.");
     await queue.getByRole("button", { name: "Pause the queue" }).click();
     await expect(queue.getByTestId("queue-state")).toContainText("Paused");
     await expect(admin.getByRole("alert").filter({ hasText: "The queue is paused" })).toBeVisible();
@@ -130,6 +141,8 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await expect(details.getByTestId("job-status")).toContainText("Queued");
     await expect(details.getByText("No worker has taken it yet.")).toBeVisible();
     await details.getByRole("button", { name: "Cancel job" }).click();
+    await expect(details.getByRole("button", { name: "Yes, cancel it" })).toBeDisabled();
+    await details.getByLabel("Reason").fill("Queued while the host restarts.");
     await details.getByRole("button", { name: "Yes, cancel it" }).click();
     await expect(details.getByTestId("job-status")).toHaveText("Failed");
     await expect(details.getByText("stopped by the ClearFEA administrator")).toBeVisible();
@@ -144,9 +157,14 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     const events = admin.getByRole("table", { name: "Events" });
     await expect(events.getByText("Resumed the queue.")).toBeVisible();
     await expect(events.getByText("Cancelled a no-op job (queued, try 1); no solver time is counted.")).toBeVisible();
+    await expect(events.getByText("Reason: Queued while the host restarts.")).toBeVisible();
     await expect(events.getByText("Paused the queue: no job starts until it is resumed.")).toBeVisible();
+    await expect(events.getByText("Reason: Restarting the host.")).toBeVisible();
     await admin.getByLabel("Kind").selectOption("admin_action");
     await expect(events.getByText("Invited colleague.one@example.com.")).toBeVisible();
+    await expect(events.getByText("Reason: Joins the pilot.", { exact: true })).toBeVisible();
+    await expect(events.getByText("Reason: The pilot ended.")).toHaveCount(2);
+    await expect(events.getByText(/alice@clearfea\.test became the first admin/)).toBeVisible();
     await expect(events.getByText('Changed "Monthly limit of machine hours" from 60 h to 45 h.')).toBeVisible();
     await page.screenshot({ path: `${OUT}/e08-dashboard-events.png` });
 

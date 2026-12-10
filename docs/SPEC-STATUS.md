@@ -299,14 +299,15 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 
 | SPEC | Item | Status | Evidence | Oct | Plan | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 16.1 item 1 | A role on the user record | Not built | `api/session/index.ts` (`ADMIN_EMAIL`) | 31 | M19.9 | |
-| 16.1 item 2 | Every action logged, with a reason where it affects a user | Partly | `api/db/events.ts`, ADR-125 | 31 | M19.9 | Admin actions write events; none takes a reason |
+| 16.1 item 1 | A role on the user record | Built | `api/db/users.ts` (`isAdmin`, `makeFirstAdmin`), migration 0047, `apps/api/test/adminRole.test.ts`, ADR-186 | 31 | – | `ADMIN_EMAIL` makes the first admin at its sign-in while no user holds the role; no control makes or removes one (reading 10) |
+| 16.1 item 2 | Every action logged, with a reason where it affects a user | Partly | `api/db/events.ts` (`recordAdminAction`), `api/routes/admin.ts`, `apps/api/test/adminRole.test.ts`, ADR-125, ADR-186 | 31 | M19.13a, M19.13b | Cancel, re-queue and allowlist changes demand a reason; settings, machine sizes and the pause switch take one (reading 11). Reclassify and grant are not built yet |
 | 16.1 item 3 | Numbers only | Built | `api/routes/admin.ts`, ADR-113 | 31 | – | |
 | 16.1 item 4 | Solver-time wording | Not built | `web/admin/CostsTab.tsx` | 31 | M18.4 | |
 | 16.2 | Overview | Partly | `web/admin/OverviewTab.tsx`, `api/routes/admin.ts` (`alerts`) | 31 | M19.13b | The six alerts, jobs per lane and the pause switch are built. "Active users today" is not shown |
 | 16.2 | Jobs and runs | Partly | `web/admin/JobsTab.tsx`, `api/routes/admin.ts` | 31 | M19.13a | Built with cancel and re-queue. No reclassify action |
 | 16.2 | Users | Partly | `web/admin/UsersTab.tsx`, `packages/spec/schemas/admin.schema.json` (`AdminUser`) | 31 | M19.13b | Name, email, first and last sign-in, machine time, jobs, failed jobs, the allowlist. No sign-in provider, no storage, no "grant time" |
 | 16.2 | Events; Settings; Costs; Export | Built | `web/admin/`, `api/db/settings.ts`, `api/export/` | 31 | – | |
+| 16.3 | What the admin cannot do | Built | `api/routes/admin.ts`, `apps/api/test/adminRole.test.ts` ("the same event for the admin's own record"), `apps/api/test/isolation.test.ts`, ADR-186 item 7 | – | – | No route impersonates, opens a project's content, edits a user's projects or changes a run; an admin's change to their own record writes the same event as for any user (M19.9) |
 | 16.4 | Routes under `/api/admin/x/` for a larger console | Built | `api/buildWorker.ts` (`extraRoutes`), `apps/api/test/extensions.test.ts` | – | – | A server's own routes are mounted there, behind the admin routes' sign-in and admin check (M18.2, ADR-166); this repository has none of its own |
 
 ## 17. Backend architecture

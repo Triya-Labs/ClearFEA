@@ -4,13 +4,15 @@
 // asked of the extension seam (M18.2, SPEC 17.14, ADR-166): `abuse.checkSignUp` when the user is
 // created and again whenever a session is created, and `entitlements.standing` at each session.
 // With the open defaults that is the rule as before: a sign-in is refused unless the account's
-// verified address is the admin's (ADMIN_EMAIL) or on the allowlist. A user's first sign-in
+// verified address is the one ADMIN_EMAIL names or on the allowlist. A user's first sign-in
 // creates their ClearFEA user row, with their address as login, and
 // tells the seam's `onUserCreated` hook. Each sign-in and each refusal is an event (M13.1, ADR-125).
+// Each session started asks the first-admin rule with the user's verified address (M19.9, ADR-186).
 
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { recordEvent } from "../db/events";
+import { makeFirstAdmin } from "../db/users";
 import type { Env } from "../env";
 import type { Verdict } from "../extensions";
 import { notify, requestMeta, type Seam } from "../seam";
@@ -189,7 +191,10 @@ export function googleAuth(env: Env, seam: Seam) {
             }
           },
           after: async (session) => {
-            const row = await db.prepare("SELECT email FROM users WHERE id = ?").bind(session.userId).first<{ email: string | null }>();
+            const row = await db
+              .prepare("SELECT email, email_verified FROM users WHERE id = ?")
+              .bind(session.userId)
+              .first<{ email: string | null; email_verified: number }>();
             await recordEvent(db, {
               kind: "sign_in",
               level: "info",
@@ -197,6 +202,9 @@ export function googleAuth(env: Env, seam: Seam) {
               message: `${row?.email ?? "A user"} signed in with Google.`,
               detail: { method: "google", email: row?.email ?? null },
             });
+            // Only an address Google has verified can make the first admin, whatever a server's own
+            // rule lets sign in.
+            await makeFirstAdmin(db, { id: session.userId, email: row?.email ?? null, trusted: row?.email_verified === 1 }, env.ADMIN_EMAIL);
           },
         },
       },
