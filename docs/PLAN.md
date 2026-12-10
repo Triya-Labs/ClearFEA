@@ -300,7 +300,7 @@ M16.1 then M16.2; M16.3 and M16.4 beside them.
 
 ## The launch gate (M18 to M24)
 
-**Decided by Shubham on 2026-12-09** (ADR-148 to ADR-163, specification version 3.0). The workbench is ready for a public launch when every step of SPEC 20.2 is green. The gate decides, not a date. One milestone below is one gate step, with the step's contents as numbered tasks and the step's exit test. M19, M20 and M21 are the bulk of the work and can overlap; the others run in order.
+**Decided by Shubham on 2026-12-09** (ADR-148 to ADR-163, specification version 3.0). The workbench is ready for a public launch when every step of SPEC 20.2 is green. The gate decides, not a date. One milestone below is one gate step, with the step's contents as numbered tasks and the step's exit test. M19, M20 and M21 are the bulk of the work and can overlap; the others run in order, apart from the tasks that "The launch scope and the order across milestones" below lets start early.
 
 How to read a task:
 
@@ -308,6 +308,46 @@ How to read a task:
 - **Physics-critical** means it changes a module listed in `CLAUDE.md`: its pull request says so and carries the verification table. **Seam** means it changes `apps/api/src/extensions.ts` or a call site, and is flagged the same way. **Sensitive** means a maintainer-only path (SPEC 18.5).
 - **cut N** is the cut line of SPEC 20.2 (ADR-162): if time presses, the task moves to the first releases after launch, in that order, and its command shows greyed in the ribbon until it ships. **Never cut** marks the four things that may not slip.
 - Every new load, support or analysis type lands with at least one verification case and a row in the coverage matrix of `VERIFICATION.md`. The cases each step owes are in SPEC 19.5.
+
+### The launch scope and the order across milestones
+
+**Accepted by the maintainer on 2026-12-10 (ADR-172).**
+
+**What the gate delivers.** Phase 0 of SPEC 0.5 is the launch scope. The seven gate steps of SPEC 20.2 name most of it. The status map found 81 Phase 0 rows that are not fully built and that no gate step names; ADR-172 places each of them, as a task in the milestone it belongs to (M19.11 to M19.14, M20.13, M20.14, M21.7 to M21.13, M22.6, M23.5, M24.7 to M24.11) or in the list under "After the launch gate". When M19 to M24 are closed, every Phase 0 must-have of the specification is built except the rows on that list, and the specification's own "first releases after launch" items (the report's verification record, SPEC 12.2 row 14; email notifications, 10.6).
+
+**No date drives this plan.** Tasks are ordered by what they depend on. The cut line (ADR-162) stays as written, and is applied only on the maintainer's word: until he says so, a cut-line task is built, last in its milestone.
+
+**Lanes.** A task belongs to the lane whose files it mostly changes. Two tasks run side by side only when they are in different lanes and neither waits for the other.
+
+| Lane | Files | Milestones it carries |
+| --- | --- | --- |
+| Interface | `apps/web/` | M19 shell, M20.10 and M20.11, M21's panels and results tools, M22 |
+| Server | `apps/api/`, its migrations | M19.4, M19.8, M19.9, M19.13, M23.2, M23.5, M24.4, M24.8, M24.9 |
+| Engine and physics | `worker/`, `verification/` | M20.1 to M20.9, M20.12, M21's deck and result work, M24.10 |
+| Compute manager | the manager and `infra/` | M23.1, M23.4, M24.1, M24.3 |
+
+Three things are single-file bottlenecks, so only one task at a time changes each, whatever its lane: the shared schemas in `packages/spec/schemas`, the deck generator with its load translation (`worker/clearfea_worker/deck/`), and the viewer (`apps/web/src/viewer/`). Every task also adds lines to `PROGRESS.md`, `SPEC-STATUS.md` and often `DECISIONS.md`; a task takes the next free decision record and migration numbers when its pull request opens, and renumbers before merge if another task took them first.
+
+**What waits for what, across milestones.** The order inside a milestone is in its own "Order" line.
+
+| Task | Waits for | Why |
+| --- | --- | --- |
+| Every interface task after M19.3 | M19.1, M19.2, M19.3 | The shell is rebuilt first, and every existing browser test must pass in it before anything is added (SPEC 21.3) |
+| M19.6, M19.7, M20.3, M24.2, M24.4 | M19.4 | Examples live in the system space; a preparation is a space-owned record; deletion and the isolation suite follow the space policy |
+| M20.1 | The maintainer names the engine's commit (SPEC 4.9) | The engine is folded in at one stated commit |
+| M20.10 | M19.2, M20.3 | The Prepare ribbon needs the workspaces, and no Prepare command is wired before preparations exist |
+| M21.1 on hexahedra, M21.7, M21.11 | M20.7 | Results on meshes that mix element types |
+| M21.3, M21.9's face loads | M20.5 | A face-based load is written once, for both face types |
+| M21.6 | M19.5, M19.7 | The Verification tab and visitor mode |
+| M22 | M19.2; M22.2 also M19.7 | The touchpoints sit in the new shell |
+| M23.3 | M20.4, M20.8 | The estimator needs rows for hexahedral meshes and for the engine's mesh jobs |
+| M24.1, M24.3 | M20.4, M23.1 | The review is done with the engine inside the job container, on slot classes |
+| M24.9 | M19.6, M21.6 | The nightly run refreshes the stored runs of examples and verification cases |
+| M24.6 | Everything | The tag marks the launch scope |
+
+**May start early.** These depend on little and are placed in M24 only because they belong to hardening: M24.7 (repository files), M24.8 (backups), M24.10 (CalculiX's own test decks), M24.4 (once M19.4 is merged), and a first draft of the limitations page of M24.5. M21.13 (the published benchmark cases) needs only today's workbench.
+
+**Each milestone opens with a short planning pull request** that splits a task found too large, with no code. This section fixes the order between tasks; it does not replace that step.
 
 ### M18: Gate step 1, seam and housekeeping
 
@@ -335,6 +375,7 @@ Order: M18.1, M18.2, M18.3, M18.4, M18.5, one after another: each changes `apps/
 
 **Goal:** the interface is four workspaces drawn from one command registry, with a start page that carries examples anyone can open, and every owned record belongs to a space.
 
+- [ ] M19.0 Browser-test tooling, before anything else: move the pinned `@playwright/test` in `apps/web/package.json` and `pnpm-lock.yaml` to a version whose browser build the machines that run sessions carry, so that a session can run `make e2e` as CI does. No test changes; E-01 to E-12 pass as they are. Sensitive (a dependency manifest).
 - [ ] M19.1 Command registry (SPEC 13.3): every existing ribbon command as one entry (name, tooltip, icon, level, workspace, tab, group, planned or not, shortcut, action); the ribbon drawn from it.
 - [ ] M19.2 The four workspaces, Prepare, Model, Solve and Results, with the ribbons of SPEC 13.3: existing commands placed, planned items greyed with their block; the switcher, Ctrl+1 to Ctrl+4 and the rules of 13.2; Simple and Advanced modes (0.6); the layout of 13.1. Never cut.
 - [ ] M19.3 Every existing browser test (E-01 to E-12) passes in the new shell, before anything is added to it.
@@ -345,8 +386,14 @@ Order: M18.1, M18.2, M18.3, M18.4, M18.5, one after another: each changes `apps/
 - [ ] M19.8 GitHub sign-in beside Google, with the same allowlist (SPEC 14.1). Sensitive.
 - [ ] M19.9 Admin role (SPEC 16.1): a `role` on the user record in place of the `ADMIN_EMAIL` check, which stays only to make the first admin; a stated reason on every audited action that affects a user.
 - [ ] M19.10 Command search, Ctrl+K, over the registry (SPEC 13.5). cut 4.
+- [ ] M19.11 Viewer toolbar and selection (SPEC 3.3, 3.5, 13.1; placed by ADR-172): the selection filter for bodies, faces, edges and vertices with its keys; box select with its direction rule; expand, invert and select other; hide, isolate and show all with their keys; the numpad views.
+- [ ] M19.12 Shell conventions (SPEC 13.3 Tools, 13.6, 13.7, 13.10, 13.11; placed by ADR-172): dark by default; the shortcuts of 13.10 and the keyboard map, both drawn from the registry; the Tools tab's Model info command; the suppressed and potential-problem tree marks; the panel contract of 13.7 (Enter saves, Esc discards, navigation autosaves; typed units; a help link per field).
+- [ ] M19.13 Admin actions (SPEC 16.1, 16.2, 10.7; placed by ADR-172): reclassify a failure with a reason, which returns its solver time through the ledger's own return entry; grant time through `grantSeconds`; the Users tab's sign-in provider and storage; active users today on the Overview. Physics-critical (`apps/api/src/billing/`). A browser test covers the admin actions (SPEC 19.5).
+- [ ] M19.14 First-run experience (SPEC 13.9; placed by ADR-172): a first sign-in opens the Examples tab with the tutorial marked "start here"; opening it copies it and runs the guided overlay; `docs/USER_GUIDE.md` rewritten for the new shell.
 
-Order: M19.1, M19.2, M19.3 first; M19.4 before M19.6 and M19.7.
+Order: M19.0 alone and first. Then, in the interface lane, M19.1, M19.2, M19.3 in turn, and after them M19.5, M19.11, M19.12. Beside them, in the server lane, M19.4, then M19.9, M19.13 and M19.8 in turn; the decision record of M19.4 is written first and its migration is tried on a database seeded with realistic data before its pull request opens. M19.6 after M19.4 and M19.5; M19.7 after M19.6; M19.14 after M19.7. M19.10 last.
+
+M19.6 builds the manifest, the route from a definition to a stored run, and every example today's workbench can solve as specified. Two examples need what later tasks build: the nozzle's classification lines arrive with M21.1 and the stepped shaft's hexahedral mesh with M20.8. Until then they ship in the form today's workbench solves (the nozzle without lines, the shaft on tetrahedra), and each of those tasks finishes its example. The pictures are saved views of each example's own stored result unless the maintainer supplies artwork.
 
 **Exit:** every existing browser test passes in the new shell; a visitor opens an example read-only and is prompted on Run; sign in and copy; isolation tests pass with spaces and the system space.
 
@@ -366,8 +413,10 @@ Order: M19.1, M19.2, M19.3 first; M19.4 before M19.6 and M19.7.
 - [ ] M20.10 The Prepare ribbon's launch commands (SPEC 13.3, 3.1 to 3.3): healing options, the geometry check panel, small features, split by plane, imprint, share topology, suppress body; measure and mass properties; saved selections, with "From CAD names" for `NS_` tags; defeature, merge faces and collapse edges (cut 2); the size and method panels; mesh export.
 - [ ] M20.11 The estimate card (SPEC 4.6) before Generate and before Run.
 - [ ] M20.12 Verification (SPEC 19.5): the hex, hex-to-tet bond, blocks, preparation and repair cases; the corpus tier; the nozzle-on-shell acceptance case with a swept shell.
+- [ ] M20.13 Rules of the mesh and of bonds that the code does not yet follow (SPEC 4.1, 5, 7.1, 10.5 row 10; ADR-164 item 1; placed by ADR-172): first-order tetrahedra blocked for structural runs; the bond review list with a detection tolerance, gap or penetration per pair, swap of sides, bulk edit and re-detect; unmatched nodes reported as a warning. Physics-critical.
+- [ ] M20.14 Plane face split and scale as recipe steps (SPEC 3.3; placed by ADR-172).
 
-Order: M20.1, M20.2, M20.3 and M20.4 in turn; M20.5 to M20.7 before M20.8.
+Order: M20.1, M20.2, M20.3 and M20.4 in turn (M20.3 also waits for M19.4). Then M20.5 and M20.6 in turn, since both change the deck generator, with M20.7 beside them; M20.5 to M20.7 before M20.8. M20.9 and M20.11 after M20.4. M20.10 after M19.2 and M20.3, group by group: healing, split, imprint, the geometry check, tetrahedra and one-to-one swept hexahedra first. M20.13 after M20.6; M20.14 after M20.3. Last, in this order from the end: blocks; stacked and revolved sweeps; defeature, merge faces and collapse edges. M20.12's cases are written with the task each belongs to, before its code, and seen to fail first.
 
 **Exit:** the hex, bond, preparation and repair cases of SPEC 19.5 pass; the corpus tier is at its baseline; deck snapshots cover every face-based load on hex faces; the nozzle with a swept shell runs in the standard lane on the staging host.
 
@@ -381,6 +430,15 @@ Order: M20.1, M20.2, M20.3 and M20.4 in turn; M20.5 to M20.7 before M20.8.
 - [ ] M21.4 Load cases and combinations (SPEC 9.1). cut 3.
 - [ ] M21.5 Path plots (SPEC 11.3); XY plots (cut 4).
 - [ ] M21.6 The Verification tab's case pages with copy-and-run and the comparison panel (SPEC 19.6). Copy-and-run with the panel is cut 5; the read-only pages may not slip.
+- [ ] M21.7 Result quantities, and what a contour says about itself (SPEC 11.1, 2.2.1, 2.2.4; placed by ADR-172): the error estimate requested and drawn; the "nodal-averaged" label with the integration-point maximum beside the nodal one and the warning on their ratio; Tresca, maximum shear and equivalent strain; thermal and mechanical strain. Physics-critical.
+- [ ] M21.8 Checks before a run (SPEC 8.3, 9.3, 10.5 rows 5, 6, 8, 9 and 10, 6.4, 6.5, 2.2.2; placed by ADR-172): constraint conflicts and the rigid-body count reported before the job is queued; sanity ranges on material values and load magnitudes with the unit pitfall guards, and the deck's unit system stated in the deck view; a non-zero displacement in a modal run; the rigid-mode count compared after a modal solve.
+- [ ] M21.9 Model and Solve items the ribbon names (SPEC 13.3, 8.1, 8.2, 9.1, 9.2, 2.2; placed by ADR-172): heat flow on a face; Symmetry and Acceleration as items of their own; perfectly insulated; force on edges and vertices; output requests; the modal frequency range; "Large deflection: Off" shown; the Suppressed toggle and scoping by saved selection; the supports and loads worksheets; Check model as a command. Physics-critical where it writes a load.
+- [ ] M21.10 Materials (SPEC 6.2 to 6.4; placed by ADR-172): tensile strength; the library's missing entries and its temperature tables, each with a stated source the project may publish; paste and a graph in the table editor.
+- [ ] M21.11 Results tools (SPEC 11.2, 11.3, 11.5, 11.7, 11.9; placed by ADR-172): statistics per face and per body with integrals; mass and centre of gravity per part; the other safety-factor theories and limit sources; one result summary table; CSV for every table; GIF; the VTU bundle and the raw-file bundle.
+- [ ] M21.12 Report sections (SPEC 12.2, 12.3, 12.4, 6.5; placed by ADR-172): the revision table, scope, assumptions, codes, connections, analysis settings, conclusion and appendix; section ordering; the deck's unit system printed beside the display units; the run id and content hash in the footer.
+- [ ] M21.13 The published benchmark cases of Tier B (SPEC 19.1; placed by ADR-172): LE1, LE11, FV52, T1 and T4 beside the existing LE10, each with its convergence table, stated in the project's own words with the source cited.
+
+Order: M21.5's path plots and M21.1 first (M21.1's hexahedral case after M20.7); M21.2; the read-only pages of M21.6 (after M19.7). Then M21.7 and M21.11 (after M20.7), M21.8, M21.9 (its face loads after M20.5), M21.10, M21.12 (after M20.9 and M21.1). M21.13 at any time. Last, the cut-line items in this order: M21.3 (after M20.5), M21.4, XY plots, copy-and-run. A task that changes the deck generator never runs beside M20.5 or M20.6. Every task begins with its verification case of SPEC 19.5 and its hand calculation, seen to fail.
 
 **Exit:** the cases of SPEC 19.5 for each task pass; a browser test copies, runs and compares a verification case.
 
@@ -393,6 +451,9 @@ Order: M20.1, M20.2, M20.3 and M20.4 in turn; M20.5 to M20.7 before M20.8.
 - [ ] M22.3 The title-bar meter from `/api/usage` and the load indicator from `/api/load`.
 - [ ] M22.4 The run dialog's refusal text: the server's own words and, where given, the time to try again (SPEC 13.8).
 - [ ] M22.5 The Publish command on a run, the feedback target and the footer's links and commits.
+- [ ] M22.6 The Feedback command of the Tools tab (SPEC 13.3, 22.1) and notifications in the app and from the browser when a run ends (10.6, 13.8). Placed by ADR-172.
+
+Order: after M19.2; M22.2 after M19.7. One at a time, since each changes the shell.
 
 **Exit:** each state is rendered in unit tests with its capability on and off; with everything off the screens are exactly the open default.
 
@@ -404,6 +465,9 @@ Order: M20.1, M20.2, M20.3 and M20.4 in turn; M20.5 to M20.7 before M20.8.
 - [ ] M23.2 Lanes by estimate (SPEC 10.4): admission and stop times as rows of `settings`; a model over the standard lane refused before it is queued, with the limit and the remedies; quick jobs claimed before standard ones (17.5).
 - [ ] M23.3 The estimator refitted (SPEC 17.8): rows for hexahedral meshes and for the engine's mesh jobs; the reported over-prediction reproduced and closed (21.1 item 17); estimate against actual stored per run.
 - [ ] M23.4 The job-step benchmark with every slot busy (SPEC 10.4), confirming the slot table.
+- [ ] M23.5 Storage and the remaining settings (SPEC 15.6, 14.3, 17.5, 10.1; placed by ADR-172): uploads and runs refused over the storage limit, with a notice before raw output is removed; the seconds of silence before "solver offline" as a setting; the solver's thread count re-decided from M23.4 and shown read-only.
+
+Order: M23.1, M23.2, M23.4, then M23.3 (which also waits for M20.4 and M20.8). M23.5 at any time after M19.4. The refit is made from runs measured on the host the lanes are for, and its pull request records the benchmark set, the measurements and the fit.
 
 **Exit:** the estimate is within ±20% of measured on the benchmark set (an inferred target, SPEC 20.2); one quick-lane and one standard-lane acceptance run finish inside their lanes on the staging host.
 
@@ -417,16 +481,30 @@ Order: M20.1, M20.2, M20.3 and M20.4 in turn; M20.5 to M20.7 before M20.8.
 - [ ] M24.4 Export with files, and account deletion with its 30-day grace period (SPEC 14.5).
 - [ ] M24.5 The licences in the About box and the known-limitations page, `docs/LIMITATIONS.md` (SPEC 18.6, 19.4).
 - [ ] M24.6 A release tag, created by the maintainer.
+- [ ] M24.7 Repository files (SPEC 18.5 item 6, 18.1; placed by ADR-172): `SECURITY.md` with the security address the maintainer gives, `.github/CODEOWNERS`, `.github/PULL_REQUEST_TEMPLATE.md`, a labeler for the sensitive paths and a minimal `permissions:` block in every workflow of `.github/workflows/`; `SESSION-PROMPTS.md` W4 is its prompt. Sensitive.
+- [ ] M24.8 Backups and runbooks (SPEC 17.7 rule 6, 17.10, 17.5; placed by ADR-172): a nightly export of the database to the file store, a restore drill with a written result, and the runbooks of `docs/DEPLOYMENT.md` brought to slot classes.
+- [ ] M24.9 The nightly verification run (SPEC 19.2, 13.4, 19.6; placed by ADR-172): on idle capacity, never while a user's job waits, it reruns the examples and verification cases of the system space; a rerun that fails its checks keeps the previous stored run and raises an event; each page shows the versions and the date of its last run.
+- [ ] M24.10 Tier D on the pinned solver build (SPEC 19.1; placed by ADR-172): CalculiX's own test decks compared on every pinned build.
+- [ ] M24.11 What a release carries (SPEC 20.4, 20.5; placed by ADR-172): `CHANGELOG.md` (`SESSION-PROMPTS.md` W5) and the roadmap list of SPEC 20.4 with each line's state, which the planned items of the ribbon link to.
+
+Order: M24.7, M24.8 and M24.10 at any time; M24.4 at any time after M19.4. M24.1 and M24.3 after M20.4 and M23.1; the fixes M24.1 requires are tasks of their own. M24.2 after M19.7 and M20.3. M24.9 after M19.6 and M21.6. M24.5 and M24.11 are finished when everything else is merged, and M24.6 is last. Nothing new is built in this step: a gap found here becomes a task of the milestone it belongs to.
 
 **Exit:** every item ticked in `PROGRESS.md` with its evidence; the verification, corpus and browser tiers green on the tag.
 
 ### Specified for launch, in no gate step
 
-`SPEC-STATUS.md` lists Phase 0 must-have rows of the specification that are not built and that no gate step's contents name (its "Plan" column says "not placed"). They are not tasks. Decided 2026-12-09 (ADR-164): they stay unplaced until the gate step they would belong to starts. The maintainer places each in a milestone above, or leaves it for the releases after launch; until then no session builds them.
+`SPEC-STATUS.md` found 81 Phase 0 rows of the specification that are not fully built and that no gate step's contents name. ADR-164 left them unplaced until their gate step started. ADR-172 (accepted 2026-12-10) places them all at once, so that the plan as a whole can be judged: 75 are in the tasks marked "placed by ADR-172" above, four of them with one part left for later, and their rows in `SPEC-STATUS.md` name the task; the other 6, and those four parts, are in the list below. Nothing is placed until the maintainer merges that record.
 
 ## After the launch gate
 
 Not planned in detail. The order is SPEC 20.3 (ADR-161): the first releases carry anything moved by the cut line and the report's verification record; then N1, a first nonlinear slice; T1, the nozzle on a cylindrical shell; N2, the rest of nonlinear; T2, the remaining templates; A, Code_Aster; P, platform features.
+
+Left for the first releases after launch by ADR-172, each because it is good-to-have, or belongs with a later block, or is large and nothing at launch depends on it:
+
+- Good-to-have rows: a zip of STEP files and the validation-property cross-check (SPEC 3.1); axis-locked orbit (3.5); specific heat stored (6.2); the hinge support (8.1).
+- With the block that needs them: weak springs (2.2.1 names them at launch, 7.6 places them in Phase 1); a rigid or deformable choice and a search radius for remote loads (9.1, 7.5), which arrive with remote points in N2, the load staying as built until then (ADR-041).
+- Large, with nothing at launch waiting on them: pictures drawn on the server from a saved view (11.9), so that a report needs no open browser; the report builder's templates, standard-text blocks and live preview (12.3).
+- Small: the integration-point output toggle at L3 (2.2.1); an accessibility conformance check and the tablet and phone layouts (13.11, 18.8).
 
 ## Working method
 
@@ -435,3 +513,5 @@ Not planned in detail. The order is SPEC 20.3 (ADR-161): the first releases carr
 - If a task turns out much larger than expected, stop, split it in this file, and note why in `PROGRESS.md`.
 - Milestones close only after a full verification run and a full end-to-end run are green.
 - From M18 on, a milestone closes when its exit test above is met and the phase-end run is green on `main`; the corpus tier joins that run once M20.1 adds it.
+- From M19 on, more than one milestone is open at a time (M19, M20 and M21 overlap). "The current milestone" in `CLAUDE.md` means the milestone of the task a session was given; a session still builds one task and nothing from another.
+- Tasks run side by side only as "The launch scope and the order across milestones" allows: different lanes, and no shared bottleneck file.

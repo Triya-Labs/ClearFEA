@@ -16,7 +16,7 @@ Which document says what (SPEC 0.8):
 
 ## Start of every session
 
-1. Read `docs/PROGRESS.md` to find the current milestone and the last session's handoff notes.
+1. Read `docs/PROGRESS.md` to find the open milestones and the last session's handoff notes. From M19 on more than one gate step is open at a time; your milestone is the one of the task you were given.
 2. Read the current milestone's section in `docs/PLAN.md`.
 3. Read the sections of `docs/SPEC.md` that the task names, and their rows in `docs/SPEC-STATUS.md`, before building anything the specification describes: the row says whether it already exists.
 4. Read the parts of `docs/ARCHITECTURE.md` that the task touches.
@@ -39,7 +39,7 @@ Which document says what (SPEC 0.8):
 - **Nothing private in the repository.** No credentials, no client geometry, no copyrighted code tables or material data (for example ASME tables). Test models must be ones created for this project.
 - **Public by default, and public first.** A feature belongs in this repository if one organisation running its own server would need it. Anything a hosted service needs from the workbench arrives here first, as a change to the extension seam (`apps/api/src/extensions.ts`) with an open default and a test (SPEC 0.8 item 7, 17.14). This repository never imports private code.
 - **Nothing about the hosted service in this repository.** No file, commit message, branch name, pull request title or pull request text names the hosted service's vendors, thresholds, secrets, costs, hosts or plans, or describes its private code. Where a server adds a rule of its own, say "a server's own rule" and name the seam interface.
-- **Stay inside the milestone.** Do not start work from a later milestone or add unrequested features. Note ideas in `docs/PROGRESS.md` under "Parked ideas".
+- **Stay inside the milestone.** Build the task you were given. Do not start another task, work from a later milestone or add unrequested features. Note ideas in `docs/PROGRESS.md` under "Parked ideas".
 
 ## Physics-critical modules
 
