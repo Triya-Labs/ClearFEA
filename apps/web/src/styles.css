@@ -1152,6 +1152,93 @@ fieldset.field {
   opacity: 0.6;
 }
 
+/* The workspace switcher (SPEC 13.2, M19.2a): the four workspaces in the title bar, the one
+   shown filled, each with the mark of what it waits for. */
+.workspace-switcher {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius);
+  background: rgb(255 255 255 / 7%);
+}
+
+.workspace-tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--header-muted);
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.workspace-tab:hover:not(:disabled) {
+  background: var(--header-hover);
+  color: var(--header-text);
+}
+
+.workspace-tab[aria-selected="true"],
+.workspace-tab[aria-selected="true"]:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* On a laptop screen the switcher takes the room of the open file's name, which the tree also
+   gives, and of the unit list's label, which stays its accessible name. */
+@media (max-width: 1439px) {
+  .app-header .app-file {
+    display: none;
+  }
+
+  .app-units .unit-system > label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* The next workspace, offered over the viewer when a step finishes (SPEC 13.2 rule 4). */
+.workspace-offer {
+  grid-area: viewer;
+  align-self: start;
+  justify-self: center;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  /* Under the viewer's own notes in its top corners. */
+  margin-top: 52px;
+  padding: 7px var(--space-2) 7px var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--glass-solid);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: var(--text-md);
+  animation: toast-in 160ms ease-out;
+}
+
+.workspace-offer-go,
+.workspace-offer-go:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.workspace-offer-go:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
 .spin {
   animation: spin 1s linear infinite;
 }
@@ -1206,7 +1293,9 @@ fieldset.field {
   align-items: stretch;
   gap: 0;
   padding: 6px 8px 2px;
-  min-height: 88px;
+  /* Room for a two-line label and for the frame of a command with several parts, so the ribbon
+     keeps one height from tab to tab. */
+  min-height: 96px;
   overflow-x: auto;
 }
 
@@ -1310,6 +1399,37 @@ fieldset.field {
   color: var(--accent-text);
 }
 
+/* A command with several controls (M19.2a): its name on the frame around its parts. */
+.ribbon-parts {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  margin: 0 2px;
+  padding: 0 3px 1px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.ribbon-parts > legend {
+  margin-left: 3px;
+  padding: 0 4px;
+  font-size: var(--text-2xs);
+  line-height: 1.1;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.ribbon-parts > .ribbon-command {
+  padding-top: 3px;
+  padding-bottom: 2px;
+}
+
+.ribbon-parts > .ribbon-field {
+  padding-top: 1px;
+  padding-bottom: 3px;
+}
+
 .ribbon-note {
   align-self: center;
   margin: 0 12px;
@@ -1398,6 +1518,11 @@ fieldset.field {
 .mark-error {
   background: var(--error);
   box-shadow: 0 0 0 3px rgb(220 38 38 / 18%);
+}
+
+/* On the workspace switcher's filled tab a mark stands on a white ring, so its colour reads on the accent. */
+.workspace-tab[aria-selected="true"] .mark {
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 92%);
 }
 
 .tree-note {

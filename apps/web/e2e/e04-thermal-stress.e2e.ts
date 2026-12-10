@@ -208,6 +208,8 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
     await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
     const results = run.getByLabel("Run results");
     await expect(results).toContainText("Largest von Mises stress", { timeout: 180_000 });
+    // A finished run offers Results and moves nowhere by itself (SPEC 13.2 rule 4): take the offer.
+    await page.getByRole("button", { name: "Go to Results", exact: true }).click();
     await expect(legend).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
     await expect(legend).toContainText("Deformed shape, scale ×");
     // No load is applied, so the support's forces balance each other node by node (ADR-067).

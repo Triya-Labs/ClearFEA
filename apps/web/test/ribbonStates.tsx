@@ -1,57 +1,79 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The states the ribbon is drawn in for its record (M19.1): each analysis type with and without
-// a setup, a run of each kind in the Results tab with its lists, panels and motion in each of
-// their states, and the outline of what is drawn, tab by tab: the groups in order and, in each,
-// every command and list with its label, tooltip, icon and state.
+// The states the ribbon is drawn in for its record (M19.1; the four workspaces, M19.2a): each
+// analysis type with and without a setup in every workspace, a run of each kind in the Results
+// workspace with its lists, parts, panels and motion in each of their states, and the outline of
+// what is drawn, tab by tab: the groups in order and, in each, every command and list with its
+// label, tooltip, icon and state, and the parts of a command that has several.
 
 import type { CoordinateSystem, RunView, SimulationSpec, SolveResult } from "@clearfea/spec";
 import { fireEvent, within } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { ResultRibbon } from "../src/layout/ResultRibbon";
-import { Ribbon, type RibbonProps, type RibbonTab } from "../src/layout/Ribbon";
-import type { ResultPanel } from "../src/layout/Viewer";
+import type { Workspace } from "../src/commands/types";
+import { placeOf, tabsOf, WORKSPACES } from "../src/commands/workspaces";
+import { useResultCommands } from "../src/layout/ResultRibbon";
+import { Ribbon, type RibbonProps } from "../src/layout/Ribbon";
+import type { ResultPanel, ViewerCapture } from "../src/layout/Viewer";
 import type { ResultChoice } from "../src/setup/RunPanel";
 import type { ExportUnits } from "../src/viewer/resultExport";
+import { UNIT_SYSTEMS } from "../src/units/system";
 
-export const TABS: readonly { id: RibbonTab; label: string }[] = [
-  { id: "model", label: "Model" },
-  { id: "setup", label: "Setup" },
-  { id: "mesh", label: "Mesh" },
-  { id: "solve", label: "Solve" },
-  { id: "results", label: "Results" },
-];
+/** Every tab of every workspace's ribbon, in order: its own tabs, then Tools. */
+export const TABS: readonly { workspace: Workspace; workspaceName: string; tab: string }[] = WORKSPACES.flatMap((workspace) =>
+  tabsOf(workspace.id).map((tab) => ({ workspace: workspace.id, workspaceName: workspace.name, tab: tab.name })),
+);
 
 export type RibbonState = {
   name: string;
-  element: ReactElement;
-  /** The tabs whose content is recorded; all five when left out. */
-  tabs?: readonly RibbonTab[];
+  /** The ribbon of a workspace in this state. */
+  element: (workspace: Workspace) => ReactElement;
+  /** The workspaces whose tabs are recorded; all four when left out. */
+  workspaces?: readonly Workspace[];
   /** Clicks made in the ribbon before it is read, for a state only a click reaches. */
   act?: (ribbon: HTMLElement) => void;
 };
 
 const nothing = () => {};
 
-function ribbon(props: Partial<RibbonProps>): ReactElement {
-  return (
-    <Ribbon
-      selected="geometry"
-      open
-      analysis="linear_static"
-      multiBody={false}
-      hasResults={false}
-      onOpen={nothing}
-      onAddMaterial={nothing}
-      onAddSupport={nothing}
-      onAddLoad={nothing}
-      onAddLocal={nothing}
-      generate={{ run: nothing, disabled: null }}
-      solve={{ run: nothing, disabled: null }}
-      cancel={null}
-      {...props}
-    />
-  );
+type Shown = Partial<Omit<RibbonProps, "workspace" | "place" | "results">>;
+
+/** What the result commands read of a run, as the workbench gives it to them. */
+type Result = { run: RunView; choice: ResultChoice; panels: readonly ResultPanel[]; capture: ViewerCapture | null };
+
+/** The ribbon as the workbench draws it: the workspace, the tree item open and the run shown. */
+function Shell({ workspace, shown, result }: { workspace: Workspace; shown: Shown; result: Result | null }) {
+  const results = useResultCommands({
+    run: result?.run ?? null,
+    choice: result?.choice ?? CHOICE,
+    onChange: nothing,
+    panels: new Set(result?.panels ?? []),
+    onPanelsChange: nothing,
+    capture: { current: result?.capture ?? null },
+    tools: { current: null },
+    units: UNITS,
+  });
+  const props = {
+    selected: "geometry",
+    open: true,
+    analysis: "linear_static",
+    multiBody: false,
+    hasResults: result !== null,
+    onOpen: nothing,
+    onAddMaterial: nothing,
+    onAddSupport: nothing,
+    onAddLoad: nothing,
+    onAddLocal: nothing,
+    generate: { run: nothing, disabled: null },
+    solve: { run: nothing, disabled: null },
+    cancel: null,
+    onHome: nothing,
+    units: { value: "metric-mm", systems: UNIT_SYSTEMS, onChange: nothing, disabled: false },
+    tools: { current: null },
+    ...shown,
+  } satisfies Omit<RibbonProps, "workspace" | "place" | "results">;
+  return <Ribbon {...props} workspace={workspace} place={placeOf(props.selected, null, props.hasResults)} results={results} />;
 }
+
+const ribbon = (shown: Shown) => (workspace: Workspace) => <Shell workspace={workspace} shown={shown} result={null} />;
 
 const tube: CoordinateSystem = {
   id: "cs-1",
@@ -141,40 +163,30 @@ const UNITS: ExportUnits = {
 
 const CHOICE: ResultChoice = { quantity: "vonMises", deformation: "auto", mode: 1, animate: false };
 
-/** The ribbon with a finished run's result groups in its Results tab, as the workbench draws it. */
+/** The ribbon with a finished run's result commands, as the workbench draws it. */
 function results(
   of: RunView,
   choice: Partial<ResultChoice> = {},
   panels: readonly ResultPanel[] = [],
   /** A capture whose video never comes, for the state while it records. */
   recording = false,
-): ReactElement {
-  return ribbon({
-    selected: "run",
-    analysis: of.spec.analysis,
-    hasResults: true,
-    results: (
-      <ResultRibbon
-        run={of}
-        choice={{ ...CHOICE, ...choice }}
-        onChange={nothing}
-        panels={new Set(panels)}
-        onPanelsChange={nothing}
-        capture={{
-          current: recording
-            ? { name: "Von Mises stress", screenshot: () => new Promise(nothing), record: () => new Promise(nothing) }
-            : null,
-        }}
-        tools={{ current: null }}
-        units={UNITS}
-      />
-    ),
-  });
+) {
+  const result: Result = {
+    run: of,
+    choice: { ...CHOICE, ...choice },
+    panels,
+    capture: recording ? { name: "Von Mises stress", screenshot: () => new Promise(nothing), record: () => new Promise(nothing) } : null,
+  };
+  return (workspace: Workspace) => <Shell workspace={workspace} shown={{ selected: "run", analysis: of.spec.analysis }} result={result} />;
 }
 
-const click = (name: string) => (ribbon: HTMLElement) => fireEvent.click(within(ribbon).getByRole("button", { name }));
+/** Presses a command of the tab shown; a tab that does not hold it is left as it is. */
+const click = (name: string) => (ribbon: HTMLElement) => {
+  const button = within(ribbon).queryByRole("button", { name });
+  if (button !== null) fireEvent.click(button);
+};
 
-const RESULTS: readonly RibbonTab[] = ["results"];
+const RESULTS: readonly Workspace[] = ["results"];
 
 export const STATES: readonly RibbonState[] = [
   {
@@ -201,10 +213,10 @@ export const STATES: readonly RibbonState[] = [
   { name: "Steady-state thermal", element: ribbon({ selected: "materials", analysis: "steady_thermal" }) },
   { name: "Thermal stress", element: ribbon({ selected: "mesh", analysis: "thermal_stress" }) },
   { name: "Modal", element: ribbon({ selected: "control", analysis: "modal" }) },
-  { name: "Results of a static run", tabs: RESULTS, element: results(run("linear_static", staticResult)) },
+  { name: "Results of a static run", workspaces: RESULTS, element: results(run("linear_static", staticResult)) },
   {
     name: "Results of a static run with a coordinate system: a directed quantity, undeformed, a fixed range, every panel open, no node file",
-    tabs: RESULTS,
+    workspaces: RESULTS,
     element: results(
       run("linear_static", staticResult, { spec: spec("linear_static", { coordinateSystems: [tube] }), files: [] }),
       {
@@ -218,35 +230,35 @@ export const STATES: readonly RibbonState[] = [
   },
   {
     name: "Results of a static run, the shape moving",
-    tabs: RESULTS,
+    workspaces: RESULTS,
     element: results(run("linear_static", staticResult), { deformation: "true", animate: true, speed: 2, exaggeration: 5 }),
   },
   {
     name: "Results of a static run, the motion held",
-    tabs: RESULTS,
+    workspaces: RESULTS,
     element: results(run("linear_static", staticResult), { animate: true, paused: true }),
   },
   {
     name: "Results of a static run while a video is recorded",
-    tabs: RESULTS,
+    workspaces: RESULTS,
     element: results(run("linear_static", staticResult), {}, [], true),
     act: click("Record video"),
   },
   {
     name: "Results of a static run while a file is prepared",
-    tabs: RESULTS,
+    workspaces: RESULTS,
     element: results(run("linear_static", staticResult)),
     act: click("Nodes CSV"),
   },
-  { name: "Results of a run without a result record", tabs: RESULTS, element: results(run("linear_static", null)) },
+  { name: "Results of a run without a result record", workspaces: RESULTS, element: results(run("linear_static", null)) },
   {
     name: "Results of a thermal run",
-    tabs: RESULTS,
+    workspaces: RESULTS,
     element: results(run("steady_thermal", thermalResult), { quantity: "temperature", deformation: "undeformed" }),
   },
   {
     name: "Results of a thermal run solved before heat flows were kept",
-    tabs: RESULTS,
+    workspaces: RESULTS,
     element: results(run("steady_thermal", { ...thermalResult, heatFlows: undefined }), {
       quantity: "temperature",
       deformation: "undeformed",
@@ -254,12 +266,12 @@ export const STATES: readonly RibbonState[] = [
   },
   {
     name: "Results of a thermal stress run",
-    tabs: RESULTS,
+    workspaces: RESULTS,
     element: results(run("thermal_stress", { ...staticResult, ...thermalResult })),
   },
   {
     name: "Results of a modal run",
-    tabs: RESULTS,
+    workspaces: RESULTS,
     element: results(run("modal", modalResult), { quantity: "modeShape", mode: 3, animate: true }),
   },
 ];
@@ -267,9 +279,10 @@ export const STATES: readonly RibbonState[] = [
 /** The tree items that mark a ribbon command as the one open. */
 export const ITEMS = ["geometry", "analysis", "bodies", "bonds", "materials", "mesh", "control", "run", "report"] as const;
 
-/** The ribbon as `ITEMS` are opened one after another in a setup with two bodies. */
-export function marked(item: string): ReactElement {
-  return ribbon({ selected: item, multiBody: true });
+/** The ribbon as `ITEMS` are opened one after another in a setup with two bodies, in the workspace each belongs to. */
+export function marked(item: string): { workspace: Workspace; element: ReactElement } {
+  const workspace = placeOf(item, null, false)?.workspace ?? "prepare";
+  return { workspace, element: <Shell workspace={workspace} shown={{ selected: item, multiBody: true }} result={null} /> };
 }
 
 const text = (value: string | null | undefined) => JSON.stringify((value ?? "").replace(/\s+/g, " ").trim());
@@ -289,7 +302,7 @@ function button(el: HTMLButtonElement): string {
 
 function field(el: HTMLLabelElement): string[] {
   const select = el.querySelector("select");
-  if (select === null) return [`      other ${el.outerHTML}`];
+  if (select === null) return [`other ${el.outerHTML}`];
   const options = (parent: Element) =>
     Array.from(parent.children)
       .map((child): string =>
@@ -306,7 +319,18 @@ function field(el: HTMLLabelElement): string[] {
       ...(select.disabled ? ["disabled"] : []),
     ].join(" | "),
     `  ${options(select)}`,
-  ].map((line) => `      ${line}`);
+  ];
+}
+
+/** A command or list as drawn, or the parts of a command with several, under its name. */
+function item(el: Element, indent = "      "): string[] {
+  if (el instanceof HTMLButtonElement && el.classList.contains("ribbon-command")) return [`${indent}${button(el)}`];
+  if (el instanceof HTMLLabelElement && el.classList.contains("ribbon-field")) return field(el).map((line) => `${indent}${line}`);
+  if (el instanceof HTMLFieldSetElement && el.classList.contains("ribbon-parts")) {
+    const [name, ...parts] = Array.from(el.children);
+    return [`${indent}parts ${text(name?.textContent)}`, ...parts.flatMap((part) => item(part, `${indent}  `))];
+  }
+  return [`${indent}other ${el.outerHTML}`];
 }
 
 /** The tab shown: its groups in order with their commands and lists, and the notes beside them. */
@@ -319,13 +343,7 @@ export function outline(ribbon: HTMLElement): string[] {
     if (!child.matches("fieldset.ribbon-group") || body === null) return [`    other ${child.outerHTML}`];
     return [
       `    group ${text(child.querySelector(":scope > .ribbon-group-label")?.textContent)} (named ${text(child.getAttribute("aria-label"))})`,
-      ...Array.from(body.children).flatMap((item): string[] =>
-        item instanceof HTMLButtonElement && item.classList.contains("ribbon-command")
-          ? [`      ${button(item)}`]
-          : item instanceof HTMLLabelElement && item.classList.contains("ribbon-field")
-            ? field(item)
-            : [`      other ${item.outerHTML}`],
-      ),
+      ...Array.from(body.children).flatMap((child) => item(child)),
     ];
   });
 }
