@@ -322,8 +322,8 @@ How to read a task:
 | Lane | Files | Milestones it carries |
 | --- | --- | --- |
 | Interface | `apps/web/` | M19 shell, M20.10 and M20.11, M21's panels and results tools, M22 |
-| Server | `apps/api/`, its migrations | M19.4, M19.8, M19.9, M19.13, M23.2, M23.5, M24.4, M24.8, M24.9 |
-| Engine and physics | `worker/`, `verification/` | M20.1 to M20.9, M20.12, M21's deck and result work, M24.10 |
+| Server | `apps/api/`, its migrations | M19.4, M19.6a, M19.7a, M19.7c, M19.8, M19.9, M19.13, M19.16, M23.2, M23.5, M24.4, M24.8, M24.9 |
+| Engine and physics | `worker/`, `verification/` | M19.6c, M19.6d, M20.1 to M20.9, M20.12, M21's deck and result work, M24.10 |
 | Compute manager | the manager and `infra/` | M23.1, M23.4, M24.1, M24.3 |
 
 Three things are single-file bottlenecks, so only one task at a time changes each, whatever its lane: the shared schemas in `packages/spec/schemas`, the deck generator with its load translation (`worker/clearfea_worker/deck/`), and the viewer (`apps/web/src/viewer/`). Every task also adds lines to `PROGRESS.md`, `SPEC-STATUS.md` and often `DECISIONS.md`; a task takes the next free decision record and migration numbers when its pull request opens, and renumbers before merge if another task took them first.
@@ -347,7 +347,7 @@ Three things are single-file bottlenecks, so only one task at a time changes eac
 
 **May start early.** These depend on little and are placed in M24 only because they belong to hardening: M24.7 (repository files), M24.8 (backups), M24.10 (CalculiX's own test decks), M24.4 (once M19.4 is merged), and a first draft of the limitations page of M24.5. M21.13 (the published benchmark cases) needs only today's workbench.
 
-**Each milestone opens with a short planning pull request** that splits a task found too large, with no code. This section fixes the order between tasks; it does not replace that step.
+**Each milestone opens with a short planning pull request** that splits a task found too large, with no code. This section fixes the order between tasks; it does not replace that step. M19's was made on 2026-12-10 (ADR-173): where a task above is named without a letter (M19.2, M19.4, M19.6, M19.7), all of its parts are meant.
 
 ### M18: Gate step 1, seam and housekeeping
 
@@ -375,25 +375,222 @@ Order: M18.1, M18.2, M18.3, M18.4, M18.5, one after another: each changes `apps/
 
 **Goal:** the interface is four workspaces drawn from one command registry, with a start page that carries examples anyone can open, and every owned record belongs to a space.
 
-- [x] M19.0 Browser-test tooling, before anything else: move the pinned `@playwright/test` in `apps/web/package.json` and `pnpm-lock.yaml` to a version whose browser build the machines that run sessions carry, so that a session can run `make e2e` as CI does. No test changes; E-01 to E-12 pass as they are. Sensitive (a dependency manifest).
-- [ ] M19.1 Command registry (SPEC 13.3): every existing ribbon command as one entry (name, tooltip, icon, level, workspace, tab, group, planned or not, shortcut, action); the ribbon drawn from it.
-- [ ] M19.2 The four workspaces, Prepare, Model, Solve and Results, with the ribbons of SPEC 13.3: existing commands placed, planned items greyed with their block; the switcher, Ctrl+1 to Ctrl+4 and the rules of 13.2; Simple and Advanced modes (0.6); the layout of 13.1. Never cut.
-- [ ] M19.3 Every existing browser test (E-01 to E-12) passes in the new shell, before anything is added to it.
-- [ ] M19.4 Spaces (SPEC 14.2): every owned record belongs to a space; a personal space per user whose id equals the user's id; one policy function `can(user, action, record)` in the data-access layer; the system-owned space. Its own reviewed migration with isolation tests (17.7). Sensitive.
-- [ ] M19.5 Start page at `/app` (SPEC 13.4): New, Recent and Projects (as built in M14), the Examples and Verification tabs, Usage.
-- [ ] M19.6 The launch examples (SPEC 13.4): `packages/spec/samples/manifest.json` and the models beside it, each made for this project and sized for the quick lane; held as records of the system space by running each through the full platform path. The final list and artwork are the maintainer's (21.2 question 5). Never cut.
-- [ ] M19.7 Visitor mode (SPEC 13.4): read-only pages at `/app/s/<id>` for examples and verification cases; a prompt on edit, Generate, Run and Copy; "Copy to my projects" for a signed-in user, with the stored run. Isolation tests: a visitor reads examples and nothing else.
-- [ ] M19.8 GitHub sign-in beside Google, with the same allowlist (SPEC 14.1). Sensitive.
-- [ ] M19.9 Admin role (SPEC 16.1): a `role` on the user record in place of the `ADMIN_EMAIL` check, which stays only to make the first admin; a stated reason on every audited action that affects a user.
-- [ ] M19.10 Command search, Ctrl+K, over the registry (SPEC 13.5). cut 4.
-- [ ] M19.11 Viewer toolbar and selection (SPEC 3.3, 3.5, 13.1; placed by ADR-172): the selection filter for bodies, faces, edges and vertices with its keys; box select with its direction rule; expand, invert and select other; hide, isolate and show all with their keys; the numpad views.
-- [ ] M19.12 Shell conventions (SPEC 13.3 Tools, 13.6, 13.7, 13.10, 13.11; placed by ADR-172): dark by default; the shortcuts of 13.10 and the keyboard map, both drawn from the registry; the Tools tab's Model info command; the suppressed and potential-problem tree marks; the panel contract of 13.7 (Enter saves, Esc discards, navigation autosaves; typed units; a help link per field).
-- [ ] M19.13 Admin actions (SPEC 16.1, 16.2, 10.7; placed by ADR-172): reclassify a failure with a reason, which returns its solver time through the ledger's own return entry; grant time through `grantSeconds`; the Users tab's sign-in provider and storage; active users today on the Overview. Physics-critical (`apps/api/src/billing/`). A browser test covers the admin actions (SPEC 19.5).
-- [ ] M19.14 First-run experience (SPEC 13.9; placed by ADR-172): a first sign-in opens the Examples tab with the tutorial marked "start here"; opening it copies it and runs the guided overlay; `docs/USER_GUIDE.md` rewritten for the new shell.
+**Planned in detail on 2026-12-10 (ADR-173).** The numbers M19.0 to M19.14 stay. A task found too large for one pull request is split into parts with a letter (M19.2a to M19.2d); a reference elsewhere in this plan to M19.2, M19.4, M19.5, M19.6, M19.7, M19.11, M19.12, M19.13 or M19.14 means all of its parts. Two tasks are new, M19.15 and M19.16. That makes 34 tasks after M19.0.
 
-Order: M19.0 alone and first. Then, in the interface lane, M19.1, M19.2, M19.3 in turn, and after them M19.5, M19.11, M19.12. Beside them, in the server lane, M19.4, then M19.9, M19.13 and M19.8 in turn; the decision record of M19.4 is written first and its migration is tried on a database seeded with realistic data before its pull request opens. M19.6 after M19.4 and M19.5; M19.7 after M19.6; M19.14 after M19.7. M19.10 last.
+How to read a task here: **Changes** is the modules it touches; **Implements** the specification sections; **Exit** what must be true before its pull request merges, beyond `make test`; **Waits for** the tasks that must be merged first. A task marked **reading N** rests on item N of ADR-173, which the maintainer has not accepted yet; it does not start before he has.
 
-M19.6 builds the manifest, the route from a definition to a stored run, and every example today's workbench can solve as specified. Two examples need what later tasks build: the nozzle's classification lines arrive with M21.1 and the stepped shaft's hexahedral mesh with M20.8. Until then they ship in the form today's workbench solves (the nozzle without lines, the shaft on tetrahedra), and each of those tasks finishes its example. The pictures are saved views of each example's own stored result unless the maintainer supplies artwork.
+For every task of this milestone:
+
+- A task that changes a screen ends with screenshots of each changed state in its pull request, light and dark, at 1280 × 800 and at 1920 × 1080 (reading 6).
+- A task that changes `apps/web/` runs `make e2e` in its session before its pull request opens, and pastes the summary line. Where it moves or renames something a browser test finds by name, it changes that selector in the same pull request and lists each one; it removes no step and no assertion (reading 2).
+- SPEC section 13 is the reference for every label, group and position. Nothing is renamed or invented.
+- A task takes its decision record and migration numbers when it starts.
+
+#### Before anything else
+
+- [x] M19.0 **Browser-test tooling.** Move the pinned `@playwright/test` in `apps/web/package.json` and `pnpm-lock.yaml` to a version whose browser build the machines that run sessions carry, so that a session can run `make e2e` as CI does. No test changes; E-01 to E-12 pass as they are. Sensitive (a dependency manifest).
+
+#### The shell (interface lane, one after another)
+
+- [ ] M19.1 **Command registry, with no visible change.**
+  - Changes: a new module `apps/web/src/commands/`; `apps/web/src/layout/Ribbon.tsx` and `ResultRibbon.tsx`, which draw from it.
+  - Implements: SPEC 13.3 (last paragraph). Every command the two ribbon components draw today is one entry: name, tooltip, icon, level, workspace, tab, group, planned or not, shortcut, and what it does. A control of the results ribbon that is a list or a number (the contour, the colours, the bands, the scale) is an entry too, with its control as what it does. The present five tabs are drawn from the registry through one layout table, which M19.2a removes.
+  - Exit: a unit test finds every command of the two ribbons in the registry exactly once; the ribbon's labels, tooltips, groups and order, tab by tab, equal a record taken before the change; no file of `apps/web/e2e/` and no existing test of `apps/web/test/` changes; `make e2e` 12 of 12.
+  - Waits for: M19.0.
+- [ ] M19.2a **The four workspaces and the switcher.** Never cut.
+  - Changes: `apps/web/src/commands/`, `apps/web/src/layout/` (`Ribbon`, `ResultRibbon`, `AppHeader`, `Viewer` for its mode), `apps/web/src/App.tsx`, `apps/web/src/styles.css`.
+  - Implements: SPEC 13.2 with its rules 1 to 4, and 13.3 for the commands that exist. Prepare, Model, Solve and Results, each with the tabs of 13.2; every existing command in the tab and group 13.3 gives it, under the name 13.3 gives it (reading 2); the Tools tab with the commands of 13.3 that exist today; the switcher in the title bar and Ctrl+1 to Ctrl+4; selecting a tree node moves to its workspace; the switcher carries the worst status mark of each workspace's nodes; a finished mesh offers Model and a finished run offers Results, and neither switches by itself. The tree, its marks and the panels are not changed.
+  - Exit: unit tests show each existing command once, in the workspace, tab and group of 13.3 and under its name; a workspace change leaves the `SimulationSpec` byte for byte the same; each kind of tree node opens its workspace; the switcher's marks follow the tree's. The pull request carries the table from each present command to its place and name in 13.3. `make e2e` 12 of 12. The maintainer looks at the screenshots before it merges.
+  - Waits for: M19.1.
+- [ ] M19.2b **The rest of the catalogue, greyed.** Never cut.
+  - Changes: `apps/web/src/commands/`, `apps/web/src/layout/Ribbon.tsx`, `apps/web/src/styles.css`.
+  - Implements: SPEC 13.2 rule 6, 13.3, 20.2 (cut line). Every command of 13.3 that M19.2a did not place becomes an entry. An item of the Planned column is drawn greyed with its "planned" tag and, on hover, the block it belongs to; the link to the roadmap is added by M24.11, which writes the roadmap. A launch command that is not built yet is drawn greyed without the tag until the task that builds it switches its entry on (reading 1). A cut-line command carries its cut number in the registry.
+  - Exit: a unit test holds the catalogue of 13.3 as a table (workspace, tab, group, command, level, cut number, planned block) and finds the registry equal to it, entry for entry; no greyed entry starts anything; `make e2e` 12 of 12. The maintainer looks at the screenshots before it merges.
+  - Waits for: M19.2a; reading 1.
+- [ ] M19.2c **The layout of SPEC 13.1.** Never cut.
+  - Changes: `apps/web/src/layout/` (`AppHeader`, `StatusBar`, `SettingsPanel`, a new dock), `apps/web/src/workbench/JobStrip.tsx`, `apps/web/src/App.tsx`, `apps/web/src/styles.css`.
+  - Implements: SPEC 13.1. The title bar's app menu (start page, new, open, recent), project name, solver time used today, help and the user menu, which takes Profile, Usage, Admin and Sign out from the status bar; the ribbon collapsed to its tabs (Ctrl+F1); the viewer full screen (F11); the bottom dock with Messages (the problems the pre-run checks and failed jobs already report, with counts, filters and "Go to object", shown for 5 s and then as a count in the status bar) and Log (the open run's log); the status bar with units, selection feedback, the job strip and the engine versions. Left to the task that builds what they show: the notifications bell (M22.6), command search (M19.10), the meter and load indicator of a server's capabilities (M22.3), and the dock's Statistics, Quality and Issues (M20.9, M20.10).
+  - Exit: unit tests for each region and for the keys; a message's "Go to object" opens the node it names; `make e2e` 12 of 12. The maintainer looks at the screenshots before it merges.
+  - Waits for: M19.2b.
+- [ ] M19.2d **Simple and Advanced modes.**
+  - Changes: `apps/web/src/commands/`, `apps/web/src/layout/`, `apps/web/src/setup/` (which fields a panel shows), `packages/spec/schemas/profile.schema.json` and the simulation view's shape (bottleneck: the shared schemas), `apps/api/src/routes/profile.ts`, `apps/api/src/db/profile.ts`, a migration for the preference and the override.
+  - Implements: SPEC 0.6, 2.3, 13.2 rule 5. The mode is a preference of the user with an override per simulation, kept on the simulation's record and outside the `SimulationSpec` a run freezes, so that changing the mode never reads as a changed setup; Simple shows L1 commands and fields, Advanced all three levels; a node whose L2 or L3 setting differs from its default shows "advanced settings changed" in Simple mode; planned and not-yet-built items never show in Simple mode. The level of each field is the one its row of SPEC sections 2 to 12 gives. The keyword preview of 2.3 and 13.1 is not part of this task (reading 4).
+  - Exit: unit tests render each workspace in both modes and find exactly the L1 entries in Simple; the badge appears when an L2 setting is changed and goes when it is set back; a simulation saved before this task opens unchanged; `make e2e` 12 of 12, run in Advanced mode and again in Simple mode for E-01.
+  - Waits for: M19.2c.
+- [ ] M19.3 **Every existing browser test passes in the new shell, before anything is added to it.**
+  - Changes: `apps/web/e2e/` (one new test), `docs/PROGRESS.md`.
+  - Implements: SPEC 20.2 step 2 (exit test), 21.3, 19.5 (browser row: workspace switching).
+  - Exit: `make e2e` on `main` after M19.2d, E-01 to E-12, with a list of every selector that M19.2a to M19.2d changed and the confirmation that no step or assertion was removed; a new browser test, E-13, that moves through the four workspaces by the switcher, the keys and the tree; a phase-end run on `main`, started by hand, green and linked in `PROGRESS.md`.
+  - Waits for: M19.2d.
+- [ ] M19.15 **The tree's order and names** (new, reading 3).
+  - Changes: `apps/web/src/layout/SimulationTree.tsx`, `apps/web/src/setup/spec.ts`, `apps/web/src/commands/` (which workspace a node belongs to).
+  - Implements: SPEC 2.1 and the tree row of 13.1: an open simulation's nodes in the order Analysis settings, Geometry, Connections, Mesh, Materials, Supports, Loads, Solver, Runs, with thermal conditions in place of supports and loads for a thermal analysis. Saved selections, Output requests and preparations join the tree with the tasks that build them (M20.10, M21.9, M20.3). The project's lists of geometries and simulations stay as built (ADR-134).
+  - Exit: unit tests for the order per analysis type; every mark and every panel opens as before; `make e2e` 13 of 13.
+  - Waits for: M19.3; reading 3.
+
+#### Spaces, roles and sign-in (server lane, one after another, beside the shell)
+
+- [ ] M19.4a **Spaces: the decision record and the migration.** Sensitive (the data-access layer, a migration over every owned table).
+  - Changes: `docs/DECISIONS.md` first; one migration in `apps/api/migrations/`; `apps/api/src/db/users.ts` and the sign-in module where a user is created; `apps/api/seed/`; `apps/api/test/`.
+  - Implements: SPEC 14.2, 17.7 rules 1 and 3. The record is written before the migration and settles: the tables that are space-owned (project, folder, geometry, simulation, mesh, run, material, view, report, report options and figures, share link, and the job and ledger rows that name an owner); the id of the system-owned space and who owns it; how the system space is written when no signed-in user may write it (reading 8); what a file key is for a record of the system space; how a deploy is rolled back. The migration adds: a `spaces` table; a personal space for every user, with the user's id; the system-owned space; a space column on every space-owned table, filled from the owner. Nothing reads the new column yet, so no answer of the API changes (SPEC 17.7 rule 1: add, backfill, then switch). A new user gets a personal space when the user row is made.
+  - Exit: the migration is tried, before the pull request opens, on a database seeded with realistic data: a script fills every owned table for several users (folders, projects in the trash, duplicated projects, meshes reused by two simulations, runs in every state, share links, ledger entries), and on the database a full `make e2e` leaves behind. A test applies the migrations up to the one before, seeds, applies this one and checks row by row that every record's space is its owner's personal space, that counts are unchanged and that every file key still resolves. The pull request states the row counts before and after. The existing isolation suite passes unchanged.
+  - Waits for: M19.0. No change to `apps/api/src/extensions.ts` is expected, since a personal space's id is the user's id; if one is needed it is a seam task of its own, first.
+- [ ] M19.4b **Spaces: the policy function, and the data-access layer switched to it.** Sensitive (the data-access layer).
+  - Changes: `apps/api/src/db/` (every module that names an owner; today 20 files), a new policy module there, `apps/api/test/isolation.test.ts`.
+  - Implements: SPEC 14.2, 17.7 rules 2 and 3, 18.1. `can(user, action, record)` is the one place access is decided, and today answers "the user is the space's owner"; every query of the data-access layer scopes by space and asks it; the system-owned space is readable through the routes of M19.7a only and writable by no signed-in user.
+  - Exit: the isolation suite passes with each of its checks unchanged, and gains: a record of another space is refused on every route and every file key; the system space refuses every write from a signed-in user, the admin included; a test fails if a query in `apps/api/src/db/` names an owned table without going through the policy. `make verify` (coarse tier) and `make e2e` green in the session.
+  - Waits for: M19.4a.
+- [ ] M19.9 **Admin role.** Sensitive (who is an admin; the data-access layer).
+  - Changes: a migration (`role` on `users`); `apps/api/src/db/users.ts`, `apps/api/src/routes/admin.ts`, `apps/api/src/routes/session.ts`, `apps/api/src/db/events.ts`; `packages/spec/schemas/admin.schema.json` and `session.schema.json` (bottleneck: the shared schemas); `apps/web/src/admin/`; `apps/api/seed/`; `docs/ADMIN_GUIDE.md`.
+  - Implements: SPEC 16.1 items 1 and 2, 16.3. A `role` (user, admin) on the user record decides who reaches the dashboard; `ADMIN_EMAIL` only makes the first admin, at that address's sign-in while no admin exists. The dashboard gets no control that makes or removes an admin (reading 10). Cancel, re-queue and allowlist changes ask for a reason and write it to their audit event; a settings change and the pause switch take one and do not demand it (reading 11). An admin's change to their own record writes the same event as for any user.
+  - Exit: API tests: a user without the role gets the same 404 as before; the first-admin rule fires once; each audited action stores its reason and refuses an empty one where a reason is required. E-08 passes with reasons typed.
+  - Waits for: M19.4b.
+- [ ] M19.13a **Admin: reclassify a failure.** Physics-critical (`apps/api/src/billing/`). Sensitive (the usage ledger). Seam, if the return entry is told to `hooks.onLedgerEntry`.
+  - Changes: `apps/api/src/billing/ledger.ts` (the one writer of a return entry), `apps/api/src/routes/admin.ts`, `apps/api/src/db/adminJobs.ts`, `packages/spec/schemas/admin.schema.json`, `apps/web/src/admin/JobsTab.tsx`.
+  - Implements: SPEC 10.7, 16.1 item 2, 16.2 (Jobs and runs), 15.7. An admin reclassifies a failure of class user as a platform failure, with a reason; the job's solver time returns through one return entry of the ledger, at most one per job (ADR-168); the class and the reason show on the run. The other direction is not built (reading 12).
+  - Exit: ledger tests: the return equals the job's use to the second, a second reclassify writes nothing, the user's total falls by exactly that, and the test that allows only `billing/ledger.ts` to write ledger rows still passes. The usage-ledger checks of `make verify` are run in the session and their table pasted in the pull request.
+  - Waits for: M19.9.
+- [ ] M19.13b **Admin: grant time, and what the tabs still lack.**
+  - Changes: `apps/api/src/routes/admin.ts`, `apps/api/src/db/stats.ts`, `packages/spec/schemas/admin.schema.json`, `apps/web/src/admin/` (`UsersTab`, `OverviewTab`), `apps/web/e2e/e08-admin.e2e.ts`.
+  - Implements: SPEC 16.2 (Users, Overview), 19.5 (browser row: the admin actions). Grant time on the Users tab, through `grantSeconds` with a reason and the admin as actor; the Users tab's sign-in provider and storage; active users today on the Overview. The dashboard shows a project's id and never its title (ADR-172).
+  - Exit: API tests for the grant (one grant entry, the reason and the actor stored) and for each new column; E-08 extended to reclassify a failed job and grant time, and to read both in the events.
+  - Waits for: M19.13a.
+- [ ] M19.8 **GitHub sign-in beside Google.** Sensitive (sign-in). Seam (the open default's `signIn.providers`).
+  - Changes: `apps/api/src/session/` (the Better Auth configuration and its settings), `apps/api/src/env.ts`, `apps/api/src/extensions.ts` (the open default lists the providers that are configured), `apps/api/src/routes/session.ts`, `apps/web/src/session/SignIn.tsx`, `docs/DEPLOYMENT.md`, `docs/SELF_HOSTING.md`.
+  - Implements: SPEC 14.1, 17.15 (`signIn.providers`), 18.4. A provider is on when its client id and secret are set; the sign-in screen shows a button for each provider the capabilities list. GitHub's verified primary address is checked against the same allowlist, through `abuse.checkSignUp`, as Google's is; an address GitHub has not verified is refused. One address is one account, whichever provider it comes from, and only when both providers report it verified (reading 13).
+  - Exit: API tests with GitHub's answers stubbed, as the Google tests stub Google's: an invited verified address signs in; an unverified one, and one not invited, are refused with an event; the same address through the second provider reaches the same user. The three seam suites pass. The guide names the callback address a server registers with GitHub.
+  - Waits for: nothing but its turn in the server lane, after M19.13b.
+- [ ] M19.16 **What the API package's entry gives a server's own routes and hooks** (new). Seam. Sensitive (the extension seam, sign-in, the usage ledger's one door).
+  - Changes: `apps/api/src/buildWorker.ts` (the package's entry), `apps/api/test/extensions.test.ts` and `apps/api/test/seam.ts`, `docs/ARCHITECTURE.md` section 14, `docs/DECISIONS.md`.
+  - Implements: SPEC 17.14 (rule 1; `ExtraRoutes`), 15.7 item 5. The entry exports `buildWorker`, `buildApp`, `openDefaults` and the seam's types, and nothing else. So a server's own route under `/api/x/` cannot tell who is signed in, and an extension cannot call `grantSeconds()`, which rule 1 says it may. The entry also exports the sign-in gates (`requireUser` and `requireAccountHolder`, with the type of their context) and `grantSeconds` with the seam it takes. Nothing is moved or changed in the gates or in the ledger. SPEC 17.14 names `buildWorker` alone as what the package exports; its record adds these, as rule 7 asks of any addition to the seam.
+  - Exit: in the recording fake's suite, a route the fake mounts under `/api/x/` behind `requireUser` answers a signed-in user with that user's id and a visitor with 401, and a fake grants time through the exported `grantSeconds`, which writes one grant entry and tells `onLedgerEntry`. The three seam suites pass, and so does the test that only `billing/ledger.ts` writes ledger rows.
+  - Waits for: M19.0. May run early, at any time in the server lane, beside no task that changes `apps/api/src/buildWorker.ts` or the sign-in module (M19.7a, M19.8).
+
+#### Start page, examples and visitor mode
+
+- [ ] M19.5a **Start page at `/app`.**
+  - Changes: `apps/web/src/home/`, `apps/web/src/App.tsx`.
+  - Implements: SPEC 13.4 (New, Recent and Projects, Usage, and the two tabs' frames), 13.8 (new-project dialog), 3.7 (the greyed card). New: Import a STEP file, Start from an example, and greyed Create in Triya CAD 3D. Recent and Projects as built in M14. Usage: solver time used today and this month, storage used. The new-project dialog asks for title, description, default unit system and the starting point. The Examples and Verification tabs are present and say that this server holds none yet, until M19.6b fills them.
+  - Exit: unit tests for each area and the dialog; E-10 passes; `make e2e` green.
+  - Waits for: M19.3. May run beside a server-lane task.
+- [ ] M19.5b **Project page.** (reading 7)
+  - Changes: `apps/web/src/home/` or a new `apps/web/src/project/`, `apps/api/src/routes/projects.ts`, `apps/api/src/db/projects.ts`, `packages/spec/schemas/project.schema.json`.
+  - Implements: SPEC 13.8 (project page): a project's geometries, simulations, a runs table (name, state, lane, duration, solver time used), reports, share links and an activity log read from what the server already records for the project.
+  - Exit: API tests that the page's route answers for the owner only; unit tests for the tables; a screenshot of a project with runs in each state.
+  - Waits for: M19.5a, M19.4b; reading 7.
+- [ ] M19.6a **Examples: the manifest, the loader and the first example.** Sensitive (it writes to the system space; `infra/`; `.github/workflows/live-checks.yml`, which this task names).
+  - Changes: `packages/spec/samples/` (`manifest.json`, the tutorial plate's model beside it), a schema for the manifest in `packages/spec/schemas/` (bottleneck: the shared schemas), `verification/harness/` (the loader), `apps/api/src/routes/` and `apps/api/src/db/` (a route that lists what the system space holds), `infra/stack.sh`, `.github/workflows/live-checks.yml` (a suite that loads the examples into the site typed in), `docs/ADMIN_GUIDE.md`, the Commands section of `CLAUDE.md`.
+  - Implements: SPEC 13.4 ("Where examples live"). A definition is a STEP file, a setup, mesh settings, a saved view, one line on what it shows and the checks its result must meet. The loader runs each definition through the full platform path (upload, import, mesh, solve) into the system-owned space, as the record of M19.4a says it is written; a second load of an unchanged definition does nothing; a load whose checks fail keeps the stored run it had. It takes verification cases from `verification/cases/` in the same way (M19.6d uses that).
+  - Exit: `make e2e`'s stack loads the tutorial plate and the list route names it with its stored run; its estimated solve time is at most 60 s by the estimator as it stands (the quick lane of SPEC 10.4); a failed check leaves the earlier stored run in place; no signed-in user can change what was loaded.
+  - Waits for: M19.4b. Server lane, although its loader lives in `verification/harness/`.
+- [ ] M19.7a **Visitor mode: the routes.** Sensitive (routes without sign-in; the data-access layer). Seam (a call site: the routes follow the `visitorExamples` capability).
+  - Changes: `apps/api/src/routes/` (new read-only routes), `apps/api/src/buildWorker.ts`, `apps/api/src/session/`, `apps/api/test/isolation.test.ts`.
+  - Implements: SPEC 13.4 (visitor mode, item 4), 14.2, 17.15 (`visitorExamples`), 18.1. Read-only routes for a record of the system space: its geometry, setup, mesh, stored run, result files and report. They need no session where the capability is on, need a session where it is off, read nothing outside the system space and accept no write.
+  - Exit: isolation tests: a visitor reads every part of an example and gets a refusal for every other route and every file key outside the system space; every method but GET and HEAD is refused on the new routes; with the capability off a visitor gets nothing and a signed-in user still reads. The three seam suites pass.
+  - Waits for: M19.6a.
+- [ ] M19.7b **Visitor mode: the read-only workbench.** Never cut (the Examples tab needs it).
+  - Changes: `apps/web/src/App.tsx` (the address `/app/s/<id>`), `apps/web/src/workbench/`, `apps/web/src/layout/`, `apps/web/src/setup/`, `apps/web/e2e/`.
+  - Implements: SPEC 13.4 (visitor mode, items 1 and 2). An example opens in the real workbench with setup, mesh and stored results; the tree, every panel (read-only), the viewer, contours, probes, cut planes and the report download work; edit, Generate, Run and Copy open a prompt that reads "Sign in to copy and run this model". The wording from a server's capabilities is M22.2.
+  - Exit: unit tests that no panel sends a write and that each of the four actions opens the prompt; a new browser test, E-14, in which a visitor opens the tutorial example read-only, reads a result and is prompted on Run.
+  - Waits for: M19.7a, M19.3.
+- [ ] M19.6b **The Examples and Verification tabs.** Never cut.
+  - Changes: `apps/web/src/home/`, `apps/web/src/App.tsx`, `packages/spec/samples/` (the picture of each example).
+  - Implements: SPEC 13.4 (the two tabs), 19.6 (Where). A card per example: its picture, one line on what it shows, its analysis type and how long it takes to solve; a row per verification case the server holds: its reference value, the stored result and the difference, as numbers. Opening one goes to `/app/s/<id>`. A picture is a file beside the example's model, drawn from the example's saved view of its own stored result by a script of the browser tests and committed (reading 5). A visitor at `/app` sees these two tabs and a way to sign in, where the server serves visitors; otherwise the sign-in screen as today (reading 9).
+  - Exit: unit tests for cards, rows and the empty state; E-14 starts from the start page; no verdict word in either tab (`apps/web/test/words.test.ts` extended to them).
+  - Waits for: M19.5a, M19.7b; readings 5 and 9.
+- [ ] M19.7c **Copy to my projects.** Sensitive (the data-access layer).
+  - Changes: `apps/api/src/db/duplicate.ts`, `apps/api/src/routes/projects.ts`, `apps/api/test/`, `apps/web/src/workbench/`, `apps/web/e2e/`.
+  - Implements: SPEC 13.4 (visitor mode, item 3), 14.3 ("Copy from an example"). A signed-in user gets a private project in their own space with the example's geometry, setup, mesh and stored run, so results show at once; the copied run says which example it came from and counts no solver time. The files are copied under the user's own keys, as Duplicate copies them today, until M20.3 stores a file once (reading 14).
+  - Exit: API tests: the copy is the user's alone and editable; the example is unchanged; no ledger entry is written; the copy survives the example's next refresh. E-14 continues: sign in, copy, the result shows without a job.
+  - Waits for: M19.7b; reading 14.
+- [ ] M19.6c **The other eleven examples.**
+  - Changes: `packages/spec/samples/` (models, their scripts, manifest entries), `docs/VERIFICATION.md` where an example covers a load no case covers.
+  - Implements: SPEC 13.4 ("Examples at launch"): nozzle on a cylindrical shell, flanged pipe with a temperature gradient, lifting lug on a pad, saddle-supported vessel with contents, bracket with bolt holes, stepped shaft in torsion, cantilever frequencies, heat sink with convection, bimetal strip, two-body bonded assembly, rotating disc. Each made for this project by a script in the repository, each with a hand check of its main result stated in its definition. The nozzle ships without classification lines and the shaft on tetrahedra until M21.1 and M20.8 finish them (ADR-172).
+  - Exit: the loader loads all twelve on the session's machine; each estimate is at most 60 s; each example's checks pass, and the table of example, check, expected and found is in the pull request. Two pull requests if one is too long to read: structural, then thermal and modal.
+  - Waits for: M19.6a. Engine and physics lane: may run beside an interface task and a server task.
+- [ ] M19.6d **Verification cases as records of the system space.**
+  - Changes: `verification/harness/`, `infra/stack.sh`, `docs/VERIFICATION.md`.
+  - Implements: SPEC 13.4 (Verification tab), 19.6 (Where, Open). The loader holds each case of `verification/cases/` and the two acceptance cases in the system space with its stored run on the coarse mesh, its reference value and the difference, so that the tab of M19.6b lists them and each opens read-only. The case page, copy-and-run and the comparison panel are M21.6.
+  - Exit: the list route names all 30 cases and both acceptance cases after a load; the differences equal those of the same `make verify` run; cases that cannot be shown to a user as they are (V-26 once M20.13 blocks its mesh, ADR-172) are listed with the reason.
+  - Waits for: M19.6a. Engine and physics lane.
+- [ ] M19.14a **First-run experience.**
+  - Changes: `apps/web/src/home/`, `apps/web/src/workbench/` (the overlay), `apps/web/src/App.tsx`, `apps/api/src/db/profile.ts` and its route (whether the user has seen it), `apps/web/e2e/`.
+  - Implements: SPEC 13.9. A first sign-in opens the start page on the Examples tab with the tutorial marked "start here"; opening it from that mark copies it into the user's projects and runs the guided overlay: geometry, material, support and load, Run, the result, the report. Every other open of an example is read-only (13.4). Empty states in every panel say what to do next.
+  - Exit: unit tests for the overlay's steps and that it shows once; E-14 ends with a new user's first result through the overlay.
+  - Waits for: M19.7c, M19.6b.
+- [ ] M19.14b **The user guide for the new shell.**
+  - Changes: `docs/USER_GUIDE.md`, `docs/images/`, `apps/web/public/tutorial/`.
+  - Implements: SPEC 13.9, 18.6 (User guide). The guide rewritten around the four workspaces and the tutorial example, with pictures taken by the browser tests; it no longer speaks of a closed beta.
+  - Exit: every picture in the guide is written by `make e2e`; every help link of M19.12b resolves to a heading of the guide (a test); `apps/web/test/words.test.ts` passes on the guide.
+  - Waits for: M19.14a, M19.12b.
+
+#### Viewer and conventions (interface lane, after M19.3)
+
+Only one task at a time changes the viewer (`apps/web/src/viewer/`, `apps/web/src/layout/Viewer.tsx`).
+
+- [ ] M19.11a **Selection filter.**
+  - Changes: `apps/web/src/viewer/ModelView.ts`, `apps/web/src/layout/Viewer.tsx`, `apps/web/src/commands/`.
+  - Implements: SPEC 3.3 (selection filter toolbar), 13.1 (viewer toolbar), 13.10 (Ctrl+B, F, E, P and 1 to 4; Ctrl+A; I). Bodies, faces, edges and vertices are picked by the filter, which is chosen by itself when only one applies; picking bodies and vertices is new. Selection information on I.
+  - Exit: unit tests for each filter and key; a panel that asks for faces still gets faces; `make e2e` green (E-09 and E-11 pick edges and faces).
+  - Waits for: M19.3.
+- [ ] M19.11b **Box select, invert and select other.**
+  - Changes: `apps/web/src/viewer/ModelView.ts`, `apps/web/src/layout/Viewer.tsx`.
+  - Implements: SPEC 3.3 (box select with direction; invert; select other), 3.5 (`b`). Left to right takes what is fully enclosed, right to left what is touched; Shift adds, Ctrl removes.
+  - Exit: unit tests on a model with known faces for both directions, add, remove, invert and an occluded face.
+  - Waits for: M19.11a.
+- [ ] M19.11c **Expand selection.**
+  - Changes: `apps/web/src/viewer/`, `apps/web/src/layout/Viewer.tsx`.
+  - Implements: SPEC 3.3 (expand selection, L2): by tangent angle with its limit, and to faces of the same area, from the topology file as it is. "Same fillet radius" needs a radius per face, which today's topology file does not hold; it is finished with the Prepare ribbon (M20.10), on the topology the adapter writes (M20.2).
+  - Exit: unit tests on a filleted block: the tangent chain and the same-area set are the faces counted by hand.
+  - Waits for: M19.11b.
+- [ ] M19.11d **Hide, isolate, show all, and the views.**
+  - Changes: `apps/web/src/layout/Viewer.tsx`, `apps/web/src/viewer/ViewCube.tsx`, `apps/web/src/commands/`.
+  - Implements: SPEC 3.5 (fit, views, hide, isolate, show, render), 13.10: `a` and F7 fit; `h`, F9, Ctrl+F9, Shift+F9, F8 and Shift+F8; F6 through the render modes; the numpad views; the Tools tab's Show all, Render mode and Named views.
+  - Exit: unit tests for each key and command; hidden bodies stay hidden across a workspace change and are never left out of a mesh or a run.
+  - Waits for: M19.11c.
+- [ ] M19.12a **Dark by default, the keyboard map and the remaining keys.**
+  - Changes: `apps/web/src/layout/theme.ts`, `apps/web/src/commands/`, a keyboard-map page, `apps/web/src/layout/`.
+  - Implements: SPEC 13.11 (dark by default; a choice already stored in a browser stands), 13.10 (the keys not wired by M19.2a, M19.2c and M19.11: F2 rename, F3 find in tree, `g` generate mesh, `x` section cut), 18.6 (keyboard map), 13.3 (Tools, Help: Keyboard map). Every key is a field of its registry entry, and the keyboard-map page is drawn from the registry. N for a saved selection arrives with saved selections (M20.10).
+  - Exit: a unit test finds every key of 13.10 that is built on exactly one entry, and the page listing the same; no key fires while a field is being typed in; a browser that already stored a theme keeps it; `make e2e` green.
+  - Waits for: M19.11d.
+- [ ] M19.12b **The panel contract.**
+  - Changes: `apps/web/src/layout/SettingsPanel.tsx`, `apps/web/src/setup/` (`fields.tsx`, the panels, `useSimulation.ts`), `apps/web/test/`.
+  - Implements: SPEC 13.7, 13.1 (settings panel): Enter saves, Esc discards, moving to another node saves; the field order of 13.7; a help link per field to the user guide. Today a panel saves shortly after each edit (ADR-027); the record of this task replaces that part of ADR-027.
+  - Exit: unit tests per kind of panel: Esc restores the stored value, Enter and navigation store it, an invalid value is never stored; no setting lives only in a component (SPEC 13.12); `make e2e` green with the tests typing as a user would.
+  - Waits for: M19.12a.
+- [ ] M19.12c **Typed units in numeric fields.** Physics-critical (`apps/web/src/units/`).
+  - Changes: `apps/web/src/units/` (`QuantityInput.tsx` and the parser), `apps/web/test/units.test.ts`.
+  - Implements: SPEC 13.7, 6.5: a numeric field accepts a value with its unit ("25 mm", "3 ksi") and converts it on Enter, with factors from `packages/spec/units.json` only.
+  - Exit: unit tests convert every unit of the table in both directions against values worked by hand, refuse a unit of another quantity, and leave a bare number in the field's own unit; E-02 (mixed units) passes; the table of typed value, unit, stored SI value and expected is in the pull request.
+  - Waits for: M19.12b.
+- [ ] M19.12d **Model info and the remaining tree marks.**
+  - Changes: `apps/web/src/commands/`, `apps/web/src/layout/SimulationTree.tsx`, `apps/web/src/setup/spec.ts`, a Model info panel.
+  - Implements: SPEC 13.3 (Tools: Model info), 13.6 (suppressed; potential problem). Model info: bodies, faces, nodes and elements of the mesh in use, the analysis type, the unit system. A body left out of the solve shows the suppressed mark; a node that a warning of the Messages pane points at shows the orange outline. The "outdated" mark arrives with preparations (M20.3).
+  - Exit: unit tests for both marks and for Model info against a known model.
+  - Waits for: M19.12c, M19.2c.
+
+#### Last
+
+- [ ] M19.10 **Command search.** cut 4.
+  - Changes: `apps/web/src/commands/`, `apps/web/src/layout/AppHeader.tsx`, `apps/web/e2e/`.
+  - Implements: SPEC 13.5, 13.1 (title bar), 19.5 (browser row: command search). Ctrl+K searches every entry of the registry by name and by the words of its tooltip; choosing one moves to its workspace and starts it; a planned item is listed with its tag; Simple mode hides L2 and L3 entries.
+  - Exit: unit tests for search, the move and the modes; E-13 gains a step that finds a command of another workspace and starts it.
+  - Waits for: every other task of M19.
+
+**Order.** M19.0 alone and first. Then two lines of work side by side:
+
+- Interface lane, in turn: M19.1, M19.2a, M19.2b, M19.2c, M19.2d, M19.3, and M19.15 once reading 3 is accepted; then M19.5a, M19.7b, M19.6b, M19.14a; then M19.11a to M19.11d and M19.12a to M19.12d; then M19.14b.
+- Server lane, in turn: M19.4a, M19.4b, M19.6a, M19.7a, then M19.9, M19.13a, M19.13b and M19.8, with M19.7c and M19.5b taken in between as soon as what they wait for is merged. The examples and visitor mode come before the admin's tasks because gate step 2's exit test needs them. M19.16 at any time, as its block says.
+
+Across the lanes: M19.7b after M19.7a and M19.3; M19.6b after M19.5a and M19.7b; M19.7c after M19.7b; M19.5b after M19.5a and M19.4b; M19.14a after M19.7c and M19.6b; M19.14b after M19.14a and M19.12b. M19.6c and M19.6d are in the engine and physics lane and may run at any time after M19.6a. M19.10 last.
+
+**Side by side.** A task of the interface lane, a task of the server lane and M19.6c or M19.6d may run at once. Within the interface lane, a task that changes only the start page or the project page (M19.5a, M19.5b, M19.6b) may run beside one that changes the viewer or the panels (M19.11, M19.12), since they share only the address table of `apps/web/src/App.tsx` and `styles.css`; the second to merge merges `main` first (reading 15). No two tasks change `packages/spec/schemas` at once: M19.2d, M19.9, M19.13a, M19.13b, M19.5b and M19.6a each do. M19.4a and M19.4b run beside no other task that changes `apps/api/src/db/`.
+
+**Flags.** Physics-critical: M19.12c (`apps/web/src/units/`), M19.13a (`apps/api/src/billing/`). The usage ledger: M19.13a; M19.13b calls `grantSeconds` and writes no ledger row itself. Seam: M19.16 (what the package's entry exports), M19.8 (the open default of `signIn.providers`), M19.7a (a call site of the capabilities), M19.13a if the return entry is told to the ledger hook. Sensitive: M19.0, M19.4a, M19.4b, M19.6a, M19.7a, M19.7c, M19.8, M19.9, M19.13a, M19.16.
+
+**Cut line and never cut.** Never cut: the workspace shell (M19.2a to M19.2c, M19.3) and the Examples tab (M19.6a to M19.6c, M19.7a, M19.7b). Cut 4: M19.10, last. No task of M19 builds something the specification places after launch.
+
+M19.6a builds the manifest and the route from a definition to a stored run; M19.6c adds every example today's workbench can solve as specified. Two examples need what later tasks build: the nozzle's classification lines arrive with M21.1 and the stepped shaft's hexahedral mesh with M20.8. Until then they ship in the form today's workbench solves (the nozzle without lines, the shaft on tetrahedra), and each of those tasks finishes its example. The pictures are saved views of each example's own stored result unless the maintainer supplies artwork.
 
 **Exit:** every existing browser test passes in the new shell; a visitor opens an example read-only and is prompted on Run; sign in and copy; isolation tests pass with spaces and the system space.
 
@@ -455,6 +652,8 @@ Order: M21.5's path plots and M21.1 first (M21.1's hexahedral case after M20.7);
 
 Order: after M19.2; M22.2 after M19.7. One at a time, since each changes the shell.
 
+For this milestone's planning pull request (noted 2026-12-10, ADR-173 item 4; each is a question to settle there, not yet a task): M22.1 must carry the bot-check token from the sign-in screen to `abuse.checkSignUp` across the provider's redirect, which ADR-166 item 3 left to M22; M22.2 must say where a newly signed-in account whose standing is waiting lands, and whether the words a server gives for a standing may carry a link; M22.6 must say what the Feedback command sends when the `feedback` capability names a route of the server and not a page to open.
+
 **Exit:** each state is rendered in unit tests with its capability on and off; with everything off the screens are exactly the open default.
 
 ### M23: Gate step 6, lanes and estimator
@@ -488,6 +687,8 @@ Order: M23.1, M23.2, M23.4, then M23.3 (which also waits for M20.4 and M20.8). M
 - [ ] M24.11 What a release carries (SPEC 20.4, 20.5; placed by ADR-172): `CHANGELOG.md` (`SESSION-PROMPTS.md` W5) and the roadmap list of SPEC 20.4 with each line's state, which the planned items of the ribbon link to.
 
 Order: M24.7, M24.8 and M24.10 at any time; M24.4 at any time after M19.4. M24.1 and M24.3 after M20.4 and M23.1; the fixes M24.1 requires are tasks of their own. M24.2 after M19.7 and M20.3. M24.9 after M19.6 and M21.6. M24.5 and M24.11 are finished when everything else is merged, and M24.6 is last. Nothing new is built in this step: a gap found here becomes a task of the milestone it belongs to.
+
+For this milestone's planning pull request (noted 2026-12-10, ADR-173 item 4; a question to settle there, not yet a task): with M24.4, whether `UsageHooks` gains a method that tells a server an account was deleted. It would be a new method on a seam interface, so it lands with a decision record, an open default and a test (SPEC 17.14 rule 7), as a seam task before M24.4.
 
 **Exit:** every item ticked in `PROGRESS.md` with its evidence; the verification, corpus and browser tiers green on the tag.
 
