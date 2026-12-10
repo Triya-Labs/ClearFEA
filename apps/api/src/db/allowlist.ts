@@ -73,6 +73,11 @@ export interface UserSummary {
   failedJobsThisMonth: number;
   /** Their role (M19.9, ADR-186). */
   role: Role;
+  /**
+   * How they sign in (M19.13b, ADR-191): the provider of each sign-in account linked to them
+   * (`google`), and `password` for a seeded local test user, sorted.
+   */
+  signIn: string[];
 }
 
 /**
@@ -93,10 +98,15 @@ export async function listUsers(db: D1Database, range?: { from: string; to: stri
        SELECT u.id, u.name, u.email, u.created_at AS createdAt,
               (SELECT MAX(s.created_at) FROM auth_sessions s WHERE s.user_id = u.id) AS lastSignIn,
               COALESCE(m.seconds, 0) AS machineSecondsThisMonth, COALESCE(m.jobs, 0) AS jobsThisMonth,
-              COALESCE(m.failed, 0) AS failedJobsThisMonth, u.role
+              COALESCE(m.failed, 0) AS failedJobsThisMonth, u.role,
+              (SELECT group_concat(DISTINCT a.provider_id) FROM auth_accounts a WHERE a.user_id = u.id) AS providers,
+              u.password_hash IS NOT NULL AS hasPassword
          FROM users u LEFT JOIN month m ON m.owner_id = u.id ORDER BY u.created_at DESC, u.id`,
     )
     .bind(range?.from ?? null, range?.to ?? null)
-    .all<UserSummary>();
-  return results;
+    .all<Omit<UserSummary, "signIn"> & { providers: string | null; hasPassword: number }>();
+  return results.map(({ providers, hasPassword, ...user }) => ({
+    ...user,
+    signIn: [...(providers === null ? [] : providers.split(",")), ...(hasPassword ? ["password"] : [])].sort(),
+  }));
 }

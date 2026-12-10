@@ -41,3 +41,10 @@ export function bytes(value: number): string {
 export function percent(share: number): string {
   return `${Math.round(share * 100)} %`;
 }
+
+/** Stored bytes in decimal units, finer than `bytes` for small amounts: "0 B", "12 kB", "3 MB", "1.2 GB". */
+export function storageSize(value: number): string {
+  if (value === 0) return "0 B";
+  if (value < 1e6) return `${Math.max(1, Math.round(value / 1e3))} kB`;
+  return bytes(value);
+}

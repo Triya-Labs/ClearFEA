@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The dashboard's Overview (M13.2, ADR-127): the alerts, the solver host and its latest load, pause
-// and resume of the queue, and each lane's running and waiting jobs. Checked again through the
-// app's one polling loop (ADR-112): 2 s doubling to 30 s while nothing changes, paused in hidden tabs.
+// The dashboard's Overview (M13.2, ADR-127): the alerts, the solver host and its latest load, the
+// active users today (M19.13b, ADR-191), pause and resume of the queue, and each lane's running and
+// waiting jobs. Checked again through the app's one polling loop (ADR-112): 2 s doubling to 30 s
+// while nothing changes, paused in hidden tabs.
 
 import type { AdminJob, AdminLane, HostLoadSample, OverviewResponse, SolverHost } from "@clearfea/spec";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -84,6 +85,16 @@ export function OverviewTab({ onSignedOut }: { onSignedOut: (notice?: string) =>
       )}
       <div className="admin-grid">
         <HostCard machines={overview.machines} host={overview.host} load={overview.load} />
+        <section className="admin-card" aria-label="People">
+          <h3 className="sheet-subtitle">People</h3>
+          <p className="admin-hours" data-testid="active-today">
+            {overview.activeUsersToday === 1 ? "1 active user today" : `${overview.activeUsersToday} active users today`}
+          </p>
+          <p className="sheet-note">
+            Signed in or queued a job since 00:00 UTC. The verification account and the examples' system account are
+            not counted.
+          </p>
+        </section>
         <section className="admin-card" aria-label="Queue">
           <h3 className="sheet-subtitle">Queue</h3>
           {overview.paused ? (

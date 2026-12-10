@@ -12,13 +12,18 @@
 // answer him as unknown addresses. Real Google sign-in is checked on the live site, with the
 // maintainer's OAuth client. Since M19.9 (ADR-186) alice is the admin by her role, made at her first
 // sign-in by ADMIN_EMAIL; inviting, removing and cancelling each ask for a reason, which she types,
-// and the event log shows it.
+// and the event log shows it. Since M19.13b (ADR-191) she reclassifies a mesh of hers that failed
+// through its setup, sees how each user signs in and their storage, grants bob solver time with a
+// reason, reads the active users today on the Overview, and reads the reclassify and the grant in
+// the event log.
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { userMenu } from "./home";
 
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
+const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 
 async function signIn(page: Page, login: string, password: string): Promise<void> {
   await page.goto("/app");
@@ -210,6 +215,98 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await admin.getByLabel("To (UTC)").fill(today);
     await expect(admin.getByRole("alert")).toHaveCount(0);
     await page.screenshot({ path: `${OUT}/e08-dashboard-export.png` });
+  });
+
+  await test.step("a failed mesh reclassified, and solver time granted, both read in the events (M19.13b)", async () => {
+    // A real failure of the user's setup: alice's block meshed at 0.01 mm, which the worker refuses
+    // as too many elements (class user, cause mesh_too_large), counting the time it took.
+    expect(MODEL, "CLEARFEA_E2E_MODEL names the STEP file; run the test with `make e2e`").not.toBe("");
+    const wait = async <T>(path: string, done: (body: T) => boolean): Promise<T> => {
+      let body: T | undefined;
+      await expect(async () => {
+        const reply = await page.request.get(path);
+        expect(reply.ok()).toBe(true);
+        body = (await reply.json()) as T;
+        expect(done(body)).toBe(true);
+      }).toPass({ timeout: 180_000, intervals: [1000] });
+      return body as T;
+    };
+    type Geometry = { geometry: { id: string; status: string } };
+    const uploaded = await page.request.post(`/api/geometries?name=${basename(MODEL)}`, {
+      headers: { "Content-Type": "application/octet-stream" },
+      data: readFileSync(MODEL),
+    });
+    expect(uploaded.status()).toBe(201);
+    const geometryId = ((await uploaded.json()) as Geometry).geometry.id;
+    let geometry = await wait<Geometry>(`/api/geometries/${geometryId}`, (b) => b.geometry.status !== "importing");
+    if (geometry.geometry.status !== "ready") {
+      expect((await page.request.post(`/api/geometries/${geometryId}/unit`, { data: { unit: "mm" } })).ok()).toBe(true);
+      geometry = await wait<Geometry>(`/api/geometries/${geometryId}`, (b) => b.geometry.status !== "importing");
+    }
+    expect(geometry.geometry.status).toBe("ready");
+    const made = await page.request.post("/api/simulations", { data: { geometryId, name: "E-08 too fine a mesh" } });
+    expect(made.status()).toBe(201);
+    const simulation = ((await made.json()) as { simulation: { id: string; spec: { mesh: Record<string, unknown> } } }).simulation;
+    const spec = { ...simulation.spec, mesh: { ...simulation.spec.mesh, size: { value: 0.01, unit: "mm" } } };
+    expect((await page.request.put(`/api/simulations/${simulation.id}/spec`, { data: spec })).ok()).toBe(true);
+    expect((await page.request.post(`/api/simulations/${simulation.id}/mesh`)).ok()).toBe(true);
+    const failed = await wait<{ mesh: { id: string; status: string; problem: string | null } | null }>(
+      `/api/simulations/${simulation.id}/mesh`,
+      (b) => b.mesh !== null && b.mesh.status !== "meshing",
+    );
+    expect(failed.mesh?.status).toBe("failed");
+    expect(failed.mesh?.problem).toContain("elements, more than");
+
+    const admin = page.getByRole("region", { name: "Admin" });
+    await admin.getByRole("tab", { name: "Jobs and runs" }).click();
+    await admin.getByLabel("Status").selectOption("failed");
+    await admin.getByLabel("Type").selectOption("mesh");
+    // The mesh's job, found by its target among the dashboard's failed mesh jobs.
+    const listed = await page.request.get("/api/admin/jobs?status=failed&type=mesh");
+    const meshJob = ((await listed.json()) as { jobs: { id: string; targetId: string | null }[] }).jobs.find(
+      (job) => job.targetId === failed.mesh?.id,
+    );
+    expect(meshJob, "the failed mesh's job").toBeDefined();
+    await admin.getByRole("button", { name: `Details of job ${meshJob?.id}` }).click();
+    const details = admin.getByRole("region", { name: "Job details" });
+    await expect(details.getByTestId("job-status")).toHaveText("Failed");
+    await details.getByRole("button", { name: "Reclassify as a fault in ClearFEA" }).click();
+    await expect(details.getByRole("button", { name: "Yes, reclassify it" })).toBeDisabled();
+    await details.getByLabel("Reason").fill("The element estimate was wrong for this block.");
+    await details.getByRole("button", { name: "Yes, reclassify it" }).click();
+    await expect(details.getByTestId("job-reclassified")).toContainText("Reason: The element estimate was wrong for this block.");
+    await expect(details.getByRole("button", { name: "Reclassify as a fault in ClearFEA" })).toHaveCount(0);
+    await page.screenshot({ path: `${OUT}/e08-dashboard-reclassified.png` });
+
+    // Users: how each signs in, storage measured from the files, and a grant of time to bob.
+    await admin.getByRole("tab", { name: "Users" }).click();
+    const users = admin.getByRole("table", { name: "Users" });
+    const bobRow = users.getByRole("row").filter({ hasText: "Bob (test user)" });
+    await expect(bobRow).toContainText("Password");
+    await expect(admin.getByTestId("storage-note")).toContainText("Storage was measured from each user's files at");
+    await expect(users.getByRole("row").filter({ hasText: "Alice (test user)" })).not.toContainText("…");
+    await bobRow.getByRole("button", { name: "Grant time to Bob (test user)" }).click();
+    const grant = admin.getByRole("form", { name: "Grant time to Bob (test user)" });
+    await grant.getByLabel("Solver time to give (min)").fill("30");
+    await expect(grant.getByRole("button", { name: "Yes, grant" })).toBeDisabled();
+    await grant.getByLabel("Reason for the grant to Bob (test user)").fill("Pilot extension.");
+    await page.screenshot({ path: `${OUT}/e08-dashboard-grant.png` });
+    await grant.getByRole("button", { name: "Yes, grant" }).click();
+    await expect(admin.getByRole("status")).toHaveText("Gave bob@clearfea.test 30 min of solver time. The event log keeps the reason.");
+    await expect(grant).toHaveCount(0);
+
+    // Overview: alice and bob signed in today.
+    await admin.getByRole("tab", { name: "Overview" }).click();
+    await expect(admin.getByTestId("active-today")).toHaveText(/^[1-9]\d* active users? today$/);
+
+    await admin.getByRole("tab", { name: "Events" }).click();
+    await admin.getByLabel("Kind").selectOption("admin_action");
+    const events = admin.getByRole("table", { name: "Events" });
+    await expect(events.getByText(/^Reclassified the failure of a mesh job as a fault in ClearFEA; \d+ s of solver time returned to its owner\.$/)).toBeVisible();
+    await expect(events.getByText("Reason: The element estimate was wrong for this block.")).toBeVisible();
+    await expect(events.getByText("Gave bob@clearfea.test 30 min of solver time.")).toBeVisible();
+    await expect(events.getByText("Reason: Pilot extension.")).toBeVisible();
+    await page.screenshot({ path: `${OUT}/e08-dashboard-events-grant.png` });
   });
 
   await test.step("an alert on the Overview, raised and cleared from its setting (M13.5)", async () => {

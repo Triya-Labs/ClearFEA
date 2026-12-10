@@ -3044,6 +3044,16 @@ details > summary {
   flex: 1 1 12rem;
 }
 
+/* Grant time (M19.13b): the form opens in a row of its own under the user's. */
+.sheet-table .admin-grant-row td {
+  background: var(--pane-2);
+  white-space: normal;
+}
+
+.admin-grant-minutes {
+  flex: 0 1 12rem;
+}
+
 .admin-reason-card {
   margin-bottom: 12px;
 }

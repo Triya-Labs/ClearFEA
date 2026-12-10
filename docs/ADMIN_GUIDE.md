@@ -55,13 +55,15 @@ You can also remove them from Google's test users and the Access policy, but Cle
 
 ## 3. Who uses it
 
-The **Users** tab's table lists everyone who has signed in at least once: name and email from Google, first and last sign-in (UTC), the machine time their jobs used this month, their jobs and failed jobs this month, their role (User or Admin) and whether they can still sign in. The **Month** tab shows a month's jobs, machine time and solver time used per user and per job type beside what the solver host and Cloudflare take a month (set those two on **Settings** → **Hosting**). An invited engineer appears here only after their first sign-in, so an address on the allowed list that has no user row has not tried yet.
+The **Users** tab's table lists everyone who has signed in at least once: name and email from Google, their role (User or Admin), how they sign in (Google, Password for a local test user, Server token for the verification and examples accounts), first and last sign-in (UTC), the machine time their jobs used this month, their jobs and failed jobs this month, their storage and whether they can still sign in. Storage is measured from each user's files when you open the tab, as their own Storage page measures it; the note above the table says when, and says so if the server stopped counting on a very large bucket, so that some figures are low. The **Overview** shows how many people were active today: signed in or queued a job since 00:00 UTC, the verification and examples accounts left out. The **Month** tab shows a month's jobs, machine time and solver time used per user and per job type beside what the solver host and Cloudflare take a month (set those two on **Settings** → **Hosting**). An invited engineer appears here only after their first sign-in, so an address on the allowed list that has no user row has not tried yet.
 
 The test users `alice` and `bob` appear only on a local `make dev` server; a deployed server has no password sign-in.
 
 ## 4. Usage
 
-Meshing and solving count seconds of solver time, per started second on the solver; importing, reusing a mesh and anything that fails through a fault of ClearFEA count nothing (ADR-169). Each engineer sees their own on the **Usage** page and the meter in the title bar. Nothing is refused for the time used, and there is no grant to set.
+Meshing and solving count seconds of solver time, per started second on the solver; importing, reusing a mesh and anything that fails through a fault of ClearFEA count nothing (ADR-169). Each engineer sees their own on the **Usage** page and the meter in the title bar. Nothing is refused for the time used.
+
+**Grant time** on the **Users** tab gives a user solver time: type whole minutes (up to 1000 h) and a reason, which is required, and press **Yes, grant**. The grant is written on the user's record with you as the giver, and the event log keeps it with your reason. Since this server sets no limit, a grant changes nothing the engineer can run; it is there for a server that adds its own limit. Each press is one grant: there is no undo, so check the minutes before you press. The verification and examples accounts are given no time.
 
 Solver time is not money and is not linked to what you pay: the solver host is a fixed monthly price (section 6).
 

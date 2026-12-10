@@ -415,6 +415,8 @@ const ROUTES: Record<string, Route> = {
   "POST /api/auth/*": { area: "public" },
 
   "GET /api/admin": { area: "admin" },
+  "GET /api/admin/storage": { area: "admin" },
+  "POST /api/admin/users/:id/grant": { area: "admin" },
   "POST /api/admin/allowed": { area: "admin" },
   "DELETE /api/admin/allowed/:email": { area: "admin" },
   "PUT /api/admin/machine-sizes/:name": { area: "admin" },
@@ -655,6 +657,7 @@ const ACCOUNT_CALLS: Record<string, Request> = {
 /** The admin routes' calls, in an order the admin's own calls at the end can all succeed in. */
 const ADMIN_CALLS: Record<string, Request> = {
   "GET /api/admin": { path: "/api/admin" },
+  "GET /api/admin/storage": { path: "/api/admin/storage" },
   "POST /api/admin/allowed": { path: "/api/admin/allowed", json: { email: "invited@example.com", reason: "isolation check" } },
   "DELETE /api/admin/allowed/:email": { path: "/api/admin/allowed/invited%40example.com", json: { reason: "isolation check" } },
   "PUT /api/admin/machine-sizes/:name": { path: "/api/admin/machine-sizes/large", json: { enabled: false } },
@@ -670,6 +673,8 @@ const ADMIN_CALLS: Record<string, Request> = {
   "POST /api/admin/jobs/:id/requeue": { path: "/api/admin/jobs/:job/requeue", json: { reason: "isolation check" } },
   "POST /api/admin/jobs/:id/cancel": { path: "/api/admin/jobs/:job/cancel", json: { reason: "isolation check" } },
   "POST /api/admin/jobs/:id/reclassify": { path: "/api/admin/jobs/:failed/reclassify", json: { reason: "isolation check" } },
+  // :user is alice herself: an admin may give their own account time, with the same event (M19.13b).
+  "POST /api/admin/users/:id/grant": { path: "/api/admin/users/:user/grant", json: { seconds: 60, reason: "isolation check" } },
   "GET /api/admin/settings": { path: "/api/admin/settings" },
   "PUT /api/admin/settings/:name": { path: "/api/admin/settings/trash_retention_days", json: { value: 7 } },
   "GET /api/admin/costs": { path: "/api/admin/costs" },
@@ -888,7 +893,7 @@ describe("alice, on her own records", () => {
       const method = key.split(" ")[0] ?? "";
       const request = ADMIN_CALLS[key];
       if (request === undefined) throw new Error(key);
-      const path = request.path.replace(":job", held.id).replace(":failed", failed.id);
+      const path = request.path.replace(":job", held.id).replace(":failed", failed.id).replace(":user", aliceId);
       const response = await call(method, { ...request, path }, alice);
       expect(response.status, `${key}: ${await textOf(response.clone())}`).toBe(200);
     }
@@ -1659,6 +1664,7 @@ const SERVER_QUERIES: Record<string, string> = {
   "runs.ts: recordRunOutcome": "the worker's answer for a job it holds: only that job's own run, in the job's space",
   "stats.ts: startTry": "the statistics of a job a worker holds, by the job's id",
   "stats.ts: modelSize": "the size of the mesh a held job solved on, in the job's space",
+  "stats.ts: activeUsersToday": "the admin's Overview: how many users queued a job today, over every space, counted by who queued it",
   "stats.ts: listTries": "the admin dashboard's list of tries: ids, times and sizes of every space's jobs, never a record's content",
   "jobs.ts: jobForAdmin": "the admin dashboard's job controls act on any space's job (ADR-127): its work on a machine, never a record",
   "jobs.ts: jobLogIn": "a job's log within the space its caller names: a user's through the policy (readJobLog), any job's for the admin (readJobLogForAdmin)",

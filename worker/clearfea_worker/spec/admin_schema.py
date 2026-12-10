@@ -29,6 +29,9 @@ class AllowedEmail(BaseModel):
     """
 
 
+type SignInItem = Annotated[str, Field(min_length=1)]
+
+
 class AdminUser(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -64,6 +67,10 @@ class AdminUser(BaseModel):
     role: Literal["user", "admin"]
     """
     Their role (M19.9, SPEC 16.1 item 1, ADR-186): an admin reaches this dashboard. No route changes it; ADMIN_EMAIL makes the first admin at that address's sign-in while no user holds the role.
+    """
+    sign_in: Annotated[list[SignInItem], Field(alias="signIn")]
+    """
+    How they sign in (M19.13b, SPEC 16.2 Users, ADR-191): the sign-in library's provider of each account linked to them (google today), password for a seeded local test user, and token for the two accounts the server's own token signs in (the verification account and the system account). Empty for a user who has none of these. Sorted.
     """
 
 
@@ -451,7 +458,7 @@ class AdminAlert(BaseModel):
 
 type AdminReason = Annotated[str, Field(max_length=500, min_length=1, pattern="\\S")]
 """
-Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue, reclassify (ADR-189) and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.
+Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue, reclassify (ADR-189), a grant of solver time (ADR-191) and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.
 """
 
 
@@ -465,6 +472,50 @@ class JobActionRequest(BaseModel):
         populate_by_name=True,
     )
     reason: AdminReason
+
+
+class GrantTimeRequest(BaseModel):
+    """
+    Body of POST /api/admin/users/{id}/grant (M19.13b, SPEC 15.7 item 5, 16.2 Users, ADR-191): whole seconds of solver time given to the user through grantSeconds, with the reason, which is demanded (ADR-186 item 5). Answered with the AdminResponse.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    seconds: Annotated[int, Field(ge=1, le=3600000)]
+    """
+    Whole seconds, from 1 s to 1000 h.
+    """
+    reason: AdminReason
+
+
+class AdminStorageUser(BaseModel):
+    """
+    What one user's space keeps in file storage, measured from the files.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    user_id: Annotated[str, Field(alias="userId")]
+    bytes: Annotated[int, Field(ge=0)]
+    files: Annotated[int, Field(ge=0)]
+
+
+class AdminStorageResponse(BaseModel):
+    """
+    Answer to GET /api/admin/storage (M19.13b, SPEC 16.2 Users, ADR-191): each user's storage, measured now from the files under each personal space, as the user's own Storage page measures it. Users with no file are left out. complete is false when the server stopped listing after its most pages, so the figures are lower bounds.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    measured_at: Annotated[str, Field(alias="measuredAt")]
+    complete: bool
+    users: list[AdminStorageUser]
 
 
 class RemoveAllowedRequest(BaseModel):
@@ -859,3 +910,7 @@ class OverviewResponse(BaseModel):
     The solve lane, then the light lane.
     """
     alerts: list[AdminAlert]
+    active_users_today: Annotated[int, Field(alias="activeUsersToday", ge=0)]
+    """
+    People who signed in or queued a job since 00:00 UTC today (M19.13b, SPEC 16.2 Overview, ADR-191). The verification account and the system account are not counted.
+    """

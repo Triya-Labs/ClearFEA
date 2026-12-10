@@ -5,10 +5,11 @@
 // host's load (M12.3, ADR-109), and the event log, where each change made here is recorded (M13.1,
 // ADR-113, ADR-125), and the dashboard's Overview with pause and resume, and every user's jobs with
 // their logs, cancel and re-queue (M13.2, ADR-127), and the reclassify of a failure that returns
-// its solver time (M19.13a, ADR-189), and every setting and each month's costs
+// its solver time (M19.13a, ADR-189), and a grant of solver time to a user, each user's way of
+// signing in and storage, and the active users today (M19.13b, ADR-191), and every setting and each month's costs
 // (M13.3, ADR-128), and every table as CSV or Excel by date range (M13.4, ADR-129), and the alerts
 // on the Overview (M13.5, ADR-130). Only a user with the admin role reaches them (M19.9, ADR-186);
-// to anyone else they answer as if they did not exist. Cancel, re-queue, reclassify and allowlist
+// to anyone else they answer as if they did not exist. Cancel, re-queue, reclassify, a grant and allowlist
 // changes demand a reason and the settings, machine sizes and pause switch take one (ADR-186 item 5); each
 // is stored with the action's audit event. Shapes: packages/spec/schemas/admin.schema.json.
 
@@ -20,6 +21,7 @@ import {
   type AdminJobResponse,
   type AdminJobsResponse,
   type AdminResponse,
+  type AdminStorageResponse,
   type CostsResponse,
   type EventsResponse,
   type HostLoadResponse,
@@ -27,6 +29,7 @@ import {
   type OverviewResponse,
   type SettingsResponse,
   validateAddAllowedRequest,
+  validateGrantTimeRequest,
   validateJobActionRequest,
   validateRemoveAllowedRequest,
   validateSetMachineHoursCapRequest,
@@ -39,11 +42,11 @@ import { readBody } from "../body";
 import { addAllowed, isAdminEmail, listAllowed, listUsers, normalEmail, removeAllowed } from "../db/allowlist";
 import { adminJob, laneJobs, listAdminJobs } from "../db/adminJobs";
 import { currentMonth, monthCosts } from "../db/costs";
-import { jobEntries, returnSeconds } from "../billing/ledger";
+import { grantSeconds, jobEntries, returnSeconds } from "../billing/ledger";
 import { adminActionEvent, eventStatement, lastPausedAt, listEvents, recordAdminAction } from "../db/events";
 import { latestHost } from "../db/hosts";
 import { jobForAdmin, readJobLogForAdmin } from "../db/jobs";
-import { adminCan } from "../db/policy";
+import { adminCan, SYSTEM_ACCOUNT_ID } from "../db/policy";
 import { listCloudSizes, machineMode, switchCloudSize } from "../db/machines";
 import {
   type AlertSettings,
@@ -56,8 +59,16 @@ import {
   setQueuePaused,
   setSetting,
 } from "../db/settings";
-import { latestHostLoad, listHostLoad, listTries, type RecentFaults, recentFaults } from "../db/stats";
-import { isAdmin } from "../db/users";
+import {
+  activeUsersToday,
+  latestHostLoad,
+  listHostLoad,
+  listTries,
+  type RecentFaults,
+  recentFaults,
+  storageBySpace,
+} from "../db/stats";
+import { getUser, isAdmin, personalSpaceId } from "../db/users";
 import type { Env } from "../env";
 import { toCsv, toXlsx } from "../export/sheet";
 import { EXPORT_TABLES, type ExportTable, exportTable, isSnapshot, MAX_EXPORT_ROWS, type Range } from "../export/tables";
@@ -65,6 +76,7 @@ import { CANCELLED_BY_ADMIN, cancelAsAdmin, OUT_OF_MEMORY, REQUEUED_BY_ADMIN, re
 import { solverMachines } from "../launcher";
 import { seamOf } from "../seam";
 import { requireUser, type SessionEnv } from "../session";
+import { VERIFICATION_USER_ID } from "../session/verification";
 
 export const admin = new Hono<SessionEnv>();
 
@@ -121,6 +133,13 @@ async function readReasoned<T extends { reason?: string }>(
 
 admin.use("*", requireUser, requireAdmin);
 
+/**
+ * The accounts the server's own token signs in (M10.9, M19.6a): the verification account and the
+ * system account. No person's: they sign in with `token`, are not counted among the active users
+ * and are given no solver time (ADR-191).
+ */
+const SERVER_ACCOUNTS = [VERIFICATION_USER_ID, SYSTEM_ACCOUNT_ID] as const;
+
 async function view(db: D1Database, env: Env): Promise<AdminResponse> {
   const adminEmail = env.ADMIN_EMAIL ?? "";
   const [allowed, users, cloudSizes, machines, solverHost] = await Promise.all([
@@ -137,6 +156,7 @@ async function view(db: D1Database, env: Env): Promise<AdminResponse> {
     users: users.map((u) => ({
       ...u,
       allowed: u.email !== null && (invited.has(normalEmail(u.email)) || isAdminEmail(u.email, adminEmail)),
+      signIn: (SERVER_ACCOUNTS as readonly string[]).includes(u.id) ? [...u.signIn, "token"].sort() : u.signIn,
     })),
     machines: machineMode(env),
     cloudSizes,
@@ -146,6 +166,62 @@ async function view(db: D1Database, env: Env): Promise<AdminResponse> {
 }
 
 admin.get("/", async (c) => c.json(await view(c.env.DB, c.env)));
+
+/**
+ * Each user's storage (M19.13b, SPEC 16.2 Users, ADR-191), measured now from the files of their
+ * personal space in one listing of the bucket. A route of its own, so the Users tab's list
+ * answers at once and the measure follows it.
+ */
+admin.get("/storage", async (c) => {
+  const measuredAt = new Date().toISOString();
+  const [{ spaces, complete }, users] = await Promise.all([storageBySpace(c.env.FILES), listUsers(c.env.DB)]);
+  const bySpace = new Map(spaces.map((space) => [space.spaceId, space]));
+  const measured = users.flatMap((user) => {
+    const space = bySpace.get(personalSpaceId(user.id));
+    return space === undefined ? [] : [{ userId: user.id, bytes: space.bytes, files: space.files }];
+  });
+  return c.json({ measuredAt, complete, users: measured } satisfies AdminStorageResponse);
+});
+
+/** Solver time as the event log writes it: whole hours and minutes, or seconds. */
+function solverTime(seconds: number): string {
+  if (seconds % 60 !== 0) return `${seconds} s`;
+  const minutes = seconds / 60;
+  if (minutes < 60) return `${minutes} min`;
+  return minutes % 60 === 0 ? `${minutes / 60} h` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+/**
+ * Gives a user solver time (M19.13b, SPEC 15.7 item 5, 16.1 item 2, 16.2 Users, ADR-191): one
+ * grant entry written by the ledger's `grantSeconds`, with the reason the admin states, which is
+ * demanded, and the admin as the actor; then the audit event. The system account is given
+ * none (it holds the examples, which no signed-in user changes), nor is the verification account.
+ * Answers with the dashboard's view, as the allowlist changes do.
+ */
+admin.post("/users/:id/grant", async (c) => {
+  const body = await readReasoned(c.req.raw, validateGrantTimeRequest, "GrantTimeRequest", true);
+  if ("error" in body) return c.json({ error: body.error }, 400);
+  const reason = body.reason;
+  if (reason === null) return c.json({ error: REASON_WANTED }, 400);
+  const user = await getUser(c.env.DB, c.req.param("id"));
+  if (user === null) return c.json({ error: "There is no such user. Reload the Users tab and try again." }, 404);
+  if ((SERVER_ACCOUNTS as readonly string[]).includes(user.id)) {
+    return c.json(
+      { error: "This account is the server's own, signed in by its token, and is given no solver time. Nothing was changed." },
+      403,
+    );
+  }
+  const { seconds } = body.value;
+  const entry = await grantSeconds(c.env.DB, user.id, seconds, reason, c.var.userId, { env: c.env, seam: seamOf(c) });
+  await recordAdminAction(
+    c.env.DB,
+    c.var.userId,
+    `Gave ${user.email ?? user.name} ${solverTime(seconds)} of solver time.`,
+    { action: "time_grant", user: user.id, seconds, seq: entry.seq },
+    { reason },
+  );
+  return c.json(await view(c.env.DB, c.env));
+});
 
 admin.post("/allowed", async (c) => {
   const body = await readReasoned(c.req.raw, validateAddAllowedRequest, "AddAllowedRequest", true);
@@ -322,7 +398,7 @@ const tries = (n: number) => (n === 1 ? "1 try" : `${n} tries`);
  * machine: the admin restarts the VPS by hand.
  */
 function alerts(
-  overview: Omit<OverviewResponse, "alerts">,
+  overview: Omit<OverviewResponse, "alerts" | "activeUsersToday">,
   limits: AlertSettings,
   faults: RecentFaults,
 ): AdminAlert[] {
@@ -377,11 +453,12 @@ function alerts(
 }
 
 async function overview(env: Env): Promise<OverviewResponse> {
-  const [paused, host, lanes, limits] = await Promise.all([
+  const [paused, host, lanes, limits, activeToday] = await Promise.all([
     queuePaused(env.DB),
     latestHost(env.DB),
     laneJobs(env.DB),
     alertSettings(env.DB),
+    activeUsersToday(env.DB, SERVER_ACCOUNTS),
   ]);
   const [pausedAt, load, faults] = await Promise.all([
     paused ? lastPausedAt(env.DB) : null,
@@ -389,7 +466,7 @@ async function overview(env: Env): Promise<OverviewResponse> {
     recentFaults(env.DB, limits.windowHours, OUT_OF_MEMORY, [CANCELLED_BY_ADMIN, REQUEUED_BY_ADMIN]),
   ]);
   const view = { machines: machineMode(env), paused, pausedAt, host, load, lanes };
-  return { ...view, alerts: alerts(view, limits, faults) };
+  return { ...view, alerts: alerts(view, limits, faults), activeUsersToday: activeToday };
 }
 
 /** The solver host, its lanes and their queues, pause, and the alerts (M13.2). */
