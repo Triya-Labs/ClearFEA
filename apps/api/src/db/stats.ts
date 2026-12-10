@@ -454,3 +454,64 @@ export async function recentFaults(
         : null,
   };
 }
+
+/**
+ * People active today (M19.13b, SPEC 16.2 Overview, ADR-191): users who signed in (a `sign_in`
+ * event, by password, Google or token), had a Google session made or renewed, or queued a job
+ * since 00:00 UTC. `serverAccounts` are left out: the verification account and the system
+ * account, which the server's own token signs in and which are no person's.
+ */
+export async function activeUsersToday(db: D1Database, serverAccounts: readonly string[]): Promise<number> {
+  const today = "strftime('%Y-%m-%dT00:00:00.000Z', 'now')";
+  const marks = serverAccounts.map(() => "?").join(", ");
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM (
+         SELECT user_id AS id FROM events WHERE kind = 'sign_in' AND user_id IS NOT NULL AND at >= ${today}
+         UNION SELECT user_id FROM auth_sessions WHERE updated_at >= ${today} OR created_at >= ${today}
+         UNION SELECT owner_id FROM jobs WHERE created_at >= ${today}
+       ) WHERE id IN (SELECT id FROM users)${marks === "" ? "" : ` AND id NOT IN (${marks})`}`,
+    )
+    .bind(...serverAccounts)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+/** What one space keeps in file storage. */
+export interface SpaceStorage {
+  spaceId: string;
+  bytes: number;
+  files: number;
+}
+
+/** Pages of 1000 files the admin's storage measure lists at most before it stops. */
+export const STORAGE_PAGES = 200;
+
+/**
+ * Every space's storage (M19.13b, SPEC 16.2 Users, ADR-191), measured from the files under
+ * `owners/<space>/` in one listing of the bucket, as each user's own Storage page measures theirs
+ * (storage.ts). Read by the admin only: sizes and counts per space id, never a file's name or
+ * content. Stops after `STORAGE_PAGES` pages, and then says the figures are incomplete.
+ */
+export async function storageBySpace(
+  files: R2Bucket,
+  pages = STORAGE_PAGES,
+): Promise<{ spaces: SpaceStorage[]; complete: boolean }> {
+  const spaces = new Map<string, SpaceStorage>();
+  let cursor: string | undefined;
+  let listed = 0;
+  do {
+    const page = await files.list({ prefix: "owners/", cursor, limit: 1000 });
+    for (const object of page.objects) {
+      const spaceId = object.key.split("/")[1] ?? "";
+      if (spaceId === "") continue;
+      const space = spaces.get(spaceId) ?? { spaceId, bytes: 0, files: 0 };
+      space.bytes += object.size;
+      space.files += 1;
+      spaces.set(spaceId, space);
+    }
+    listed += 1;
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor !== undefined && listed < pages);
+  return { spaces: [...spaces.values()], complete: cursor === undefined };
+}

@@ -6,7 +6,7 @@ import schema from "../../schemas/admin.schema.json";
 import { validator } from "../validate";
 
 /**
- * Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue, reclassify (ADR-189) and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.
+ * Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue, reclassify (ADR-189), a grant of solver time (ADR-191) and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.
  *
  * This interface was referenced by `Admin`'s JSON-Schema
  * via the `definition` "AdminReason".
@@ -69,6 +69,10 @@ export interface AdminUser {
    * Their role (M19.9, SPEC 16.1 item 1, ADR-186): an admin reaches this dashboard. No route changes it; ADMIN_EMAIL makes the first admin at that address's sign-in while no user holds the role.
    */
   role: "user" | "admin";
+  /**
+   * How they sign in (M19.13b, SPEC 16.2 Users, ADR-191): the sign-in library's provider of each account linked to them (google today), password for a seeded local test user, and token for the two accounts the server's own token signs in (the verification account and the system account). Empty for a user who has none of these. Sorted.
+   */
+  signIn: string[];
 }
 /**
  * A machine size the live site can run on AWS (M10.6, ADR-099).
@@ -527,6 +531,10 @@ export interface OverviewResponse {
    */
   lanes: AdminLane[];
   alerts: AdminAlert[];
+  /**
+   * People who signed in or queued a job since 00:00 UTC today (M19.13b, SPEC 16.2 Overview, ADR-191). The verification account and the system account are not counted.
+   */
+  activeUsersToday: number;
 }
 /**
  * Body of POST /api/admin/jobs/{id}/cancel, /requeue and /reclassify: the reason, which is demanded (ADR-186 item 5, ADR-189).
@@ -536,6 +544,41 @@ export interface OverviewResponse {
  */
 export interface JobActionRequest {
   reason: AdminReason;
+}
+/**
+ * Body of POST /api/admin/users/{id}/grant (M19.13b, SPEC 15.7 item 5, 16.2 Users, ADR-191): whole seconds of solver time given to the user through grantSeconds, with the reason, which is demanded (ADR-186 item 5). Answered with the AdminResponse.
+ *
+ * This interface was referenced by `Admin`'s JSON-Schema
+ * via the `definition` "GrantTimeRequest".
+ */
+export interface GrantTimeRequest {
+  /**
+   * Whole seconds, from 1 s to 1000 h.
+   */
+  seconds: number;
+  reason: AdminReason;
+}
+/**
+ * What one user's space keeps in file storage, measured from the files.
+ *
+ * This interface was referenced by `Admin`'s JSON-Schema
+ * via the `definition` "AdminStorageUser".
+ */
+export interface AdminStorageUser {
+  userId: string;
+  bytes: number;
+  files: number;
+}
+/**
+ * Answer to GET /api/admin/storage (M19.13b, SPEC 16.2 Users, ADR-191): each user's storage, measured now from the files under each personal space, as the user's own Storage page measures it. Users with no file are left out. complete is false when the server stopped listing after its most pages, so the figures are lower bounds.
+ *
+ * This interface was referenced by `Admin`'s JSON-Schema
+ * via the `definition` "AdminStorageResponse".
+ */
+export interface AdminStorageResponse {
+  measuredAt: string;
+  complete: boolean;
+  users: AdminStorageUser[];
 }
 /**
  * Body of DELETE /api/admin/allowed/{email}: the reason, which is demanded (ADR-186 item 5).
@@ -768,6 +811,9 @@ export const validateAdminAlert = validator<AdminAlert>(schema, "AdminAlert");
 export const validateOverviewResponse = validator<OverviewResponse>(schema, "OverviewResponse");
 export const validateAdminReason = validator<AdminReason>(schema, "AdminReason");
 export const validateJobActionRequest = validator<JobActionRequest>(schema, "JobActionRequest");
+export const validateGrantTimeRequest = validator<GrantTimeRequest>(schema, "GrantTimeRequest");
+export const validateAdminStorageUser = validator<AdminStorageUser>(schema, "AdminStorageUser");
+export const validateAdminStorageResponse = validator<AdminStorageResponse>(schema, "AdminStorageResponse");
 export const validateRemoveAllowedRequest = validator<RemoveAllowedRequest>(schema, "RemoveAllowedRequest");
 export const validateSetQueuePausedRequest = validator<SetQueuePausedRequest>(schema, "SetQueuePausedRequest");
 export const validateSwitchCloudSizeRequest = validator<SwitchCloudSizeRequest>(schema, "SwitchCloudSizeRequest");

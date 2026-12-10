@@ -1,14 +1,46 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The dashboard's Users (M13.3, ADR-128; the allowlist and users of M10.3, ADR-097): who may sign
-// in with Google, and who has, with each user's role (M19.9, ADR-186) and machine time, jobs and
-// failed jobs this month. Adding or removing an address asks for the reason, which the event log keeps.
+// in with Google, and who has, with each user's role (M19.9, ADR-186), way of signing in, machine
+// time, jobs and failed jobs this month and storage (M19.13b, ADR-191). Adding or removing an
+// address and giving a user solver time ask for the reason, which the event log keeps.
 
-import { type FormEvent, useState } from "react";
-import { addAllowed, removeAllowed } from "../api/admin";
-import { hours, utc } from "./format";
+import type { AdminStorageResponse, AdminUser } from "@clearfea/spec";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { addAllowed, fetchAdminStorage, grantTime, removeAllowed } from "../api/admin";
+import { hours, storageSize, utc } from "./format";
 import { ReasonField, reasonOf } from "./Reason";
 import { useAdminView } from "./useAdminView";
 import { Loading } from "../ui/Loading";
+
+/** The largest grant, as admin.schema.json's GrantTimeRequest allows: 1000 h. */
+export const MAX_GRANT_MINUTES = 60_000;
+
+const SIGN_IN_NAMES: Record<string, string> = {
+  google: "Google",
+  github: "GitHub",
+  password: "Password",
+  token: "Server token",
+};
+
+/** How a user signs in, in words: "Google", "Password", or "–" for none. */
+export function signInText(user: Pick<AdminUser, "signIn">): string {
+  return user.signIn.length === 0 ? "–" : user.signIn.map((way) => SIGN_IN_NAMES[way] ?? way).join(", ");
+}
+
+/** Whole minutes typed in the grant's field, or undefined when they are not 1 to MAX_GRANT_MINUTES. */
+export function grantMinutes(text: string): number | undefined {
+  const minutes = Number(text.trim());
+  return text.trim() !== "" && Number.isInteger(minutes) && minutes >= 1 && minutes <= MAX_GRANT_MINUTES ? minutes : undefined;
+}
+
+/** Minutes of solver time as the event log writes them: "45 min", "2 h", "1 h 30 min". */
+export function minutesText(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const rest = minutes % 60;
+  return rest === 0 ? `${minutes / 60} h` : `${Math.floor(minutes / 60)} h ${rest} min`;
+}
+
+type StorageState = { kind: "measuring" } | { kind: "measured"; storage: AdminStorageResponse } | { kind: "problem"; problem: string };
 
 export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
   const { state, problem, busy, change } = useAdminView(onSignedOut);
@@ -16,6 +48,27 @@ export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
   const [reason, setReason] = useState("");
   const [removing, setRemoving] = useState<string | null>(null);
   const [removeReason, setRemoveReason] = useState("");
+  const [granting, setGranting] = useState<string | null>(null);
+  const [grantText, setGrantText] = useState("");
+  const [grantReason, setGrantReason] = useState("");
+  const [granted, setGranted] = useState<string | undefined>();
+  const [storage, setStorage] = useState<StorageState>({ kind: "measuring" });
+  // Each grant writes an entry of its own (grantSeconds does not stop a repeat), so a second
+  // click before the first answer is dropped here, before `busy` reaches the button.
+  const sending = useRef(false);
+
+  useEffect(() => {
+    let current = true;
+    void fetchAdminStorage().then((result) => {
+      if (!current) return;
+      if (result.kind === "signedOut") onSignedOut(result.problem);
+      else if (result.kind === "error") setStorage({ kind: "problem", problem: result.problem });
+      else setStorage({ kind: "measured", storage: result.value });
+    });
+    return () => {
+      current = false;
+    };
+  }, [onSignedOut]);
 
   async function add(event: FormEvent) {
     event.preventDefault();
@@ -36,6 +89,34 @@ export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
     const stated = reasonOf(removeReason);
     if (stated === undefined) return;
     if (await change(() => removeAllowed(address, stated))) askToRemove(null);
+  }
+
+  function askToGrant(userId: string | null) {
+    setGranting(userId);
+    setGrantText("");
+    setGrantReason("");
+  }
+
+  async function grant(user: AdminUser) {
+    const minutes = grantMinutes(grantText);
+    const stated = reasonOf(grantReason);
+    if (minutes === undefined || stated === undefined || sending.current) return;
+    sending.current = true;
+    try {
+      if (await change(() => grantTime(user.id, minutes * 60, stated))) {
+        askToGrant(null);
+        setGranted(`Gave ${user.email ?? user.name} ${minutesText(minutes)} of solver time. The event log keeps the reason.`);
+      }
+    } finally {
+      sending.current = false;
+    }
+  }
+
+  function storageOf(userId: string): string {
+    if (storage.kind === "measuring") return "…";
+    if (storage.kind === "problem") return "–";
+    const found = storage.storage.users.find((entry) => entry.userId === userId);
+    return storageSize(found?.bytes ?? 0);
   }
 
   if (state.kind === "loading") return <Loading label="Loading…" />;
@@ -72,7 +153,7 @@ export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
             Add
           </button>
         </form>
-        {problem && (
+        {problem && granting === null && (
           <p className="form-problem" role="alert">
             {problem}
           </p>
@@ -128,34 +209,130 @@ export function UsersTab({ onSignedOut }: { onSignedOut: (notice?: string) => vo
           Jobs and runs, and their sign-ins on Events. Nothing here makes or removes an admin: docs/ADMIN_GUIDE.md
           says how.
         </p>
+        <p className="sheet-note">
+          Grant time writes the solver time you give, with your reason, on the user's record. This workbench sets
+          no limit on solver time, so a grant changes what someone may run only where a server's own rule sets one.
+        </p>
+        <p className="sheet-note" data-testid="storage-note">
+          {storage.kind === "measuring" && "Measuring each user's storage…"}
+          {storage.kind === "problem" && `Storage could not be measured: ${storage.problem}`}
+          {storage.kind === "measured" &&
+            `Storage was measured from each user's files at ${utc(storage.storage.measuredAt)} UTC.${
+              storage.storage.complete ? "" : " The server stopped listing after its most files, so some figures are lower than they are."
+            }`}
+        </p>
+        {granted && (
+          <p className="sheet-note" role="status">
+            {granted}
+          </p>
+        )}
         <table className="sheet-table" aria-label="Users">
           <thead>
             <tr>
               <th>Name</th>
               <th>Email</th>
               <th>Role</th>
+              <th>Signed in with</th>
               <th>First signed in (UTC)</th>
               <th>Last signed in (UTC)</th>
               <th className="sheet-number">Machine time</th>
               <th className="sheet-number">Jobs</th>
               <th className="sheet-number">Failed</th>
+              <th className="sheet-number">Storage</th>
               <th>Can sign in</th>
+              <th>
+                <span className="visually-hidden">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody>
-            {admin.users.map((user) => (
-              <tr key={user.id}>
-                <td>{user.name}</td>
-                <td>{user.email ?? "none (local test user)"}</td>
-                <td>{user.role === "admin" ? "Admin" : "User"}</td>
-                <td>{utc(user.createdAt)}</td>
-                <td>{user.lastSignIn === null ? "" : utc(user.lastSignIn)}</td>
-                <td className="sheet-number">{hours(user.machineSecondsThisMonth)}</td>
-                <td className="sheet-number">{user.jobsThisMonth}</td>
-                <td className="sheet-number">{user.failedJobsThisMonth}</td>
-                <td>{user.allowed ? "Yes" : "No"}</td>
-              </tr>
-            ))}
+            {admin.users.flatMap((user) => {
+              const serverAccount = user.signIn.includes("token");
+              const row = (
+                <tr key={user.id}>
+                  <td>{user.name}</td>
+                  <td>{user.email ?? (serverAccount ? "none (the server's own account)" : "none (local test user)")}</td>
+                  <td>{user.role === "admin" ? "Admin" : "User"}</td>
+                  <td>{signInText(user)}</td>
+                  <td>{utc(user.createdAt)}</td>
+                  <td>{user.lastSignIn === null ? "" : utc(user.lastSignIn)}</td>
+                  <td className="sheet-number">{hours(user.machineSecondsThisMonth)}</td>
+                  <td className="sheet-number">{user.jobsThisMonth}</td>
+                  <td className="sheet-number">{user.failedJobsThisMonth}</td>
+                  <td className="sheet-number">{storageOf(user.id)}</td>
+                  <td>{user.allowed ? "Yes" : "No"}</td>
+                  <td>
+                    {!serverAccount && (
+                      <button
+                        type="button"
+                        className="link-button"
+                        disabled={busy}
+                        aria-label={`Grant time to ${user.name}`}
+                        onClick={() => askToGrant(granting === user.id ? null : user.id)}
+                      >
+                        Grant time
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+              if (granting !== user.id) return [row];
+              return [
+                row,
+                <tr key={`${user.id}-grant`} className="admin-grant-row">
+                  <td colSpan={12}>
+                    <form
+                      className="admin-confirm"
+                      aria-label={`Grant time to ${user.name}`}
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void grant(user);
+                      }}
+                    >
+                      <label className="field admin-grant-minutes">
+                        <span>Solver time to give (min)</span>
+                        <input
+                          name="minutes"
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={MAX_GRANT_MINUTES}
+                          step={1}
+                          value={grantText}
+                          onChange={(event) => setGrantText(event.target.value)}
+                          required
+                        />
+                      </label>
+                      <ReasonField
+                        value={grantReason}
+                        onChange={setGrantReason}
+                        required
+                        label={`Reason for the grant to ${user.name}`}
+                      />
+                      <button
+                        type="submit"
+                        disabled={busy || grantMinutes(grantText) === undefined || reasonOf(grantReason) === undefined}
+                      >
+                        Yes, grant
+                      </button>
+                      <button type="button" className="link-button" disabled={busy} onClick={() => askToGrant(null)}>
+                        Keep it
+                      </button>
+                    </form>
+                    {problem && (
+                      <p className="form-problem" role="alert">
+                        {problem}
+                      </p>
+                    )}
+                    {grantText.trim() !== "" && grantMinutes(grantText) === undefined && (
+                      <p className="form-problem" role="alert">
+                        Give whole minutes, from 1 to {MAX_GRANT_MINUTES.toLocaleString("en-GB")} (1000 h).
+                      </p>
+                    )}
+                  </td>
+                </tr>,
+              ];
+            })}
           </tbody>
         </table>
       </section>

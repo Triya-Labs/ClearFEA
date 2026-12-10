@@ -2730,9 +2730,16 @@ fieldset.field {
 /* The admin page (M10.3): the allowlist beside the users. */
 .admin-columns {
   display: grid;
-  grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   align-items: start;
+}
+
+/* The Users table has twelve columns since M19.13b: beside the allowlist only on a wide screen. */
+@media (min-width: 1880px) {
+  .admin-columns {
+    grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
+  }
 }
 
 .admin-card {
@@ -3042,6 +3049,16 @@ details > summary {
 
 .admin-confirm .admin-reason {
   flex: 1 1 12rem;
+}
+
+/* Grant time (M19.13b): the form opens in a row of its own under the user's. */
+.sheet-table .admin-grant-row td {
+  background: var(--pane-2);
+  white-space: normal;
+}
+
+.admin-grant-minutes {
+  flex: 0 1 12rem;
 }
 
 .admin-reason-card {
