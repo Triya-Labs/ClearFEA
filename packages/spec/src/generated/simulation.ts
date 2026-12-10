@@ -831,6 +831,19 @@ export interface SimulationView {
   spec: SimulationSpec;
   createdAt: string;
   updatedAt: string;
+  /**
+   * The interface mode this simulation opens in, overriding its owner's (InterfaceMode in profile.schema.json; SPEC 0.6, M19.2d, ADR-183): simple or advanced. Null or absent, as for every simulation saved before M19.2d, it follows the owner's. It is the simulation's record, never its SimulationSpec, so a run never freezes it and changing it changes no setup.
+   */
+  mode?: "simple" | "advanced" | null;
+}
+/**
+ * Body of PUT /api/simulations/{id}/mode (M19.2d, ADR-183): the interface mode the simulation opens in, or null to follow its owner's.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "SimulationModeChange".
+ */
+export interface SimulationModeChange {
+  mode: "simple" | "advanced" | null;
 }
 /**
  * Body of POST /api/simulations. The geometry must be ready (its unit confirmed); from then on its unit is locked. Without spec the simulation starts empty, with every body of the geometry listed and no material assigned.
@@ -853,7 +866,7 @@ export interface SimulationChange {
   name: ItemName;
 }
 /**
- * Answer to POST /api/simulations (HTTP 201), GET and PATCH /api/simulations/{id} and PUT /api/simulations/{id}/spec.
+ * Answer to POST /api/simulations (HTTP 201), GET and PATCH /api/simulations/{id}, PUT /api/simulations/{id}/spec and PUT /api/simulations/{id}/mode.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "SimulationResponse".
@@ -1694,6 +1707,7 @@ export const SolverValues = ["pastix", "spooles", "iterative_cholesky", "iterati
 export const validateSolver = validator<Solver>(schema, "Solver");
 export const validateSimulationSpec = validator<SimulationSpec>(schema, "SimulationSpec");
 export const validateSimulationView = validator<SimulationView>(schema, "SimulationView");
+export const validateSimulationModeChange = validator<SimulationModeChange>(schema, "SimulationModeChange");
 export const validateCreateSimulationRequest = validator<CreateSimulationRequest>(schema, "CreateSimulationRequest");
 export const validateSimulationChange = validator<SimulationChange>(schema, "SimulationChange");
 export const validateSimulationResponse = validator<SimulationResponse>(schema, "SimulationResponse");

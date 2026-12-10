@@ -56,6 +56,7 @@ import {
   validateCreateSimulationRequest,
   validateSaveViewRequest,
   validateSimulationChange,
+  validateSimulationModeChange,
   validateSimulationSpec,
   validateTopology,
 } from "@clearfea/spec";
@@ -83,6 +84,7 @@ import {
   renameSimulation,
   type Simulation,
   saveSpec,
+  setSimulationMode,
 } from "../db/simulations";
 import { titleBlockNames } from "../db/profile";
 import { getProject, inTrash } from "../db/projects";
@@ -104,7 +106,7 @@ simulations.use("*", requireUser);
 
 const NOT_FOUND = "There is no simulation with that id in your account.";
 
-function view(simulation: Simulation): SimulationView {
+export function view(simulation: Simulation): SimulationView {
   return {
     id: simulation.id,
     name: simulation.name,
@@ -112,6 +114,8 @@ function view(simulation: Simulation): SimulationView {
     spec: simulation.spec,
     createdAt: simulation.createdAt,
     updatedAt: simulation.updatedAt,
+    // Simple or Advanced for this simulation, or null to follow the owner's (M19.2d, ADR-183).
+    mode: simulation.mode,
   };
 }
 
@@ -590,4 +594,15 @@ simulations.put("/:id/report-options", refusesInTrash("simulation"), async (c) =
   const saved = await saveReportOptions(c.env.DB, c.var.userId, simulation.id, orderedReportOptions(body.value));
   if (saved === null) return c.json({ error: NOT_FOUND }, 404);
   return c.json(await reportOptionsView(c.env.DB, c.var.userId, simulation));
+});
+
+// The interface mode the simulation opens in (M19.2d, SPEC 0.6, ADR-183): simple, advanced, or
+// null to follow the user's own. It is the simulation's record, not its setup: the spec, the time
+// of its last change and every run stay as they are.
+simulations.put("/:id/mode", refusesInTrash("simulation"), async (c) => {
+  const body = await readBody(c.req.raw, validateSimulationModeChange, "SimulationModeChange", "simulation.schema.json");
+  if ("error" in body) return c.json({ error: body.error }, 400);
+  const changed = await setSimulationMode(c.env.DB, c.var.userId, c.req.param("id"), body.value.mode);
+  if (changed === null) return c.json({ error: NOT_FOUND }, 404);
+  return c.json({ simulation: view(changed) } satisfies SimulationResponse);
 });

@@ -100,8 +100,8 @@ async function planProject(
     plan.statements.push(
       db
         .prepare(
-          `INSERT INTO simulations (id, owner_id, space_id, project_id, geometry_id, name, analysis_type, spec_version, spec)
-           SELECT ?, owner_id, ?, ?, ?, name, analysis_type, spec_version, ? FROM simulations WHERE id = ? AND space_id = ?`,
+          `INSERT INTO simulations (id, owner_id, space_id, project_id, geometry_id, name, analysis_type, spec_version, spec, interface_mode)
+           SELECT ?, owner_id, ?, ?, ?, name, analysis_type, spec_version, ?, interface_mode FROM simulations WHERE id = ? AND space_id = ?`,
         )
         .bind(id, space, copy.id, geometryId, JSON.stringify(spec), simulation.id, space),
     );

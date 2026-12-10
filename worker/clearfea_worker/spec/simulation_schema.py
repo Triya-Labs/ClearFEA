@@ -536,6 +536,18 @@ How many natural frequencies a modal analysis finds, the lowest first (M6.1, ADR
 """
 
 
+class SimulationModeChange(BaseModel):
+    """
+    Body of PUT /api/simulations/{id}/mode (M19.2d, ADR-183): the interface mode the simulation opens in, or null to follow its owner's.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    mode: Literal["simple", "advanced"] | None
+
+
 class SimulationChange(BaseModel):
     """
     Body of PATCH /api/simulations/{id} (M15.1): a new name for the simulation, as the workbench tree shows it.
@@ -1595,6 +1607,10 @@ class SimulationView(BaseModel):
     spec: SimulationSpec
     created_at: Annotated[str, Field(alias="createdAt")]
     updated_at: Annotated[str, Field(alias="updatedAt")]
+    mode: Literal["simple", "advanced"] | None = None
+    """
+    The interface mode this simulation opens in, overriding its owner's (InterfaceMode in profile.schema.json; SPEC 0.6, M19.2d, ADR-183): simple or advanced. Null or absent, as for every simulation saved before M19.2d, it follows the owner's. It is the simulation's record, never its SimulationSpec, so a run never freezes it and changing it changes no setup.
+    """
 
 
 class CreateSimulationRequest(BaseModel):
@@ -1613,7 +1629,7 @@ class CreateSimulationRequest(BaseModel):
 
 class SimulationResponse(BaseModel):
     """
-    Answer to POST /api/simulations (HTTP 201), GET and PATCH /api/simulations/{id} and PUT /api/simulations/{id}/spec.
+    Answer to POST /api/simulations (HTTP 201), GET and PATCH /api/simulations/{id}, PUT /api/simulations/{id}/spec and PUT /api/simulations/{id}/mode.
     """
 
     model_config = ConfigDict(
