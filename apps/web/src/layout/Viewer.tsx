@@ -632,6 +632,8 @@ export type ViewerTools = {
   style: () => void;
   views: (() => void) | null;
   clearProbes: () => void;
+  /** Marks the smallest and largest value, or takes the marks away (the ribbon's Min and max, M19.2b). */
+  extremes: () => void;
 };
 
 /** The result panels the ribbon opens over the viewer (M17.1): the legend's range and the
@@ -1877,6 +1879,7 @@ export function Viewer({
       style: () => setPanel((was) => (was === "style" ? null : "style")),
       views: simulationId === null ? null : () => setPanel((was) => (was === "views" ? null : "views")),
       clearProbes: () => setProbes([]),
+      extremes: () => setExtremes((was) => !was),
     };
     return () => {
       tools.current = null;

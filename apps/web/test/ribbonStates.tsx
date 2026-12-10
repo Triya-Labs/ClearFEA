@@ -34,13 +34,13 @@ export type RibbonState = {
 
 const nothing = () => {};
 
-type Shown = Partial<Omit<RibbonProps, "workspace" | "place" | "results">>;
+export type Shown = Partial<Omit<RibbonProps, "workspace" | "place" | "results">>;
 
 /** What the result commands read of a run, as the workbench gives it to them. */
-type Result = { run: RunView; choice: ResultChoice; panels: readonly ResultPanel[]; capture: ViewerCapture | null };
+export type Result = { run: RunView; choice: ResultChoice; panels: readonly ResultPanel[]; capture: ViewerCapture | null };
 
 /** The ribbon as the workbench draws it: the workspace, the tree item open and the run shown. */
-function Shell({ workspace, shown, result }: { workspace: Workspace; shown: Shown; result: Result | null }) {
+export function Shell({ workspace, shown, result }: { workspace: Workspace; shown: Shown; result: Result | null }) {
   const results = useResultCommands({
     run: result?.run ?? null,
     choice: result?.choice ?? CHOICE,
@@ -289,12 +289,16 @@ const text = (value: string | null | undefined) => JSON.stringify((value ?? "").
 
 function button(el: HTMLButtonElement): string {
   const icon = el.querySelector("svg")?.getAttribute("class")?.replace(/^lucide /, "") ?? "none";
+  const tag = el.querySelector(".ribbon-tag")?.textContent ?? null;
+  const label = tag === null ? el.textContent : el.querySelector("span")?.textContent;
   return [
-    `command ${text(el.textContent)}`,
+    `command ${text(label)}`,
     `tooltip ${text(el.title)}`,
     `icon ${icon}`,
     ...(el.classList.contains("ribbon-primary") ? ["primary"] : []),
     ...(el.disabled ? ["disabled"] : []),
+    ...(el.getAttribute("aria-disabled") === "true" ? ["greyed"] : []),
+    ...(tag === null ? [] : [`tag ${text(tag)}`]),
     ...(el.getAttribute("aria-pressed") === null ? [] : [`pressed ${el.getAttribute("aria-pressed")}`]),
     ...(el.getAttribute("aria-current") === null ? [] : ["current"]),
   ].join(" | ");
@@ -354,3 +358,6 @@ export function tabStrip(ribbon: HTMLElement): string {
     .map((tab) => `${tab.textContent}${tab.getAttribute("aria-selected") === "true" ? " (shown)" : ""}`)
     .join(", ");
 }
+
+/** A finished static run as the workbench shows it, for a test that draws the Results workspace itself. */
+export const STATIC_RUN: Result = { run: run("linear_static", staticResult), choice: CHOICE, panels: [], capture: null };
