@@ -71,7 +71,14 @@ const PLATE = example("plate-with-hole", "Plate with a hole", {
   summary: "A steel plate pulled at one end: the stress at the sides of the hole is about three times the stress away from it.",
 });
 const DISC = example("rotating-disc", "Rotating disc", { analysis: "modal", usedSeconds: null, estimatedSeconds: 125 });
-const V10 = example("V-10", "Thick cylinder under pressure", { kind: "verification", analysis: "linear_static" });
+const V10 = example("V-10", "Thick cylinder under pressure", {
+  kind: "verification",
+  checks: [
+    check("STEP length unit detected", "mm", "mm", "", true),
+    check("Reaction", "-30 kN", "-30 kN", "+0.00 %", true),
+    check("Solver log has no unexpected warnings", "none", "none", "", true),
+  ],
+});
 const V02 = example("V-02", "Cantilever with an end load", {
   kind: "verification",
   checks: [
@@ -260,7 +267,7 @@ describe("the Examples tab", () => {
 });
 
 describe("the Verification tab", () => {
-  it("shows a row per check of each case: its reference value, ClearFEA's result and the difference", async () => {
+  it("shows a row per compared check of each case: its reference value, ClearFEA's result and the difference", async () => {
     serve({});
     await onTab("Verification");
     const table = await screen.findByRole("table", { name: "Verification cases" });
@@ -281,6 +288,9 @@ describe("the Verification tab", () => {
       ["Root stress", "60.0 MPa", "63.5 MPa", "+5.83 %"],
       ["Reaction", "-30 kN", "-30 kN", "+0.00 %"],
     ]);
+    // V-10's checks of the platform (the unit read, a clean log) have no difference and are left
+    // out; V-01 has nothing else, so its one check stays.
+    expect(table.textContent).not.toContain("STEP length unit detected");
     // The case's name heads its rows, once.
     const names = within(table).getAllByRole("rowheader").map((h) => h.textContent);
     expect(names).toEqual(["V-01 Bar in tension", "V-02 Cantilever with an end load", "V-10 Thick cylinder under pressure"]);
@@ -291,7 +301,7 @@ describe("the Verification tab", () => {
     await onTab("Verification");
     fireEvent.click(await screen.findByRole("button", { name: /^V-02/ }));
     const panel = within(screen.getByRole("region", { name: "Details of Cantilever with an end load" }));
-    expect(panel.getByRole("table", { name: "Checks of V-02" }).textContent).toContain("+5.83 %");
+    expect(panel.getByText("2 compared with a reference, in the table")).toBeTruthy();
     fireEvent.click(panel.getByRole("button", { name: "Open" }));
     await waitFor(() => expect(window.location.pathname).toBe("/app/s/V-02"));
   });
@@ -332,6 +342,16 @@ describe("a visitor at /app", () => {
     expect(await screen.findByRole("button", { name: "Back to the examples" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back to the examples" }));
     expect(await screen.findByRole("button", { name: /^Plate with a hole/ })).toBeTruthy();
+  });
+
+  it("gets the sign-in form at /app?sign-in, the landing page's Sign in, with the query taken out of the address", async () => {
+    serve({ "GET /api/session": signedOut });
+    window.history.replaceState(null, "", "/app?sign-in");
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Back to the examples" })).toBeTruthy();
+    expect(screen.getByLabelText("Login")).toBeTruthy();
+    expect(window.location.pathname + window.location.search).toBe("/app");
+    expect(screen.queryByRole("tablist", { name: "Start page" })).toBeNull();
   });
 
   it("gets the sign-in screen as before where the server serves no visitors", async () => {

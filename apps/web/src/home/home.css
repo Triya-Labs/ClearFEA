@@ -776,9 +776,26 @@
   text-align: right;
 }
 
+.home-table-scroll {
+  overflow-x: auto;
+}
+
 .home-cases td,
 .home-cases th[scope="rowgroup"] {
   vertical-align: top;
+}
+
+.home-case-check {
+  min-width: 200px;
+}
+
+.home-cases .home-number {
+  white-space: normal;
+  min-width: 90px;
+}
+
+.home-cases td.home-number:last-child {
+  white-space: nowrap;
 }
 
 .home-cases th[scope="rowgroup"] {
@@ -814,13 +831,9 @@
   font-size: var(--text-md);
 }
 
-.home-case-checks {
-  font-size: var(--text-sm);
-}
-
-.home-case-checks th,
-.home-case-checks td {
-  padding: 4px 6px;
+/* The details panel scrolls when a chosen example's picture and words are taller than the window. */
+.home-info {
+  overflow-y: auto;
 }
 
 .home-dialog-example {

@@ -8,6 +8,14 @@ import { exampleOf } from "./visit/address";
 
 export const WORKBENCH_PATH = "/app";
 
+/**
+ * The query that opens /app on the sign-in form (M19.6b, ADR-195): where the server serves its
+ * examples to visitors, /app shows a visitor the Examples and Verification tabs, so a link that
+ * means "sign in" (the landing page's) asks for the form itself.
+ */
+export const SIGN_IN_QUERY = "sign-in";
+export const SIGN_IN_PATH = `${WORKBENCH_PATH}?${SIGN_IN_QUERY}`;
+
 export type Page =
   | { kind: "home" }
   | { kind: "project"; id: string }

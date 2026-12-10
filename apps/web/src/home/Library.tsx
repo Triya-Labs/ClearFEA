@@ -2,12 +2,12 @@
 // The start page's Examples and Verification tabs (SPEC 13.4, 19.6 Where; M19.6b, ADR-195), shared
 // by a signed-in user's start page and a visitor's (ADR-173 reading 9). Both read GET
 // /api/examples once. Examples: a card per example with its picture, one line on what it shows,
-// its analysis type and how long it takes to solve. Verification: a row per check of each
+// its analysis type and how long it takes to solve. Verification: a row per compared check of each
 // verification case the server holds, with its reference value, ClearFEA's result and the
 // difference, as numbers and never a verdict (SPEC 1.6 item 4). Choosing one shows its details;
 // opening one goes to the read-only workbench at /app/s/<id> (M19.7b).
 
-import { analysisKinds, type AnalysisType, type Example } from "@clearfea/spec";
+import { analysisKinds, type AnalysisType, type Example, type ExampleCheckResult } from "@clearfea/spec";
 import { Box, ClipboardList, ExternalLink, LibraryBig } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { fetchExamples } from "../api/examples";
@@ -53,6 +53,24 @@ export function casesOf(library: Library): Example[] {
         .filter((e) => e.kind === "verification")
         .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: "base" }))
     : [];
+}
+
+/**
+ * The checks of a case that compare a value with its reference: those with a difference. The
+ * loader also reports checks of the platform (the unit read from the STEP file, a clean solver
+ * log, the solve time counted, the catalogue naming the run), which have none; they are left out
+ * here, unless a case has nothing else.
+ */
+export function comparedChecks(example: Example): ExampleCheckResult[] {
+  const compared = example.checks.filter((check) => check.error !== "");
+  return compared.length > 0 ? compared : example.checks;
+}
+
+/** How many of a case's checks compare a value with its reference, for its details. */
+export function checksLine(example: Example): string {
+  const compared = example.checks.filter((check) => check.error !== "").length;
+  if (compared === 0) return "None compares a value with a reference";
+  return compared === 1 ? "1 compared with a reference, in the table" : `${compared} compared with a reference, in the table`;
 }
 
 /** An analysis type by its name in the workbench. */
@@ -185,6 +203,7 @@ export function VerificationTab({
   const cases = casesOf(library);
   return (
     <Frame tab="verification" library={library} empty={cases.length === 0}>
+      <div className="home-table-scroll">
       <table className="home-list home-cases" aria-label="Verification cases">
         <thead>
           <tr>
@@ -204,7 +223,7 @@ export function VerificationTab({
         <tbody>
           {cases.map((c) => (
             <Fragment key={c.id}>
-              {c.checks.map((check, index) => (
+              {comparedChecks(c).map((check, index, checks) => (
                 <tr
                   // biome-ignore lint/suspicious/noArrayIndexKey: a case's checks are a fixed list, in its own order
                   key={index}
@@ -212,7 +231,7 @@ export function VerificationTab({
                   className={index === 0 ? "home-case-first" : undefined}
                 >
                   {index === 0 && (
-                    <th scope="rowgroup" rowSpan={c.checks.length} className="home-case">
+                    <th scope="rowgroup" rowSpan={checks.length} className="home-case">
                       <button
                         type="button"
                         className="home-row"
@@ -228,7 +247,7 @@ export function VerificationTab({
                       </button>
                     </th>
                   )}
-                  <td>{check.name}</td>
+                  <td className="home-case-check">{check.name}</td>
                   <td className="home-number">{check.expected}</td>
                   <td className="home-number">{check.found}</td>
                   <td className="home-number">{check.error === "" ? "–" : check.error}</td>
@@ -238,6 +257,7 @@ export function VerificationTab({
           ))}
         </tbody>
       </table>
+      </div>
     </Frame>
   );
 }
@@ -272,36 +292,13 @@ export function LibraryDetails({ example, onOpen }: { example: Example; onOpen: 
         )}
         <dt>Result stored</dt>
         <dd>{day(example.loadedAt)}</dd>
+        {verification && (
+          <>
+            <dt>Checks</dt>
+            <dd>{checksLine(example)}</dd>
+          </>
+        )}
       </dl>
-      {verification && (
-        <table className="home-list home-case-checks" aria-label={`Checks of ${example.id}`}>
-          <thead>
-            <tr>
-              <th scope="col">Check</th>
-              <th scope="col" className="home-number">
-                Reference
-              </th>
-              <th scope="col" className="home-number">
-                ClearFEA
-              </th>
-              <th scope="col" className="home-number">
-                Difference
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {example.checks.map((check, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: a case's checks are a fixed list, in its own order
-              <tr key={index}>
-                <td>{check.name}</td>
-                <td className="home-number">{check.expected}</td>
-                <td className="home-number">{check.found}</td>
-                <td className="home-number">{check.error === "" ? "–" : check.error}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
       <p className="home-note">
         It opens read-only: look at its setup, mesh and results. Copy it to your projects to change it or run it.
       </p>

@@ -98,7 +98,7 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
   expect(MODEL, "CLEARFEA_E2E_MODEL names the STEP file; run the test with `make e2e`").not.toBe("");
 
   await test.step("sign in, upload the block and start the setup: the workbench opens in Prepare", async () => {
-    await page.goto("/app");
+    await page.goto("/app?sign-in");
     await page.getByLabel("Login").fill("alice");
     await page.getByLabel("Password").fill("alice-local");
     await page.getByRole("button", { name: "Sign in" }).click();

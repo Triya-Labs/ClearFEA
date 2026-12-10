@@ -120,7 +120,7 @@ import {
 } from "./viewer/resultFields";
 import { UNIT_SYSTEMS, UnitSystemProvider } from "./units/system";
 import { useProject } from "./units/useProject";
-import { type Page, pageOf, projectPath, WORKBENCH_PATH } from "./pages";
+import { type Page, pageOf, projectPath, SIGN_IN_QUERY, WORKBENCH_PATH } from "./pages";
 import { examplePath } from "./visit/address";
 
 type SessionState =
@@ -184,9 +184,22 @@ export function App() {
   const [defaultUnitSystem, setDefaultUnitSystem] = useState<string | null>(null);
   // On an example's page (M19.7b): the visitor asked to sign in, or the example's routes asked
   // for a session because the server serves no visitors. The sign-in form shows until then.
-  // A provider's callback that refused the sign-in (`?error=`) comes back to the sign-in form, which
-  // says why, not to a visitor's start page.
-  const [signingIn, setSigningIn] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("error"));
+  // A link that asks for the sign-in form (`?sign-in`, the landing page's) and a provider's callback
+  // that refused the sign-in (`?error=`, which the form explains) open on the form, not on a
+  // visitor's start page (M19.6b).
+  const [signingIn, setSigningIn] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const query = new URLSearchParams(window.location.search);
+    return query.has("error") || query.has(SIGN_IN_QUERY);
+  });
+  // The form's own query is taken out of the address once read, as the form takes out `?error=`.
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    if (!query.has(SIGN_IN_QUERY)) return;
+    query.delete(SIGN_IN_QUERY);
+    const rest = query.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${rest === "" ? "" : `?${rest}`}${window.location.hash}`);
+  }, []);
   // A copy of an example just made (M19.7c): its project opens on the copied run's results, once.
   const [opening, setOpening] = useState<Opening | null>(null);
   // Whether the server serves its examples to visitors (capability `visitorExamples`, M19.6b),

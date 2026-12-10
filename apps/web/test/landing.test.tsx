@@ -42,7 +42,7 @@ describe("the landing page", () => {
     const signIns = await screen.findAllByRole("link", { name: "Sign in with Google" });
     expect(signIns.length).toBe(2);
     for (const link of [...signIns, screen.getByRole("link", { name: "Sign in" })]) {
-      expect(link.getAttribute("href")).toBe("/app");
+      expect(link.getAttribute("href")).toBe("/app?sign-in");
     }
   });
 
