@@ -125,7 +125,7 @@ export function buildApp(ext: Extensions): Hono<{ Bindings: Env }> {
   // seeded password logins are used.
   app.on(["GET", "POST"], "/api/auth/*", (c) => {
     if (authMode(c.env) !== "google") {
-      return c.json({ error: "Google sign-in is off on this API (AUTH_MODE is not google). Sign in with a local test login." }, 404);
+      return c.json({ error: "Sign-in through Google or GitHub is off on this API (AUTH_MODE is not google). Sign in with a local test login." }, 404);
     }
     const problem = configurationProblem(c.env);
     if (problem !== null) return c.json({ error: problem }, 503);

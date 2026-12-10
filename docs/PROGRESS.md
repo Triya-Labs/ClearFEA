@@ -767,6 +767,8 @@ Written by the last session for the next one. Replace, do not append.
 
 - The landing page's sign-in button says "Sign in with Google" whenever the API is in the providers' mode (it reads `/api/session/options`); a server with GitHub alone should read "Sign in" or follow the capabilities (M19.8, ADR-192). `AUTH_MODE=google` could gain a name such as `providers`, kept as an accepted old value.
 - `.github/workflows/deploy.yml` should forward `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to the Worker, as it does Google's (M19.8, ADR-192; a task must name the file).
+- From M19.8's second reading: the providers' access tokens (GitHub's do not expire; scope `user:email`) are stored unencrypted in `auth_accounts`, as Google's always were; nothing reads them after sign-in, so Better Auth's token encryption option, or not storing them, would be a small follow-up.
+- From M19.8's second reading: one provider's client set by half (an id without its secret) makes every provider sign-in answer 503, Google's too (`providerSettings`, deliberate and documented in ADR-192 item 1); a later task could leave the half-set provider off and show the problem on the admin dashboard instead, so one typo cannot take both down.
 - A project's description in the data download (M19.5a, ADR-188, found in its second reading): `parsed()` of the profile's export turns a description that is valid JSON starting with `{` or `[` into an object, as it already does for names; read text columns as text there.
 - A project's description is held to 1000 characters before its spaces are trimmed (the schema's limit), so one of 1000 characters with spaces around it is refused; the web app trims before sending. Trim before the check if the API is changed again (M19.5a, ADR-188).
 
