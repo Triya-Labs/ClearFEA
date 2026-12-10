@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E-14 (docs/VERIFICATION.md): a visitor reads an example (SPEC 13.4, visitor mode, M19.7b).
-// Without signing in, a person opens the tutorial plate that `make e2e`'s stack loaded into the
-// system space (M19.6a) at /app/s/plate-with-hole: the real workbench opens read-only on the
-// stored run's results, the tree and its panels can be looked at, and the peak stress at the side
-// of the hole reads about three times the stress away from it. An edit and Run open the prompt
-// "Sign in to copy and run this model", and nothing the page sends is a write. Signing in from
-// the prompt comes back to the example, still read-only. Then (M19.7c) the signed-in user copies
-// it with Copy to my projects: a project of their own opens on the copied run's results, which
-// show without a job, and the run says which example it came from and that it used no solver time.
+// Without signing in, a person comes to the start page at /app, which shows a visitor the Examples
+// and Verification tabs and Sign in (M19.6b), and opens from its card the tutorial plate that
+// `make e2e`'s stack loaded into the system space (M19.6a), at /app/s/plate-with-hole: the real
+// workbench opens read-only on the stored run's results, the tree and its panels can be looked
+// at, and the peak stress at the side of the hole reads about three times the stress away from
+// it. An edit and Run open the prompt "Sign in to copy and run this model", and nothing the page
+// sends is a write. Signing in from the prompt comes back to the example, still read-only. Then
+// (M19.7c) the signed-in user copies it with Copy to my projects: a project of their own opens on
+// the copied run's results, which show without a job, and the run says which example it came
+// from and that it used no solver time.
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -31,7 +33,7 @@ function switcherTab(page: Page, workspace: string): Locator {
 /** The paths a visitor's page may ask: the example's read-only routes and the server's own state. */
 const VISITOR_READS = [/^\/api\/visit\//, /^\/api\/examples$/, /^\/api\/session(\/options)?$/, /^\/api\/capabilities$/, /^\/api\/health$/];
 
-test("E-14: a visitor opens the tutorial example read-only, reads a result, is prompted on Run, signs in and copies it", async ({
+test("E-14: a visitor opens the tutorial example read-only from the start page, reads a result, is prompted on Run, signs in and copies it", async ({
   page,
 }) => {
   // Every request of the page to the API, as "METHOD /path", from the first load on.
@@ -43,8 +45,24 @@ test("E-14: a visitor opens the tutorial example read-only, reads a result, is p
   const prompt = page.getByRole("dialog", { name: "Sign in to copy and run this model" });
   const settings = page.getByRole("complementary", { name: "Settings" });
 
+  await test.step("the start page shows a visitor the examples: the plate's card, with its picture", async () => {
+    await page.goto("/app");
+    const tabs = page.getByRole("tablist", { name: "Start page" });
+    await expect(tabs.getByRole("tab")).toHaveText(["Examples", "Verification"]);
+    await expect(page.getByRole("navigation", { name: "Home sections" })).toHaveCount(0);
+    const card = page.getByRole("list", { name: "Examples, as a grid" }).getByRole("button", { name: /^Plate with a hole/ });
+    await expect(card).toContainText("Linear static · about");
+    await expect(card.locator("img")).toHaveJSProperty("complete", true);
+    expect(await card.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await card.click();
+    const details = page.getByRole("region", { name: "Details of Plate with a hole" });
+    await expect(details).toContainText("Linear static");
+    await page.screenshot({ path: `${OUT}/e14-start-page.png` });
+    await details.getByRole("button", { name: "Open" }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/s/${EXAMPLE}$`));
+  });
+
   await test.step("open the example without signing in: the workbench opens read-only on its results", async () => {
-    await page.goto(`/app/s/${EXAMPLE}`);
     const banner = page.getByRole("banner");
     await expect(banner.getByText("Example, read-only")).toBeVisible();
     await expect(banner.getByRole("button", { name: "Sign in" })).toBeVisible();

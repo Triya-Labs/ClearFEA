@@ -31,7 +31,7 @@ test("E-12: a STEP file read in the browser before its upload", async ({ page })
   expect(MODEL, "CLEARFEA_E2E_MODEL names the STEP file; run the test with `make e2e`").not.toBe("");
 
   await test.step("sign in and open a new project", async () => {
-    await page.goto("/app");
+    await page.goto("/app?sign-in");
     await page.getByLabel("Login").fill("alice");
     await page.getByLabel("Password").fill("alice-local");
     await page.getByRole("button", { name: "Sign in" }).click();

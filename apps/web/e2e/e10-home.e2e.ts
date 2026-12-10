@@ -21,7 +21,7 @@ const RENAMED = "E-10 bracket rev B";
 const COPY = `${RENAMED} (copy)`;
 
 async function signIn(page: Page, login: string, password: string): Promise<void> {
-  await page.goto("/app");
+  await page.goto("/app?sign-in");
   await page.getByLabel("Login").fill(login);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();

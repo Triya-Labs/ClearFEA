@@ -98,7 +98,7 @@ test("E-02: values entered in mixed units", async ({ page }) => {
   const system = page.getByRole("combobox", { name: "Unit system", exact: true });
 
   await test.step("sign in and choose the US unit system", async () => {
-    await page.goto("/app");
+    await page.goto("/app?sign-in");
     await page.getByLabel("Login").fill("alice");
     await page.getByLabel("Password").fill("alice-local");
     await page.getByRole("button", { name: "Sign in" }).click();
