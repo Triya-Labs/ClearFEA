@@ -7,6 +7,7 @@ import {
   supportEdges,
   type GeometryView,
   type IsotropicMaterial,
+  type ProjectJob,
   type LocalMeshScope,
   type LocalMeshSize,
   DEFAULT_SOLVER,
@@ -33,15 +34,18 @@ import type { StepPreview } from "./geometry/stepPreview";
 import { HomePage } from "./home/HomePage";
 import { storeThumbnail } from "./home/thumbnail";
 import { TestJobs } from "./jobs/TestJobs";
-import type { Workspace } from "./commands/types";
+import type { WorkbenchContext, Workspace } from "./commands/types";
 import { placeOf, workspaceEntry, workspaceMarks, workspaceOfKey } from "./commands/workspaces";
 import { AppHeader, WorkspaceSwitcher } from "./layout/AppHeader";
+import { Dock, type DockTab, MessagePop, usePoppedMessages } from "./layout/Dock";
+import { AppMenu, HelpMenu, UserMenu } from "./layout/HeaderMenus";
+import { countsOf, type Message, messagesOf } from "./layout/messages";
 import { UsageMeter } from "./layout/UsageMeter";
 import { useResultCommands } from "./layout/ResultRibbon";
 import { Ribbon } from "./layout/Ribbon";
 import { SettingsPanel } from "./layout/SettingsPanel";
 import { geometryMarks, SimulationTree } from "./layout/SimulationTree";
-import { StatusBar } from "./layout/StatusBar";
+import { engineText, selectionText, StatusBar } from "./layout/StatusBar";
 import { type Theme, useTheme } from "./layout/theme";
 import { type ResultPanel, Viewer, type ViewerCapture, type ViewerTools } from "./layout/Viewer";
 import { SignIn } from "./session/SignIn";
@@ -94,7 +98,7 @@ import { useMaterials } from "./setup/useMaterials";
 import { useMesh } from "./setup/useMesh";
 import { useRun } from "./setup/useRun";
 import { useSimulation } from "./setup/useSimulation";
-import { JobStrip } from "./workbench/JobStrip";
+import { JobStrip, useProjectJobs } from "./workbench/JobStrip";
 import { SimulationPanel, SimulationsPanel } from "./workbench/SimulationPanels";
 import { useProjectContents } from "./workbench/useProjectContents";
 import { UnitSystemField } from "./units/QuantityInput";
@@ -116,6 +120,24 @@ function currentPage(): Page {
 }
 
 const GROUPS: readonly string[] = ["materials", "supports", "loads"] satisfies Group[];
+
+/** The names of the tree's fixed nodes, as a message's "Go to object" says them. */
+const NODE_NAMES: Readonly<Record<string, string>> = {
+  geometry: "Geometry",
+  bodies: "Bodies",
+  coordinates: "Coordinate systems",
+  meshes: "Meshes",
+  mesh: "Mesh",
+  analysis: "Analysis",
+  bonds: "Bonds",
+  materials: "Materials",
+  conditions: "Boundary conditions",
+  supports: "Supports",
+  loads: "Loads",
+  control: "Simulation control",
+  runs: "Runs",
+  report: "Report",
+};
 
 /** The group a material, support or load belongs to, or null when the id names none. */
 function groupOf(spec: SimulationSpec, id: string): Group | null {
@@ -139,6 +161,8 @@ export function App() {
   const [adminOpen, setAdminOpen] = useState(false);
   // The profile page (M15.4), drawn over the page the same way.
   const [profileOpen, setProfileOpen] = useState(false);
+  // The projects home opens asking for a new project's name after New project (M19.2c).
+  const [startNew, setStartNew] = useState(false);
   const [theme, setTheme] = useTheme();
 
   useEffect(() => {
@@ -163,6 +187,7 @@ export function App() {
   const navigate = useCallback((path: string) => {
     window.history.pushState(null, "", path);
     setPage(currentPage());
+    setStartNew(false);
     setUsageOpen(false);
     setAdminOpen(false);
     setProfileOpen(false);
@@ -200,8 +225,9 @@ export function App() {
     setProfileOpen(false);
     setUsageOpen(true);
   };
-  const statusBar = (
-    <StatusBar
+  // The title bar's user menu (SPEC 13.1, M19.2c), on the home and in the workbench.
+  const userMenu = (
+    <UserMenu
       user={user}
       onSignOut={leave}
       onUsage={openUsage}
@@ -248,7 +274,12 @@ export function App() {
         onHome={() => navigate(WORKBENCH_PATH)}
         onSignedOut={signedOut}
         onUsage={openUsage}
-        statusBar={statusBar}
+        onOpenProject={(id) => navigate(projectPath(id))}
+        onNewProject={() => {
+          navigate(WORKBENCH_PATH);
+          setStartNew(true);
+        }}
+        userMenu={userMenu}
         overlays={overlays}
       />
     );
@@ -260,7 +291,9 @@ export function App() {
       onTheme={setTheme}
       onOpenProject={(id) => navigate(projectPath(id))}
       onSignedOut={signedOut}
-      statusBar={statusBar}
+      statusBar={<StatusBar />}
+      userMenu={userMenu}
+      startNew={startNew}
       overlays={overlays}
     />
   );
@@ -289,7 +322,9 @@ function Workbench({
   onHome,
   onSignedOut: signedOut,
   onUsage,
-  statusBar,
+  onOpenProject,
+  onNewProject,
+  userMenu,
   overlays,
 }: {
   projectId: string;
@@ -300,7 +335,12 @@ function Workbench({
   onSignedOut: (notice?: string) => void;
   /** Opens the Usage page, from the title bar's meter. */
   onUsage: () => void;
-  statusBar: ReactNode;
+  /** Opens another project, from the app menu's recent projects. */
+  onOpenProject: (id: string) => void;
+  /** Goes to the projects with a new project's name asked for. */
+  onNewProject: () => void;
+  /** The title bar's user menu. */
+  userMenu: ReactNode;
   overlays: ReactNode;
 }) {
   const [geometry, setGeometry] = useState<GeometryView | null>(null);
@@ -330,6 +370,12 @@ function Workbench({
   // The side panels can be folded away to give the viewer the whole width.
   const [treeShown, setTreeShown] = useState(true);
   const [settingsShown, setSettingsShown] = useState(true);
+  // The layout of SPEC 13.1 (M19.2c, ADR-180): the ribbon folded to its tabs (Ctrl+F1), the
+  // viewer alone on the screen (F11), and the bottom dock with its tab shown. None is stored.
+  const [ribbonCollapsed, setRibbonCollapsed] = useState(false);
+  const [viewerFull, setViewerFull] = useState(false);
+  const [dockOpen, setDockOpen] = useState(false);
+  const [dockTab, setDockTab] = useState<DockTab>("messages");
   const [resultChoice, setResultChoice] = useState<ResultChoice>({
     quantity: "vonMises",
     deformation: "auto",
@@ -943,10 +989,26 @@ function Workbench({
     units: resultUnits,
   });
 
-  // Ctrl+1 to Ctrl+4 move between the workspaces by hand (SPEC 13.2 rule 2, 13.10).
+  // Ctrl+1 to Ctrl+4 move between the workspaces by hand (SPEC 13.2 rule 2, 13.10); Ctrl+F1
+  // folds the ribbon to its tabs and F11 gives the viewer the whole screen (13.1, 13.10).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+      if (event.altKey || event.shiftKey || event.metaKey) return;
+      if (event.key === "F11" && !event.ctrlKey) {
+        event.preventDefault();
+        setViewerFull((was) => !was);
+        return;
+      }
+      if (event.key === "Escape" && !event.ctrlKey) {
+        setViewerFull(false);
+        return;
+      }
+      if (!event.ctrlKey) return;
+      if (event.key === "F1") {
+        event.preventDefault();
+        setRibbonCollapsed((was) => !was);
+        return;
+      }
       const next = workspaceOfKey(event.key);
       if (next === null) return;
       event.preventDefault();
@@ -1026,6 +1088,94 @@ function Workbench({
     }
   }
 
+  // The viewer on the whole screen asks the browser for full screen too, and gives it back when
+  // it leaves; leaving the browser's full screen (Escape) leaves the viewer's as well.
+  const heldFullScreen = useRef(false);
+  useEffect(() => {
+    if (viewerFull) {
+      const root = document.documentElement;
+      if (typeof root.requestFullscreen === "function" && document.fullscreenElement == null) {
+        root.requestFullscreen().then(
+          () => {
+            heldFullScreen.current = true;
+          },
+          () => {
+            // A browser that refuses still shows the viewer alone in its window.
+          },
+        );
+      }
+    } else if (heldFullScreen.current) {
+      heldFullScreen.current = false;
+      if (document.fullscreenElement != null) void document.exitFullscreen().catch(() => undefined);
+    }
+  }, [viewerFull]);
+  useEffect(() => {
+    const changed = () => {
+      if (document.fullscreenElement == null && heldFullScreen.current) {
+        heldFullScreen.current = false;
+        setViewerFull(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", changed);
+    return () => document.removeEventListener("fullscreenchange", changed);
+  }, []);
+
+  // The project's jobs, for the status bar's job strip and the Messages pane alike.
+  const projectJobs = useProjectJobs(
+    projectId,
+    `${geometry?.id}:${geometry?.status}|${[...meshes.meshes.values()].map((m) => `${m.id}:${m.status}`).join(",")}|${runs.runs.map((r) => `${r.id}:${r.status}`).join(",")}`,
+    signedOut,
+  );
+
+  /** Opens what a job works on: its run or report in its simulation, else its geometry or mesh. */
+  function openJob(job: ProjectJob) {
+    if (job.simulationId !== null && simulationList.some((s) => s.id === job.simulationId)) {
+      // A run that has finished with results opens in Results; one still solving, in Solve.
+      pickSimulation(job.simulationId, job.type === "report" ? "report" : "run", job.status === "succeeded");
+      // The job's own run opens once the simulation's runs are loaded (M15.3).
+      if (job.runId !== null) setWantedRun(job.runId);
+    } else if (job.geometryId !== null) {
+      pickGeometry(job.geometryId);
+      if (job.type === "mesh") openItem("mesh");
+    }
+    setSettingsShown(true);
+  }
+
+  /** A tree node's name, as a message's "Go to object" says it. */
+  function objectName(item: string): string {
+    if (spec !== null) {
+      const named = [...spec.materials, ...spec.supports, ...spec.loads, ...(spec.coordinateSystems ?? [])].find((x) => x.id === item);
+      if (named !== undefined) return named.name;
+      const mesh = namedMeshOf(spec, item === "mesh" ? (chosenId ?? "") : item);
+      if (mesh !== undefined) return mesh.name;
+      const local = localSizeOf(spec, item);
+      if (local !== undefined) return local.name;
+    }
+    const tag = bodyOf(item);
+    if (tag !== null) return bodyLabels.get(tag) ?? `Body ${tag}`;
+    return NODE_NAMES[item] ?? item;
+  }
+
+  // The Messages pane (SPEC 13.1): what the pre-run checks and the project's jobs report.
+  const messages = messagesOf({
+    blockers: setup.kind === "open" ? runBlockers() : [],
+    statuses,
+    jobs: projectJobs.jobs ?? [],
+    objectOf: objectName,
+  });
+  const pop = usePoppedMessages(messages, projectJobs.jobs !== null);
+
+  /** "Go to object": opens the tree node a message names, or what its job worked on. */
+  function goTo(message: Message) {
+    pop.dismiss();
+    if (message.target.kind === "job") {
+      openJob(message.target.job);
+      return;
+    }
+    select(message.target.item);
+    setSettingsShown(true);
+  }
+
   if (project.state.kind === "unavailable") {
     return (
       <div className="signin-page">
@@ -1036,7 +1186,7 @@ function Workbench({
             Go to your projects
           </button>
         </main>
-        {statusBar}
+        <StatusBar />
       </div>
     );
   }
@@ -1067,26 +1217,66 @@ function Workbench({
   const pickingSupportEdges =
     supportPicksEdges && (openSupport?.type === "fixed" || openSupport?.type === "displacement");
 
+  // What the registry's commands read and call: the ribbon's, and the title bar's menus'.
+  const commandContext: WorkbenchContext = {
+    selected: ribbonItem,
+    open: spec !== null,
+    analysis: spec?.analysis ?? null,
+    multiBody: (spec?.bodies.length ?? 0) > 1,
+    hasResults,
+    onOpen: (item) => {
+      select(item);
+      setSettingsShown(true);
+    },
+    onAddMaterial: () => add("materials"),
+    onAddSupport: (type) => add("supports", type),
+    onAddLoad: (type) => add("loads", type),
+    onAddLocal: addLocal,
+    generate: {
+      run: () => {
+        const id = openMesh?.id ?? chosenId;
+        if (id === null) return;
+        select(id);
+        void meshes.generate(id);
+      },
+      disabled: generateBlocker(),
+    },
+    solve: {
+      run: () => {
+        // The run is watched in Solve; Results is offered when it has finished.
+        openItem("run", spec, false);
+        void runs.start(undefined, DEFAULT_STOP_MULTIPLIER);
+      },
+      disabled: solving ? "The simulation is solving." : runs.requesting ? "Starting the run…" : (runBlockers()[0]?.message ?? null),
+    },
+    cancel: solvingRun !== null ? () => void runs.cancel(solvingRun.id) : null,
+    onHome,
+    onNewProject,
+    units: {
+      value: unitSystem,
+      systems: UNIT_SYSTEMS,
+      onChange: (next) => void project.changeUnitSystem(next),
+      disabled: project.saving,
+    },
+    tools: viewerTools,
+  };
+
   return (
     <UnitSystemProvider value={unitSystem}>
-    <div className={`shell${treeShown ? "" : " shell-no-tree"}${settingsShown ? "" : " shell-no-settings"}`}>
+    <div
+      className={`shell${treeShown ? "" : " shell-no-tree"}${settingsShown ? "" : " shell-no-settings"}${viewerFull ? " shell-viewer-full" : ""}`}
+    >
       <AppHeader
         project={project.state.kind === "open" ? project.state.project.name : null}
         onHome={onHome}
         geometry={geometry}
         setup={setup}
         save={simulation.save}
-        units={
-          <UnitSystemField
-            value={unitSystem}
-            systems={UNIT_SYSTEMS}
-            onChange={(next) => void project.changeUnitSystem(next)}
-            disabled={project.saving}
-            problem={project.problem}
-          />
-        }
+        appMenu={<AppMenu context={commandContext} projectId={projectId} onOpenProject={onOpenProject} />}
         meter={<UsageMeter onOpen={onUsage} refresh={runs.latest?.status} />}
         switcher={<WorkspaceSwitcher workspace={workspace} marks={marks} onChange={setWorkspace} />}
+        help={<HelpMenu context={commandContext} />}
+        userMenu={userMenu}
         theme={theme}
         onTheme={setTheme}
         treeShown={treeShown}
@@ -1095,48 +1285,12 @@ function Workbench({
         onToggleSettings={() => setSettingsShown((was) => !was)}
       />
       <Ribbon
+        {...commandContext}
         workspace={workspace}
         place={placeOf(ribbonItem, spec, hasResults)}
         results={resultCommands}
-        selected={ribbonItem}
-        open={spec !== null}
-        analysis={spec?.analysis ?? null}
-        multiBody={(spec?.bodies.length ?? 0) > 1}
-        hasResults={hasResults}
-        onOpen={(item) => {
-          select(item);
-          setSettingsShown(true);
-        }}
-        onAddMaterial={() => add("materials")}
-        onAddSupport={(type) => add("supports", type)}
-        onAddLoad={(type) => add("loads", type)}
-        onAddLocal={addLocal}
-        generate={{
-          run: () => {
-            const id = openMesh?.id ?? chosenId;
-            if (id === null) return;
-            select(id);
-            void meshes.generate(id);
-          },
-          disabled: generateBlocker(),
-        }}
-        solve={{
-          run: () => {
-            // The run is watched in Solve; Results is offered when it has finished.
-            openItem("run", spec, false);
-            void runs.start(undefined, DEFAULT_STOP_MULTIPLIER);
-          },
-          disabled: solving ? "The simulation is solving." : runs.requesting ? "Starting the run…" : runBlockers()[0]?.message ?? null,
-        }}
-        cancel={solvingRun !== null ? () => void runs.cancel(solvingRun.id) : null}
-        onHome={onHome}
-        units={{
-          value: unitSystem,
-          systems: UNIT_SYSTEMS,
-          onChange: (next) => void project.changeUnitSystem(next),
-          disabled: project.saving,
-        }}
-        tools={viewerTools}
+        collapsed={ribbonCollapsed}
+        onCollapsedChange={setRibbonCollapsed}
       />
       <SimulationTree
         projectName={project.state.kind === "open" ? project.state.project.name : null}
@@ -1180,6 +1334,7 @@ function Workbench({
         tools={viewerTools}
         triad={showGeometry ? null : triad}
         preview={showGeometry ? (stepPreview?.mesh ?? null) : null}
+        fullScreen={{ on: viewerFull, onToggle: () => setViewerFull((was) => !was) }}
       />
       {offer !== null && (
         <div className="workspace-offer" role="status">
@@ -1213,25 +1368,50 @@ function Workbench({
         </div>
         {itemPanel}
       </SettingsPanel>
-      <JobStrip
-        projectId={projectId}
-        refresh={`${geometry?.id}:${geometry?.status}|${[...meshes.meshes.values()].map((m) => `${m.id}:${m.status}`).join(",")}|${runs.runs.map((r) => `${r.id}:${r.status}`).join(",")}`}
-        onOpen={(job) => {
-          if (job.simulationId !== null && simulationList.some((s) => s.id === job.simulationId)) {
-            // A run that has finished with results opens in Results; one still solving, in Solve.
-            pickSimulation(job.simulationId, job.type === "report" ? "report" : "run", job.status === "succeeded");
-            // The job's own run opens once the simulation's runs are loaded (M15.3).
-            if (job.runId !== null) setWantedRun(job.runId);
-          } else if (job.geometryId !== null) {
-            pickGeometry(job.geometryId);
-            if (job.type === "mesh") openItem("mesh");
-          }
-          setSettingsShown(true);
-        }}
-        onSignedOut={signedOut}
+      <Dock
+        open={dockOpen}
+        tab={dockTab}
+        onOpenChange={setDockOpen}
+        onTabChange={setDockTab}
+        messages={messages}
+        onGoTo={goTo}
+        log={run === null ? null : { title: `${runName(run)} solver log`, text: runs.log }}
       />
+      {!(dockOpen && dockTab === "messages") && (
+        <MessagePop
+          messages={pop.popped}
+          onGoTo={goTo}
+          onShowAll={() => {
+            pop.dismiss();
+            setDockTab("messages");
+            setDockOpen(true);
+          }}
+          onClose={pop.dismiss}
+        />
+      )}
       {overlays}
-      {statusBar}
+      <StatusBar
+        workbench={{
+          units: (
+            <UnitSystemField
+              value={unitSystem}
+              systems={UNIT_SYSTEMS}
+              onChange={(next) => void project.changeUnitSystem(next)}
+              disabled={project.saving}
+              problem={project.problem}
+            />
+          ),
+          selection: selectionText(selection.size, edgeSelection.size),
+          jobs: <JobStrip jobs={projectJobs.jobs} problem={projectJobs.problem} onOpen={openJob} />,
+          counts: countsOf(messages),
+          onMessages: () => {
+            pop.dismiss();
+            setDockTab("messages");
+            setDockOpen(true);
+          },
+          engines: engineText(run, runs.runs),
+        }}
+      />
     </div>
     </UnitSystemProvider>
   );

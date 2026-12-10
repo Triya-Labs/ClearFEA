@@ -82,6 +82,12 @@ afterEach(() => {
 });
 
 // The form shows while the sign-in options load, with its button disabled until they arrive.
+/** Opens the title bar's user menu (SPEC 13.1, M19.2c) and finds one of its items. */
+async function userMenuItem(name: string): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole("button", { name: "User menu" }));
+  return screen.findByRole("menuitem", { name });
+}
+
 async function enabledSignIn(): Promise<HTMLButtonElement> {
   const button = screen.getByRole<HTMLButtonElement>("button", { name: "Sign in" });
   await vi.waitFor(() => expect(button.disabled).toBe(false));
@@ -108,6 +114,8 @@ describe("sign-in", () => {
     fireEvent.change(await screen.findByLabelText("Login"), { target: { value: "alice" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "alice-local" } });
     fireEvent.click(await enabledSignIn());
+    expect(await screen.findByRole("button", { name: "User menu" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "User menu" }));
     expect(await screen.findByText("Signed in as Alice (test user)")).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/session",
@@ -141,7 +149,7 @@ describe("sign-in", () => {
       "DELETE /api/session": { status: 204 },
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    fireEvent.click(await userMenuItem("Sign out"));
     expect(await screen.findByRole("main", { name: "Sign in" })).toBeTruthy();
   });
 });
@@ -329,8 +337,8 @@ describe("admin page (M10.3)", () => {
       "GET /api/geometries?projectId=p1": noGeometries,
     });
     render(<App />);
-    expect(await screen.findByRole("button", { name: "Sign out" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Admin" })).toBeNull();
+    expect(await userMenuItem("Sign out")).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Admin" })).toBeNull();
   });
 
   it("adds and removes an allowed address", async () => {
@@ -345,7 +353,7 @@ describe("admin page (M10.3)", () => {
       "DELETE /api/admin/allowed/colleague%40gmail.com": view([]),
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
+    fireEvent.click(await userMenuItem("Admin"));
     fireEvent.click(await screen.findByRole("tab", { name: "Users" }));
     const page = await screen.findByRole("region", { name: "Admin" });
     expect(await within(page).findByText("Nobody else is invited yet.")).toBeTruthy();
@@ -378,7 +386,7 @@ describe("admin page (M10.3)", () => {
       "PUT /api/admin/machine-sizes/large": view([], true),
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
+    fireEvent.click(await userMenuItem("Admin"));
     fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
     const sizes = await screen.findByRole("region", { name: "Machine sizes" });
     const medium = within(sizes).getByRole("checkbox", { name: "medium" }) as HTMLInputElement;
@@ -410,7 +418,7 @@ describe("admin page (M10.3)", () => {
       },
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
+    fireEvent.click(await userMenuItem("Admin"));
     fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
     const machines = await screen.findByRole("region", { name: "Solver machines" });
     expect(within(machines).getByText(/of 60 h used this month/)).toBeTruthy();
@@ -444,7 +452,7 @@ describe("admin page (M10.3)", () => {
       },
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
+    fireEvent.click(await userMenuItem("Admin"));
     fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
     const storage = await screen.findByRole("region", { name: "Storage" });
     const field = within(storage).getByLabelText("Free storage per user") as HTMLInputElement;
@@ -491,7 +499,7 @@ describe("admin Month tab (M13.3, M18.4)", () => {
       },
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
+    fireEvent.click(await userMenuItem("Admin"));
     fireEvent.click(await screen.findByRole("tab", { name: "Month" }));
     const page = await screen.findByRole("region", { name: "Admin" });
     expect((await within(page).findByTestId("costs-fixed")).textContent).toBe("$22.00 a month");
@@ -544,7 +552,7 @@ describe("admin page on the solver host (M12.4)", () => {
         "GET /api/admin/settings": { status: 200, body: { settings: [] } },
       });
       render(<App />);
-      fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
+      fireEvent.click(await userMenuItem("Admin"));
       fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
       const card = await screen.findByRole("region", { name: "Solver host" });
       expect(card.textContent).toContain(text);
@@ -621,7 +629,7 @@ describe("admin dashboard (M13.2)", () => {
       ]),
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
+    fireEvent.click(await userMenuItem("Admin"));
     const lane = await screen.findByRole("region", { name: "Solve lane" });
     expect(await within(lane).findByText("Running: solving")).toBeTruthy();
     expect(within(lane).getByText("bob@clearfea.test")).toBeTruthy();
@@ -654,7 +662,7 @@ describe("admin dashboard (M13.2)", () => {
       },
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
+    fireEvent.click(await userMenuItem("Admin"));
     fireEvent.click(await screen.findByRole("tab", { name: "Jobs and runs" }));
     fireEvent.click(await screen.findByRole("button", { name: "Details of job 11111111-2222-4333-8444-555555555555" }));
     const details = await screen.findByRole("region", { name: "Job details" });
@@ -681,7 +689,7 @@ describe("admin dashboard (M13.2)", () => {
       },
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
+    fireEvent.click(await userMenuItem("Admin"));
     fireEvent.click(await screen.findByRole("tab", { name: "Jobs and runs" }));
     await screen.findByRole("table", { name: "Jobs" });
     const user = screen.getByLabelText("User");
@@ -726,7 +734,7 @@ describe("admin dashboard (M13.2)", () => {
       },
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
+    fireEvent.click(await userMenuItem("Admin"));
     fireEvent.click(await screen.findByRole("tab", { name: "Events" }));
     const table = await screen.findByRole("table", { name: "Events" });
     expect(within(table).getByText("The solver host vps-1 has not checked in.")).toBeTruthy();
@@ -914,7 +922,7 @@ describe("Usage page (M18.4)", () => {
     };
     vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL: () => {} });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Usage" }));
+    fireEvent.click(await userMenuItem("Usage"));
     expect((await screen.findByTestId("usage-used")).textContent).toBe("3 s");
     expect(screen.getByTestId("usage-note").textContent).toContain("ClearFEA itself never refuses work for the time it has used.");
     const table = within(screen.getByRole("table", { name: "Runs and meshes" }));
@@ -962,7 +970,7 @@ describe("Usage page (M18.4)", () => {
       "GET /api/usage/jobs": { status: 200, body: { usage: { usedSeconds: 0, jobs: [] } } },
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Usage" }));
+    fireEvent.click(await userMenuItem("Usage"));
     expect(await screen.findByText("No runs or meshes yet.")).toBeTruthy();
     expect(screen.getByTestId("usage-used").textContent).toBe("0 s");
     expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
@@ -1074,7 +1082,7 @@ describe("profile page (M15.4)", () => {
       },
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Profile" }));
+    fireEvent.click(await userMenuItem("Profile"));
     const page = within(await screen.findByRole("region", { name: "Profile" }));
     const name = await page.findByLabelText("Name");
     expect(page.getByRole("button", { name: "Save profile" })).toHaveProperty("disabled", true);
@@ -1089,7 +1097,9 @@ describe("profile page (M15.4)", () => {
       defaultUnitSystem: "us-in",
       titleBlock: { preparedBy: "A. Analyst", checkedBy: "", approvedBy: "" },
     });
-    expect(screen.getByRole("contentinfo", { name: "Status" }).textContent).toContain("Signed in as Alice Analyst");
+    fireEvent.click(screen.getByRole("button", { name: "User menu" }));
+    expect(screen.getByRole("menu", { name: "User menu" }).textContent).toContain("Signed in as Alice Analyst");
+    fireEvent.click(screen.getByRole("button", { name: "User menu" }));
     // The test sign-in keeps no list of browsers; usage and storage are on the page too.
     expect(page.getByText(/does not keep a list of browsers/)).toBeTruthy();
     expect(await page.findByTestId("usage-used")).toBeTruthy();
@@ -1118,7 +1128,7 @@ describe("profile page (M15.4)", () => {
       },
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Profile" }));
+    fireEvent.click(await userMenuItem("Profile"));
     const page = within(await screen.findByRole("region", { name: "Profile" }));
     const table = await page.findByRole("table", { name: "Signed-in browsers" });
     expect(within(table).getAllByRole("row")).toHaveLength(3);

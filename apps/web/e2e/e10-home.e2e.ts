@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject } from "./home";
+import { newProject, userMenu } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -214,15 +214,15 @@ test("E-10: the projects home, folders and the trash", async ({ page }) => {
   });
 
   await test.step("on the profile, new projects start in US units, and the next project does (M15.4)", async () => {
-    const status = page.getByRole("contentinfo", { name: "Status" });
-    await status.getByRole("button", { name: "Profile" }).click();
+    await userMenu(page, "Profile");
     const profile = page.getByRole("region", { name: "Profile" });
     await profile.getByLabel("Name", { exact: true }).fill("Bob Builder");
     await profile.getByLabel("Default unit system").selectOption("us-in");
     await profile.getByLabel("Prepared by").fill("B. Builder");
     await profile.getByRole("button", { name: "Save profile" }).click();
     await expect(profile.getByText("Profile saved.")).toBeVisible();
-    await expect(status.getByText("Signed in as Bob Builder")).toBeVisible();
+    // The user menu in the title bar names who is signed in (SPEC 13.1, M19.2c).
+    await expect(page.getByRole("banner").getByRole("button", { name: "User menu" })).toHaveAttribute("title", "Signed in as Bob Builder");
     await expect(profile.getByText("does not keep a list of browsers")).toBeVisible();
     await expect(profile.getByRole("region", { name: "Usage and storage" }).getByTestId("storage-used")).toBeVisible();
     const download = page.waitForEvent("download");
@@ -241,7 +241,7 @@ test("E-10: the projects home, folders and the trash", async ({ page }) => {
     await expect(page.getByRole("combobox", { name: "Unit system", exact: true })).toHaveValue("us-in");
 
     // Back as it was, for the tests that run after this one in the same database.
-    await status.getByRole("button", { name: "Profile" }).click();
+    await userMenu(page, "Profile");
     await profile.getByLabel("Name", { exact: true }).fill("Bob (test user)");
     await profile.getByLabel("Default unit system").selectOption("metric-mm");
     await profile.getByLabel("Prepared by").fill("");

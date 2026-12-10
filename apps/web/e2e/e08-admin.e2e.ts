@@ -14,6 +14,7 @@
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { userMenu } from "./home";
 
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
 
@@ -44,8 +45,7 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
 
   await test.step("alice, the admin, invites an address and removes it", async () => {
     await signIn(page, "alice", "alice-local");
-    const status = page.getByRole("contentinfo", { name: "Status" });
-    await status.getByRole("button", { name: "Admin" }).click();
+    await userMenu(page, "Admin");
     const admin = page.getByRole("region", { name: "Admin" });
     await expect(admin.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
     await admin.getByRole("tab", { name: "Users" }).click();
@@ -252,9 +252,10 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const bob = await context.newPage();
     await signIn(bob, "bob", "bob-local");
-    const status = bob.getByRole("contentinfo", { name: "Status" });
-    await expect(status.getByRole("button", { name: "Sign out" })).toBeVisible();
-    await expect(status.getByRole("button", { name: "Admin" })).toHaveCount(0);
+    await bob.getByRole("banner").getByRole("button", { name: "User menu" }).click();
+    const menu = bob.getByRole("menu", { name: "User menu" });
+    await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Admin" })).toHaveCount(0);
     expect((await bob.request.get("/api/admin")).status()).toBe(404);
     const add = await bob.request.post("/api/admin/allowed", { data: { email: "bob.friend@example.com" } });
     expect(add.status()).toBe(404);

@@ -1935,7 +1935,9 @@ describe("run", () => {
 });
 
 describe("unit system", () => {
-  const unitSystem = () => header().getByLabelText("Unit system") as HTMLSelectElement;
+  // In the status bar since M19.2c (SPEC 13.1).
+  const status = () => within(screen.getByRole("contentinfo", { name: "Status" }));
+  const unitSystem = () => status().getByLabelText("Unit system") as HTMLSelectElement;
 
   function patches() {
     const sent: unknown[] = [];
@@ -2110,7 +2112,7 @@ describe("unit system", () => {
     render(<App />);
     await waitFor(() => expect(unitSystem().value).toBe("metric-mm"));
     fireEvent.change(unitSystem(), { target: { value: "us-in" } });
-    expect(await header().findByText("The unit system was not changed: 'us-in' is not a unit system.")).toBeTruthy();
+    expect(await status().findByText("The unit system was not changed: 'us-in' is not a unit system.")).toBeTruthy();
     expect(unitSystem().value).toBe("metric-mm");
   });
 
@@ -2128,10 +2130,10 @@ describe("unit system", () => {
     render(<App />);
     fireEvent.change(await waitFor(() => unitSystem()), { target: { value: "us-in" } });
     const refused = "The unit system was not changed: 'us-in' is not a unit system.";
-    expect(await header().findByText(refused)).toBeTruthy();
+    expect(await status().findByText(refused)).toBeTruthy();
     loadProject({ status: 200, json: { project: project({ unitSystem: "si" }) } });
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(header().getByText(refused)).toBeTruthy();
+    expect(status().getByText(refused)).toBeTruthy();
     expect(unitSystem().value).toBe("metric-mm");
   });
 });
@@ -3510,5 +3512,258 @@ describe("workspaces (M19.2a)", () => {
     expect(settings().getByRole("heading", { name: "Run 1" })).toBeTruthy();
     expect((await screen.findByLabelText("Legend")).textContent).toContain("Von Mises stress (MPa)");
     expect(screen.queryByText("Run 1 has finished.")).toBeNull();
+  });
+});
+
+describe("the layout of SPEC 13.1 (M19.2c)", () => {
+  const status = () => within(screen.getByRole("contentinfo", { name: "Status" }));
+  const ribbon = () => within(screen.getByRole("toolbar", { name: "Ribbon" }));
+  const dock = () => within(screen.getByRole("region", { name: "Dock" }));
+  const switcherShown = () =>
+    within(screen.getByRole("tablist", { name: "Workspaces" }))
+      .getAllByRole("tab")
+      .find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+
+  it("draws the title bar's menus, the dock folded to its tabs and the status bar's parts", async () => {
+    serve(routes([simulation(supported)], finishedRun()));
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    // Title bar: the app menu, the project's name, the switcher, help and the user menu.
+    for (const name of ["App menu", "Help", "User menu"]) {
+      expect(header().getByRole("button", { name }).getAttribute("aria-haspopup")).toBe("menu");
+    }
+    expect(header().getByText("My project")).toBeTruthy();
+    expect(header().getByRole("tablist", { name: "Workspaces" })).toBeTruthy();
+    // The unit system moved to the status bar, and the user's links left it for the user menu.
+    expect(header().queryByLabelText("Unit system")).toBeNull();
+    expect(status().getByLabelText("Unit system")).toBeTruthy();
+    for (const gone of ["Profile", "Usage", "Admin", "Sign out"]) expect(status().queryByRole("button", { name: gone })).toBeNull();
+    expect(status().getByTestId("status-selection").textContent).toBe("Nothing selected");
+    expect(status().getByRole("region", { name: "Jobs" })).toBeTruthy();
+    expect(status().getByRole("button", { name: /^Messages: / })).toBeTruthy();
+    // The run's record gives the engine versions.
+    await waitFor(() => expect(status().getByTestId("status-engines").textContent).toBe("CalculiX 2.21 · Gmsh 4.15.2"));
+    expect(dock().getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Messages", "Log"]);
+    expect(dock().queryByRole("tabpanel")).toBeNull();
+  });
+
+  it("says in the status bar what the viewer has selected", async () => {
+    serve(routes([simulation()]));
+    render(<App />);
+    await screen.findByText(/Click a face to select it/);
+    expect(status().getByTestId("status-selection").textContent).toBe("Nothing selected");
+    act(() => scene.events[0]?.onPick(3));
+    expect(status().getByTestId("status-selection").textContent).toBe("Selected: 1 face");
+    act(() => scene.events[0]?.onPick(7));
+    expect(status().getByTestId("status-selection").textContent).toBe("Selected: 2 faces");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(status().getByTestId("status-selection").textContent).toBe("Nothing selected");
+  });
+
+  it("folds the ribbon to its tabs with Ctrl+F1, shows a tab's commands for a moment, and unfolds it again", async () => {
+    serve(routes([simulation(supported)], finishedRun()));
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    expect(ribbon().getByRole("tabpanel")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "F1", ctrlKey: true });
+    expect(ribbon().queryByRole("tabpanel")).toBeNull();
+    expect(ribbon().getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Geometry", "Mesh", "Tools"]);
+    expect(ribbon().getByRole("button", { name: "Collapse the ribbon" }).getAttribute("aria-pressed")).toBe("true");
+    // A click on a tab shows its commands over the viewer; Escape folds them away.
+    fireEvent.click(ribbon().getByRole("tab", { name: "Mesh" }));
+    expect(ribbon().getByRole("tabpanel").className).toContain("ribbon-panel-peek");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(ribbon().queryByRole("tabpanel")).toBeNull();
+    // Using a command folds them away too.
+    fireEvent.click(ribbon().getByRole("tab", { name: "Mesh" }));
+    fireEvent.click(ribbon().getByRole("button", { name: "Settings" }));
+    expect(ribbon().queryByRole("tabpanel")).toBeNull();
+    // A press outside the ribbon too.
+    fireEvent.click(ribbon().getByRole("tab", { name: "Mesh" }));
+    fireEvent.mouseDown(screen.getByRole("navigation", { name: "Simulation tree" }));
+    expect(ribbon().queryByRole("tabpanel")).toBeNull();
+    // Ctrl+F1 again, or the button, unfolds it.
+    fireEvent.keyDown(window, { key: "F1", ctrlKey: true });
+    expect(ribbon().getByRole("tabpanel").className).not.toContain("ribbon-panel-peek");
+    fireEvent.click(ribbon().getByRole("button", { name: "Collapse the ribbon" }));
+    expect(ribbon().queryByRole("tabpanel")).toBeNull();
+    fireEvent.click(ribbon().getByRole("button", { name: "Collapse the ribbon" }));
+    expect(ribbon().getByRole("tabpanel")).toBeTruthy();
+    // F1 alone does nothing to it.
+    fireEvent.keyDown(window, { key: "F1" });
+    expect(ribbon().getByRole("tabpanel")).toBeTruthy();
+  });
+
+  it("gives the viewer the whole screen with F11 or its button, and brings the rest back with F11 or Escape", async () => {
+    serve(routes([simulation(supported)], finishedRun()));
+    const { container } = render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    const shell = () => container.querySelector(".shell") as HTMLElement;
+    const full = () => screen.getByRole("button", { name: "Full screen" });
+    expect(shell().className).not.toContain("shell-viewer-full");
+    fireEvent.keyDown(window, { key: "F11" });
+    expect(shell().className).toContain("shell-viewer-full");
+    expect(full().getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(window, { key: "F11" });
+    expect(shell().className).not.toContain("shell-viewer-full");
+    fireEvent.click(full());
+    expect(shell().className).toContain("shell-viewer-full");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(shell().className).not.toContain("shell-viewer-full");
+    expect(full().getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("lists the pre-run checks in Messages with counts and filters, and Go to object opens the node a message names", async () => {
+    serve(routes([simulation()]));
+    render(<App />);
+    await screen.findByRole("button", { name: "Materials, incomplete" });
+    const count = status().getByRole("button", { name: /^Messages: / });
+    await waitFor(() => expect(count.getAttribute("aria-label")).toBe("Messages: 4 warnings"));
+    fireEvent.click(count);
+    const pane = within(dock().getByRole("tabpanel"));
+    const rows = () => within(pane.getByRole("table", { name: "Messages" })).getAllByRole("row").slice(1);
+    expect(rows().map((row) => row.textContent)).toEqual([
+      "WarningsThere is no material. Add a material under Materials.Pre-run checkGo to object",
+      "WarningsThere is no support, so the part is free to move. Add a support under Supports.Pre-run checkGo to object",
+      "WarningsThere is no load, so every result would be zero. Add a load under Loads, or give a prescribed displacement a value other than zero.Pre-run checkGo to object",
+      "WarningsThere is no global mesh size. Enter one under Mesh.Pre-run checkGo to object",
+    ]);
+    expect(pane.getAllByRole("button", { name: /^(Errors|Warnings|Info) \d+$/ }).map((b) => b.textContent)).toEqual(["Errors 0", "Warnings 4", "Info 0"]);
+    // A kind filtered out leaves its rows out until it is pressed again.
+    fireEvent.click(pane.getByRole("button", { name: "Warnings 4" }));
+    expect(pane.queryByRole("table", { name: "Messages" })).toBeNull();
+    expect(pane.getByText("Every message is filtered out. Press a kind above to show it again.")).toBeTruthy();
+    fireEvent.click(pane.getByRole("button", { name: "Warnings 4" }));
+    expect(rows()).toHaveLength(4);
+    // Go to object opens the node, in its workspace.
+    const support = rows()[1] as HTMLElement;
+    expect(within(support).getByRole("button", { name: "Go to object" }).getAttribute("title")).toBe("Open Supports");
+    fireEvent.click(within(support).getByRole("button", { name: "Go to object" }));
+    expect(await settings().findByRole("heading", { name: "Supports" })).toBeTruthy();
+    expect(switcherShown()).toBe("Model");
+    expect(tree().getByRole("button", { name: /^Supports/ }).getAttribute("aria-current")).toBe("true");
+    // The dock folds away again.
+    fireEvent.click(dock().getByRole("button", { name: "Hide the dock" }));
+    expect(dock().queryByRole("tabpanel")).toBeNull();
+  });
+
+  it("lists a job that failed as an error, and Go to object opens what it worked on", async () => {
+    const failed: ProjectJob = {
+      id: "j1",
+      type: "solve",
+      status: "failed",
+      stage: null,
+      label: "Static structural, run 1",
+      geometryId: "g1",
+      simulationId: "s1",
+      runId: "r1",
+      failureMessage: "The solver ran out of memory.",
+      createdAt: "2026-10-27T06:00:00.000Z",
+      finishedAt: "2026-10-27T06:01:00.000Z",
+    };
+    serve(routes([simulation(supported)], { ...finishedRun(), "GET /api/projects/p1/jobs": { status: 200, json: { jobs: [failed] } } }));
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    const count = status().getByRole("button", { name: /^Messages: / });
+    await waitFor(() => expect(count.getAttribute("aria-label")).toBe("Messages: 1 error"));
+    // What was there when the project opened does not pop.
+    expect(screen.queryByRole("status", { name: "New messages" })).toBeNull();
+    fireEvent.click(count);
+    const row = within(dock().getByRole("table", { name: "Messages" })).getAllByRole("row")[1] as HTMLElement;
+    expect(row.textContent).toBe('ErrorsRun "Static structural, run 1" failed. The solver ran out of memory.RunGo to object');
+    fireEvent.click(within(row).getByRole("button", { name: "Go to object" }));
+    // A run whose job failed has no results to read: it opens in Solve.
+    expect(await settings().findByRole("heading", { name: "Run 1" })).toBeTruthy();
+    expect(switcherShown()).toBe("Solve");
+  });
+
+  it("shows the open run's solver log in the dock's Log", async () => {
+    serve(routes([simulation(supported)], finishedRun()));
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    fireEvent.click(dock().getByRole("tab", { name: "Log" }));
+    const pane = within(dock().getByRole("tabpanel"));
+    expect(pane.getByText("Run 1 solver log")).toBeTruthy();
+    await waitFor(() => expect(pane.getByText("Job finished")).toBeTruthy());
+    // The tab pressed again folds the dock.
+    fireEvent.click(dock().getByRole("tab", { name: "Log" }));
+    expect(dock().queryByRole("tabpanel")).toBeNull();
+  });
+
+  it("says in Log that a run must be opened, before any run", async () => {
+    serve(routes([simulation()]));
+    render(<App />);
+    await screen.findByRole("button", { name: "Materials, incomplete" });
+    fireEvent.click(dock().getByRole("tab", { name: "Log" }));
+    expect(dock().getByText("Open a run in the tree to see its solver log here.")).toBeTruthy();
+    expect(status().getByTestId("status-engines").textContent).toBe("Engine versions show with a run");
+  });
+
+  it("lists start page, new, open and the recent projects in the app menu, and opens what is chosen", async () => {
+    const other = project({ id: "p2", name: "Pump housing", lastOpenedAt: "2026-10-21T08:00:00.000Z" });
+    serve(
+      routes([simulation(supported)], {
+        ...finishedRun(),
+        "GET /api/projects": { status: 200, json: { projects: [project(), other], folders: [], trashRetentionDays: 30 } },
+        "GET /api/projects/p2": { status: 200, json: { project: other } },
+        "POST /api/projects/p2/opened": { status: 200, json: { project: other } },
+        "GET /api/geometries?projectId=p2": { status: 200, json: { geometries: [] } },
+        "GET /api/simulations?projectId=p2": { status: 200, json: { simulations: [] } },
+        "GET /api/projects/p2/jobs": { status: 200, json: { jobs: [] } },
+      }),
+    );
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    fireEvent.click(header().getByRole("button", { name: "App menu" }));
+    const menu = within(screen.getByRole("menu", { name: "App menu" }));
+    expect(await menu.findByRole("menuitem", { name: "Pump housing" })).toBeTruthy();
+    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Start page", "New project", "Open", "Pump housing", "My project"]);
+    expect(menu.getByRole("menuitem", { name: "My project" }).getAttribute("aria-current")).toBe("page");
+    // The first item has the focus; the arrows move it and Escape closes the menu.
+    expect(document.activeElement?.textContent).toBe("Start page");
+    fireEvent.keyDown(document.activeElement as Element, { key: "ArrowDown" });
+    expect(document.activeElement?.textContent).toBe("New project");
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(screen.queryByRole("menu", { name: "App menu" })).toBeNull();
+    expect(document.activeElement).toBe(header().getByRole("button", { name: "App menu" }));
+    // A recent project opens in the workbench.
+    fireEvent.click(header().getByRole("button", { name: "App menu" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Pump housing" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/app/p/p2"));
+  });
+
+  it("goes to the projects asking for a new project's name from New project", async () => {
+    serve(
+      routes([simulation(supported)], {
+        ...finishedRun(),
+        "GET /api/projects": { status: 200, json: { projects: [project()], folders: [], trashRetentionDays: 30 } },
+      }),
+    );
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    fireEvent.click(header().getByRole("button", { name: "App menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "New project" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/app"));
+    expect(((await screen.findByLabelText("Project name")) as HTMLInputElement).value).toBe("New project");
+  });
+
+  it("offers the Tools tab's help commands in the help menu, those not built yet greyed", async () => {
+    serve(routes([simulation(supported)], finishedRun()));
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    fireEvent.click(header().getByRole("button", { name: "Help" }));
+    const menu = within(screen.getByRole("menu", { name: "Help" }));
+    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback"]);
+    const keys = menu.getByRole("menuitem", { name: "Keyboard map" });
+    expect(keys.getAttribute("aria-disabled")).toBe("true");
+    expect(keys.getAttribute("title")).toBe("Keyboard map. Not available yet.");
+    // A greyed item starts nothing and leaves the menu open.
+    fireEvent.click(keys);
+    expect(screen.getByRole("menu", { name: "Help" })).toBeTruthy();
+    fireEvent.click(menu.getByRole("menuitem", { name: "User guide" }));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu", { name: "Help" })).toBeNull();
   });
 });

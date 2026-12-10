@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject } from "./home";
+import { newProject, userMenu } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -655,7 +655,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
   await test.step("open the Usage page (M18.4)", async () => {
     // The title bar's meter shows the solver time used today.
     await expect(page.getByTestId("usage-meter")).toHaveText(/^Today \d+:\d\d$/);
-    await page.getByRole("contentinfo", { name: "Status" }).getByRole("button", { name: "Usage" }).click();
+    await userMenu(page, "Usage");
     const usage = page.getByRole("region", { name: "Usage" });
     const table = usage.getByRole("table", { name: "Runs and meshes" });
     // The mesh and every run E-01 made, each with its lane and seconds.

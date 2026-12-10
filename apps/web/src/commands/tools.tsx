@@ -3,9 +3,10 @@
 // workspace: those of 13.3 that the interface already does somewhere. The unit system is the
 // title bar's list, the start page is the way back to the projects, the section view and the
 // render mode are the viewer's own tools, and the user guide is the page the landing page links.
-// The others of 13.3's Tools table (model info, new project, examples, open, duplicate, show all,
-// named views, undo and redo, keyboard map, feedback) are greyed in their places until the tasks
-// that build them switch them on (M19.2b, ADR-178).
+// New project and Open lead to the projects, where a project is started or picked, as the title
+// bar's app menu does with the same entries (M19.2c, ADR-180). The others of 13.3's Tools table
+// (model info, examples, duplicate, show all, named views, undo and redo, keyboard map, feedback)
+// are greyed in their places until the tasks that build them switch them on (M19.2b, ADR-178).
 
 import { Bookmark, BookOpen, Copy, Eye, FilePlus, FolderOpen, House, Info, Keyboard, LibraryBig, MessageSquare, Paintbrush, Scissors, Undo2 } from "lucide-react";
 import { USER_GUIDE_URL } from "../landing/content";
@@ -57,9 +58,23 @@ export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
     group: "File",
     run: ({ onHome }) => onHome(),
   }),
-  notYet(inTools("File"), { id: "tools.new", name: "New project", icon: FilePlus }),
+  command({
+    id: "tools.new",
+    name: "New project",
+    tooltip: "Go to your projects and start a new one",
+    icon: FilePlus,
+    group: "File",
+    run: ({ onNewProject }) => onNewProject(),
+  }),
   notYet(inTools("File"), { id: "tools.examples", name: "Examples", icon: LibraryBig }),
-  notYet(inTools("File"), { id: "tools.open", name: "Open", icon: FolderOpen }),
+  command({
+    id: "tools.open",
+    name: "Open",
+    tooltip: "Open another of your projects from the list of projects",
+    icon: FolderOpen,
+    group: "File",
+    run: ({ onHome }) => onHome(),
+  }),
   notYet(inTools("File"), { id: "tools.duplicate", name: "Duplicate", icon: Copy }),
   notYet(inTools("View"), { id: "tools.showall", name: "Show all", icon: Eye }),
   command({

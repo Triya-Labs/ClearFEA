@@ -75,9 +75,9 @@ workspace Prepare
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -129,9 +129,9 @@ workspace Model
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -171,9 +171,9 @@ workspace Solve
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -214,9 +214,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -303,9 +303,9 @@ workspace Prepare
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -378,9 +378,9 @@ workspace Model
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -420,9 +420,9 @@ workspace Solve
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -464,9 +464,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -553,9 +553,9 @@ workspace Prepare
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -628,9 +628,9 @@ workspace Model
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -670,9 +670,9 @@ workspace Solve
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -714,9 +714,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -803,9 +803,9 @@ workspace Prepare
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -862,9 +862,9 @@ workspace Model
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -904,9 +904,9 @@ workspace Solve
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -948,9 +948,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1037,9 +1037,9 @@ workspace Prepare
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1118,9 +1118,9 @@ workspace Model
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1160,9 +1160,9 @@ workspace Solve
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1204,9 +1204,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1293,9 +1293,9 @@ workspace Prepare
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1353,9 +1353,9 @@ workspace Model
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1395,9 +1395,9 @@ workspace Solve
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1439,9 +1439,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1518,9 +1518,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1599,9 +1599,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1678,9 +1678,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1757,9 +1757,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1836,9 +1836,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1915,9 +1915,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -1990,9 +1990,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -2059,9 +2059,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -2128,9 +2128,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -2208,9 +2208,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed
@@ -2282,9 +2282,9 @@ workspace Results
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
       command "Start page" | tooltip "Go to your projects" | icon lucide-house
-      command "New project" | tooltip "New project. Not available yet." | icon lucide-file-plus | greyed
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
       command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
-      command "Open" | tooltip "Open. Not available yet." | icon lucide-folder-open | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show all. Not available yet." | icon lucide-eye | greyed

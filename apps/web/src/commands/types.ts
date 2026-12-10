@@ -124,6 +124,8 @@ export type WorkbenchContext = {
   cancel: (() => void) | null;
   /** Goes to the list of projects, the start page's place until it is built. */
   onHome: () => void;
+  /** Goes to the list of projects with a new project's name asked for (M19.2c). */
+  onNewProject: () => void;
   /** The project's unit system: the systems offered, the one chosen and how to choose another. */
   units: { value: string; systems: readonly { id: string; name: string }[]; onChange: (system: string) => void; disabled: boolean };
   /** The viewer's own tools, which the Tools tab works. */
