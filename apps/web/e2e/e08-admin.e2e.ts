@@ -294,6 +294,7 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
     await grant.getByRole("button", { name: "Yes, grant" }).click();
     await expect(admin.getByRole("status")).toHaveText("Gave bob@clearfea.test 30 min of solver time. The event log keeps the reason.");
     await expect(grant).toHaveCount(0);
+    await page.screenshot({ path: `${OUT}/e08-dashboard-granted.png` });
 
     // Overview: alice and bob signed in today.
     await admin.getByRole("tab", { name: "Overview" }).click();
