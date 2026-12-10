@@ -22,7 +22,7 @@ import { queueLimits } from "./db/settings";
 import type { Env } from "./env";
 import { ensureMachines } from "./launcher";
 import { authMode } from "./session";
-import { NOT_INVITED_MESSAGE } from "./session/google";
+import { configuredProviders, isProvider, notInvitedMessage } from "./session/providers";
 
 export type { Lane } from "./db/jobs";
 
@@ -148,10 +148,14 @@ function byTurn(a: WaitingJob, b: WaitingJob): number {
  */
 export const openDefaults: Extensions = {
   abuse: {
-    /** The admin and allowlisted addresses only, verified by the provider: `isAllowed`, as the sign-in hook asks today. */
+    /**
+     * The admin and allowlisted addresses only, verified by the provider: `isAllowed`, as the
+     * sign-in hook asks today, for Google and GitHub alike (M19.8), refused in words that name
+     * the provider.
+     */
     async checkSignUp(env, user) {
       if (user.emailVerified && (await isAllowed(env.DB, user.email, env.ADMIN_EMAIL))) return ALLOW;
-      return { allow: false, status: 403, error: NOT_INVITED_MESSAGE };
+      return { allow: false, status: 403, error: notInvitedMessage(isProvider(user.provider) ? user.provider : "google") };
     },
     async checkJob() {
       return ALLOW;
@@ -217,7 +221,8 @@ export const openDefaults: Extensions = {
   capabilities(env) {
     const mode = authMode(env);
     return {
-      signIn: { providers: mode === null ? [] : [mode], challenge: null },
+      // The local password form, or each provider whose client is set (M19.8).
+      signIn: { providers: mode === null ? [] : mode === "local" ? ["local"] : configuredProviders(env), challenge: null },
       access: "allowlist",
       quota: false,
       load: false,

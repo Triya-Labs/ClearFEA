@@ -2706,6 +2706,24 @@ fieldset.field {
   background: #f2f6fc;
 }
 
+/* GitHub's button (M19.8): its dark mark on the same light button as Google's, one under the other. */
+.signin-form .github-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 9px 14px;
+  background: #fff;
+  color: #1f2328;
+  border: 1px solid #747775;
+  border-radius: var(--radius-md);
+  font-weight: 500;
+}
+
+.signin-form .github-button:hover:not(:disabled) {
+  background: #f6f8fa;
+}
+
 .signin-page .pane-status {
   background: transparent;
   border-top-color: rgb(255 255 255 / 8%);

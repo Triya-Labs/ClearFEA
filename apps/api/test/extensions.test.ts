@@ -66,7 +66,7 @@ import {
   SIGNED_OUT_MESSAGE,
   STANDING_MESSAGE,
 } from "../src/session";
-import { NOT_INVITED_MESSAGE, SIGN_IN_REFUSED } from "../src/session/google";
+import { NOT_INVITED_MESSAGE, notInvitedMessage, SIGN_IN_REFUSED } from "../src/session/providers";
 import { READ_ONLY_MESSAGE } from "../src/session/visitor";
 import { NOT_AN_EXAMPLE } from "../src/routes/visit";
 import { repairSpaces } from "../src/db/spaces";
@@ -117,6 +117,15 @@ describe("open defaults: people", () => {
     const refused = { allow: false, status: 403, error: NOT_INVITED_MESSAGE };
     expect(await openDefaults.abuse.checkSignUp(env, google("mallory@example.com"), META)).toEqual(refused);
     expect(await openDefaults.abuse.checkSignUp(env, google("alice@clearfea.test", false), META)).toEqual(refused);
+  });
+
+  it("asks the same of a GitHub address, and refuses it in words that name GitHub (M19.8)", async () => {
+    const github = (email: string, emailVerified = true) => ({ email, emailVerified, provider: "github" });
+    const refused = { allow: false, status: 403, error: notInvitedMessage("github") };
+    expect(refused.error).toContain("This GitHub account is not invited");
+    expect(await openDefaults.abuse.checkSignUp(env, github("Alice@ClearFEA.test"), META)).toEqual({ allow: true });
+    expect(await openDefaults.abuse.checkSignUp(env, github("mallory@example.com"), META)).toEqual(refused);
+    expect(await openDefaults.abuse.checkSignUp(env, github("alice@clearfea.test", false), META)).toEqual(refused);
   });
 
   it("allows every job, keeps every account active and sets no quota", async () => {
@@ -332,10 +341,25 @@ describe("open defaults: capabilities (SPEC 17.15)", () => {
   });
 
   it("names the sign-in provider configured and the commit deployed", () => {
-    const live = openDefaults.capabilities({ ...env, AUTH_MODE: "google", CLEARFEA_COMMIT: "abc1234" });
+    const google = { GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" };
+    const live = openDefaults.capabilities({ ...env, AUTH_MODE: "google", ...google, CLEARFEA_COMMIT: "abc1234" });
     expect(live.signIn.providers).toEqual(["google"]);
     expect(live.commits).toEqual({ workbench: "abc1234" });
     expect(openDefaults.capabilities({ ...env, AUTH_MODE: "password" }).signIn.providers).toEqual([]);
+  });
+
+  it("lists each provider whose client id and secret are both set, and only those (M19.8)", () => {
+    const providers = (more: Partial<Env>) => openDefaults.capabilities({ ...env, AUTH_MODE: "google", ...more }).signIn.providers;
+    const google = { GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" };
+    const github = { GITHUB_CLIENT_ID: "id", GITHUB_CLIENT_SECRET: "secret" };
+    expect(providers({ ...google, ...github })).toEqual(["google", "github"]);
+    expect(providers(github)).toEqual(["github"]);
+    // Half a client, or a blank value, is not a provider.
+    expect(providers({ ...google, GITHUB_CLIENT_ID: "id" })).toEqual(["google"]);
+    expect(providers({ ...github, GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "  " })).toEqual(["github"]);
+    expect(providers({})).toEqual([]);
+    // The local password form stays the local mode's, whatever clients are set.
+    expect(openDefaults.capabilities({ ...env, AUTH_MODE: undefined, ...github }).signIn.providers).toEqual(["local"]);
   });
 });
 
