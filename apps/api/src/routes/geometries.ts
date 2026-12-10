@@ -46,7 +46,7 @@ const NOT_FOUND = "There is no geometry with that id in your account.";
 /** Statuses in which topology.json and the display mesh exist and are current. */
 const READ: readonly GeometryStatus[] = ["needs_unit", "unconfirmed", "ready"];
 
-function view(geometry: Geometry): GeometryView {
+export function view(geometry: Geometry): GeometryView {
   return {
     id: geometry.id,
     name: geometry.name,

@@ -332,8 +332,11 @@ describe("what was loaded", () => {
       }
     }
     expect(unknown.status).toBe(404);
-    // Without a session the list is refused, as every route of an account is (visitors are M19.7a's).
-    expect((await call("GET", "/api/examples")).status).toBe(401);
+    // Without a session the list is read, as visitors read it where the server serves them
+    // (M19.7a, ADR-181 item 4; isolation.test.ts and extensions.test.ts for the capability off),
+    // and the loads route still asks for a sign-in.
+    expect((await call("GET", "/api/examples")).status).toBe(200);
+    expect((await call("POST", "/api/examples/plate-with-hole/loads", { json: {} })).status).toBe(401);
     expect(await systemSnapshot()).toBe(before);
   });
 });

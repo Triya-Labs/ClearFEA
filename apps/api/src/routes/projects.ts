@@ -67,7 +67,7 @@ export function projectUnitSystem(project: Project | null): string {
     : unitsTable.defaultSystem;
 }
 
-function projectView(project: Project): ProjectView {
+export function projectView(project: Project): ProjectView {
   return {
     id: project.id,
     name: project.name,

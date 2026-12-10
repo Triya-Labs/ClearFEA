@@ -23,14 +23,19 @@ import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createJob, getJob, jobForAdmin } from "../src/db/jobs";
-import { actingSpace, adminCan, can, NO_SPACE, scope, SYSTEM_ACCOUNT_ID } from "../src/db/policy";
+import { actingSpace, adminCan, can, NO_SPACE, scope, SYSTEM_ACCOUNT_ID, VISITOR_ID } from "../src/db/policy";
 import { createProject, getProject, userProject } from "../src/db/projects";
 import { reportKey } from "../src/db/reports";
 import { hashShareToken, newShareToken } from "../src/db/shareLinks";
 import { SPACE_OWNED_TABLES } from "../src/db/spaces";
 import { SYSTEM_SPACE_ID } from "../src/db/users";
+import { buildApp } from "../src/buildWorker";
+import { openDefaults } from "../src/extensions";
 import { app } from "../src/index";
 import { jobFiles } from "../src/jobs/files";
+import type { Env } from "../src/env";
+import { SIGNED_OUT_MESSAGE } from "../src/session";
+import { VISITOR_RATE_LIMITED_MESSAGE } from "../src/session/visitor";
 
 interface Request {
   path: string;
@@ -329,12 +334,14 @@ function expectNoSecrets(label: string, text: string): void {
   for (const secret of aliceSecrets()) expect(text.includes(secret), `${label} shows ${secret}`).toBe(false);
 }
 
-type Area = "owned" | "account" | "public" | "worker" | "admin" | "system";
+type Area = "owned" | "account" | "public" | "worker" | "admin" | "system" | "visitor";
 
 interface Route {
   area: Area;
   /** For owned routes: the request with alice's ids, and the same with ids nobody owns. */
   owned?: (ids: Ids) => Request;
+  /** For the visitor's routes (M19.7a): the request for the example with this id. */
+  visitor?: (exampleId: string) => Request;
 }
 
 interface Ids {
@@ -383,6 +390,8 @@ const f = (i: Ids) => `/api/folders/${i.folderId}`;
  * record named in its path; an account route acts on the signed-in user's own account; a public
  * route needs no sign-in (the share link's are reached by its token alone); a worker route needs
  * the worker token; an admin route answers the admin (ADMIN_EMAIL, alice in these tests) only.
+ * A visitor route (M19.7a) reads one example of the system space, without a sign-in where the
+ * server serves visitors (`visitorExamples`, which the open defaults have on).
  */
 const ROUTES: Record<string, Route> = {
   "GET /api/health": { area: "public" },
@@ -535,8 +544,38 @@ const ROUTES: Record<string, Route> = {
   "GET /api/usage/jobs": { area: "account" },
   "GET /api/storage": { area: "account" },
   // The examples of the system space (M19.6a): the list names the definitions' own words and the
-  // records' ids (examples.test.ts).
-  "GET /api/examples": { area: "account" },
+  // records' ids (examples.test.ts); a visitor reads it too (M19.7a).
+  "GET /api/examples": { area: "visitor", visitor: () => ({ path: "/api/examples" }) },
+  // An example as a visitor opens it (M19.7a): read-only, the records of its stored run only.
+  ...Object.fromEntries(
+    [
+      "project",
+      "geometry",
+      "geometry/topology",
+      "geometry/display",
+      "simulation",
+      "simulation/views",
+      "simulation/report-options",
+      "mesh",
+      "mesh/display",
+      "run",
+      "run/surface",
+      "run/fields",
+      "run/mesh",
+      "run/nodes",
+      "run/files/:name",
+      "run/report",
+      "run/report/:format{docx|pdf}",
+    ].map((part) => [
+      `GET /api/visit/:id/${part}`,
+      {
+        area: "visitor",
+        visitor: (id: string) => ({
+          path: `/api/visit/${id}/${part.replace(":name", "deck.inp").replace(":format{docx|pdf}", "pdf")}`,
+        }),
+      } satisfies Route,
+    ]),
+  ),
   // The examples loader's report: the system account's alone (examples.test.ts).
   "POST /api/examples/:id/loads": { area: "system" },
   "GET /api/profile": { area: "account" },
@@ -594,7 +633,6 @@ const ACCOUNT_CALLS: Record<string, Request> = {
   "GET /api/usage": { path: "/api/usage" },
   "GET /api/usage/jobs": { path: "/api/usage/jobs" },
   "GET /api/storage": { path: "/api/storage" },
-  "GET /api/examples": { path: "/api/examples" },
   "GET /api/profile": { path: "/api/profile" },
   "PATCH /api/profile": { path: "/api/profile", json: { name: "Bob B" } },
   "PUT /api/profile/picture": { path: "/api/profile/picture", bytes: png(16, 16) },
@@ -676,6 +714,7 @@ describe("the isolation sweep", () => {
     for (const [key] of routesIn("account")) expect(ACCOUNT_CALLS[key], key).toBeDefined();
     for (const [key] of routesIn("admin")) expect(ADMIN_CALLS[key], key).toBeDefined();
     for (const [key] of routesIn("system")) expect(SYSTEM_CALLS[key], key).toBeDefined();
+    for (const [key, route] of routesIn("visitor")) expect(route.visitor, key).toBeDefined();
   });
 
   it("refuses every owned, account and admin route without a sign-in", async () => {
@@ -1186,6 +1225,243 @@ describe("the system space", () => {
   });
 });
 
+// ---------------------------------------------------------------------------------------------
+// Visitor mode (M19.7a, SPEC 13.4 item 4, 14.2, 17.15 `visitorExamples`, 18.1; ADR-182). A visitor
+// reads every part of an example and nothing else: no other route, no other run of the example's
+// project, no file outside the system space, and no method but GET and HEAD.
+// ---------------------------------------------------------------------------------------------
+
+const EXAMPLE_ID = "visited-plate";
+/** A catalogue row that names alice's records, as a corrupted catalogue could. */
+const STRAY_EXAMPLE_ID = "stray-catalogue-row";
+
+/** Writes a catalogue row (M19.6a) naming a project, simulation and run, as the loader's report leaves it. */
+async function catalogue(id: string, owned: Owned): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO examples (id, kind, title, summary, analysis, fingerprint, project_id, simulation_id, run_id, estimated_seconds, used_seconds, checks)
+     VALUES (?, 'example', 'Visited plate', 'A plate a visitor opens.', 'linear_static', ?, ?, ?, ?, 31, 8, '[]')`,
+  )
+    .bind(id, "0".repeat(64), owned.projectId, owned.simulationId, owned.runId)
+    .run();
+}
+
+const visitorRoutes = () => routesIn("visitor").filter(([key]) => key.startsWith("GET /api/visit/"));
+
+/** An app built with the open defaults but visitor mode switched off, as a server may (SPEC 13.4 item 4). */
+const noVisitors = buildApp({ ...openDefaults, capabilities: (given) => ({ ...openDefaults.capabilities(given), visitorExamples: false }) });
+
+function callBuilt(built: ReturnType<typeof buildApp>, method: string, path: string, cookie?: string): Promise<Response> {
+  return Promise.resolve(built.fetch(new Request(`http://localhost${path}`, { method, headers: cookie ? { Cookie: cookie } : {} }), env));
+}
+
+describe("a visitor", () => {
+  const MARKER = "visited-5e0a";
+  let example: Awaited<ReturnType<typeof recordsIn>>;
+  let before = { system: "", alice: "" };
+  const path = (key: string, id = EXAMPLE_ID) => {
+    const build = ROUTES[key]?.visitor;
+    if (build === undefined) throw new Error(key);
+    return build(id).path;
+  };
+
+  beforeAll(async () => {
+    await env.DB.prepare("INSERT OR IGNORE INTO users (id, login, name) VALUES (?, 'system', 'Examples (system account)')").bind(SYSTEM_ACCOUNT_ID).run();
+    example = await recordsIn(SYSTEM_ACCOUNT_ID, SYSTEM_SPACE_ID, MARKER);
+    await catalogue(EXAMPLE_ID, example.owned);
+    await catalogue(STRAY_EXAMPLE_ID, mine);
+    before = { system: await spaceSnapshot(SYSTEM_SPACE_ID), alice: await aliceSnapshot() };
+  });
+
+  it("reads every part of an example without a sign-in, by GET and by HEAD", async () => {
+    for (const [key] of routesIn("visitor")) {
+      const response = await call("GET", { path: path(key) });
+      const text = await textOf(response);
+      expect(response.status, `${key}: ${text}`).toBe(200);
+      expect(text.length, key).toBeGreaterThan(0);
+      const head = await call("HEAD", { path: path(key) });
+      expect(head.status, key).toBe(200);
+      expect(await textOf(head), key).toBe("");
+    }
+    // What each answer holds is the example's own: its stored run, its files, its report.
+    const run = (await (await call("GET", { path: `/api/visit/${EXAMPLE_ID}/run` })).json()) as { run: { id: string; status: string } };
+    expect(run.run).toMatchObject({ id: example.ids.runId, status: "succeeded" });
+    const simulation = (await (await call("GET", { path: `/api/visit/${EXAMPLE_ID}/simulation` })).json()) as { simulation: { id: string; geometryId: string } };
+    expect(simulation.simulation).toMatchObject({ id: example.ids.simulationId, geometryId: example.ids.geometryId });
+    const views = (await (await call("GET", { path: `/api/visit/${EXAMPLE_ID}/simulation/views` })).json()) as { views: Array<{ id: string }> };
+    expect(views.views.map((view) => view.id)).toEqual([example.ids.viewId]);
+    const files: Record<string, string> = {
+      "geometry/display": `${MARKER} display`,
+      "mesh/display": `${MARKER} mesh display`,
+      "run/surface": `${MARKER} surface.bin`,
+      "run/fields": `${MARKER} fields.bin`,
+      "run/mesh": `${MARKER} mesh`,
+      "run/nodes": `${MARKER} nodes.bin`,
+      "run/files/deck.inp": `${MARKER} deck.inp`,
+      "run/files/solver.log": `${MARKER} solver.log`,
+      "run/report/pdf": `${MARKER} report`,
+      "run/report/docx": `${MARKER} report`,
+    };
+    for (const [part, stored] of Object.entries(files)) {
+      expect(await textOf(await call("GET", { path: `/api/visit/${EXAMPLE_ID}/${part}` })), part).toBe(stored);
+    }
+    // The list names it too, without a sign-in.
+    const list = (await (await call("GET", { path: "/api/examples" })).json()) as { examples: Array<{ id: string; runId: string }> };
+    expect(list.examples.find((entry) => entry.id === EXAMPLE_ID)?.runId).toBe(example.ids.runId);
+  }, SWEEP_TIMEOUT_MS);
+
+  it("reads the stored run only: no other run of the example's simulation, and not its raw output", async () => {
+    // recordsIn also left a solving run in the same simulation, as an unfinished later load would.
+    for (const [key] of visitorRoutes()) {
+      const text = await textOf(await call("GET", { path: path(key) }));
+      expect(text.includes(example.ids.solvingRunId), key).toBe(false);
+    }
+    for (const name of ["results.frd", "results.dat", "surface.bin", "model.step"]) {
+      const response = await call("GET", { path: `/api/visit/${EXAMPLE_ID}/run/files/${name}` });
+      expect(response.status, name).toBe(404);
+      expect(await textOf(response), name).not.toContain(MARKER);
+    }
+  });
+
+  it("gets the answer of an example that does not exist for every record outside the system space", async () => {
+    // A catalogue row that names alice's project, simulation and run: every read is made as the
+    // visitor, whom the policy lets read the system space only, so none of it is served.
+    for (const [key] of visitorRoutes()) {
+      const unknown = await call("GET", { path: path(key, "no-such-example") });
+      const stray = await call("GET", { path: path(key, STRAY_EXAMPLE_ID) });
+      const text = await textOf(stray);
+      expect(stray.status, `${key}: ${text}`).toBe(404);
+      expect(text, key).toBe(await textOf(unknown));
+      expectNoSecrets(key, text);
+      for (const cookie of [alice, bob]) {
+        const signedIn = await call("GET", { path: path(key, STRAY_EXAMPLE_ID) }, cookie);
+        expect(signedIn.status, key).toBe(404);
+        expectNoSecrets(key, await textOf(signedIn));
+      }
+    }
+  }, SWEEP_TIMEOUT_MS);
+
+  it("is refused every other route, with the system space's ids as with anyone's", async () => {
+    for (const [key, route] of [...routesIn("owned"), ...routesIn("account"), ...routesIn("admin"), ...routesIn("system")]) {
+      const method = key.split(" ")[0] ?? "";
+      const request = route.owned?.(example.ids) ?? ACCOUNT_CALLS[key] ?? ADMIN_CALLS[key] ?? SYSTEM_CALLS[key];
+      if (request === undefined) throw new Error(key);
+      const response = await call(method, request);
+      expect(response.status, key).toBe(401);
+      expect(await textOf(response), key).not.toContain(MARKER);
+    }
+    // And a worker route without the worker token, whose files would be the example's.
+    const file = await call("GET", { path: `/internal/jobs/${example.owned.jobIds[2]}/files/mesh.bin` });
+    expect(file.status).toBe(401);
+  }, SWEEP_TIMEOUT_MS);
+
+  it("is refused every method but GET and HEAD on the examples' routes, signed in or not, and changes nothing", async () => {
+    for (const [key] of visitorRoutes()) {
+      for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+        for (const cookie of [undefined, alice, bob]) {
+          const response = await call(method, { path: path(key), json: { name: "Taken" } }, cookie);
+          expect(response.status, `${method} ${key}`).toBe(405);
+          expect(response.headers.get("Allow"), key).toBe("GET, HEAD");
+        }
+      }
+    }
+    expect(await spaceSnapshot(SYSTEM_SPACE_ID)).toBe(before.system);
+    expect(await aliceSnapshot()).toBe(before.alice);
+  }, SWEEP_TIMEOUT_MS);
+
+  it("reads the same as a signed-in user, who reads an example as a visitor does", async () => {
+    for (const [key] of routesIn("visitor")) {
+      const visitor = await textOf(await call("GET", { path: path(key) }));
+      for (const cookie of [alice, bob]) {
+        const response = await call("GET", { path: path(key) }, cookie);
+        expect(response.status, key).toBe(200);
+        expect(await textOf(response), key).toBe(visitor);
+      }
+    }
+  }, SWEEP_TIMEOUT_MS);
+
+  it("gets nothing where the server serves no visitors, and a signed-in user still reads", async () => {
+    for (const [key] of routesIn("visitor")) {
+      const refused = await callBuilt(noVisitors, "GET", path(key));
+      expect(refused.status, key).toBe(401);
+      const text = await textOf(refused);
+      expect(JSON.parse(text), key).toEqual({ error: SIGNED_OUT_MESSAGE });
+      expect(text, key).not.toContain(MARKER);
+      const signedIn = await callBuilt(noVisitors, "GET", path(key), bob);
+      expect(signedIn.status, `${key}: ${await textOf(signedIn.clone())}`).toBe(200);
+      expect(await textOf(signedIn), key).toBe(await textOf(await call("GET", { path: path(key) })));
+    }
+    // A write is still refused first, signed in or not.
+    expect((await callBuilt(noVisitors, "POST", `/api/visit/${EXAMPLE_ID}/run`)).status).toBe(405);
+    expect((await callBuilt(noVisitors, "POST", `/api/visit/${EXAMPLE_ID}/run`, bob)).status).toBe(405);
+  }, SWEEP_TIMEOUT_MS);
+
+  it("is counted by address where the server has the request limit", async () => {
+    const counted: string[] = [];
+    const limited: Env = {
+      ...env,
+      API_RATE_LIMIT: {
+        limit: async ({ key }: { key: string }) => {
+          counted.push(key);
+          return { success: key !== "visitor:203.0.113.9" };
+        },
+      },
+    };
+    const ask = (address: string) =>
+      app.fetch(new Request(`http://localhost/api/visit/${EXAMPLE_ID}/run`, { headers: { "CF-Connecting-IP": address } }), limited);
+    expect((await ask("198.51.100.4")).status).toBe(200);
+    const over = await ask("203.0.113.9");
+    expect([over.status, over.headers.get("Retry-After"), ((await over.json()) as { error: string }).error]).toEqual([429, "60", VISITOR_RATE_LIMITED_MESSAGE]);
+    expect(counted).toEqual(["visitor:198.51.100.4", "visitor:203.0.113.9"]);
+    // A write is refused before anything is counted.
+    expect((await app.fetch(new Request(`http://localhost/api/visit/${EXAMPLE_ID}/run`, { method: "POST", headers: { "CF-Connecting-IP": "198.51.100.4" } }), limited)).status).toBe(405);
+    expect(counted).toHaveLength(2);
+  });
+
+  it("left the system space and alice's records as they were, row by row and file by file", async () => {
+    expect(await spaceSnapshot(SYSTEM_SPACE_ID)).toBe(before.system);
+    expect(await aliceSnapshot()).toBe(before.alice);
+  });
+
+  it("reads as the visitor on every route, and calls only functions that read", () => {
+    const text = SOURCES["../src/routes/visit.ts"] ?? "";
+    expect(text).not.toBe("");
+    // No route takes the signed-in user, so who passed the gate never changes what is read.
+    expect(text).not.toMatch(/c\.var\.userId|c\.get\("userId"\)/);
+    // Every call of the data-access layer reads as the visitor, but the catalogue's, which holds no record.
+    const calls = [...text.matchAll(/\b(\w+)\(c\.env\.DB, ([\w.]+)/g)].map((match) => `${match[1]} ${match[2]}`);
+    expect(calls.length).toBeGreaterThan(8);
+    for (const found of calls) expect(found === "getExample id" || found.endsWith(" VISITOR_ID"), found).toBe(true);
+    // And only functions that read.
+    const imported = [...text.matchAll(/^import \{([^}]*)\} from "\.\.\/db\/\w+";$/gm)]
+      .flatMap((match) => (match[1] ?? "").split(","))
+      .map((name) => name.trim().replace(/^type /, ""))
+      .filter((name) => name !== "");
+    expect(imported.sort()).toEqual(
+      [
+        "GeometryFile",
+        "ReportFormat",
+        "Run",
+        "RunFile",
+        "Simulation",
+        "VISITOR_ID",
+        "geometryKey",
+        "getExample",
+        "getGeometry",
+        "getMesh",
+        "getProject",
+        "getRun",
+        "getSimulation",
+        "latestReportJob",
+        "listViews",
+        "meshKey",
+        "reportKey",
+        "reportView",
+        "runKey",
+      ].sort(),
+    );
+  });
+});
+
 describe("the policy", () => {
   it("answers that the user is the owner of the record's space, for every user and every space there is", async () => {
     const users = (await env.DB.prepare("SELECT id FROM users").all<{ id: string }>()).results;
@@ -1205,6 +1481,15 @@ describe("the policy", () => {
       expect(scope(user.id, "write")).toBe(actingSpace(user.id));
       expect(spaces.some((space) => space.id === actingSpace(user.id)), user.id).toBe(true);
     }
+    // The visitor (M19.7a): no account, reads the system space and nothing else, writes nowhere.
+    expect(users.some((user) => user.id === VISITOR_ID)).toBe(false);
+    expect(can({ id: VISITOR_ID }, "read", { spaceId: SYSTEM_SPACE_ID })).toBe(true);
+    for (const space of spaces) {
+      expect(can({ id: VISITOR_ID }, "write", { spaceId: space.id }), space.id).toBe(false);
+      if (space.kind !== "system") expect(can({ id: VISITOR_ID }, "read", { spaceId: space.id }), space.id).toBe(false);
+    }
+    expect(scope(VISITOR_ID, "read")).toBe(SYSTEM_SPACE_ID);
+    expect(scope(VISITOR_ID, "write")).toBe(NO_SPACE);
     expect(can({ id: aliceId }, "write", { spaceId: SYSTEM_SPACE_ID })).toBe(false);
     expect(can({ id: aliceId }, "read", { spaceId: bobId })).toBe(false);
     expect(can({ id: aliceId }, "read", { spaceId: NO_SPACE })).toBe(false);
