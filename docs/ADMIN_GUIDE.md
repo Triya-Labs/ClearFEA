@@ -149,6 +149,6 @@ The dashboard has no control that makes or removes an admin (ADR-173 reading 10,
 
 1. Invite the person (section 1) and have them sign in once, so that they have a user row.
 2. Cloudflare dashboard → **Storage & databases** → **D1** → your server's database → **Console**, and run `UPDATE users SET role = 'admin' WHERE login = 'their.address@example.com';` (a Google user's login is their address in lower case). They see **Admin** at their next page load. On a local `make dev` server the same statement goes through `pnpm --filter @clearfea/api exec wrangler d1 execute DB --local --command "…"`.
-3. To remove an admin, the same statement with `role = 'user'`. Keep at least one admin: if none is left, the next sign-in of the address `ADMIN_EMAIL` names becomes the admin again.
+3. To remove an admin, the same statement with `role = 'user'`. Keep at least one admin: if none is left, the next sign-in of the address `ADMIN_EMAIL` names becomes the admin again. Changing `ADMIN_EMAIL` while an admin still exists makes nobody admin: the new address only becomes admin when no user holds the role, so give it the role with the statement in step 2 (and take it from the old address with step 3 if you want).
 
 A change made this way is not on **Events**, since it is made outside ClearFEA; note it yourself.

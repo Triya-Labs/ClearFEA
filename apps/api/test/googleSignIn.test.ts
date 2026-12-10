@@ -10,6 +10,8 @@ import {
 } from "@clearfea/spec";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildApp } from "../src/buildWorker";
+import { openDefaults } from "../src/extensions";
 import { app } from "../src/index";
 import type { Env } from "../src/env";
 
@@ -41,7 +43,7 @@ function remember(jar: Jar, response: Response): void {
 function call(
   method: string,
   path: string,
-  options: { jar?: Jar; json?: unknown; config?: Env } = {},
+  options: { jar?: Jar; json?: unknown; config?: Env; server?: typeof app } = {},
 ): Promise<Response> {
   const headers: Record<string, string> = { Origin: "http://localhost" };
   if (options.json !== undefined) headers["Content-Type"] = "application/json";
@@ -54,7 +56,7 @@ function call(
     body: options.json === undefined ? undefined : JSON.stringify(options.json),
     redirect: "manual",
   });
-  return Promise.resolve(app.fetch(request, options.config ?? GOOGLE));
+  return Promise.resolve((options.server ?? app).fetch(request, options.config ?? GOOGLE));
 }
 
 /** An unsigned ID token: Better Auth reads the code flow's token from Google's own answer. */
@@ -113,10 +115,12 @@ beforeEach(async () => {
 async function signInWithGoogle(
   who: { sub: string; email: string; verified?: boolean; name?: string },
   jar: Jar = new Map(),
+  server: typeof app = app,
 ): Promise<{ location: URL; jar: Jar }> {
   account = { verified: true, name: "Test Person", ...who };
   const start = await call("POST", "/api/auth/sign-in/social", {
     jar,
+    server,
     json: { provider: "google", callbackURL: "/app", errorCallbackURL: "/app" },
   });
   expect(start.status, await start.clone().text()).toBe(200);
@@ -127,14 +131,14 @@ async function signInWithGoogle(
   expect(google.searchParams.get("redirect_uri")).toBe("http://localhost/api/auth/callback/google");
   const state = google.searchParams.get("state") ?? "";
 
-  const callback = await call("GET", `/api/auth/callback/google?code=test-code&state=${encodeURIComponent(state)}`, { jar });
+  const callback = await call("GET", `/api/auth/callback/google?code=test-code&state=${encodeURIComponent(state)}`, { jar, server });
   expect(callback.status, await callback.clone().text()).toBe(302);
   remember(jar, callback);
   return { location: new URL(callback.headers.get("Location") ?? "", "http://localhost"), jar };
 }
 
-async function sessionUser(jar: Jar) {
-  const response = await call("GET", "/api/session", { jar });
+async function sessionUser(jar: Jar, server: typeof app = app) {
+  const response = await call("GET", "/api/session", { jar, server });
   if (response.status !== 200) return { status: response.status, user: null };
   const checked = validateSessionResponse(await response.json());
   if (!checked.ok) throw new Error(checked.errors.join(" "));
@@ -175,6 +179,22 @@ describe("Google sign-in", () => {
   it("refuses an address Google has not verified, even the admin's", async () => {
     const { location } = await signInWithGoogle({ sub: "g-admin", email: ADMIN, verified: false });
     expect(location.searchParams.get("error")).toBe("NOT_INVITED");
+  });
+
+  it("never makes the admin of an address Google has not verified, even when a server's own rule lets it in (M19.9)", async () => {
+    // A server's own rule (abuse.checkSignUp) that lets every address in, verified or not: the
+    // first-admin rule must still ask that Google verified the ADMIN_EMAIL address.
+    const everyone = buildApp({ ...openDefaults, abuse: { ...openDefaults.abuse, checkSignUp: async () => ({ allow: true }) } });
+    const { location, jar } = await signInWithGoogle({ sub: "g-admin", email: ADMIN, verified: false }, new Map(), everyone);
+    expect(location.searchParams.get("error")).toBeNull();
+    const signedIn = await sessionUser(jar, everyone);
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.user?.admin).toBe(false);
+    const row = await env.DB.prepare("SELECT role FROM users WHERE lower(email) = lower(?)").bind(ADMIN).first<{ role: string }>();
+    expect(row?.role).toBe("user");
+    expect((await call("GET", "/api/admin", { jar, server: everyone })).status).toBe(404);
+    const made = await env.DB.prepare("SELECT COUNT(*) AS n FROM events WHERE json_extract(detail, '$.action') = 'first_admin'").first<{ n: number }>();
+    expect(made?.n).toBe(0);
   });
 
   it("lets in an address the admin added, and locks it out again when it is removed", async () => {

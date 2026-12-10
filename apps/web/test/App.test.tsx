@@ -758,7 +758,14 @@ describe("admin dashboard (M13.2)", () => {
       "GET /api/admin/overview": overview(),
       "GET /api/admin/events?limit=100": {
         status: 200,
-        body: { events: [event(2, "host_offline", "The solver host vps-1 has not checked in."), event(1, "admin_action", "Resumed the queue.")] },
+        body: {
+          events: [
+            event(2, "host_offline", "The solver host vps-1 has not checked in."),
+            // A refused sign-in keeps a code word under the same name; only an admin action shows a reason.
+            { ...event(3, "sign_in_refused", "A sign-in was refused."), detail: { method: "google", reason: "not_invited" } },
+            event(1, "admin_action", "Resumed the queue."),
+          ],
+        },
       },
       "GET /api/admin/events?kind=admin_action&limit=100": {
         status: 200,
@@ -776,6 +783,8 @@ describe("admin dashboard (M13.2)", () => {
     const table = await screen.findByRole("table", { name: "Events" });
     expect(within(table).getByText("The solver host vps-1 has not checked in.")).toBeTruthy();
     expect(within(table).getByText("Host offline")).toBeTruthy();
+    expect(within(table).getByText("A sign-in was refused.")).toBeTruthy();
+    expect(within(table).queryByText(/Reason:/)).toBeNull();
     fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "admin_action" } });
     await waitFor(() => expect(screen.queryByText("The solver host vps-1 has not checked in.")).toBeNull());
     expect(screen.getByText("Resumed the queue.")).toBeTruthy();
