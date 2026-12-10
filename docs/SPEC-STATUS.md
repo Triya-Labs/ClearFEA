@@ -365,7 +365,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 19.2 | Nightly runner and published dossier | Not built | `.github/workflows/nightly.yml` (a placeholder) | 29 | M24.9 | The suites run at the end of each milestone (ADR-037) |
 | 19.3 | Release gating; versions pinned per run | Partly | `sim.schema` (`RunSoftware`), `.github/workflows/phase-end.yml` | 29 | M24.6 | Versions are recorded on every run; the phase-end run gates a milestone |
 | 19.4 | Known-issues advisory page | Not built | – | 29 | M24.5 | |
-| 19.5 | Gates for the launch features | Not built | – | – | Each with its task | |
+| 19.5 | Gates for the launch features | Partly | `apps/web/e2e/e13-workspaces.e2e.ts` | – | Each with its task | Browser row: workspace switching is E-13 (M19.3, ADR-185); command search with M19.10; the other rows with their tasks |
 | 19.6 | Verification examples: open, copy, run, compare | Not built | `verification/results/`, `docs/VERIFICATION_RESULTS.md` | – | M19.6b, M19.6d, M21.6 | The results are published as a page of the repository (ADR-092) |
 
 ## Where the code contradicts what the specification calls "as built"
