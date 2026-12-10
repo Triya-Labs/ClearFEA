@@ -1053,6 +1053,7 @@ describe("profile page (M15.4)", () => {
     picture: null,
     defaultUnitSystem: "metric-mm",
     titleBlock: { preparedBy: "", checkedBy: "", approvedBy: "" },
+    interfaceMode: "advanced",
     signIn: "password",
     createdAt: "2026-10-14T12:00:00.000Z",
   };
@@ -1104,6 +1105,32 @@ describe("profile page (M15.4)", () => {
     expect(page.getByText(/does not keep a list of browsers/)).toBeTruthy();
     expect(await page.findByTestId("usage-used")).toBeTruthy();
     expect(page.getByRole("button", { name: "Download your data" })).toBeTruthy();
+  });
+
+  it("saves the interface mode the user's simulations open in (M19.2d)", async () => {
+    const fetchMock = serve({
+      "GET /api/health": healthy,
+      "GET /api/session": signedIn,
+      "GET /api/jobs": { status: 200, body: { jobs: [] } },
+      "GET /api/geometries?projectId=p1": noGeometries,
+      "GET /api/storage": { status: 200, body: storageBody },
+      "GET /api/usage/jobs": { status: 200, body: { usage: { usedSeconds: 0, jobs: [] } } },
+      "GET /api/profile": { status: 200, body: { profile: profileBody } },
+      "GET /api/report-branding": { status: 200, body: { branding } },
+      "GET /api/profile/sessions": { status: 200, body: { listed: false, sessions: [] } },
+      "PATCH /api/profile": { status: 200, body: { profile: { ...profileBody, interfaceMode: "simple" } } },
+    });
+    render(<App />);
+    fireEvent.click(await userMenuItem("Profile"));
+    const page = within(await screen.findByRole("region", { name: "Profile" }));
+    const modes = within(await page.findByRole("group", { name: "Interface mode" }));
+    expect((modes.getByRole("radio", { name: "Advanced" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(modes.getByRole("radio", { name: "Simple" }));
+    fireEvent.click(page.getByRole("button", { name: "Save profile" }));
+    expect((await page.findByRole("status")).textContent).toBe("Profile saved.");
+    const patch = fetchMock.mock.calls.find(([, init]) => init?.method === "PATCH");
+    expect(JSON.parse(String(patch?.[1]?.body))).toMatchObject({ interfaceMode: "simple" });
+    expect((modes.getByRole("radio", { name: "Simple" }) as HTMLInputElement).checked).toBe(true);
   });
 
   it("lists the Google sign-in browsers and signs the others out", async () => {

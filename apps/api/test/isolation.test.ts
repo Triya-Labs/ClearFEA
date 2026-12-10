@@ -471,6 +471,7 @@ const ROUTES: Record<string, Route> = {
     area: "owned",
     owned: (i) => ({ path: `${s(i)}/spec`, json: { ...mine.spec, geometryId: i.geometryId } }),
   },
+  "PUT /api/simulations/:id/mode": { area: "owned", owned: (i) => ({ path: `${s(i)}/mode`, json: { mode: "simple" } }) },
   "GET /api/simulations/:id/mesh": { area: "owned", owned: (i) => ({ path: `${s(i)}/mesh` }) },
   "POST /api/simulations/:id/mesh": { area: "owned", owned: (i) => ({ path: `${s(i)}/mesh` }) },
   "GET /api/simulations/:id/meshes": { area: "owned", owned: (i) => ({ path: `${s(i)}/meshes` }) },

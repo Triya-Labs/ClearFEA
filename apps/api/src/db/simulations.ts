@@ -3,7 +3,7 @@
 // user's id and scopes its statements to the space the policy gives (db/policy.ts, M19.4b).
 // Specs are checked by the caller before they get here.
 
-import type { SimulationSpec } from "@clearfea/spec";
+import type { InterfaceMode, SimulationSpec } from "@clearfea/spec";
 import { NO_SPACE, scope } from "./policy";
 
 export interface Simulation {
@@ -17,6 +17,8 @@ export interface Simulation {
   geometryId: string;
   name: string;
   spec: SimulationSpec;
+  /** The interface mode it opens in, overriding its owner's; null follows the owner's (migration 0045, ADR-183). */
+  mode: InterfaceMode | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -29,6 +31,8 @@ interface SimulationRow {
   geometry_id: string;
   name: string;
   spec: string;
+  /** Absent before migration 0045 is applied. */
+  interface_mode?: InterfaceMode | null;
   created_at: string;
   updated_at: string;
 }
@@ -42,6 +46,7 @@ function toSimulation(row: SimulationRow): Simulation {
     geometryId: row.geometry_id,
     name: row.name,
     spec: JSON.parse(row.spec),
+    mode: row.interface_mode ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -127,6 +132,25 @@ export async function saveSpec(
         WHERE id = ? AND space_id = ?`,
     )
     .bind(JSON.stringify(spec), spec.analysis, spec.version, simulationId, scope(userId, "write"))
+    .run();
+  if (result.meta.changes !== 1) return null;
+  return getSimulation(db, userId, simulationId);
+}
+
+/**
+ * Sets the interface mode one of the user's simulations opens in, or null to follow the user's
+ * (M19.2d, ADR-183); null when it is not the user's. The mode is not part of the setup, so the
+ * simulation's spec and its time of change stay as they are.
+ */
+export async function setSimulationMode(
+  db: D1Database,
+  userId: string,
+  simulationId: string,
+  mode: InterfaceMode | null,
+): Promise<Simulation | null> {
+  const result = await db
+    .prepare("UPDATE simulations SET interface_mode = ? WHERE id = ? AND space_id = ?")
+    .bind(mode, simulationId, scope(userId, "write"))
     .run();
   if (result.meta.changes !== 1) return null;
   return getSimulation(db, userId, simulationId);

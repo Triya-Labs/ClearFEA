@@ -10,7 +10,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 type Profile = Annotated[Any, Field(title="Profile")]
 """
-Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, their sign-in sessions and a download of their data. Each message is a definition under $defs.
+Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, the interface mode their simulations open in (M19.2d), their sign-in sessions and a download of their data. Each message is a definition under $defs.
+"""
+
+
+type InterfaceMode = Literal["simple", "advanced"]
+"""
+How much of the workbench a user sees (SPEC 0.6, 13.2 rule 5; M19.2d, ADR-183): simple shows the L1 commands and fields, advanced every level. A simulation may override it (SimulationView.mode in simulation.schema.json).
 """
 
 
@@ -53,6 +59,10 @@ class UserProfile(BaseModel):
     The unit system id (packages/spec/units.json) new projects start with. A project keeps its own once made.
     """
     title_block: Annotated[DefaultTitleBlock, Field(alias="titleBlock")]
+    interface_mode: Annotated[InterfaceMode, Field(alias="interfaceMode")]
+    """
+    The mode the user's simulations open in unless one says otherwise; advanced until the user chooses (ADR-183).
+    """
     sign_in: Annotated[Literal["password", "google"], Field(alias="signIn")]
     """
     How this site signs people in (ADR-097).
@@ -86,6 +96,7 @@ class ProfileChange(BaseModel):
         str | None, Field(alias="defaultUnitSystem", max_length=40, min_length=1)
     ] = None
     title_block: Annotated[DefaultTitleBlock | None, Field(alias="titleBlock")] = None
+    interface_mode: Annotated[InterfaceMode | None, Field(alias="interfaceMode")] = None
 
 
 class SignInSession(BaseModel):

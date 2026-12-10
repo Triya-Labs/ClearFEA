@@ -2,6 +2,7 @@
 // Client for /api/simulations. Shapes: packages/spec/schemas/simulation.schema.json.
 
 import {
+  type InterfaceMode,
   type SimulationSpec,
   type SimulationView,
   validateSimulationListResponse,
@@ -45,5 +46,15 @@ export async function createSimulation(geometryId: string, name: string): Promis
 export async function saveSimulationSpec(id: string, spec: SimulationSpec): Promise<ApiResult<SimulationView>> {
   const path = `/api/simulations/${encodeURIComponent(id)}/spec`;
   const result = await apiRequest("PUT", path, validateSimulationResponse, spec);
+  return result.kind === "ok" ? { kind: "ok", value: result.value.simulation } : result;
+}
+
+/**
+ * Sets the interface mode the simulation opens in, or null to follow the user's (M19.2d,
+ * ADR-183). It is not part of the spec: nothing of the setup changes.
+ */
+export async function saveSimulationMode(id: string, mode: InterfaceMode | null): Promise<ApiResult<SimulationView>> {
+  const path = `/api/simulations/${encodeURIComponent(id)}/mode`;
+  const result = await apiRequest("PUT", path, validateSimulationResponse, { mode });
   return result.kind === "ok" ? { kind: "ok", value: result.value.simulation } : result;
 }

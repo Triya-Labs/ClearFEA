@@ -1,8 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Profile",
-  "description": "Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, their sign-in sessions and a download of their data. Each message is a definition under $defs.",
+  "description": "Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, the interface mode their simulations open in (M19.2d), their sign-in sessions and a download of their data. Each message is a definition under $defs.",
   "$defs": {
+    "InterfaceMode": {
+      "description": "How much of the workbench a user sees (SPEC 0.6, 13.2 rule 5; M19.2d, ADR-183): simple shows the L1 commands and fields, advanced every level. A simulation may override it (SimulationView.mode in simulation.schema.json).",
+      "enum": ["simple", "advanced"]
+    },
     "DefaultTitleBlock": {
       "description": "The names a simulation's report title block starts with until its report options are saved (ReportOptions in report.schema.json); empty fields stay empty.",
       "type": "object",
@@ -18,7 +22,7 @@
       "description": "The signed-in user as their profile page shows them.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "login", "name", "email", "picture", "defaultUnitSystem", "titleBlock", "signIn", "createdAt"],
+      "required": ["id", "login", "name", "email", "picture", "defaultUnitSystem", "titleBlock", "interfaceMode", "signIn", "createdAt"],
       "properties": {
         "id": { "type": "string" },
         "login": { "type": "string" },
@@ -33,6 +37,10 @@
           "description": "The unit system id (packages/spec/units.json) new projects start with. A project keeps its own once made."
         },
         "titleBlock": { "$ref": "#/$defs/DefaultTitleBlock" },
+        "interfaceMode": {
+          "$ref": "#/$defs/InterfaceMode",
+          "description": "The mode the user's simulations open in unless one says otherwise; advanced until the user chooses (ADR-183)."
+        },
         "signIn": { "type": "string", "enum": ["password", "google"], "description": "How this site signs people in (ADR-097)." },
         "createdAt": { "type": "string" }
       }
@@ -52,7 +60,8 @@
       "properties": {
         "name": { "type": "string", "minLength": 1, "maxLength": 100 },
         "defaultUnitSystem": { "type": "string", "minLength": 1, "maxLength": 40 },
-        "titleBlock": { "$ref": "#/$defs/DefaultTitleBlock" }
+        "titleBlock": { "$ref": "#/$defs/DefaultTitleBlock" },
+        "interfaceMode": { "$ref": "#/$defs/InterfaceMode" }
       }
     },
     "SignInSession": {

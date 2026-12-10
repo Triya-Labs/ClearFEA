@@ -25,6 +25,7 @@ import {
   supportKinds,
 } from "@clearfea/spec";
 import { type ReactNode, useState } from "react";
+import { levelShown, loadLevel, supportLevel, useMode } from "../commands/modes";
 import { QuantityInput } from "../units/QuantityInput";
 import type { QuantityKind } from "../units/system";
 import { AxesField, BodiesField, FacesField, NumberField, TagsField, TextField } from "./fields";
@@ -170,14 +171,16 @@ export function GroupPanel({
   const thermal = analysis === "steady_thermal";
   const thermalStress = analysis === "thermal_stress";
   const modal = analysis === "modal";
+  // Simple mode offers the L1 supports and loads only (SPEC 0.6, 8.1, 9.1; M19.2d).
+  const mode = useMode();
   // Supports belong to the analyses with a static step (ADR-064, ADR-067).
   const adds =
     group === "supports"
       ? thermal
         ? []
-        : supportAdds
+        : supportAdds.filter(({ type }) => levelShown(mode, supportLevel(type)))
       : group === "loads"
-        ? loadAdds.filter(({ type }) => analysisLoads[analysis].includes(type))
+        ? loadAdds.filter(({ type }) => analysisLoads[analysis].includes(type) && levelShown(mode, loadLevel(type)))
         : null;
   return (
     <section className="setup-panel" aria-label={groupTitles[group]}>
@@ -206,13 +209,27 @@ export function GroupPanel({
         ) : thermalStress ? (
           <p className="field-hint">
             Select faces in the viewer first to give a new load those faces. The thermal loads set the temperatures; the
-            structural loads act with them in the static step. Gravity and a centrifugal load act on every body; heat
-            generation on the bodies you tick.
+            structural loads act with them in the static step.{" "}
+            {mode === "simple"
+              ? "Gravity acts on every body."
+              : "Gravity and a centrifugal load act on every body; heat generation on the bodies you tick."}
           </p>
         ) : thermal ? (
+          mode === "simple" ? (
+            <p className="field-hint">
+              Select faces in the viewer first to give a new fixed temperature, heat flux or convection those faces. Every
+              body needs a fixed temperature or convection.
+            </p>
+          ) : (
+            <p className="field-hint">
+              Select faces in the viewer first to give a new fixed temperature, heat flux, convection or radiation those faces. Heat
+              generation acts on the bodies you tick. Every body needs a fixed temperature, convection or radiation.
+            </p>
+          )
+        ) : mode === "simple" ? (
           <p className="field-hint">
-            Select faces in the viewer first to give a new fixed temperature, heat flux, convection or radiation those faces. Heat
-            generation acts on the bodies you tick. Every body needs a fixed temperature, convection or radiation.
+            Select faces in the viewer first to give a new pressure or force those faces. Gravity and a temperature change act
+            on every body.
           </p>
         ) : (
           <p className="field-hint">

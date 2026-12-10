@@ -6,7 +6,15 @@ import schema from "../../schemas/profile.schema.json";
 import { validator } from "../validate";
 
 /**
- * Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, their sign-in sessions and a download of their data. Each message is a definition under $defs.
+ * How much of the workbench a user sees (SPEC 0.6, 13.2 rule 5; M19.2d, ADR-183): simple shows the L1 commands and fields, advanced every level. A simulation may override it (SimulationView.mode in simulation.schema.json).
+ *
+ * This interface was referenced by `Profile`'s JSON-Schema
+ * via the `definition` "InterfaceMode".
+ */
+export type InterfaceMode = "simple" | "advanced";
+
+/**
+ * Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, the interface mode their simulations open in (M19.2d), their sign-in sessions and a download of their data. Each message is a definition under $defs.
  */
 export interface Profile {
   [k: string]: unknown;
@@ -46,6 +54,10 @@ export interface UserProfile {
   defaultUnitSystem: string;
   titleBlock: DefaultTitleBlock;
   /**
+   * The mode the user's simulations open in unless one says otherwise; advanced until the user chooses (ADR-183).
+   */
+  interfaceMode: "simple" | "advanced";
+  /**
    * How this site signs people in (ADR-097).
    */
   signIn: "password" | "google";
@@ -70,6 +82,7 @@ export interface ProfileChange {
   name?: string;
   defaultUnitSystem?: string;
   titleBlock?: DefaultTitleBlock;
+  interfaceMode?: InterfaceMode;
 }
 /**
  * One signed-in browser of the user (Google sign-in only).
@@ -139,6 +152,8 @@ export interface DataExport {
   }[];
 }
 
+export const InterfaceModeValues = ["simple", "advanced"] as const satisfies readonly InterfaceMode[];
+export const validateInterfaceMode = validator<InterfaceMode>(schema, "InterfaceMode");
 export const validateDefaultTitleBlock = validator<DefaultTitleBlock>(schema, "DefaultTitleBlock");
 export const validateUserProfile = validator<UserProfile>(schema, "UserProfile");
 export const validateProfileResponse = validator<ProfileResponse>(schema, "ProfileResponse");
