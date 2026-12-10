@@ -2107,7 +2107,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 
 ### ADR-174: Spaces: which records a space owns, the system space and its one writer, file keys by space, and how the change is rolled back
 
-2026-12-10 · Proposed by the session that builds the migration, and written before it. M19.4a, SPEC 14.2 and 17.7 rules 1 and 3; reading 8 of ADR-173. The pull request is sensitive (the data-access layer, a migration over every owned table): the maintainer reads the migration line by line, and merging it accepts this record.
+2026-12-10 · Accepted by Shubham on 2026-12-10, by merging the pull request that built it, item 3 (the usage ledger stays the account's) included. Written by the session that builds the migration, before it. M19.4a, SPEC 14.2 and 17.7 rules 1 and 3; reading 8 of ADR-173. The pull request was sensitive (the data-access layer, a migration over every owned table): the maintainer read the migration, and merging it accepted this record.
 
 **Context.** Every record names its owner (`owner_id`, a user), and every file is stored under `owners/<user id>/`. SPEC 14.2 puts a **space** between the two: each user has one personal space whose id is the user's id, and one system-owned space holds the examples and verification cases. SPEC 17.7 rule 1 wants such a change in two steps (add and backfill, then switch) so that a deploy can be rolled back; M19.4a is the first step and M19.4b the second. The task asks this record to settle five things before the migration is written: which tables are space-owned, the system space's id and owner, how it is written when no signed-in user may write it, what a file key is for one of its records, and how a deploy is rolled back.
 
