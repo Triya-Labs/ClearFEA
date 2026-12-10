@@ -315,7 +315,10 @@ def test_the_names_and_permissions_match_the_aws_stack() -> None:
     assert {"Sub": "repo:${GitHubRepositoryIds}:environment:production"} in with_ids
     for names in (with_ids, without_ids):
         assert {"Sub": "repo:${GitHubRepository}:environment:production"} in names
-    assert re.fullmatch(
-        template["Parameters"]["GitHubRepositoryIds"]["AllowedPattern"].split("|")[1],
-        template["Parameters"]["GitHubRepositoryIds"]["Default"],
-    )
+    # The template names no repository of its own (ADR-171): the ids are the caller's, empty by
+    # default, and the pattern still takes a value in GitHub's numeric form.
+    ids = template["Parameters"]["GitHubRepositoryIds"]
+    assert ids["Default"] == ""
+    assert re.fullmatch(ids["AllowedPattern"].split("|")[1], "owner@123/ClearFEA@456")
+    assert "Default" not in template["Parameters"]["GitHubRepository"]
+    assert "Default" not in template["Parameters"]["ApiUrl"]
