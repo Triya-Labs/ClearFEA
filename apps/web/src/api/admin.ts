@@ -6,6 +6,7 @@ import {
   type AdminJobResponse,
   type AdminJobsResponse,
   type AdminResponse,
+  type AdminStorageResponse,
   type CostsResponse,
   type EventsResponse,
   type JobTriesResponse,
@@ -15,6 +16,7 @@ import {
   validateAdminJobResponse,
   validateAdminJobsResponse,
   validateAdminResponse,
+  validateAdminStorageResponse,
   validateCostsResponse,
   validateEventsResponse,
   validateJobTriesResponse,
@@ -46,6 +48,16 @@ export function switchCloudSize(name: string, enabled: boolean, reason?: string)
     enabled,
     ...withReason(reason),
   });
+}
+
+/** Gives a user whole seconds of solver time, with the reason it demands (M19.13b, ADR-191). */
+export function grantTime(userId: string, seconds: number, reason: string): Promise<ApiResult<AdminResponse>> {
+  return apiRequest("POST", `/api/admin/users/${encodeURIComponent(userId)}/grant`, validateAdminResponse, { seconds, reason });
+}
+
+/** Each user's storage, measured now from their files (M19.13b, ADR-191). */
+export function fetchAdminStorage(): Promise<ApiResult<AdminStorageResponse>> {
+  return apiRequest("GET", "/api/admin/storage", validateAdminStorageResponse);
 }
 
 // The dashboard (M13.2, ADR-127): the Overview with pause and resume, every user's jobs with their

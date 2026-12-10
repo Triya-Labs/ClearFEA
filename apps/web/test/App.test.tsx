@@ -249,6 +249,7 @@ function overview(paused = false, alerts: unknown[] = []) {
         { lane: "light", running: [], queued: [] },
       ],
       alerts,
+      activeUsersToday: 0,
     },
   };
 }
@@ -305,6 +306,7 @@ describe("admin page (M10.3)", () => {
           failedJobsThisMonth: 2,
           allowed: true,
           role: "admin",
+          signIn: ["password"],
         },
       ],
       machines: "cloud",
@@ -351,6 +353,7 @@ describe("admin page (M10.3)", () => {
       "GET /api/geometries?projectId=p1": noGeometries,
       "GET /api/admin": view([]),
       "GET /api/admin/overview": overview(),
+      "GET /api/admin/storage": storage,
       "POST /api/admin/allowed": view(["colleague@gmail.com"]),
       "DELETE /api/admin/allowed/colleague%40gmail.com": view([]),
     });
@@ -394,6 +397,95 @@ describe("admin page (M10.3)", () => {
     );
     fireEvent.click(within(page).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("region", { name: "Admin" })).toBeNull();
+  });
+
+  const storage = {
+    status: 200,
+    body: { measuredAt: "2026-12-10T20:00:00.000Z", complete: true, users: [{ userId: "a", bytes: 2_500_000_000, files: 40 }] },
+  };
+
+  it("shows how each user signs in and their storage, and grants time with a reason (M19.13b)", async () => {
+    const fetchMock = serve({
+      "GET /api/health": healthy,
+      "GET /api/session": admin,
+      "GET /api/jobs": { status: 200, body: { jobs: [] } },
+      "GET /api/geometries?projectId=p1": noGeometries,
+      "GET /api/admin": view([]),
+      "GET /api/admin/overview": overview(),
+      "GET /api/admin/storage": storage,
+      "POST /api/admin/users/a/grant": view([]),
+    });
+    render(<App />);
+    fireEvent.click(await userMenuItem("Admin"));
+    fireEvent.click(await screen.findByRole("tab", { name: "Users" }));
+    const page = await screen.findByRole("region", { name: "Admin" });
+    const users = await within(page).findByRole("table", { name: "Users" });
+    expect(within(users).getByRole("columnheader", { name: "Signed in with" })).toBeTruthy();
+    expect(within(users).getByText("Password")).toBeTruthy();
+    expect(await within(users).findByText("2.5 GB")).toBeTruthy();
+    expect(within(page).getByTestId("storage-note").textContent).toBe(
+      "Storage was measured from each user's files at 2026-12-10 20:00 UTC.",
+    );
+    fireEvent.click(within(users).getByRole("button", { name: "Grant time to Alice (test user)" }));
+    const form = within(page).getByRole("form", { name: "Grant time to Alice (test user)" });
+    const yes = within(form).getByRole("button", { name: "Yes, grant" }) as HTMLButtonElement;
+    expect(yes.disabled).toBe(true);
+    // Whole minutes from 1 to 60 000, and a reason: Yes waits for both.
+    fireEvent.change(within(form).getByLabelText("Solver time to give (min)"), { target: { value: "2.5" } });
+    expect(within(page).getByRole("alert").textContent).toContain("Give whole minutes");
+    fireEvent.change(within(form).getByLabelText("Solver time to give (min)"), { target: { value: "90" } });
+    expect(yes.disabled).toBe(true);
+    fireEvent.change(within(form).getByLabelText("Reason for the grant to Alice (test user)"), { target: { value: " Pilot. " } });
+    expect(yes.disabled).toBe(false);
+    // A second click before the answer writes no second grant.
+    fireEvent.click(yes);
+    fireEvent.click(yes);
+    expect(await within(page).findByRole("status")).toBeTruthy();
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/admin/users/a/grant")).toHaveLength(1);
+    expect(within(page).getByRole("status").textContent).toBe(
+      "Gave alice@clearfea.test 1 h 30 min of solver time. The event log keeps the reason.",
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/admin/users/a/grant",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ seconds: 5400, reason: "Pilot." }) }),
+    );
+    expect(within(page).queryByRole("form", { name: "Grant time to Alice (test user)" })).toBeNull();
+  });
+
+  it("offers no grant to the server's own accounts, and says when storage is a lower bound (M19.13b)", async () => {
+    const withToken = view([]);
+    const [first] = withToken.body.users;
+    if (first === undefined) throw new Error("no user");
+    withToken.body.users.push({
+      ...first,
+      id: "v",
+      name: "Verification account",
+      email: null as unknown as string,
+      role: "user",
+      allowed: false,
+      signIn: ["token"],
+    });
+    serve({
+      "GET /api/health": healthy,
+      "GET /api/session": admin,
+      "GET /api/jobs": { status: 200, body: { jobs: [] } },
+      "GET /api/geometries?projectId=p1": noGeometries,
+      "GET /api/admin": withToken,
+      "GET /api/admin/overview": overview(),
+      "GET /api/admin/storage": { status: 200, body: { ...storage.body, complete: false, users: [] } },
+    });
+    render(<App />);
+    fireEvent.click(await userMenuItem("Admin"));
+    fireEvent.click(await screen.findByRole("tab", { name: "Users" }));
+    const page = await screen.findByRole("region", { name: "Admin" });
+    const users = await within(page).findByRole("table", { name: "Users" });
+    expect(within(users).getByText("Server token")).toBeTruthy();
+    expect(within(users).getByText("none (the server's own account)")).toBeTruthy();
+    expect(within(users).getAllByRole("button", { name: /^Grant time to / }).map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Grant time to Alice (test user)",
+    ]);
+    await waitFor(() => expect(within(page).getByTestId("storage-note").textContent).toContain("some figures are lower than they are"));
+    expect(within(users).getAllByText("0 B")).toHaveLength(2);
   });
 
   it("switches the large machine size on, and keeps the default size on (M10.6)", async () => {
@@ -611,6 +703,7 @@ describe("admin dashboard (M13.2)", () => {
             failedJobsThisMonth: 0,
             allowed: true,
             role: "user",
+            signIn: ["google"],
           },
         ],
         machines: "vps",
@@ -649,6 +742,7 @@ describe("admin dashboard (M13.2)", () => {
   it("shows the alerts and lanes, and pauses the queue", async () => {
     const running = overview(false);
     running.body.lanes[0] = { lane: "solve", running: [adminJob("running")] as never[], queued: [] };
+    running.body.activeUsersToday = 3;
     const fetchMock = serve({
       ...base,
       "GET /api/admin/overview": running,
@@ -662,6 +756,8 @@ describe("admin dashboard (M13.2)", () => {
     expect(await within(lane).findByText("Running: solving")).toBeTruthy();
     expect(within(lane).getByText("bob@clearfea.test")).toBeTruthy();
     expect(within(lane).getByText("vps-1-solve")).toBeTruthy();
+    // Active users today (M19.13b, SPEC 16.2 Overview).
+    expect(within(screen.getByRole("region", { name: "People" })).getByTestId("active-today").textContent).toBe("3 active users today");
     const queue = screen.getByRole("region", { name: "Queue" });
     fireEvent.click(within(queue).getByRole("button", { name: "Pause the queue" }));
     expect(await within(queue).findByRole("button", { name: "Resume the queue" })).toBeTruthy();
