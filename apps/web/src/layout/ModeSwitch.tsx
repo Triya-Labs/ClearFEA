@@ -2,7 +2,8 @@
 // The Simple/Advanced switch at the top of the settings panel (SPEC 13.1, 0.6; M19.2d, ADR-183).
 // It sets the open simulation's own mode, which overrides the user's; "Use my default" clears it
 // so the simulation follows the user's mode from the profile again. Either way nothing of the
-// setup changes: the mode is kept on the simulation's record, outside its spec.
+// setup changes: the mode is kept on the simulation's record, outside its spec. In an example
+// opened read-only (M19.7b) the choice is kept in the page alone, and the switch says so.
 
 import type { InterfaceMode } from "@clearfea/spec";
 import { useState } from "react";
@@ -15,6 +16,7 @@ export function ModeSwitch({
   user,
   problem,
   onChange,
+  pageOnly = false,
 }: {
   /** The mode the workbench is drawn in now. */
   mode: InterfaceMode;
@@ -26,6 +28,8 @@ export function ModeSwitch({
   problem?: string;
   /** Sets the simulation's own mode, or clears it with null. */
   onChange: (own: InterfaceMode | null) => Promise<void>;
+  /** Whether the choice is kept in the page alone, as in an example opened read-only. */
+  pageOnly?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const change = async (next: InterfaceMode | null) => {
@@ -65,12 +69,16 @@ export function ModeSwitch({
       </fieldset>
       <p className="field-hint mode-switch-hint">
         {own === null ? (
-          "Your default, from your profile."
+          pageOnly ? (
+            "The default. A choice here is kept on this page only."
+          ) : (
+            "Your default, from your profile."
+          )
         ) : (
           <>
-            For this simulation only.{" "}
+            {pageOnly ? "On this page only." : "For this simulation only."}{" "}
             <button type="button" className="link-button" disabled={busy} onClick={() => void change(null)}>
-              Use my default ({LABELS[user]})
+              {pageOnly ? `Use the default (${LABELS[user]})` : `Use my default (${LABELS[user]})`}
             </button>
           </>
         )}

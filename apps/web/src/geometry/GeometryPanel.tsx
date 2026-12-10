@@ -60,6 +60,7 @@ export function GeometryPanel({
   onUploaded,
   refresh = 0,
   onPreview,
+  onReadOnly,
 }: {
   /** The open project, whose geometries are listed and which uploads go into. */
   projectId?: string;
@@ -77,6 +78,11 @@ export function GeometryPanel({
   refresh?: number;
   /** Called with the browser's picture of a file just chosen, and with null once it is not needed. */
   onPreview?: (preview: StepPreview | null) => void;
+  /**
+   * Given in the read-only workbench (M19.7b): uploading another file opens the prompt this calls
+   * instead of the file chooser.
+   */
+  onReadOnly?: () => void;
 }) {
   const [geometry, setGeometry] = useState<GeometryView | null>(null);
   const [unit, setUnit] = useState("");
@@ -288,7 +294,20 @@ export function GeometryPanel({
       )}
       <label className="file-button">
         <span>{geometry === null ? "Upload a STEP file" : "Upload another STEP file"}</span>
-        <input type="file" accept=".step,.stp" onChange={upload} disabled={busy} />
+        <input
+          type="file"
+          accept=".step,.stp"
+          onChange={upload}
+          disabled={busy}
+          onClick={
+            onReadOnly === undefined
+              ? undefined
+              : (event) => {
+                  event.preventDefault();
+                  onReadOnly();
+                }
+          }
+        />
       </label>
       {problem && (
         <p className="form-problem" role="alert">
