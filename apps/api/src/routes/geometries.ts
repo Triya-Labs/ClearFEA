@@ -23,6 +23,7 @@ import {
   getGeometry,
   listGeometries,
 } from "../db/geometries";
+import { scope } from "../db/policy";
 import { getProject, userProject } from "../db/projects";
 import { launchesMachines, limitRefusal, queueRefusal, refused, seamRefusal } from "../jobs/limits";
 import { jobWait } from "../jobs/wait";
@@ -191,7 +192,8 @@ geometries.post("/", launchesMachines, async (c) => {
     );
   }
   const id = crypto.randomUUID();
-  const key = geometryKey(c.var.userId, id, "model.step");
+  // A new geometry is stored in the space its maker acts in, as the policy gives it.
+  const key = geometryKey(scope(c.var.userId, "write"), id, "model.step");
   const upload = hashed(rejoined(start, reader));
   try {
     await c.env.FILES.put(key, upload.stream.pipeThrough(new FixedLengthStream(declared)));
@@ -251,7 +253,7 @@ async function output(
         : "The import failed, so there is nothing to show. Upload the file again.";
     return Response.json({ error: why }, { status: 409 });
   }
-  const object = await c.env.FILES.get(geometryKey(c.var.userId, geometry.id, file));
+  const object = await c.env.FILES.get(geometryKey(geometry.spaceId, geometry.id, file));
   if (object === null) {
     return Response.json(
       { error: `The ${file} of this geometry is missing from storage. Upload the file again.` },

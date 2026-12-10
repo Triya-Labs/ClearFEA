@@ -14,6 +14,7 @@ import { recordSilentHosts } from "./db/events";
 import { probeDatabase, probeStorage } from "./db/health";
 import { HOST_SILENT_SECONDS } from "./db/hosts";
 import { HOST_STATS_DAYS, purgeHostLoad } from "./db/stats";
+import { repairSpaces } from "./db/spaces";
 import { sweepStorage } from "./db/storage";
 import type { Env } from "./env";
 import type { Extensions } from "./extensions";
@@ -156,16 +157,27 @@ const EVERY_MINUTE = "* * * * *";
 const DAILY = "0 3 * * *";
 
 /**
- * The cron triggers in wrangler.jsonc. Each minute: fail jobs whose worker is lost (M8.4), the
- * only place that looks for them over all workers (M11.3, ADR-112), and tell the provisioner what
+ * The cron triggers in wrangler.jsonc. On every trigger, first: give a record that code from
+ * before migration 0042 made its owner's space (M19.4b, db/spaces.ts); a repair that throws is
+ * logged and the tick goes on. Each minute: fail jobs whose worker is lost (M8.4), the only
+ * place that looks for them over all workers (M11.3, ADR-112), and tell the provisioner what
  * waits (M18.3, SPEC 17.14), which on cloud machines starts a machine again for work left
- * waiting (M10.7, ADR-100); a provisioner that throws is logged and the tick goes on. Daily, and on any other call such as `make dev`'s hourly one: the
- * storage sweep (M8.6, ADR-086), which purges the trash (M14.2, ADR-124), removes raw solver output
- * past its retention period (it charges nothing since M18.4), after the lost-job
- * sweep, then removes the solver host's load samples past 14 days (M12.3, ADR-109). Both record
- * a solver host that has gone silent in the event log (M13.1).
+ * waiting (M10.7, ADR-100); a provisioner that throws is logged and the tick goes on. Daily, and
+ * on any other call such as `make dev`'s hourly one: the storage sweep (M8.6, ADR-086), which
+ * purges the trash (M14.2, ADR-124), removes raw solver output past its retention period (it
+ * charges nothing since M18.4), after the lost-job sweep, then removes the solver host's load
+ * samples past 14 days (M12.3, ADR-109). Both record a solver host that has gone silent in the
+ * event log (M13.1).
  */
 async function sweeps(controller: ScheduledController, env: Env, seam: Seam): Promise<void> {
+  // First, so that nothing below meets a record without a space (M19.4b, ADR-177 item 8).
+  // What it could not repair stays unseen and unclaimed, and the sweeps below pass it by.
+  try {
+    const repaired = await repairSpaces(env.DB);
+    if (repaired > 0) console.log(`Gave ${repaired} records made by earlier code their owner's space.`);
+  } catch (error) {
+    console.error("Giving records without a space their owner's space failed on the scheduled tick:", error);
+  }
   const lost = await sweepLostJobs(env, seam);
   if (lost > 0) console.log(`Failed ${lost} jobs whose worker stopped checking in.`);
   // A solver host gone silent is an event once (M13.1, ADR-125); nothing restarts it (ADR-106).

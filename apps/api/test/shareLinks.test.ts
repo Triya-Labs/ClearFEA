@@ -13,6 +13,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { hashShareToken } from "../src/db/shareLinks";
 import { LINK_NOT_WORKING } from "../src/routes/shareLinks";
 import { userProject } from "../src/db/projects";
+import { repairSpaces } from "../src/db/spaces";
 
 function call(method: string, path: string, cookie?: string): Promise<Response> {
   return exports.default.fetch(`http://localhost${path}`, { method, headers: cookie ? { Cookie: cookie } : {} });
@@ -80,6 +81,8 @@ async function runRow(status: "succeeded" | "solving" | "failed"): Promise<strin
       status === "failed" ? "The setup could not be solved." : null,
     ),
   ]);
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
   for (const name of RUN_FILES) await env.FILES.put(`owners/${aliceId}/runs/${id}/${name}`, `${name} content`);
   await env.FILES.put(`owners/${aliceId}/meshes/${meshId}/mesh.bin`, "mesh.bin content");
   return id;
@@ -109,6 +112,8 @@ beforeEach(async () => {
        VALUES (?, ?, ?, ?, 'Bracket', 'linear_static', 1, ?)`,
     ).bind(simulationId, aliceId, geometryId, projectId, JSON.stringify(spec)),
   ]);
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
   await env.FILES.put(`owners/${aliceId}/geometries/${geometryId}/topology.json`, '{"faces":[]}');
 });
 

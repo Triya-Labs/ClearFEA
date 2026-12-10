@@ -67,7 +67,7 @@ export const shared = new Hono<{ Bindings: Env }>();
 export const LINK_NOT_WORKING =
   "This share link does not work: it was revoked by the person who shared it, or it is not complete. Ask them for a new link.";
 
-/** The succeeded run the link's token opens, read as its owner, or the 404 that says it does not work. */
+/** The succeeded run the link's token opens, read as the user who shared it, or the 404 that says it does not work. */
 async function sharedRun(c: Context<{ Bindings: Env }>): Promise<Run | Response> {
   const link = await resolveShareLink(c.env.DB, c.req.param("token") ?? "");
   const run = link === null ? null : await getRun(c.env.DB, link.ownerId, link.runId);
@@ -108,7 +108,7 @@ shared.get("/:token", async (c) => {
 shared.get("/:token/topology", async (c) => {
   const run = await sharedRun(c);
   if (run instanceof Response) return run;
-  const object = await c.env.FILES.get(geometryKey(run.ownerId, run.spec.geometryId, "topology.json"));
+  const object = await c.env.FILES.get(geometryKey(run.spaceId, run.spec.geometryId, "topology.json"));
   if (object === null) {
     return c.json({ error: "The geometry of this run is missing from storage, so its faces cannot be named." }, 500);
   }

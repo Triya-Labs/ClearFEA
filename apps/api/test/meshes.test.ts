@@ -17,6 +17,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getJob } from "../src/db/jobs";
 import { findReusableMesh } from "../src/db/meshes";
 import { userProject } from "../src/db/projects";
+import { repairSpaces } from "../src/db/spaces";
 
 const TOKEN = "test-worker-token";
 
@@ -107,6 +108,8 @@ async function geometryRow(): Promise<string> {
   )
     .bind(id, aliceId, projectId)
     .run();
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
   await env.FILES.put(`owners/${aliceId}/geometries/${id}/topology.json`, JSON.stringify(TOPOLOGY));
   await env.FILES.put(`owners/${aliceId}/geometries/${id}/model.step`, "ISO-10303-21;");
   return id;

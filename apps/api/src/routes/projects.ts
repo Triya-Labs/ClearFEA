@@ -253,7 +253,7 @@ home.put("/:id/thumbnail", async (c) => {
   if (info.width > MAX_THUMBNAIL_PIXELS || info.height > MAX_THUMBNAIL_PIXELS) {
     return c.json({ error: `A thumbnail must be at most ${MAX_THUMBNAIL_PIXELS} pixels wide and high.` }, 400);
   }
-  await c.env.FILES.put(projectThumbnailKey(c.var.userId, id), content, { httpMetadata: { contentType: "image/png" } });
+  await c.env.FILES.put(projectThumbnailKey(project.spaceId, id), content, { httpMetadata: { contentType: "image/png" } });
   const result = await markProjectThumbnail(c.env.DB, c.var.userId, id);
   if (isRefusal(result)) return refusal(c, "project", result);
   return c.json({ project: projectView(result) } satisfies ProjectResponse);
@@ -263,7 +263,7 @@ home.get("/:id/thumbnail", async (c) => {
   const id = c.req.param("id");
   const project = await getProject(c.env.DB, c.var.userId, id);
   if (project === null) return refusal(c, "project", "notFound");
-  const object = project.thumbnailAt === null ? null : await c.env.FILES.get(projectThumbnailKey(c.var.userId, id));
+  const object = project.thumbnailAt === null ? null : await c.env.FILES.get(projectThumbnailKey(project.spaceId, id));
   if (object === null) return c.json({ error: "This project has no thumbnail yet. Open it and show its geometry." }, 404);
   return new Response(object.body, {
     headers: {

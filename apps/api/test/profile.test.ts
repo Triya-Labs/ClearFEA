@@ -13,6 +13,7 @@ import {
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { repairSpaces } from "../src/db/spaces";
 
 function call(method: string, path: string, cookie: string, body?: unknown): Promise<Response> {
   const bytes = body instanceof Uint8Array;
@@ -122,6 +123,8 @@ describe("the profile (M15.4)", () => {
          VALUES (?, ?, ?, ?, 'Static 1', 'linear_static', 1, ?)`,
       ).bind(simulationId, aliceId, geometryId, project.id, JSON.stringify(fixture)),
     ]);
+    // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+    await repairSpaces(env.DB);
     const options = await json(await call("GET", `/api/simulations/${simulationId}/report-options`, alice), 200, validateReportOptionsResponse);
     expect(options.options.titleBlock).toMatchObject({ title: "Static 1", preparedBy: "A. Analyst", checkedBy: "C. Checker", approvedBy: "" });
     expect((await profileOf(bob)).titleBlock).toEqual({ preparedBy: "", checkedBy: "", approvedBy: "" });

@@ -23,8 +23,8 @@ export const SYSTEM_SPACE_ID = "00000000-0000-4000-8000-0000005957e3";
 /**
  * The id of a user's personal space, which is the user's id (SPEC 14.2), so that files under
  * `owners/<id>/` stay where they are. The database makes the space with the user row (migration
- * 0042). Every statement that inserts a space-owned record writes this as its `space_id` until
- * M19.4b passes the space the user is acting in; nothing reads the column before then.
+ * 0042). The policy (`policy.ts`, M19.4b) is its one reader: it is the space a user acts in,
+ * which every statement of the data-access layer takes from `scope`.
  */
 export function personalSpaceId(userId: string): string {
   return userId;

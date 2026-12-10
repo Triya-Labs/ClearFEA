@@ -11,6 +11,7 @@ import type { Env } from "../src/env";
 import { app } from "../src/index";
 import { OPEN } from "./seam";
 import { sweepLostJobs } from "../src/jobs/outcome";
+import { repairSpaces } from "../src/db/spaces";
 
 const TOKEN = "test-worker-token";
 const BINDINGS: Env = { ...env, ADMIN_EMAIL: "alice@clearfea.test" };
@@ -208,6 +209,8 @@ describe("a try's statistics (M12.3)", () => {
          VALUES ('m-stats', ?, 'g-stats', '{"value":5,"unit":"mm"}', 2, 'ready', 1000, 500)`,
       ).bind(BOB),
     ]);
+    // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+    await repairSpaces(env.DB);
     const solve = (spec: Record<string, unknown>) =>
       createJob(env.DB, BOB, "solve", null, { meshId: "m-stats", spec: { version: 1, ...spec } });
     const succeeded = { status: "succeeded", result: {} } as const;

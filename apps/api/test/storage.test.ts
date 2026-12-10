@@ -10,6 +10,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { storageKind, sweepStorage } from "../src/db/storage";
 import handler from "../src/index";
 import { userProject } from "../src/db/projects";
+import { repairSpaces } from "../src/db/spaces";
 
 function call(method: string, path: string, cookie: string, body?: unknown): Promise<Response> {
   return exports.default.fetch(`http://localhost${path}`, {
@@ -78,6 +79,8 @@ async function runRow(ageDays: number, status: "succeeded" | "solving" = "succee
       done ? finished : null,
     ),
   ]);
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
   if (done) {
     for (const name of RUN_FILES) {
       await env.FILES.put(`owners/${aliceId}/runs/${id}/${name}`, name.startsWith("results.") ? "x".repeat(1000) : "y");
@@ -141,6 +144,8 @@ beforeEach(async () => {
        VALUES (?, ?, ?, '{"value":5,"unit":"mm"}', 2, 'ready', 100, 40)`,
     ).bind(meshId, aliceId, geometryId),
   ]);
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
   await env.FILES.put(`owners/${aliceId}/geometries/${geometryId}/model.step`, "s".repeat(100));
   await env.FILES.put(`owners/${aliceId}/meshes/${meshId}/mesh.bin`, "m".repeat(50));
   await env.FILES.put(`owners/${aliceId}/report/logo`, "l".repeat(7));

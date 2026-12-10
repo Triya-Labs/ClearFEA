@@ -12,6 +12,7 @@ import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { userProject } from "../src/db/projects";
+import { repairSpaces } from "../src/db/spaces";
 
 
 /** The first item of a list, which the fixture always has. */
@@ -103,6 +104,8 @@ async function geometryRow(
   )
     .bind(id, ownerId, projectId, status, status === "ready" ? "mm" : null)
     .run();
+  // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+  await repairSpaces(env.DB);
   if (topology !== null) {
     await env.FILES.put(`owners/${ownerId}/geometries/${id}/topology.json`, JSON.stringify(topology));
   }

@@ -15,6 +15,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createJob } from "../src/db/jobs";
 import type { Env } from "../src/env";
 import { app } from "../src/index";
+import { repairSpaces } from "../src/db/spaces";
 
 const TOKEN = "test-worker-token";
 const BINDINGS: Env = { ...env, ADMIN_EMAIL: "alice@clearfea.test" };
@@ -98,6 +99,8 @@ describe("the Overview (M13.2)", () => {
     )
       .bind(BOB)
       .run();
+    // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+    await repairSpaces(env.DB);
     expect(solve.meta.changes).toBe(1);
     const first = await createJob(env.DB, BOB, "noop");
     const second = await createJob(env.DB, ALICE, "noop");
@@ -215,6 +218,8 @@ describe("the alerts (M13.5)", () => {
         fields.outOfMemory === undefined ? null : fields.outOfMemory ? 1 : 0,
       ),
     ]);
+    // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+    await repairSpaces(env.DB);
   }
 
   it("alerts when the solver host's disk is below the setting, and the setting moves it", async () => {
@@ -329,6 +334,8 @@ describe("Jobs and runs (M13.2)", () => {
         action: "job_requeue",
       },
     ]);
+    // The rows above are written as code from before migration 0042 wrote them; the API's own repair gives each its owner's space.
+    await repairSpaces(env.DB);
     const { results } = await env.DB.prepare("SELECT kind, level, message FROM events WHERE kind != 'admin_action'").all();
     expect(results).toEqual([
       {
