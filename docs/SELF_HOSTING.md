@@ -10,7 +10,7 @@ It includes:
 
 - every analysis, the whole preparation and meshing engine, the examples and verification cases, and reports;
 - usage metering in seconds of solver time, with the Usage page;
-- Google sign-in with the allowlist your admin keeps;
+- Google and GitHub sign-in (either or both) with the allowlist your admin keeps;
 - the admin dashboard.
 
 It does not include what only a public service for strangers needs: open sign-up and waitlists, quotas, scheduling across a fleet, machines started on demand, a public website and library. A self-hoster who wants such rules can write them against the extension seam (`apps/api/src/extensions.ts`, SPEC 17.14), which is public for exactly that reason; with nothing plugged in, its open defaults are what this page and the guides describe.
@@ -165,7 +165,7 @@ The local mode has no real sign-in. The two accounts and their passwords are pub
 - Use it on your own machine. Do not forward its ports or put it behind a public address.
 - Anyone who can use your computer's account can open your work.
 
-For a server other people reach, deploy it as [DEPLOYMENT.md](DEPLOYMENT.md) says: it signs in with Google and the allowlist your admin keeps, and the password sign-in is refused.
+For a server other people reach, deploy it as [DEPLOYMENT.md](DEPLOYMENT.md) says: it signs in with Google, GitHub or both (a button for each provider whose client is set, DEPLOYMENT.md sections 2.3 and 2.4) and the allowlist your admin keeps, and the password sign-in is refused. GitHub sign-in uses the account's verified primary address only, and one address is one account whichever provider signs it in.
 
 ### Licence
 

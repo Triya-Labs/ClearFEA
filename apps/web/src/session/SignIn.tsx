@@ -1,28 +1,48 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SessionUser } from "@clearfea/spec";
 import { type FormEvent, useEffect, useState } from "react";
-import { fetchSignInOptions, googleErrorMessage, signIn, startGoogleSignIn } from "../api/session";
+import { capabilities } from "../api/capabilities";
+import {
+  providerErrorMessage,
+  providerOfAddress,
+  SIGN_IN_PROVIDERS,
+  type SignInProvider,
+  signIn,
+  startProviderSignIn,
+} from "../api/session";
 import { Logo } from "../layout/AppHeader";
 
-type Mode = "checking" | "password" | "google";
+/** What the screen offers: still asking, the local password form, or a button per provider. */
+type Offer = { kind: "checking" } | { kind: "password" } | { kind: "providers"; providers: SignInProvider[] };
+
+/** The provider buttons in the order the screen shows them. */
+const BUTTON_ORDER: SignInProvider[] = ["google", "github"];
 
 /**
- * The refused or failed Google sign-in Google's callback reported in the address (`?error=`),
- * taken out of the address so a reload does not show it again.
+ * The refused or failed sign-in the provider's callback reported in the address (`?error=`,
+ * with `?via=` naming the provider), taken out of the address so a reload does not show it again.
  */
-function takeGoogleError(): string | undefined {
+function takeSignInError(): string | undefined {
   const url = new URL(window.location.href);
   const code = url.searchParams.get("error");
   if (code === null) return undefined;
+  const provider = providerOfAddress(url.searchParams.get("via"));
   url.searchParams.delete("error");
   url.searchParams.delete("error_description");
+  url.searchParams.delete("via");
   window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-  return googleErrorMessage(code);
+  return providerErrorMessage(code, provider);
+}
+
+/** "Google", "GitHub" or "Google or GitHub", for the screen's sentences. */
+function names(providers: SignInProvider[]): string {
+  return providers.map((provider) => SIGN_IN_PROVIDERS[provider].name).join(" or ");
 }
 
 /**
- * The sign-in screen. On the live site (M10.3, ADR-097) it is one "Sign in with Google" button
- * for invited addresses; locally it is the form for the seeded test users (ADR-022).
+ * The sign-in screen. On a live site (M10.3, ADR-097) it is a button for each provider the
+ * server's capabilities list (SPEC 17.15 `signIn.providers`: Google, GitHub or both, M19.8), for
+ * invited addresses; locally it is the form for the seeded test users (ADR-022).
  */
 export function SignIn({
   onSignedIn,
@@ -34,21 +54,25 @@ export function SignIn({
   onBack?: () => void;
   notice?: string;
 }) {
-  const [mode, setMode] = useState<Mode>("checking");
+  const [offer, setOffer] = useState<Offer>({ kind: "checking" });
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
-  const [problem, setProblem] = useState<string | undefined>(() => takeGoogleError() ?? notice);
+  const [problem, setProblem] = useState<string | undefined>(() => takeSignInError() ?? notice);
   const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState<SignInProvider | null>(null);
 
   useEffect(() => {
     let current = true;
-    fetchSignInOptions().then((result) => {
+    capabilities().then((result) => {
       if (!current) return;
-      if (result.kind === "ok") setMode(result.value.signIn);
-      else {
-        setMode("password");
+      if (result.kind !== "ok") {
+        setOffer({ kind: "password" });
         setProblem((was) => was ?? result.problem);
+        return;
       }
+      const listed = result.value.signIn.providers;
+      if (listed.includes("local")) setOffer({ kind: "password" });
+      else setOffer({ kind: "providers", providers: BUTTON_ORDER.filter((provider) => listed.includes(provider)) });
     });
     return () => {
       current = false;
@@ -64,13 +88,13 @@ export function SignIn({
     else setProblem(result.problem);
   }
 
-  async function google() {
-    setBusy(true);
+  async function start(provider: SignInProvider) {
+    setOpening(provider);
     setProblem(undefined);
-    const result = await startGoogleSignIn();
-    // On success the browser is already leaving for Google.
+    const result = await startProviderSignIn(provider);
+    // On success the browser is already leaving for the provider.
     if (result.kind !== "ok") {
-      setBusy(false);
+      setOpening(null);
       setProblem(result.problem);
     }
   }
@@ -95,22 +119,43 @@ export function SignIn({
     </p>
   );
 
-  if (mode === "google") {
+  if (offer.kind === "providers") {
+    const { providers } = offer;
+    const googleOnly = providers.length === 1 && providers[0] === "google";
     return (
       <main className="signin" aria-label="Sign in">
         <div className="signin-form">
           {heading}
-          <p className="signin-beta">
-            ClearFEA is in a closed beta. Sign in with the Google account you were invited with.
-          </p>
+          {providers.length === 0 ? (
+            <p className="signin-beta">
+              This site offers no way to sign in yet: no sign-in provider is set up on its server. Tell the person who
+              runs it.
+            </p>
+          ) : (
+            <p className="signin-beta">
+              {googleOnly
+                ? "ClearFEA is in a closed beta. Sign in with the Google account you were invited with."
+                : `ClearFEA is in a closed beta. Sign in with the ${names(providers)} account whose email address you were invited with.`}
+            </p>
+          )}
           {shownProblem}
-          <button type="button" className="google-button" onClick={google} disabled={busy}>
-            <GoogleMark />
-            {busy ? "Opening Google…" : "Sign in with Google"}
-          </button>
-          <p className="signin-hint">
-            ClearFEA reads only your name and email address from Google, to know who you are.
-          </p>
+          {providers.map((provider) => (
+            <button
+              key={provider}
+              type="button"
+              className={`${provider}-button`}
+              onClick={() => start(provider)}
+              disabled={opening !== null}
+            >
+              {provider === "google" ? <GoogleMark /> : <GitHubMark />}
+              {opening === provider ? `Opening ${SIGN_IN_PROVIDERS[provider].name}…` : `Sign in with ${SIGN_IN_PROVIDERS[provider].name}`}
+            </button>
+          ))}
+          {providers.length > 0 && (
+            <p className="signin-hint">
+              {`ClearFEA reads only your name and email address from ${names(providers)}, to know who you are.`}
+            </p>
+          )}
           {back}
         </div>
       </main>
@@ -143,7 +188,7 @@ export function SignIn({
           />
         </label>
         {shownProblem}
-        <button type="submit" disabled={busy || mode === "checking"}>
+        <button type="submit" disabled={busy || offer.kind === "checking"}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
         <p className="signin-hint">
@@ -152,6 +197,15 @@ export function SignIn({
         {back}
       </form>
     </main>
+  );
+}
+
+/** GitHub's mark (Primer Octicons' `mark-github`, MIT), as GitHub's logo guidelines allow on a sign-in button. */
+function GitHubMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+      <path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z" />
+    </svg>
   );
 }
 

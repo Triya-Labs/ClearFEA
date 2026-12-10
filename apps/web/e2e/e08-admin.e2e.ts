@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // E-08 (docs/VERIFICATION.md): sign-in and the admin page of the live closed beta (M10.3,
 // ADR-097). The stack signs in locally; the live site's sign-in screen is shown by answering
-// /api/session/options as the live site does, and its refusal by the address Google's callback
-// returns to. Alice, the admin here, invites an address on Users, sees it listed and removes it,
+// /api/capabilities as a site with Google and GitHub configured does (M19.8), and its refusal by
+// the address the provider's callback returns to. Alice, the admin here, invites an address on Users, sees it listed and removes it,
 // and on Settings (M13.3) switches the large machine size on and off (M10.6) and sets the monthly
 // hours limit; on the dashboard (M13.2) she pauses the queue, sees a job wait in the light lane,
 // cancels it from Jobs and runs, resumes the queue and reads both and the setting she changed in
@@ -33,10 +33,16 @@ async function signIn(page: Page, login: string, password: string): Promise<void
 }
 
 test("E-08: the live sign-in screen, a refused address, and the admin page", async ({ page, browser }) => {
-  await test.step("the live site offers only Sign in with Google", async () => {
-    await page.route("/api/session/options", (route) => route.fulfill({ json: { signIn: "google" } }));
+  await test.step("the live site offers a button for each provider configured, and no password", async () => {
+    // The server's own answer with the providers a live site lists in place of "local".
+    await page.route("/api/capabilities", async (route) => {
+      const answer = await route.fetch();
+      const body = (await answer.json()) as { signIn: { providers: string[] } };
+      await route.fulfill({ response: answer, json: { ...body, signIn: { ...body.signIn, providers: ["google", "github"] } } });
+    });
     await page.goto("/app");
     await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign in with GitHub" })).toBeVisible();
     await expect(page.getByLabel("Password")).toHaveCount(0);
     await expect(page.getByText("ClearFEA is in a closed beta.")).toBeVisible();
     await page.screenshot({ path: `${OUT}/e08-google-sign-in.png` });
@@ -44,10 +50,13 @@ test("E-08: the live sign-in screen, a refused address, and the admin page", asy
 
   await test.step("an address that is not invited is told so, and the code leaves the address bar", async () => {
     await page.goto("/app?error=NOT_INVITED&error_description=x");
-    await expect(page.getByRole("alert")).toContainText("not invited to the ClearFEA closed beta");
+    await expect(page.getByRole("alert")).toContainText("This Google account is not invited to the ClearFEA closed beta");
+    await expect(page).toHaveURL(/\/app$/);
+    await page.goto("/app?via=github&error=NOT_INVITED&error_description=x");
+    await expect(page.getByRole("alert")).toContainText("This GitHub account is not invited to the ClearFEA closed beta");
     await expect(page).toHaveURL(/\/app$/);
     await page.screenshot({ path: `${OUT}/e08-not-invited.png` });
-    await page.unroute("/api/session/options");
+    await page.unroute("/api/capabilities");
   });
 
   await test.step("alice, the admin, invites an address and removes it", async () => {

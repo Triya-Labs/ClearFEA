@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Sign in, check who is signed in, sign out (ADR-022). Shapes: packages/spec/schemas/session.schema.json.
-// In "google" mode (M10.3, ADR-097) people sign in through Better Auth at /api/auth, and the
-// password route here refuses; checking and ending the session work the same in both modes.
+// In "google" mode (M10.3, ADR-097) people sign in through Better Auth at /api/auth, with Google
+// or GitHub (M19.8, ADR-192), and the password route here refuses; checking and ending the session work the same in both modes.
 // Each way a session starts here asks the extension seam for the account's standing (M18.2,
 // SPEC 17.14, ADR-166): a banned account gets no session, and the session view carries the
 // standing of the others. A password or Google sign-in also asks the first-admin rule (M19.9,
@@ -24,7 +24,7 @@ import {
   standingOf,
   startSession,
 } from "../session";
-import { googleAuth } from "../session/google";
+import { configuredProviders, PROVIDER_NAMES, providerAuth } from "../session/providers";
 import { verifyPassword } from "../session/password";
 import {
   ensureSystemUser,
@@ -42,8 +42,11 @@ import {
 
 export const session = new Hono<SessionEnv>();
 
-export const PASSWORD_OFF_MESSAGE =
-  "Password sign-in is turned off on this site. Use Sign in with Google with the address you were invited with.";
+/** The password route's refusal on a site that signs in through providers, naming the buttons it shows (M19.8). */
+export function passwordOffMessage(env: SessionEnv["Bindings"]): string {
+  const buttons = configuredProviders(env).map((provider) => `Sign in with ${PROVIDER_NAMES[provider]}`);
+  return `Password sign-in is turned off on this site. Use ${buttons.length === 0 ? "the sign-in buttons" : buttons.join(" or ")} with the address you were invited with.`;
+}
 
 // Checked against when the login is unknown, so a wrong login takes as long as a wrong password.
 const DUMMY_HASH =
@@ -69,7 +72,7 @@ session.get("/options", (c) => {
 session.post("/", async (c) => {
   const problem = configurationProblem(c.env);
   if (problem !== null) return c.json({ error: problem }, 503);
-  if (authMode(c.env) === "google") return c.json({ error: PASSWORD_OFF_MESSAGE }, 403);
+  if (authMode(c.env) === "google") return c.json({ error: passwordOffMessage(c.env) }, 403);
   const body = await readBody(c.req.raw, validateLoginRequest, "LoginRequest", "session.schema.json");
   if ("error" in body) return c.json({ error: body.error }, 400);
 
@@ -186,7 +189,7 @@ session.get("/", async (c) => {
 session.delete("/", async (c) => {
   if (authMode(c.env) === "google" && configurationProblem(c.env) === null) {
     // Ends the session row and clears Better Auth's cookies.
-    const ended = await googleAuth(c.env, seamOf(c)).api.signOut({ headers: c.req.raw.headers, asResponse: true });
+    const ended = await providerAuth(c.env, seamOf(c)).api.signOut({ headers: c.req.raw.headers, asResponse: true });
     const headers = new Headers();
     for (const cookie of ended.headers.getSetCookie()) headers.append("Set-Cookie", cookie);
     headers.append("Set-Cookie", `${VERIFICATION_COOKIE}=; Path=/; Max-Age=0`);

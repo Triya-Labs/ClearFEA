@@ -3,7 +3,8 @@
 // `requireUser`, which puts the signed-in user's id in `c.var.userId`, and the
 // start and end functions used by the login routes. Two ways in (M10.3, ADR-097):
 // "local", the seeded password logins with a signed cookie, and "google", Better Auth
-// sessions on the live site (google.ts). AUTH_MODE picks one; the routes are the same.
+// sessions through the providers that are configured, Google and GitHub (providers.ts; the
+// mode keeps its first name, ADR-192). AUTH_MODE picks one; the routes are the same.
 // `requireUser` also asks the extension seam for the account's standing (M18.2, SPEC 17.14,
 // ADR-166): a server's own rule may hold an account to reading, or shut it out.
 
@@ -12,7 +13,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { getUser } from "../db/users";
 import type { Env } from "../env";
 import { seamOf } from "../seam";
-import { googleAuth, googleSettings } from "./google";
+import { providerAuth, providerSettings } from "./providers";
 import { STANDING_MESSAGE, standingOf } from "./standing";
 import { issueToken, readToken } from "./token";
 import { VERIFICATION_COOKIE, verificationUserId } from "./verification";
@@ -48,10 +49,10 @@ export function configurationProblem(env: Env): string | null {
     return `AUTH_MODE is "${env.AUTH_MODE}"; it must be "local" or "google". Fix the API's configuration and deploy again.`;
   }
   if (mode === "local") return env.SESSION_SECRET ? null : NO_SECRET_MESSAGE;
-  const settings = googleSettings(env);
-  return settings.ok
-    ? null
-    : `Google sign-in is not set up: the API has no ${settings.missing.join(", ")}. Add them as GitHub secrets (docs/DEPLOYMENT.md section 5) and deploy again.`;
+  const settings = providerSettings(env);
+  if (settings.ok) return null;
+  const missing = [...settings.missing, ...(settings.noProvider ? ["client for any provider (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET)"] : [])];
+  return `Sign-in through Google or GitHub is not set up: the API has no ${missing.join(", ")}. Add them to the server's secrets (docs/DEPLOYMENT.md section 5) and deploy again.`;
 }
 
 function now(): number {
@@ -78,14 +79,14 @@ export function endSession(c: Context): void {
 
 /**
  * The signed-in user's id, or null. Call only when `configurationProblem` is null. A local
- * session does not check that the user still exists; a Google session is a database row. In
+ * session does not check that the user still exists; a provider's session is a database row. In
  * either mode the verification account's own cookie also counts (ADR-104).
  */
 export async function sessionUserId(c: Context<SessionEnv>): Promise<string | null> {
   const verification = await verificationUserId(c);
   if (verification !== null) return verification;
   if (authMode(c.env) === "google") {
-    const found = await googleAuth(c.env, seamOf(c)).api.getSession({ headers: c.req.raw.headers });
+    const found = await providerAuth(c.env, seamOf(c)).api.getSession({ headers: c.req.raw.headers });
     return found?.user.id ?? null;
   }
   const token = getCookie(c, SESSION_COOKIE);

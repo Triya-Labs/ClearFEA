@@ -15,16 +15,21 @@ export interface Env {
   SESSION_SECRET?: string;
   /**
    * How people sign in (M10.3, ADR-097): "local" (the default) for the seeded password logins of
-   * `make dev`, `make verify` and `make e2e`; "google" on the live site, where the password login is refused.
+   * `make dev`, `make verify` and `make e2e`; "google" on a live site, where the password login is
+   * refused and people sign in through each provider whose client is set below, Google, GitHub or
+   * both (M19.8, ADR-192: the value keeps its first name).
    */
   AUTH_MODE?: string;
   /** Signs Better Auth's sessions and OAuth state in "google" mode. Changing it signs everyone out. */
   BETTER_AUTH_SECRET?: string;
-  /** The site's own address in "google" mode, from which Google's redirect address is formed. */
+  /** The site's own address in "google" mode, from which each provider's redirect address is formed. */
   BETTER_AUTH_URL?: string;
-  /** The Google OAuth client (docs/DEPLOYMENT.md section 2.3). */
+  /** The Google OAuth client (docs/DEPLOYMENT.md section 2.3): Google sign-in is on when both are set. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** The GitHub OAuth app (docs/DEPLOYMENT.md section 2.4, M19.8): GitHub sign-in is on when both are set. */
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
   /** The admin's email address: always allowed to sign in, and the only one to see the admin page. */
   ADMIN_EMAIL?: string;
   /**

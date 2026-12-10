@@ -25,7 +25,7 @@ import type { Extensions } from "./extensions";
 import { internal } from "./internal";
 import { type Seam, type SeamVariables, seamOf } from "./seam";
 import { authMode, configurationProblem } from "./session";
-import { googleAuth } from "./session/google";
+import { answerAuth } from "./session/providers";
 import { sweepLostJobs } from "./jobs/outcome";
 import { provision } from "./jobs/provision";
 import { admin } from "./routes/admin";
@@ -120,15 +120,16 @@ export function buildApp(ext: Extensions): Hono<{ Bindings: Env }> {
     return c.json(load.answer satisfies LoadResponse, 200, { "Cache-Control": `public, max-age=${LOAD_CACHE_SECONDS}` });
   });
 
-  // Better Auth's own routes for Google sign-in (M10.3, ADR-097): the start, Google's callback,
-  // the session and sign-out. Only in "google" mode; locally the seeded password logins are used.
+  // Better Auth's own routes for sign-in through Google and GitHub (M10.3, ADR-097; M19.8): the
+  // start, the provider's callback, the session and sign-out. Only in "google" mode; locally the
+  // seeded password logins are used.
   app.on(["GET", "POST"], "/api/auth/*", (c) => {
     if (authMode(c.env) !== "google") {
-      return c.json({ error: "Google sign-in is off on this API (AUTH_MODE is not google). Sign in with a local test login." }, 404);
+      return c.json({ error: "Sign-in through Google or GitHub is off on this API (AUTH_MODE is not google). Sign in with a local test login." }, 404);
     }
     const problem = configurationProblem(c.env);
     if (problem !== null) return c.json({ error: problem }, 503);
-    return googleAuth(c.env, seamOf(c)).handler(c.req.raw);
+    return answerAuth(c.env, seamOf(c), c.req.raw);
   });
 
   app.route("/api/session", session);
