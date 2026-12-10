@@ -44,6 +44,7 @@ export function NewProjectDialog({
   const [startingPoint, setStartingPoint] = useState<StartingPoint>("step");
   const titleId = useId();
   const nameField = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
 
   // The profile is read once the user is signed in: until the user picks a unit system, the
   // dialog follows it.
@@ -68,10 +69,27 @@ export function NewProjectDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        ref={box}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.stopPropagation();
             onCancel();
+            return;
+          }
+          // The dialog is modal: Tab and Shift+Tab go round its own controls.
+          if (event.key !== "Tab" || box.current === null) return;
+          const controls = [...box.current.querySelectorAll<HTMLElement>("input, textarea, select, button")].filter(
+            (control) => !(control as HTMLInputElement).disabled,
+          );
+          const first = controls[0];
+          const last = controls[controls.length - 1];
+          if (first === undefined || last === undefined) return;
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
           }
         }}
       >

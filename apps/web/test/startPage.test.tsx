@@ -293,6 +293,20 @@ describe("the new-project dialog", () => {
     expect(sent(fetchMock, "POST /api/projects")).toEqual([]);
   });
 
+  it("keeps Tab inside the dialog, which is modal", async () => {
+    serve({});
+    render(<App />);
+    await loaded();
+    fireEvent.click(main().getByRole("button", { name: "New project" }));
+    const title = dialog().getByLabelText("Title");
+    const create = dialog().getByRole("button", { name: "Create and open" });
+    create.focus();
+    fireEvent.keyDown(create, { key: "Tab" });
+    expect(document.activeElement).toBe(title);
+    fireEvent.keyDown(title, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(create);
+  });
+
   it("shows the server's refusal in the dialog and stays open", async () => {
     serve({ "POST /api/projects": { status: 400, body: { error: "'cgs' is not a unit system. Use one of: metric-mm, si, us-in." } } });
     render(<App />);

@@ -751,6 +751,9 @@ Written by the last session for the next one. Replace, do not append.
 
 ## Parked ideas
 
+- A project's description in the data download (M19.5a, ADR-188, found in its second reading): `parsed()` of the profile's export turns a description that is valid JSON starting with `{` or `[` into an object, as it already does for names; read text columns as text there.
+- A project's description is held to 1000 characters before its spaces are trimmed (the schema's limit), so one of 1000 characters with spaces around it is refused; the web app trims before sending. Trim before the check if the API is changed again (M19.5a, ADR-188).
+
 - Rename the settings panels to the tree's names (Simulation control to Solver, Bonds to Connections, Meshes to Mesh, Analysis type to Analysis settings, and Loads to Thermal conditions in a steady-state thermal analysis) with M19.12b, which rebuilds the panels' contract; M19.15 renamed only the tree's nodes (ADR-187 item 5). The pre-run checks' "under Bonds" (`packages/spec/src/prerun.ts`) and the deck generator's message follow then.
 - Keep a workspace's ribbon tab while a new run loads: in E-13's first run, Prepare opened on Geometry after a run had been started with Mesh last shown there. Likely cause: `settings()` in `apps/web/src/App.tsx` returns no panel while `selected` is "run" and the run has not loaded, so `ribbonItem` is "geometry" for a moment and the ribbon's `place` brings Prepare's Geometry tab forward (M19.3, ADR-185 item 4).
 - Make the database refuse a space-owned record without a space (a `NOT NULL` rebuild or a refusing trigger), once no server needs to roll back to a release from before migration 0042; until then the scheduled repair covers it (M19.4b, ADR-177 item 8).
