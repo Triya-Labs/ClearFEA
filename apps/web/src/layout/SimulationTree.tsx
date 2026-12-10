@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The workbench tree (M1.5; restructured in M15.1 after the SimScale flow, ADR-115): the project's
-// geometries, then its simulations; the open simulation unfolds into its geometry with its bodies
-// (M4.1), the analysis type (M5.1), the coordinate systems (M16.1; not for a steady-state thermal
-// analysis, which has no directions, unless it still lists some), the bonds between bodies (M4.2), materials, the boundary
-// conditions (supports and loads) with their items, the named meshes (M1.6, many since M15.2) with
-// their local sizes (M2.8), the simulation control and the runs (M1.8, many since M15.3) and the
-// report (M7.1).
-// A steady-state thermal analysis has no supports, so their group is left out unless the setup still lists some to delete.
+// geometries, then its simulations. Since M19.15 (ADR-187) the open simulation unfolds in the order
+// and under the names of SPEC 2.1: Analysis settings, Geometry with its bodies (M4.1) and coordinate
+// systems (M16.1; not for a steady-state thermal analysis, which has no directions, unless it still
+// lists some), Connections (the bonds between bodies, M4.2, with more than one body), Mesh with the
+// named meshes (M1.6, many since M15.2) and their local sizes (M2.8), Materials, Supports and Loads
+// with their items, Solver (the simulation control), Runs (M1.8, many since M15.3) and the report
+// (M7.1). A steady-state thermal analysis has no supports, unless the setup still lists some to
+// delete, and calls its loads Thermal conditions; a modal one has no loads, on the same terms.
+// Which nodes are shown, in which order, is treeNodes in setup/spec.ts.
 // Each row of the open simulation carries a complete / incomplete / error mark; selecting a row opens its settings.
 // Since the UI redesign (ADR-094) each row has an icon for its kind of item.
 // In Simple mode a row whose L2 or L3 settings are not their defaults carries the "advanced
@@ -16,7 +18,6 @@ import {
   chosenMeshId,
   type GeometryStatus,
   type GeometryView,
-  isModal,
   type RunView,
   isThermal,
   namedMeshes,
@@ -42,13 +43,22 @@ import {
   Settings2,
   Shapes,
   SlidersHorizontal,
-  Target,
+  Thermometer,
   Zap,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { ADVANCED_CHANGED } from "../commands/modes";
 import { runName } from "../setup/RunsPanel";
-import { bodyItem, type Group, type ItemStatus, type Mark, runStatus, worst } from "../setup/spec";
+import {
+  bodyItem,
+  type ItemStatus,
+  type Mark,
+  runStatus,
+  showsCoordinateSystems,
+  type TreeNodeId,
+  treeNodes,
+  worst,
+} from "../setup/spec";
 import type { Setup } from "../setup/useSimulation";
 import { LOAD_ICONS, SUPPORT_ICONS } from "./Ribbon";
 import { Loading } from "../ui/Loading";
@@ -58,6 +68,20 @@ export const markLabels: Record<Mark, string> = {
   complete: "complete",
   incomplete: "incomplete",
   error: "has a problem",
+};
+
+/** The icon of each fixed node of the open simulation. */
+const NODE_ICONS: Record<TreeNodeId, LucideIcon> = {
+  analysis: Activity,
+  bodies: Boxes,
+  bonds: Link2,
+  meshes: Grid3x3,
+  materials: Layers,
+  supports: Anchor,
+  loads: Zap,
+  control: Settings2,
+  runs: Play,
+  report: FileText,
 };
 
 /** The mark of a geometry by how far its import has come. */
@@ -117,23 +141,6 @@ function Row({
   );
 }
 
-const groupRows: { group: Exclude<Group, "materials">; label: string; icon: LucideIcon }[] = [
-  { group: "supports", label: "Supports", icon: Anchor },
-  { group: "loads", label: "Loads", icon: Zap },
-];
-
-/**
- * The boundary condition groups the tree shows: supports not for a steady-state thermal analysis
- * and loads not for a modal one (M6.1), unless some are left to delete.
- */
-function shownConditions(spec: SimulationSpec) {
-  return groupRows.filter(
-    ({ group }) =>
-      (group !== "supports" || !isThermal(spec) || spec.supports.length > 0) &&
-      (group !== "loads" || !isModal(spec) || spec.loads.length > 0),
-  );
-}
-
 /**
  * The open simulation's mark: the worst of its items, leaving out the meshes runs do not use
  * (M15.2), which do not stop a run.
@@ -146,11 +153,6 @@ export function simulationStatus(spec: SimulationSpec, statuses: ReadonlyMap<str
       .flatMap((m) => [m.id, ...(m.local ?? []).map((l) => l.id)]),
   );
   return worst([...statuses].flatMap(([id, status]) => (unused.has(id) ? [] : [status])));
-}
-
-/** The mark of the boundary conditions: the worst of the groups the tree shows. */
-export function conditionsStatus(spec: SimulationSpec, statuses: ReadonlyMap<string, ItemStatus>): ItemStatus {
-  return worst(shownConditions(spec).map(({ group }) => statuses.get(group) ?? { mark: "incomplete", notes: [] }));
 }
 
 export function SimulationTree({
@@ -343,7 +345,7 @@ export function SimulationTree({
   );
 }
 
-/** The rows of the open simulation, under its own row. */
+/** The rows of the open simulation, under its own row, in SPEC 2.1's order (M19.15, ADR-187). */
 function OpenSimulation({
   spec,
   statuses,
@@ -358,92 +360,91 @@ function OpenSimulation({
   row: (id: string, label: string, icon: LucideIcon, depth?: number, status?: ItemStatus, badge?: string) => ReactNode;
   bodyLabels?: ReadonlyMap<number, string>;
 }) {
-  const conditions = shownConditions(spec);
   const meshes = namedMeshes(spec);
   const chosen = chosenMeshId(spec);
-  const icon = (group: Group, type: string): LucideIcon =>
+  const systems = spec.coordinateSystems ?? [];
+  const icon = (group: "supports" | "loads", type: string): LucideIcon =>
     group === "supports"
       ? (SUPPORT_ICONS[type as keyof typeof SUPPORT_ICONS] ?? Anchor)
       : (LOAD_ICONS[type as keyof typeof LOAD_ICONS] ?? Zap);
-  return (
-    <ul className="tree">
-      <li>
-        {row("bodies", "Geometry", Boxes)}
-        <ul className="tree">
-          {spec.bodies.map((body) => (
-            <li key={body.tag}>{row(bodyItem(body.tag), bodyLabels?.get(body.tag) ?? `Body ${body.tag}`, Box, 1)}</li>
-          ))}
-        </ul>
-      </li>
-      <li>{row("analysis", "Analysis type", Activity)}</li>
-      {(!isThermal(spec) || (spec.coordinateSystems ?? []).length > 0) && (
-        <li>
-          {row("coordinates", "Coordinate systems", Axis3d)}
-          {(spec.coordinateSystems ?? []).length > 0 && (
-            <ul className="tree">
-              {(spec.coordinateSystems ?? []).map((c) => (
-                <li key={c.id}>{row(c.id, c.name, Axis3d, 1)}</li>
-              ))}
-            </ul>
-          )}
-        </li>
-      )}
-      {spec.bodies.length > 1 && <li>{row("bonds", "Bonds", Link2)}</li>}
-      <li>
-        {row("materials", "Materials", Layers)}
-        {spec.materials.length > 0 && (
+  /** The rows under a fixed node, or nothing. */
+  const children = (id: TreeNodeId): ReactNode => {
+    switch (id) {
+      case "bodies":
+        return (
           <ul className="tree">
-            {spec.materials.map((m) => (
-              <li key={m.id}>{row(m.id, m.name, Palette, 1)}</li>
+            {spec.bodies.map((body) => (
+              <li key={body.tag}>{row(bodyItem(body.tag), bodyLabels?.get(body.tag) ?? `Body ${body.tag}`, Box, 1)}</li>
+            ))}
+            {/* Coordinate systems sit under Geometry (SPEC 2.1). */}
+            {showsCoordinateSystems(spec) && (
+              <li>
+                {row("coordinates", "Coordinate systems", Axis3d, 1)}
+                {systems.length > 0 && (
+                  <ul className="tree">
+                    {systems.map((c) => (
+                      <li key={c.id}>{row(c.id, c.name, Axis3d, 2)}</li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            )}
+          </ul>
+        );
+      case "meshes":
+        return (
+          <ul className="tree">
+            {meshes.map((mesh) => (
+              <li key={mesh.id}>
+                {row(mesh.id, mesh.name, Grid3x3, 1, statuses.get(mesh.id), meshes.length > 1 && mesh.id === chosen ? "used by runs" : undefined)}
+                {(mesh.local ?? []).length > 0 && (
+                  <ul className="tree">
+                    {(mesh.local ?? []).map((item) => (
+                      <li key={item.id}>{row(item.id, item.name, Scan, 2)}</li>
+                    ))}
+                  </ul>
+                )}
+              </li>
             ))}
           </ul>
-        )}
-      </li>
-      {conditions.length > 0 && (
-        <li>
-          {row("conditions", "Boundary conditions", Target, 0, conditionsStatus(spec, statuses))}
-          <ul className="tree">
-            {conditions.map(({ group, label, icon: groupIcon }) => {
-              const items = group === "supports" ? spec.supports : spec.loads;
-              return (
-                <li key={group}>
-                  {row(group, label, groupIcon, 1)}
-                  {items.length > 0 && (
-                    <ul className="tree">
-                      {items.map((item) => (
-                        <li key={item.id}>{row(item.id, item.name, icon(group, item.type), 2)}</li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+        );
+      case "materials":
+        return (
+          spec.materials.length > 0 && (
+            <ul className="tree">
+              {spec.materials.map((m) => (
+                <li key={m.id}>{row(m.id, m.name, Palette, 1)}</li>
+              ))}
+            </ul>
+          )
+        );
+      case "supports":
+      case "loads": {
+        const items = id === "supports" ? spec.supports : spec.loads;
+        return (
+          items.length > 0 && (
+            <ul className="tree">
+              {items.map((item) => (
+                <li key={item.id}>{row(item.id, item.name, icon(id, item.type), 1)}</li>
+              ))}
+            </ul>
+          )
+        );
+      }
+      case "runs":
+        return runRows;
+      default:
+        return null;
+    }
+  };
+  return (
+    <ul className="tree">
+      {treeNodes(spec).map(({ id, name }) => (
+        <li key={id}>
+          {row(id, name, id === "loads" && isThermal(spec) ? Thermometer : NODE_ICONS[id])}
+          {children(id)}
         </li>
-      )}
-      <li>
-        {row("meshes", "Meshes", Grid3x3)}
-        <ul className="tree">
-          {meshes.map((mesh) => (
-            <li key={mesh.id}>
-              {row(mesh.id, mesh.name, Grid3x3, 1, statuses.get(mesh.id), meshes.length > 1 && mesh.id === chosen ? "used by runs" : undefined)}
-              {(mesh.local ?? []).length > 0 && (
-                <ul className="tree">
-                  {(mesh.local ?? []).map((item) => (
-                    <li key={item.id}>{row(item.id, item.name, Scan, 2)}</li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          ))}
-        </ul>
-      </li>
-      <li>{row("control", "Simulation control", Settings2)}</li>
-      <li>
-        {row("runs", "Runs", Play)}
-        {runRows}
-      </li>
-      <li>{row("report", "Report", FileText)}</li>
+      ))}
     </ul>
   );
 }

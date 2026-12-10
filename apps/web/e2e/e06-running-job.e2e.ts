@@ -139,7 +139,7 @@ async function slowRun(page: Page): Promise<Locator> {
   });
 
   return test.step("SPOOLES, the slowest direct solver", async () => {
-    await treeRow(page, "Simulation control").click();
+    await treeRow(page, "Solver").click();
     const run = page.getByRole("complementary", { name: "Settings" }).getByRole("region", { name: "Run", exact: true });
     await page.getByRole("region", { name: "Simulation control", exact: true }).getByLabel("Equation solver").selectOption("spooles");
     await saved(page);
@@ -195,7 +195,7 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
 
   let stopSeconds = 0;
   await test.step("run again with the stop limit at a quarter of the estimate", async () => {
-    await treeRow(page, "Simulation control").click();
+    await treeRow(page, "Solver").click();
     const estimate = page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("region", { name: "Estimate", exact: true });
     const limit = estimate.getByRole("spinbutton", { name: "Stop limit (× the estimated time)" });
     await expect(limit).toHaveValue("3");

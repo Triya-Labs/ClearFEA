@@ -236,7 +236,7 @@ test("E-02: values entered in mixed units", async ({ page }) => {
     await treeRow(page, "Mesh 1").click();
     await page.getByRole("region", { name: "Mesh", exact: true }).getByRole("button", { name: "Generate mesh" }).click();
     await expect(page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/)).toBeVisible({ timeout: 120_000 });
-    await treeRow(page, "Simulation control").click();
+    await treeRow(page, "Solver").click();
     await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("region", { name: "Before running", exact: true })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true }).click();

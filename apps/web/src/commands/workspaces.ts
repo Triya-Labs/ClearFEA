@@ -102,8 +102,6 @@ export function placeOf(item: string, spec: SimulationSpec | null, runHasResults
   if (item === "materials") return at("model", "Materials");
   if (item === "supports") return at("model", "Supports");
   if (item === "loads") return at("model", "Loads");
-  // The boundary conditions hold both groups; a steady-state thermal analysis takes no supports.
-  if (item === "conditions") return at("model", spec?.analysis === "steady_thermal" ? "Loads" : "Supports");
   if (item === "control" || item === "runs") return at("solve", "Solve");
   if (item === "run") return runHasResults ? at("results", "Results") : at("solve", "Solve");
   if (item === "report") return at("results", "Report");

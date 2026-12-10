@@ -91,20 +91,20 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
     await geometry.getByRole("button", { name: "Confirm unit" }).click();
     await expect(geometry.getByText("40 × 20 × 10 mm")).toBeVisible();
     await page.getByRole("button", { name: "Start setup" }).click();
-    await expect(treeRow(page, "Analysis type")).toBeVisible();
+    await expect(treeRow(page, "Analysis settings")).toBeVisible();
   });
 
   const settings = page.getByRole("complementary", { name: "Settings" });
 
   await test.step("choose a thermal stress analysis and its stress-free temperature", async () => {
-    await treeRow(page, "Analysis type").click();
+    await treeRow(page, "Analysis settings").click();
     const analysis = settings.getByRole("region", { name: "Analysis", exact: true });
     await analysis.getByRole("radio", { name: "Thermal stress" }).check();
     await expect(analysis.getByText("Enter the stress-free temperature.")).toBeVisible();
     await analysis.getByLabel("Stress-free temperature", { exact: true }).fill("20");
     await expect(analysis.getByLabel("Stress-free temperature unit")).toHaveValue("°C");
     await saved(page);
-    await expect(treeRow(page, "Analysis type")).toHaveAccessibleName("Analysis type, complete");
+    await expect(treeRow(page, "Analysis settings")).toHaveAccessibleName("Analysis settings, complete");
     await page.screenshot({ path: `${OUT}/e04-analysis.png` });
   });
 
@@ -203,7 +203,7 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
   const legend = page.getByRole("region", { name: "Legend", exact: true });
 
   await test.step("run and see the stresses on the deformed shape", async () => {
-    await treeRow(page, "Simulation control").click();
+    await treeRow(page, "Solver").click();
     await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("region", { name: "Before running", exact: true })).toHaveCount(0);
     await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
     const results = run.getByLabel("Run results");

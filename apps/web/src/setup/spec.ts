@@ -82,6 +82,100 @@ export interface ItemStatus {
 export type Group = "materials" | "supports" | "loads";
 
 /**
+ * The fixed nodes of an open simulation's tree, by the id their panel opens with (M19.15,
+ * ADR-187). The ids are the ones the panels, marks and commands already use; only the order and
+ * the names follow SPEC 2.1.
+ */
+export type TreeNodeId =
+  | "analysis"
+  | "bodies"
+  | "bonds"
+  | "meshes"
+  | "materials"
+  | "supports"
+  | "loads"
+  | "control"
+  | "runs"
+  | "report";
+
+/** What SPEC 2.1 calls each fixed node. Report is not in 2.1's list and keeps its name (ADR-187). */
+export const TREE_NAMES: Readonly<Record<TreeNodeId, string>> = {
+  analysis: "Analysis settings",
+  bodies: "Geometry",
+  bonds: "Connections",
+  meshes: "Mesh",
+  materials: "Materials",
+  supports: "Supports",
+  loads: "Loads",
+  control: "Solver",
+  runs: "Runs",
+  report: "Report",
+};
+
+/** The order of the fixed nodes (SPEC 2.1), with Report last. */
+export const TREE_ORDER: readonly TreeNodeId[] = [
+  "analysis",
+  "bodies",
+  "bonds",
+  "meshes",
+  "materials",
+  "supports",
+  "loads",
+  "control",
+  "runs",
+  "report",
+];
+
+/** What a steady-state thermal analysis calls its loads node (SPEC 2.1). */
+export const THERMAL_CONDITIONS = "Thermal conditions";
+
+/** A fixed node of the open simulation's tree, as the tree draws it. */
+export interface TreeNode {
+  id: TreeNodeId;
+  name: string;
+}
+
+/**
+ * The open simulation's fixed nodes in SPEC 2.1's order: Analysis settings, Geometry,
+ * Connections, Mesh, Materials, Supports, Loads, Solver, Runs, then Report. The tree shows only the
+ * nodes the analysis type uses (2.1): Connections with more than one body; no Supports in a
+ * steady-state thermal analysis and no Loads in a modal one, unless items are left to delete; a
+ * steady-state thermal analysis calls its loads Thermal conditions. Saved selections, Output
+ * requests and preparations join with the tasks that build them (M20.10, M21.9, M20.3).
+ */
+export function treeNodes(spec: SimulationSpec): TreeNode[] {
+  const shown: Record<TreeNodeId, boolean> = {
+    analysis: true,
+    bodies: true,
+    bonds: spec.bodies.length > 1,
+    meshes: true,
+    materials: true,
+    supports: !isThermal(spec) || spec.supports.length > 0,
+    loads: !isModal(spec) || spec.loads.length > 0,
+    control: true,
+    runs: true,
+    report: true,
+  };
+  return TREE_ORDER.filter((id) => shown[id])
+    .map((id) => ({ id, name: treeName(id, spec) ?? TREE_NAMES[id] }));
+}
+
+/** The name the tree gives a fixed node, or null when the id names none. */
+export function treeName(id: string, spec: Pick<SimulationSpec, "analysis"> | null): string | null {
+  if (!Object.hasOwn(TREE_NAMES, id)) return null;
+  if (id === "loads" && spec !== null && isThermal(spec)) return THERMAL_CONDITIONS;
+  return TREE_NAMES[id as TreeNodeId];
+}
+
+/**
+ * Whether the tree shows Coordinate systems under Geometry (SPEC 2.1): not for a steady-state
+ * thermal analysis, which has no directions, unless it still lists some.
+ */
+export function showsCoordinateSystems(spec: SimulationSpec): boolean {
+  return !isThermal(spec) || (spec.coordinateSystems ?? []).length > 0;
+}
+
+/**
  * The tree item of a body (M4.1). Bodies are not spec items with ids; a colon cannot appear in a
  * spec id, so these never clash with one.
  */
