@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 type Admin = Annotated[Any, Field(title="Admin")]
 """
-Wire shapes of the admin routes (M10.3, ADR-097): the allowlist of addresses that may sign in with Google, the users, the cloud machine sizes (M10.6) the solver machines started on AWS (M10.7), the statistics (M12.3) the event log (M13.1) the dashboard's overview and jobs (M13.2), and its settings and costs (M13.3). Only the admin reaches them. Each message is a definition under $defs.
+Wire shapes of the admin routes (M10.3, ADR-097): the allowlist of addresses that may sign in with Google, the users, the cloud machine sizes (M10.6) the solver machines started on AWS (M10.7), the statistics (M12.3) the event log (M13.1) the dashboard's overview and jobs (M13.2), and its settings and costs (M13.3). Only a user with the admin role reaches them (M19.9, ADR-186). Each message is a definition under $defs.
 """
 
 
@@ -59,7 +59,11 @@ class AdminUser(BaseModel):
     """
     allowed: bool
     """
-    True when their address may sign in now: the admin's, or on the allowlist.
+    True when their address may sign in now: the address ADMIN_EMAIL names, or on the allowlist.
+    """
+    role: Literal["user", "admin"]
+    """
+    Their role (M19.9, SPEC 16.1 item 1, ADR-186): an admin reaches this dashboard. No route changes it; ADMIN_EMAIL makes the first admin at that address's sign-in while no user holds the role.
     """
 
 
@@ -176,7 +180,7 @@ class AdminResponse(BaseModel):
     )
     admin_email: Annotated[str, Field(alias="adminEmail")]
     """
-    The admin's address from the API's configuration (ADMIN_EMAIL), lower case.
+    The address the API's configuration names (ADMIN_EMAIL), lower case, or empty when none is set. It may always sign in, and it makes the first admin at its sign-in while no user holds the admin role (ADR-186); the role, not this address, decides who is an admin.
     """
     allowed: list[AllowedEmail]
     users: list[AdminUser]
@@ -563,9 +567,39 @@ class OverviewResponse(BaseModel):
     alerts: list[AdminAlert]
 
 
+type AdminReason = Annotated[str, Field(max_length=500, min_length=1, pattern="\\S")]
+"""
+Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.
+"""
+
+
+class JobActionRequest(BaseModel):
+    """
+    Body of POST /api/admin/jobs/{id}/cancel and /api/admin/jobs/{id}/requeue: the reason, which is demanded (ADR-186 item 5).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    reason: AdminReason
+
+
+class RemoveAllowedRequest(BaseModel):
+    """
+    Body of DELETE /api/admin/allowed/{email}: the reason, which is demanded (ADR-186 item 5).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    reason: AdminReason
+
+
 class SetQueuePausedRequest(BaseModel):
     """
-    Body of PUT /api/admin/queue-paused.
+    Body of PUT /api/admin/queue-paused; a reason is taken and not demanded (ADR-186 item 5).
     """
 
     model_config = ConfigDict(
@@ -573,11 +607,12 @@ class SetQueuePausedRequest(BaseModel):
         populate_by_name=True,
     )
     paused: bool
+    reason: AdminReason | None = None
 
 
 class SwitchCloudSizeRequest(BaseModel):
     """
-    Body of PUT /api/admin/machine-sizes/{name}.
+    Body of PUT /api/admin/machine-sizes/{name}; a reason is taken and not demanded (ADR-186 item 5).
     """
 
     model_config = ConfigDict(
@@ -585,11 +620,12 @@ class SwitchCloudSizeRequest(BaseModel):
         populate_by_name=True,
     )
     enabled: bool
+    reason: AdminReason | None = None
 
 
 class SetMachineHoursCapRequest(BaseModel):
     """
-    Body of PUT /api/admin/machine-hours-cap.
+    Body of PUT /api/admin/machine-hours-cap; a reason is taken and not demanded (ADR-186 item 5).
     """
 
     model_config = ConfigDict(
@@ -600,11 +636,12 @@ class SetMachineHoursCapRequest(BaseModel):
     """
     Machine hours per calendar month (UTC); 744 is one machine for a whole month.
     """
+    reason: AdminReason | None = None
 
 
 class AddAllowedRequest(BaseModel):
     """
-    Body of POST /api/admin/allowed.
+    Body of POST /api/admin/allowed: the address and the reason, which is demanded (ADR-186 item 5).
     """
 
     model_config = ConfigDict(
@@ -619,6 +656,7 @@ class AddAllowedRequest(BaseModel):
             pattern="^\\s*[^@\\s]+@[^@\\s]+\\.[^@\\s]+\\s*$",
         ),
     ]
+    reason: AdminReason
 
 
 class AdminSetting(BaseModel):
@@ -676,7 +714,7 @@ class SettingsResponse(BaseModel):
 
 class SetSettingRequest(BaseModel):
     """
-    Body of PUT /api/admin/settings/{name}: the new stored value, which must be a whole number from the setting's min to its max.
+    Body of PUT /api/admin/settings/{name}: the new stored value, which must be a whole number from the setting's min to its max; a reason is taken and not demanded (ADR-186 item 5).
     """
 
     model_config = ConfigDict(
@@ -684,6 +722,7 @@ class SetSettingRequest(BaseModel):
         populate_by_name=True,
     )
     value: int
+    reason: AdminReason | None = None
 
 
 class CostsUser(BaseModel):

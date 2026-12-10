@@ -6,6 +6,7 @@
 import type { AdminJob, AdminLane, HostLoadSample, OverviewResponse, SolverHost } from "@clearfea/spec";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchOverview, setQueuePaused } from "../api/admin";
+import { ReasonField, reasonOf } from "./Reason";
 import type { ApiResult } from "../api/request";
 import { usePolling } from "../jobs/usePolling";
 import { bytes, percent, since, utc } from "./format";
@@ -18,6 +19,7 @@ export function OverviewTab({ onSignedOut }: { onSignedOut: (notice?: string) =>
   const [state, setState] = useState<State>({ kind: "loading" });
   const [problem, setProblem] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState("");
   const shown = useRef("");
 
   /** Shows the answer; returns whether it differs from what was shown. */
@@ -53,7 +55,10 @@ export function OverviewTab({ onSignedOut }: { onSignedOut: (notice?: string) =>
 
   async function pause(paused: boolean) {
     setBusy(true);
-    show(await setQueuePaused(paused), true);
+    // A reason is taken, not demanded (M19.9, ADR-186 item 5).
+    const result = await setQueuePaused(paused, reasonOf(reason));
+    show(result, true);
+    if (result.kind === "ok") setReason("");
     setBusy(false);
   }
 
@@ -92,6 +97,7 @@ export function OverviewTab({ onSignedOut }: { onSignedOut: (notice?: string) =>
               <strong>Running</strong>: each lane takes the next waiting job as soon as it is free.
             </p>
           )}
+          <ReasonField value={reason} onChange={setReason} required={false} />
           <button type="button" disabled={busy} onClick={() => pause(!overview.paused)}>
             {overview.paused ? "Resume the queue" : "Pause the queue"}
           </button>

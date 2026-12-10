@@ -499,7 +499,7 @@ describe("a solving run's progress (M8.2)", () => {
 
 describe("the admin's cancel and re-queue of a run (M13.2, ADR-127)", () => {
   const adminCall = (jobId: string, action: "cancel" | "requeue") =>
-    call("POST", `/api/admin/jobs/${jobId}/${action}`, { cookie: alice });
+    call("POST", `/api/admin/jobs/${jobId}/${action}`, { cookie: alice, json: { reason: "The user asked by mail." } });
 
   async function beat(jobId: string): Promise<Response> {
     return call("POST", `/internal/jobs/${jobId}/heartbeat`, { json: { workerId: "w1", stage: "solving" }, token: TOKEN });

@@ -30,7 +30,7 @@ export interface SessionUser {
   login: string;
   name: string;
   /**
-   * True for the admin (ADMIN_EMAIL), who sees the admin page (M10.3).
+   * True for a user with the admin role, who sees the admin page (M10.3; the role since M19.9, ADR-186).
    */
   admin: boolean;
   /**

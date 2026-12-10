@@ -4,14 +4,14 @@
 // password route here refuses; checking and ending the session work the same in both modes.
 // Each way a session starts here asks the extension seam for the account's standing (M18.2,
 // SPEC 17.14, ADR-166): a banned account gets no session, and the session view carries the
-// standing of the others.
+// standing of the others. A password or Google sign-in also asks the first-admin rule (M19.9,
+// ADR-186): `admin` in the session view is the user's role, never ADMIN_EMAIL itself.
 
 import { type SessionResponse, type SessionUser, type SignInOptions, validateLoginRequest } from "@clearfea/spec";
 import { Hono } from "hono";
 import { readBody } from "../body";
-import { isAdminEmail } from "../db/allowlist";
 import { recordEvent } from "../db/events";
-import { findCredentials, getUser, type UserWithEmail } from "../db/users";
+import { findCredentials, getUser, makeFirstAdmin, type UserWithEmail } from "../db/users";
 import { seamOf } from "../seam";
 import {
   type AccountStanding,
@@ -50,13 +50,13 @@ const DUMMY_HASH =
   "pbkdf2-sha256$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
 /** The session view of an account that may have a session; a banned one is refused before this. */
-function sessionUser(user: UserWithEmail, adminEmail: string | undefined, account: AccountStanding): SessionUser {
+function sessionUser(user: UserWithEmail, account: AccountStanding): SessionUser {
   if (account.standing === "banned") throw new Error("A banned account has no session to show.");
   return {
     id: user.id,
     login: user.login,
     name: user.name,
-    admin: isAdminEmail(user.email, adminEmail),
+    admin: user.role === "admin",
     standing: account.standing,
     ...(account.message !== null && { standingMessage: account.message }),
   };
@@ -106,7 +106,11 @@ session.post("/", async (c) => {
     message: `${found.user.login} signed in with a password.`,
     detail: { method: "password" },
   });
-  return c.json({ user: sessionUser(found.user, c.env.ADMIN_EMAIL, account) } satisfies SessionResponse);
+  // A password account's address is the server's own record (the seed or the operator's), so it is
+  // trusted as a verified address is.
+  const madeAdmin = await makeFirstAdmin(c.env.DB, { id: found.user.id, email: found.user.email, trusted: true }, c.env.ADMIN_EMAIL);
+  const user = madeAdmin ? { ...found.user, role: "admin" as const } : found.user;
+  return c.json({ user: sessionUser(user, account) } satisfies SessionResponse);
 });
 
 // The live checks' sign-in (M10.9, ADR-104): `Authorization: Bearer <VERIFY_TOKEN>` signs in the one
@@ -164,7 +168,7 @@ session.post("/verification", async (c) => {
     message: `The ${words.name} signed in with its token (${words.purpose}).`,
     detail: { method: "verification_token" },
   });
-  return c.json({ user: sessionUser(user, c.env.ADMIN_EMAIL, account) } satisfies SessionResponse);
+  return c.json({ user: sessionUser(user, account) } satisfies SessionResponse);
 });
 
 session.get("/", async (c) => {
@@ -176,7 +180,7 @@ session.get("/", async (c) => {
   // An account banned since it signed in is told so in place of its session, as on every other route.
   const account = await standingOf(seamOf(c).ext, c.env, user.id);
   if (account.standing === "banned") return c.json({ error: account.message }, 403);
-  return c.json({ user: sessionUser(user, c.env.ADMIN_EMAIL, account) } satisfies SessionResponse);
+  return c.json({ user: sessionUser(user, account) } satisfies SessionResponse);
 });
 
 session.delete("/", async (c) => {

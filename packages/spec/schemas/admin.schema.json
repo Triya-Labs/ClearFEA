@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Admin",
-  "description": "Wire shapes of the admin routes (M10.3, ADR-097): the allowlist of addresses that may sign in with Google, the users, the cloud machine sizes (M10.6) the solver machines started on AWS (M10.7), the statistics (M12.3) the event log (M13.1) the dashboard's overview and jobs (M13.2), and its settings and costs (M13.3). Only the admin reaches them. Each message is a definition under $defs.",
+  "description": "Wire shapes of the admin routes (M10.3, ADR-097): the allowlist of addresses that may sign in with Google, the users, the cloud machine sizes (M10.6) the solver machines started on AWS (M10.7), the statistics (M12.3) the event log (M13.1) the dashboard's overview and jobs (M13.2), and its settings and costs (M13.3). Only a user with the admin role reaches them (M19.9, ADR-186). Each message is a definition under $defs.",
   "$defs": {
     "AllowedEmail": {
       "type": "object",
@@ -24,7 +24,8 @@
         "machineSecondsThisMonth",
         "jobsThisMonth",
         "failedJobsThisMonth",
-        "allowed"
+        "allowed",
+        "role"
       ],
       "properties": {
         "id": { "type": "string" },
@@ -55,7 +56,11 @@
         },
         "allowed": {
           "type": "boolean",
-          "description": "True when their address may sign in now: the admin's, or on the allowlist."
+          "description": "True when their address may sign in now: the address ADMIN_EMAIL names, or on the allowlist."
+        },
+        "role": {
+          "enum": ["user", "admin"],
+          "description": "Their role (M19.9, SPEC 16.1 item 1, ADR-186): an admin reaches this dashboard. No route changes it; ADMIN_EMAIL makes the first admin at that address's sign-in while no user holds the role."
         }
       }
     },
@@ -144,7 +149,7 @@
       "properties": {
         "adminEmail": {
           "type": "string",
-          "description": "The admin's address from the API's configuration (ADMIN_EMAIL), lower case."
+          "description": "The address the API's configuration names (ADMIN_EMAIL), lower case, or empty when none is set. It may always sign in, and it makes the first admin at its sign-in while no user holds the admin role (ADR-186); the role, not this address, decides who is an admin."
         },
         "allowed": { "type": "array", "items": { "$ref": "#/$defs/AllowedEmail" } },
         "users": { "type": "array", "items": { "$ref": "#/$defs/AdminUser" } },
@@ -639,8 +644,29 @@
         }
       }
     },
+    "AdminReason": {
+      "description": "Why an admin acts (M19.9, SPEC 16.1 item 2, ADR-186 item 5), stored with the action's audit event. Demanded for cancel, re-queue and allowlist changes; taken and not demanded for a settings change and the pause switch. When given it holds some text.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "\\S"
+    },
+    "JobActionRequest": {
+      "description": "Body of POST /api/admin/jobs/{id}/cancel and /api/admin/jobs/{id}/requeue: the reason, which is demanded (ADR-186 item 5).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason"],
+      "properties": { "reason": { "$ref": "#/$defs/AdminReason" } }
+    },
+    "RemoveAllowedRequest": {
+      "description": "Body of DELETE /api/admin/allowed/{email}: the reason, which is demanded (ADR-186 item 5).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason"],
+      "properties": { "reason": { "$ref": "#/$defs/AdminReason" } }
+    },
     "SetQueuePausedRequest": {
-      "description": "Body of PUT /api/admin/queue-paused.",
+      "description": "Body of PUT /api/admin/queue-paused; a reason is taken and not demanded (ADR-186 item 5).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -649,18 +675,19 @@
       "properties": {
         "paused": {
           "type": "boolean"
-        }
+        },
+        "reason": { "$ref": "#/$defs/AdminReason" }
       }
     },
     "SwitchCloudSizeRequest": {
-      "description": "Body of PUT /api/admin/machine-sizes/{name}.",
+      "description": "Body of PUT /api/admin/machine-sizes/{name}; a reason is taken and not demanded (ADR-186 item 5).",
       "type": "object",
       "additionalProperties": false,
       "required": ["enabled"],
-      "properties": { "enabled": { "type": "boolean" } }
+      "properties": { "enabled": { "type": "boolean" }, "reason": { "$ref": "#/$defs/AdminReason" } }
     },
     "SetMachineHoursCapRequest": {
-      "description": "Body of PUT /api/admin/machine-hours-cap.",
+      "description": "Body of PUT /api/admin/machine-hours-cap; a reason is taken and not demanded (ADR-186 item 5).",
       "type": "object",
       "additionalProperties": false,
       "required": ["hours"],
@@ -670,21 +697,23 @@
           "minimum": 0,
           "maximum": 744,
           "description": "Machine hours per calendar month (UTC); 744 is one machine for a whole month."
-        }
+        },
+        "reason": { "$ref": "#/$defs/AdminReason" }
       }
     },
     "AddAllowedRequest": {
-      "description": "Body of POST /api/admin/allowed.",
+      "description": "Body of POST /api/admin/allowed: the address and the reason, which is demanded (ADR-186 item 5).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["email"],
+      "required": ["email", "reason"],
       "properties": {
         "email": {
           "type": "string",
           "minLength": 3,
           "maxLength": 254,
           "pattern": "^\\s*[^@\\s]+@[^@\\s]+\\.[^@\\s]+\\s*$"
-        }
+        },
+        "reason": { "$ref": "#/$defs/AdminReason" }
       }
     },
     "AdminSetting": {
@@ -764,7 +793,7 @@
       }
     },
     "SetSettingRequest": {
-      "description": "Body of PUT /api/admin/settings/{name}: the new stored value, which must be a whole number from the setting's min to its max.",
+      "description": "Body of PUT /api/admin/settings/{name}: the new stored value, which must be a whole number from the setting's min to its max; a reason is taken and not demanded (ADR-186 item 5).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -773,7 +802,8 @@
       "properties": {
         "value": {
           "type": "integer"
-        }
+        },
+        "reason": { "$ref": "#/$defs/AdminReason" }
       }
     },
     "CostsUser": {

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Users (docs/ARCHITECTURE.md section 4). `findCredentials` is the one function that
 // looks a user up without knowing who is acting: it is how the login route finds out.
-// Also the two facts about spaces that the rest of the data-access layer needs (M19.4a).
+// Also the two facts about spaces that the rest of the data-access layer needs (M19.4a), and the
+// admin role (M19.9, ADR-186): who is an admin, and the rule that makes the first one.
 
 export interface User {
   id: string;
@@ -9,8 +10,8 @@ export interface User {
   name: string;
 }
 
-/** A user and their email address (null for the seeded test users unless the seed gives one). */
-export type UserWithEmail = User & { email: string | null };
+/** A user, their email address (null for the seeded test users unless the seed gives one) and role. */
+export type UserWithEmail = User & { email: string | null; role: Role };
 
 /**
  * The system space (M19.4a, SPEC 14.2, ADR-174): the one space no user owns, which will hold the
@@ -32,7 +33,7 @@ export function personalSpaceId(userId: string): string {
 
 export async function getUser(db: D1Database, userId: string): Promise<UserWithEmail | null> {
   return db
-    .prepare("SELECT id, login, name, email FROM users WHERE id = ?")
+    .prepare("SELECT id, login, name, email, role FROM users WHERE id = ?")
     .bind(userId)
     .first<UserWithEmail>();
 }
@@ -43,12 +44,62 @@ export async function findCredentials(
   login: string,
 ): Promise<{ user: UserWithEmail; passwordHash: string | null } | null> {
   const row = await db
-    .prepare("SELECT id, login, name, email, password_hash FROM users WHERE login = ?")
+    .prepare("SELECT id, login, name, email, role, password_hash FROM users WHERE login = ?")
     .bind(login)
     .first<UserWithEmail & { password_hash: string | null }>();
   if (row === null) return null;
   return {
-    user: { id: row.id, login: row.login, name: row.name, email: row.email },
+    user: { id: row.id, login: row.login, name: row.name, email: row.email, role: row.role },
     passwordHash: row.password_hash,
   };
 }
+
+/** A user's role (M19.9, SPEC 16.1 item 1, ADR-186): an admin reaches the dashboard, a user does not. */
+export type Role = "user" | "admin";
+
+/** True when the user holds the admin role. The role alone decides; ADMIN_EMAIL is not read here. */
+export async function isAdmin(db: D1Database, userId: string): Promise<boolean> {
+  const row = await db.prepare("SELECT role FROM users WHERE id = ?").bind(userId).first<{ role: Role }>();
+  return row?.role === "admin";
+}
+
+/**
+ * The first-admin rule (SPEC 16.1 item 1, ADR-186 item 3), asked at each sign-in that starts a
+ * session, once the sign-in is allowed: the user becomes an admin when ADMIN_EMAIL is set, their
+ * address is that address (trimmed, lower case), the address is one the sign-in can trust (a
+ * Google sign-in's verified address, or a password account's own record) and no user holds the
+ * role yet. The change and its audit event are one batch, and the change is one statement that
+ * checks for an admin itself, so two sign-ins at once make one admin. Returns true when it made one.
+ */
+export async function makeFirstAdmin(
+  db: D1Database,
+  user: { id: string; email: string | null; trusted: boolean },
+  adminEmail: string | undefined,
+): Promise<boolean> {
+  const wanted = adminEmail?.trim().toLowerCase() ?? "";
+  if (wanted === "" || !user.trusted || user.email === null || user.email.trim().toLowerCase() !== wanted) return false;
+  const [update] = await db.batch([
+    db
+      .prepare(
+        `UPDATE users SET role = 'admin'
+          WHERE id = ? AND role = 'user' AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin')`,
+      )
+      .bind(user.id),
+    // Written only when the statement before it changed the row (changes() is that statement's count).
+    db
+      .prepare(
+        `INSERT INTO events (kind, level, user_id, message, detail)
+         SELECT kind, level, user_id, message, detail FROM (SELECT ? AS kind, ? AS level, ? AS user_id, ? AS message, ? AS detail)
+          WHERE changes() = 1`,
+      )
+      .bind(
+        "admin_action",
+        "info",
+        user.id,
+        `${wanted} became the first admin: it is the address ADMIN_EMAIL names, and no user held the admin role.`,
+        JSON.stringify({ action: "first_admin", email: wanted }),
+      ),
+  ]);
+  return (update?.meta.changes ?? 0) === 1;
+}
+

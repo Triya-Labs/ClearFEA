@@ -653,8 +653,8 @@ const ACCOUNT_CALLS: Record<string, Request> = {
 /** The admin routes' calls, in an order the admin's own calls at the end can all succeed in. */
 const ADMIN_CALLS: Record<string, Request> = {
   "GET /api/admin": { path: "/api/admin" },
-  "POST /api/admin/allowed": { path: "/api/admin/allowed", json: { email: "invited@example.com" } },
-  "DELETE /api/admin/allowed/:email": { path: "/api/admin/allowed/invited%40example.com" },
+  "POST /api/admin/allowed": { path: "/api/admin/allowed", json: { email: "invited@example.com", reason: "isolation check" } },
+  "DELETE /api/admin/allowed/:email": { path: "/api/admin/allowed/invited%40example.com", json: { reason: "isolation check" } },
   "PUT /api/admin/machine-sizes/:name": { path: "/api/admin/machine-sizes/large", json: { enabled: false } },
   "PUT /api/admin/machine-hours-cap": { path: "/api/admin/machine-hours-cap", json: { hours: 0 } },
   "GET /api/admin/stats/jobs": { path: "/api/admin/stats/jobs" },
@@ -665,8 +665,8 @@ const ADMIN_CALLS: Record<string, Request> = {
   "GET /api/admin/jobs": { path: "/api/admin/jobs" },
   // :job is a job of alice's that a worker holds, made by the test that reaches these as the admin.
   "GET /api/admin/jobs/:id/log": { path: "/api/admin/jobs/:job/log" },
-  "POST /api/admin/jobs/:id/requeue": { path: "/api/admin/jobs/:job/requeue" },
-  "POST /api/admin/jobs/:id/cancel": { path: "/api/admin/jobs/:job/cancel" },
+  "POST /api/admin/jobs/:id/requeue": { path: "/api/admin/jobs/:job/requeue", json: { reason: "isolation check" } },
+  "POST /api/admin/jobs/:id/cancel": { path: "/api/admin/jobs/:job/cancel", json: { reason: "isolation check" } },
   "GET /api/admin/settings": { path: "/api/admin/settings" },
   "PUT /api/admin/settings/:name": { path: "/api/admin/settings/trash_retention_days", json: { value: 7 } },
   "GET /api/admin/costs": { path: "/api/admin/costs" },
@@ -1139,7 +1139,7 @@ describe("the system space", () => {
     // system space they leave as it is. Its fourth job is running, so either would act on it.
     const running = examples.owned.jobIds[3];
     for (const control of ["cancel", "requeue"]) {
-      const response = await call("POST", { path: `/api/admin/jobs/${running}/${control}` }, alice);
+      const response = await call("POST", { path: `/api/admin/jobs/${running}/${control}`, json: { reason: "isolation check" } }, alice);
       expect(response.status, `${control}: ${await textOf(response.clone())}`).toBe(403);
       expect(await textOf(response)).toContain("belongs to the examples");
     }
@@ -1148,7 +1148,7 @@ describe("the system space", () => {
     // And the same controls still reach a job of another user's space.
     const held = await createJob(env.DB, bobId, "noop");
     await env.DB.prepare("UPDATE jobs SET status = 'running', claimed_by = 'w-admin' WHERE id = ?").bind(held.id).run();
-    expect((await call("POST", { path: `/api/admin/jobs/${held.id}/cancel` }, alice)).status).toBe(200);
+    expect((await call("POST", { path: `/api/admin/jobs/${held.id}/cancel`, json: { reason: "isolation check" } }, alice)).status).toBe(200);
     expect(adminCan("read", { spaceId: SYSTEM_SPACE_ID })).toBe(true);
     expect(adminCan("write", { spaceId: SYSTEM_SPACE_ID })).toBe(false);
     expect(adminCan("write", { spaceId: bobId })).toBe(true);

@@ -320,12 +320,12 @@ describe("Jobs and runs (M13.2)", () => {
 
   it("cancels and re-queues jobs, records who did, and records no job failure for a cancel", async () => {
     const queued = await createJob(env.DB, BOB, "noop");
-    expect((await call("POST", `/api/admin/jobs/${queued.id}/requeue`, { cookie: alice })).status).toBe(409);
-    expect((await call("POST", `/api/admin/jobs/${queued.id}/cancel`, { cookie: alice })).status).toBe(200);
+    expect((await call("POST", `/api/admin/jobs/${queued.id}/requeue`, { cookie: alice, json: { reason: "Stuck." } })).status).toBe(409);
+    expect((await call("POST", `/api/admin/jobs/${queued.id}/cancel`, { cookie: alice, json: { reason: "Stuck." } })).status).toBe(200);
     const running = await createJob(env.DB, BOB, "noop");
     expect((await claim("vps-light")).status).toBe(200);
-    expect((await call("POST", `/api/admin/jobs/${running.id}/requeue`, { cookie: alice })).status).toBe(200);
-    expect((await call("POST", "/api/admin/jobs/nope/cancel", { cookie: alice })).status).toBe(404);
+    expect((await call("POST", `/api/admin/jobs/${running.id}/requeue`, { cookie: alice, json: { reason: "Stuck." } })).status).toBe(200);
+    expect((await call("POST", "/api/admin/jobs/nope/cancel", { cookie: alice, json: { reason: "Stuck." } })).status).toBe(404);
     expect(await adminActions()).toEqual([
       { message: "Cancelled a no-op job (queued, try 1); no solver time is counted.", job_id: queued.id, action: "job_cancel" },
       {

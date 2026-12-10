@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The dashboard's Events (M13.2, M13.1, ADR-125): the event log newest first, by kind, level,
 // user and day, with older pages on demand. Read when opened, filtered or refreshed, not polled.
+// An admin action shows the reason the admin stated with it (M19.9, ADR-186).
 
 import type { AdminEvent } from "@clearfea/spec";
 import { useCallback, useEffect, useState } from "react";
@@ -25,6 +26,16 @@ const KIND_NAMES: Record<AdminEvent["kind"], string> = {
 };
 
 const LEVEL_NAMES: Record<AdminEvent["level"], string> = { info: "Info", warning: "Warning", error: "Error" };
+
+/**
+ * The reason an admin stated with an action, from the event's detail, or null. Only admin actions
+ * show one: other events (a refused sign-in, for one) keep a code word under the same name.
+ */
+function reasonOf(event: AdminEvent): string | null {
+  if (event.kind !== "admin_action") return null;
+  const reason = (event.detail as Record<string, unknown> | null)?.reason;
+  return typeof reason === "string" ? reason : null;
+}
 
 export function EventsTab({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
   const [kind, setKind] = useState("");
@@ -132,7 +143,10 @@ export function EventsTab({ onSignedOut }: { onSignedOut: (notice?: string) => v
                   <td>{utcSeconds(event.at)}</td>
                   <td>{KIND_NAMES[event.kind]}</td>
                   <td>{LEVEL_NAMES[event.level]}</td>
-                  <td>{event.message}</td>
+                  <td>
+                    <span>{event.message}</span>
+                    {reasonOf(event) !== null && <span className="admin-event-reason">Reason: {reasonOf(event)}</span>}
+                  </td>
                   <td>{event.jobId === null ? "" : <span className="admin-id">{event.jobId.slice(0, 8)}</span>}</td>
                 </tr>
               ))}

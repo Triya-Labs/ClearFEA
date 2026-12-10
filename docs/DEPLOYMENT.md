@@ -153,7 +153,7 @@ The dashboard's menu names change now and then; if one is not where this says, s
 4. **Authorized redirect URIs**: `https://fea.example.com/api/auth/callback/google`
 5. **Create**. Copy the **Client ID** and the **Client secret**.
 6. In GitHub, add the **secrets** `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
-7. In GitHub, add the **variable** `ADMIN_EMAIL` with your admin Google address. That account is always allowed in and is the only one that sees the admin dashboard.
+7. In GitHub, add the **variable** `ADMIN_EMAIL` with your admin Google address. That account is always allowed in, and at its first sign-in, while no user is an admin, it becomes the admin (ADR-186); ADMIN_GUIDE.md section 10 says how to add another.
 
 Your engineers' addresses do **not** go into GitHub. You add them on ClearFEA's admin dashboard after the first deploy (section 6.3).
 
