@@ -246,7 +246,7 @@ beforeAll(async () => {
 });
 
 interface Copied {
-  project: { id: string; name: string; folderId: string | null; unitSystem: string; thumbnailAt: string | null };
+  project: { id: string; name: string; description: string | null; folderId: string | null; unitSystem: string; thumbnailAt: string | null };
   simulationId: string;
   runId: string;
 }
