@@ -78,25 +78,73 @@ async function run(db: D1Database, statements: string[]): Promise<void> {
   }
 }
 
-const OURS = "name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'";
+/** What the database keeps for itself and for its migrations: not made by any migration. */
+const INTERNAL = "name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'";
+
+const MIGRATIONS = import.meta.glob("../migrations/*.sql", { query: "?raw", import: "default", eager: true });
+
+/**
+ * The names of the tables, indexes and triggers that the workbench's own migrations make. A server
+ * that builds on the workbench may keep tables of its own in the same database, made by migrations
+ * of its own; the checks below compare the workbench's own tables and leave a server's own tables
+ * out, so that the suite passes on such a server and still fails on any change to the workbench's.
+ */
+const WORKBENCH_OBJECTS: ReadonlySet<string> = (() => {
+  const names = new Set<string>();
+  const made = /\bCREATE\s+(?:UNIQUE\s+)?(?:TABLE|INDEX|TRIGGER|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?["`[]?(\w+)/gi;
+  const renamed = /\bRENAME\s+TO\s+["`[]?(\w+)/gi;
+  for (const text of Object.values(MIGRATIONS)) {
+    const sql = text.replace(/--.*$/gm, "");
+    for (const match of [...sql.matchAll(made), ...sql.matchAll(renamed)]) names.add((match[1] ?? "").toLowerCase());
+  }
+  return names;
+})();
+
+const isWorkbench = (name: unknown): boolean => WORKBENCH_OBJECTS.has(String(name).toLowerCase());
 
 async function tables(db: D1Database): Promise<string[]> {
-  return (await all<{ name: string }>(db, `SELECT name FROM sqlite_master WHERE type = 'table' AND ${OURS} ORDER BY name`)).map((t) => t.name);
+  const found = await all<{ name: string }>(db, `SELECT name FROM sqlite_master WHERE type = 'table' AND ${INTERNAL} ORDER BY name`);
+  return found.map((t) => t.name).filter(isWorkbench);
 }
 
-/** Every row of every table, whole, in the order the rows were stored. */
+/** Every row of every table of the workbench, whole, in the order the rows were stored. */
 async function everyRow(db: D1Database): Promise<Map<string, Row[]>> {
   const rows = new Map<string, Row[]>();
   for (const table of await tables(db)) rows.set(table, await all(db, `SELECT * FROM ${table} ORDER BY rowid`));
   return rows;
 }
 
-/** Every table, index and trigger as the database describes it, and each table's columns. */
+/** Every table, index and trigger of the workbench as the database describes it, and each table's columns. */
 async function schemaOf(db: D1Database) {
-  const objects = await all(db, `SELECT type, name, tbl_name, sql FROM sqlite_master WHERE ${OURS} ORDER BY type, name`);
+  const objects = (await all(db, `SELECT type, name, tbl_name, sql FROM sqlite_master WHERE ${INTERNAL} ORDER BY type, name`)).filter((o) =>
+    isWorkbench(o.name),
+  );
   const columns = new Map<string, Row[]>();
   for (const table of await tables(db)) columns.set(table, await all(db, `PRAGMA table_info(${table})`));
   return { objects, columns };
+}
+
+/**
+ * A server's own tables, as a server that builds on the workbench may keep them in the same
+ * database: one made before migration 0042 (with rows that name a user), one after it.
+ */
+const SERVER_BEFORE = [
+  "CREATE TABLE server_notes (id INTEGER PRIMARY KEY, user_id TEXT NOT NULL, note TEXT NOT NULL)",
+  "CREATE INDEX server_notes_user ON server_notes (user_id)",
+  "INSERT INTO server_notes (user_id, note) VALUES ('u01', 'first'), ('u02', 'second')",
+];
+const SERVER_AFTER = ["CREATE TABLE server_log (at TEXT NOT NULL, entry TEXT NOT NULL)", "CREATE INDEX server_log_at ON server_log (at)"];
+const SERVER_OBJECTS = ["index server_log_at", "index server_notes_user", "table server_log", "table server_notes"];
+
+/**
+ * The migrations up to and including 0042. The checks below try migration 0042 alone: a later
+ * migration of the workbench, or a server's own migrations after it, may change the schema without
+ * failing them.
+ */
+function through0042(migrations: typeof env.TEST_MIGRATIONS): typeof env.TEST_MIGRATIONS {
+  const index = migrations.findIndex((m) => m.name.startsWith("0042_"));
+  if (index < 1) throw new Error("Migration 0042 is missing from apps/api/migrations.");
+  return migrations.slice(0, index + 1);
 }
 
 const withoutSpace = (rows: Row[]): Row[] => rows.map(({ space_id: _space, ...row }) => row);
@@ -120,9 +168,8 @@ describe("migration 0042, spaces (ADR-174)", () => {
   }
 
   beforeAll(async () => {
-    const index = env.TEST_MIGRATIONS.findIndex((m) => m.name.startsWith("0042_"));
-    expect(index).toBeGreaterThan(0);
-    await applyD1Migrations(db(), env.TEST_MIGRATIONS.slice(0, index));
+    const migrations = through0042(env.TEST_MIGRATIONS);
+    await applyD1Migrations(db(), migrations.slice(0, -1));
     // Six users: five with work of every kind, three of them signed in with Google, and one with
     // an account and nothing else.
     seed = seedUsers(6);
@@ -132,12 +179,16 @@ describe("migration 0042, spaces (ADR-174)", () => {
       `INSERT INTO users (id, login, name) VALUES ('${VERIFICATION_USER_ID}', 'verification', 'Verification account (live checks)')`,
       "INSERT INTO allowed_emails (email) VALUES ('colleague@example.test')",
       "INSERT INTO hosts (name, first_seen_at, last_seen_at) VALUES ('solver-1', '2026-11-01T00:00:00.000Z', '2026-11-22T00:00:00.000Z')",
+      // A server's own table and index, made by a migration of its own before 0042.
+      ...SERVER_BEFORE,
     ]);
     for (const file of seed.files) await env.FILES.put(file.key, file.key);
     rowsBefore = await everyRow(db());
     schemaBefore = await schemaOf(db());
     keysBefore = await storedKeys();
-    await applyD1Migrations(db(), env.TEST_MIGRATIONS);
+    await applyD1Migrations(db(), migrations);
+    // And another, made by a migration of the server's own after 0042.
+    await run(db(), SERVER_AFTER);
   });
 
   it("is tried on a database with rows in every table that names an owner", () => {
@@ -150,6 +201,37 @@ describe("migration 0042, spaces (ADR-174)", () => {
     );
     expect(keysBefore).toHaveLength(seed.files.length);
     expect(keysBefore.length).toBeGreaterThan(150);
+  });
+
+  it("is tried alone, whatever migrations come after it", async () => {
+    const tried = through0042(env.TEST_MIGRATIONS);
+    expect(tried.at(-1)?.name).toMatch(/^0042_/);
+    // A later migration that changes the workbench's tables is not applied by these checks.
+    const later = { name: "0043_a_later_change.sql", queries: ["ALTER TABLE projects ADD COLUMN later TEXT", "CREATE TABLE later_records (id TEXT)"] };
+    expect(through0042([...env.TEST_MIGRATIONS, later])).toEqual(tried);
+    const applied = await all<{ name: string }>(db(), "SELECT name FROM d1_migrations ORDER BY id");
+    expect(applied.map((m) => m.name)).toEqual(tried.map((m) => m.name));
+  });
+
+  it("is tried beside a server's own tables, and leaves only those out of the comparison", async () => {
+    const present = await all<{ type: string; name: string }>(db(), `SELECT type, name FROM sqlite_master WHERE ${INTERNAL} ORDER BY name`);
+    const server = present.filter((o) => !isWorkbench(o.name)).map((o) => `${o.type} ${o.name}`);
+    // The server's tables and indexes are in the database while the checks below run, and the
+    // comparison leaves them out (where this suite runs on a server, that server's own as well).
+    expect(server).toEqual(expect.arrayContaining(SERVER_OBJECTS));
+    // Every table, index and trigger of the workbench is one its migrations make, so none is left
+    // out: the spaces table, its indexes and trigger, and every table from before.
+    for (const name of ["users", "projects", "jobs", "ledger_entries", "spaces", "spaces_owner_id", "users_personal_space"]) {
+      expect(isWorkbench(name), name).toBe(true);
+    }
+    expect(present.filter((o) => isWorkbench(o.name)).length).toBeGreaterThan(70);
+    for (const object of SERVER_OBJECTS) {
+      const name = object.split(" ")[1];
+      expect(isWorkbench(name), name).toBe(false);
+      expect(rowsBefore.has(String(name)), name).toBe(false);
+      expect(schemaBefore.objects.some((o) => o.name === name), name).toBe(false);
+    }
+    expect(await all(db(), "SELECT COUNT(*) AS n FROM server_notes")).toEqual([{ n: 2 }]);
   });
 
   it("keeps every table and every row as it was, and adds only the space column and the spaces table", async () => {
@@ -359,7 +441,7 @@ describe("migration 0042, spaces (ADR-174)", () => {
     for (const [table, rows] of rowsBefore) expect(after.get(table)?.slice(0, rows.length), table).toEqual(rows);
 
     // And the migration applies again, to the same end.
-    await applyD1Migrations(db(), env.TEST_MIGRATIONS);
+    await applyD1Migrations(db(), through0042(env.TEST_MIGRATIONS));
     for (const table of SPACE_OWNED) {
       expect(await all(db(), `SELECT COUNT(*) AS n FROM ${table} WHERE space_id IS NOT owner_id`), table).toEqual([{ n: 0 }]);
     }
