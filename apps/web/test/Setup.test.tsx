@@ -3224,6 +3224,9 @@ describe("project tree (M15.1)", () => {
     expect(await strip.findByRole("button", { name: "Run, Static structural, run 1: 2nd in the queue" })).toBeTruthy();
     expect(strip.getByRole("button", { name: "Mesh, housing.step: meshing" })).toBeTruthy();
     expect(strip.getByRole("button", { name: "Import, plate.step: failed" }).getAttribute("title")).toBe("The file is not a STEP file.");
+    // The strip can answer before the project's lists do: a job opens what those lists hold, so wait for both.
+    expect(await screen.findByRole("button", { name: "plate.step, complete" })).toBeTruthy();
+    expect(await tree().findByRole("button", { name: "Bolt load, incomplete" })).toBeTruthy();
     fireEvent.click(strip.getByRole("button", { name: "Run, Static structural, run 1: 2nd in the queue" }));
     expect(await tree().findByRole("button", { name: "Static structural, incomplete" })).toBeTruthy();
     const opened = await tree().findByRole("button", { name: "Run 1, incomplete" });
