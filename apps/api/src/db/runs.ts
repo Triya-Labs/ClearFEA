@@ -11,6 +11,7 @@
 
 import type {
   ElementOrder,
+  RunCopiedFrom,
   FailureCategory,
   JobStatus,
   RunUsage,
@@ -82,6 +83,11 @@ export interface Run {
   keptUntil: string | null;
   /** The run this one solved again to regenerate its raw output. */
   rerunOf: string | null;
+  /**
+   * The example a copied run came from (M19.7c, ADR-184); null for a run solved in its own
+   * simulation. A copy's job is a no-op job that never ran, so it has no machine size and no usage.
+   */
+  copiedFrom: RunCopiedFrom | null;
 }
 
 /** The run's raw solver output: what the sweep removes after the retention period (ADR-086). */
@@ -142,6 +148,7 @@ interface RunRow {
   pinned: number;
   raw_removed_at: string | null;
   rerun_of: string | null;
+  copied_from: string | null;
   run_number: number;
   retention_days: number;
 }
@@ -195,6 +202,7 @@ function toRun(row: RunRow): Run {
     rawRemovedAt: row.raw_removed_at,
     keptUntil: null,
     rerunOf: row.rerun_of,
+    copiedFrom: row.copied_from === null ? null : (JSON.parse(row.copied_from) as RunCopiedFrom),
   };
 }
 

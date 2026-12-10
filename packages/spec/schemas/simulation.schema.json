@@ -1226,7 +1226,21 @@
         },
         "createdAt": { "type": "string" },
         "finishedAt": { "type": ["string", "null"] },
-        "rawOutput": { "$ref": "#/$defs/RunRawOutput" }
+        "rawOutput": { "$ref": "#/$defs/RunRawOutput" },
+        "copiedFrom": {
+          "description": "For a run copied from an example (M19.7c, SPEC 13.4 visitor mode item 3): the example it came from. No solver ran for the copy, so it used no solver time and its usage is null. Null for a run solved in its own simulation. The API always sends it; it is optional only so that run views frozen into report jobs before M19.7c stay valid.",
+          "oneOf": [{ "$ref": "#/$defs/RunCopiedFrom" }, { "type": "null" }]
+        }
+      }
+    },
+    "RunCopiedFrom": {
+      "description": "The example a copied run came from (M19.7c): its id in the server's catalogue and its title, as they were when the run was copied.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exampleId", "title"],
+      "properties": {
+        "exampleId": { "type": "string" },
+        "title": { "type": "string" }
       }
     },
     "RunResponse": {

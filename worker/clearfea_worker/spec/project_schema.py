@@ -183,3 +183,17 @@ class DuplicateRequest(BaseModel):
     )
     name: Name | None = None
     folder_id: Annotated[str | None, Field(alias="folderId")] = None
+
+
+class ExampleCopyResponse(BaseModel):
+    """
+    Answer to POST /api/projects/examples/{exampleId}/copy (HTTP 201), whose body is a DuplicateRequest that may be empty (default name: the example's title; default place: the top of the home). The new project is the signed-in user's own and holds the example's geometry, its setup with its saved views and report options, the mesh its stored run was solved on and that run, copied without solving (M19.7c, SPEC 13.4 visitor mode item 3, 14.3). simulationId and runId name the copy's simulation and run, so the workbench can open the result at once.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    project: ProjectView
+    simulation_id: Annotated[str, Field(alias="simulationId")]
+    run_id: Annotated[str, Field(alias="runId")]

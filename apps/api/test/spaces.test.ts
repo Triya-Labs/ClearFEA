@@ -486,7 +486,8 @@ describe("spaces from the migration on", () => {
       expect(text, path).not.toMatch(new RegExp(`REPLACE\\s+INTO\\s+(${SPACE_OWNED.join("|")})\\b`, "i"));
     }
     expect(missing).toEqual([]);
-    expect(found).toHaveLength(24);
+    // 24 since M19.4a, and nine more for the copy of an example (M19.7c, db/duplicate.ts copyExample).
+    expect(found).toHaveLength(33);
     expect(new Set(found.map((entry) => entry.split(": ")[1]))).toEqual(new Set(SPACE_OWNED));
   });
 

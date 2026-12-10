@@ -1516,6 +1516,10 @@ export interface RunView {
   createdAt: string;
   finishedAt: string | null;
   rawOutput: RunRawOutput;
+  /**
+   * For a run copied from an example (M19.7c, SPEC 13.4 visitor mode item 3): the example it came from. No solver ran for the copy, so it used no solver time and its usage is null. Null for a run solved in its own simulation. The API always sends it; it is optional only so that run views frozen into report jobs before M19.7c stay valid.
+   */
+  copiedFrom?: RunCopiedFrom | null;
 }
 /**
  * Version 1: one linear static analysis of the bodies of one geometry, isotropic materials, fixed supports, prescribed displacements and frictionless supports (M2.2), elastic supports (M2.6), pressures, forces, gravity and a centrifugal load (M2.3), a uniform temperature change (M2.7), or one steady-state thermal analysis with thermal conductivities and fixed temperatures (M5.1), heat fluxes, convection, radiation and heat generation (M5.2), or one thermal stress analysis with its stress-free temperature (M5.4), or one modal analysis with its number of modes (M6.1), material properties against temperature (M5.5), and the mesh settings: a global size, the element order and local sizes (M2.8), the review of the bonds between touching bodies (M4.2), the equation solver (ADR-063), and local Cartesian coordinate systems for the directions of forces, remote loads, gravity and prescribed displacements (M16.1). Item types joining an array do not change version (ADR-026 item 1); version changes whenever the meaning or shape of existing data does; older stored specs are upgraded by code, never reinterpreted.
@@ -1558,6 +1562,16 @@ export interface SimulationSpec1 {
    * Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json. Absent in specs saved before M4.2, where every candidate counts as detected.
    */
   bonds?: Bond[];
+}
+/**
+ * The example a copied run came from (M19.7c): its id in the server's catalogue and its title, as they were when the run was copied.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "RunCopiedFrom".
+ */
+export interface RunCopiedFrom {
+  exampleId: string;
+  title: string;
 }
 /**
  * Answer to POST /api/simulations/{id}/runs and POST /api/runs/{id}/rerun (HTTP 201), and to GET /api/runs/{id} and PUT /api/runs/{id}/pin.
@@ -1753,6 +1767,7 @@ export const validateCreateRunRequest = validator<CreateRunRequest>(schema, "Cre
 export const validateRunRawOutput = validator<RunRawOutput>(schema, "RunRawOutput");
 export const validatePinRunRequest = validator<PinRunRequest>(schema, "PinRunRequest");
 export const validateRunView = validator<RunView>(schema, "RunView");
+export const validateRunCopiedFrom = validator<RunCopiedFrom>(schema, "RunCopiedFrom");
 export const validateRunResponse = validator<RunResponse>(schema, "RunResponse");
 export const validateRunListResponse = validator<RunListResponse>(schema, "RunListResponse");
 export const validateShareLinkView = validator<ShareLinkView>(schema, "ShareLinkView");

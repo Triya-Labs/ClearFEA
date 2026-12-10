@@ -334,7 +334,7 @@ function expectNoSecrets(label: string, text: string): void {
   for (const secret of aliceSecrets()) expect(text.includes(secret), `${label} shows ${secret}`).toBe(false);
 }
 
-type Area = "owned" | "account" | "public" | "worker" | "admin" | "system" | "visitor";
+type Area = "owned" | "account" | "public" | "worker" | "admin" | "system" | "visitor" | "copy";
 
 interface Route {
   area: Area;
@@ -342,6 +342,8 @@ interface Route {
   owned?: (ids: Ids) => Request;
   /** For the visitor's routes (M19.7a): the request for the example with this id. */
   visitor?: (exampleId: string) => Request;
+  /** For the copy of an example into the signed-in user's own space (M19.7c): the request for the example with this id. */
+  copy?: (exampleId: string) => Request;
 }
 
 interface Ids {
@@ -391,7 +393,9 @@ const f = (i: Ids) => `/api/folders/${i.folderId}`;
  * route needs no sign-in (the share link's are reached by its token alone); a worker route needs
  * the worker token; an admin route answers the admin (ADMIN_EMAIL, alice in these tests) only.
  * A visitor route (M19.7a) reads one example of the system space, without a sign-in where the
- * server serves visitors (`visitorExamples`, which the open defaults have on).
+ * server serves visitors (`visitorExamples`, which the open defaults have on). The copy route
+ * (M19.7c) reads one example as the visitor and writes a copy of it in the signed-in user's own
+ * space; it always needs a sign-in.
  */
 const ROUTES: Record<string, Route> = {
   "GET /api/health": { area: "public" },
@@ -579,6 +583,8 @@ const ROUTES: Record<string, Route> = {
   ),
   // The examples loader's report: the system account's alone (examples.test.ts).
   "POST /api/examples/:id/loads": { area: "system" },
+  // Copy to my projects (M19.7c, exampleCopy.test.ts): the example read as the visitor, the copy written in the user's own space.
+  "POST /api/projects/examples/:exampleId/copy": { area: "copy", copy: (id) => ({ path: `/api/projects/examples/${id}/copy`, json: {} }) },
   "GET /api/profile": { area: "account" },
   "PATCH /api/profile": { area: "account" },
   "PUT /api/profile/picture": { area: "account" },
@@ -716,12 +722,13 @@ describe("the isolation sweep", () => {
     for (const [key] of routesIn("admin")) expect(ADMIN_CALLS[key], key).toBeDefined();
     for (const [key] of routesIn("system")) expect(SYSTEM_CALLS[key], key).toBeDefined();
     for (const [key, route] of routesIn("visitor")) expect(route.visitor, key).toBeDefined();
+    for (const [key, route] of routesIn("copy")) expect(route.copy, key).toBeDefined();
   });
 
   it("refuses every owned, account and admin route without a sign-in", async () => {
-    for (const [key, route] of [...routesIn("owned"), ...routesIn("account"), ...routesIn("admin"), ...routesIn("system")]) {
+    for (const [key, route] of [...routesIn("owned"), ...routesIn("account"), ...routesIn("admin"), ...routesIn("system"), ...routesIn("copy")]) {
       const method = key.split(" ")[0] ?? "";
-      const request = route.owned?.(aliceIds()) ?? ACCOUNT_CALLS[key] ?? ADMIN_CALLS[key] ?? SYSTEM_CALLS[key];
+      const request = route.owned?.(aliceIds()) ?? route.copy?.(EXAMPLE_ID) ?? ACCOUNT_CALLS[key] ?? ADMIN_CALLS[key] ?? SYSTEM_CALLS[key];
       if (request === undefined) throw new Error(key);
       const response = await call(method, request);
       expect(response.status, key).toBe(401);
@@ -1377,9 +1384,9 @@ describe("a visitor", () => {
   }, SWEEP_TIMEOUT_MS);
 
   it("is refused every other route, with the system space's ids as with anyone's", async () => {
-    for (const [key, route] of [...routesIn("owned"), ...routesIn("account"), ...routesIn("admin"), ...routesIn("system")]) {
+    for (const [key, route] of [...routesIn("owned"), ...routesIn("account"), ...routesIn("admin"), ...routesIn("system"), ...routesIn("copy")]) {
       const method = key.split(" ")[0] ?? "";
-      const request = route.owned?.(example.ids) ?? ACCOUNT_CALLS[key] ?? ADMIN_CALLS[key] ?? SYSTEM_CALLS[key];
+      const request = route.owned?.(example.ids) ?? route.copy?.(EXAMPLE_ID) ?? ACCOUNT_CALLS[key] ?? ADMIN_CALLS[key] ?? SYSTEM_CALLS[key];
       if (request === undefined) throw new Error(key);
       const response = await call(method, request);
       expect(response.status, key).toBe(401);
@@ -1453,9 +1460,83 @@ describe("a visitor", () => {
     expect(counted).toHaveLength(2);
   });
 
+  it("is copied by a signed-in user into their own space only, with no record or file of another space", async () => {
+    const copy = ROUTES["POST /api/projects/examples/:exampleId/copy"]?.copy;
+    if (copy === undefined) throw new Error("the copy route");
+    const last: Record<string, number> = {};
+    for (const table of SPACE_OWNED_TABLES) {
+      last[table] = (await env.DB.prepare(`SELECT COALESCE(MAX(rowid), 0) AS n FROM ${table}`).first<{ n: number }>())?.n ?? 0;
+    }
+    const response = await call("POST", copy(EXAMPLE_ID), bob);
+    const text = await textOf(response);
+    expect(response.status, text).toBe(201);
+    expectNoSecrets("copy", text);
+    const { project, runId } = JSON.parse(text) as { project: { id: string }; runId: string };
+    // Every row the copy made is bob's, in bob's space, and every file it stored is under his prefix.
+    const ids = [project.id, runId];
+    let made = 0;
+    for (const table of SPACE_OWNED_TABLES) {
+      const { results } = await env.DB.prepare(`SELECT owner_id, space_id FROM ${table} WHERE rowid > ?`).bind(last[table] ?? 0).all();
+      made += results.length;
+      for (const row of results) expect(row, table).toEqual({ owner_id: bobId, space_id: bobId });
+    }
+    expect(made).toBeGreaterThanOrEqual(8);
+    expect(await env.DB.prepare("SELECT owner_id, space_id FROM projects WHERE id = ?").bind(project.id).first()).toEqual({ owner_id: bobId, space_id: bobId });
+    expect(await env.DB.prepare("SELECT owner_id, space_id FROM runs WHERE id = ?").bind(runId).first()).toEqual({ owner_id: bobId, space_id: bobId });
+    const owners = new Set((await env.FILES.list()).objects.map((o) => o.key.split("/").slice(0, 2).join("/")));
+    expect([...owners].sort()).toEqual([`owners/${aliceId}`, `owners/${bobId}`, `owners/${SYSTEM_SPACE_ID}`].sort());
+    expect((await env.FILES.list({ prefix: `owners/${bobId}/runs/${runId}/` })).objects.length).toBeGreaterThan(0);
+    // The copy is bob's alone, and alice does not find it.
+    expect((await call("GET", { path: `/api/runs/${runId}` }, bob)).status).toBe(200);
+    for (const id of ids) expect((await call("GET", { path: `/api/runs/${id}` }, alice)).status).toBe(404);
+    expect((await call("GET", { path: `/api/projects/${project.id}` }, alice)).status).toBe(404);
+  });
+
+  it("gets the answer of an example that does not exist from the copy route for every catalogue row that is not a stored run of the system space, and makes nothing", async () => {
+    const copy = ROUTES["POST /api/projects/examples/:exampleId/copy"]?.copy;
+    if (copy === undefined) throw new Error("the copy route");
+    const rows = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM projects").first<{ n: number }>())?.n;
+    const count = await rows();
+    const unknown = await call("POST", copy("no-such-example"), bob);
+    const unknownText = await textOf(unknown);
+    expect(unknown.status).toBe(404);
+    for (const id of [STRAY_EXAMPLE_ID, SOLVING_EXAMPLE_ID, FAILED_EXAMPLE_ID, MISMATCHED_EXAMPLE_ID]) {
+      for (const cookie of [alice, bob]) {
+        const response = await call("POST", copy(id), cookie);
+        const text = await textOf(response);
+        expect(response.status, `${id}: ${text}`).toBe(404);
+        expect(text, id).toBe(unknownText);
+        expectNoSecrets(id, text);
+      }
+    }
+    expect(await rows()).toBe(count);
+    // Where the server serves no visitors a signed-in user still copies, and nobody without a sign-in.
+    expect((await callBuilt(noVisitors, "POST", copy(EXAMPLE_ID).path)).status).toBe(401);
+    const copied = await callBuilt(noVisitors, "POST", copy(EXAMPLE_ID).path, bob);
+    expect(copied.status, await textOf(copied.clone())).toBe(201);
+  });
+
   it("left the system space and alice's records as they were, row by row and file by file", async () => {
     expect(await spaceSnapshot(SYSTEM_SPACE_ID)).toBe(before.system);
     expect(await aliceSnapshot()).toBe(before.alice);
+  });
+
+  it("is read as the visitor by the copy, which writes only in the space the user acts in", () => {
+    const text = SOURCES["../src/db/duplicate.ts"] ?? "";
+    const found = declarations(text);
+    const records = found.get("exampleRecords") ?? "";
+    const copy = found.get("copyExample") ?? "";
+    expect(records).not.toBe("");
+    expect(copy).not.toBe("");
+    // Every read of the example's records is made as the visitor, but the catalogue's, which holds no record.
+    const reads = [...`${records}${copy}`.matchAll(/\b(get\w+|list\w+)\(db, ([\w.]+)/g)].map((match) => `${match[1]} ${match[2]}`);
+    expect(reads.length).toBeGreaterThan(5);
+    for (const read of reads) expect(read === "getExample exampleId" || read.endsWith(" VISITOR_ID") || read === "getProject userId", read).toBe(true);
+    // Every row it writes takes the space the policy gives the user for writing.
+    expect(copy).toContain('const space = scope(userId, "write");');
+    const inserts = [...copy.matchAll(/INSERT INTO (\w+)/g)].map((match) => match[1]);
+    expect(inserts.sort()).toEqual(["geometries", "job_logs", "jobs", "meshes", "projects", "report_options", "runs", "simulation_meshes", "simulations", "views"]);
+    expect(copy).not.toMatch(/INSERT INTO \w+ \([^)]*\)\s+SELECT (?!\?, job_logs)/);
   });
 
   it("reads as the visitor on every route, and calls only functions that read", () => {

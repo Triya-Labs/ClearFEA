@@ -153,6 +153,17 @@ export interface DuplicateRequest {
   name?: Name;
   folderId?: string | null;
 }
+/**
+ * Answer to POST /api/projects/examples/{exampleId}/copy (HTTP 201), whose body is a DuplicateRequest that may be empty (default name: the example's title; default place: the top of the home). The new project is the signed-in user's own and holds the example's geometry, its setup with its saved views and report options, the mesh its stored run was solved on and that run, copied without solving (M19.7c, SPEC 13.4 visitor mode item 3, 14.3). simulationId and runId name the copy's simulation and run, so the workbench can open the result at once.
+ *
+ * This interface was referenced by `Project`'s JSON-Schema
+ * via the `definition` "ExampleCopyResponse".
+ */
+export interface ExampleCopyResponse {
+  project: ProjectView;
+  simulationId: string;
+  runId: string;
+}
 
 export const validateName = validator<Name>(schema, "Name");
 export const validateProjectView = validator<ProjectView>(schema, "ProjectView");
@@ -166,3 +177,4 @@ export const validateProjectChange = validator<ProjectChange>(schema, "ProjectCh
 export const validateFolderCreate = validator<FolderCreate>(schema, "FolderCreate");
 export const validateFolderChange = validator<FolderChange>(schema, "FolderChange");
 export const validateDuplicateRequest = validator<DuplicateRequest>(schema, "DuplicateRequest");
+export const validateExampleCopyResponse = validator<ExampleCopyResponse>(schema, "ExampleCopyResponse");
