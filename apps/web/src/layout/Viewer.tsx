@@ -628,6 +628,8 @@ export type ViewerCapture = {
  * on and off, the saved views panel (null without a simulation) and clearing the probes. */
 export type ViewerTools = {
   cut: () => void;
+  /** Opens or closes the display style list (the Tools tab's render mode, M19.2a). */
+  style: () => void;
   views: (() => void) | null;
   clearProbes: () => void;
 };
@@ -1872,6 +1874,7 @@ export function Viewer({
     if (tools === undefined) return;
     tools.current = {
       cut: () => setCutSetting((was) => (was === null ? { axis: 0, at: 0.5, flipped: false } : null)),
+      style: () => setPanel((was) => (was === "style" ? null : "style")),
       views: simulationId === null ? null : () => setPanel((was) => (was === "views" ? null : "views")),
       clearProbes: () => setProbes([]),
     };

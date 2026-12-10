@@ -231,6 +231,8 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     const results = run.getByLabel("Run results");
     await expect(results).toContainText("Largest von Mises stress", { timeout: 180_000 });
 
+    // A finished run offers Results and moves nowhere by itself (SPEC 13.2 rule 4): take the offer.
+    await page.getByRole("button", { name: "Go to Results", exact: true }).click();
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     await expect(legend).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
     await expect(legend.getByRole("listitem")).toHaveCount(9);

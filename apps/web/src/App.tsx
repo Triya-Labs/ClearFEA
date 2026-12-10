@@ -22,6 +22,7 @@ import {
   specBonds,
   systemUnit,
 } from "@clearfea/spec";
+import { X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminPage } from "./admin/AdminPage";
 import { fetchSession, signOut } from "./api/session";
@@ -32,12 +33,14 @@ import type { StepPreview } from "./geometry/stepPreview";
 import { HomePage } from "./home/HomePage";
 import { storeThumbnail } from "./home/thumbnail";
 import { TestJobs } from "./jobs/TestJobs";
-import { AppHeader } from "./layout/AppHeader";
+import type { Workspace } from "./commands/types";
+import { placeOf, workspaceEntry, workspaceMarks, workspaceOfKey } from "./commands/workspaces";
+import { AppHeader, WorkspaceSwitcher } from "./layout/AppHeader";
 import { UsageMeter } from "./layout/UsageMeter";
-import { ResultRibbon } from "./layout/ResultRibbon";
+import { useResultCommands } from "./layout/ResultRibbon";
 import { Ribbon } from "./layout/Ribbon";
 import { SettingsPanel } from "./layout/SettingsPanel";
-import { SimulationTree } from "./layout/SimulationTree";
+import { geometryMarks, SimulationTree } from "./layout/SimulationTree";
 import { StatusBar } from "./layout/StatusBar";
 import { type Theme, useTheme } from "./layout/theme";
 import { type ResultPanel, Viewer, type ViewerCapture, type ViewerTools } from "./layout/Viewer";
@@ -56,7 +59,7 @@ import {
   RunPanel,
   SimulationControlPanel,
 } from "./setup/RunPanel";
-import { RunsPanel } from "./setup/RunsPanel";
+import { runName, RunsPanel } from "./setup/RunsPanel";
 import { useEstimate } from "./setup/useEstimate";
 import {
   addLoad,
@@ -263,9 +266,20 @@ export function App() {
   );
 }
 
+/** The next workspace, offered when a step finishes (SPEC 13.2 rule 4): nothing moves until it is taken. */
+type Offer = {
+  workspace: Workspace;
+  /** What finished. */
+  text: string;
+  /** The run whose results the offer opens. */
+  runId?: string;
+};
+
 /**
  * One project's workbench: the header and ribbon across the top (UI redesign, ADR-094), tree on
- * the left, viewer in the centre, settings on the right, status bar along the bottom.
+ * the left, viewer in the centre, settings on the right, status bar along the bottom. The ribbon
+ * and the viewer's mode are those of the workspace shown (SPEC 13.2, M19.2a); the tree, the
+ * panels and the setup are the same in all four.
  */
 function Workbench({
   projectId,
@@ -309,6 +323,9 @@ function Workbench({
   // The tree item whose settings are shown: "geometry", a group, or a spec item's id.
   // The open item; "mesh" stands for the mesh runs use (M15.2), which `selected` below names.
   const [picked, setSelected] = useState("geometry");
+  // The workspace shown (SPEC 13.2): it changes the ribbon and the viewer's mode, never the setup.
+  const [workspace, setWorkspace] = useState<Workspace>("prepare");
+  const [offer, setOffer] = useState<Offer | null>(null);
   const [geometryRefresh, setGeometryRefresh] = useState(0);
   // The side panels can be folded away to give the viewer the whole width.
   const [treeShown, setTreeShown] = useState(true);
@@ -354,16 +371,19 @@ function Workbench({
     const open = simulationList.find((s) => s.id === openSimulationId);
     setShownGeometryId(id);
     if (open?.geometryId !== id) setOpenSimulationId(simulationList.find((s) => s.geometryId === id)?.id ?? null);
-    setSelected("geometry");
+    openItem("geometry");
   }
 
-  /** Opens one of the project's simulations with its geometry. */
-  function pickSimulation(id: string, item = "simulation") {
+  /**
+   * Opens one of the project's simulations with its geometry, at one of its items. Its own row
+   * belongs to no workspace, so the one shown stays.
+   */
+  function pickSimulation(id: string, item = "simulation", runHasResults = false) {
     const picked = simulationList.find((s) => s.id === id);
     if (picked === undefined) return;
     setShownGeometryId(picked.geometryId);
     setOpenSimulationId(id);
-    setSelected(item);
+    openItem(item, picked.spec, runHasResults);
   }
 
   /** Opens a simulation just made: its geometry's unit is now locked, so the geometry is read again. */
@@ -396,6 +416,17 @@ function Workbench({
     signedOut,
   );
   const { run } = runs;
+
+  /**
+   * Opens a tree item and moves to the workspace it belongs to (SPEC 13.2 rule 2). `inSpec` is
+   * the setup that holds the item, when it was added by the edit that opens it; a run belongs to
+   * Results when it has results to read, and to Solve until then.
+   */
+  function openItem(item: string, inSpec: SimulationSpec | null = spec, runHasResults = run?.status === "succeeded") {
+    setSelected(item);
+    const place = placeOf(item, inSpec, runHasResults);
+    if (place !== null) setWorkspace(place.workspace);
+  }
   // What the result view shows: the chosen quantity and shape, as far as the run has them (a
   // steady-state thermal run, M5.1, has the temperature alone, undeformed).
   const shownChoice = run?.status === "succeeded" ? runChoice(run, resultChoice) : resultChoice;
@@ -491,9 +522,9 @@ function Workbench({
    * selection, a local size on edges its edges, a body or a local size on bodies the faces of
    * its bodies, and Bonds the faces of every tied bond.
    */
-  function select(id: string) {
+  function select(id: string, runHasResults?: boolean) {
     // Before the first run, the run's place is the simulation control (M15.3).
-    setSelected(id === "run" && runs.latest === null ? "control" : id);
+    openItem(id === "run" && runs.latest === null ? "control" : id, spec, runHasResults);
     if (spec === null) return;
     if (id === "bonds" && setup.kind === "open") {
       // Every tied bond's faces (M4.2), so the user sees where the bodies are joined.
@@ -523,9 +554,9 @@ function Workbench({
   function change(next: SimulationSpec) {
     if (spec !== null) {
       const group = groupOf(spec, selected);
-      if (group !== null && groupOf(next, selected) === null) setSelected(group);
+      if (group !== null && groupOf(next, selected) === null) openItem(group, next);
       if (localSizeOf(spec, selected) !== undefined && localSizeOf(next, selected) === undefined) {
-        setSelected(localSizeMesh(spec, selected)?.id ?? "mesh");
+        openItem(localSizeMesh(spec, selected)?.id ?? "mesh", next);
       }
       const local = localSizeOf(next, selected);
       if (local?.scope === "bodies") setSelection(new Set(bodyFaces(local)));
@@ -550,7 +581,7 @@ function Workbench({
             : [];
     const added = addLocalSize(spec, scope, tags, openMesh?.id);
     edit(added.spec);
-    setSelected(added.id);
+    openItem(added.id, added.spec);
     const item = localSizeOf(added.spec, added.id);
     if (item?.scope === "bodies") setSelection(new Set(bodyFaces(item)));
     else if (item?.scope === "edges") setEdgeSelection(new Set(item.tags));
@@ -561,7 +592,7 @@ function Workbench({
     if (spec === null) return;
     const added = addMaterial(spec, material);
     edit(added.spec);
-    setSelected(added.id);
+    openItem(added.id, added.spec);
   }
 
   /** Adds an item to a group; a new support, pressure or force takes the faces selected in the viewer. */
@@ -575,7 +606,7 @@ function Workbench({
           ? addSupport(spec, (type ?? "fixed") as SupportType, faces)
           : addLoad(spec, (type ?? "pressure") as LoadType, faces);
     edit(added.spec);
-    setSelected(added.id);
+    openItem(added.id, added.spec);
   }
 
   async function start() {
@@ -628,7 +659,7 @@ function Workbench({
           onAdd={() => {
             const added = addNamedMesh(spec);
             edit(added.spec);
-            setSelected(added.id);
+            openItem(added.id, added.spec);
           }}
         />
       );
@@ -656,7 +687,7 @@ function Workbench({
             onChoose: () => edit(chooseMesh(spec, named.id)),
             onDelete: () => {
               edit(deleteNamedMesh(spec, named.id));
-              setSelected("meshes");
+              openItem("meshes");
             },
           }}
           onChange={(next) => edit(updateNamedMesh(spec, named.id, next.mesh))}
@@ -696,7 +727,8 @@ function Workbench({
           requesting={runs.requesting}
           requestProblem={runs.requestProblem}
           onRun={(stopMultiplier) => {
-            setSelected("run");
+            // The run is watched in Solve; Results is offered when it has finished.
+            openItem("run", spec, false);
             void runs.start(undefined, stopMultiplier);
           }}
         />
@@ -731,7 +763,11 @@ function Workbench({
           onRerun={(id) => void runs.rerun(id)}
           onRunChanged={runs.replace}
           choice={shownChoice}
-          onChoiceChange={setResultChoice}
+          onChoiceChange={(next) => {
+            // Choosing what the model shows asks for the results: they are drawn in Results.
+            setResultChoice(next);
+            if (run.status === "succeeded") setWorkspace("results");
+          }}
           onSignedOut={signedOut}
         />
       );
@@ -771,7 +807,7 @@ function Workbench({
           onAdd={() => {
             const added = addCoordinateSystem(spec, systemUnit(unitSystem, "length"));
             edit(added.spec);
-            setSelected(added.id);
+            openItem(added.id, added.spec);
           }}
         />
       );
@@ -883,10 +919,10 @@ function Workbench({
   const solvingRun = runs.runs.find((r) => r.status === "solving") ?? null;
   const solving = solvingRun !== null;
 
-  /** Shows one of the simulation's runs in its panel (M15.3). */
+  /** Shows one of the simulation's runs in its panel (M15.3): in Results when it has results. */
   function showRun(id: string) {
     runs.show(id);
-    select("run");
+    select("run", runs.runs.find((r) => r.id === id)?.status === "succeeded");
   }
 
   /** Shows the run's results with another contour or shape, opening the run if it is not open. */
@@ -895,19 +931,100 @@ function Workbench({
     if (selected !== "run") select("run");
   }
 
-  const resultControls =
-    run?.status === "succeeded" ? (
-      <ResultRibbon
-        run={run}
-        choice={shownChoice}
-        onChange={showResult}
-        panels={resultPanels}
-        onPanelsChange={setResultPanels}
-        capture={capture}
-        tools={viewerTools}
-        units={resultUnits}
-      />
-    ) : null;
+  // What the ribbon's commands of the run shown read and call, while it has results.
+  const resultCommands = useResultCommands({
+    run: run?.status === "succeeded" ? run : null,
+    choice: shownChoice,
+    onChange: showResult,
+    panels: resultPanels,
+    onPanelsChange: setResultPanels,
+    capture,
+    tools: viewerTools,
+    units: resultUnits,
+  });
+
+  // Ctrl+1 to Ctrl+4 move between the workspaces by hand (SPEC 13.2 rule 2, 13.10).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+      const next = workspaceOfKey(event.key);
+      if (next === null) return;
+      event.preventDefault();
+      setWorkspace(next);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Finishing a step offers the next workspace and moves nowhere by itself (SPEC 13.2 rule 4): a
+  // mesh that becomes ready while Prepare is shown offers Model, and a run that finishes with
+  // results while another workspace is shown offers Results. What was already finished when the
+  // simulation opened offers nothing.
+  const shownWorkspace = useRef(workspace);
+  shownWorkspace.current = workspace;
+  const meshesSeen = useRef<Map<string, string> | null>(null);
+  const meshesLoaded = meshes.state.kind === "loaded";
+  const madeMeshes = meshes.meshes;
+  const meshCount = spec === null ? 0 : namedMeshes(spec).length;
+  const meshNames = useRef<(id: string) => string>(() => "The mesh");
+  meshNames.current = (id) => {
+    const name = spec === null ? undefined : namedMeshOf(spec, id)?.name;
+    return meshCount > 1 && name !== undefined ? `The mesh "${name}"` : "The mesh";
+  };
+  useEffect(() => {
+    if (!meshesLoaded) {
+      meshesSeen.current = null;
+      return;
+    }
+    const was = meshesSeen.current;
+    const now = new Map([...madeMeshes].map(([id, made]) => [id, `${made.id}:${made.status}`]));
+    meshesSeen.current = now;
+    if (was === null || shownWorkspace.current !== "prepare") return;
+    for (const [id, made] of madeMeshes) {
+      if (made.status === "ready" && was.get(id) !== now.get(id)) {
+        setOffer({ workspace: "model", text: `${meshNames.current(id)} is ready.` });
+      }
+    }
+  }, [meshesLoaded, madeMeshes]);
+  const runsSeen = useRef<Map<string, string> | null>(null);
+  const runsLoaded = runs.state.kind === "loaded";
+  const listedRuns = runs.runs;
+  useEffect(() => {
+    if (!runsLoaded) {
+      runsSeen.current = null;
+      return;
+    }
+    const was = runsSeen.current;
+    runsSeen.current = new Map(listedRuns.map((r) => [r.id, r.status]));
+    if (was === null || shownWorkspace.current === "results") return;
+    for (const finished of listedRuns) {
+      if (finished.status === "succeeded" && was.get(finished.id) !== "succeeded") {
+        setOffer({ workspace: "results", text: `${runName(finished)} has finished.`, runId: finished.id });
+      }
+    }
+  }, [runsLoaded, listedRuns]);
+  // An offer is made in the workspace shown and is over once another is, however it was reached,
+  // and with its simulation.
+  useEffect(() => {
+    void workspace;
+    setOffer(null);
+  }, [workspace]);
+  const setupId = setup.kind === "open" ? setup.id : null;
+  useEffect(() => {
+    void setupId;
+    setOffer(null);
+  }, [setupId]);
+
+  /** Takes the offer: its workspace, and for a finished run that run's results. */
+  function takeOffer(taken: Offer) {
+    setOffer(null);
+    if (taken.runId !== undefined) {
+      runs.show(taken.runId);
+      select("run", true);
+    } else {
+      setWorkspace(taken.workspace);
+    }
+  }
 
   if (project.state.kind === "unavailable") {
     return (
@@ -932,6 +1049,19 @@ function Workbench({
   const itemPanel = settings();
   // An item that is gone (for example after the setup was reloaded) shows the geometry instead.
   const showGeometry = itemPanel === null;
+  // The viewer's mode is the workspace's (SPEC 13.2 rule 1): Results draws the results of the run
+  // shown, whatever item is open; the others draw the model, or the mesh of a mesh that is open.
+  const showsResults = workspace === "results" && run?.status === "succeeded";
+  const hasResults = run?.status === "succeeded";
+  // What the ribbon marks as open: the geometry for an item that is gone, and the mesh runs use
+  // under the one name the ribbon knows it by.
+  const ribbonItem = showGeometry ? "geometry" : selected === chosenId ? "mesh" : selected;
+  // The switcher's marks follow the tree's (rule 3): the worst of each workspace's nodes.
+  const marks = workspaceMarks(
+    treeStatuses,
+    spec,
+    geometry === null ? null : { mark: geometryMarks[geometry.status], notes: geometry.status === "failed" && geometry.problem ? [geometry.problem] : [] },
+  );
   const triad = spec === null ? null : shownTriad(spec, selected);
   const openSupport = spec?.supports.find((s) => s.id === selected);
   const pickingSupportEdges =
@@ -956,6 +1086,7 @@ function Workbench({
           />
         }
         meter={<UsageMeter onOpen={onUsage} refresh={runs.latest?.status} />}
+        switcher={<WorkspaceSwitcher workspace={workspace} marks={marks} onChange={setWorkspace} />}
         theme={theme}
         onTheme={setTheme}
         treeShown={treeShown}
@@ -964,11 +1095,14 @@ function Workbench({
         onToggleSettings={() => setSettingsShown((was) => !was)}
       />
       <Ribbon
-        selected={showGeometry ? "geometry" : selected === chosenId ? "mesh" : selected}
+        workspace={workspace}
+        place={placeOf(ribbonItem, spec, hasResults)}
+        results={resultCommands}
+        selected={ribbonItem}
         open={spec !== null}
         analysis={spec?.analysis ?? null}
         multiBody={(spec?.bodies.length ?? 0) > 1}
-        hasResults={run?.status === "succeeded"}
+        hasResults={hasResults}
         onOpen={(item) => {
           select(item);
           setSettingsShown(true);
@@ -988,13 +1122,21 @@ function Workbench({
         }}
         solve={{
           run: () => {
-            setSelected("run");
+            // The run is watched in Solve; Results is offered when it has finished.
+            openItem("run", spec, false);
             void runs.start(undefined, DEFAULT_STOP_MULTIPLIER);
           },
           disabled: solving ? "The simulation is solving." : runs.requesting ? "Starting the run…" : runBlockers()[0]?.message ?? null,
         }}
         cancel={solvingRun !== null ? () => void runs.cancel(solvingRun.id) : null}
-        results={resultControls}
+        onHome={onHome}
+        units={{
+          value: unitSystem,
+          systems: UNIT_SYSTEMS,
+          onChange: (next) => void project.changeUnitSystem(next),
+          disabled: project.saving,
+        }}
+        tools={viewerTools}
       />
       <SimulationTree
         projectName={project.state.kind === "open" ? project.state.project.name : null}
@@ -1018,12 +1160,12 @@ function Workbench({
       />
       <Viewer
         geometry={geometry}
-        mesh={!showGeometry && spec !== null && namedMeshOf(spec, selected) !== undefined ? (meshes.meshes.get(selected) ?? null) : null}
-        result={
-          !showGeometry && selected === "run" && run?.status === "succeeded"
-            ? { run, ...shownChoice, units: resultUnits }
+        mesh={
+          !showsResults && !showGeometry && spec !== null && namedMeshOf(spec, selected) !== undefined
+            ? (meshes.meshes.get(selected) ?? null)
             : null
         }
+        result={showsResults ? { run, ...shownChoice, units: resultUnits } : null}
         selection={selection}
         onSelectionChange={setSelection}
         pickEdges={!showGeometry && spec !== null && (localSizeOf(spec, selected)?.scope === "edges" || pickingSupportEdges)}
@@ -1039,6 +1181,17 @@ function Workbench({
         triad={showGeometry ? null : triad}
         preview={showGeometry ? (stepPreview?.mesh ?? null) : null}
       />
+      {offer !== null && (
+        <div className="workspace-offer" role="status">
+          <span>{offer.text}</span>
+          <button type="button" className="workspace-offer-go" onClick={() => takeOffer(offer)}>
+            Go to {workspaceEntry(offer.workspace).name}
+          </button>
+          <button type="button" className="toast-close" aria-label="Close the offer" title="Stay here" onClick={() => setOffer(null)}>
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
       <SettingsPanel>
         {/* Kept mounted while hidden: it loads the geometry and follows its import. */}
         <div hidden={!showGeometry}>
@@ -1051,7 +1204,7 @@ function Workbench({
               putGeometry(uploaded);
               setShownGeometryId(uploaded.id);
               setOpenSimulationId(null);
-              setSelected("geometry");
+              openItem("geometry");
             }}
             refresh={geometryRefresh}
             onPreview={setStepPreview}
@@ -1065,12 +1218,13 @@ function Workbench({
         refresh={`${geometry?.id}:${geometry?.status}|${[...meshes.meshes.values()].map((m) => `${m.id}:${m.status}`).join(",")}|${runs.runs.map((r) => `${r.id}:${r.status}`).join(",")}`}
         onOpen={(job) => {
           if (job.simulationId !== null && simulationList.some((s) => s.id === job.simulationId)) {
-            pickSimulation(job.simulationId, job.type === "report" ? "report" : "run");
+            // A run that has finished with results opens in Results; one still solving, in Solve.
+            pickSimulation(job.simulationId, job.type === "report" ? "report" : "run", job.status === "succeeded");
             // The job's own run opens once the simulation's runs are loaded (M15.3).
             if (job.runId !== null) setWantedRun(job.runId);
           } else if (job.geometryId !== null) {
             pickGeometry(job.geometryId);
-            if (job.type === "mesh") setSelected("mesh");
+            if (job.type === "mesh") openItem("mesh");
           }
           setSettingsShown(true);
         }}

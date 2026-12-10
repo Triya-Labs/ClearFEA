@@ -5,6 +5,11 @@
 // bands, is an entry too, with its control as what it does. An entry is the same whatever the
 // workbench shows; how it looks now (greyed, marked, pressed, under another label) is worked out
 // from the context it is drawn in.
+//
+// Since M19.2a an entry's name is the one SPEC 13.3 gives the command. Where the ribbon has
+// several controls for one command of 13.3 (the legend's colours, bands and range; the
+// animation's play, stop and speed), they are that one entry's parts, drawn together under its
+// name and each under its own label (ADR-173 reading 2, ADR-176).
 
 import type { AnalysisType, IsotropicMaterial, LocalMeshScope, RunView } from "@clearfea/spec";
 import type { LucideIcon } from "lucide-react";
@@ -47,8 +52,9 @@ type Entry<Context> = {
   /** Null for a list, which is drawn with its label and no icon. */
   icon: LucideIcon | null;
   level: Level;
-  /** Where SPEC 13.3 places it: the workspace, and the tab and the group by their names there. */
-  workspace: Workspace;
+  /** Where SPEC 13.3 places it: the workspace, and the tab and the group by their names there.
+   * A command of the Tools tab, which is the same in every workspace, names "every". */
+  workspace: Workspace | "every";
   tab: string;
   group: string;
   /** True for a command of a later block, drawn greyed (SPEC 13.2 rule 6). */
@@ -97,6 +103,12 @@ export type WorkbenchContext = {
   solve: { run: () => void; disabled: string | null };
   /** Cancels the running job, or null when none is running. */
   cancel: (() => void) | null;
+  /** Goes to the list of projects, the start page's place until it is built. */
+  onHome: () => void;
+  /** The project's unit system: the systems offered, the one chosen and how to choose another. */
+  units: { value: string; systems: readonly { id: string; name: string }[]; onChange: (system: string) => void; disabled: boolean };
+  /** The viewer's own tools, which the Tools tab works. */
+  tools: MutableRefObject<ViewerTools | null>;
 };
 
 /** What the commands of a finished run's results read and call: the run shown and its view. */
