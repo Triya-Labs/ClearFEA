@@ -16,6 +16,7 @@ SPEC 4.12 holds back are refused with the block they arrive with.
 Pure: no Gmsh, no engine import.
 """
 
+import json
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -143,6 +144,18 @@ def _direction(vector: Sequence[float], what: str, where: str) -> None:
         raise RecipeRefused(f"{where}: the {what} must be a direction, not {list(vector)}.")
 
 
+def _finite(value: Any, where: str, path: str = "") -> None:
+    """Refuses a number that is not finite (NaN or an infinity), naming the field it is in."""
+    if isinstance(value, float) and not math.isfinite(value):
+        raise RecipeRefused(f"{where}: {path or 'a value'} must be a finite number, not {value}.")
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            _finite(item, where, f"{path}.{key}" if path else str(key))
+    elif isinstance(value, list):
+        for n, item in enumerate(value):
+            _finite(item, where, f"{path}.{n}" if path else str(n))
+
+
 def read_recipe(data: Any) -> PrepRecipe:
     """Reads a recipe (a mapping, as JSON gives it) or refuses it, naming what is wrong."""
     if not isinstance(data, Mapping):
@@ -153,7 +166,7 @@ def read_recipe(data: Any) -> PrepRecipe:
     version = data.get("version")
     if "version" not in data:
         raise RecipeRefused(f"The recipe has no version; this server reads version {VERSION}.")
-    if version != VERSION or isinstance(version, bool):
+    if type(version) is not int or version != VERSION:
         raise RecipeRefused(
             f"A prep recipe of version {version!r} cannot be read: this server reads version "
             f"{VERSION}."
@@ -175,8 +188,10 @@ def read_recipe(data: Any) -> PrepRecipe:
         model = STEP_MODELS[kind]
         where = _where(index, kind)
         _unknown_fields(step, model, where)
+        _finite(step, where)
         try:
-            parsed = model.model_validate(step)
+            # Strict, as JSON reads: a number is a number, never "0.001", true or "1".
+            parsed = model.model_validate_json(json.dumps(step), strict=True)
         except ValidationError as error:
             raise RecipeRefused(f"{where}: {_error(error)}.") from None
         for name in ("normal",):
@@ -184,10 +199,12 @@ def read_recipe(data: Any) -> PrepRecipe:
             if vector is not None:
                 _direction(vector, name, where)
         read.append(parsed)
-    ids = [str(s.id) for s in read]
-    for index, step_id in enumerate(ids):
-        if step_id in ids[:index]:
+    seen: set[str] = set()
+    for index, step in enumerate(read):
+        step_id = str(step.id)
+        if step_id in seen:
             raise RecipeRefused(f"{_where(index)}: the step id '{step_id}' is used twice.")
+        seen.add(step_id)
     heals = [i for i, s in enumerate(read) if isinstance(s, HealStep)]
     if heals and heals != [0]:
         raise RecipeRefused(

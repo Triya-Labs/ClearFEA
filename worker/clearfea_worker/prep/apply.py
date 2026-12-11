@@ -54,6 +54,12 @@ APPLY_INPUT = "prepare.json"
 APPLIED = "applied.json"
 #: The preparation's model, in the job folder.
 MODEL = "model.brep"
+#: An imprint's tolerance is refused from this fraction of the model's diagonal: a tolerance that
+#: large would merge features of the bodies themselves, or, larger still, imprint nothing.
+IMPRINT_TOLERANCE_LIMIT = 0.01
+#: An imprint leaves every body's volume as it was, to this fraction: bodies that touch are only
+#: cut. A body whose volume changes more had a gap the tolerance closed (ADR-221).
+IMPRINT_VOLUME_RTOL = 1e-6
 #: The Gmsh option that sets the fuzzy value of OpenCASCADE's boolean operations.
 BOOLEAN_TOLERANCE = "Geometry.ToleranceBoolean"
 
@@ -89,6 +95,12 @@ def _diagonal(gmsh: Any) -> float:
 def found_rows(rows: Mapping[str, Sequence[Mapping[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
     """The model's bodies, faces and edges as a target's fingerprint is compared with them."""
 
+    owners: dict[str, dict[int, set[int]]] = {"faces": {}, "edges": {}}
+    for body in rows["bodies"]:
+        for kind, key in (("faces", "face_tags"), ("edges", "edge_tags")):
+            for tag in body.get(key) or []:
+                owners[kind].setdefault(int(tag), set()).add(int(body["tag"]))
+
     def of(kind: str, size: str, type_: str | None) -> list[dict[str, Any]]:
         return [
             {
@@ -96,6 +108,11 @@ def found_rows(rows: Mapping[str, Sequence[Mapping[str, Any]]]) -> dict[str, lis
                 "type": type_ or str(r["type"]),
                 "size": float(r[size]),
                 "centre": [float(c) for c in r["centroid"]],
+                # The bodies the entity belongs to: two bodies' coincident faces and edges are
+                # told apart by them.
+                "bodies": sorted(
+                    {int(r["tag"])} if kind == "bodies" else owners[kind].get(int(r["tag"]), set())
+                ),
             }
             for r in rows[kind]
         ]
@@ -132,19 +149,25 @@ def _same(a: Mapping[str, Any], b: Mapping[str, Any], diagonal: float) -> bool:
 
 
 def removed(
-    before: dict[str, list[dict[str, Any]]], after: dict[str, list[dict[str, Any]]], diagonal: float
+    before: dict[str, list[dict[str, Any]]],
+    after: dict[str, list[dict[str, Any]]],
+    diagonal: float,
+    origin: Mapping[int, int | None],
 ) -> dict[str, list[int]]:
     """The entities of ``before`` that ``after`` does not hold as they were, by their tags.
 
-    Paired one to one: two bodies' coincident faces (a face of each where they touch) are two
-    entities, and one of them left as it was does not stand for the other. A pair of the same tag
-    is taken first.
+    ``origin`` gives each body of ``after`` the body of ``before`` it comes from (None for none).
+    An entity is held as it was when an entity of ``after`` is the same to the hand-over's 1e-9
+    and belongs to the bodies that came from the ones it belonged to. So where bodies touch, the
+    face or edge of each is its own: a body suppressed beside another takes its own coincident
+    edges away, never its neighbour's. Paired one to one, the same tag first.
     """
     gone: dict[str, list[int]] = {}
     for kind in ("bodies", "faces", "edges"):
         left = list(before[kind])
         for b in sorted(after[kind], key=lambda r: int(r["tag"])):
-            twins = [a for a in left if _same(a, b, diagonal)]
+            from_bodies = sorted({origin.get(t) for t in b["bodies"]}, key=lambda t: (t is None, t))
+            twins = [a for a in left if _same(a, b, diagonal) and list(a["bodies"]) == from_bodies]
             if twins:
                 twin = next((a for a in twins if int(a["tag"]) == int(b["tag"])), twins[0])
                 left.remove(twin)
@@ -226,6 +249,13 @@ def imprint(
         targets = [int(b["tag"]) for b in rows["bodies"]]
     if len(targets) < 2:
         raise StepFailed("Imprint needs at least two bodies.")
+    if step.tolerance >= IMPRINT_TOLERANCE_LIMIT * diagonal:
+        raise StepFailed(
+            f"The imprint tolerance is too large for this model: it must be under "
+            f"{IMPRINT_TOLERANCE_LIMIT:.0%} of the model's size (the diagonal of its box). "
+            "Imprint is for bodies that touch; lower the tolerance."
+        )
+    volumes = {t: float(occ.getMass(3, t)) for t in targets}
     tolerance = gmsh.option.getNumber(BOOLEAN_TOLERANCE)
     gmsh.option.setNumber(BOOLEAN_TOLERANCE, float(step.tolerance))
     try:
@@ -242,6 +272,15 @@ def imprint(
                 "bodies that touch. Remove the overlap first."
             )
         images.append(solids[0])
+    for tag, image in zip(targets, images, strict=True):
+        after = float(occ.getMass(3, image))
+        change = abs(after - volumes[tag]) / volumes[tag] if volumes[tag] > 0 else abs(after)
+        if change > IMPRINT_VOLUME_RTOL:
+            raise StepFailed(
+                f"Imprinting would change the volume of body {tag} by {change:.2g} of it: the "
+                "tolerance closes a gap between bodies that do not touch, and moves their faces "
+                "to do it. Lower the tolerance below the gap, or close the gap in your CAD system."
+            )
     shared = sum(
         1
         for _, face in gmsh.model.getEntities(2)
@@ -414,6 +453,7 @@ def apply(job_dir: Path) -> dict[str, Any]:
             notes = _read(gmsh, brep, prepared_healing)
             rows = gmsh_rows(notes)
             names = {}
+            came_from: dict[int, int | None] = {}
             for body in rows["bodies"]:
                 tag = int(body["tag"])
                 twin = next(
@@ -426,12 +466,13 @@ def apply(job_dir: Path) -> dict[str, Any]:
                     None,
                 )
                 names[tag] = named.get(twin, "") if twin is not None else ""
+                came_from[tag] = origin.get(twin, twin) if twin is not None else None
             outcomes.append(
                 _outcome(
                     step,
                     "applied",
                     after=counts(rows),
-                    removed=removed(before, found_rows(rows), diagonal),
+                    removed=removed(before, found_rows(rows), diagonal, came_from),
                     volumeAfter=volume(rows),
                     **start,
                     **extra,

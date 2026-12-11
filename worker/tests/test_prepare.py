@@ -103,7 +103,25 @@ def named_plate(path: Path, validation: bool = False) -> Path:
     return path
 
 
-MODELS = {"plate": plate, "two-blocks": two_blocks, "block-on-plate": block_on_plate}
+def three_blocks(o: Any) -> None:
+    # Three 30 x 20 x 20 mm blocks in a row, each touching the next.
+    for x in (0, 30, 60):
+        o.addBox(x, 0, 0, 30, 20, 20)
+
+
+def block_over_gap(o: Any) -> None:
+    # The block on the plate of block_on_plate, 0.05 mm above it: they do not touch.
+    o.addBox(0, 0, 0, 100, 100, 20)
+    o.addBox(60, 60, 20.05, 80, 80, 30)
+
+
+MODELS = {
+    "plate": plate,
+    "two-blocks": two_blocks,
+    "block-on-plate": block_on_plate,
+    "three-blocks": three_blocks,
+    "block-over-gap": block_over_gap,
+}
 
 
 # ---- recipes ------------------------------------------------------------------------------------
@@ -217,6 +235,19 @@ def test_a_malformed_field_is_refused_where_it_is() -> None:
     message = refused(recipe({**split(), "keep": "left"}))
     assert "Step 1 (split)" in message and "keep" in message
     assert "normal" in refused(recipe({**split(), "normal": [0.0, 0.0, 0.0]}))
+
+
+def test_a_number_must_be_a_finite_number_given_as_one() -> None:
+    nan = refused(recipe({**split(), "point": [math.nan, 0.0, 0.0]}))
+    assert "Step 1 (split)" in nan and "point.0" in nan and "finite" in nan
+    infinite = refused(recipe({**IMPRINT, "tolerance": math.inf}))
+    assert "Step 1 (imprint)" in infinite and "tolerance" in infinite and "finite" in infinite
+    assert "point.0" in refused(recipe({**split(), "point": ["0.05", 0.0, 0.0]}))
+    assert "normal.0" in refused(recipe({**split(), "normal": [True, 0.0, 0.0]}))
+    body = {**PLATE, "tag": "1"}
+    assert "body.tag" in refused(recipe(split(body=body)))
+    assert "tag" in refused(recipe(split(body={**PLATE, "tag": 1.0})))
+    assert "reads version 1" in refused({"version": 1.0, "steps": []})
 
 
 def test_heal_is_first_and_once_and_ids_are_unique() -> None:
@@ -661,3 +692,59 @@ def test_the_first_preparation_s_recipe_gives_the_model_as_imported_with_its_hea
     assert first["healing"]["options"]["sewFaces"] is True
     assert json.loads((made / "topology.json").read_text()) == first
     assert (made / "display.bin").read_bytes() == (imported / "display.bin").read_bytes()
+
+
+def test_an_imprint_that_would_close_a_gap_fails_instead_of_moving_a_face(
+    folder: Path, steps: dict[str, Path]
+) -> None:
+    """A tolerance larger than the gap between two bodies would move the block's face onto the
+    plate and change its volume: the step fails, and says why (ADR-221)."""
+    made = preparing.prepare_geometry(
+        steps["block-over-gap"], folder / "gap", None, recipe(IMPRINT), preview=True
+    )
+    (step,) = made.result.steps
+    assert step.status == "failed" and "gap" in step.message and "volume" in step.message
+    narrow = {**IMPRINT, "tolerance": 0.01 * MM}
+    made = preparing.prepare_geometry(
+        steps["block-over-gap"], folder / "gap-narrow", None, recipe(narrow), preview=True
+    )
+    (step,) = made.result.steps
+    assert step.status == "applied" and step.interfaces == 0
+    huge = {**IMPRINT, "tolerance": 1e3}
+    made = preparing.prepare_geometry(
+        steps["block-on-plate"], folder / "huge", None, recipe(huge), preview=True
+    )
+    (step,) = made.result.steps
+    assert step.status == "failed" and "too large" in step.message
+
+
+def test_a_body_suppressed_between_two_takes_away_its_own_faces_and_edges(
+    folder: Path, steps: dict[str, Path]
+) -> None:
+    """The middle block's faces and edges where it touches its neighbours coincide with theirs;
+    the preview names the middle block's own."""
+    importing.import_geometry(steps["three-blocks"], folder / "imported" / "three", None)
+    topology = json.loads((folder / "imported" / "three" / "topology.json").read_text())
+    middle = next(
+        b["tag"]
+        for b in topology["bodies"]
+        if b["fingerprint"]["centre"][0] == pytest.approx(45 * MM, abs=1e-9)
+    )
+    own_faces = sorted(f["tag"] for f in topology["faces"] if f["bodies"] == [middle])
+    of_face = {f["tag"]: f["bodies"] for f in topology["faces"]}
+    own_edges = sorted(
+        e["tag"] for e in topology["edges"] if all(of_face[f] == [middle] for f in e["faces"])
+    )
+    assert len(own_faces) == 6 and len(own_edges) == 12
+    gone = {
+        "id": "suppress-middle",
+        "kind": "suppress_body",
+        "bodies": [target(middle, [45 * MM, 10 * MM, 10 * MM], 30 * 20 * 20 * MM3)],
+    }
+    made = preparing.prepare_geometry(
+        steps["three-blocks"], folder / "three", None, recipe(gone), preview=True
+    )
+    (step,) = made.result.steps
+    assert step.removed.bodies == [middle]
+    assert step.removed.faces == own_faces
+    assert step.removed.edges == own_edges
