@@ -33,11 +33,13 @@ export function apiRequest<T>(
   path: string,
   validate: ((value: unknown) => Validation<T>) | null,
   body?: unknown,
+  options?: { keepalive?: boolean },
 ): Promise<ApiResult<T>> {
   return send(path, validate, {
     method,
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    ...options,
   });
 }
 

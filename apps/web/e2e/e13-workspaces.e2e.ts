@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject } from "./home";
+import { newProject, saveWithEnter } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -67,8 +67,9 @@ function treeRow(page: Page, label: string): Locator {
   return page.getByRole("navigation", { name: "Simulation tree" }).getByRole("button", { name: new RegExp(`^${label},`) });
 }
 
+/** Enter saves the panel's changes (M19.12b); the header then says they are stored. */
 async function saved(page: Page): Promise<void> {
-  await expect(page.getByText("All changes saved.")).toBeVisible();
+  await saveWithEnter(page);
 }
 
 /** The switcher's tab of a workspace; its name carries the workspace's mark after a comma. */
@@ -190,6 +191,9 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
     await page.getByRole("button", { name: "Add a fixed support" }).click();
     await expect(page.getByRole("region", { name: "Fixed support", exact: true }).getByText(String(end), { exact: true })).toBeVisible();
     await saved(page);
+    // Enter left the keys in the support's name field, where no workbench key works (ADR-203):
+    // the user clicks away from the field first, here on the panel's title.
+    await page.getByRole("complementary", { name: "Settings" }).getByRole("heading", { name: "Fixed support" }).click();
     // The support's own node belongs to Supports, from any workspace.
     await page.keyboard.press("Control+3");
     await expectWorkspace(page, "Solve");
@@ -247,7 +251,7 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
   await test.step("a finished run offers Results and stays in Solve; its node in the tree opens Results", async () => {
     await treeRow(page, "Solver").click();
     await expectWorkspace(page, "Solve", "Solve");
-    const control = page.getByRole("region", { name: "Simulation control", exact: true });
+    const control = page.getByRole("region", { name: "Solver", exact: true });
     await expect(control.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     await control.getByRole("button", { name: "Run", exact: true }).click();
     const run = page.getByRole("complementary", { name: "Settings" }).getByRole("region", { name: "Run", exact: true });

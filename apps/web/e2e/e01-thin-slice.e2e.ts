@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, userMenu } from "./home";
+import { newProject, saveWithEnter, userMenu } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -121,8 +121,9 @@ function logoPng(width: number, height: number): Buffer {
   ]);
 }
 
+/** Enter saves the panel's changes (M19.12b); the header then says they are stored. */
 async function saved(page: Page): Promise<void> {
-  await expect(page.getByText("All changes saved.")).toBeVisible();
+  await saveWithEnter(page);
 }
 
 test("E-01: from a STEP file to a stress contour in the browser", async ({ page }) => {
@@ -215,7 +216,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
 
   await test.step("a second named mesh, then back to one (M15.2)", async () => {
     await treeRow(page, "Mesh").click();
-    await settings.getByRole("region", { name: "Meshes", exact: true }).getByRole("button", { name: "Add mesh" }).click();
+    await settings.getByRole("region", { name: "Mesh", exact: true }).getByRole("button", { name: "Add mesh" }).click();
     await expect(treeRow(page, "Mesh 2")).toBeVisible();
     await expect(treeRow(page, "Mesh 1 \\(used by runs\\)")).toBeVisible();
     await saved(page);
@@ -227,7 +228,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
   await test.step("run and see the von Mises contour", async () => {
     // How the run is solved is the simulation control (M15.3); the run then opens in its own panel.
     await treeRow(page, "Solver").click();
-    const control = settings.getByRole("region", { name: "Simulation control", exact: true });
+    const control = settings.getByRole("region", { name: "Solver", exact: true });
     const run = settings.getByRole("region", { name: "Run", exact: true });
     await expect(control.getByRole("region", { name: "Before running", exact: true })).toHaveCount(0);
     // The estimate before the run (M2.12): memory and time; no machine size is shown (M18.4).
@@ -238,11 +239,11 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     // In Simple mode the solver is chosen automatically (SPEC 10.1): it is chosen in Advanced.
     const modes = settings.getByRole("group", { name: "Interface mode" });
     if (SIMPLE) {
-      await expect(control.getByRole("region", { name: "Solver", exact: true })).toHaveCount(0);
+      await expect(control.getByRole("region", { name: "Equation solver", exact: true })).toHaveCount(0);
       await modes.getByRole("radio", { name: "Advanced" }).check();
     }
     // The equation solver (ADR-063): PaStiX by default; an iterative one shows its accuracy note.
-    const solver = control.getByRole("region", { name: "Solver", exact: true });
+    const solver = control.getByRole("region", { name: "Equation solver", exact: true });
     const choice = solver.getByLabel("Equation solver");
     await expect(choice).toHaveValue("pastix");
     await choice.selectOption("iterative_cholesky");

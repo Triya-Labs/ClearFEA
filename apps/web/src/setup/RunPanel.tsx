@@ -27,7 +27,7 @@
 // From M8.7 (ADR-083) the owner can make a read-only link to a succeeded run, and revoke it; the
 // shared run's page shows the same results through RunResults. Since M15.3 (ADR-136) a
 // simulation has many runs: the solver, estimate, stop limit and Run button are the
-// Simulation control panel, and each run has its own panel with its progress, results and record.
+// Solver panel (the simulation control), and each run has its own panel with its progress, results and record.
 // Numbers only: no verdict is ever drawn from them (CLAUDE.md).
 
 import {
@@ -92,6 +92,7 @@ import {
   SAFETY_FACTOR_CAP,
 } from "../viewer/resultFields";
 import { Notes } from "./ItemPanels";
+import { WithHelp } from "./help";
 import { RawOutput } from "./RawOutput";
 import { RunExport } from "./RunExport";
 import { ShareLink } from "./ShareLink";
@@ -227,17 +228,19 @@ function SolverChoice({
   const limit = (s: Solver) =>
     runSolverProblem(s, kind) === null ? `up to ${count(maxElements(s, order, kind))} elements` : "not for modal analysis";
   return (
-    <section aria-label="Solver">
-      <label className="field">
-        Equation solver
-        <select value={solver} onChange={(event) => onChange(event.target.value as Solver)}>
-          {SOLVERS.map((s) => (
-            <option key={s} value={s}>
-              {SOLVER_LABELS[s]} ({SOLVER_KINDS[s]}), {limit(s)}
-            </option>
-          ))}
-        </select>
-      </label>
+    <section aria-label="Equation solver">
+      <WithHelp topic="solver" label="Equation solver">
+        <label className="field">
+          Equation solver
+          <select value={solver} onChange={(event) => onChange(event.target.value as Solver)}>
+            {SOLVERS.map((s) => (
+              <option key={s} value={s}>
+                {SOLVER_LABELS[s]} ({SOLVER_KINDS[s]}), {limit(s)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </WithHelp>
       <p className="field-hint">
         Element limits are for {words} elements on a {limitMemoryText()} machine
         {modal && ` in a modal analysis of up to ${MAX_MODES} modes`}, from the solver benchmark of a stocky block; a
@@ -294,17 +297,19 @@ function Estimate({
         <dt>Time</dt>
         <dd>about {duration(estimate.seconds)}</dd>
       </dl>
-      <label className="field">
-        Stop limit (× the estimated time)
-        <input
-          type="number"
-          min={MIN_STOP_MULTIPLIER}
-          max={MAX_STOP_MULTIPLIER}
-          step={0.25}
-          value={multiplier}
-          onChange={(event) => onMultiplierChange(event.target.value)}
-        />
-      </label>
+      <WithHelp topic="solver" label="Stop limit">
+        <label className="field">
+          Stop limit (× the estimated time)
+          <input
+            type="number"
+            min={MIN_STOP_MULTIPLIER}
+            max={MAX_STOP_MULTIPLIER}
+            step={0.25}
+            value={multiplier}
+            onChange={(event) => onMultiplierChange(event.target.value)}
+          />
+        </label>
+      </WithHelp>
       <p className="field-hint" data-testid="stop-limit-hint">
         {factor === null
           ? `Enter a multiplier from ${MIN_STOP_MULTIPLIER} to ${MAX_STOP_MULTIPLIER}.`
@@ -1146,14 +1151,20 @@ export function SimulationControlPanel({
   const kind = specRunKind(currentSpec);
   const solverShown = levelShown(useMode(), SOLVER_LEVEL) || runSolverProblem(solver, kind) !== null;
   return (
-    <section className="setup-panel" aria-label="Simulation control">
-      <h2 className="pane-title">Simulation control</h2>
+    <section className="setup-panel" aria-label="Solver">
+      <h2 className="pane-title">Solver</h2>
       <p className="field-hint">
         A run solves the setup as it is saved now, on {meshName}, and keeps a frozen copy of it. Change anything and run
         again to make another run; earlier runs and their results stay under Runs.
       </p>
-      {solverShown && <SolverChoice solver={solver} order={meshOrder} kind={kind} onChange={onSolverChange} />}
       <Estimate state={estimate} multiplier={multiplier} onMultiplierChange={setMultiplier} />
+      {/* The equation solver is an L2 setting (SPEC 10.1): after the rest, in Advanced (13.7). */}
+      {solverShown && (
+        <details className="panel-advanced" open>
+          <summary>Advanced</summary>
+          <SolverChoice solver={solver} order={meshOrder} kind={kind} onChange={onSolverChange} />
+        </details>
+      )}
       <button
         type="button"
         onClick={() => factor !== null && onRun(factor)}

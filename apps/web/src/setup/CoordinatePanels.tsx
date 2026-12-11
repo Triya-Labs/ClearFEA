@@ -12,8 +12,7 @@ import {
   systemAxes,
   type Vector3,
 } from "@clearfea/spec";
-import { QuantityInput } from "../units/QuantityInput";
-import { NumberField, TextField } from "./fields";
+import { NumberField, QuantityField, TextField } from "./fields";
 import { Notes } from "./ItemPanels";
 import { type ItemStatus, removeItem, updateCoordinateSystem } from "./spec";
 
@@ -50,6 +49,7 @@ function DirectionField({
       {displacementAxes.map((axis) => (
         <NumberField
           key={axis}
+          help="coordinates"
           label={axis}
           value={value[axis]}
           hint={axis === "x" ? hint : undefined}
@@ -82,7 +82,7 @@ export function CoordinateSystemPanel({
     <section className="setup-panel" aria-label="Coordinate system">
       <h2 className="pane-title">Coordinate system</h2>
       <Notes status={status} />
-      <TextField label="Name" rename value={system.name} onChange={(name) => set({ name })} />
+      <TextField help="coordinates" label="Name" rename value={system.name} onChange={(name) => set({ name })} />
       <p className="field-hint">
         A Cartesian system: x along the x direction, y at right angles to it in the plane of the two directions, z
         at right angles to both (right-handed). Directions are in global axes and of any length.
@@ -90,8 +90,9 @@ export function CoordinateSystemPanel({
       <fieldset className="setup-components">
         <legend>Origin (global coordinates)</legend>
         {displacementAxes.map((axis) => (
-          <QuantityInput
+          <QuantityField
             key={axis}
+            help="coordinates"
             label={axis}
             kind="length"
             value={system.origin[axis]}

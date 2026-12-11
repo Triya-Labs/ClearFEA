@@ -270,6 +270,22 @@ const tree = () => within(screen.getByRole("navigation", { name: "Simulation tre
 const header = () => within(screen.getByRole("banner"));
 const settings = () => within(screen.getByRole("complementary", { name: "Settings" }));
 
+/**
+ * Presses Enter in the open panel, as a user does after typing (M19.12b): in its first field, or
+ * on the Save of its unsaved changes when it has no field to type in.
+ */
+function pressEnter() {
+  const panel = screen.getByRole("complementary", { name: "Settings" });
+  const field = panel.querySelector<HTMLElement>(
+    '.setup-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .setup-panel select',
+  );
+  if (field !== null) fireEvent.keyDown(field, { key: "Enter" });
+  else {
+    const save = within(panel).queryByRole("button", { name: "Save" });
+    if (save !== null) fireEvent.click(save);
+  }
+}
+
 beforeEach(() => {
   window.history.replaceState(null, "", "/app/p/p1");
   scene.events.length = 0;
@@ -329,6 +345,7 @@ describe("setup tree", () => {
     fireEvent.change(settings().getByLabelText("Poisson's ratio"), { target: { value: "0.3" } });
     expect(await screen.findByRole("button", { name: "Material 1, complete" })).toBeTruthy();
     expect(tree().getByRole("button", { name: "Materials, complete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.materials[0]?.poissonsRatio).toBe(0.3));
     expect(sent.at(-1)?.materials).toEqual([
       {
@@ -356,6 +373,7 @@ describe("setup tree", () => {
     expect(settings().getByText("Enter a value above -1 and below 0.5.")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Young's modulus"), { target: { value: "-5" } });
     expect(settings().getByText("Enter a value greater than 0.")).toBeTruthy();
+    pressEnter();
     await waitFor(() => expect(sent.length).toBeGreaterThan(0));
     expect(sent.at(-1)?.materials[0]).toMatchObject({ youngsModulus: null, poissonsRatio: null });
   });
@@ -377,6 +395,7 @@ describe("setup tree", () => {
     fireEvent.click(library.getByRole("button", { name: "Add this material" }));
     expect(await tree().findByRole("button", { name: "Aluminium alloy 6061, complete" })).toBeTruthy();
     const original = materialLibrary.materials.find((m) => m.id === "lib-al-6061");
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.materials).toEqual([{ ...original, id: "material-1" }]));
     expect(sent.at(-1)?.bodies).toEqual([{ tag: 1, material: "material-1" }]);
     expect(settings().getByLabelText("Young's modulus unit")).toHaveProperty("value", "ksi");
@@ -384,9 +403,11 @@ describe("setup tree", () => {
 
     // A changed value no longer matches the source, so the source is dropped; a new name is not a new value.
     fireEvent.change(settings().getByLabelText("Name"), { target: { value: "Bracket 6061" } });
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.materials[0]?.name).toBe("Bracket 6061"));
     expect(sent.at(-1)?.materials[0]?.source).toBe(original?.source);
     fireEvent.change(settings().getByLabelText("Poisson's ratio"), { target: { value: "0.34" } });
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.materials[0]?.poissonsRatio).toBe(0.34));
     expect(sent.at(-1)?.materials[0]).not.toHaveProperty("source");
     expect(settings().queryByText(/^Values from/)).toBeNull();
@@ -479,6 +500,7 @@ describe("setup tree", () => {
 
     fireEvent.change(settings().getByLabelText("Material of Body 2"), { target: { value: "aluminium" } });
     expect(tree().getByRole("button", { name: "Geometry, complete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.bodies).toEqual([
         { tag: 1, material: "steel" },
@@ -536,14 +558,17 @@ describe("setup tree", () => {
 
     fireEvent.click(settings().getByRole("button", { name: "Accept the bond Base plate to Lug" }));
     expect(tree().getByRole("button", { name: "Connections, complete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.bonds).toEqual([{ faces: [3, 7], status: "accepted" }]));
 
     fireEvent.click(settings().getByRole("button", { name: "Remove the bond Base plate to Lug" }));
     expect(bond().getByText("Faces 3 and 7, 400 mm². Removed, not tied.")).toBeTruthy();
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.bonds).toEqual([{ faces: [3, 7], status: "removed" }]));
     expect(settings().getByRole("button", { name: "Show every tied bond" })).toHaveProperty("disabled", true);
 
     fireEvent.click(settings().getByRole("button", { name: "Restore the bond Base plate to Lug" }));
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.bonds).toEqual([{ faces: [3, 7], status: "accepted" }]));
 
     // Showing a bond selects its two faces.
@@ -601,6 +626,7 @@ describe("setup tree", () => {
     fireEvent.click(settings().getByRole("button", { name: "Use the selected face" }));
     fireEvent.change(settings().getByLabelText("Magnitude"), { target: { value: "2.5" } });
     expect(tree().getByRole("button", { name: "Pressure 1, complete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ magnitude: { value: 2.5, unit: "MPa" } }));
     expect(sent.at(-1)?.loads[0]).toMatchObject({ faces: [7] });
     expect(sent.at(-1)?.supports).toEqual([{ id: "fixed-1", type: "fixed", name: "Fixed support 1", faces: [3] }]);
@@ -628,6 +654,7 @@ describe("setup tree", () => {
     expect(scene.edgeSelections.at(-1)).toEqual([6]);
     fireEvent.click(settings().getByRole("button", { name: "Use the selected edge" }));
     expect(tree().getByRole("button", { name: "Fixed support 1, complete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.supports).toEqual([{ id: "fixed-1", type: "fixed", name: "Fixed support 1", faces: [], edges: [6] }]),
     );
@@ -674,6 +701,7 @@ describe("setup tree", () => {
     expect((filters().getByRole("button", { name: "Edge" }) as HTMLButtonElement).disabled).toBe(true);
     act(() => scene.events[0]?.onPick(7));
     fireEvent.click(settings().getByRole("button", { name: "Use the selected face" }));
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ faces: [7] }));
 
     // A fixed support takes faces or edges: its own choice and the filter are one.
@@ -703,6 +731,7 @@ describe("setup tree", () => {
     expect(settings().getByText("Enter the z displacement or set it free.")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("z displacement"), { target: { value: "0.5" } });
     expect(tree().getByRole("button", { name: "Prescribed displacement 1, complete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.supports).toEqual([
         {
@@ -721,6 +750,7 @@ describe("setup tree", () => {
     fireEvent.click(settings().getByRole("button", { name: "Add a frictionless support" }));
     expect(settings().getByRole("heading", { name: "Frictionless support" })).toBeTruthy();
     expect(settings().getByText(/slide in its plane/)).toBeTruthy();
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.supports[1]).toEqual({
         id: "frictionless-1",
@@ -745,6 +775,7 @@ describe("setup tree", () => {
     expect(settings().getByText("Enter the foundation stiffness.")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Foundation stiffness"), { target: { value: "20" } });
     expect(tree().getByRole("button", { name: "Elastic support 1, complete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.supports).toEqual([
         {
@@ -789,6 +820,7 @@ describe("setup tree", () => {
     expect(settings().getByText("Enter the thermal expansion; the temperature change needs it.")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Thermal expansion"), { target: { value: "12e-6" } });
     expect(tree().getByRole("button", { name: "Steel, complete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.materials[0]?.thermalExpansion).toEqual({ value: 12e-6, unit: "1/°C" }),
     );
@@ -824,6 +856,7 @@ describe("setup tree", () => {
       fireEvent.change(settings().getByLabelText(axis as string), { target: { value } });
     }
     expect(tree().getByRole("button", { name: "Force 1, complete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.loads).toEqual([
         {
@@ -863,6 +896,7 @@ describe("setup tree", () => {
       fireEvent.change(fields[k] as HTMLElement, { target: { value } });
     }
     expect(tree().getByRole("button", { name: "Centrifugal load 1, complete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.loads[2]).toEqual({
         id: "centrifugal-1",
@@ -898,6 +932,7 @@ describe("setup tree", () => {
     const mm = (value: number) => ({ value, unit: "mm" });
     const n = (value: number) => ({ value, unit: "N" });
     const nmm = (value: number) => ({ value, unit: "N·mm" });
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.loads).toEqual([
         {
@@ -949,6 +984,7 @@ describe("setup tree", () => {
       fireEvent.change(settings().getAllByLabelText(/^[xyz]$/)[k] as HTMLElement, { target: { value } });
     }
     const n = (value: number) => ({ value, unit: "N" });
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.loads).toEqual([
         { id: "force-1", type: "force", name: "Force 1", faces: [3], x: n(100), y: n(0), z: n(0), coordinateSystem: "cs-1" },
@@ -992,6 +1028,7 @@ describe("setup tree", () => {
     expect(tree().getByRole("button", { name: "Hydrostatic pressure 1, complete" })).toBeTruthy();
     const mm = (value: number) => ({ value, unit: "mm" });
     const ms2 = (value: number) => ({ value, unit: "m/s²" });
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.loads).toEqual([
         {
@@ -1019,6 +1056,7 @@ describe("setup tree", () => {
     fireEvent.click(settings().getByRole("button", { name: "Delete support" }));
     expect(tree().queryByRole("button", { name: /^Base/ })).toBeNull();
     expect(settings().getByRole("button", { name: "Add a fixed support" })).toBeTruthy();
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.supports).toEqual([]));
   });
 
@@ -1074,6 +1112,7 @@ describe("mesh", () => {
     expect(settings().getByLabelText("Global size unit")).toHaveProperty("value", "mm");
     fireEvent.change(settings().getByLabelText("Global size"), { target: { value: "5" } });
     expect(settings().getByText("Generate the mesh.")).toBeTruthy();
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.mesh).toEqual({ size: { value: 5, unit: "mm" } }));
     await waitFor(() => expect(generate).toHaveProperty("disabled", false));
     fireEvent.click(generate);
@@ -1090,6 +1129,7 @@ describe("mesh", () => {
     act(() => scene.events[0]?.onPick(7));
     fireEvent.click(tree().getByRole("button", { name: "Mesh 1, incomplete" }));
     fireEvent.change(settings().getByLabelText("Element order"), { target: { value: "1" } });
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.mesh.order).toBe(1));
 
     // On faces: the selected face, then a size.
@@ -1123,6 +1163,7 @@ describe("mesh", () => {
     expect(settings().getByRole("checkbox", { name: "Body 1" })).toHaveProperty("checked", true);
     fireEvent.change(settings().getByLabelText("Size"), { target: { value: "2" } });
 
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.mesh.local).toEqual([
         { id: "local-1", name: "Local size 1", scope: "faces", tags: [7], size: { value: 1, unit: "mm" } },
@@ -1216,6 +1257,7 @@ describe("named meshes (M15.2)", () => {
     expect(settings().getByText("Runs use another mesh of this simulation.")).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Name"), { target: { value: "Fine" } });
     fireEvent.change(settings().getByLabelText("Global size"), { target: { value: "2" } });
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.meshes).toEqual([
         { id: "mesh-1", name: "Mesh 1", size: { value: 5, unit: "mm" } },
@@ -1229,12 +1271,14 @@ describe("named meshes (M15.2)", () => {
     fireEvent.click(settings().getByRole("button", { name: "Use this mesh for runs" }));
     expect(settings().getByText("Runs use this mesh.")).toBeTruthy();
     expect(tree().getByRole("button", { name: "Fine (used by runs), incomplete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.mesh).toMatchObject({ id: "mesh-2", name: "Fine", size: { value: 2, unit: "mm" } }));
 
     // Deleting a mesh leaves the other, which runs then use, and the list collapses again.
     fireEvent.click(settings().getByRole("button", { name: "Delete mesh" }));
-    expect(settings().getByRole("heading", { name: "Meshes" })).toBeTruthy();
+    expect(settings().getByRole("heading", { name: "Mesh" })).toBeTruthy();
     expect(settings().queryByRole("button", { name: "Delete mesh" })).toBeNull();
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.meshes).toBeUndefined());
     expect(sent.at(-1)?.mesh).toEqual({ size: { value: 5, unit: "mm" } });
   });
@@ -1729,6 +1773,7 @@ describe("run", () => {
     expect(settings().queryByText(/Iterative solvers stop at a fixed relative residual/)).toBeNull();
     fireEvent.change(solver, { target: { value: "iterative_cholesky" } });
     expect(settings().getByText(ITERATIVE_ACCURACY_NOTE)).toBeTruthy();
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.solver).toBe("iterative_cholesky"));
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([path]) => path === "/api/simulations/s1/estimate?solver=iterative_cholesky&analysis=linear_static")).toBe(
@@ -2073,6 +2118,7 @@ describe("unit system", () => {
 
     fireEvent.change(unitSystem(), { target: { value: "us-in" } });
     expect(settings().getByLabelText("Magnitude unit")).toHaveProperty("value", "psi");
+    pressEnter();
     await waitFor(() => expect(sent).toEqual([{ unitSystem: "us-in" }]));
 
     // The material's modulus was entered in GPa and stays so; nothing is converted.
@@ -2498,6 +2544,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     ).toBeTruthy();
 
     fireEvent.click(thermal);
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.analysis).toBe("steady_thermal"));
     // Only the analysis changed; the support and the pressure stay, marked as having no effect.
     expect({ ...sent.at(-1), analysis: "linear_static" }).toEqual(supported);
@@ -2540,7 +2587,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
         "Select faces in the viewer first to give a new fixed temperature, heat flux, convection or radiation those faces. Heat generation acts on the bodies you tick. Every body needs a fixed temperature, convection or radiation.",
       ),
     ).toBeTruthy();
-    expect(within(settings().getByRole("region", { name: "Loads" })).getAllByRole("button").map((b) => b.textContent)).toEqual([
+    expect(within(settings().getByRole("region", { name: "Thermal conditions" })).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Add a fixed temperature",
       "Add a heat flux",
       "Add convection",
@@ -2559,6 +2606,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     expect(settings().getByLabelText("Temperature unit")).toHaveProperty("value", "°C");
     fireEvent.change(settings().getByLabelText("Temperature"), { target: { value: "-40" } });
     expect(tree().getByRole("button", { name: "Fixed temperature 1, complete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.loads).toEqual([
         {
@@ -2580,6 +2628,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     ).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Thermal conductivity"), { target: { value: "45" } });
     expect(tree().getByRole("button", { name: "Steel, complete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.materials[0]?.thermalConductivity).toEqual({ value: 45, unit: "W/(m·°C)" }),
     );
@@ -2610,6 +2659,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     expect(tree().getByRole("button", { name: "Steel, incomplete" })).toBeTruthy();
     fireEvent.click(table.getByRole("button", { name: "Remove row 3" }));
     expect(tree().getByRole("button", { name: "Steel, complete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.materials[0]?.thermalConductivityTable).toEqual({
         temperatureUnit: "°C",
@@ -2622,6 +2672,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     );
     fireEvent.click(table.getByRole("button", { name: "Remove the table" }));
     expect(tree().getByRole("button", { name: "Steel, incomplete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.materials[0]?.thermalConductivityTable).toBeNull());
   });
 
@@ -2641,6 +2692,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     expect(tree().getByRole("button", { name: "Convection 1, complete" })).toBeTruthy();
     // Convection sets the temperature, so the setup needs no fixed temperature.
     expect(tree().getByRole("button", { name: "Thermal conditions, complete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.loads).toEqual([
         {
@@ -2671,6 +2723,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     expect(tree().getByRole("button", { name: "Heat generation 1, complete" })).toBeTruthy();
     fireEvent.click(settings().getByRole("checkbox", { name: "Body 1" }));
     expect(tree().getByRole("button", { name: "Heat generation 1, incomplete" })).toBeTruthy();
+    pressEnter();
     await waitFor(() =>
       expect(sent.at(-1)?.loads.slice(1)).toEqual([
         {
@@ -2713,6 +2766,7 @@ describe("steady-state thermal analysis (M5.1)", () => {
     // Supports and both kinds of load are offered; a uniform temperature change is not.
     expect(tree().getByRole("button", { name: "Base, complete" })).toBeTruthy();
     fireEvent.change(settings().getByLabelText("Stress-free temperature"), { target: { value: "20" } });
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.stressFreeTemperature).toEqual({ value: 20, unit: "°C" }));
     expect(tree().getByRole("button", { name: "Analysis settings, complete" })).toBeTruthy();
     fireEvent.click(tree().getByRole("button", { name: /^Loads,/ }));
@@ -2895,6 +2949,7 @@ describe("modal analysis (M6.1)", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Analysis settings, complete" }));
     fireEvent.click(settings().getByRole("radio", { name: "Modal" }));
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.analysis).toBe("modal"));
     expect(sent.at(-1)?.modes).toBe(10);
     expect((settings().getByLabelText("Number of modes") as HTMLInputElement).value).toBe("10");
@@ -2908,6 +2963,7 @@ describe("modal analysis (M6.1)", () => {
     // Once its loads are deleted, a modal setup has no Loads group.
     fireEvent.click(tree().getByRole("button", { name: "Top, has a problem" }));
     fireEvent.click(settings().getByRole("button", { name: "Delete pressure" }));
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.loads).toEqual([]));
     expect(tree().queryByRole("button", { name: /^Loads,/ })).toBeNull();
   });
@@ -3057,7 +3113,7 @@ describe("report options (M7.1)", () => {
     expect(reportUnits.value).toBe("metric-mm");
     fireEvent.change(reportUnits, { target: { value: "us-in" } });
     fireEvent.change(settings().getByLabelText("Company name"), { target: { value: "Acme Engineering" } });
-    expect(settings().getByText("Unsaved changes.")).toBeTruthy();
+    expect(settings().getByText("Unsaved changes. Enter saves them, Esc discards them.")).toBeTruthy();
     fireEvent.click(save);
 
     expect(await settings().findByText("Report options saved.")).toBeTruthy();
@@ -3463,11 +3519,12 @@ describe("workspaces (M19.2a)", () => {
       render(<App />);
       await screen.findByRole("button", { name: "Run 1, complete" });
       before();
-      // Longer than the wait before a save: nothing was sent by the changes of workspace.
+      // Nothing was sent by the changes of workspace: the setup did not change.
       await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
       const early = bodies.length;
       fireEvent.click(tree().getByRole("button", { name: "Mesh 1, complete" }));
       fireEvent.change(settings().getByLabelText("Element order"), { target: { value: "1" } });
+      fireEvent.keyDown(settings().getByLabelText("Element order"), { key: "Enter" });
       await waitFor(() => expect(bodies).toHaveLength(1));
       cleanup();
       vi.unstubAllGlobals();
@@ -3744,6 +3801,7 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     expect(meshPosts()).toBe(0);
     const size = settings().getByLabelText("Global size");
     fireEvent.change(size, { target: { value: "5" } });
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.mesh).toEqual({ size: { value: 5, unit: "mm" } }));
     await waitFor(() => expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", false));
     expect(switcherShown()).toBe("Prepare");
@@ -4056,6 +4114,7 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     expect(ribbon().getByRole("button", { name: "Remote force and moment" })).toBeTruthy();
     tab("Supports");
     fireEvent.click(settings().getByRole("button", { name: "Use my default (Simple)" }));
+    pressEnter();
     await waitFor(() => expect(settings().queryByRole("combobox", { name: "Equation solver" })).toBeNull());
     expect(sent).toEqual(["advanced", null]);
     expect(ribbon().queryByRole("button", { name: "Elastic support" })).toBeNull();
@@ -4100,6 +4159,7 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     fireEvent.click(modeSwitch().getByRole("radio", { name: "Advanced" }));
     const solver = (await settings().findByRole("combobox", { name: "Equation solver" })) as HTMLSelectElement;
     fireEvent.change(solver, { target: { value: "spooles" } });
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.solver).toBe("spooles"));
     // ...and Advanced mode draws no badge, since every setting is in view.
     expect(control().getAttribute("aria-label")).not.toContain("advanced settings changed");
@@ -4111,6 +4171,7 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     // Set back to its default, the badge goes.
     fireEvent.click(modeSwitch().getByRole("radio", { name: "Advanced" }));
     fireEvent.change(await settings().findByRole("combobox", { name: "Equation solver" }), { target: { value: "pastix" } });
+    pressEnter();
     await waitFor(() => expect(sent.at(-1)?.solver).toBe("pastix"));
     fireEvent.click(modeSwitch().getByRole("radio", { name: "Simple" }));
     await waitFor(() => expect(settings().queryByRole("combobox", { name: "Equation solver" })).toBeNull());

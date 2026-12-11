@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject } from "./home";
+import { newProject, saveWithEnter } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_ASSEMBLY ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -71,8 +71,9 @@ function treeRow(page: Page, label: string): Locator {
   return page.getByRole("navigation", { name: "Simulation tree" }).getByRole("button", { name: new RegExp(`^${label},`) });
 }
 
+/** Enter saves the panel's changes (M19.12b); the header then says they are stored. */
 async function saved(page: Page): Promise<void> {
-  await expect(page.getByText("All changes saved.")).toBeVisible();
+  await saveWithEnter(page);
 }
 
 test("E-03: a model of two bonded bodies from upload to results", async ({ page }) => {
@@ -143,7 +144,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await page.screenshot({ path: `${OUT}/e03-bodies.png` });
   });
 
-  const bonds = settings.getByRole("region", { name: "Bonds", exact: true });
+  const bonds = settings.getByRole("region", { name: "Connections", exact: true });
   const selection = page.getByRole("region", { name: "Selected faces", exact: true });
 
   await test.step("review the bond the import found (M4.2)", async () => {
@@ -202,7 +203,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
   });
 
   const run = settings.getByRole("region", { name: "Run", exact: true });
-  const control = settings.getByRole("region", { name: "Simulation control", exact: true });
+  const control = settings.getByRole("region", { name: "Solver", exact: true });
   const blockers = control.getByRole("region", { name: "Before running", exact: true });
 
   await test.step("without its bond, Lug is free and the run is refused (M4.4)", async () => {
@@ -273,7 +274,7 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
 
   await test.step("heat crosses the bond in a thermal stress analysis (M5.6)", async () => {
     await treeRow(page, "Analysis settings").click();
-    const analysis = settings.getByRole("region", { name: "Analysis", exact: true });
+    const analysis = settings.getByRole("region", { name: "Analysis settings", exact: true });
     await analysis.getByRole("radio", { name: "Thermal stress" }).check();
     await analysis.getByLabel("Stress-free temperature", { exact: true }).fill("20");
     await saved(page);
@@ -364,11 +365,11 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await expect(treeRow(page, "E-03 second look")).toBeVisible();
     await expect(treeRow(page, "Run 1")).toHaveCount(0);
     await treeRow(page, "Analysis settings").click();
-    await expect(settings.getByRole("region", { name: "Analysis", exact: true }).getByRole("radio", { name: "Linear static" })).toBeChecked();
+    await expect(settings.getByRole("region", { name: "Analysis settings", exact: true }).getByRole("radio", { name: "Linear static" })).toBeChecked();
 
     await tree.getByRole("button", { name: "Static structural", exact: true }).click();
     await expect(treeRow(page, "Run 2")).toBeVisible();
     await treeRow(page, "Analysis settings").click();
-    await expect(settings.getByRole("region", { name: "Analysis", exact: true }).getByRole("radio", { name: "Thermal stress" })).toBeChecked();
+    await expect(settings.getByRole("region", { name: "Analysis settings", exact: true }).getByRole("radio", { name: "Thermal stress" })).toBeChecked();
   });
 });

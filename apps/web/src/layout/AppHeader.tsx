@@ -6,7 +6,7 @@
 // project's unit system moved to the status bar (13.1).
 
 import type { GeometryView } from "@clearfea/spec";
-import { ChevronRight, CircleAlert, CircleCheck, FileBox, House, LoaderCircle, Moon, PanelLeft, PanelRight, Sun } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, CircleDot, FileBox, House, LoaderCircle, Moon, PanelLeft, PanelRight, Sun } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Workspace } from "../commands/types";
 import { WORKSPACES, type WorkspaceMarks } from "../commands/workspaces";
@@ -35,6 +35,8 @@ function saveText(save: SaveState): string {
   switch (save.kind) {
     case "saved":
       return "All changes saved.";
+    case "unsaved":
+      return "Unsaved changes: Enter saves, Esc discards.";
     case "saving":
       return "Saving…";
     case "invalid":
@@ -140,7 +142,8 @@ export function AppHeader({
   actions?: ReactNode;
 }) {
   const problem = save.kind === "invalid" || save.kind === "failed";
-  const SaveIcon = save.kind === "saving" ? LoaderCircle : problem ? CircleAlert : CircleCheck;
+  const SaveIcon =
+    save.kind === "saving" ? LoaderCircle : problem ? CircleAlert : save.kind === "unsaved" ? CircleDot : CircleCheck;
   return (
     <header className="app-header">
       <div className="app-brand">{appMenu}</div>

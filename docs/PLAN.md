@@ -556,7 +556,7 @@ Only one task at a time changes the viewer (`apps/web/src/viewer/`, `apps/web/sr
   - Implements: SPEC 13.11 (dark by default; a choice already stored in a browser stands), 13.10 (the keys not wired by M19.2a, M19.2c and M19.11: F2 rename, F3 find in tree, `g` generate mesh, `x` section cut), 18.6 (keyboard map), 13.3 (Tools, Help: Keyboard map). Every key is a field of its registry entry, and the keyboard-map page is drawn from the registry. N for a saved selection arrives with saved selections (M20.10).
   - Exit: a unit test finds every key of 13.10 that is built on exactly one entry, and the page listing the same; no key fires while a field is being typed in; a browser that already stored a theme keeps it; `make e2e` green.
   - Waits for: M19.11d.
-- [ ] M19.12b **The panel contract.**
+- [x] M19.12b **The panel contract.** Done 2026-12-11 (ADR-204).
   - Changes: `apps/web/src/layout/SettingsPanel.tsx`, `apps/web/src/setup/` (`fields.tsx`, the panels, `useSimulation.ts`), `apps/web/test/`.
   - Implements: SPEC 13.7, 13.1 (settings panel): Enter saves, Esc discards, moving to another node saves; the field order of 13.7; a help link per field to the user guide. Today a panel saves shortly after each edit (ADR-027); the record of this task replaces that part of ADR-027.
   - Exit: unit tests per kind of panel: Esc restores the stored value, Enter and navigation store it, an invalid value is never stored; no setting lives only in a component (SPEC 13.12); `make e2e` green with the tests typing as a user would.

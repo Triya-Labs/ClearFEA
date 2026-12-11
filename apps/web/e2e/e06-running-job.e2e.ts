@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject, userMenu } from "./home";
+import { newProject, saveWithEnter, userMenu } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -66,8 +66,9 @@ function treeRow(page: Page, label: string): Locator {
   return page.getByRole("navigation", { name: "Simulation tree" }).getByRole("button", { name: new RegExp(`^${label},`) });
 }
 
+/** Enter saves the panel's changes (M19.12b); the header then says they are stored. */
 async function saved(page: Page): Promise<void> {
-  await expect(page.getByText("All changes saved.")).toBeVisible();
+  await saveWithEnter(page);
 }
 
 /**
@@ -141,10 +142,10 @@ async function slowRun(page: Page): Promise<Locator> {
   return test.step("SPOOLES, the slowest direct solver", async () => {
     await treeRow(page, "Solver").click();
     const run = page.getByRole("complementary", { name: "Settings" }).getByRole("region", { name: "Run", exact: true });
-    await page.getByRole("region", { name: "Simulation control", exact: true }).getByLabel("Equation solver").selectOption("spooles");
+    await page.getByRole("region", { name: "Solver", exact: true }).getByRole("combobox", { name: "Equation solver" }).selectOption("spooles");
     await saved(page);
-    await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("region", { name: "Estimate", exact: true })).toContainText(/about [\d.]+ min/);
-    await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
+    await expect(page.getByRole("region", { name: "Solver", exact: true }).getByRole("region", { name: "Estimate", exact: true })).toContainText(/about [\d.]+ min/);
+    await expect(page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     return run;
   });
 }
@@ -156,7 +157,7 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
   const job = run.getByRole("region", { name: "Running job", exact: true });
 
   await test.step("watch it solve: stage and time against the estimate, live log", async () => {
-    await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
+    await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
     await expect(job.getByRole("status", { name: "Run stage" })).toHaveText("Solver: solving…", { timeout: 120_000 });
     await expect(job.getByTestId("run-elapsed")).toHaveText(/^\d+:\d\d of about [\d.]+ min estimated$/);
     // The clock runs on between the API's answers.
@@ -196,7 +197,7 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
   let stopSeconds = 0;
   await test.step("run again with the stop limit at a quarter of the estimate", async () => {
     await treeRow(page, "Solver").click();
-    const estimate = page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("region", { name: "Estimate", exact: true });
+    const estimate = page.getByRole("region", { name: "Solver", exact: true }).getByRole("region", { name: "Estimate", exact: true });
     const limit = estimate.getByRole("spinbutton", { name: "Stop limit (× the estimated time)" });
     await expect(limit).toHaveValue("3");
     await limit.fill("0.25");
@@ -209,7 +210,7 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
     expect(stopSeconds).toBeGreaterThanOrEqual(30);
     expect(stopSeconds).toBeLessThanOrEqual(45);
     await page.screenshot({ path: `${OUT}/e06-stop-limit.png` });
-    await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run again" }).click();
+    await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run again" }).click();
     await expect(run.getByRole("heading", { name: "Run 2" })).toBeVisible();
     await expect(job.getByRole("status", { name: "Run stage" })).toHaveText("Solver: solving…", { timeout: 120_000 });
     await expect(job.getByTestId("run-stop-limit")).toHaveText(`${stopSeconds} s (0.25 × the estimate)`);

@@ -41,3 +41,31 @@ export async function userMenu(page: Page, item: string): Promise<void> {
   await page.getByRole("banner").getByRole("button", { name: "User menu" }).click();
   await page.getByRole("menu", { name: "User menu" }).getByRole("menuitem", { name: item }).click();
 }
+
+/**
+ * Presses Enter in the settings panel, as a user does after typing (SPEC 13.1, M19.12b): in the
+ * field typed in or chosen from, which keeps the focus, else in the panel's first field; a panel
+ * with no field is saved with its Save button. The panel then stores its changes, which the header
+ * says.
+ */
+export async function pressEnter(page: Page): Promise<void> {
+  const panel = page.getByRole("complementary", { name: "Settings" });
+  const focused = await panel.evaluate(
+    (root) => root.contains(document.activeElement) && document.activeElement?.matches("input, select") === true,
+  );
+  if (focused) return page.keyboard.press("Enter");
+  const field = panel.locator(
+    '.setup-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .setup-panel select',
+  );
+  if ((await field.count()) > 0) return field.first().press("Enter");
+  // A panel with no field to type in (the connections' list, for one) has its Save button while
+  // something is unsaved; opening another item may already have stored the change.
+  const save = panel.getByRole("region", { name: "Unsaved changes" }).getByRole("button", { name: "Save" });
+  if ((await save.count()) > 0) await save.click();
+}
+
+/** Saves the panel's changes with Enter and waits until the header says they are stored. */
+export async function saveWithEnter(page: Page): Promise<void> {
+  await pressEnter(page);
+  await expect(page.getByText("All changes saved.")).toBeVisible();
+}
