@@ -86,27 +86,6 @@ class Fingerprint(BaseModel):
     """
 
 
-class TopologyBody(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    tag: int
-    name: Annotated[str | None, Field(min_length=1)] = None
-    """
-    The body's name from the STEP file (its part's name), when the file gives one (M4.1, ADR-058). Absent for geometries imported before M4.1 and for unnamed bodies.
-    """
-    volume: float
-    """
-    Cubic metres.
-    """
-    faces: list[int]
-    fingerprint: Fingerprint | None = None
-    """
-    Absent for geometries imported before the engine (M20.2a).
-    """
-
-
 class TopologyFace(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -191,6 +170,187 @@ class TopologyBond(BaseModel):
     """
 
 
+type SweepClass = Literal["one_to_one", "stacked", "revolve", "blocks", "none"]
+"""
+How a body can be swept into hexahedra (SPEC 4.10): one-to-one (flat parallel end faces of one shape), stacked (plane caps at three or more levels along one axis), revolve (a solid of revolution whose section stays off the axis), blocks (plane cuts at straight concave edges leave sweepable blocks), or none.
+"""
+
+
+class SweepReason(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    code: Annotated[str, Field(min_length=1)]
+    """
+    The engine's reason: round_imprint_on_wall, round_face_across, inclined_face, section_changes, freeform_face, unsampled_face, open_along_axis, revolve_touches_axis, no_axis, or, for a body not analysed, budget or error.
+    """
+    text: Annotated[str, Field(min_length=1)]
+    """
+    The sentence shown to the user.
+    """
+    faces: list[int]
+    """
+    Tags of the faces in the way, sorted; empty when the reason names none.
+    """
+
+
+class HealingOptions(BaseModel):
+    """
+    The healing options of an import (SPEC 3.1), OpenCASCADE's healing as Gmsh names it (OCCFixDegenerated, OCCFixSmallEdges, OCCFixSmallFaces, OCCSewFaces, OCCMakeSolids), all off by default. Sewing and making solids act only on a file without solids, so touching solid bodies are never merged.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    fix_degenerated: Annotated[bool, Field(alias="fixDegenerated")]
+    fix_small_edges: Annotated[bool, Field(alias="fixSmallEdges")]
+    fix_small_faces: Annotated[bool, Field(alias="fixSmallFaces")]
+    sew_faces: Annotated[bool, Field(alias="sewFaces")]
+    make_solids: Annotated[bool, Field(alias="makeSolids")]
+
+
+class EntityCounts(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    bodies: Annotated[int, Field(ge=0)]
+    faces: Annotated[int, Field(ge=0)]
+    edges: Annotated[int, Field(ge=0)]
+
+
+class Healing(BaseModel):
+    """
+    The healing an import applied (SPEC 3.1, 3.2: every fix shows before and after counts): the options, the model's counts as read from the file and as imported.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    options: HealingOptions
+    before: EntityCounts
+    """
+    The model as the kernel read it, loose faces included.
+    """
+    after: EntityCounts
+    """
+    The model as imported.
+    """
+
+
+type CheckKind = Literal[
+    "invalid_shape",
+    "open_sheet",
+    "small_edges",
+    "small_faces",
+    "tolerance",
+    "interferences",
+    "gaps",
+    "validation_properties",
+]
+"""
+The eight checks of the geometry check panel (SPEC 3.2).
+"""
+
+
+class CheckItem(BaseModel):
+    """
+    One finding of a check: the bodies, faces and edges it names (by tag, empty when it names none of the model as imported), a number where the check measures one, and a sentence.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    bodies: list[int]
+    faces: list[int]
+    edges: list[int]
+    value: float | None
+    """
+    In SI units: a length (metres), an area (square metres), a volume (cubic metres), or a ratio; null when the finding has no number.
+    """
+    text: Annotated[str, Field(min_length=1)]
+
+
+type Note = Annotated[str, Field(min_length=1)]
+
+
+class CheckRow(BaseModel):
+    """
+    One check of the geometry check panel (SPEC 3.2) with its severity and the threshold it used (the engine's where it differs from the specification's starting value).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    check: CheckKind
+    severity: Literal["error", "warning", "info"]
+    """
+    error for invalid_shape and open_sheet, info for gaps, warning for every other check.
+    """
+    status: Literal["checked", "partial", "not_applicable"]
+    """
+    checked: the whole model was checked; partial: some bodies were not (the note says which and why); not_applicable: there was nothing to check (a file that declares no validation properties).
+    """
+    threshold: float | None
+    """
+    In SI units: the small-edge length and the small-face area in metres and square metres, the gap distance in metres, the validation-property difference as a fraction; null where any finding counts.
+    """
+    count: Annotated[int, Field(ge=0)]
+    """
+    Findings, as many as items.
+    """
+    blocks: bool
+    """
+    True for an error with a finding: the geometry cannot be used for a simulation until it is fixed.
+    """
+    value: float | None
+    """
+    The model tolerance (metres), the largest OpenCASCADE tolerance stored in the model; null for every other check.
+    """
+    note: Note | None
+    items: list[CheckItem]
+
+
+class CheckReport(BaseModel):
+    """
+    The geometry check (SPEC 3.2, M20.2b): one row per check, in the order of the specification's table.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    blocked: bool
+    """
+    True when any row blocks.
+    """
+    checks: Annotated[list[CheckRow], Field(max_length=8, min_length=8)]
+
+
+class SmallFeature(BaseModel):
+    """
+    A small feature of the geometry (SPEC 4.5), as the engine flags it with its threshold: a short edge (metres), a small face (square metres), a sliver face (area over perimeter squared) or a tiny body (cubic metres).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    kind: Literal["short_edge", "small_face", "sliver_face", "tiny_body"]
+    tag: int
+    """
+    The edge's, face's or body's tag.
+    """
+    value: float
+    threshold: float
+    hint: Annotated[str, Field(min_length=1)]
+
+
 class Kernel(BaseModel):
     """
     The engine's geometry kernel that read the file and handed it to Gmsh (M20.2a): its OCP bindings and the OpenCASCADE they wrap. Absent for geometries imported before the engine.
@@ -224,49 +384,9 @@ class Software(BaseModel):
     """
 
 
-class Topology(BaseModel):
-    """
-    topology.json: the reference for face identity (ARCHITECTURE.md section 3). Written by the import job in metres, at the geometry's confirmed scale once the unit is confirmed.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    version: Literal[1]
-    size: float
-    """
-    Diagonal of the model's bounding box, in metres.
-    """
-    bbox: BoundingBox
-    unit: UnitReading
-    scaling: Annotated[float, Field(gt=0.0)]
-    """
-    Geometry.OCCScaling the file was imported with: 1, or the confirmed unit's factor divided by the reading factor.
-    """
-    software: Software
-    """
-    Versions that produced the tags. Tags are only stable for the same file and the same versions.
-    """
-    bodies: list[TopologyBody]
-    faces: list[TopologyFace]
-    bond_tolerance: Annotated[float | None, Field(alias="bondTolerance", gt=0.0)] = None
-    """
-    Metres: faces of different bodies closer than this over an area are candidate bonds (M4.2). Absent for geometries imported before M4.2.
-    """
-    bonds: list[TopologyBond] | None = None
-    """
-    Candidate bonds between touching faces of different bodies (M4.2), sorted by face tags. Absent for geometries imported before M4.2, whose bonds cannot be detected until the file is uploaded again.
-    """
-    edges: list[TopologyEdge] | None = None
-    """
-    Every edge of the geometry (M2.8). Absent for geometries imported before M2.8, whose edges cannot be picked until the file is uploaded again.
-    """
-
-
 class ImportParams(BaseModel):
     """
-    Parameters of an import job. confirmedUnit is null on the first import, which reads the file as it is.
+    Parameters of an import job. confirmedUnit is null on the first import, which reads the file as it is. healing is absent when every healing option is off.
     """
 
     model_config = ConfigDict(
@@ -274,6 +394,7 @@ class ImportParams(BaseModel):
         populate_by_name=True,
     )
     confirmed_unit: Annotated[LengthUnit | None, Field(alias="confirmedUnit")]
+    healing: HealingOptions | None = None
 
 
 class ImportResult(BaseModel):
@@ -384,3 +505,108 @@ class ConfirmUnitRequest(BaseModel):
         populate_by_name=True,
     )
     unit: LengthUnit
+
+
+class BodySweep(BaseModel):
+    """
+    A body's sweep class, the engine's geometric verdict on the body as imported (SPEC 4.10, M20.2b). Whether a source face meshes well enough is the mesh job's second verdict.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    class_: Annotated[SweepClass, Field(alias="class")]
+    analysed: bool
+    """
+    False when the body was not analysed (the analysis ran out of time or failed); its class is then none and the reason says why.
+    """
+    summary: Annotated[str, Field(min_length=1)]
+    """
+    One line, for example "one-to-one along Z", "stacked along X, 4 cap levels", "revolve about Z", "2 blocks, 1 cut" or "not sweepable".
+    """
+    axis: Vector3 | None
+    """
+    The sweep direction or the axis of revolution, a unit vector; null for blocks and none.
+    """
+    reason: SweepReason | None
+    """
+    Why a body of class none cannot be swept, with the faces in the way; null for every other class.
+    """
+
+
+class TopologyBody(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    tag: int
+    name: Annotated[str | None, Field(min_length=1)] = None
+    """
+    The body's name from the STEP file (its part's name), when the file gives one (M4.1, ADR-058). Absent for geometries imported before M4.1 and for unnamed bodies.
+    """
+    volume: float
+    """
+    Cubic metres.
+    """
+    faces: list[int]
+    fingerprint: Fingerprint | None = None
+    """
+    Absent for geometries imported before the engine (M20.2a).
+    """
+    sweep: BodySweep | None = None
+    """
+    Absent for geometries imported before M20.2b.
+    """
+
+
+class Topology(BaseModel):
+    """
+    topology.json: the reference for face identity (ARCHITECTURE.md section 3). Written by the import job in metres, at the geometry's confirmed scale once the unit is confirmed.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    version: Literal[1]
+    size: float
+    """
+    Diagonal of the model's bounding box, in metres.
+    """
+    bbox: BoundingBox
+    unit: UnitReading
+    scaling: Annotated[float, Field(gt=0.0)]
+    """
+    Geometry.OCCScaling the file was imported with: 1, or the confirmed unit's factor divided by the reading factor.
+    """
+    software: Software
+    """
+    Versions that produced the tags. Tags are only stable for the same file and the same versions.
+    """
+    bodies: list[TopologyBody]
+    faces: list[TopologyFace]
+    bond_tolerance: Annotated[float | None, Field(alias="bondTolerance", gt=0.0)] = None
+    """
+    Metres: faces of different bodies closer than this over an area are candidate bonds (M4.2). Absent for geometries imported before M4.2.
+    """
+    bonds: list[TopologyBond] | None = None
+    """
+    Candidate bonds between touching faces of different bodies (M4.2), sorted by face tags. Absent for geometries imported before M4.2, whose bonds cannot be detected until the file is uploaded again.
+    """
+    edges: list[TopologyEdge] | None = None
+    """
+    Every edge of the geometry (M2.8). Absent for geometries imported before M2.8, whose edges cannot be picked until the file is uploaded again.
+    """
+    healing: Healing | None = None
+    """
+    Absent for geometries imported before M20.2b.
+    """
+    check: CheckReport | None = None
+    """
+    Absent for geometries imported before M20.2b.
+    """
+    small_features: Annotated[list[SmallFeature] | None, Field(alias="smallFeatures")] = None
+    """
+    Absent for geometries imported before M20.2b.
+    """

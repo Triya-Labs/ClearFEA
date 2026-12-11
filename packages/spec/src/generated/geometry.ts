@@ -43,6 +43,28 @@ export type FaceType = "plane" | "cylinder" | "other";
  */
 export type Vector31 = [number, number, number];
 /**
+ * How a body can be swept into hexahedra (SPEC 4.10): one-to-one (flat parallel end faces of one shape), stacked (plane caps at three or more levels along one axis), revolve (a solid of revolution whose section stays off the axis), blocks (plane cuts at straight concave edges leave sweepable blocks), or none.
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "SweepClass".
+ */
+export type SweepClass = "one_to_one" | "stacked" | "revolve" | "blocks" | "none";
+/**
+ * The eight checks of the geometry check panel (SPEC 3.2).
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "CheckKind".
+ */
+export type CheckKind =
+  | "invalid_shape"
+  | "open_sheet"
+  | "small_edges"
+  | "small_faces"
+  | "tolerance"
+  | "interferences"
+  | "gaps"
+  | "validation_properties";
+/**
  * importing: an import job is queued or running. needs_unit: the file declares no usable unit and the user must choose one. unconfirmed: a unit was detected and awaits the user's confirmation. ready: the unit is confirmed and topology.json is at that scale. failed: the import failed; problem says why.
  *
  * This interface was referenced by `Geometry`'s JSON-Schema
@@ -117,6 +139,7 @@ export interface TopologyBody {
   volume: number;
   faces: number[];
   fingerprint?: Fingerprint1;
+  sweep?: BodySweep;
 }
 /**
  * Absent for geometries imported before the engine (M20.2a).
@@ -135,6 +158,46 @@ export interface Fingerprint1 {
    * Tags of the entities of the same kind next to it: for a body, the bodies it touches or overlaps; for a face, the faces that share an edge with it; for an edge, the edges that share a vertex with it. Sorted.
    */
   neighbours: number[];
+}
+/**
+ * Absent for geometries imported before M20.2b.
+ */
+export interface BodySweep {
+  class: SweepClass;
+  /**
+   * False when the body was not analysed (the analysis ran out of time or failed); its class is then none and the reason says why.
+   */
+  analysed: boolean;
+  /**
+   * One line, for example "one-to-one along Z", "stacked along X, 4 cap levels", "revolve about Z", "2 blocks, 1 cut" or "not sweepable".
+   */
+  summary: string;
+  /**
+   * The sweep direction or the axis of revolution, a unit vector; null for blocks and none.
+   */
+  axis: Vector3 | null;
+  /**
+   * Why a body of class none cannot be swept, with the faces in the way; null for every other class.
+   */
+  reason: SweepReason | null;
+}
+/**
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "SweepReason".
+ */
+export interface SweepReason {
+  /**
+   * The engine's reason: round_imprint_on_wall, round_face_across, inclined_face, section_changes, freeform_face, unsampled_face, open_along_axis, revolve_touches_axis, no_axis, or, for a body not analysed, budget or error.
+   */
+  code: string;
+  /**
+   * The sentence shown to the user.
+   */
+  text: string;
+  /**
+   * Tags of the faces in the way, sorted; empty when the reason names none.
+   */
+  faces: number[];
 }
 /**
  * This interface was referenced by `Geometry`'s JSON-Schema
@@ -252,6 +315,164 @@ export interface TopologyBond {
   gap: number;
 }
 /**
+ * A body's sweep class, the engine's geometric verdict on the body as imported (SPEC 4.10, M20.2b). Whether a source face meshes well enough is the mesh job's second verdict.
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "BodySweep".
+ */
+export interface BodySweep1 {
+  class: SweepClass;
+  /**
+   * False when the body was not analysed (the analysis ran out of time or failed); its class is then none and the reason says why.
+   */
+  analysed: boolean;
+  /**
+   * One line, for example "one-to-one along Z", "stacked along X, 4 cap levels", "revolve about Z", "2 blocks, 1 cut" or "not sweepable".
+   */
+  summary: string;
+  /**
+   * The sweep direction or the axis of revolution, a unit vector; null for blocks and none.
+   */
+  axis: Vector3 | null;
+  /**
+   * Why a body of class none cannot be swept, with the faces in the way; null for every other class.
+   */
+  reason: SweepReason | null;
+}
+/**
+ * The healing options of an import (SPEC 3.1), OpenCASCADE's healing as Gmsh names it (OCCFixDegenerated, OCCFixSmallEdges, OCCFixSmallFaces, OCCSewFaces, OCCMakeSolids), all off by default. Sewing and making solids act only on a file without solids, so touching solid bodies are never merged.
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "HealingOptions".
+ */
+export interface HealingOptions {
+  fixDegenerated: boolean;
+  fixSmallEdges: boolean;
+  fixSmallFaces: boolean;
+  sewFaces: boolean;
+  makeSolids: boolean;
+}
+/**
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "EntityCounts".
+ */
+export interface EntityCounts {
+  bodies: number;
+  faces: number;
+  edges: number;
+}
+/**
+ * The healing an import applied (SPEC 3.1, 3.2: every fix shows before and after counts): the options, the model's counts as read from the file and as imported.
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "Healing".
+ */
+export interface Healing {
+  options: HealingOptions;
+  before: EntityCounts1;
+  after: EntityCounts2;
+}
+/**
+ * The model as the kernel read it, loose faces included.
+ */
+export interface EntityCounts1 {
+  bodies: number;
+  faces: number;
+  edges: number;
+}
+/**
+ * The model as imported.
+ */
+export interface EntityCounts2 {
+  bodies: number;
+  faces: number;
+  edges: number;
+}
+/**
+ * One finding of a check: the bodies, faces and edges it names (by tag, empty when it names none of the model as imported), a number where the check measures one, and a sentence.
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "CheckItem".
+ */
+export interface CheckItem {
+  bodies: number[];
+  faces: number[];
+  edges: number[];
+  /**
+   * In SI units: a length (metres), an area (square metres), a volume (cubic metres), or a ratio; null when the finding has no number.
+   */
+  value: number | null;
+  text: string;
+}
+/**
+ * One check of the geometry check panel (SPEC 3.2) with its severity and the threshold it used (the engine's where it differs from the specification's starting value).
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "CheckRow".
+ */
+export interface CheckRow {
+  check: CheckKind;
+  /**
+   * error for invalid_shape and open_sheet, info for gaps, warning for every other check.
+   */
+  severity: "error" | "warning" | "info";
+  /**
+   * checked: the whole model was checked; partial: some bodies were not (the note says which and why); not_applicable: there was nothing to check (a file that declares no validation properties).
+   */
+  status: "checked" | "partial" | "not_applicable";
+  /**
+   * In SI units: the small-edge length and the small-face area in metres and square metres, the gap distance in metres, the validation-property difference as a fraction; null where any finding counts.
+   */
+  threshold: number | null;
+  /**
+   * Findings, as many as items.
+   */
+  count: number;
+  /**
+   * True for an error with a finding: the geometry cannot be used for a simulation until it is fixed.
+   */
+  blocks: boolean;
+  /**
+   * The model tolerance (metres), the largest OpenCASCADE tolerance stored in the model; null for every other check.
+   */
+  value: number | null;
+  note: string | null;
+  items: CheckItem[];
+}
+/**
+ * The geometry check (SPEC 3.2, M20.2b): one row per check, in the order of the specification's table.
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "CheckReport".
+ */
+export interface CheckReport {
+  /**
+   * True when any row blocks.
+   */
+  blocked: boolean;
+  /**
+   * @minItems 8
+   * @maxItems 8
+   */
+  checks: [CheckRow, CheckRow, CheckRow, CheckRow, CheckRow, CheckRow, CheckRow, CheckRow];
+}
+/**
+ * A small feature of the geometry (SPEC 4.5), as the engine flags it with its threshold: a short edge (metres), a small face (square metres), a sliver face (area over perimeter squared) or a tiny body (cubic metres).
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "SmallFeature".
+ */
+export interface SmallFeature {
+  kind: "short_edge" | "small_face" | "sliver_face" | "tiny_body";
+  /**
+   * The edge's, face's or body's tag.
+   */
+  tag: number;
+  value: number;
+  threshold: number;
+  hint: string;
+}
+/**
  * topology.json: the reference for face identity (ARCHITECTURE.md section 3). Written by the import job in metres, at the geometry's confirmed scale once the unit is confirmed.
  *
  * This interface was referenced by `Geometry`'s JSON-Schema
@@ -300,15 +521,44 @@ export interface Topology {
    * Every edge of the geometry (M2.8). Absent for geometries imported before M2.8, whose edges cannot be picked until the file is uploaded again.
    */
   edges?: TopologyEdge[];
+  healing?: Healing1;
+  check?: CheckReport1;
+  /**
+   * Absent for geometries imported before M20.2b.
+   */
+  smallFeatures?: SmallFeature[];
 }
 /**
- * Parameters of an import job. confirmedUnit is null on the first import, which reads the file as it is.
+ * Absent for geometries imported before M20.2b.
+ */
+export interface Healing1 {
+  options: HealingOptions;
+  before: EntityCounts1;
+  after: EntityCounts2;
+}
+/**
+ * Absent for geometries imported before M20.2b.
+ */
+export interface CheckReport1 {
+  /**
+   * True when any row blocks.
+   */
+  blocked: boolean;
+  /**
+   * @minItems 8
+   * @maxItems 8
+   */
+  checks: [CheckRow, CheckRow, CheckRow, CheckRow, CheckRow, CheckRow, CheckRow, CheckRow];
+}
+/**
+ * Parameters of an import job. confirmedUnit is null on the first import, which reads the file as it is. healing is absent when every healing option is off.
  *
  * This interface was referenced by `Geometry`'s JSON-Schema
  * via the `definition` "ImportParams".
  */
 export interface ImportParams {
   confirmedUnit: LengthUnit | null;
+  healing?: HealingOptions;
 }
 /**
  * Result summary of a succeeded import job.
@@ -411,6 +661,19 @@ export const validateTopologyBody = validator<TopologyBody>(schema, "TopologyBod
 export const validateTopologyFace = validator<TopologyFace>(schema, "TopologyFace");
 export const validateTopologyEdge = validator<TopologyEdge>(schema, "TopologyEdge");
 export const validateTopologyBond = validator<TopologyBond>(schema, "TopologyBond");
+export const SweepClassValues = ["one_to_one", "stacked", "revolve", "blocks", "none"] as const satisfies readonly SweepClass[];
+export const validateSweepClass = validator<SweepClass>(schema, "SweepClass");
+export const validateBodySweep = validator<BodySweep>(schema, "BodySweep");
+export const validateSweepReason = validator<SweepReason>(schema, "SweepReason");
+export const validateHealingOptions = validator<HealingOptions>(schema, "HealingOptions");
+export const validateEntityCounts = validator<EntityCounts>(schema, "EntityCounts");
+export const validateHealing = validator<Healing>(schema, "Healing");
+export const CheckKindValues = ["invalid_shape", "open_sheet", "small_edges", "small_faces", "tolerance", "interferences", "gaps", "validation_properties"] as const satisfies readonly CheckKind[];
+export const validateCheckKind = validator<CheckKind>(schema, "CheckKind");
+export const validateCheckItem = validator<CheckItem>(schema, "CheckItem");
+export const validateCheckRow = validator<CheckRow>(schema, "CheckRow");
+export const validateCheckReport = validator<CheckReport>(schema, "CheckReport");
+export const validateSmallFeature = validator<SmallFeature>(schema, "SmallFeature");
 export const validateTopology = validator<Topology>(schema, "Topology");
 export const validateImportParams = validator<ImportParams>(schema, "ImportParams");
 export const validateImportResult = validator<ImportResult>(schema, "ImportResult");

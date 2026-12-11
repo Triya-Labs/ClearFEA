@@ -21,10 +21,11 @@ from typing import Any
 
 from ..geometry.importer import ImportFailure, ImportOutput, scaling_for
 from ..geometry.step_units import Detection, StepFormatError, detect_length_unit
-from ..spec.geometry_schema import ImportResult, UnitReading
+from ..spec.geometry_schema import HealingOptions, ImportResult, UnitReading
 from ..units import to_si
 from . import allow, child
 from .finish import CLEARFEA_INPUT
+from .report import NO_HEALING, options_on
 
 #: The engine's geometry worker, started as `python -m` in a child process (SPEC 4.9 item 1).
 GEOMETRY_WORKER = "mesh0_mesher.worker.geometry_worker"
@@ -66,20 +67,24 @@ def engine_scale(detection: Detection, scaling: float) -> float:
     return scaling * detection.reading_factor / kernel_reading
 
 
-def healing(scale_factor: float) -> dict[str, Any]:
+def healing(scale_factor: float, options: HealingOptions = NO_HEALING) -> dict[str, Any]:
     """The engine's import settings for the workbench (its HealingSettings).
 
-    Every healing option of SPEC 3.1 is off until M20.2b makes them a choice per import; bodies
-    are never merged or fragmented (touching bodies are bonded, M4.2); the file is read by the
+    The five healing options of SPEC 3.1 are the user's choice per import, all off by default
+    (M20.2b); the engine's healing pass runs only when one is on, so an import with them all off
+    is the model as the kernel read it, as before. Its tolerance stays the engine's (1e-8, here in
+    metres, Gmsh's own default for a model in metres). Sewing and making solids act only on a file
+    without solids (the engine's rule), so touching bodies are never merged. Bodies are never
+    merged or fragmented otherwise (touching bodies are bonded, M4.2); the file is read by the
     engine's kernel, and large-assembly mode, which would take the instanced path, is off (4.12).
     """
     return {
-        "enabled": False,
-        "fix_degenerated": False,
-        "fix_small_edges": False,
-        "fix_small_faces": False,
-        "sew_faces": False,
-        "make_solids": False,
+        "enabled": options_on(options),
+        "fix_degenerated": options.fix_degenerated,
+        "fix_small_edges": options.fix_small_edges,
+        "fix_small_faces": options.fix_small_faces,
+        "sew_faces": options.sew_faces,
+        "make_solids": options.make_solids,
         "remove_duplicates": False,
         "conformal_assembly": False,
         "source_unit": "auto",
@@ -111,7 +116,13 @@ def _read_unit(step: Path, confirmed_unit: str | None) -> tuple[Detection, float
     return detection, scaling, unit
 
 
-def write_job(step: Path, job_dir: Path, out_dir: Path, scale_factor: float) -> dict[str, Any]:
+def write_job(
+    step: Path,
+    job_dir: Path,
+    out_dir: Path,
+    scale_factor: float,
+    options: HealingOptions = NO_HEALING,
+) -> dict[str, Any]:
     """The engine's job folder: the model and its ``input.json``, checked by the allow-list."""
     job_dir.mkdir(parents=True, exist_ok=True)
     source = job_dir / "model.step"
@@ -120,7 +131,7 @@ def write_job(step: Path, job_dir: Path, out_dir: Path, scale_factor: float) -> 
     document = {
         "source_path": str(source),
         "filename": "model.step",
-        "healing": healing(scale_factor),
+        "healing": healing(scale_factor, options),
         "out_dir": str(job_dir / "out"),
         # One thread: the same input gives the same tessellation (ADR-023).
         "threads": 1,
@@ -171,6 +182,29 @@ def _finish_failure(outcome: child.Outcome) -> Exception:
     )
 
 
+def no_solids(options: HealingOptions, faces: int) -> ImportFailure:
+    """A file without a solid: an open sheet, which blocks (SPEC 3.2), or nothing at all."""
+    if not faces:
+        return ImportFailure(
+            "no_solids",
+            "The file contains no solid bodies. ClearFEA analyses solids only; export "
+            "the part as a solid body, not as surfaces.",
+        )
+    if options.sew_faces and options.make_solids:
+        return ImportFailure(
+            "open_sheet",
+            "The file holds surfaces but no solid body, and sewing did not close them into a "
+            "solid: they leave an opening (an open sheet). ClearFEA analyses solids only; close "
+            "the surfaces in your CAD system, or export the part as a solid body.",
+        )
+    return ImportFailure(
+        "open_sheet",
+        "The file holds surfaces but no solid body (an open sheet). ClearFEA analyses solids only. "
+        "Upload it again with sewing and making solids among the healing options to try to close "
+        "the surfaces into a solid, or export the part as a solid body.",
+    )
+
+
 def _quiet(event: dict[str, Any]) -> None:
     return None
 
@@ -201,6 +235,7 @@ def import_geometry(
     on_event: Events = _quiet,
     stopped: Callable[[], bool] = lambda: False,
     job_dir: Path | None = None,
+    options: HealingOptions | None = None,
 ) -> ImportOutput:
     """Imports ``step`` through the engine; writes topology.json and display.bin into ``out_dir``.
 
@@ -209,16 +244,19 @@ def import_geometry(
     allow.Refused when the job asks for a held-back capability, and child.Stopped when
     ``stopped`` answers True while a child runs. ``on_event`` receives every event of both
     children. The engine's job folder is ``job_dir`` (``out_dir / "engine"`` by default).
+    ``options`` are the healing options of SPEC 3.1, every one off when None.
     """
+    options = options or NO_HEALING
     detection, scaling, unit = _read_unit(step, confirmed_unit)
     job_dir = job_dir or out_dir / "engine"
-    write_job(step, job_dir, out_dir, engine_scale(detection, scaling))
+    write_job(step, job_dir, out_dir, engine_scale(detection, scaling), options)
     (job_dir / CLEARFEA_INPUT).write_text(
         json.dumps(
             {
                 "out_dir": str(out_dir),
                 "unit": unit.model_dump(mode="json", by_alias=True),
                 "scaling": scaling,
+                "healing": options.model_dump(mode="json", by_alias=True),
             }
         ),
         encoding="utf-8",
@@ -226,11 +264,7 @@ def import_geometry(
     result = run_engine(job_dir, on_event, stopped)
     stats = result.get("stats") or {}
     if not stats.get("bodies"):
-        raise ImportFailure(
-            "no_solids",
-            "The file contains no solid bodies. ClearFEA analyses solids only; export "
-            "the part as a solid body, not as surfaces.",
-        )
+        raise no_solids(options, faces=int(stats.get("faces") or 0))
     summary = run_finish(job_dir, on_event, stopped)
     size = float(summary["size"])
     if not math.isfinite(size) or size <= 0:

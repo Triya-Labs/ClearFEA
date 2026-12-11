@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The signed-in user's geometries: STEP upload, the import's outputs, and unit confirmation
-// (M1.2). Shapes: packages/spec/schemas/geometry.schema.json.
+// The signed-in user's geometries: STEP upload with its healing options (M20.2b), the import's
+// outputs, and unit confirmation (M1.2). Shapes: packages/spec/schemas/geometry.schema.json.
 
 import {
   type GeometryListResponse,
   type GeometryResponse,
   type GeometryStatus,
   type GeometryView,
+  type HealingOptions,
   unitsTable,
   validateConfirmUnitRequest,
 } from "@clearfea/spec";
@@ -140,6 +141,33 @@ function hashed(stream: ReadableStream<Uint8Array>): { stream: ReadableStream<Ui
   return { stream: stream.pipeThrough(through), sha256 };
 }
 
+/** The healing options of SPEC 3.1, by the names the upload's ?healing= takes (M20.2b). */
+export const HEALING_OPTIONS: readonly (keyof HealingOptions)[] = [
+  "fixDegenerated",
+  "fixSmallEdges",
+  "fixSmallFaces",
+  "sewFaces",
+  "makeSolids",
+];
+
+/**
+ * The healing options an upload asks for: ?healing= names those to switch on, separated by
+ * commas; every other one is off, as is every one without the parameter (SPEC 3.1).
+ */
+export function healingOptions(query: string | undefined): HealingOptions | { error: string } {
+  const names = (query ?? "")
+    .split(",")
+    .map((name) => name.trim())
+    .filter((name) => name !== "");
+  const unknown = names.filter((name) => !(HEALING_OPTIONS as readonly string[]).includes(name));
+  if (unknown.length > 0) {
+    return {
+      error: `${unknown.join(", ")} ${unknown.length === 1 ? "is not a healing option" : "are not healing options"}. Name the options to switch on in ?healing=, separated by commas, from: ${HEALING_OPTIONS.join(", ")}.`,
+    };
+  }
+  return Object.fromEntries(HEALING_OPTIONS.map((name) => [name, names.includes(name)])) as unknown as HealingOptions;
+}
+
 function looksLikeStep(head: Uint8Array): boolean {
   const text = new TextDecoder().decode(head).replace(/^[﻿\s]+/, "");
   return text.startsWith("ISO-10303-21");
@@ -158,6 +186,8 @@ geometries.post("/", launchesMachines, async (c) => {
   if (name === null) {
     return c.json({ error: "Give the file's name in ?name=, for example ?name=bracket.step." }, 400);
   }
+  const healing = healingOptions(c.req.query("healing"));
+  if ("error" in healing) return c.json({ error: healing.error }, 400);
   const declared = Number(c.req.header("Content-Length") ?? Number.NaN);
   if (!(Number.isInteger(declared) && declared >= 0)) {
     return c.json({ error: "Send the file's size in bytes as Content-Length." }, 411);
@@ -215,13 +245,12 @@ geometries.post("/", launchesMachines, async (c) => {
     await c.env.FILES.delete(key);
     return refused(c, held);
   }
-  const { geometry } = await createGeometry(c.env.DB, c.var.userId, {
-    id,
-    projectId: project.id,
-    name,
-    sizeBytes: declared,
-    sha256,
-  });
+  const { geometry } = await createGeometry(
+    c.env.DB,
+    c.var.userId,
+    { id, projectId: project.id, name, sizeBytes: declared, sha256 },
+    healing,
+  );
   return c.json({ geometry: view(geometry) } satisfies GeometryResponse, 201);
 });
 

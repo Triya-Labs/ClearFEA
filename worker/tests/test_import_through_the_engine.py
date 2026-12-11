@@ -197,6 +197,20 @@ def test_each_entity_carries_its_fingerprint(compared: list[Compared]) -> None:
             assert edge.fingerprint.size == pytest.approx(edge.length, rel=SAME)
 
 
+def test_each_imports_unblocked_with_a_check_report_and_sweep_classes(
+    compared: list[Compared],
+) -> None:
+    # M20.2b (ADR-218): no case or example is blocked by the geometry check, no healing ran,
+    # and every body carries the engine's sweep class.
+    for c in compared:
+        topo = c.after
+        assert topo.check is not None and not topo.check.blocked, c.name
+        assert [row.check for row in topo.check.checks][:2] == ["invalid_shape", "open_sheet"]
+        assert topo.healing is not None and topo.healing.after == topo.healing.before, c.name
+        for body in topo.bodies:
+            assert body.sweep is not None and body.sweep.analysed, (c.name, body.tag)
+
+
 def test_the_same_bonds_as_before(compared: list[Compared]) -> None:
     """The same face pairs touch, with areas sampled on the same display tessellation within its
     own sampling (the tessellation of the engine's model may place a node a little elsewhere)."""
