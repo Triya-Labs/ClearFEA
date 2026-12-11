@@ -561,7 +561,7 @@ Only one task at a time changes the viewer (`apps/web/src/viewer/`, `apps/web/sr
   - Implements: SPEC 13.7, 13.1 (settings panel): Enter saves, Esc discards, moving to another node saves; the field order of 13.7; a help link per field to the user guide. Today a panel saves shortly after each edit (ADR-027); the record of this task replaces that part of ADR-027.
   - Exit: unit tests per kind of panel: Esc restores the stored value, Enter and navigation store it, an invalid value is never stored; no setting lives only in a component (SPEC 13.12); `make e2e` green with the tests typing as a user would.
   - Waits for: M19.12a.
-- [ ] M19.12c **Typed units in numeric fields.** Physics-critical (`apps/web/src/units/`).
+- [x] M19.12c **Typed units in numeric fields.** Physics-critical (`apps/web/src/units/`).
   - Changes: `apps/web/src/units/` (`QuantityInput.tsx` and the parser), `apps/web/test/units.test.ts`.
   - Implements: SPEC 13.7, 6.5: a numeric field accepts a value with its unit ("25 mm", "3 ksi") and converts it on Enter, with factors from `packages/spec/units.json` only.
   - Exit: unit tests convert every unit of the table in both directions against values worked by hand, refuse a unit of another quantity, and leave a bare number in the field's own unit; E-02 (mixed units) passes; the table of typed value, unit, stored SI value and expected is in the pull request.

@@ -2,22 +2,31 @@
 // The one input for a physical value (ARCHITECTURE.md section 9, M2.1): a number field and a
 // unit choice limited to the units of the field's kind in packages/spec/units.json. While no
 // unit has been chosen it offers the project system's unit, and follows the system when that
-// changes. The value is reported as typed ({ value, unit }) and never converted here; the
-// worker converts it to SI for the solver (ARCHITECTURE.md section 5).
+// changes. A bare number is reported in the unit the list shows ({ value, unit }); a number typed
+// with a unit of the field's kind ("25 mm", "3 ksi") is converted into that unit by `readQuantity`
+// (./parse.ts, M19.12c, ADR-206), and the field shows the converted number on Enter or when it is
+// left. The worker converts the stored value to SI for the solver (ARCHITECTURE.md section 5).
 
 import { type Quantity, unitsTable } from "@clearfea/spec";
 import { useId, useState } from "react";
+import { readQuantity } from "./parse";
 import { type QuantityKind, useSystemUnit } from "./system";
 
-const NOT_A_NUMBER = "Enter a number, for example 210 or 2.1e5.";
-
-/** The value the text stands for, or the problem with it. Empty text is null. */
-function check(text: string, positive: boolean): { value: number | null } | { problem: string } {
-  if (text.trim() === "") return { value: null };
-  const value = Number(text);
-  if (!Number.isFinite(value)) return { problem: NOT_A_NUMBER };
-  if (positive && !(value > 0)) return { problem: "Enter a value greater than 0." };
-  return { value };
+/**
+ * The value the text stands for in `unit`, the text to show once it is converted, or the problem
+ * with it. Empty text is null.
+ */
+function check(
+  text: string,
+  kind: QuantityKind,
+  unit: string,
+  positive: boolean,
+): { value: number | null; converted?: string } | { problem: string } {
+  const reading = readQuantity(text, kind, unit);
+  if (reading.kind === "empty") return { value: null };
+  if (reading.kind === "problem") return { problem: reading.problem };
+  if (positive && !(reading.value > 0)) return { problem: "Enter a value greater than 0." };
+  return reading.typed === null ? { value: reading.value } : { value: reading.value, converted: reading.text };
 }
 
 export function QuantityInput({
@@ -42,12 +51,20 @@ export function QuantityInput({
   // A unit picked while the field is empty; until then the system's unit is offered.
   const [picked, setPicked] = useState<string | null>(null);
   const unit = value?.unit ?? picked ?? systemDefault;
-  const checked = check(text, positive);
+  const checked = check(text, kind, unit, positive);
   const problem = "problem" in checked ? checked.problem : undefined;
+  // While a value typed with its unit waits to be shown converted, the hint says what it is.
+  const converting = "converted" in checked && checked.converted !== undefined ? `= ${checked.converted} ${unit}` : undefined;
+  const note = problem ?? converting ?? hint;
   const hintId = useId();
   const commit = (nextText: string, nextUnit: string) => {
-    const next = check(nextText, positive);
+    const next = check(nextText, kind, nextUnit, positive);
     if ("value" in next) onChange(next.value === null ? null : { value: next.value, unit: nextUnit });
+  };
+  // On Enter or leaving the field, a value typed with its unit is shown converted. The value was
+  // reported converted as it was typed, so the panel's Enter stores what the field then shows.
+  const showConverted = () => {
+    if ("converted" in checked && checked.converted !== undefined) setText(checked.converted);
   };
   return (
     <div className="field">
@@ -58,11 +75,15 @@ export function QuantityInput({
           inputMode="decimal"
           value={text}
           aria-invalid={problem !== undefined}
-          aria-describedby={hint || problem ? hintId : undefined}
+          aria-describedby={note ? hintId : undefined}
           onChange={(event) => {
             setText(event.target.value);
             commit(event.target.value, unit);
           }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") showConverted();
+          }}
+          onBlur={showConverted}
         />
         <select
           aria-label={`${label} unit`}
@@ -81,9 +102,9 @@ export function QuantityInput({
           ))}
         </select>
       </div>
-      {(hint || problem) && (
+      {note && (
         <span id={hintId} className={problem ? "field-problem" : "field-hint"}>
-          {problem ?? hint}
+          {note}
         </span>
       )}
     </div>

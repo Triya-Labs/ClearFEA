@@ -489,6 +489,32 @@ describe.each(KINDS)("the $kind panel (M19.12b)", (k) => {
   });
 });
 
+describe("a value typed with its unit in a panel (M19.12c, ADR-206)", () => {
+  it("stores the value converted into the field's unit on Enter, and shows it so", async () => {
+    const { sent } = server();
+    render(<App />);
+    await open("Mesh 1");
+    type("Global size", "0.2 in");
+    press("Global size", "Enter");
+    await waitFor(() => expect(sent.specs).toHaveLength(1));
+    expect((sent.specs[0] as SimulationSpec).mesh.size).toEqual({ value: 5.08, unit: "mm" });
+    expect(field("Global size").value).toBe("5.08");
+  });
+
+  it("never stores a unit of another quantity", async () => {
+    const { sent, state } = server();
+    render(<App />);
+    await open("Top");
+    type("Magnitude", "2 N");
+    expect(field("Magnitude").getAttribute("aria-invalid")).toBe("true");
+    press("Magnitude", "Enter");
+    expect(settings().getByRole("alert")).toHaveProperty("textContent", FIX_FIRST_TEXT);
+    await settle();
+    expect(sent.specs).toEqual([]);
+    expect((state.spec.loads[0] as { magnitude: unknown }).magnitude).toEqual({ value: 1, unit: "MPa" });
+  });
+});
+
 describe("panels with settings of their own (M19.12b)", () => {
   it("report: Esc puts the options back, Enter saves them, and another node saves them", async () => {
     const { sent } = server();
