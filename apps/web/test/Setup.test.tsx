@@ -43,6 +43,8 @@ const scene = vi.hoisted(() => ({
   vertices: [] as (number[] | null)[],
   // Each setArrows call (M16.1): the directions drawn.
   arrows: [] as number[][][],
+  // Each setHiddenFaces call (M19.11d): the faces hidden.
+  hidden: [] as number[][],
 }));
 
 vi.mock("../src/viewer/ModelView", () => ({
@@ -87,7 +89,9 @@ vi.mock("../src/viewer/ModelView", () => ({
     setOverlays() {}
     setCut() {}
     setSwing() {}
-    setHiddenFaces() {}
+    setHiddenFaces(tags: ReadonlySet<number>) {
+      scene.hidden.push([...tags].sort((a, b) => a - b));
+    }
     cameraView() {
       return { position: [1, 1, 1], target: [0, 0, 0] };
     }
@@ -272,6 +276,7 @@ beforeEach(() => {
   scene.selections.length = 0;
   scene.edges.length = 0;
   scene.arrows.length = 0;
+  scene.hidden.length = 0;
 });
 
 afterEach(() => {
@@ -4052,5 +4057,87 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
     expect(within(await settings().findByRole("region", { name: "Mesh" })).getByText("First order (4-node tetrahedra)")).toBeTruthy();
     expect(settings().getByRole("note", { name: "Advanced settings changed" }).textContent).toContain("Element order: Linear.");
+  });
+});
+
+describe("hidden bodies (M19.11d)", () => {
+  it("stay hidden across a workspace change, and are still meshed and solved", async () => {
+    const assembly = {
+      ...topology,
+      bodies: [
+        { tag: 1, faces: [3], volume: 0.0001 },
+        { tag: 2, faces: [7], volume: 0.0001 },
+      ],
+      faces: topology.faces.map((face) => ({ ...face, bodies: [face.tag === 3 ? 1 : 2] })),
+    };
+    // Both bodies held, so the run's checks pass.
+    const spec: SimulationSpec = {
+      ...supported,
+      bodies: [
+        { tag: 1, material: "material-1" },
+        { tag: 2, material: "material-1" },
+      ],
+      supports: [{ id: "fixed-1", type: "fixed", name: "Base", faces: [3, 7] }],
+    };
+    const meshRequests: unknown[] = [];
+    const runRequests: unknown[] = [];
+    const specSaves: unknown[] = [];
+    serve(
+      routes([simulation(spec)], {
+        "GET /api/geometries?projectId=p1": { status: 200, json: { geometries: [geometry({ bodyCount: 2 })] } },
+        "GET /api/geometries/g1/topology": { status: 200, json: assembly },
+        // A mesh made at an earlier size, so Generate asks again.
+        "GET /api/simulations/s1/meshes": () => ({
+          status: 200,
+          json: { meshes: [{ meshId: "mesh-1", mesh: meshRequests.length === 0 ? mesh({ id: "m0", size: { value: 4, unit: "mm" } }) : mesh() }] },
+        }),
+        "GET /api/meshes/m0/display": { status: 200, bytes: display },
+        "GET /api/meshes/m1/display": { status: 200, bytes: display },
+        "PUT /api/simulations/s1/spec": (init) => {
+          specSaves.push(JSON.parse(String(init?.body)));
+          return { status: 200, json: { simulation: simulation(spec) } };
+        },
+        "POST /api/simulations/s1/mesh": (init) => {
+          meshRequests.push(init?.body === undefined ? null : JSON.parse(String(init.body)));
+          return { status: 200, json: { mesh: mesh(), reused: true } };
+        },
+        "POST /api/simulations/s1/runs": (init) => {
+          runRequests.push(init?.body === undefined ? null : JSON.parse(String(init.body)));
+          return { status: 201, json: { run: run() } };
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Geometry,/ }));
+    await screen.findByText(/Click a face/);
+    // Body 2 is picked with the body filter and hidden with F9.
+    fireEvent.keyDown(window, { key: "b", code: "KeyB", ctrlKey: true });
+    act(() => scene.events.at(-1)?.onPick(2));
+    fireEvent.keyDown(window, { key: "F9", code: "F9" });
+    expect(scene.hidden.at(-1)).toEqual([7]);
+    expect(screen.getByRole("button", { name: "Bodies (1 of 2)" })).toBeTruthy();
+    const switcher = within(screen.getByRole("tablist", { name: "Workspaces" }));
+    for (const digit of ["2", "3", "4", "1"]) {
+      fireEvent.keyDown(window, { key: digit, ctrlKey: true });
+      expect(scene.hidden.at(-1)).toEqual([7]);
+      expect(screen.getByRole("button", { name: "Bodies (1 of 2)" })).toBeTruthy();
+    }
+    expect(switcher.getByRole("tab", { name: /^Prepare/ }).getAttribute("aria-selected")).toBe("true");
+
+    // The mesh and the run are asked for as they would be with every body shown, and hiding
+    // saved nothing to the setup.
+    fireEvent.click(tree().getByRole("button", { name: /^Mesh 1,/ }));
+    fireEvent.click(await settings().findByRole("button", { name: "Generate mesh again" }));
+    await waitFor(() => expect(meshRequests).toEqual([{ meshId: "mesh-1" }]));
+    expect(scene.hidden.at(-1)).toEqual([7]);
+    fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
+    const start = settings().getByRole("button", { name: "Run" });
+    await waitFor(() => expect(start).toHaveProperty("disabled", false));
+    fireEvent.click(start);
+    await settings().findByRole("heading", { name: "Run 1" });
+    expect(runRequests).toHaveLength(1);
+    expect(JSON.stringify(runRequests)).not.toMatch(/hidden|bod/i);
+    expect(specSaves).toEqual([]);
+    expect(scene.hidden.at(-1)).toEqual([7]);
   });
 });

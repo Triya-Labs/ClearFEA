@@ -393,6 +393,7 @@ export class ModelView {
     canvas.addEventListener("pointerdown", this.pointerDown);
     canvas.addEventListener("pointerup", this.pointerUp);
     canvas.addEventListener("contextmenu", this.contextMenu);
+    canvas.addEventListener("dblclick", this.doubleClick);
 
     this.resize = new ResizeObserver(() => this.fitCanvas());
     this.resize.observe(container);
@@ -1375,7 +1376,7 @@ export class ModelView {
   }
 
   /** The first hit of the model's surface under a pointer position, if any. */
-  private surfaceHit(event: PointerEvent) {
+  private surfaceHit(event: MouseEvent) {
     if (!this.surface) return undefined;
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new Vector2(
@@ -1577,6 +1578,13 @@ export class ModelView {
     const faces = facesUnder(this.mesh, origin.toArray(), direction.toArray(), this.visibility());
     return this.mode === "bodies" ? bodiesUnder(faces, this.bodyOfFace) : faces;
   }
+
+  /** A double click on the background frames the model (SPEC 3.5; M19.11d, ADR-202). */
+  private readonly doubleClick = (event: MouseEvent) => {
+    if (!this.surface || this.surfaceHit(event) !== undefined) return;
+    if (this.section && this.raycaster.intersectObject(this.section, false).length > 0) return;
+    this.fitView();
+  };
 
   private readonly contextMenu = (event: MouseEvent) => {
     const start = this.rightAt;

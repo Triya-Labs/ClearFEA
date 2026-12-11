@@ -30,6 +30,11 @@
 // Expand selection (M19.11c, ADR-201), on the selection bar and the right click's menu in
 // Advanced mode, adds to the faces selected the tangent faces, within an angle limit, or the faces
 // of the same area.
+// The viewer's own keys (M19.11d, ADR-202; commands/view.ts): `a`, F7 or a double click on the
+// background fit the model, the number pad's keys give the view cube's views, `h` hides what is
+// selected, F9, Ctrl+F9 and Shift+F9 hide, isolate and show bodies, F8 and Shift+F8 hide and show
+// faces, and F6 moves to the next render mode. What is hidden stays hidden across the workspaces,
+// and is still meshed and solved: hiding never changes the setup or a selection.
 
 import type {
   Axes,
@@ -58,6 +63,7 @@ import {
   Equal,
   Expand,
   Eye,
+  EyeOff,
   Info,
   Layers3,
   Maximize,
@@ -86,10 +92,12 @@ import {
   type SelectionFilter,
 } from "../commands/selection";
 import { levelShown, useMode } from "../commands/modes";
+import { type ViewAction, viewActionOf } from "../commands/view";
 import { useViews } from "../setup/useViews";
 import { fromSi, toSi } from "../units/convert";
 import { useSystemUnit } from "../units/system";
 import { type DisplayMesh, DisplayMeshError, parseDisplayMesh } from "../viewer/displayMesh";
+import { bodiesOfSelection, type Hidden, hiddenText, hideBodies, hideFaces, isolateBodies } from "../viewer/hiding";
 import { changed, inverted } from "../viewer/boxSelect";
 import {
   type Bends,
@@ -103,7 +111,7 @@ import {
 } from "../viewer/expand";
 import { type DisplayStyle, type Marker, ModelView, type Overlay, type ViewerMenu } from "../viewer/ModelView";
 import { elementValues, faceNeighbours, thresholdSurface } from "../viewer/threshold";
-import { AxisTriad, type CameraSubscribe, TRIAD_COLOURS, ViewCube } from "../viewer/ViewCube";
+import { AxisTriad, type CameraSubscribe, TRIAD_COLOURS, VIEW_DIRECTIONS, ViewCube } from "../viewer/ViewCube";
 import { type Vertex, verticesOf } from "../viewer/vertices";
 import {
   type ResultField,
@@ -248,6 +256,8 @@ type Load =
   | { kind: "shown"; key: string; model: Model };
 
 const NO_EDGES: ReadonlySet<number> = new Set();
+/** How long the viewer says why a key to hide changed nothing. */
+const HIDING_NOTE_MS = 6000;
 const NO_PANELS: ReadonlySet<ResultPanel> = new Set();
 const ignoreEdges = () => {};
 const ignoreFilter = () => {};
@@ -678,6 +688,8 @@ export type ViewerTools = {
   /** Opens or closes the display style list (the Tools tab's render mode, M19.2a). */
   style: () => void;
   views: (() => void) | null;
+  /** Shows every hidden body and face (the Tools tab's Show all, M19.11d). */
+  showAll: () => void;
   clearProbes: () => void;
   /** Marks the smallest and largest value, or takes the marks away (the ribbon's Min and max, M19.2b). */
   extremes: () => void;
@@ -1082,7 +1094,8 @@ export function boxOfPositions(positions: Float32Array): { lo: number[]; hi: num
   return { lo, hi };
 }
 
-const DISPLAY_STYLES: { style: DisplayStyle; label: string }[] = [
+/** The render modes, in the order F6 moves through them (M19.11d). */
+export const DISPLAY_STYLES: { style: DisplayStyle; label: string }[] = [
   { style: "shadedEdges", label: "Shaded with edges" },
   { style: "shaded", label: "Shaded" },
   { style: "transparent", label: "See-through" },
@@ -1778,8 +1791,11 @@ export function Viewer({
   const [extremes, setExtremes] = useState(true);
   /** The cut plane on the results, or null for none (M3.4). */
   const [cutSetting, setCutSetting] = useState<CutSetting | null>(null);
-  /** Hidden bodies of the geometry shown (M3.6). */
+  /** Hidden bodies of the geometry shown (M3.6), and faces hidden on their own (M19.11d). */
   const [hiddenBodies, setHiddenBodies] = useState<ReadonlySet<number>>(new Set());
+  const [hiddenOwnFaces, setHiddenOwnFaces] = useState<ReadonlySet<number>>(new Set());
+  /** Why the last key to hide or isolate changed nothing, said for a few seconds (M19.11d). */
+  const [hidingNote, setHidingNote] = useState<string | null>(null);
   const [panel, setPanel] = useState<ViewerPanel | null>(null);
   /** Whether a left drag draws a box (M19.11b), and the right click's menu while it is open. */
   const [boxing, setBoxing] = useState(false);
@@ -1866,6 +1882,7 @@ export function Viewer({
   if (bodiesOf !== id) {
     setBodiesOf(id);
     setHiddenBodies(new Set());
+    setHiddenOwnFaces(new Set());
   }
   // Probes belong to the run they were placed on.
   const [probedRun, setProbedRun] = useState(runId);
@@ -1920,10 +1937,17 @@ export function Viewer({
 
   const model = load.kind === "shown" ? load.model : null;
   // Hidden bodies the model has; a saved view may name bodies of nothing else.
-  const hiddenFaces = useMemo(
-    () => (model === null ? new Set<number>() : hiddenFacesOf(model.faces, hiddenBodies)),
-    [model, hiddenBodies],
-  );
+  const hiddenFaces = useMemo(() => {
+    if (model === null) return new Set<number>();
+    const hidden = hiddenFacesOf(model.faces, hiddenBodies);
+    for (const tag of hiddenOwnFaces) if (model.faces.has(tag)) hidden.add(tag);
+    return hidden;
+  }, [model, hiddenBodies, hiddenOwnFaces]);
+  useEffect(() => {
+    if (hidingNote === null) return;
+    const timer = setTimeout(() => setHidingNote(null), HIDING_NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [hidingNote]);
   useEffect(() => {
     view.current?.setHiddenFaces(hiddenFaces);
   }, [hiddenFaces]);
@@ -2304,8 +2328,73 @@ export function Viewer({
     if (which === "edges") return (shownEdges ?? []).map((edge) => edge.tag);
     return (shownVertices ?? []).map((vertex) => vertex.tag);
   };
-  const keys = useRef({ apply, allShown, onFilterChange, menu });
-  keys.current = { apply, allShown, onFilterChange, menu };
+  /**
+   * What a key of the viewer's own does (M19.11d, ADR-202; commands/view.ts). Hiding works on
+   * the selection of the filter in force and changes only what the viewer draws: never the
+   * selection, the setup, a mesh or a run.
+   */
+  const viewAct = (action: ViewAction) => {
+    const settle = (outcome: Hidden, set: (next: Set<number>) => void) => {
+      if (outcome.kind === "unchanged") setHidingNote(outcome.why);
+      else {
+        set(outcome.tags);
+        setHidingNote(null);
+      }
+    };
+    switch (action.kind) {
+      case "fit":
+        view.current?.fitView();
+        return;
+      case "look":
+        if (action.view === "isometric") view.current?.resetView();
+        else view.current?.resetView(VIEW_DIRECTIONS[action.view]);
+        return;
+      case "render": {
+        const at = DISPLAY_STYLES.findIndex((option) => option.style === style);
+        setStyle(DISPLAY_STYLES[(at + 1) % DISPLAY_STYLES.length]?.style ?? "shadedEdges");
+        return;
+      }
+      case "showBodies":
+        setHiddenBodies(new Set());
+        setHidingNote(null);
+        return;
+      case "showFaces":
+        setHiddenOwnFaces(new Set());
+        setHidingNote(null);
+        return;
+    }
+    if (model === null) return;
+    if (inForce === null) {
+      setHidingNote("Nothing is picked on results. Hide bodies from the Bodies list, or with F9 on the geometry or the mesh.");
+      return;
+    }
+    const tags = selections[inForce].tags;
+    const shownFaces = model.mesh.faces.map((face) => face.tag).filter((tag) => !hiddenFaces.has(tag));
+    const hidingModel = { bodies: model.bodies, faces: model.faces, edges: model.edges, vertices };
+    const bodiesPicked = () => bodiesOfSelection(inForce, tags, hidingModel);
+    const kind = action.kind === "hideSelection" ? (inForce === "faces" ? "hideFaces" : inForce === "bodies" ? "hideBodies" : null) : action.kind;
+    if (kind === null) {
+      setHidingNote("Edges and vertices are not hidden on their own. F9 hides their bodies.");
+      return;
+    }
+    if (kind === "hideFaces") {
+      if (inForce !== "faces") {
+        setHidingNote("F8 hides faces: pick them with the Face filter (Ctrl+F) first, or hide their bodies with F9.");
+        return;
+      }
+      settle(hideFaces(hiddenOwnFaces, tags, shownFaces), setHiddenOwnFaces);
+      return;
+    }
+    if (kind === "hideBodies") settle(hideBodies(hiddenBodies, bodiesPicked(), model.bodies), setHiddenBodies);
+    else settle(isolateBodies(hiddenBodies, bodiesPicked(), model.bodies), setHiddenBodies);
+  };
+  const showAll = () => {
+    setHiddenBodies(new Set());
+    setHiddenOwnFaces(new Set());
+    setHidingNote(null);
+  };
+  const keys = useRef({ apply, allShown, onFilterChange, menu, viewAct });
+  keys.current = { apply, allShown, onFilterChange, menu, viewAct };
 
   const clear = useCallback(() => {
     const now = latest.current;
@@ -2399,9 +2488,12 @@ export function Viewer({
       const target = event.target;
       const typing = target instanceof HTMLElement && (target.isContentEditable || target.closest("input, select, textarea") !== null);
       if (typing) return;
-      // F frames the model, as in most CAD tools.
-      if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === "f" || event.key === "F")) {
-        view.current?.fitView();
+      // The viewer's own keys (SPEC 3.5, 13.10): fit, the views, hide, isolate and show, and the
+      // render mode, in place of the browser's own use of the function keys.
+      const action = viewActionOf(event);
+      if (action !== null) {
+        event.preventDefault();
+        keys.current.viewAct(action);
         return;
       }
       // The selection filter's keys, select all and the selection information (SPEC 13.10) are
@@ -2553,6 +2645,11 @@ export function Viewer({
       views: simulationId === null ? null : () => setPanel((was) => (was === "views" ? null : "views")),
       clearProbes: () => setProbes([]),
       extremes: () => setExtremes((was) => !was),
+      showAll: () => {
+        setHiddenBodies(new Set());
+        setHiddenOwnFaces(new Set());
+        setHidingNote(null);
+      },
     };
     return () => {
       tools.current = null;
@@ -2564,6 +2661,17 @@ export function Viewer({
     onResultPanelsChange?.(next);
   };
   const bodyList = model !== null && model.bodies.length > 1 ? model.bodies : null;
+  // What is hidden, counted on the model drawn: bodies, and faces hidden on their own.
+  const hiddenNow =
+    model === null
+      ? null
+      : hiddenText(
+          model.bodies.filter((tag) => hiddenBodies.has(tag)).length,
+          [...hiddenOwnFaces].filter((tag) => {
+            const face = model.faces.get(tag);
+            return face !== undefined && !(face.bodies.length > 0 && face.bodies.every((body) => hiddenBodies.has(body)));
+          }).length,
+        );
   const picking = filterEntry(inForce ?? "faces");
   const sorted = [...selections[inForce ?? "faces"].tags].sort((a, b) => a - b);
   const listed = (tags: readonly number[]) =>
@@ -2620,6 +2728,22 @@ export function Viewer({
                 Mesh: {count(model.analysis.elementCount)} elements, {count(model.analysis.nodeCount)} nodes
               </div>
             )}
+            {(hiddenNow !== null || hidingNote !== null) && (
+              <div className="viewer-hidden" role="status">
+                {hidingNote !== null ? (
+                  <span className="viewer-hidden-note">{hidingNote}</span>
+                ) : (
+                  <span>
+                    <EyeOff size={14} aria-hidden="true" /> {hiddenNow}. Still meshed and solved.
+                  </span>
+                )}
+                {hiddenNow !== null && (
+                  <button type="button" title="Show every hidden body and face (Shift+F9 for bodies, Shift+F8 for faces)" onClick={showAll}>
+                    Show all
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           {legend && <Legend contour={legend} />}
           <ViewCube
@@ -2629,7 +2753,12 @@ export function Viewer({
           />
           <AxisTriad subscribe={subscribe} />
           <div className="viewer-toolbar" role="toolbar" aria-label="View tools" aria-orientation="vertical">
-            <button type="button" className="tool" title="Isometric view of the whole model (F frames it from where you look)" onClick={() => view.current?.resetView()}>
+            <button
+              type="button"
+              className="tool"
+              title="Isometric view of the whole model (Numpad 0; A, F7 or a double click on the background frames it from where you look)"
+              onClick={() => view.current?.resetView()}
+            >
               <Maximize size={18} aria-hidden="true" />
               <span className="tool-label">Reset view</span>
             </button>
@@ -2650,7 +2779,8 @@ export function Viewer({
               type="button"
               className="tool"
               aria-pressed={panel === "style"}
-              title="Shaded, see-through or lines alone"
+              aria-keyshortcuts="F6"
+              title="Shaded, see-through or lines alone (F6 moves to the next)"
               onClick={() => toggle("style")}
             >
               <Paintbrush size={18} aria-hidden="true" />
@@ -2683,7 +2813,7 @@ export function Viewer({
                 type="button"
                 className="tool"
                 aria-pressed={panel === "bodies"}
-                title="Show or hide bodies"
+                title="Show or hide bodies (F9 hides the bodies selected, Ctrl+F9 shows only them, Shift+F9 shows all)"
                 onClick={() => toggle("bodies")}
               >
                 <Boxes size={18} aria-hidden="true" />

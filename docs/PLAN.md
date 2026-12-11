@@ -546,7 +546,7 @@ Only one task at a time changes the viewer (`apps/web/src/viewer/`, `apps/web/sr
   - Implements: SPEC 3.3 (expand selection, L2): by tangent angle with its limit, and to faces of the same area, from the topology file as it is. "Same fillet radius" needs a radius per face, which today's topology file does not hold; it is finished with the Prepare ribbon (M20.10), on the topology the adapter writes (M20.2).
   - Exit: unit tests on a filleted block: the tangent chain and the same-area set are the faces counted by hand.
   - Waits for: M19.11b.
-- [ ] M19.11d **Hide, isolate, show all, and the views.**
+- [x] M19.11d **Hide, isolate, show all, and the views.** Done 2026-12-11 (ADR-202).
   - Changes: `apps/web/src/layout/Viewer.tsx`, `apps/web/src/viewer/ViewCube.tsx`, `apps/web/src/commands/`.
   - Implements: SPEC 3.5 (fit, views, hide, isolate, show, render), 13.10: `a` and F7 fit; `h`, F9, Ctrl+F9, Shift+F9, F8 and Shift+F8; F6 through the render modes; the numpad views; the Tools tab's Show all, Render mode and Named views.
   - Exit: unit tests for each key and command; hidden bodies stay hidden across a workspace change and are never left out of a mesh or a run.

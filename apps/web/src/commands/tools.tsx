@@ -4,13 +4,16 @@
 // title bar's list, the start page is the way back to the projects, the section view and the
 // render mode are the viewer's own tools, and the user guide is the page the landing page links.
 // New project and Open lead to the projects, where a project is started or picked, as the title
-// bar's app menu does with the same entries (M19.2c, ADR-180). The others of 13.3's Tools table
-// (model info, examples, duplicate, show all, named views, undo and redo, keyboard map, feedback)
-// are greyed in their places until the tasks that build them switch them on (M19.2b, ADR-178).
+// bar's app menu does with the same entries (M19.2c, ADR-180). Show all brings back every hidden
+// body and face, and Named views opens the simulation's saved views (M19.11d, ADR-202). The
+// others of 13.3's Tools table (model info, examples, duplicate, undo and redo, keyboard map,
+// feedback) are greyed in their places until the tasks that build them switch them on (M19.2b,
+// ADR-178).
 
 import { Bookmark, BookOpen, Copy, Eye, FilePlus, FolderOpen, House, Info, Keyboard, LibraryBig, MessageSquare, Paintbrush, Scissors, Undo2 } from "lucide-react";
 import { USER_GUIDE_URL } from "../landing/content";
 import { at, notYet } from "./greyed";
+import { afterSetup } from "./workbench";
 import type { ActionCommand, ControlCommand, WorkbenchCommand, WorkbenchContext } from "./types";
 
 const PLACE = { needs: "workbench", planned: null, cut: null, shortcut: null, level: 1, workspace: "every", tab: "Tools" } as const;
@@ -76,7 +79,14 @@ export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
     run: ({ onHome }) => onHome(),
   }),
   notYet(inTools("File"), { id: "tools.duplicate", name: "Duplicate", icon: Copy }),
-  notYet(inTools("View"), { id: "tools.showall", name: "Show all", icon: Eye }),
+  command({
+    id: "tools.showall",
+    name: "Show all",
+    tooltip: "Show every hidden body and face",
+    icon: Eye,
+    group: "View",
+    run: ({ tools }) => tools.current?.showAll(),
+  }),
   command({
     id: "tools.section",
     name: "Section view",
@@ -88,12 +98,20 @@ export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
   command({
     id: "tools.render",
     name: "Render mode",
-    tooltip: "Shaded, see-through or lines alone",
+    tooltip: "Shaded, see-through or lines alone (F6 moves to the next)",
     icon: Paintbrush,
     group: "View",
     run: ({ tools }) => tools.current?.style(),
   }),
-  notYet(inTools("View"), { id: "tools.views", name: "Named views", icon: Bookmark }),
+  command({
+    id: "tools.views",
+    name: "Named views",
+    tooltip: "Save the camera, hidden bodies and result display under a name, and go back to them",
+    icon: Bookmark,
+    group: "View",
+    run: ({ tools }) => tools.current?.views?.(),
+    state: afterSetup,
+  }),
   // SPEC 13.3 marks it G (good-to-have); no task of the launch gate builds it yet.
   notYet(inTools("History"), { id: "tools.undo", name: "Undo and redo", full: "Undo and redo of setup edits", icon: Undo2 }),
   command({
