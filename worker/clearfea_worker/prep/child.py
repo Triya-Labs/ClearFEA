@@ -57,7 +57,7 @@ def run(
     on_event: Callable[[dict[str, Any]], None],
     stopped: Callable[[], bool] = lambda: False,
 ) -> Outcome:
-    """Runs ``python -m <module> <job_dir>`` and passes each event to ``on_event``.
+    """Runs ``python -P -m <module> <job_dir>`` and passes each event to ``on_event``.
 
     ``stopped`` is asked between lines; once it answers True the child is killed and Stopped is
     raised. A line that is not a JSON object is passed on as a log event.
@@ -65,7 +65,8 @@ def run(
     stderr_path = job_dir / f"{module.rsplit('.', 1)[-1]}.stderr"
     with stderr_path.open("w", encoding="utf-8") as stderr:
         process = subprocess.Popen(
-            [sys.executable, "-m", module, str(job_dir)],
+            # -P: the job folder, the child's working folder, is never searched for modules.
+            [sys.executable, "-P", "-m", module, str(job_dir)],
             stdout=subprocess.PIPE,
             stderr=stderr,
             stdin=subprocess.DEVNULL,

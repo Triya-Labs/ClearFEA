@@ -243,8 +243,17 @@ def test_names_from_the_engine_follow_the_workbench_rules() -> None:
 # ---- the child processes ---------------------------------------------------------------------
 
 
-def fake_worker(job_dir: Path, body: str) -> None:
-    (job_dir / "fake_worker.py").write_text(
+@pytest.fixture
+def code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A folder apart from the job folder, on the children's module path, for fake workers."""
+    folder = tmp_path / "code"
+    folder.mkdir()
+    monkeypatch.setenv("PYTHONPATH", str(folder))
+    return folder
+
+
+def fake_worker(folder: Path, body: str) -> None:
+    (folder / "fake_worker.py").write_text(
         "import json, sys, time\n"
         "def emit(event, **p):\n"
         "    p['event'] = event\n"
@@ -252,9 +261,9 @@ def fake_worker(job_dir: Path, body: str) -> None:
     )
 
 
-def test_a_child_s_lines_become_events(tmp_path: Path) -> None:
+def test_a_child_s_lines_become_events(tmp_path: Path, code: Path) -> None:
     fake_worker(
-        tmp_path,
+        code,
         """
         emit("progress", progress=5, phase="import", message="Importing")
         print("a line that is not JSON", flush=True)
@@ -270,26 +279,37 @@ def test_a_child_s_lines_become_events(tmp_path: Path) -> None:
     assert seen[1]["text"] == "a line that is not JSON"
 
 
-def test_a_child_that_fails_or_dies_has_not_succeeded(tmp_path: Path) -> None:
-    fake_worker(tmp_path, 'emit("error", error="KernelError: nothing transferred")\nsys.exit(2)\n')
+def test_a_child_that_fails_or_dies_has_not_succeeded(tmp_path: Path, code: Path) -> None:
+    fake_worker(code, 'emit("error", error="KernelError: nothing transferred")\nsys.exit(2)\n')
     outcome = child.run("fake_worker", tmp_path, on_event=lambda e: None)
     assert not outcome.succeeded and outcome.returncode == 2
     assert isinstance(importing._engine_failure(outcome), importing.ImportFailure)
-    fake_worker(tmp_path, "import os\nos._exit(9)\n")
+    fake_worker(code, "import os\nos._exit(9)\n")
     outcome = child.run("fake_worker", tmp_path, on_event=lambda e: None)
     failure = importing._engine_failure(outcome)
     assert isinstance(failure, importing.PlatformFault) and failure.cause == "engine_crashed"
-    fake_worker(tmp_path, 'emit("error", error="HandoffError: face 3")\nsys.exit(2)\n')
+    fake_worker(code, 'emit("error", error="HandoffError: face 3")\nsys.exit(2)\n')
     outcome = child.run("fake_worker", tmp_path, on_event=lambda e: None)
     failure = importing._engine_failure(outcome)
     assert isinstance(failure, importing.PlatformFault) and failure.cause == "handover_mismatch"
 
 
-def test_a_child_is_killed_when_the_job_is_stopped(tmp_path: Path) -> None:
-    fake_worker(tmp_path, 'emit("progress", progress=1, phase="import")\ntime.sleep(60)\n')
+def test_a_child_is_killed_when_the_job_is_stopped(tmp_path: Path, code: Path) -> None:
+    fake_worker(code, 'emit("progress", progress=1, phase="import")\ntime.sleep(60)\n')
     stop = threading.Event()
     with pytest.raises(child.Stopped):
         child.run("fake_worker", tmp_path, on_event=lambda e: stop.set(), stopped=stop.is_set)
+
+
+def test_a_child_never_takes_code_from_the_job_folder(tmp_path: Path) -> None:
+    """The job folder holds what the user sent; the children run with -P, so a module written
+    there is never imported, even under the name the child asks for."""
+    job = tmp_path / "job"
+    job.mkdir()
+    fake_worker(job, 'emit("result", stats={"bodies": 1})\n')
+    outcome = child.run("fake_worker", job, on_event=lambda e: None)
+    assert not outcome.succeeded
+    assert "No module named fake_worker" in outcome.stderr
 
 
 def test_the_engine_s_lines_become_the_job_s_stage_and_log() -> None:
