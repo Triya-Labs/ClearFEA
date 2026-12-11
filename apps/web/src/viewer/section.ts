@@ -5,14 +5,28 @@
 // mid-edge nodes' values take part, and each small tetrahedron is cut by the plane. Every
 // section vertex lies on an edge between two mesh nodes, so it is stored as those two nodes
 // and how far along it is: any nodal field (and the deformed shape) is then drawn on the
-// section by linear interpolation along that edge, without cutting again.
+// section by linear interpolation along that edge, without cutting again. Versions 1 to 3 of
+// the file are read; a version 3 block of hexahedra is refused with a plain message until
+// M20.7b cuts them (M20.4a, ADR-212).
 
 const MAGIC = "CFVM";
-const VERSION = 2;
-/** Version 2 (ADR-105) adds two counts to version 1's header and the edges' segments at the end. */
-const HEADER_BYTES = { 1: 32, 2: 40 } as const;
+const VERSION = 3;
+/** Version 2 (ADR-105) adds two counts to version 1's header and the edges' segments at the end;
+ * version 3 (M20.4a, ADR-212) has a header of its own, element blocks and interfaces. */
+const HEADER_BYTES = { 1: 32, 2: 40, 3: 48 } as const;
 
-/** The volume mesh as the cut needs it: nodes and element connectivity, 0-based. */
+/** The element types of a version 3 block, by type code (packages/spec/volume-mesh.md). */
+const ELEMENT_TYPES: Record<number, { name: string; nodes: number; order: 1 | 2; tetrahedron: boolean; reserved?: true }> = {
+  1: { name: "4-node tetrahedra", nodes: 4, order: 1, tetrahedron: true },
+  2: { name: "10-node tetrahedra", nodes: 10, order: 2, tetrahedron: true },
+  3: { name: "8-node hexahedra", nodes: 8, order: 1, tetrahedron: false },
+  4: { name: "20-node hexahedra", nodes: 20, order: 2, tetrahedron: false },
+  5: { name: "6-node wedges", nodes: 6, order: 1, tetrahedron: false, reserved: true },
+  6: { name: "15-node wedges", nodes: 15, order: 2, tetrahedron: false, reserved: true },
+};
+
+/** The volume mesh as the cut needs it: nodes and element connectivity, 0-based. Tetrahedra
+ * only: a version 3 file with a block of hexahedra is refused until M20.7b reads them. */
 export type VolumeMesh = {
   order: 1 | 2;
   nodeCount: number;
@@ -32,14 +46,15 @@ const broken = (why: string) =>
     `The mesh file of this run is damaged (${why}). Run the simulation again; if it happens again, report it as a bug.`,
   );
 
-/** Reads and checks a mesh.bin file. Throws VolumeMeshError with a user-facing message. */
+/** Reads and checks a mesh.bin file of version 1, 2 or 3. Throws VolumeMeshError with a
+ * user-facing message. */
 export function parseVolumeMesh(buffer: ArrayBuffer): VolumeMesh {
   if (buffer.byteLength < HEADER_BYTES[1]) throw broken("the file is shorter than its header");
   const view = new DataView(buffer);
   const magic = String.fromCharCode(...new Uint8Array(buffer, 0, 4));
   if (magic !== MAGIC) throw broken("it does not start with CFVM");
   const version = view.getUint32(4, true);
-  if (version !== 1 && version !== 2) {
+  if (version !== 1 && version !== 2 && version !== 3) {
     throw new VolumeMeshError(
       `The mesh file is format version ${version}, but this viewer reads only versions 1 to ${VERSION}. Reload the page to get the current viewer.`,
     );
@@ -48,37 +63,57 @@ export function parseVolumeMesh(buffer: ArrayBuffer): VolumeMesh {
   if (buffer.byteLength < header) throw broken("the file is shorter than its header");
   const order = view.getUint32(8, true);
   if (order !== 1 && order !== 2) throw broken(`its element order ${order} is not 1 or 2`);
+  const npe = order === 1 ? 4 : 10;
   const nodeCount = view.getUint32(12, true);
   const elementCount = view.getUint32(16, true);
-  const bodyCount = view.getUint32(20, true);
-  const faceCount = view.getUint32(24, true);
-  const entryCount = view.getUint32(28, true);
-  // The edges' segments (two or three nodes each) are not needed for a cut, only counted.
-  const edgeCount = version === 2 ? view.getUint32(32, true) : 0;
-  const segmentCount = version === 2 ? view.getUint32(36, true) : 0;
-  const npe = order === 1 ? 4 : 10;
+  // The counts after the elements; the faces' entries, the edges' segments (two or three nodes
+  // each) and the interfaces are not needed for a cut, only counted.
+  const u32 = (at: number) => view.getUint32(at, true);
+  const v3 = version === 3;
+  const indexCount = v3 ? u32(20) : elementCount * npe;
+  const [bodyCount, faceCount, entryCount] = v3 ? [u32(24), u32(28), u32(32)] : [u32(20), u32(24), u32(28)];
+  const edgeCount = v3 ? u32(36) : version === 2 ? u32(32) : 0;
+  const segmentCount = v3 ? u32(40) : version === 2 ? u32(36) : 0;
+  const interfaceCount = v3 ? u32(44) : 0;
   const elementsStart = header + nodeCount * 24;
+  const bodyBytes = v3 ? 20 : 12;
   const expected =
     elementsStart +
-    elementCount * npe * 4 +
-    (bodyCount + faceCount + edgeCount) * 12 +
+    indexCount * 4 +
+    bodyCount * bodyBytes +
+    (faceCount + edgeCount + interfaceCount) * 12 +
     entryCount * 8 +
     segmentCount * (order + 1) * 4;
   if (expected !== buffer.byteLength) throw broken(`its ${buffer.byteLength} bytes do not match its header`);
+  const bodies: VolumeMesh["bodies"] = [];
+  const bodiesStart = elementsStart + indexCount * 4;
+  let next = 0;
+  for (let k = 0; k < bodyCount; k++) {
+    const at = bodiesStart + k * bodyBytes;
+    const tag = view.getInt32(at, true);
+    const [firstElement, count] = v3 ? [u32(at + 12), u32(at + 16)] : [u32(at + 4), u32(at + 8)];
+    if (v3) {
+      const type = ELEMENT_TYPES[u32(at + 4)];
+      if (type === undefined || type.reserved) throw broken(`body ${tag} holds an element type no mesh holds yet`);
+      if (type.nodes !== u32(at + 8) || type.order !== order) throw broken(`body ${tag}'s block does not match its element type`);
+      if (firstElement !== next) throw broken(`body ${tag}'s block is out of order`);
+      if (!type.tetrahedron) {
+        throw new VolumeMeshError(
+          `Body ${tag} of this run's mesh is meshed with ${type.name}, which this viewer cannot yet cut, threshold or export.`,
+        );
+      }
+      next += count;
+    }
+    if (firstElement + count > elementCount) throw broken(`body ${tag} runs past the last element`);
+    bodies.push({ tag, firstElement, elementCount: count });
+  }
+  if (v3 && (next !== elementCount || indexCount !== elementCount * npe)) throw broken("its blocks do not cover its elements");
   // The header keeps positions on an 8-byte boundary, so the arrays are views, not copies,
   // on a little-endian machine (every browser ClearFEA supports).
   const positions = new Float64Array(buffer, header, nodeCount * 3);
-  const elements = new Uint32Array(buffer, elementsStart, elementCount * npe);
+  const elements = new Uint32Array(buffer, elementsStart, indexCount);
   for (let i = 0; i < elements.length; i++) {
     if ((elements[i] ?? 0) >= nodeCount) throw broken("an element uses a node that does not exist");
-  }
-  const bodies: VolumeMesh["bodies"] = [];
-  const bodiesStart = elementsStart + elementCount * npe * 4;
-  for (let k = 0; k < bodyCount; k++) {
-    const at = bodiesStart + k * 12;
-    const body = { tag: view.getInt32(at, true), firstElement: view.getUint32(at + 4, true), elementCount: view.getUint32(at + 8, true) };
-    if (body.firstElement + body.elementCount > elementCount) throw broken(`body ${body.tag} runs past the last element`);
-    bodies.push(body);
   }
   return { order, nodeCount, elementCount, positions, elements, bodies };
 }

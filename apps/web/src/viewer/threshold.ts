@@ -4,7 +4,9 @@
 // the see-through model. An element's value is the mean of its corner nodes' values. The faces
 // between neighbouring elements are found once per mesh; each new range then only checks the
 // elements. A 10-node element's face is drawn as four triangles through its mid-edge nodes, so
-// it follows the curved mesh. Display only: the values are the run's own at the nodes.
+// it follows the curved mesh. Display only: the values are the run's own at the nodes. Every
+// element is a tetrahedron: a mesh of any version (1 to 3) reaches here only through
+// parseVolumeMesh, which refuses a block of hexahedra until M20.7b (ADR-212).
 
 import type { VolumeMesh } from "./section";
 

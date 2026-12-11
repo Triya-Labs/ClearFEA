@@ -211,7 +211,7 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     viewer's surface and field files (M1.9) and the fields at every node for cut planes (M3.4)."""
     from .deck import DeckError, generate_deck
     from .deck.generator import DEFAULT_SOLVER, SOLVER_NAMES
-    from .meshing.volume import read_volume_mesh
+    from .meshing.volume import UnsupportedElements, read_volume_mesh, require_tetrahedra
     from .report.labels import SOLVER_LABELS
     from .results import DatError, FrdError, read_results, write_viewer_files
     from .solver import run_calculix
@@ -231,6 +231,13 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         mesh = read_volume_mesh(files.download("mesh.bin"))
     except ValueError as error:
         raise JobFailure("platform_fault", "bad_mesh", f"mesh.bin: {error}") from None
+    try:
+        # Hexahedra reach the deck with M20.5a and the result reader with M20.7a; until both
+        # read them, a mesh that holds any is refused before anything runs, as no fault of the
+        # user's (no mesher makes one before M20.8a).
+        require_tetrahedra(mesh, "solve")
+    except UnsupportedElements as error:
+        raise JobFailure("platform_fault", "unsupported_elements", str(error)) from None
     context.check_stopped()
     context.set_stage("writing input")
     try:

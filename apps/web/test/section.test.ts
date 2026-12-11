@@ -72,8 +72,8 @@ describe("reading mesh.bin", () => {
     expect(() => parseVolumeMesh(buffer.slice(0, buffer.byteLength - 4))).toThrow(VolumeMeshError);
     expect(() => parseVolumeMesh(buffer.slice(0, buffer.byteLength - 4))).toThrow(/Run the simulation again/);
     const other = buffer.slice(0);
-    new DataView(other).setUint32(4, 3, true);
-    expect(() => parseVolumeMesh(other)).toThrow(/version 3/);
+    new DataView(other).setUint32(4, 4, true);
+    expect(() => parseVolumeMesh(other)).toThrow(/version 4, but this viewer reads only versions 1 to 3/);
     const wrong = buffer.slice(0);
     const elements = new Uint32Array(wrong, 32 + parseVolumeMesh(buffer).nodeCount * 24);
     elements[0] = 1_000_000;

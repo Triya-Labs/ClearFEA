@@ -4,7 +4,8 @@
 // mesh node, packages/spec/result-fields.md) and the run's summary. Nothing is computed here
 // that the viewer does not already show: the values are the stored ones, converted for the CSV
 // with units.json (convert.ts) into the units the result is shown in, and written to the VTK
-// file in SI as stored. Numbers only.
+// file in SI as stored. Numbers only. The mesh is tetrahedral whatever its file's version:
+// parseVolumeMesh refuses a block of hexahedra until M20.7b (ADR-212).
 
 import type { SimulationSpec, SolveResult } from "@clearfea/spec";
 import { fromSi } from "../units/convert";

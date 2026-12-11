@@ -52,17 +52,26 @@ def read_surface(data: bytes) -> Surface:
 
 def read_mesh_positions(data: bytes) -> list[tuple[float, float, float]]:
     """The node positions of a mesh.bin file, in metres, in node order. Version 2 adds the
-    edges' segments after the version 1 parts and two counts to the header (ADR-105)."""
-    magic, version, order, nn, ne, nb, nf, entries = struct.unpack_from("<4sIIIIIII", data, 0)
-    if magic != b"CFVM" or version not in (1, 2) or order not in (1, 2):
-        raise ValueError("mesh.bin is not a version 1 or 2 volume mesh file.")
-    header, edges, segments = 32, 0, 0
-    if version == 2:
-        header = 40
-        edges, segments = struct.unpack_from("<II", data, 32)
-    per = 4 if order == 1 else 10
-    size = header + 24 * nn + 4 * per * ne + 12 * (nb + nf + edges) + 8 * entries
-    if size + 4 * (order + 1) * segments != len(data):
+    edges' segments after the version 1 parts and two counts to the header (ADR-105); version 3
+    (ADR-212) stores the elements in blocks with their type, and the interfaces at the end."""
+    magic, version, order = struct.unpack_from("<4sII", data, 0)
+    if magic != b"CFVM" or version not in (1, 2, 3) or order not in (1, 2):
+        raise ValueError("mesh.bin is not a version 1, 2 or 3 volume mesh file.")
+    if version == 3:
+        header = 48
+        nn, _, indices, nb, nf, entries, edges, segments, interfaces = struct.unpack_from(
+            "<9I", data, 12
+        )
+        size = header + 24 * nn + 4 * indices + 20 * nb + 12 * (nf + edges + interfaces)
+    else:
+        nn, ne, nb, nf, entries = struct.unpack_from("<5I", data, 12)
+        header, edges, segments = 32, 0, 0
+        if version == 2:
+            header = 40
+            edges, segments = struct.unpack_from("<II", data, 32)
+        per = 4 if order == 1 else 10
+        size = header + 24 * nn + 4 * per * ne + 12 * (nb + nf + edges)
+    if size + 8 * entries + 4 * (order + 1) * segments != len(data):
         raise ValueError("mesh.bin's length does not match its header.")
     flat = struct.unpack_from(f"<{3 * nn}d", data, header)
     return [(flat[3 * n], flat[3 * n + 1], flat[3 * n + 2]) for n in range(nn)]

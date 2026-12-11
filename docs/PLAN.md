@@ -667,7 +667,7 @@ For every task of this milestone:
 
 #### Meshes
 
-- [ ] M20.4a **Volume mesh version 3.** Groups D and R, and the viewer (bottlenecks: the deck generator and the viewer; it runs beside no task that changes either). Physics-critical (`deck/`, `results/`).
+- [x] M20.4a **Volume mesh version 3.** Done 2026-12-11 (ADR-212). Groups D and R, and the viewer (bottlenecks: the deck generator and the viewer; it runs beside no task that changes either). Physics-critical (`deck/`, `results/`).
   - Changes: `packages/spec/volume-mesh.md`, `docs/DECISIONS.md`; `worker/clearfea_worker/meshing/volume.py` (writer and reader); the readers in `worker/clearfea_worker/deck/` and `worker/clearfea_worker/results/`; `apps/web/src/viewer/section.ts`, `threshold.ts`, `resultExport.ts`.
   - Implements: SPEC 4.9 (volume mesh, version 3): the table of element blocks, one per body, each with its type code (C3D4, C3D10, C3D8, C3D20) and nodes per element; face entries with a local face numbered per element type; the interfaces between bodies with the finer side; type codes for wedges reserved. Today's mesher writes version 3 with tetrahedral blocks; every reader reads versions 1, 2 and 3 and refuses a hexahedral block with a plain message until M20.5a, M20.7a and M20.7b read them.
   - Exit: a stored run with a version 2 mesh still opens, cuts and exports (a test with a committed version 2 file); a version 3 mesh of every verification case gives the same deck, byte for byte, as its version 2 mesh did; `make verify` (coarse tier) and `make e2e` green.
