@@ -58,8 +58,10 @@ export async function pressEnter(page: Page): Promise<void> {
     '.setup-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .setup-panel select',
   );
   if ((await field.count()) > 0) return field.first().press("Enter");
-  // A panel with no field to type in (the connections' list, for one) has its Save button.
-  await panel.getByRole("region", { name: "Unsaved changes" }).getByRole("button", { name: "Save" }).click();
+  // A panel with no field to type in (the connections' list, for one) has its Save button while
+  // something is unsaved; opening another item may already have stored the change.
+  const save = panel.getByRole("region", { name: "Unsaved changes" }).getByRole("button", { name: "Save" });
+  if ((await save.count()) > 0) await save.click();
 }
 
 /** Saves the panel's changes with Enter and waits until the header says they are stored. */
