@@ -395,7 +395,7 @@ export function MaterialPanel({
         positive
         kind="density"
         value={material.density ?? null}
-        hint="Needed for gravity and centrifugal loads and for a modal analysis."
+        hint="Needed for gravity and centrifugal loads, a modal analysis and a body's mass."
         onChange={(density) => set({ density })}
       />
       <QuantityField

@@ -21,13 +21,16 @@ import {
   assignMaterial,
   bodyItem,
   chooseMesh,
+  colourBody,
   deleteNamedMesh,
+  densityOf,
   facesOf,
   localSizeMesh,
   meshIsCurrent,
   meshStatus,
   runStatus,
   removeItem,
+  renameBody,
   renameNamedMesh,
   sameSpec,
   setAnalysis,
@@ -405,6 +408,14 @@ describe("sameSpec", () => {
     expect(sameSpec(spec, { ...spec, mesh: { size: { value: 3, unit: "mm" } } })).toBe(false);
     expect(sameSpec(spec, { ...spec, bodies: [] })).toBe(false);
   });
+
+  it("takes a body's colour as no change of the setup, and its name or material as one (ADR-222)", () => {
+    const spec: SimulationSpec = { ...empty(), bodies: [{ tag: 1, material: null }] };
+    expect(sameSpec(spec, { ...spec, bodies: [{ tag: 1, material: null, colour: "#1c7ed6" }] })).toBe(true);
+    expect(sameSpec({ ...spec, bodies: [{ tag: 1, material: null, colour: "#1c7ed6" }] }, spec)).toBe(true);
+    expect(sameSpec(spec, { ...spec, bodies: [{ tag: 1, material: null, name: "Lug" }] })).toBe(false);
+    expect(sameSpec(spec, { ...spec, bodies: [{ tag: 1, material: "m1" }] })).toBe(false);
+  });
 });
 
 describe("bonds (M4.2)", () => {
@@ -711,5 +722,34 @@ describe("named meshes (M15.2)", () => {
     all.set("mesh-2", { mark: "error", notes: ["x"] });
     expect(simulationStatus(unsized, all).mark).toBe("complete");
     expect(simulationStatus(chooseMesh(unsized, "mesh-2"), all).mark).toBe("error");
+  });
+});
+
+describe("a body's name, colour and density (M20.10e)", () => {
+  it("names a body, and goes back to the file's name when the name is cleared or is the file's", () => {
+    const spec = complete();
+    const before = spec.bodies[0];
+    const named = renameBody(spec, 1, "  Floor plate ", "Plate");
+    expect(named.bodies[0]).toEqual({ ...before, name: "Floor plate" });
+    expect(renameBody(named, 1, "", "Plate").bodies[0]).toEqual(before);
+    expect(renameBody(named, 1, "Plate", "Plate").bodies[0]).toEqual(before);
+  });
+
+  it("colours a body in lower case, and takes the colour away", () => {
+    const spec = complete();
+    const coloured = colourBody(spec, 1, "#1C7ED6");
+    expect(coloured.bodies[0]).toEqual({ ...spec.bodies[0], colour: "#1c7ed6" });
+    expect(colourBody(coloured, 1, null).bodies[0]).toEqual(spec.bodies[0]);
+  });
+
+  it("reads a body's density from its material in kg/m³", () => {
+    const spec = complete();
+    const steel = spec.materials[0];
+    if (steel === undefined) throw new Error("No material.");
+    // 0.284 lb/in³ = 0.284 x 0.45359237 / 0.0254³ = 7861.09 kg/m³.
+    const inches = { ...spec, materials: [{ ...steel, density: { value: 0.284, unit: "lb/in³" } }] };
+    expect(densityOf(inches, 1)).toBeCloseTo(7861.0929, 3);
+    expect(densityOf({ ...spec, materials: [{ ...steel, density: null }] }, 1)).toBeNull();
+    expect(densityOf(assignMaterial(spec, 1, null), 1)).toBeNull();
   });
 });

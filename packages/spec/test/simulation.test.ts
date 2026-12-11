@@ -96,6 +96,22 @@ describe("bodyLabels", () => {
       [4, "Bolt (body 4)"],
     ]);
   });
+
+  it("puts the names given in the setup before the file's (M20.10e)", () => {
+    const labels = bodyLabels(
+      { bodies: [{ tag: 1, name: "Shell" }, { tag: 2 }, { tag: 3, name: "Bolt" }, { tag: 4, name: "Bolt" }], faces: [] },
+      [{ tag: 1, name: "Vessel" }, { tag: 2, name: "Saddle" }, { tag: 4, name: "Stud" }, { tag: 3 }],
+    );
+    expect([...labels]).toEqual([
+      [1, "Vessel"],
+      [2, "Saddle"],
+      [3, "Bolt"],
+      [4, "Stud"],
+    ]);
+    // Two bodies given one name are told apart as the file's names are.
+    const same = bodyLabels({ bodies: [{ tag: 1 }, { tag: 2 }], faces: [] }, [{ tag: 1, name: "Rib" }, { tag: 2, name: "Rib" }]);
+    expect([...same.values()]).toEqual(["Rib (body 1)", "Rib (body 2)"]);
+  });
 });
 
 describe("bonds (M4.2)", () => {

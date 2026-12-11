@@ -43,8 +43,8 @@ const CATALOGUE: readonly (readonly [
   ["geometry.bodies", "prepare", "Geometry", "Inspect", "Bodies", 1, null, null, "built"],
   ["geometry.check", "prepare", "Geometry", "Inspect", "Check geometry", 1, null, null, "greyed"],
   ["geometry.small", "prepare", "Geometry", "Inspect", "Small features", 1, null, null, "greyed"],
-  ["geometry.measure", "prepare", "Geometry", "Inspect", "Measure", 1, null, null, "greyed"],
-  ["geometry.mass", "prepare", "Geometry", "Inspect", "Mass properties", 1, null, null, "greyed"],
+  ["geometry.measure", "prepare", "Geometry", "Inspect", "Measure", 1, null, null, "built"],
+  ["geometry.mass", "prepare", "Geometry", "Inspect", "Mass properties", 1, null, null, "built"],
   ["geometry.heal", "prepare", "Geometry", "Heal", "Healing options", 2, null, null, "greyed"],
   ["geometry.reimport", "prepare", "Geometry", "Heal", "Re-import with options", 2, null, null, "greyed"],
   ["geometry.split", "prepare", "Geometry", "Prepare", "Split by plane", 1, null, null, "greyed"],
@@ -408,6 +408,12 @@ describe("the command registry in the four workspaces", () => {
     }
   });
 
+  /** Greyed commands switched on by a later task, each with its task. */
+  const BUILT_SINCE = [
+    "geometry.measure", // M20.10e
+    "geometry.mass", // M20.10e
+  ];
+
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {
     expect(BEFORE).toHaveLength(55);
     // No two of them became the same control.
@@ -423,8 +429,9 @@ describe("the command registry in the four workspaces", () => {
       );
     }
     // And outside the Tools tab, which is new, the registry holds nothing else that the workbench
-    // does but the commands M19.2b added for what it already does in a panel (ADR-178).
-    expect(new Set([...BEFORE.map(([, id]) => id), ...Object.keys(DOORS), ...RUN_DOORS])).toEqual(
+    // does but the commands M19.2b added for what it already does in a panel (ADR-178), and the
+    // commands built since in their own tasks.
+    expect(new Set([...BEFORE.map(([, id]) => id), ...Object.keys(DOORS), ...RUN_DOORS, ...BUILT_SINCE])).toEqual(
       new Set(COMMANDS.filter((entry) => entry.tab !== "Tools" && entry.kind !== "greyed").map((entry) => entry.id)),
     );
   });

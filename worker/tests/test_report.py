@@ -528,3 +528,17 @@ def test_coordinate_systems_and_the_axes_of_items_given_in_one() -> None:  # M16
     assert 'Axes | Coordinate system "Tilted"\nTotal force | (5, 0, 0) N' in text
     # Items along the global axes say nothing about axes, as before.
     assert "Fixed 1\nItem | Value\nKind | Fixed support\nFaces" in text
+
+
+def test_a_body_goes_by_the_name_given_in_the_setup() -> None:
+    """A body named in the setup (M20.10e, ADR-222) is called so in the report, as in the tree;
+    without one it keeps the file's part name."""
+    assert "Bodies | Block" in texts(build(static_params())).splitlines()
+    params = static_params()
+    params["run"]["spec"]["bodies"] = [
+        {"tag": 1, "material": "m1", "name": "Base plate", "colour": "#1c7ed6"}
+    ]
+    lines = texts(build(params)).splitlines()
+    assert "Bodies | Base plate" in lines
+    assert "Faces | 1 face (tag 1) of Base plate" in lines
+    assert "Bodies | Block" not in lines
