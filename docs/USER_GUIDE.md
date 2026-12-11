@@ -1,262 +1,324 @@
 # ClearFEA user guide
 
-This guide walks through the main flow of ClearFEA with one small model: a steel plate with a hole, pulled at one end. It takes about twenty minutes and covers every step you need for your own parts: upload a STEP file, set up the analysis, mesh, run, read the results and make a report. The last part says how the other analysis types and assemblies differ.
+ClearFEA is a workbench for finite element analysis in the browser. You bring a part as a STEP file, set up the analysis, mesh it, solve it on the server with CalculiX, read the results and make a report. This guide starts with the tutorial, a steel plate with a hole, which takes you to your first result in about five minutes, and then goes through each workspace of the workbench in the order you use them on a part of your own.
 
-ClearFEA runs on a server that your organisation's admin sets up; its address is in your invitation. There is nothing to install: you need a laptop or desktop with a current Chrome, Edge, Firefox or Safari, a mouse or trackpad, and the Google account you were invited with. The landing page reads well on a phone, but the workbench is made for a larger screen and a mouse.
+You need a laptop or desktop with a current Chrome, Edge, Firefox or Safari and a mouse or trackpad. There is nothing to install. The workbench is made for a larger screen; the start page reads on a phone too.
 
-ClearFEA can also run on your own computer; for that, see [Self-hosting ClearFEA](SELF_HOSTING.md), and sign in as section 2 says at the end. For what ClearFEA will and will not do, see [docs/DECISIONS.md](DECISIONS.md).
+ClearFEA is an analysis tool. It gives numbers for the model you set up and never says whether a design is acceptable: that judgement stays with the engineer.
 
-ClearFEA is an analysis tool. It gives numbers for the model you set up and never says whether a design is acceptable; that judgement stays with the engineer.
+<!-- The pictures in docs/images/guide/ are taken by the browser test E-15 (apps/web/e2e/e15-user-guide.e2e.ts), which every `make e2e` runs; it writes them over the committed ones with CLEARFEA_WRITE_GUIDE=1. apps/web/test/guidePictures.test.ts holds the list of pictures, the guide and the folder in step. -->
 
 ## Contents
 
-1. [The tutorial model](#1-the-tutorial-model)
-2. [Sign in and upload the geometry](#2-sign-in-and-upload-the-geometry)
-3. [The workbench](#3-the-workbench)
-4. [Analysis type and material](#4-analysis-type-and-material)
-5. [Loads and supports](#5-loads-and-supports)
-6. [Mesh](#6-mesh)
-7. [Run](#7-run)
-8. [Results](#8-results)
-9. [Report](#9-report)
-10. [Share, usage and storage](#10-share-usage-and-storage)
-11. [Other analyses and assemblies](#11-other-analyses-and-assemblies)
-12. [Units](#12-units)
-13. [When something does not work](#13-when-something-does-not-work)
-14. [Feedback during the closed beta](#14-feedback-during-the-closed-beta)
+1. [Before you start](#1-before-you-start)
+2. [The start page](#2-the-start-page)
+3. [The tutorial: your first result](#3-the-tutorial-your-first-result)
+4. [The workbench](#4-the-workbench)
+5. [Selecting and looking](#5-selecting-and-looking)
+6. [Prepare: geometry](#6-prepare-geometry)
+7. [Prepare: mesh](#7-prepare-mesh)
+8. [Model: analysis and materials](#8-model-analysis-and-materials)
+9. [Model: supports and loads](#9-model-supports-and-loads)
+10. [Model: connections](#10-model-connections)
+11. [Solve](#11-solve)
+12. [Results](#12-results)
+13. [Report](#13-report)
+14. [Other analyses](#14-other-analyses)
+15. [Units](#15-units)
+16. [Your work, usage and storage](#16-your-work-usage-and-storage)
+17. [Keyboard shortcuts](#17-keyboard-shortcuts)
+18. [When something does not work](#18-when-something-does-not-work)
 
-## 1. The tutorial model
+## 1. Before you start
 
-A plate 300 mm long, 100 mm wide and 5 mm thick, with a 10 mm hole through its centre. One end is held fixed and the other is pulled along the plate with 30 kN.
+**Looking without an account.** Open your server's address and go to `/app`. Without signing in you see the start page's Examples and Verification tabs: every example opens read-only in the real workbench, on its stored results, so you can turn the model, open every item of its setup and read its results and report. To change or run one you sign in and copy it into your own projects. A server may choose not to show its examples to visitors, and then `/app` asks you to sign in.
 
-**Get the model.** Download **[plate-with-hole.step](../apps/web/public/tutorial/plate-with-hole.step)** (19 KB; every ClearFEA server also serves it at `/tutorial/plate-with-hole.step`) and save it where you will find it, for example in Downloads. You can also draw the plate in your own CAD program from the sizes above, with the plate's corner at the origin, and save it as STEP.
+**Signing in.** Choose **Sign in**. The sign-in screen has a button for each way the server offers, **Sign in with Google**, **Sign in with GitHub** or both: choose one and pick the account whose email address the server knows you by. ClearFEA reads only your name and email address, to know who you are. With both, one address is one account: you can sign in either way once both have checked the address. A server running on your own computer has a login and password instead; the seeded test user is `alice`, password `alice-local` (see [Self-hosting ClearFEA](SELF_HOSTING.md)).
 
-Developers can write the same file with the script it comes from, `docs/tutorial/plate_with_hole.py`, from the repository root after `make install`: `uv run --project worker python docs/tutorial/plate_with_hole.py plate-with-hole.step`. A self-hosted ClearFEA serves the file at `/tutorial/plate-with-hole.step` too, for example <http://localhost:5173/tutorial/plate-with-hole.step>.
+A server may have rules of its own about who is let in: a list of addresses, or a wait before a new account can run. When it refuses or holds a sign-in, the screen says why and what to do.
 
-**What to expect.** Away from the hole the stress is the force over the cross-section: 30,000 N / (100 mm × 5 mm) = 60 MPa. At the sides of the hole it is about three times that: for a hole of a tenth of the plate's width the stress concentration factor on the gross section is 3.03 (Howland; Peterson's chart gives 3.02), so about 182 MPa. With a Poisson's ratio of 0.3 the peak at mid-thickness is a little higher than this plane-stress value. Verification case V-03 checks the same plate to 1 percent.
+![The start page as a visitor sees it](images/guide/01-visitor-start-page.jpg)
 
-## 2. Sign in and upload the geometry
+## 2. The start page
 
-Open your server's address, from your invitation. If the site sits behind Cloudflare Access, you may first see a Cloudflare page asking you to sign in; use the address you were invited with, as that page says. Then choose **Sign in with Google**, then **Sign in with Google** again on the sign-in card. Google asks which account to use: pick the one you were invited with. The first time, Google says that ClearFEA will see your name and email address, which is all it reads; it may also warn that Google has not verified the app, while the server's Google sign-in is still in testing. Choose **Continue**. You then land on your projects home, already signed in the next time you open the site.
+The start page at `/app` is where every session begins. Its title bar holds the ClearFEA mark, your user menu (Profile, Usage, Sign out) and the theme. The **New** band across the top offers **Import a STEP file**, **Start from an example** and **Create in Triya Solid**, the modeller that comes after launch and is greyed until then. Below it are three tabs:
 
-![The sign-in card](images/guide/00-sign-in.png)
+- **Projects**: your projects and folders, with **Recent** for those you opened last and the **Trash**. Choose a project or folder once to see its details on the right, where you can open, rename, duplicate, move or trash it, or open its **Project page**; double-click a project to open it. Items in the trash can be restored for 30 days and are then removed for good with their files. A duplicate holds the geometries and setups, not the meshes, runs or reports.
+- **Examples**: twelve models set up and solved by ClearFEA, each with a picture of its result, one line on what it shows, its analysis type and how long it takes to solve. Choose one to read its details and **Open** it read-only.
+- **Verification**: every check of the verification cases, with the reference value, ClearFEA's result and the difference between them. Each case opens read-only like an example. [Verification results](VERIFICATION_RESULTS.md) says how they are made.
 
-If ClearFEA says "This Google account is not invited", you picked another Google account than the one on the invitation (a work account, say). Choose **Sign in with Google** again and pick the invited one, or ask the person who invited you to add the address you use. If Google itself says "Access blocked: ClearFEA has not completed the Google verification process", that address has not been added on Google's side yet; ask the person who invited you.
+The foot of the side bar shows the solver time you used today and this month and the storage your files take (see [Your work, usage and storage](#16-your-work-usage-and-storage)).
 
-On a company network, the company's web filter (Zscaler, for example) can block the sign-in: the card then says "Google sign-in could not start: the server answered HTTP 403", usually with the filter's name. ClearFEA is fine; the filter stopped the request before it arrived. Ask your IT to allow your ClearFEA server's domain, or sign in from a home network or a phone on mobile data.
+**A new project.** **Import a STEP file** opens the new-project dialog: a title, an optional description, the project's default unit system and its starting point, an empty project or a copy of an example. **Create and open** opens the new project's workbench.
 
-On a self-hosted ClearFEA, open <http://localhost:5173/app> instead and sign in as `alice`, password `alice-local`.
+**The project page.** A project's details and the workbench's app menu lead to its project page: the project's geometries, simulations, a table of its runs with their state, duration and solver time, the latest report of each run, the runs shared by a link, and an activity log. **Open in the workbench** goes back to it.
 
-Meshing and solving count solver time, in whole seconds; the title bar shows what you used today, and the Usage page lists every mesh and run (see [Usage](#10-share-usage-and-storage)).
+## 3. The tutorial: your first result
 
-**Your projects.** The home lists your work: **Recent** for the projects you opened last, **My projects** with your folders on the left, and the **Trash**. Choose **New project**, name it (say "Plate with hole") and choose **Create and open**; the project's workbench opens. Choose a project or folder once to see its details on the right, where you can open, rename, duplicate, move or trash it; double-click a project to open it. **Projects** in the header of the workbench takes you back. Items in the trash can be restored for 30 days; after that they are removed for good with their files. A project in the trash takes no new work: restore it before you set up, mesh, run or report in it. A duplicate holds the geometries and setups, not meshes, runs or reports. The home shows each project with a picture of its geometry, taken once its file is imported.
+The tutorial is the first example, a steel plate 300 mm long, 100 mm wide and 5 mm thick with a 10 mm hole through its centre. One end is held fixed and the other is pulled along the plate with 30 kN.
 
-Under **Geometry** on the right, choose **Upload a STEP file** and pick `plate-with-hole.step`. Your browser reads the file first: a file that is not STEP, cannot be read or holds no solid is refused at once, before anything is uploaded. A file that reads well is drawn in the viewer at once, with its bodies, faces, size and volume under **Read in your browser**, while the server imports it; this picture cannot be picked yet. When the import is done its own picture takes over, and the faces you pick from then on are the server's.
+**What to expect.** Away from the hole the stress is the force over the cross-section: 30,000 N / (100 mm × 5 mm) = 60 MPa. At the sides of the hole it is about three times that: for a hole a tenth of the plate's width the stress concentration factor on the gross section is 3.03 (Howland; Peterson's chart gives 3.02), so about 182 MPa. With a Poisson's ratio of 0.32 the peak at mid-thickness is a little higher than this plane-stress value. Verification case V-03 checks the same plate to 1 percent.
 
-**Jobs and the queue.** On the live site the import, meshing, solving and report jobs run on one solver server that is always on, so a job starts at once when nobody else is using it: the import takes a few seconds and the tutorial run about 20 seconds. Runs take turns in one lane and imports, meshes and reports in another, one job each at a time; while others' jobs go first, the **Jobs** strip in the status bar says where yours is in the queue ("2nd in the queue"). Leave the page open, or come back later: nothing is lost. Each account may have two jobs waiting in each lane and start 30 runs a day.
+**Start here.** The first time you sign in, the start page opens on the Examples tab with the plate marked "start here". Choose **Start here**: the plate is copied into your projects and its workbench opens with a short tour, "Your first run", in a card at the foot of the viewer. **No, thanks** takes the mark away; the plate stays on the Examples tab, where **Open** and then **Copy to my projects** in the title bar make the same copy at any time.
 
-![The unit read from the STEP file, waiting to be confirmed](images/guide/01-confirm-unit.png)
+![The tutorial marked "start here" on the Examples tab](images/guide/02-start-here.jpg)
 
-ClearFEA reads the length unit from the STEP file and shows the size it gives: here mm, so 300 × 100 × 5 mm. Check that the size is right. If the part was drawn in another unit than the file says, choose that unit before going on; the file is then imported again in it. Choose **Confirm unit**.
+The tour has six steps. **Next** and **Back** move between them, and each step opens the item it talks about, so the workspace and the panel on the right are that step's.
 
-Only STEP files (`.step`, `.stp`) with solid bodies are taken. Surfaces, shells and wire geometry are not.
+1. **Look at the geometry.** The plate opens in the Prepare workspace. Drag in the viewer to turn it, scroll to zoom and right-drag to move it.
 
-## 3. The workbench
+   ![Step 1 of the tour: the geometry](images/guide/03-tour-geometry.jpg)
 
-Choose **Start setup**. Across the top are the header (the app menu behind the ClearFEA mark, the file, whether it is saved, help, a light or dark theme and your user menu) and the **ribbon**, which Ctrl+F1 folds to its tabs. The switcher in the header chooses one of four workspaces, **Prepare**, **Model**, **Solve** and **Results** (Ctrl+1 to Ctrl+4), and the ribbon shows that workspace's tabs with the main commands: a click on **Fixed** under Model's Supports tab or on **Pressure** under its Loads tab, for example, adds that support or load on the faces selected in the viewer. Opening an item in the tree moves to its workspace and tab, and a workspace never changes the model. The mark on each workspace is the worst of its items' marks in the tree. Below them are three columns:
+2. **Check the material.** Carbon steel AISI 1025 from the material library, with its Young's modulus and Poisson's ratio in the units they were entered in.
 
-- **Model tree** on the left: the project's **Geometries** and **Simulations**. The open simulation unfolds into **Analysis settings**, **Geometry** (its bodies and coordinate systems), **Connections** (the bonds, with several bodies), **Mesh** (each named mesh), **Materials**, **Supports**, **Loads** (called **Thermal conditions** in a steady-state thermal analysis), **Solver**, **Runs** (each run as "Run 1", "Run 2" and so on) and **Report**. A green dot means the item is complete; an orange ring means something is missing. Hover over an item to see what. The **Simulations** item starts another simulation on any confirmed geometry of the project; a simulation is renamed in its own panel.
-- **Viewer** in the middle. Drag to orbit, right-drag to pan, scroll to zoom; press F to frame the model, choose **Reset view** for the isometric view, or click a face of the view cube at the top right to look from the front, top or a side. The tools under the cube pick a display **Style** (shaded, see-through or hidden lines), a **Cut plane**, which bodies are shown and saved **Views**. Hover over a face to see its number, type and area; click it to select it. Click again to unselect, or use **Clear** at the bottom.
-- **Settings** on the right, for the item picked in the tree.
+   ![Step 2 of the tour: the material](images/guide/04-tour-material.jpg)
 
-What you change in a panel is kept as unsaved changes until you press **Enter** in one of its fields (or its **Save**), open another item, or press **Generate mesh** or **Run**; **Esc** (or **Discard**) puts the saved values back. "All changes saved." in the header says when everything is saved. The help icon beside a field opens this guide at the part about it. The **Unit system** in the status bar picks the units offered first and used for results (see [Units](#12-units)). The workbench opens the project's newest simulation; uploading another file shows it with **Start setup**. The **Jobs** strip in the status bar lists the project's imports, meshes, runs and reports with their state; click one to open it. **Messages** under the viewer lists what stops a run and any job that failed, each with **Go to object**; a job's new message shows for 5 seconds and then stays as a count in the status bar. **Log** beside it shows the open run's solver log. F11 gives the viewer the whole screen.
+3. **See the support and the load.** The fixed end at x = 0 and the pull of 30 kN on the end face at x = 300 mm; the faces each acts on are highlighted. **Show the load** opens the pull.
 
-## 4. Analysis type and material
+   ![Step 3 of the tour: the load on the end face](images/guide/05-tour-load.jpg)
 
-**Analysis settings** is linear static by default. That is what the tutorial needs.
+4. **Press Run.** The Solve workspace opens on the Solver panel with the run's estimate. Press **Run** there; the tour waits for the run.
 
-![The analysis types](images/guide/02-analysis.png)
+   ![Step 4 of the tour: the Solver panel before the run](images/guide/06-tour-run.jpg)
 
-Open **Materials**. Under "From the library or your materials", pick **Carbon steel AISI 1025** and choose **Add this material**. The library holds 24 metals with their source (MIL-HDBK-5G) shown with each value. Check the values against your own material's data: they are generic, and the yield strength is the handbook's minimum for one product form.
+5. **Read the result.** When the run has finished its result opens in the Results workspace: the von Mises stress, highest at the sides of the hole. **Min and max** marks the largest value, about 183 MPa, and the panel on the right lists it.
 
-![Picking a library material](images/guide/03-material.png)
+   ![Step 5 of the tour: your own result](images/guide/07-tour-result.jpg)
 
-With one body, the material is given to it at once. With several bodies, each body gets its material under **Bodies**. To type in a material of your own, choose **Add an empty material**; Young's modulus and Poisson's ratio are required, density is needed for gravity and centrifugal loads, thermal expansion for temperature loads, and yield strength for the safety-factor plot. A material you add is kept in "Your materials" for later simulations.
+6. **Make the report.** Press **Make the report** on the right. The report of the run comes as a Word file and a PDF.
 
-## 5. Loads and supports
+   ![Step 6 of the tour: the report ready to download](images/guide/08-tour-report.jpg)
 
-Supports and loads act on faces. Select the faces in the viewer first, then add the item: it takes the selected faces. You can change the faces later with **Use the selected face** and **Remove all faces**.
+**Done** closes the tour. The copy is an ordinary project of yours: change anything in it and run it again. The sections below go through each workspace on a part of your own, using the same plate. To follow them with the tutorial's file, download **[plate-with-hole.step](../apps/web/public/tutorial/plate-with-hole.step)** (19 KB; every ClearFEA server also serves it at `/tutorial/plate-with-hole.step`).
 
-**The force.** Click the plate's end face at x = 300 mm, the narrow face nearest the viewer on the right in the starting view. The bottom of the viewer says "1 face selected". Open **Loads** and choose **Add a force**. Name it "Pull" and enter **x = 30 kN**, y = 0 and z = 0. The unit list next to each value lets you type it in any unit.
+## 4. The workbench
 
-![The force on the end face](images/guide/04-force.png)
+![The workbench](images/guide/09-workbench.jpg)
 
-A force is a total, spread over its faces in proportion to their area. For a load per area use **Add a pressure** instead.
+**The title bar** holds the app menu behind the ClearFEA mark (Start page, New project, Open, the project page and your recent projects), the project and file open, whether everything is saved ("All changes saved."), the **workspace switcher**, the solver time used today, the **Help** menu (the user guide and the keyboard map), the theme and your user menu.
 
-**The fixed support.** Choose **Clear**, then drag in the viewer to turn the plate round until you see the other end face, at x = 0, and click it. Open **Supports** and choose **Add a fixed support**. Choose **Reset view** afterwards.
+**The four workspaces** follow the work on a part, and the switcher (or Ctrl+1 to Ctrl+4) moves between them:
 
-![The fixed support on the far end](images/guide/05-fixed-support.png)
+- **Prepare**: the geometry, its bodies and coordinate systems, and the mesh.
+- **Model**: materials, connections between bodies, supports, loads and the analysis type.
+- **Solve**: the solver, the estimate and stop limit, the runs and their files.
+- **Results**: the results of the run open, and the report.
 
-The other supports are prescribed displacement, frictionless (a symmetry plane) and elastic (springs normal to the face). The other structural loads are pressure, remote force and moment, hydrostatic pressure, gravity, centrifugal load and a uniform temperature change. Each panel says in one line what the item does.
+A workspace shows its own tabs of the **ribbon**, then **Tools** (units, files, the view, help). A greyed command is planned and not built yet; its tooltip says when. Ctrl+F1 folds the ribbon to its tabs. Changing workspace never changes the model, and opening an item in the tree moves to the workspace and tab it belongs to. The mark on a workspace is the worst of its items' marks.
 
-**Supports on edges.** A fixed support or a prescribed displacement can also hold edges, for a line support such as a plate resting on one line. Open the support and set **Click in the viewer to select** to **Edges**: the viewer draws the edges, the one under the pointer and the selected ones wider and coloured. Click the edges, then choose **Use the selected edges**. Stresses right next to a held edge are not meaningful (a line support is a point of infinite stress in theory); the reaction is exact. A mesh made before edge supports existed is made again: the Mesh item asks for it.
+**The tree** on the left lists the project's geometries and simulations. The open simulation unfolds in this order: **Analysis settings**, **Geometry** (its bodies and **Coordinate systems**), **Connections**, **Mesh**, **Materials**, **Supports**, **Loads** (**Thermal conditions** in a steady-state thermal analysis), **Solver**, **Runs** and **Report**. A green dot means the item is complete; an orange ring means something is missing, and hovering over it says what. F2 renames the item open and F3 finds rows of the tree by name.
 
-**Directions in a local coordinate system.** A force, a remote force and moment, gravity and a prescribed displacement are given along the global x, y and z axes unless you pick other axes. Open **Coordinate systems** under the simulation, choose **Add a coordinate system** and enter its x direction and any direction in its x-y plane, both in global axes (for example x along 1, 1, 0 for 45° between global x and y); the panel shows the three axes it gives, and the viewer draws them as red, green and blue arrows. Then set **Axes** on the item to that system: its components are along the system's axes. A prescribed displacement in a system holds or moves the faces along those axes, for example along a sloping face. A system an item uses cannot be deleted until the item's axes are changed.
+**The viewer** in the middle draws the model, the mesh or the results. Section 5 says how to select and look.
 
-**Results in a local coordinate system.** Results are worked out in global axes. When a run's setup has a coordinate system and the contour is a component (a displacement, stress, strain or heat flux component), a **Components** menu appears beside **Quantity**: **Along** a system shows the components along its x, y and z axes, and **Cylindrical about** a system shows radial, hoop and axial components (r, θ, z) about its z axis through its origin, for example the hoop stress σθθ of a pipe. The menu then names the components (σrr, σθθ, τrθ, ur) and the legend names the system. Von Mises stress, principal stresses, the safety factor and magnitudes are the same in every system. A saved view keeps the choice, and so do its figures in the report; the result CSV export stays in global axes. The systems are those of the run's setup: add a system and run again to use a new one.
+**The settings panel** on the right shows the item open in the tree. Every panel reads in the same order: the name and description, what the item acts on, its values, its axes, then an **Advanced** part where it has one. The help icon beside a field opens this guide at the part about it.
 
-Before a run, ClearFEA checks for free that every body has a material, that the model is held against rigid-body motion, and that every item has its faces and values. What is missing is listed at the top of the panel and under Solver.
+What you change in a panel is shown at once everywhere (the tree's marks, the viewer, the messages) but is kept as unsaved changes until you press **Enter** in one of its fields or its **Save**, open another item or workspace, or press **Generate** or **Run**, which save first. **Esc** or **Discard** puts the saved values back. A value marked as wrong is never saved: correct it first.
 
-## 6. Mesh
+**Simple and Advanced.** At the top of the settings panel, **Simple** shows the essential commands and settings and **Advanced** every one. Your default is on your Profile page; the switch in the panel sets it for one simulation. In Simple mode an item whose advanced settings differ from their defaults says "advanced settings changed".
 
-Open **Mesh 1** under **Mesh**. The **Global size** is the largest element edge; enter **5 mm**. The **Element order** is second order (10-node tetrahedra) by default, which is what stresses need; first order is there for large models where stresses matter less.
+**The dock** under the viewer has two tabs. **Messages** lists what stops a run and every job that failed, stopped or was cancelled, each with **Go to object**; a job's new message shows for 5 seconds and then stays as a count in the status bar. **Log** shows the open run's solver log.
 
-The hole needs smaller elements to show its peak. Zoom in on the hole, click the hole's face to select it, and choose **Add a local size on faces**. Name it "Hole" and enter a **Size** of **0.5 mm**. Elements grow by about 20 percent per element from the local size to the global size.
+**The status bar** at the foot shows the unit system, what is selected, the project's jobs (imports, meshes, runs, reports) with their state, the message counts, the versions of the engines and whether the server answers. Click a job to open it. F11 gives the viewer the whole screen and Esc brings the rest back.
 
-![A local size on the hole](images/guide/06-local-size.png)
+## 5. Selecting and looking
 
-Choose **Generate mesh**. Meshing runs on the server and counts solver time like solving, a few seconds for this model. The viewer then shows the mesh, with a line that offers **Go to Model**, the next workspace, and the panel the element and node counts and a quality summary: the ratio of inscribed to circumscribed sphere radius per element (1 for a regular tetrahedron) and the smallest scaled Jacobian. A handful of elements below 0.2 is normal; many are a sign the mesh size is too large for a thin or small feature.
+**Turning the model.** Drag to orbit, right-drag to pan, scroll to zoom. **A**, F7 or a double click on the background fits the model to the viewer; the view cube at the top right, or the number pad (1 front, 3 right, 7 left, 9 back, 8 top, 2 bottom, 0 isometric), looks from a side. Hover over a face to see its number, type and area.
 
-![The mesh, finer around the hole](images/guide/07-mesh.png)
+**The selection filter.** The row at the viewer's top left picks what a click selects: **Body**, **Face**, **Edge** or **Vertex** (Ctrl+B, Ctrl+F, Ctrl+E, Ctrl+P, or 1 to 4). Only the filters that the open panel can take are offered, and when only one applies it is chosen for you: a pressure takes faces, a fixed support faces or edges. Click to select, click again to unselect; Shift adds and Ctrl removes. Ctrl+A selects all shown of the filter, and **I** (or **Information** on the selection bar) lists the selection with its sizes. **Clear** on the selection bar, or Esc, unselects.
 
-The tutorial mesh has about 25,000 elements and 46,000 nodes. A mesh is reused while its settings and the geometry stay the same, so running again does not mesh again.
+**Box select.** **B**, or **Box** beside the filter, makes a left drag draw a box: from left to right it takes what lies wholly inside, from right to left what it touches, and only what can be seen. Shift and Ctrl add and remove as for a click.
 
-**More meshes.** **Add mesh** in the Meshes panel makes "Mesh 2" with the same size and order, to try a finer or coarser mesh beside the first. Each mesh is generated and shown on its own. One mesh is marked "used by runs"; **Use this mesh for runs** in another mesh's panel moves the mark.
+**The right click.** A right click on the model opens a menu: **Invert selection**, and **Select other**, which lists what lies under the pointer from front to back so that a face behind another can be picked. In Advanced mode, **Expand** (on the menu and on the selection bar) adds to the faces selected the tangent faces, across edges that bend by no more than an angle you set (20° by default), or every shown face of the same area.
 
-## 7. Run
+![Faces selected, and the menu of a right click](images/guide/10-selection.jpg)
 
-Open **Solver**. Before anything runs, its panel, **Simulation control**, shows:
+**Hiding.** **H** hides what is selected. F9 hides the bodies of the selection, Ctrl+F9 shows only them, Shift+F9 shows every body again; F8 hides the faces selected and Shift+F8 shows them. **Show all** on the Tools tab, or beside the line that says what is hidden, brings everything back. Hiding only changes what you see: a hidden body is still meshed and solved, and hiding never changes a selection or the setup.
 
-- **Equation solver.** PaStiX, the default, is the fastest. SPOOLES is the other direct solver. The two iterative solvers take larger meshes with less memory, but stop at a fixed tolerance and were up to about 0.5 percent off on the verification cases, against 0.1 percent for the direct ones. Each solver has an element limit (see [Self-hosting, model size limits](SELF_HOSTING.md#model-size-limits)); a mesh above it is refused before the run.
-- **Estimate.** The solver's peak memory and the time, from a benchmark of the solver. The estimate is made for a stocky block; slender parts usually need less memory and time.
-- **Stop limit.** A run still solving after three times the estimated time is stopped, and the time it used counts. Change the multiple (0.25 to 20) for a run you expect to be slow.
+**Render mode, section and views.** F6 moves through the render modes (shaded with edges, shaded, see-through and hidden lines); **Style** in the viewer's toolbar and **Render mode** on the Tools tab list them. **X**, or **Section view**, cuts the model with a plane across x, y or z, moved with its slider; faces inside, a bore say, can be picked through the cut. **Named views** saves the camera, the hidden bodies and, on results, the quantity, shape, legend and cut under a name, to go back to them and to use them as the report's figures.
 
-![The simulation control before the run](images/guide/08-estimate.png)
+## 6. Prepare: geometry
 
-Choose **Run**. The run opens in its own panel, "Run 1" under **Runs**, which shows the stage, the time so far against the estimate and the solver's log as it is written. **Cancel the run** stops it; the time a cancelled run used counts. You can close the browser: the run carries on, and its results are there when you come back.
+**Import a STEP file.** In an empty project, **Import STEP** on the Prepare workspace's Geometry tab (or the Geometry panel's **Upload a STEP file**) takes a `.step` or `.stp` file with solid bodies; surfaces, shells and wire geometry are not taken. Your browser reads the file first: a file that is not STEP, cannot be read or holds no solid is refused at once, before anything is uploaded. A file that reads well is drawn in the viewer straight away, with its bodies, faces, size and volume, while the server imports it; when the import is done the server's own picture takes over.
 
-![A run in progress](images/guide/09-running.png)
+**Confirm the unit.** ClearFEA reads the length unit from the file and shows the size it gives: here mm, so 300 × 100 × 5 mm. If the part was drawn in another unit than the file says, choose that unit; the file is then imported again in it. Choose **Confirm unit**, then **Start setup**.
 
-Every later **Run** (the button then reads **Run again**) makes a new run with the setup and mesh as they are at that moment; earlier runs keep their own results. The **Runs** panel lists every run with its largest values and, under each, what changed from the run before it, such as the mesh, a load or the analysis type. Click a run under Runs to see its results.
+![The unit read from the STEP file, waiting to be confirmed](images/guide/11-confirm-unit.jpg)
 
-The tutorial solves in about 20 seconds once it has its turn (see [Jobs and the queue](#2-sign-in-and-upload-the-geometry)).
+A geometry's unit is locked once a simulation uses it; to change it, import the file again. **Simulations** in the tree starts another simulation on any confirmed geometry of the project.
 
-## 8. Results
+### Bodies
 
-When the run has finished, a line over the viewer says so and offers **Go to Results**; nothing moves by itself. The **Results** workspace shows the von Mises stress on the deformed shape, with a legend of nine bands and markers at the smallest and largest values. The panel on the right lists the largest displacement, the largest von Mises stress and where they are, and the smallest safety factor against yield.
+A STEP file with several solid bodies is an assembly. **Bodies** on the Geometry tab, or Geometry in the tree, lists them by their part names, each with its material and whether it is solved.
 
-![Von Mises stress on the whole plate](images/guide/10-von-mises.png)
+### Coordinate systems
 
-For the tutorial the largest von Mises stress is about 183 MPa at the side of the hole, 1 percent above the 182 MPa plane-stress hand value, as expected for mid-thickness with a Poisson's ratio of 0.3. Zoom in to see it. Click anywhere on the model to probe the value at the nearest node; the probes are listed at the bottom of the viewer and cleared with **Clear probes**.
+A force, a remote force and moment, gravity and a prescribed displacement are given along the global x, y and z axes unless you pick other axes. **Coordinate system** on the Geometry tab adds one: enter its x direction and any direction in its x-y plane, both in global axes (for example x along 1, 1, 0 for 45° between global x and y); the panel shows the three axes it gives and the viewer draws them as red, green and blue arrows. Then set **Axes** on the item to that system. A system an item uses cannot be deleted until the item's axes are changed. Results can be read in a system too (see [Results](#12-results)).
 
-![The peak at the side of the hole, and a probe](images/guide/11-hole-and-probe.png)
+## 7. Prepare: mesh
 
-What you can change in the panel (the quantity and shape are also under the ribbon's **Results** tab, as **Quantity** and **Deformed shape**, beside the legend, animation, capture and tools below):
+**Mesh 1** under **Mesh** in the tree, or **Settings** on the Mesh tab, holds the mesh's sizes. The **Global size** is the largest element edge; the tutorial uses **5 mm**. The **Element order**, under Advanced, is second order (10-node tetrahedra) by default, which is what stresses need; first order is for large models where stresses matter less.
 
-- **Quantity:** displacement and its components, von Mises stress, principal stresses, stress and strain components, and the safety factor against yield. Thermal runs add temperature and heat flux.
-- **Shape:** deformed (exaggerated so it can be seen, with the scale in the legend), true scale, or undeformed.
-- **Units shown:** per kind of quantity, without running again.
+**Local sizes.** Select the faces, then **Face size** on the Mesh tab (or **Add a local size on faces** in the Mesh panel) adds a smaller size on them; **Body size** and **Edge size** do the same for bodies and edges. The tutorial has a local size "Hole" of **0.5 mm** on the hole's face. Elements grow by about 20 percent per element from a local size to the global size.
 
-**Legend.** **Legend** in the ribbon's **Display** group picks the **Colours** (rainbow, cool to warm, viridis or greyscale) and the number of **Bands** (3 to 16). **Range** fixes the legend's ends: choose **Fixed range** and type the smallest and largest value in the units shown, so that two runs are drawn on the same scale; values beyond the range take the end colours and the legend says so. **Values drawn** goes back to the run's own range. A saved view keeps the legend, so the report's figures use it too.
+**Generate.** **Generate** (or **G**) meshes on the server; it counts solver time like solving, a few seconds for the tutorial. The viewer then shows the mesh, with a line that offers **Go to Model**, and the panel the element and node counts and a quality summary: the ratio of inscribed to circumscribed sphere radius per element (1 for a regular tetrahedron) and the smallest scaled Jacobian. A handful of elements below 0.2 is normal; many are a sign that the size is too large for a thin or small feature. The tutorial's mesh has about 25,000 elements and 46,000 nodes.
 
-**Statistics.** **Statistics** under **Query** opens a panel with the smallest and largest value drawn, where each is (its coordinates, and the body or the section), the mean over the area drawn, the number of points and each body's range. It follows the quantity, the hidden bodies and the cut plane.
+![The tutorial's mesh, finer around the hole](images/guide/12-mesh.jpg)
 
-**Animation.** With a deformed shape, **Play** under **Animate** grows the shape from the undeformed one again and again (a mode of a modal run swings to and fro); **Pause** holds it and **Stop** goes back to the still shape. **Speed** makes it slower or faster and **Scale** draws the deformation larger or smaller than chosen, for example 5 × to see a small one; the legend says the scale. The markers hide while the shape moves.
+A mesh is reused while its settings and the geometry stay the same, so running again does not mesh again. **Add mesh** in the Mesh panel makes "Mesh 2" with the same size and order, to try a finer or coarser mesh beside the first; one mesh is marked "used by runs", and **Use this mesh for runs** in another's panel moves the mark.
 
-**Screenshot and video.** **Screenshot** under **Capture** saves a PNG of the viewer with its legend, markers and axes, as the report's figures are drawn. **Record video** saves a few seconds as a WebM video with the legend: two cycles while the shape is animated, or four seconds in which you can orbit the model. Both are made in your browser and saved to your computer; a note at the bottom right says the file's name. Video needs a current Chrome, Edge or Firefox.
+## 8. Model: analysis and materials
 
-**Iso-surface and threshold.** To look inside the part, **Iso-surface** under **View** draws the surface where the quantity takes one value, set with the slider or typed, in that value's colour; the model turns see-through so it shows. **Threshold** keeps the elements whose value lies in a range you set and draws them solid inside the see-through model, for example the region above a stress level; the panel says how many elements it keeps. Both are worked out from the values at every node of the run and follow the cut plane and the animation.
+### Analysis type
 
-**View and Export in the ribbon.** The **View** group turns the **Cut plane** on and off and opens the **Saved views**; **Clear probes** is under **Query**; the **Export** group saves the same files as the run panel's Export (below), with a note when each is saved.
+**Analysis settings** in the tree (the Model workspace's Analysis tab) picks the analysis: linear static, the default, steady-state thermal, thermal stress or modal. Section 14 says how the others differ.
 
-**Reactions and load balance.** Below the result summary, each support's reaction force and moment are listed, then the applied loads, then the load balance: how far the reactions are from the applied loads, as a percentage of the load. For the tutorial the reaction is 30,000 N against the pull and the out-of-balance force is about 1e-6 percent. A large out-of-balance value means something in the model needs a look.
+### Materials
 
-![Reactions, applied loads and the load balance](images/guide/12-reactions.png)
+**Library** on the Materials tab picks a material from the library or from your own materials: the library holds 24 metals with their source (MIL-HDBK-5G) shown with each value. Check the values against your own material's data: they are generic, and the yield strength is the handbook's minimum for one product form. **New material** adds an empty one to fill in: Young's modulus and Poisson's ratio are required, density is needed for gravity and centrifugal loads, thermal expansion for temperature loads, and yield strength for the safety factor. A material you add is kept in your materials for later simulations.
 
-**Cut plane.** Choose **Cut plane** beside the viewer to cut the model across x, y or z and move the plane with the slider. On results the section shows the values inside the part; on the geometry or mesh the cut is filled in orange, and faces inside (a bore, say) can be picked through it.
+With one body, the material is given to it at once. With several, each body gets its material in the list of bodies (**Assign to bodies**).
 
-![A cut through the hole](images/guide/13-cut-plane.png)
+## 9. Model: supports and loads
 
-**Safety factor against yield** is the material's yield strength over the von Mises stress at each node, shown up to 15. For the tutorial the smallest is 1.35, at the hole. It is a number, not a verdict: whether it is enough is your decision.
+Supports and loads act on what is selected: select the faces in the viewer first (section 5), then choose the command on the Supports or Loads tab, and the new item takes them. To change them later, select others and choose **Use the selected face** (or faces) in the item's panel, or **Remove all faces**.
 
-![Safety factor against yield](images/guide/14-safety-factor.png)
+### Supports
 
-**Views.** Choose **Views** beside the viewer, name the current view and **Save view**. A saved view keeps the camera, the quantity, the shape, the cut plane and hidden bodies, and can be picked for the report. Here, save the whole-plate von Mises view as "Whole plate".
+**Fixed**, **Displacement** (a prescribed displacement), **Frictionless** (a symmetry plane) and **Elastic support** (springs normal to the face). A fixed support or a prescribed displacement can also hold edges, for a line support: with the Edge filter, click the edges and choose **Use the selected edges**. Stresses right next to a held edge are not meaningful (a line support is a point of infinite stress in theory); the reaction is exact. A prescribed displacement in a coordinate system holds or moves the faces along that system's axes.
 
-**Export.** "Results at every node (CSV)" and "Reactions and loads (CSV)" are in the units shown; "Mesh and results (VTK)" opens in ParaView with every field in SI units.
+### Loads
 
-**Run record.** At the bottom of the panel each run keeps what produced it: start and finish, the mesh, the solver, the ClearFEA, CalculiX and Gmsh versions, the slot (the solve lane and the host it ran on), the estimate, the stop limit and the solve time. **View deck.inp** shows the exact CalculiX input that was solved and **View solver.log** its log; both can be downloaded, so the run can be repeated on any CalculiX 2.21. The input is generated from the setup and cannot be edited. A run never changes after it is made: change the setup and **Run again** to get a new one.
+**Force**, **Pressure**, **Remote force and moment** and **Hydrostatic pressure** act on faces; **Gravity**, **Rotational velocity** (a centrifugal load) and **Thermal condition** (a uniform temperature change) act on every body. A force is a total, spread over its faces in proportion to their area; for a load per area use a pressure. The tutorial's load, "Pull", is a force of **x = 30 kN** on the end face. Each value has its own unit list (see [Units](#15-units)). Each panel says in one line what the item does.
 
-![The run record with the solver input and log](images/guide/15-run-record.png)
+### Checks before a run
 
-## 9. Report
+ClearFEA checks, without solving, that every body has a material, that the model is held against rigid-body motion and that every item has its faces and values. What is missing shows as the item's orange ring, at the top of its panel, in **Messages** and on the Solver panel.
 
-Open **Report**. Fill in the report title, document number, revision and prepared-by, choose the sections to include, tick the saved views to add as figures (here "Whole plate"), and pick the report's unit system. Company name and logo (PNG or JPEG up to 1 MB) are kept for all your reports. Choose **Save report options**.
+## 10. Model: connections
 
-Choose **Make the report**. ClearFEA draws a figure of each support and load and each picked view, then makes a Word file and a PDF printed from it. Both appear as download links when they are ready.
+Touching faces of different bodies are found at import and tied together. **Connections** in the tree (the Connections tab's **Bonds**) lists them; **Show the bond** selects its two faces, and you can accept or remove each one. Every body must be held, by a support or through a bond to a held body, or the run is refused. Stresses within a few millimetres of a bonded face can be off by up to about 13 percent; the results say so.
 
-![The report figures and the download links](images/guide/16-report.png)
+## 11. Solve
 
-The report has twelve sections: about this report, project and revision, geometry and units, materials, mesh statistics, loads and supports with a figure each, solver settings and versions, result plots, the reaction and balance check, minimum and maximum tables, run warnings, and software and verification. It states the numbers only; it does not compare them with any code or standard.
+**Solver** in the tree (the Solve workspace's **Estimate** or **Solver settings**) shows, before anything runs:
 
-## 10. Share, usage and storage
+- **Equation solver**, under Advanced. PaStiX, the default, is the fastest; SPOOLES is the other direct solver. The two iterative solvers take larger meshes with less memory, but stop at a fixed tolerance and were up to about 0.5 percent off on the verification cases, against 0.1 percent for the direct ones. Each solver has an element limit (see [Self-hosting, model size limits](SELF_HOSTING.md#model-size-limits)); a mesh above it is refused before the run.
+- **Estimate**: the solver's peak memory and the time, from a benchmark of the solver. It is made for a stocky block; slender parts usually need less.
+- **Stop limit**: a run still solving after three times the estimated time is stopped, and the time it used counts. Change the multiple (0.25 to 20) for a run you expect to be slow.
 
-**Share.** In a run's panel, **Make a read-only link** gives a link to this run's results that anyone can open without signing in to ClearFEA (while the beta is private, only people Cloudflare Access lets through can open it). They see the model, the results and the run's record, and cannot change anything or see the rest of your work. The link is shown once, so copy it then. **Revoke the link** stops it working; making a new one replaces the old one.
+**Run** solves the simulation as it is: setup, mesh and all, saved first. The run opens as "Run 1" under **Runs**, with its stage, the time so far against the estimate and the solver's log as it is written. **Cancel** stops it; the time a cancelled run used counts. You can close the browser: the run carries on, and its results are there when you come back. While others' jobs go first, the status bar says where yours is in the queue.
 
-![A read-only link](images/guide/17-share.png)
+Every later Run (the button then reads **Run again**) makes a new run with the setup and mesh as they are at that moment; earlier runs keep their results. The **Runs** panel lists every run with its largest values and what changed from the run before it. When a run has finished, a line over the viewer offers **Go to Results**; nothing moves by itself.
 
-**Usage.** The title bar shows the solver time you used today; choose it, or **Usage** in your user menu at the top right, to open the Usage page: the solver time you used in all and each mesh and run with its lane, its seconds and, when nothing was counted, why. **Download CSV** saves the list. Meshing and solving count per started second while the job holds its slot on the solver; importing and reusing a mesh count nothing, and a job that fails through a fault in ClearFEA is not counted. A failed run says whose fault it was and why. If your server's administrator finds that a failure put down to your setup was really a fault in ClearFEA, they can reclassify it: the run then says so with their reason, and its time is returned and no longer counted. ClearFEA itself never refuses work for the time used; a server with a quota of its own shows the time left in the title bar instead.
+**The run record.** Each run keeps what produced it: start and finish, the mesh, the solver, the ClearFEA, CalculiX and Gmsh versions, the slot it ran in, the estimate, the stop limit and the solve time. **View deck.inp** in the run's panel (or **Deck** on the Solve tab) shows the exact CalculiX input that was solved and **View solver.log** (or **Log**) its log; both can be downloaded, so the run can be repeated on any CalculiX 2.21. The input is generated from the setup and cannot be edited, and a run never changes after it is made: change the setup and run again to get a new one. **Raw output** (`.frd` and `.dat`) is kept 14 days unless you choose **Pin to keep**.
 
-![The Usage page with the tutorial's mesh and run](images/guide/18-usage.png)
+![The run record with the solver input](images/guide/13-run-record.jpg)
 
-**Storage.** The Usage page also lists what your files take. Geometry, setups, solver input, logs, results for the viewer and reports are kept. The raw solver output (`.frd` and `.dat`, downloadable from a run's panel) is removed 14 days after the run unless you choose **Pin to keep**; running the same setup again makes it again. Each account has a free allowance of 2 GiB.
+## 12. Results
 
-**Profile.** **Profile** in your user menu at the top right opens your name and picture (a PNG or JPEG of at most 1 MB), the unit system your new projects start in (a project keeps its own once made), the names your new reports' title blocks start with (Prepared by, Checked by, Approved by) and your company name and logo, which print on every report. It also shows your usage and storage, the browsers you are signed in on with **Sign out the other browsers**, and **Download your data**: one JSON file with every record ClearFEA keeps about you, with your stored files listed by name and size (download each from its own page).
+The **Results** workspace shows the run open: by default the von Mises stress on the deformed shape, with a legend of nine bands. The panel on the right lists the largest displacement, the largest von Mises stress and where they are, and the smallest safety factor against yield.
 
-## 11. Other analyses and assemblies
+**Display.** **Quantity** picks what is drawn: displacement and its components, von Mises stress, principal stresses, stress and strain components and the safety factor; thermal runs add temperature and heat flux. **Deformed shape** picks the shape: exaggerated so it can be seen (the scale is in the legend), true scale, or undeformed. **Legend** picks the colours, the number of bands (3 to 16) and the **Range**: a fixed range draws two runs on the same scale, with values beyond it in the end colours. **Animate** plays the deformation again and again (a mode of a modal run swings to and fro), with its speed and scale.
 
-The flow is the same for every analysis; what changes is the Analysis item and the loads offered.
+**Query.** Click on the model to probe the value at the nearest node; **Clear probes** takes the probes away. **Min and max** marks the smallest and largest values. **Statistics** gives the smallest and largest value drawn and where each is, the mean over the area drawn and each body's range. **Reactions** opens the run's panel: each support's reaction force and moment, the applied loads, and the load balance, how far the reactions are from the applied loads as a percentage of the load. For the tutorial the reaction is 30 kN against the pull and the out-of-balance force is about 1e-6 percent; a large value means something in the model needs a look.
 
-**Assemblies.** A STEP file with several solid bodies is imported as an assembly. Bodies are listed under **Geometry** by their part names, each with one material. Touching faces of different bodies are found at import and tied together; review them under **Connections**, where **Show the bond** selects its two faces and you can accept or remove each one. Every body must be held, by a support or through a bond to a held body, or the run is refused. Stresses within a few millimetres of a bonded face can be off by up to about 13 percent; the results say so.
+![Reactions, applied loads and the load balance](images/guide/14-reactions.jpg)
 
-**Steady-state thermal.** Pick it under **Analysis**. Loads are fixed temperature, heat flux, convection, radiation to the surroundings and heat generation; faces with none of these are insulated. Materials need thermal conductivity, which the library does not hold, so enter it in your own material. Results are temperature and heat flux, with each load's heat flow and the heat balance in place of reactions.
+**Safety factor** draws the material's yield strength over the von Mises stress at each node, shown up to 15. For the tutorial the smallest is 1.35, at the hole. It is a number, not a verdict: whether it is enough is your decision.
 
-**Thermal stress.** Solves the thermal analysis and then a static one on the temperatures it found, in one run. Enter the stress-free temperature under **Analysis**; materials need conductivity and thermal expansion. Structural supports and loads apply as well as the thermal loads. Conductivity, Young's modulus, Poisson's ratio and expansion may each be a table against temperature.
+![The safety factor against yield](images/guide/15-safety-factor.jpg)
 
-**Modal.** Natural frequencies and mode shapes of the bodies as the supports hold them, with no loads. Enter the **Number of modes** (up to 100) under **Analysis**. Modal runs use SPOOLES. A body no support holds has six rigid-body modes at or near zero. Mode shapes are unitless (scaled to a largest displacement of 1) and can be animated.
+**View.** **Cut plane** cuts the model and shows the values inside it. **Iso-surface** draws the surface where the quantity takes one value; **Threshold** keeps the elements whose value lies in a range and draws them solid inside the see-through model. **Saved views** keeps the camera and all of the display under a name, for the report. **Screenshot** saves a PNG of the viewer with its legend and **Record video** a few seconds as a WebM video, both in your browser.
 
-The verification cases in [docs/VERIFICATION.md](VERIFICATION.md) show each load and support type at work on a model with a known answer.
+![A cut through the hole](images/guide/16-cut-plane.jpg)
 
-## 12. Units
+**Components in a coordinate system.** When the run's setup has a coordinate system and the quantity is a component, **Components** beside Quantity shows them **along** a system's axes, or **cylindrical about** its z axis (radial, hoop and axial, such as the hoop stress σθθ of a pipe). Von Mises stress, principal stresses, the safety factor and magnitudes are the same in every system. The CSV export stays in global axes.
 
-Every value has its own unit list, so you can enter a pressure in MPa next to a force in lbf; the value keeps the unit it was typed in. The **Unit system** in the status bar (metric with mm, SI with m, or US with inches) sets the units offered first for new values and the units results are shown in. In the results you can change the units of each kind of quantity under **Units shown** without running again. The report has its own unit system, chosen in the report options. Inside, everything is stored and solved in SI units.
+**Export.** **Nodes CSV** (results at every node) and **Reactions CSV** are in the units shown; **VTK** (mesh and results) opens in ParaView with every field in SI units.
 
-## 13. When something does not work
+**Share link.** In the run's panel, **Make a read-only link** gives a link to this run's results that anyone can open without signing in. They see the model, the results and the run's record, and cannot change anything or see the rest of your work. The link is shown once, so copy it then. **Revoke the link** stops it working; making a new one replaces the old one.
+
+![A read-only link to the run](images/guide/17-share.jpg)
+
+## 13. Report
+
+**Report** in the tree (the Results workspace's Report tab) holds the report's options: the title block (title, document number, revision, prepared, checked and approved by), the **Sections** to include, the saved views to add as **Figures**, and the report's unit system. Your company name and logo (PNG or JPEG up to 1 MB) are kept for all your reports.
+
+**Make the report** (or **Generate** on the Report tab) draws a figure of each support and load and each view picked, then makes a Word file and a PDF printed from it, from the latest solved run. Both appear as download links when they are ready.
+
+The report has twelve sections: about this report, project and revision, geometry and units, materials, mesh statistics, loads and supports with a figure each, solver settings and versions, result plots, the reaction and balance check, minimum and maximum tables, run warnings, and software and verification. It states the numbers only and does not compare them with any code or standard.
+
+## 14. Other analyses
+
+The flow is the same for every analysis; what changes is the analysis type and the loads offered.
+
+### Steady-state thermal
+
+Loads are fixed temperature, heat flux, convection, radiation to the surroundings and heat generation, under **Thermal conditions**; faces with none of these are insulated. Materials need thermal conductivity, which the library does not hold, so enter it in a material of your own. Results are temperature and heat flux, with each load's heat flow and the heat balance in place of reactions.
+
+### Thermal stress
+
+Solves the thermal analysis and then a static one on the temperatures it found, in one run. Enter the stress-free temperature in **Analysis settings**; materials need conductivity and thermal expansion. Structural supports and loads apply as well as the thermal conditions. Conductivity, Young's modulus, Poisson's ratio and expansion may each be a table against temperature.
+
+### Modal
+
+Natural frequencies and mode shapes of the bodies as the supports hold them, with no loads. Enter the **Number of modes** (up to 100) in **Analysis settings**. Modal runs use SPOOLES. A body no support holds has six rigid-body modes at or near zero. Mode shapes are unitless (scaled to a largest displacement of 1) and can be animated.
+
+The examples on the start page show each analysis on a model of its own, and the verification cases in [docs/VERIFICATION.md](VERIFICATION.md) each load and support type on a model with a known answer.
+
+## 15. Units
+
+Every value has its own unit list, so you can enter a pressure in MPa next to a force in lbf; the value keeps the unit it was typed in. The **Unit system** (in the status bar, or **Units** on the Tools tab: metric with mm, SI with m, or US with inches) sets the units offered first for new values and the units results are shown in. On results, **Units shown** changes the units of each kind of quantity without running again. The report has its own unit system, in its options. Inside, everything is stored and solved in SI units.
+
+## 16. Your work, usage and storage
+
+**Usage.** Meshing and solving count solver time, in whole seconds while the job holds its slot on the solver; importing and reusing a mesh count nothing, and a job that fails through a fault in ClearFEA is not counted. The title bar shows what you used today; choose it, or **Usage** in your user menu, for the Usage page: each mesh and run with its lane, its seconds and, when nothing was counted, why, and **Download CSV**. A failed run says whose fault it was and why; if your server's administrator finds that a failure put down to your setup was a fault in ClearFEA, they can reclassify it, and the run then says so with their reason and its time is returned. ClearFEA itself never refuses work for the time used; a server with a rule of its own shows the time left in the title bar instead.
+
+![The Usage page](images/guide/18-usage.jpg)
+
+**Storage.** The Usage page also lists what your files take. Geometry, setups, solver input, logs, results for the viewer and reports are kept; raw solver output is removed after 14 days unless pinned. Each account has a free allowance of 2 GiB by default; a server may set its own.
+
+**Profile.** **Profile** in your user menu holds your name and picture, your default mode (Simple or Advanced), the unit system new projects start in, the names new reports' title blocks start with and your company name and logo. It also shows the browsers you are signed in on, with **Sign out the other browsers**, and **Download your data**: one JSON file with every record ClearFEA keeps about you.
+
+**Queue limits.** A server limits how many jobs each account may have waiting and how many runs it may start a day (by default two waiting in each lane and 30 runs a day). A job beyond them is refused with the reason; wait until one of yours starts, or until the next day (UTC) for runs.
+
+## 17. Keyboard shortcuts
+
+**Keyboard map** on the Tools tab, or in the Help menu, lists every key of the workbench, drawn from the commands themselves. No key acts while you type in a field or while a dialog is open.
+
+![The keyboard map](images/guide/19-keyboard-map.jpg)
+
+| Keys | What they do |
+| --- | --- |
+| Ctrl+1 to Ctrl+4 | The Prepare, Model, Solve and Results workspaces |
+| Ctrl+F1, F11, Esc | Fold the ribbon; the viewer full screen; leave full screen or clear the selection |
+| F2, F3 | Rename the item open; find in the tree |
+| Enter, Esc | Save the panel's changes; discard them |
+| G, X | Generate the mesh; section view |
+| Ctrl+B, Ctrl+F, Ctrl+E, Ctrl+P (or 1 to 4) | The Body, Face, Edge and Vertex filters |
+| Ctrl+A, B, I | Select all shown; box select; selection information |
+| A, F7 | Fit the model |
+| Number pad 0 to 9 | Isometric, front, back, left, right, top and bottom views |
+| H, F9, Ctrl+F9, Shift+F9 | Hide the selection; hide its bodies; isolate them; show every body |
+| F8, Shift+F8 | Hide the faces selected; show every face |
+| F6 | The next render mode |
+
+## 18. When something does not work
 
 | What you see | What to do |
 | --- | --- |
-| The file's unit is wrong, so the part is 1000 times too big or small | Choose the right unit before **Confirm unit**. After a simulation uses the geometry its unit is locked; upload the file again. |
+| The file's unit is wrong, so the part is 1000 times too big or small | Choose the right unit before **Confirm unit**. Once a simulation uses the geometry its unit is locked; import the file again. |
 | An item in the tree has an orange ring | Hover over it, or open it: the panel lists what it needs. |
-| **Run** is greyed out | **Solver** lists why, for example a body without a material, a model that is not held, or a mesh that is older than the setup. Each line names the item to fix. |
-| "The mesh has … elements, more than … can solve" | Make the mesh coarser, use 4-node elements, or pick a solver with a higher limit, as the message says. |
-| The run failed | The run says why and whose fault it was. A model that is not held (a singular matrix) or a mesh that fails on the geometry counts its solver time; a fault in ClearFEA does not. Open **View solver.log** for CalculiX's own messages. |
+| **Run** is greyed out | The Solver panel and **Messages** list why, for example a body without a material, a model that is not held, or a mesh older than the setup. Each line names the item to fix. |
+| A panel says "Not saved" | A value is marked as wrong. Correct it and press Enter, or press Esc to go back to the saved values. |
+| A key does nothing | The focus is in a field or a dialog is open. Click the viewer or the panel's title and press it again. |
+| "The mesh has … elements, more than … can solve" | Make the mesh coarser, use first-order elements, or pick a solver with a higher limit, as the message says. |
+| The run failed | The run says why and whose fault it was. A model that is not held (a singular matrix) or a mesh that fails on the geometry counts its solver time; a fault in ClearFEA does not. Open the run's **View solver.log** for CalculiX's own messages. |
 | The run was stopped at its stop limit | Raise the stop limit and run again, or make the mesh coarser. |
-| A face is hard to click | Zoom in with the scroll wheel and orbit until the face looks towards you; the hover text says which face is under the pointer. |
-| "This Google account is not invited" | Sign in again with the Google account you were invited with, or ask the person who invited you to add this one. |
-| "Google sign-in could not start: the server answered HTTP 403" with a company filter's name (Zscaler, for example) | Your company's web filter blocks the site. Ask your IT to allow your ClearFEA server's domain, or sign in from a home network or a phone on mobile data (section 2). |
-| Google says "Access blocked: ClearFEA has not completed the Google verification process" | Your address is not yet on Google's list of test users for ClearFEA. Ask the person who invited you to add it. |
-| The Jobs line says "… in the queue" | Others' jobs go first; yours starts by itself, even if you close the page. |
-| "The solver is offline, so no new imports, meshes, runs or reports can start" | The solver server stopped; the admin is told and restarts it by hand. Work already queued waits and starts when it is back. Try again later. |
-| "You already have 2 … waiting to start", "The solver queue is full" or "You have started 30 runs today" | The beta's queue limits. Wait until one of your jobs starts, or until tomorrow (UTC) for runs. |
+| A face is hard to click | Zoom in and turn the model until the face looks towards you, use **Select other** on a right click, or hide what is in front with **H**. |
+| An example says "Sign in to copy and run this model" | Examples are read-only. Sign in, then **Copy to my projects** in the title bar. |
+| The status bar says your job is in the queue | Others' jobs go first; yours starts by itself, even if you close the page. |
+| "The solver is offline, so no new imports, meshes, runs or reports can start" | The solver server stopped; its administrator restarts it. Work already queued waits and starts when it is back. |
+| "Google sign-in could not start: the server answered HTTP 403", with a company filter's name | Your company's web filter blocks the site. Ask your IT to allow your ClearFEA server's domain, or sign in from another network. |
 
-The live site is updated whenever a change is ready, often more than once a day during the beta. Reload the page now and then to get the newest version; a run that is going carries on unchanged.
-
-## 14. Feedback during the closed beta
-
-ClearFEA is being built from what you find, so every rough edge you report is useful, small ones included. Send it to the person who invited you, by whatever channel you usually use, with:
-
-- **What you were doing**, and what you expected to happen.
-- **What happened instead**, with a screenshot if you can (on Windows press Windows + Shift + S; on a Mac, Cmd + Shift + 4).
-- **A link to the run**, if it is about one: in the run's panel choose **Make a read-only link** and paste it. Whoever opens it sees that run's model, results and record, nothing else of yours.
-
-Also say where the guide or the screens left you unsure what to do next. Do not upload geometry you are not allowed to share: during the beta, the person running it can reach the files stored on it.
+When something is wrong in ClearFEA itself, tell whoever runs your server, with what you did, what you expected, a screenshot and, for a run, a read-only link to it (section 12). Do not share geometry you are not allowed to share.
