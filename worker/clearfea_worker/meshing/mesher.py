@@ -7,13 +7,15 @@ anything is meshed, so the tags a simulation refers to are the ones that get mes
 then fills each body with tetrahedra no larger than the global size, smaller near local
 sizes on faces, edges and bodies (M2.8, ADR-045), and every surface triangle is matched to
 the tetrahedron face with the same corner nodes, which gives the face-to-element map in
-mesh.bin (packages/spec/volume-mesh.md). The mesh display file uses the display mesh format.
+mesh.bin (packages/spec/volume-mesh.md). Since version 3 of that file (M20.4a, ADR-212) each
+body is a block of tetrahedra, and the faces where two bodies touch (topology.json's bonds) are
+listed with the side whose mesh is finer. The mesh display file uses the display mesh format.
 """
 
 import logging
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType
 
@@ -24,7 +26,14 @@ from ..spec.jobs_schema import FailureCategory
 from ..spec.simulation_schema import MeshQuality, MeshResult
 from ..spec.simulation_schema import Software as MeshSoftware
 from ..units import from_si
-from .volume import NODES_PER_ELEMENT, TET_FACES, VolumeMesh, write_volume_mesh
+from .volume import (
+    NODES_PER_ELEMENT,
+    TET_FACES,
+    Interface,
+    VolumeMesh,
+    finer_face,
+    write_volume_mesh,
+)
 
 log = logging.getLogger(__name__)
 
@@ -403,6 +412,13 @@ def _volume_mesh(gmsh: ModuleType, order: int) -> tuple[VolumeMesh, list[FacePat
     return VolumeMesh(order, positions, elements, bodies, faces, edges), patches
 
 
+def interfaces(mesh: VolumeMesh, reference: Topology) -> tuple[Interface, ...]:
+    """The faces where two bodies touch, topology.json's candidate bonds (M4.2), each with the
+    face whose mesh is finer (ADR-212). A geometry imported before M4.2 has none listed."""
+    pairs = sorted({(min(bond.faces), max(bond.faces)) for bond in reference.bonds or []})
+    return tuple(Interface((a, b), finer_face(mesh, a, b)) for a, b in pairs)
+
+
 def _inverted(gmsh: ModuleType) -> int:
     """Elements whose scaled Jacobian is zero or negative somewhere: unusable by the solver."""
     count = 0
@@ -475,6 +491,7 @@ def mesh_geometry(
             )
         summary = quality(gmsh)
         mesh, patches = _volume_mesh(gmsh, order)
+        mesh = replace(mesh, interfaces=interfaces(mesh, reference))
         versions = software(gmsh)
     mesh_path = out_dir / "mesh.bin"
     write_volume_mesh(mesh_path, mesh)

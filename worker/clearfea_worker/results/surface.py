@@ -31,7 +31,7 @@ from pathlib import Path
 
 from ..deck.elements import GMSH_EDGES
 from ..geometry.display import FacePatch, write_display
-from ..meshing.volume import NODES_PER_ELEMENT, TET_FACES, VolumeMesh
+from ..meshing.volume import NODES_PER_ELEMENT, TET_FACES, VolumeMesh, require_tetrahedra
 from .fields import NodalFields, ThermalFields, principal_field, von_mises_field
 from .modal import ModalFields
 
@@ -75,7 +75,9 @@ def _outward(p: list[float], a: int, b: int, c: int, opposite: int) -> bool:
 
 
 def extract_surface(mesh: VolumeMesh) -> Surface:
-    """The outer surface of ``mesh`` as display patches, one per face tag."""
+    """The outer surface of ``mesh`` as display patches, one per face tag. Tetrahedra only until
+    M20.7a (UnsupportedElements)."""
+    require_tetrahedra(mesh, "show results on")
     npe = NODES_PER_ELEMENT[mesh.order]
     mid = {frozenset(edge): 4 + k for k, edge in enumerate(GMSH_EDGES)}
     patches: list[FacePatch] = []

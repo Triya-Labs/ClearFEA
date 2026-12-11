@@ -31,7 +31,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ...meshing.volume import NODES_PER_ELEMENT, VolumeMesh
+from ...meshing.volume import NODES_PER_ELEMENT, VolumeMesh, finer_face
 from ...spec.simulation_schema import Bond, SimulationSpec
 from ..common import DeckError
 from ..constraints import FREE, Frame
@@ -130,14 +130,6 @@ class _Patch:
         a, b, c = self.points[:3]
         return max(math.dist(a, b), math.dist(b, c), math.dist(c, a))
 
-    @property
-    def area(self) -> float:
-        a, b, c = self.points[:3]
-        u = [b[i] - a[i] for i in range(3)]
-        v = [c[i] - a[i] for i in range(3)]
-        n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
-        return 0.5 * math.sqrt(dot(n, n))
-
 
 def _patches(mesh: VolumeMesh, tag: int) -> list[_Patch]:
     npe = NODES_PER_ELEMENT[mesh.order]
@@ -227,20 +219,12 @@ class _Grid:
 def _slave_and_master(mesh: VolumeMesh, bond: Bond) -> tuple[int, int, list[_Patch], list[_Patch]]:
     """The bond's slave face and master face with their element faces. The slave is the face
     with the finer mesh (the smaller mean element face); when the two are within a quarter of
-    each other, the face with the smaller area, then the larger tag."""
+    each other, the face with the smaller area, then the larger tag. The rule is the volume
+    mesh's (``finer_face``), by which a version 3 mesh file lists the finer side of each pair of
+    touching faces (ADR-212)."""
     a, b = bond.faces
     pa, pb = _patches(mesh, a), _patches(mesh, b)
-    area_a, area_b = sum(p.area for p in pa), sum(p.area for p in pb)
-    mean_a, mean_b = area_a / len(pa), area_b / len(pb)
-    if mean_a < 0.75 * mean_b:
-        slave_first = True
-    elif mean_b < 0.75 * mean_a:
-        slave_first = False
-    elif area_a != area_b:
-        slave_first = area_a < area_b
-    else:
-        slave_first = a > b
-    return (a, b, pa, pb) if slave_first else (b, a, pb, pa)
+    return (a, b, pa, pb) if finer_face(mesh, a, b) == a else (b, a, pb, pa)
 
 
 def ties(
