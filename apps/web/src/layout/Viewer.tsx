@@ -2627,9 +2627,9 @@ export function Viewer({
             {!legend && inForce !== null && (
               <section className="viewer-selection" aria-label={`Selected ${picking.many}`}>
                 {sorted.length === 0 ? (
-                  <span className="viewer-hint">
+                  <span className={boxOn ? "viewer-hint viewer-hint-box" : "viewer-hint"}>
                     {boxOn
-                      ? `Drag a box: left to right takes the ${picking.many} wholly inside, right to left those it touches. Shift adds, Ctrl removes.`
+                      ? `Drag to the right for the ${picking.many} wholly inside, to the left for those it touches. Shift adds, Ctrl removes.`
                       : `Click ${picking.one === "edge" ? "an edge" : `a ${picking.one}`} to select it. Drag to orbit, scroll to zoom.`}
                   </span>
                 ) : (

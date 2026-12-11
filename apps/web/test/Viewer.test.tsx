@@ -1522,7 +1522,7 @@ describe("selection filter (M19.11a)", () => {
     expect(fireEvent.keyDown(window, { key: "b", code: "KeyB" })).toBe(false);
     expect(boxTool().getAttribute("aria-pressed")).toBe("true");
     expect(view?.boxSelect.at(-1)).toBe(true);
-    expect(screen.getByText(/Drag a box: left to right takes the faces wholly inside, right to left those it touches/)).toBeTruthy();
+    expect(screen.getByText(/Drag to the right for the faces wholly inside, to the left for those it touches. Shift adds, Ctrl removes./)).toBeTruthy();
     fireEvent.click(boxTool());
     expect(view?.boxSelect.at(-1)).toBe(false);
     expect(screen.getByText(/Click a face to select it/)).toBeTruthy();

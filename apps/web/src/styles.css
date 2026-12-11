@@ -2673,6 +2673,13 @@ fieldset.field {
   padding-right: 14px;
 }
 
+/* Box select's hint (M19.11b) is longer than the bar's line on a narrow viewer: it wraps. */
+.viewer-selection:has(.viewer-hint-box) {
+  white-space: normal;
+  text-align: center;
+  border-radius: var(--radius);
+}
+
 .viewer-selection > span {
   overflow: hidden;
   text-overflow: ellipsis;
