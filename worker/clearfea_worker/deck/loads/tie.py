@@ -120,16 +120,19 @@ def _body_of_face(mesh: VolumeMesh, tag: int) -> int:
 
 
 def _require_tetrahedra(mesh: VolumeMesh, bond: Bond) -> None:
-    """UnsupportedElements when a face of ``bond`` belongs to a body meshed with hexahedra:
-    bonds take them with M20.6a."""
-    for face in bond.faces:
-        body = _body_of_face(mesh, face)
+    """UnsupportedElements when any body of the mesh holds hexahedra: bonds take them with
+    M20.6a. The whole mesh is refused, not only the bond's bodies, because finding a face's
+    nodes here (``_patches``, and ``corner_area`` and ``finer_face`` of meshing/volume.py)
+    still counts the same number of nodes for every element, which a hexahedral block before
+    the bonded bodies would throw off."""
+    for body in sorted(mesh.types):
         kind = mesh.element_type(body)
         if kind.shape != "tetrahedron":
             raise UnsupportedElements(
-                f"The bond between faces {bond.faces[0]} and {bond.faces[1]} joins body {body}, "
-                f"which is meshed with {kind.nodes}-node hexahedra, and ClearFEA cannot yet bond "
-                "a hexahedral body. Mesh it with tetrahedra, or remove the bond, and try again."
+                f"The bond between faces {bond.faces[0]} and {bond.faces[1]} is in a mesh where "
+                f"body {body} is meshed with {kind.nodes}-node hexahedra, and ClearFEA cannot yet "
+                "write a bond in a mesh that holds hexahedra. Mesh every body with tetrahedra, "
+                "or remove the bond, and try again."
             )
 
 
