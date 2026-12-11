@@ -63,6 +63,36 @@ def _write(path: Path, build: str) -> Path:
             inner = occ.addCylinder(0, 0, 99, 0, 0, 102, 200)
             (cut,), _ = occ.cut([(3, ring)], [(3, inner)])
             occ.intersect([cut], [(3, occ.addBox(150, -60, 90, 200, 120, 120))])
+        elif build == "rounded_post":
+            # Face radii (M20.2a): a 40 mm diameter post, 50 mm tall, whose top edge is rounded
+            # with a 3 mm fillet (a torus of tube radius 3 mm), and apart from it a 10 mm ball.
+            post = occ.addCylinder(0, 0, 0, 0, 0, 50, 20)
+            occ.synchronize()
+            top = [
+                c
+                for _, c in gmsh.model.getEntities(1)
+                if abs(gmsh.model.getBoundingBox(1, c)[2] - 50) < 1e-6
+            ]
+            occ.fillet([post], top, [3])
+            occ.addSphere(100, 0, 25, 5)
+        elif build in ("lap_joint_5", "lap_joint_10"):
+            # Two 200 x 100 x 10 mm plates in a lap joint, the upper one overlapping the lower by
+            # 5 or 10 mm along x: a bond far narrower than the plates' display triangles.
+            overlap = 5 if build == "lap_joint_5" else 10
+            occ.addBox(0, 0, 0, 200, 100, 10)
+            occ.addBox(200 - overlap, 0, 10, 200, 100, 10)
+        elif build == "rings":
+            # Two flat rings, 100 mm across with a 60 mm hole, 10 mm thick, one on the other with
+            # their centres 40 mm apart.
+            for x, z in ((0, 0), (40, 10)):
+                outer = occ.addCylinder(x, 0, z, 0, 0, 10, 50)
+                hole = occ.addCylinder(x, 0, z - 1, 0, 0, 12, 30)
+                occ.cut([(3, outer)], [(3, hole)])
+        elif build == "pad_over_disc":
+            # A 40 x 40 x 10 mm pad on a 200 mm disc, 10 mm thick, centred on the disc's edge so
+            # that half of it overhangs.
+            occ.addCylinder(0, 0, 0, 0, 0, 10, 100)
+            occ.addBox(80, -20, 10, 40, 40, 10)
         elif build == "cylinder_on_plate":
             # A 20 mm rod lying on a plate: a line contact, not a bond.
             occ.addBox(0, 0, 0, 100, 100, 10)
@@ -103,8 +133,14 @@ def two_blocks(path: Path, names: tuple[str, str, str] | None = None) -> Path:
 
 def bond_model(path: Path, build: str) -> Path:
     """A multi-body model for bond detection (M4.2): ``block_on_plate``, ``blocks_with_gap``,
-    ``pin_in_hole``, ``pad_on_shell`` or ``cylinder_on_plate``."""
+    ``pin_in_hole``, ``pad_on_shell``, ``cylinder_on_plate``, ``lap_joint_5``, ``lap_joint_10``,
+    ``rings`` or ``pad_over_disc`` (the last four M20.2a's)."""
     return _write(path, build)
+
+
+def rounded_post(path: Path) -> Path:
+    """A post with a filleted top edge and a ball beside it: cylinder, torus and sphere faces."""
+    return _write(path, "rounded_post")
 
 
 def plate_surface(path: Path) -> Path:
