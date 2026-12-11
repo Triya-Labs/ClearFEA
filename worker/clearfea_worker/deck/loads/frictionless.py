@@ -8,9 +8,12 @@ within NORMAL_SNAP of a global axis is taken as that axis, so the common case of
 plane on x, y or z needs no local coordinate system in the deck.
 """
 
-from ...meshing.volume import NODES_PER_ELEMENT, TET_FACES, VolumeMesh
+from ...meshing.volume import TET_FACES, VolumeMesh
 from ..common import DeckError
-from ..elements import FACE_NODES
+from ..elements import Cells
+from ..faces import centre as element_centre
+from ..faces import outward, quad_nodes
+from ..faces import points as positions_of
 from ..linalg import Vector, cross, dot, norm
 
 #: Largest distance of a face node from the face's plane, as a fraction of the face's size.
@@ -25,13 +28,25 @@ def _point(mesh: VolumeMesh, node: int) -> Vector:
 
 
 def face_normal(mesh: VolumeMesh, tag: int, what: str) -> Vector:
-    """The unit outward normal of flat face ``tag``; DeckError if the face is not flat."""
-    npe = NODES_PER_ELEMENT[mesh.order]
-    rows = FACE_NODES[mesh.order]
+    """The unit outward normal of flat face ``tag``; DeckError if the face is not flat. A
+    hexahedron's quadrilateral face adds the cross product of its diagonals, twice its area
+    times its normal when it is flat, as a triangle adds twice its own."""
+    cells = Cells(mesh)
     total = [0.0, 0.0, 0.0]
     nodes: set[int] = set()
     for element, local in mesh.faces[tag]:
-        base = element * npe
+        mapping = cells.mapping(element)
+        if mapping.quadrilateral:
+            ids = quad_nodes(cells, element, local)
+            q = positions_of(mesh, ids)
+            n = cross([q[2][i] - q[0][i] for i in range(3)], [q[3][i] - q[1][i] for i in range(3)])
+            sign = outward(q, element_centre(mesh, cells, element))
+            for i in range(3):
+                total[i] += sign * n[i]
+            nodes.update(ids)
+            continue
+        rows = mapping.face_nodes
+        base = cells.start(element)
         corners = TET_FACES[local]
         (opposite,) = {0, 1, 2, 3} - set(corners)
         a, b, c = (_point(mesh, mesh.elements[base + k]) for k in corners)

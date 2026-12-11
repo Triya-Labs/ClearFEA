@@ -5,22 +5,24 @@ CalculiX turns a body load into nodal forces itself. Its reaction output (RF) at
 is the reaction plus the load applied at that node (manual section 6.11.5), so the result
 reader needs the same nodal forces to take the load back out. This module computes them the
 way CalculiX does: the body force density rho * a(x) times each shape function, integrated
-with the element's own rule (C3D4: one point; C3D10: four points). worker/spikes/load_check
-checks the result node by node against CalculiX's own on curved meshes.
+with the element's own rule (C3D4: one point; C3D10: four points; C3D20R: 2 x 2 x 2 Gauss
+points; C3D20: 3 x 3 x 3, as e_c3d.f's mint3d, M20.5a). worker/spikes/load_check checks the
+result node by node against CalculiX's own on curved tetrahedral meshes, and
+worker/spikes/hex_check on hexahedra.
 
 The acceleration field is a(x) = g + omega^2 * r(x), with r(x) the distance vector from the
 rotation axis to x, at right angles to the axis.
 """
 
 import math
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
 from ...meshing.volume import NODES_PER_ELEMENT, VolumeMesh
 from ...spec.simulation_schema import CentrifugalLoad, GravityLoad, SimulationSpec
 from ..common import DeckError, si
 from ..coordinates import Axes, item_axes, to_global
-from ..elements import CCX_NODE_ORDER
+from ..elements import CCX_NODE_ORDER, HEX_CCX_EDGES, MAPPINGS, Cells
 from ..linalg import Vector, norm
 
 #: CalculiX's integration rule for each element order: (r, s, t, weight). The four-point rule
@@ -71,6 +73,98 @@ def shape(order: int, r: float, s: float, t: float) -> tuple[list[float], list[V
         (0.0, 4 * t, 4 * s),
     ]
     return n, d
+
+
+#: The corners of a 20-node hexahedron on the reference cube, in CalculiX's numbering: 1 to 4
+#: round the bottom (zeta = -1) from (-1, -1), 5 to 8 above them.
+_HEX_CORNERS = (
+    (-1, -1, -1),
+    (1, -1, -1),
+    (1, 1, -1),
+    (-1, 1, -1),
+    (-1, -1, 1),
+    (1, -1, 1),
+    (1, 1, 1),
+    (-1, 1, 1),
+)
+
+#: Reference positions of the 20 nodes, corners then the mid-edge nodes of HEX_CCX_EDGES.
+_HEX_NODES = _HEX_CORNERS + tuple(
+    tuple((_HEX_CORNERS[a][i] + _HEX_CORNERS[b][i]) // 2 for i in range(3))
+    for a, b in HEX_CCX_EDGES
+)
+
+_G = 1.0 / math.sqrt(3.0)
+_H = math.sqrt(0.6)
+
+#: Gauss rules on the reference cube, (xi, eta, zeta, weight): 2 x 2 x 2 for C3D20R and
+#: 3 x 3 x 3 for C3D20. Their weights add up to its volume, 8.
+HEX_RULES: dict[bool, tuple[tuple[float, float, float, float], ...]] = {
+    False: tuple((a, b, c, 1.0) for a in (-_G, _G) for b in (-_G, _G) for c in (-_G, _G)),
+    True: tuple(
+        (a, b, c, wa * wb * wc)
+        for a, wa in ((-_H, 5 / 9), (0.0, 8 / 9), (_H, 5 / 9))
+        for b, wb in ((-_H, 5 / 9), (0.0, 8 / 9), (_H, 5 / 9))
+        for c, wc in ((-_H, 5 / 9), (0.0, 8 / 9), (_H, 5 / 9))
+    ),
+}
+
+
+def hex_shape(xi: float, eta: float, zeta: float) -> tuple[list[float], list[Vector]]:
+    """Shape functions of the 20-node hexahedron (serendipity) and their (xi, eta, zeta)
+    derivatives, in CalculiX's node order."""
+    n: list[float] = []
+    d: list[Vector] = []
+    for a, b, c in _HEX_NODES:
+        x, y, z = 1 + xi * a, 1 + eta * b, 1 + zeta * c
+        if a and b and c:
+            s = xi * a + eta * b + zeta * c - 2
+            n.append(x * y * z * s / 8)
+            d.append(
+                (
+                    a * y * z * (s + x) / 8,
+                    b * x * z * (s + y) / 8,
+                    c * x * y * (s + z) / 8,
+                )
+            )
+        elif a == 0:
+            n.append((1 - xi * xi) * y * z / 4)
+            d.append((-2 * xi * y * z / 4, b * (1 - xi * xi) * z / 4, c * (1 - xi * xi) * y / 4))
+        elif b == 0:
+            n.append(x * (1 - eta * eta) * z / 4)
+            d.append(
+                (a * (1 - eta * eta) * z / 4, -2 * eta * x * z / 4, c * x * (1 - eta * eta) / 4)
+            )
+        else:
+            n.append(x * y * (1 - zeta * zeta) / 4)
+            d.append(
+                (
+                    a * y * (1 - zeta * zeta) / 4,
+                    b * x * (1 - zeta * zeta) / 4,
+                    -2 * zeta * x * y / 4,
+                )
+            )
+    return n, d
+
+
+def _element_rules(
+    mesh: VolumeMesh, full: Collection[int]
+) -> dict[int, tuple[int, tuple[int, ...], list[tuple[float, list[float], list[Vector]]]]]:
+    """For each body: nodes per element, the CalculiX node order and the rule (weight, shape
+    functions, derivatives) CalculiX integrates its elements with."""
+    tet = [(w, *shape(mesh.order, r, s, t)) for r, s, t, w in RULES[mesh.order]]
+    hexes = {
+        f: [(w, *hex_shape(xi, eta, zeta)) for xi, eta, zeta, w in HEX_RULES[f]]
+        for f in (False, True)
+    }
+    out = {}
+    for body in mesh.bodies:
+        kind = mesh.element_type(body)
+        if kind.shape == "tetrahedron":
+            out[body] = (NODES_PER_ELEMENT[mesh.order], CCX_NODE_ORDER[mesh.order], tet)
+        else:
+            out[body] = (kind.nodes, MAPPINGS[kind.code].node_order, hexes[body in full])
+    return out
 
 
 @dataclass(frozen=True)
@@ -198,24 +292,27 @@ def body_nodal_forces(
     density: dict[int, float],
     load: BodyLoad,
     nodes: Iterable[int] | None = None,
+    full: Collection[int] = frozenset(),
 ) -> dict[int, Vector]:
     """Nodal forces (N) of ``load`` on bodies of density ``density`` (body tag -> kg/m^3).
 
     With ``nodes``, only those nodes' forces are computed (from the elements that use them),
-    which is all the result reader needs and much less work on a large mesh.
+    which is all the result reader needs and much less work on a large mesh. ``full`` names
+    the hexahedral bodies written as C3D20 rather than C3D20R (elements.full_integration).
     """
-    npe = NODES_PER_ELEMENT[mesh.order]
-    order = CCX_NODE_ORDER[mesh.order]
+    cells = Cells(mesh)
+    rules = _element_rules(mesh, full)
     wanted = None if nodes is None else set(nodes)
-    rule = [(w, *shape(mesh.order, r, s, t)) for r, s, t, w in RULES[mesh.order]]
     p = mesh.positions
     out: dict[int, list[float]] = {}
     for tag, (first, count) in sorted(mesh.bodies.items()):
         rho = density.get(tag, 0.0)
         if rho == 0.0:
             continue
+        npe, order, rule = rules[tag]
         for e in range(first, first + count):
-            ids = [mesh.elements[e * npe + k] for k in order]
+            base = cells.start(e)
+            ids = [mesh.elements[base + k] for k in order]
             if wanted is not None and wanted.isdisjoint(ids):
                 continue
             xyz = [(p[3 * n], p[3 * n + 1], p[3 * n + 2]) for n in ids]
@@ -242,15 +339,17 @@ def body_nodal_forces(
 
 
 def body_load_resultant(
-    mesh: VolumeMesh, density: dict[int, float], load: BodyLoad
+    mesh: VolumeMesh,
+    density: dict[int, float],
+    load: BodyLoad,
+    full: Collection[int] = frozenset(),
 ) -> tuple[Vector, Vector, float]:
     """Total force (N) and its moment about the origin (N·m) of ``load``: the sum of
     body_nodal_forces and of their moments, integrated directly (the shape functions add up
     to one and interpolate the position, so the two are the same, with less work); and its
     gross size, the sum of the sizes of the integration points' forces (N)."""
-    npe = NODES_PER_ELEMENT[mesh.order]
-    order = CCX_NODE_ORDER[mesh.order]
-    rule = [(w, *shape(mesh.order, r, s, t)) for r, s, t, w in RULES[mesh.order]]
+    cells = Cells(mesh)
+    rules = _element_rules(mesh, full)
     p = mesh.positions
     force = [0.0, 0.0, 0.0]
     moment = [0.0, 0.0, 0.0]
@@ -259,8 +358,10 @@ def body_load_resultant(
         rho = density.get(tag, 0.0)
         if rho == 0.0:
             continue
+        npe, order, rule = rules[tag]
         for e in range(first, first + count):
-            ids = [mesh.elements[e * npe + k] for k in order]
+            base = cells.start(e)
+            ids = [mesh.elements[base + k] for k in order]
             xyz = [(p[3 * n], p[3 * n + 1], p[3 * n + 2]) for n in ids]
             for weight, n, d in rule:
                 j = [
