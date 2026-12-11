@@ -5,9 +5,16 @@ description = "ClearFEA job worker: meshing with Gmsh and solving with CalculiX"
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    # The engine folded in as mesh0_mesher (SPEC 4.9, ADR-213) runs on the next four, pinned exactly
+    # as it ran at the folded commit; a bump is its own pull request with a full verification run
+    # and the corpus tier.
+    "cadquery-ocp-novtk==8.0.1.1.0",
     "gmsh==4.15.2",
+    "mmgpy==0.18.0",
+    "numpy==2.5.5",
     "pydantic==2.14.1",
     "python-docx==1.2.0",
+    "scipy==1.18.1",
 ]
 
 [dependency-groups]
@@ -23,11 +30,14 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["clearfea_worker"]
+packages = ["clearfea_worker", "mesh0_mesher"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# The engine and its tests come as they were at the folded commit, with nothing changed but the
+# licence header (ADR-213); they keep their own style.
+extend-exclude = ["mesh0_mesher", "tests/mesh0"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
@@ -38,3 +48,5 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The engine's own tests run with `make corpus`, not in the fast tier (ADR-213).
+norecursedirs = [".*", "*.egg", "build", "dist", "venv", "mesh0"]
