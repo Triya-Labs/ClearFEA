@@ -2722,7 +2722,11 @@ export function Viewer({
               <ExpandPanel
                 count={selection.size}
                 limitText={limitText}
-                onLimitText={setLimitText}
+                onLimitText={(text) => {
+                  setLimitText(text);
+                  // What the last expand did was at the old limit.
+                  setExpanded(null);
+                }}
                 outcome={expanded !== null && expanded.selection === selection ? expanded.outcome : null}
                 busy={expanding}
                 onExpand={expand}

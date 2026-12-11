@@ -2698,6 +2698,31 @@ fieldset.field {
   flex-shrink: 0;
 }
 
+/* On a narrow viewer (M19.11c) the selection's count keeps a line of its own above its buttons,
+ * rather than being cut short beside them. */
+.viewer-footer {
+  container-type: inline-size;
+}
+
+@container (max-width: 520px) {
+  .viewer-selection:not(:has(.viewer-hint)) {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 4px;
+    border-radius: var(--radius);
+    padding-left: 8px;
+  }
+
+  .viewer-selection:not(:has(.viewer-hint)) > svg {
+    display: none;
+  }
+
+  .viewer-selection:not(:has(.viewer-hint)) > span {
+    flex-basis: 100%;
+    text-align: center;
+  }
+}
+
 .viewer-probes {
   border-radius: var(--radius);
   align-items: flex-end;
