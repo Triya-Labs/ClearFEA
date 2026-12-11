@@ -18,6 +18,12 @@ How an import runs (`importing.import_geometry`):
    a mismatch fails the job as a platform fault), and writes `topology.json` with each entity's
    fingerprint (`fingerprint.py`) and `display.bin` from the engine's tessellation.
 
+How a prepare job runs (`preparing.prepare_geometry`, M20.3b, ADR-221): the recipe is read and
+checked (`recipe.py`), ClearFEA's child `apply.py` reads the STEP file as the import does, applies
+the steps and writes `model.brep`, the engine's geometry worker reports on that model, its report
+is checked against the first child's within 1e-9, and `finish.py` writes the preparation's files
+as for an import. A preview runs the first child only.
+
 Only this package's child processes load Gmsh and the engine's kernel; the worker's own process
 loads neither for an import.
 """
