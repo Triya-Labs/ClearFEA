@@ -934,6 +934,36 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
     }
   });
 
+  it("asks the standing once for each request on a geometry's routes and its preparations' routes (M20.3c)", async () => {
+    const alice = await signIn("alice");
+    const geometryId = await geometryRow();
+    const seen = recording();
+    const built = buildApp(seen.ext);
+    const g = `/api/geometries/${geometryId}`;
+    const queued = await call(built, "POST", `${g}/preparations/preview`, { cookie: alice, json: { recipe: RECIPE } });
+    expect(queued.status, await queued.clone().text()).toBe(201);
+    const { job } = await queued.json<{ job: { id: string } }>();
+    const listed = await call(built, "GET", `${g}/preparations`, { cookie: alice });
+    const { preparations } = await listed.json<{ preparations: Array<{ id: string }> }>();
+    const first = preparations[0]?.id ?? "nobody";
+    const requests: Array<[string, string, unknown?]> = [
+      ["GET", g],
+      ["GET", `${g}/preparations`],
+      ["POST", `${g}/preparations/preview`, { recipe: RECIPE }],
+      ["POST", `${g}/preparations`, { recipe: RECIPE }],
+      ["GET", `${g}/prepare-jobs/${job.id}`],
+      ["PUT", `${g}/preparations/current`, { preparationId: first }],
+      ["GET", `${g}/preparations/${first}/topology`],
+      ["GET", `${g}/preparations/${first}/display`],
+    ];
+    for (const [method, path, json] of requests) {
+      const before = seen.of("entitlements.standing").length;
+      const answer = await call(built, method, path, { cookie: alice, ...(json !== undefined && { json }) });
+      expect(answer.status, `${method} ${path}: ${await answer.clone().text()}`).toBeLessThan(500);
+      expect(seen.of("entitlements.standing").length - before, `${method} ${path}`).toBe(1);
+    }
+  });
+
   it("an upload's SHA-256 is taken as it is stored, kept on its record and copied with the project", async () => {
     const alice = await signIn("alice");
     const seen = recording();

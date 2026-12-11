@@ -194,6 +194,8 @@ const RUN_FAULT =
   "The run stopped because of a fault in ClearFEA, not in your setup ({cause}). The solver log shows what happened. Run it again; if it fails again, report it.";
 const PREPARE_FAULT =
   "Preparing stopped because of a fault in ClearFEA, not in your recipe ({cause}). Apply the recipe again; if it fails again, report it.";
+const PREPARE_STOPPED =
+  "Preparing was stopped before it finished, so nothing was made from the recipe. Apply it again; if it is stopped again, report it.";
 const MESH_FAULT =
   "Meshing stopped because of a fault in ClearFEA, not in your setup ({cause}). Generate the mesh again; if it fails again, report it.";
 
@@ -275,7 +277,8 @@ export async function recordOutcome(env: Env, job: Job, completion: Completion, 
  * job that has not ended so.
  */
 export function prepareProblem(job: Job): string | null {
-  if (job.status === "cancelled" || job.status === "stopped_at_limit") return stoppedProblem(job.status, null, null);
+  // A prepare job is not a run and has no stop limit; only an admin cancels one (M20.3c).
+  if (job.status === "cancelled" || job.status === "stopped_at_limit") return PREPARE_STOPPED;
   if (job.status !== "failed" || job.failureCategory === null) return null;
   return problem(
     {

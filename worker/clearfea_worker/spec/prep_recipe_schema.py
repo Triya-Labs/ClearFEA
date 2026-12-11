@@ -357,7 +357,7 @@ class PrepareRequest(BaseModel):
 
 class MakeCurrentRequest(BaseModel):
     """
-    Body of PUT /api/geometries/{id}/preparations/current (SPEC 3.8 rule 8): the preparation of the geometry to prepare from next and to set new simulations up on. No simulation moves.
+    Body of PUT /api/geometries/{id}/preparations/current (SPEC 3.8 rule 8): the preparation of the geometry to make its current one. No simulation moves, and a new simulation is still set up on the first preparation (ADR-224 item 8).
     """
 
     model_config = ConfigDict(

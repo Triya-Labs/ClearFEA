@@ -5,7 +5,16 @@
 // queued, with the same names; and the import's healing carried into a recipe that has no heal
 // step of its own. Pure: no storage, no database.
 
-import { type HealingOptions, type PrepRecipe, type PrepStep, validatePrepRecipe } from "@clearfea/spec";
+import {
+  type HealingOptions,
+  type PrepRecipe,
+  type PrepStep,
+  validateHealStep,
+  validateImprintStep,
+  validatePrepRecipe,
+  validateSplitStep,
+  validateSuppressBodyStep,
+} from "@clearfea/spec";
 
 /** The one version of the recipe this server reads. */
 export const RECIPE_VERSION = 1;
@@ -63,6 +72,31 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Each available kind's own check, so a step's errors name its own fields only, not every kind's. */
+const STEP_CHECKS: Record<string, (value: unknown) => { ok: true } | { ok: false; errors: string[] }> = {
+  heal: validateHealStep,
+  split: validateSplitStep,
+  imprint: validateImprintStep,
+  suppress_body: validateSuppressBodyStep,
+};
+
+/** Where in a step a number that is not finite stands (JSON's 1e999 reads as Infinity), or null. */
+function nonFiniteAt(value: unknown, at: string): string | null {
+  if (typeof value === "number") return Number.isFinite(value) ? null : at;
+  if (Array.isArray(value)) {
+    for (const [index, item] of value.entries()) {
+      const found = nonFiniteAt(item, `${at}[${index}]`);
+      if (found !== null) return found;
+    }
+  } else if (isObject(value)) {
+    for (const [key, item] of Object.entries(value)) {
+      const found = nonFiniteAt(item, at === "" ? key : `${at}.${key}`);
+      if (found !== null) return found;
+    }
+  }
+  return null;
+}
+
 /**
  * Reads a recipe or refuses it, naming what is wrong: an unknown field, another version, an
  * unknown kind or field of a step, a kind not available yet, more than MAX_RECIPE_STEPS steps, a
@@ -92,6 +126,10 @@ export function readRecipe(data: unknown): { recipe: PrepRecipe } | { error: str
     if (!AVAILABLE_KINDS.includes(kind)) {
       return { error: `${where(index, kind)}: ${WORDS[kind as keyof typeof WORDS]} is not available in the workbench yet.` };
     }
+    const infinite = nonFiniteAt(step, "");
+    if (infinite !== null) return { error: `${where(index, kind)}: ${infinite} must be a finite number.` };
+    const own = STEP_CHECKS[kind]?.(step);
+    if (own !== undefined && !own.ok) return { error: `${where(index, kind)}: ${own.errors.join(" ")}` };
   }
   const checked = validatePrepRecipe(data);
   if (!checked.ok) {

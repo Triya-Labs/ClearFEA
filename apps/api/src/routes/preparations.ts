@@ -2,8 +2,8 @@
 // The signed-in user's preparations of a geometry (M20.3c, SPEC 3.8 rules 4 and 8; ADR-224):
 // preview and apply a prep recipe, each a `prepare` job in the light lane that draws no solver
 // time; follow such a job; list the geometry's preparations with their recipes; make one current;
-// read a preparation's own topology and display mesh. Mounted under /api/geometries beside the
-// geometry's own routes. Shapes: packages/spec/schemas/prep-recipe.schema.json and jobs.schema.json.
+// read a preparation's own topology and display mesh. Mounted inside the geometries routes
+// (/api/geometries). Shapes: packages/spec/schemas/prep-recipe.schema.json and jobs.schema.json.
 
 import {
   type HealingOptions,
@@ -32,13 +32,16 @@ import { prepareProblem } from "../jobs/outcome";
 import { MAX_RECIPE_BYTES, readRecipe, withImportHealing } from "../jobs/recipe";
 import { jobWait } from "../jobs/wait";
 import { requestMeta, seamOf } from "../seam";
-import { requireUser, type SessionEnv } from "../session";
+import type { SessionEnv } from "../session";
 import { view as jobView } from "./jobs";
 import { refusesInTrash } from "./trash";
 
+/**
+ * Mounted inside the geometries routes (`routes/geometries.ts`), whose sign-in check covers these
+ * paths too: a second check here would count every request twice against the request limit and
+ * ask the seam's standing twice.
+ */
 export const preparations = new Hono<SessionEnv>();
-
-preparations.use("*", requireUser);
 
 const NOT_FOUND = "There is no geometry with that id in your account.";
 const NO_PREPARATION = "This geometry has no preparation with that id.";

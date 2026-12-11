@@ -30,6 +30,7 @@ import { launchesMachines, limitRefusal, queueRefusal, refused, seamRefusal } fr
 import { jobWait } from "../jobs/wait";
 import { requestMeta, seamOf } from "../seam";
 import { requireUser, type SessionEnv } from "../session";
+import { preparations } from "./preparations";
 import { refusesInTrash } from "./trash";
 
 export const geometries = new Hono<SessionEnv>();
@@ -345,3 +346,6 @@ geometries.post("/:id/unit", launchesMachines, refusesInTrash("geometry"), async
   }
   return c.json({ geometry: view(change.geometry) } satisfies GeometryResponse);
 });
+
+// A geometry's preparations (M20.3c, ADR-224), behind the one sign-in check above.
+geometries.route("/", preparations);

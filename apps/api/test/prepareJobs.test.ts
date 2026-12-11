@@ -591,6 +591,15 @@ describe("prepare jobs and the preparations history, through the API", () => {
       const body = await json<{ error: string }>(response, 400);
       expect(body.error, JSON.stringify(recipe).slice(0, 80)).toMatch(message);
     }
+    // An unknown field of a step is named with that step's own kind, not every kind's fields.
+    const extra = await json<{ error: string }>(await preview(geometryId, { version: 1, steps: [{ ...step, colour: "red" }] }), 400);
+    expect(extra.error).toMatch(/^Step 1 \(split\): .*colour/);
+    expect(extra.error).not.toMatch(/fixDegenerated|bodies|tolerance/);
+    // JSON's 1e999 reads as an infinity, which no field takes.
+    const infinite = JSON.stringify({ recipe: SPLIT }).replace('"point":[0.05,0,0]', '"point":[1e999,0,0]');
+    expect(infinite).toContain("1e999");
+    const far = await json<{ error: string }>(await call("POST", `/api/geometries/${geometryId}/preparations/preview`, { raw: infinite, type: "application/json", cookie: alice }), 400);
+    expect(far.error).toBe("Step 1 (split): point[0] must be a finite number.");
     // The body: JSON only, the recipe only, and not too large.
     expect((await call("POST", `/api/geometries/${geometryId}/preparations`, { raw: "{}", type: "text/plain", cookie: alice })).status).toBe(400);
     expect((await call("POST", `/api/geometries/${geometryId}/preparations`, { raw: "{", type: "application/json", cookie: alice })).status).toBe(400);
@@ -645,6 +654,13 @@ describe("prepare jobs and the preparations history, through the API", () => {
       expect((await ledgerOf(queued.job.id)).results).toEqual([]);
     }
     expect((await history(geometryId)).preparations).toHaveLength(1);
+    // A prepare job an admin stopped is not a run: its owner is told so in words of its own.
+    const stopped = answer(await json(await preview(geometryId), 201));
+    await env.DB.prepare("UPDATE jobs SET status = 'cancelled', finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?").bind(stopped.job.id).run();
+    const told = answer(await json(await call("GET", `/api/geometries/${geometryId}/prepare-jobs/${stopped.job.id}`, { cookie: alice })));
+    expect(told.job.failureMessage).toBe(
+      "Preparing was stopped before it finished, so nothing was made from the recipe. Apply it again; if it is stopped again, report it.",
+    );
   });
 
   it("makes nothing when the geometry was imported again at another unit after the recipe was queued", async () => {

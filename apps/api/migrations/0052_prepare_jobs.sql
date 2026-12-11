@@ -11,9 +11,12 @@
 --    also deletes the rows that name a job with ON DELETE CASCADE (job_logs, job_stats) and
 --    empties events.job_id (ON DELETE SET NULL), even with the checks deferred, so those are kept
 --    aside first and put back after, exactly as they were. Every other table that names a job
---    (geometries, meshes, runs, preparations, the usage ledger) keeps its rows. A server whose own
---    tables name a job with ON DELETE CASCADE or SET NULL keeps their rows the same way around
---    this migration.
+--    (geometries, meshes, runs, preparations, the usage ledger) keeps its rows. A table that is not
+--    the workbench's does not: if a server has its own table that names a job with ON DELETE
+--    CASCADE, this migration deletes every row of it, and with ON DELETE SET NULL it empties every
+--    job id in it. A server's own migrations run after this one and cannot wrap it, so such a
+--    server copies those rows aside before it deploys this migration and puts them back after
+--    (a table that names a job with no ON DELETE action keeps its rows).
 -- 2. preparations.folder: where a preparation a prepare job made keeps its own files, below its
 --    geometry's (`preparations/<the job's id>`); null for a first preparation, whose files are its
 --    geometry's own. A copy keeps its original's folder, since a duplicate copies the geometry's
