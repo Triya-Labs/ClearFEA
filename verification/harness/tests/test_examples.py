@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Fast tests of the examples loader (M19.6a, ADR-181): the manifest, each example's definition
-against its own STEP file, the fingerprint, and what the loader does and does not send.
+"""Fast tests of the examples loader (M19.6a, ADR-181; M19.6d, ADR-196): the manifest, each
+example's definition against its own STEP file, the fingerprint, what the loader does and does not
+send, the report it makes of each stored run, and the cases it holds.
 
 No API, worker or solver: `make e2e`'s stack loads the examples through the platform.
 """
@@ -23,15 +24,22 @@ from harness.__main__ import Outcome, Row
 from harness.cases import CaseError, build_spec, name_edges, name_faces
 from harness.client import ApiError
 from harness.examples import (
+    HELD_BACK,
     MANIFEST,
     QUICK_LANE_SECONDS,
     SAMPLES,
     Definition,
+    Result,
+    all_case_folders,
     case_definition,
     case_folders,
+    compared_rows,
     decide,
+    downloaded_rows,
     fingerprint,
+    held_report,
     load,
+    make_report,
     read_manifest,
 )
 
@@ -326,12 +334,26 @@ def test_an_unchanged_definition_is_not_loaded_again() -> None:
     assert refused is not None and refused.status == "changed" and not refused.ok
 
 
-class FakeApi:
-    """Records what the loader sends; answers the report as the server would."""
+MADE = {"status": "succeeded", "problem": None, "sizeBytes": 9000, "pdfSizeBytes": 12000}
+MAKING = {"status": "making", "problem": None, "sizeBytes": None, "pdfSizeBytes": None}
+FAILED = {"status": "failed", "problem": "The report could not be made.", "sizeBytes": None,
+          "pdfSizeBytes": None}  # fmt: skip
 
-    def __init__(self, stored: bool = True) -> None:
+
+class FakeApi:
+    """Records what the loader sends; answers the load and the report as the server would. A run's
+    report starts as `report` (None: none made yet); a POST makes one that `made` decides."""
+
+    def __init__(
+        self,
+        stored: bool = True,
+        report: dict[str, Any] | None = None,
+        made: dict[str, Any] = MADE,
+        pdf: bytes | ApiError = b"%PDF-1.7 ...",
+    ) -> None:
         self.sent: list[tuple[str, str, Any]] = []
         self.stored = stored
+        self.report, self.made, self.pdf = report, made, pdf
 
     def json(self, method: str, path: str, body: Any = None) -> Any:
         self.sent.append((method, path, body))
@@ -340,7 +362,23 @@ class FakeApi:
         if path.endswith("/loads"):
             example = {"runId": body["runId"], "fingerprint": body["fingerprint"]}
             return {"stored": self.stored, "example": example if self.stored else None}
+        if path.endswith("/report"):
+            if method == "POST":
+                self.report = MAKING
+                return {"report": MAKING}
+            return {"report": self.report}
         return {}
+
+    def wait(self, path: str, key: str, busy: set[str], timeout: float) -> dict[str, Any]:
+        self.sent.append(("WAIT", path, None))
+        self.report = self.made
+        return self.made
+
+    def bytes(self, path: str) -> bytes:
+        self.sent.append(("GET", path, None))
+        if isinstance(self.pdf, ApiError):
+            raise self.pdf
+        return self.pdf
 
 
 def outcome_of(plate: Definition, rows: list[Row], estimate: int | None = 20) -> Outcome:
@@ -373,8 +411,14 @@ def test_a_load_reports_every_check_and_saves_the_view(
         "Stress",
         "Estimated solve time fits the quick lane",
         "The saved view is kept",
+        "The report of the run is made",
     ]
     assert all(c["ok"] for c in report["checks"])
+    # The report is asked for, and waited for, before the load is reported (M19.6d).
+    order = [(m, p) for m, p, _ in api.sent]
+    made = order.index(("POST", "/api/runs/run-1/report"))
+    assert order.index(("WAIT", "/api/runs/run-1/report")) > made
+    assert order.index(("POST", "/api/examples/plate-with-hole/loads")) > made
 
     # A second load of a changed definition goes into the example's own project.
     held = {"projectId": "p-1", "fingerprint": "0" * 64, "runId": "r0"}
@@ -414,3 +458,130 @@ def test_a_load_whose_run_fails_reports_nothing(
 
 def test_the_manifest_is_where_the_specification_puts_it() -> None:
     assert MANIFEST == ROOT / "packages" / "spec" / "samples" / "manifest.json"
+
+
+def test_a_report_that_cannot_be_made_keeps_the_earlier_stored_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    plate = read_manifest()[0]
+    rows = [Row("Stress", "60 MPa", "60 MPa", "", "1 %", True)]
+    monkeypatch.setattr(examples, "run_case", lambda *args: outcome_of(plate, rows))
+    api = FakeApi(stored=False, made=FAILED)
+    result = load(api, plate, {"projectId": "p", "fingerprint": "x"}, tmp_path, 60)  # type: ignore[arg-type]
+    assert result.status == "kept"
+    [report] = [b for m, p, b in api.sent if p.endswith("/loads")]
+    row = next(c for c in report["checks"] if c["name"] == "The report of the run is made")
+    assert row["ok"] is False and row["found"] == "The report could not be made."
+
+
+def test_a_report_already_made_is_kept_one_being_made_is_waited_for_a_failed_one_made_again() -> (
+    None
+):
+    kept = FakeApi(report=MADE)
+    assert make_report(kept, "r", 60).ok  # type: ignore[arg-type]
+    assert [m for m, _, _ in kept.sent] == ["GET"]
+
+    waited = FakeApi(report=MAKING)
+    assert make_report(waited, "r", 60).ok  # type: ignore[arg-type]
+    assert [m for m, _, _ in waited.sent] == ["GET", "WAIT"]
+
+    again = FakeApi(report=FAILED)
+    row = make_report(again, "r", 60)  # type: ignore[arg-type]
+    assert row.ok and row.computed == "Word 9000 bytes, PDF 12000 bytes"
+    assert [m for m, _, _ in again.sent] == ["GET", "POST", "WAIT"]
+
+    # A report from before reports had a PDF is not enough: the visitor downloads the PDF.
+    old = FakeApi(report={**MADE, "pdfSizeBytes": None})
+    assert make_report(old, "r", 60).ok  # type: ignore[arg-type]
+    assert [m for m, _, _ in old.sent] == ["GET", "POST", "WAIT"]
+
+
+def test_an_unchanged_definition_without_a_report_gets_one_and_nothing_else() -> None:
+    plate = read_manifest()[0]
+    held = {"fingerprint": plate.fingerprint, "runId": "r1", "projectId": "p1"}
+
+    api = FakeApi(report=None)
+    result = held_report(api, Result(plate, "unchanged", held), False, 60)  # type: ignore[arg-type]
+    assert result.status == "unchanged" and result.ok
+    assert [(m, p) for m, p, _ in api.sent] == [
+        ("GET", "/api/runs/r1/report"),
+        ("POST", "/api/runs/r1/report"),
+        ("WAIT", "/api/runs/r1/report"),
+    ]
+
+    broken = FakeApi(report=None, made=FAILED)
+    result = held_report(broken, Result(plate, "unchanged", held), False, 60)  # type: ignore[arg-type]
+    assert result.status == "failed" and not result.ok
+
+    # --expect-unchanged makes nothing: a stored run without a report is refused instead.
+    checked = FakeApi(report=None)
+    result = held_report(checked, Result(plate, "unchanged", held), True, 60)  # type: ignore[arg-type]
+    assert result.status == "changed" and not result.ok
+    assert [m for m, _, _ in checked.sent] == ["GET"]
+    fine = held_report(FakeApi(report=MADE), Result(plate, "unchanged", held), True, 60)  # type: ignore[arg-type]
+    assert fine.status == "unchanged"
+
+
+def test_each_stored_run_s_report_is_downloaded_from_the_example_s_page() -> None:
+    plate = read_manifest()[0]
+    api = FakeApi()
+    ok = Result(plate, "loaded", {"runId": "r1"})
+    downloaded_rows(api, [ok])  # type: ignore[arg-type]
+    assert ("GET", "/api/visit/plate-with-hole/run/report/pdf", None) in api.sent
+    assert ok.status == "loaded" and ok.rows[-1].ok
+
+    missing = Result(plate, "loaded", {"runId": "r1"})
+    error = ApiError("GET /api/visit/plate-with-hole/run/report/pdf answered 404: no report")
+    downloaded_rows(FakeApi(pdf=error), [missing])  # type: ignore[arg-type]
+    assert missing.status == "failed" and not missing.rows[-1].ok
+
+    page = Result(plate, "unchanged", {"runId": "r1"})
+    downloaded_rows(FakeApi(pdf=b"<html>"), [page])  # type: ignore[arg-type]
+    assert page.status == "failed"
+
+    # Nothing is asked for a definition that holds no stored run.
+    none = FakeApi()
+    downloaded_rows(none, [Result(plate, "failed", None)])  # type: ignore[arg-type]
+    assert none.sent == []
+
+
+def test_a_case_s_differences_must_equal_those_of_the_make_verify_run() -> None:
+    [folder] = case_folders(["V-03"])
+    v03 = case_definition(folder)
+    names = [check.name for check in v03.case.checks]
+    assert names
+
+    def loaded(errors: list[str]) -> Result:
+        outcome = Outcome(
+            v03.case, rows=[Row(n, "", "", e, "", True) for n, e in zip(names, errors, strict=True)]
+        )
+        return Result(v03, "loaded", {"runId": "r"}, outcome)
+
+    same = ["+0.10 %"] * len(names)
+    verified = [
+        {
+            "case": "V-03",
+            "rows": [{"check": n, "error": e} for n, e in zip(names, same, strict=True)],
+        }
+    ]
+    equal = loaded(same)
+    compared_rows([equal], verified)
+    assert equal.status == "loaded" and equal.rows[-1].computed == "equal"
+
+    other = loaded(["+0.11 %"] + same[1:])
+    compared_rows([other], verified)
+    assert other.status == "failed" and "+0.11 % against +0.10 %" in other.rows[-1].computed
+
+    absent = loaded(same)
+    compared_rows([absent], [])
+    assert absent.status == "failed" and absent.rows[-1].computed == "not in that run"
+
+
+def test_cases_takes_every_verification_case_and_both_acceptance_cases() -> None:
+    folders = all_case_folders()
+    ids = [case_definition(f).id for f in folders]
+    assert len([i for i in ids if i.startswith("V-")]) == 30
+    assert [f.parent.name for f in folders if not f.name.startswith("V-")] == ["acceptance"] * 2
+    assert len(set(ids)) == len(ids) == 32
+    # Every case held back names a case there is, and says why.
+    assert set(HELD_BACK) <= set(ids) and all(HELD_BACK.values())

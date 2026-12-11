@@ -5,11 +5,18 @@
         python -m harness.examples --api http://127.0.0.1:8787 [--out DIR] [ID ...]
 
 Each definition of packages/spec/samples/manifest.json (and each verification case named, such as
-V-01, for M19.6d) is run through the full platform path, as the system account, the one writer of
-the system space: upload, import, mesh, solve, its checks, its saved view. When every check is met
-the run becomes the definition's stored run; when one is not, the server keeps the stored run it
-had and the failure beside it. A definition whose fingerprint equals the stored one is not loaded
-again (nothing is uploaded and no job starts), unless --force says so.
+V-01, or every case and both acceptance cases with --cases, M19.6d) is run through the full
+platform path, as the system account, the one writer of the system space: upload, import, mesh,
+solve, its checks, its saved view, and its report, which the loader waits for (ADR-196). When
+every check is met the run becomes the definition's stored run; when one is not, the server keeps
+the stored run it had and the failure beside it. A definition whose fingerprint equals the stored
+one is not loaded again (nothing is uploaded and no job starts), unless --force says so; if its
+stored run has no report yet, the loader makes that and nothing else.
+
+After loading, the loader reads the list of the system space and downloads each stored run's PDF
+report from the example's own page (/api/visit/<id>/run/report/pdf). With --compare and the
+results.json of a `make verify` run, it also checks that each case's differences equal that run's
+(VERIFY_LOAD=1 make verify does both on one server).
 
 The loader signs in with the server's verification token (CLEARFEA_VERIFY_TOKEN), asking for the
 system account by name. It prints a table and writes it, with the figures as JSON, to --out. Exit
@@ -46,6 +53,12 @@ VIEW_NAME = "Example"
 TIER = "coarse"
 #: The longest strings the server takes in a check's row (examples.schema.json).
 LIMITS = {"name": 200, "expected": 200, "found": 300, "error": 200, "tolerance": 100}
+#: A report still being made (report.schema.json, RunReport.status).
+REPORT_BUSY = {"queued", "making"}
+#: Verification cases that cannot be shown to a user as they are, each with the reason; the loader
+#: does not hold them in the system space and lists them with the reason (M19.6d). None today:
+#: V-26 joins when the mesh check of M20.13 blocks its first-order mesh (ADR-172).
+HELD_BACK: dict[str, str] = {}
 
 
 @dataclass(frozen=True)
@@ -64,7 +77,8 @@ class Result:
     definition: Definition
     #: loaded (the run is the stored run), unchanged (nothing done), kept (a check was not met:
     #: the earlier stored run stays), failed (no run to report: nothing changed on the server),
-    #: changed (only with --expect-unchanged: the definition differs from the stored one).
+    #: changed (only with --expect-unchanged: the definition differs from the stored one, or its
+    #: stored run has no report), held back (a case of HELD_BACK: not loaded, for its reason).
     status: str
     example: dict[str, Any] | None = None
     outcome: Outcome | None = None
@@ -73,7 +87,7 @@ class Result:
 
     @property
     def ok(self) -> bool:
-        return self.status in ("loaded", "unchanged")
+        return self.status in ("loaded", "unchanged", "held back")
 
 
 def _canonical(value: Any) -> bytes:
@@ -156,10 +170,15 @@ def case_definition(folder: Path) -> Definition:
     return Definition(case.id, "verification", case.title, summary[:200], case, stamp, None)
 
 
+def all_case_folders() -> list[Path]:
+    """Every verification case and both acceptance cases (--cases)."""
+    roots = (CASES, ACCEPTANCE)
+    return sorted(p for root in roots for p in root.iterdir() if (p / "case.yaml").exists())
+
+
 def case_folders(ids: list[str]) -> list[Path]:
     """The folders of the verification and acceptance cases named, such as V-01 or A."""
-    roots = (CASES, ACCEPTANCE)
-    folders = sorted(p for root in roots for p in root.iterdir() if (p / "case.yaml").exists())
+    folders = all_case_folders()
     return [p for p in folders if p.name.startswith(tuple(f"{c}-" for c in ids))]
 
 
@@ -188,6 +207,36 @@ def quick_lane_row(outcome: Outcome) -> Row:
         f"at most {QUICK_LANE_SECONDS} s",
         seconds is not None and seconds <= QUICK_LANE_SECONDS,
     )
+
+
+def report_made(report: dict[str, Any] | None) -> bool:
+    """A finished report with both files, the Word file and the PDF printed from it."""
+    return (
+        report is not None
+        and report["status"] == "succeeded"
+        and report.get("sizeBytes") is not None
+        and report.get("pdfSizeBytes") is not None
+    )
+
+
+def make_report(api: Client, run_id: str, timeout: float) -> Row:
+    """Makes the report of a run as the signed-in system account and waits for it (M19.6d,
+    ADR-182 item 9, ADR-196): the file a visitor downloads from the example's page. A report that
+    is already made is kept; one that is being made is waited for; one that failed is made again."""
+    name, wanted = "The report of the run is made", "Word and PDF"
+    path = f"/api/runs/{run_id}/report"
+    try:
+        report = api.json("GET", path)["report"]
+        if report is None or (report["status"] not in REPORT_BUSY and not report_made(report)):
+            report = api.json("POST", path)["report"]
+        if report["status"] in REPORT_BUSY:
+            report = api.wait(path, "report", REPORT_BUSY, timeout)
+    except ApiError as error:
+        return Row(name, wanted, str(error).replace("\n", " "), "", "", False)
+    if report_made(report):
+        found = f"Word {report['sizeBytes']} bytes, PDF {report['pdfSizeBytes']} bytes"
+        return Row(name, wanted, found, "", "", True)
+    return Row(name, wanted, report.get("problem") or f"report {report['status']}", "", "", False)
 
 
 def load(
@@ -221,6 +270,9 @@ def load(
             outcome.rows.append(Row("The saved view is kept", VIEW_NAME, str(error), "", "", False))
     if outcome.run_id is None:
         return Result(definition, "failed", held, outcome, "The run made no record of its own.")
+    # The report is made before the load is reported, so a run becomes the stored run only with
+    # its report, and a report that could not be made keeps the earlier stored run.
+    outcome.rows.append(make_report(api, outcome.run_id, timeout))
     report = {
         "kind": definition.kind,
         "title": definition.title,
@@ -250,11 +302,34 @@ def decide(
     return None
 
 
+def held_report(api: Client, result: Result, expect_unchanged: bool, timeout: float) -> Result:
+    """An unchanged definition whose stored run has no report yet, as on a server loaded before
+    the loader made reports: the loader makes the report and nothing else. Under
+    --expect-unchanged it makes nothing and refuses the definition instead."""
+    held = result.example
+    if held is None:
+        return result
+    if expect_unchanged:
+        try:
+            report = api.json("GET", f"/api/runs/{held['runId']}/report")["report"]
+        except ApiError as error:
+            report, result.problem = None, str(error).replace("\n", " ")
+        if not report_made(report):
+            result.status = "changed"
+            result.problem = result.problem or "Not loaded: its stored run has no report."
+        return result
+    row = make_report(api, held["runId"], timeout)
+    result.rows.append(row)
+    if not row.ok:
+        result.status, result.problem = "failed", f"The stored run's report: {row.computed}"
+    return result
+
+
 def listed_rows(results: list[Result], held: dict[str, dict[str, Any]]) -> None:
     """After loading: the list route names each loaded or unchanged definition with its stored
     run and fingerprint (the exit test's check)."""
     for result in results:
-        if not result.ok:
+        if not result.ok or result.status == "held back":
             continue
         entry = held.get(result.definition.id)
         wanted = result.example["runId"] if result.example else None
@@ -275,6 +350,67 @@ def listed_rows(results: list[Result], held: dict[str, dict[str, Any]]) -> None:
             result.problem = "The list of the system space does not name its stored run."
 
 
+def downloaded_rows(api: Client, results: list[Result]) -> None:
+    """After loading: the example's own page serves its stored run's PDF report (the exit test of
+    M19.6d). Asked with the system account's session, which the visitor routes ignore where the
+    server serves visitors and need where it does not (ADR-182 item 6)."""
+    for result in results:
+        if not result.ok or result.status == "held back":
+            continue
+        path = f"/api/visit/{result.definition.id}/run/report/pdf"
+        try:
+            body = api.bytes(path)
+            found, ok = f"a PDF of {len(body)} bytes", body.startswith(b"%PDF-")
+            if not ok:
+                found = "a file that is not a PDF"
+        except ApiError as error:
+            found, ok = str(error).replace("\n", " ")[: LIMITS["found"]], False
+        result.rows.append(Row("The example's page serves its report", "a PDF", found, "", "", ok))
+        if not ok:
+            result.status = "failed"
+            result.problem = "The example's page does not serve its stored run's report."
+
+
+def compared_rows(results: list[Result], verified: list[dict[str, Any]]) -> None:
+    """With --compare: each case loaded in this pass has, check for check, the differences of the
+    `make verify` run whose results.json is given (M19.6d's exit test)."""
+    by_case = {entry["case"]: entry for entry in verified}
+    for result in results:
+        if result.definition.kind != "verification" or result.outcome is None:
+            continue
+        names = [check.name for check in result.definition.case.checks]
+        mine = {row.check: row.error for row in result.outcome.rows}
+        entry = by_case.get(result.definition.id)
+        theirs = {} if entry is None else {row["check"]: row["error"] for row in entry["rows"]}
+        differ = [n for n in names if n not in mine or n not in theirs or mine[n] != theirs[n]]
+        found = (
+            "not in that run"
+            if entry is None
+            else (
+                "equal"
+                if not differ
+                else "differ: "
+                + "; ".join(
+                    f"{n} {mine.get(n, 'none')} against {theirs.get(n, 'none')}" for n in differ
+                )
+            )
+        )
+        ok = entry is not None and not differ
+        result.rows.append(
+            Row(
+                "The differences equal make verify's",
+                f"{len(names)} checks as in make verify",
+                found,
+                "",
+                "equal",
+                ok,
+            )
+        )
+        if not ok:
+            result.status = "failed"
+            result.problem = "Its differences are not those of the make verify run."
+
+
 def summary(results: list[Result]) -> str:
     lines = [
         "| Definition | Kind | Outcome | Stored run | Estimated | Used | Problem |",
@@ -289,8 +425,15 @@ def summary(results: list[Result]) -> str:
             f"| {r.definition.id} | {r.definition.kind} | {r.status} | {e.get('runId', '')} "
             f"| {estimated} | {used} | {r.problem or ''} |"
         )
-    loaded = sum(1 for r in results if r.ok)
-    lines += ["", f"{loaded} of {len(results)} definitions hold a stored run of this definition."]
+    back = [r for r in results if r.status == "held back"]
+    loaded = sum(1 for r in results if r.ok and r not in back)
+    if back:
+        lines += [
+            "",
+            f"{len(back)} held back: " + "; ".join(f"{r.definition.id}, {r.problem}" for r in back),
+        ]
+    count = len(results) - len(back)
+    lines += ["", f"{loaded} of {count} definitions hold a stored run of this definition."]
     return "\n".join(lines)
 
 
@@ -300,7 +443,18 @@ def main() -> int:
         "ids",
         nargs="*",
         help="example ids of the manifest, or verification case ids such as V-01; "
-        "default every example",
+        "default every example (none with --cases)",
+    )
+    parser.add_argument(
+        "--cases",
+        action="store_true",
+        help="also every verification case and both acceptance cases, on their coarse mesh",
+    )
+    parser.add_argument(
+        "--compare",
+        type=Path,
+        default=None,
+        help="results.json of a make verify run whose differences each case must equal",
     )
     parser.add_argument("--api", required=True, help="API base URL")
     parser.add_argument("--timeout", type=float, default=900.0, help="seconds per mesh or solve")
@@ -319,13 +473,15 @@ def main() -> int:
         definitions = [d for d in examples if d.id in args.ids]
         rest = [i for i in args.ids if i not in known]
         folders = case_folders(rest)
-        definitions += [case_definition(folder) for folder in folders]
         missing = [i for i in rest if not any(f.name.startswith(f"{i}-") for f in folders)]
         if missing:
             print(f"No example or case matches {missing}.", file=sys.stderr)
             return 2
     else:
-        definitions = examples
+        definitions, folders = ([] if args.cases else examples), []
+    if args.cases:
+        folders = all_case_folders()
+    definitions += [case_definition(folder) for folder in folders]
     out = args.out or Path(tempfile.mkdtemp(prefix="examples-"))
     out.mkdir(parents=True, exist_ok=True)
 
@@ -335,7 +491,14 @@ def main() -> int:
     results = []
     for definition in definitions:
         entry = held.get(definition.id)
+        if definition.id in HELD_BACK:
+            result = Result(definition, "held back", entry, problem=HELD_BACK[definition.id])
+            print(f"[examples] {definition.id}: held back ({result.problem})", flush=True)
+            results.append(result)
+            continue
         result = decide(definition, entry, args.force, args.expect_unchanged)
+        if result is not None and result.status == "unchanged":
+            result = held_report(api, result, args.expect_unchanged, args.timeout)
         if result is None:
             print(f"[examples] {definition.id}: loading", flush=True)
             work = out / definition.id
@@ -344,6 +507,9 @@ def main() -> int:
         print(f"[examples] {definition.id}: {result.status}", flush=True)
         results.append(result)
     listed_rows(results, {e["id"]: e for e in api.json("GET", "/api/examples")["examples"]})
+    downloaded_rows(api, results)
+    if args.compare is not None:
+        compared_rows(results, json.loads(args.compare.read_text()))
 
     ran = [r.outcome for r in results if r.outcome is not None]
     for r in results:
