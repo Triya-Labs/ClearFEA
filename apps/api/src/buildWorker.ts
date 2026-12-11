@@ -18,6 +18,7 @@ import { recordSilentHosts } from "./db/events";
 import { probeDatabase, probeStorage } from "./db/health";
 import { HOST_SILENT_SECONDS } from "./db/hosts";
 import { HOST_STATS_DAYS, purgeHostLoad } from "./db/stats";
+import { repairPreparations } from "./db/preparations";
 import { repairSpaces } from "./db/spaces";
 import { sweepStorage } from "./db/storage";
 import type { Env } from "./env";
@@ -190,6 +191,13 @@ async function sweeps(controller: ScheduledController, env: Env, seam: Seam): Pr
     if (repaired > 0) console.log(`Gave ${repaired} records made by earlier code their owner's space.`);
   } catch (error) {
     console.error("Giving records without a space their owner's space failed on the scheduled tick:", error);
+  }
+  // Then a simulation that earlier code made gets its geometry's first preparation (M20.3a, ADR-211).
+  try {
+    const prepared = await repairPreparations(env.DB);
+    if (prepared > 0) console.log(`Set ${prepared} simulations made by earlier code on their geometry's first preparation.`);
+  } catch (error) {
+    console.error("Giving simulations without a preparation their geometry's first one failed on the scheduled tick:", error);
   }
   const lost = await sweepLostJobs(env, seam);
   if (lost > 0) console.log(`Failed ${lost} jobs whose worker stopped checking in.`);

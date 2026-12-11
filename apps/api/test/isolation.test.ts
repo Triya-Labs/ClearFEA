@@ -25,6 +25,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { useStatement } from "../src/billing/ledger";
 import { createJob, getJob, jobForAdmin } from "../src/db/jobs";
 import { actingSpace, adminCan, can, NO_SPACE, scope, SYSTEM_ACCOUNT_ID, VISITOR_ID } from "../src/db/policy";
+import { getPreparation, listPreparations } from "../src/db/preparations";
 import { createProject, getProject, userProject } from "../src/db/projects";
 import { reportKey } from "../src/db/reports";
 import { hashShareToken, newShareToken } from "../src/db/shareLinks";
@@ -102,9 +103,11 @@ const TOPOLOGY: Topology = {
 const RESULT = { nodes: 100, software: { calculix: "2.21" } };
 const RUN_FILES = ["deck.inp", "solver.log", "results.frd", "results.dat", "surface.bin", "fields.bin", "nodes.bin"];
 
-/** One user's records: a geometry, a simulation on it, its mesh, a solved run and a solving run. */
+/** One user's records: a geometry, its first preparation, a simulation on it, its mesh, a solved run and a solving run. */
 interface Owned {
   geometryId: string;
+  /** The geometry's first preparation, which the simulation is set up on (M20.3a, ADR-211). */
+  preparationId: string;
   simulationId: string;
   meshId: string;
   runId: string;
@@ -124,6 +127,7 @@ interface Owned {
 async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId): Promise<Owned> {
   const ids = {
     geometryId: crypto.randomUUID(),
+    preparationId: crypto.randomUUID(),
     simulationId: crypto.randomUUID(),
     meshId: crypto.randomUUID(),
     runId: crypto.randomUUID(),
@@ -172,13 +176,17 @@ async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId):
        VALUES (?, ?, ?, ?, ?, 100, 'ready', 'mm', 0.001, 'mm', 1, 1, 3, ?)`,
     ).bind(ids.geometryId, ownerId, spaceId, projectId, `${marker}-bracket.step`, importJob),
     env.DB.prepare(
+      `INSERT INTO preparations (id, owner_id, space_id, geometry_id, number, job_id, body_count, face_count)
+       VALUES (?, ?, ?, ?, 1, ?, 1, 3)`,
+    ).bind(ids.preparationId, ownerId, spaceId, ids.geometryId, importJob),
+    env.DB.prepare(
       `INSERT INTO meshes (id, owner_id, space_id, geometry_id, size, element_order, status, node_count, element_count, job_id)
        VALUES (?, ?, ?, ?, '{"value":5,"unit":"mm"}', 2, 'ready', 100, 40, ?)`,
     ).bind(ids.meshId, ownerId, spaceId, ids.geometryId, meshJob),
     env.DB.prepare(
-      `INSERT INTO simulations (id, owner_id, space_id, geometry_id, project_id, name, analysis_type, spec_version, spec, mesh_id)
-       VALUES (?, ?, ?, ?, ?, ?, 'linear_static', 1, ?, ?)`,
-    ).bind(ids.simulationId, ownerId, spaceId, ids.geometryId, projectId, `${marker} simulation`, runSpec, ids.meshId),
+      `INSERT INTO simulations (id, owner_id, space_id, geometry_id, project_id, preparation_id, name, analysis_type, spec_version, spec, mesh_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'linear_static', 1, ?, ?)`,
+    ).bind(ids.simulationId, ownerId, spaceId, ids.geometryId, projectId, ids.preparationId, `${marker} simulation`, runSpec, ids.meshId),
     env.DB.prepare(
       `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, status, job_id, files, result, finished_at)
        VALUES (?, ?, ?, ?, ?, ?, 'succeeded', ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`,
@@ -322,6 +330,7 @@ function aliceSecrets(): string[] {
     aliceId,
     ALICE_MARKER,
     mine.geometryId,
+    mine.preparationId,
     mine.simulationId,
     mine.meshId,
     mine.runId,
@@ -349,6 +358,8 @@ interface Route {
 
 interface Ids {
   geometryId: string;
+  /** Named by no route yet (M20.3a): its id must still never reach another space's user. */
+  preparationId: string;
   simulationId: string;
   meshId: string;
   runId: string;
@@ -371,6 +382,7 @@ const aliceIds = (): Ids => ({
 
 const nobodysIds = (): Ids => ({
   geometryId: crypto.randomUUID(),
+  preparationId: crypto.randomUUID(),
   simulationId: crypto.randomUUID(),
   meshId: crypto.randomUUID(),
   runId: crypto.randomUUID(),
@@ -1104,6 +1116,19 @@ describe("a record of another space", () => {
     expect(await spaceSnapshot(aliceId)).toBe(before);
   });
 
+  it("hides its preparation from its maker, who named it on no route above, and gives it to the owner of its space (M20.3a)", async () => {
+    // No route takes a preparation yet; the data-access layer's reads are the only door to one.
+    expect(await getPreparation(env.DB, bobId, stray.ids.preparationId)).toBeNull();
+    expect(await listPreparations(env.DB, bobId, stray.ids.geometryId)).toEqual([]);
+    expect(await getPreparation(env.DB, VISITOR_ID, stray.ids.preparationId)).toBeNull();
+    expect((await getPreparation(env.DB, aliceId, stray.ids.preparationId))?.geometryId).toBe(stray.ids.geometryId);
+    expect((await listPreparations(env.DB, aliceId, stray.ids.geometryId)).map((p) => p.id)).toEqual([stray.ids.preparationId]);
+    // Nor can one of his own simulations be set up on it: the database refuses another geometry's preparation.
+    await expect(
+      env.DB.prepare("UPDATE simulations SET preparation_id = ? WHERE id = ?").bind(stray.ids.preparationId, bobs.simulationId).run(),
+    ).rejects.toThrow(/simulation must use a preparation of its own geometry/);
+  });
+
   it("is read by the owner of its space, whoever made it", async () => {
     for (const path of [
       g(stray.ids),
@@ -1552,7 +1577,19 @@ describe("a visitor", () => {
     // Every row it writes takes the space the policy gives the user for writing.
     expect(copy).toContain('const space = scope(userId, "write");');
     const inserts = [...copy.matchAll(/INSERT INTO (\w+)/g)].map((match) => match[1]);
-    expect(inserts.sort()).toEqual(["geometries", "job_logs", "jobs", "meshes", "projects", "report_options", "runs", "simulation_meshes", "simulations", "views"]);
+    expect(inserts.sort()).toEqual([
+      "geometries",
+      "job_logs",
+      "jobs",
+      "meshes",
+      "preparations",
+      "projects",
+      "report_options",
+      "runs",
+      "simulation_meshes",
+      "simulations",
+      "views",
+    ]);
     expect(copy).not.toMatch(/INSERT INTO \w+ \([^)]*\)\s+SELECT (?!\?, job_logs)/);
   });
 
@@ -1690,6 +1727,9 @@ const SERVER_QUERIES: Record<string, string> = {
   "storage.ts: sweepStorage": "the storage sweep removing expired raw output over every space, by each run's own space",
   "shareLinks.ts: resolveShareLink": "a share link's token is the credential; the run it names is then read as the link's owner, through the policy",
   "health.ts: probeDatabase": "the health check reads no row's content",
+  "preparations.ts: firstPreparationStatements":
+    "a geometry's first preparation brought in step with its import result, within the space its caller names: the job's for an import's outcome, the policy's for a new simulation (createSimulation)",
+  "preparations.ts: repairPreparations": "the scheduled tick giving simulations that earlier code made their geometry's first preparation, in their own space, over every space",
 };
 
 const OWNED = SPACE_OWNED_TABLES.join("|");

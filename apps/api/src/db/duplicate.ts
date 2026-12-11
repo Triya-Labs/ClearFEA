@@ -18,6 +18,7 @@ import { getMesh, type Mesh, meshSettingsHash } from "./meshes";
 import { deletePrefix } from "./trash";
 import { getFolder, getProject, projectThumbnailKey, type Folder, type Project, type Refusal } from "./projects";
 import { NO_SPACE, scope, VISITOR_ID } from "./policy";
+import { listPreparations } from "./preparations";
 import { getReportOptions } from "./report";
 import { getRun, type Run, runKey } from "./runs";
 import { getSimulation, type Simulation } from "./simulations";
@@ -44,6 +45,9 @@ interface Plan {
 const GEOMETRY_COLUMNS =
   "name, size_bytes, sha256, status, problem, declared_unit, detected_unit, unit_problem, reading_factor, confirmed_unit, scaling, body_count, face_count, size, bbox";
 
+/** What a copy of a preparation keeps: all but its id, owner, space, geometry and job (ADR-211). */
+const PREPARATION_COLUMNS = "number, recipe, body_count, face_count, size, bbox";
+
 /** Adds the copy of one of the user's projects to the plan; "busy" while one of its geometries imports. */
 async function planProject(
   db: D1Database,
@@ -55,13 +59,19 @@ async function planProject(
   // A copy is made in the space its maker acts in, from that space's rows and files only.
   const space = scope(userId, "write");
   const owner = `owners/${space}`;
-  const [geometries, simulations, views, options] = await db.batch([
+  const [geometries, preparations, simulations, views, options] = await db.batch([
     db
       .prepare("SELECT id, status FROM geometries WHERE project_id = ? AND space_id = ? ORDER BY created_at, id")
       .bind(sourceId, space),
     db
       .prepare(
-        "SELECT id, geometry_id, spec FROM simulations WHERE project_id = ? AND space_id = ? ORDER BY created_at, id",
+        `SELECT p.id, p.geometry_id FROM preparations p JOIN geometries g ON g.id = p.geometry_id
+          WHERE g.project_id = ? AND p.space_id = ? AND g.space_id = p.space_id ORDER BY p.geometry_id, p.number`,
+      )
+      .bind(sourceId, space),
+    db
+      .prepare(
+        "SELECT id, geometry_id, preparation_id, spec FROM simulations WHERE project_id = ? AND space_id = ? ORDER BY created_at, id",
       )
       .bind(sourceId, space),
     db
@@ -103,8 +113,30 @@ async function planProject(
         .bind(id, space, copy.id, geometry.id, space),
     );
   }
+  // Each geometry's preparations, numbered as they were. Their results are the copied geometry's
+  // own files while every preparation is a first one, the model as imported (ADR-211); a
+  // preparation with files of its own (M20.3c) brings them here too. No job of the copy's made
+  // them, so none is named, as the copied geometry names no import job.
+  const preparationIds = new Map<string, string>();
+  for (const preparation of (preparations?.results ?? []) as Array<{ id: string; geometry_id: string }>) {
+    const id = crypto.randomUUID();
+    preparationIds.set(preparation.id, id);
+    plan.statements.push(
+      db
+        .prepare(
+          `INSERT INTO preparations (id, owner_id, space_id, geometry_id, ${PREPARATION_COLUMNS})
+           SELECT ?, owner_id, ?, ?, ${PREPARATION_COLUMNS} FROM preparations WHERE id = ? AND space_id = ?`,
+        )
+        .bind(id, space, geometryIds.get(preparation.geometry_id), preparation.id, space),
+    );
+  }
   const simulationIds = new Map<string, string>();
-  for (const simulation of (simulations?.results ?? []) as Array<{ id: string; geometry_id: string; spec: string }>) {
+  for (const simulation of (simulations?.results ?? []) as Array<{
+    id: string;
+    geometry_id: string;
+    preparation_id: string | null;
+    spec: string;
+  }>) {
     const id = crypto.randomUUID();
     const geometryId = geometryIds.get(simulation.geometry_id);
     if (geometryId === undefined) throw new Error(`Simulation ${simulation.id} is outside its geometry's project.`);
@@ -114,10 +146,20 @@ async function planProject(
     plan.statements.push(
       db
         .prepare(
-          `INSERT INTO simulations (id, owner_id, space_id, project_id, geometry_id, name, analysis_type, spec_version, spec, interface_mode)
-           SELECT ?, owner_id, ?, ?, ?, name, analysis_type, spec_version, ?, interface_mode FROM simulations WHERE id = ? AND space_id = ?`,
+          `INSERT INTO simulations (id, owner_id, space_id, project_id, geometry_id, preparation_id, name, analysis_type, spec_version, spec, interface_mode)
+           SELECT ?, owner_id, ?, ?, ?, ?, name, analysis_type, spec_version, ?, interface_mode FROM simulations WHERE id = ? AND space_id = ?`,
         )
-        .bind(id, space, copy.id, geometryId, JSON.stringify(spec), simulation.id, space),
+        .bind(
+          id,
+          space,
+          copy.id,
+          geometryId,
+          // The copy of its own preparation; none only for a simulation older code made, which the scheduled tick gives one.
+          preparationIds.get(simulation.preparation_id ?? "") ?? null,
+          JSON.stringify(spec),
+          simulation.id,
+          space,
+        ),
     );
   }
   const viewIds = new Map<string, string>();
@@ -345,9 +387,10 @@ export async function copyExample(
   const folderId = await targetFolder(db, userId, options.folderId, null);
   if (folderId === "folderNotFound") return folderId;
   const { project, geometry, simulation, mesh, run } = source;
-  const [views, reportOptions] = await Promise.all([
+  const [views, reportOptions, preparations] = await Promise.all([
     listViews(db, VISITOR_ID, simulation.id),
     getReportOptions(db, VISITOR_ID, simulation.id),
+    listPreparations(db, VISITOR_ID, geometry.id),
   ]);
 
   const ids = {
@@ -368,6 +411,9 @@ export async function copyExample(
     local: mesh.local,
   });
   const viewIds = new Map(views.map((view) => [view.id, crypto.randomUUID()]));
+  // The example geometry's preparations, numbered as they were; the copy's simulation is set up on
+  // the copy of the example simulation's own (ADR-211).
+  const preparationIds = new Map(preparations.map((preparation) => [preparation.id, crypto.randomUUID()]));
 
   const from = project.spaceId;
   const copies: Array<{ from: string; to: string }> = [
@@ -415,6 +461,26 @@ export async function copyExample(
         geometry.size,
         geometry.bbox === null ? null : JSON.stringify(geometry.bbox),
       ),
+    // Made by no job of the user's, as the copied geometry was imported by none (ADR-211).
+    ...preparations.map((preparation) =>
+      db
+        .prepare(
+          `INSERT INTO preparations (id, owner_id, space_id, geometry_id, number, recipe, body_count, face_count, size, bbox)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(
+          preparationIds.get(preparation.id),
+          userId,
+          space,
+          ids.geometry,
+          preparation.number,
+          preparation.recipe === null ? null : JSON.stringify(preparation.recipe),
+          preparation.bodyCount,
+          preparation.faceCount,
+          preparation.size,
+          preparation.bbox === null ? null : JSON.stringify(preparation.bbox),
+        ),
+    ),
     // A ready mesh made by no job of the user's: the copy's mesh, reused by a later mesh request of
     // the same settings on the copy's geometry as any mesh of theirs would be.
     db
@@ -439,10 +505,22 @@ export async function copyExample(
       ),
     db
       .prepare(
-        `INSERT INTO simulations (id, owner_id, space_id, project_id, geometry_id, name, analysis_type, spec_version, spec, mesh_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO simulations (id, owner_id, space_id, project_id, geometry_id, preparation_id, name, analysis_type, spec_version, spec, mesh_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(ids.simulation, userId, space, ids.project, ids.geometry, simulation.name, spec.analysis, spec.version, JSON.stringify(spec), ids.mesh),
+      .bind(
+        ids.simulation,
+        userId,
+        space,
+        ids.project,
+        ids.geometry,
+        preparationIds.get(simulation.preparationId ?? "") ?? null,
+        simulation.name,
+        spec.analysis,
+        spec.version,
+        JSON.stringify(spec),
+        ids.mesh,
+      ),
     // The run's mesh is the copy's chosen named mesh (M15.2), so the setup opens meshed.
     db
       .prepare("INSERT INTO simulation_meshes (simulation_id, owner_id, space_id, mesh_key, mesh_id) VALUES (?, ?, ?, ?, ?)")

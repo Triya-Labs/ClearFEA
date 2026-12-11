@@ -10,8 +10,11 @@
 // No user acts here, so the policy is not asked. The rule is right for as long as every space is
 // a personal space or the system space: a record's space is then the space with its owner's id.
 
-/** The tables whose records belong to a space (ADR-174 item 2). */
-export const SPACE_OWNED_TABLES = [
+/**
+ * The tables migration 0042 gave a space (ADR-174 item 2): code from before it writes their
+ * records without one, so these are the tables the repair looks at.
+ */
+export const SPACED_BY_0042 = [
   "projects",
   "folders",
   "geometries",
@@ -29,6 +32,13 @@ export const SPACE_OWNED_TABLES = [
 ] as const;
 
 /**
+ * Every table whose records belong to a space: migration 0042's, and the preparations (migration
+ * 0050, ADR-211), which no code from before that migration writes and whose space the database
+ * never lets be null.
+ */
+export const SPACE_OWNED_TABLES = [...SPACED_BY_0042, "preparations"] as const;
+
+/**
  * Gives every record without a space its owner's personal space and returns how many it changed.
  * On a healthy database it changes nothing and reads no table through: each statement finds the
  * records without a space by an index (migration 0042's on the space, or migration 0043's of the
@@ -36,7 +46,7 @@ export const SPACE_OWNED_TABLES = [
  */
 export async function repairSpaces(db: D1Database): Promise<number> {
   const results = await db.batch(
-    SPACE_OWNED_TABLES.map((table) => db.prepare(`UPDATE ${table} SET space_id = owner_id WHERE space_id IS NULL`)),
+    SPACED_BY_0042.map((table) => db.prepare(`UPDATE ${table} SET space_id = owner_id WHERE space_id IS NULL`)),
   );
   return results.reduce((changed, result) => changed + result.meta.changes, 0);
 }
