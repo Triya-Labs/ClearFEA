@@ -63,7 +63,7 @@ export function WorkspaceSwitcher({
 }) {
   return (
     <div className="workspace-switcher" role="tablist" aria-label="Workspaces">
-      {WORKSPACES.map(({ id, name, purpose }, index) => {
+      {WORKSPACES.map(({ id, name, purpose, shortcut }) => {
         const status = marks[id];
         const waiting = status === null || status.mark === "complete" ? [] : status.notes;
         return (
@@ -74,10 +74,10 @@ export function WorkspaceSwitcher({
             className="workspace-tab"
             aria-selected={workspace === id}
             aria-controls="ribbon-panel"
-            aria-keyshortcuts={`Control+${index + 1}`}
+            aria-keyshortcuts={shortcut.replace("Ctrl+", "Control+")}
             aria-label={status === null ? name : `${name}, ${markLabels[status.mark]}`}
             title={[
-              `${purpose} (Ctrl+${index + 1}).`,
+              `${purpose} (${shortcut}).`,
               ...waiting.slice(0, NOTES_SHOWN),
               ...(waiting.length > NOTES_SHOWN ? [`And ${waiting.length - NOTES_SHOWN} more in the tree.`] : []),
             ].join(" ")}

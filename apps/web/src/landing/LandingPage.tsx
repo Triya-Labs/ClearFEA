@@ -245,7 +245,8 @@ const RESULT_FEATURES = [
 export function LandingPage() {
   const visitor = useVisitor();
   const mode = useSignInMode();
-  const [theme, setTheme] = useTheme();
+  // The landing page is not the workbench: light until the user chooses (SPEC 13.11, ADR-203).
+  const [theme, setTheme] = useTheme("light");
   const summary = VERIFICATION_SUMMARY;
 
   return (

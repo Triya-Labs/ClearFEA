@@ -183,7 +183,7 @@ const CATALOGUE: readonly (readonly [
   ["tools.views", "every", "Tools", "View", "Named views", 1, null, null, "built"],
   ["tools.undo", "every", "Tools", "History", "Undo and redo", 1, null, null, "greyed"],
   ["tools.guide", "every", "Tools", "Help", "User guide", 1, null, null, "built"],
-  ["tools.keys", "every", "Tools", "Help", "Keyboard map", 1, null, null, "greyed"],
+  ["tools.keys", "every", "Tools", "Help", "Keyboard map", 1, null, null, "built"],
   ["tools.feedback", "every", "Tools", "Help", "Feedback", 1, null, null, "greyed"],
 ];
 
@@ -471,6 +471,7 @@ function spied() {
     cancel: vi.fn(),
     onHome: vi.fn(),
     onNewProject: vi.fn(),
+    onKeyboardMap: vi.fn(),
     units: vi.fn(),
   };
   const shown: Shown = {
@@ -486,6 +487,7 @@ function spied() {
     cancel: calls.cancel,
     onHome: calls.onHome,
     onNewProject: calls.onNewProject,
+    onKeyboardMap: calls.onKeyboardMap,
   };
   return { calls, shown };
 }

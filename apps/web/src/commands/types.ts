@@ -130,6 +130,8 @@ export type WorkbenchContext = {
   units: { value: string; systems: readonly { id: string; name: string }[]; onChange: (system: string) => void; disabled: boolean };
   /** The viewer's own tools, which the Tools tab works. */
   tools: MutableRefObject<ViewerTools | null>;
+  /** Opens the keyboard map (M19.12a). */
+  onKeyboardMap: () => void;
 };
 
 /** What the commands of a finished run's results read and call: the run shown and its view. */

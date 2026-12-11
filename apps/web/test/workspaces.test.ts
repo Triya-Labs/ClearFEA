@@ -182,9 +182,11 @@ describe("the switcher's marks (SPEC 13.2 rule 3)", () => {
 });
 
 describe("the workspaces' keys (SPEC 13.10)", () => {
-  it("opens Prepare, Model, Solve and Results with 1 to 4, and nothing with another key", () => {
-    expect(["1", "2", "3", "4"].map(workspaceOfKey)).toEqual(WORKSPACES.map(({ id }) => id));
+  it("opens Prepare, Model, Solve and Results with Ctrl+1 to Ctrl+4, and nothing with another key", () => {
+    expect(["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4"].map(workspaceOfKey)).toEqual(WORKSPACES.map(({ id }) => id));
     expect(WORKSPACES.map(({ name }) => name)).toEqual(["Prepare", "Model", "Solve", "Results"]);
-    expect(["0", "5", "a", "F1", ""].map(workspaceOfKey)).toEqual([null, null, null, null, null]);
+    expect(["1", "Ctrl+0", "Ctrl+5", "Ctrl+Numpad 1", "Ctrl+Shift+1", "A", "Ctrl+F1", "", null].map(workspaceOfKey)).toEqual(
+      Array(9).fill(null),
+    );
   });
 });

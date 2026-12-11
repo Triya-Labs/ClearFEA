@@ -551,7 +551,7 @@ Only one task at a time changes the viewer (`apps/web/src/viewer/`, `apps/web/sr
   - Implements: SPEC 3.5 (fit, views, hide, isolate, show, render), 13.10: `a` and F7 fit; `h`, F9, Ctrl+F9, Shift+F9, F8 and Shift+F8; F6 through the render modes; the numpad views; the Tools tab's Show all, Render mode and Named views.
   - Exit: unit tests for each key and command; hidden bodies stay hidden across a workspace change and are never left out of a mesh or a run.
   - Waits for: M19.11c.
-- [ ] M19.12a **Dark by default, the keyboard map and the remaining keys.**
+- [x] M19.12a **Dark by default, the keyboard map and the remaining keys.** Done 2026-12-11 (ADR-203).
   - Changes: `apps/web/src/layout/theme.ts`, `apps/web/src/commands/`, a keyboard-map page, `apps/web/src/layout/`.
   - Implements: SPEC 13.11 (dark by default; a choice already stored in a browser stands), 13.10 (the keys not wired by M19.2a, M19.2c and M19.11: F2 rename, F3 find in tree, `g` generate mesh, `x` section cut), 18.6 (keyboard map), 13.3 (Tools, Help: Keyboard map). Every key is a field of its registry entry, and the keyboard-map page is drawn from the registry. N for a saved selection arrives with saved selections (M20.10).
   - Exit: a unit test finds every key of 13.10 that is built on exactly one entry, and the page listing the same; no key fires while a field is being typed in; a browser that already stored a theme keeps it; `make e2e` green.

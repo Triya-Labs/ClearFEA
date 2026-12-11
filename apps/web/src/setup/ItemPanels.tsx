@@ -326,7 +326,7 @@ export function MaterialPanel({
     <section className="setup-panel" aria-label="Material">
       <h2 className="pane-title">Material</h2>
       <Notes status={status} />
-      <TextField label="Name" value={material.name} onChange={(name) => set({ name })} />
+      <TextField label="Name" rename value={material.name} onChange={(name) => set({ name })} />
       <p className="field-hint">Linear elastic, isotropic.</p>
       {material.source && <p className="field-hint">Values from {material.source}</p>}
       <QuantityInput
@@ -517,7 +517,7 @@ export function SupportPanel({
     <section className="setup-panel" aria-label={title}>
       <h2 className="pane-title">{title}</h2>
       <Notes status={status} />
-      <TextField label="Name" value={support.name} onChange={(name) => set({ name })} />
+      <TextField label="Name" rename value={support.name} onChange={(name) => set({ name })} />
       <p className="field-hint">{supportHints[support.type]}</p>
       {support.type === "displacement" && (
         <AxesField spec={spec} value={support.coordinateSystem} onChange={(coordinateSystem) => set({ coordinateSystem } as Partial<Support>)} />
@@ -746,7 +746,7 @@ export function LoadPanel({
     <section className="setup-panel" aria-label={title}>
       <h2 className="pane-title">{title}</h2>
       <Notes status={status} />
-      <TextField label="Name" value={load.name} onChange={(name) => set({ name })} />
+      <TextField label="Name" rename value={load.name} onChange={(name) => set({ name })} />
       <p className="field-hint">{loadHints[load.type]}</p>
       {(load.type === "force" || load.type === "gravity" || load.type === "remote") && (
         <AxesField spec={spec} value={load.coordinateSystem} onChange={(coordinateSystem) => set({ coordinateSystem } as Partial<Load>)} />

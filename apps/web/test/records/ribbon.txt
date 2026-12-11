@@ -81,14 +81,14 @@ workspace Prepare
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Start the setup first." | icon lucide-bookmark | disabled
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Model
   tabs: Materials (shown), Connections, Supports, Loads, Analysis, Tools
@@ -135,14 +135,14 @@ workspace Model
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Start the setup first." | icon lucide-bookmark | disabled
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Solve
   tabs: Solve (shown), Tools
@@ -177,14 +177,14 @@ workspace Solve
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Start the setup first." | icon lucide-bookmark | disabled
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Results
   tabs: Results (shown), Report, Tools
@@ -220,14 +220,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Start the setup first." | icon lucide-bookmark | disabled
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Linear static, one body, mesh and run not ready
@@ -309,14 +309,14 @@ workspace Prepare
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Model
   tabs: Materials, Connections, Supports, Loads, Analysis (shown), Tools
@@ -384,14 +384,14 @@ workspace Model
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Solve
   tabs: Solve (shown), Tools
@@ -426,14 +426,14 @@ workspace Solve
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Results
   tabs: Results (shown), Report, Tools
@@ -470,14 +470,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Linear static, two bodies, ready, a job solving
@@ -520,7 +520,7 @@ workspace Prepare
     group "Mesh" (named "Mesh commands")
       command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal
       command "Estimate" | tooltip "Estimate. Not available yet." | icon lucide-calculator | greyed
-      command "Generate" | tooltip "Make the mesh with the settings as they are" | icon lucide-grid3x3 lucide-grid-3x3 | primary
+      command "Generate" | tooltip "Make the mesh with the settings as they are (G)" | icon lucide-grid3x3 lucide-grid-3x3 | primary
       command "Convergence helper" | tooltip "Convergence helper. Planned: templates block." | icon lucide-trending-down | greyed | tag "planned"
     group "Size" (named "Size commands")
       command "Body size" | tooltip "Another size for whole bodies" | icon lucide-boxes
@@ -559,14 +559,14 @@ workspace Prepare
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Model
   tabs: Materials, Connections (shown), Supports, Loads, Analysis, Tools
@@ -634,14 +634,14 @@ workspace Model
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Solve
   tabs: Solve (shown), Tools
@@ -676,14 +676,14 @@ workspace Solve
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Results
   tabs: Results (shown), Report, Tools
@@ -720,14 +720,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Steady-state thermal
@@ -770,7 +770,7 @@ workspace Prepare
     group "Mesh" (named "Mesh commands")
       command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal
       command "Estimate" | tooltip "Estimate. Not available yet." | icon lucide-calculator | greyed
-      command "Generate" | tooltip "Make the mesh with the settings as they are" | icon lucide-grid3x3 lucide-grid-3x3 | primary
+      command "Generate" | tooltip "Make the mesh with the settings as they are (G)" | icon lucide-grid3x3 lucide-grid-3x3 | primary
       command "Convergence helper" | tooltip "Convergence helper. Planned: templates block." | icon lucide-trending-down | greyed | tag "planned"
     group "Size" (named "Size commands")
       command "Body size" | tooltip "Another size for whole bodies" | icon lucide-boxes
@@ -809,14 +809,14 @@ workspace Prepare
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Model
   tabs: Materials (shown), Connections, Supports, Loads, Analysis, Tools
@@ -868,14 +868,14 @@ workspace Model
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Solve
   tabs: Solve (shown), Tools
@@ -910,14 +910,14 @@ workspace Solve
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Results
   tabs: Results (shown), Report, Tools
@@ -954,14 +954,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Thermal stress
@@ -1004,7 +1004,7 @@ workspace Prepare
     group "Mesh" (named "Mesh commands")
       command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal | current
       command "Estimate" | tooltip "Estimate. Not available yet." | icon lucide-calculator | greyed
-      command "Generate" | tooltip "Make the mesh with the settings as they are" | icon lucide-grid3x3 lucide-grid-3x3 | primary
+      command "Generate" | tooltip "Make the mesh with the settings as they are (G)" | icon lucide-grid3x3 lucide-grid-3x3 | primary
       command "Convergence helper" | tooltip "Convergence helper. Planned: templates block." | icon lucide-trending-down | greyed | tag "planned"
     group "Size" (named "Size commands")
       command "Body size" | tooltip "Another size for whole bodies" | icon lucide-boxes
@@ -1043,14 +1043,14 @@ workspace Prepare
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Model
   tabs: Materials (shown), Connections, Supports, Loads, Analysis, Tools
@@ -1124,14 +1124,14 @@ workspace Model
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Solve
   tabs: Solve (shown), Tools
@@ -1166,14 +1166,14 @@ workspace Solve
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Results
   tabs: Results (shown), Report, Tools
@@ -1210,14 +1210,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Modal
@@ -1260,7 +1260,7 @@ workspace Prepare
     group "Mesh" (named "Mesh commands")
       command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal
       command "Estimate" | tooltip "Estimate. Not available yet." | icon lucide-calculator | greyed
-      command "Generate" | tooltip "Make the mesh with the settings as they are" | icon lucide-grid3x3 lucide-grid-3x3 | primary
+      command "Generate" | tooltip "Make the mesh with the settings as they are (G)" | icon lucide-grid3x3 lucide-grid-3x3 | primary
       command "Convergence helper" | tooltip "Convergence helper. Planned: templates block." | icon lucide-trending-down | greyed | tag "planned"
     group "Size" (named "Size commands")
       command "Body size" | tooltip "Another size for whole bodies" | icon lucide-boxes
@@ -1299,14 +1299,14 @@ workspace Prepare
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Model
   tabs: Materials (shown), Connections, Supports, Loads, Analysis, Tools
@@ -1359,14 +1359,14 @@ workspace Model
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Solve
   tabs: Solve (shown), Tools
@@ -1401,14 +1401,14 @@ workspace Solve
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 workspace Results
   tabs: Results (shown), Report, Tools
@@ -1445,14 +1445,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Results of a static run
@@ -1524,14 +1524,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Results of a static run with a coordinate system: a directed quantity, undeformed, a fixed range, every panel open, no node file
@@ -1605,14 +1605,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Results of a static run, the shape moving
@@ -1684,14 +1684,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Results of a static run, the motion held
@@ -1763,14 +1763,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Results of a static run while a video is recorded
@@ -1842,14 +1842,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Results of a static run while a file is prepared
@@ -1921,14 +1921,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Results of a run without a result record
@@ -1996,14 +1996,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Results of a thermal run
@@ -2065,14 +2065,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Results of a thermal run solved before heat flows were kept
@@ -2134,14 +2134,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Results of a thermal stress run
@@ -2214,14 +2214,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## Results of a modal run
@@ -2288,14 +2288,14 @@ workspace Results
       command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
     group "View" (named "View commands")
       command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
-      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
       command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
       command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
     group "History" (named "History commands")
       command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
     group "Help" (named "Help commands")
       command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
-      command "Keyboard map" | tooltip "Keyboard map. Not available yet." | icon lucide-keyboard | greyed
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
 ## The workspace, the tab and the command marked for each tree item open

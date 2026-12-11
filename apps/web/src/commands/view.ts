@@ -2,10 +2,10 @@
 // The viewer's own keys (SPEC 3.5, 13.10; M19.11d, ADR-202): fit, the views of the number pad,
 // hide, isolate and show, and the render mode. They are the viewer's, as the selection filter's
 // keys are (commands/selection.ts), not ribbon commands: each is one entry of VIEW_KEYS with the
-// keys 13.10 gives it, so the keyboard map (M19.12a) lists them from one place. `viewActionOf`
+// keys 13.10 gives it, so the keyboard map lists them from one place (M19.12a, ADR-203). `viewActionOf`
 // reads a key press and says which of them it is; the viewer does it.
 
-import type { KeyPress } from "./selection";
+import { type KeyPress, keyName } from "./keys";
 
 /** The seven views: the isometric one and the six sides of the view cube. */
 export type ViewName = "isometric" | "front" | "right" | "left" | "back" | "bottom" | "top";
@@ -129,21 +129,9 @@ export const VIEW_KEYS: readonly ViewKeyEntry[] = [
   },
 ];
 
-/** A press as SPEC 13.10 writes it: the modifiers held, then the key ("Ctrl+F9", "Numpad 1", "A"). */
-function written(press: KeyPress): string | null {
-  if (press.altKey || press.metaKey) return null;
-  const numpad = /^Numpad(\d)$/.exec(press.code ?? "");
-  if (numpad !== null) return press.ctrlKey || press.shiftKey ? null : `Numpad ${numpad[1]}`;
-  const key = /^F\d{1,2}$/.test(press.key) ? press.key : press.key.length === 1 ? press.key.toUpperCase() : null;
-  if (key === null) return null;
-  // A letter takes no modifier: Ctrl+A, Ctrl+F and Shift+A belong to others.
-  if (!key.startsWith("F") || key.length === 1) return press.ctrlKey || press.shiftKey ? null : key;
-  return `${press.ctrlKey ? "Ctrl+" : ""}${press.shiftKey ? "Shift+" : ""}${key}`;
-}
-
 /** What a key press does in the viewer, or null when it is none of the viewer's own keys. */
 export function viewActionOf(press: KeyPress): ViewAction | null {
-  const key = written(press);
+  const key = keyName(press);
   if (key === null) return null;
   return VIEW_KEYS.find((entry) => entry.keys.includes(key))?.action ?? null;
 }

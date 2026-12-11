@@ -3,9 +3,10 @@
 // the names of SPEC 2.1, per analysis type, as the tree draws them.
 import { type AnalysisType, emptySimulationSpec, type SimulationSpec, type SimulationView, type Topology } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { placeOf } from "../src/commands/workspaces";
-import { SimulationTree } from "../src/layout/SimulationTree";
+import { matchesFind, SimulationTree } from "../src/layout/SimulationTree";
 import {
   addCoordinateSystem,
   addFixedSupport,
@@ -239,5 +240,73 @@ describe("treeNodes and treeName (M19.15)", () => {
   it("places every fixed node in a workspace", () => {
     const spec = setup("linear_static", twoBodies);
     for (const { id } of treeNodes(spec)) expect(placeOf(id, spec, true), id).not.toBeNull();
+  });
+});
+
+describe("find in tree (F3; SPEC 13.10, M19.12a)", () => {
+  /** The tree with `spec` open, its selection kept as a click or Enter makes it, F3 pressed `asked` times. */
+  function Finding({ spec, asked, opened }: { spec: SimulationSpec; asked: number; opened: string[] }) {
+    const [selected, setSelected] = useState("simulation");
+    return (
+      <SimulationTree
+        projectName="Project"
+        geometries={[]}
+        geometry={null}
+        simulations={[simulation]}
+        openSimulationId="s1"
+        setup={{ kind: "open", id: "s1", spec, topology: oneBody }}
+        statuses={setupStatus(spec)}
+        selected={selected}
+        onSelect={(id) => {
+          opened.push(id);
+          setSelected(id);
+        }}
+        onPickGeometry={() => {}}
+        onPickSimulation={() => {}}
+        onStart={() => {}}
+        starting={false}
+        findAsked={asked}
+      />
+    );
+  }
+  const found = () => [...document.querySelectorAll(".tree-row[data-found]")].map((row) => row.querySelector(".tree-label")?.textContent);
+
+  it("matches a row's name whatever its letter case and spaces, and nothing for an empty field", () => {
+    expect(matchesFind("Fixed support 1", "  fixed   SUPPORT ")).toBe(true);
+    expect(matchesFind("Pressure 1", "force")).toBe(false);
+    expect(matchesFind("Pressure 1", "   ")).toBe(false);
+  });
+
+  it("opens the find field with F3, marks the rows found, and Enter opens them in turn", () => {
+    const spec = addLoad(setup("linear_static"), "force", []).spec;
+    const opened: string[] = [];
+    const { rerender } = render(<Finding spec={spec} asked={0} opened={opened} />);
+    expect(screen.queryByRole("textbox", { name: "Find in tree" })).toBeNull();
+    rerender(<Finding spec={spec} asked={1} opened={opened} />);
+    const field = screen.getByRole("textbox", { name: "Find in tree" });
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: "FORCE" } });
+    expect(found()).toEqual(["Force 1"]);
+    expect(screen.getByText("1 found; Enter opens the next")).toBeTruthy();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(opened).toEqual([spec.loads[1]?.id]);
+    // Every row whose name holds the text, in the tree's order; Enter goes on, Shift+Enter back.
+    fireEvent.change(field, { target: { value: " 1" } });
+    expect(found()).toEqual(["Body 1", "Mesh 1", "Material 1", "Fixed support 1", "Pressure 1", "Force 1"]);
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(opened.at(-1)).toBe("body:1");
+    fireEvent.keyDown(field, { key: "Enter", shiftKey: true });
+    expect(opened.at(-1)).toBe(spec.loads[1]?.id);
+    fireEvent.change(field, { target: { value: "nothing like it" } });
+    expect(found()).toEqual([]);
+    expect(screen.getByText("Nothing found")).toBeTruthy();
+    // Esc closes it and takes the marks away; F3 again opens it empty.
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "Find in tree" })).toBeNull();
+    rerender(<Finding spec={spec} asked={2} opened={opened} />);
+    expect(screen.getByRole("textbox", { name: "Find in tree" })).toHaveProperty("value", "");
+    // The button by the title opens and closes it too.
+    fireEvent.click(screen.getByRole("button", { name: "Find in tree" }));
+    expect(screen.queryByRole("textbox", { name: "Find in tree" })).toBeNull();
   });
 });

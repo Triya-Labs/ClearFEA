@@ -3,11 +3,11 @@
 // workspace: those of 13.3 that the interface already does somewhere. The unit system is the
 // title bar's list, the start page is the way back to the projects, the section view and the
 // render mode are the viewer's own tools, and the user guide is the page the landing page links.
+// The keyboard map lists every key of the workbench (M19.12a, ADR-203); Section view's key is `x`.
 // New project and Open lead to the projects, where a project is started or picked, as the title
 // bar's app menu does with the same entries (M19.2c, ADR-180). Show all brings back every hidden
 // body and face, and Named views opens the simulation's saved views (M19.11d, ADR-202). The
-// others of 13.3's Tools table (model info, examples, duplicate, undo and redo, keyboard map,
-// feedback) are greyed in their places until the tasks that build them switch them on (M19.2b,
+// others of 13.3's Tools table (model info, examples, duplicate, undo and redo, feedback) are greyed in their places until the tasks that build them switch them on (M19.2b,
 // ADR-178).
 
 import { Bookmark, BookOpen, Copy, Eye, FilePlus, FolderOpen, House, Info, Keyboard, LibraryBig, MessageSquare, Paintbrush, Scissors, Undo2 } from "lucide-react";
@@ -20,7 +20,11 @@ const PLACE = { needs: "workbench", planned: null, cut: null, shortcut: null, le
 
 type Placed = "kind" | "planned" | "cut" | "shortcut" | "level" | "workspace" | "tab";
 
-const command = (draft: Omit<ActionCommand<WorkbenchContext>, Placed>): WorkbenchCommand => ({ kind: "action", ...PLACE, ...draft });
+const command = (draft: Omit<ActionCommand<WorkbenchContext>, Placed> & { shortcut?: string }): WorkbenchCommand => ({
+  kind: "action",
+  ...PLACE,
+  ...draft,
+});
 
 const list = (draft: Omit<ControlCommand<WorkbenchContext>, Placed | "icon">): WorkbenchCommand => ({
   kind: "control",
@@ -91,6 +95,7 @@ export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
     id: "tools.section",
     name: "Section view",
     tooltip: "Cut the model with a plane and look inside, or take the cut away",
+    shortcut: "X",
     icon: Scissors,
     group: "View",
     run: ({ tools }) => tools.current?.cut(),
@@ -122,7 +127,14 @@ export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
     group: "Help",
     run: () => void window.open(USER_GUIDE_URL, "_blank", "noopener,noreferrer"),
   }),
-  notYet(inTools("Help"), { id: "tools.keys", name: "Keyboard map", icon: Keyboard }),
+  command({
+    id: "tools.keys",
+    name: "Keyboard map",
+    tooltip: "Every key of the workbench and what it does",
+    icon: Keyboard,
+    group: "Help",
+    run: ({ onKeyboardMap }) => onKeyboardMap(),
+  }),
   notYet(inTools("Help"), {
     id: "tools.feedback",
     name: "Feedback",

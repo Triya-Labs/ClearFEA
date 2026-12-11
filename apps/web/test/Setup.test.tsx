@@ -2476,7 +2476,8 @@ describe("steady-state thermal analysis (M5.1)", () => {
     render(<App />);
     // The simulation's rows (M15.1, in SPEC 2.1's order since M19.15): the analysis settings, then its geometry with the bodies.
     const analysis = await screen.findByRole("button", { name: "Analysis settings, complete" });
-    const rows = tree().getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+    // The tree's rows, not its Find in tree button (M19.12a).
+    const rows = [...tree().getAllByRole("button")].filter((b) => b.classList.contains("tree-row")).map((b) => b.getAttribute("aria-label"));
     expect(rows.slice(0, 7)).toEqual([
       "Geometries",
       "bracket.step, complete",
@@ -3236,7 +3237,8 @@ describe("project tree (M15.1)", () => {
     // The newest simulation opens with its own geometry.
     expect(await screen.findByRole("button", { name: "Geometry, incomplete" })).toBeTruthy();
     expect(tree().getByRole("heading", { name: "My project" })).toBeTruthy();
-    const names = tree().getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+    // The tree's rows, not its Find in tree button (M19.12a).
+    const names = [...tree().getAllByRole("button")].filter((b) => b.classList.contains("tree-row")).map((b) => b.getAttribute("aria-label"));
     expect(names.slice(0, 8)).toEqual([
       "Geometries",
       "plate.step, complete",
@@ -3726,6 +3728,81 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     expect(full().getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("generates the mesh with g, cuts the model with x and renames with F2, and fires no key while a field is typed in (M19.12a)", async () => {
+    const { sent, route } = saves();
+    const fetchMock = serve(
+      routes([simulation()], {
+        "PUT /api/simulations/s1/spec": route,
+        "POST /api/simulations/s1/mesh": { status: 201, json: { mesh: mesh({ status: "meshing", nodeCount: null, elementCount: null }) } },
+      }),
+    );
+    const { container } = render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mesh 1, incomplete" }));
+    const meshPosts = () => fetchMock.mock.calls.filter(([path, init]) => path === "/api/simulations/s1/mesh" && init?.method === "POST").length;
+    // g does nothing while Generate cannot be used.
+    fireEvent.keyDown(window, { key: "g", code: "KeyG" });
+    expect(meshPosts()).toBe(0);
+    const size = settings().getByLabelText("Global size");
+    fireEvent.change(size, { target: { value: "5" } });
+    await waitFor(() => expect(sent.at(-1)?.mesh).toEqual({ size: { value: 5, unit: "mm" } }));
+    await waitFor(() => expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", false));
+    expect(switcherShown()).toBe("Prepare");
+
+    // In a field the keys are the field's: no command, workspace, fold or full screen.
+    for (const press of [
+      { key: "g", code: "KeyG" },
+      { key: "x", code: "KeyX" },
+      { key: "2", code: "Digit2", ctrlKey: true },
+      { key: "F1", code: "F1", ctrlKey: true },
+      { key: "F11", code: "F11" },
+      { key: "F3", code: "F3" },
+    ]) {
+      expect(fireEvent.keyDown(size, press), press.key).toBe(true);
+    }
+    expect(meshPosts()).toBe(0);
+    expect(screen.queryByLabelText("Cut plane", { selector: "section" })).toBeNull();
+    expect(switcherShown()).toBe("Prepare");
+    expect(ribbon().getByRole("tabpanel")).toBeTruthy();
+    expect((container.querySelector(".shell") as HTMLElement).className).not.toContain("shell-viewer-full");
+    expect(screen.queryByRole("textbox", { name: "Find in tree" })).toBeNull();
+
+    // Outside a field, x cuts the model and takes the cut away, as Section view does.
+    fireEvent.keyDown(window, { key: "x", code: "KeyX" });
+    expect(screen.getByLabelText("Cut plane", { selector: "section" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "x", code: "KeyX" });
+    expect(screen.queryByLabelText("Cut plane", { selector: "section" })).toBeNull();
+    // g generates the mesh, as Generate does.
+    expect(fireEvent.keyDown(window, { key: "g", code: "KeyG" })).toBe(false);
+    await waitFor(() => expect(meshPosts()).toBe(1));
+    // F2 gives the keys to the name of the item open, its text selected.
+    fireEvent.keyDown(window, { key: "F2", code: "F2" });
+    const name = settings().getByLabelText("Name") as HTMLInputElement;
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    expect([name.selectionStart, name.selectionEnd]).toEqual([0, name.value.length]);
+    // F3 opens the tree's find field.
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(window, { key: "F3", code: "F3" });
+    await waitFor(() => expect(document.activeElement).toBe(tree().getByRole("textbox", { name: "Find in tree" })));
+  });
+
+  it("opens the keyboard map from the Tools tab and the Help menu, and no key of the workbench fires behind it (M19.12a)", async () => {
+    serve(routes([simulation(supported)], finishedRun()));
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    fireEvent.click(ribbon().getByRole("tab", { name: "Tools" }));
+    fireEvent.click(ribbon().getByRole("button", { name: "Keyboard map" }));
+    const map = screen.getByRole("dialog", { name: "Keyboard map" });
+    expect(within(map).getByRole("rowheader", { name: "Generate" })).toBeTruthy();
+    // Behind the open map Ctrl+2 moves nowhere.
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "2", code: "Digit2", ctrlKey: true });
+    expect(switcherShown()).toBe("Prepare");
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Keyboard map" })).toBeNull();
+    fireEvent.click(header().getByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Keyboard map" }));
+    expect(screen.getByRole("dialog", { name: "Keyboard map" })).toBeTruthy();
+  });
+
   it("lists the pre-run checks in Messages with counts and filters, and Go to object opens the node a message names", async () => {
     serve(routes([simulation()]));
     render(<App />);
@@ -3870,12 +3947,14 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     fireEvent.click(header().getByRole("button", { name: "Help" }));
     const menu = within(screen.getByRole("menu", { name: "Help" }));
     expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map", "Feedback"]);
-    const keys = menu.getByRole("menuitem", { name: "Keyboard map" });
-    expect(keys.getAttribute("aria-disabled")).toBe("true");
-    expect(keys.getAttribute("title")).toBe("Keyboard map. Not available yet.");
+    const feedback = menu.getByRole("menuitem", { name: "Feedback" });
+    expect(feedback.getAttribute("aria-disabled")).toBe("true");
+    expect(feedback.getAttribute("title")).toBe("Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet.");
     // A greyed item starts nothing and leaves the menu open.
-    fireEvent.click(keys);
+    fireEvent.click(feedback);
     expect(screen.getByRole("menu", { name: "Help" })).toBeTruthy();
+    // The keyboard map is built since M19.12a.
+    expect(menu.getByRole("menuitem", { name: "Keyboard map" }).getAttribute("aria-disabled")).toBeNull();
     fireEvent.click(menu.getByRole("menuitem", { name: "User guide" }));
     expect(open).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("menu", { name: "Help" })).toBeNull();
@@ -3957,7 +4036,7 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     // Help leaves out what is not built yet.
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     const help = within(screen.getByRole("menu", { name: "Help" }));
-    expect(help.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide"]);
+    expect(help.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["User guide", "Keyboard map"]);
   });
 
   it("switches one simulation to Advanced and back to the user's mode, saving the mode and never the setup", async () => {

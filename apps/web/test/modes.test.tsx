@@ -93,6 +93,7 @@ describe("the help menu in Simple and Advanced modes", () => {
     cancel: null,
     onHome: nothing,
     onNewProject: nothing,
+    onKeyboardMap: nothing,
     units: { value: "metric-mm", systems: UNIT_SYSTEMS, onChange: nothing, disabled: false },
     tools: { current: null },
   };
@@ -112,7 +113,7 @@ describe("the help menu in Simple and Advanced modes", () => {
 
   it("leaves out the commands not built yet in Simple mode", () => {
     expect(items("advanced")).toEqual(["User guide", "Keyboard map", "Feedback"]);
-    expect(items("simple")).toEqual(["User guide"]);
+    expect(items("simple")).toEqual(["User guide", "Keyboard map"]);
   });
 });
 

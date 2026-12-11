@@ -92,10 +92,13 @@ export function TextField({
   label,
   value,
   onChange,
+  rename = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  /** Whether it is the item's name, which F2 asks to be typed over (SPEC 13.10, M19.12a). */
+  rename?: boolean;
 }) {
   const [text, setText] = useState(value);
   const empty = text.trim() === "";
@@ -107,6 +110,7 @@ export function TextField({
         id={id}
         value={text}
         maxLength={100}
+        data-rename={rename ? "" : undefined}
         aria-invalid={empty}
         onChange={(event) => {
           setText(event.target.value);
