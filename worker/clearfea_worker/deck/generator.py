@@ -9,10 +9,11 @@ through units.py.
 """
 
 import re
-from collections.abc import Iterable
+import textwrap
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 
-from ..meshing.volume import NODES_PER_ELEMENT, VolumeMesh, require_tetrahedra
+from ..meshing.volume import VolumeMesh, require_tetrahedra
 from ..spec.simulation_schema import (
     CentrifugalLoad,
     ConvectionLoad,
@@ -48,7 +49,14 @@ from .constraints import (
     support_kind,
 )
 from .coordinates import GLOBAL, item_axes, system_axes
-from .elements import CCX_NODE_ORDER, ELEMENT_TYPE
+from .elements import (
+    MAPPINGS,
+    Cells,
+    check_element_types,
+    element_name,
+    full_integration,
+    hourglass_warnings,
+)
 from .linalg import Vector, dot, norm
 from .loads import (
     Spring,
@@ -331,11 +339,23 @@ def _check_nodes(mesh: VolumeMesh) -> None:
 
 
 def _nodes_and_elements(
-    spec: SimulationSpec, mesh: VolumeMesh, bodies: list[tuple[int, int, str]], heading: str
+    spec: SimulationSpec,
+    mesh: VolumeMesh,
+    bodies: list[tuple[int, int, str]],
+    heading: str,
+    full: Collection[int],
 ) -> list[str]:
-    """The deck's header, nodes and elements (one element set per body), shared by every
-    analysis type."""
-    npe = NODES_PER_ELEMENT[mesh.order]
+    """The deck's header, nodes and elements (one element set per body, each of its body's
+    element type), shared by every analysis type."""
+    names = {tag: element_name(mesh, tag, full) for tag, _, _ in bodies}
+    counts: dict[str, int] = {}
+    for tag, _, _ in bodies:
+        counts[names[tag]] = counts.get(names[tag], 0) + mesh.bodies[tag][1]
+    if len(counts) == 1:
+        # A mesh of one element type counts every element, as before hexahedra (M20.5a).
+        elements = f"{mesh.element_count} {next(iter(counts))} elements"
+    else:
+        elements = " and ".join(f"{n} {name}" for name, n in sorted(counts.items())) + " elements"
     out = [
         f"** ClearFEA solver input, deck format {DECK_FORMAT}. Generated from the simulation's",
         "** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa"
@@ -343,23 +363,40 @@ def _nodes_and_elements(
         f"** Geometry {spec.geometry_id}",
         "*HEADING",
         heading,
-        f"** {mesh.node_count} nodes, {mesh.element_count} {ELEMENT_TYPE[mesh.order]} elements",
-        "*NODE, NSET=NALL",
+        f"** {mesh.node_count} nodes, {elements}",
     ]
+    for warning in hourglass_warnings(spec, mesh, full):
+        # CalculiX reads 132 characters of a line; a Warning is wrapped into comment lines.
+        lines = textwrap.wrap(f"Warning: {warning}", 90)
+        out.extend(f"** {line}" for line in lines)
+    out.append("*NODE, NSET=NALL")
     p = mesh.positions
     for n in range(mesh.node_count):
         x, y, z = (_number(c) for c in p[3 * n : 3 * n + 3])
         out.append(f"{n + 1}, {x}, {y}, {z}")
 
-    order = CCX_NODE_ORDER[mesh.order]
+    cells = Cells(mesh)
     for tag, _, _ in bodies:
         first, count = mesh.bodies[tag]
+        kind = mesh.element_type(tag)
+        order = MAPPINGS[kind.code].node_order
         out.append(f"** Body {tag}")
-        out.append(f"*ELEMENT, TYPE={ELEMENT_TYPE[mesh.order]}, ELSET=B{tag}")
+        out.append(f"*ELEMENT, TYPE={names[tag]}, ELSET=B{tag}")
         for e in range(first, first + count):
-            nodes = mesh.elements[e * npe : (e + 1) * npe]
-            # The element id and ten nodes fit on one line of at most 16 entries.
-            out.append(f"{e + 1}, " + ", ".join(str(nodes[k] + 1) for k in order))
+            start = cells.start(e)
+            nodes = mesh.elements[start : start + kind.nodes]
+            ids = [str(nodes[k] + 1) for k in order]
+            # A line holds at most 16 entries: the element id and ten nodes fit on one; a
+            # 20-node element continues on a second line after its first fifteen nodes.
+            out.append(
+                f"{e + 1}, "
+                + ", ".join(ids[: _PER_LINE - 1])
+                + ("," if len(ids) >= _PER_LINE else "")
+            )
+            for k in range(_PER_LINE - 1, len(ids), _PER_LINE):
+                rest = ids[k : k + _PER_LINE]
+                more = k + _PER_LINE < len(ids)
+                out.append(", ".join(rest) + ("," if more else ""))
     return out
 
 
@@ -402,11 +439,12 @@ def _deck(
     mesh: VolumeMesh,
     bodies: list[tuple[int, int, str]],
     parts: list[_Parts],
+    full: Collection[int] = frozenset(),
 ) -> str:
     """The whole deck: header, nodes and elements, then each part's text in deck order, steps
     last in the order given."""
     out = _nodes_and_elements(
-        spec, mesh, bodies, f"ClearFEA {_ANALYSIS_NAMES[spec.analysis]} analysis"
+        spec, mesh, bodies, f"ClearFEA {_ANALYSIS_NAMES[spec.analysis]} analysis", full
     )
     for part in parts:
         out.extend(part.sets)
@@ -676,17 +714,36 @@ def _heat_parts(
     return parts
 
 
-def generate_deck(spec: SimulationSpec, mesh: VolumeMesh, *, solver: str | None = None) -> str:
+def generate_deck(
+    spec: SimulationSpec,
+    mesh: VolumeMesh,
+    *,
+    solver: str | None = None,
+    full_integration_bodies: Collection[int] | None = None,
+) -> str:
     """CalculiX input for the analysis of ``spec`` on ``mesh``: linear static, steady-state
     thermal (M5.1), thermal stress (M5.4): a heat transfer step, then a static step on the
     temperatures it solved, or modal (M6.1): a frequency step on the supported bodies.
 
     The step lines (``*STATIC``, ``*HEAT TRANSFER`` or ``*FREQUENCY``) name the spec's
     equation solver (ADR-063); ``solver``, a CalculiX name from SOLVERS, replaces it for the
-    solver benchmark (M2.11). Raises DeckError when the spec is incomplete or does not fit the mesh,
-    and UnsupportedElements for a mesh with hexahedra, which the deck takes from M20.5a.
+    solver benchmark (M2.11). Raises DeckError when the spec is incomplete or does not fit the mesh.
+
+    A body meshed with 20-node hexahedra is written as C3D20R, or as C3D20 when
+    elements.full_integration names it; ``full_integration_bodies`` replaces that choice for
+    the checks that solve both (worker/spikes/hex_check) until the setup holds it (M20.8a).
+    Hexahedra take the structural analyses, linear static and modal (M20.5a); a thermal
+    analysis (M20.5b), a bond to a hexahedral body (M20.6a) and an 8-node hexahedron (none at
+    launch, ADR-210 reading 1) raise UnsupportedElements.
     """
-    require_tetrahedra(mesh, "write into the solver input")
+    check_element_types(mesh)
+    if spec.analysis in ("steady_thermal", "thermal_stress"):
+        require_tetrahedra(mesh, "write into the solver input of a thermal analysis")
+    full = (
+        full_integration(spec)
+        if full_integration_bodies is None
+        else frozenset(full_integration_bodies)
+    )
     if solver is None:
         solver = SOLVER_NAMES[spec.solver or DEFAULT_SOLVER]
     elif solver not in SOLVERS:
@@ -719,11 +776,11 @@ def generate_deck(spec: SimulationSpec, mesh: VolumeMesh, *, solver: str | None 
                 "the equation solver."
             )
         modal = _static_parts(spec, mesh, solver)
-        return _deck(spec, mesh, _materials(spec, mesh), [modal])
+        return _deck(spec, mesh, _materials(spec, mesh), [modal], full)
     if spec.analysis != "linear_static":
         raise DeckError(f"Analysis type '{spec.analysis}' is not supported.")
     static = _static_parts(spec, mesh, solver)
-    return _deck(spec, mesh, _materials(spec, mesh), [static])
+    return _deck(spec, mesh, _materials(spec, mesh), [static], full)
 
 
 def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts:

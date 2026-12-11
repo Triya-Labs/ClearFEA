@@ -685,7 +685,7 @@ For every task of this milestone:
 
 #### Hexahedra
 
-- [ ] M20.5a **Hexahedra in the deck generator: elements and structural face loads.** Group D. Physics-critical (`deck/`, `deck/loads/`).
+- [x] M20.5a **Hexahedra in the deck generator: elements and structural face loads.** Done 2026-12-11 (ADR-214). Group D. Physics-critical (`deck/`, `deck/loads/`).
   - Changes: `worker/clearfea_worker/deck/` (`elements.py`, `generator.py`, `deck/loads/`), `worker/tests/` (Tier E unit tests, deck snapshots), `docs/VERIFICATION.md`.
   - Implements: SPEC 4.10 (platform work items 1, 2 and 5), 5 (C3D20R by default, C3D20 at L3; never C3D8 or C3D8R by default). The hexahedron's node order and six local faces; every structural face-based load and support of Sections 8 and 9 on hex faces: pressure, force on a face, hydrostatic pressure, remote force and moment, elastic support, and the supports written on face node sets; consistent nodal forces on an 8-node face, whose corner nodes carry a negative share under uniform traction; a Warning for a point or edge load on a C3D20R body. Tested on hand-built version 3 meshes, since no mesher makes hexahedra yet.
   - Exit: one closed-form unit test per load and support on a hex face (sign, units, face numbering, consistent nodal forces), exact to numerical precision; a deck snapshot per face-based load on hex faces, each with its reason in the pull request; a patch test on hexahedra solved by CalculiX in the session; tetrahedral decks unchanged, byte for byte.

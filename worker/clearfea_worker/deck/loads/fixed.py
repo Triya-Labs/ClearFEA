@@ -8,21 +8,22 @@ mesh segments along them, ends and middle nodes.
 import math
 from collections.abc import Sequence
 
-from ...meshing.volume import NODES_PER_ELEMENT, NODES_PER_SEGMENT, VolumeMesh
+from ...meshing.volume import NODES_PER_SEGMENT, VolumeMesh
 from ...spec.simulation_schema import FixedSupport, PrescribedDisplacement
 from ..common import DeckError
-from ..elements import FACE_NODES
+from ..elements import Cells
 
 
 def fixed_support_nodes(mesh: VolumeMesh, faces: list[int]) -> list[int]:
-    """Sorted 0-based indices of the nodes on ``faces``. Every tag must be in the mesh."""
-    npe = NODES_PER_ELEMENT[mesh.order]
-    rows = FACE_NODES[mesh.order]
+    """Sorted 0-based indices of the nodes on ``faces``: the corners and mid-edge nodes of
+    each element face, three or six of a tetrahedron's, four or eight of a hexahedron's. Every
+    tag must be in the mesh."""
+    cells = Cells(mesh)
     nodes: set[int] = set()
     for tag in faces:
         for element, local in mesh.faces[tag]:
-            base = element * npe
-            nodes.update(mesh.elements[base + k] for k in rows[local])
+            base = cells.start(element)
+            nodes.update(mesh.elements[base + k] for k in cells.mapping(element).face_nodes[local])
     return sorted(nodes)
 
 
