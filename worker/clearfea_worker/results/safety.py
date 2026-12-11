@@ -14,7 +14,8 @@ material is far from yield there.
 import math
 from array import array
 
-from ..meshing.volume import NODES_PER_ELEMENT, VolumeMesh
+from ..deck.elements import Cells
+from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import SimulationSpec
 from ..units import to_si
 from .fields import NodalFields, von_mises_field
@@ -39,12 +40,14 @@ def yield_strengths(spec: SimulationSpec) -> dict[int, float] | None:
 
 
 def node_yield_strengths(mesh: VolumeMesh, strengths: dict[int, float]) -> array:
-    """``out[n]``: the smallest yield strength (Pa) of the bodies whose elements use node n."""
-    per = NODES_PER_ELEMENT[mesh.order]
+    """``out[n]``: the smallest yield strength (Pa) of the bodies whose elements use node n. A
+    body's nodes are found by its element type, so a mesh that mixes tetrahedra and hexahedra
+    (M20.7a) gives each node its own body's strength."""
+    cells = Cells(mesh)
     out = array("d", [math.inf]) * mesh.node_count
-    for tag, (first, count) in mesh.bodies.items():
+    for tag in mesh.bodies:
         strength = strengths[tag]
-        for node in mesh.elements[first * per : (first + count) * per]:
+        for node in cells.body_nodes(tag):
             if strength < out[node]:
                 out[node] = strength
     if any(math.isinf(v) for v in out):

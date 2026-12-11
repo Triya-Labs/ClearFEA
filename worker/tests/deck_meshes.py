@@ -8,11 +8,21 @@ at the origin and on the axes of a 10 mm cube. Face tags: 1 is A C D (x = 0), 2 
 """
 
 from collections.abc import Callable
+from itertools import permutations
 
 from clearfea_worker.deck.elements import GMSH_EDGES, HEX_GMSH_EDGES
-from clearfea_worker.meshing.volume import C3D20, VolumeMesh
+from clearfea_worker.meshing.volume import C3D20, TET_FACES, VolumeMesh
 
-__all__ = ["GMSH_EDGES", "HEX_SIDES", "bonded_tets", "hex_and_tets", "hex_block", "two_tets"]
+__all__ = [
+    "GMSH_EDGES",
+    "HEX_SIDES",
+    "bonded_tets",
+    "hex_and_tets",
+    "hex_beside_tet_cube",
+    "hex_block",
+    "tet_cube",
+    "two_tets",
+]
 
 Point = tuple[float, float, float]
 
@@ -216,6 +226,60 @@ def hex_and_tets() -> VolumeMesh:
         positions,
         [*block.elements, *(n + offset for n in tets.elements)],
         {1: (0, first), 2: (first, tets.element_count)},
+        faces,
+        dict(block.edges),
+        types={1: C3D20.code},
+    )
+
+
+def tet_cube(origin: Point = (0.0, 0.0, 0.0), size: float = 0.01) -> VolumeMesh:
+    """A cube of side ``size`` (m) at ``origin`` cut into six 10-node tetrahedra round its
+    diagonal from ``origin`` to the far corner (each runs from the near corner to the far one
+    along the cube's edges, one axis at a time), every one positively oriented, body 1, made by
+    hand. Face tags are the cube's sides as in HEX_SIDES: 1 is x at its smallest, 2 x at its
+    largest, 3 and 4 the same for y, 5 and 6 for z; each holds two triangles."""
+    corners = [tuple(origin[i] + size * ((k >> i) & 1) for i in range(3)) for k in range(8)]
+    tets = []
+    for axes in permutations(range(3)):
+        path = [0]
+        for axis in axes:
+            path.append(path[-1] | (1 << axis))
+        a, b, c, d = (corners[k] for k in path)
+        u, v, w = ([q[i] - a[i] for i in range(3)] for q in (b, c, d))
+        volume = (
+            u[0] * (v[1] * w[2] - v[2] * w[1])
+            - u[1] * (v[0] * w[2] - v[2] * w[0])
+            + u[2] * (v[0] * w[1] - v[1] * w[0])
+        )
+        tets.append(tuple(path) if volume > 0 else (path[0], path[2], path[1], path[3]))
+    positions, elements = _with_mid_nodes(2, corners, tets)
+    faces: dict[int, list[tuple[int, int]]] = {tag: [] for tag in HEX_SIDES}
+    for e, tet in enumerate(tets):
+        for local, face in enumerate(TET_FACES):
+            ids = [tet[k] for k in face]
+            for tag, (axis, high, _) in HEX_SIDES.items():
+                if all((corner >> axis) & 1 == high for corner in ids):
+                    faces[tag].append((e, local))
+    return VolumeMesh(2, positions, elements, {1: (0, len(tets))}, faces)
+
+
+def hex_beside_tet_cube() -> VolumeMesh:
+    """Body 1 a block of two 20-node hexahedra, 20 x 10 x 10 mm from the origin (hex_block),
+    body 2 a 10 mm cube of six 10-node tetrahedra (tet_cube) from (30, 0, 0) mm, with nodes of
+    their own: two bodies that touch nowhere. Faces 1 to 6 are the block's sides and 11 to 16
+    the cube's, both in HEX_SIDES' order; edges as in hex_block."""
+    block = hex_block()
+    cube = tet_cube((0.03, 0.0, 0.0))
+    offset = block.node_count
+    first = block.element_count
+    faces = dict(block.faces)
+    for tag, pairs in cube.faces.items():
+        faces[10 + tag] = [(first + e, local) for e, local in pairs]
+    return VolumeMesh(
+        2,
+        [*block.positions, *cube.positions],
+        [*block.elements, *(n + offset for n in cube.elements)],
+        {1: (0, first), 2: (first, cube.element_count)},
         faces,
         dict(block.edges),
         types={1: C3D20.code},

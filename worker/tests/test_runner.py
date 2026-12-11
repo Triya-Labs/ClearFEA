@@ -746,17 +746,19 @@ def test_a_missing_solver_is_a_platform_fault(tmp_path: Path, no_calculix: Any) 
         assert outcome["failureCause"] == "solver_missing"
 
 
-def test_a_mesh_with_hexahedra_is_refused_before_the_solver_runs(
+def test_a_thermal_run_on_hexahedra_is_refused_before_the_solver_runs(
     tmp_path: Path, no_calculix: Any
 ) -> None:
-    """Until the deck generator (M20.5a) and the result reader (M20.7a) take hexahedra, a run
-    on a mesh that holds them fails as no fault of the user's, with the reason, and nothing is
-    solved or uploaded (no mesher makes one before M20.8a)."""
+    """What the deck generator does not take yet (a thermal analysis with hexahedra, until
+    M20.5b) fails as no fault of the user's, with the reason, and nothing is solved or
+    uploaded (no mesher makes hexahedra before M20.8a)."""
     from .test_volume_mesh import hex_and_tet
 
     no_calculix.setattr(solver, "run_calculix", lambda *args, **kwargs: pytest.fail("solved"))
     with FakeApi() as api:
-        solve_job(api, tmp_path, fixture_spec(), mesh=hex_and_tet())
+        solve_job(
+            api, tmp_path, fixture_spec() | {"analysis": "steady_thermal"}, mesh=hex_and_tet()
+        )
         settings = settings_for(api)
         run_once(client_for(settings), settings, HANDLERS)
         outcome = api.jobs["j1"]["outcome"]
@@ -766,6 +768,41 @@ def test_a_mesh_with_hexahedra_is_refused_before_the_solver_runs(
         )
         assert outcome["failureMessage"].startswith("Body 1 of this mesh is meshed with 20-node")
         assert api.uploads == {}
+
+
+def test_a_run_on_hexahedra_beside_tetrahedra_is_solved_read_and_drawn(
+    tmp_path: Path, no_calculix: Any
+) -> None:
+    """Since M20.7a a linear static run on a mesh that mixes C3D20R and C3D10 goes through
+    the whole solve job: the solver's output (tests/fixtures/hex-mixed, what CalculiX wrote
+    for this deck) is read, summarised and drawn."""
+    import json
+
+    from .deck_meshes import hex_beside_tet_cube
+
+    fixture = Path(__file__).resolve().parent / "fixtures" / "hex-mixed"
+
+    def run(deck: Path, on_output: Any, cancelled: Any, machine: Any = None) -> SolverRun:
+        assert deck.read_text() == (fixture / "job.inp").read_text()
+        log = deck.with_name("solver.log")
+        log.write_text("Job finished\n")
+        for suffix in (".frd", ".dat"):
+            shutil.copy(fixture / f"job{suffix}", deck.with_suffix(suffix))
+        return SolverRun(0, log)
+
+    no_calculix.setattr(solver, "run_calculix", run)
+    spec = json.loads((fixture / "spec.json").read_text())
+    with FakeApi() as api:
+        solve_job(api, tmp_path, spec, mesh=hex_beside_tet_cube())
+        settings = settings_for(api)
+        run_once(client_for(settings), settings, HANDLERS)
+        outcome = api.jobs["j1"]["outcome"]
+        assert outcome["status"] == "succeeded", outcome
+        result = outcome["result"]
+        assert result["nodes"] == 59
+        assert [r["supportId"] for r in result["reactions"]] == ["block-end", "cube-end", "planes"]
+        assert result["reactions"][0]["force"][0] == pytest.approx(-5000.0, rel=1e-4)
+        assert {name for _, name in api.uploads} >= {"surface.bin", "fields.bin", "nodes.bin"}
 
 
 def test_log_text_is_sent_in_chunks_the_schema_allows() -> None:
