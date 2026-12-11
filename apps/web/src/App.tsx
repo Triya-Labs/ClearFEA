@@ -64,7 +64,7 @@ import { SettingsPanel } from "./layout/SettingsPanel";
 import { geometryMarks, SimulationTree } from "./layout/SimulationTree";
 import { engineText, selectionText, StatusBar } from "./layout/StatusBar";
 import { type Theme, useTheme } from "./layout/theme";
-import { type ResultPanel, Viewer, type ViewerCapture, type ViewerTools } from "./layout/Viewer";
+import { type ResultPanel, Viewer, type ViewerBodies, type ViewerCapture, type ViewerTools } from "./layout/Viewer";
 import { SignIn } from "./session/SignIn";
 import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
 import { BondsPanel } from "./setup/BondPanels";
@@ -93,6 +93,7 @@ import {
   bodyOf,
   chooseMesh,
   deleteNamedMesh,
+  densityOf,
   EDGES_NOT_KEPT,
   facesOf,
   type Group,
@@ -909,10 +910,26 @@ function Workbench({
   const displayUnits = useDisplayUnits(user?.id ?? null, unitSystem);
   const resultUnits = displayUnits.units;
   // What each body is called (M4.1): its part name from the STEP file, or "Body <tag>".
+  // The names given in the setup (M20.10e) come before the file's.
   const bodyLabels = useMemo(
-    () => (setup.kind === "open" ? labelBodies(setup.topology) : new Map<number, string>()),
+    () => (setup.kind === "open" ? labelBodies(setup.topology, setup.spec.bodies) : new Map<number, string>()),
     [setup],
   );
+  // Each face's box, for a body's box in its panel (M20.10e).
+  const faceBoxes = useMemo(
+    () => (setup.kind === "open" ? new Map(setup.topology.faces.map((face) => [face.tag, face.bbox] as const)) : new Map<number, readonly number[]>()),
+    [setup],
+  );
+  // What the viewer draws and weighs of each body (M20.10e): its name, colour and density.
+  const viewerBodies = useMemo((): ViewerBodies | null => {
+    if (setup.kind !== "open") return null;
+    const { spec: shown } = setup;
+    return {
+      labels: bodyLabels,
+      colours: new Map(shown.bodies.flatMap((b) => (b.colour === undefined ? [] : [[b.tag, b.colour] as const]))),
+      densities: new Map(shown.bodies.map((b) => [b.tag, densityOf(shown, b.tag)] as const)),
+    };
+  }, [setup, bodyLabels]);
   const statuses = useMemo(() => {
     if (setup.kind !== "open") return new Map<string, ItemStatus>();
     const result = setupStatus(setup.spec, setup.topology);
@@ -1281,7 +1298,16 @@ function Workbench({
       return <CoordinateSystemPanel key={selected} spec={spec} system={coordinateSystem} status={status} onChange={change} />;
     }
     if (selected === "bodies") {
-      return <BodiesPanel spec={spec} labels={bodyLabels} status={status} onChange={change} onOpen={select} />;
+      return (
+        <BodiesPanel
+          spec={spec}
+          labels={bodyLabels}
+          topology={setup.kind === "open" ? setup.topology.bodies : []}
+          status={status}
+          onChange={change}
+          onOpen={select}
+        />
+      );
     }
     const bodyTag = bodyOf(selected);
     const body = setup.kind === "open" ? setup.topology.bodies.find((b) => b.tag === bodyTag) : undefined;
@@ -1290,13 +1316,15 @@ function Workbench({
         <BodyPanel
           key={selected}
           spec={spec}
-          tag={body.tag}
-          name={body.name}
+          body={body}
           label={bodyLabels.get(body.tag) ?? `Body ${body.tag}`}
-          faces={body.faces.length}
+          boxes={faceBoxes}
           status={status}
           onChange={change}
           onOpen={select}
+          onIsolate={
+            setup.kind === "open" && setup.topology.bodies.length > 1 ? () => viewerTools.current?.isolate([body.tag]) : null
+          }
         />
       );
     }
@@ -1880,6 +1908,7 @@ function Workbench({
         triad={showGeometry ? null : triad}
         preview={showGeometry ? (stepPreview?.mesh ?? null) : null}
         fullScreen={{ on: viewerFull, onToggle: () => setViewerFull((was) => !was) }}
+        bodies={viewerBodies}
       />
       {offer !== null && (
         <div className="workspace-offer" role="status">

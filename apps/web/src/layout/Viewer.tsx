@@ -99,6 +99,9 @@ import { fromSi, toSi } from "../units/convert";
 import { useSystemUnit } from "../units/system";
 import { type DisplayMesh, DisplayMeshError, parseDisplayMesh } from "../viewer/displayMesh";
 import { bodiesOfSelection, type Hidden, hiddenText, hideBodies, hideFaces, isolateBodies } from "../viewer/hiding";
+import { bodyMass, totalMass } from "../viewer/massProperties";
+import { type Measurement, measureOf } from "../viewer/measure";
+import { MassPanel, MeasurePanel } from "./InspectPanels";
 import { changed, inverted } from "../viewer/boxSelect";
 import {
   type Bends,
@@ -257,6 +260,10 @@ type Load =
   | { kind: "shown"; key: string; model: Model };
 
 const NO_EDGES: ReadonlySet<number> = new Set();
+const NO_COLOURS: ReadonlyMap<number, string> = new Map();
+const NO_LABELS: ReadonlyMap<number, string> = new Map();
+/** The viewer's own grey for a body the setup gives no colour (ModelView's face colour). */
+const BODY_GREY = "#b8c0c8";
 /** How long the viewer says why a key to hide changed nothing. */
 const HIDING_NOTE_MS = 6000;
 const NO_PANELS: ReadonlySet<ResultPanel> = new Set();
@@ -694,6 +701,21 @@ export type ViewerTools = {
   clearProbes: () => void;
   /** Marks the smallest and largest value, or takes the marks away (the ribbon's Min and max, M19.2b). */
   extremes: () => void;
+  /** Opens or closes Measure and Mass properties (Geometry / Inspect, M20.10e). */
+  measure: () => void;
+  mass: () => void;
+  /** Shows only these bodies (a body's panel's Isolate, M20.10e). */
+  isolate: (bodies: readonly number[]) => void;
+};
+
+/** What the setup says of each body (M20.10e, ADR-222): its name, colour and density. */
+export type ViewerBodies = {
+  /** What each body is called, the setup's names over the file's. */
+  labels: ReadonlyMap<number, string>;
+  /** "#rrggbb" for a body the setup colours. */
+  colours: ReadonlyMap<number, string>;
+  /** kg/m³ from the body's material, or null when it has none. */
+  densities: ReadonlyMap<number, number | null>;
 };
 
 /** The result panels the ribbon opens over the viewer (M17.1): the legend's range and the
@@ -1181,6 +1203,7 @@ function SelectionInformation({
   filter,
   tags,
   model,
+  bodyLabels,
   vertices,
   lengthUnit,
   areaUnit,
@@ -1189,6 +1212,8 @@ function SelectionInformation({
   filter: SelectionFilter;
   tags: readonly number[];
   model: Model;
+  /** What each body is called: the setup's names over the file's (M20.10e). */
+  bodyLabels: ReadonlyMap<number, string>;
   vertices: readonly Vertex[];
   lengthUnit: string;
   areaUnit: string;
@@ -1197,7 +1222,7 @@ function SelectionInformation({
   const entry = filterEntry(filter);
   const length = (metres: number) => shortNumber(fromSi(metres, lengthUnit, "length"));
   const multiBody = model.bodies.length > 1;
-  const bodyName = (tag: number) => model.bodyLabels.get(tag) ?? `Body ${tag}`;
+  const bodyName = (tag: number) => bodyLabels.get(tag) ?? `Body ${tag}`;
   let head: string[] = [];
   let rows: { key: number; cells: string[] }[] = [];
   let total: string | null = null;
@@ -1293,7 +1318,7 @@ function SelectionInformation({
 type ExpandOutcome = { kind: "added"; count: number; how: ExpandHow } | { kind: "problem"; problem: string };
 
 /** The panels the viewer opens over the model, one at a time. */
-type ViewerPanel = "bodies" | "views" | "style" | "information" | "expand";
+type ViewerPanel = "bodies" | "views" | "style" | "information" | "expand" | "measure" | "mass";
 
 /** The two ways to expand a face selection (SPEC 3.3; M19.11c, ADR-201). */
 export type ExpandHow = "tangent" | "area";
@@ -1583,18 +1608,24 @@ function CutPanel({
   );
 }
 
-/** The geometry's bodies, each with a checkbox to show or hide it (M3.6). The last body shown
- * cannot be hidden, so the model never disappears. */
+/** The geometry's bodies, each with a checkbox to show or hide it (M3.6), its colour (M20.10e)
+ * and a button that shows it alone. The last body shown cannot be hidden, so the model never
+ * disappears. */
 function BodiesPanel({
   bodies,
   labels,
+  colours,
   hidden,
   onChange,
+  onIsolate,
 }: {
   bodies: readonly number[];
   labels: ReadonlyMap<number, string>;
+  /** Each body's colour from the setup, "#rrggbb"; a body not listed is the viewer's grey. */
+  colours: ReadonlyMap<number, string>;
   hidden: ReadonlySet<number>;
   onChange: (next: Set<number>) => void;
+  onIsolate: (tag: number) => void;
 }) {
   const shownCount = bodies.length - hidden.size;
   return (
@@ -1603,8 +1634,10 @@ function BodiesPanel({
       <ul>
         {bodies.map((tag) => {
           const shown = !hidden.has(tag);
+          const label = labels.get(tag) ?? `Body ${tag}`;
+          const alone = shownCount === 1 && shown;
           return (
-            <li key={tag}>
+            <li key={tag} className="viewer-bodies-row">
               <label>
                 <input
                   type="checkbox"
@@ -1617,8 +1650,19 @@ function BodiesPanel({
                     onChange(next);
                   }}
                 />
-                {labels.get(tag) ?? `Body ${tag}`}
+                <span className="body-swatch" style={{ background: colours.get(tag) ?? BODY_GREY }} aria-hidden="true" />
+                {label}
               </label>
+              <button
+                type="button"
+                className="viewer-bodies-isolate"
+                disabled={alone}
+                title={alone ? `${label} is the only body shown` : `Show ${label} alone (Ctrl+F9 does the same for the bodies selected)`}
+                aria-label={`Show ${label} alone`}
+                onClick={() => onIsolate(tag)}
+              >
+                Isolate
+              </button>
             </li>
           );
         })}
@@ -1729,6 +1773,7 @@ export function Viewer({
   capture,
   tools,
   fullScreen,
+  bodies = null,
 }: {
   /** The geometry to draw; a shared run's page passes what it knows of it (M8.7). */
   geometry: Pick<GeometryView, "id" | "status" | "scaling"> | null;
@@ -1781,6 +1826,8 @@ export function Viewer({
   tools?: MutableRefObject<ViewerTools | null>;
   /** The viewer alone on the screen (SPEC 13.1, F11; M19.2c): whether it is, and the toggle. */
   fullScreen?: { on: boolean; onToggle: () => void };
+  /** The setup's names, colours and densities of the bodies (M20.10e); null without a setup. */
+  bodies?: ViewerBodies | null;
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const view = useRef<ModelView | null>(null);
@@ -1826,7 +1873,7 @@ export function Viewer({
   };
   // The pick handler must see the latest selection without recreating the scene; the filter in
   // force is set below, once the model is known.
-  const latest = useRef({ selections, previewing, inForce: null as SelectionFilter | null });
+  const latest = useRef({ selections, previewing, inForce: null as SelectionFilter | null, bodies: [] as readonly number[] });
   latest.current = { ...latest.current, selections, previewing };
 
   useEffect(() => {
@@ -1937,6 +1984,20 @@ export function Viewer({
   }, [key, id, runId, source, onSignedOut]);
 
   const model = load.kind === "shown" ? load.model : null;
+  latest.current.bodies = model?.bodies ?? [];
+  // What each body is called: the setup's names over the file's (M20.10e).
+  const labels = bodies?.labels ?? model?.bodyLabels ?? NO_LABELS;
+  // Each face takes its body's colour from the setup (M20.10e); a face of two bodies, the first's.
+  const colours = bodies?.colours ?? NO_COLOURS;
+  useEffect(() => {
+    if (model === null) return;
+    const byFace = new Map<number, string>();
+    for (const face of model.faces.values()) {
+      const colour = colours.get(face.bodies[0] ?? -1);
+      if (colour !== undefined) byFace.set(face.tag, colour);
+    }
+    view.current?.setFaceColours(byFace);
+  }, [model, colours]);
   // Hidden bodies the model has; a saved view may name bodies of nothing else.
   const hiddenFaces = useMemo(() => {
     if (model === null) return new Set<number>();
@@ -2274,6 +2335,45 @@ export function Viewer({
     const shown = new Set(shownEdges.map((edge) => edge.tag));
     return vertices.filter((vertex) => vertex.edges.some((edge) => shown.has(edge)));
   }, [vertices, shownEdges]);
+  // Measure (M20.10e): the picks of the filter in force, measured while its panel is open; two
+  // picks get a line between their nearest points.
+  const measuredTags = inForce === null ? NO_EDGES : selections[inForce].tags;
+  const measurement = useMemo((): Measurement => {
+    if (panel !== "measure" || model === null || inForce === null) return { kind: "nothing" };
+    const kind = ({ bodies: "body", faces: "face", edges: "edge", vertices: "vertex" } as const)[inForce];
+    const entities = [...measuredTags].sort((a, b) => a - b).map((tag) => ({ kind, tag }));
+    return measureOf(entities, {
+      mesh: model.mesh,
+      faces: model.faces,
+      edges: model.edges,
+      bodies: model.bodyRecords,
+      vertices: vertices ?? [],
+    });
+  }, [panel, model, inForce, measuredTags, vertices]);
+  useEffect(() => {
+    view.current?.setMeasureLine(
+      measurement.kind === "two" && measurement.closest.distance > 0 ? [measurement.closest.from, measurement.closest.to] : null,
+    );
+  }, [measurement]);
+  // Mass properties (M20.10e): every body, from topology.json and the drawn surface.
+  const masses = useMemo(() => {
+    if (panel !== "mass" || model === null) return null;
+    const boxes = new Map([...model.faces.values()].map((face) => [face.tag, face.bbox]));
+    const each = model.bodies.flatMap((tag) => {
+      const body = model.bodyRecords.get(tag);
+      if (body === undefined) return [];
+      const centre = body.fingerprint?.centre;
+      return [
+        bodyMass(
+          { tag, volume: body.volume, faces: body.faces, centre: centre === undefined ? null : [centre[0] ?? 0, centre[1] ?? 0, centre[2] ?? 0] },
+          boxes,
+          model.mesh,
+          bodies?.densities.get(tag) ?? null,
+        ),
+      ];
+    });
+    return { each, total: totalMass(each) };
+  }, [panel, model, bodies]);
   // Edges and vertices are drawn while they are picked, over the geometry itself; setMesh clears them.
   const edges = inForce === "edges" ? shownEdges : null;
   useEffect(() => {
@@ -2578,7 +2678,7 @@ export function Viewer({
   const describe = (tag: number) => {
     if (inForce === "bodies") {
       const body = model?.bodyRecords.get(tag);
-      const name = model?.bodyLabels.get(tag) ?? `Body ${tag}`;
+      const name = labels.get(tag) ?? `Body ${tag}`;
       if (body === undefined) return name;
       return `${name}, ${shortNumber(volumeIn(body.volume, lengthUnit))} ${lengthUnit}³, ${body.faces.length === 1 ? "1 face" : `${body.faces.length} faces`}`;
     }
@@ -2598,7 +2698,7 @@ export function Viewer({
     const text = `Face ${tag}, ${faceTypes[face.type]}, ${area} ${areaUnit}`;
     // In an assembly the hover also names the body the face belongs to (M4.1).
     if (model === null || model.bodies.length < 2) return text;
-    return `${text}, ${face.bodies.map((body) => model.bodyLabels.get(body) ?? `Body ${body}`).join(" and ")}`;
+    return `${text}, ${face.bodies.map((body) => labels.get(body) ?? `Body ${body}`).join(" and ")}`;
   };
 
   let message: string | null = null;
@@ -2649,6 +2749,13 @@ export function Viewer({
         setHiddenOwnFaces(new Set());
         setHidingNote(null);
       },
+      measure: () => setPanel((was) => (was === "measure" ? null : "measure")),
+      mass: () => setPanel((was) => (was === "mass" ? null : "mass")),
+      isolate: (shown) => {
+        const all = latest.current.bodies;
+        if (shown.length === 0 || all.length === 0) return;
+        setHiddenBodies(new Set(all.filter((tag) => !shown.includes(tag))));
+      },
     };
     return () => {
       tools.current = null;
@@ -2674,7 +2781,7 @@ export function Viewer({
   const picking = filterEntry(inForce ?? "faces");
   const sorted = [...selections[inForce ?? "faces"].tags].sort((a, b) => a - b);
   const listed = (tags: readonly number[]) =>
-    inForce === "bodies" ? tags.map((tag) => model?.bodyLabels.get(tag) ?? `Body ${tag}`).join(", ") : tags.join(", ");
+    inForce === "bodies" ? tags.map((tag) => labels.get(tag) ?? `Body ${tag}`).join(", ") : tags.join(", ");
 
   const sectionWhere = (box: { lo: number[]; hi: number[] } | null, at: typeof plane, unit: string) =>
     at === null || box === null || cutSetting === null
@@ -2841,6 +2948,7 @@ export function Viewer({
                 filter={inForce}
                 tags={sorted}
                 model={model}
+                bodyLabels={labels}
                 vertices={vertices ?? []}
                 lengthUnit={lengthUnit}
                 areaUnit={areaUnit}
@@ -2863,7 +2971,25 @@ export function Viewer({
               />
             )}
             {panel === "bodies" && bodyList !== null && (
-              <BodiesPanel bodies={bodyList} labels={model?.bodyLabels ?? new Map()} hidden={hiddenBodies} onChange={setHiddenBodies} />
+              <BodiesPanel
+                bodies={bodyList}
+                labels={labels}
+                colours={bodies?.colours ?? NO_COLOURS}
+                hidden={hiddenBodies}
+                onChange={setHiddenBodies}
+                onIsolate={(tag) => setHiddenBodies(new Set(bodyList.filter((other) => other !== tag)))}
+              />
+            )}
+            {panel === "measure" && (
+              <MeasurePanel
+                filter={model?.results ? null : inForce}
+                measurement={measurement}
+                bodyLabels={labels}
+                onClose={() => setPanel(null)}
+              />
+            )}
+            {panel === "mass" && masses !== null && (
+              <MassPanel bodies={masses.each} total={masses.total} bodyLabels={labels} onClose={() => setPanel(null)} />
             )}
             {panel === "views" && simulationId !== null && (
               <ViewsPanel list={views.list} onApply={applyView} onSave={saveView} onDelete={deleteView} />
@@ -2881,7 +3007,7 @@ export function Viewer({
               <StatisticsPanel
                 contour={legend}
                 statistics={statistics}
-                bodyLabels={model?.bodyLabels ?? new Map()}
+                bodyLabels={labels}
                 lengthUnit={units?.length ?? lengthUnit}
                 onClose={() => closePanel("statistics")}
               />

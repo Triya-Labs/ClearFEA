@@ -124,6 +124,8 @@ const COLOURS = {
   arrow: new Color("#c92a2a"),
   cap: new Color("#d9822b"),
   plane: new Color("#2563eb"),
+  /** The measure line and its ends (M20.10e): orange, apart from the selection's blues. */
+  measure: new Color("#e8590c"),
 };
 
 /** A surface drawn inside the model (M17.3): positions as drawn, undeformed positions the cut
@@ -341,6 +343,10 @@ export class ModelView {
   private swingAt = 0;
   private readonly frameListeners = new Set<(canvas: HTMLCanvasElement) => void>();
   private arrows: Group[] = [];
+  /** The measure line between two picked entities (M20.10e), or null. */
+  private measureLine: Group | null = null;
+  /** Each face's own colour, its body's (M20.10e); a face not listed is drawn grey. */
+  private faceColours = new Map<number, Color>();
   /** Whether this is the interactive viewer rather than a report figure's scene. */
   private readonly interactive: boolean;
   private style: DisplayStyle = "shadedEdges";
@@ -876,6 +882,45 @@ export class ModelView {
   }
 
   /**
+   * Draws the measure line between the nearest points of two picked entities (M20.10e, ADR-222),
+   * in front of the model, with a dot at each end; null takes it away. setMesh clears it.
+   */
+  setMeasureLine(ends: readonly [readonly number[], readonly number[]] | null): void {
+    this.clearMeasureLine();
+    if (ends !== null) {
+      const points = [...ends[0], ...ends[1]];
+      const geometry = new LineSegmentsGeometry();
+      geometry.setPositions(points);
+      const material = this.edgeMaterial(3, false);
+      material.color = COLOURS.measure.clone();
+      material.depthTest = false;
+      const dots = new BufferGeometry();
+      dots.setAttribute("position", new BufferAttribute(new Float32Array(points), 3));
+      const group = new Group();
+      group.add(
+        new LineSegments2(geometry, material),
+        new Points(dots, new PointsMaterial({ size: 9, sizeAttenuation: false, color: COLOURS.measure, depthTest: false })),
+      );
+      group.traverse((part) => {
+        part.renderOrder = 11;
+      });
+      this.scene.add(group);
+      this.measureLine = group;
+    }
+    this.requestRender();
+  }
+
+  /**
+   * Colours faces by their body's colour (M20.10e, ADR-222): face tag to "#rrggbb"; a face not
+   * listed keeps the viewer's grey. Picking and hovering still colour over it.
+   */
+  setFaceColours(colours: ReadonlyMap<number, string>): void {
+    this.faceColours = new Map([...colours].map(([tag, colour]) => [tag, new Color(colour)]));
+    this.paintAll();
+    this.requestRender();
+  }
+
+  /**
    * Draws the scene now and returns a copy of it with where the markers fall and which way the
    * axes point on screen (M7.2): what a report figure is finished from. Taken in the same task as
    * the drawing, so the WebGL buffer still holds the picture.
@@ -1242,8 +1287,21 @@ export class ModelView {
     this.arrows = [];
   }
 
+  private clearMeasureLine(): void {
+    if (this.measureLine === null) return;
+    this.scene.remove(this.measureLine);
+    for (const part of this.measureLine.children) {
+      if (part instanceof LineSegments2 || part instanceof Points) {
+        part.geometry.dispose();
+        (part.material as Material).dispose();
+      }
+    }
+    this.measureLine = null;
+  }
+
   private clearModel(): void {
     this.clearArrows();
+    this.clearMeasureLine();
     this.clearEdges();
     this.clearVertices();
     this.clearSection();
@@ -1273,6 +1331,9 @@ export class ModelView {
     this.renderer.setSize(width, height);
     // Wide lines are sized in pixels of the canvas.
     for (const lines of [this.edgeLines, this.pickedEdgeLines]) lines?.material.resolution.set(width, height);
+    for (const part of this.measureLine?.children ?? []) {
+      if (part instanceof LineSegments2) part.material.resolution.set(width, height);
+    }
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.requestRender();
@@ -1350,11 +1411,11 @@ export class ModelView {
       const body = this.bodyOfFace.get(tag);
       const selected = body !== undefined && this.selectedBodies.has(body);
       if (body !== undefined && body === this.hoveredBody) return selected ? COLOURS.selectedHover : COLOURS.hover;
-      return selected ? COLOURS.selected : COLOURS.face;
+      return selected ? COLOURS.selected : (this.faceColours.get(tag) ?? COLOURS.face);
     }
     const selected = this.selected.has(tag);
     if (tag === this.hovered) return selected ? COLOURS.selectedHover : COLOURS.hover;
-    return selected ? COLOURS.selected : COLOURS.face;
+    return selected ? COLOURS.selected : (this.faceColours.get(tag) ?? COLOURS.face);
   }
 
   private paintAll(): void {

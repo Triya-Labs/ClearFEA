@@ -21,6 +21,7 @@ import { readFixture } from "./fixtures";
 import { encodeFields, twoFacesFields } from "./resultFiles";
 import { boxMesh } from "./volumeBox";
 import { displayBytes, FILLETED_BLOCK_FACES, filletedBlockMesh } from "./filletedBlock";
+import { boxesOf, boxPatches, meshOfPatches } from "./massModels";
 import { ModeContext } from "../src/commands/modes";
 
 // jsdom has no WebGL, so the three.js scene is replaced by a stand-in that records what the
@@ -62,6 +63,9 @@ type Recorded = {
   colours: string[][];
   /** Each setOverlays call (M17.3). */
   overlays: Overlay[][];
+  /** Each setMeasureLine call's two ends, or null, and each setFaceColours call (M20.10e). */
+  measureLines: ([readonly number[], readonly number[]] | null)[];
+  faceColours: Map<number, string>[];
   disposed: boolean;
 };
 
@@ -72,7 +76,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     record: Recorded;
     constructor(_host: HTMLElement, events: ModelViewEvents) {
       if (scene.failToStart) throw new Error("no WebGL");
-      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], fits: 0, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], disposed: false };
+      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], fits: 0, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], measureLines: [], faceColours: [], disposed: false };
       scene.instances.push(this.record);
     }
     setMesh(mesh: DisplayMesh, _edges?: string, _keep?: boolean, bands?: Float32Array) {
@@ -113,6 +117,12 @@ vi.mock("../src/viewer/ModelView", () => ({
       this.record.hovers.push(tag);
     }
     setArrows() {}
+    setMeasureLine(ends: readonly [readonly number[], readonly number[]] | null) {
+      this.record.measureLines.push(ends === null ? null : [ends[0], ends[1]]);
+    }
+    setFaceColours(colours: ReadonlyMap<number, string>) {
+      this.record.faceColours.push(new Map(colours));
+    }
     setMarkers(markers: Marker[]) {
       this.record.markers.push(markers);
     }
@@ -2024,5 +2034,173 @@ describe("hide, isolate, show all and the views (M19.11d)", () => {
     expect(view?.hiddenFaces.at(-1)).toEqual([7]);
     rerender(<Drawn id="g2" meshed={false} />);
     await vi.waitFor(() => expect(view?.hiddenFaces.at(-1)).toEqual([]));
+  });
+});
+
+describe("Measure, Mass properties and the body list (M20.10e)", () => {
+  // The plate 100 x 60 x 10 mm (body 1, faces 1 to 6) with a 20 mm block on it at x 0..20,
+  // y 0..20, z 10..30 (body 2, faces 7 to 12), as in test/massProperties.test.ts.
+  const patches = [...boxPatches([0, 0, 0], [100, 60, 10], 1), ...boxPatches([0, 0, 10], [20, 20, 30], 7)];
+  const boxes = boxesOf(patches);
+  const AREAS = [600, 600, 1000, 1000, 6000, 6000, 400, 400, 400, 400, 400, 400];
+  const parts = {
+    ...topology,
+    bodies: [
+      { tag: 1, name: "Plate", faces: [1, 2, 3, 4, 5, 6], volume: 6e-5, fingerprint: { centre: [0.05, 0.03, 0.005], size: 6e-5, type: "solid", neighbours: [2] } },
+      { tag: 2, name: "Block", faces: [7, 8, 9, 10, 11, 12], volume: 8e-6 },
+    ],
+    faces: AREAS.map((area, k) => ({
+      tag: k + 1,
+      type: "plane",
+      gmshType: "Plane",
+      area: area * 1e-6,
+      centroid: [0, 0, 0],
+      bbox: boxes.get(k + 1),
+      bodies: [k < 6 ? 1 : 2],
+    })),
+    edges: [{ tag: 1, length: 0.1, bbox: [0, 0, 0.01, 0.1, 0, 0.01], faces: [3, 6], points: [0, 0, 0.01, 0.1, 0, 0.01] }],
+  };
+  const routes = {
+    "/api/geometries/g1/display": { status: 200, bytes: displayBytes(meshOfPatches(patches)) },
+    "/api/geometries/g1/topology": { status: 200, json: parts },
+  };
+  const bodies = {
+    labels: new Map([
+      [1, "Base plate"],
+      [2, "Block"],
+    ]),
+    colours: new Map([[1, "#1c7ed6"]]),
+    densities: new Map<number, number | null>([
+      [1, 7850],
+      [2, null],
+    ]),
+  };
+
+  function Inspect({ tools, given = bodies }: { tools: { current: ViewerTools | null }; given?: typeof bodies | null }) {
+    const [faces, setFaces] = useState<ReadonlySet<number>>(new Set());
+    const [edges, setEdges] = useState<ReadonlySet<number>>(new Set());
+    const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
+    const [filter, setFilter] = useState<SelectionFilter>("faces");
+    return (
+      <Viewer
+        geometry={geometry({ bodyCount: 2, faceCount: 12 })}
+        selection={faces}
+        onSelectionChange={setFaces}
+        filter={filter}
+        onFilterChange={setFilter}
+        edgeSelection={edges}
+        onEdgeSelectionChange={setEdges}
+        bodySelection={picked}
+        onBodySelectionChange={setPicked}
+        tools={tools}
+        bodies={given}
+        onSignedOut={() => {}}
+      />
+    );
+  }
+  const start = async (given: typeof bodies | null = bodies) => {
+    serve(routes);
+    const tools: { current: ViewerTools | null } = { current: null };
+    render(<Inspect tools={tools} given={given} />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    if (view === undefined) throw new Error("No scene.");
+    return { view, tools };
+  };
+  const measured = () => screen.getByRole("region", { name: "Measure" });
+  const facts = (region: HTMLElement) =>
+    [...region.querySelectorAll(".viewer-facts dt")].map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
+
+  it("measures one face, then the distance and angle between two, with a line between them", async () => {
+    const { view, tools } = await start();
+    act(() => tools.current?.measure());
+    expect(measured().textContent).toContain("Pick a face for its size, or two faces");
+    act(() => view.events.onPick(6));
+    expect(facts(measured())).toEqual(["Face: Face 6", "Area: 6000 mm²"]);
+    expect(view.measureLines.at(-1)).toBeNull();
+    // The plate's bottom (z = 0) and the block's top (z = 30): 30 mm apart, parallel.
+    act(() => view.events.onPick(6));
+    act(() => view.events.onPick(5));
+    act(() => view.events.onPick(12));
+    expect(facts(measured())).toEqual([
+      "Between: Face 5 and Face 12",
+      "Least distance: 30 mm",
+      "dx, dy, dz: 0, 0, 30 mm",
+      "Angle: 0°",
+    ]);
+    const line = view.measureLines.at(-1);
+    expect(line?.[1][2]).toBeCloseTo(0.03, 6);
+    expect(line?.[0][2]).toBeCloseTo(0, 6);
+    // A third pick is one too many.
+    act(() => view.events.onPick(2));
+    expect(measured().textContent).toContain("3 faces are picked");
+    expect(view.measureLines.at(-1)).toBeNull();
+    // Closing takes the line away; so does the ribbon's Measure a second time.
+    act(() => tools.current?.measure());
+    expect(screen.queryByRole("region", { name: "Measure" })).toBeNull();
+  });
+
+  it("gives the angle between faces that meet, and measures bodies by their names", async () => {
+    const { view, tools } = await start();
+    act(() => tools.current?.measure());
+    act(() => view.events.onPick(2));
+    act(() => view.events.onPick(6));
+    expect(facts(measured())).toContain("Angle: 90°");
+    expect(facts(measured())).toContain("Least distance: 0 mm");
+    fireEvent.click(screen.getByRole("button", { name: /^Body/ }));
+    act(() => view.events.onPick(1));
+    act(() => view.events.onPick(2));
+    expect(facts(measured())).toEqual([
+      "Between: Base plate and Block",
+      "Least distance: 0 mm",
+      "dx, dy, dz: 0, 0, 0 mm",
+      "Angle: No angle between bodies.",
+    ]);
+  });
+
+  it("gives the mass properties of all bodies and of each, and says which body has no density", async () => {
+    const { tools } = await start();
+    act(() => tools.current?.mass());
+    const panel = screen.getByRole("region", { name: "Mass properties" });
+    // Without the block's density there is no total mass; the centre is of the volume:
+    // x = (60 000 x 50 + 8000 x 10) / 68 000 = 45.29 mm and so on.
+    expect(facts(panel)).toEqual([
+      "Volume: 68000 mm³",
+      "Mass: Needs a density for every body",
+      "Centre of volume: 45.29, 27.65, 6.765 mm",
+      "Box: 100 × 60 × 30 mm",
+    ]);
+    expect(panel.textContent).toContain("Block has no density yet");
+    fireEvent.change(within(panel).getByRole("combobox", { name: "Mass properties of" }), { target: { value: "1" } });
+    // The plate, steel: 0.471 kg; Ixx = 0.471 (60² + 10²) / 12 = 145.2 kg·mm², and so on.
+    expect(facts(panel)).toEqual([
+      "Volume: 60000 mm³",
+      "Mass: 0.471 kg",
+      "Centre of mass: 50, 30, 5 mm",
+      "Box: 100 × 60 × 10 mm",
+      "Ixx, Iyy, Izz: 145.2 kg·mm², 396.4 kg·mm², 533.8 kg·mm²",
+      // A box along the axes has no products of inertia; the sums' rounding is shown as 0.
+      "Pxy, Pyz, Pzx: 0 kg·mm², 0 kg·mm², 0 kg·mm²",
+    ]);
+  });
+
+  it("colours the bodies as the setup says, and isolates one from the Bodies list", async () => {
+    const { view } = await start();
+    // Faces 1 to 6 are the plate's, which is blue; the block keeps the viewer's grey.
+    expect([...(view.faceColours.at(-1) ?? new Map()).entries()]).toEqual([1, 2, 3, 4, 5, 6].map((tag) => [tag, "#1c7ed6"]));
+    fireEvent.click(screen.getByRole("button", { name: /^Bodies/ }));
+    const list = screen.getByRole("region", { name: "Bodies" });
+    expect(within(list).getByText("Base plate")).toBeTruthy();
+    fireEvent.click(within(list).getByRole("button", { name: "Show Base plate alone" }));
+    expect(view.hiddenFaces.at(-1)).toEqual([7, 8, 9, 10, 11, 12]);
+    expect((within(list).getByRole("button", { name: "Show Base plate alone" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(list).getByRole("button", { name: "Show all" }));
+    expect(view.hiddenFaces.at(-1)).toEqual([]);
+  });
+
+  it("isolates bodies for the setup's body panel through its tools", async () => {
+    const { view, tools } = await start();
+    act(() => tools.current?.isolate([2]));
+    expect(view.hiddenFaces.at(-1)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });

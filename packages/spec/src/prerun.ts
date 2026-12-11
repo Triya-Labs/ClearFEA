@@ -77,7 +77,7 @@ function removedBondBodies(spec: SimulationSpec, topology: TopologyTags): Set<nu
 export function unheldBodyMessages(spec: SimulationSpec, topology?: TopologyTags): string[] {
   const groups = unheldBodies(spec, topology);
   if (topology === undefined || groups.length === 0) return [];
-  const labels = bodyLabels(topology);
+  const labels = bodyLabels(topology, spec.bodies);
   const removed = removedBondBodies(spec, topology);
   return groups.map((group) => {
     const names = group.map((tag) => bodyName(tag, labels));
@@ -127,7 +127,7 @@ export function thermalBodyMessages(spec: SimulationSpec, topology?: TopologyTag
   const reached = spec.loads.filter(setsTemperature).flatMap((l) => l.faces);
   const groups = unreachedBodies(spec, topology, reached);
   if (topology === undefined || groups.length === 0) return [];
-  const labels = bodyLabels(topology);
+  const labels = bodyLabels(topology, spec.bodies);
   const removed = removedBondBodies(spec, topology);
   return groups.map((group) => {
     const names = group.map((tag) => bodyName(tag, labels));
@@ -290,7 +290,7 @@ export function preRunProblems(spec: SimulationSpec, topology?: TopologyTags): S
     add("materials", "There is no material. Add a material under Materials.");
   } else {
     // Named bodies are quoted, others go by their tag: Bodies "Base plate", 3 have ... (M4.1).
-    const labels = topology ? bodyLabels(topology) : new Map<number, string>();
+    const labels = topology ? bodyLabels(topology, spec.bodies) : new Map<number, string>();
     const unassigned = spec.bodies
       .filter((b) => b.material === null)
       .map((b) => {

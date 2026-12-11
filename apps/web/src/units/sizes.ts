@@ -26,6 +26,15 @@ export function useSizeUnits() {
     moment: (kgm2: number) => `${short(fromSi(kgm2, moment, "massMoment"))} ${moment}`,
     box: (box: Box) =>
       `${[0, 1, 2].map((i) => short(lengthOf((box.hi[i] as number) - (box.lo[i] as number)))).join(" × ")} ${length}`,
+    // The box's corners to four digits of its largest side: the kernel pads a box by a tolerance
+    // (about 1e-7 m), which would otherwise show as "-0.0001 mm" on a corner at the origin.
+    corners: (box: Box) => {
+      const extent = Math.max(...[0, 1, 2].map((i) => Math.abs((box.hi[i] as number) - (box.lo[i] as number))));
+      const step = extent > 0 ? 10 ** (Math.floor(Math.log10(extent)) - 3) : 0;
+      const snap = (at: readonly number[]) =>
+        `${at.map((v) => short(lengthOf(step > 0 ? Math.round(v / step) * step : v))).join(", ")} ${length}`;
+      return `from ${snap(box.lo)} to ${snap(box.hi)}`;
+    },
   };
 }
 

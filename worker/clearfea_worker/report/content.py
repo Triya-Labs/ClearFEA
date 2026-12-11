@@ -169,7 +169,7 @@ class _Builder:
         self.figures: dict[tuple[str, str], ReportJobFigure] = {
             (f.kind, f.item): f for f in params.figures
         }
-        self.body_labels = _body_labels(topology)
+        self.body_labels = _body_labels(topology, self.spec.bodies)
         self.face_bodies: dict[int, list[int]] = (
             {} if topology is None else {face.tag: face.bodies for face in topology.faces}
         )
@@ -923,17 +923,18 @@ def _texts(texts: list[ReportJobText]) -> list[Block]:
     return blocks
 
 
-def _body_labels(topology: Topology | None) -> dict[int, str]:
-    """The setup's name for each body, as bodyLabels in packages/spec/src/simulation.ts: its part
-    name, "Body <tag>" when it has none, and the tag added to a name several bodies share."""
+def _body_labels(topology: Topology | None, named: list | None = None) -> dict[int, str]:
+    """The setup's name for each body, as bodyLabels in packages/spec/src/simulation.ts: the name
+    the user gave it in the setup (M20.10e), else its part name, "Body <tag>" when it has neither,
+    and the tag added to a name several bodies share."""
     if topology is None:
         return {}
-    uses = Counter(b.name for b in topology.bodies if b.name is not None)
+    given = {b.tag: b.name for b in named or [] if getattr(b, "name", None)}
+    names = {b.tag: given.get(b.tag, b.name) for b in topology.bodies}
+    uses = Counter(name for name in names.values() if name is not None)
     return {
-        b.tag: f"Body {b.tag}"
-        if b.name is None
-        else (f"{b.name} (body {b.tag})" if uses[b.name] > 1 else b.name)
-        for b in topology.bodies
+        tag: f"Body {tag}" if name is None else (f"{name} (body {tag})" if uses[name] > 1 else name)
+        for tag, name in names.items()
     }
 
 

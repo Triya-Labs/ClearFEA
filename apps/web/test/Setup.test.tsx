@@ -75,6 +75,8 @@ vi.mock("../src/viewer/ModelView", () => ({
       scene.vertices.push(vertices === null ? null : vertices.map((v) => v.tag));
     }
     setVertexSelection() {}
+    setMeasureLine() {}
+    setFaceColours() {}
     setBoxSelect() {}
     cancelBox() {
       return false;
@@ -519,6 +521,80 @@ describe("setup tree", () => {
     fireEvent.click(tree().getByRole("button", { name: `${aluminium.name}, complete` }));
     expect(settings().getByRole("checkbox", { name: /^Body 2/ })).toHaveProperty("checked", true);
     expect(settings().getByRole("checkbox", { name: /^Base plate/ })).toHaveProperty("checked", false);
+  });
+
+  it("renames and colours a body, and shows its volume, mass, centre and box (M20.10e)", async () => {
+    const assembly = {
+      ...topology,
+      bodies: [
+        { tag: 1, name: "Base plate", faces: [3], volume: 6e-5, fingerprint: { centre: [0.05, 0.03, 0.005], size: 6e-5, type: "solid", neighbours: [] } },
+        { tag: 2, faces: [7], volume: 8e-6 },
+      ],
+      faces: topology.faces.map((face) => ({
+        ...face,
+        bodies: [face.tag === 3 ? 1 : 2],
+        // The kernel pads a box by about 1e-7 m; the corners are shown without it.
+        bbox: face.tag === 3 ? [-1e-7, -1e-7, -1e-7, 0.1000001, 0.0600001, 0.0100001] : [0, 0, 0.01, 0.02, 0.02, 0.03],
+      })),
+    };
+    // Steel of 7850 kg/m³: the plate of 6e-5 m³ is 0.471 kg.
+    const steel = { ...materialLibrary.materials[0], id: "steel", density: { value: 7850, unit: "kg/m³" } } as IsotropicMaterial;
+    const spec: SimulationSpec = {
+      ...emptySpec,
+      bodies: [
+        { tag: 1, material: "steel" },
+        { tag: 2, material: null },
+      ],
+      materials: [steel],
+    };
+    const { sent, route } = saves();
+    serve(
+      routes([simulation(spec)], {
+        "GET /api/geometries?projectId=p1": { status: 200, json: { geometries: [geometry({ bodyCount: 2 })] } },
+        "GET /api/geometries/g1/topology": { status: 200, json: assembly },
+        "PUT /api/simulations/s1/spec": route,
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Geometry, incomplete" }));
+    // The list gives each body's volume and mass.
+    const rows = within(settings().getByRole("table")).getAllByRole("row").map((row) => row.textContent);
+    expect(rows[1]).toContain("60000 mm³");
+    expect(rows[1]).toContain("0.471 kg");
+    expect(rows[2]).toContain("8000 mm³");
+    expect(rows[2]).toContain("Pick a material");
+
+    fireEvent.click(tree().getByRole("button", { name: "Base plate, complete" }));
+    const sizes = within(settings().getByLabelText("Sizes of the body"));
+    expect(sizes.getByText("0.471 kg")).toBeTruthy();
+    expect(sizes.getByText("50, 30, 5 mm")).toBeTruthy();
+    expect(sizes.getByText("100 × 60 × 10 mm, from 0, 0, 0 mm to 100, 60, 10 mm")).toBeTruthy();
+
+    // F2 puts the name ready to type over; the new name is the body's everywhere.
+    fireEvent.keyDown(window, { key: "F2" });
+    const name = settings().getByLabelText("Name") as HTMLInputElement;
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    fireEvent.change(name, { target: { value: "Floor plate" } });
+    fireEvent.change(settings().getByLabelText("Colour in the viewer"), { target: { value: "#1C7ED6" } });
+    expect(tree().getByRole("button", { name: "Floor plate, complete" })).toBeTruthy();
+    pressEnter();
+    await waitFor(() =>
+      expect(sent.at(-1)?.bodies).toEqual([
+        { tag: 1, material: "steel", name: "Floor plate", colour: "#1c7ed6" },
+        { tag: 2, material: null },
+      ]),
+    );
+    // An empty name, and back to grey, go back to the file's.
+    fireEvent.change(settings().getByLabelText("Name"), { target: { value: "" } });
+    fireEvent.click(settings().getByRole("button", { name: "Back to grey" }));
+    pressEnter();
+    await waitFor(() =>
+      expect(sent.at(-1)?.bodies).toEqual([
+        { tag: 1, material: "steel" },
+        { tag: 2, material: null },
+      ]),
+    );
+    expect(tree().getByRole("button", { name: "Base plate, complete" })).toBeTruthy();
   });
 
   it("lists the bonds between touching bodies, shows them in the viewer and saves each review (M4.2)", async () => {

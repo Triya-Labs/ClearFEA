@@ -152,6 +152,14 @@ A geometry's unit is locked once a simulation uses it; to change it, import the 
 
 A STEP file with several solid bodies is an assembly. **Bodies** on the Geometry tab, or Geometry in the tree, lists them by their part names, each with its material and whether it is solved.
 
+Each body's row also gives its volume and, once its material has a density, its mass. Choose a body to open its panel: **Name** renames it (**F2** goes to that field), and the name is used in the tree, the viewer and the report; clear it to go back to the part name in the file. **Colour in the viewer** paints the body's faces (**Back to grey** undoes it); the colour changes nothing in the analysis. The panel also shows the body's faces, volume, mass, centre of mass and box, and **Isolate in the viewer** shows that body alone. The viewer's own Bodies list has the same colours and an **Isolate** button per body.
+
+### Measure and mass properties
+
+**Measure** on the Geometry tab's Inspect group reads what is selected. One face gives its area, and a cylinder's radius; one edge its length, and a curved edge's radius; one vertex its place. Two entities give the least distance between them, with its x, y and z parts and an orange line between the two nearest points, and the angle between two flat faces, two straight edges or one of each. Distances are measured on the faceted model the viewer draws, so on curved faces they can be off by a few hundredths of a millimetre.
+
+**Mass properties** gives the volume, mass, centre of mass and moments of inertia (about the centre, along the global axes) of all bodies together or of one body chosen in the panel. Mass and moments need a density on the body's material; without one the panel gives the volume and centre of volume and says which body has none.
+
 ### Coordinate systems
 
 A force, a remote force and moment, gravity and a prescribed displacement are given along the global x, y and z axes unless you pick other axes. **Coordinate system** on the Geometry tab adds one: enter its x direction and any direction in its x-y plane, both in global axes (for example x along 1, 1, 0 for 45° between global x and y); the panel shows the three axes it gives and the viewer draws them as red, green and blue arrows. Then set **Axes** on the item to that system. A system an item uses cannot be deleted until the item's axes are changed. Results can be read in a system too (see [Results](#12-results)).

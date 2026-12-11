@@ -189,6 +189,14 @@ export interface BodyAssignment {
    * Id of an entry in materials; null until one is assigned.
    */
   material: ItemId | null;
+  /**
+   * The name the user gave the body (M20.10e, ADR-222), shown wherever the body is named instead of its part name from the STEP file. Absent while the body keeps the file's name, and in specs saved before M20.10e.
+   */
+  name?: string;
+  /**
+   * The colour the viewer draws the body in on the geometry and the mesh (M20.10e, ADR-222), as #rrggbb. Absent for the viewer's own grey, and in specs saved before M20.10e. Nothing but the viewer reads it.
+   */
+  colour?: string;
 }
 /**
  * A candidate bond of the geometry (topology.json bonds, M4.2) and what the user decided about it. A bond is identified by its two faces.
