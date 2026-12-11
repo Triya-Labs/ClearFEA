@@ -51,6 +51,10 @@ type Recorded = {
   hiddenFaces: number[][];
   /** Each setCamera call (M3.6). */
   cameras: CameraView[];
+  /** Each fitView call, each resetView call's direction and each setDisplayStyle call (M19.11d). */
+  fits: number;
+  resets: (readonly number[] | undefined)[];
+  styles: string[];
   /** Each setSwing call (M6.2), and its options (M17.2). */
   swings: (Float32Array | null)[];
   swingOptions: (SwingOptions | undefined)[];
@@ -68,7 +72,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     record: Recorded;
     constructor(_host: HTMLElement, events: ModelViewEvents) {
       if (scene.failToStart) throw new Error("no WebGL");
-      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], swings: [], swingOptions: [], colours: [], overlays: [], disposed: false };
+      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], fits: 0, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], disposed: false };
       scene.instances.push(this.record);
     }
     setMesh(mesh: DisplayMesh, _edges?: string, _keep?: boolean, bands?: Float32Array) {
@@ -138,9 +142,15 @@ vi.mock("../src/viewer/ModelView", () => ({
     setCamera(camera: CameraView) {
       this.record.cameras.push(camera);
     }
-    resetView() {}
-    fitView() {}
-    setDisplayStyle() {}
+    resetView(from?: readonly number[]) {
+      this.record.resets.push(from);
+    }
+    fitView() {
+      this.record.fits += 1;
+    }
+    setDisplayStyle(style: string) {
+      this.record.styles.push(style);
+    }
     onCamera() {
       return () => {};
     }
@@ -952,7 +962,7 @@ describe("hiding bodies (M3.6)", () => {
     expect(screen.getByRole("button", { name: "Bodies (1 of 2)" })).toBeTruthy();
     // Body 1 is the last one shown, so it cannot be hidden.
     expect(body(1).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Show all" }));
     await vi.waitFor(() => expect(view?.hiddenFaces.at(-1)).toEqual([]));
     expect(panel.isConnected).toBe(true);
   });
@@ -1783,5 +1793,236 @@ describe("expand selection (M19.11c)", () => {
     fireEvent.click(within(panel()).getByRole("button", { name: "Tangent faces" }));
     await vi.waitFor(() => expect(panel().textContent).toContain("No face to add"));
     expect(geometryReads()).toBe(1);
+  });
+});
+
+describe("hide, isolate, show all and the views (M19.11d)", () => {
+  const parts = {
+    ...topology,
+    bodies: [
+      { tag: 1, name: "Base", faces: [3], volume: 0.0001 },
+      { tag: 2, faces: [7], volume: 0.00005 },
+    ],
+    faces: topology.faces.map((face) => ({ ...face, bodies: [face.tag === 3 ? 1 : 2] })),
+    edges: [
+      { tag: 5, length: 0.1, bbox: [0, 0, 0, 0.1, 0, 0], faces: [3], points: [0, 0, 0, 0.1, 0, 0] },
+      { tag: 8, length: 0.0314, bbox: [0.04, 0.015, 0, 0.06, 0.035, 0], faces: [7], points: [0.06, 0.025, 0, 0.05, 0.035, 0, 0.04, 0.025, 0, 0.06, 0.025, 0] },
+    ],
+  };
+  const routes = {
+    "/api/geometries/g1/display": { status: 200, bytes: display },
+    "/api/geometries/g1/topology": { status: 200, json: parts },
+  };
+
+  /** The viewer with every selection, the filter and its tools held as the app holds them. */
+  function Picking({ tools }: { tools?: { current: ViewerTools | null } }) {
+    const [faces, setFaces] = useState<ReadonlySet<number>>(new Set());
+    const [edges, setEdges] = useState<ReadonlySet<number>>(new Set());
+    const [bodies, setBodies] = useState<ReadonlySet<number>>(new Set());
+    const [vertices, setVertices] = useState<ReadonlySet<number>>(new Set());
+    const [filter, setFilter] = useState<SelectionFilter>("faces");
+    return (
+      <>
+        <input aria-label="A field" />
+        <span data-testid="faces">{[...faces].sort().join(",")}</span>
+        <span data-testid="bodies">{[...bodies].sort().join(",")}</span>
+        <Viewer
+          geometry={geometry({ bodyCount: 2 })}
+          selection={faces}
+          onSelectionChange={setFaces}
+          filter={filter}
+          onFilterChange={setFilter}
+          edgeSelection={edges}
+          onEdgeSelectionChange={setEdges}
+          bodySelection={bodies}
+          onBodySelectionChange={setBodies}
+          vertexSelection={vertices}
+          onVertexSelectionChange={setVertices}
+          simulationId="s1"
+          tools={tools}
+          onSignedOut={() => {}}
+        />
+      </>
+    );
+  }
+  const key = (key: string, extra: Record<string, unknown> = {}) => fireEvent.keyDown(window, { key, ...extra });
+  const start = async (tools?: { current: ViewerTools | null }) => {
+    serve(routes);
+    render(<Picking tools={tools} />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    if (view === undefined) throw new Error("No scene.");
+    return view;
+  };
+
+  it("fits the model with a, F7 and F, in place of the browser's own use of F7", async () => {
+    const view = await start();
+    expect(key("a", { code: "KeyA" })).toBe(false);
+    expect(view.fits).toBe(1);
+    expect(key("F7", { code: "F7" })).toBe(false);
+    expect(view.fits).toBe(2);
+    key("f", { code: "KeyF" });
+    expect(view.fits).toBe(3);
+    // Ctrl+A is select all and Ctrl+F the face filter, not a fit; nothing fires in a field.
+    key("a", { code: "KeyA", ctrlKey: true });
+    key("f", { code: "KeyF", ctrlKey: true });
+    fireEvent.keyDown(screen.getByLabelText("A field"), { key: "a", code: "KeyA" });
+    expect(view.fits).toBe(3);
+    expect(screen.getByRole("button", { name: /Reset view/ }).getAttribute("title")).toContain("A, F7 or a double click");
+  });
+
+  it("looks from the cube's sides with the number pad, 0 for the isometric view", async () => {
+    const view = await start();
+    for (const [digit, from] of [
+      ["1", [0, 0, 1]],
+      ["3", [1, 0, 0]],
+      ["7", [-1, 0, 0]],
+      ["9", [0, 0, -1]],
+      ["2", [0, -1, 0]],
+      ["8", [0, 1, 0]],
+    ] as const) {
+      const before = view.resets.length;
+      expect(key(digit, { code: `Numpad${digit}` })).toBe(false);
+      expect(view.resets.slice(before)).toEqual([from]);
+    }
+    key("Insert", { code: "Numpad0" });
+    expect(view.resets.at(-1)).toBeUndefined();
+    // The cube's faces give the same views and name their keys.
+    const front = screen.getByRole("button", { name: "Front view" });
+    expect(front.getAttribute("title")).toBe("Look from the front (Numpad 1)");
+    fireEvent.click(screen.getByRole("button", { name: "Back view" }));
+    expect(view.resets.at(-1)).toEqual([0, 0, -1]);
+    expect(screen.getByRole("button", { name: "Isometric view" }).getAttribute("title")).toBe("Isometric view (Numpad 0)");
+  });
+
+  it("moves through the render modes with F6, in the Display style list's order", async () => {
+    const view = await start();
+    expect(view.styles.at(-1)).toBe("shadedEdges");
+    for (const style of ["shaded", "transparent", "hiddenLines", "shadedEdges"]) {
+      expect(key("F6", { code: "F6" })).toBe(false);
+      expect(view.styles.at(-1)).toBe(style);
+    }
+    key("F6", { code: "F6" });
+    fireEvent.click(screen.getByRole("button", { name: /^Style/ }));
+    expect((screen.getByRole("radio", { name: "Shaded" }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("hides the bodies of what is selected with F9, isolates them with Ctrl+F9 and shows all with Shift+F9", async () => {
+    const view = await start();
+    act(() => view.events.onPick(3));
+    expect(key("F9", { code: "F9" })).toBe(false);
+    expect(view.hiddenFaces.at(-1)).toEqual([3]);
+    expect(screen.getByText(/1 body hidden\. Still meshed and solved\./)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Bodies (1 of 2)" })).toBeTruthy();
+    // The face stays selected: hiding never changes a selection, which a setup item may own.
+    expect(screen.getByTestId("faces").textContent).toBe("3");
+    expect(key("F9", { code: "F9", shiftKey: true })).toBe(false);
+    expect(view.hiddenFaces.at(-1)).toEqual([]);
+    expect(screen.queryByText(/hidden\. Still meshed/)).toBeNull();
+    // Ctrl+F9 with face 7 selected shows its body alone, and says so when it already is.
+    key("Escape");
+    act(() => view.events.onPick(7));
+    expect(key("F9", { code: "F9", ctrlKey: true })).toBe(false);
+    expect(view.hiddenFaces.at(-1)).toEqual([3]);
+    key("F9", { code: "F9", ctrlKey: true });
+    expect(screen.getByText("Only those bodies are shown already.")).toBeTruthy();
+    // With nothing selected, hiding says what to do.
+    key("Escape");
+    key("F9", { code: "F9" });
+    expect(screen.getByText("Select something first: hiding works on what is selected.")).toBeTruthy();
+    expect(view.hiddenFaces.at(-1)).toEqual([3]);
+  });
+
+  it("hides the bodies of edges and vertices with F9, and never the last body shown", async () => {
+    const view = await start();
+    key("e", { code: "KeyE", ctrlKey: true });
+    act(() => view.events.onPick(8));
+    key("F9", { code: "F9" });
+    expect(view.hiddenFaces.at(-1)).toEqual([7]);
+    act(() => view.events.onPick(5));
+    key("F9", { code: "F9" });
+    expect(view.hiddenFaces.at(-1)).toEqual([7]);
+    expect(screen.getByText(/The last bodies shown cannot all be hidden/)).toBeTruthy();
+    // `h` hides no edge on its own and says how to hide its body.
+    key("h", { code: "KeyH" });
+    expect(screen.getByText("Edges and vertices are not hidden on their own. F9 hides their bodies.")).toBeTruthy();
+  });
+
+  it("hides the faces selected with F8 and h, and shows them with Shift+F8", async () => {
+    const view = await start();
+    act(() => view.events.onPick(7));
+    expect(key("F8", { code: "F8" })).toBe(false);
+    expect(view.hiddenFaces.at(-1)).toEqual([7]);
+    expect(screen.getByText(/^ ?1 face hidden\. Still meshed and solved\./)).toBeTruthy();
+    // Bodies stay as they were: the list counts both shown.
+    expect(screen.getByRole("button", { name: "Bodies" })).toBeTruthy();
+    key("F8", { code: "F8", shiftKey: true });
+    expect(view.hiddenFaces.at(-1)).toEqual([]);
+    expect(key("h", { code: "KeyH" })).toBe(false);
+    expect(view.hiddenFaces.at(-1)).toEqual([7]);
+    // The last face shown cannot be hidden.
+    act(() => view.events.onPick(3));
+    key("F8", { code: "F8" });
+    expect(view.hiddenFaces.at(-1)).toEqual([7]);
+    expect(screen.getByText(/The faces shown cannot all be hidden/)).toBeTruthy();
+    // With bodies picked, F8 says to pick faces and `h` hides the bodies.
+    key("b", { code: "KeyB", ctrlKey: true });
+    act(() => view.events.onPick(1));
+    key("F8", { code: "F8" });
+    expect(screen.getByText(/F8 hides faces: pick them with the Face filter/)).toBeTruthy();
+    expect(view.hiddenFaces.at(-1)).toEqual([7]);
+    key("h", { code: "KeyH" });
+    expect(view.hiddenFaces.at(-1)).toEqual([3, 7]);
+    expect(screen.getByText(/1 body and 1 face hidden/)).toBeTruthy();
+  });
+
+  it("shows every hidden body and face from the line that counts them and from the Tools tab's Show all", async () => {
+    const tools: { current: ViewerTools | null } = { current: null };
+    const view = await start(tools);
+    act(() => view.events.onPick(7));
+    key("F8", { code: "F8" });
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(view.hiddenFaces.at(-1)).toEqual([]);
+    key("F8", { code: "F8" });
+    expect(view.hiddenFaces.at(-1)).toEqual([7]);
+    act(() => tools.current?.showAll());
+    expect(view.hiddenFaces.at(-1)).toEqual([]);
+    // Named views opens the saved views.
+    serve({ ...routes, "/api/simulations/s1/views": { status: 200, json: { views: [] } } });
+    act(() => tools.current?.views?.());
+    expect(await screen.findByText(/No saved views yet/)).toBeTruthy();
+  });
+
+  it("keeps faces hidden while the drawing moves between the geometry and its mesh, and drops them for another geometry", async () => {
+    serve({
+      ...routes,
+      "/api/meshes/m1/display": { status: 200, bytes: display },
+      "/api/geometries/g2/display": { status: 200, bytes: display },
+      "/api/geometries/g2/topology": { status: 200, json: parts },
+    });
+    const mesh = { id: "m1", geometryId: "g1", size: { value: 5, unit: "mm" }, order: 2, local: [], status: "ready", problem: null, nodeCount: 7108, elementCount: 4000, quality: null, edgesKept: true, createdAt: "2026-10-15T12:00:00.000Z" } as const;
+    function Drawn({ id, meshed }: { id: string; meshed: boolean }) {
+      const [faces, setFaces] = useState<ReadonlySet<number>>(new Set());
+      return (
+        <Viewer
+          geometry={geometry({ id, bodyCount: 2 })}
+          mesh={meshed ? { ...mesh, local: [] } : null}
+          selection={faces}
+          onSelectionChange={setFaces}
+          onSignedOut={() => {}}
+        />
+      );
+    }
+    const { rerender } = render(<Drawn id="g1" meshed={false} />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    act(() => view?.events.onPick(7));
+    key("F8", { code: "F8" });
+    expect(view?.hiddenFaces.at(-1)).toEqual([7]);
+    rerender(<Drawn id="g1" meshed />);
+    await screen.findByText(/^Mesh: /);
+    expect(view?.hiddenFaces.at(-1)).toEqual([7]);
+    rerender(<Drawn id="g2" meshed={false} />);
+    await vi.waitFor(() => expect(view?.hiddenFaces.at(-1)).toEqual([]));
   });
 });

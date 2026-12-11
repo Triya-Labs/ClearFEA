@@ -3,10 +3,12 @@
 // camera: ModelView reports its direction after every redraw and these set a CSS transform on
 // their own elements, so orbiting re-renders no React tree. A click on a face of the cube looks at
 // the model from that side (y is up, as in the viewer's isometric view); the button under it goes
-// back to the isometric view.
+// back to the isometric view. The number pad gives the same views (SPEC 3.5; M19.11d, ADR-202):
+// the directions are VIEW_DIRECTIONS, which the cube and the keys share.
 
 import { Home } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { numpadOf, type ViewName } from "../commands/view";
 import type { CameraBasis } from "./ModelView";
 
 /** Subscribes to the camera's direction; returns a function that unsubscribes. */
@@ -14,15 +16,26 @@ export type CameraSubscribe = (listener: (basis: CameraBasis) => void) => () => 
 
 type Direction = readonly [number, number, number];
 
-/** The faces of the cube: the direction the camera looks from, and how to place the face in
- * the cube's CSS space, where x is right, y is down and z points at the viewer. */
-const FACES: { label: string; from: Direction; transform: string }[] = [
-  { label: "Front", from: [0, 0, 1], transform: "translateZ(var(--cube-half))" },
-  { label: "Back", from: [0, 0, -1], transform: "rotateY(180deg) translateZ(var(--cube-half))" },
-  { label: "Right", from: [1, 0, 0], transform: "rotateY(90deg) translateZ(var(--cube-half))" },
-  { label: "Left", from: [-1, 0, 0], transform: "rotateY(-90deg) translateZ(var(--cube-half))" },
-  { label: "Top", from: [0, 1, 0], transform: "rotateX(90deg) translateZ(var(--cube-half))" },
-  { label: "Bottom", from: [0, -1, 0], transform: "rotateX(-90deg) translateZ(var(--cube-half))" },
+/** The direction the camera looks from for each side, y up as in the viewer; the isometric view
+ * is ModelView's own default direction. */
+export const VIEW_DIRECTIONS: Readonly<Record<Exclude<ViewName, "isometric">, Direction>> = {
+  front: [0, 0, 1],
+  back: [0, 0, -1],
+  right: [1, 0, 0],
+  left: [-1, 0, 0],
+  top: [0, 1, 0],
+  bottom: [0, -1, 0],
+};
+
+/** The faces of the cube: its view, and how to place the face in the cube's CSS space, where x
+ * is right, y is down and z points at the viewer. */
+const FACES: { label: string; view: Exclude<ViewName, "isometric">; transform: string }[] = [
+  { label: "Front", view: "front", transform: "translateZ(var(--cube-half))" },
+  { label: "Back", view: "back", transform: "rotateY(180deg) translateZ(var(--cube-half))" },
+  { label: "Right", view: "right", transform: "rotateY(90deg) translateZ(var(--cube-half))" },
+  { label: "Left", view: "left", transform: "rotateY(-90deg) translateZ(var(--cube-half))" },
+  { label: "Top", view: "top", transform: "rotateX(90deg) translateZ(var(--cube-half))" },
+  { label: "Bottom", view: "bottom", transform: "rotateX(-90deg) translateZ(var(--cube-half))" },
 ];
 
 /**
@@ -68,16 +81,24 @@ export function ViewCube({
               type="button"
               className="view-cube-face"
               style={{ transform: face.transform }}
-              title={`Look from the ${face.label.toLowerCase()}`}
+              title={`Look from the ${face.label.toLowerCase()} (${numpadOf(face.view)})`}
               aria-label={`${face.label} view`}
-              onClick={() => onLookFrom(face.from)}
+              aria-keyshortcuts={numpadOf(face.view).replace(" ", "")}
+              onClick={() => onLookFrom(VIEW_DIRECTIONS[face.view])}
             >
               {face.label}
             </button>
           ))}
         </div>
       </div>
-      <button type="button" className="view-cube-home" title="Isometric view" aria-label="Isometric view" onClick={onIsometric}>
+      <button
+        type="button"
+        className="view-cube-home"
+        title={`Isometric view (${numpadOf("isometric")})`}
+        aria-label="Isometric view"
+        aria-keyshortcuts="Numpad0"
+        onClick={onIsometric}
+      >
         <Home size={14} />
       </button>
     </fieldset>
