@@ -531,7 +531,7 @@ For every task of this milestone:
 
 Only one task at a time changes the viewer (`apps/web/src/viewer/`, `apps/web/src/layout/Viewer.tsx`).
 
-- [ ] M19.11a **Selection filter.**
+- [x] M19.11a **Selection filter.**
   - Changes: `apps/web/src/viewer/ModelView.ts`, `apps/web/src/layout/Viewer.tsx`, `apps/web/src/commands/`.
   - Implements: SPEC 3.3 (selection filter toolbar), 13.1 (viewer toolbar), 13.10 (Ctrl+B, F, E, P and 1 to 4; Ctrl+A; I). Bodies, faces, edges and vertices are picked by the filter, which is chosen by itself when only one applies; picking bodies and vertices is new. Selection information on I.
   - Exit: unit tests for each filter and key; a panel that asks for faces still gets faces; `make e2e` green (E-09 and E-11 pick edges and faces).

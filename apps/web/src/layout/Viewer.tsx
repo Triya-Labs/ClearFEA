@@ -1085,7 +1085,8 @@ export function whyNot(
 }
 
 /**
- * The selection filter on the viewer toolbar (SPEC 3.3, 13.1; M19.11a): one button for each of
+ * The selection filter, the viewer's own toolbar at its top left (SPEC 3.3, 13.1; M19.11a), over
+ * the hover line: one button for each of
  * bodies, faces, edges and vertices, the one in force pressed. A filter that does not apply now
  * is greyed and says why; when only one applies it is in force by itself.
  */
@@ -1113,7 +1114,7 @@ function FilterTools({
           <button
             key={entry.id}
             type="button"
-            className="tool"
+            className="viewer-filter-tool"
             aria-pressed={inForce === entry.id}
             aria-keyshortcuts={`${entry.shortcut} ${entry.digit}`}
             disabled={why !== null}
@@ -1122,8 +1123,8 @@ function FilterTools({
             }
             onClick={() => onChoose(entry.id)}
           >
-            <Icon size={18} aria-hidden="true" />
-            <span className="tool-label">{entry.name}</span>
+            <Icon size={14} aria-hidden="true" />
+            {entry.name}
           </button>
         );
       })}
@@ -2234,6 +2235,9 @@ export function Viewer({
       {shown && (
         <>
           <div className="viewer-chips">
+            {apply.length > 0 && (
+              <FilterTools apply={apply} inForce={inForce} takes={takes} edgesKnown={model?.edges != null} onChoose={onFilterChange} />
+            )}
             <div className="viewer-hover" aria-live="polite">
               {previewing ? "Preview read in your browser" : hovered !== null ? describe(hovered) : ""}
             </div>
@@ -2251,9 +2255,6 @@ export function Viewer({
           />
           <AxisTriad subscribe={subscribe} />
           <div className="viewer-toolbar" role="toolbar" aria-label="View tools" aria-orientation="vertical">
-            {apply.length > 0 && (
-              <FilterTools apply={apply} inForce={inForce} takes={takes} edgesKnown={model?.edges != null} onChoose={onFilterChange} />
-            )}
             <button type="button" className="tool" title="Isometric view of the whole model (F frames it from where you look)" onClick={() => view.current?.resetView()}>
               <Maximize size={18} aria-hidden="true" />
               <span className="tool-label">Reset view</span>

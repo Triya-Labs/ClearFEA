@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The selection filter (SPEC 3.3, 13.1, 13.10; M19.11a, ADR-199): what a click in the viewer
-// picks, bodies, faces, edges or vertices. The viewer toolbar draws the four filters from this
+// picks, bodies, faces, edges or vertices. The viewer draws the four filters, a toolbar of their own, from this
 // list, and Ctrl+B, Ctrl+F, Ctrl+E, Ctrl+P and the keys 1 to 4 choose them. A filter applies when
 // the open panel takes what it picks and the viewer can pick it: edges and vertices only on the
 // geometry itself, nothing on results. When only one applies it is chosen by itself; otherwise

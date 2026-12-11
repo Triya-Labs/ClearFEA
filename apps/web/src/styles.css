@@ -2255,6 +2255,50 @@ fieldset.field {
   max-width: 100%;
 }
 
+/* The selection filter (M19.11a): four buttons in a row over the hover line, the one in force
+   pressed. A filter that does not apply is greyed. */
+.viewer-filter {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.viewer-filter-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.viewer-filter-tool:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.viewer-filter-tool[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.viewer-filter-tool:disabled {
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .viewer-hover:empty {
   display: none;
 }
@@ -2454,25 +2498,6 @@ fieldset.field {
   box-shadow: var(--focus);
 }
 
-/* The selection filter (M19.11a): its four tools, set off from the view tools below them. */
-.viewer-filter {
-  min-width: 0;
-  padding: 0;
-  border: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-bottom: 4px;
-  margin: 0 0 2px;
-  border-bottom: 1px solid var(--glass-border);
-}
-
-.tool:disabled {
-  color: var(--muted);
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
 /* The checkbox covers its tool, so a click anywhere on the tool lands on it. */
 .tool-check {
   position: absolute;
@@ -2657,6 +2682,13 @@ fieldset.field {
 .viewer-probes button {
   padding: 2px 10px;
   border-radius: var(--radius-pill);
+}
+
+.viewer-selection button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .viewer-probes {
