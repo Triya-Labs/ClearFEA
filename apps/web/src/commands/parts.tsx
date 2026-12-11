@@ -18,6 +18,7 @@ export function Command({
   primary = false,
   greyed = false,
   tag,
+  shortcut,
 }: {
   icon: LucideIcon;
   label: string;
@@ -34,6 +35,8 @@ export function Command({
   greyed?: boolean;
   /** A word drawn under the label, such as "planned" for a command of a later block. */
   tag?: string;
+  /** Its key as SPEC 13.10 writes it, for a command that has one (M19.12a). */
+  shortcut?: string;
 }) {
   return (
     <button
@@ -42,6 +45,7 @@ export function Command({
       aria-current={active ? "true" : undefined}
       aria-pressed={pressed}
       aria-disabled={greyed ? "true" : undefined}
+      aria-keyshortcuts={shortcut?.replace("Ctrl+", "Control+").replace(" ", "")}
       title={title}
       disabled={disabled}
       onClick={greyed ? undefined : onClick}

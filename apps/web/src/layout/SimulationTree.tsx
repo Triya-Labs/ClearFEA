@@ -13,6 +13,9 @@
 // Since the UI redesign (ADR-094) each row has an icon for its kind of item.
 // In Simple mode a row whose L2 or L3 settings are not their defaults carries the "advanced
 // settings changed" badge, so that nothing is hidden from a reviewer (SPEC 0.6, M19.2d).
+// F3, or the search button by the tree's title, finds rows by their names (SPEC 13.10, M19.12a):
+// the rows that hold what is typed are marked, and Enter opens the next of them (Shift+Enter the
+// one before); Esc closes the find field.
 
 import {
   chosenMeshId,
@@ -40,13 +43,15 @@ import {
   Palette,
   Play,
   Scan,
+  Search,
   Settings2,
   Shapes,
   SlidersHorizontal,
   Thermometer,
+  X,
   Zap,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { createContext, type KeyboardEvent, type ReactNode, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ADVANCED_CHANGED } from "../commands/modes";
 import { runName } from "../setup/RunsPanel";
 import {
@@ -69,6 +74,15 @@ export const markLabels: Record<Mark, string> = {
   incomplete: "incomplete",
   error: "has a problem",
 };
+
+/** Whether a row's name holds what is typed in the find field: letter case and runs of spaces aside. */
+export function matchesFind(label: string, text: string): boolean {
+  const wanted = text.trim().replace(/\s+/g, " ").toLowerCase();
+  return wanted !== "" && label.replace(/\s+/g, " ").toLowerCase().includes(wanted);
+}
+
+/** What is typed in the tree's find field, which every row reads. */
+const FindText = createContext("");
 
 /** The icon of each fixed node of the open simulation. */
 const NODE_ICONS: Record<TreeNodeId, LucideIcon> = {
@@ -119,10 +133,12 @@ function Row({
 }) {
   const mark = status === null ? null : (status?.mark ?? "incomplete");
   const changed = advanced !== undefined && advanced.length > 0;
+  const found = matchesFind(label, useContext(FindText));
   return (
     <button
       type="button"
-      className={`tree-row tree-depth-${depth}`}
+      className={`tree-row tree-depth-${depth}${found ? " tree-row-found" : ""}`}
+      data-found={found ? "" : undefined}
       aria-current={current ? "true" : undefined}
       aria-label={[
         badge === undefined ? label : `${label} (${badge})`,
@@ -176,6 +192,7 @@ export function SimulationTree({
   shownRunId = null,
   onPickRun,
   advanced,
+  findAsked = 0,
 }: {
   /** The open project's name, the tree's title; null while it loads. */
   projectName: string | null;
@@ -210,8 +227,57 @@ export function SimulationTree({
   onPickRun?: (id: string) => void;
   /** In Simple mode, the rows whose L2 or L3 settings are not their defaults, with what differs (M19.2d). */
   advanced?: ReadonlyMap<string, readonly string[]>;
+  /** Counts the presses of F3: each one opens the find field and gives it the keys (M19.12a). */
+  findAsked?: number;
 }) {
   const open = setup.kind === "open" ? setup : null;
+  const nav = useRef<HTMLElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const [finding, setFinding] = useState(false);
+  const [findText, setFindText] = useState("");
+  const [foundCount, setFoundCount] = useState(0);
+  const findId = useId();
+  useEffect(() => {
+    if (findAsked === 0) return;
+    setFinding(true);
+  }, [findAsked]);
+  useEffect(() => {
+    if (!finding) return;
+    void findAsked;
+    field.current?.focus();
+    field.current?.select();
+  }, [finding, findAsked]);
+  // How many rows hold what is typed, counted from what is drawn, which every render may change;
+  // only while the find field is open.
+  useLayoutEffect(() => {
+    if (!finding) return;
+    setFoundCount(nav.current?.querySelectorAll(".tree-row[data-found]").length ?? 0);
+  });
+  const closeFind = () => {
+    setFinding(false);
+    setFindText("");
+    nav.current?.querySelector<HTMLButtonElement>('.tree-row[aria-current="true"]')?.focus();
+  };
+  /** Opens the row found after the one open (before it with `back`), round to the first. */
+  const openFound = (back: boolean) => {
+    const rows = [...(nav.current?.querySelectorAll<HTMLButtonElement>(".tree-row[data-found]") ?? [])];
+    if (rows.length === 0) return;
+    const at = rows.findIndex((row) => row.getAttribute("aria-current") === "true");
+    const next = at === -1 ? (back ? rows.length - 1 : 0) : (at + (back ? -1 : 1) + rows.length) % rows.length;
+    const row = rows[next];
+    row?.click();
+    row?.scrollIntoView?.({ block: "nearest" });
+  };
+  const onFindKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      openFound(event.shiftKey);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeFind();
+    }
+  };
   const row = (id: string, label: string, icon: LucideIcon, depth = 0, status = statuses.get(id), badge?: string) => (
     <Row
       id={id}
@@ -230,8 +296,42 @@ export function SimulationTree({
     return { mark: geometryMarks[shown.status], notes: shown.status === "failed" && shown.problem ? [shown.problem] : [] };
   };
   return (
-    <nav className="pane pane-tree" aria-label="Simulation tree">
-      <h2 className="pane-title">{projectName ?? "Project"}</h2>
+    <nav ref={nav} className="pane pane-tree" aria-label="Simulation tree">
+      <div className="tree-head">
+        <h2 className="pane-title">{projectName ?? "Project"}</h2>
+        <button
+          type="button"
+          className="tree-find-open"
+          aria-label="Find in tree"
+          aria-keyshortcuts="F3"
+          aria-pressed={finding}
+          title="Find in tree (F3)"
+          onClick={() => (finding ? closeFind() : setFinding(true))}
+        >
+          <Search size={14} aria-hidden="true" />
+        </button>
+      </div>
+      {finding && (
+        <div className="tree-find">
+          <input
+            ref={field}
+            type="text"
+            aria-label="Find in tree"
+            aria-describedby={findId}
+            placeholder="Find in tree"
+            value={findText}
+            onChange={(event) => setFindText(event.target.value)}
+            onKeyDown={onFindKey}
+          />
+          <button type="button" className="tree-find-close" aria-label="Close find" title="Close find (Esc)" onClick={closeFind}>
+            <X size={13} aria-hidden="true" />
+          </button>
+          <span id={findId} className="tree-find-count" aria-live="polite">
+            {findText.trim() === "" ? "Type a name; Enter opens the next row found" : foundCount === 0 ? "Nothing found" : `${foundCount} found; Enter opens the next`}
+          </span>
+        </div>
+      )}
+      <FindText.Provider value={finding ? findText : ""}>
       <ul className="tree">
         <li>
           <Row
@@ -315,6 +415,7 @@ export function SimulationTree({
           )}
         </li>
       </ul>
+      </FindText.Provider>
       {setup.kind === "none" && geometry !== null && geometry.status !== "failed" && geometry.status !== "ready" && (
         <p className="pane-empty tree-note">Confirm the geometry's length unit to start the setup.</p>
       )}

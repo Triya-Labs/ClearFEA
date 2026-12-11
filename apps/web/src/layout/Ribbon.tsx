@@ -62,7 +62,8 @@ function drawn<Context>(entry: CommandEntry<Context>, context: Context): ReactNo
     <Command
       icon={state.icon ?? entry.icon}
       label={state.label ?? entry.name}
-      title={state.tooltip ?? entry.tooltip}
+      title={state.tooltip ?? (entry.shortcut === null ? entry.tooltip : `${entry.tooltip} (${entry.shortcut})`)}
+      shortcut={entry.shortcut ?? undefined}
       disabled={state.disabled ?? false}
       active={state.active ?? false}
       pressed={state.pressed}

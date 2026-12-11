@@ -82,7 +82,7 @@ export function CoordinateSystemPanel({
     <section className="setup-panel" aria-label="Coordinate system">
       <h2 className="pane-title">Coordinate system</h2>
       <Notes status={status} />
-      <TextField label="Name" value={system.name} onChange={(name) => set({ name })} />
+      <TextField label="Name" rename value={system.name} onChange={(name) => set({ name })} />
       <p className="field-hint">
         A Cartesian system: x along the x direction, y at right angles to it in the plane of the two directions, z
         at right angles to both (right-handed). Directions are in global axes and of any length.

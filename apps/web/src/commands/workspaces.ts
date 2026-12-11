@@ -22,6 +22,8 @@ export type WorkspaceEntry = {
   purpose: string;
   /** Its own tabs; the Tools tab follows them in every workspace. */
   tabs: readonly WorkspaceTab[];
+  /** Its key as SPEC 13.10 writes it (M19.12a). */
+  shortcut: string;
 };
 
 export const TOOLS_TAB: WorkspaceTab = { name: "Tools", groups: ["Model", "File", "View", "History", "Help"] };
@@ -30,6 +32,7 @@ export const TOOLS_TAB: WorkspaceTab = { name: "Tools", groups: ["Model", "File"
 export const WORKSPACES: readonly WorkspaceEntry[] = [
   {
     id: "prepare",
+    shortcut: "Ctrl+1",
     name: "Prepare",
     purpose: "Getting from a STEP file to a model worth meshing, and meshing it",
     tabs: [
@@ -39,6 +42,7 @@ export const WORKSPACES: readonly WorkspaceEntry[] = [
   },
   {
     id: "model",
+    shortcut: "Ctrl+2",
     name: "Model",
     purpose: "Describing the physics",
     tabs: [
@@ -51,12 +55,14 @@ export const WORKSPACES: readonly WorkspaceEntry[] = [
   },
   {
     id: "solve",
+    shortcut: "Ctrl+3",
     name: "Solve",
     purpose: "Checking, estimating, running, watching",
     tabs: [{ name: "Solve", groups: ["Check", "Run", "Solver", "Files", "Runs"] }],
   },
   {
     id: "results",
+    shortcut: "Ctrl+4",
     name: "Results",
     purpose: "Reading results and making the report",
     tabs: [
@@ -77,10 +83,9 @@ export function tabsOf(id: Workspace): readonly WorkspaceTab[] {
   return [...workspaceEntry(id).tabs, TOOLS_TAB];
 }
 
-/** The workspace Ctrl+1 to Ctrl+4 opens, or null for another key. */
-export function workspaceOfKey(key: string): Workspace | null {
-  const index = ["1", "2", "3", "4"].indexOf(key);
-  return WORKSPACES[index]?.id ?? null;
+/** The workspace a key opens (Ctrl+1 to Ctrl+4, written as keyName writes it), or null for another key. */
+export function workspaceOfKey(key: string | null): Workspace | null {
+  return WORKSPACES.find((workspace) => workspace.shortcut === key)?.id ?? null;
 }
 
 /** Where a tree node's commands are: its workspace and the tab of it. */

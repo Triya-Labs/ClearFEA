@@ -67,6 +67,7 @@ export function Shell({ workspace, shown, result }: { workspace: Workspace; show
     cancel: null,
     onHome: nothing,
     onNewProject: nothing,
+    onKeyboardMap: nothing,
     units: { value: "metric-mm", systems: UNIT_SYSTEMS, onChange: nothing, disabled: false },
     tools: { current: null },
     ...shown,

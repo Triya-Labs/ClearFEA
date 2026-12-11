@@ -40,12 +40,15 @@ import { type FirstRun, HomePage } from "./home/HomePage";
 import { VisitorHome } from "./home/VisitorHome";
 import { storeThumbnail } from "./home/thumbnail";
 import { TestJobs } from "./jobs/TestJobs";
+import { inField, keyName, shellKeyOf } from "./commands/keys";
+import { commandOfKey } from "./commands/keymap";
 import { advancedChanges, DEFAULT_MODE, ModeContext, modeOf } from "./commands/modes";
 import { type SelectionFilter, takesOf } from "./commands/selection";
 import type { WorkbenchContext, Workspace } from "./commands/types";
 import { placeOf, workspaceEntry, workspaceMarks, workspaceOfKey } from "./commands/workspaces";
 import { AppHeader, WorkspaceSwitcher } from "./layout/AppHeader";
 import { Dock, type DockTab, MessagePop, usePoppedMessages } from "./layout/Dock";
+import { KeyboardMap } from "./layout/KeyboardMap";
 import { AdvancedNote } from "./layout/AdvancedNote";
 import { ModeSwitch } from "./layout/ModeSwitch";
 import { AppMenu, HelpMenu, UserMenu } from "./layout/HeaderMenus";
@@ -636,6 +639,12 @@ function Workbench({
   // viewer alone on the screen (F11), and the bottom dock with its tab shown. None is stored.
   const [ribbonCollapsed, setRibbonCollapsed] = useState(false);
   const [viewerFull, setViewerFull] = useState(false);
+  // The keyboard map (SPEC 13.10, 18.6; M19.12a), open over the workbench; F2 and F3 ask the
+  // settings panel's name field and the tree's find field for the keys, counted so that every
+  // press asks again.
+  const [keyboardMapOpen, setKeyboardMapOpen] = useState(false);
+  const [renameAsked, setRenameAsked] = useState(0);
+  const [findAsked, setFindAsked] = useState(0);
   const [dockOpen, setDockOpen] = useState(false);
   const [dockTab, setDockTab] = useState<DockTab>("messages");
   const [resultChoice, setResultChoice] = useState<ResultChoice>({
@@ -1388,34 +1397,70 @@ function Workbench({
     units: resultUnits,
   });
 
-  // Ctrl+1 to Ctrl+4 move between the workspaces by hand (SPEC 13.2 rule 2, 13.10); Ctrl+F1
-  // folds the ribbon to its tabs and F11 gives the viewer the whole screen (13.1, 13.10).
+  // The workbench's keys (SPEC 13.10; M19.12a, ADR-203), each read from the entry that carries
+  // it: Ctrl+1 to Ctrl+4 move between the workspaces by hand (13.2 rule 2); Ctrl+F1 folds the
+  // ribbon to its tabs and F11 gives the viewer the whole screen (13.1); F2 renames the item open
+  // and F3 finds a row of the tree; a ribbon command's key starts it as its button does, when the
+  // mode shows it and it can be used now. The viewer's own keys are the viewer's. No key fires
+  // while a field is being typed in or a dialog is open.
+  const keyContext = useRef<{ context: WorkbenchContext; mode: InterfaceMode } | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.altKey || event.shiftKey || event.metaKey) return;
-      if (event.key === "F11" && !event.ctrlKey) {
+      if (inField(event.target)) return;
+      const shell = shellKeyOf(event);
+      switch (shell?.id) {
+        case "shell.full":
+          event.preventDefault();
+          setViewerFull((was) => !was);
+          return;
+        case "shell.escape":
+          setViewerFull(false);
+          return;
+        case "shell.ribbon":
+          event.preventDefault();
+          setRibbonCollapsed((was) => !was);
+          return;
+        case "tree.rename":
+          event.preventDefault();
+          setSettingsShown(true);
+          setRenameAsked((was) => was + 1);
+          return;
+        case "tree.find":
+          event.preventDefault();
+          setTreeShown(true);
+          setFindAsked((was) => was + 1);
+          return;
+      }
+      const next = workspaceOfKey(keyName(event));
+      if (next !== null) {
         event.preventDefault();
-        setViewerFull((was) => !was);
+        setWorkspace(next);
         return;
       }
-      if (event.key === "Escape" && !event.ctrlKey) {
-        setViewerFull(false);
-        return;
-      }
-      if (!event.ctrlKey) return;
-      if (event.key === "F1") {
-        event.preventDefault();
-        setRibbonCollapsed((was) => !was);
-        return;
-      }
-      const next = workspaceOfKey(event.key);
-      if (next === null) return;
+      const now = keyContext.current;
+      if (now === null) return;
+      const entry = commandOfKey(event, now.mode);
+      if (entry === null || entry.needs !== "workbench" || entry.kind !== "action") return;
       event.preventDefault();
-      setWorkspace(next);
+      const state = entry.state?.(now.context) ?? {};
+      if (state.hidden || state.disabled) return;
+      entry.run(now.context);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // F2: the settings panel's name field of the item open takes the keys, its text selected.
+  useEffect(() => {
+    if (renameAsked === 0) return;
+    const frame = window.requestAnimationFrame(() => {
+      const fields = [...document.querySelectorAll<HTMLInputElement>(".pane-settings input[data-rename]")];
+      const field = fields.find((input) => input.closest("[hidden]") === null && !input.disabled);
+      field?.focus();
+      field?.select();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [renameAsked]);
 
   // Finishing a step offers the next workspace and moves nowhere by itself (SPEC 13.2 rule 4): a
   // mesh that becomes ready while Prepare is shown offers Model, and a run that finishes with
@@ -1667,7 +1712,9 @@ function Workbench({
       disabled: project.saving,
     },
     tools: viewerTools,
+    onKeyboardMap: () => setKeyboardMapOpen(true),
   };
+  keyContext.current = { context: commandContext, mode };
 
   return (
     <ModeContext.Provider value={mode}>
@@ -1737,6 +1784,7 @@ function Workbench({
         onStart={start}
         starting={simulation.starting}
         startProblem={simulation.startProblem}
+        findAsked={findAsked}
       />
       <Viewer
         geometry={geometry}
@@ -1854,6 +1902,7 @@ function Workbench({
           onClose={() => setTour(null)}
         />
       )}
+      {keyboardMapOpen && <KeyboardMap onClose={() => setKeyboardMapOpen(false)} />}
       {prompt !== null && visitor !== undefined && (
         <SignInPrompt
           action={prompt}

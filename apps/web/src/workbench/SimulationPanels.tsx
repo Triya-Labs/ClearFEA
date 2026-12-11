@@ -156,7 +156,7 @@ export function SimulationPanel({
       <form onSubmit={rename}>
         <label className="field">
           Name
-          <input type="text" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+          <input type="text" value={name} maxLength={100} data-rename="" onChange={(e) => setName(e.target.value)} />
         </label>
         <button type="submit" disabled={busy || name.trim() === "" || name.trim() === simulation.name}>
           Rename

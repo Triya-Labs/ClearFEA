@@ -93,6 +93,7 @@ import {
 } from "../commands/selection";
 import { levelShown, useMode } from "../commands/modes";
 import { type ViewAction, viewActionOf } from "../commands/view";
+import { inField, shellKeyOf } from "../commands/keys";
 import { useViews } from "../setup/useViews";
 import { fromSi, toSi } from "../units/convert";
 import { useSystemUnit } from "../units/system";
@@ -2483,11 +2484,9 @@ export function Viewer({
           return;
         }
       }
-      if (event.key === "Escape" && now.inForce !== null && now.selections[now.inForce].tags.size > 0) clear();
-      // No key below fires while the user types in a field.
-      const target = event.target;
-      const typing = target instanceof HTMLElement && (target.isContentEditable || target.closest("input, select, textarea") !== null);
-      if (typing) return;
+      // No key below fires while the user types in a field or a dialog is open (M19.12a).
+      if (inField(event.target)) return;
+      if (shellKeyOf(event)?.id === "shell.escape" && now.inForce !== null && now.selections[now.inForce].tags.size > 0) clear();
       // The viewer's own keys (SPEC 3.5, 13.10): fit, the views, hide, isolate and show, and the
       // render mode, in place of the browser's own use of the function keys.
       const action = viewActionOf(event);

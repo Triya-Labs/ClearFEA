@@ -8,11 +8,15 @@
 //
 // Ctrl+A selects everything shown of the chosen filter, and I opens the selection information;
 // `b` turns box select on and off (M19.11b, ADR-200).
-// Each filter carries its keys here, so the keyboard map (M19.12a) can list them from one place.
+// Each filter carries its keys here, and so does each of the selection's own keys
+// (SELECTION_KEYS), so the keyboard map lists them from one place (M19.12a, ADR-203).
 
 import type { SimulationSpec } from "@clearfea/spec";
 import { Box, Dot, type LucideIcon, Slash, Square } from "lucide-react";
 import { facesOf, localSizeOf } from "../setup/spec";
+import { type KeyEntry, type KeyPress, keyName, pressed } from "./keys";
+
+export type { KeyPress } from "./keys";
 
 export type SelectionFilter = "bodies" | "faces" | "edges" | "vertices";
 
@@ -46,39 +50,63 @@ export function filterEntry(id: SelectionFilter): SelectionFilterEntry {
   return entry;
 }
 
-/** What the viewer reads of a key press. */
-export type KeyPress = { key: string; code?: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean };
-
-const LETTERS: Readonly<Record<string, SelectionFilter>> = { b: "bodies", f: "faces", e: "edges", p: "vertices" };
-
 /**
  * The filter a key chooses: Ctrl+B, Ctrl+F, Ctrl+E or Ctrl+P, or 1 to 4 on the row of number
  * keys. The number pad's keys are the views' (SPEC 3.5, M19.11d), so they choose none. Null for
  * any other key.
  */
 export function filterOfKey(press: KeyPress): SelectionFilter | null {
-  if (press.altKey || press.metaKey || press.shiftKey) return null;
-  if (press.ctrlKey) return LETTERS[press.key.toLowerCase()] ?? null;
-  if (press.code?.startsWith("Numpad")) return null;
-  return SELECTION_FILTERS.find((entry) => entry.digit === press.key)?.id ?? null;
+  const name = keyName(press);
+  if (name === null) return null;
+  return SELECTION_FILTERS.find((entry) => entry.shortcut === name || entry.digit === name)?.id ?? null;
+}
+
+/** The selection's own keys (SPEC 13.10), beside the filters'. */
+export const SELECTION_KEYS: readonly KeyEntry[] = [
+  {
+    id: "selection.all",
+    name: "Select all",
+    tooltip: "Select everything shown that the selection filter picks",
+    keys: ["Ctrl+A"],
+  },
+  {
+    id: "selection.box",
+    name: "Box select",
+    tooltip: "Turn box select on or off: left to right takes what the box encloses, right to left what it touches",
+    keys: ["B"],
+  },
+  {
+    id: "selection.information",
+    name: "Selection information",
+    tooltip: "List what is selected, with its sizes",
+    keys: ["I"],
+  },
+];
+
+function selectionKey(id: string): KeyEntry {
+  const entry = SELECTION_KEYS.find((e) => e.id === id);
+  if (entry === undefined) throw new Error(`No selection key "${id}".`);
+  return entry;
 }
 
 /** Whether the key is Ctrl+A, select all of the chosen filter. */
 export function isSelectAll(press: KeyPress): boolean {
-  return press.ctrlKey && !press.altKey && !press.metaKey && !press.shiftKey && press.key.toLowerCase() === "a";
+  return pressed(press, selectionKey("selection.all").keys);
 }
 
-/** Whether the key is I, the selection information (SPEC 13.10). */
+/** Whether the key is I, the selection information (SPEC 13.10), with Shift or without (M19.11a). */
 export function isSelectionInformation(press: KeyPress): boolean {
-  return !press.ctrlKey && !press.altKey && !press.metaKey && press.key.toLowerCase() === "i";
+  // A KeyboardEvent's fields are its prototype's, so the press is written out, not spread.
+  const { key, code, ctrlKey, metaKey, altKey } = press;
+  return pressed({ key, code, ctrlKey, metaKey, altKey, shiftKey: false }, selectionKey("selection.information").keys);
 }
 
 /** Box select's key (SPEC 3.5, 13.10; M19.11b): `b` alone turns it on and off. Ctrl+B is the body filter's. */
-export const BOX_SELECT_KEY = "B";
+export const BOX_SELECT_KEY = selectionKey("selection.box").keys[0] ?? "B";
 
 /** Whether the key is `b` alone, which turns box select on and off. */
 export function isBoxSelect(press: KeyPress): boolean {
-  return !press.ctrlKey && !press.altKey && !press.metaKey && !press.shiftKey && press.key.toLowerCase() === "b";
+  return pressed(press, selectionKey("selection.box").keys);
 }
 
 /** What the viewer can pick in what it draws now. */

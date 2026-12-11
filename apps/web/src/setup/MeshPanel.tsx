@@ -180,7 +180,7 @@ export function MeshPanel({
       <Notes status={status} />
       {named !== undefined && (
         <>
-          <TextField label="Name" value={named.name} onChange={named.onRename} />
+          <TextField label="Name" rename value={named.name} onChange={named.onRename} />
           <div className="field">
             {named.chosen ? (
               <span className="field-hint">Runs use this mesh.</span>
@@ -331,7 +331,7 @@ export function LocalSizePanel({
     <section className="setup-panel" aria-label="Local mesh size">
       <h2 className="pane-title">Local size on {scope.many}</h2>
       <Notes status={status} />
-      <TextField label="Name" value={item.name} onChange={(name) => set({ name })} />
+      <TextField label="Name" rename value={item.name} onChange={(name) => set({ name })} />
       {item.scope === "faces" && <FacesField faces={item.tags} selection={selection} onChange={(tags) => set({ tags })} />}
       {item.scope === "edges" &&
         (edgesAvailable ? (

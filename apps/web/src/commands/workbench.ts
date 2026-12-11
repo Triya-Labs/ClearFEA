@@ -130,9 +130,12 @@ import type { LoadType, SupportType } from "../setup/spec";
 import { at, notYet, planned } from "./greyed";
 import type { ActionCommand, CommandState, Level, WorkbenchCommand, WorkbenchContext } from "./types";
 
-type Draft = Omit<ActionCommand<WorkbenchContext>, "kind" | "planned" | "cut" | "shortcut">;
+type Draft = Omit<ActionCommand<WorkbenchContext>, "kind" | "planned" | "cut" | "shortcut"> & {
+  /** Its key as SPEC 13.10 writes it, for the few commands 13.10 gives one (M19.12a). */
+  shortcut?: string;
+};
 
-/** A command that exists today and that no key starts yet (the keys arrive with M19.12a). */
+/** A command that exists today, with no key unless its draft names one. */
 export const command = (draft: Draft): WorkbenchCommand => ({ kind: "action", needs: "workbench", planned: null, cut: null, shortcut: null, ...draft });
 
 const NEEDS_SETUP = "Start the setup first.";
@@ -305,6 +308,7 @@ const meshGenerate = command({
   id: "mesh.generate",
   name: "Generate",
   tooltip: "Make the mesh with the settings as they are",
+  shortcut: "G",
   icon: Grid3x3,
   level: 1,
   workspace: "prepare",
