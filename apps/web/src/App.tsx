@@ -49,10 +49,11 @@ import { placeOf, workspaceEntry, workspaceMarks, workspaceOfKey } from "./comma
 import { AppHeader, WorkspaceSwitcher } from "./layout/AppHeader";
 import { Dock, type DockTab, MessagePop, usePoppedMessages } from "./layout/Dock";
 import { KeyboardMap } from "./layout/KeyboardMap";
+import { ModelInfo } from "./layout/ModelInfo";
 import { AdvancedNote } from "./layout/AdvancedNote";
 import { ModeSwitch } from "./layout/ModeSwitch";
 import { AppMenu, HelpMenu, UserMenu } from "./layout/HeaderMenus";
-import { countsOf, type Message, messagesOf } from "./layout/messages";
+import { countsOf, type Message, messagesOf, warnedRows } from "./layout/messages";
 import { UsageMeter } from "./layout/UsageMeter";
 import { useResultCommands } from "./layout/ResultRibbon";
 import { Ribbon } from "./layout/Ribbon";
@@ -108,6 +109,7 @@ import {
   setupStatus,
   treeName,
 } from "./setup/spec";
+import { modelInfo } from "./setup/modelInfo";
 import { useMaterials } from "./setup/useMaterials";
 import { useMesh } from "./setup/useMesh";
 import { useRun } from "./setup/useRun";
@@ -646,6 +648,7 @@ function Workbench({
   // settings panel's name field and the tree's find field for the keys, counted so that every
   // press asks again.
   const [keyboardMapOpen, setKeyboardMapOpen] = useState(false);
+  const [modelInfoOpen, setModelInfoOpen] = useState(false);
   const [renameAsked, setRenameAsked] = useState(0);
   const [findAsked, setFindAsked] = useState(0);
   const [dockOpen, setDockOpen] = useState(false);
@@ -1737,6 +1740,7 @@ function Workbench({
     },
     tools: viewerTools,
     onKeyboardMap: () => setKeyboardMapOpen(true),
+    onModelInfo: () => setModelInfoOpen(true),
   };
   keyContext.current = { context: commandContext, mode };
 
@@ -1809,6 +1813,7 @@ function Workbench({
         starting={simulation.starting}
         startProblem={simulation.startProblem}
         findAsked={findAsked}
+        warned={warnedRows(messages, chosenId)}
       />
       <Viewer
         geometry={geometry}
@@ -1930,6 +1935,17 @@ function Workbench({
         />
       )}
       {keyboardMapOpen && <KeyboardMap onClose={() => setKeyboardMapOpen(false)} />}
+      {modelInfoOpen && setup.kind === "open" && (
+        <ModelInfo
+          rows={modelInfo({
+            topology: setup.topology,
+            spec: setup.spec,
+            mesh,
+            unitSystem: UNIT_SYSTEMS.find((system) => system.id === unitSystem)?.name ?? unitSystem,
+          })}
+          onClose={() => setModelInfoOpen(false)}
+        />
+      )}
       {prompt !== null && visitor !== undefined && (
         <SignInPrompt
           action={prompt}

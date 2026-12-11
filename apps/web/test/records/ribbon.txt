@@ -70,7 +70,7 @@ workspace Prepare
       command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Start the setup first." | icon lucide-info | disabled
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -124,7 +124,7 @@ workspace Model
       command "Buckling" | tooltip "Buckling. Planned: rest of nonlinear." | icon lucide-fold-vertical | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Start the setup first." | icon lucide-info | disabled
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -166,7 +166,7 @@ workspace Solve
       command "Compare runs" | tooltip "Compare runs. Planned: Phase 1." | icon lucide-git-compare | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Start the setup first." | icon lucide-info | disabled
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -209,7 +209,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Start the setup first." | icon lucide-info | disabled
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -298,7 +298,7 @@ workspace Prepare
       command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -373,7 +373,7 @@ workspace Model
       command "Buckling" | tooltip "Buckling. Planned: rest of nonlinear." | icon lucide-fold-vertical | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -415,7 +415,7 @@ workspace Solve
       command "Compare runs" | tooltip "Compare runs. Planned: Phase 1." | icon lucide-git-compare | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -459,7 +459,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -548,7 +548,7 @@ workspace Prepare
       command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -623,7 +623,7 @@ workspace Model
       command "Buckling" | tooltip "Buckling. Planned: rest of nonlinear." | icon lucide-fold-vertical | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -665,7 +665,7 @@ workspace Solve
       command "Compare runs" | tooltip "Compare runs. Planned: Phase 1." | icon lucide-git-compare | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -709,7 +709,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -798,7 +798,7 @@ workspace Prepare
       command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -857,7 +857,7 @@ workspace Model
       command "Buckling" | tooltip "Buckling. Planned: rest of nonlinear." | icon lucide-fold-vertical | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -899,7 +899,7 @@ workspace Solve
       command "Compare runs" | tooltip "Compare runs. Planned: Phase 1." | icon lucide-git-compare | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -943,7 +943,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1032,7 +1032,7 @@ workspace Prepare
       command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1113,7 +1113,7 @@ workspace Model
       command "Buckling" | tooltip "Buckling. Planned: rest of nonlinear." | icon lucide-fold-vertical | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1155,7 +1155,7 @@ workspace Solve
       command "Compare runs" | tooltip "Compare runs. Planned: Phase 1." | icon lucide-git-compare | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1199,7 +1199,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1288,7 +1288,7 @@ workspace Prepare
       command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1348,7 +1348,7 @@ workspace Model
       command "Buckling" | tooltip "Buckling. Planned: rest of nonlinear." | icon lucide-fold-vertical | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1390,7 +1390,7 @@ workspace Solve
       command "Compare runs" | tooltip "Compare runs. Planned: Phase 1." | icon lucide-git-compare | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1434,7 +1434,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1513,7 +1513,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1594,7 +1594,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1673,7 +1673,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1752,7 +1752,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1831,7 +1831,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1910,7 +1910,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -1985,7 +1985,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -2054,7 +2054,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -2123,7 +2123,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -2203,7 +2203,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")
@@ -2277,7 +2277,7 @@ workspace Results
       command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
   tab Tools
     group "Model" (named "Model commands")
-      command "Model info" | tooltip "Model info. Not available yet." | icon lucide-info | greyed
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
       list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
         "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
     group "File" (named "File commands")

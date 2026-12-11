@@ -132,6 +132,8 @@ export type WorkbenchContext = {
   tools: MutableRefObject<ViewerTools | null>;
   /** Opens the keyboard map (M19.12a). */
   onKeyboardMap: () => void;
+  /** Opens Model info (M19.12d). */
+  onModelInfo: () => void;
 };
 
 /** What the commands of a finished run's results read and call: the run shown and its view. */

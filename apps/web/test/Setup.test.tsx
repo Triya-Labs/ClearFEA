@@ -3861,12 +3861,44 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     expect(screen.getByRole("dialog", { name: "Keyboard map" })).toBeTruthy();
   });
 
+  it("opens Model info from the Tools tab: the model's bodies, faces, nodes and elements, its analysis type and units (M19.12d)", async () => {
+    serve(routes([simulation(supported)], finishedRun()));
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    fireEvent.click(ribbon().getByRole("tab", { name: "Tools" }));
+    fireEvent.click(ribbon().getByRole("button", { name: "Model info" }));
+    const info = within(screen.getByRole("dialog", { name: "Model info" }));
+    const value = (name: string) => info.getByRole("rowheader", { name }).nextElementSibling?.firstElementChild?.textContent;
+    // The fixture's topology: one body of two faces; its mesh: 7108 nodes and 4000 ten-node elements.
+    expect(["Bodies", "Faces", "Mesh in use", "Nodes", "Elements", "Analysis type", "Unit system"].map(value)).toEqual([
+      "1",
+      "2",
+      "Mesh 1",
+      "7,108",
+      "4,000",
+      "Linear static",
+      "Metric (mm, N, MPa)",
+    ]);
+    // Behind it no key of the workbench fires; Esc shuts it.
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "2", code: "Digit2", ctrlKey: true });
+    expect(switcherShown()).toBe("Prepare");
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Model info" })).toBeNull();
+  });
+
   it("lists the pre-run checks in Messages with counts and filters, and Go to object opens the node a message names", async () => {
     serve(routes([simulation()]));
     render(<App />);
     await screen.findByRole("button", { name: "Materials, incomplete" });
     const count = status().getByRole("button", { name: /^Messages: / });
     await waitFor(() => expect(count.getAttribute("aria-label")).toBe("Messages: 4 warnings"));
+    // Each node a warning points at carries the orange outline (SPEC 13.6, M19.12d), and only those.
+    const outlined = () =>
+      tree()
+        .getAllByRole("button")
+        .filter((row) => row.classList.contains("tree-row-warned"))
+        .map((row) => row.querySelector(".tree-label")?.textContent);
+    expect(outlined()).toEqual(["Mesh 1", "Materials", "Supports", "Loads"]);
     fireEvent.click(count);
     const pane = within(dock().getByRole("tabpanel"));
     const rows = () => within(pane.getByRole("table", { name: "Messages" })).getAllByRole("row").slice(1);
