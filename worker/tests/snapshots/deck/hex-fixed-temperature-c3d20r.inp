@@ -1,0 +1,73 @@
+** ClearFEA solver input, deck format 5. Generated from the simulation's
+** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa, K, W).
+** Geometry 00000000-0000-4000-8000-000000000005
+*HEADING
+ClearFEA steady-state thermal analysis
+** 32 nodes, 2 C3D20R elements
+*NODE, NSET=NALL
+1, 0.0, 0.0, 0.0
+2, 0.01, 0.0, 0.0
+3, 0.01, 0.01, 0.0
+4, 0.0, 0.01, 0.0
+5, 0.0, 0.0, 0.01
+6, 0.01, 0.0, 0.01
+7, 0.01, 0.01, 0.01
+8, 0.0, 0.01, 0.01
+9, 0.005, 0.0, 0.0
+10, 0.0, 0.005, 0.0
+11, 0.0, 0.0, 0.005
+12, 0.01, 0.005, 0.0
+13, 0.01, 0.0, 0.005
+14, 0.005, 0.01, 0.0
+15, 0.01, 0.01, 0.005
+16, 0.0, 0.01, 0.005
+17, 0.005, 0.0, 0.01
+18, 0.0, 0.005, 0.01
+19, 0.01, 0.005, 0.01
+20, 0.005, 0.01, 0.01
+21, 0.02, 0.0, 0.0
+22, 0.02, 0.01, 0.0
+23, 0.02, 0.0, 0.01
+24, 0.02, 0.01, 0.01
+25, 0.015, 0.0, 0.0
+26, 0.02, 0.005, 0.0
+27, 0.02, 0.0, 0.005
+28, 0.015, 0.01, 0.0
+29, 0.02, 0.01, 0.005
+30, 0.015, 0.0, 0.01
+31, 0.02, 0.005, 0.01
+32, 0.015, 0.01, 0.01
+** Body 1
+*ELEMENT, TYPE=C3D20R, ELSET=B1
+1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 14, 10, 17, 19, 20,
+18, 11, 13, 15, 16
+2, 2, 21, 22, 3, 6, 23, 24, 7, 25, 26, 28, 12, 30, 31, 32,
+19, 13, 27, 29, 15
+** Fixed temperature hot-1 "Hot side", faces 1: 100.0 °C = 373.15 K
+*NSET, NSET=T1
+1, 4, 5, 8, 10, 11, 16, 18
+** Fixed temperature cold-1 "Cold side", faces 3: 373.15 K = 373.15 K
+*NSET, NSET=T2
+1, 2, 5, 6, 9, 11, 13, 17, 21, 23, 25, 27, 30
+*NSET, NSET=TALL
+1, 2, 4, 5, 6, 8, 9, 10, 11, 13, 16, 17, 18, 21, 23, 25
+27, 30
+** Material steel "Steel (US units)"
+*MATERIAL, NAME=M2
+** Thermal conductivity 26.0 BTU/(h·ft·°F)
+*CONDUCTIVITY
+44.99910132565617
+*SOLID SECTION, ELSET=B1, MATERIAL=M2
+*STEP
+*HEAT TRANSFER, STEADY STATE, SOLVER=PASTIX
+1.0, 1.0
+*BOUNDARY
+T1, 11, 11, 373.15
+T2, 11, 11, 373.15
+*NODE FILE
+NT
+*EL FILE
+HFL
+*NODE PRINT, NSET=TALL
+RFL
+*END STEP

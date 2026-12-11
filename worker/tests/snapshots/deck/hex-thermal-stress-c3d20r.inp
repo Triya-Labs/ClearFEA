@@ -1,0 +1,116 @@
+** ClearFEA solver input, deck format 5. Generated from the simulation's
+** setup and mesh; do not edit. Units: SI (m, kg, s, N, Pa, K, W).
+** Geometry 00000000-0000-4000-8000-000000000005
+*HEADING
+ClearFEA thermal stress analysis
+** 32 nodes, 2 C3D20R elements
+*NODE, NSET=NALL
+1, 0.0, 0.0, 0.0
+2, 0.01, 0.0, 0.0
+3, 0.01, 0.01, 0.0
+4, 0.0, 0.01, 0.0
+5, 0.0, 0.0, 0.01
+6, 0.01, 0.0, 0.01
+7, 0.01, 0.01, 0.01
+8, 0.0, 0.01, 0.01
+9, 0.005, 0.0, 0.0
+10, 0.0, 0.005, 0.0
+11, 0.0, 0.0, 0.005
+12, 0.01, 0.005, 0.0
+13, 0.01, 0.0, 0.005
+14, 0.005, 0.01, 0.0
+15, 0.01, 0.01, 0.005
+16, 0.0, 0.01, 0.005
+17, 0.005, 0.0, 0.01
+18, 0.0, 0.005, 0.01
+19, 0.01, 0.005, 0.01
+20, 0.005, 0.01, 0.01
+21, 0.02, 0.0, 0.0
+22, 0.02, 0.01, 0.0
+23, 0.02, 0.0, 0.01
+24, 0.02, 0.01, 0.01
+25, 0.015, 0.0, 0.0
+26, 0.02, 0.005, 0.0
+27, 0.02, 0.0, 0.005
+28, 0.015, 0.01, 0.0
+29, 0.02, 0.01, 0.005
+30, 0.015, 0.0, 0.01
+31, 0.02, 0.005, 0.01
+32, 0.015, 0.01, 0.01
+** Body 1
+*ELEMENT, TYPE=C3D20R, ELSET=B1
+1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 14, 10, 17, 19, 20,
+18, 11, 13, 15, 16
+2, 2, 21, 22, 3, 6, 23, 24, 7, 25, 26, 28, 12, 30, 31, 32,
+19, 13, 27, 29, 15
+** Fixed temperature hot-1 "Hot side", faces 1: 100.0 °C = 373.15 K
+*NSET, NSET=T1
+1, 4, 5, 8, 10, 11, 16, 18
+*NSET, NSET=TALL
+1, 4, 5, 8, 10, 11, 16, 18
+*NSET, NSET=XALL
+1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 20
+21, 22, 23, 24, 25, 27, 28, 29, 30, 32
+** Fixed support fixed-1 "Base", faces 2
+*NSET, NSET=S1
+21, 22, 23, 24, 26, 27, 29, 31
+*NSET, NSET=RALL
+21, 22, 23, 24, 26, 27, 29, 31
+** Material steel "Steel (US units)"
+*MATERIAL, NAME=M2
+** Thermal conductivity 26.0 BTU/(h·ft·°F)
+*CONDUCTIVITY
+44.99910132565617
+*ELASTIC
+199947961501.88248, 0.29
+** Density 0.284 lb/in³
+*DENSITY
+7861.092937697686
+** Thermal expansion 6.5 µin/(in·°F)
+*EXPANSION
+1.17e-05
+*SOLID SECTION, ELSET=B1, MATERIAL=M2
+** Convection h-1 "Air", faces 3: 5.0 BTU/(h·ft²·°F) = 28.39131670556744 W/(m²·K) to 68.0 °F = 293.15000000000003 K
+** Radiation r-1 "Sky", faces 4: emissivity 0.8 to 300.0 K = 300.0 K
+** Pressure p-1 "Inside", faces 4: 150.0 psi = 1034213.5939752542 Pa
+** Gravity g-1 "Weight": (0.0 m/s², 0.0 m/s², -1.0 g) = (0.0, 0.0, -9.80665) m/s^2
+*PHYSICAL CONSTANTS, ABSOLUTE ZERO=0.0, STEFAN BOLTZMANN=5.670374419e-08
+*INITIAL CONDITIONS, TYPE=TEMPERATURE
+NALL, 293.15000000000003
+*STEP
+*HEAT TRANSFER, STEADY STATE, SOLVER=PASTIX
+1.0, 1.0
+*BOUNDARY
+T1, 11, 11, 373.15
+*FILM
+1, F3, 293.15000000000003, 28.39131670556744
+2, F3, 293.15000000000003, 28.39131670556744
+*RADIATE
+1, R5, 300.0, 0.8
+2, R5, 300.0, 0.8
+*NODE FILE
+NT
+*EL FILE
+HFL
+*NODE PRINT, NSET=TALL
+RFL
+*NODE PRINT, NSET=XALL
+NT
+*END STEP
+*STEP
+*STATIC, SOLVER=PASTIX
+1.0, 1.0, 1.0, 1.0
+*BOUNDARY
+S1, 1, 3
+*DLOAD
+1, P5, 1034213.5939752542
+2, P5, 1034213.5939752542
+*DLOAD
+B1, GRAV, 9.80665, 0.0, 0.0, -1.0
+*NODE FILE
+U
+*EL FILE
+S, E
+*NODE PRINT, NSET=RALL, GLOBAL=YES
+RF
+*END STEP

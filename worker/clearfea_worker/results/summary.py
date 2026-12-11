@@ -22,7 +22,7 @@ from ..deck.constraints import holds, node_constraints, node_frames, support_nod
 from ..deck.linalg import Vector, cross, norm
 from ..deck.loads import edges_centroid, elastic_springs, faces_centroid, spring_forces
 from ..deck.loads.tie import tie_forces, ties
-from ..meshing.volume import VolumeMesh, require_tetrahedra
+from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import (
     ElasticSupport,
     FixedSupport,
@@ -246,12 +246,11 @@ def read_results(
     Since M20.7a a mesh may mix 10-node tetrahedra and 20-node hexahedra (C3D20R or C3D20) in
     a linear static or modal run: CalculiX writes the same nodal blocks for both, and the
     reactions, the loads taken out of them and the faces' centroids are found per element type
-    (deck.elements.Cells). A thermal analysis with hexahedra, whose heat flows on quadrilateral
-    faces come with M20.5b, and an 8-node hexahedron (none at launch, ADR-210 reading 1) raise
-    UnsupportedElements, as the deck generator does before any solve."""
+    (deck.elements.Cells). Since M20.5b (ADR-217) in a thermal run too, whose heat flows on
+    8-node faces are integrated with the element's own rule (results/heat.py). An 8-node
+    hexahedron (none at launch, ADR-210 reading 1) raises UnsupportedElements, as the deck
+    generator does before any solve."""
     require_readable(mesh)
-    if spec.analysis in ("steady_thermal", "thermal_stress"):
-        require_tetrahedra(mesh, "read the heat flows of")
     if spec.analysis == "modal":
         eigenvalues = read_eigenvalues(dat)
         shapes = read_mode_shapes(frd, mesh.node_count, len(eigenvalues))

@@ -8,9 +8,13 @@ printed digits):
 - a heat flux and, at the solved temperatures, a convection and a radiation: the local heat
   flow into the body times each node's shape function, integrated over the element faces with
   CalculiX's rule for a distributed load on a triangle (three points for a six-node face, as
-  for a pressure, loads/pressure.py; one point, the centroid, for a three-node face);
+  for a pressure, loads/pressure.py; one point, the centroid, for a three-node face) and, on
+  the 8-node face of a 20-node hexahedron (M20.5b, ADR-217), its rule for the element: 2 x 2
+  Gauss points for C3D20R and 3 x 3 for C3D20 (e_c3d_th.f, mint2d 4 or 9, as e_c3d.f for a
+  pressure), with the face's temperature interpolated by the 8-node shape functions;
 - a heat generation: its power per volume times each node's shape function, integrated over
-  the elements of its bodies with the rule of a body load (loads/body.py);
+  the elements of its bodies with the rule of a body load (loads/body.py: 2 x 2 x 2 points for
+  C3D20R and 3 x 3 x 3 for C3D20, e_c3d_th.f's mint3d);
 - a fixed temperature: CalculiX's RFL at the nodes it holds, which is the heat the fixed
   temperature supplies plus every load's heat applied there (an edge it shares with a heat flux
   or a convection, a heat generation in the elements around it), so those are taken back out,
@@ -34,12 +38,14 @@ size, the trap the structural balance check met with self-cancelling pressures (
 no heat flowing at all, the scale is a floor far below any real heat flow (balance_floor).
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from ..deck import EXCHANGE_SET, HEAT_SET, HEAT_TIE_SET
 from ..deck.common import si
+from ..deck.elements import LOCAL_FACE, Cells, full_integration
+from ..deck.faces import QUAD_RULE, QUAD_RULE_2, quad_nodes, quad_shape
 from ..deck.generator import STEFAN_BOLTZMANN
 from ..deck.linalg import cross, norm
 from ..deck.loads import pressure_faces
@@ -49,7 +55,7 @@ from ..deck.loads.heat import conductivities, convections, fixed_temperatures, r
 from ..deck.loads.pressure import _LOCAL_FACE, _RULE
 from ..deck.loads.tie import tie_heat, ties
 from ..deck.materials import Table
-from ..meshing.volume import NODES_PER_ELEMENT, VolumeMesh
+from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import (
     ConvectionLoad,
     FixedTemperatureLoad,
@@ -88,25 +94,38 @@ def _face_flows(
     pairs: list[tuple[int, int]],
     local: Callable[[float], float],
     temperature: Callable[[int], float],
+    full: Collection[int] = frozenset(),
 ) -> HeatFlow:
     """The heat flow into the body over the (element, CalculiX face number) ``pairs`` of a
-    load whose heat flow per area into the body at a temperature T is ``local(T)``."""
-    npe = NODES_PER_ELEMENT[mesh.order]
+    load whose heat flow per area into the body at a temperature T is ``local(T)``. ``full``
+    names the hexahedral bodies written as C3D20 rather than C3D20R."""
+    cells = Cells(mesh)
     p = mesh.positions
-    rule = [(w, *_triangle_shape(mesh.order, l1, l2)) for l1, l2, w in _rules(mesh.order)]
+    triangle = [(w, *_triangle_shape(mesh.order, l1, l2)) for l1, l2, w in _rules(mesh.order)]
+    quads = {
+        rule: [(w, *quad_shape(xi, eta)) for xi, eta, w in rule]
+        for rule in (QUAD_RULE, QUAD_RULE_2)
+    }
     nodal: dict[int, float] = {}
     total, gross = 0.0, 0.0
     for element, face in pairs:
-        ids = [
-            mesh.elements[element * npe + k] for k in _triangle_nodes(mesh.order, _LOCAL_FACE[face])
-        ]
+        if cells.mapping(element).quadrilateral:
+            ids = quad_nodes(cells, element, LOCAL_FACE[cells.kind(element).code][face])
+            rule = quads[QUAD_RULE if cells.body(element) in full else QUAD_RULE_2]
+            # The reference square has area 4, which the weights add up to.
+            scale = 1.0
+        else:
+            base = cells.start(element)
+            ids = [mesh.elements[base + k] for k in _triangle_nodes(mesh.order, _LOCAL_FACE[face])]
+            rule = triangle
+            # The reference triangle has area 1/2, the weights add up to one.
+            scale = 0.5
         xyz = [(p[3 * n], p[3 * n + 1], p[3 * n + 2]) for n in ids]
         t = [temperature(n) for n in ids]
         for w, n, d in rule:
             t1 = [sum(d[k][0] * xyz[k][i] for k in range(len(ids))) for i in range(3)]
             t2 = [sum(d[k][1] * xyz[k][i] for k in range(len(ids))) for i in range(3)]
-            # The reference triangle has area 1/2.
-            area = 0.5 * w * norm(cross(t1, t2))
+            area = scale * w * norm(cross(t1, t2))
             q = local(sum(n[k] * t[k] for k in range(len(ids)))) * area
             total += q
             gross += abs(q)
@@ -119,22 +138,32 @@ def _rules(order: int) -> tuple[tuple[float, float, float], ...]:
     return _RULE if order == 2 else _CENTROID
 
 
-def _generation(mesh: VolumeMesh, power: dict[int, float], nodes: set[int]) -> HeatFlow:
+def _generation(
+    mesh: VolumeMesh, power: dict[int, float], nodes: set[int], full: Collection[int]
+) -> HeatFlow:
     """A heat generation of ``power`` W/m³ in each body tag: its total (the power times the
     volume, integrated as the solver does) and its heat at ``nodes``."""
     unit = BodyLoad((1.0, 0.0, 0.0))
-    force, _, gross = body_load_resultant(mesh, power, unit)
-    nodal = {n: f[0] for n, f in body_nodal_forces(mesh, power, unit, nodes).items()}
+    force, _, gross = body_load_resultant(mesh, power, unit, full)
+    nodal = {n: f[0] for n, f in body_nodal_forces(mesh, power, unit, nodes, full).items()}
     return HeatFlow(force[0], nodal, gross)
 
 
 def read_heat_flows(
-    spec: SimulationSpec, mesh: VolumeMesh, temperature: Sequence[float], dat: Path
+    spec: SimulationSpec,
+    mesh: VolumeMesh,
+    temperature: Sequence[float],
+    dat: Path,
+    full: Collection[int] | None = None,
 ) -> list[HeatFlow]:
     """The heat flow of each thermal load of ``spec``, in spec order, from the solved nodal
     temperatures (``temperature[n]``, K, from the .frd file) and the .dat file of a deck made
     from ``spec`` and ``mesh``. The nodal heat of a heat generation is given only at the nodes
-    fixed temperatures hold and the nodes bonds tie, which is all the balance needs."""
+    fixed temperatures hold and the nodes bonds tie, which is all the balance needs. ``full``
+    names the hexahedral bodies the deck wrote as C3D20, elements.full_integration(spec)
+    unless given (the checks that solve both, as generate_deck's full_integration_bodies)."""
+    if full is None:
+        full = full_integration(spec)
     loads = [x for x in spec.loads if isinstance(x, THERMAL_LOADS)]
     held = fixed_temperatures(spec, mesh)
     films = {id(x.load): x for x in convections(spec, mesh)}
@@ -153,7 +182,7 @@ def read_heat_flows(
         if isinstance(load, HeatFluxLoad):
             value = si(load.flux, "heatFlux", f'Heat flux "{load.name}"')
             pairs = pressure_faces(mesh, load.faces)
-            flows[k] = _face_flows(mesh, pairs, lambda _t, q=value: q, at)
+            flows[k] = _face_flows(mesh, pairs, lambda _t, q=value: q, at, full)
         elif isinstance(load, ConvectionLoad):
             item = films[id(load)]
             flows[k] = _face_flows(
@@ -161,6 +190,7 @@ def read_heat_flows(
                 item.faces,
                 lambda t, h=item.value, ambient=item.ambient: h * (ambient - t),
                 at,
+                full,
             )
         elif isinstance(load, RadiationLoad):
             item = radiates[id(load)]
@@ -171,11 +201,12 @@ def read_heat_flows(
                     e * STEFAN_BOLTZMANN * (ambient**4 - t**4)
                 ),
                 at,
+                full,
             )
         elif isinstance(load, HeatGenerationLoad):
             value = si(load.power, "heatGeneration", f'Heat generation "{load.name}"')
             power = {tag: value for tag in load.bodies}
-            flows[k] = _generation(mesh, power, held_nodes | tied)
+            flows[k] = _generation(mesh, power, held_nodes | tied, full)
 
     reactions: dict[int, dict[int, float]] = {}
     if held:
