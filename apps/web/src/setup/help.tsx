@@ -10,20 +10,20 @@ import { USER_GUIDE_URL } from "../landing/content";
 
 /** What a field is about, and the heading of the user guide that says it (GitHub's anchor). */
 export const HELP_TOPICS = {
-  analysis: "4-analysis-type-and-material",
-  material: "4-analysis-type-and-material",
-  bodies: "4-analysis-type-and-material",
-  support: "5-loads-and-supports",
-  load: "5-loads-and-supports",
-  scope: "5-loads-and-supports",
-  coordinates: "5-loads-and-supports",
-  mesh: "6-mesh",
-  solver: "7-run",
-  report: "9-report",
-  thermal: "11-other-analyses-and-assemblies",
-  modal: "11-other-analyses-and-assemblies",
-  bonds: "11-other-analyses-and-assemblies",
-  units: "12-units",
+  analysis: "analysis-type",
+  material: "materials",
+  bodies: "bodies",
+  support: "supports",
+  load: "loads",
+  scope: "9-model-supports-and-loads",
+  coordinates: "coordinate-systems",
+  mesh: "7-prepare-mesh",
+  solver: "11-solve",
+  report: "13-report",
+  thermal: "steady-state-thermal",
+  modal: "modal",
+  bonds: "10-model-connections",
+  units: "15-units",
 } as const;
 
 export type HelpTopic = keyof typeof HELP_TOPICS;
