@@ -78,7 +78,7 @@ D1 tables (SQLite). Every table except configuration has `owner_id`, the user wh
 
 | Table | Holds |
 | --- | --- |
-| `users` | Id, name, login. Solver time used is not stored: it is the sum of the user's ledger entries (ADR-168) |
+| `users` | Id, name, login. Solver time used is not stored: it is the sum of the user's ledger entries (ADR-168). `first_run_seen_at`: when the user was shown the first-run overlay or chose not to follow it, null until then (migration 0049, ADR-197) |
 | `spaces` | Id, kind (`personal`, `system`), owner (the user of a personal space, whose id is the space's id; null for the system space), when it was made (migration 0042, ADR-174) |
 | `folders` | A user's folders on the home page: parent folder (null at the top), name, when it went to the trash (ADR-114) |
 | `projects` | Name, description (from the new-project dialog, null for none; migration 0048, ADR-188), default unit system, visibility, folder (null at the top of the home), when it went to the trash, when it was last opened, when its thumbnail was stored. A user's first project ("My first project") is made on first use (ADR-038, ADR-114) |

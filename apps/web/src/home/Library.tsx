@@ -5,10 +5,12 @@
 // its analysis type and how long it takes to solve. Verification: a row per compared check of each
 // verification case the server holds, with its reference value, ClearFEA's result and the
 // difference, as numbers and never a verdict (SPEC 1.6 item 4). Choosing one shows its details;
-// opening one goes to the read-only workbench at /app/s/<id> (M19.7b).
+// opening one goes to the read-only workbench at /app/s/<id> (M19.7b). For a new user the tutorial's
+// card is marked "start here" (SPEC 13.9, M19.14a): its Start here copies it into their projects and
+// opens the copy with the guided overlay, the one open of an example that is not read-only.
 
 import { analysisKinds, type AnalysisType, type Example, type ExampleCheckResult } from "@clearfea/spec";
-import { Box, ClipboardList, ExternalLink, LibraryBig } from "lucide-react";
+import { Box, ClipboardList, ExternalLink, GraduationCap, LibraryBig } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { fetchExamples } from "../api/examples";
 import { duration } from "../billing/estimate";
@@ -154,39 +156,87 @@ export function ExamplePicture({ example }: { example: Example }) {
   );
 }
 
+/** The tutorial's "start here" mark (SPEC 13.9, M19.14a), while the user has not followed it. */
+export interface StartHere {
+  /** The tutorial example. */
+  exampleId: string;
+  /** While its copy is being made. */
+  busy: boolean;
+  /** Why the last copy was not made. */
+  problem?: string;
+  /** Copies it and opens the copy with the guided overlay. */
+  onStart: () => void;
+  /** Takes the mark away for good. */
+  onSkip?: () => void;
+}
+
+/** The words of the mark, under the tutorial's card. */
+export const START_HERE_TEXT = "New to ClearFEA? Copy this model to your projects and follow a short tour to your first result, in about five minutes.";
+
 /** The Examples tab: a card per example. A click chooses it, a double-click opens it. */
 export function ExamplesTab({
   library,
   selectedId,
   onSelect,
   onOpen,
+  startHere,
 }: {
   library: Library;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onOpen: (id: string) => void;
+  /** The tutorial's mark, for a new user. */
+  startHere?: StartHere;
 }) {
   const examples = examplesOf(library);
   return (
     <Frame tab="examples" library={library} empty={examples.length === 0}>
       <ul className="home-grid home-examples" aria-label="Examples, as a grid">
-        {examples.map((example) => (
-          <li key={example.id}>
-            <button
-              type="button"
-              className="home-card home-example"
-              aria-pressed={example.id === selectedId}
-              title={`${example.title}: double-click to open`}
-              onClick={() => onSelect(example.id)}
-              onDoubleClick={() => onOpen(example.id)}
-            >
-              <ExamplePicture example={example} />
-              <span className="home-card-name">{example.title}</span>
-              <span className="home-example-summary">{example.summary}</span>
-              <span className="home-card-meta">{cardLine(example)}</span>
-            </button>
-          </li>
-        ))}
+        {examples.map((example) => {
+          const marked = startHere?.exampleId === example.id ? startHere : undefined;
+          return (
+            <li key={example.id} className={marked === undefined ? undefined : "home-example-start"}>
+              <button
+                type="button"
+                className="home-card home-example"
+                aria-pressed={example.id === selectedId}
+                aria-describedby={marked === undefined ? undefined : "home-start-here-text"}
+                title={`${example.title}: double-click to open`}
+                onClick={() => onSelect(example.id)}
+                onDoubleClick={() => onOpen(example.id)}
+              >
+                <ExamplePicture example={example} />
+                <span className="home-card-name">
+                  {example.title}
+                  {marked !== undefined && <span className="home-start-here-tag">Start here</span>}
+                </span>
+                <span className="home-example-summary">{example.summary}</span>
+                <span className="home-card-meta">{cardLine(example)}</span>
+              </button>
+              {marked !== undefined && (
+                <section className="home-start-here" aria-label="Start here">
+                  <p id="home-start-here-text">{START_HERE_TEXT}</p>
+                  <div className="home-start-here-actions">
+                    <button type="button" className="home-start-here-go" onClick={marked.onStart} disabled={marked.busy}>
+                      <GraduationCap size={16} aria-hidden="true" />
+                      {marked.busy ? "Copying…" : "Start here"}
+                    </button>
+                    {marked.onSkip !== undefined && (
+                      <button type="button" className="link-button" onClick={marked.onSkip} disabled={marked.busy}>
+                        No, thanks
+                      </button>
+                    )}
+                  </div>
+                  {marked.problem !== undefined && (
+                    <p className="form-problem" role="alert">
+                      The copy was not made. {marked.problem}
+                    </p>
+                  )}
+                </section>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </Frame>
   );

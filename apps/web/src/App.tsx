@@ -28,7 +28,7 @@ import {
 import { Copy, Lock, LogIn, X } from "lucide-react";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminPage } from "./admin/AdminPage";
-import { fetchProfile } from "./api/profile";
+import { fetchProfile, saveProfile } from "./api/profile";
 import { capabilities } from "./api/capabilities";
 import { copyExample } from "./api/projects";
 import { fetchSession, signOut } from "./api/session";
@@ -36,7 +36,7 @@ import { UsagePage } from "./billing/UsagePage";
 import { ProfilePage } from "./profile/ProfilePage";
 import { GeometryPanel } from "./geometry/GeometryPanel";
 import type { StepPreview } from "./geometry/stepPreview";
-import { HomePage } from "./home/HomePage";
+import { type FirstRun, HomePage } from "./home/HomePage";
 import { VisitorHome } from "./home/VisitorHome";
 import { storeThumbnail } from "./home/thumbnail";
 import { TestJobs } from "./jobs/TestJobs";
@@ -109,6 +109,16 @@ import { useMesh } from "./setup/useMesh";
 import { useRun } from "./setup/useRun";
 import { useSimulation } from "./setup/useSimulation";
 import { useViews } from "./setup/useViews";
+import { FirstRunOverlay } from "./workbench/FirstRunOverlay";
+import {
+  type FirstRunStep,
+  stepAfterRun,
+  stepCard,
+  stepItem,
+  stepLoad,
+  tourRunOf,
+  tourRunState,
+} from "./workbench/firstRun";
 import { JobStrip, useProjectJobs } from "./workbench/JobStrip";
 import { SimulationPanel, SimulationsPanel } from "./workbench/SimulationPanels";
 import { useProjectContents } from "./workbench/useProjectContents";
@@ -182,6 +192,9 @@ export function App() {
   const [userMode, setUserMode] = useState<InterfaceMode>(DEFAULT_MODE);
   // The unit system of the profile, which the new-project dialog offers first (M19.5a); null until read.
   const [defaultUnitSystem, setDefaultUnitSystem] = useState<string | null>(null);
+  // The first-run experience (SPEC 13.9, M19.14a): whether the user has been shown the tutorial's
+  // guided overlay, as the profile says; unknown until it is read, and taken as seen when it cannot be.
+  const [firstRun, setFirstRun] = useState<FirstRun>("unknown");
   // On an example's page (M19.7b): the visitor asked to sign in, or the example's routes asked
   // for a session because the server serves no visitors. The sign-in form shows until then.
   // A link that asks for the sign-in form (`?sign-in`, the landing page's) and a provider's callback
@@ -236,9 +249,13 @@ export function App() {
     if (signedInId === null) return;
     let current = true;
     fetchProfile().then((result) => {
-      if (current && result.kind === "ok") {
+      if (!current) return;
+      if (result.kind === "ok") {
         setUserMode(result.value.interfaceMode);
         setDefaultUnitSystem(result.value.defaultUnitSystem);
+        setFirstRun(result.value.firstRunSeenAt === null ? "pending" : "seen");
+      } else {
+        setFirstRun("seen");
       }
     });
     return () => {
@@ -352,6 +369,19 @@ export function App() {
     navigate(projectPath(copy.project.id));
     setOpening({ projectId: copy.project.id, simulationId: copy.simulationId, runId: copy.runId });
   };
+  // The tutorial's mark is shown once (SPEC 13.9): the profile records that the user has been
+  // shown the overlay, or chose not to follow it. A record that fails is not shown: the mark then
+  // comes back on the next visit, which does no harm.
+  const firstRunSeen = () => {
+    setFirstRun("seen");
+    void saveProfile({ firstRunSeen: true });
+  };
+  // A copy of the tutorial made from its mark opens with the guided overlay, on its geometry.
+  const startTutorial = (copy: ExampleCopyResponse) => {
+    firstRunSeen();
+    navigate(projectPath(copy.project.id));
+    setOpening({ projectId: copy.project.id, simulationId: copy.simulationId, runId: copy.runId, tour: true });
+  };
   if (visitingHome) {
     return (
       <VisitorHome
@@ -379,6 +409,7 @@ export function App() {
             setSession((now) => (now.kind === "signedIn" ? { ...now, user: { ...now.user, name: profile.name } } : now));
             setUserMode(profile.interfaceMode);
             setDefaultUnitSystem(profile.defaultUnitSystem);
+            setFirstRun(profile.firstRunSeenAt === null ? "pending" : "seen");
           }}
         />
       )}
@@ -451,6 +482,9 @@ export function App() {
       onUsage={openUsage}
       onOpenExample={(id) => navigate(examplePath(id))}
       onCopiedExample={openCopy}
+      firstRun={firstRun}
+      onStartTutorial={startTutorial}
+      onSkipTutorial={firstRunSeen}
       overlays={overlays}
     />
   );
@@ -477,8 +511,12 @@ export type Visiting = {
   onCopied: (copy: ExampleCopyResponse) => void;
 };
 
-/** A run to open on its results once its project's workbench opens: a copy of an example (M19.7c). */
-type Opening = { projectId: string; simulationId: string; runId: string };
+/**
+ * A run to open on its results once its project's workbench opens: a copy of an example (M19.7c).
+ * With `tour`, the copy of the tutorial made from its "start here" mark (M19.14a): it opens on its
+ * geometry with the first-run overlay instead.
+ */
+type Opening = { projectId: string; simulationId: string; runId: string; tour?: boolean };
 
 /**
  * One project's workbench: the header and ribbon across the top (UI redesign, ADR-094), tree on
@@ -493,7 +531,8 @@ type Opening = { projectId: string; simulationId: string; runId: string };
  * signed-in user's Copy to my projects copies it into their projects (M19.7c) and opens the copy.
  *
  * With `openOn`, a project's workbench opens that simulation on that run's results, as an example
- * opens on its stored run: the copy of an example just made (M19.7c).
+ * opens on its stored run: the copy of an example just made (M19.7c). The copy of the tutorial made
+ * from its "start here" mark opens on its geometry with the first-run overlay instead (M19.14a).
  */
 function Workbench({
   projectId,
@@ -516,8 +555,8 @@ function Workbench({
   user: SessionUser | null;
   /** Given for an example opened read-only. */
   visitor?: Visiting;
-  /** The simulation and run to open on its results, once: a copy of an example just made. */
-  openOn?: Pick<Opening, "simulationId" | "runId">;
+  /** The simulation and run to open on its results, once: a copy of an example just made; with the tour, on its geometry. */
+  openOn?: Pick<Opening, "simulationId" | "runId" | "tour">;
   /** The mode the user's simulations open in unless one names its own (SPEC 0.6). */
   userMode: InterfaceMode;
   theme: Theme;
@@ -586,6 +625,15 @@ function Workbench({
   // Copy to my projects (M19.7c): while the copy is being made, and why the last one was not.
   const [copying, setCopying] = useState(false);
   const [copyProblem, setCopyProblem] = useState<string>();
+  // The first-run overlay (SPEC 13.9, M19.14a): the step shown, and the runs there were when the
+  // tour began, so that the run the user starts is told apart from the copied one. Null while no
+  // tour is shown.
+  const [tour, setTour] = useState<{
+    step: FirstRunStep;
+    before: ReadonlySet<string>;
+    movedFor: string | null;
+  } | null>(null);
+  const tourBegun = useRef(false);
   // A write the reader refused, from a panel this component does not stop first, opens it too.
   useEffect(() => (readOnly ? onRefusedWrite(() => setPrompt((open) => open ?? "edit")) : undefined), [readOnly]);
 
@@ -686,7 +734,7 @@ function Workbench({
   // An example opens on its stored run's results (SPEC 13.4), once, as its view "Example" shows
   // them (ADR-181); the person moves about from there. So does a copy of one just made (M19.7c),
   // whose saved views are the example's.
-  const opensOnResults = readOnly || openOn !== undefined;
+  const opensOnResults = readOnly || (openOn !== undefined && openOn.tour !== true);
   const openedOnResults = useRef(false);
   const exampleViews = useViews(opensOnResults && setup.kind === "open" ? setup.id : null, signedOut);
   // Undefined while the views load; null when there is none, or they could not be read.
@@ -717,6 +765,47 @@ function Workbench({
     }
     openItem("run", spec, true);
   });
+
+  // The tour begins once the copy's setup and runs are loaded, on its geometry (M19.14a).
+  const runsListed = runs.state.kind === "loaded";
+  useEffect(() => {
+    if (openOn?.tour !== true || tourBegun.current || spec === null || !runsListed) return;
+    tourBegun.current = true;
+    setTour({ step: "geometry", before: new Set(runs.runs.map((r) => r.id)), movedFor: null });
+    openItem("geometry");
+  });
+  // The run the user started during the tour, and where it stands.
+  const tourRun = tour === null ? null : tourRunOf(runs.runs, tour.before);
+  const tourRunNow = tourRunState(tourRun);
+  // Pressing Run leaves the Run step for the result's by itself; a result that comes in while the
+  // result's step shows opens in Results, once.
+  const tourResultShown = useRef<string | null>(null);
+  useEffect(() => {
+    if (tour === null) return;
+    const runId = tourRun?.id ?? null;
+    const after = stepAfterRun(tour.step, runId, tour.movedFor);
+    if (after !== tour.step) setTour({ ...tour, step: after, movedFor: runId });
+    if (after === "result" && tourRun !== null && tourRunNow === "succeeded" && tourResultShown.current !== tourRun.id) {
+      tourResultShown.current = tourRun.id;
+      runs.show(tourRun.id);
+      openItem("run", spec, true);
+    }
+  });
+
+  /** Moves the tour to a step and opens what it talks about. */
+  function tourStep(step: FirstRunStep) {
+    if (tour === null || spec === null) return;
+    setTour({ ...tour, step });
+    if (step === "result" && tourRun !== null) {
+      runs.show(tourRun.id);
+      select("run", tourRun.status === "succeeded");
+      return;
+    }
+    const item = stepItem(step, spec);
+    if (item === "geometry") openItem("geometry");
+    else if (item !== null) select(item);
+    setSettingsShown(true);
+  }
 
   /**
    * Opens a tree item and moves to the workspace it belongs to (SPEC 13.2 rule 2). `inSpec` is
@@ -1145,7 +1234,13 @@ function Workbench({
     if (GROUPS.includes(selected)) {
       const group = selected as Group;
       return (
-        <GroupPanel group={group} status={status} analysis={spec.analysis} onAdd={(type) => add(group, type)}>
+        <GroupPanel
+          group={group}
+          status={status}
+          analysis={spec.analysis}
+          empty={(group === "materials" ? spec.materials : group === "supports" ? spec.supports : spec.loads).length === 0}
+          onAdd={(type) => add(group, type)}
+        >
           {group === "materials" && (
             <MaterialChooser list={materials.list} onAdd={addFrom} onDelete={materials.remove} />
           )}
@@ -1700,6 +1795,22 @@ function Workbench({
             setDockOpen(true);
           }}
           onClose={pop.dismiss}
+        />
+      )}
+      {tour !== null && spec !== null && (
+        <FirstRunOverlay
+          step={tour.step}
+          card={stepCard(tour.step, tourRunNow)}
+          onStep={tourStep}
+          onShowLoad={
+            tour.step === "setup" && stepLoad(spec) !== null
+              ? () => {
+                  const load = stepLoad(spec);
+                  if (load !== null) select(load);
+                }
+              : undefined
+          }
+          onClose={() => setTour(null)}
         />
       )}
       {prompt !== null && visitor !== undefined && (

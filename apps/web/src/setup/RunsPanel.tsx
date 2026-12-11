@@ -43,7 +43,7 @@ export function RunsPanel({
       <h2 className="pane-title">Runs</h2>
       {runs.length === 0 ? (
         <EmptyState icon={Play} title="No run yet." compact>
-          Run the simulation from its simulation control.
+          Press Run under Solver in the tree to solve the simulation. Each run is listed here with the setup it solved.
         </EmptyState>
       ) : (
         <p className="field-hint">
