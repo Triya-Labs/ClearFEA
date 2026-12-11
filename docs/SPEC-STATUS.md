@@ -103,7 +103,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | --- | --- | --- | --- | --- | --- | --- |
 | 5 | Quadratic tetrahedral, C3D10, default | Built | `deck/elements.py`, `mesher.py` | 7 | – | |
 | 5 | Linear tetrahedral, C3D4, blocked for structural runs | Partly | `sim.schema` (`ElementOrder`) | 7 | M20.13a | Selectable for any analysis; not blocked |
-| 5 | Quadratic hexahedral (swept), C3D20R; linear hexahedral, C3D8I | Not built | `deck/elements.py` | 45 | M20.5a; C3D8I as ADR-210 reading 1 answers (M20.5b) | |
+| 5 | Quadratic hexahedral (swept), C3D20R; linear hexahedral, C3D8I | Not built | `deck/elements.py` | 45 | M20.5a; C3D8I not at launch (ADR-210 reading 1) | |
 | 5 | Element names in mesh statistics, deck and report only | Built | `worker/clearfea_worker/report/content.py`, `web/setup/MeshPanel.tsx` | – | – | |
 
 ## 6. Materials

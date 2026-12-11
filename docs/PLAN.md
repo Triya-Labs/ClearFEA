@@ -603,7 +603,7 @@ M19.6a builds the manifest and the route from a definition to a stored run; M19.
 
 **Planned in detail on 2026-12-11 (ADR-210).** The numbers M20.1 to M20.14 stay. A task found too large for one pull request is split into parts with a letter; a reference elsewhere in this plan to M20.1 to M20.10 or M20.13 without a letter means all of its parts. One task is new, M20.15, the browser test of SPEC 19.5's "split, hex mesh, run". That makes 40 tasks.
 
-How to read a task here: **Changes** is the modules it touches; **Implements** the specification sections; **Exit** what must be true before its pull request merges, beyond `make test`; **Waits for** the tasks that must be merged first. A task marked **reading N** follows item N of ADR-210; until the maintainer has answered that item, the task (or the part the item names) does not start. **Group** names the part of the engine and physics lane a task belongs to (reading 8): A, the adapter and the engine (`worker/clearfea_worker/prep/`, `geometry/`, `meshing/`, `worker/mesh0_mesher/`, `verification/corpus/`); D, the deck generator (`worker/clearfea_worker/deck/`); R, the result reader (`worker/clearfea_worker/results/`).
+How to read a task here: **Changes** is the modules it touches; **Implements** the specification sections; **Exit** what must be true before its pull request merges, beyond `make test`; **Waits for** the tasks that must be merged first. A task marked **reading N** follows item N of ADR-210, which the maintainer accepted on 2026-12-11 with the other twelve; read the item before starting the task. **Group** names the part of the engine and physics lane a task belongs to (reading 8): A, the adapter and the engine (`worker/clearfea_worker/prep/`, `geometry/`, `meshing/`, `worker/mesh0_mesher/`, `verification/corpus/`); D, the deck generator (`worker/clearfea_worker/deck/`); R, the result reader (`worker/clearfea_worker/results/`).
 
 For every task of this milestone:
 
@@ -692,7 +692,7 @@ For every task of this milestone:
   - Waits for: M20.4a.
 - [ ] M20.5b **Hexahedra in the deck generator: thermal conditions.** Group D. Physics-critical (`deck/loads/heat.py`). Reading 1 for linear hexahedra only.
   - Changes: `worker/clearfea_worker/deck/loads/heat.py`, `deck/generator.py`, `worker/tests/`.
-  - Implements: SPEC 4.10 item 1 for the thermal conditions (convection, heat flux, heat flow, radiation, temperature on a face) on hex faces; thermal stress on hexahedra; C3D8I for a linear thermal mesh only if reading 1 offers linear hexahedra.
+  - Implements: SPEC 4.10 item 1 for the thermal conditions (convection, heat flux, heat flow, radiation, temperature on a face) on hex faces; thermal stress on hexahedra. No linear hexahedron (C3D8I) at launch (reading 1): a linear thermal mesh stays tetrahedral.
   - Exit: a closed-form unit test per thermal condition on a hex face; a deck snapshot per condition; the thermal slab and hollow cylinder cases of 19.5 written, run on hand-built hex meshes in the session; tetrahedral decks unchanged.
   - Waits for: M20.5a.
 - [ ] M20.6a **Hexahedra in bonds.** Group D. Physics-critical (`deck/loads/tie.py`).
@@ -841,7 +841,7 @@ For every task of this milestone:
   - Exit: the blocks case of 19.5: an L-bracket meshed through blocks, every element face used twice or on a CAD face, results within the tet10 model's own convergence band.
   - Waits for: M20.8b.
 
-**Order.** M20.1a first in group A, once readings 3 and 5 are answered; its commit is confirmed by the maintainer in its pull request. Beside it, at once: M20.3a in the server lane and M20.4a, which needs nothing (with reading 8 accepted it may run beside M20.1a; otherwise it waits for M20.1a to merge).
+**Order.** M20.1a first in group A; its commit is confirmed by the maintainer in its pull request. Beside it, at once: M20.3a in the server lane and M20.4a, which needs nothing and may run beside M20.1a (reading 8).
 
 - Group A, in turn: M20.1a, M20.2a, M20.2b, M20.3b, M20.4b, M20.4c, M20.3d (with the server lane), M20.9a, M20.8a, M20.9b, M20.6b (with group D), M20.9d, M20.10h and M20.14 (each with the interface lane), M20.12; last M20.10i's steps, M20.8b, M20.8c.
 - Group D, in turn: M20.4a (with group R and the viewer), M20.5a, M20.5b, M20.6a, then M20.6b (with group A) and M20.13a. Group R: M20.7a, beside group D.
