@@ -112,7 +112,7 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
   await test.step("Run opens the prompt; so do Generate and Copy", async () => {
     await treeRow(page, "Solver").click();
     await expect(switcherTab(page, "Solve")).toHaveAttribute("aria-selected", "true");
-    const control = page.getByRole("region", { name: "Simulation control", exact: true });
+    const control = page.getByRole("region", { name: "Solver", exact: true });
     await control.getByRole("button", { name: /^Run( again)?$/ }).click();
     await expect(prompt).toBeVisible();
     await expect(prompt).toContainText("Running this model needs a copy of it of your own.");
@@ -139,7 +139,7 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
 
   await test.step("sign in from the prompt: the example opens again, read-only, for the signed-in user", async () => {
     await treeRow(page, "Solver").click();
-    await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: /^Run( again)?$/ }).click();
+    await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: /^Run( again)?$/ }).click();
     await prompt.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("button", { name: "Back to the example" })).toBeVisible();
     await page.getByLabel("Login").fill("alice");
@@ -151,7 +151,7 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
     await expect(banner.getByText("Example, read-only")).toBeVisible();
     await expect(page.getByRole("region", { name: "Legend", exact: true })).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
     await treeRow(page, "Solver").click();
-    await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: /^Run( again)?$/ }).click();
+    await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: /^Run( again)?$/ }).click();
     const readOnly = page.getByRole("dialog", { name: "This example is read-only" });
     await expect(readOnly).toBeVisible();
     await page.screenshot({ path: `${OUT}/e14-signed-in-prompt.png` });
@@ -238,7 +238,7 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
   });
 
   await test.step("Run gives the new user's own first result through the overlay", async () => {
-    const control = page.getByRole("region", { name: "Simulation control", exact: true });
+    const control = page.getByRole("region", { name: "Solver", exact: true });
     await control.getByRole("button", { name: /^Run( again)?$/ }).click();
     await expect(overlay.getByRole("heading", { name: "Read the result" })).toBeVisible();
     // The run's own result opens in Results by itself once it has finished.

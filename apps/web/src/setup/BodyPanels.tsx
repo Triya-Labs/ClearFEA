@@ -4,6 +4,7 @@
 // viewer, so the user can see which part it is.
 
 import type { SimulationSpec } from "@clearfea/spec";
+import { HelpLink } from "./help";
 import { Notes } from "./ItemPanels";
 import { assignMaterial, bodyItem, type ItemStatus } from "./spec";
 
@@ -37,6 +38,16 @@ function MaterialSelect({
         </option>
       ))}
     </select>
+  );
+}
+
+/** The list and its help link side by side (SPEC 13.7). */
+function MaterialChoice(props: Parameters<typeof MaterialSelect>[0]) {
+  return (
+    <span className="material-choice">
+      <MaterialSelect {...props} />
+      <HelpLink topic="bodies" label={`Material of ${props.label}`} />
+    </span>
   );
 }
 
@@ -81,7 +92,7 @@ export function BodiesPanel({
                   </button>
                 </th>
                 <td>
-                  <MaterialSelect spec={spec} tag={body.tag} label={label} id={`body-material-${body.tag}`} onChange={onChange} />
+                  <MaterialChoice spec={spec} tag={body.tag} label={label} id={`body-material-${body.tag}`} onChange={onChange} />
                 </td>
               </tr>
             );
@@ -133,7 +144,7 @@ export function BodyPanel({
       </dl>
       <div className="field">
         <label htmlFor={id}>Material</label>
-        <MaterialSelect spec={spec} tag={tag} label={label} id={id} onChange={onChange} />
+        <MaterialChoice spec={spec} tag={tag} label={label} id={id} onChange={onChange} />
         <span className="field-hint">
           {spec.materials.length === 0
             ? "Add a material under Materials, then pick it here."

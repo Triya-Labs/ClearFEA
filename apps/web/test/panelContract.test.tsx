@@ -1,0 +1,611 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The settings panel's contract (SPEC 13.1, 13.7, 13.12; M19.12b, ADR-204), for each kind of
+// panel: Esc puts the stored value back, Enter and moving to another node store it, an invalid
+// value is never stored, and what is stored is read back from the setup, not kept in the panel.
+// Every field has a help link to a heading of the user guide.
+/// <reference types="node" />
+
+import {
+  type CoordinateSystem,
+  type GeometryView,
+  materialLibrary,
+  type ProjectView,
+  type SimulationSpec,
+  type SimulationView,
+} from "@clearfea/spec";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../src/App";
+import { USER_GUIDE_URL } from "../src/landing/content";
+import { HELP_TOPICS } from "../src/setup/help";
+import { FIX_FIRST_TEXT, panelKeyAction, sameSetup, UNSAVED_TEXT } from "../src/setup/panelContract";
+import { readFixture } from "./fixtures";
+
+vi.mock("../src/viewer/ModelView", () => ({
+  ModelView: class {
+    setMesh() {}
+    setSelection() {}
+    setEdges() {}
+    setEdgeSelection() {}
+    setPickMode() {}
+    setBodies() {}
+    setBodySelection() {}
+    setVertices() {}
+    setVertexSelection() {}
+    setBoxSelect() {}
+    cancelBox() {
+      return false;
+    }
+    showHover() {}
+    setMarkers() {}
+    setArrows() {}
+    setBands() {}
+    setBandColours() {}
+    setOverlays() {}
+    setCut() {}
+    setSwing() {}
+    setHiddenFaces() {}
+    cameraView() {
+      return { position: [1, 1, 1], target: [0, 0, 0] };
+    }
+    setCamera() {}
+    resetView() {}
+    fitView() {}
+    setDisplayStyle() {}
+    onCamera() {
+      return () => {};
+    }
+    dispose() {}
+  },
+}));
+
+const display = readFixture("display-two-faces.bin");
+
+const topology = {
+  version: 1,
+  size: 0.1136,
+  bbox: [0, 0, 0, 0.1, 0.05, 0.02],
+  unit: { declared: "SI_UNIT(.MILLI.,.METRE.)", detectedUnit: "mm", readingFactor: 0.001, problem: null },
+  scaling: 1,
+  software: { gmsh: "4.15.2", occt: "7.9.0" },
+  bodies: [{ tag: 1, faces: [3, 7], volume: 0.0001 }],
+  faces: [3, 7].map((tag) => ({
+    tag,
+    type: tag === 3 ? "plane" : "cylinder",
+    gmshType: tag === 3 ? "Plane" : "Cylinder",
+    area: 0.005,
+    centroid: [0.05, 0.025, 0],
+    bbox: [0, 0, 0, 0.1, 0.05, 0],
+    bodies: [1],
+  })),
+  edges: [5, 6].map((tag) => ({ tag, length: 0.1, bbox: [0, 0, 0, 0.1, 0, 0], faces: [3, 7], points: [0, 0, 0, 0.1, 0, 0] })),
+};
+
+const geometry: GeometryView = {
+  id: "g1",
+  name: "bracket.step",
+  sizeBytes: 1000,
+  status: "ready",
+  problem: null,
+  declaredUnit: "SI_UNIT(.MILLI.,.METRE.)",
+  detectedUnit: "mm",
+  unitProblem: null,
+  readingFactor: 0.001,
+  scaling: 1,
+  confirmedUnit: "mm",
+  unitLocked: true,
+  bodyCount: 1,
+  faceCount: 2,
+  size: 0.1136,
+  bbox: [0, 0, 0, 0.1, 0.05, 0.02],
+  createdAt: "2026-10-14T12:00:00.000Z",
+};
+
+const tube: CoordinateSystem = {
+  id: "cs-1",
+  type: "cartesian",
+  name: "Tube axis",
+  origin: { x: { value: 0, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 0, unit: "mm" } },
+  xDirection: { x: 1, y: 0, z: 0 },
+  xyDirection: { x: 0, y: 1, z: 0 },
+};
+
+/** A setup with an item of every kind of panel. */
+const stored: SimulationSpec = {
+  version: 1,
+  analysis: "linear_static",
+  geometryId: "g1",
+  bodies: [{ tag: 1, material: "material-1" }],
+  materials: [
+    { id: "material-1", name: "Steel", model: "isotropic_elastic", youngsModulus: { value: 200, unit: "GPa" }, poissonsRatio: 0.3 },
+  ],
+  supports: [{ id: "fixed-1", type: "fixed", name: "Base", faces: [3] }],
+  loads: [{ id: "pressure-1", type: "pressure", name: "Top", faces: [7], magnitude: { value: 1, unit: "MPa" } }],
+  mesh: {
+    size: { value: 5, unit: "mm" },
+    local: [{ id: "local-1", name: "Hole", scope: "faces", tags: [7], size: { value: 1, unit: "mm" } }],
+  },
+  coordinateSystems: [tube],
+};
+
+function project(): ProjectView {
+  return {
+    id: "p1",
+    name: "My project",
+    description: null,
+    unitSystem: "metric-mm",
+    folderId: null,
+    deletedAt: null,
+    lastOpenedAt: "2026-10-20T08:00:00.000Z",
+    thumbnailAt: "2026-10-20T08:00:00.000Z",
+    createdAt: "2026-10-14T12:00:00.000Z",
+    updatedAt: "2026-10-14T12:00:00.000Z",
+  };
+}
+
+const REPORT_OPTIONS = {
+  sections: ["project", "geometry", "materials", "mesh", "loadsSupports", "solver", "results", "reactions", "extremes", "warnings"],
+  views: [],
+  titleBlock: { title: "Static structural", documentNumber: "", revision: "", preparedBy: "", checkedBy: "", approvedBy: "" },
+  unitSystem: "metric-mm",
+};
+
+/**
+ * A server that keeps what it is sent: the setup, the simulation's name and the report options
+ * are read back as they were last stored, so a panel drawn afresh shows only what was stored.
+ */
+function server(spec: SimulationSpec = stored) {
+  const state = { spec, name: "Static structural", options: REPORT_OPTIONS as unknown };
+  const sent = { specs: [] as SimulationSpec[], names: [] as string[], options: [] as unknown[] };
+  const view = (): SimulationView => ({
+    id: "s1",
+    name: state.name,
+    geometryId: "g1",
+    spec: state.spec,
+    createdAt: "2026-10-15T12:00:00.000Z",
+    updatedAt: "2026-10-15T12:00:00.000Z",
+  });
+  const routes: Record<string, (init?: RequestInit) => { status: number; json?: unknown; bytes?: ArrayBuffer }> = {
+    "GET /api/health": () => ({ status: 200, json: { status: "ok", database: "ok", storage: "ok", commit: "development" } }),
+    "GET /api/session": () => ({
+      status: 200,
+      json: { user: { id: "a", login: "alice", name: "Alice", admin: false, standing: "active" } },
+    }),
+    "GET /api/jobs": () => ({ status: 200, json: { jobs: [] } }),
+    "GET /api/geometries?projectId=p1": () => ({ status: 200, json: { geometries: [geometry] } }),
+    "GET /api/geometries/g1/display": () => ({ status: 200, bytes: display }),
+    "GET /api/geometries/g1/topology": () => ({ status: 200, json: topology }),
+    "GET /api/simulations?projectId=p1": () => ({ status: 200, json: { simulations: [view()] } }),
+    "GET /api/simulations/s1": () => ({ status: 200, json: { simulation: view() } }),
+    "PUT /api/simulations/s1/spec": (init) => {
+      state.spec = JSON.parse(String(init?.body)) as SimulationSpec;
+      sent.specs.push(state.spec);
+      return { status: 200, json: { simulation: view() } };
+    },
+    "PATCH /api/simulations/s1": (init) => {
+      state.name = (JSON.parse(String(init?.body)) as { name: string }).name;
+      sent.names.push(state.name);
+      return { status: 200, json: { simulation: view() } };
+    },
+    "GET /api/projects/p1/jobs": () => ({ status: 200, json: { jobs: [] } }),
+    "GET /api/simulations/s1/meshes": () => ({ status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: null }] } }),
+    "GET /api/simulations/s1/runs": () => ({ status: 200, json: { runs: [] } }),
+    "GET /api/projects/p1": () => ({ status: 200, json: { project: project() } }),
+    "POST /api/projects/p1/opened": () => ({ status: 200, json: { project: project() } }),
+    "GET /api/materials": () => ({ status: 200, json: { library: materialLibrary.materials, custom: [] } }),
+    "GET /api/simulations/s1/report-options": () => ({
+      status: 200,
+      json: { options: state.options, saved: true, updatedAt: null },
+    }),
+    "PUT /api/simulations/s1/report-options": (init) => {
+      state.options = JSON.parse(String(init?.body));
+      sent.options.push(state.options);
+      return { status: 200, json: { options: state.options, saved: true, updatedAt: "2026-10-17T01:00:00.000Z" } };
+    },
+    "GET /api/report-branding": () => ({ status: 200, json: { branding: { companyName: "", logo: null } } }),
+    "GET /api/simulations/s1/views": () => ({ status: 200, json: { views: [] } }),
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const key = `${init?.method ?? "GET"} ${String(input)}`;
+      const route = routes[key];
+      if (route === undefined) throw new Error(`Unexpected request ${key}`);
+      const reply = route(init);
+      const body = reply.bytes ?? (reply.json === undefined ? null : JSON.stringify(reply.json));
+      return new Response(body, { status: reply.status });
+    }),
+  );
+  return { sent, state };
+}
+
+const settings = () => within(screen.getByRole("complementary", { name: "Settings" }));
+const header = () => within(screen.getByRole("banner"));
+
+/** Opens a row of the tree by the start of its name. */
+async function open(row: string) {
+  const nav = await screen.findByRole("navigation", { name: "Simulation tree" });
+  fireEvent.click(await within(nav).findByRole("button", { name: new RegExp(`^${row},`) }));
+}
+
+/** A field of the open panel, found again each time: Esc draws the panel anew. */
+function field(label: string): HTMLInputElement | HTMLSelectElement {
+  const found = settings()
+    .getAllByLabelText(label, { exact: true })
+    .filter((el) => el.matches("input, select"));
+  expect(found).toHaveLength(1);
+  return found[0] as HTMLInputElement | HTMLSelectElement;
+}
+
+function type(label: string, value: string) {
+  fireEvent.change(field(label), { target: { value } });
+}
+
+function press(label: string, key: "Enter" | "Escape") {
+  fireEvent.keyDown(field(label), { key });
+}
+
+/** Lets a save that was not asked for have its chance to happen. */
+async function settle() {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+}
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/app/p/p1");
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("the panel's keys (pure)", () => {
+  const key = (k: string, extra: Partial<{ ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }> = {}) => ({
+    key: k,
+    ctrlKey: false,
+    altKey: false,
+    metaKey: false,
+    shiftKey: false,
+    ...extra,
+  });
+  function element(html: string, pick: string): Element {
+    const host = document.createElement("div");
+    host.innerHTML = html;
+    return host.querySelector(pick) as Element;
+  }
+
+  it("saves on Enter in a field or a list, and leaves Enter to buttons, text areas, forms and parts with keys of their own", () => {
+    expect(panelKeyAction(key("Enter"), element("<input>", "input"))).toBe("save");
+    expect(panelKeyAction(key("Enter"), element('<input type="checkbox">', "input"))).toBe("save");
+    expect(panelKeyAction(key("Enter"), element("<select></select>", "select"))).toBe("save");
+    expect(panelKeyAction(key("Enter"), element("<button>Run</button>", "button"))).toBeNull();
+    expect(panelKeyAction(key("Enter"), element('<input type="file">', "input"))).toBeNull();
+    expect(panelKeyAction(key("Enter"), element("<textarea></textarea>", "textarea"))).toBeNull();
+    expect(panelKeyAction(key("Enter"), element("<form><input></form>", "input"))).toBeNull();
+    expect(panelKeyAction(key("Enter"), element('<div data-panel-keys="own"><input></div>', "input"))).toBeNull();
+    expect(panelKeyAction(key("Enter", { shiftKey: true }), element("<input>", "input"))).toBeNull();
+    expect(panelKeyAction(key("Enter", { ctrlKey: true }), element("<input>", "input"))).toBeNull();
+  });
+
+  it("discards on Esc anywhere in the panel but in a dialog or a part with keys of its own", () => {
+    expect(panelKeyAction(key("Escape"), element("<input>", "input"))).toBe("discard");
+    expect(panelKeyAction(key("Escape"), element("<button>Run</button>", "button"))).toBe("discard");
+    expect(panelKeyAction(key("Escape"), element("<form><input></form>", "input"))).toBe("discard");
+    expect(panelKeyAction(key("Escape"), element('<div aria-modal="true"><input></div>', "input"))).toBeNull();
+    expect(panelKeyAction(key("Escape"), element('<div data-panel-keys="own"><input></div>', "input"))).toBeNull();
+    expect(panelKeyAction(key("a"), element("<input>", "input"))).toBeNull();
+  });
+
+  it("compares setups by their values, whatever the order of their keys", () => {
+    expect(sameSetup({ a: 1, b: { c: 2 } }, { b: { c: 2 }, a: 1 })).toBe(true);
+    expect(sameSetup({ a: 1, b: undefined }, { a: 1 })).toBe(true);
+    expect(sameSetup({ a: [1, 2] }, { a: [2, 1] })).toBe(false);
+    expect(sameSetup(stored, structuredClone(stored))).toBe(true);
+    expect(sameSetup(stored, { ...stored, analysis: "modal" })).toBe(false);
+  });
+});
+
+/**
+ * One kind of settings panel: the tree row that opens it, a field of it, the value stored, a new
+ * value, a value it refuses (none for a list), and how the stored setup holds the value.
+ */
+type Kind = {
+  kind: string;
+  row: string;
+  label: string;
+  before: string;
+  after: string;
+  invalid: string | null;
+  stored: (spec: SimulationSpec) => unknown;
+  /** What `stored` gives once `after` is stored. */
+  expected: unknown;
+  spec?: SimulationSpec;
+};
+
+/** The tree row of the item once the new value is stored: a new name renames it. */
+const rowAfter = (k: Kind) => (k.label === "Name" ? k.after : k.row);
+
+const KINDS: readonly Kind[] = [
+  {
+    kind: "Analysis settings",
+    row: "Analysis settings",
+    label: "Number of modes",
+    before: "10",
+    after: "12",
+    invalid: "2.5",
+    stored: (spec) => spec.modes,
+    expected: 12,
+    spec: { ...stored, analysis: "modal", modes: 10, materials: [{ ...stored.materials[0], density: { value: 7850, unit: "kg/m³" } } as never], loads: [] },
+  },
+  {
+    kind: "material",
+    row: "Steel",
+    label: "Poisson's ratio",
+    before: "0.3",
+    after: "0.28",
+    invalid: "0.7",
+    stored: (spec) => spec.materials[0]?.poissonsRatio,
+    expected: 0.28,
+  },
+  {
+    kind: "support",
+    row: "Base",
+    label: "Name",
+    before: "Base",
+    after: "Clamp",
+    invalid: "",
+    stored: (spec) => spec.supports[0]?.name,
+    expected: "Clamp",
+  },
+  {
+    kind: "load",
+    row: "Top",
+    label: "Magnitude",
+    before: "1",
+    after: "2.5",
+    invalid: "two",
+    stored: (spec) => (spec.loads[0] as { magnitude: unknown }).magnitude,
+    expected: { value: 2.5, unit: "MPa" },
+  },
+  {
+    kind: "mesh",
+    row: "Mesh 1",
+    label: "Global size",
+    before: "5",
+    after: "4",
+    invalid: "-1",
+    stored: (spec) => spec.mesh.size,
+    expected: { value: 4, unit: "mm" },
+  },
+  {
+    kind: "local size",
+    row: "Hole",
+    label: "Size",
+    before: "1",
+    after: "0.5",
+    invalid: "0",
+    stored: (spec) => spec.mesh.local?.[0]?.size,
+    expected: { value: 0.5, unit: "mm" },
+  },
+  {
+    kind: "coordinate system",
+    row: "Tube axis",
+    label: "Name",
+    before: "Tube axis",
+    after: "Pipe axis",
+    invalid: "",
+    stored: (spec) => spec.coordinateSystems?.[0]?.name,
+    expected: "Pipe axis",
+  },
+  {
+    kind: "body",
+    row: "Body 1",
+    label: "Material of Body 1",
+    before: "material-1",
+    after: "",
+    invalid: null,
+    stored: (spec) => spec.bodies[0]?.material,
+    expected: null,
+  },
+  {
+    kind: "Solver",
+    row: "Solver",
+    label: "Equation solver",
+    before: "pastix",
+    after: "spooles",
+    invalid: null,
+    stored: (spec) => spec.solver,
+    expected: "spooles",
+  },
+];
+
+describe.each(KINDS)("the $kind panel (M19.12b)", (k) => {
+  it("puts the stored value back on Esc, and stores nothing", async () => {
+    const { sent, state } = server(k.spec);
+    render(<App />);
+    await open(k.row);
+    type(k.label, k.after);
+    expect(field(k.label).value).toBe(k.after);
+    expect(header().getByText("Unsaved changes: Enter saves, Esc discards.")).toBeTruthy();
+    expect(settings().getByText(UNSAVED_TEXT)).toBeTruthy();
+    press(k.label, "Escape");
+    expect(field(k.label).value).toBe(k.before);
+    expect(settings().queryByText(UNSAVED_TEXT)).toBeNull();
+    expect(header().getByText("All changes saved.")).toBeTruthy();
+    await settle();
+    expect(sent.specs).toEqual([]);
+    expect(k.stored(state.spec)).toEqual(k.stored(k.spec ?? stored));
+  });
+
+  it("stores the value on Enter, and draws it again from the stored setup", async () => {
+    const { sent } = server(k.spec);
+    render(<App />);
+    await open(k.row);
+    type(k.label, k.after);
+    await settle();
+    // Nothing is stored while the user is still changing things.
+    expect(sent.specs).toEqual([]);
+    press(k.label, "Enter");
+    await waitFor(() => expect(sent.specs).toHaveLength(1));
+    expect(k.stored(sent.specs[0] as SimulationSpec)).toEqual(k.expected);
+    expect(await header().findByText("All changes saved.")).toBeTruthy();
+    // No setting lives only in the panel (SPEC 13.12): a workbench opened afresh shows it.
+    cleanup();
+    render(<App />);
+    await open(rowAfter(k));
+    expect(field(k.label).value).toBe(k.after);
+  });
+
+  it("stores the value when another node opens", async () => {
+    const { sent } = server(k.spec);
+    render(<App />);
+    await open(k.row);
+    type(k.label, k.after);
+    await open("Supports");
+    await waitFor(() => expect(sent.specs).toHaveLength(1));
+    expect(k.stored(sent.specs[0] as SimulationSpec)).toEqual(k.expected);
+    await open(rowAfter(k));
+    expect(field(k.label).value).toBe(k.after);
+  });
+
+  it.skipIf(k.invalid === null)("never stores an invalid value, on Enter or when another node opens", async () => {
+    const { sent, state } = server(k.spec);
+    render(<App />);
+    await open(k.row);
+    type(k.label, k.invalid ?? "");
+    expect(field(k.label).getAttribute("aria-invalid")).toBe("true");
+    press(k.label, "Enter");
+    expect(settings().getByRole("alert")).toHaveProperty("textContent", FIX_FIRST_TEXT);
+    await settle();
+    expect(sent.specs).toEqual([]);
+    await open("Supports");
+    await settle();
+    expect(sent.specs).toEqual([]);
+    expect(k.stored(state.spec)).toEqual(k.stored(k.spec ?? stored));
+    await open(k.row);
+    expect(field(k.label).value).toBe(k.before);
+  });
+});
+
+describe("panels with settings of their own (M19.12b)", () => {
+  it("report: Esc puts the options back, Enter saves them, and another node saves them", async () => {
+    const { sent } = server();
+    render(<App />);
+    await open("Report");
+    const documentNumber = () => settings().findByLabelText("Document number") as Promise<HTMLInputElement>;
+    fireEvent.change(await documentNumber(), { target: { value: "CF-001" } });
+    expect(settings().getByText(UNSAVED_TEXT)).toBeTruthy();
+    fireEvent.keyDown(await documentNumber(), { key: "Escape" });
+    expect((await documentNumber()).value).toBe("");
+    await settle();
+    expect(sent.options).toEqual([]);
+
+    fireEvent.change(await documentNumber(), { target: { value: "CF-002" } });
+    fireEvent.keyDown(await documentNumber(), { key: "Enter" });
+    await waitFor(() => expect(sent.options).toHaveLength(1));
+    expect(sent.options[0]).toMatchObject({ titleBlock: { documentNumber: "CF-002" } });
+
+    fireEvent.change(await documentNumber(), { target: { value: "CF-003" } });
+    await open("Supports");
+    await waitFor(() => expect(sent.options).toHaveLength(2));
+    expect(sent.options[1]).toMatchObject({ titleBlock: { documentNumber: "CF-003" } });
+    await open("Report");
+    expect((await documentNumber()).value).toBe("CF-003");
+    expect(sent.specs).toEqual([]);
+  });
+
+  it("simulation: Esc puts the name back, Enter renames, and another node renames", async () => {
+    const { sent } = server();
+    render(<App />);
+    await open("Static structural");
+    const name = () => settings().getByLabelText("Name") as HTMLInputElement;
+    fireEvent.change(name(), { target: { value: "Bracket" } });
+    fireEvent.keyDown(name(), { key: "Escape" });
+    expect(name().value).toBe("Static structural");
+    await settle();
+    expect(sent.names).toEqual([]);
+
+    fireEvent.change(name(), { target: { value: "Bracket" } });
+    fireEvent.submit(name());
+    await waitFor(() => expect(sent.names).toEqual(["Bracket"]));
+    await screen.findByRole("heading", { name: "Bracket" });
+
+    fireEvent.change(name(), { target: { value: "Bracket, thin" } });
+    await open("Supports");
+    await waitFor(() => expect(sent.names).toEqual(["Bracket", "Bracket, thin"]));
+  });
+
+  it("the Save and Discard buttons do what Enter and Esc do", async () => {
+    const { sent } = server();
+    render(<App />);
+    await open("Mesh 1");
+    type("Global size", "4");
+    fireEvent.click(settings().getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent.specs).toHaveLength(1));
+    type("Global size", "3");
+    fireEvent.click(settings().getByRole("button", { name: "Discard" }));
+    expect(field("Global size").value).toBe("4");
+    await settle();
+    expect(sent.specs).toHaveLength(1);
+  });
+});
+
+describe("help links (SPEC 13.7)", () => {
+  /** The anchors GitHub gives the user guide's headings. */
+  function guideAnchors(): Set<string> {
+    const guide = readFileSync(join(import.meta.dirname, "../../../docs/USER_GUIDE.md"), "utf8");
+    const anchors = new Set<string>();
+    for (const line of guide.split("\n")) {
+      const heading = /^#{1,6}\s+(.*)$/.exec(line)?.[1];
+      if (heading === undefined) continue;
+      anchors.add(
+        heading
+          .trim()
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}\s-]/gu, "")
+          .replace(/\s/g, "-"),
+      );
+    }
+    return anchors;
+  }
+
+  it("points every topic at a heading of the user guide", () => {
+    const anchors = guideAnchors();
+    for (const [topic, anchor] of Object.entries(HELP_TOPICS)) expect(anchors.has(anchor), `${topic}: #${anchor}`).toBe(true);
+  });
+
+  it.each([
+    "Analysis settings",
+    "Steel",
+    "Base",
+    "Top",
+    "Mesh 1",
+    "Hole",
+    "Tube axis",
+    "Body 1",
+    "Solver",
+    "Static structural",
+    "Report",
+  ])("gives every field of the %s panel its help link", async (row) => {
+    server();
+    render(<App />);
+    await open(row);
+    // The report's options load first.
+    if (row === "Report") await settings().findByLabelText("Document number");
+    const panel = screen.getByRole("complementary", { name: "Settings" });
+    const fields = [...panel.querySelectorAll<HTMLElement>(".setup-panel input, .setup-panel select")].filter(
+      (f) => !(f instanceof HTMLInputElement && f.type === "file") && f.closest(".viewer") === null,
+    );
+    expect(fields.length).toBeGreaterThan(0);
+    for (const f of fields) {
+      const holder = f.closest(".field-help, .material-choice");
+      const link = holder?.querySelector<HTMLAnchorElement>(":scope > .help-link");
+      expect(link, `${row}: ${f.getAttribute("aria-label") ?? f.id}`).toBeTruthy();
+      expect(link?.href.startsWith(`${USER_GUIDE_URL}#`)).toBe(true);
+      expect(link?.textContent).toMatch(/^Help on /);
+      expect(link?.hasAttribute("aria-label")).toBe(false);
+    }
+  });
+});

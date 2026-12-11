@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The simulation being set up (M1.5). Since M15.1 the workbench tree picks which of the project's
-// simulations is open; this loads it with its geometry's topology, creates one when the user
-// starts setup on a geometry without one, and saves the spec shortly after each edit. The spec
-// is checked in the browser first, so a problem shows at once and a spec the API would refuse is
-// never sent (ADR-026). In the read-only workbench (M19.7b) the mode chosen is kept in the page
-// alone: an example's simulation is never written.
+// simulations is open; this loads it with its geometry's topology and creates one when the user
+// starts setup on a geometry without one. Since M19.12b (SPEC 13.1, 13.7; ADR-204) it holds the
+// settings panel's draft beside the stored setup: an edit changes the draft, which the tree, the
+// viewer and the panels show at once; `commit` stores it (Enter, moving to another node, Generate
+// and Run), `discard` puts the stored setup back (Esc). The draft is checked in the browser first,
+// so a problem shows at once and a spec the API would refuse is never sent (ADR-026). Changes still
+// in the draft are stored when another simulation opens, when the workbench closes and when the
+// page is left. In the read-only workbench (M19.7b) nothing is stored, and the mode chosen is kept
+// in the page alone: an example's simulation is never written.
 
 import {
   checkSimulationSpec,
@@ -19,9 +23,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchTopology } from "../api/geometries";
 import type { ApiResult } from "../api/request";
 import { createSimulation, getSimulation, saveSimulationMode, saveSimulationSpec } from "../api/simulations";
-
-/** How long after the last edit the spec is saved, so typing a number is one save, not one per key. */
-export const SAVE_DELAY_MS = 400;
+import { sameSetup } from "./panelContract";
 
 /** The name of a simulation created by "Start setup"; it can be renamed in the tree (M15.1). */
 export const NEW_SIMULATION_NAME = "Static structural";
@@ -35,6 +37,8 @@ export type Setup =
 
 export type SaveState =
   | { kind: "saved" }
+  /** The draft differs from the stored setup and can be stored (M19.12b). */
+  | { kind: "unsaved" }
   | { kind: "saving" }
   | { kind: "invalid"; problems: string[] }
   | { kind: "failed"; problem: string };
@@ -57,9 +61,14 @@ export function useSimulation(
   // kept beside the setup, not in it: it is not part of the spec, and changing it saves no spec.
   const [override, setOverride] = useState<{ id: string; mode: InterfaceMode | null } | null>(null);
   const [modeProblem, setModeProblem] = useState<string>();
-  // Edits since the simulation was opened; a save answers only for the revision it sent.
-  const revision = useRef(0);
-  const queue = useRef<Promise<void>>(Promise.resolve());
+  // The draft the panels show, the setup as the API holds it, and the topology both are checked
+  // against: refs, so that a key handler stores the draft of the very edit it follows.
+  const draft = useRef<SimulationSpec | null>(null);
+  const stored = useRef<SimulationSpec | null>(null);
+  const topology = useRef<Topology | null>(null);
+  // Bumped by `discard`, so the panel open is drawn again from the stored setup.
+  const [discards, setDiscards] = useState(0);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   // The simulation open now, so one just started is not loaded again when the caller opens it.
   const openId = useRef<string | null>(null);
 
@@ -72,12 +81,44 @@ export function useSimulation(
     [onSignedOut],
   );
 
+  /** Opens a simulation's stored setup as the draft. */
+  const opened = useCallback((view: SimulationView, topologyOf: Topology) => {
+    openId.current = view.id;
+    draft.current = view.spec;
+    stored.current = view.spec;
+    topology.current = topologyOf;
+    setSave({ kind: "saved" });
+    setOverride({ id: view.id, mode: view.mode ?? null });
+    setModeProblem(undefined);
+    setSetup({ kind: "open", id: view.id, spec: view.spec, topology: topologyOf });
+  }, []);
+
+  /**
+   * Stores the open simulation's draft without waiting, when another simulation opens or the
+   * workbench closes; `keepalive` when the page itself is left. Nothing is sent that the API
+   * would refuse, or that it holds already.
+   */
+  const flush = useCallback(
+    (keepalive: boolean) => {
+      const id = openId.current;
+      const spec = draft.current;
+      if (readOnly || id === null || spec === null || topology.current === null) return;
+      if (sameSetup(spec, stored.current) || problemsOf(spec, topology.current).length > 0) return;
+      stored.current = spec;
+      if (keepalive) void saveSimulationSpec(id, spec, true);
+      else queue.current = queue.current.then(() => saveSimulationSpec(id, spec));
+    },
+    [readOnly],
+  );
+
   // Setup needs a geometry whose unit is confirmed; its faces are then fixed.
   const id = geometry?.status === "ready" ? geometry.id : null;
   useEffect(() => {
     if (id !== null && simulationId !== null && openId.current === simulationId) return;
-    revision.current = 0;
+    flush(false);
     openId.current = null;
+    draft.current = null;
+    stored.current = null;
     setSave({ kind: "saved" });
     setStartProblem(undefined);
     if (id === null) {
@@ -88,24 +129,31 @@ export function useSimulation(
     setSetup({ kind: "loading" });
     const simulation: Promise<ApiResult<SimulationView> | null> =
       simulationId === null ? Promise.resolve(null) : getSimulation(simulationId);
-    void Promise.all([simulation, fetchTopology(id)]).then(([opened, topology]) => {
+    void Promise.all([simulation, fetchTopology(id)]).then(([loaded, topology]) => {
       if (!current) return;
-      for (const result of [opened, topology]) {
+      for (const result of [loaded, topology]) {
         const problem = result === null ? null : failed(result);
         if (problem !== null) return setSetup({ kind: "failed", problem });
       }
       if (topology.kind !== "ok") return;
-      if (opened === null) return setSetup({ kind: "absent", topology: topology.value });
-      if (opened.kind !== "ok") return;
-      openId.current = opened.value.id;
-      setOverride({ id: opened.value.id, mode: opened.value.mode ?? null });
-      setModeProblem(undefined);
-      setSetup({ kind: "open", id: opened.value.id, spec: opened.value.spec, topology: topology.value });
+      if (loaded === null) return setSetup({ kind: "absent", topology: topology.value });
+      if (loaded.kind !== "ok") return;
+      opened(loaded.value, topology.value);
     });
     return () => {
       current = false;
     };
-  }, [id, simulationId, failed]);
+  }, [id, simulationId, failed, flush, opened]);
+
+  // What is still in the draft is stored when the workbench closes, and when the page is left.
+  useEffect(() => {
+    const left = () => flush(true);
+    window.addEventListener("pagehide", left);
+    return () => {
+      window.removeEventListener("pagehide", left);
+      flush(false);
+    };
+  }, [flush]);
 
   /** Creates a simulation on the geometry and opens it; returns it, or null when it was refused. */
   const start = useCallback(
@@ -120,43 +168,73 @@ export function useSimulation(
         return null;
       }
       setStartProblem(undefined);
-      openId.current = result.value.id;
-      setOverride({ id: result.value.id, mode: result.value.mode ?? null });
-      setModeProblem(undefined);
-      setSetup({ kind: "open", id: result.value.id, spec: result.value.spec, topology: setup.topology });
+      opened(result.value, setup.topology);
       return result.value;
     },
-    [id, setup, failed],
+    [id, setup, failed, opened],
   );
 
-  const edit = useCallback((spec: SimulationSpec) => {
-    revision.current += 1;
-    setSetup((was) => (was.kind === "open" ? { ...was, spec } : was));
+  /** Where the draft stands against the stored setup. */
+  const draftState = useCallback((): SaveState => {
+    if (draft.current === null || topology.current === null) return { kind: "saved" };
+    const problems = problemsOf(draft.current, topology.current);
+    if (problems.length > 0) return { kind: "invalid", problems };
+    return sameSetup(draft.current, stored.current) ? { kind: "saved" } : { kind: "unsaved" };
   }, []);
 
-  // Save the latest spec once edits pause; saves run one at a time, in order.
-  const open = setup.kind === "open" ? setup : null;
-  useEffect(() => {
-    if (open === null || revision.current === 0) return;
-    const sent = revision.current;
-    // The panels keep values in range; the schema check is a backstop before the API's own.
-    const shape = validateSimulationSpec(open.spec);
-    const problems = shape.ok ? checkSimulationSpec(open.spec, open.topology) : shape.errors;
+  /** Changes the draft; nothing is stored until `commit` (M19.12b). */
+  const edit = useCallback(
+    (spec: SimulationSpec) => {
+      if (openId.current === null) return;
+      draft.current = spec;
+      setSetup((was) => (was.kind === "open" ? { ...was, spec } : was));
+      setSave(draftState());
+    },
+    [draftState],
+  );
+
+  /**
+   * Stores the draft (Enter, moving to another node, and before a mesh or a run, which read the
+   * stored setup). True once the API holds it; false when the draft has a problem, which then
+   * shows, or when the API refused it. An unchanged draft sends nothing.
+   */
+  const commit = useCallback(async (): Promise<boolean> => {
+    const id = openId.current;
+    const spec = draft.current;
+    if (readOnly || id === null || spec === null || topology.current === null) return true;
+    const problems = problemsOf(spec, topology.current);
     if (problems.length > 0) {
       setSave({ kind: "invalid", problems });
-      return;
+      return false;
+    }
+    if (sameSetup(spec, stored.current)) {
+      await queue.current;
+      return true;
     }
     setSave({ kind: "saving" });
-    const timer = setTimeout(() => {
-      queue.current = queue.current.then(async () => {
-        const result = await saveSimulationSpec(open.id, open.spec);
-        if (sent !== revision.current) return;
-        const problem = failed(result);
-        setSave(problem === null ? { kind: "saved" } : { kind: "failed", problem });
-      });
-    }, SAVE_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [open, failed]);
+    const sent = queue.current.then(async () => {
+      const result = await saveSimulationSpec(id, spec);
+      const problem = failed(result);
+      if (problem === null && openId.current === id) stored.current = spec;
+      return problem;
+    });
+    queue.current = sent;
+    const problem = await sent;
+    if (openId.current !== id) return problem === null;
+    setSave(problem === null ? draftState() : { kind: "failed", problem });
+    return problem === null;
+  }, [readOnly, failed, draftState]);
+
+  /** Puts the stored setup back in place of the draft (Esc), and draws the panel again. */
+  const discard = useCallback(() => {
+    const spec = stored.current;
+    if (spec !== null && !sameSetup(draft.current, spec)) {
+      draft.current = spec;
+      setSetup((was) => (was.kind === "open" ? { ...was, spec } : was));
+    }
+    setSave(draftState());
+    setDiscards((n) => n + 1);
+  }, [draftState]);
 
   /**
    * Sets the open simulation's interface mode, or null to follow the user's (M19.2d). The new
@@ -178,6 +256,12 @@ export function useSimulation(
     [failed, override, readOnly],
   );
 
-  const mode = open !== null && override?.id === open.id ? override.mode : null;
-  return { setup, save, start, starting, startProblem, edit, mode, setMode, modeProblem };
+  const mode = setup.kind === "open" && override?.id === setup.id ? override.mode : null;
+  return { setup, save, start, starting, startProblem, edit, commit, discard, discards, mode, setMode, modeProblem };
+}
+
+/** Why a draft cannot be stored: the schema's check, then the API's own (ADR-026). */
+function problemsOf(spec: SimulationSpec, topology: Topology): string[] {
+  const shape = validateSimulationSpec(spec);
+  return shape.ok ? checkSimulationSpec(spec, topology) : shape.errors;
 }

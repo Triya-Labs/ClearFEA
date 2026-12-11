@@ -5,7 +5,7 @@
 // workbench is dark by default and a theme a browser already stored stands.
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { inField, type KeyPress, keyName, pressed, SHELL_KEYS, shellKeyOf, TREE_KEYS } from "../src/commands/keys";
+import { inField, type KeyPress, keyName, PANEL_KEYS, pressed, SHELL_KEYS, shellKeyOf, TREE_KEYS } from "../src/commands/keys";
 import { commandOfKey, keyboardMap } from "../src/commands/keymap";
 import { entryShown, type InterfaceMode, ModeContext } from "../src/commands/modes";
 import { COMMANDS } from "../src/commands/registry";
@@ -19,7 +19,8 @@ afterEach(cleanup);
 
 /**
  * The keys of SPEC 13.10, as it writes them, and the task that builds each one not built yet.
- * "Enter/Esc (panel)": Esc closes and clears today; Enter and Esc in a panel are M19.12b's.
+ * "Enter/Esc (panel)": Enter is the settings panel's (M19.12b), Esc the shell's entry, which in the
+ * panel discards its changes.
  */
 const SPEC_KEYS: readonly (readonly [key: string, built: true | string])[] = [
   ["Ctrl+K", "M19.10, command search"],
@@ -28,7 +29,7 @@ const SPEC_KEYS: readonly (readonly [key: string, built: true | string])[] = [
   ["Ctrl+3", true],
   ["Ctrl+4", true],
   ["Ctrl+F1", true],
-  ["Enter", "M19.12b, the panel contract"],
+  ["Enter", true],
   ["Esc", true],
   ["A", true],
   ["F7", true],
@@ -71,7 +72,7 @@ function everyKey(): { key: string; id: string }[] {
   return [
     ...COMMANDS.flatMap((entry) => (entry.shortcut === null ? [] : [{ key: entry.shortcut, id: entry.id }])),
     ...WORKSPACES.map(({ id, shortcut }) => ({ key: shortcut, id: `workspace.${id}` })),
-    ...[...SHELL_KEYS, ...TREE_KEYS, ...SELECTION_KEYS, ...VIEW_KEYS].flatMap(({ id, keys }) => keys.map((key) => ({ key, id }))),
+    ...[...SHELL_KEYS, ...TREE_KEYS, ...PANEL_KEYS, ...SELECTION_KEYS, ...VIEW_KEYS].flatMap(({ id, keys }) => keys.map((key) => ({ key, id }))),
     ...SELECTION_FILTERS.flatMap(({ id, shortcut, digit }) => [
       { key: shortcut, id: `filter.${id}` },
       { key: digit, id: `filter.${id}` },
@@ -102,7 +103,7 @@ describe("every key of SPEC 13.10 on one entry (M19.12a)", () => {
     const keys = everyKey();
     const twice = keys.filter(({ key }, index) => keys.findIndex((other) => other.key === key) !== index);
     expect(twice).toEqual([]);
-    for (const { key } of keys) expect(key, key).toMatch(/^(Ctrl\+)?(Shift\+)?([A-Z0-9]|F\d{1,2}|Esc|Numpad \d)$/);
+    for (const { key } of keys) expect(key, key).toMatch(/^(Ctrl\+)?(Shift\+)?([A-Z0-9]|F\d{1,2}|Esc|Enter|Numpad \d)$/);
   });
 
   it("puts a ribbon command's key on its registry entry: g generates the mesh and x cuts the model", () => {

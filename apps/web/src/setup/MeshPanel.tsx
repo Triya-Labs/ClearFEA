@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings panels for the meshes: the simulation's named meshes, one of which runs use (M15.2,
 // ADR-135); and for each, its name, the global element size (M1.6), the element order and local
-// sizes on faces, edges or bodies (M2.8), a button that meshes the geometry with the saved
-// settings, and what its latest mesh is with its quality summary. While a mesh's panel is open
+// sizes on faces, edges or bodies (M2.8), a button that stores the panel's changes and meshes
+// the geometry with them (M19.12b), and what its latest mesh is with its quality summary. While a mesh's panel is open
 // the viewer draws that mesh; while a local size is open it shows the geometry to pick from.
 
 import {
@@ -17,12 +17,12 @@ import {
 } from "@clearfea/spec";
 import { levelShown, ORDER_LEVEL, useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
-import { QuantityInput } from "../units/QuantityInput";
 import { Notes } from "./ItemPanels";
-import { BodiesField, FacesField, TagsField, TextField } from "./fields";
+import { BodiesField, FacesField, QuantityField, TagsField, TextField } from "./fields";
+import { WithHelp } from "./help";
 import { type ItemStatus, meshIsCurrent, removeItem, updateLocalSize } from "./spec";
 
-/** One named mesh as the Meshes panel lists it. */
+/** One named mesh as the Mesh panel lists it. */
 export type MeshListing = {
   id: string;
   name: string;
@@ -43,8 +43,8 @@ export function MeshesPanel({
   onAdd: () => void;
 }) {
   return (
-    <section className="setup-panel" aria-label="Meshes">
-      <h2 className="pane-title">Meshes</h2>
+    <section className="setup-panel" aria-label="Mesh">
+      <h2 className="pane-title">Mesh</h2>
       <p className="field-hint">
         A simulation can keep several meshes, for example a coarse one to check the setup and a fine one for the
         results. A run uses the mesh marked for runs; pick another in its panel.
@@ -137,7 +137,7 @@ export function MeshPanel({
   spec,
   status,
   mesh,
-  saved,
+  storable,
   requesting,
   requestProblem,
   reused = false,
@@ -151,8 +151,11 @@ export function MeshPanel({
   spec: SimulationSpec;
   status: ItemStatus | undefined;
   mesh: MeshView | null;
-  /** True when the spec on screen is the one the API has, so a mesh request uses it. */
-  saved: boolean;
+  /**
+   * False while the panel's changes have a problem: Generate stores them first (M19.12b), and
+   * cannot then.
+   */
+  storable: boolean;
   requesting: boolean;
   requestProblem?: string;
   /** True when the last request reused this mesh, made earlier with the same settings (M2.10). */
@@ -170,7 +173,7 @@ export function MeshPanel({
   const order = spec.mesh.order ?? 2;
   const meshing = mesh?.status === "meshing";
   const current = meshIsCurrent(spec, mesh);
-  const canGenerate = size !== null && saved && !requesting && !meshing && !(current && mesh?.status === "ready");
+  const canGenerate = size !== null && storable && !requesting && !meshing && !(current && mesh?.status === "ready");
   // Choosing first-order elements is an L2 setting (SPEC 5, linear tetrahedra): Simple mode shows
   // the order without the choice (M19.2d).
   const orderChosen = levelShown(useMode(), ORDER_LEVEL);
@@ -180,7 +183,7 @@ export function MeshPanel({
       <Notes status={status} />
       {named !== undefined && (
         <>
-          <TextField label="Name" rename value={named.name} onChange={named.onRename} />
+          <TextField help="mesh" label="Name" rename value={named.name} onChange={named.onRename} />
           <div className="field">
             {named.chosen ? (
               <span className="field-hint">Runs use this mesh.</span>
@@ -197,7 +200,8 @@ export function MeshPanel({
           </div>
         </>
       )}
-      <QuantityInput
+      <QuantityField
+        help="mesh"
         label="Global size"
         kind="length"
         positive
@@ -205,36 +209,6 @@ export function MeshPanel({
         hint="The largest element edge length."
         onChange={(next) => onChange({ ...spec, mesh: { ...spec.mesh, size: next } })}
       />
-      <div className="field">
-        {orderChosen ? (
-          <>
-            <label htmlFor="mesh-order">Element order</label>
-            <select
-              id="mesh-order"
-              value={order}
-              onChange={(event) => onChange({ ...spec, mesh: { ...spec.mesh, order: Number(event.target.value) as ElementOrder } })}
-            >
-              {orders.map((o) => (
-                <option key={o.order} value={o.order}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </>
-        ) : (
-          <>
-            <span>Element order</span>
-            <span className="field-value">
-              {orders.find((o) => o.order === order)?.label}
-            </span>
-          </>
-        )}
-        <span className="field-hint">
-          {order === 2
-            ? "Edges follow curved faces. Recommended for stresses."
-            : "Stiffer than second order: stresses and deflections in bending come out low unless the mesh is much finer."}
-        </span>
-      </div>
       <div className="field">
         <span>Local sizes</span>
         <span className="field-hint">
@@ -249,6 +223,41 @@ export function MeshPanel({
           ))}
         </div>
       </div>
+      <details className="panel-advanced" open>
+        <summary>Advanced</summary>
+        <WithHelp topic="mesh" label="Element order">
+          <div className="field">
+            {orderChosen ? (
+              <>
+                <label htmlFor="mesh-order">Element order</label>
+                <select
+                  id="mesh-order"
+                  value={order}
+                  onChange={(event) => onChange({ ...spec, mesh: { ...spec.mesh, order: Number(event.target.value) as ElementOrder } })}
+                >
+                  {orders.map((o) => (
+                    <option key={o.order} value={o.order}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : (
+              <>
+                <span>Element order</span>
+                <span className="field-value">
+                  {orders.find((o) => o.order === order)?.label}
+                </span>
+              </>
+            )}
+            <span className="field-hint">
+              {order === 2
+                ? "Edges follow curved faces. Recommended for stresses."
+                : "Stiffer than second order: stresses and deflections in bending come out low unless the mesh is much finer."}
+            </span>
+          </div>
+        </WithHelp>
+      </details>
       <button type="button" onClick={onGenerate} disabled={!canGenerate}>
         {mesh === null ? "Generate mesh" : "Generate mesh again"}
       </button>
@@ -331,7 +340,7 @@ export function LocalSizePanel({
     <section className="setup-panel" aria-label="Local mesh size">
       <h2 className="pane-title">Local size on {scope.many}</h2>
       <Notes status={status} />
-      <TextField label="Name" rename value={item.name} onChange={(name) => set({ name })} />
+      <TextField help="mesh" label="Name" rename value={item.name} onChange={(name) => set({ name })} />
       {item.scope === "faces" && <FacesField faces={item.tags} selection={selection} onChange={(tags) => set({ tags })} />}
       {item.scope === "edges" &&
         (edgesAvailable ? (
@@ -342,7 +351,8 @@ export function LocalSizePanel({
           </p>
         ))}
       {item.scope === "bodies" && <BodiesField bodies={spec.bodies} tags={item.tags} onChange={(tags) => set({ tags })} />}
-      <QuantityInput
+      <QuantityField
+        help="mesh"
         label="Size"
         kind="length"
         positive

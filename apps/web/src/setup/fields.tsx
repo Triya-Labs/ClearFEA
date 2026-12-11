@@ -1,10 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Input fields for the setup panels. A number field keeps what the user types and reports a
 // value only when the text is a number (or empty, which is null), so a half-typed "1e" never
-// reaches the spec. Physical values use the shared QuantityInput in ../units/ (M2.1).
+// reaches the spec. Physical values use the shared QuantityInput in ../units/ (M2.1), through
+// `QuantityField`. Each field given a `help` topic carries its help link (SPEC 13.7, M19.12b);
+// what a field reports is the panel's draft until Enter saves it (ADR-204).
 
 import type { BodyAssignment, SimulationSpec } from "@clearfea/spec";
-import { useId, useState } from "react";
+import { type ComponentProps, type ReactElement, useId, useState } from "react";
+import { QuantityInput } from "../units/QuantityInput";
+import { type HelpTopic, WithHelp } from "./help";
+
+/** Wraps a field in its help link when it has a topic. */
+function helped(help: HelpTopic | undefined, label: string, field: ReactElement) {
+  return help === undefined ? field : <WithHelp topic={help} label={label}>{field}</WithHelp>;
+}
+
+/** A physical value with its unit (QuantityInput, M2.1) and its help link. */
+export function QuantityField({ help, ...props }: ComponentProps<typeof QuantityInput> & { help: HelpTopic }) {
+  return helped(help, props.label, <QuantityInput {...props} />);
+}
 
 function parse(text: string): number | null | undefined {
   if (text.trim() === "") return null;
@@ -50,7 +64,10 @@ export function NumberField({
   hint,
   range,
   whole = false,
+  help,
 }: {
+  /** The user guide's topic of the field's help link. */
+  help?: HelpTopic;
   label: string;
   value: number | null;
   onChange: (value: number | null) => void;
@@ -64,7 +81,9 @@ export function NumberField({
   const checked = check(text, range, whole);
   const problem = "problem" in checked ? checked.problem : undefined;
   const hintId = useId();
-  return (
+  return helped(
+    help,
+    label,
     <div className="field">
       <label htmlFor={`${hintId}-value`}>{label}</label>
       <input
@@ -84,7 +103,7 @@ export function NumberField({
           {problem ?? hint}
         </span>
       )}
-    </div>
+    </div>,
   );
 }
 
@@ -93,7 +112,9 @@ export function TextField({
   value,
   onChange,
   rename = false,
+  help,
 }: {
+  help?: HelpTopic;
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -103,7 +124,9 @@ export function TextField({
   const [text, setText] = useState(value);
   const empty = text.trim() === "";
   const id = useId();
-  return (
+  return helped(
+    help,
+    label,
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <input
@@ -118,7 +141,7 @@ export function TextField({
         }}
       />
       {empty && <span className="field-problem">Enter a name.</span>}
-    </div>
+    </div>,
   );
 }
 
@@ -132,7 +155,9 @@ export function FacesField({
   selection: ReadonlySet<number>;
   onChange: (faces: number[]) => void;
 }) {
-  return <TagsField tags={faces} selection={selection} onChange={onChange} noun={{ label: "Faces", one: "face", many: "faces" }} />;
+  return (
+    <TagsField tags={faces} selection={selection} onChange={onChange} noun={{ label: "Faces", one: "face", many: "faces" }} />
+  );
 }
 
 /** Faces or edges of an item (M2.8 adds edges), and buttons that take them from the viewer's selection. */
@@ -149,7 +174,9 @@ export function TagsField({
 }) {
   const picked = [...selection].sort((a, b) => a - b);
   const same = picked.length === tags.length && picked.every((tag) => tags.includes(tag));
-  return (
+  return helped(
+    "scope",
+    noun.label,
     <div className="field">
       <span>{noun.label}</span>
       <span className={tags.length === 0 ? "field-hint" : undefined}>
@@ -165,7 +192,7 @@ export function TagsField({
           Remove all {noun.many}
         </button>
       </div>
-    </div>
+    </div>,
   );
 }
 
@@ -179,7 +206,9 @@ export function BodiesField({
   tags: readonly number[];
   onChange: (tags: number[]) => void;
 }) {
-  return (
+  return helped(
+    "bodies",
+    "Bodies",
     <fieldset className="field">
       <legend>Bodies</legend>
       {bodies.map((body) => (
@@ -198,7 +227,7 @@ export function BodiesField({
           Body {body.tag}
         </label>
       ))}
-    </fieldset>
+    </fieldset>,
   );
 }
 
@@ -219,7 +248,9 @@ export function AxesField({
   if (systems.length === 0 && (value ?? null) === null) {
     return <p className="field-hint">Components are along the global axes. Add a coordinate system to give other directions.</p>;
   }
-  return (
+  return helped(
+    "coordinates",
+    "Axes",
     <div className="field">
       <label>
         Axes
@@ -232,6 +263,6 @@ export function AxesField({
           ))}
         </select>
       </label>
-    </div>
+    </div>,
   );
 }

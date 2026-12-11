@@ -8,6 +8,7 @@ import { fromSi } from "../units/convert";
 import { useSystemUnit } from "../units/system";
 import { Notes } from "./ItemPanels";
 import { type ItemStatus, setBondStatus } from "./spec";
+import { WithHelp } from "./help";
 
 const statusLabels: Record<BondStatus, string> = {
   detected: "Detected, tied",
@@ -65,10 +66,12 @@ export function BondsPanel({
   }
 
   return (
-    <section className="setup-panel" aria-label="Bonds">
-      <h2 className="pane-title">Bonds</h2>
+    <section className="setup-panel" aria-label="Connections">
+      <h2 className="pane-title">Connections</h2>
       <Notes status={status} />
-      <p className="field-hint">{intro}</p>
+      <WithHelp topic="bonds" label="Connections">
+        <p className="field-hint">{intro}</p>
+      </WithHelp>
       {bonds.length > 0 && (
         <ul className="bond-list" aria-label="Bonds found">
           {bonds.map((bond) => {

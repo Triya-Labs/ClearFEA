@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The help link of every field of a settings panel (SPEC 13.7; M19.12b, ADR-204): an icon at the
+// end of the field's label line that opens the user guide at the heading about it. The headings
+// are this one table, so the guide's rewrite (M19.14b) moves a link by changing a line here; a
+// test holds every anchor to a heading of docs/USER_GUIDE.md.
+
+import { CircleHelp } from "lucide-react";
+import type { ReactNode } from "react";
+import { USER_GUIDE_URL } from "../landing/content";
+
+/** What a field is about, and the heading of the user guide that says it (GitHub's anchor). */
+export const HELP_TOPICS = {
+  analysis: "4-analysis-type-and-material",
+  material: "4-analysis-type-and-material",
+  bodies: "4-analysis-type-and-material",
+  support: "5-loads-and-supports",
+  load: "5-loads-and-supports",
+  scope: "5-loads-and-supports",
+  coordinates: "5-loads-and-supports",
+  mesh: "6-mesh",
+  solver: "7-run",
+  report: "9-report",
+  thermal: "11-other-analyses-and-assemblies",
+  modal: "11-other-analyses-and-assemblies",
+  bonds: "11-other-analyses-and-assemblies",
+  units: "12-units",
+} as const;
+
+export type HelpTopic = keyof typeof HELP_TOPICS;
+
+/** The guide's address at the heading of a topic. */
+export function helpUrl(topic: HelpTopic): string {
+  return `${USER_GUIDE_URL}#${HELP_TOPICS[topic]}`;
+}
+
+/**
+ * The help icon of one field, named after the field for a screen reader. The name is the link's
+ * own hidden text, not an `aria-label`, so the link is not a second label of its field.
+ */
+export function HelpLink({ topic, label }: { topic: HelpTopic; label: string }) {
+  return (
+    <a
+      className="help-link"
+      href={helpUrl(topic)}
+      target="_blank"
+      rel="noreferrer"
+      title={`Help on ${label}: opens the user guide`}
+      data-help={topic}
+    >
+      <CircleHelp size={14} aria-hidden="true" />
+      <span className="visually-hidden">Help on {label}</span>
+    </a>
+  );
+}
+
+/** A field, or a group of choices, with its help link at the end of its label line. */
+export function WithHelp({ topic, label, children }: { topic: HelpTopic; label: string; children: ReactNode }) {
+  return (
+    <div className="field-help">
+      {children}
+      <HelpLink topic={topic} label={label} />
+    </div>
+  );
+}

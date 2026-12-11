@@ -150,6 +150,9 @@ function currentPage(): Page {
 
 const GROUPS: readonly string[] = ["materials", "supports", "loads"] satisfies Group[];
 
+/** Why a mesh or a run cannot start while the panel's changes have a problem (M19.12b). */
+const NOT_STORABLE = "Changes are not saved: put right what the header says, or press Esc in the panel to discard them.";
+
 /** The saved view an example opens with, as its loader names it (ADR-181). */
 const EXAMPLE_VIEW = "Example";
 
@@ -742,6 +745,15 @@ function Workbench({
     readOnly,
   );
   const { setup } = simulation;
+  // Moving to another node, or to another workspace, stores the panel's changes (SPEC 13.1, M19.12b).
+  const commitSetup = simulation.commit;
+  const place = `${picked} ${workspace}`;
+  const placeBefore = useRef(place);
+  useEffect(() => {
+    if (placeBefore.current === place) return;
+    placeBefore.current = place;
+    void commitSetup();
+  });
   // An example's setup is never changed: an edit opens the prompt.
   const ownEdit = simulation.edit;
   const edit = useCallback(
@@ -921,7 +933,8 @@ function Workbench({
       message: problem.message,
       item: problem.item,
     }));
-    if (simulation.save.kind !== "saved") blockers.push({ message: "Wait until all changes are saved.", item: null });
+    // Unsaved changes are stored when Run is pressed (M19.12b); changes with a problem are not.
+    if (simulation.save.kind === "invalid") blockers.push({ message: NOT_STORABLE, item: null });
     // Without a mesh size the pre-run list already asks for one.
     if (setup.spec.mesh.size !== null) {
       if (mesh === null || mesh.status === "failed") {
@@ -1113,7 +1126,7 @@ function Workbench({
           spec={meshView(spec, named)}
           status={status}
           mesh={shown}
-          saved={simulation.save.kind === "saved"}
+          storable={simulation.save.kind !== "invalid"}
           requesting={meshes.requesting === named.id}
           requestProblem={meshes.requestProblem?.meshId === named.id ? meshes.requestProblem.problem : undefined}
           reused={shown !== null && meshes.reusedId === shown.id}
@@ -1130,7 +1143,7 @@ function Workbench({
             },
           }}
           onChange={(next) => edit(updateNamedMesh(spec, named.id, next.mesh))}
-          onGenerate={() => (readOnly ? setPrompt("generate") : void meshes.generate(named.id))}
+          onGenerate={() => (readOnly ? setPrompt("generate") : void generate(named.id))}
           onAddLocal={addLocal}
         />
       );
@@ -1169,7 +1182,7 @@ function Workbench({
             if (readOnly) return setPrompt("run");
             // The run is watched in Solve; Results is offered when it has finished.
             openItem("run", spec, false);
-            void runs.start(undefined, stopMultiplier);
+            void startRun(stopMultiplier);
           }}
         />
       );
@@ -1332,11 +1345,22 @@ function Workbench({
     return null;
   }
 
+  /**
+   * Generates a mesh, or starts a run, on the stored setup: the panel's unsaved changes are stored
+   * first (M19.12b), and nothing starts when they cannot be.
+   */
+  async function generate(meshId: string) {
+    if (await commitSetup()) void meshes.generate(meshId);
+  }
+  async function startRun(stopMultiplier: number) {
+    if (await commitSetup()) void runs.start(undefined, stopMultiplier);
+  }
+
   /** Why the mesh cannot be generated from the ribbon now, or null when it can. */
   function generateBlocker(): string | null {
     if (spec === null) return "Start the setup first.";
     if ((openMesh ?? spec.mesh).size === null) return "Enter the global size under Mesh first.";
-    if (simulation.save.kind !== "saved") return "Wait until all changes are saved.";
+    if (simulation.save.kind === "invalid") return NOT_STORABLE;
     if (meshes.requesting !== null || meshes.wait !== null) return "A mesh is being made.";
     return null;
   }
@@ -1681,7 +1705,7 @@ function Workbench({
         const id = openMesh?.id ?? chosenId;
         if (id === null) return;
         select(id);
-        void meshes.generate(id);
+        void generate(id);
       },
       // In an example nothing stops Generate or Run from asking: both open the prompt.
       disabled: readOnly && spec !== null ? null : generateBlocker(),
@@ -1691,7 +1715,7 @@ function Workbench({
         if (readOnly) return setPrompt("run");
         // The run is watched in Solve; Results is offered when it has finished.
         openItem("run", spec, false);
-        void runs.start(undefined, DEFAULT_STOP_MULTIPLIER);
+        void startRun(DEFAULT_STOP_MULTIPLIER);
       },
       disabled:
         readOnly && spec !== null
@@ -1828,6 +1852,9 @@ function Workbench({
         </div>
       )}
       <SettingsPanel
+        unsaved={simulation.save.kind === "unsaved" || simulation.save.kind === "invalid" || simulation.save.kind === "failed"}
+        onSave={() => void commitSetup()}
+        onDiscard={simulation.discard}
         modeSwitch={
           setup.kind === "open" && !showGeometry ? (
             <>
@@ -1863,7 +1890,7 @@ function Workbench({
           />
           {showGeometry && !readOnly && <TestJobs onSignedOut={signedOut} />}
         </div>
-        <Fragment key={promptClosed}>{itemPanel}</Fragment>
+        <Fragment key={`${promptClosed}-${simulation.discards}`}>{itemPanel}</Fragment>
       </SettingsPanel>
       <Dock
         open={dockOpen}

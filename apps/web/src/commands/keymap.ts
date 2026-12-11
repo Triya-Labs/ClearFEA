@@ -8,7 +8,7 @@
 // press is, among those the mode shows.
 
 import { entryShown, type InterfaceMode } from "./modes";
-import { type KeyPress, keyName, SHELL_KEYS, TREE_KEYS } from "./keys";
+import { type KeyPress, keyName, PANEL_KEYS, SHELL_KEYS, TREE_KEYS } from "./keys";
 import { COMMANDS } from "./registry";
 import { SELECTION_FILTERS, SELECTION_KEYS } from "./selection";
 import type { RegistryEntry } from "./types";
@@ -42,6 +42,7 @@ export function keyboardMap(mode: InterfaceMode): readonly KeySection[] {
       ],
     },
     { name: "Simulation tree", rows: TREE_KEYS },
+    { name: "Settings panel", rows: PANEL_KEYS },
     { name: "Ribbon commands", rows: commandRows(mode) },
     {
       name: "Selection",

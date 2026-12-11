@@ -4,7 +4,9 @@
 // simulation's name, which can be changed, with its geometry and analysis type.
 
 import { analysisKinds, type GeometryView, type SimulationView } from "@clearfea/spec";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useOwnSettings } from "../layout/SettingsPanel";
+import { WithHelp } from "../setup/help";
 import type { ApiResult } from "../api/request";
 import { createSimulation, renameSimulation } from "../api/simulations";
 import { utc } from "../setup/RunPanel";
@@ -141,9 +143,22 @@ export function SimulationPanel({
   const [busy, setBusy] = useState(false);
   const { problem, check } = useProblem(onSignedOut);
   useEffect(() => setName(simulation.name), [simulation.name]);
+  // The panel's contract (M19.12b): Enter renames (the form's own), Esc puts the name back, and
+  // moving to another node renames with the name typed.
+  const unsaved = name.trim() !== "" && name.trim() !== simulation.name;
+  const discarded = useRef(false);
+  const latest = useRef({ unsaved, rename: () => {} });
+  latest.current = { unsaved, rename: () => void rename() };
+  useOwnSettings({ unsaved, save: () => latest.current.rename(), discard: () => (discarded.current = true) });
+  useEffect(
+    () => () => {
+      if (latest.current.unsaved && !discarded.current) latest.current.rename();
+    },
+    [],
+  );
 
-  async function rename(event: FormEvent) {
-    event.preventDefault();
+  async function rename(event?: FormEvent) {
+    event?.preventDefault();
     setBusy(true);
     const renamed = check(await renameSimulation(simulation.id, name.trim()));
     setBusy(false);
@@ -154,10 +169,12 @@ export function SimulationPanel({
     <section className="setup-panel" aria-label="Simulation">
       <h2 className="pane-title">{simulation.name}</h2>
       <form onSubmit={rename}>
-        <label className="field">
-          Name
-          <input type="text" value={name} maxLength={100} data-rename="" onChange={(e) => setName(e.target.value)} />
-        </label>
+        <WithHelp topic="analysis" label="Name">
+          <label className="field">
+            Name
+            <input type="text" value={name} maxLength={100} data-rename="" onChange={(e) => setName(e.target.value)} />
+          </label>
+        </WithHelp>
         <button type="submit" disabled={busy || name.trim() === "" || name.trim() === simulation.name}>
           Rename
         </button>

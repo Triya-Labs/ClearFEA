@@ -14,7 +14,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject } from "./home";
+import { newProject, saveWithEnter } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -65,8 +65,9 @@ function treeRow(page: Page, label: string): Locator {
   return page.getByRole("navigation", { name: "Simulation tree" }).getByRole("button", { name: new RegExp(`^${label},`) });
 }
 
+/** Enter saves the panel's changes (M19.12b); the header then says they are stored. */
 async function saved(page: Page): Promise<void> {
-  await expect(page.getByText("All changes saved.")).toBeVisible();
+  await saveWithEnter(page);
 }
 
 test("E-04: a thermal stress analysis from upload to results", async ({ page }) => {
@@ -98,7 +99,7 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
 
   await test.step("choose a thermal stress analysis and its stress-free temperature", async () => {
     await treeRow(page, "Analysis settings").click();
-    const analysis = settings.getByRole("region", { name: "Analysis", exact: true });
+    const analysis = settings.getByRole("region", { name: "Analysis settings", exact: true });
     await analysis.getByRole("radio", { name: "Thermal stress" }).check();
     await expect(analysis.getByText("Enter the stress-free temperature.")).toBeVisible();
     await analysis.getByLabel("Stress-free temperature", { exact: true }).fill("20");
@@ -204,8 +205,8 @@ test("E-04: a thermal stress analysis from upload to results", async ({ page }) 
 
   await test.step("run and see the stresses on the deformed shape", async () => {
     await treeRow(page, "Solver").click();
-    await expect(page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("region", { name: "Before running", exact: true })).toHaveCount(0);
-    await page.getByRole("region", { name: "Simulation control", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Solver", exact: true }).getByRole("region", { name: "Before running", exact: true })).toHaveCount(0);
+    await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run", exact: true }).click();
     const results = run.getByLabel("Run results");
     await expect(results).toContainText("Largest von Mises stress", { timeout: 180_000 });
     // A finished run offers Results and moves nowhere by itself (SPEC 13.2 rule 4): take the offer.

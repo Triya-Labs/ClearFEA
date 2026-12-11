@@ -47,11 +47,11 @@ export function RunsPanel({
         </EmptyState>
       ) : (
         <p className="field-hint">
-          Each run keeps the setup it solved. Change anything and run again from the simulation control to compare.
+          Each run keeps the setup it solved. Change anything and run again from Solver to compare.
         </p>
       )}
       <button type="button" onClick={onControl}>
-        Simulation control
+        Solver
       </button>
       <ol className="run-list">
         {runs.map((run, k) => {

@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { newProject } from "./home";
+import { newProject, saveWithEnter } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -57,8 +57,9 @@ function treeRow(page: Page, label: string): Locator {
   return page.getByRole("navigation", { name: "Simulation tree" }).getByRole("button", { name: new RegExp(`^${label},`) });
 }
 
+/** Enter saves the panel's changes (M19.12b); the header then says they are stored. */
 async function saved(page: Page): Promise<void> {
-  await expect(page.getByText("All changes saved.")).toBeVisible();
+  await saveWithEnter(page);
 }
 
 test("E-11: a force along a local coordinate system's axes", async ({ page }) => {
@@ -169,7 +170,7 @@ test("E-11: a force along a local coordinate system's axes", async ({ page }) =>
     await mesh.getByRole("button", { name: "Generate mesh" }).click();
     await expect(page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/)).toBeVisible({ timeout: 120_000 });
     await treeRow(page, "Solver").click();
-    const control = page.getByRole("region", { name: "Simulation control", exact: true });
+    const control = page.getByRole("region", { name: "Solver", exact: true });
     await expect(control.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 10_000 });
     await control.getByRole("button", { name: "Run", exact: true }).click();
     const settings = page.getByRole("complementary", { name: "Settings" });

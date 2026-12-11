@@ -8,6 +8,7 @@ import { type ExpansionTable, type PropertyTable, type PropertyTableRow, unitsTa
 import { useId, useState } from "react";
 import { QuantityInput } from "../units/QuantityInput";
 import { type QuantityKind, useSystemUnit } from "../units/system";
+import { WithHelp } from "./help";
 
 const MAX_ROWS = 50;
 
@@ -106,6 +107,7 @@ export function PropertyTableField<T extends PropertyTable | ExpansionTable>({
   // Rows are keyed by position and count, so removing one redraws the cells from the stored values.
   const generation = table.rows.length;
   return (
+    <WithHelp topic="thermal" label={`${label} against temperature`}>
     <fieldset className="field property-table" aria-labelledby={`${id}-legend`}>
       <legend id={`${id}-legend`}>{label} against temperature</legend>
       <table>
@@ -181,5 +183,6 @@ export function PropertyTableField<T extends PropertyTable | ExpansionTable>({
         </button>
       </div>
     </fieldset>
+    </WithHelp>
   );
 }

@@ -81,8 +81,22 @@ export const SHELL_KEYS: readonly KeyEntry[] = [
   {
     id: "shell.escape",
     name: "Close or clear",
-    tooltip: "Stop drawing a box or close a menu; otherwise leave full screen and clear the selection",
+    tooltip:
+      "In the settings panel, discard its unsaved changes; elsewhere stop drawing a box or close a menu, otherwise leave full screen and clear the selection",
     keys: ["Esc"],
+  },
+];
+
+/**
+ * The keys of the settings panel (SPEC 13.1, 13.10; M19.12b, ADR-204), which the panel handles
+ * itself: Enter in a field stores its changes. Esc there discards them (the shell's Esc entry).
+ */
+export const PANEL_KEYS: readonly KeyEntry[] = [
+  {
+    id: "panel.save",
+    name: "Save the panel's changes",
+    tooltip: "In a field of the settings panel, store what you changed; opening another item stores it too",
+    keys: ["Enter"],
   },
 ];
 

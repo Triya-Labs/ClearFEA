@@ -587,7 +587,7 @@ describe("the guided overlay", () => {
     fireEvent.click(overlay().getByRole("button", { name: "Next" }));
     expect(overlay().getByRole("heading", { name: "Press Run" })).toBeTruthy();
     await waitFor(() => expect(workspace("Solve").getAttribute("aria-selected")).toBe("true"));
-    expect(screen.getByRole("region", { name: "Simulation control" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Solver" })).toBeTruthy();
     expect((overlay().getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
     // Back goes back, and opens that step's item again.
     fireEvent.click(overlay().getByRole("button", { name: "Back" }));
@@ -603,7 +603,7 @@ describe("the guided overlay", () => {
       "GET /api/runs/u-r2": () => ({ status: 200, json: { run: followed } }),
     });
     for (let i = 0; i < 3; i += 1) fireEvent.click(overlay().getByRole("button", { name: "Next" }));
-    const control = within(screen.getByRole("region", { name: "Simulation control" }));
+    const control = within(screen.getByRole("region", { name: "Solver" }));
     fireEvent.click(control.getByRole("button", { name: /^Run( again)?$/ }));
     // Pressing Run moves the tour to the result, which waits for the run.
     await waitFor(() => expect(overlay().getByRole("heading", { name: "Read the result" })).toBeTruthy());

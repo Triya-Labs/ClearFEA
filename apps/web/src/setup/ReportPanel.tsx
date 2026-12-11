@@ -15,7 +15,9 @@ import {
   type TitleBlock,
   reportSectionLabels,
 } from "@clearfea/spec";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useOwnSettings } from "../layout/SettingsPanel";
+import { WithHelp } from "./help";
 import {
   deleteLogo,
   fetchBranding,
@@ -106,6 +108,28 @@ export function ReportPanel({
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoOutcome, setLogoOutcome] = useState<Outcome>(null);
   const views = useViews(simulationId, onSignedOut);
+  // The panel's contract (M19.12b): Enter saves the options, Esc discards them (the panel loads
+  // them again), and moving to another node saves them.
+  const unsaved =
+    loaded.kind === "ok" &&
+    options !== null &&
+    (JSON.stringify(options) !== JSON.stringify(loaded.options) || companyName !== loaded.branding.companyName);
+  const saveNow = useRef<() => void>(() => {});
+  // Set by Esc: what the panel held is thrown away, not saved, as it is drawn again.
+  const discarded = useRef(false);
+  useOwnSettings(
+    loaded.kind === "ok"
+      ? { unsaved, save: () => saveNow.current(), discard: () => (discarded.current = true) }
+      : null,
+  );
+  const leaving = useRef({ unsaved, save: () => {} });
+  leaving.current = { unsaved: unsaved && !discarded.current, save: () => saveNow.current() };
+  useEffect(
+    () => () => {
+      if (leaving.current.unsaved && !discarded.current) leaving.current.save();
+    },
+    [],
+  );
 
   useEffect(() => {
     let current = true;
@@ -151,8 +175,7 @@ export function ReportPanel({
   }
 
   const { branding } = loaded;
-  const changed =
-    JSON.stringify(options) !== JSON.stringify(loaded.options) || companyName !== branding.companyName;
+  const changed = unsaved;
 
   function edit(next: ReportOptions) {
     setOptions(next);
@@ -191,6 +214,7 @@ export function ReportPanel({
     setCompanyName(nextBranding.companyName);
     setOutcome({ kind: "ok", message: "Report options saved." });
   }
+  saveNow.current = () => void save();
 
   async function logo(action: () => Promise<ApiResult<ReportBranding>>, what: string, done: string) {
     setLogoBusy(true);
@@ -209,6 +233,7 @@ export function ReportPanel({
     <section className="setup-panel" aria-label="Report">
       <h2 className="pane-title">Report</h2>
       <Notes status={status} />
+      <WithHelp topic="report" label="Sections">
       <fieldset className="setup-bodies">
         <legend>Sections</legend>
         {ReportSectionValues.map((section) => (
@@ -225,6 +250,8 @@ export function ReportPanel({
           Sections print in this order. The tool's standing statements, versions and verification link are always printed.
         </span>
       </fieldset>
+      </WithHelp>
+      <WithHelp topic="report" label="Saved views for the result plots">
       <fieldset className="setup-bodies" disabled={!resultsOn}>
         <legend>Saved views for the result plots</legend>
         {viewList.kind === "loading" && <Loading label="Loading the saved views…" lines={2} compact />}
@@ -256,6 +283,8 @@ export function ReportPanel({
         )}
         {!resultsOn && <span className="field-hint">Turn on Result plots to pick views.</span>}
       </fieldset>
+      </WithHelp>
+      <WithHelp topic="report" label="Title block">
       <fieldset className="setup-bodies">
         <legend>Title block</legend>
         {titleFields.map(({ field, label }) => (
@@ -267,7 +296,11 @@ export function ReportPanel({
           />
         ))}
       </fieldset>
-      <ReportUnitsField value={options.unitSystem} onChange={(unitSystem) => edit({ ...options, unitSystem })} />
+      </WithHelp>
+      <WithHelp topic="units" label="Units">
+        <ReportUnitsField value={options.unitSystem} onChange={(unitSystem) => edit({ ...options, unitSystem })} />
+      </WithHelp>
+      <WithHelp topic="report" label="Company">
       <fieldset className="setup-bodies">
         <legend>Company</legend>
         <PlainField
@@ -326,6 +359,7 @@ export function ReportPanel({
           )}
         </div>
       </fieldset>
+      </WithHelp>
       <div className="field-actions">
         <button type="button" onClick={() => void save()} disabled={saving || !changed}>
           Save report options
@@ -336,7 +370,7 @@ export function ReportPanel({
           {outcome.kind === "ok" ? outcome.message : outcome.problem}
         </p>
       )}
-      {changed && outcome === null && <p className="field-hint">Unsaved changes.</p>}
+
       <ReportFigures
         run={run}
         geometryId={geometryId}

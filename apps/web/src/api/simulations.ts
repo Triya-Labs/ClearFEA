@@ -42,10 +42,17 @@ export async function createSimulation(geometryId: string, name: string): Promis
   return result.kind === "ok" ? { kind: "ok", value: result.value.simulation } : result;
 }
 
-/** Replaces the simulation's whole spec. */
-export async function saveSimulationSpec(id: string, spec: SimulationSpec): Promise<ApiResult<SimulationView>> {
+/**
+ * Replaces the simulation's whole spec. `keepalive` lets the request outlive the page, for the
+ * changes still unsaved when the user leaves it (M19.12b).
+ */
+export async function saveSimulationSpec(
+  id: string,
+  spec: SimulationSpec,
+  keepalive = false,
+): Promise<ApiResult<SimulationView>> {
   const path = `/api/simulations/${encodeURIComponent(id)}/spec`;
-  const result = await apiRequest("PUT", path, validateSimulationResponse, spec);
+  const result = await apiRequest("PUT", path, validateSimulationResponse, spec, keepalive ? { keepalive } : undefined);
   return result.kind === "ok" ? { kind: "ok", value: result.value.simulation } : result;
 }
 
