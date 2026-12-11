@@ -31,10 +31,11 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ...meshing.volume import NODES_PER_ELEMENT, VolumeMesh, finer_face
+from ...meshing.volume import NODES_PER_ELEMENT, UnsupportedElements, VolumeMesh, finer_face
 from ...spec.simulation_schema import Bond, SimulationSpec
 from ..common import DeckError
 from ..constraints import FREE, Frame
+from ..elements import Cells
 from ..linalg import Vector, dot
 from .force import _triangle_nodes, _triangle_shape
 
@@ -116,6 +117,23 @@ def _body_of_face(mesh: VolumeMesh, tag: int) -> int:
             "simulation again."
         )
     return bodies.pop()
+
+
+def _require_tetrahedra(mesh: VolumeMesh, bond: Bond) -> None:
+    """UnsupportedElements when any body of the mesh holds hexahedra: bonds take them with
+    M20.6a. The whole mesh is refused, not only the bond's bodies, because finding a face's
+    nodes here (``_patches``, and ``corner_area`` and ``finer_face`` of meshing/volume.py)
+    still counts the same number of nodes for every element, which a hexahedral block before
+    the bonded bodies would throw off."""
+    for body in sorted(mesh.types):
+        kind = mesh.element_type(body)
+        if kind.shape != "tetrahedron":
+            raise UnsupportedElements(
+                f"The bond between faces {bond.faces[0]} and {bond.faces[1]} is in a mesh where "
+                f"body {body} is meshed with {kind.nodes}-node hexahedra, and ClearFEA cannot yet "
+                "write a bond in a mesh that holds hexahedra. Mesh every body with tetrahedra, "
+                "or remove the bond, and try again."
+            )
 
 
 @dataclass(frozen=True)
@@ -249,6 +267,7 @@ def ties(
                 f"The bond between faces {bond.faces[0]} and {bond.faces[1]} uses faces "
                 f"{unknown}, which the mesh does not have. Mesh the simulation again."
             )
+        _require_tetrahedra(mesh, bond)
         slave, master, slave_patches, master_patches = _slave_and_master(mesh, bond)
         slave_body, master_body = _body_of_face(mesh, slave), _body_of_face(mesh, master)
         if slave_body == master_body:
@@ -385,10 +404,10 @@ def body_groups(mesh: VolumeMesh, ties_: Sequence[Tie]) -> list[list[int]]:
         if a != b:
             parent[max(a, b)] = min(a, b)
 
-    npe = NODES_PER_ELEMENT[mesh.order]
+    cells = Cells(mesh)
     owner: dict[int, int] = {}
-    for tag, (first, count) in mesh.bodies.items():
-        for node in mesh.elements[first * npe : (first + count) * npe]:
+    for tag in mesh.bodies:
+        for node in cells.body_nodes(tag):
             if owner.setdefault(node, tag) != tag:
                 join(owner[node], tag)
     for tie in ties_:

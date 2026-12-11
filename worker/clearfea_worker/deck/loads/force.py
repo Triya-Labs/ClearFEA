@@ -5,18 +5,21 @@ The traction is the force over the faces' total area, the same everywhere on the
 consistent nodal loads are t times the integral of each node's shape function over the
 element faces (ARCHITECTURE.md section 7): on a flat six-node triangle the corners get
 nothing and each mid-edge node a third of the triangle's force; on a three-node triangle each
-corner a third. Curved six-node triangles are integrated with a seven-point rule, which is
-exact for flat ones. Each node's share is the same fraction of every component, and the
-shares add up to one, so the nodal loads sum to the entered force.
+corner a third; on a flat eight-node quadrilateral of a hexahedron each corner -1/12 and each
+mid-edge node 1/3 (M20.5a). Curved six-node triangles are integrated with a seven-point rule,
+which is exact for flat ones, and quadrilaterals with 3 x 3 Gauss points (deck/faces.py).
+Each node's share is the same fraction of every component, and the shares add up to one, so
+the nodal loads sum to the entered force.
 """
 
 from collections.abc import Iterator
 
-from ...meshing.volume import NODES_PER_ELEMENT, TET_FACES, VolumeMesh
+from ...meshing.volume import TET_FACES, VolumeMesh
 from ...spec.simulation_schema import ForceLoad
 from ..common import DeckError, si
 from ..coordinates import Axes, to_global
-from ..elements import GMSH_EDGES
+from ..elements import GMSH_EDGES, Cells
+from ..faces import QUAD_RULE, points, quad_nodes, quad_shape
 from ..linalg import Vector, cross, norm
 
 #: Seven-point rule on the triangle, exact to degree 5 (Dunavant 1985): (L1, L2, weight),
@@ -76,12 +79,16 @@ def face_points(mesh: VolumeMesh, faces: list[int]) -> Iterator[FacePoint]:
     (0-based nodes of the face, their shape functions at the point, the area the point stands
     for in m², the point's position in m). Positions follow the shape functions, so a node's
     loads have the moment, about any point, of the traction they come from."""
-    npe = NODES_PER_ELEMENT[mesh.order]
+    cells = Cells(mesh)
     p = mesh.positions
     rule = [(w, *_triangle_shape(mesh.order, l1, l2)) for l1, l2, w in _TRIANGLE_RULE]
+    quads = [(w, *quad_shape(xi, eta)) for xi, eta, w in QUAD_RULE]
     for tag in faces:
         for element, local in mesh.faces[tag]:
-            base = element * npe
+            if cells.mapping(element).quadrilateral:
+                yield from _quad_points(mesh, quad_nodes(cells, element, local), quads)
+                continue
+            base = cells.start(element)
             ids = [mesh.elements[base + k] for k in _triangle_nodes(mesh.order, local)]
             xyz = [(p[3 * n], p[3 * n + 1], p[3 * n + 2]) for n in ids]
             for w, n, d in rule:
@@ -91,6 +98,21 @@ def face_points(mesh: VolumeMesh, faces: list[int]) -> Iterator[FacePoint]:
                 # The reference triangle has area 1/2.
                 da = 0.5 * w * norm(cross(t1, t2))
                 yield ids, n, da, (x[0], x[1], x[2])
+
+
+def _quad_points(
+    mesh: VolumeMesh,
+    ids: list[int],
+    rule: list[tuple[float, list[float], list[tuple[float, float]]]],
+) -> Iterator[FacePoint]:
+    """face_points of one quadrilateral face; the rule's weights add up to the reference
+    square's area."""
+    xyz = points(mesh, ids)
+    for w, n, d in rule:
+        t1 = [sum(d[k][0] * xyz[k][i] for k in range(8)) for i in range(3)]
+        t2 = [sum(d[k][1] * xyz[k][i] for k in range(8)) for i in range(3)]
+        x = [sum(n[k] * xyz[k][i] for k in range(8)) for i in range(3)]
+        yield ids, n, w * norm(cross(t1, t2)), (x[0], x[1], x[2])
 
 
 def face_node_weights(mesh: VolumeMesh, faces: list[int]) -> dict[int, float]:

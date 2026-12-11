@@ -15,7 +15,7 @@ import math
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
-from ..meshing.volume import NODES_PER_ELEMENT, VolumeMesh
+from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import (
     ElasticSupport,
     FixedSupport,
@@ -25,6 +25,7 @@ from ..spec.simulation_schema import (
 )
 from .common import DeckError
 from .coordinates import item_axes
+from .elements import Cells
 from .linalg import Vector, cross, dot, norm, solve, symmetric_eigen
 from .loads import Spring, face_normal, fixed_support_nodes, prescribed_components, support_nodes
 
@@ -293,11 +294,10 @@ def _listed(words: Sequence[str]) -> str:
 
 def body_nodes(mesh: VolumeMesh, bodies: Collection[int]) -> set[int]:
     """The nodes of the elements of ``bodies`` (tags)."""
-    npe = NODES_PER_ELEMENT[mesh.order]
+    cells = Cells(mesh)
     out: set[int] = set()
     for tag in bodies:
-        first, count = mesh.bodies[tag]
-        out.update(mesh.elements[first * npe : (first + count) * npe])
+        out.update(cells.body_nodes(tag))
     return out
 
 

@@ -15,16 +15,20 @@ over the element faces, with the seven-point rule of a force on faces (force.py)
 wholly below the free surface the rule is exact for flat triangles (p is linear there); a face
 the free surface crosses is split into four, again and again where the surface crosses a
 piece, down to SPLITS levels, so the kink at the surface is followed closely. A face wholly
-above the surface carries nothing.
+above the surface carries nothing. The quadrilateral face of a hexahedron (M20.5a) is
+integrated the same way with 3 x 3 Gauss points (deck/faces.py), its pieces squares of the
+reference square split into four where the surface crosses them.
 
 Unlike a uniform pressure (*DLOAD), these are nodal loads, so the result reader can take the
 part landing on held nodes out of the reactions (applied.py), and the pressure varies inside
 each element face rather than being one value per face.
 """
 
-from ...meshing.volume import NODES_PER_ELEMENT, TET_FACES, VolumeMesh
+from ...meshing.volume import TET_FACES, VolumeMesh
 from ...spec.simulation_schema import HydrostaticLoad
 from ..common import DeckError, si
+from ..elements import Cells
+from ..faces import QUAD_RULE, centre, outward, points, quad_nodes, quad_shape
 from ..linalg import Vector, cross, dot, norm
 from .force import _TRIANGLE_RULE, _triangle_nodes, _triangle_shape
 
@@ -131,18 +135,86 @@ class _Fluid:
                 pieces.extend((part, level + 1) for part in _split(piece))
 
 
+#: A piece of the reference square: its lower and upper (xi, eta) corners.
+_Square = tuple[tuple[float, float], tuple[float, float]]
+
+
+class _QuadFluid:
+    """The fluid's pressure on one quadrilateral face, integrated into nodal loads."""
+
+    def __init__(self, xyz: list[Vector], sign: float, fluid: tuple[float, Vector, Vector]) -> None:
+        self.xyz, self.sign = xyz, sign
+        self.density, self.gravity, self.surface = fluid
+        self.loads: list[list[float]] = [[0.0, 0.0, 0.0] for _ in xyz]
+
+    def at(self, xi: float, eta: float) -> tuple[list[float], list[float], float]:
+        """Shape functions, inward area vector per unit parameter area and the head
+        g . (x - s) at (xi, eta)."""
+        n, d = quad_shape(xi, eta)
+        xyz = self.xyz
+        x = [sum(n[k] * xyz[k][i] for k in range(8)) for i in range(3)]
+        t1 = [sum(d[k][0] * xyz[k][i] for k in range(8)) for i in range(3)]
+        t2 = [sum(d[k][1] * xyz[k][i] for k in range(8)) for i in range(3)]
+        area = [self.sign * v for v in cross(t1, t2)]
+        head = dot(self.gravity, [x[i] - self.surface[i] for i in range(3)])
+        return n, area, head
+
+    def add(self, piece: _Square) -> None:
+        """Adds the piece's nodal loads with the 3 x 3 Gauss rule."""
+        (x0, e0), (x1, e1) = piece
+        hx, he = (x1 - x0) / 2, (e1 - e0) / 2
+        for a, b, w in QUAD_RULE:
+            n, area, head = self.at(x0 + hx * (1 + a), e0 + he * (1 + b))
+            if head <= 0.0:
+                continue
+            weight = self.density * head * w * hx * he
+            for k, f in enumerate(self.loads):
+                for i in range(3):
+                    f[i] += n[k] * weight * area[i]
+
+    def integrate(self) -> None:
+        """Adds every wet piece of the face, splitting where the free surface crosses."""
+        pieces: list[tuple[_Square, int]] = [(((-1.0, -1.0), (1.0, 1.0)), 0)]
+        while pieces:
+            piece, level = pieces.pop()
+            (x0, e0), (x1, e1) = piece
+            xm, em = (x0 + x1) / 2, (e0 + e1) / 2
+            heads = [self.at(a, b)[2] for a in (x0, xm, x1) for b in (e0, em, e1)]
+            if all(h <= 0.0 for h in heads):
+                continue
+            if all(h >= 0.0 for h in heads) or level == SPLITS:
+                self.add(piece)
+            else:
+                pieces.extend(
+                    (((a0, b0), (a1, b1)), level + 1)
+                    for a0, a1 in ((x0, xm), (xm, x1))
+                    for b0, b1 in ((e0, em), (em, e1))
+                )
+
+
 def hydrostatic_nodal_loads(mesh: VolumeMesh, load: HydrostaticLoad) -> dict[int, Vector]:
     """Nodal forces (N) of ``load`` on its faces, 0-based node -> force; faces must exist.
 
     DeckError when the faces lie wholly above the free surface, since the load would then do
     nothing (most likely a free-surface point or gravity entered the wrong way round)."""
     fluid = hydrostatic_values(load)
-    npe = NODES_PER_ELEMENT[mesh.order]
+    cells = Cells(mesh)
     p = mesh.positions
     loads: dict[int, list[float]] = {}
     for tag in load.faces:
         for element, local in mesh.faces[tag]:
-            base = element * npe
+            if cells.mapping(element).quadrilateral:
+                ids = quad_nodes(cells, element, local)
+                xyz = points(mesh, ids)
+                # Into the element: against the outward turn of the face's corners.
+                quad = _QuadFluid(xyz, -outward(xyz, centre(mesh, cells, element)), fluid)
+                quad.integrate()
+                for node, f in zip(ids, quad.loads, strict=True):
+                    t = loads.setdefault(node, [0.0, 0.0, 0.0])
+                    for i in range(3):
+                        t[i] += f[i]
+                continue
+            base = cells.start(element)
             ids = [mesh.elements[base + k] for k in _triangle_nodes(mesh.order, local)]
             xyz: list[Vector] = [(p[3 * n], p[3 * n + 1], p[3 * n + 2]) for n in ids]
             (opposite,) = set(range(4)) - set(TET_FACES[local])

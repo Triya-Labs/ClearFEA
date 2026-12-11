@@ -24,6 +24,7 @@ from ..spec.simulation_schema import (
 )
 from .common import si
 from .coordinates import item_axes
+from .elements import full_integration
 from .linalg import Vector, cross, norm
 from .loads import (
     BodyLoad,
@@ -78,14 +79,15 @@ def applied_nodal_loads(
     wanted = set(nodes)
     out = {n: list(f) for n, f in force_loads(spec, mesh).items() if n in wanted}
     pressures = element_face_pressures(spec, mesh)
-    for n, f in pressure_nodal_loads(mesh, pressures).items():
+    full = full_integration(spec)
+    for n, f in pressure_nodal_loads(mesh, pressures, full).items():
         if n in wanted:
             t = out.setdefault(n, [0.0, 0.0, 0.0])
             for i in range(3):
                 t[i] += f[i]
     load = body_load(spec)
     if load is not None:
-        for n, f in body_nodal_forces(mesh, densities(spec, mesh), load, wanted).items():
+        for n, f in body_nodal_forces(mesh, densities(spec, mesh), load, wanted, full).items():
             t = out.setdefault(n, [0.0, 0.0, 0.0])
             for i in range(3):
                 t[i] += f[i]
@@ -127,6 +129,7 @@ def load_resultants(spec: SimulationSpec, mesh: VolumeMesh) -> list[Resultant]:
     spec order, as the solver applies it: the nodal loads above added up over the mesh. A
     temperature change applies none. DeckError when a load lacks a value."""
     out: list[Resultant] = []
+    full = full_integration(spec)
     rho: dict[int, float] | None = None
     for load in spec.loads:
         if isinstance(load, PressureLoad):
@@ -134,7 +137,7 @@ def load_resultants(spec: SimulationSpec, mesh: VolumeMesh) -> list[Resultant]:
             pressures: dict[tuple[int, int], float] = {}
             for key in pressure_faces(mesh, load.faces):
                 pressures[key] = pressures.get(key, 0.0) + value
-            out.append(_nodal_resultant(mesh, pressure_nodal_loads(mesh, pressures)))
+            out.append(_nodal_resultant(mesh, pressure_nodal_loads(mesh, pressures, full)))
         elif isinstance(load, ForceLoad):
             nodal = force_nodal_loads(mesh, load, item_axes(spec, load))
             out.append(_nodal_resultant(mesh, nodal))
@@ -151,7 +154,7 @@ def load_resultants(spec: SimulationSpec, mesh: VolumeMesh) -> list[Resultant]:
                 field = BodyLoad((0.0, 0.0, 0.0), r.omega**2, r.point, r.axis)
             if rho is None:
                 rho = densities(spec, mesh)
-            out.append(Resultant(*body_load_resultant(mesh, rho, field)))
+            out.append(Resultant(*body_load_resultant(mesh, rho, field, full)))
         else:
             out.append(NO_LOAD)
     return out

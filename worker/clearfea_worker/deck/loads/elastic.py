@@ -17,6 +17,17 @@ edge) gets a spring for each face, along that face's normal. Nodes whose w_i is 
 ROUNDING of the support's largest get none (on curved faces a corner's w_i can be slightly
 negative, and a spring cannot have a negative stiffness).
 
+On the 8-node quadrilateral face of a hexahedron (M20.5a) the row sums w_i of the corners are
+negative (-1/12 of a flat face's area each, the share a corner takes of a uniform traction),
+and a spring cannot have a negative stiffness. Its springs are lumped by the diagonal instead
+(Hinton, Rock and Zienkiewicz, 1976): node i gets the share D_i / sum D_j of the element
+face's area A_e, with D_i = ∫ N_i² dA, along the direction of ∫ N_i² n dA. Every node then has
+a spring, the shares still add up to the face's area, so the support's total stiffness is k
+times the area as on triangles, and on a flat rectangle the corners get 3/76 of A_e and the
+mid-edge nodes 16/76 each. A uniform pressure no longer moves every node by exactly p / k: the
+body carries the difference between the spring forces and the pressure's nodal loads, as it
+does between any lumped springs and a consistent load; the total reaction is the load's.
+
 Each spring is a CalculiX SPRING1 element at the node, acting along local direction 1 of an
 *ORIENTATION whose x axis is d_i, or along the global degree of freedom when d_i is an axis
 (checked with ccx 2.21; the spring adds k d dᵀ at the node in global axes, so it needs no
@@ -30,9 +41,11 @@ spring, which is the force CalculiX's linear SPRING1 applies.
 
 from dataclasses import dataclass
 
-from ...meshing.volume import NODES_PER_ELEMENT, TET_FACES, VolumeMesh
+from ...meshing.volume import TET_FACES, VolumeMesh
 from ...spec.simulation_schema import ElasticSupport
 from ..common import DeckError, si
+from ..elements import Cells
+from ..faces import QUAD_RULE, centre, outward, points, quad_nodes, quad_shape
 from ..linalg import Vector, cross, dot, norm
 from .force import _TRIANGLE_RULE, _triangle_nodes, _triangle_shape
 
@@ -73,13 +86,18 @@ def _snap(v: list[float]) -> Vector:
 
 def face_node_normals(mesh: VolumeMesh, tag: int) -> dict[int, tuple[float, Vector]]:
     """For each node of face ``tag`` (0-based): (w_i in m², ∫ N_i n dA in m²) with n the
-    outward unit normal, each element face turned away from its element's opposite corner."""
-    npe = NODES_PER_ELEMENT[mesh.order]
+    outward unit normal, each element face turned away from its element's opposite corner. On
+    a hexahedron's quadrilateral face, the diagonal lumping above in place of the integrals."""
+    cells = Cells(mesh)
     p = mesh.positions
     rule = [(w, *_triangle_shape(mesh.order, l1, l2)) for l1, l2, w in _TRIANGLE_RULE]
+    quads = [(w, *quad_shape(xi, eta)) for xi, eta, w in QUAD_RULE]
     out: dict[int, tuple[float, list[float]]] = {}
     for element, local in mesh.faces[tag]:
-        base = element * npe
+        if cells.mapping(element).quadrilateral:
+            _quad_shares(mesh, cells, element, local, quads, out)
+            continue
+        base = cells.start(element)
         ids = [mesh.elements[base + k] for k in _triangle_nodes(mesh.order, local)]
         xyz = [(p[3 * n], p[3 * n + 1], p[3 * n + 2]) for n in ids]
         (opposite,) = {0, 1, 2, 3} - set(TET_FACES[local])
@@ -100,6 +118,44 @@ def face_node_normals(mesh: VolumeMesh, tag: int) -> dict[int, tuple[float, Vect
                     vector[i] += n[k] * da[i]
                 out[node] = (share + n[k] * size, vector)
     return {node: (w, (v[0], v[1], v[2])) for node, (w, v) in sorted(out.items())}
+
+
+def _quad_shares(
+    mesh: VolumeMesh,
+    cells: Cells,
+    element: int,
+    local: int,
+    rule: list[tuple[float, list[float], list[tuple[float, float]]]],
+    out: dict[int, tuple[float, list[float]]],
+) -> None:
+    """Adds one quadrilateral face's diagonally lumped shares (w_i, w_i times the direction
+    of ∫ N_i² n dA) to ``out``."""
+    ids = quad_nodes(cells, element, local)
+    xyz = points(mesh, ids)
+    sign = outward(xyz, centre(mesh, cells, element))
+    area = 0.0
+    diagonal = [0.0] * 8
+    vectors = [[0.0, 0.0, 0.0] for _ in range(8)]
+    for w, n, d in rule:
+        t1 = [sum(d[k][0] * xyz[k][i] for k in range(8)) for i in range(3)]
+        t2 = [sum(d[k][1] * xyz[k][i] for k in range(8)) for i in range(3)]
+        # The outward area vector of the point; the weights add up to the square's area.
+        da = [w * sign * c for c in cross(t1, t2)]
+        size = norm(da)
+        area += size
+        for k in range(8):
+            diagonal[k] += n[k] * n[k] * size
+            for i in range(3):
+                vectors[k][i] += n[k] * n[k] * da[i]
+    total = sum(diagonal)
+    if not total > 0.0:
+        return
+    for k, node in enumerate(ids):
+        share, vector = out.setdefault(node, (0.0, [0.0, 0.0, 0.0]))
+        scale = area / total
+        for i in range(3):
+            vector[i] += vectors[k][i] * scale
+        out[node] = (share + diagonal[k] * scale, vector)
 
 
 def elastic_springs(mesh: VolumeMesh, support: ElasticSupport) -> list[Spring]:
