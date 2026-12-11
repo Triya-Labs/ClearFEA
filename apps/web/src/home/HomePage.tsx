@@ -92,11 +92,12 @@ export type FirstRun = "unknown" | "pending" | "seen";
 
 /**
  * The start page opens on the Examples tab for a new user (13.9): one who has not been shown the
- * first-run overlay and has never opened a project. Every user has a first project, made for them
- * on first use, so "never opened one" is what tells a new user apart.
+ * first-run overlay and has never opened a project, on a server that holds the tutorial. Every user
+ * has a first project, made for them on first use, so "never opened one" is what tells a new user
+ * apart; a server with no examples loaded keeps them on Projects.
  */
-export function opensOnExamples(firstRun: FirstRun, home: HomeResponse): boolean {
-  return firstRun === "pending" && recentOf(home).length === 0;
+export function opensOnExamples(firstRun: FirstRun, home: HomeResponse, tutorialHeld: boolean): boolean {
+  return tutorialHeld && firstRun === "pending" && recentOf(home).length === 0;
 }
 type Loaded = { kind: "loading" } | { kind: "ok"; home: HomeResponse } | { kind: "error"; problem: string };
 
@@ -210,12 +211,15 @@ export function HomePage({
 
   const home = loaded.kind === "ok" ? loaded.home : null;
 
-  // A new user's start page opens on the Examples tab (13.9), once the profile and the home are read.
+  // A new user's start page opens on the Examples tab (13.9), once the profile, the home and the
+  // examples are read.
+  const tutorialHeld =
+    library.kind === "loading" ? null : library.kind === "ok" && examplesOf(library).some((e) => e.id === TUTORIAL_ID);
   useEffect(() => {
-    if (tabChosen.current || home === null || firstRun === "unknown") return;
+    if (tabChosen.current || home === null || firstRun === "unknown" || tutorialHeld === null) return;
     tabChosen.current = true;
-    if (opensOnExamples(firstRun, home)) setTab("examples");
-  }, [home, firstRun]);
+    if (opensOnExamples(firstRun, home, tutorialHeld)) setTab("examples");
+  }, [home, firstRun, tutorialHeld]);
 
   /** Copies the tutorial from its mark and opens the copy with the guided overlay (13.9). */
   async function startTutorial() {

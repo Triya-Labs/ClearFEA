@@ -628,7 +628,11 @@ function Workbench({
   // The first-run overlay (SPEC 13.9, M19.14a): the step shown, and the runs there were when the
   // tour began, so that the run the user starts is told apart from the copied one. Null while no
   // tour is shown.
-  const [tour, setTour] = useState<{ step: FirstRunStep; before: ReadonlySet<string> } | null>(null);
+  const [tour, setTour] = useState<{
+    step: FirstRunStep;
+    before: ReadonlySet<string>;
+    movedFor: string | null;
+  } | null>(null);
   const tourBegun = useRef(false);
   // A write the reader refused, from a panel this component does not stop first, opens it too.
   useEffect(() => (readOnly ? onRefusedWrite(() => setPrompt((open) => open ?? "edit")) : undefined), [readOnly]);
@@ -767,7 +771,7 @@ function Workbench({
   useEffect(() => {
     if (openOn?.tour !== true || tourBegun.current || spec === null || !runsListed) return;
     tourBegun.current = true;
-    setTour({ step: "geometry", before: new Set(runs.runs.map((r) => r.id)) });
+    setTour({ step: "geometry", before: new Set(runs.runs.map((r) => r.id)), movedFor: null });
     openItem("geometry");
   });
   // The run the user started during the tour, and where it stands.
@@ -778,8 +782,9 @@ function Workbench({
   const tourResultShown = useRef<string | null>(null);
   useEffect(() => {
     if (tour === null) return;
-    const after = stepAfterRun(tour.step, tourRunNow);
-    if (after !== tour.step) setTour({ ...tour, step: after });
+    const runId = tourRun?.id ?? null;
+    const after = stepAfterRun(tour.step, runId, tour.movedFor);
+    if (after !== tour.step) setTour({ ...tour, step: after, movedFor: runId });
     if (after === "result" && tourRun !== null && tourRunNow === "succeeded" && tourResultShown.current !== tourRun.id) {
       tourResultShown.current = tourRun.id;
       runs.show(tourRun.id);

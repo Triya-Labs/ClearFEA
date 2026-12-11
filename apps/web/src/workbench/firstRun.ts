@@ -130,8 +130,9 @@ export function previousStep(step: FirstRunStep): FirstRunStep | null {
 
 /**
  * The step the tour moves to by itself as the run goes on: pressing Run (in its panel or on the
- * ribbon) leaves the Run step for the result; otherwise the step stays.
+ * ribbon) leaves the Run step for the result, once for each run (`movedFor` is the run it last
+ * moved for), so Back from the result to the Run step stays there; otherwise the step stays.
  */
-export function stepAfterRun(step: FirstRunStep, run: TourRun): FirstRunStep {
-  return step === "run" && run !== "none" ? "result" : step;
+export function stepAfterRun(step: FirstRunStep, runId: string | null, movedFor: string | null): FirstRunStep {
+  return step === "run" && runId !== null && runId !== movedFor ? "result" : step;
 }

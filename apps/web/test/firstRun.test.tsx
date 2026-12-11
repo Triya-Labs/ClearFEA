@@ -320,6 +320,11 @@ function sent(fetchMock: ReturnType<typeof serve>): string[] {
   return fetchMock.mock.calls.map(([input, init]) => `${init?.method ?? "GET"} ${String(input)}`);
 }
 
+/** The requests that would change something on the server and name a run or a report. */
+function runOrReportWrites(fetchMock: ReturnType<typeof serve>): string[] {
+  return sent(fetchMock).filter((request) => !request.startsWith("GET ") && /\/runs|\/report/.test(request));
+}
+
 function bodiesOf(fetchMock: ReturnType<typeof serve>, key: string): unknown[] {
   return fetchMock.mock.calls
     .filter(([input, init]) => `${init?.method ?? "GET"} ${String(input)}` === key)
@@ -381,11 +386,13 @@ describe("the tour's steps", () => {
   });
 
   it("leaves the Run step by itself once a run is started, and no other step", () => {
-    expect(stepAfterRun("run", "none")).toBe("run");
-    expect(stepAfterRun("run", "solving")).toBe("result");
-    expect(stepAfterRun("run", "succeeded")).toBe("result");
-    expect(stepAfterRun("setup", "solving")).toBe("setup");
-    expect(stepAfterRun("report", "succeeded")).toBe("report");
+    expect(stepAfterRun("run", null, null)).toBe("run");
+    expect(stepAfterRun("run", "r2", null)).toBe("result");
+    expect(stepAfterRun("setup", "r2", null)).toBe("setup");
+    expect(stepAfterRun("report", "r2", null)).toBe("report");
+    // Back from the result to the Run step stays there for the same run; a new run moves on.
+    expect(stepAfterRun("run", "r2", "r2")).toBe("run");
+    expect(stepAfterRun("run", "r3", "r2")).toBe("result");
   });
 
   it("follows the run started during the tour, never the copied one", () => {
@@ -443,15 +450,17 @@ describe("the tour's card", () => {
 });
 
 describe("who is a new user", () => {
-  it("is one who has not seen the overlay and has never opened a project", () => {
+  it("is one who has not seen the overlay and has never opened a project, on a server holding the tutorial", () => {
     const opened: HomeResponse = { ...newHome, projects: [project("p1", "My first project", { lastOpenedAt: T0 })] };
-    const cases: [FirstRun, HomeResponse, boolean][] = [
-      ["pending", newHome, true],
-      ["pending", opened, false],
-      ["seen", newHome, false],
-      ["unknown", newHome, false],
+    const cases: [FirstRun, HomeResponse, boolean, boolean][] = [
+      ["pending", newHome, true, true],
+      ["pending", newHome, false, false],
+      ["pending", opened, true, false],
+      ["seen", newHome, true, false],
+      ["unknown", newHome, true, false],
     ];
-    for (const [firstRun, home, expected] of cases) expect(opensOnExamples(firstRun, home), `${firstRun}`).toBe(expected);
+    for (const [firstRun, home, held, expected] of cases)
+      expect(opensOnExamples(firstRun, home, held), `${firstRun} ${held}`).toBe(expected);
   });
 });
 
@@ -486,6 +495,14 @@ describe("the start page of a new user", () => {
     await screen.findByRole("list", { name: "Examples, as a grid" });
     expect(screen.queryByRole("region", { name: "Start here" })).toBeNull();
     expect(screen.queryByText("Start here")).toBeNull();
+  });
+
+  it("opens on the Projects tab on a server that holds no examples", async () => {
+    serve(routes({ "GET /api/examples": { status: 200, json: { examples: [] } } }));
+    render(<App />);
+    await screen.findByText("My first project");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(startTabs().getByRole("tab", { name: "Projects" }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("opens on the Projects tab for a user who has opened a project, and keeps the mark on Examples", async () => {
@@ -542,7 +559,7 @@ describe("the guided overlay", () => {
   });
 
   it("opens the material, then the support and the load, then the simulation control", async () => {
-    await startTour();
+    const fetchMock = await startTour();
     fireEvent.click(overlay().getByRole("button", { name: "Next" }));
     expect(overlay().getByRole("heading", { name: "Check the material" })).toBeTruthy();
     await waitFor(() => expect(settings().getByRole("region", { name: "Material" })).toBeTruthy());
@@ -565,6 +582,8 @@ describe("the guided overlay", () => {
     // Back goes back, and opens that step's item again.
     fireEvent.click(overlay().getByRole("button", { name: "Back" }));
     await waitFor(() => expect(settings().getByDisplayValue("Fixed end")).toBeTruthy());
+    // Stepping through the tour starts no run and makes no report on its own.
+    expect(runOrReportWrites(fetchMock)).toEqual([]);
   });
 
   it("follows the user's own run to its result in Results, then opens the report, and Done ends it", async () => {
@@ -589,14 +608,23 @@ describe("the guided overlay", () => {
     expect(overlay().getByText(/highest at the sides of the hole/)).toBeTruthy();
     expect(treeRow("Run 2").getAttribute("aria-current")).toBe("true");
 
+    // Back from the result stays on the Run step for the run already made; Next returns.
+    fireEvent.click(overlay().getByRole("button", { name: "Back" }));
+    expect(overlay().getByRole("heading", { name: "Press Run" })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(overlay().getByRole("heading", { name: "Press Run" })).toBeTruthy();
+    fireEvent.click(overlay().getByRole("button", { name: "Next" }));
+    expect(overlay().getByRole("heading", { name: "Read the result" })).toBeTruthy();
+
     fireEvent.click(overlay().getByRole("button", { name: "Next" }));
     expect(overlay().getByRole("heading", { name: "Make the report" })).toBeTruthy();
     await waitFor(() => expect(screen.getByRole("region", { name: "Report" })).toBeTruthy());
     expect(screen.getByRole("button", { name: "Make the report" })).toBeTruthy();
     fireEvent.click(overlay().getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog", { name: "Your first run" })).toBeNull();
-    // The overlay was recorded once, when it began.
+    // The overlay was recorded once, when it began; the one run is the user's, and no report was made.
     expect(bodiesOf(fetchMock, "PATCH /api/profile")).toEqual([{ firstRunSeen: true }]);
+    expect(runOrReportWrites(fetchMock)).toEqual(["POST /api/simulations/u-s1/runs"]);
   }, 15_000);
 
   it("shows once: Close ends it, and the copy opens again without it", async () => {
