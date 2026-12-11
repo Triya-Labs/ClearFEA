@@ -42,6 +42,7 @@ Current state of the project. Update this file at the end of every working sessi
 - **M19.11b is done** (2026-12-11, ADR-200; web app only: no route, schema, migration, policy, ledger or seam touched): box select, invert and select other. `b` or the Box button beside the selection filter makes a left drag draw a box: left to right takes what it wholly encloses, right to left what it touches, and only what can be seen; Shift adds and Ctrl removes, for a box and for a click. Invert is on the selection bar and on the right click's menu, whose Select other lists what lies under the pointer front to back, so a face behind another can be picked. Next in the interface lane: M19.11c
 - **M19.11a is done** (2026-12-11, ADR-199; web app only: no route, schema, migration, policy, ledger or seam touched): the selection filter. Body, Face, Edge and Vertex in a row at the viewer's top left, Ctrl+B/F/E/P and 1 to 4; the filters that apply are those the open panel takes that the model drawn can pick, one alone in force by itself, so a panel that takes faces still gets faces; Ctrl+A selects all shown of the filter and I lists the selection with its sizes. Vertices are found where the geometry's edges end. Next in the interface lane: M19.11b
 - **M19.5b is done** (2026-12-11, ADR-198; sensitive: a new query of the data-access layer, merged after a second reading; no migration, no write to the ledger, no change to the policy, spaces, visitor routes, sign-in or the seam): the project page at `/app/p/<id>/page`, reached from a project's details on the start page and the workbench's app menu, with the project's geometries, simulations, a runs table (name, state, lane, duration, solver time used), the latest report of each run, the runs shared by a link and an activity log read from what the server already records. Opening a project still lands in its workbench
+- **M20 is planned in detail** (ADR-210, proposed 2026-12-11): 40 tasks for gate step 3, each with its modules, sections, exit test, what it waits for and its flags (`PLAN.md`, M20). Thirteen readings wait for the maintainer, two of them SPEC 21.2 questions 3 and 4; a task that rests on one does not start before he answers it. M20.3a (the preparation record, server lane) and M20.4a (volume mesh version 3) rest on none and may start at once; M20.1a (the fold-in) waits for readings 3 and 5
 - **Blocked on:** nothing. The closed beta's site is retired (2026-12-10); this repository deploys nothing by itself (SPEC 17.12, ADR-171)
 
 ## Milestones
@@ -68,7 +69,7 @@ Current state of the project. Update this file at the end of every working sessi
 | M17 | Results ribbon, polish and relaunch | Done (phase-end run on main green, [run 40546096304](https://github.com/shubhs650/ClearFEA/actions/runs/40546096304), full tier and E-01 to E-12, the e2e job on its second attempt after the first stalled 44 min building the worker image before any test; locally before each merge `make verify` 358 of 358 in 30 cases and `make e2e` 12 of 12; the relaunch with the colleagues deferred to "After the plan") | 2026-10-27 |
 | M18 | Gate step 1: seam and housekeeping | Done (exit test met 2026-12-10, see the log; phase-end run on main e6a4aa6 green, [run 48512497899](https://github.com/Triya-Labs/ClearFEA/actions/runs/48512497899), full tier and E-01 to E-12) | 2026-12-10 |
 | M19 | Gate step 2: workbench shell | Verifying (every task done by 2026-12-11, the last M19.10; it closes on a green phase-end run on `main`, not yet run after M19.10; the earlier phase-end run on main 9eeef7d green, [run 48607357587](https://github.com/Triya-Labs/ClearFEA/actions/runs/48607357587), full tier and E-01 to E-13) | |
-| M20 | Gate step 3: Prepare | Not started | |
+| M20 | Gate step 3: Prepare | Not started (planned in detail 2026-12-11, ADR-210) | |
 | M21 | Gate step 4: Model, Solve, Results | Not started | |
 | M22 | Gate step 5: touchpoints | Not started | |
 | M23 | Gate step 6: lanes and estimator | Not started | |
@@ -79,6 +80,51 @@ Status values: Not started, In progress, Verifying, Done.
 ## Current milestone tasks
 
 Copy the task list for the current milestone from `PLAN.md` here when the milestone starts, and tick tasks as they merge.
+
+### M20 Gate step 3, Prepare (planned in detail 2026-12-11, ADR-210)
+
+Full wording of each task, what it changes, its exit test and what it waits for are in `PLAN.md`. "reading N" is the item of ADR-210 the task waits for. Group A, D or R is the part of the engine and physics lane (reading 8).
+
+- [ ] M20.1a Fold the engine in, connected to nothing (group A; sensitive; readings 3 and 5; the maintainer confirms the commit and the relicensing in the pull request)
+- [ ] M20.1b The corpus tier in the phase-end run (names `phase-end.yml`; sensitive; readings 3 and 4)
+- [ ] M20.2a The adapter, and the import job through the engine (group A; physics-critical)
+- [ ] M20.2b The check report, the sweep class per body, and the healing options (group A; physics-critical)
+- [ ] M20.3a The preparation record (server lane; sensitive; reading 7)
+- [ ] M20.3b The prep recipe and the `prepare` job, in the worker (group A; physics-critical; readings 5 and 6)
+- [ ] M20.3c Prepare jobs in the API, and the preparations history (server lane; sensitive; seam; the ledger)
+- [ ] M20.3d Re-mapping between preparations (group A and server lane; physics-critical)
+- [ ] M20.3e Files stored once (server lane; sensitive; reading 12)
+- [ ] M20.4a Volume mesh version 3 (groups D and R and the viewer; physics-critical)
+- [ ] M20.4b The mesh job through the engine (group A; physics-critical; reading 7)
+- [ ] M20.4c The sizing set (group A; physics-critical)
+- [ ] M20.5a Hexahedra in the deck generator: elements and structural face loads (group D; physics-critical)
+- [ ] M20.5b Hexahedra in the deck generator: thermal conditions (group D; physics-critical; reading 1 for linear hexahedra)
+- [ ] M20.6a Hexahedra in bonds (group D; physics-critical)
+- [ ] M20.6b Shared faces instead of bonds, per group (groups A and D; physics-critical; reading 6)
+- [ ] M20.7a Hexahedra in the result reader (group R; physics-critical)
+- [ ] M20.7b Hexahedra in the browser's results tools (interface lane; the viewer)
+- [ ] M20.8a One-to-one sweeps, and the method per body (group A; physics-critical; readings 1 and 9)
+- [ ] M20.9a The quality metrics and the gate (group A; physics-critical)
+- [ ] M20.9b Automatic repair (group A; physics-critical)
+- [ ] M20.10a Inspect and Heal: the geometry check, small features, healing options (interface lane)
+- [ ] M20.10b Preparations in the tree, their history and the mapping report (interface lane; reading 2)
+- [ ] M20.10c Split by plane, Imprint and Suppress body (interface lane)
+- [ ] M20.10d Saved selections (interface lane)
+- [ ] M20.10e Measure, mass properties and the body list (interface lane)
+- [ ] M20.10f The Mesh tab's Settings, Size and Method groups (interface lane)
+- [ ] M20.9c The Mesh tab's Quality group (interface lane; the viewer)
+- [ ] M20.9d Failure diagnostics (group A and interface lane; physics-critical)
+- [ ] M20.11 The estimate card (interface lane; reading 11)
+- [ ] M20.10g Share topology (interface lane)
+- [ ] M20.10h Mesh export (group A and interface lane)
+- [ ] M20.15 A browser test: split, hex mesh, run (new; interface lane)
+- [ ] M20.13a The rules of the mesh and of bonds in the checks and the deck (group D; physics-critical)
+- [ ] M20.13b The bond review list (interface lane)
+- [ ] M20.14 Plane face split and scale as recipe steps (group A and interface lane; physics-critical; readings 5 and 10)
+- [ ] M20.12 The acceptance case with a swept shell, and the step's exit (group A; readings 4 and 13)
+- [ ] M20.10i Defeature, Merge faces and Collapse edges (cut 2; physics-critical)
+- [ ] M20.8b Stacked and revolved sweeps (cut 1; physics-critical)
+- [ ] M20.8c Blocks (cut 1, the first to slip; physics-critical)
 
 ### M19 Gate step 2, workbench shell (planned in detail 2026-12-10, ADR-173)
 
@@ -348,6 +394,7 @@ Things only the maintainer can do.
 - [x] Say when the "deploy your own" workflow of gate step 1 may be built (said 2026-12-10; built as M18.6, ADR-171)
 - [x] (done 2026-12-10, reported by the maintainer; a session cannot list a repository's Actions secrets, so this rests on his word) After M18.6 merges (ADR-171): this repository's **Settings** → **Secrets and variables** → **Actions**: delete every repository secret (`CLOUDFLARE_API_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BETTER_AUTH_SECRET`, `WORKER_TOKEN`, `VERIFY_TOKEN`, and `AWS_LAUNCHER_ACCESS_KEY_ID`, `AWS_LAUNCHER_SECRET_ACCESS_KEY` if still there) and every repository variable (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`, `ADMIN_EMAIL`, and `CLEARFEA_DOMAIN`, `CLEARFEA_WORKER_NAME`, `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN` if present); then **Settings** → **Environments** → `production` → **Delete environment** (it may hold its own copies; the Machine logs workflow assumed its AWS role through it). No workflow here needs any of them: the fast tier, phase-end and the contributor-agreement check read none. Then end what they held: the closed beta's Worker, its Cloudflare deploy and R2 tokens, its Access service token and application, and its Google client's address
 - [ ] Answer the open points of ADR-172 that are left (none blocks M19; answered on 2026-12-10 and recorded there: the launch examples and their pictures, project titles on the admin dashboard, V-26, and that the engine's Wave D is merged and its development paused): confirm the engine's commit and the relicensing statement in M20.1's pull request when it opens; linear hexahedra for thermal runs and how preparations are named (questions 3 and 4, needed by M20); the security address (M24.7)
+- [ ] Accept or change the thirteen readings of ADR-210 (gate step 3 in detail): linear hexahedra for thermal runs, SPEC 21.2 question 3 (1); how preparations are named, question 4 (2); what the corpus tier holds and what is committed (3); the two baselines (4); what of the engine comes in and how it changes afterwards (5); the recipe's step kinds (6); geometries imported before the engine (7); two engine tasks side by side (8); sweep methods not built yet (9); where face split and scale are offered (10); the estimate card before lanes (11); files stored once per server (12); the nozzle on a server's standard lane (13). A task that rests on a reading waits for it; M20.3a and M20.4a wait for none
 - [x] (2026-12-10: all fifteen accepted as proposed) Accept or change the fifteen readings of ADR-173 (gate step 2 in detail): how a launch command that is not built yet shows in the ribbon (1); the specification's names for existing commands, with browser-test selectors following (2); the tree's order (3); the keyword preview (4); where an example's picture comes from (5); the screen sizes of screenshots (6); the project page and its activity log (7); who writes the system-owned space (8); what a visitor sees at `/app` (9); no dashboard control for making an admin (10); which admin actions demand a reason (11); reclassify from user to platform only (12); one address through two sign-in providers is one account (13); a copy of an example copies its files until M20.3 (14); two interface tasks side by side (15). A task that rests on a reading waits for it; M19.1, M19.16, M19.4a and M19.4b wait for none
 - [ ] Look at the screenshots of M19.2a, M19.2b and M19.2c before each merges
 - [ ] When convenient (nothing waits for it; M19.4b was merged after a second reading, under your standing word of 2026-12-10): look at the four readings of ADR-177 and say if one should be otherwise: the queue's limits stay per user (item 3); the admin's cancel and re-queue do not reach a job of the system space (item 5); the Usage page names a job's model by the account that queued it (item 7); the database still lets a record without a space be written, and the scheduled tick repairs it (item 8)
@@ -377,6 +424,8 @@ Hand and user checks that Shubham will do once M15, M16 and M17 are done (his an
 - [ ] Read M18.4's physics-critical changes line by line (ADR-168, ADR-169): `apps/api/migrations/0041_usage_seconds.sql` and `apps/api/src/billing/`; and decide whether the cloud launcher's failure message ("nothing is charged", `apps/api/src/launcher/index.ts`) should say "no solver time is counted", left as it was because the launcher's code is yours to review (ADR-106)
 
 ## Handoff notes
+
+> M20 planning (2026-12-11, ADR-210; documents only). **What the plan rests on.** The engine is about 37,000 lines of Python in `services/mesher/mesh0_mesher/` of its repository; its own recipe (`geometry_kernel/recipe.py`) has eleven step kinds, four of them mesh settings and four held back by SPEC 4.12; healing options and body groups are import settings there, not steps. Its committed corpus is `tests/corpus/` (groups A to R); its 62 pilot models are fetched by `tests/agentic/pilot/fetch_pilot_corpus.py` at pinned commits and hashes and are not in its repository (reading 3). Its data contracts (`models.py`) also hold its web service's account and ledger shapes (reading 5). **Found in this repository.** Mesh jobs run in the light lane today (`manager/config.py`, 1 CPU, 4 GB), where SPEC 21.1 item 6 doubts the engine fits: M20.1b measures it. `JobType`, which a `prepare` job extends, is a type of the seam's interfaces (M20.3c). The `jobs` table's types are a CHECK constraint, so adding `prepare` rebuilds the table. The browser reads `mesh.bin` for cut planes, thresholds and the VTU export, so volume mesh version 3 changes `apps/web/src/viewer/` too (M20.4a). **Next:** M20.3a and M20.4a may start at once; M20.1a after readings 3 and 5.
 
 > M19.10 Command search (2026-12-11, ADR-209; web app only, not sensitive; screens changed, screenshots in the pull request). **What is where.** `apps/web/src/commands/search.ts` (pure): `searchCommands(query, mode)` (every word typed must fit the name, scoring 4/3/2, or begin a word of the tooltip, 1; +5 when the name begins with the query; equal scores keep the registry's order; `entryShown` filters by mode), `choiceOf(entry, shown, workbench, results)` (workspace, tab, `start` or `reason`), `placeName`, `greyedTag`. `apps/web/src/layout/CommandSearch.tsx`: the dialog (combobox and listbox, arrows, Enter, Esc, press outside) and `CommandSearchButton` (title bar, after the switcher; icon only below 1680 px). `App.tsx` opens it on `shell.search` (Ctrl+K, `SHELL_KEYS`) and `chooseCommand` sets the workspace, hands `Ribbon` a `Reveal` and starts the entry or shows its reason as a note. `Ribbon` brings the tab forward (peeks when folded), outlines the entry (`.ribbon-found`, found by `drawnEntry` from the group's `data-commands`, no DOM change) and focuses a list. Tests: `apps/web/test/commandSearch.test.tsx` (every entry found by its own name and by its tooltip, ranking, modes, every built action's choice against its state, the dialog), four in `Setup.test.tsx` ("command search (M19.10)"), `keyboardMap.test.tsx` (Ctrl+K built), E-13's last step. **Differs from SPEC 13.5:** planned items do not open the roadmap, which does not exist yet; the link arrives with it (M24.11), as on the ribbon (ADR-209 item 4). **Judgement calls:** ADR-209 items 1 (matching and ranking), 3 (a Tools command stays in the workspace shown; a list gets the keys) and 4 (what cannot start is listed with the reason and still moves there). **Closing M19:** every task is ticked. `docs/PLAN.md` closes a milestone on a green run of `.github/workflows/phase-end.yml` on `main` (started by hand from the Actions tab or by an `m19-complete` tag, the maintainer's); the last one is [run 48607357587](https://github.com/Triya-Labs/ClearFEA/actions/runs/48607357587) at 9eeef7d (M19.3), before most of M19. **Noticed, not changed:** Invert (L2) still shows in Simple mode; the sign-in screen still says "closed beta".
 
@@ -828,6 +877,9 @@ Written by the last session for the next one. Replace, do not append.
 
 Ideas that came up during work and are outside the current milestone. Do not build these without a decision.
 
+- Three examples' pictures frame only part of their model (the bimetal strip, the cantilever frequencies, the rotating disc; drawn by `apps/web/e2e/pictures.e2e.ts`, M19.6b): draw them again from a view that holds the whole model, in any interface task that touches the pictures (noted by the M20 planning, ADR-210 item 4).
+- `.github/workflows/machine-logs.yml` is no longer used; a task that names the file can remove it (noted by the M20 planning, ADR-210 item 4).
+
 - A user-set bond tolerance (ADR-059 item 3): the tolerance is fixed at 1e-4 of the model size; another would need a detection job run on request.
 - Shrink the worker image (about 2.1 GB since ADR-063): Mesa and Open MPI pull in LLVM and GPU libraries the worker does not use, and PaStiX needs the CUDA runtime libraries (no GPU is used).
 - A rigid (kinematic) option for remote loads, which keeps the loaded faces' shape (ADR-041 item 2), and drawing a remote load's reference point in the viewer. Needs the maintainer's decision on the option.
@@ -844,6 +896,7 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 
 ### 2026-12-11
 
+- M20 planned in detail (ADR-210, proposed): gate step 3 as 40 tasks after reading SPEC 3, 4, 5, 7.1, 13.3, 19.5 and 21 beside the code and the engine's repository at its `main` of 2026-12-10; thirteen readings for the maintainer (two are SPEC 21.2 questions 3 and 4); `SPEC-STATUS.md`'s Plan column names the part of a task for every row M20 delivers. Documents only; `make test` green.
 - M19.10 (ADR-209): command search, Ctrl+K and the title bar's Search commands over every entry of the registry; a choice moves, marks and starts; E-13 gains its last step. `make test` green (web 1077 passed, 2 skipped; api 692; spec 193; worker 822; harness 146); `make e2e` 15 of 15 passed (10.7 min); E-15's guide pictures written again with `CLEARFEA_WRITE_GUIDE=1`, since the title bar gained the search and the keyboard map its Ctrl+K row. Every task of M19 is done.
 
 - M19.12d (ADR-208): Model info on the Tools tab, a dialog of bodies, faces, the mesh in use with its nodes and elements, the analysis type and the unit system; the suppressed mark (a fourth mark, below complete; no body can carry it until M20.10); the orange outline on the tree rows a Messages warning points at. `make test` green (web 1050 passed, 2 skipped); `make e2e` 15 of 15 passed (10.3 min), no browser test changed; E-15 run alone with `CLEARFEA_WRITE_GUIDE=1` showed no guide picture with a changed screen (the tutorial's setup is complete, so no row is outlined), so the committed pictures stay. Leak check clean.

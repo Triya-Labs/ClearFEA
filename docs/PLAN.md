@@ -334,7 +334,7 @@ Three things are single-file bottlenecks, so only one task at a time changes eac
 | --- | --- | --- |
 | Every interface task after M19.3 | M19.1, M19.2, M19.3 | The shell is rebuilt first, and every existing browser test must pass in it before anything is added (SPEC 21.3) |
 | M19.6, M19.7, M20.3, M24.2, M24.4 | M19.4 | Examples live in the system space; a preparation is a space-owned record; deletion and the isolation suite follow the space policy |
-| M20.1 | The maintainer names the engine's commit (SPEC 4.9) | The engine is folded in at one stated commit |
+| M20.1 | The maintainer confirms the engine's commit, which the session reads from the engine's repository, in M20.1a's pull request (SPEC 4.9, ADR-210) | The engine is folded in at one stated commit |
 | M20.10 | M19.2, M20.3 | The Prepare ribbon needs the workspaces, and no Prepare command is wired before preparations exist |
 | M21.1 on hexahedra, M21.7, M21.11 | M20.7 | Results on meshes that mix element types |
 | M21.3, M21.9's face loads | M20.5 | A face-based load is written once, for both face types |
@@ -347,7 +347,7 @@ Three things are single-file bottlenecks, so only one task at a time changes eac
 
 **May start early.** These depend on little and are placed in M24 only because they belong to hardening: M24.7 (repository files), M24.8 (backups), M24.10 (CalculiX's own test decks), M24.4 (once M19.4 is merged), and a first draft of the limitations page of M24.5. M21.13 (the published benchmark cases) needs only today's workbench.
 
-**Each milestone opens with a short planning pull request** that splits a task found too large, with no code. This section fixes the order between tasks; it does not replace that step. M19's was made on 2026-12-10 (ADR-173): where a task above is named without a letter (M19.2, M19.4, M19.6, M19.7), all of its parts are meant.
+**Each milestone opens with a short planning pull request** that splits a task found too large, with no code. This section fixes the order between tasks; it does not replace that step. M19's was made on 2026-12-10 (ADR-173): where a task above is named without a letter (M19.2, M19.4, M19.6, M19.7), all of its parts are meant. M20's was made on 2026-12-11 (ADR-210), in the same way.
 
 ### M18: Gate step 1, seam and housekeeping
 
@@ -601,22 +601,259 @@ M19.6a builds the manifest and the route from a definition to a stored run; M19.
 
 **Goal:** geometry preparation and meshing run on the engine behind one adapter, bodies that can be swept are meshed with hexahedra, and a mesh carries a quality verdict before anything is solved.
 
-- [ ] M20.1 Fold the engine in, not connected (SPEC 4.9, ADR-155): `worker/mesh0_mesher/` intact at its pinned commit; its pinned dependencies in `worker/uv.lock`; its own tests and part corpus as a test tier; the baseline of that tier recorded (21.1 items 6 and 7).
-- [ ] M20.2 The adapter, `worker/clearfea_worker/prep/` (SPEC 4.9): the `import` job through the engine; `topology.json` with fingerprints, the check report and the sweep class per body; every hand-over verified; units converted at the adapter only. Physics-critical.
-- [ ] M20.3 Preparations and recipes (SPEC 3.8, 3.4): `prep-recipe.schema.json` version 1 in `packages/spec`; the preparation record and its migration; the `prepare` job in a Light slot, with a preview per step; re-mapping by name, tag and fingerprint with a mapping report; the preparations history.
-- [ ] M20.4 Volume mesh version 3 (SPEC 4.9), version 2 still readable; the `mesh` job through the engine with the sizing set of 4.1 and 4.2; reuse by preparation hash and mesh-settings hash (4.8).
-- [ ] M20.5 Hexahedra in the deck generator (SPEC 4.10, 5): C3D20R and C3D20, every face-based load of Sections 8 and 9 on hex faces, consistent nodal forces on 8-node faces; a deck snapshot per face-based load on hex faces. Physics-critical.
-- [ ] M20.6 Hexahedra in bonds (SPEC 7.1): a swept body tied to its tetrahedral neighbour by equations; shared-face meshing as an option per group of bodies (3.3). Physics-critical.
-- [ ] M20.7 Hexahedra in the result reader and the viewer (SPEC 4.10 item 4): fields, exterior surface, cut planes, iso-surfaces and probes on meshes that mix C3D10 and C3D20R. Physics-critical.
-- [ ] M20.8 Sweeps exposed (SPEC 4.10): one-to-one; then stacked and revolved (cut 1); then blocks (cut 1, the first to slip). Method per body, sweepable bodies with reasons, source and target.
-- [ ] M20.9 Quality gate, quality report and automatic repair (SPEC 4.3, 4.4, 4.11), and the failure diagnostics of 4.5.
-- [ ] M20.10 The Prepare ribbon's launch commands (SPEC 13.3, 3.1 to 3.3): healing options, the geometry check panel, small features, split by plane, imprint, share topology, suppress body; measure and mass properties; saved selections, with "From CAD names" for `NS_` tags; defeature, merge faces and collapse edges (cut 2); the size and method panels; mesh export.
-- [ ] M20.11 The estimate card (SPEC 4.6) before Generate and before Run.
-- [ ] M20.12 Verification (SPEC 19.5): the hex, hex-to-tet bond, blocks, preparation and repair cases; the corpus tier; the nozzle-on-shell acceptance case with a swept shell.
-- [ ] M20.13 Rules of the mesh and of bonds that the code does not yet follow (SPEC 4.1, 5, 7.1, 10.5 row 10; ADR-164 item 1; placed by ADR-172): first-order tetrahedra blocked for structural runs; the bond review list with a detection tolerance, gap or penetration per pair, swap of sides, bulk edit and re-detect; unmatched nodes reported as a warning. Physics-critical.
-- [ ] M20.14 Plane face split and scale as recipe steps (SPEC 3.3; placed by ADR-172).
+**Planned in detail on 2026-12-11 (ADR-210).** The numbers M20.1 to M20.14 stay. A task found too large for one pull request is split into parts with a letter; a reference elsewhere in this plan to M20.1 to M20.10 or M20.13 without a letter means all of its parts. One task is new, M20.15, the browser test of SPEC 19.5's "split, hex mesh, run". That makes 40 tasks.
 
-Order: M20.1, M20.2, M20.3 and M20.4 in turn (M20.3 also waits for M19.4). Then M20.5 and M20.6 in turn, since both change the deck generator, with M20.7 beside them; M20.5 to M20.7 before M20.8. M20.9 and M20.11 after M20.4. M20.10 after M19.2 and M20.3, group by group: healing, split, imprint, the geometry check, tetrahedra and one-to-one swept hexahedra first. M20.13 after M20.6; M20.14 after M20.3. Last, in this order from the end: blocks; stacked and revolved sweeps; defeature, merge faces and collapse edges. M20.12's cases are written with the task each belongs to, before its code, and seen to fail first.
+How to read a task here: **Changes** is the modules it touches; **Implements** the specification sections; **Exit** what must be true before its pull request merges, beyond `make test`; **Waits for** the tasks that must be merged first. A task marked **reading N** follows item N of ADR-210; until the maintainer has answered that item, the task (or the part the item names) does not start. **Group** names the part of the engine and physics lane a task belongs to (reading 8): A, the adapter and the engine (`worker/clearfea_worker/prep/`, `geometry/`, `meshing/`, `worker/mesh0_mesher/`, `verification/corpus/`); D, the deck generator (`worker/clearfea_worker/deck/`); R, the result reader (`worker/clearfea_worker/results/`).
+
+For every task of this milestone:
+
+- A task that changes a physics-critical module writes its verification cases of SPEC 19.5 and its hand calculation first, sees them fail, and pastes the verification table in its pull request. The adapter, `worker/clearfea_worker/prep/`, is physics-critical (CLAUDE.md), so every task that changes it is.
+- The deck generator stays the only writer of solver input. The engine's own `.inp` writer is a test-only check and is never on the path to a run (SPEC 4.9).
+- The engine is reached only through the adapter. Nothing outside `prep/` imports `mesh0_mesher` (a test, from M20.2a on).
+- Nothing of SPEC 4.12 is reachable from the API or the ribbon, and no wedge element is written at launch (SPEC 4.10, 5).
+- A task that changes a screen ends with screenshots of each changed state, light and dark, at 1280 × 800 and 1920 × 1080 (ADR-173 reading 6), and runs `make e2e` in its session before its pull request opens, as M19's tasks did.
+- A task takes its decision record and migration numbers when it starts.
+
+#### The engine and the adapter
+
+- [ ] M20.1a **Fold the engine in, connected to nothing.** Group A. Sensitive (the dependency manifests, the worker image, a licence change). Reading 3, reading 5.
+  - Changes: a new package `worker/mesh0_mesher/`; `worker/pyproject.toml`, `worker/uv.lock`, `worker/Dockerfile`; `worker/tests/` (the engine's unit tests, in a folder of their own); `verification/corpus/` and a `make corpus` target; `docs/prep/` (the engine's architecture, decisions and wave result documents); `docs/DECISIONS.md`.
+  - Implements: SPEC 4.9 (what is folded in, pinned versions), 19.5 (engine corpus tier), 21.1 items 6, 7 and 9. The engine's package at the commit where its Wave D gate run was merged, read from the engine's repository by the session and confirmed by the maintainer in the pull request, with no edit beyond the SPDX header `AGPL-3.0-or-later` (the maintainer, its sole author, states the relicensing in the pull request). Its web service, job store, accounts and pricing are left out as reading 5 says; its `.inp` writer stays, in its tests only; its browser engine is not carried. Its dependencies pinned as the engine ran on them (Gmsh stays 4.15.2; `cadquery-ocp-novtk` 8.0.1.1.0 and `mmgpy` 0.18.0 with SciPy, exactly). The engine's unit tests join `make test` if the fast tier stays under five minutes with them, and otherwise run with `make corpus`. `make corpus` runs the corpus through the engine alone and writes a results file. Nothing in `clearfea_worker` imports the engine.
+  - Exit: `make test`, `make verify` (coarse tier) and `make e2e` pass unchanged; the worker image's size before and after is in the pull request; `make corpus` runs on the committed corpus in the session and its table is in the pull request; a test fails on any import of `mesh0_mesher` from `clearfea_worker`; the decision record names the commit, the versions, what was left out, the licence change and that the browser engine is not carried.
+  - Waits for: M19.1 (merged); the maintainer's confirmation of the commit, in the pull request.
+- [ ] M20.1b **The corpus tier in the phase-end run.** Compute manager and infra lane. Sensitive (`.github/workflows/phase-end.yml`, which this task names). Reading 3, reading 4.
+  - Changes: `.github/workflows/phase-end.yml`, `Makefile`, `verification/corpus/` (the fetch list of the pilot models with their pinned sources and hashes, the baseline file), `docs/VERIFICATION.md`.
+  - Implements: SPEC 19.5 (engine corpus tier), 20.5 ("a milestone closes on a green verification, corpus and browser-test run"), 21.1 items 6 and 7. The phase-end run gains a corpus job: the engine's unit tests, the committed corpus and the pilot models, fetched at run time by their pinned hashes and never committed; it fails on a regression against the baseline file. The corpus runs inside a session's time only on the committed corpus; the pilot models run on GitHub. A second pass runs the committed corpus inside today's light lane (1 CPU, 4 GB) and records which parts do not finish there, for M23.1's slot table.
+  - Exit: a phase-end run started by hand on the branch is green, linked in the pull request, with the corpus table (part, import, preparation, mesh, verdict, time, in the light lane or not) and the engine-alone pilot figure; the baseline file is the table of that run.
+  - Waits for: M20.1a.
+- [ ] M20.2a **The adapter, and the import job through the engine.** Group A. Physics-critical (`prep/`). Bottleneck: the shared schemas.
+  - Changes: a new module `worker/clearfea_worker/prep/`; `worker/clearfea_worker/jobs.py` (the import handler); `worker/clearfea_worker/geometry/` (the import moves behind the adapter); `packages/spec/schemas/geometry.schema.json` (the topology file's new fields); `docs/ARCHITECTURE.md` sections 3 and 7.
+  - Implements: SPEC 4.9 (how a job runs, items 1 to 4; identity; units), 3.1 (STEP read through the engine's kernel with names and product structure; body naming), 3.6. The adapter writes the engine's job folder, starts the engine's worker as a child process, one per job, turns its progress lines into the job's stage and log, and writes ClearFEA's own files: `topology.json` (each body, face and edge with its tag and its fingerprint: centre, size, surface type, neighbours; a face's radius where it has one), the display mesh. Every hand-over is verified (volume, area or length and centre of every entity within 1e-9); a mismatch stops the job as a platform fault. Units are converted to metres in the adapter only. The allow-list of 4.12 refuses every held-back input and capability.
+  - Exit: every verification case and every example imports through the engine with the same bodies, faces and edges as before, counted and compared by a test; a hand-over mismatch fails the job as a platform fault (a test with a tampered file); `make verify` (coarse tier) and `make e2e` green; the examples and cases are loaded again with `--force` in the session and their checks pass.
+  - Waits for: M20.1a.
+- [ ] M20.2b **The check report, the sweep class per body, and the healing options.** Group A. Physics-critical (`prep/`). Bottleneck: the shared schemas.
+  - Changes: `worker/clearfea_worker/prep/`, `packages/spec/schemas/geometry.schema.json`, `apps/api/src/routes/geometries.ts` (the healing options an import takes).
+  - Implements: SPEC 3.1 (healing options, chosen per import, with the engine's defaults), 3.2 (the eight checks of the geometry check panel, with the engine's thresholds where they differ, and their severities), 4.10 (the sweep class of every body: one-to-one, stacked, revolve, blocks, or none with the reason and the faces in the way), 4.5 (the small-feature list). All of it is written into `topology.json`; nothing is shown yet (M20.10a).
+  - Exit: unit tests on project models for each check's severity, and for the sweep class of a plate, a stepped shaft, a ring, an L-bracket and a body with none, with its reason; an invalid shape and an open sheet block, as 3.2 says.
+  - Waits for: M20.2a.
+
+#### Preparations
+
+- [ ] M20.3a **The preparation record.** Server lane. Sensitive (the data-access layer, a migration). Reading 7.
+  - Changes: `docs/DECISIONS.md` first; one migration in `apps/api/migrations/` (a `preparations` table, space-owned; `simulations.preparation_id`); `apps/api/src/db/` (a module for preparations, through the policy of M19.4b), `apps/api/src/routes/geometries.ts` and the import's completion (a geometry's first preparation); `apps/api/test/isolation.test.ts`, `apps/api/test/spaces.test.ts`.
+  - Implements: SPEC 3.8 (the table of records; rule 1), 14.2, 17.7 rules 1 and 3. Every geometry has a first preparation, made by the import: its recipe holds only the healing options, its result is the model as imported. The migration gives every existing geometry its first preparation from its stored import result and points every simulation at it. Nothing a user sees changes.
+  - Exit: the migration tried on a database seeded with realistic data, as M19.4a's was, with the row counts before and after in the pull request; a test that every simulation points at a preparation of its own geometry; the isolation suite gains a preparation of another space refused on every route; `make e2e` green.
+  - Waits for: M19.4b (merged).
+- [ ] M20.3b **The prep recipe and the `prepare` job, in the worker.** Group A. Physics-critical (`prep/`). Bottleneck: the shared schemas. Reading 5, reading 6.
+  - Changes: `packages/spec/schemas/prep-recipe.schema.json` (new, version 1) and its generated TypeScript and Pydantic; `worker/clearfea_worker/prep/` (the recipe's translation into the engine's, the `prepare` handler, the preview); `worker/clearfea_worker/jobs.py`.
+  - Implements: SPEC 3.8 rules 2 to 5. The recipe as a versioned document whose steps name their targets by fingerprint, with the tag as a hint; unknown kinds, unknown fields and other versions refused. The `prepare` job applies a recipe to the geometry and writes the new preparation's result as the import does (topology with fingerprints, check report, sweep classes, display mesh, the kernel's model file); a preview applies it without storing, with before and after counts of bodies, faces and edges and the entities a step would remove.
+  - Exit: the preparation cases of SPEC 19.5 that need no re-mapping: the same recipe on the same geometry gives the same preparation, byte for byte; every hand-over verifies its tags; a split's preview counts equal its result's; an unknown kind, field or version is refused with its name.
+  - Waits for: M20.2b.
+- [ ] M20.3c **Prepare jobs in the API, and the preparations history.** Server lane. Sensitive (the data-access layer, a migration over the jobs table). Seam (`JobType`, which the seam's interfaces take, gains `prepare`). The usage ledger, where the job types it counts are listed.
+  - Changes: a migration rebuilding `jobs` with `prepare` among its types; `packages/spec/schemas/jobs.schema.json` (bottleneck: the shared schemas); `apps/api/src/routes/` (preview and apply a recipe; list a geometry's preparations; make one current), `apps/api/src/db/`, `apps/api/src/billing/` only if the counted types are listed there; `worker/clearfea_worker/manager/config.py` (`prepare` in the light lane).
+  - Implements: SPEC 3.8 rules 4 and 8, 17.4 (job `prepare`), 10.7. A prepare job runs in the light lane, draws no solver time and passes the seam's `checkJob` and `admit` like any job; a geometry's preparations are listed with their step lists, and any of them can be made current again.
+  - Exit: API tests for each route, for the owner only; a prepare job writes no ledger entry (the ledger tests); the three seam suites pass with a prepare job; the jobs migration tried on seeded data with counts before and after.
+  - Waits for: M20.3a, M20.3b.
+- [ ] M20.3d **Re-mapping between preparations.** Group A and server lane. Physics-critical (`prep/`). Bottleneck: the shared schemas.
+  - Changes: `packages/spec/schemas/simulation.schema.json` (a fingerprint on every assignment), `apps/web/src/setup/` where an assignment is made (the fingerprint is stored with the tag), `worker/clearfea_worker/prep/` (the matcher, through the engine's re-mapping code), `apps/api/src/routes/` and `apps/api/src/db/` (the mapping report stored; accepting it moves the simulation).
+  - Implements: SPEC 3.4 rules 1 to 4 and 6, 3.8 rule 6. Every assignment stores its tag and its fingerprint; an assignment saved before this task gets its fingerprint from the preparation's topology when it is read. A new preparation runs the matcher for every simulation of the geometry (name, then tag where the step left the entity untouched, then fingerprint), writes a report of Matched, Ambiguous and Unmatched, and moves a simulation only when the user accepts; the old preparation stays.
+  - Exit: the preparation cases of SPEC 19.5 that re-map: a split and a merge of faces carry loads, supports, bonds and mesh controls as their reports say; an ambiguous item is never moved without a click; a simulation saved before this task opens unchanged.
+  - Waits for: M20.3c.
+- [ ] M20.3e **Files stored once.** Server lane. Sensitive (the data-access layer, file keys). Reading 12.
+  - Changes: `apps/api/src/db/` (file keys), `apps/api/src/routes/geometries.ts`, `apps/api/src/db/duplicate.ts` (Duplicate and Copy from an example store nothing twice), a migration if a reference count is kept, `apps/api/test/isolation.test.ts`.
+  - Implements: SPEC 17.6 (files stored once by content hash), 14.3 ("a copy stores nothing twice"), ADR-173 reading 14 (which this task ends). Storage a user is shown counts what their records name, as today.
+  - Exit: API tests: two uploads of one file store one object; a copy of an example stores no file; removing one record keeps the file the other names; the isolation suite: no route reaches a file through a hash, only through a record the policy lets the user read.
+  - Waits for: M20.3a.
+
+#### Meshes
+
+- [ ] M20.4a **Volume mesh version 3.** Groups D and R, and the viewer (bottlenecks: the deck generator and the viewer; it runs beside no task that changes either). Physics-critical (`deck/`, `results/`).
+  - Changes: `packages/spec/volume-mesh.md`, `docs/DECISIONS.md`; `worker/clearfea_worker/meshing/volume.py` (writer and reader); the readers in `worker/clearfea_worker/deck/` and `worker/clearfea_worker/results/`; `apps/web/src/viewer/section.ts`, `threshold.ts`, `resultExport.ts`.
+  - Implements: SPEC 4.9 (volume mesh, version 3): the table of element blocks, one per body, each with its type code (C3D4, C3D10, C3D8, C3D20) and nodes per element; face entries with a local face numbered per element type; the interfaces between bodies with the finer side; type codes for wedges reserved. Today's mesher writes version 3 with tetrahedral blocks; every reader reads versions 1, 2 and 3 and refuses a hexahedral block with a plain message until M20.5a, M20.7a and M20.7b read them.
+  - Exit: a stored run with a version 2 mesh still opens, cuts and exports (a test with a committed version 2 file); a version 3 mesh of every verification case gives the same deck, byte for byte, as its version 2 mesh did; `make verify` (coarse tier) and `make e2e` green.
+  - Waits for: nothing. May start at once.
+- [ ] M20.4b **The mesh job through the engine.** Group A, and the server lane's mesh records. Physics-critical (`prep/`). Reading 7.
+  - Changes: `worker/clearfea_worker/prep/`, `worker/clearfea_worker/jobs.py` (the mesh handler), `worker/clearfea_worker/meshing/` (today's mesher retired from the path), `apps/api/src/db/meshes.ts` (a mesh belongs to a preparation; the reuse key).
+  - Implements: SPEC 4.9 (the `mesh` handler through the adapter), 3.8 rule 5, 4.8. The mesh job loads the preparation's model and verifies it against the stored topology before meshing; a mesh belongs to a preparation and is reused by any run whose preparation hash and mesh-settings hash match; a change of either marks the mesh out of date. Today's mesh settings (maximum size, order, local sizes) are passed to the engine as they are. Tetrahedra only.
+  - Exit: `make verify` (full tier, in the session) passes with meshes from the engine, its table in the pull request with the change in element counts per case; a geometry imported before the engine either meshes or fails with the message of reading 7; the examples and cases are loaded again with `--force`.
+  - Waits for: M20.2a, M20.3a, M20.4a.
+- [ ] M20.4c **The sizing set.** Group A. Physics-critical (`prep/`). Bottleneck: the shared schemas.
+  - Changes: `packages/spec/schemas/simulation.schema.json` (mesh settings), `worker/clearfea_worker/prep/`, `packages/spec/src/prerun.ts` where a setting is checked.
+  - Implements: SPEC 4.1 (fineness 1 to 10 with the engine's mapping; presets Mechanical and Nonlinear; curvature and proximity capture; growth; order), 4.2 rows of Phase 0 (global maximum and minimum size, curvature angle, growth, the volume algorithm at L3; local size on body, face, edge, vertex and saved selection, hard or soft, finer wins; edge divisions; sphere and box regions; gap refinement). A simulation saved before this task reads its maximum size as a Custom global maximum. Nothing is shown yet (M20.10f).
+  - Exit: unit tests for the fineness mapping at steps 1, 5 and 10 and each preset; a mesh made with each control on a project model, with the element count it changes in the pull request; a simulation saved before this task meshes as it did.
+  - Waits for: M20.4b.
+
+#### Hexahedra
+
+- [ ] M20.5a **Hexahedra in the deck generator: elements and structural face loads.** Group D. Physics-critical (`deck/`, `deck/loads/`).
+  - Changes: `worker/clearfea_worker/deck/` (`elements.py`, `generator.py`, `deck/loads/`), `worker/tests/` (Tier E unit tests, deck snapshots), `docs/VERIFICATION.md`.
+  - Implements: SPEC 4.10 (platform work items 1, 2 and 5), 5 (C3D20R by default, C3D20 at L3; never C3D8 or C3D8R by default). The hexahedron's node order and six local faces; every structural face-based load and support of Sections 8 and 9 on hex faces: pressure, force on a face, hydrostatic pressure, remote force and moment, elastic support, and the supports written on face node sets; consistent nodal forces on an 8-node face, whose corner nodes carry a negative share under uniform traction; a Warning for a point or edge load on a C3D20R body. Tested on hand-built version 3 meshes, since no mesher makes hexahedra yet.
+  - Exit: one closed-form unit test per load and support on a hex face (sign, units, face numbering, consistent nodal forces), exact to numerical precision; a deck snapshot per face-based load on hex faces, each with its reason in the pull request; a patch test on hexahedra solved by CalculiX in the session; tetrahedral decks unchanged, byte for byte.
+  - Waits for: M20.4a.
+- [ ] M20.5b **Hexahedra in the deck generator: thermal conditions.** Group D. Physics-critical (`deck/loads/heat.py`). Reading 1 for linear hexahedra only.
+  - Changes: `worker/clearfea_worker/deck/loads/heat.py`, `deck/generator.py`, `worker/tests/`.
+  - Implements: SPEC 4.10 item 1 for the thermal conditions (convection, heat flux, heat flow, radiation, temperature on a face) on hex faces; thermal stress on hexahedra; C3D8I for a linear thermal mesh only if reading 1 offers linear hexahedra.
+  - Exit: a closed-form unit test per thermal condition on a hex face; a deck snapshot per condition; the thermal slab and hollow cylinder cases of 19.5 written, run on hand-built hex meshes in the session; tetrahedral decks unchanged.
+  - Waits for: M20.5a.
+- [ ] M20.6a **Hexahedra in bonds.** Group D. Physics-critical (`deck/loads/tie.py`).
+  - Changes: `worker/clearfea_worker/deck/loads/tie.py`, `worker/tests/`, `verification/cases/` (two cases).
+  - Implements: SPEC 4.10 item 3, 7.1 ("swept hex bodies join tet bodies through this same mechanism"). A bond is written as equations between the finer side's nodes and the coarser side's faces, with the shape functions of an 8-node quadrilateral face beside those of the 6-node triangle; the finer side is read from the version 3 interfaces table.
+  - Exit: the hex-to-tet cases of 19.5 (a bar in uniform tension and a cylinder under pressure, half swept hex and half tet10): stress continuity across the joint within 2 % away from the interface and reaction balance within 0.1 %, on hand-built meshes in the session and through the full path once M20.8a merges; tet-to-tet bond decks unchanged.
+  - Waits for: M20.5b.
+- [ ] M20.6b **Shared faces instead of bonds, per group.** Groups A and D. Physics-critical (`prep/`, `deck/`). Reading 6.
+  - Changes: `worker/clearfea_worker/prep/` (the share-topology step and conformal meshing of a group), `worker/clearfea_worker/deck/` (no bond inside a group), `verification/cases/`.
+  - Implements: SPEC 3.3 (share topology, per group), 7.1 ("Shared faces instead of bonds"), 3.8 rule 2. A group of bodies set to share topology is imprinted and meshed with common nodes on its shared faces, and no bond is written inside it; a group that holds a swept body is refused with the reason, since hex and tet bodies cannot share nodes.
+  - Exit: a two-body bar meshed as a group gives the same answer as the one-body bar, within Tier A; the deck of a group has no equation inside it; a group with a hex body is refused with its reason.
+  - Waits for: M20.6a, M20.3b, M20.4b.
+- [ ] M20.7a **Hexahedra in the result reader.** Group R. Physics-critical (`results/`).
+  - Changes: `worker/clearfea_worker/results/` (`frd.py`, `fields.py`, `surface.py`, `summary.py`), `packages/spec/result-fields.md`.
+  - Implements: SPEC 4.10 item 4 (fields, exterior surface on meshes that mix C3D10 and C3D20R), 11.6, 11.10. The exterior surface of a hexahedral block as triangles of its quadrilateral faces, drawn as today; reactions and face tables on hex faces.
+  - Exit: unit tests reading a mixed `.frd` of a hand-built mesh against values worked by hand; the patch test and the hex-to-tet cases read through the full path once M20.8a merges; tetrahedral results unchanged.
+  - Waits for: M20.4a. May run beside M20.5a or M20.6a (reading 8).
+- [ ] M20.7b **Hexahedra in the browser's results tools.** Interface lane. Bottleneck: the viewer.
+  - Changes: `apps/web/src/viewer/` (`section.ts`, `threshold.ts`, `resultExport.ts`, the iso-surface and the probe), `apps/web/test/`.
+  - Implements: SPEC 4.10 item 4 (cut planes, iso-surfaces and probes on mixed meshes), 11.9 (the VTU export with hexahedra), 21.1 item 13 for mixed meshes. A 20-node hexahedron is cut through its sub-cells as a 10-node tetrahedron is today.
+  - Exit: unit tests cutting a hand-built mixed mesh, against values worked by hand; a VTU of a mixed mesh read back; the time to draw and cut the largest hex model of the verification set measured and recorded in the pull request.
+  - Waits for: M20.7a.
+- [ ] M20.8a **One-to-one sweeps, and the method per body.** Group A. Physics-critical (`prep/`). Bottleneck: the shared schemas. Reading 1, reading 9.
+  - Changes: `packages/spec/schemas/simulation.schema.json` (method per body, source and target, elements through the thickness, integration scheme), `worker/clearfea_worker/prep/`, `verification/cases/`, `docs/VERIFICATION.md`.
+  - Implements: SPEC 4.10 (one-to-one; the rules table: sweep class, source mesh, layers, checks, elements, per-body override, determinism; elements through the thickness, default 2, checked against the Lamé and nozzle cases for 21.1 item 14), 4.1 (Method: Automatic), 4.2 (method per body, source and target, the integration scheme at L3). A body that falls back to tetrahedra says why, in the mesh summary and the report.
+  - Exit: the hex cases of 19.5 that one-to-one sweeps carry, through the full platform path: the thick cylinder on a one-to-one sweep (Lamé), the swept cantilever in bending with its first frequencies, the patch test, and the thermal slab and hollow cylinder; the hex-to-tet cases; the same job gives the same mesh twice; `make verify` (full tier) green.
+  - Waits for: M20.4c, M20.5b, M20.6a, M20.7a.
+
+#### Quality
+
+- [ ] M20.9a **The quality metrics and the gate.** Group A and the server lane's pre-run check. Physics-critical (`prep/`). Bottleneck: the shared schemas.
+  - Changes: `worker/clearfea_worker/prep/` (the engine's metrics), `packages/spec/schemas/simulation.schema.json` (`MeshQuality`), `packages/spec/src/prerun.ts`, `apps/api/src/routes/` where a run is queued, `worker/clearfea_worker/report/content.py` (the mesh section).
+  - Implements: SPEC 4.3 (the gate table), 4.11 (metrics, curving, gate), 10.5 row 11, 12.2 (the mesh section's verdict). A mesh's verdict is PASS, WARN or FAIL, about the mesh and never the design; FAIL refuses a run with the rows that failed; WARN asks for an acknowledgement that the run records.
+  - Exit: unit tests per metric against hand-built elements; a run on a FAIL mesh refused by the API, not only the browser; the report's mesh section names the verdict and the warned rows; no verdict word about the design anywhere (`apps/web/test/words.test.ts`).
+  - Waits for: M20.4b.
+- [ ] M20.9b **Automatic repair.** Group A. Physics-critical (`prep/`).
+  - Changes: `worker/clearfea_worker/prep/`, `packages/spec/schemas/simulation.schema.json` (Repair, Automatic or Off, and the contract's target at L3), `worker/clearfea_worker/report/content.py`, `verification/`.
+  - Implements: SPEC 4.11 (repair, never worse, scope, record), 4.2 (Repair), 12.2 (the preparation and repair notes of the mesh section). What ran, on how many elements, with what result, is in the mesh summary, the run record and the report.
+  - Exit: the repair cases of 19.5: the never-worse rule on the benchmark parts; with repair Off the mesh is that of the step before, exactly.
+  - Waits for: M20.9a.
+
+#### The Prepare workspace (interface lane, group by group)
+
+- [ ] M20.10a **Inspect and Heal: the geometry check, small features, healing options.**
+  - Changes: `apps/web/src/commands/`, a geometry check panel in `apps/web/src/geometry/`, `apps/web/src/layout/` (the dock's Issues), `apps/web/src/layout/SimulationTree.tsx`.
+  - Implements: SPEC 3.2 (the geometry check panel: a row per body, click to highlight, the actions; an error blocks Create simulation), 3.1 (Healing options, L2), 4.5 (the small-feature list), 13.3 (Geometry / Inspect: Check geometry, Small features; Geometry / Heal: Healing options, Re-import with options, which makes a new preparation).
+  - Exit: unit tests for each row's severity and action and for the block; the commands switched on in the registry; `make e2e` green.
+  - Waits for: M20.2b, M20.3c.
+- [ ] M20.10b **Preparations in the tree, their history and the mapping report.** Reading 2.
+  - Changes: `apps/web/src/layout/SimulationTree.tsx`, `apps/web/src/setup/spec.ts`, `apps/web/src/commands/`, a preparations panel and a mapping-report dialog in `apps/web/src/geometry/`.
+  - Implements: SPEC 3.8 rules 6 and 8, 3.4 rules 3 and 6, 13.1 (preparations under their geometry), 13.3 (Preparations), 13.6 (the "outdated" mark). A preparation is named as reading 2 says; the history lists each with its steps and makes one current; a new preparation's report opens for each simulation it touches, an ambiguous item needs a click, and the Geometry node carries "outdated" until the user acts.
+  - Exit: unit tests for the names, the history, the report's three groups and the mark; `make e2e` green.
+  - Waits for: M20.3d.
+- [ ] M20.10c **Split by plane, Imprint and Suppress body.**
+  - Changes: `apps/web/src/commands/`, panels in `apps/web/src/geometry/`, `apps/web/src/viewer/` (the plane and what a step removes, drawn in a preview), `apps/web/src/setup/spec.ts` (the suppressed mark of M19.12d fed).
+  - Implements: SPEC 3.3 (split body by plane, keep one or both sides; imprint, automatic on import with its tolerance, reporting the interfaces found; suppress, left out of mesh and solve), 3.8 rule 4 (a preview with before and after counts), 13.3 (Geometry / Prepare). Each applied step makes a new preparation through M20.3c's routes.
+  - Exit: unit tests for each panel's preview and apply; a suppressed body shows the suppressed mark and is in no mesh and no run; `make e2e` green.
+  - Waits for: M20.10b.
+- [ ] M20.10d **Saved selections.**
+  - Changes: `packages/spec/schemas/simulation.schema.json` (saved selections; bottleneck: the shared schemas), `apps/web/src/commands/`, a saved-selections panel, `apps/web/src/setup/fields.tsx` (scoping by a saved selection), `apps/web/src/viewer/expand.ts`.
+  - Implements: SPEC 3.3 (saved selections panel: name, type, count, area or length, Manual or Imported; used as scoping everywhere), 3.1 (`NS_` tags become saved selections), 13.3 (Geometry / Selections: Saved selection, From CAD names), 13.10 (N), 2.1 (the Saved selections node). Also "same fillet radius" for expand selection, on the radius per face of M20.2a (ADR-173 item 3), and the Invert button shown only in Advanced mode, as its entry's level says.
+  - Exit: unit tests for each column, for a load scoped by a saved selection, for `NS_` names, for same fillet radius on a filleted block, and for Invert in Simple mode; `make e2e` green.
+  - Waits for: M20.2a, M20.3d.
+- [ ] M20.10e **Measure, mass properties and the body list.**
+  - Changes: `apps/web/src/commands/`, `apps/web/src/viewer/` (the measure line), `apps/web/src/setup/BodyPanels.tsx`, `apps/web/src/layout/Viewer.tsx` (Bodies).
+  - Implements: SPEC 3.3 (body list: rename with F2, colour, isolate, volume, mass, centre of mass and box readout; measure: one entity's area, length or radius, two entities' least distance and angle; mass properties per body and in total), 13.3 (Geometry / Inspect: Bodies, Measure, Mass properties).
+  - Exit: unit tests against a project model whose values are worked by hand; `make e2e` green.
+  - Waits for: M20.2a.
+- [ ] M20.10f **The Mesh tab's Settings, Size and Method groups.**
+  - Changes: `apps/web/src/commands/`, `apps/web/src/setup/MeshPanel.tsx` and new size and method panels, `apps/web/src/viewer/` (the sphere and box placed in the viewer).
+  - Implements: SPEC 13.3 (Mesh / Mesh: Settings; Mesh / Size: every command; Mesh / Method: Method per body, Sweepable bodies, Source and target), 4.1, 4.2, 4.10 ("Show sweepable bodies" with each body's class or reason).
+  - Exit: unit tests for each panel and for the fields' levels in Simple and Advanced modes; `make e2e` green.
+  - Waits for: M20.4c, M20.8a.
+- [ ] M20.9c **The Mesh tab's Quality group.** Interface lane. Bottleneck: the viewer.
+  - Changes: `apps/web/src/commands/`, `apps/web/src/layout/` (the dock's Quality and Statistics), `apps/web/src/viewer/` (colour by quality, worst elements, the mesh section cut), `apps/web/src/setup/MeshPanel.tsx`.
+  - Implements: SPEC 4.4 (per-metric table, histograms, the badge on the Mesh node, isolate failed elements, a saved selection of failed or warned elements), 4.11 (the 25 worst elements located), 13.3 (Mesh / Quality: Quality report, Worst elements, Colour by quality, Section cut, Repair).
+  - Exit: unit tests for each view against a mesh summary of known values; `make e2e` green.
+  - Waits for: M20.9b, M20.10d.
+- [ ] M20.9d **Failure diagnostics.** Group A and the interface lane. Physics-critical (`prep/`).
+  - Changes: `worker/clearfea_worker/prep/` (the evidence of a failed mesh job), `packages/spec/schemas/jobs.schema.json` (bottleneck: the shared schemas), `apps/web/src/layout/messages.ts`.
+  - Implements: SPEC 4.5 (each situation of the table, with the entity highlighted and the actions offered; a saved selection made of what stopped the job; nothing fails silently, and a fallback from hex to tetrahedra is in the mesh report and the PDF).
+  - Exit: a test per situation on a project model made to fail it; the Messages entry names the entity and its actions open what they say.
+  - Waits for: M20.9c.
+- [ ] M20.11 **The estimate card.** Interface lane. Reading 11.
+  - Changes: `packages/spec/src/estimator.ts`, `apps/web/src/setup/useEstimate.ts`, an estimate card in `apps/web/src/setup/`, `apps/web/src/commands/` (Mesh / Estimate and Solve / Estimate).
+  - Implements: SPEC 4.6, as reading 11 reads it before lanes exist: before Generate and before Run, the node and element range, the degrees of freedom, the memory band, the time band and the solver time expected; after a run, estimate against actual, both stored for the estimator (17.8). The lane line and the refusal over the standard lane arrive with M23.2.
+  - Exit: unit tests for the card before Generate, before Run and after a run, against estimates worked by hand from the estimator's file; `make e2e` green.
+  - Waits for: M20.4c.
+- [ ] M20.10g **Share topology.**
+  - Changes: `apps/web/src/commands/`, a panel in `apps/web/src/geometry/`.
+  - Implements: SPEC 3.3 (share topology, per group, L2), 13.3 (Geometry / Prepare: Share topology).
+  - Exit: unit tests for the panel and for the refusal of a group with a swept body; `make e2e` green.
+  - Waits for: M20.6b, M20.10c.
+- [ ] M20.10h **Mesh export.** Group A and the interface lane.
+  - Changes: `worker/clearfea_worker/meshing/` (an export job or an export of the stored mesh), `apps/api/src/routes/`, `apps/web/src/commands/`.
+  - Implements: SPEC 13.3 (Mesh / Export: MSH, VTK, UNV and BDF, L2). A mesh file is not solver input, so the deck rule is untouched.
+  - Exit: each format written for a mixed mesh and read back by a reader written for the test; `make e2e` green.
+  - Waits for: M20.8a.
+- [ ] M20.15 **A browser test: split, hex mesh, run** (new). Interface lane.
+  - Changes: `apps/web/e2e/` (E-16).
+  - Implements: SPEC 19.5 (browser row: "split and defeature, hex mesh, run"). A plate is split by a plane, one half suppressed, meshed with one-to-one hexahedra and run; the defeature step joins the test with M20.10i.
+  - Exit: `make e2e` green with E-16.
+  - Waits for: M20.10c, M20.10f.
+
+#### Rules of the mesh and of bonds
+
+- [ ] M20.13a **The rules in the checks and the deck.** Group D. Physics-critical (`deck/loads/tie.py`, `worker/clearfea_worker/geometry/bonds.py`).
+  - Changes: `packages/spec/src/prerun.ts`, `worker/clearfea_worker/deck/loads/tie.py`, `worker/clearfea_worker/prep/` (bond detection with a tolerance, re-detect), `packages/spec/schemas/simulation.schema.json` (bottleneck: the shared schemas).
+  - Implements: SPEC 4.1 (linear order blocked for structural runs), 5, 10.5 row 10, 7.1 (detection tolerance, default 0.1 mm; gap or penetration per pair; re-detect; the count of unmatched nodes reported as a Warning with highlight), ADR-164 item 1. V-26 keeps its first-order mesh through the harness only (ADR-172), and is listed as not shown to users (M19.6d).
+  - Exit: a structural run on a first-order mesh refused before it is queued; the unmatched-node count of a bond with a gap read back from the run; a re-detect with a wider tolerance finds the pair; `make verify` (full tier) green.
+  - Waits for: M20.6b.
+- [ ] M20.13b **The bond review list.** Interface lane.
+  - Changes: `apps/web/src/setup/BondPanels.tsx`, `apps/web/src/commands/` (Connections / Bonds: Re-detect, Swap sides).
+  - Implements: SPEC 7.1 UX items 1 to 3 (n interfaces found; gap or penetration per pair; enable and disable; swap master and slave; bulk edit; re-detect; a face used as slave twice is an error, explained in the panel).
+  - Exit: unit tests for each column and action; `make e2e` green.
+  - Waits for: M20.13a.
+- [ ] M20.14 **Plane face split and scale as recipe steps.** Group A and the interface lane. Physics-critical (`prep/`). Reading 5, reading 10.
+  - Changes: `worker/clearfea_worker/prep/` (both steps), `apps/web/src/geometry/` (the split panel's face option; the units banner's Scale).
+  - Implements: SPEC 3.3 (face split by plane; Transform: scale, with the warning that scaling can invalidate the setup), 3.1 (the units banner's Scale escape hatch), 3.8 rule 2.
+  - Exit: the preparation cases for both steps: a load on a split face is re-mapped as the report says; a scale of 2 doubles every length of the topology and the mapping report lists every assignment.
+  - Waits for: M20.10c.
+
+#### Verification of the step
+
+- [ ] M20.12 **The acceptance case with a swept shell, and the step's exit.** Group A. Reading 4, reading 13.
+  - Changes: `verification/acceptance/` (the nozzle-on-shell case meshed with a swept shell), `verification/corpus/` (the pilot share through ClearFEA's deck generator, added to the baseline), `docs/VERIFICATION.md`, `docs/PROGRESS.md`.
+  - Implements: SPEC 19.5 (Acceptance, without its classification lines, which M21.1 adds; Engine corpus tier), 20.2 step 3 (exit test), 21.1 items 7 and 14. The cases of 19.5 for this step are written by the task each belongs to; this task checks that all of them pass on `main` together.
+  - Exit: the nozzle with a swept shell solved under the standard lane's limits in the session's compute manager (`CLEARFEA_RUNNER=manager`), compared with its tet10 result and hand checks; the share of pilot models whose deck from ClearFEA's generator CalculiX solves, recorded as the baseline from then; a phase-end run on `main`, started by hand, green with the corpus tier, linked in `PROGRESS.md`. The run on a server's standard lane is reading 13's by-hand step.
+  - Waits for: M20.1b, M20.8a, M20.9b, M20.3d, M20.6b.
+
+#### Last, the cut line (ADR-162), in this order
+
+- [ ] M20.10i **Defeature, Merge faces and Collapse edges.** cut 2. Group A and the interface lane. Physics-critical (`prep/`).
+  - Changes: `worker/clearfea_worker/prep/` (the three steps through the engine), `apps/web/src/commands/`, panels in `apps/web/src/geometry/`, `apps/web/e2e/` (E-16 gains a defeature step).
+  - Implements: SPEC 3.3 (defeature by picked faces or by size, with a preview; virtual topology: merge faces and collapse short edges, offered from the small-feature list with the deviation stated), 4.5 (the actions that offer them), 13.3 (Geometry / Prepare, cut 2).
+  - Exit: the defeature and merge-faces preparation cases of 19.5; each step's preview counts equal its result's; `make e2e` green.
+  - Waits for: M20.10c, M20.3d.
+- [ ] M20.8b **Stacked and revolved sweeps.** cut 1. Group A. Physics-critical (`prep/`).
+  - Changes: `worker/clearfea_worker/prep/`, `verification/cases/`, `packages/spec/samples/` (the stepped shaft on hexahedra, M19.6c).
+  - Implements: SPEC 4.10 (stacked sweep; revolved sweep).
+  - Exit: the stepped shaft in torsion on a stacked sweep and the thick cylinder on a revolved sweep, through the full path; the stepped shaft example loaded on hexahedra with its checks passing.
+  - Waits for: M20.8a.
+- [ ] M20.8c **Blocks.** cut 1, the first to slip. Group A and the interface lane. Physics-critical (`prep/`).
+  - Changes: `worker/clearfea_worker/prep/`, `packages/spec/schemas/simulation.schema.json` (bottleneck: the shared schemas), `apps/web/src/commands/` (Mesh / Method: Blocks), `verification/cases/`.
+  - Implements: SPEC 4.10 (blocks: at most 3 cuts in a row and 16 blocks, under a time budget; the model is not cut), 4.2 (Blocks).
+  - Exit: the blocks case of 19.5: an L-bracket meshed through blocks, every element face used twice or on a CAD face, results within the tet10 model's own convergence band.
+  - Waits for: M20.8b.
+
+**Order.** M20.1a first in group A, once readings 3 and 5 are answered; its commit is confirmed by the maintainer in its pull request. Beside it, at once: M20.3a in the server lane and M20.4a, which needs nothing (with reading 8 accepted it may run beside M20.1a; otherwise it waits for M20.1a to merge).
+
+- Group A, in turn: M20.1a, M20.2a, M20.2b, M20.3b, M20.4b, M20.4c, M20.3d (with the server lane), M20.9a, M20.8a, M20.9b, M20.6b (with group D), M20.9d, M20.10h and M20.14 (each with the interface lane), M20.12; last M20.10i's steps, M20.8b, M20.8c.
+- Group D, in turn: M20.4a (with group R and the viewer), M20.5a, M20.5b, M20.6a, then M20.6b (with group A) and M20.13a. Group R: M20.7a, beside group D.
+- Server lane, in turn: M20.3a, M20.3c, M20.3e; M20.3d's routes go with M20.3d.
+- Interface lane, in turn: M20.7b, M20.10e and M20.10d (after M20.2a), M20.10a, M20.10b, M20.10c, M20.10f, M20.11, M20.9c, M20.13b, M20.10g, M20.15; last M20.10i.
+- Compute manager and infra lane: M20.1b after M20.1a.
+
+**Side by side.** A task of group A and a task of group D or R may run at once (reading 8); so may an interface task and a server task with them, within the number of threads at a time. No two tasks change `packages/spec/schemas` at once: M20.2a, M20.2b, M20.3b, M20.3c, M20.3d, M20.4c, M20.8a, M20.8c, M20.9a, M20.9b, M20.9d, M20.10d and M20.13a each do. One task at a time changes the deck generator (M20.4a, M20.5a, M20.5b, M20.6a, M20.6b, M20.13a), and none of them runs beside a task of M21 that changes it. One task at a time changes the viewer (M20.4a, M20.7b, M20.9c, M20.10c, M20.10d, M20.10e, M20.10f).
+
+**Flags.** Physics-critical: every task that changes `prep/` (M20.2a, M20.2b, M20.3b, M20.3d, M20.4b, M20.4c, M20.6b, M20.8a, M20.8b, M20.8c, M20.9a, M20.9b, M20.9d, M20.10i, M20.14), `deck/` (M20.4a, M20.5a, M20.5b, M20.6a, M20.6b, M20.13a) or `results/` (M20.4a, M20.7a). The usage ledger: M20.3c (a prepare job counts no solver time). Seam: M20.3c (`JobType` gains `prepare`). Sign-in: none. Data access: M20.3a, M20.3c, M20.3d, M20.3e, M20.4b (the mesh records). Sensitive: M20.1a, M20.1b, M20.3a, M20.3c, M20.3e. Screens change in M20.7b, M20.9c, M20.9d, M20.10a to M20.10i, M20.11, M20.13b, M20.14.
+
+**Cut line and never cut.** Cut 2: M20.10i. Cut 1: M20.8b, then M20.8c, the first to slip; until they ship, their commands stay greyed and a body of their class is meshed with tetrahedra and says why (reading 9). No task of M20 is on the never-cut list, and none builds something the specification places after launch.
 
 **Exit:** the hex, bond, preparation and repair cases of SPEC 19.5 pass; the corpus tier is at its baseline; deck snapshots cover every face-based load on hex faces; the nozzle with a swept shell runs in the standard lane on the staging host.
 
@@ -655,7 +892,7 @@ Order: M21.5's path plots and M21.1 first (M21.1's hexahedral case after M20.7);
 
 Order: after M19.2; M22.2 after M19.7. One at a time, since each changes the shell.
 
-For this milestone's planning pull request (noted 2026-12-10, ADR-173 item 4; each is a question to settle there, not yet a task): M22.1 must carry the bot-check token from the sign-in screen to `abuse.checkSignUp` across the provider's redirect, which ADR-166 item 3 left to M22; M22.2 must say where a newly signed-in account whose standing is waiting lands, and whether the words a server gives for a standing may carry a link; M22.6 must say what the Feedback command sends when the `feedback` capability names a route of the server and not a page to open.
+For this milestone's planning pull request (noted 2026-12-10, ADR-173 item 4; each is a question to settle there, not yet a task): M22.1 must carry the bot-check token from the sign-in screen to `abuse.checkSignUp` across the provider's redirect, which ADR-166 item 3 left to M22; M22.2 must say where a newly signed-in account whose standing is waiting lands, and whether the words a server gives for a standing may carry a link; M22.6 must say what the Feedback command sends when the `feedback` capability names a route of the server and not a page to open. Noted 2026-12-11 (ADR-210 item 4): the sign-in screen still says the workbench is in a closed beta (`apps/web/src/session/SignIn.tsx`, a parked idea of M19.14b); M22.1, which rebuilds that screen, takes the words out.
 
 **Exit:** each state is rendered in unit tests with its capability on and off; with everything off the screens are exactly the open default.
 
