@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Generated from packages/spec/schemas/prep-recipe.schema.json by packages/spec/scripts/generate.mjs.
+// Do not edit by hand; change the schema and run `make spec`.
+
+import schema from "../../schemas/prep-recipe.schema.json";
+import { validator } from "../validate";
+
+/**
+ * x, y, z in metres, or a direction.
+ *
+ * @minItems 3
+ * @maxItems 3
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "RecipeVector".
+ */
+export type RecipeVector = [number, number, number];
+/**
+ * The step's own id, unique in its recipe; a step keeps it from one preparation to the next.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "StepId".
+ */
+export type StepId = string;
+/**
+ * The ten kinds of version 1: the geometry-changing steps of SPEC 3.8 rule 2 and the plane face split and scale of 3.3 (ADR-210 reading 6). Mesh settings are never recipe steps.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PrepStepKind".
+ */
+export type PrepStepKind =
+  | "heal"
+  | "split"
+  | "imprint"
+  | "share_topology"
+  | "defeature"
+  | "merge_faces"
+  | "collapse_edges"
+  | "suppress_body"
+  | "face_split"
+  | "scale";
+/**
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PrepStep".
+ */
+export type PrepStep =
+  | HealStep
+  | SplitStep
+  | ImprintStep
+  | ShareTopologyStep
+  | DefeatureStep
+  | MergeFacesStep
+  | CollapseEdgesStep
+  | SuppressBodyStep
+  | FaceSplitStep
+  | ScaleStep;
+
+/**
+ * The prep recipe, version 1 (SPEC 3.8, ADR-210 reading 6, ADR-221): the steps that turn a geometry into a preparation, the prepare job's parameters and its result. A recipe is applied to the geometry's STEP file at its confirmed unit, step by step in order. Every length is in metres. Each step names its targets by fingerprint, with the tag of the preparation it was chosen on only as a hint. A recipe of another version, a step of an unknown kind and an unknown field are refused, so a recipe is never half-understood. Each message is a definition under $defs.
+ */
+export interface PrepRecipes {
+  [k: string]: unknown;
+}
+/**
+ * What the entity looks like, as topology.json's fingerprint gives it (SPEC 4.9 Identity): its centre in metres, its size (volume, area or length in cubic, square or plain metres) and its type (solid for a body; Gmsh's surface or curve type for a face or an edge). The neighbours of topology.json's fingerprint may ride along and are not read.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "RecipeFingerprint".
+ */
+export interface RecipeFingerprint {
+  centre: RecipeVector;
+  size: number;
+  type: string;
+  neighbours?: number[];
+}
+/**
+ * A body, face or edge a step acts on: its fingerprint, which finds it, and its tag in the preparation it was chosen on, which is only a hint.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "RecipeTarget".
+ */
+export interface RecipeTarget {
+  tag: number;
+  fingerprint: RecipeFingerprint;
+}
+/**
+ * The healing options of SPEC 3.1 (ADR-218), applied as the file is read. At most one, and first: the recipe of a geometry's first preparation is one heal step with the options its import took, or no step when it took none.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "HealStep".
+ */
+export interface HealStep {
+  id: StepId;
+  kind: "heal";
+  fixDegenerated: boolean;
+  fixSmallEdges: boolean;
+  fixSmallFaces: boolean;
+  sewFaces: boolean;
+  makeSolids: boolean;
+}
+/**
+ * Split a body by the plane through point with normal (SPEC 3.3). keep: both sides, or only the side the normal points to (positive) or the other (negative). Each side is a body with its own faces; two sides that are kept touch at the cut and are bonded as touching bodies are.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "SplitStep".
+ */
+export interface SplitStep {
+  id: StepId;
+  kind: "split";
+  body: RecipeTarget;
+  point: RecipeVector;
+  normal: RecipeVector;
+  keep: "both" | "positive" | "negative";
+}
+/**
+ * Imprint touching bodies on each other (SPEC 3.3): where two bodies touch within tolerance (metres; 0.1 mm is 0.0001), the faces of each are split so that the touching part is a face of its own on both sides. The bodies keep their own faces and are bonded as before. bodies: the bodies to imprint, every body when empty.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "ImprintStep".
+ */
+export interface ImprintStep {
+  id: StepId;
+  kind: "imprint";
+  bodies: RecipeTarget[];
+  tolerance: number;
+}
+/**
+ * Share topology within each group of bodies (SPEC 3.3, 7.1): a group is meshed with common nodes on its shared faces and no bond is written inside it.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "ShareTopologyStep".
+ */
+export interface ShareTopologyStep {
+  id: StepId;
+  kind: "share_topology";
+  /**
+   * @minItems 1
+   */
+  groups: [[RecipeTarget, RecipeTarget, ...RecipeTarget[]], ...[RecipeTarget, RecipeTarget, ...RecipeTarget[]][]];
+}
+/**
+ * Remove fillets, chamfers or holes up to maxSize (metres), or the faces listed (feature faces, maxSize null) (SPEC 3.3). bodies: the bodies it looks in, every body when empty.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "DefeatureStep".
+ */
+export interface DefeatureStep {
+  id: StepId;
+  kind: "defeature";
+  feature: "holes" | "fillets" | "chamfers" | "faces";
+  maxSize: number | null;
+  bodies: RecipeTarget[];
+  faces: RecipeTarget[];
+}
+/**
+ * Virtual topology (SPEC 3.3): each group of faces is one face for meshing, without changing the CAD shape.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "MergeFacesStep".
+ */
+export interface MergeFacesStep {
+  id: StepId;
+  kind: "merge_faces";
+  /**
+   * @minItems 1
+   */
+  groups: [[RecipeTarget, RecipeTarget, ...RecipeTarget[]], ...[RecipeTarget, RecipeTarget, ...RecipeTarget[]][]];
+}
+/**
+ * Virtual topology (SPEC 3.3): the edges listed, and every edge shorter than maxLength (metres) when it is given, are collapsed for meshing.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "CollapseEdgesStep".
+ */
+export interface CollapseEdgesStep {
+  id: StepId;
+  kind: "collapse_edges";
+  edges: RecipeTarget[];
+  maxLength: number | null;
+}
+/**
+ * Suppress bodies (SPEC 3.3): they leave the preparation's model, so no mesh, bond or run holds them; the step itself records them.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "SuppressBodyStep".
+ */
+export interface SuppressBodyStep {
+  id: StepId;
+  kind: "suppress_body";
+  /**
+   * @minItems 1
+   */
+  bodies: [RecipeTarget, ...RecipeTarget[]];
+}
+/**
+ * Split faces by the plane through point with normal, for load patches (SPEC 3.3, ADR-210 reading 10); the bodies stay whole.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "FaceSplitStep".
+ */
+export interface FaceSplitStep {
+  id: StepId;
+  kind: "face_split";
+  /**
+   * @minItems 1
+   */
+  faces: [RecipeTarget, ...RecipeTarget[]];
+  point: RecipeVector;
+  normal: RecipeVector;
+}
+/**
+ * Scale the model about the origin by factor (SPEC 3.1's Scale on the units banner, 3.3; ADR-210 reading 10).
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "ScaleStep".
+ */
+export interface ScaleStep {
+  id: StepId;
+  kind: "scale";
+  factor: number;
+}
+/**
+ * A prep recipe, version 1: its steps, applied in order to the file as uploaded.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PrepRecipe".
+ */
+export interface PrepRecipe {
+  version: 1;
+  steps: PrepStep[];
+}
+/**
+ * Parameters of a prepare job (SPEC 3.8 rule 4, 17.4): the geometry's confirmed unit, as its import took it (null when the file is read as it is), the recipe, and whether the job only previews it (nothing stored, no file written).
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PrepareParams".
+ */
+export interface PrepareParams {
+  confirmedUnit: string | null;
+  recipe: PrepRecipe;
+  preview: boolean;
+}
+/**
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PrepCounts".
+ */
+export interface PrepCounts {
+  bodies: number;
+  faces: number;
+  edges: number;
+}
+/**
+ * The entities of the model before the step that the step takes away or replaces, by their tags there (the tags of the preparation the steps before it make).
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PrepRemoved".
+ */
+export interface PrepRemoved {
+  bodies: number[];
+  faces: number[];
+  edges: number[];
+}
+/**
+ * What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PrepStepOutcome".
+ */
+export interface PrepStepOutcome {
+  id: StepId;
+  kind: PrepStepKind;
+  status: "applied" | "failed" | "not_reached";
+  message: string;
+  before: PrepCounts | null;
+  after: PrepCounts | null;
+  removed: PrepRemoved;
+  volumeBefore: number | null;
+  volumeAfter: number | null;
+  interfaces?: number;
+}
+/**
+ * Result summary of a prepare job: the model the recipe makes (its counts, size and box; the display mesh's triangles when it was stored, not in a preview) and each step's outcome. A preview's counts are the counts of the preparation the same recipe makes.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PrepareResult".
+ */
+export interface PrepareResult {
+  preview: boolean;
+  scaling: number;
+  bodies: number;
+  faces: number;
+  edges: number;
+  size: number;
+  /**
+   * @minItems 6
+   * @maxItems 6
+   */
+  bbox: [number, number, number, number, number, number];
+  displayTriangles?: number;
+  steps: PrepStepOutcome[];
+}
+
+export const validateRecipeVector = validator<RecipeVector>(schema, "RecipeVector");
+export const validateRecipeFingerprint = validator<RecipeFingerprint>(schema, "RecipeFingerprint");
+export const validateRecipeTarget = validator<RecipeTarget>(schema, "RecipeTarget");
+export const validateStepId = validator<StepId>(schema, "StepId");
+export const PrepStepKindValues = ["heal", "split", "imprint", "share_topology", "defeature", "merge_faces", "collapse_edges", "suppress_body", "face_split", "scale"] as const satisfies readonly PrepStepKind[];
+export const validatePrepStepKind = validator<PrepStepKind>(schema, "PrepStepKind");
+export const validateHealStep = validator<HealStep>(schema, "HealStep");
+export const validateSplitStep = validator<SplitStep>(schema, "SplitStep");
+export const validateImprintStep = validator<ImprintStep>(schema, "ImprintStep");
+export const validateShareTopologyStep = validator<ShareTopologyStep>(schema, "ShareTopologyStep");
+export const validateDefeatureStep = validator<DefeatureStep>(schema, "DefeatureStep");
+export const validateMergeFacesStep = validator<MergeFacesStep>(schema, "MergeFacesStep");
+export const validateCollapseEdgesStep = validator<CollapseEdgesStep>(schema, "CollapseEdgesStep");
+export const validateSuppressBodyStep = validator<SuppressBodyStep>(schema, "SuppressBodyStep");
+export const validateFaceSplitStep = validator<FaceSplitStep>(schema, "FaceSplitStep");
+export const validateScaleStep = validator<ScaleStep>(schema, "ScaleStep");
+export const validatePrepStep = validator<PrepStep>(schema, "PrepStep");
+export const validatePrepRecipe = validator<PrepRecipe>(schema, "PrepRecipe");
+export const validatePrepareParams = validator<PrepareParams>(schema, "PrepareParams");
+export const validatePrepCounts = validator<PrepCounts>(schema, "PrepCounts");
+export const validatePrepRemoved = validator<PrepRemoved>(schema, "PrepRemoved");
+export const validatePrepStepOutcome = validator<PrepStepOutcome>(schema, "PrepStepOutcome");
+export const validatePrepareResult = validator<PrepareResult>(schema, "PrepareResult");

@@ -47,7 +47,7 @@ _FORMAT_HELD = {
 
 #: Recipe step kinds of the engine that belong to held-back capabilities (SPEC 4.12; ADR-210
 #: reading 6: the workbench's recipe refuses them as 4.12 says).
-_STEP_HELD = {
+STEP_HELD = {
     "wrap": "faceted",
     "midsurface": "shell",
     "inflation": "inflation",
@@ -55,6 +55,10 @@ _STEP_HELD = {
     "fasteners": "fasteners",
     "instancing": "instancing",
 }
+
+#: The one BREP file the engine reads for the workbench: the model a prepare job's own child wrote
+#: (M20.3b, ADR-221), never a file a user sent.
+PREPARED_MODEL = "model.brep"
 
 #: The engine's geometry job (worker/geometry_worker.py) reads these keys of input.json.
 _GEOMETRY_KEYS = frozenset(
@@ -71,7 +75,7 @@ class Refused(Exception):
         self.held = held
 
 
-def _refuse(key: str, what: str) -> Refused:
+def refusal(key: str, what: str) -> Refused:
     held = HELD_BACK[key]
     return Refused(
         f"{what}: {held.name} is not available in the workbench yet (it arrives with "
@@ -80,19 +84,23 @@ def _refuse(key: str, what: str) -> Refused:
     )
 
 
-def check_geometry_job(document: Mapping[str, Any]) -> None:
+def check_geometry_job(document: Mapping[str, Any], *, prepared: bool = False) -> None:
     """Refuses a geometry job folder that reaches past the allow-list.
 
     Allowed: a STEP file read by the engine's kernel (``healing.kernel`` "ocp") with large-assembly
-    mode off, so the instanced path is never taken; no recipe steps at import (the prepare job
-    of M20.3b brings them).
+    mode off, so the instanced path is never taken; no recipe steps (a prepare job applies them
+    in its own child, M20.3b). ``prepared``: the job reads the model a prepare job wrote, the one
+    BREP file allowed, under its own name.
     """
     unknown = sorted(set(document) - _GEOMETRY_KEYS)
     if unknown:
         raise Refused(f"The engine's geometry job does not take {', '.join(unknown)}.")
-    suffix = PurePath(str(document.get("filename", ""))).suffix.lower()
+    filename = str(document.get("filename", ""))
+    suffix = PurePath(filename).suffix.lower()
+    if prepared and filename == PREPARED_MODEL:
+        suffix = ".step"  # read by the kernel like a STEP file; the rest is checked as for one
     if suffix in _FORMAT_HELD:
-        raise _refuse(_FORMAT_HELD[suffix], f"A {suffix} file")
+        raise refusal(_FORMAT_HELD[suffix], f"A {suffix} file")
     if suffix not in INPUT_FORMATS:
         raise Refused(
             f"The workbench reads STEP files only, not {suffix or 'a file without a type'}."
@@ -101,11 +109,13 @@ def check_geometry_job(document: Mapping[str, Any]) -> None:
     if healing.get("kernel") != "ocp":
         raise Refused("The workbench reads STEP files through the engine's kernel only.")
     if healing.get("large_assembly") != "off":
-        raise _refuse("instancing", "Large-assembly mode")
+        raise refusal("instancing", "Large-assembly mode")
     if healing.get("body_groups"):
         raise Refused("Share-topology groups are not available in the workbench yet (M20.6b).")
     for step in document.get("operations") or []:
         kind = str(step.get("kind", "split"))
-        if kind in _STEP_HELD:
-            raise _refuse(_STEP_HELD[kind], f"The recipe step {kind}")
-        raise Refused(f"The import takes no recipe steps; {kind} arrives with the prepare job.")
+        if kind in STEP_HELD:
+            raise refusal(STEP_HELD[kind], f"The recipe step {kind}")
+        raise Refused(
+            f"The engine's geometry job takes no recipe steps; {kind} is the prepare job's."
+        )

@@ -9,6 +9,7 @@ export * from "./examples";
 export * from "./geometry";
 export * from "./health";
 export * from "./jobs";
+export * from "./prep-recipe";
 export * from "./profile";
 export * from "./project";
 export * from "./report-notes";

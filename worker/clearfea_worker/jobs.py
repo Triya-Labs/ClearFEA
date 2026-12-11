@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Job handlers, one per job type."""
 
+import json
 import threading
 import time
 from collections.abc import Callable
@@ -173,6 +174,58 @@ def run_import(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     return output.result.model_dump(mode="json", by_alias=True)
 
 
+def run_prepare(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
+    """Applies a prep recipe to a geometry (SPEC 3.8 rules 2 to 5; M20.3b, ADR-221): the new
+    preparation's topology.json, display.bin and model.brep, or, for a preview, only the answer."""
+    from .geometry.importer import ImportFailure
+    from .prep import allow, child
+    from .prep.importing import PlatformFault
+    from .prep.preparing import PrepareFailure, document, prepare_geometry
+    from .spec.prep_recipe_schema import PrepareParams
+
+    params_in = dict(job.params or {})
+    recipe = params_in.get("recipe")
+    try:
+        # The recipe's own rules are the adapter's (`prep/recipe.py`): it names what it refuses.
+        # Strict, as JSON: "yes" is not a preview.
+        params = PrepareParams.model_validate_json(
+            json.dumps({**params_in, "recipe": {"version": 1, "steps": []}}), strict=True
+        )
+    except ValidationError as error:
+        raise JobFailure("platform_fault", "bad_params", f"Prepare parameters: {error}") from None
+    files = context.require_files()
+    context.set_stage("downloading")
+    step = files.download("model.step")
+    context.set_stage("preparing")
+    try:
+        output = prepare_geometry(
+            step,
+            files.workdir / "out",
+            params.confirmed_unit,
+            recipe,
+            preview=params.preview,
+            on_event=engine_events(context),
+            stopped=context.cancelled.is_set,
+        )
+    except PrepareFailure as failure:
+        raise JobFailure(failure.category, failure.cause, failure.message) from None
+    except ImportFailure as failure:
+        raise JobFailure("user_fault", failure.cause, failure.message) from None
+    except PlatformFault as fault:
+        raise JobFailure("platform_fault", fault.cause, fault.message) from None
+    except allow.Refused as refused:
+        raise JobFailure("platform_fault", "held_back", refused.message) from None
+    except child.Stopped:
+        raise JobStopped() from None
+    if not params.preview:
+        assert output.topology_path and output.display_path and output.model_path
+        context.set_stage("uploading")
+        files.upload("topology.json", output.topology_path)
+        files.upload("display.bin", output.display_path)
+        files.upload("model.brep", output.model_path)
+    return document(output.result)
+
+
 #: The stage of the job while each phase of the engine's geometry worker, or of the adapter's own
 #: check, runs (the phases of their progress events).
 ENGINE_STAGES = {
@@ -182,6 +235,7 @@ ENGINE_STAGES = {
     "done": "checking",
     "check": "checking",
     "bonds": "finding bonds",
+    "prepare": "preparing",
 }
 
 
@@ -449,3 +503,7 @@ HANDLERS: dict[str, Handler] = {
     "solve": run_solve,
     "report": run_report,
 }
+
+#: Handlers of job types the API does not hand out yet. ``prepare`` (M20.3b) joins HANDLERS when
+#: the job types gain it (M20.3c): the worker claims only types the API knows.
+NOT_YET_CLAIMED: dict[str, Handler] = {"prepare": run_prepare}
