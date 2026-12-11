@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-32: a quarter of a thick-walled tube under internal pressure, its ends held from moving
+# along its axis, cut across at its middle into two bonded bodies meshed differently on each
+# side of the bond (SPEC 19.5, "Hex bonded to tet"; M20.6a, ADR-219). Until the method per body
+# exists (M20.8a) both halves are 10-node tetrahedra; then the first half is a swept hexahedral
+# body. Derivation: reference.md.
+id: V-32
+title: Thick cylinder under pressure, two bonded halves
+analysis: linear_static
+features: [bonded interface, multi-body, local mesh refinement, frictionless support, pressure, mixed input units]
+geometry:
+  unit: mm # declared in the STEP file and confirmed after upload
+# Each face by its bounding box, in the geometry's unit. The two faces at z = 30 mm have the
+# same box; the bond between them is found by the import and needs no name.
+faces:
+  bore-first: { min: [0, 0, 0], max: [50, 50, 30] }
+  bore-second: { min: [0, 0, 30], max: [50, 50, 60] }
+  outside-first: { min: [0, 0, 0], max: [80, 80, 30] }
+  outside-second: { min: [0, 0, 30], max: [80, 80, 60] }
+  cut-x-first: { min: [0, 50, 0], max: [0, 80, 30] }
+  cut-x-second: { min: [0, 50, 30], max: [0, 80, 60] }
+  cut-y-first: { min: [50, 0, 0], max: [80, 0, 30] }
+  cut-y-second: { min: [50, 0, 30], max: [80, 0, 60] }
+  end-first: { min: [0, 0, 0], max: [80, 80, 0] }
+  end-second: { min: [0, 0, 60], max: [80, 80, 60] }
+mesh:
+  coarse: { value: 8, unit: mm }
+  full: { value: 4, unit: mm }
+  # The second half is meshed finer than the first, so the two faces of the bond have
+  # different nodes and the tie, not shared nodes, carries the load across it.
+  local:
+    second:
+      coarse: { value: 5, unit: mm }
+      full: { value: 2.5, unit: mm }
+# Results are read from z = 5 to 20 mm and from 40 to 55 mm: 10 mm or more from the bond at
+# z = 30 mm, where SPEC 19.5 asks for the stress on the two sides to agree within 2 percent. The
+# frictionless ends leave the Lamé solution in plane strain undisturbed up to them.
+checks:
+  - name: Hoop stress at the bore of the first half is σ1
+    quantity: principal.1
+    face: bore-first
+    box: { min: [0, 0, 5], max: [50, 50, 20] }
+    reference: { value: 228.205, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.01 }
+  - name: Hoop stress at the bore of the second half is σ1
+    quantity: principal.1
+    face: bore-second
+    box: { min: [0, 0, 40], max: [50, 50, 55] }
+    reference: { value: 228.205, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.01 }
+  - name: Hoop stress at the outside of the first half is σ1
+    quantity: principal.1
+    face: outside-first
+    box: { min: [0, 0, 5], max: [80, 80, 20] }
+    reference: { value: 128.205, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.01 }
+  - name: Hoop stress at the outside of the second half is σ1
+    quantity: principal.1
+    face: outside-second
+    box: { min: [0, 0, 40], max: [80, 80, 55] }
+    reference: { value: 128.205, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.01 }
+  - name: Axial stress at the outside of the first half (2 ν C)
+    quantity: stress.zz
+    face: outside-first
+    box: { min: [0, 0, 5], max: [80, 80, 20] }
+    reference: { value: 38.4615, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.01 }
+  - name: Axial stress at the outside of the second half (2 ν C)
+    quantity: stress.zz
+    face: outside-second
+    box: { min: [0, 0, 40], max: [80, 80, 55] }
+    reference: { value: 38.4615, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.01 }
+  - name: Radial displacement of the bore of the first half
+    quantity: displacement.radial
+    face: bore-first
+    box: { min: [0, 0, 5], max: [50, 50, 20] }
+    reference: { value: 0.0616667, unit: mm }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Radial displacement of the bore of the second half
+    quantity: displacement.radial
+    face: bore-second
+    box: { min: [0, 0, 40], max: [50, 50, 55] }
+    reference: { value: 0.0616667, unit: mm }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: The far end pulls the tube along its axis through the bond (σz times the end's area)
+    quantity: reaction.z
+    support: end-second
+    reference: { value: 117.810, unit: kN }
+    tolerance: { coarse: 0.005, full: 0.005 }
+  - name: The near end pulls the other way
+    quantity: reaction.z
+    support: end-first
+    reference: { value: -117.810, unit: kN }
+    tolerance: { coarse: 0.005, full: 0.005 }

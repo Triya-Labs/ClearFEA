@@ -13,7 +13,7 @@ import textwrap
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 
-from ..meshing.volume import VolumeMesh, require_tetrahedra
+from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import (
     CentrifugalLoad,
     ConvectionLoad,
@@ -732,13 +732,13 @@ def generate_deck(
     A body meshed with 20-node hexahedra is written as C3D20R, or as C3D20 when
     elements.full_integration names it; ``full_integration_bodies`` replaces that choice for
     the checks that solve both (worker/spikes/hex_check) until the setup holds it (M20.8a).
-    Hexahedra take the structural analyses, linear static and modal (M20.5a); a thermal
-    analysis (M20.5b), a bond to a hexahedral body (M20.6a) and an 8-node hexahedron (none at
-    launch, ADR-210 reading 1) raise UnsupportedElements.
+    Hexahedra take every analysis: the structural ones since M20.5a, steady-state thermal and
+    thermal stress since M20.5b (ADR-217), whose face loads CalculiX integrates on an 8-node
+    face with the element's own rule as it does a pressure; a bond in a mesh that holds
+    hexahedra (M20.6a) and an 8-node hexahedron (none at launch, ADR-210 reading 1) raise
+    UnsupportedElements.
     """
     check_element_types(mesh)
-    if spec.analysis in ("steady_thermal", "thermal_stress"):
-        require_tetrahedra(mesh, "write into the solver input of a thermal analysis")
     full = (
         full_integration(spec)
         if full_integration_bodies is None
@@ -750,7 +750,7 @@ def generate_deck(
         raise DeckError(f"Unknown equation solver '{solver}'.")
     if spec.analysis == "steady_thermal":
         bodies = _materials(spec, mesh)
-        return _deck(spec, mesh, bodies, [_heat_parts(spec, mesh, bodies, solver)])
+        return _deck(spec, mesh, bodies, [_heat_parts(spec, mesh, bodies, solver)], full)
     if spec.analysis == "thermal_stress":
         # The static step's thermal strain is the expansion times the solved temperature minus
         # every node's initial temperature, so the nodes start at the stress-free temperature
@@ -760,7 +760,7 @@ def generate_deck(
         static = _static_parts(spec, mesh, solver)
         bodies = _materials(spec, mesh)
         heat = _heat_parts(spec, mesh, bodies, solver, initial=reference)
-        return _deck(spec, mesh, bodies, [heat, static])
+        return _deck(spec, mesh, bodies, [heat, static], full)
     if spec.analysis == "modal":
         # CalculiX refuses its iterative solvers on a frequency step (ADR-070), and its PaStiX
         # interface corrupts memory there and stops on about one run in three (ADR-072).

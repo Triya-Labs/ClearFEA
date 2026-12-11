@@ -29,6 +29,8 @@ import math
 import struct
 import sys
 from array import array
+from bisect import bisect_right
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -171,16 +173,59 @@ def require_tetrahedra(mesh: VolumeMesh, purpose: str) -> None:
     )
 
 
+def _element_start(mesh: VolumeMesh) -> Callable[[int], tuple[int, ElementType]]:
+    """Where an element's nodes start in ``mesh.elements``, and its type. Each body's run of
+    elements starts after the nodes of the runs before it (deck.elements.Cells reads the same
+    layout for the deck)."""
+    if not mesh.types:
+        kind = TETRAHEDRON[mesh.order]
+        return lambda element: (element * kind.nodes, kind)
+    firsts: list[int] = []
+    runs: list[tuple[int, int, ElementType]] = []
+    offset = 0
+    for body, (first, count) in sorted(mesh.bodies.items(), key=lambda b: b[1][0]):
+        kind = mesh.element_type(body)
+        firsts.append(first)
+        runs.append((first, offset, kind))
+        offset += count * kind.nodes
+
+    def start(element: int) -> tuple[int, ElementType]:
+        k = bisect_right(firsts, element) - 1
+        if k < 0:
+            raise IndexError(f"Element {element} is in no body of the mesh.")
+        first, at, kind = runs[k]
+        return at + (element - first) * kind.nodes, kind
+
+    return start
+
+
 def corner_area(mesh: VolumeMesh, element: int, local: int) -> float:
-    """Area of the triangle through the corners of a tetrahedron's local face."""
-    npe = NODES_PER_ELEMENT[mesh.order]
+    """Area of the element face through its corners: a triangle for a tetrahedron's local face,
+    for a hexahedron's the quadrilateral's (half the cross product of its diagonals, exact for a
+    flat one)."""
+    return _corner_area(mesh, _element_start(mesh), element, local)
+
+
+def _corner_area(
+    mesh: VolumeMesh,
+    start: Callable[[int], tuple[int, ElementType]],
+    element: int,
+    local: int,
+) -> float:
+    at, kind = start(element)
     p = mesh.positions
-    a, b, c = (
+    corners = [
         (p[3 * n], p[3 * n + 1], p[3 * n + 2])
-        for n in (mesh.elements[element * npe + k] for k in TET_FACES[local])
-    )
-    u = [b[i] - a[i] for i in range(3)]
-    v = [c[i] - a[i] for i in range(3)]
+        for n in (mesh.elements[at + k] for k in kind.faces[local])
+    ]
+    if len(corners) == 3:
+        a, b, c = corners
+        u = [b[i] - a[i] for i in range(3)]
+        v = [c[i] - a[i] for i in range(3)]
+    else:
+        a, b, c, d = corners
+        u = [c[i] - a[i] for i in range(3)]
+        v = [d[i] - b[i] for i in range(3)]
     n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
     return 0.5 * math.sqrt(sum(x * x for x in n))
 
@@ -188,10 +233,15 @@ def corner_area(mesh: VolumeMesh, element: int, local: int) -> float:
 def finer_face(mesh: VolumeMesh, a: int, b: int) -> int:
     """Which of two touching faces has the finer mesh: the one with the smaller mean element
     face; when the two means are within a quarter of each other, the face with the smaller area,
-    then the larger tag. The rule by which a bond's slave face is chosen (M4.3); tetrahedra
-    only."""
-    areas_a = [corner_area(mesh, e, local) for e, local in mesh.faces[a]]
-    areas_b = [corner_area(mesh, e, local) for e, local in mesh.faces[b]]
+    then the larger tag. The rule by which a bond's slave face is chosen (M4.3). An element face
+    is a triangle of a tetrahedron or a quadrilateral of a hexahedron (M20.6a), measured through
+    its corners. A face with no element faces on it is never the finer one (the other face is
+    named, or the larger tag when neither has any)."""
+    start = _element_start(mesh)
+    areas_a = [_corner_area(mesh, start, e, local) for e, local in mesh.faces.get(a, [])]
+    areas_b = [_corner_area(mesh, start, e, local) for e, local in mesh.faces.get(b, [])]
+    if not areas_a or not areas_b:
+        return b if areas_b else a if areas_a else max(a, b)
     area_a, area_b = sum(areas_a), sum(areas_b)
     mean_a, mean_b = area_a / len(areas_a), area_b / len(areas_b)
     if mean_a < 0.75 * mean_b:

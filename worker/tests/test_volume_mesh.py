@@ -31,7 +31,6 @@ from clearfea_worker.meshing.volume import (
     require_tetrahedra,
     write_volume_mesh,
 )
-from clearfea_worker.results import extract_surface, read_results
 
 from .deck_meshes import GMSH_EDGES, bonded_tets, two_tets
 
@@ -354,7 +353,7 @@ def test_the_writer_refuses_what_a_file_cannot_hold(tmp_path: Path) -> None:
         write_volume_mesh(path, hex_and_tet(), version=2)
 
 
-# --- The readers that take tetrahedra only until M20.5a, M20.5b and M20.7a ---
+# --- The plain refusal of a reader that takes tetrahedra only ---
 
 
 def test_hexahedra_are_refused_with_a_plain_message() -> None:
@@ -369,24 +368,6 @@ def test_hexahedra_are_refused_with_a_plain_message() -> None:
     with pytest.raises(UnsupportedElements, match="^Bodies 1 and 2 of this mesh are meshed"):
         require_tetrahedra(two, "solve")
     require_tetrahedra(read_volume_mesh(FIXTURES / "volume-mesh-v3.bin"), "solve")
-
-
-def test_a_thermal_deck_and_its_result_reader_refuse_hexahedra(tmp_path: Path) -> None:
-    """The deck takes hexahedra in a structural analysis since M20.5a (test_deck_hex.py) and
-    the result reader since M20.7a (test_results_hex.py); a thermal analysis waits for
-    M20.5b, in both."""
-    from clearfea_worker.spec.simulation_schema import SimulationSpec
-
-    from .test_deck import fixture_spec
-
-    mesh = hex_and_tet()
-    thermal = SimulationSpec.model_validate(fixture_spec() | {"analysis": "steady_thermal"})
-    with pytest.raises(UnsupportedElements, match="write into the solver input of a thermal"):
-        generate_deck(thermal, mesh)
-    with pytest.raises(UnsupportedElements, match="read the heat flows of"):
-        read_results(thermal, mesh, tmp_path / "job.frd", tmp_path / "job.dat", "2.21")
-    # The surface is drawn: the cube's bottom and top, the tetrahedron's base and sides.
-    assert [p.tag for p in extract_surface(mesh).patches] == [1, 2, 3, 4]
 
 
 # --- Version 3 gives the same deck as version 2 ---
