@@ -84,7 +84,7 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 4.1 | Element order, quadratic by default | Partly | `sim.schema` (`ElementOrder`), `mesher.py` | 7 | M20.13a | Linear is allowed for structural runs too (verification case V-26), where the specification blocks it |
 | 4.1 | Method: automatic hex or tet per body | Not built | `prep/meshing.py` | 45 | M20.8a | Tetrahedra only |
 | 4.2 | Global maximum and minimum size, curvature angle, growth, algorithm | Partly | `prep/meshing.py` | 8 | M20.4c | Maximum size only |
-| 4.2 | Local size on body, face, edge | Built | `sim.schema` (`LocalMeshSize`), `prep/meshing.py` (`engine_settings`) | 8 | – | The engine's sizing controls since M20.4b (ADR-223); a body's size now grades into the bodies it touches. Not on vertices or saved selections |
+| 4.2 | Local size on body, face, edge | Built | `sim.schema` (`LocalMeshSize`), `prep/meshing.py` (`engine_settings`) | 8 | – | Faces and edges as the engine's sizing controls since M20.4b; a body's size as ClearFEA's own field inside the body only, beside the engine's (ADR-223). Not on vertices or saved selections |
 | 4.2 | Edge divisions; sphere and box regions; gap refinement | Not built | `prep/meshing.py` | 8 | M20.4c, M20.10f | |
 | 4.2 | Method per body; source and target; blocks; integration scheme; repair | Not built | `prep/meshing.py` | 45 | M20.8a, M20.8c (blocks), M20.9b (repair), M20.10f | |
 | 4.3 | Quality gate table (FAIL and WARN thresholds) | Partly | `mesher.py` (`quality`, `_inverted`), `sim.schema` (`MeshQuality`) | 9 | M20.9a | A mesh with inverted elements is refused. The summary holds the shape measure (minimum, mean, histogram) and the minimum Jacobian; there are no warn thresholds, no other metrics |

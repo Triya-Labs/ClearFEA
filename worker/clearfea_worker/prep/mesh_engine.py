@@ -18,6 +18,12 @@ and every face, edge and body where it was, within 1e-9):
    with ``topology.json`` before the engine goes on to mesh it. A geometry imported before the
    engine whose model the engine reads otherwise fails here, as ADR-210 reading 7 says.
 
+A local size on bodies keeps the meaning it has always had in ClearFEA (ADR-045): that size
+inside the bodies and on their own faces, and nothing outside them. The engine's body control
+also grades the size out into whatever touches the body, so body sizes are not given to the
+engine as controls: each is added here as a Constant field beside the engine's own fields
+(`inside_bodies`), as the mesher before the engine set it.
+
 Then the engine meshes the model as its own worker does (``mesh_worker.main``), writing its
 files into the job's ``out`` folder. ClearFEA reads only its ``mesh.msh`` (`mesh_finish.py`).
 Events go to stdout as JSON lines (`child.py`). A failed check is an ``error`` event whose text
@@ -78,6 +84,36 @@ def checked(load: Any, reference: Topology, scaling: float) -> Any:
     return load_and_check
 
 
+def inside_bodies(build: Any, sizes: list[tuple[list[int], float]]) -> Any:
+    """``build`` (the engine's build_fields), with each of ``sizes`` (body tags, size in metres)
+    added as a Constant field on those bodies, their boundary included, and nowhere else."""
+
+    def build_fields(*args: Any, **kwargs: Any) -> Any:
+        import gmsh
+
+        field = gmsh.model.mesh.field
+        before = set(field.list())
+        notes = build(*args, **kwargs)
+        if not sizes:
+            return notes
+        # The engine's own fields end in the Min it makes the background, when it made any.
+        made = sorted(set(field.list()) - before)
+        ids = [made[-1]] if made else []
+        for tags, size in sizes:
+            constant = field.add("Constant")
+            field.setNumbers(constant, "VolumesList", tags)
+            field.setNumber(constant, "VIn", size)
+            field.setNumber(constant, "VOut", 1e22)
+            field.setNumber(constant, "IncludeBoundary", 1)
+            ids.append(constant)
+        smallest = field.add("Min")
+        field.setNumbers(smallest, "FieldsList", ids)
+        field.setAsBackgroundMesh(smallest)
+        return notes
+
+    return build_fields
+
+
 def main(argv: list[str]) -> int:
     job_dir = Path(argv[1])
     ours = json.loads((job_dir / MESH_INPUT).read_text())
@@ -112,6 +148,9 @@ def main(argv: list[str]) -> int:
 
     # The engine's _run calls its module's load_geometry; ClearFEA's check follows each call.
     mesh_worker.load_geometry = checked(mesh_worker.load_geometry, reference, scaling)
+    # ClearFEA's local sizes on bodies, inside the bodies only.
+    sizes = [(list(item["bodies"]), float(item["size"])) for item in ours.get("bodySizes", [])]
+    mesh_worker.build_fields = inside_bodies(mesh_worker.build_fields, sizes)
     mesh_worker.main(str(job_dir))
     return 0
 

@@ -21,7 +21,7 @@ from clearfea_worker.prep import allow, child, importing, meshing, preparing
 from clearfea_worker.prep.mesh_finish import mesh_mismatches
 from clearfea_worker.spec.geometry_schema import Topology
 
-from .step_models import block_with_hole
+from .step_models import block_with_hole, two_blocks
 from .test_geometry_check import SEW, _write, surface_box
 
 MM = 1e-3
@@ -75,11 +75,36 @@ def test_today_s_settings_reach_the_engine_as_they_are() -> None:
     assert [(c["kind"], c["entities"], c["element_size"]) for c in controls] == [
         ("face", [{"dim": 2, "tag": 3}, {"dim": 2, "tag": 4}], 2 * MM),
         ("edge", [{"dim": 1, "tag": 7}], 1 * MM),
-        ("body", [{"dim": 3, "tag": 1}], 4 * MM),
     ]
     # A local size grows to the global size over (global - local) / 0.2, as before (ADR-045).
     assert all(c["growth_rate"] == pytest.approx(1.2) for c in controls)
+    # A local size on bodies is ClearFEA's own field, inside the bodies only: the engine's body
+    # control would grade it out into the bodies around.
+    assert meshing.body_sizes(local) == [{"bodies": [1], "size": 4 * MM}]
     assert meshing.engine_settings(10 * MM, 1, (), {})["global_settings"]["min_size"] is None
+
+
+def test_a_local_size_on_a_body_stays_inside_it(tmp_path: Path) -> None:
+    """ClearFEA's field, not the engine's body control, which would grade into the other block."""
+    step = two_blocks(tmp_path / "pair.step")
+    importing.import_geometry(step, tmp_path / "import", None)
+    topology = Topology.model_validate_json((tmp_path / "import" / "topology.json").read_bytes())
+
+    def triangles(local: tuple[LocalSize, ...], name: str) -> dict[int, int]:
+        out = mesh_geometry(
+            step, topology, tmp_path / name, scaling=1.0, size=0.01, unit="mm", order=1, local=local
+        )
+        mesh = read_volume_mesh(out.mesh_path)
+        return {face: len(entries) for face, entries in mesh.faces.items()}
+
+    plain = triangles((), "plain")
+    fine = triangles((LocalSize("bodies", (1,), 0.004, "4 mm"),), "fine")
+    first = {f.tag for f in topology.faces if f.bodies == [1]}
+    other = {f.tag for f in topology.faces if f.bodies == [2]}
+    assert first and other
+    # Every face of the first block is meshed finer; the other block is meshed as without it.
+    assert all(fine[face] > 2 * plain[face] for face in first)
+    assert {face: fine[face] for face in other} == {face: plain[face] for face in other}
 
 
 def mesh_job(**changes: Any) -> dict[str, Any]:

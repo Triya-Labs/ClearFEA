@@ -137,41 +137,23 @@ def test_meshes_each_body_of_an_assembly_on_its_own(tmp_path: Path) -> None:
     assert mesh.types == {}
 
 
-def test_a_local_size_on_one_body_reaches_the_bond_and_the_finer_side_is_listed(
-    tmp_path: Path,
-) -> None:
-    """A local size on one block grades out of it into the block it touches (the engine's local
-    size, M20.4b, ADR-223), so both faces of the bond are meshed at about that size; the
-    interface names the side whose mesh is finer, as the mesh itself has it (ADR-212)."""
+def test_meshes_finer_in_one_body_and_lists_that_side(tmp_path: Path) -> None:
+    """A local size on one block makes its face of the bond the finer side (ADR-212)."""
     step = two_blocks(tmp_path / "pair.step")
     import_geometry(step, tmp_path / "import", None)
     topology = Topology.model_validate_json((tmp_path / "import" / "topology.json").read_bytes())
-
-    def sides(mesh: VolumeMesh) -> list[int]:
-        return [len(mesh.faces[2]), len(mesh.faces[7])]
-
-    plain = read_volume_mesh(
-        mesh_geometry(
-            step, topology, tmp_path / "plain", scaling=1.0, size=0.01, unit="mm", order=1
-        ).mesh_path
-    )
-    for body in (1, 2):
-        mesh = read_volume_mesh(
-            mesh_geometry(
-                step,
-                topology,
-                tmp_path / f"mesh-{body}",
-                scaling=1.0,
-                size=0.01,
-                unit="mm",
-                order=1,
-                local=(LocalSize("bodies", (body,), 0.004, "4 mm"),),
-            ).mesh_path
+    for body, finer in ((1, 2), (2, 7)):
+        output = mesh_geometry(
+            step,
+            topology,
+            tmp_path / f"mesh-{body}",
+            scaling=1.0,
+            size=0.01,
+            unit="mm",
+            order=1,
+            local=(LocalSize("bodies", (body,), 0.004, "4 mm"),),
         )
-        assert all(
-            fine > 2 * coarse for fine, coarse in zip(sides(mesh), sides(plain), strict=True)
-        )
-        assert mesh.interfaces == (Interface((2, 7), finer_face(mesh, 2, 7)),)
+        assert read_volume_mesh(output.mesh_path).interfaces == (Interface((2, 7), finer),)
 
 
 def test_second_order_mid_edge_nodes_lie_on_the_hole(

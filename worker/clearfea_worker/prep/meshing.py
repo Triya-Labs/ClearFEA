@@ -16,7 +16,9 @@ recipe made (M20.3b) its ``model.brep``, read as the prepare job's own check rea
 
 Today's mesh settings pass to the engine as they are (ADR-210, M20.4b): the global size as the
 largest element, the element order and the local sizes on bodies, faces and edges, growing away
-from the entity as before. Nothing else of the engine's sizing is switched on (curvature,
+from the entity as before; a local size on bodies is set inside the bodies only, by ClearFEA's
+child beside the engine's fields, since the engine's own body control grades out into the bodies
+around (`mesh_engine.inside_bodies`). Nothing else of the engine's sizing is switched on (curvature,
 proximity and the size floor wait for the sizing set, M20.4c); tetrahedra only; no repair stage
 (M20.9b); one thread and Delaunay, so the same job gives the same mesh. The engine's per-body
 cap stays its own ceiling (1,000,000 tetrahedra), under ClearFEA's own limit for the whole mesh.
@@ -120,9 +122,23 @@ def engine_settings(
                 "growth_rate": LOCAL_GROWTH,
             }
             for item in local
-            if item.tags
+            # A local size on bodies is ClearFEA's own field (body_sizes).
+            if item.tags and item.scope != "bodies"
         ],
     }
+
+
+def body_sizes(local: tuple[LocalSize, ...]) -> list[dict[str, Any]]:
+    """The local sizes on bodies, which ClearFEA's child adds beside the engine's fields (pure).
+
+    The engine's body control grades its size out into whatever touches the body; a local size
+    on bodies has always meant that size inside the bodies and on their faces only (ADR-045), so
+    `mesh_engine.inside_bodies` sets it as the mesher before the engine did."""
+    return [
+        {"bodies": list(item.tags), "size": item.size}
+        for item in local
+        if item.tags and item.scope == "bodies"
+    ]
 
 
 def _engine_failure(outcome: child.Outcome, reference: Topology, size_text: str) -> Exception:
@@ -239,6 +255,7 @@ def write_job(
         "order": order,
         "sizeText": _length(size, unit),
         "out_dir": str(out_dir),
+        "bodySizes": body_sizes(local),
     }
     (job_dir / MESH_INPUT).write_text(json.dumps(ours), encoding="utf-8")
     return engine_input
