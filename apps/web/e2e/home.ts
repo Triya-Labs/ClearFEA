@@ -5,12 +5,24 @@
 import { expect, type Page } from "@playwright/test";
 
 /**
+ * Shows the start page's Projects tab. A new user's start page opens on the Examples tab (SPEC
+ * 13.9, M19.14a), and the test users are new users until they have opened a project.
+ */
+export async function projectsTab(page: Page): Promise<void> {
+  const tab = page.getByRole("tablist", { name: "Start page" }).getByRole("tab", { name: "Projects", exact: true });
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+/**
  * Starts a new project from the start page and waits until its workbench has loaded it. Since
  * M19.5a the start page's New project opens the new-project dialog (SPEC 13.8), whose name field
- * is its Title; the dialog keeps the profile's unit system and imports a STEP file.
+ * is its Title; the dialog keeps the profile's unit system and imports a STEP file. It is on the
+ * Projects tab, which a new user's start page does not open on (M19.14a).
  */
 export async function newProject(page: Page, name: string): Promise<void> {
   const home = page.getByRole("main");
+  await projectsTab(page);
   await home.getByRole("button", { name: "New project" }).click();
   const dialog = page.getByRole("dialog", { name: "New project" });
   await dialog.getByLabel("Title").fill(name);

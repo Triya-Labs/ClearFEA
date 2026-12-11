@@ -1375,6 +1375,8 @@ describe("profile page (M15.4)", () => {
     defaultUnitSystem: "metric-mm",
     titleBlock: { preparedBy: "", checkedBy: "", approvedBy: "" },
     interfaceMode: "advanced",
+    // Shown the first-run overlay already (M19.14a), so the start page opens as before.
+    firstRunSeenAt: "2026-10-14T12:00:00.000Z",
     signIn: "password",
     createdAt: "2026-10-14T12:00:00.000Z",
   };

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Profile",
-  "description": "Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, the interface mode their simulations open in (M19.2d), their sign-in sessions and a download of their data. Each message is a definition under $defs.",
+  "description": "Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, the interface mode their simulations open in (M19.2d), whether they have been shown the first-run overlay (M19.14a), their sign-in sessions and a download of their data. Each message is a definition under $defs.",
   "$defs": {
     "InterfaceMode": {
       "description": "How much of the workbench a user sees (SPEC 0.6, 13.2 rule 5; M19.2d, ADR-183): simple shows the L1 commands and fields, advanced every level. A simulation may override it (SimulationView.mode in simulation.schema.json).",
@@ -22,7 +22,7 @@
       "description": "The signed-in user as their profile page shows them.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "login", "name", "email", "picture", "defaultUnitSystem", "titleBlock", "interfaceMode", "signIn", "createdAt"],
+      "required": ["id", "login", "name", "email", "picture", "defaultUnitSystem", "titleBlock", "interfaceMode", "firstRunSeenAt", "signIn", "createdAt"],
       "properties": {
         "id": { "type": "string" },
         "login": { "type": "string" },
@@ -40,6 +40,10 @@
         "interfaceMode": {
           "$ref": "#/$defs/InterfaceMode",
           "description": "The mode the user's simulations open in unless one says otherwise; advanced until the user chooses (ADR-183)."
+        },
+        "firstRunSeenAt": {
+          "type": ["string", "null"],
+          "description": "When the user was shown the first-run overlay of the tutorial example, or chose not to follow it (SPEC 13.9, ADR-197); null until then, while the start page marks the tutorial \"start here\"."
         },
         "signIn": { "type": "string", "enum": ["password", "google"], "description": "How this site signs people in (ADR-097)." },
         "createdAt": { "type": "string" }
@@ -61,7 +65,11 @@
         "name": { "type": "string", "minLength": 1, "maxLength": 100 },
         "defaultUnitSystem": { "type": "string", "minLength": 1, "maxLength": 40 },
         "titleBlock": { "$ref": "#/$defs/DefaultTitleBlock" },
-        "interfaceMode": { "$ref": "#/$defs/InterfaceMode" }
+        "interfaceMode": { "$ref": "#/$defs/InterfaceMode" },
+        "firstRunSeen": {
+          "const": true,
+          "description": "Records that the user has been shown the first-run overlay, or chose not to follow it (ADR-197). Only the first time is kept; it cannot be taken back."
+        }
       }
     },
     "SignInSession": {

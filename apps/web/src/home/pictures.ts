@@ -25,6 +25,12 @@ const folderOf = new Map(manifest.examples.map((example) => [example.id, example
 
 const order = new Map(manifest.examples.map((example, index) => [example.id, index] as const));
 
+/**
+ * The tutorial example (SPEC 13.9), written up in the user guide: the manifest's first, the plate
+ * with a hole. The start page marks it "start here" for a new user (M19.14a).
+ */
+export const TUTORIAL_ID: string | null = manifest.examples[0]?.id ?? null;
+
 /** An example's place in the manifest (the tutorial plate first), or after them all when it is not there. */
 export function manifestPlace(exampleId: string): number {
   return order.get(exampleId) ?? manifest.examples.length;

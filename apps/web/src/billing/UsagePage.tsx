@@ -92,7 +92,9 @@ function UsageContent({ usage }: { usage: UsageView }) {
         ClearFEA is not counted. ClearFEA itself never refuses work for the time it has used.
       </p>
       {usage.jobs.length === 0 ? (
-        <EmptyState icon={Timer} title="No runs or meshes yet." compact />
+        <EmptyState icon={Timer} title="No runs or meshes yet." compact>
+          Each mesh you generate and each run you solve is listed here with the solver time it used.
+        </EmptyState>
       ) : (
         <>
           <p>

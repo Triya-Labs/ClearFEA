@@ -9,7 +9,11 @@
 // sends is a write. Signing in from the prompt comes back to the example, still read-only. Then
 // (M19.7c) the signed-in user copies it with Copy to my projects: a project of their own opens on
 // the copied run's results, which show without a job, and the run says which example it came
-// from and that it used no solver time.
+// from and that it used no solver time. Last (M19.14a, SPEC 13.9), the same user, who has not yet
+// been shown the first-run overlay, finds the tutorial marked "start here" on the start page's
+// Examples tab; Start here copies it and the guided overlay leads through the geometry, the
+// material, the support and the load to Run, the user's own first result and the report. The mark
+// is gone afterwards.
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
@@ -36,6 +40,8 @@ const VISITOR_READS = [/^\/api\/visit\//, /^\/api\/examples$/, /^\/api\/session(
 test("E-14: a visitor opens the tutorial example read-only from the start page, reads a result, is prompted on Run, signs in and copies it", async ({
   page,
 }) => {
+  // The overlay's run and report come on top of the read-only steps and the copy.
+  test.setTimeout(10 * 60_000);
   // Every request of the page to the API, as "METHOD /path", from the first load on.
   const sent: string[] = [];
   page.on("request", (request) => {
@@ -191,5 +197,76 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
     await treeRow(page, "Carbon steel AISI 1025").click();
     await expect(settings.getByLabel("Young's modulus", { exact: true })).toBeEditable();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  const overlay = page.getByRole("dialog", { name: "Your first run" });
+  const next = overlay.getByRole("button", { name: "Next", exact: true });
+  await test.step("the start page marks the tutorial start here for a user who has not followed it", async () => {
+    await page.getByRole("banner").getByRole("button", { name: "Projects", exact: true }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    // Having opened a project, the user's start page opens on Projects; the mark is on Examples.
+    const tabs = page.getByRole("tablist", { name: "Start page" });
+    await expect(tabs.getByRole("tab", { name: "Projects" })).toHaveAttribute("aria-selected", "true");
+    await tabs.getByRole("tab", { name: "Examples" }).click();
+    const mark = page.getByRole("region", { name: "Start here" });
+    await expect(mark).toContainText("follow a short tour to your first result");
+    const card = page.getByRole("list", { name: "Examples, as a grid" }).getByRole("button", { name: /^Plate with a hole/ });
+    await expect(card).toContainText("Start here");
+    await page.screenshot({ path: `${OUT}/e14-start-here.png` });
+    await mark.getByRole("button", { name: "Start here", exact: true }).click();
+    await expect(page).toHaveURL(/\/app\/p\/[^/]+$/, { timeout: 30_000 });
+  });
+
+  await test.step("the overlay leads through the geometry, the material, the support and the load", async () => {
+    await expect(overlay).toContainText("step 1 of 6");
+    await expect(overlay.getByRole("heading", { name: "Look at the geometry" })).toBeVisible();
+    await expect(switcherTab(page, "Prepare")).toHaveAttribute("aria-selected", "true");
+    await page.screenshot({ path: `${OUT}/e14-overlay-geometry.png` });
+    await next.click();
+    await expect(overlay.getByRole("heading", { name: "Check the material" })).toBeVisible();
+    await expect(settings.getByLabel("Young's modulus", { exact: true })).toBeVisible();
+    await next.click();
+    await expect(overlay.getByRole("heading", { name: "See the support and the load" })).toBeVisible();
+    await expect(settings.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Fixed end");
+    await overlay.getByRole("button", { name: "Show the load" }).click();
+    await expect(settings.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Pull");
+    await next.click();
+    await expect(overlay.getByRole("heading", { name: "Press Run" })).toBeVisible();
+    await expect(switcherTab(page, "Solve")).toHaveAttribute("aria-selected", "true");
+    await expect(next).toBeDisabled();
+    await page.screenshot({ path: `${OUT}/e14-overlay-run.png` });
+  });
+
+  await test.step("Run gives the new user's own first result through the overlay", async () => {
+    const control = page.getByRole("region", { name: "Simulation control", exact: true });
+    await control.getByRole("button", { name: /^Run( again)?$/ }).click();
+    await expect(overlay.getByRole("heading", { name: "Read the result" })).toBeVisible();
+    // The run's own result opens in Results by itself once it has finished.
+    await expect(switcherTab(page, "Results")).toHaveAttribute("aria-selected", "true", { timeout: 180_000 });
+    await expect(next).toBeEnabled();
+    await expect(treeRow(page, "Run 2")).toHaveAttribute("aria-current", "true");
+    await expect(settings.getByLabel("Run results")).toContainText("Largest von Mises stress", { timeout: 60_000 });
+    await expect(settings.getByTestId("run-copied")).toHaveCount(0);
+    const max = page.locator(".viewer-marker-max");
+    await expect(max).toHaveText(/^Max [\d.e+-]+ MPa$/, { timeout: 60_000 });
+    const peak = Number(/Max ([\d.e+-]+) MPa/.exec((await max.textContent()) ?? "")?.[1]);
+    expect(peak, "the user's own run finds the peak at the hole").toBeGreaterThan(PEAK_MPA * 0.95);
+    expect(peak).toBeLessThan(PEAK_MPA * 1.05);
+    await page.screenshot({ path: `${OUT}/e14-overlay-result.png` });
+  });
+
+  await test.step("the report, then Done; the mark is gone from the start page", async () => {
+    await next.click();
+    await expect(overlay.getByRole("heading", { name: "Make the report" })).toBeVisible();
+    const word = page.getByRole("region", { name: "Report" }).getByRole("group", { name: "Word and PDF report" });
+    await word.getByRole("button", { name: "Make the report" }).click();
+    await expect(word.getByRole("link", { name: "Download the Word report" })).toBeVisible({ timeout: 180_000 });
+    await page.screenshot({ path: `${OUT}/e14-overlay-report.png` });
+    await overlay.getByRole("button", { name: "Done" }).click();
+    await expect(overlay).toHaveCount(0);
+    await page.getByRole("banner").getByRole("button", { name: "Projects", exact: true }).click();
+    await page.getByRole("tablist", { name: "Start page" }).getByRole("tab", { name: "Examples" }).click();
+    await expect(page.getByRole("list", { name: "Examples, as a grid" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Start here" })).toHaveCount(0);
   });
 });

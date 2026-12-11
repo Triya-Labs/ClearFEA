@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The profile page's routes (M15.4, ADR-137): the signed-in user's name and picture, the unit
-// system their new projects start with, the interface mode their simulations open in (M19.2d), their sign-in sessions and a download of their data.
+// system their new projects start with, the interface mode their simulations open in (M19.2d),
+// whether they were shown the first-run overlay (M19.14a), their sign-in sessions and a download of their data.
 // Shapes: packages/spec/schemas/profile.schema.json.
 
 import {
@@ -49,6 +50,7 @@ function profileView(row: ProfileRow, env: SessionEnv["Bindings"]): UserProfile 
     titleBlock: row.titleBlock,
     // Advanced until the user chooses, so nothing they saw before M19.2d goes (ADR-183).
     interfaceMode: row.interfaceMode ?? "advanced",
+    firstRunSeenAt: row.firstRunSeenAt,
     defaultUnitSystem:
       row.defaultUnitSystem !== null && isUnitSystem(row.defaultUnitSystem) ? row.defaultUnitSystem : unitsTable.defaultSystem,
     signIn: authMode(env) === "google" ? "google" : "password",
@@ -79,7 +81,13 @@ profile.patch("/", async (c) => {
     checkedBy: body.value.titleBlock.checkedBy.trim(),
     approvedBy: body.value.titleBlock.approvedBy.trim(),
   };
-  await changeProfile(c.env.DB, c.var.userId, { name, defaultUnitSystem, titleBlock, interfaceMode: body.value.interfaceMode });
+  await changeProfile(c.env.DB, c.var.userId, {
+    name,
+    defaultUnitSystem,
+    titleBlock,
+    interfaceMode: body.value.interfaceMode,
+    firstRunSeen: body.value.firstRunSeen,
+  });
   return answer(c);
 });
 

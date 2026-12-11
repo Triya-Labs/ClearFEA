@@ -843,3 +843,69 @@
 .home-dialog-hint {
   margin-top: -6px;
 }
+
+/* The tutorial's "start here" mark for a new user (SPEC 13.9, M19.14a): a tag on its card, and
+   under it what Start here does, with Start here and No, thanks. */
+.home-example-start {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.home-example-start .home-card {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.home-start-here-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-xs, 11px);
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
+.home-start-here {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 520px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--pane);
+}
+
+.home-start-here p {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.home-start-here-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.home-start-here-go,
+.home-start-here-go:hover:not(:disabled) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.home-start-here-go:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}

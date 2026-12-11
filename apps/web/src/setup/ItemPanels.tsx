@@ -24,12 +24,14 @@ import {
   type Support,
   supportKinds,
 } from "@clearfea/spec";
+import { Anchor, Layers, Zap } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { levelShown, loadLevel, supportLevel, useMode } from "../commands/modes";
 import { QuantityInput } from "../units/QuantityInput";
 import type { QuantityKind } from "../units/system";
 import { AxesField, BodiesField, FacesField, NumberField, TagsField, TextField } from "./fields";
 import { PropertyTableField } from "./PropertyTableField";
+import { EmptyState } from "../ui/EmptyState";
 import {
   assignMaterial,
   editMaterial,
@@ -152,15 +154,45 @@ export function Notes({ status }: { status: ItemStatus | undefined }) {
   );
 }
 
+/**
+ * What an empty group's panel says to do next (SPEC 13.9: empty states in every panel), or null
+ * where the group has no use in the analysis and the panel already says so.
+ */
+export function emptyGroupText(group: Group, analysis: AnalysisType): { title: string; text: string } | null {
+  if (group === "materials") {
+    return {
+      title: "No material yet.",
+      text: "Add one from the library below, or an empty one to fill in, then give each body its material under Geometry.",
+    };
+  }
+  if (group === "supports") {
+    if (analysis === "steady_thermal") return null;
+    return { title: "No support yet.", text: "Select the faces to hold in the viewer, then add the support they need." };
+  }
+  if (analysis === "modal") return null;
+  if (analysis === "steady_thermal") {
+    return {
+      title: "No thermal condition yet.",
+      text: "Select faces in the viewer, then add a fixed temperature or a convection to them, or a heat flux.",
+    };
+  }
+  return { title: "No load yet.", text: "Select the faces the load acts on in the viewer, then add the load." };
+}
+
+const EMPTY_ICONS = { materials: Layers, supports: Anchor, loads: Zap } as const;
+
 export function GroupPanel({
   group,
   status,
   analysis = "linear_static",
+  empty = false,
   onAdd,
   children,
 }: {
   group: Group;
   status: ItemStatus | undefined;
+  /** Whether the group holds no item yet: the panel then says what to do next. */
+  empty?: boolean;
   /** The setup's analysis type (M5.1): it decides which supports and loads are offered. */
   analysis?: AnalysisType;
   /** Adds an item; for supports and loads, of the type chosen. */
@@ -182,9 +214,15 @@ export function GroupPanel({
       : group === "loads"
         ? loadAdds.filter(({ type }) => analysisLoads[analysis].includes(type) && levelShown(mode, loadLevel(type)))
         : null;
+  const emptyText = empty ? emptyGroupText(group, analysis) : null;
   return (
     <section className="setup-panel" aria-label={groupTitles[group]}>
       <h2 className="pane-title">{groupTitles[group]}</h2>
+      {emptyText !== null && (
+        <EmptyState icon={EMPTY_ICONS[group]} title={emptyText.title} compact>
+          {emptyText.text}
+        </EmptyState>
+      )}
       <Notes status={status} />
       {group === "supports" &&
         (thermal ? (

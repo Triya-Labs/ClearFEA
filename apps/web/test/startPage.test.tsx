@@ -71,6 +71,8 @@ const profile = {
   defaultUnitSystem: "us-in",
   titleBlock: { preparedBy: "", checkedBy: "", approvedBy: "" },
   interfaceMode: "advanced",
+  // Shown the first-run overlay already (M19.14a), so the start page opens on Projects.
+  firstRunSeenAt: T0,
   signIn: "password",
   createdAt: T0,
 };
