@@ -21,7 +21,7 @@ export const jobs = new Hono<SessionEnv>();
 
 jobs.use("*", requireUser);
 
-function view(job: Job): JobView {
+export function view(job: Job): JobView {
   return {
     id: job.id,
     type: job.type,

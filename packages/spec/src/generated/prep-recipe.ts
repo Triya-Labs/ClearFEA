@@ -299,6 +299,53 @@ export interface PrepareResult {
   displayTriangles?: number;
   steps: PrepStepOutcome[];
 }
+/**
+ * Body of POST /api/geometries/{id}/preparations (apply) and /preparations/preview (M20.3c): the whole recipe of the new preparation, applied to the geometry's file as uploaded. Without a heal step it takes the geometry's import's healing options as its first step, so a file healed at import is healed the same way.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PrepareRequest".
+ */
+export interface PrepareRequest {
+  recipe: PrepRecipe;
+}
+/**
+ * Body of PUT /api/geometries/{id}/preparations/current (SPEC 3.8 rule 8): the preparation of the geometry to make its current one. No simulation moves, and a new simulation is still set up on the first preparation (ADR-224 item 8).
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "MakeCurrentRequest".
+ */
+export interface MakeCurrentRequest {
+  preparationId: string;
+}
+/**
+ * A preparation of a geometry as its owner sees it (SPEC 3.8 rule 8). recipe: its steps, as applied; null for a first preparation, whose recipe is its import's own (its healing options, no other step). jobId: the job that made it, the import's for a first one; null for a copy. current: whether it is the geometry's current preparation. Counts, size (the box's diagonal, metres) and box (metres) are its result's.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PreparationView".
+ */
+export interface PreparationView {
+  id: string;
+  geometryId: string;
+  number: number;
+  recipe: PrepRecipe | null;
+  jobId: string | null;
+  current: boolean;
+  bodyCount: number | null;
+  faceCount: number | null;
+  size: number | null;
+  bbox: [number, number, number, number, number, number] | null;
+  createdAt: string;
+}
+/**
+ * Answer to GET /api/geometries/{id}/preparations and PUT /api/geometries/{id}/preparations/current: the geometry's preparations, first to last, and the id of its current one.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PreparationListResponse".
+ */
+export interface PreparationListResponse {
+  preparations: PreparationView[];
+  currentPreparationId: string | null;
+}
 
 export const validateRecipeVector = validator<RecipeVector>(schema, "RecipeVector");
 export const validateRecipeFingerprint = validator<RecipeFingerprint>(schema, "RecipeFingerprint");
@@ -323,3 +370,7 @@ export const validatePrepCounts = validator<PrepCounts>(schema, "PrepCounts");
 export const validatePrepRemoved = validator<PrepRemoved>(schema, "PrepRemoved");
 export const validatePrepStepOutcome = validator<PrepStepOutcome>(schema, "PrepStepOutcome");
 export const validatePrepareResult = validator<PrepareResult>(schema, "PrepareResult");
+export const validatePrepareRequest = validator<PrepareRequest>(schema, "PrepareRequest");
+export const validateMakeCurrentRequest = validator<MakeCurrentRequest>(schema, "MakeCurrentRequest");
+export const validatePreparationView = validator<PreparationView>(schema, "PreparationView");
+export const validatePreparationListResponse = validator<PreparationListResponse>(schema, "PreparationListResponse");

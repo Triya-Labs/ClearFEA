@@ -18,6 +18,7 @@ import {
   validateHostCheckIn,
   validateImportResult,
   validateMeshResult,
+  validatePrepareResult,
   validateReportJobResult,
   validateSolveResult,
   type WorkerImage,
@@ -252,15 +253,20 @@ internal.put("/jobs/:id/files/:name", async (c) => {
 });
 
 /** The result check of each job type whose result a record depends on. */
-const resultChecks: Partial<Record<Job["type"], (result: unknown) => { ok: boolean }>> = {
+const resultChecks: Partial<Record<Job["type"], (result: unknown, job: Job) => { ok: boolean }>> = {
   import: validateImportResult,
+  // A preview's result says it is one, and an applied recipe's says it is not (M20.3c).
+  prepare: (result, job) => {
+    const checked = validatePrepareResult(result);
+    return { ok: checked.ok && checked.value.preview === (job.params?.preview !== false) };
+  },
   mesh: validateMeshResult,
   solve: validateSolveResult,
   report: validateReportJobResult,
 };
 
 /**
- * The completion to record. A succeeded import, mesh, solve or report job whose result or output files are
+ * The completion to record. A succeeded import, prepare, mesh, solve or report job whose result or output files are
  * not what its contract says becomes a platform fault, so a geometry or mesh never turns
  * ready on outputs the viewer or a later job cannot read.
  */
@@ -290,7 +296,7 @@ async function checkedCompletion(
       failureCause,
       failureMessage: null,
     });
-    if (!check(result).ok) return fault("invalid_result");
+    if (!check(result, job).ok) return fault("invalid_result");
     const uploads = jobFiles(job).filter((f) => f.direction === "upload");
     const stored = await Promise.all(uploads.map((f) => env.FILES.head(f.key)));
     if (stored.some((object) => object === null)) return fault("outputs_missing");

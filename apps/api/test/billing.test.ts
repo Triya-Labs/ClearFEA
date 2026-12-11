@@ -47,10 +47,24 @@ describe("what counts (SPEC 15.2)", () => {
   });
 
   it("meters meshing and solving only", () => {
-    expect(["noop", "import", "mesh", "solve", "report"].filter((t) => isMetered(t as never))).toEqual([
+    expect(["noop", "import", "prepare", "mesh", "solve", "report"].filter((t) => isMetered(t as never))).toEqual([
       "mesh",
       "solve",
     ]);
+  });
+
+  it("gives a prepare job no use: preparing draws no solver time (M20.3c, SPEC 3.8 rule 4)", async () => {
+    const user = await newUser("prepare");
+    const job = crypto.randomUUID();
+    await env.DB.prepare(`INSERT INTO jobs (id, owner_id, type, status, claimed_by) VALUES (?, ?, 'prepare', 'running', 'w-prepare')`)
+      .bind(job, user)
+      .run();
+    await repairSpaces(env.DB);
+    // The table itself takes a use only for a mesh or solve job.
+    await expect(
+      env.DB.prepare("INSERT INTO ledger_entries (owner_id, kind, reason, seconds, job_id) VALUES (?, 'use', 'prepare', 1, ?)").bind(user, job).run(),
+    ).rejects.toThrow(/CHECK/);
+    expect(await listLedger(env.DB, user)).toEqual([]);
   });
 });
 

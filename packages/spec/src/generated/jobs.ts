@@ -6,10 +6,12 @@ import schema from "../../schemas/jobs.schema.json";
 import { validator } from "../validate";
 
 /**
+ * What a job does (SPEC 17.4): prepare applies a prep recipe to a geometry (M20.3c), in the light lane, and counts no solver time.
+ *
  * This interface was referenced by `Jobs`'s JSON-Schema
  * via the `definition` "JobType".
  */
-export type JobType = "noop" | "import" | "mesh" | "solve" | "report";
+export type JobType = "noop" | "import" | "prepare" | "mesh" | "solve" | "report";
 /**
  * This interface was referenced by `Jobs`'s JSON-Schema
  * via the `definition` "JobStatus".
@@ -103,7 +105,7 @@ export interface ClaimRequest {
   jobTypes: JobType[];
   software?: WorkerSoftware;
   /**
-   * The machine size the worker runs on (M10.6, ADR-099), from CLEARFEA_MACHINE_SIZE: it is given only that size's jobs, and the default size's also takes the jobs that have no size (import, report). Left out by a local worker, which takes every size's jobs.
+   * The machine size the worker runs on (M10.6, ADR-099), from CLEARFEA_MACHINE_SIZE: it is given only that size's jobs, and the default size's also takes the jobs that have no size (import, prepare, report). Left out by a local worker, which takes every size's jobs.
    */
   machineSize?: string;
 }
@@ -390,6 +392,19 @@ export interface JobWait {
   retryAfter: number;
 }
 /**
+ * A prepare job as its owner sees it (M20.3c): the answer to POST /api/geometries/{id}/preparations and /preparations/preview (HTTP 201) and to GET /api/geometries/{id}/prepare-jobs/{jobId}. result is the job's PrepareResult (prep-recipe.schema.json) once it has succeeded, and null before; preparationId names the preparation an applied recipe made, once it is made, and is null for a preview.
+ *
+ * This interface was referenced by `Jobs`'s JSON-Schema
+ * via the `definition` "PrepareJobResponse".
+ */
+export interface PrepareJobResponse {
+  job: JobView;
+  wait?: JobWait;
+  preview: boolean;
+  result: {} | null;
+  preparationId: string | null;
+}
+/**
  * Answer to GET /api/jobs: the signed-in user's most recent jobs, newest first.
  *
  * This interface was referenced by `Jobs`'s JSON-Schema
@@ -472,7 +487,7 @@ export interface ErrorResponse {
   retryAt?: string;
 }
 
-export const JobTypeValues = ["noop", "import", "mesh", "solve", "report"] as const satisfies readonly JobType[];
+export const JobTypeValues = ["noop", "import", "prepare", "mesh", "solve", "report"] as const satisfies readonly JobType[];
 export const validateJobType = validator<JobType>(schema, "JobType");
 export const JobStatusValues = ["queued", "claimed", "running", "succeeded", "failed", "cancelled", "stopped_at_limit"] as const satisfies readonly JobStatus[];
 export const validateJobStatus = validator<JobStatus>(schema, "JobStatus");
@@ -503,6 +518,7 @@ export const validateCompleteResponse = validator<CompleteResponse>(schema, "Com
 export const validateCreateJobRequest = validator<CreateJobRequest>(schema, "CreateJobRequest");
 export const validateJobView = validator<JobView>(schema, "JobView");
 export const validateJobResponse = validator<JobResponse>(schema, "JobResponse");
+export const validatePrepareJobResponse = validator<PrepareJobResponse>(schema, "PrepareJobResponse");
 export const validateJobListResponse = validator<JobListResponse>(schema, "JobListResponse");
 export const validateLoadResponse = validator<LoadResponse>(schema, "LoadResponse");
 export const validateJobWait = validator<JobWait>(schema, "JobWait");

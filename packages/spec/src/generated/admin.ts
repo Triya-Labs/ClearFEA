@@ -196,7 +196,7 @@ export interface AdminResponse {
  */
 export interface JobTry {
   jobId: string;
-  jobType: "noop" | "import" | "mesh" | "solve" | "report";
+  jobType: "noop" | "import" | "prepare" | "mesh" | "solve" | "report";
   /**
    * The user the job is for; nothing else of their records is shown.
    */
@@ -373,7 +373,7 @@ export interface EventsResponse {
  */
 export interface AdminJob {
   id: string;
-  type: "noop" | "import" | "mesh" | "solve" | "report";
+  type: "noop" | "import" | "prepare" | "mesh" | "solve" | "report";
   /**
    * Solve jobs run in the solve lane, the rest in the light lane (ADR-107).
    */
@@ -723,7 +723,7 @@ export interface CostsUser {
  * via the `definition` "CostsJobType".
  */
 export interface CostsJobType {
-  type: "noop" | "import" | "mesh" | "solve" | "report";
+  type: "noop" | "import" | "prepare" | "mesh" | "solve" | "report";
   /**
    * Jobs that finished in the month.
    */

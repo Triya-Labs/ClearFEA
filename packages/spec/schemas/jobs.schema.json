@@ -3,7 +3,10 @@
   "title": "Jobs",
   "description": "Wire shapes of the job routes: the worker's internal routes and the signed-in user's public routes (docs/ARCHITECTURE.md sections 6 and 8). Each message is a definition under $defs.",
   "$defs": {
-    "JobType": { "enum": ["noop", "import", "mesh", "solve", "report"] },
+    "JobType": {
+      "description": "What a job does (SPEC 17.4): prepare applies a prep recipe to a geometry (M20.3c), in the light lane, and counts no solver time.",
+      "enum": ["noop", "import", "prepare", "mesh", "solve", "report"]
+    },
     "JobStatus": {
       "enum": ["queued", "claimed", "running", "succeeded", "failed", "cancelled", "stopped_at_limit"]
     },
@@ -68,7 +71,7 @@
         "machineSize": {
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
-          "description": "The machine size the worker runs on (M10.6, ADR-099), from CLEARFEA_MACHINE_SIZE: it is given only that size's jobs, and the default size's also takes the jobs that have no size (import, report). Left out by a local worker, which takes every size's jobs."
+          "description": "The machine size the worker runs on (M10.6, ADR-099), from CLEARFEA_MACHINE_SIZE: it is given only that size's jobs, and the default size's also takes the jobs that have no size (import, prepare, report). Left out by a local worker, which takes every size's jobs."
         }
       }
     },
@@ -357,6 +360,19 @@
       "properties": {
         "job": { "$ref": "#/$defs/JobView" },
         "wait": { "$ref": "#/$defs/JobWait" }
+      }
+    },
+    "PrepareJobResponse": {
+      "description": "A prepare job as its owner sees it (M20.3c): the answer to POST /api/geometries/{id}/preparations and /preparations/preview (HTTP 201) and to GET /api/geometries/{id}/prepare-jobs/{jobId}. result is the job's PrepareResult (prep-recipe.schema.json) once it has succeeded, and null before; preparationId names the preparation an applied recipe made, once it is made, and is null for a preview.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "preview", "result", "preparationId"],
+      "properties": {
+        "job": { "$ref": "#/$defs/JobView" },
+        "wait": { "$ref": "#/$defs/JobWait" },
+        "preview": { "type": "boolean" },
+        "result": { "type": ["object", "null"] },
+        "preparationId": { "type": ["string", "null"] }
       }
     },
     "JobListResponse": {

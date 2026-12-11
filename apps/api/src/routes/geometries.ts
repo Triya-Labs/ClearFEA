@@ -30,6 +30,7 @@ import { launchesMachines, limitRefusal, queueRefusal, refused, seamRefusal } fr
 import { jobWait } from "../jobs/wait";
 import { requestMeta, seamOf } from "../seam";
 import { requireUser, type SessionEnv } from "../session";
+import { preparations } from "./preparations";
 import { refusesInTrash } from "./trash";
 
 export const geometries = new Hono<SessionEnv>();
@@ -338,10 +339,13 @@ geometries.post("/:id/unit", launchesMachines, refusesInTrash("geometry"), async
   if (change.kind === "locked") {
     return c.json(
       {
-        error: `This geometry is used by a simulation, so its unit stays ${geometry.confirmedUnit}: changing it would move every face the simulation refers to. Upload the file again to use it in a different unit.`,
+        error: `This geometry is used by a simulation or has been prepared, so its unit stays ${geometry.confirmedUnit}: changing it would move every face the simulation or the preparation refers to. Upload the file again to use it in a different unit.`,
       },
       409,
     );
   }
   return c.json({ geometry: view(change.geometry) } satisfies GeometryResponse);
 });
+
+// A geometry's preparations (M20.3c, ADR-224), behind the one sign-in check above.
+geometries.route("/", preparations);
