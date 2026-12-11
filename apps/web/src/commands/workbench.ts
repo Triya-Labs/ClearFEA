@@ -487,7 +487,7 @@ const MESH_EXPORT = at("prepare", "Mesh", "Export");
 /** The commands of Prepare, in the order of SPEC 13.3. */
 const PREPARE: readonly WorkbenchCommand[] = [
   importStep,
-  planned(GEOMETRY_IMPORT, { id: "geometry.cad", name: "Create in Triya CAD 3D", icon: PenTool, block: "after launch" }),
+  planned(GEOMETRY_IMPORT, { id: "geometry.cad", name: "Create in Triya Solid", icon: PenTool, block: "after launch" }),
   planned(GEOMETRY_IMPORT, { id: "geometry.iges", name: "IGES", icon: FileInput, block: "Phase 1" }),
   planned(GEOMETRY_IMPORT, { id: "geometry.stl", name: "STL with wrap", icon: FileBox, block: "Phase 2" }),
   bodies,

@@ -8,7 +8,7 @@ workspace Prepare
   tab Geometry
     group "Import" (named "Import commands")
       command "Import STEP" | tooltip "Upload a STEP file and confirm its length unit" | icon lucide-file-up | current
-      command "Create in Triya CAD 3D" | tooltip "Create in Triya CAD 3D. Planned: after launch." | icon lucide-pen-tool | greyed | tag "planned"
+      command "Create in Triya Solid" | tooltip "Create in Triya Solid. Planned: after launch." | icon lucide-pen-tool | greyed | tag "planned"
       command "IGES" | tooltip "IGES. Planned: Phase 1." | icon lucide-file-input | greyed | tag "planned"
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
@@ -236,7 +236,7 @@ workspace Prepare
   tab Geometry
     group "Import" (named "Import commands")
       command "Import STEP" | tooltip "Upload a STEP file and confirm its length unit" | icon lucide-file-up
-      command "Create in Triya CAD 3D" | tooltip "Create in Triya CAD 3D. Planned: after launch." | icon lucide-pen-tool | greyed | tag "planned"
+      command "Create in Triya Solid" | tooltip "Create in Triya Solid. Planned: after launch." | icon lucide-pen-tool | greyed | tag "planned"
       command "IGES" | tooltip "IGES. Planned: Phase 1." | icon lucide-file-input | greyed | tag "planned"
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
@@ -486,7 +486,7 @@ workspace Prepare
   tab Geometry
     group "Import" (named "Import commands")
       command "Import STEP" | tooltip "Upload a STEP file and confirm its length unit" | icon lucide-file-up
-      command "Create in Triya CAD 3D" | tooltip "Create in Triya CAD 3D. Planned: after launch." | icon lucide-pen-tool | greyed | tag "planned"
+      command "Create in Triya Solid" | tooltip "Create in Triya Solid. Planned: after launch." | icon lucide-pen-tool | greyed | tag "planned"
       command "IGES" | tooltip "IGES. Planned: Phase 1." | icon lucide-file-input | greyed | tag "planned"
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
@@ -736,7 +736,7 @@ workspace Prepare
   tab Geometry
     group "Import" (named "Import commands")
       command "Import STEP" | tooltip "Upload a STEP file and confirm its length unit" | icon lucide-file-up
-      command "Create in Triya CAD 3D" | tooltip "Create in Triya CAD 3D. Planned: after launch." | icon lucide-pen-tool | greyed | tag "planned"
+      command "Create in Triya Solid" | tooltip "Create in Triya Solid. Planned: after launch." | icon lucide-pen-tool | greyed | tag "planned"
       command "IGES" | tooltip "IGES. Planned: Phase 1." | icon lucide-file-input | greyed | tag "planned"
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
@@ -970,7 +970,7 @@ workspace Prepare
   tab Geometry
     group "Import" (named "Import commands")
       command "Import STEP" | tooltip "Upload a STEP file and confirm its length unit" | icon lucide-file-up
-      command "Create in Triya CAD 3D" | tooltip "Create in Triya CAD 3D. Planned: after launch." | icon lucide-pen-tool | greyed | tag "planned"
+      command "Create in Triya Solid" | tooltip "Create in Triya Solid. Planned: after launch." | icon lucide-pen-tool | greyed | tag "planned"
       command "IGES" | tooltip "IGES. Planned: Phase 1." | icon lucide-file-input | greyed | tag "planned"
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
@@ -1226,7 +1226,7 @@ workspace Prepare
   tab Geometry
     group "Import" (named "Import commands")
       command "Import STEP" | tooltip "Upload a STEP file and confirm its length unit" | icon lucide-file-up
-      command "Create in Triya CAD 3D" | tooltip "Create in Triya CAD 3D. Planned: after launch." | icon lucide-pen-tool | greyed | tag "planned"
+      command "Create in Triya Solid" | tooltip "Create in Triya Solid. Planned: after launch." | icon lucide-pen-tool | greyed | tag "planned"
       command "IGES" | tooltip "IGES. Planned: Phase 1." | icon lucide-file-input | greyed | tag "planned"
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")

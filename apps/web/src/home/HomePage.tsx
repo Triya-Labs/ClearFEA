@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The start page at /app (SPEC 13.4, M19.5a, ADR-188), which grew from the projects home (M14.3,
 // ADR-114, ADR-124). New across the top: Import a STEP file and Start from an example, and the
-// greyed Create in Triya CAD 3D (3.7). Below it three tabs: Projects, with Recent, My projects
+// greyed Create in Triya Solid (3.7). Below it three tabs: Projects, with Recent, My projects
 // with the folder tree and the Trash, folders and projects as a grid of thumbnails or a list,
 // sorted and searched, and an info panel for the chosen item with its actions; Examples and
 // Verification, the server's examples and verification cases (M19.6b, ADR-195, Library.tsx), each
@@ -718,7 +718,7 @@ function Picture({ item }: { item: Item }) {
 
 /**
  * The start page's New area (SPEC 13.4): Import a STEP file opens the new-project dialog; Start
- * from an example goes to the Examples tab; Create in Triya CAD 3D is greyed until block T2 (3.7),
+ * from an example goes to the Examples tab; Create in Triya Solid is greyed until block T2 (3.7),
  * drawn from the registry's own entry so the two say the same.
  */
 function StartNew({ onImport, onExample }: { onImport: () => void; onExample: () => void }) {
@@ -747,7 +747,7 @@ function StartNew({ onImport, onExample }: { onImport: () => void; onExample: ()
             <span className="ribbon-tag">planned</span>
           </span>
           <span className="home-start-text" id="home-start-cad">
-            Model the part in Triya CAD 3D and send it here. Planned for after launch.
+            Model the part in Triya Solid and send it here. Planned for after launch.
           </span>
         </button>
       </div>
