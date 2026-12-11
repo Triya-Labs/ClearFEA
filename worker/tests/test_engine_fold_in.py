@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The engine folded in at one commit and connected to nothing (M20.1a, ADR-213; SPEC 4.9).
+
+- Nothing in `clearfea_worker` imports or names the engine: the adapter of M20.2a is the first
+  module allowed to, and only from `prep/` (ADR-210, M20.2a).
+- `mesh0_mesher/` is the engine's package at the recorded commit, file for file, with nothing
+  changed but the licence header on the first line (ADR-210 reading 5). A later fix to it changes
+  the recorded digest in `tests/fixtures/mesh0-fold-in.json` in the same pull request, which
+  names the fix.
+- The parts of the engine left out (its web service, job manager, job store, settings and
+  pricing) are not there, and nothing of the package imports them.
+- The engine's dependencies are pinned exactly as it ran on them.
+"""
+
+import ast
+import hashlib
+import json
+import re
+from pathlib import Path
+
+WORKER = Path(__file__).resolve().parents[1]
+PACKAGE = WORKER / "mesh0_mesher"
+OURS = WORKER / "clearfea_worker"
+RECORD = json.loads((WORKER / "tests" / "fixtures" / "mesh0-fold-in.json").read_text())
+HEADER = "# SPDX-License-Identifier: AGPL-3.0-or-later\n"
+LEFT_OUT = ("config", "jobs", "main", "pricing", "routers", "store")
+
+
+def imported_modules(path: Path, root: Path = WORKER) -> list[str]:
+    """Absolute names of every module a source file imports, relative imports resolved."""
+    tree = ast.parse(path.read_text(), filename=str(path))
+    package = list(path.relative_to(root).parent.parts)
+    names = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = package[: len(package) - node.level + 1]
+                module = ".".join(base + ([node.module] if node.module else []))
+            else:
+                module = node.module or ""
+            names.append(module)
+            names += [f"{module}.{alias.name}" for alias in node.names]
+    return names
+
+
+def test_nothing_in_clearfea_worker_imports_the_engine():
+    offenders = []
+    for path in sorted(OURS.rglob("*.py")):
+        rel = path.relative_to(WORKER)
+        for name in imported_modules(path):
+            if name == "mesh0_mesher" or name.startswith("mesh0_mesher."):
+                offenders.append(f"{rel} imports {name}")
+        if "mesh0_mesher" in path.read_text():
+            offenders.append(f"{rel} names mesh0_mesher (a child process or a dynamic import)")
+    assert not offenders, "The engine is connected to nothing until M20.2a:\n" + "\n".join(
+        sorted(set(offenders))
+    )
+
+
+def test_the_guard_sees_an_import_of_the_engine(tmp_path):
+    probe = tmp_path / "clearfea_worker" / "deck" / "probe.py"
+    probe.parent.mkdir(parents=True)
+    probe.write_text(
+        "from mesh0_mesher.worker import ipc\nimport mesh0_mesher\nfrom .. import units\n"
+    )
+    names = imported_modules(probe, tmp_path)
+    assert "mesh0_mesher.worker.ipc" in names and "mesh0_mesher" in names
+    assert "clearfea_worker.units" in names
+
+
+def test_the_package_is_the_engine_at_the_recorded_commit_with_only_the_header_added():
+    assert re.fullmatch(r"[0-9a-f]{40}", RECORD["commit"])
+    found = {
+        str(p.relative_to(PACKAGE))
+        for p in PACKAGE.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
+    }
+    assert found == set(RECORD["files"]), (
+        f"not in the record: {sorted(found - set(RECORD['files']))}; "
+        f"missing: {sorted(set(RECORD['files']) - found)}"
+    )
+    changed = []
+    for rel, digest in RECORD["files"].items():
+        text = (PACKAGE / rel).read_bytes()
+        assert text.startswith(HEADER.encode()), f"{rel} lacks the licence header on its first line"
+        if hashlib.sha256(text[len(HEADER) :]).hexdigest() != digest:
+            changed.append(rel)
+    assert not changed, f"changed since the recorded commit: {changed}"
+
+
+def test_the_left_out_parts_are_not_there_and_nothing_imports_them():
+    for name in LEFT_OUT:
+        assert not (PACKAGE / f"{name}.py").exists() and not (PACKAGE / name).exists(), name
+    offenders = []
+    for path in sorted(PACKAGE.rglob("*.py")):
+        for module in imported_modules(path):
+            if any(
+                module == f"mesh0_mesher.{n}" or module.startswith(f"mesh0_mesher.{n}.")
+                for n in LEFT_OUT
+            ):
+                offenders.append(f"{path.relative_to(WORKER)} imports {module}")
+            if module.split(".")[0] in ("fastapi", "uvicorn", "pydantic_settings", "httpx"):
+                offenders.append(f"{path.relative_to(WORKER)} imports {module}")
+    assert not offenders, "\n".join(offenders)
+
+
+def test_the_engine_dependencies_are_pinned_as_it_ran():
+    pyproject = (WORKER / "pyproject.toml").read_text()
+    lock = (WORKER / "uv.lock").read_text()
+    for name, version in (
+        ("cadquery-ocp-novtk", "8.0.1.1.0"),
+        ("gmsh", "4.15.2"),
+        ("mmgpy", "0.18.0"),
+        ("numpy", "2.5.5"),
+        ("scipy", "1.18.1"),
+    ):
+        assert f'"{name}=={version}"' in pyproject, name
+        assert re.search(
+            rf'^name = "{re.escape(name)}"\nversion = "{re.escape(version)}"$', lock, re.M
+        ), name

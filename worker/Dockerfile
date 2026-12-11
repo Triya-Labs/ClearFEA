@@ -15,6 +15,8 @@
 #   - CalculiX:   2.21 from Ubuntu's calculix-ccx 2.21-1 source package, built with PaStiX
 #                 (PaStiX4CalculiX and PaRSEC at pinned commits) by ccx/build.sh (ADR-063)
 #   - Gmsh:       gmsh 4.15.2 from PyPI (bundles its own OpenCASCADE), locked in uv.lock
+#   - The engine: mesh0_mesher (SPEC 4.9, ADR-213) with cadquery-ocp-novtk 8.0.1.1.0, mmgpy 0.18.0,
+#                 NumPy 2.5.5 and SciPy 1.18.1 from PyPI, locked in uv.lock
 # LibreOffice Writer (without its GUI) turns the Word report into its PDF (M7.4, ADR-078), with
 # Liberation Sans standing in for Arial at the same widths so the pages break where Word's do.
 
@@ -77,6 +79,9 @@ COPY --from=build /opt/venv /opt/venv
 # The package itself is pure Python with no build step, so it is copied, not
 # installed: installing would pull an unlocked build backend from PyPI.
 COPY clearfea_worker /opt/worker/clearfea_worker
+# The engine, folded in at one commit and connected to nothing yet (M20.1a, ADR-213): the adapter
+# of M20.2a starts its workers as child processes (`python -m mesh0_mesher.worker.<name>`).
+COPY mesh0_mesher /opt/worker/mesh0_mesher
 # Where clearfea_worker.units looks for the table: packages/spec/units.json beside the package's
 # parent folder, as in a source checkout.
 COPY --from=spec units.json /opt/packages/spec/units.json
