@@ -180,9 +180,14 @@ export function CommandSearch({
                       {tag !== null && <span className="ribbon-tag command-search-tag">{tag}</span>}
                       <span className="command-search-place">{placeName(entry)}</span>
                     </span>
-                    <span className={reason === null ? "command-search-note" : "command-search-note command-search-why"}>
-                      {entry.kind === "greyed" ? (entry.planned === null ? "Not available yet." : `Planned: ${entry.planned}.`) : (reason ?? entry.tooltip ?? "A list on the ribbon: choosing it takes you there.")}
-                    </span>
+                    {entry.kind === "greyed" ? (
+                      // Its tag says it is greyed; a planned one also names its block.
+                      entry.planned !== null && <span className="command-search-note">Planned: {entry.planned}.</span>
+                    ) : (
+                      <span className={reason === null ? "command-search-note" : "command-search-note command-search-why"}>
+                        {reason ?? entry.tooltip ?? "A list on the ribbon: choosing it takes you there."}
+                      </span>
+                    )}
                   </span>
                   {entry.shortcut !== null && <kbd className="keymap-key command-search-key">{entry.shortcut}</kbd>}
                 </div>
