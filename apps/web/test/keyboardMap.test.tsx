@@ -23,7 +23,7 @@ afterEach(cleanup);
  * panel discards its changes.
  */
 const SPEC_KEYS: readonly (readonly [key: string, built: true | string])[] = [
-  ["Ctrl+K", "M19.10, command search"],
+  ["Ctrl+K", true],
   ["Ctrl+1", true],
   ["Ctrl+2", true],
   ["Ctrl+3", true],

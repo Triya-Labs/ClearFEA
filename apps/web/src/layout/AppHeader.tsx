@@ -2,7 +2,8 @@
 // The bar across the top of the workbench (UI redesign, ADR-094; SPEC 13.1, M19.2c): the app
 // menu behind the ClearFEA mark, the way back to the projects home (M14.3), the project's name,
 // the open geometry's file and whether the setup is saved, the workspace switcher (13.2, M19.2a),
-// the solver time used today (M18.4), help, the light or dark theme and the user menu. The
+// command search (13.5, M19.10), the solver time used today (M18.4), help, the light or dark
+// theme and the user menu. The
 // project's unit system moved to the status bar (13.1).
 
 import type { GeometryView } from "@clearfea/spec";
@@ -103,6 +104,7 @@ export function AppHeader({
   appMenu,
   meter,
   switcher,
+  search,
   help,
   userMenu,
   theme,
@@ -126,6 +128,8 @@ export function AppHeader({
   meter?: ReactNode;
   /** The workspace switcher (M19.2a). */
   switcher?: ReactNode;
+  /** Command search (M19.10), beside the switcher. */
+  search?: ReactNode;
   /** The help menu (M19.2c). */
   help?: ReactNode;
   /** The user menu (M19.2c): Profile, Usage, Admin and Sign out. */
@@ -189,6 +193,7 @@ export function AppHeader({
         )}
       </div>
       {switcher}
+      {search}
       <div className="app-header-tools">
         {actions}
         {meter}

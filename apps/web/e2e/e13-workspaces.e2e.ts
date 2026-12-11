@@ -6,7 +6,9 @@
 // tree nodes. Each time the switcher's selected workspace and the ribbon's tabs must follow: the
 // workspace's own tabs of 13.2, then Tools. A ready mesh offers Model and a finished run offers
 // Results, and neither moves by itself (rule 4); a run with results belongs to Results (ADR-176). The switcher carries the worst mark of each workspace's nodes
-// (rule 3). Both faces look towards the viewer's starting camera, so they can be clicked as is.
+// (rule 3). Last, command search (SPEC 13.5, M19.10, the browser row "command search"): Ctrl+K
+// finds a support from Results, and choosing it moves to Model's Supports tab and adds it. Both
+// faces look towards the viewer's starting camera, so they can be clicked as is.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
@@ -284,5 +286,30 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
     await page.keyboard.press("Control+4");
     await expectWorkspace(page, "Results", "Results");
     await expect(page.getByRole("region", { name: "Legend", exact: true })).toContainText("Von Mises stress (MPa)");
+  });
+
+  await test.step("by command search: Ctrl+K finds a command of another workspace and starts it", async () => {
+    const search = page.getByRole("dialog", { name: "Search commands" });
+    const field = search.getByRole("combobox", { name: "Search commands" });
+    // The search in the title bar opens it, and Esc closes it.
+    await page.getByRole("banner").getByRole("button", { name: /Search commands/ }).click();
+    await expect(field).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(search).toHaveCount(0);
+    await expectWorkspace(page, "Results", "Results");
+    // From Results, a support of Model: "Fixed" by its name, "support" a word of its tooltip.
+    await page.keyboard.press("Control+K");
+    await expect(field).toBeFocused();
+    await field.fill("fixed support");
+    const first = search.getByRole("option").first();
+    await expect(first).toContainText("Fixed");
+    await expect(first).toContainText("Model › Supports › Structural");
+    await page.screenshot({ path: `${OUT}/e13-command-search.png` });
+    await page.keyboard.press("Enter");
+    await expect(search).toHaveCount(0);
+    await expectWorkspace(page, "Model", "Supports");
+    await expect(page.getByRole("region", { name: "Fixed support", exact: true })).toBeVisible();
+    await expect(treeRow(page, "Fixed support 2")).toBeVisible();
+    await page.screenshot({ path: `${OUT}/e13-command-search-started.png` });
   });
 });

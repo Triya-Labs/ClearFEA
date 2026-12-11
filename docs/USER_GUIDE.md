@@ -95,7 +95,7 @@ The tour has six steps. **Next** and **Back** move between them, and each step o
 
 ![The workbench](images/guide/09-workbench.jpg)
 
-**The title bar** holds the app menu behind the ClearFEA mark (Start page, New project, Open, the project page and your recent projects), the project and file open, whether everything is saved ("All changes saved."), the **workspace switcher**, the solver time used today, the **Help** menu (the user guide and the keyboard map), the theme and your user menu.
+**The title bar** holds the app menu behind the ClearFEA mark (Start page, New project, Open, the project page and your recent projects), the project and file open, whether everything is saved ("All changes saved."), the **workspace switcher**, **Search commands** (Ctrl+K), the solver time used today, the **Help** menu (the user guide and the keyboard map), the theme and your user menu.
 
 **The four workspaces** follow the work on a part, and the switcher (or Ctrl+1 to Ctrl+4) moves between them:
 
@@ -105,6 +105,8 @@ The tour has six steps. **Next** and **Back** move between them, and each step o
 - **Results**: the results of the run open, and the report.
 
 A workspace shows its own tabs of the **ribbon**, then **Tools** (units, files, the view, help). **Model info** on the Tools tab lists what the model is made of: its bodies and faces, the mesh runs use with its nodes and elements, the analysis type and the unit system. A greyed command is planned and not built yet; its tooltip says when. Ctrl+F1 folds the ribbon to its tabs. Changing workspace never changes the model, and opening an item in the tree moves to the workspace and tab it belongs to. The mark on a workspace is the worst of its items' marks.
+
+**Search commands.** Ctrl+K, or **Search commands** in the title bar, finds any command of the four workspaces by its name or by the words of its tooltip: "fixed support" finds **Fixed**, "paraview" finds **VTK**. Each command found says where it stands on the ribbon and its key. Use the arrow keys and Enter, or click: the workbench moves to the command's workspace and tab, marks it there for a moment and starts it, as its button does. A list, such as **Quantity**, gets the keys instead. A command that cannot be used yet (one waiting for the setup or for a run's results, or one planned or not built yet) is listed with the reason, and choosing it only moves to where it stands. In Simple mode the search finds only the commands Simple mode shows.
 
 **The tree** on the left lists the project's geometries and simulations. The open simulation unfolds in this order: **Analysis settings**, **Geometry** (its bodies and **Coordinate systems**), **Connections**, **Mesh**, **Materials**, **Supports**, **Loads** (**Thermal conditions** in a steady-state thermal analysis), **Solver**, **Runs** and **Report**. A green dot means the item is complete; an orange ring means something is missing, and hovering over it says what; a red dot means a problem to fix. A row framed in orange has a warning about it in **Messages**. A body left out of the mesh and the solve, which **Suppress body** will do once it is built, has its name struck through in grey, beside a grey struck mark. F2 renames the item open and F3 finds rows of the tree by name.
 
@@ -290,6 +292,7 @@ Every value has its own unit list, so you can enter a pressure in MPa next to a 
 
 | Keys | What they do |
 | --- | --- |
+| Ctrl+K | Search commands |
 | Ctrl+1 to Ctrl+4 | The Prepare, Model, Solve and Results workspaces |
 | Ctrl+F1, F11, Esc | Fold the ribbon; the viewer full screen; leave full screen or clear the selection |
 | F2, F3 | Rename the item open; find in the tree |

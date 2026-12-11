@@ -17,6 +17,10 @@
 //
 // Simple mode trims it to the L1 commands, without the greyed ones (SPEC 13.2 rules 5 and 6,
 // M19.2d, ADR-183); a group left with none is not drawn.
+//
+// A command chosen in the command search (SPEC 13.5, M19.10, ADR-209) is revealed: its tab comes
+// forward, it is marked for a moment where it stands, and a list is given the keys. Folded, the
+// ribbon shows that tab's commands over the viewer as a click on the tab does.
 
 import { ChevronUp, Pin } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
@@ -106,6 +110,23 @@ function CommandGroup({
   );
 }
 
+/** A command the search chose, to bring forward on the ribbon; `at` tells one choice from the next. */
+export type Reveal = { workspace: Workspace; tab: string; entry: string; focus: boolean; at: number };
+
+/** How long a command the search chose stays marked, in milliseconds. */
+export const FOUND_MS = 1600;
+
+/** The element the ribbon draws an entry with, found by the ids its group lists in order. */
+export function drawnEntry(root: ParentNode, id: string): HTMLElement | null {
+  for (const group of root.querySelectorAll<HTMLElement>("[data-commands]")) {
+    const index = (group.dataset.commands ?? "").split(" ").indexOf(id);
+    if (index < 0) continue;
+    const element = group.querySelector(":scope > .ribbon-group-body")?.children[index];
+    return element instanceof HTMLElement ? element : null;
+  }
+  return null;
+}
+
 export type RibbonProps = WorkbenchContext & {
   /** The workspace shown (SPEC 13.2). */
   workspace: Workspace;
@@ -116,10 +137,12 @@ export type RibbonProps = WorkbenchContext & {
   /** Folded to its tabs (Ctrl+F1). */
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
+  /** The command the search chose last, brought forward on the ribbon (M19.10). */
+  reveal?: Reveal | null;
 };
 
 export function Ribbon(props: RibbonProps) {
-  const { workspace, place, results, collapsed = false, onCollapsedChange, ...workbench } = props;
+  const { workspace, place, results, collapsed = false, onCollapsedChange, reveal = null, ...workbench } = props;
   const { open, analysis, hasResults } = workbench;
   // The tab each workspace last showed; its first one until then.
   const [shown, setShown] = useState<Partial<Record<Workspace, string>>>({});
@@ -158,8 +181,40 @@ export function Ribbon(props: RibbonProps) {
       document.removeEventListener("click", used);
     };
   }, [peek]);
+  // The search's choice: its tab comes forward (folded, over the viewer); once that tab is drawn,
+  // the command is marked for a moment and a list is given the keys.
+  const pending = useRef<Reveal | null>(null);
+  const marked = useRef<{ element: HTMLElement; timer: ReturnType<typeof setTimeout> } | null>(null);
+  // Read when a choice is revealed, not a reason to reveal it again.
+  const foldedNow = useRef(collapsed);
+  foldedNow.current = collapsed;
+  useEffect(() => {
+    if (reveal === null) return;
+    pending.current = reveal;
+    setShown((was) => ({ ...was, [reveal.workspace]: reveal.tab }));
+    if (foldedNow.current) setPeek(true);
+  }, [reveal]);
+  useEffect(() => () => {
+    if (marked.current !== null) clearTimeout(marked.current.timer);
+  }, []);
   const tabs = tabsOf(workspace);
   const tab = tabs.find(({ name }) => name === shown[workspace]) ?? tabs[0];
+  const tabName = tab?.name;
+  const drawnNow = !collapsed || peek;
+  useEffect(() => {
+    const asked = pending.current;
+    if (asked === null || asked.workspace !== workspace || asked.tab !== tabName || !drawnNow || root.current === null) return;
+    pending.current = null;
+    const found = drawnEntry(root.current, asked.entry);
+    if (found === null) return;
+    if (marked.current !== null) {
+      clearTimeout(marked.current.timer);
+      marked.current.element.classList.remove("ribbon-found");
+    }
+    found.classList.add("ribbon-found");
+    marked.current = { element: found, timer: setTimeout(() => found.classList.remove("ribbon-found"), FOUND_MS) };
+    if (asked.focus) found.querySelector<HTMLElement>("select, input, button:not(:disabled)")?.focus();
+  });
   if (tab === undefined) return null;
   const id = (name: string) => `ribbon-tab-${workspace}-${name.toLowerCase()}`;
   const model = workspace === "model";

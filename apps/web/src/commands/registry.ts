@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The command registry (SPEC 13.3, M19.1): every ribbon command, once. The ribbon is drawn from
-// it, and the command search, the keyboard map and the greyed state of what is planned will be
-// (M19.2b, M19.10, M19.12a), so they cannot drift apart.
+// The command registry (SPEC 13.3, M19.1): every ribbon command, once. The ribbon, the greyed
+// state of what is planned (M19.2b), the keyboard map (M19.12a) and the command search (M19.10,
+// commands/search.ts) are all drawn from it, so they cannot drift apart.
 //
 // The entries stand in the order of SPEC 13.3: workspace by workspace, and in each group as 13.3
 // lists its commands. The ribbon draws a group's entries in this order (M19.2a). Since M19.2b it

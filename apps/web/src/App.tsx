@@ -43,10 +43,12 @@ import { TestJobs } from "./jobs/TestJobs";
 import { inField, keyName, shellKeyOf } from "./commands/keys";
 import { commandOfKey } from "./commands/keymap";
 import { advancedChanges, DEFAULT_MODE, ModeContext, modeOf } from "./commands/modes";
+import { choiceOf } from "./commands/search";
 import { type SelectionFilter, takesOf } from "./commands/selection";
-import type { WorkbenchContext, Workspace } from "./commands/types";
+import type { RegistryEntry, WorkbenchContext, Workspace } from "./commands/types";
 import { placeOf, workspaceEntry, workspaceMarks, workspaceOfKey } from "./commands/workspaces";
 import { AppHeader, WorkspaceSwitcher } from "./layout/AppHeader";
+import { CommandSearch, CommandSearchButton } from "./layout/CommandSearch";
 import { Dock, type DockTab, MessagePop, usePoppedMessages } from "./layout/Dock";
 import { KeyboardMap } from "./layout/KeyboardMap";
 import { ModelInfo } from "./layout/ModelInfo";
@@ -56,7 +58,8 @@ import { AppMenu, HelpMenu, UserMenu } from "./layout/HeaderMenus";
 import { countsOf, type Message, messagesOf, warnedRows } from "./layout/messages";
 import { UsageMeter } from "./layout/UsageMeter";
 import { useResultCommands } from "./layout/ResultRibbon";
-import { Ribbon } from "./layout/Ribbon";
+import { type Reveal, Ribbon } from "./layout/Ribbon";
+import { useToast } from "./ui/Toasts";
 import { SettingsPanel } from "./layout/SettingsPanel";
 import { geometryMarks, SimulationTree } from "./layout/SimulationTree";
 import { engineText, selectionText, StatusBar } from "./layout/StatusBar";
@@ -649,6 +652,11 @@ function Workbench({
   // press asks again.
   const [keyboardMapOpen, setKeyboardMapOpen] = useState(false);
   const [modelInfoOpen, setModelInfoOpen] = useState(false);
+  // Command search (SPEC 13.5; M19.10, ADR-209): the dialog open over the workbench, and the
+  // command it chose last, which the ribbon brings forward.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [reveal, setReveal] = useState<Reveal | null>(null);
+  const toast = useToast();
   const [renameAsked, setRenameAsked] = useState(0);
   const [findAsked, setFindAsked] = useState(0);
   const [dockOpen, setDockOpen] = useState(false);
@@ -1436,6 +1444,10 @@ function Workbench({
       if (inField(event.target)) return;
       const shell = shellKeyOf(event);
       switch (shell?.id) {
+        case "shell.search":
+          event.preventDefault();
+          setSearchOpen(true);
+          return;
         case "shell.full":
           event.preventDefault();
           setViewerFull((was) => !was);
@@ -1744,6 +1756,28 @@ function Workbench({
   };
   keyContext.current = { context: commandContext, mode };
 
+  // The run's commands as the ribbon has them: while a run with results is shown.
+  const shownResults = commandContext.hasResults ? resultCommands : null;
+
+  /**
+   * A command chosen in the search (SPEC 13.5): the workbench moves to its workspace and the
+   * ribbon brings its tab forward and marks it, then it starts as its button does; a list is
+   * given the keys. What cannot start now says why.
+   */
+  function chooseCommand(entry: RegistryEntry) {
+    const choice = choiceOf(entry, workspace, commandContext, shownResults);
+    setWorkspace(choice.workspace);
+    setReveal((was) => ({
+      workspace: choice.workspace,
+      tab: choice.tab,
+      entry: entry.id,
+      focus: entry.kind === "control",
+      at: (was?.at ?? 0) + 1,
+    }));
+    if (choice.reason !== null) toast.show(choice.reason, "problem");
+    choice.start?.();
+  }
+
   return (
     <ModeContext.Provider value={mode}>
     <UnitSystemProvider value={unitSystem}>
@@ -1759,6 +1793,7 @@ function Workbench({
         appMenu={<AppMenu context={commandContext} projectId={projectId} onOpenProject={onOpenProject} onProjectPage={onProjectPage} />}
         meter={user === null ? undefined : <UsageMeter onOpen={onUsage} refresh={runs.latest?.status} />}
         switcher={<WorkspaceSwitcher workspace={workspace} marks={marks} onChange={setWorkspace} />}
+        search={<CommandSearchButton onOpen={() => setSearchOpen(true)} />}
         help={<HelpMenu context={commandContext} />}
         userMenu={userMenu}
         theme={theme}
@@ -1788,9 +1823,10 @@ function Workbench({
         {...commandContext}
         workspace={workspace}
         place={placeOf(ribbonItem, spec, hasResults)}
-        results={resultCommands}
+        results={shownResults}
         collapsed={ribbonCollapsed}
         onCollapsedChange={setRibbonCollapsed}
+        reveal={reveal}
       />
       <SimulationTree
         projectName={project.state.kind === "open" ? project.state.project.name : null}
@@ -1935,6 +1971,15 @@ function Workbench({
         />
       )}
       {keyboardMapOpen && <KeyboardMap onClose={() => setKeyboardMapOpen(false)} />}
+      {searchOpen && (
+        <CommandSearch
+          shown={workspace}
+          workbench={commandContext}
+          results={shownResults}
+          onChoose={chooseCommand}
+          onClose={() => setSearchOpen(false)}
+        />
+      )}
       {modelInfoOpen && setup.kind === "open" && (
         <ModelInfo
           rows={modelInfo({
