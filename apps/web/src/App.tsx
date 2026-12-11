@@ -41,6 +41,7 @@ import { VisitorHome } from "./home/VisitorHome";
 import { storeThumbnail } from "./home/thumbnail";
 import { TestJobs } from "./jobs/TestJobs";
 import { advancedChanges, DEFAULT_MODE, ModeContext, modeOf } from "./commands/modes";
+import { type SelectionFilter, takesOf } from "./commands/selection";
 import type { WorkbenchContext, Workspace } from "./commands/types";
 import { placeOf, workspaceEntry, workspaceMarks, workspaceOfKey } from "./commands/workspaces";
 import { AppHeader, WorkspaceSwitcher } from "./layout/AppHeader";
@@ -588,8 +589,12 @@ function Workbench({
   // Edges picked in the viewer while a local size on edges is open (M2.8), or a support picking
   // edges (ADR-105).
   const [edgeSelection, setEdgeSelection] = useState<ReadonlySet<number>>(new Set());
-  // Whether an open fixed support or prescribed displacement picks edges instead of faces.
-  const [supportPicksEdges, setSupportPicksEdges] = useState(false);
+  // Bodies and vertices picked in the viewer (M19.11a); no panel takes them yet.
+  const [bodySelection, setBodySelection] = useState<ReadonlySet<number>>(new Set());
+  const [vertexSelection, setVertexSelection] = useState<ReadonlySet<number>>(new Set());
+  // The selection filter last chosen (M19.11a): the viewer picks with it where it applies. A
+  // fixed support or prescribed displacement's Faces or Edges choice is the same choice.
+  const [filter, setFilter] = useState<SelectionFilter>("faces");
   // The tree item whose settings are shown: "geometry", a group, or a spec item's id.
   // The open item; "mesh" stands for the mesh runs use (M15.2), which `selected` below names.
   const [picked, setSelected] = useState("geometry");
@@ -643,6 +648,8 @@ function Workbench({
     void geometryId;
     setSelection(new Set());
     setEdgeSelection(new Set());
+    setBodySelection(new Set());
+    setVertexSelection(new Set());
   }, [geometryId]);
 
   // Once the lists are loaded, the newest simulation opens with its geometry, or else the newest geometry.
@@ -933,7 +940,9 @@ function Workbench({
     if (support !== undefined) {
       const edges = supportEdges(support);
       setEdgeSelection(new Set(edges));
-      setSupportPicksEdges(edges.length > 0 && support.faces.length === 0);
+      if (support.type === "fixed" || support.type === "displacement") {
+        setFilter(edges.length > 0 && support.faces.length === 0 ? "edges" : "faces");
+      }
     }
     else if (local?.scope === "bodies") setSelection(new Set(bodyFaces(local)));
     const faces = facesOf(spec, id);
@@ -1272,8 +1281,8 @@ function Workbench({
           selection={selection}
           edgeSelection={edgeSelection}
           edgesAvailable={setup.kind === "open" && setup.topology.edges !== undefined}
-          pickEdges={supportPicksEdges}
-          onPickEdgesChange={setSupportPicksEdges}
+          pickEdges={filter === "edges"}
+          onPickEdgesChange={(edges) => setFilter(edges ? "edges" : "faces")}
           onChange={change}
         />
       );
@@ -1576,9 +1585,8 @@ function Workbench({
     geometry === null ? null : { mark: geometryMarks[geometry.status], notes: geometry.status === "failed" && geometry.problem ? [geometry.problem] : [] },
   );
   const triad = spec === null ? null : shownTriad(spec, selected);
-  const openSupport = spec?.supports.find((s) => s.id === selected);
-  const pickingSupportEdges =
-    supportPicksEdges && (openSupport?.type === "fixed" || openSupport?.type === "displacement");
+  // What the open panel takes from the viewer, which decides the selection filters that apply.
+  const takes = showGeometry ? null : takesOf(spec, selected);
 
   // What the registry's commands read and call: the ribbon's, and the title bar's menus'.
   const commandContext: WorkbenchContext = {
@@ -1713,9 +1721,15 @@ function Workbench({
         result={showsResults ? { run, ...shownChoice, units: resultUnits } : null}
         selection={selection}
         onSelectionChange={setSelection}
-        pickEdges={!showGeometry && spec !== null && (localSizeOf(spec, selected)?.scope === "edges" || pickingSupportEdges)}
+        takes={takes}
+        filter={filter}
+        onFilterChange={setFilter}
         edgeSelection={edgeSelection}
         onEdgeSelectionChange={setEdgeSelection}
+        bodySelection={bodySelection}
+        onBodySelectionChange={setBodySelection}
+        vertexSelection={vertexSelection}
+        onVertexSelectionChange={setVertexSelection}
         simulationId={setup.kind === "open" ? setup.id : null}
         onResultChange={(next) => setResultChoice((was) => ({ ...was, ...next }))}
         onSignedOut={signedOut}
@@ -1843,7 +1857,7 @@ function Workbench({
               problem={project.problem}
             />
           ),
-          selection: selectionText(selection.size, edgeSelection.size),
+          selection: selectionText(selection.size, edgeSelection.size, bodySelection.size, vertexSelection.size),
           jobs: <JobStrip jobs={projectJobs.jobs} problem={projectJobs.problem} onOpen={openJob} />,
           counts: countsOf(messages),
           onMessages: () => {

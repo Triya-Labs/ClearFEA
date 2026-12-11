@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { emptySimulationSpec, type GeometryView, type RunView, type ViewLegend } from "@clearfea/spec";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -12,9 +12,10 @@ import {
   type ViewerCapture,
   type ViewerTools,
 } from "../src/layout/Viewer";
+import type { SelectionFilter } from "../src/commands/selection";
 import { NO_VIDEO } from "../src/viewer/capture";
 import type { DisplayMesh } from "../src/viewer/displayMesh";
-import type { CameraView, Cut, Marker, ModelViewEvents, Overlay, SwingOptions } from "../src/viewer/ModelView";
+import type { CameraView, Cut, Marker, ModelViewEvents, Overlay, PickMode, SwingOptions, VertexPoint } from "../src/viewer/ModelView";
 import { bandColours, type Quantity } from "../src/viewer/resultFields";
 import { readFixture } from "./fixtures";
 import { encodeFields, twoFacesFields } from "./resultFiles";
@@ -30,6 +31,13 @@ type Recorded = {
   /** Each setEdges call: the edge tags drawn, or null for none. */
   edges: (number[] | null)[];
   edgeSelections: number[][];
+  /** Each setPickMode call, the faces' bodies, the body selections, the vertices drawn and the
+   * vertex selections (M19.11a). */
+  modes: PickMode[];
+  bodies: Map<number, number>;
+  bodySelections: number[][];
+  vertices: (number[] | null)[];
+  vertexSelections: number[][];
   /** Each setMarkers call. */
   markers: Marker[][];
   /** Each setCut call (M3.4). */
@@ -55,7 +63,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     record: Recorded;
     constructor(_host: HTMLElement, events: ModelViewEvents) {
       if (scene.failToStart) throw new Error("no WebGL");
-      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], swings: [], swingOptions: [], colours: [], overlays: [], disposed: false };
+      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], swings: [], swingOptions: [], colours: [], overlays: [], disposed: false };
       scene.instances.push(this.record);
     }
     setMesh(mesh: DisplayMesh, _edges?: string, _keep?: boolean, bands?: Float32Array) {
@@ -70,6 +78,21 @@ vi.mock("../src/viewer/ModelView", () => ({
     }
     setEdgeSelection(tags: ReadonlySet<number>) {
       this.record.edgeSelections.push([...tags]);
+    }
+    setPickMode(mode: PickMode) {
+      this.record.modes.push(mode);
+    }
+    setBodies(bodyOfFace: ReadonlyMap<number, number>) {
+      this.record.bodies = new Map(bodyOfFace);
+    }
+    setBodySelection(tags: ReadonlySet<number>) {
+      this.record.bodySelections.push([...tags]);
+    }
+    setVertices(vertices: readonly VertexPoint[] | null) {
+      this.record.vertices.push(vertices === null ? null : vertices.map((v) => v.tag));
+    }
+    setVertexSelection(tags: ReadonlySet<number>) {
+      this.record.vertexSelections.push([...tags]);
     }
     setArrows() {}
     setMarkers(markers: Marker[]) {
@@ -375,8 +398,11 @@ describe("result view", () => {
     expect(coordinates).toEqual([0, 1, 2, 3, 4, 5, 6].map((v) => Math.fround(v / 6)));
     // Undeformed: positions as in the surface file.
     expect(view?.meshes.at(-1)?.positions).toEqual(new Float32Array(readPositions()));
-    // While results show, the face selection bar gives way to the legend.
+    // While results show, the face selection bar gives way to the legend, and nothing is picked:
+    // no selection filter applies (M19.11a), and a click probes as on faces.
     expect(screen.queryByLabelText("Selected faces")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Selection filter" })).toBeNull();
+    expect(view?.modes.at(-1)).toBe("faces");
   });
 
   it("draws displacement on the shape deformed at true scale or exaggerated", async () => {
@@ -1234,5 +1260,239 @@ describe("modal results (M6.2)", () => {
     const asked = fetchMock.mock.calls.map(([path]) => String(path));
     expect(asked.filter((path) => path.includes("nodes?"))).toEqual(["/api/runs/r1/nodes?field=mode2"]);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("selection filter (M19.11a)", () => {
+  // Two bodies, a face each, and the edges of a corner and a full circle: vertices 1 to 4 are
+  // where those edges end, the circle's one where its polyline starts.
+  const parts = {
+    ...topology,
+    bodies: [
+      { tag: 1, name: "Base", faces: [3], volume: 0.0001 },
+      { tag: 2, faces: [7], volume: 0.00005 },
+    ],
+    faces: topology.faces.map((face) => ({ ...face, bodies: [face.tag === 3 ? 1 : 2] })),
+    edges: [
+      { tag: 5, length: 0.1, bbox: [0, 0, 0, 0.1, 0, 0], faces: [3], points: [0, 0, 0, 0.1, 0, 0] },
+      { tag: 6, length: 0.05, bbox: [0.1, 0, 0, 0.1, 0.05, 0], faces: [3, 7], points: [0.1, 0, 0, 0.1, 0.05, 0] },
+      { tag: 8, length: 0.0314, bbox: [0.04, 0.015, 0, 0.06, 0.035, 0], faces: [7], points: [0.06, 0.025, 0, 0.05, 0.035, 0, 0.04, 0.025, 0, 0.06, 0.025, 0] },
+    ],
+  };
+  const routes = {
+    "/api/geometries/g1/display": { status: 200, bytes: display },
+    "/api/geometries/g1/topology": { status: 200, json: parts },
+  };
+
+  /** The viewer with every selection and the filter held in state, as the app holds them. */
+  function Picking({ takes = null, start = "faces" }: { takes?: readonly SelectionFilter[] | null; start?: SelectionFilter }) {
+    const [faces, setFaces] = useState<ReadonlySet<number>>(new Set());
+    const [edges, setEdges] = useState<ReadonlySet<number>>(new Set());
+    const [bodies, setBodies] = useState<ReadonlySet<number>>(new Set());
+    const [vertices, setVertices] = useState<ReadonlySet<number>>(new Set());
+    const [filter, setFilter] = useState<SelectionFilter>(start);
+    return (
+      <>
+        <input aria-label="A field" />
+        <Viewer
+          geometry={geometry({ bodyCount: 2 })}
+          selection={faces}
+          onSelectionChange={setFaces}
+          takes={takes}
+          filter={filter}
+          onFilterChange={setFilter}
+          edgeSelection={edges}
+          onEdgeSelectionChange={setEdges}
+          bodySelection={bodies}
+          onBodySelectionChange={setBodies}
+          vertexSelection={vertices}
+          onVertexSelectionChange={setVertices}
+          onSignedOut={() => {}}
+        />
+      </>
+    );
+  }
+  const filterTool = (name: string) =>
+    within(screen.getByRole("group", { name: "Selection filter" })).getByRole("button", { name });
+  const pressed = () =>
+    within(screen.getByRole("group", { name: "Selection filter" }))
+      .getAllByRole("button")
+      .filter((button) => button.getAttribute("aria-pressed") === "true")
+      .map((button) => button.textContent);
+
+  it("offers Body, Face, Edge and Vertex on the toolbar with faces in force, and picks whole bodies on Body", async () => {
+    serve(routes);
+    render(<Picking />);
+    await screen.findByText(/Click a face/);
+    expect(pressed()).toEqual(["Face"]);
+    expect(filterTool("Body").getAttribute("title")).toBe("Click picks whole bodies (Ctrl+B or 1)");
+    const view = scene.instances[0];
+    expect(view?.modes.at(-1)).toBe("faces");
+    // Each face is known by its body, so a hover or click on it is its body's.
+    expect([...(view?.bodies ?? [])]).toEqual([
+      [3, 1],
+      [7, 2],
+    ]);
+    fireEvent.click(filterTool("Body"));
+    expect(pressed()).toEqual(["Body"]);
+    expect(view?.modes.at(-1)).toBe("bodies");
+    expect(screen.getByText(/Click a body to select it/)).toBeTruthy();
+    act(() => view?.events.onHover(1));
+    expect(screen.getByText("Base, 100000 mm³, 1 face")).toBeTruthy();
+    act(() => view?.events.onPick(1));
+    act(() => view?.events.onPick(2));
+    expect(screen.getByRole("region", { name: "Selected bodies" }).textContent).toContain("2 bodies selected: Base, Body 2");
+    expect(view?.bodySelections.at(-1)?.sort()).toEqual([1, 2]);
+    // The faces' own selection is left as it was.
+    expect(view?.selections.at(-1)).toEqual([]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(view?.bodySelections.at(-1)).toEqual([]);
+  });
+
+  it("chooses a filter with Ctrl+B, Ctrl+F, Ctrl+E, Ctrl+P and 1 to 4, in place of the browser's own keys", async () => {
+    serve(routes);
+    render(<Picking />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    // Ctrl+E draws the geometry's edges and picks them; fireEvent says false when the browser's
+    // own use of the key was prevented.
+    expect(fireEvent.keyDown(window, { key: "e", code: "KeyE", ctrlKey: true })).toBe(false);
+    expect(pressed()).toEqual(["Edge"]);
+    expect(view?.modes.at(-1)).toBe("edges");
+    expect(view?.edges.at(-1)).toEqual([5, 6, 8]);
+    expect(fireEvent.keyDown(window, { key: "p", code: "KeyP", ctrlKey: true })).toBe(false);
+    expect(pressed()).toEqual(["Vertex"]);
+    expect(view?.edges.at(-1)).toBeNull();
+    expect(view?.vertices.at(-1)).toEqual([1, 2, 3, 4]);
+    expect(fireEvent.keyDown(window, { key: "b", code: "KeyB", ctrlKey: true })).toBe(false);
+    expect(pressed()).toEqual(["Body"]);
+    expect(view?.vertices.at(-1)).toBeNull();
+    expect(fireEvent.keyDown(window, { key: "f", code: "KeyF", ctrlKey: true })).toBe(false);
+    expect(pressed()).toEqual(["Face"]);
+    for (const [key, name] of [
+      ["3", "Edge"],
+      ["4", "Vertex"],
+      ["1", "Body"],
+      ["2", "Face"],
+    ] as const) {
+      fireEvent.keyDown(window, { key, code: `Digit${key}` });
+      expect(pressed()).toEqual([name]);
+    }
+    // The number pad's 1 is a view (M19.11d), and no key fires while a field is typed in.
+    fireEvent.keyDown(window, { key: "1", code: "Numpad1" });
+    expect(pressed()).toEqual(["Face"]);
+    expect(fireEvent.keyDown(screen.getByLabelText("A field"), { key: "e", code: "KeyE", ctrlKey: true })).toBe(true);
+    fireEvent.keyDown(screen.getByLabelText("A field"), { key: "3", code: "Digit3" });
+    expect(pressed()).toEqual(["Face"]);
+  });
+
+  it("picks a vertex where edges end, and names it with its position", async () => {
+    serve(routes);
+    render(<Picking start="vertices" />);
+    await screen.findByText(/Click a vertex to select it/);
+    const view = scene.instances[0];
+    act(() => view?.events.onHover(2));
+    expect(screen.getByText("Vertex 2, at (100, 0, 0) mm")).toBeTruthy();
+    act(() => view?.events.onPick(2));
+    expect(screen.getByRole("region", { name: "Selected vertices" }).textContent).toContain("1 vertex selected: 2");
+    expect(view?.vertexSelections.at(-1)).toEqual([2]);
+  });
+
+  it("selects everything shown of the filter in force with Ctrl+A, and leaves Ctrl+A to a field", async () => {
+    serve(routes);
+    render(<Picking />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    expect(fireEvent.keyDown(window, { key: "a", code: "KeyA", ctrlKey: true })).toBe(false);
+    expect(view?.selections.at(-1)?.sort()).toEqual([3, 7]);
+    fireEvent.keyDown(window, { key: "3", code: "Digit3" });
+    fireEvent.keyDown(window, { key: "a", code: "KeyA", ctrlKey: true });
+    expect(view?.edgeSelections.at(-1)?.sort()).toEqual([5, 6, 8]);
+    fireEvent.keyDown(window, { key: "4", code: "Digit4" });
+    fireEvent.keyDown(window, { key: "a", code: "KeyA", ctrlKey: true });
+    expect(view?.vertexSelections.at(-1)?.sort()).toEqual([1, 2, 3, 4]);
+    expect(fireEvent.keyDown(screen.getByLabelText("A field"), { key: "a", code: "KeyA", ctrlKey: true })).toBe(true);
+  });
+
+  it("lists what is selected with its sizes and total on I, and closes on I again", async () => {
+    serve(routes);
+    render(<Picking />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    fireEvent.keyDown(window, { key: "i", code: "KeyI" });
+    expect(screen.getByRole("region", { name: "Selection information" }).textContent).toContain("No faces selected");
+    act(() => view?.events.onPick(3));
+    act(() => view?.events.onPick(7));
+    const faces = screen.getByRole("region", { name: "Selection information" });
+    expect(faces.textContent).toContain("2 faces, 10000 mm² in all");
+    expect(within(faces).getAllByRole("row").map((row) => row.textContent)).toEqual([
+      "FaceTypeArea (mm²)Body",
+      "3plane5000Base",
+      "7cylinder5000Body 2",
+    ]);
+    fireEvent.keyDown(window, { key: "i", code: "KeyI" });
+    expect(screen.queryByRole("region", { name: "Selection information" })).toBeNull();
+
+    // The selection bar opens it too; edges list their length and faces, vertices their position.
+    fireEvent.keyDown(window, { key: "3", code: "Digit3" });
+    act(() => view?.events.onPick(5));
+    act(() => view?.events.onPick(6));
+    fireEvent.click(screen.getByRole("button", { name: "Information" }));
+    const edges = screen.getByRole("region", { name: "Selection information" });
+    expect(edges.textContent).toContain("2 edges, 150 mm in all");
+    expect(within(edges).getAllByRole("row").map((row) => row.textContent)).toEqual([
+      "EdgeLength (mm)Faces",
+      "51003",
+      "6503, 7",
+    ]);
+    fireEvent.keyDown(window, { key: "4", code: "Digit4" });
+    act(() => view?.events.onPick(4));
+    const vertices = screen.getByRole("region", { name: "Selection information" });
+    expect(within(vertices).getAllByRole("row").map((row) => row.textContent)).toEqual([
+      "Vertexx (mm)y (mm)z (mm)",
+      "460250",
+    ]);
+    fireEvent.keyDown(window, { key: "1", code: "Digit1" });
+    act(() => view?.events.onPick(1));
+    expect(screen.getByRole("region", { name: "Selection information" }).textContent).toContain("1 body, 100000 mm³ in all");
+  });
+
+  it("keeps faces in force for a panel that takes faces only, whatever was chosen, and greys the rest with the reason", async () => {
+    serve(routes);
+    render(<Picking takes={["faces"]} start="edges" />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    expect(pressed()).toEqual(["Face"]);
+    expect(view?.modes.at(-1)).toBe("faces");
+    expect(view?.edges.at(-1) ?? null).toBeNull();
+    for (const name of ["Body", "Edge", "Vertex"]) {
+      expect((filterTool(name) as HTMLButtonElement).disabled).toBe(true);
+      expect(filterTool(name).getAttribute("title")).toBe("The open panel takes faces only.");
+    }
+    expect(filterTool("Face").getAttribute("title")).toBe("Click picks faces (Ctrl+F or 2). The only filter the open panel takes");
+    // A key for a filter that does not apply changes nothing, and a click still picks a face.
+    fireEvent.keyDown(window, { key: "e", code: "KeyE", ctrlKey: true });
+    expect(pressed()).toEqual(["Face"]);
+    act(() => view?.events.onPick(7));
+    expect(view?.selections.at(-1)).toEqual([7]);
+    expect(view?.edgeSelections.at(-1) ?? []).toEqual([]);
+  });
+
+  it("puts edges in force by themselves for a panel that takes edges only", async () => {
+    serve(routes);
+    render(<Picking takes={["edges"]} />);
+    await screen.findByText(/Click an edge/);
+    expect(pressed()).toEqual(["Edge"]);
+    expect(scene.instances[0]?.edges.at(-1)).toEqual([5, 6, 8]);
+  });
+
+  it("offers bodies and faces alone on a geometry imported before its edges were kept", async () => {
+    serve(shown);
+    render(<Picking />);
+    await screen.findByText(/Click a face/);
+    expect((filterTool("Edge") as HTMLButtonElement).disabled).toBe(true);
+    expect((filterTool("Vertex") as HTMLButtonElement).disabled).toBe(true);
+    expect(filterTool("Edge").getAttribute("title")).toMatch(/imported before edges could be picked. Upload the STEP file again/);
+    expect((filterTool("Body") as HTMLButtonElement).disabled).toBe(false);
   });
 });

@@ -24,6 +24,11 @@ vi.mock("../src/viewer/ModelView", () => ({
     setMesh() {}
     setSelection() {}
     setEdges() {}
+    setPickMode() {}
+    setBodies() {}
+    setBodySelection() {}
+    setVertices() {}
+    setVertexSelection() {}
     setEdgeSelection() {}
     setMarkers() {}
     setArrows() {}

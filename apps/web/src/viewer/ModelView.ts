@@ -19,7 +19,9 @@
 // viewer (UI redesign, ADR-094) also draws on a transparent canvas over a gradient, tells
 // listeners where the camera points (the view cube and axis triad), offers display styles, and
 // with a cut plane fills the cut with a cap and outlines the plane, so a geometry or mesh can be
-// sectioned before it is solved.
+// sectioned before it is solved. The selection filter (M19.11a, ADR-199) says what a click picks:
+// whole bodies (a face's body, painted all at once), faces, the geometry's edges, or its
+// vertices, drawn as dots where the edges end.
 
 import {
   AmbientLight,
@@ -38,6 +40,8 @@ import {
   LineBasicMaterial,
   LineSegments,
   Group,
+  Points,
+  PointsMaterial,
   Mesh,
   type Material,
   MeshBasicMaterial,
@@ -59,6 +63,7 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { type DisplayFace, type DisplayMesh, faceAtTriangle, faceOutlines, triangleEdges } from "./displayMesh";
 import { type EdgePolyline, type EdgeSegments, edgeSegments, nearestEdge } from "./edges";
+import { nearestPoint } from "./vertices";
 import { BAND_COLOURS, nearestCorner, SWING_PERIOD_MS } from "./resultFields";
 import type { Plane } from "./section";
 
@@ -135,6 +140,21 @@ function bandTexture(colours: readonly string[]): DataTexture {
   return texture;
 }
 
+/** A white disc on a clear square, so the vertices' dots are round. */
+function dotTexture(): DataTexture {
+  const size = 32;
+  const texels = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const inside = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) <= size / 2 - 1;
+      texels.set([255, 255, 255, inside ? 255 : 0], (y * size + x) * 4);
+    }
+  }
+  const texture = new DataTexture(texels, size, size);
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** The direction the camera looks from by default. */
 export const ISOMETRIC: readonly [number, number, number] = [1, 0.8, 1.2];
 
@@ -152,13 +172,22 @@ const EDGE_SLOP_PX = 10;
 const EDGE_WIDTH_PX = 2.5;
 const PICKED_EDGE_WIDTH_PX = 6;
 
-/** What a click picks: faces, or (while edges are shown, M2.8) edges. */
-export type PickMode = "faces" | "edges";
+/** Sizes of the vertices' dots on screen (M19.11a): every vertex, and the hovered and selected. */
+const VERTEX_SIZE_PX = 7;
+const PICKED_VERTEX_SIZE_PX = 12;
+
+/** What a click picks (the selection filter, M19.11a): bodies, faces, edges or vertices. Edges
+ * and vertices are picked among those given to setEdges and setVertices. */
+export type PickMode = "bodies" | "faces" | "edges" | "vertices";
+
+/** A vertex to draw and pick: its tag and position in metres. */
+export type VertexPoint = { tag: number; position: readonly [number, number, number] };
 
 export type ModelViewEvents = {
-  /** The face (or edge, in edge mode) under the pointer changed; null when there is none. */
+  /** The body, face, edge or vertex under the pointer changed, as the pick mode says; null when
+   * there is none. */
   onHover: (tag: number | null) => void;
-  /** A face (or edge, in edge mode) was clicked (not dragged). */
+  /** A body, face, edge or vertex was clicked (not dragged), as the pick mode says. */
   onPick: (tag: number) => void;
   /** While the model shows results, the surface was clicked: the vertex nearest the click. */
   onProbe?: (vertex: number) => void;
@@ -226,6 +255,17 @@ export class ModelView {
   private hoveredEdge: number | null = null;
   private selected = new Set<number>();
   private selectedEdges = new Set<number>();
+  /** Each face's body, for picking bodies; a face two bodies share counts as the first's. */
+  private bodyOfFace: ReadonlyMap<number, number> = new Map();
+  private hoveredBody: number | null = null;
+  private selectedBodies = new Set<number>();
+  private vertices: readonly VertexPoint[] | null = null;
+  private vertexDots: Points<BufferGeometry, PointsMaterial> | null = null;
+  /** The hovered and selected vertices, drawn again larger over vertexDots. */
+  private pickedVertexDots: Points<BufferGeometry, PointsMaterial> | null = null;
+  private dot: DataTexture | null = null;
+  private hoveredVertex: number | null = null;
+  private selectedVertices = new Set<number>();
   private pressedAt: { x: number; y: number } | null = null;
   private frame = 0;
   private bands: DataTexture | null = null;
@@ -464,12 +504,41 @@ export class ModelView {
   }
 
   /**
-   * Draws the geometry's edges over the model and picks edges instead of faces, or with null
-   * goes back to picking faces. Call after setMesh, which clears them.
+   * What a click picks (M19.11a): bodies, faces, edges (those given to setEdges) or vertices
+   * (those given to setVertices). Kept across setMesh. While the model shows results a click
+   * probes, whatever the mode.
+   */
+  setPickMode(mode: PickMode): void {
+    if (mode === this.mode) return;
+    this.setHovered(null);
+    this.setHoveredEdge(null);
+    this.setHoveredBody(null);
+    this.setHoveredVertex(null);
+    this.mode = mode;
+    this.paintAll();
+    this.requestRender();
+  }
+
+  /** Each face's body, for picking bodies. Kept across setMesh. */
+  setBodies(bodyOfFace: ReadonlyMap<number, number>): void {
+    this.bodyOfFace = new Map(bodyOfFace);
+    if (this.mode === "bodies") this.paintAll();
+    this.requestRender();
+  }
+
+  /** The bodies selected, painted while bodies are picked. */
+  setBodySelection(tags: ReadonlySet<number>): void {
+    this.selectedBodies = new Set(tags);
+    if (this.mode === "bodies") this.paintAll();
+    this.requestRender();
+  }
+
+  /**
+   * Draws the geometry's edges over the model, to be picked while the pick mode is edges, or with
+   * null draws none. Call after setMesh, which clears them.
    */
   setEdges(edges: readonly EdgePolyline[] | null): void {
     this.clearEdges();
-    this.mode = edges === null ? "faces" : "edges";
     if (edges !== null) {
       this.setHovered(null);
       this.edges = edgeSegments(edges);
@@ -486,6 +555,30 @@ export class ModelView {
   setEdgeSelection(tags: ReadonlySet<number>): void {
     this.selectedEdges = new Set(tags);
     this.paintEdges();
+    this.requestRender();
+  }
+
+  /**
+   * Draws the geometry's vertices as dots over the model, to be picked while the pick mode is
+   * vertices, or with null draws none. Call after setMesh, which clears them.
+   */
+  setVertices(vertices: readonly VertexPoint[] | null): void {
+    this.clearVertices();
+    this.vertices = vertices;
+    if (vertices !== null) {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new BufferAttribute(new Float32Array(vertices.flatMap((v) => [...v.position])), 3));
+      this.vertexDots = new Points(geometry, this.dotMaterial(VERTEX_SIZE_PX, false));
+      this.vertexDots.renderOrder = 1;
+      this.scene.add(this.vertexDots);
+      this.paintVertices();
+    }
+    this.requestRender();
+  }
+
+  setVertexSelection(tags: ReadonlySet<number>): void {
+    this.selectedVertices = new Set(tags);
+    this.paintVertices();
     this.requestRender();
   }
 
@@ -737,6 +830,7 @@ export class ModelView {
     this.controls.dispose();
     this.clearModel();
     this.bands?.dispose();
+    this.dot?.dispose();
     this.cameraListeners.clear();
     this.frameListeners.clear();
     this.renderer.dispose();
@@ -771,7 +865,63 @@ export class ModelView {
     this.edgeLines = null;
     this.edges = null;
     this.hoveredEdge = null;
-    this.mode = "faces";
+  }
+
+  /** A round dot `size` pixels across, whatever the distance, in the edge colour or the vertices' own. */
+  private dotMaterial(size: number, vertexColors: boolean): PointsMaterial {
+    this.dot ??= dotTexture();
+    return new PointsMaterial({
+      size,
+      sizeAttenuation: false,
+      map: this.dot,
+      alphaTest: 0.5,
+      vertexColors,
+      color: vertexColors ? 0xffffff : COLOURS.edge,
+    });
+  }
+
+  private clearPickedVertices(): void {
+    if (this.pickedVertexDots) {
+      this.scene.remove(this.pickedVertexDots);
+      this.pickedVertexDots.geometry.dispose();
+      this.pickedVertexDots.material.dispose();
+    }
+    this.pickedVertexDots = null;
+  }
+
+  private clearVertices(): void {
+    if (this.vertexDots) {
+      this.scene.remove(this.vertexDots);
+      this.vertexDots.geometry.dispose();
+      this.vertexDots.material.dispose();
+    }
+    this.clearPickedVertices();
+    this.vertexDots = null;
+    this.vertices = null;
+    this.hoveredVertex = null;
+  }
+
+  /** (Re)draws the hovered and selected vertices large, in their colours, over the others. */
+  private paintVertices(): void {
+    this.clearPickedVertices();
+    if (!this.vertices) return;
+    const positions: number[] = [];
+    const colours: number[] = [];
+    for (const vertex of this.vertices) {
+      const selected = this.selectedVertices.has(vertex.tag);
+      if (!selected && vertex.tag !== this.hoveredVertex) continue;
+      const colour =
+        vertex.tag === this.hoveredVertex ? (selected ? COLOURS.selectedHover : COLOURS.hover) : COLOURS.selected;
+      positions.push(...vertex.position);
+      colours.push(colour.r, colour.g, colour.b);
+    }
+    if (positions.length === 0) return;
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(new Float32Array(positions), 3));
+    geometry.setAttribute("color", new BufferAttribute(new Float32Array(colours), 3));
+    this.pickedVertexDots = new Points(geometry, this.dotMaterial(PICKED_VERTEX_SIZE_PX, true));
+    this.pickedVertexDots.renderOrder = 2;
+    this.scene.add(this.pickedVertexDots);
   }
 
   /** (Re)draws the hovered and selected edges wide, in their colours, over the others. */
@@ -1017,6 +1167,7 @@ export class ModelView {
   private clearModel(): void {
     this.clearArrows();
     this.clearEdges();
+    this.clearVertices();
     this.clearSection();
     this.clearOverlays();
     this.plane = null;
@@ -1035,6 +1186,7 @@ export class ModelView {
     this.mesh = null;
     this.facesByTag = new Map();
     this.hovered = null;
+    this.hoveredBody = null;
   }
 
   private fitCanvas(): void {
@@ -1115,6 +1267,13 @@ export class ModelView {
   }
 
   private colourOf(tag: number): Color {
+    // While bodies are picked, a face takes its body's colour; otherwise its own.
+    if (this.mode === "bodies") {
+      const body = this.bodyOfFace.get(tag);
+      const selected = body !== undefined && this.selectedBodies.has(body);
+      if (body !== undefined && body === this.hoveredBody) return selected ? COLOURS.selectedHover : COLOURS.hover;
+      return selected ? COLOURS.selected : COLOURS.face;
+    }
     const selected = this.selected.has(tag);
     if (tag === this.hovered) return selected ? COLOURS.selectedHover : COLOURS.hover;
     return selected ? COLOURS.selected : COLOURS.face;
@@ -1170,12 +1329,19 @@ export class ModelView {
     return faceAtTriangle(this.mesh, hit.faceIndex)?.tag ?? null;
   }
 
-  /** The tag of the visible edge nearest the pointer on screen, or null. */
-  private edgeAt(event: PointerEvent): number | null {
-    if (!this.edges) return null;
+  /** The body of the face under a pointer position, or null. */
+  private bodyAt(event: PointerEvent): number | null {
+    const face = this.faceAt(event);
+    return face === null ? null : (this.bodyOfFace.get(face) ?? null);
+  }
+
+  /**
+   * The pointer on the canvas, a projection of world points to it, and whether a point at a
+   * distance from the camera is hidden: when the surface under the pointer is clearly nearer.
+   */
+  private screen(event: PointerEvent) {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const pointer: [number, number] = [event.clientX - rect.left, event.clientY - rect.top];
-    // A point is hidden when the surface under the pointer is clearly nearer the camera.
     const surface = this.surfaceHit(event)?.distance ?? Number.POSITIVE_INFINITY;
     const radius = this.surface?.geometry.boundingSphere?.radius ?? 1;
     const point = new Vector3();
@@ -1186,7 +1352,38 @@ export class ModelView {
       if (point.z > 1) return null;
       return { x: ((point.x + 1) / 2) * rect.width, y: ((1 - point.y) / 2) * rect.height, depth };
     };
-    return nearestEdge(this.edges, pointer, EDGE_SLOP_PX, project, (depth) => depth > surface + radius * 0.01);
+    return { pointer, project, hidden: (depth: number) => depth > surface + radius * 0.01 };
+  }
+
+  /** The tag of the visible edge nearest the pointer on screen, or null. */
+  private edgeAt(event: PointerEvent): number | null {
+    if (!this.edges) return null;
+    const { pointer, project, hidden } = this.screen(event);
+    return nearestEdge(this.edges, pointer, EDGE_SLOP_PX, project, hidden);
+  }
+
+  /** The tag of the visible vertex nearest the pointer on screen, or null. */
+  private vertexTagAt(event: PointerEvent): number | null {
+    if (!this.vertices) return null;
+    const { pointer, project, hidden } = this.screen(event);
+    return nearestPoint(this.vertices, pointer, EDGE_SLOP_PX, project, hidden);
+  }
+
+  private setHoveredBody(tag: number | null): void {
+    if (tag === this.hoveredBody) return;
+    const previous = this.hoveredBody;
+    this.hoveredBody = tag;
+    for (const [face, body] of this.bodyOfFace) if (body === previous || body === tag) this.paintFace(face);
+    this.requestRender();
+    if (this.mode === "bodies") this.events.onHover(tag);
+  }
+
+  private setHoveredVertex(tag: number | null): void {
+    if (tag === this.hoveredVertex) return;
+    this.hoveredVertex = tag;
+    this.paintVertices();
+    this.requestRender();
+    if (this.mode === "vertices") this.events.onHover(tag);
   }
 
   private setHoveredEdge(tag: number | null): void {
@@ -1194,7 +1391,7 @@ export class ModelView {
     this.hoveredEdge = tag;
     this.paintEdges();
     this.requestRender();
-    this.events.onHover(tag);
+    if (this.mode === "edges") this.events.onHover(tag);
   }
 
   private setHovered(tag: number | null): void {
@@ -1204,19 +1401,25 @@ export class ModelView {
     if (previous !== null) this.paintFace(previous);
     if (tag !== null) this.paintFace(tag);
     this.requestRender();
-    this.events.onHover(tag);
+    if (this.mode === "faces") this.events.onHover(tag);
+  }
+
+  /** Hovers what the pick mode picks under the pointer, or nothing with null. */
+  private hoverAt(event: PointerEvent | null): void {
+    if (this.mode === "edges") this.setHoveredEdge(event === null ? null : this.edgeAt(event));
+    else if (this.mode === "vertices") this.setHoveredVertex(event === null ? null : this.vertexTagAt(event));
+    else if (this.mode === "bodies" && this.picking) this.setHoveredBody(event === null ? null : this.bodyAt(event));
+    else this.setHovered(event === null ? null : this.faceAt(event));
   }
 
   private readonly pointerMove = (event: PointerEvent) => {
     // While a button is held the user is orbiting or panning; leave the hover alone.
     if (event.buttons !== 0) return;
-    if (this.mode === "edges") this.setHoveredEdge(this.edgeAt(event));
-    else this.setHovered(this.faceAt(event));
+    this.hoverAt(event);
   };
 
   private readonly pointerLeave = () => {
-    if (this.mode === "edges") this.setHoveredEdge(null);
-    else this.setHovered(null);
+    this.hoverAt(null);
   };
 
   private readonly pointerDown = (event: PointerEvent) => {
@@ -1232,6 +1435,18 @@ export class ModelView {
       const edge = this.edgeAt(event);
       this.setHoveredEdge(edge);
       if (edge !== null && this.picking) this.events.onPick(edge);
+      return;
+    }
+    if (this.mode === "vertices") {
+      const vertex = this.vertexTagAt(event);
+      this.setHoveredVertex(vertex);
+      if (vertex !== null && this.picking) this.events.onPick(vertex);
+      return;
+    }
+    if (this.mode === "bodies" && this.picking) {
+      const body = this.bodyAt(event);
+      this.setHoveredBody(body);
+      if (body !== null) this.events.onPick(body);
       return;
     }
     if (!this.picking) {

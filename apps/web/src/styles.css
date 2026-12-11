@@ -2454,6 +2454,25 @@ fieldset.field {
   box-shadow: var(--focus);
 }
 
+/* The selection filter (M19.11a): its four tools, set off from the view tools below them. */
+.viewer-filter {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 4px;
+  margin: 0 0 2px;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.tool:disabled {
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 /* The checkbox covers its tool, so a click anywhere on the tool lands on it. */
 .tool-check {
   position: absolute;
@@ -3426,6 +3445,10 @@ details > summary {
 
 .viewer-statistics dd .viewer-hint {
   display: block;
+}
+
+.viewer-information-count {
+  font-variant-numeric: tabular-nums;
 }
 
 .viewer-statistics-bodies {

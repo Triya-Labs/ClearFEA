@@ -20,6 +20,9 @@
 // read through the link instead of the owner's routes. Since the UI redesign (ADR-094) the
 // controls float over the model: a view cube and axis triad, a toolbar with display styles, and
 // a cut plane that sections the geometry and mesh too (filled with a cap) as well as results.
+// The selection filter (M19.11a, ADR-199) on the toolbar, Ctrl+B, Ctrl+F, Ctrl+E, Ctrl+P or the
+// keys 1 to 4 say whether a click picks bodies, faces, edges or vertices, among what the open
+// panel takes; Ctrl+A selects all that is shown of the filter and I lists what is selected.
 
 import type {
   Axes,
@@ -32,6 +35,7 @@ import type {
   RunView,
   SavedView,
   Topology,
+  TopologyBody,
   TopologyEdge,
   TopologyFace,
   ViewCut,
@@ -44,6 +48,7 @@ import {
   Crosshair,
   Expand,
   Eye,
+  Info,
   Layers3,
   Maximize,
   Shrink,
@@ -56,6 +61,16 @@ import { fetchDisplayMesh, fetchTopology } from "../api/geometries";
 import { fetchMeshDisplay } from "../api/meshes";
 import type { ApiResult } from "../api/request";
 import { fetchRunFields, fetchRunMesh, fetchRunNodeField, fetchRunSurface } from "../api/runs";
+import {
+  filterEntry,
+  filterInForce,
+  filterOfKey,
+  filtersThatApply,
+  isSelectAll,
+  isSelectionInformation,
+  SELECTION_FILTERS,
+  type SelectionFilter,
+} from "../commands/selection";
 import { useViews } from "../setup/useViews";
 import { fromSi, toSi } from "../units/convert";
 import { useSystemUnit } from "../units/system";
@@ -63,6 +78,7 @@ import { type DisplayMesh, DisplayMeshError, parseDisplayMesh } from "../viewer/
 import { type DisplayStyle, type Marker, ModelView, type Overlay } from "../viewer/ModelView";
 import { elementValues, faceNeighbours, thresholdSurface } from "../viewer/threshold";
 import { AxisTriad, type CameraSubscribe, TRIAD_COLOURS, ViewCube } from "../viewer/ViewCube";
+import { type Vertex, verticesOf } from "../viewer/vertices";
 import {
   type ResultField,
   autoScale,
@@ -190,6 +206,8 @@ type Model = {
   edges: TopologyEdge[] | null;
   /** The geometry's body tags, ascending. */
   bodies: number[];
+  /** The geometry's bodies by tag, for their volume and faces. */
+  bodyRecords: Map<number, TopologyBody>;
   /** What each body is called (M4.1): its part name, or "Body <tag>". */
   bodyLabels: Map<number, string>;
   analysis: MeshView | null;
@@ -206,6 +224,7 @@ type Load =
 const NO_EDGES: ReadonlySet<number> = new Set();
 const NO_PANELS: ReadonlySet<ResultPanel> = new Set();
 const ignoreEdges = () => {};
+const ignoreFilter = () => {};
 
 /** Adds the face to the selection, or removes it if it is already there. */
 export function toggleFace(selection: ReadonlySet<number>, tag: number): Set<number> {
@@ -1044,6 +1063,191 @@ const DISPLAY_STYLES: { style: DisplayStyle; label: string }[] = [
   { style: "hiddenLines", label: "Hidden lines" },
 ];
 
+/** A volume in metres³ in the cube of a length unit (as the import's preview gives it). */
+function volumeIn(volume: number, lengthUnit: string): number {
+  return volume / toSi(1, lengthUnit, "length") ** 3;
+}
+
+/** Why a filter does not apply now, for its tooltip; null when it does. */
+export function whyNot(
+  filter: SelectionFilter,
+  apply: readonly SelectionFilter[],
+  takes: readonly SelectionFilter[] | null,
+  edgesKnown: boolean,
+): string | null {
+  if (apply.includes(filter)) return null;
+  if (takes !== null && !takes.includes(filter)) {
+    const names = takes.map((t) => filterEntry(t).many);
+    return `The open panel takes ${names.join(" or ")} only.`;
+  }
+  if (!edgesKnown) return "This geometry was imported before edges could be picked. Upload the STEP file again to pick edges and vertices.";
+  return "Edges and vertices are picked on the geometry, not on a mesh. Open the geometry or a setup item to pick them.";
+}
+
+/**
+ * The selection filter on the viewer toolbar (SPEC 3.3, 13.1; M19.11a): one button for each of
+ * bodies, faces, edges and vertices, the one in force pressed. A filter that does not apply now
+ * is greyed and says why; when only one applies it is in force by itself.
+ */
+function FilterTools({
+  apply,
+  inForce,
+  takes,
+  edgesKnown,
+  onChoose,
+}: {
+  apply: readonly SelectionFilter[];
+  inForce: SelectionFilter | null;
+  takes: readonly SelectionFilter[] | null;
+  edgesKnown: boolean;
+  onChoose: (filter: SelectionFilter) => void;
+}) {
+  return (
+    <fieldset className="viewer-filter">
+      <legend className="visually-hidden">Selection filter</legend>
+      {SELECTION_FILTERS.map((entry) => {
+        const why = whyNot(entry.id, apply, takes, edgesKnown);
+        const Icon = entry.icon;
+        const alone = apply.length === 1 && why === null;
+        return (
+          <button
+            key={entry.id}
+            type="button"
+            className="tool"
+            aria-pressed={inForce === entry.id}
+            aria-keyshortcuts={`${entry.shortcut} ${entry.digit}`}
+            disabled={why !== null}
+            title={
+              why ?? `${entry.tooltip} (${entry.shortcut} or ${entry.digit})${alone ? ". The only filter the open panel takes" : ""}`
+            }
+            onClick={() => onChoose(entry.id)}
+          >
+            <Icon size={18} aria-hidden="true" />
+            <span className="tool-label">{entry.name}</span>
+          </button>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+/**
+ * What is selected, entity by entity with its size, and the total (SPEC 3.5, 13.10: I; Ansys's
+ * Selection Information): bodies with their volume and faces, faces with their type and area,
+ * edges with their length, vertices with their position.
+ */
+function SelectionInformation({
+  filter,
+  tags,
+  model,
+  vertices,
+  lengthUnit,
+  areaUnit,
+  onClose,
+}: {
+  filter: SelectionFilter;
+  tags: readonly number[];
+  model: Model;
+  vertices: readonly Vertex[];
+  lengthUnit: string;
+  areaUnit: string;
+  onClose: () => void;
+}) {
+  const entry = filterEntry(filter);
+  const length = (metres: number) => shortNumber(fromSi(metres, lengthUnit, "length"));
+  const multiBody = model.bodies.length > 1;
+  const bodyName = (tag: number) => model.bodyLabels.get(tag) ?? `Body ${tag}`;
+  let head: string[] = [];
+  let rows: { key: number; cells: string[] }[] = [];
+  let total: string | null = null;
+  if (filter === "bodies") {
+    head = ["Body", `Volume (${lengthUnit}³)`, "Faces"];
+    const records = tags.flatMap((tag) => {
+      const body = model.bodyRecords.get(tag);
+      return body === undefined ? [] : [body];
+    });
+    rows = records.map((body) => ({
+      key: body.tag,
+      cells: [bodyName(body.tag), shortNumber(volumeIn(body.volume, lengthUnit)), String(body.faces.length)],
+    }));
+    total = `${shortNumber(volumeIn(records.reduce((sum, b) => sum + b.volume, 0), lengthUnit))} ${lengthUnit}³ in all`;
+  } else if (filter === "faces") {
+    head = ["Face", "Type", `Area (${areaUnit})`, ...(multiBody ? ["Body"] : [])];
+    const faces = tags.flatMap((tag) => {
+      const face = model.faces.get(tag);
+      return face === undefined ? [] : [face];
+    });
+    rows = faces.map((face) => ({
+      key: face.tag,
+      cells: [
+        String(face.tag),
+        faceTypes[face.type],
+        shortNumber(fromSi(face.area, areaUnit, "area")),
+        ...(multiBody ? [face.bodies.map(bodyName).join(" and ")] : []),
+      ],
+    }));
+    total = `${shortNumber(fromSi(faces.reduce((sum, f) => sum + f.area, 0), areaUnit, "area"))} ${areaUnit} in all`;
+  } else if (filter === "edges") {
+    head = ["Edge", `Length (${lengthUnit})`, "Faces"];
+    const edges = tags.flatMap((tag) => {
+      const edge = model.edges?.find((e) => e.tag === tag);
+      return edge === undefined ? [] : [edge];
+    });
+    rows = edges.map((edge) => ({ key: edge.tag, cells: [String(edge.tag), length(edge.length), edge.faces.join(", ")] }));
+    total = `${length(edges.reduce((sum, e) => sum + e.length, 0))} ${lengthUnit} in all`;
+  } else {
+    head = ["Vertex", `x (${lengthUnit})`, `y (${lengthUnit})`, `z (${lengthUnit})`];
+    rows = tags.flatMap((tag) => {
+      const vertex = vertices.find((v) => v.tag === tag);
+      return vertex === undefined ? [] : [{ key: tag, cells: [String(tag), ...vertex.position.map(length)] }];
+    });
+  }
+  return (
+    <section className="viewer-panel viewer-information" aria-label="Selection information">
+      <div className="viewer-panel-title">
+        Selection information
+        <button type="button" className="viewer-panel-close" title="Close (I)" aria-label="Close the selection information" onClick={onClose}>
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+      {rows.length === 0 ? (
+        <span className="viewer-hint">
+          No {entry.many} selected. Click {entry.one === "edge" ? "an edge" : `a ${entry.one}`} to select it, or press Ctrl+A to select all shown.
+        </span>
+      ) : (
+        <>
+          <div className="viewer-information-count">
+            {rows.length === 1 ? `1 ${entry.one}` : `${rows.length} ${entry.many}`}
+            {total !== null ? `, ${total}` : ""}
+          </div>
+          <table className="viewer-statistics-bodies" aria-label={`The selected ${entry.many}`}>
+            <thead>
+              <tr>
+                {head.map((cell) => (
+                  <th key={cell} scope="col">
+                    {cell}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.key}>
+                  <th scope="row">{row.cells[0]}</th>
+                  {row.cells.slice(1).map((cell, k) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the columns are fixed for a filter.
+                    <td key={k}>{cell}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** The display styles, one radio each (UI redesign). */
 function StylePanel({ style, onChange }: { style: DisplayStyle; onChange: (next: DisplayStyle) => void }) {
   return (
@@ -1254,9 +1458,15 @@ export function Viewer({
   result = null,
   selection,
   onSelectionChange,
-  pickEdges = false,
+  takes = null,
+  filter = "faces",
+  onFilterChange = ignoreFilter,
   edgeSelection = NO_EDGES,
   onEdgeSelectionChange = ignoreEdges,
+  bodySelection = NO_EDGES,
+  onBodySelectionChange = ignoreEdges,
+  vertexSelection = NO_EDGES,
+  onVertexSelectionChange = ignoreEdges,
   simulationId = null,
   onResultChange,
   onSignedOut,
@@ -1275,12 +1485,25 @@ export function Viewer({
   mesh?: MeshView | null;
   /** A succeeded run of the geometry whose results to draw instead of the geometry or mesh. */
   result?: ResultDisplay | null;
+  /** The faces selected. */
   selection: ReadonlySet<number>;
   onSelectionChange: (next: Set<number>) => void;
-  /** Draw the geometry's edges and pick edges instead of faces (M2.8). */
-  pickEdges?: boolean;
+  /**
+   * What the open panel takes from the viewer (M19.11a): the filters it allows, or null when it
+   * takes nothing in particular and every filter the model can pick applies.
+   */
+  takes?: readonly SelectionFilter[] | null;
+  /** The selection filter last chosen; the viewer picks with it when it applies (M19.11a). */
+  filter?: SelectionFilter;
+  onFilterChange?: (next: SelectionFilter) => void;
+  /** The geometry's edges selected (M2.8), picked while the filter is edges. */
   edgeSelection?: ReadonlySet<number>;
   onEdgeSelectionChange?: (next: Set<number>) => void;
+  /** The bodies and vertices selected (M19.11a), picked while the filter is bodies or vertices. */
+  bodySelection?: ReadonlySet<number>;
+  onBodySelectionChange?: (next: Set<number>) => void;
+  vertexSelection?: ReadonlySet<number>;
+  onVertexSelectionChange?: (next: Set<number>) => void;
   /** The open simulation, whose saved views the viewer lists (M3.6); null for none. */
   simulationId?: string | null;
   /** Shows another quantity, deformation or mode, when a saved view brings them back. */
@@ -1320,7 +1543,7 @@ export function Viewer({
   const [cutSetting, setCutSetting] = useState<CutSetting | null>(null);
   /** Hidden bodies of the geometry shown (M3.6). */
   const [hiddenBodies, setHiddenBodies] = useState<ReadonlySet<number>>(new Set());
-  const [panel, setPanel] = useState<"bodies" | "views" | "style" | null>(null);
+  const [panel, setPanel] = useState<"bodies" | "views" | "style" | "information" | null>(null);
   const [style, setStyle] = useState<DisplayStyle>("shadedEdges");
   // Set once the scene exists, so the view cube and triad can follow its camera.
   const [subscribe, setSubscribe] = useState<CameraSubscribe | null>(null);
@@ -1331,9 +1554,17 @@ export function Viewer({
   // Drawn until the import's own model is there, and only before it.
   const previewing = preview !== null && webgl && (geometry === null || geometry.status === "importing");
 
-  // The pick handler must see the latest selection without recreating the scene.
-  const latest = useRef({ selection, onSelectionChange, pickEdges, edgeSelection, onEdgeSelectionChange, previewing });
-  latest.current = { selection, onSelectionChange, pickEdges, edgeSelection, onEdgeSelectionChange, previewing };
+  // The selection of each filter, and how to change it.
+  const selections: Record<SelectionFilter, { tags: ReadonlySet<number>; onChange: (next: Set<number>) => void }> = {
+    bodies: { tags: bodySelection, onChange: onBodySelectionChange },
+    faces: { tags: selection, onChange: onSelectionChange },
+    edges: { tags: edgeSelection, onChange: onEdgeSelectionChange },
+    vertices: { tags: vertexSelection, onChange: onVertexSelectionChange },
+  };
+  // The pick handler must see the latest selection without recreating the scene; the filter in
+  // force is set below, once the model is known.
+  const latest = useRef({ selections, previewing, inForce: null as SelectionFilter | null });
+  latest.current = { ...latest.current, selections, previewing };
 
   useEffect(() => {
     const host = canvasHost.current;
@@ -1344,9 +1575,9 @@ export function Viewer({
         onHover: setHovered,
         onPick: (tag) => {
           const now = latest.current;
-          if (now.previewing) return;
-          if (now.pickEdges) now.onEdgeSelectionChange(toggleFace(now.edgeSelection, tag));
-          else now.onSelectionChange(toggleFace(now.selection, tag));
+          if (now.previewing || now.inForce === null) return;
+          const picked = now.selections[now.inForce];
+          picked.onChange(toggleFace(picked.tags, tag));
         },
         // A second click on a probed node removes its probe.
         onProbe: (vertex) => setProbes((was) => (was.includes(vertex) ? was.filter((v) => v !== vertex) : [...was, vertex])),
@@ -1412,11 +1643,12 @@ export function Viewer({
         const faces = new Map(topology.value.faces.map((face) => [face.tag, face]));
         const edges = topology.value.edges ?? null;
         const bodies = topology.value.bodies.map((body) => body.tag).sort((a, b) => a - b);
+        const bodyRecords = new Map(topology.value.bodies.map((body) => [body.tag, body]));
         const bodyLabels = labelBodies(topology.value);
         setLoad({
           kind: "shown",
           key,
-          model: { mesh: parsed, faces, edges, bodies, bodyLabels, analysis: shownMesh, results },
+          model: { mesh: parsed, faces, edges, bodies, bodyRecords, bodyLabels, analysis: shownMesh, results },
         });
       } catch (error) {
         if (!(error instanceof DisplayMeshError || error instanceof ResultFieldsError)) throw error;
@@ -1732,20 +1964,51 @@ export function Viewer({
     view.current?.setDisplayStyle(style);
   }, [style]);
 
-  // Edges are drawn over the geometry itself, never over a mesh or results; setMesh clears them.
-  // Edges of hidden bodies only are left out with them (M3.6).
-  const allEdges = pickEdges && model !== null && model.analysis === null && model.results === null ? model.edges : null;
-  const edges = useMemo(
+  // The selection filters that apply (M19.11a): what the open panel takes that the model drawn
+  // can pick. Results are looked at, not picked; edges and vertices are the geometry's own.
+  const apply = useMemo(
     () =>
-      allEdges === null || hiddenFaces.size === 0
-        ? allEdges
-        : allEdges.filter((edge) => !edge.faces.every((face) => hiddenFaces.has(face))),
-    [allEdges, hiddenFaces],
+      model === null || previewing
+        ? []
+        : filtersThatApply(takes, { results: model.results !== null, mesh: model.analysis !== null, edges: model.edges !== null }),
+    [model, previewing, takes],
   );
+  const inForce = filterInForce(filter, apply);
+  latest.current.inForce = inForce;
+
+  // The geometry's edges left shown: those of hidden bodies only are left out with them (M3.6).
+  const shownEdges = useMemo(
+    () =>
+      model === null || model.edges === null || hiddenFaces.size === 0
+        ? (model?.edges ?? null)
+        : model.edges.filter((edge) => !edge.faces.every((face) => hiddenFaces.has(face))),
+    [model, hiddenFaces],
+  );
+  // Vertices are where the edges end (ADR-199); one is shown while any edge ending there is.
+  const vertices = useMemo(() => (model?.edges ? verticesOf(model.edges) : null), [model]);
+  const shownVertices = useMemo(() => {
+    if (vertices === null || shownEdges === null) return null;
+    const shown = new Set(shownEdges.map((edge) => edge.tag));
+    return vertices.filter((vertex) => vertex.edges.some((edge) => shown.has(edge)));
+  }, [vertices, shownEdges]);
+  // Edges and vertices are drawn while they are picked, over the geometry itself; setMesh clears them.
+  const edges = inForce === "edges" ? shownEdges : null;
   useEffect(() => {
     if (!model) return;
     view.current?.setEdges(edges);
   }, [model, edges]);
+  useEffect(() => {
+    if (!model) return;
+    view.current?.setVertices(inForce === "vertices" ? shownVertices : null);
+  }, [model, inForce, shownVertices]);
+  useEffect(() => {
+    if (!model) return;
+    view.current?.setBodies(new Map([...model.faces.values()].map((face) => [face.tag, face.bodies[0] ?? -1])));
+  }, [model]);
+  useEffect(() => {
+    // With no filter in force (results), a click probes as on faces.
+    view.current?.setPickMode(inForce ?? "faces");
+  }, [inForce]);
 
   useEffect(() => {
     view.current?.setSelection(selection);
@@ -1755,19 +2018,58 @@ export function Viewer({
     view.current?.setEdgeSelection(edgeSelection);
   }, [edgeSelection]);
 
+  useEffect(() => {
+    view.current?.setBodySelection(bodySelection);
+  }, [bodySelection]);
+
+  useEffect(() => {
+    view.current?.setVertexSelection(vertexSelection);
+  }, [vertexSelection]);
+
+  /** Everything shown that the filter picks, for Ctrl+A. */
+  const allShown = (which: SelectionFilter): number[] => {
+    if (model === null) return [];
+    if (which === "bodies") return model.bodies.filter((tag) => !hiddenBodies.has(tag));
+    if (which === "faces") return model.mesh.faces.map((face) => face.tag).filter((tag) => !hiddenFaces.has(tag));
+    if (which === "edges") return (shownEdges ?? []).map((edge) => edge.tag);
+    return (shownVertices ?? []).map((vertex) => vertex.tag);
+  };
+  const keys = useRef({ apply, allShown, onFilterChange });
+  keys.current = { apply, allShown, onFilterChange };
+
   const clear = useCallback(() => {
-    if (latest.current.pickEdges) latest.current.onEdgeSelectionChange(new Set());
-    else onSelectionChange(new Set());
-  }, [onSelectionChange]);
+    const now = latest.current;
+    if (now.inForce !== null) now.selections[now.inForce].onChange(new Set());
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const now = latest.current;
-      if (event.key === "Escape" && (now.pickEdges ? now.edgeSelection : now.selection).size > 0) clear();
-      // F frames the model, as in most CAD tools; not while the user types in a field.
-      const typing = event.target instanceof HTMLElement && event.target.closest("input, select, textarea") !== null;
-      if (!typing && !event.ctrlKey && !event.metaKey && !event.altKey && (event.key === "f" || event.key === "F")) {
+      if (event.key === "Escape" && now.inForce !== null && now.selections[now.inForce].tags.size > 0) clear();
+      // No key below fires while the user types in a field.
+      const target = event.target;
+      const typing = target instanceof HTMLElement && (target.isContentEditable || target.closest("input, select, textarea") !== null);
+      if (typing) return;
+      // F frames the model, as in most CAD tools.
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === "f" || event.key === "F")) {
         view.current?.fitView();
+        return;
       }
+      // The selection filter's keys, select all and the selection information (SPEC 13.10) are
+      // the viewer's while it can pick, in place of the browser's own (find, print and so on).
+      const { apply: applying, allShown: shownOf, onFilterChange: choose } = keys.current;
+      if (applying.length === 0 || now.inForce === null) return;
+      const wanted = filterOfKey(event);
+      if (wanted !== null) {
+        event.preventDefault();
+        if (applying.includes(wanted)) choose(wanted);
+        return;
+      }
+      if (isSelectAll(event)) {
+        event.preventDefault();
+        now.selections[now.inForce].onChange(new Set(shownOf(now.inForce)));
+        return;
+      }
+      if (isSelectionInformation(event)) setPanel((was) => (was === "information" ? null : "information"));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1828,8 +2130,19 @@ export function Viewer({
 
   const lengthUnit = useSystemUnit("length");
   const describe = (tag: number) => {
-    if (edges !== null) {
-      const edge = edges.find((e) => e.tag === tag);
+    if (inForce === "bodies") {
+      const body = model?.bodyRecords.get(tag);
+      const name = model?.bodyLabels.get(tag) ?? `Body ${tag}`;
+      if (body === undefined) return name;
+      return `${name}, ${shortNumber(volumeIn(body.volume, lengthUnit))} ${lengthUnit}³, ${body.faces.length === 1 ? "1 face" : `${body.faces.length} faces`}`;
+    }
+    if (inForce === "vertices") {
+      const vertex = vertices?.find((v) => v.tag === tag);
+      if (vertex === undefined) return `Vertex ${tag}`;
+      return `Vertex ${tag}, at (${vertex.position.map((x) => shortNumber(fromSi(x, lengthUnit, "length"))).join(", ")}) ${lengthUnit}`;
+    }
+    if (inForce === "edges") {
+      const edge = model?.edges?.find((e) => e.tag === tag);
       if (edge === undefined) return `Edge ${tag}`;
       return `Edge ${tag}, ${Number(fromSi(edge.length, lengthUnit, "length").toPrecision(4))} ${lengthUnit} long`;
     }
@@ -1896,14 +2209,16 @@ export function Viewer({
     onResultPanelsChange?.(next);
   };
   const bodyList = model !== null && model.bodies.length > 1 ? model.bodies : null;
-  const picking = edges !== null ? { one: "edge", many: "edges" } : { one: "face", many: "faces" };
-  const sorted = [...(edges !== null ? edgeSelection : selection)].sort((a, b) => a - b);
+  const picking = filterEntry(inForce ?? "faces");
+  const sorted = [...selections[inForce ?? "faces"].tags].sort((a, b) => a - b);
+  const listed = (tags: readonly number[]) =>
+    inForce === "bodies" ? tags.map((tag) => model?.bodyLabels.get(tag) ?? `Body ${tag}`).join(", ") : tags.join(", ");
 
   const sectionWhere = (box: { lo: number[]; hi: number[] } | null, at: typeof plane, unit: string) =>
     at === null || box === null || cutSetting === null
       ? null
       : `${AXES[cutSetting.axis]} = ${shortNumber(fromSi(at.offset * (at.normal[cutSetting.axis] ?? 1), unit, "length"))} ${unit}`;
-  const toggle = (which: "bodies" | "views" | "style") => setPanel(panel === which ? null : which);
+  const toggle = (which: "bodies" | "views" | "style" | "information") => setPanel(panel === which ? null : which);
 
   return (
     <main className="pane pane-viewer" aria-label="3D viewer">
@@ -1936,6 +2251,9 @@ export function Viewer({
           />
           <AxisTriad subscribe={subscribe} />
           <div className="viewer-toolbar" role="toolbar" aria-label="View tools" aria-orientation="vertical">
+            {apply.length > 0 && (
+              <FilterTools apply={apply} inForce={inForce} takes={takes} edgesKnown={model?.edges != null} onChoose={onFilterChange} />
+            )}
             <button type="button" className="tool" title="Isometric view of the whole model (F frames it from where you look)" onClick={() => view.current?.resetView()}>
               <Maximize size={18} aria-hidden="true" />
               <span className="tool-label">Reset view</span>
@@ -2014,6 +2332,17 @@ export function Viewer({
           </div>
           <div className="viewer-panels">
             {panel === "style" && <StylePanel style={style} onChange={setStyle} />}
+            {panel === "information" && inForce !== null && model !== null && (
+              <SelectionInformation
+                filter={inForce}
+                tags={sorted}
+                model={model}
+                vertices={vertices ?? []}
+                lengthUnit={lengthUnit}
+                areaUnit={areaUnit}
+                onClose={() => setPanel(null)}
+              />
+            )}
             {panel === "bodies" && bodyList !== null && (
               <BodiesPanel bodies={bodyList} labels={model?.bodyLabels ?? new Map()} hidden={hiddenBodies} onChange={setHiddenBodies} />
             )}
@@ -2104,19 +2433,29 @@ export function Viewer({
                 onClear={() => setProbes([])}
               />
             )}
-            {!legend && (
+            {!legend && inForce !== null && (
               <section className="viewer-selection" aria-label={`Selected ${picking.many}`}>
                 {sorted.length === 0 ? (
                   <span className="viewer-hint">
-                    Click {picking.one === "edge" ? "an edge" : "a face"} to select it. Drag to orbit, scroll to zoom.
+                    Click {picking.one === "edge" ? "an edge" : `a ${picking.one}`} to select it. Drag to orbit, scroll to zoom.
                   </span>
                 ) : (
                   <>
                     <Layers3 size={14} aria-hidden="true" />
                     <span>
                       {sorted.length === 1 ? `1 ${picking.one} selected` : `${sorted.length} ${picking.many} selected`}:{" "}
-                      {sorted.join(", ")}
+                      {listed(sorted)}
                     </span>
+                    <button
+                      type="button"
+                      aria-pressed={panel === "information"}
+                      aria-keyshortcuts="I"
+                      title="What is selected, with its sizes (I)"
+                      onClick={() => toggle("information")}
+                    >
+                      <Info size={14} aria-hidden="true" />
+                      Information
+                    </button>
                     <button type="button" onClick={clear}>
                       Clear
                     </button>

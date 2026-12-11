@@ -18,11 +18,18 @@ const labels: Record<HealthState["kind"], string> = {
   unreachable: "API not reachable",
 };
 
-/** "Nothing selected", "Selected: 1 face", "Selected: 3 faces and 2 edges". */
-export function selectionText(faces: number, edges: number): string {
-  const part = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  const parts = [...(faces > 0 ? [part(faces, "face", "faces")] : []), ...(edges > 0 ? [part(edges, "edge", "edges")] : [])];
-  return parts.length === 0 ? "Nothing selected" : `Selected: ${parts.join(" and ")}`;
+/** "Nothing selected", "Selected: 1 face", "Selected: 3 faces and 2 edges", "Selected: 1 body, 2 faces and 4 vertices". */
+export function selectionText(faces: number, edges: number, bodies = 0, vertices = 0): string {
+  const part = (n: number, one: string, many: string) => (n > 0 ? [`${n} ${n === 1 ? one : many}`] : []);
+  const parts = [
+    ...part(bodies, "body", "bodies"),
+    ...part(faces, "face", "faces"),
+    ...part(edges, "edge", "edges"),
+    ...part(vertices, "vertex", "vertices"),
+  ];
+  if (parts.length === 0) return "Nothing selected";
+  const last = parts.pop();
+  return `Selected: ${parts.length === 0 ? last : `${parts.join(", ")} and ${last}`}`;
 }
 
 /**
