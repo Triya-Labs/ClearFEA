@@ -17,7 +17,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import handler from "../src/index";
 import { claimQueuedJob, getClaimedJob, jobForAdmin, waitingJobs } from "../src/db/jobs";
-import { repairSpaces, SPACE_OWNED_TABLES } from "../src/db/spaces";
+import { repairSpaces, SPACED_BY_0042 as SPACE_OWNED_TABLES } from "../src/db/spaces";
 import { seedUsers } from "./spacesSeed";
 
 type Row = Record<string, unknown>;

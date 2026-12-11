@@ -171,7 +171,17 @@ let bob = "";
 let aliceId = "";
 let bobId = "";
 let system = "";
-const example = { projectId: "", geometryId: "", meshId: "", simulationId: "", viewId: "", runId: "", jobId: "", spec: {} as SimulationSpec };
+const example = {
+  projectId: "",
+  geometryId: "",
+  preparationId: "",
+  meshId: "",
+  simulationId: "",
+  viewId: "",
+  runId: "",
+  jobId: "",
+  spec: {} as SimulationSpec,
+};
 
 beforeAll(async () => {
   await env.DB.batch(env.TEST_SEED.flatMap((file) => file.queries).map((sql) => env.DB.prepare(sql)));
@@ -188,6 +198,7 @@ beforeAll(async () => {
   Object.assign(example, {
     projectId: crypto.randomUUID(),
     geometryId: crypto.randomUUID(),
+    preparationId: crypto.randomUUID(),
     meshId: crypto.randomUUID(),
     simulationId: crypto.randomUUID(),
     viewId: crypto.randomUUID(),
@@ -209,10 +220,15 @@ beforeAll(async () => {
                            edge_count, settings_hash)
        VALUES (?, ?, ?, ?, '{"value":5,"unit":"mm"}', 2, '[]', 'ready', 100, 40, '{"worst":0.4}', 12, 'system-hash')`,
     ).bind(example.meshId, o, s, example.geometryId),
+    // Its first preparation, as the import's outcome makes it (M20.3a): the import job is not kept here.
     env.DB.prepare(
-      `INSERT INTO simulations (id, owner_id, space_id, geometry_id, project_id, name, analysis_type, spec_version, spec, mesh_id)
-       VALUES (?, ?, ?, ?, ?, 'Plate with a hole', 'linear_static', 1, ?, ?)`,
-    ).bind(example.simulationId, o, s, example.geometryId, example.projectId, JSON.stringify(example.spec), example.meshId),
+      `INSERT INTO preparations (id, owner_id, space_id, geometry_id, number, body_count, face_count, size, bbox)
+       VALUES (?, ?, ?, ?, 1, 1, 7, 0.1, '[0,0,0,0.1,0.05,0.005]')`,
+    ).bind(example.preparationId, o, s, example.geometryId),
+    env.DB.prepare(
+      `INSERT INTO simulations (id, owner_id, space_id, geometry_id, project_id, preparation_id, name, analysis_type, spec_version, spec, mesh_id)
+       VALUES (?, ?, ?, ?, ?, ?, 'Plate with a hole', 'linear_static', 1, ?, ?)`,
+    ).bind(example.simulationId, o, s, example.geometryId, example.projectId, example.preparationId, JSON.stringify(example.spec), example.meshId),
     env.DB.prepare("INSERT INTO simulation_meshes (simulation_id, owner_id, space_id, mesh_key, mesh_id) VALUES (?, ?, ?, ?, ?)").bind(
       example.simulationId,
       o,
@@ -335,6 +351,35 @@ describe("copy to my projects", () => {
     // The project is on the user's home.
     const home = await json<{ projects: Array<{ id: string }> }>(await call("GET", "/api/projects", { cookie: alice }));
     expect(home.projects.map((p) => p.id)).toContain(mine.project.id);
+  });
+
+  it("sets the copy up on a copy of the example's preparation, of the copy's own geometry (M20.3a, ADR-211)", async () => {
+    const copy = await env.DB.prepare(
+      `SELECT p.id, p.owner_id, p.space_id, p.geometry_id, p.number, p.recipe, p.job_id, p.body_count, p.face_count, p.size, p.bbox
+         FROM simulations s JOIN preparations p ON p.id = s.preparation_id WHERE s.id = ?`,
+    )
+      .bind(mine.simulationId)
+      .first<Record<string, unknown>>();
+    const geometry = await env.DB.prepare("SELECT geometry_id FROM simulations WHERE id = ?").bind(mine.simulationId).first<{ geometry_id: string }>();
+    expect(copy).toEqual({
+      id: expect.any(String),
+      owner_id: aliceId,
+      space_id: aliceId,
+      geometry_id: geometry?.geometry_id,
+      number: 1,
+      recipe: null,
+      job_id: null,
+      body_count: 1,
+      face_count: 7,
+      size: 0.1,
+      bbox: "[0,0,0,0.1,0.05,0.005]",
+    });
+    expect(copy?.id).not.toBe(example.preparationId);
+    // The copy's geometry has that one preparation, and the example's keeps its own.
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM preparations WHERE geometry_id = ?").bind(geometry?.geometry_id).first()).toEqual({ n: 1 });
+    expect(await env.DB.prepare("SELECT id FROM preparations WHERE geometry_id = ?").bind(example.geometryId).all()).toMatchObject({
+      results: [{ id: example.preparationId }],
+    });
   });
 
   it("serves the result at once from files under the user's own keys", async () => {
