@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Reading what is typed in a physical value's field (SPEC 13.7, 6.5; M19.12c, ADR-206).
+// Physics-critical. A field takes a bare number, read in the unit its list shows, or a number
+// with a unit of the field's kind ("25 mm", "3 ksi", "20 °C"), converted into the unit the list
+// shows, through SI, by `toSi` and `fromSi` with the factors of packages/spec/units.json only.
+// No factor or offset is written in this file. A unit of another kind is refused, never guessed.
+//
+// A unit may be typed as the table writes it or in plain keyboard letters: "mm2" or "mm^2" for
+// mm², "kg/m3" for kg/m³, "N.m", "N*m", "N-m" or "Nm" for N·m, "degC" or "C" for °C, "ue" for
+// µε. That is spelling only: `spelling` drops the marks on both sides before they are compared,
+// and a test holds that no two units of one kind are spelt alike once it has. Letter case is
+// kept, so mPa is never MPa.
+
+import { type UnitsTable, unitsTable } from "@clearfea/spec";
+import { fromSi, toSi } from "./convert";
+
+/** What the text of a field stands for. */
+export type Reading =
+  /** Nothing typed. */
+  | { kind: "empty" }
+  /**
+   * A value in the field's unit: the number typed, or the number typed in `typed` converted.
+   * `text` is how the field shows it once converted (on Enter or leaving the field).
+   */
+  | { kind: "value"; value: number; typed: string | null; text: string }
+  /** Text that is not a value of this field, with what to do about it. */
+  | { kind: "problem"; problem: string };
+
+/** The most significant digits a converted value keeps. */
+const DIGITS = 15;
+
+/**
+ * How far a converted value may move, in SI and relative to the value in SI, when it is shortened
+ * for showing and storing. The noise of a conversion through SI is a few parts in 10¹⁶ of the SI
+ * value; this hides it (68 °F shows as 20 °C, not 20.0000000000001 °C) and stays a hundred times
+ * inside the tolerance the frontend and the worker are held to (10⁻¹², the shared fixture).
+ */
+const SHORTENED = 1e-14;
+
+/** A number, then a unit after optional spaces. The unit is whatever follows the number. */
+const WITH_UNIT = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*(\S.*)$/;
+
+/** The kind in words, from its id in the table ("heatTransferCoefficient" -> "heat transfer coefficient"). */
+export function kindInWords(kind: string): string {
+  return kind.replace(/([A-Z])/g, " $1").toLowerCase();
+}
+
+/**
+ * A unit as letters alone: superscripts as digits, the micro sign and Greek mu as u, epsilon as
+ * e, the degree sign as "deg", which is dropped before C or F alone ("degC", "°C" and "C" are one
+ * spelling, but "/s" is not °/s), and the marks between factors (·, *, ., -, spaces, ^) dropped.
+ * Case is kept.
+ */
+export function spelling(unit: string): string {
+  return unit
+    .replace(/[µμ]/g, "u")
+    .replace(/ε/g, "e")
+    .replace(/²/g, "2")
+    .replace(/³/g, "3")
+    .replace(/[·⋅*.\-^\s]/g, "")
+    .replace(/[°º]/g, "deg")
+    .replace(/deg(?=[CF])/g, "");
+}
+
+/** The table's unit of `kind` that `typed` names, as written or spelt in plain letters. */
+export function unitNamed(typed: string, kind: string, table: UnitsTable = unitsTable): string | undefined {
+  const units = Object.keys(table.kinds[kind]?.units ?? {});
+  if (units.includes(typed)) return typed;
+  const plain = spelling(typed);
+  return units.find((unit) => spelling(unit) === plain);
+}
+
+/** The first kind of the table, other than `except`, with a unit that `typed` names. */
+function otherKindOf(typed: string, except: string, table: UnitsTable): string | undefined {
+  const kinds = Object.keys(table.kinds).filter((kind) => kind !== except);
+  return (
+    kinds.find((kind) => Object.hasOwn(table.kinds[kind]?.units ?? {}, typed)) ??
+    kinds.find((kind) => unitNamed(typed, kind, table) !== undefined)
+  );
+}
+
+/** The units of a kind as a list in words: "m, cm, mm, in or ft". */
+function unitList(kind: string, table: UnitsTable): string {
+  const units = Object.keys(table.kinds[kind]?.units ?? {});
+  return units.length < 2 ? units.join("") : `${units.slice(0, -1).join(", ")} or ${units.at(-1)}`;
+}
+
+/** A value as the field shows it: at most 15 significant digits, no trailing zeros. */
+export function shown(value: number): string {
+  return String(Number(value.toPrecision(DIGITS)));
+}
+
+/**
+ * Reads a field's text. `kind` is the field's quantity kind and `unit` the unit its list shows.
+ * A bare number is a value in `unit` as typed; a number with a unit of `kind` is converted into
+ * `unit` and kept to the fewest significant digits that hold its SI value to one part in 10¹⁴ (15
+ * when no fewer do), so the value stored is the value shown.
+ */
+export function readQuantity(text: string, kind: string, unit: string, table: UnitsTable = unitsTable): Reading {
+  const trimmed = text.trim();
+  if (trimmed === "") return { kind: "empty" };
+  const bare = Number(trimmed);
+  if (Number.isFinite(bare)) return { kind: "value", value: bare, typed: null, text };
+  const match = WITH_UNIT.exec(trimmed);
+  const number = Number(match?.[1]);
+  const typed = (match?.[2] ?? "").trim();
+  // No number, or a number whose exponent is still being typed ("2.1e").
+  // A unit is never a sign or digits alone: "12-1/K" and "5 1" are typos, not 12 1/K and 5 (ratio).
+  if (match === null || /^[eE][+-]?$/.test(typed) || /^[+-]/.test(typed) || /^\d+$/.test(typed)) {
+    return { kind: "problem", problem: `Enter a number, for example 210 or 2.1e5, or a number with its unit, for example 25 ${unit}.` };
+  }
+  if (!Number.isFinite(number)) return { kind: "problem", problem: "Enter a number small enough to be a value." };
+  const named = unitNamed(typed, kind, table);
+  if (named === undefined) {
+    const other = otherKindOf(typed, kind, table);
+    const words = kindInWords(kind);
+    const use = `Use ${unitList(kind, table)}.`;
+    if (other !== undefined) {
+      return { kind: "problem", problem: `${typed} is a unit of ${kindInWords(other)}, not of ${words}. ${use}` };
+    }
+    return { kind: "problem", problem: `${typed} is not a unit of ${words}. ${use}` };
+  }
+  // The field's own unit: the number as typed, stored and shown alike.
+  if (named === unit) return { kind: "value", value: number, typed: named, text: match[1] as string };
+  if (!Object.hasOwn(table.kinds[kind]?.units ?? {}, unit)) {
+    return { kind: "problem", problem: `This field's unit, ${unit}, is not in the units table. Choose a unit from the list first.` };
+  }
+  const si = toSi(number, named, kind, table);
+  const exact = fromSi(si, unit, kind, table);
+  if (!Number.isFinite(exact)) {
+    return { kind: "problem", problem: `${trimmed} is too large to hold once converted to ${unit}. Enter a smaller value.` };
+  }
+  // The fewest significant digits whose value, back in SI, is the typed value's SI value to 10⁻¹⁴;
+  // when not even 14 do, 15 are kept, which is within a few parts in 10¹⁵ of it.
+  let value = Number(exact.toPrecision(DIGITS));
+  for (let digits = 1; digits < DIGITS; digits++) {
+    const short = Number(exact.toPrecision(digits));
+    if (Math.abs(toSi(short, unit, kind, table) - si) <= SHORTENED * Math.abs(si)) {
+      value = short;
+      break;
+    }
+  }
+  return { kind: "value", value, typed: named, text: shown(value) };
+}

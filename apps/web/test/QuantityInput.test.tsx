@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The shared quantity input (M2.1, ADR-038): units of the field's kind only, the project
-// system's unit offered first, values reported as typed and never converted.
+// system's unit offered first, a bare number reported in the unit shown; since M19.12c (ADR-206)
+// a number typed with a unit of the field's kind is converted into the unit shown.
 
 import type { Quantity } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -77,11 +78,100 @@ describe("quantity input", () => {
     const onChange = vi.fn();
     render(<Harness system="si" kind="force" onChange={onChange} />);
     fireEvent.change(screen.getByLabelText("Value"), { target: { value: "1e" } });
-    expect(screen.getByText("Enter a number, for example 210 or 2.1e5.")).toBeTruthy();
+    expect(screen.getByText("Enter a number, for example 210 or 2.1e5, or a number with its unit, for example 25 N.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Value"), { target: { value: "-3" } });
     expect(screen.getByText("Enter a value greater than 0.")).toBeTruthy();
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Value"), { target: { value: "" } });
     expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("converts a value typed with its unit into the unit shown, and shows it so on Enter", () => {
+    const onChange = vi.fn();
+    render(<Harness system="si" kind="length" onChange={onChange} />);
+    const field = screen.getByLabelText("Value") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "25 mm" } });
+    expect(onChange).toHaveBeenLastCalledWith({ value: 0.025, unit: "m" });
+    expect(screen.getByText("= 0.025 m")).toBeTruthy();
+    expect(field.value).toBe("25 mm");
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(field.value).toBe("0.025");
+    expect(screen.queryByText("= 0.025 m")).toBeNull();
+    expect(unit().value).toBe("m");
+    expect(onChange).toHaveBeenLastCalledWith({ value: 0.025, unit: "m" });
+  });
+
+  it("shows the converted value when the field is left", () => {
+    const onChange = vi.fn();
+    render(<Harness system="metric-mm" kind="pressure" onChange={onChange} />);
+    const field = screen.getByLabelText("Value") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "3 ksi" } });
+    expect(onChange).toHaveBeenLastCalledWith({ value: 20.684271879505, unit: "MPa" });
+    fireEvent.blur(field);
+    expect(field.value).toBe("20.684271879505");
+  });
+
+  it("converts into a unit picked after the value was typed", () => {
+    const onChange = vi.fn();
+    render(<Harness system="si" kind="length" onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText("Value"), { target: { value: "1 ft" } });
+    fireEvent.change(unit(), { target: { value: "in" } });
+    expect(onChange).toHaveBeenLastCalledWith({ value: 12, unit: "in" });
+  });
+
+  it("refuses a unit of another quantity, marks the field and reports nothing", () => {
+    const onChange = vi.fn();
+    render(<Harness system="metric-mm" kind="pressure" onChange={onChange} />);
+    const field = screen.getByLabelText("Value") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "25 mm" } });
+    expect(screen.getByText("mm is a unit of length, not of pressure. Use Pa, kPa, MPa, GPa, bar, psi or ksi.")).toBeTruthy();
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(field.value).toBe("25 mm");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("checks a typed value against the field's rule after converting it", () => {
+    const onChange = vi.fn();
+    render(<Harness system="si" kind="temperatureDifference" onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText("Value"), { target: { value: "-5 °F" } });
+    expect(screen.getByText("Enter a value greater than 0.")).toBeTruthy();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps a bare number in the unit shown, unchanged on Enter", () => {
+    const onChange = vi.fn();
+    render(<Harness system="us-in" kind="length" onChange={onChange} />);
+    const field = screen.getByLabelText("Value") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "25" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(field.value).toBe("25");
+    expect(onChange).toHaveBeenLastCalledWith({ value: 25, unit: "in" });
+  });
+
+  it("gives back the value it held before the edit while the text is refused", () => {
+    const onChange = vi.fn();
+    render(<Harness system="metric-mm" kind="length" initial={{ value: 5, unit: "mm" }} onChange={onChange} />);
+    const field = screen.getByLabelText("Value") as HTMLInputElement;
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: "25 m" } });
+    expect(onChange).toHaveBeenLastCalledWith({ value: 25000, unit: "mm" });
+    fireEvent.change(field, { target: { value: "25 mx" } });
+    expect(onChange).toHaveBeenLastCalledWith({ value: 5, unit: "mm" });
+    fireEvent.change(field, { target: { value: "25 mm" } });
+    expect(onChange).toHaveBeenLastCalledWith({ value: 25, unit: "mm" });
+    // After Enter the value stored is the one given back on a later refusal.
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.change(field, { target: { value: "30 q" } });
+    expect(onChange).toHaveBeenLastCalledWith({ value: 25, unit: "mm" });
+  });
+
+  it("refuses a value that overflows once converted, and reports nothing for it", () => {
+    const onChange = vi.fn();
+    render(<Harness system="metric-mm" kind="length" onChange={onChange} />);
+    const field = screen.getByLabelText("Value") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "1e306 ft" } });
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
