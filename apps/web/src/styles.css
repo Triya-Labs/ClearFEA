@@ -3538,6 +3538,35 @@ details > summary {
   font-variant-numeric: tabular-nums;
 }
 
+/* Expand selection (M19.11c): two ways to expand, the angle limit beside the tangent one. */
+.viewer-expand {
+  max-width: 300px;
+}
+
+.viewer-expand-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.viewer-expand-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.viewer-expand-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.viewer-expand-limit input {
+  width: 4em;
+  text-align: right;
+}
+
 .viewer-statistics-bodies {
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;

@@ -27,6 +27,9 @@
 // right takes what is wholly inside, right to left what it touches; Shift adds, Ctrl removes, as
 // they do for a click. A right click offers Invert selection and Select other, which lists what
 // lies under the pointer front to back, so a face behind another can be picked.
+// Expand selection (M19.11c, ADR-201), on the selection bar and the right click's menu in
+// Advanced mode, adds to the faces selected the tangent faces, within an angle limit, or the faces
+// of the same area.
 
 import type {
   Axes,
@@ -52,6 +55,7 @@ import {
   Boxes,
   Check,
   Crosshair,
+  Equal,
   Expand,
   Eye,
   Info,
@@ -60,6 +64,7 @@ import {
   Shrink,
   Paintbrush,
   Scissors,
+  Spline,
   SquareDashedMousePointer,
   X,
 } from "lucide-react";
@@ -80,11 +85,22 @@ import {
   SELECTION_FILTERS,
   type SelectionFilter,
 } from "../commands/selection";
+import { levelShown, useMode } from "../commands/modes";
 import { useViews } from "../setup/useViews";
 import { fromSi, toSi } from "../units/convert";
 import { useSystemUnit } from "../units/system";
 import { type DisplayMesh, DisplayMeshError, parseDisplayMesh } from "../viewer/displayMesh";
 import { changed, inverted } from "../viewer/boxSelect";
+import {
+  type Bends,
+  bendsOf,
+  DEFAULT_TANGENT_LIMIT,
+  SAME_AREA_TOLERANCE,
+  sameArea,
+  TANGENT_LIMIT_RANGE,
+  tangentChain,
+  tangentLimitOf,
+} from "../viewer/expand";
 import { type DisplayStyle, type Marker, ModelView, type Overlay, type ViewerMenu } from "../viewer/ModelView";
 import { elementValues, faceNeighbours, thresholdSurface } from "../viewer/threshold";
 import { AxisTriad, type CameraSubscribe, TRIAD_COLOURS, ViewCube } from "../viewer/ViewCube";
@@ -1259,12 +1275,115 @@ function SelectionInformation({
   );
 }
 
+/** What the last expand did, said under the panel's buttons; null before the first. */
+type ExpandOutcome = { kind: "added"; count: number; how: ExpandHow } | { kind: "problem"; problem: string };
+
+/** The panels the viewer opens over the model, one at a time. */
+type ViewerPanel = "bodies" | "views" | "style" | "information" | "expand";
+
+/** The two ways to expand a face selection (SPEC 3.3; M19.11c, ADR-201). */
+export type ExpandHow = "tangent" | "area";
+
+/**
+ * Expand selection (SPEC 3.3, L2; M19.11c, ADR-201): add to the faces selected the faces they
+ * meet smoothly, bending by no more than the angle limit, and those that meet them in turn; or
+ * every face shown of the same area as a face selected.
+ */
+function ExpandPanel({
+  count,
+  limitText,
+  onLimitText,
+  outcome,
+  busy,
+  onExpand,
+  onClose,
+}: {
+  /** How many faces are selected. */
+  count: number;
+  limitText: string;
+  onLimitText: (text: string) => void;
+  outcome: ExpandOutcome | null;
+  busy: boolean;
+  onExpand: (how: ExpandHow) => void;
+  onClose: () => void;
+}) {
+  const limit = tangentLimitOf(limitText);
+  const none = count === 0;
+  return (
+    <section className="viewer-panel viewer-expand" aria-label="Expand selection">
+      <div className="viewer-panel-title">
+        Expand selection
+        <button type="button" className="viewer-panel-close" title="Close" aria-label="Close expand selection" onClick={onClose}>
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="viewer-expand-row">
+        <button
+          type="button"
+          disabled={none || limit === null || busy}
+          title="Add the faces that meet the selection smoothly, bending by no more than the angle limit, and those that meet them in turn"
+          onClick={() => onExpand("tangent")}
+        >
+          <Spline size={14} aria-hidden="true" />
+          Tangent faces
+        </button>
+        <span className="viewer-expand-limit">
+          <label htmlFor="viewer-expand-limit">Angle limit</label>
+          <input
+            id="viewer-expand-limit"
+            type="text"
+            inputMode="decimal"
+            value={limitText}
+            aria-invalid={limit === null}
+            aria-describedby={limit === null ? "viewer-expand-limit-problem" : undefined}
+            onChange={(event) => onLimitText(event.target.value)}
+          />
+          <span aria-hidden="true">°</span>
+        </span>
+      </div>
+      {limit === null && (
+        <span className="form-problem" id="viewer-expand-limit-problem">
+          Type an angle from {TANGENT_LIMIT_RANGE.min} to {TANGENT_LIMIT_RANGE.max}°.
+        </span>
+      )}
+      <div className="viewer-expand-row">
+        <button
+          type="button"
+          disabled={none || busy}
+          title={`Add every face shown whose area is that of a selected face, within ${SAME_AREA_TOLERANCE * 100} %`}
+          onClick={() => onExpand("area")}
+        >
+          <Equal size={14} aria-hidden="true" />
+          Same area
+        </button>
+      </div>
+      <span className="viewer-hint" aria-live="polite">
+        {none
+          ? "Select a face first."
+          : busy
+            ? "Finding the faces…"
+            : outcome === null
+              ? `Adds to the ${count === 1 ? "face" : `${count} faces`} selected. Hidden bodies are left out.`
+              : outcome.kind === "problem"
+                ? outcome.problem
+                : outcome.count === 0
+                  ? outcome.how === "tangent"
+                    ? "No face to add: no face shown meets the selection within the angle limit."
+                    : "No face to add: no other face shown has the area of a face selected."
+                  : `Added ${outcome.count === 1 ? "1 face" : `${outcome.count} faces`}.`}
+      </span>
+    </section>
+  );
+}
+
 /** The display styles, one radio each (UI redesign). */
 /**
  * The right click's menu (M19.11b, SimScale's conventions): Invert selection, and Select other,
  * which lists what the filter picks under the pointer, nearest first, so a face behind another
  * can be picked. Hovering an entry lights it on the model; choosing one adds or removes it as a
- * click would. Closed by Escape, a choice or a press anywhere else.
+ * click would. Closed by Escape, a choice or a press anywhere else. With a face selection and in
+ * Advanced mode it also offers Expand selection (M19.11c): to tangent faces, within the angle
+ * limit the Expand panel holds, or to faces of the same area.
  */
 function SelectionMenu({
   menu,
@@ -1273,6 +1392,7 @@ function SelectionMenu({
   selected,
   describe,
   onInvert,
+  onExpand,
   onPick,
   onHover,
   onClose,
@@ -1284,6 +1404,8 @@ function SelectionMenu({
   selected: ReadonlySet<number>;
   describe: (tag: number) => string;
   onInvert: () => void;
+  /** Expands the selection; absent where expand does not apply. */
+  onExpand?: ((how: ExpandHow) => void) | undefined;
   onPick: (tag: number) => void;
   onHover: (tag: number | null) => void;
   onClose: () => void;
@@ -1324,6 +1446,18 @@ function SelectionMenu({
         <ArrowRightLeft size={14} aria-hidden="true" />
         Invert selection
       </button>
+      {onExpand !== undefined && (
+        <>
+          <button type="button" role="menuitem" className="menu-item" onClick={() => onExpand("tangent")}>
+            <Spline size={14} aria-hidden="true" />
+            Expand to tangent faces
+          </button>
+          <button type="button" role="menuitem" className="menu-item" onClick={() => onExpand("area")}>
+            <Equal size={14} aria-hidden="true" />
+            Expand to faces of the same area
+          </button>
+        </>
+      )}
       <hr className="menu-separator" />
       <div className="menu-heading" role="presentation">
         Select other
@@ -1646,10 +1780,16 @@ export function Viewer({
   const [cutSetting, setCutSetting] = useState<CutSetting | null>(null);
   /** Hidden bodies of the geometry shown (M3.6). */
   const [hiddenBodies, setHiddenBodies] = useState<ReadonlySet<number>>(new Set());
-  const [panel, setPanel] = useState<"bodies" | "views" | "style" | "information" | null>(null);
+  const [panel, setPanel] = useState<ViewerPanel | null>(null);
   /** Whether a left drag draws a box (M19.11b), and the right click's menu while it is open. */
   const [boxing, setBoxing] = useState(false);
   const [menu, setMenu] = useState<ViewerMenu | null>(null);
+  /** Expand selection (M19.11c): the angle limit as typed, what the last expand did and for
+   * which selection, and whether one is still finding its faces. */
+  const [limitText, setLimitText] = useState(String(DEFAULT_TANGENT_LIMIT));
+  const [expanded, setExpanded] = useState<{ outcome: ExpandOutcome; selection: ReadonlySet<number> } | null>(null);
+  const [expanding, setExpanding] = useState(false);
+  const interfaceMode = useMode();
   const [style, setStyle] = useState<DisplayStyle>("shadedEdges");
   // Set once the scene exists, so the view cube and triad can follow its camera.
   const [subscribe, setSubscribe] = useState<CameraSubscribe | null>(null);
@@ -2171,6 +2311,71 @@ export function Viewer({
     const now = latest.current;
     if (now.inForce !== null) now.selections[now.inForce].onChange(new Set());
   }, []);
+  /**
+   * Expand selection (M19.11c, ADR-201) works on faces, on the geometry or its mesh, in Advanced
+   * mode (an L2 command, SPEC 3.3). Where faces meet and how sharply is read from the geometry's
+   * own display mesh, which follows curvature, also while an analysis mesh is drawn; it is found
+   * once per geometry and scale.
+   */
+  const expandable = inForce === "faces" && model !== null && model.results === null && levelShown(interfaceMode, 2);
+  const bendsFound = useRef<{ key: string; bends: Promise<Bends | null> } | null>(null);
+  const bendsNow = (): Promise<Bends | null> => {
+    if (model === null || id === undefined) return Promise.resolve(null);
+    const of = `${id}:${geometry?.scaling}`;
+    if (bendsFound.current?.key === of) return bendsFound.current.bends;
+    const drawn = model.analysis === null ? model.mesh : null;
+    const bends =
+      drawn !== null
+        ? Promise.resolve(bendsOf(drawn))
+        : fetchDisplayMesh(id).then((reply) => {
+            if (reply.kind === "signedOut") onSignedOut(reply.problem);
+            if (reply.kind !== "ok") return null;
+            try {
+              return bendsOf(parseDisplayMesh(reply.value));
+            } catch (error) {
+              if (error instanceof DisplayMeshError) return null;
+              throw error;
+            }
+          });
+    // A failed read is not kept, so the next expand asks again.
+    bendsFound.current = { key: of, bends };
+    void bends.then((found) => {
+      if (found === null && bendsFound.current?.bends === bends) bendsFound.current = null;
+    });
+    return bends;
+  };
+  const expand = (how: ExpandHow) => {
+    if (!expandable || model === null) return;
+    const shown = (tag: number) => !hiddenFaces.has(tag);
+    const finish = (found: Set<number> | null) => {
+      setExpanding(false);
+      const now = latest.current.selections.faces;
+      if (found === null) {
+        setExpanded({
+          outcome: { kind: "problem", problem: "The geometry's faces could not be read to find where they meet. Try again." },
+          selection: now.tags,
+        });
+        return;
+      }
+      const added = [...found].filter((tag) => !now.tags.has(tag));
+      const after = added.length === 0 ? now.tags : changed(now.tags, added, "add");
+      setExpanded({ outcome: { kind: "added", count: added.length, how }, selection: after });
+      if (added.length > 0) now.onChange(after as Set<number>);
+    };
+    const selected = latest.current.selections.faces.tags;
+    if (how === "area") {
+      finish(sameArea(selected, model.faces, shown));
+      return;
+    }
+    const limit = tangentLimitOf(limitText);
+    if (limit === null) {
+      setPanel("expand");
+      return;
+    }
+    setExpanding(true);
+    void bendsNow().then((bends) => finish(bends === null ? null : tangentChain(selected, bends, limit, model.faces, shown)));
+  };
+
   /** Invert (M19.11b): everything shown of the filter in force that is not selected. */
   const invert = useCallback(() => {
     const now = latest.current;
@@ -2368,7 +2573,7 @@ export function Viewer({
     at === null || box === null || cutSetting === null
       ? null
       : `${AXES[cutSetting.axis]} = ${shortNumber(fromSi(at.offset * (at.normal[cutSetting.axis] ?? 1), unit, "length"))} ${unit}`;
-  const toggle = (which: "bodies" | "views" | "style" | "information") => setPanel(panel === which ? null : which);
+  const toggle = (which: ViewerPanel) => setPanel(panel === which ? null : which);
 
   return (
     <main className="pane pane-viewer" aria-label="3D viewer">
@@ -2513,6 +2718,17 @@ export function Viewer({
                 onClose={() => setPanel(null)}
               />
             )}
+            {panel === "expand" && expandable && (
+              <ExpandPanel
+                count={selection.size}
+                limitText={limitText}
+                onLimitText={setLimitText}
+                outcome={expanded !== null && expanded.selection === selection ? expanded.outcome : null}
+                busy={expanding}
+                onExpand={expand}
+                onClose={() => setPanel(null)}
+              />
+            )}
             {panel === "bodies" && bodyList !== null && (
               <BodiesPanel bodies={bodyList} labels={model?.bodyLabels ?? new Map()} hidden={hiddenBodies} onChange={setHiddenBodies} />
             )}
@@ -2604,6 +2820,16 @@ export function Viewer({
                 setMenu(null);
                 invert();
               }}
+              onExpand={
+                expandable && selection.size > 0
+                  ? (how) => {
+                      setMenu(null);
+                      // The panel says what was added, and holds the angle limit.
+                      setPanel("expand");
+                      expand(how);
+                    }
+                  : undefined
+              }
               onPick={(tag) => {
                 setMenu(null);
                 view.current?.showHover(null);
@@ -2649,6 +2875,17 @@ export function Viewer({
                       <Info size={14} aria-hidden="true" />
                       Information
                     </button>
+                    {expandable && (
+                      <button
+                        type="button"
+                        aria-pressed={panel === "expand"}
+                        title="Add the tangent faces, or the faces of the same area, to the selection"
+                        onClick={() => toggle("expand")}
+                      >
+                        <Spline size={14} aria-hidden="true" />
+                        Expand
+                      </button>
+                    )}
                     <button type="button" title={`Select every ${picking.one} shown that is not selected, and only those`} onClick={invert}>
                       <ArrowRightLeft size={14} aria-hidden="true" />
                       Invert

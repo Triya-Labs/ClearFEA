@@ -541,7 +541,7 @@ Only one task at a time changes the viewer (`apps/web/src/viewer/`, `apps/web/sr
   - Implements: SPEC 3.3 (box select with direction; invert; select other), 3.5 (`b`). Left to right takes what is fully enclosed, right to left what is touched; Shift adds, Ctrl removes.
   - Exit: unit tests on a model with known faces for both directions, add, remove, invert and an occluded face.
   - Waits for: M19.11a.
-- [ ] M19.11c **Expand selection.**
+- [x] M19.11c **Expand selection.** Done 2026-12-11 (ADR-201).
   - Changes: `apps/web/src/viewer/`, `apps/web/src/layout/Viewer.tsx`.
   - Implements: SPEC 3.3 (expand selection, L2): by tangent angle with its limit, and to faces of the same area, from the topology file as it is. "Same fillet radius" needs a radius per face, which today's topology file does not hold; it is finished with the Prepare ribbon (M20.10), on the topology the adapter writes (M20.2).
   - Exit: unit tests on a filleted block: the tangent chain and the same-area set are the faces counted by hand.
