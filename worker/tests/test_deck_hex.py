@@ -475,12 +475,6 @@ def test_a_support_on_edges_of_a_c3d20r_body_gets_a_warning() -> None:
     assert hourglass_warnings(spec_of(fixture_spec()), mesh) == []
 
 
-def test_a_thermal_analysis_on_hexahedra_waits_for_its_task() -> None:
-    data = fixture_spec() | {"analysis": "steady_thermal"}
-    with pytest.raises(UnsupportedElements, match="of a thermal analysis"):
-        deck(data, hex_block())
-
-
 def test_a_bond_to_a_hexahedral_body_waits_for_its_task() -> None:
     data = bonded_spec().model_dump(by_alias=True)
     data["bodies"] = [{"tag": t, "material": data["bodies"][0]["material"]} for t in (1, 2)]

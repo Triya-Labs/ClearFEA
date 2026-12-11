@@ -746,19 +746,23 @@ def test_a_missing_solver_is_a_platform_fault(tmp_path: Path, no_calculix: Any) 
         assert outcome["failureCause"] == "solver_missing"
 
 
-def test_a_thermal_run_on_hexahedra_is_refused_before_the_solver_runs(
+def test_a_bond_in_a_mesh_of_hexahedra_is_refused_before_the_solver_runs(
     tmp_path: Path, no_calculix: Any
 ) -> None:
-    """What the deck generator does not take yet (a thermal analysis with hexahedra, until
-    M20.5b) fails as no fault of the user's, with the reason, and nothing is solved or
-    uploaded (no mesher makes hexahedra before M20.8a)."""
+    """What the deck generator does not take yet (a bond in a mesh that holds hexahedra, until
+    M20.6a; a thermal analysis with hexahedra was refused here until M20.5b) fails as no fault
+    of the user's, with the reason, and nothing is solved or uploaded (no mesher makes
+    hexahedra before M20.8a)."""
     from .test_volume_mesh import hex_and_tet
 
     no_calculix.setattr(solver, "run_calculix", lambda *args, **kwargs: pytest.fail("solved"))
+    spec = fixture_spec() | {
+        "bodies": [{"tag": 1, "material": "steel"}, {"tag": 2, "material": "steel"}],
+        "loads": [],
+        "bonds": [{"faces": [2, 3], "status": "detected"}],
+    }
     with FakeApi() as api:
-        solve_job(
-            api, tmp_path, fixture_spec() | {"analysis": "steady_thermal"}, mesh=hex_and_tet()
-        )
+        solve_job(api, tmp_path, spec, mesh=hex_and_tet())
         settings = settings_for(api)
         run_once(client_for(settings), settings, HANDLERS)
         outcome = api.jobs["j1"]["outcome"]
@@ -766,7 +770,7 @@ def test_a_thermal_run_on_hexahedra_is_refused_before_the_solver_runs(
             "platform_fault",
             "unsupported_elements",
         )
-        assert outcome["failureMessage"].startswith("Body 1 of this mesh is meshed with 20-node")
+        assert outcome["failureMessage"].startswith("The bond between faces 2 and 3 is in a mesh")
         assert api.uploads == {}
 
 

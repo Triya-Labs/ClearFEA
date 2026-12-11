@@ -12,6 +12,13 @@ a heat flux is *DFLUX with the face label Sn (positive into the body), heat gene
 (coefficient and sink temperature) and radiation to surroundings at one temperature is
 *RADIATE with Rn (emissivity and sink temperature; every face sees only the surroundings).
 Each was checked with ccx 2.21 on a meshed bar against its closed form before use.
+
+Since M20.5b (ADR-217) the same on the 8-node faces of 20-node hexahedra: the element faces
+carry the hexahedron's CalculiX face number (``pressure_faces``) and a fixed temperature holds
+the eight nodes of each face (``fixed_support_nodes``), both found per element type since
+M20.5a; CalculiX integrates a face load with 2 x 2 points on a C3D20R face and 3 x 3 on a C3D20
+face (e_c3d_th.f), which the result reader repeats for the heat flows (results/heat.py).
+worker/spikes/hex_check solves each on hexahedra against its closed form.
 """
 
 from dataclasses import dataclass

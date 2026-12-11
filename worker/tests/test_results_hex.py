@@ -309,13 +309,6 @@ def test_the_viewer_files_carry_each_nodes_values(tmp_path: Path) -> None:
 # --- What is still refused ---
 
 
-def test_a_thermal_run_with_hexahedra_is_refused_by_the_reader(tmp_path: Path) -> None:
-    """Heat flows on quadrilateral faces come with M20.5b; the deck refuses the run first."""
-    thermal = spec().model_copy(update={"analysis": "steady_thermal"})
-    with pytest.raises(UnsupportedElements, match="cannot yet read the heat flows of"):
-        read_results(thermal, hex_beside_tet_cube(), tmp_path / "a.frd", tmp_path / "a.dat", "")
-
-
 def test_an_eight_node_hexahedron_is_refused_by_name(tmp_path: Path) -> None:
     mesh = replace(hex_beside_tet_cube(), types={1: C3D8.code})
     message = "^Body 1 of this mesh is meshed with 8-node hexahedra, whose results"
