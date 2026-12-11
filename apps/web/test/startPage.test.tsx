@@ -152,7 +152,7 @@ describe("the Usage area's month", () => {
 });
 
 describe("the start page", () => {
-  it("shows the New area with its three cards, Create in Triya CAD 3D greyed as the registry has it", async () => {
+  it("shows the New area with its three cards, Create in Triya Solid greyed as the registry has it", async () => {
     serve({});
     render(<App />);
     await loaded();
@@ -161,7 +161,7 @@ describe("the start page", () => {
     expect(cards.map((card) => card.querySelector(".home-start-name")?.childNodes[0]?.textContent)).toEqual([
       "Import a STEP file",
       "Start from an example",
-      "Create in Triya CAD 3D",
+      "Create in Triya Solid",
     ]);
     const cad = cards[2] as HTMLButtonElement;
     expect(cad.disabled).toBe(true);

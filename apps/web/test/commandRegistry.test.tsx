@@ -37,7 +37,7 @@ const CATALOGUE: readonly (readonly [
   drawn: "built" | "greyed",
 ])[] = [
   ["geometry.import", "prepare", "Geometry", "Import", "Import STEP", 1, null, null, "built"],
-  ["geometry.cad", "prepare", "Geometry", "Import", "Create in Triya CAD 3D", 1, null, "after launch", "greyed"],
+  ["geometry.cad", "prepare", "Geometry", "Import", "Create in Triya Solid", 1, null, "after launch", "greyed"],
   ["geometry.iges", "prepare", "Geometry", "Import", "IGES", 1, null, "Phase 1", "greyed"],
   ["geometry.stl", "prepare", "Geometry", "Import", "STL with wrap", 1, null, "Phase 2", "greyed"],
   ["geometry.bodies", "prepare", "Geometry", "Inspect", "Bodies", 1, null, null, "built"],
