@@ -2,8 +2,9 @@
 // Meshes (docs/ARCHITECTURE.md section 4, ADR-028). Functions used on behalf of a user take the
 // user id and scope their statements to the space the policy gives (db/policy.ts, M19.4b).
 // recordMeshOutcome is called for a job the worker holds, and touches only that job's own mesh,
-// in the job's space. A mesh is reused, not made again, when a ready or still-meshing mesh of
-// the space has the same settings hash (M2.10, ADR-047).
+// in the job's space. A mesh is made from one preparation of its geometry and is reused, not made
+// again, when a ready or still-meshing mesh of the space was made from the same preparation and has
+// the same settings hash (M2.10, ADR-047; M20.4b, ADR-223).
 
 import {
   type ElementOrder,
@@ -24,6 +25,11 @@ export interface Mesh {
   /** The space it belongs to, which its files are stored under (SPEC 14.2). */
   spaceId: string;
   geometryId: string;
+  /**
+   * The preparation it was made from (M20.4b): null for a mesh made by code from before migration
+   * 0051 on a geometry without a first preparation, or whose preparation was removed.
+   */
+  preparationId: string | null;
   size: Quantity;
   order: ElementOrder;
   local: LocalSizeParams[];
@@ -43,6 +49,7 @@ interface MeshRow {
   owner_id: string;
   space_id: string | null;
   geometry_id: string;
+  preparation_id: string | null;
   size: string;
   element_order: ElementOrder;
   local_sizes: string;
@@ -62,6 +69,7 @@ function toMesh(row: MeshRow): Mesh {
     ownerId: row.owner_id,
     spaceId: row.space_id ?? NO_SPACE,
     geometryId: row.geometry_id,
+    preparationId: row.preparation_id,
     size: JSON.parse(row.size),
     order: row.element_order,
     local: JSON.parse(row.local_sizes),
@@ -95,6 +103,15 @@ export interface MeshRequest {
   local: LocalSizeParams[];
 }
 
+/**
+ * The preparation of the geometry a mesh is made from (M20.4b, ADR-223): the simulation's, or
+ * null for a simulation that code from before migration 0050 made, until the scheduled tick gives
+ * it one, whose mesh is reused by nothing.
+ */
+export interface MeshMaking extends MeshRequest {
+  preparationId: string | null;
+}
+
 /** The settings hash of a mesh request: SHA-256 of meshSettingsText, in hex. */
 export async function meshSettingsHash(request: MeshRequest): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(meshSettingsText(request)));
@@ -102,16 +119,23 @@ export async function meshSettingsHash(request: MeshRequest): Promise<string> {
 }
 
 /**
- * The user's newest mesh with this settings hash that is ready or still being made, or null.
- * A failed mesh is never reused, so asking again retries it.
+ * The user's newest mesh made from this preparation with this settings hash that is ready or still
+ * being made, or null. A failed mesh is never reused, so asking again retries it; a mesh of another
+ * preparation, or of none, is never reused either (M20.4b, ADR-223).
  */
-export async function findReusableMesh(db: D1Database, userId: string, hash: string): Promise<Mesh | null> {
+export async function findReusableMesh(
+  db: D1Database,
+  userId: string,
+  preparationId: string | null,
+  hash: string,
+): Promise<Mesh | null> {
+  if (preparationId === null) return null;
   const row = await db
     .prepare(
-      `SELECT * FROM meshes WHERE space_id = ? AND settings_hash = ? AND status IN ('ready', 'meshing')
+      `SELECT * FROM meshes WHERE space_id = ? AND preparation_id = ? AND settings_hash = ? AND status IN ('ready', 'meshing')
         ORDER BY status = 'ready' DESC, created_at DESC, id DESC LIMIT 1`,
     )
-    .bind(scope(userId, "read"), hash)
+    .bind(scope(userId, "read"), preparationId, hash)
     .first<MeshRow>();
   return row === null ? null : toMesh(row);
 }
@@ -131,8 +155,8 @@ function pointNamedMesh(db: D1Database, userId: string, simulationId: string, ke
 
 /**
  * Makes an existing mesh of the user the mesh of the simulation's named mesh `key` (M15.2),
- * without a new job or any solver time. The mesh must be on the simulation's geometry and not failed;
- * returns false when it is not.
+ * without a new job or any solver time. The mesh must be made from the simulation's preparation,
+ * so on its geometry (M20.4b), and not failed; returns false when it is not.
  */
 export async function linkMesh(
   db: D1Database,
@@ -146,8 +170,9 @@ export async function linkMesh(
     .prepare(
       `UPDATE simulations SET mesh_id = ?, updated_at = ${NOW}
         WHERE id = ? AND space_id = ?
-          AND geometry_id = (SELECT geometry_id FROM meshes
-                              WHERE id = ? AND space_id = ? AND status IN ('ready', 'meshing'))`,
+          AND preparation_id IS NOT NULL
+          AND (geometry_id, preparation_id) = (SELECT geometry_id, preparation_id FROM meshes
+                                                WHERE id = ? AND space_id = ? AND status IN ('ready', 'meshing'))`,
     )
     .bind(meshId, simulationId, space, meshId, space)
     .run();
@@ -157,14 +182,15 @@ export async function linkMesh(
 }
 
 /**
- * Records a mesh with its settings hash, queues its mesh job and makes it the mesh of the
- * simulation's named mesh `key` (M15.2), in one batch so a mesh never exists without its job.
- * The caller has checked that the simulation is the user's and is on this geometry.
+ * Records a mesh with its preparation and settings hash, queues its mesh job and makes it the mesh
+ * of the simulation's named mesh `key` (M15.2), in one batch so a mesh never exists without its
+ * job. The caller has checked that the simulation is the user's and is on this geometry and
+ * preparation; the batch fails if the simulation was moved to another preparation meanwhile.
  */
 export async function createMesh(
   db: D1Database,
   userId: string,
-  request: MeshRequest & { simulationId: string; hash: string; key: string },
+  request: MeshMaking & { simulationId: string; hash: string; key: string },
 ): Promise<{ mesh: Mesh; job: Job }> {
   const id = crypto.randomUUID();
   const space = scope(userId, "write");
@@ -179,14 +205,15 @@ export async function createMesh(
     job.statement,
     db
       .prepare(
-        `INSERT INTO meshes (id, owner_id, space_id, geometry_id, size, element_order, local_sizes, settings_hash, job_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO meshes (id, owner_id, space_id, geometry_id, preparation_id, size, element_order, local_sizes, settings_hash, job_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         id,
         userId,
         space,
         request.geometryId,
+        request.preparationId,
         JSON.stringify(request.size),
         request.order,
         JSON.stringify(request.local),
@@ -196,9 +223,9 @@ export async function createMesh(
     db
       .prepare(
         `UPDATE simulations SET mesh_id = ?, updated_at = ${NOW}
-          WHERE id = ? AND space_id = ? AND geometry_id = ?`,
+          WHERE id = ? AND space_id = ? AND geometry_id = ? AND preparation_id IS ?`,
       )
-      .bind(id, request.simulationId, space, request.geometryId),
+      .bind(id, request.simulationId, space, request.geometryId, request.preparationId),
     pointNamedMesh(db, userId, request.simulationId, request.key, id),
   ]);
   if (linked?.meta.changes !== 1) throw new Error("The simulation of a new mesh disappeared.");

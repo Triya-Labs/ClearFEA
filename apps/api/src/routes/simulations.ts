@@ -69,7 +69,7 @@ import {
   findReusableMesh,
   linkMesh,
   type Mesh,
-  type MeshRequest,
+  type MeshMaking,
   meshSettingsHash,
   simulationMesh,
   simulationMeshes,
@@ -301,16 +301,18 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
   if (geometry.status !== "ready" || geometry.scaling === null) {
     return c.json({ error: "Confirm the geometry's length unit before meshing it." }, 409);
   }
-  const meshRequest: MeshRequest = {
+  const meshRequest: MeshMaking = {
     geometryId: geometry.id,
+    preparationId: simulation.preparationId,
     scaling: geometry.scaling,
     size,
     order: elementOrder(settings),
     local: localSizeParams(settings),
   };
   const hash = await meshSettingsHash(meshRequest);
-  // A mesh with the same settings is reused: no job is queued and no solver time is counted (ADR-047).
-  const existing = await findReusableMesh(c.env.DB, c.var.userId, hash);
+  // A mesh of the same preparation with the same settings is reused: no job is queued and no solver
+  // time is counted (ADR-047, ADR-223).
+  const existing = await findReusableMesh(c.env.DB, c.var.userId, simulation.preparationId, hash);
   const reuse =
     existing !== null &&
     (existing.id === current?.id || (await linkMesh(c.env.DB, c.var.userId, simulation.id, existing.id, key)));
@@ -357,6 +359,10 @@ async function runnableMesh(
   }
   if (!sameMeshSettings(simulation.spec, mesh)) {
     return { error: "The mesh settings changed after the mesh was made. Generate the mesh again, then run." };
+  }
+  if (mesh.preparationId !== null && simulation.preparationId !== null && mesh.preparationId !== simulation.preparationId) {
+    // A mesh belongs to the preparation it was made from (M20.4b, ADR-223).
+    return { error: "The model was prepared again after the mesh was made. Generate the mesh again, then run." };
   }
   if (mesh.edgeCount === null && holdsEdges(simulation.spec)) {
     // A mesh made before supports on edges has no edges in mesh.bin (ADR-105).
