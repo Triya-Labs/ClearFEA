@@ -2698,6 +2698,31 @@ fieldset.field {
   flex-shrink: 0;
 }
 
+/* On a narrow viewer (M19.11c) the selection's count keeps a line of its own above its buttons,
+ * rather than being cut short beside them. */
+.viewer-footer {
+  container-type: inline-size;
+}
+
+@container (max-width: 520px) {
+  .viewer-selection:not(:has(.viewer-hint)) {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 4px;
+    border-radius: var(--radius);
+    padding-left: 8px;
+  }
+
+  .viewer-selection:not(:has(.viewer-hint)) > svg {
+    display: none;
+  }
+
+  .viewer-selection:not(:has(.viewer-hint)) > span {
+    flex-basis: 100%;
+    text-align: center;
+  }
+}
+
 .viewer-probes {
   border-radius: var(--radius);
   align-items: flex-end;
@@ -3536,6 +3561,35 @@ details > summary {
 
 .viewer-information-count {
   font-variant-numeric: tabular-nums;
+}
+
+/* Expand selection (M19.11c): two ways to expand, the angle limit beside the tangent one. */
+.viewer-expand {
+  max-width: 300px;
+}
+
+.viewer-expand-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.viewer-expand-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.viewer-expand-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.viewer-expand-limit input {
+  width: 4em;
+  text-align: right;
 }
 
 .viewer-statistics-bodies {
