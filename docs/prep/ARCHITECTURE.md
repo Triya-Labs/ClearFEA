@@ -1,15 +1,17 @@
 # mesh0 architecture
 
+> In ClearFEA (ADR-213): this engine is relicensed AGPL-3.0-or-later, and any statement below about a proprietary
+> licence or a proprietary launch is superseded by that decision record. The engine's pricing and business notes
+> were cut when it was folded in (docs/prep/README.md).
+
 ## Goals
 
 1. **Industry-standard meshing in the browser.** Geometry processing + automatic and manual meshing with the
    vocabulary engineers already know (Ansys Meshing / HyperMesh): sizing, inflation, named selections,
    capture curvature, growth rate, mesh metrics.
-2. **Transparent pricing.** The user sees the price of a job before running it, pays for measured compute at
-   a published rate, and gets an itemised receipt. No seats, no quotes, no hidden "core hours" conversion.
-3. **Solver-ready output.** CalculiX today, Code_Aster later; the mesher must emit the sets and surfaces that
+2. **Solver-ready output.** CalculiX today, Code_Aster later; the mesher must emit the sets and surfaces that
    boundary conditions will be attached to.
-4. **A foundation that scales.** Every expensive operation runs in an isolated worker process so that a crash
+3. **A foundation that scales.** Every expensive operation runs in an isolated worker process so that a crash
    or a runaway mesh never takes the API down; the same contract works for a pool of containers later.
 
 ## System overview
@@ -691,16 +693,6 @@ decks wrap element lines at 16 entries (C3D20) and carry the detected length uni
   with Z-up, fit-to-sphere so the orientation is preserved.
 * **Jobs**: SSE (`/api/jobs/{id}/events`) with automatic polling fallback; logs are appended incrementally.
 
-### Pricing model
-
-```
-credits = max(1, wall_seconds × cores × 12/3600)      1 credit = $0.01   (→ 12 credits = $0.12 per core-hour)
-```
-The rate is about 2.7× AWS on-demand vCPU cost; meshing is deliberately close to free, solver time is where
-revenue lives (see docs/RESEARCH.md, pricing section).
-The estimate uses the same formula on the predicted duration. The ledger stores seconds, cores and the rate
-used so any line can be recomputed by hand. Storage is quoted per GB-month (not yet metered in the prototype).
-
 ## In-browser backend (the PWA build)
 
 ```
@@ -755,8 +747,7 @@ to disk instead of building it three times in memory, and move the interior sect
   touches disk layout.
 * Replace the in-process JobManager with a queue (Redis/SQS) and a pool of worker containers (same worker
   scripts, same JSON-lines protocol); stream logs through Redis pub/sub instead of process pipes.
-* Authentication (OIDC) and per-workspace accounts; credit purchases via Stripe; the ledger already has the
-  shape of a double-entry log.
+* Authentication (OIDC) and per-workspace accounts.
 * Resource limits per job (cgroups: CPU = `threads`, memory from the estimate) and the existing element-count
   guard; large meshes (>1.5 M elements) should stream buffers in chunks and the interior cut should move to the
   server or to a decimated proxy.

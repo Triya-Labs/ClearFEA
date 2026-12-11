@@ -13,7 +13,7 @@ os.environ.setdefault("MESH0_DATA_DIR", str(ROOT / "data-test"))
 # The engine's web service, job manager, job store, settings and pricing were not folded in (ADR-210
 # reading 5), and FastAPI is not a dependency of the worker. A test that imports one of them inside
 # its body is skipped with that reason rather than failing; a test file that imports one at its top
-# was left out of the fold-in (docs/prep/FOLD-IN.md).
+# was left out of the fold-in (docs/prep/README.md).
 import importlib.abc  # noqa: E402
 
 import pytest  # noqa: E402
