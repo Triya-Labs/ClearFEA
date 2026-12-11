@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The mesh job's meshing step and the volume mesh file (needs Gmsh)."""
+"""The mesh job's meshing step (needs Gmsh). The volume mesh file's own tests are in
+test_volume_mesh.py."""
 
 import json
 import math
-import struct
 from collections.abc import Callable
 from pathlib import Path
 
@@ -22,9 +22,10 @@ from clearfea_worker.meshing.mesher import (
 from clearfea_worker.meshing.volume import (
     NODES_PER_ELEMENT,
     TET_FACES,
+    Interface,
     VolumeMesh,
+    finer_face,
     read_volume_mesh,
-    write_volume_mesh,
 )
 from clearfea_worker.spec.geometry_schema import Topology
 
@@ -130,6 +131,29 @@ def test_meshes_each_body_of_an_assembly_on_its_own(tmp_path: Path) -> None:
         set(mesh.elements[a * n : (a + count) * n]) for a, count in (mesh.bodies[1], mesh.bodies[2])
     ]
     assert nodes_of[0].isdisjoint(nodes_of[1])
+    # Version 3 lists where the bodies touch (topology.json's one bond) and the finer side.
+    assert topology.bonds is not None and [b.faces for b in topology.bonds] == [[2, 7]]
+    assert mesh.interfaces == (Interface((2, 7), finer_face(mesh, 2, 7)),)
+    assert mesh.types == {}
+
+
+def test_meshes_finer_in_one_body_and_lists_that_side(tmp_path: Path) -> None:
+    """A local size on one block makes its face of the bond the finer side (ADR-212)."""
+    step = two_blocks(tmp_path / "pair.step")
+    import_geometry(step, tmp_path / "import", None)
+    topology = Topology.model_validate_json((tmp_path / "import" / "topology.json").read_bytes())
+    for body, finer in ((1, 2), (2, 7)):
+        output = mesh_geometry(
+            step,
+            topology,
+            tmp_path / f"mesh-{body}",
+            scaling=1.0,
+            size=0.01,
+            unit="mm",
+            order=1,
+            local=(LocalSize("bodies", (body,), 0.004, "4 mm"),),
+        )
+        assert read_volume_mesh(output.mesh_path).interfaces == (Interface((2, 7), finer),)
 
 
 def test_second_order_mid_edge_nodes_lie_on_the_hole(
@@ -203,51 +227,6 @@ def test_refuses_a_size_that_gives_too_many_elements(
     assert "Enter a mesh size of at least 0.656 mm." in failure.value.message
     # The suggested size passes the check.
     check_size(topology, 0.656e-3, "mm")
-
-
-def test_volume_mesh_file_round_trips(tmp_path: Path) -> None:
-    mesh = VolumeMesh(
-        order=1,
-        positions=[0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1],
-        elements=[0, 1, 2, 3, 1, 2, 3, 4],
-        bodies={7: (0, 2)},
-        faces={2: [(0, 0), (0, 1)], 1: [(1, 3)]},
-        edges={5: [0, 1, 1, 4], 3: [2, 3]},
-    )
-    path = tmp_path / "mesh.bin"
-    write_volume_mesh(path, mesh)
-    assert path.stat().st_size == 40 + 5 * 24 + 8 * 4 + 5 * 12 + 3 * 8 + 3 * 2 * 4
-    assert read_volume_mesh(path) == mesh
-
-
-def test_volume_mesh_reader_reads_a_version_1_file(tmp_path: Path) -> None:
-    """Meshes made before edge supports (ADR-105) have no edges and are still read."""
-    positions = [0.0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]
-    data = (
-        struct.pack("<4sIIIIIII", b"CFVM", 1, 1, 4, 1, 1, 1, 1)
-        + struct.pack("<12d", *positions)
-        + struct.pack("<4I", 0, 1, 2, 3)
-        + struct.pack("<iII", 1, 0, 1)
-        + struct.pack("<iII", 4, 0, 1)
-        + struct.pack("<2I", 0, 2)
-    )
-    path = tmp_path / "mesh.bin"
-    path.write_bytes(data)
-    assert read_volume_mesh(path) == VolumeMesh(
-        1, positions, [0, 1, 2, 3], {1: (0, 1)}, {4: [(0, 2)]}
-    )
-
-
-def test_volume_mesh_reader_refuses_a_damaged_file(tmp_path: Path) -> None:
-    mesh = VolumeMesh(1, [0.0] * 12, [0, 1, 2, 3], {1: (0, 1)}, {1: [(0, 0)]})
-    path = tmp_path / "mesh.bin"
-    write_volume_mesh(path, mesh)
-    path.write_bytes(path.read_bytes()[:-4])
-    with pytest.raises(ValueError, match="does not match its header"):
-        read_volume_mesh(path)
-    path.write_bytes(b"CFDM" + bytes(28))
-    with pytest.raises(ValueError, match="not a version 1 or 2 volume mesh"):
-        read_volume_mesh(path)
 
 
 # Local sizes (M2.8, ADR-045). The block's hole is the cylinder face of radius 10 mm about

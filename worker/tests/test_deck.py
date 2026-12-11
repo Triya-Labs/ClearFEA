@@ -11,6 +11,7 @@ import json
 import math
 import os
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -27,7 +28,15 @@ from clearfea_worker.deck.elements import (
 from clearfea_worker.deck.generator import FIELD_WIDTH
 from clearfea_worker.deck.loads import fixed_support_nodes
 from clearfea_worker.deck.materials import Table, rows
-from clearfea_worker.meshing.volume import NODES_PER_ELEMENT, TET_FACES, VolumeMesh
+from clearfea_worker.meshing.volume import (
+    NODES_PER_ELEMENT,
+    TET_FACES,
+    Interface,
+    VolumeMesh,
+    finer_face,
+    read_volume_mesh,
+    write_volume_mesh,
+)
 from clearfea_worker.spec.simulation_schema import SimulationSpec
 
 from .deck_meshes import GMSH_EDGES, bonded_tets, two_tets
@@ -767,6 +776,27 @@ def test_deck_matches_snapshot(name: str) -> None:
             path.write_text(text)
         pytest.fail(f"No snapshot {path.name}. Review the deck, then commit it as the snapshot.")
     assert text == path.read_text()
+
+
+@pytest.mark.parametrize("name", sorted(SNAPSHOT_CASES))
+def test_deck_is_the_same_from_a_version_2_and_a_version_3_mesh_file(
+    name: str, tmp_path: Path
+) -> None:
+    """Volume mesh version 3 (M20.4a, ADR-212) changes no deck: each snapshot's mesh written as
+    version 2 and as version 3 (with its bonds as interfaces), read back, gives the snapshot."""
+    make_spec, make_mesh = SNAPSHOT_CASES[name]
+    spec, mesh = make_spec(), make_mesh()
+    pairs = sorted({tuple(sorted(bond["faces"])) for bond in spec.get("bonds") or []})
+    write_volume_mesh(tmp_path / "v2.bin", mesh, version=2)
+    write_volume_mesh(
+        tmp_path / "v3.bin",
+        replace(
+            mesh, interfaces=tuple(Interface((a, b), finer_face(mesh, a, b)) for a, b in pairs)
+        ),
+    )
+    old = deck(spec, read_volume_mesh(tmp_path / "v2.bin"))
+    new = deck(spec, read_volume_mesh(tmp_path / "v3.bin"))
+    assert new == old == (SNAPSHOTS / f"{name}.inp").read_text()
 
 
 def test_deck_converts_entered_values_to_si() -> None:

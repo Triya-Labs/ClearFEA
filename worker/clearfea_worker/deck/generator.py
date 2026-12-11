@@ -12,7 +12,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from ..meshing.volume import NODES_PER_ELEMENT, VolumeMesh
+from ..meshing.volume import NODES_PER_ELEMENT, VolumeMesh, require_tetrahedra
 from ..spec.simulation_schema import (
     CentrifugalLoad,
     ConvectionLoad,
@@ -683,8 +683,10 @@ def generate_deck(spec: SimulationSpec, mesh: VolumeMesh, *, solver: str | None 
 
     The step lines (``*STATIC``, ``*HEAT TRANSFER`` or ``*FREQUENCY``) name the spec's
     equation solver (ADR-063); ``solver``, a CalculiX name from SOLVERS, replaces it for the
-    solver benchmark (M2.11). Raises DeckError when the spec is incomplete or does not fit the mesh.
+    solver benchmark (M2.11). Raises DeckError when the spec is incomplete or does not fit the mesh,
+    and UnsupportedElements for a mesh with hexahedra, which the deck takes from M20.5a.
     """
+    require_tetrahedra(mesh, "write into the solver input")
     if solver is None:
         solver = SOLVER_NAMES[spec.solver or DEFAULT_SOLVER]
     elif solver not in SOLVERS:

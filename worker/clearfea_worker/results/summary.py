@@ -22,7 +22,7 @@ from ..deck.constraints import holds, node_constraints, node_frames, support_nod
 from ..deck.linalg import Vector, cross, norm
 from ..deck.loads import edges_centroid, elastic_springs, faces_centroid, spring_forces
 from ..deck.loads.tie import tie_forces, ties
-from ..meshing.volume import VolumeMesh
+from ..meshing.volume import VolumeMesh, require_tetrahedra
 from ..spec.simulation_schema import (
     ElasticSupport,
     FixedSupport,
@@ -240,7 +240,8 @@ def read_results(
     of its heat transfer step beside the structural results of its static step (M5.4): each
     block of the result files is asked for in one step only, so each is read as before. A
     modal run has its natural frequencies (M6.1, ADR-070) and since M6.2 its mode shapes
-    (ADR-071)."""
+    (ADR-071). A mesh with hexahedra raises UnsupportedElements until M20.7a reads them."""
+    require_tetrahedra(mesh, "read results for")
     if spec.analysis == "modal":
         eigenvalues = read_eigenvalues(dat)
         shapes = read_mode_shapes(frd, mesh.node_count, len(eigenvalues))

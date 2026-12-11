@@ -386,6 +386,21 @@ def test_evaluates_the_mean_over_the_mesh_nodes_inside_a_box() -> None:
         evaluate_inside(far, positions, fields)
 
 
+def test_reads_the_node_positions_of_every_volume_mesh_version() -> None:
+    """The committed meshes of packages/spec/fixtures: the same mesh as version 2 and as
+    version 3 (M20.4a, ADR-212), and a version 3 mesh with a hexahedral block."""
+    old = read_mesh_positions((FIXTURES / "volume-mesh-v2.bin").read_bytes())
+    assert len(old) == 656
+    assert read_mesh_positions((FIXTURES / "volume-mesh-v3.bin").read_bytes()) == old
+    hexa = read_mesh_positions((FIXTURES / "volume-mesh-v3-hex.bin").read_bytes())
+    assert (hexa[6], hexa[-1]) == ((1.0, 1.0, 1.0), (0.5, 0.0, 1.5))
+    for name in ("volume-mesh-v3.bin", "volume-mesh-v3-hex.bin"):
+        with pytest.raises(ValueError, match="length does not match"):
+            read_mesh_positions((FIXTURES / name).read_bytes()[:-4])
+    with pytest.raises(ValueError, match="not a version 1, 2 or 3"):
+        read_mesh_positions(b"CFVM" + struct.pack("<II", 4, 2) + bytes(40))
+
+
 def test_reports_warnings_the_case_does_not_expect() -> None:
     log = "ok\n *WARNING in e_c3d: nonpositive jacobian\n *warning: expected one\n"
     assert unexpected_warnings(log, [re.compile("expected one")]) == [

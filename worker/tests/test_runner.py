@@ -22,7 +22,7 @@ from clearfea_worker.jobs import (
     LOG_STREAM_CHARS,
     JobContext,
 )
-from clearfea_worker.meshing.volume import write_volume_mesh
+from clearfea_worker.meshing.volume import VolumeMesh, write_volume_mesh
 from clearfea_worker.results import read_fields, write_viewer_files
 from clearfea_worker.runner import run_forever, run_job, run_once
 from clearfea_worker.solver import SolverRun
@@ -519,10 +519,14 @@ SOLVE = Path(__file__).resolve().parent / "fixtures" / "solve"
 
 
 def solve_job(
-    api: FakeApi, tmp_path: Path, spec: dict[str, Any], machine: dict[str, Any] | None = None
+    api: FakeApi,
+    tmp_path: Path,
+    spec: dict[str, Any],
+    machine: dict[str, Any] | None = None,
+    mesh: VolumeMesh | None = None,
 ) -> None:
     mesh_path = tmp_path / "mesh.bin"
-    write_volume_mesh(mesh_path, two_tets(order=2))
+    write_volume_mesh(mesh_path, mesh or two_tets(order=2))
     params: dict[str, Any] = {"meshId": "m1", "spec": spec}
     if machine is not None:
         params["machine"] = machine
@@ -740,6 +744,28 @@ def test_a_missing_solver_is_a_platform_fault(tmp_path: Path, no_calculix: Any) 
         run_once(client_for(settings), settings, HANDLERS)
         outcome = api.jobs["j1"]["outcome"]
         assert outcome["failureCause"] == "solver_missing"
+
+
+def test_a_mesh_with_hexahedra_is_refused_before_the_solver_runs(
+    tmp_path: Path, no_calculix: Any
+) -> None:
+    """Until the deck generator (M20.5a) and the result reader (M20.7a) take hexahedra, a run
+    on a mesh that holds them fails as no fault of the user's, with the reason, and nothing is
+    solved or uploaded (no mesher makes one before M20.8a)."""
+    from .test_volume_mesh import hex_and_tet
+
+    no_calculix.setattr(solver, "run_calculix", lambda *args, **kwargs: pytest.fail("solved"))
+    with FakeApi() as api:
+        solve_job(api, tmp_path, fixture_spec(), mesh=hex_and_tet())
+        settings = settings_for(api)
+        run_once(client_for(settings), settings, HANDLERS)
+        outcome = api.jobs["j1"]["outcome"]
+        assert (outcome["failureCategory"], outcome["failureCause"]) == (
+            "platform_fault",
+            "unsupported_elements",
+        )
+        assert outcome["failureMessage"].startswith("Body 1 of this mesh is meshed with 20-node")
+        assert api.uploads == {}
 
 
 def test_log_text_is_sent_in_chunks_the_schema_allows() -> None:
