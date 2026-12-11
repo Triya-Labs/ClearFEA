@@ -6,7 +6,8 @@
 // geometry itself, nothing on results. When only one applies it is chosen by itself; otherwise
 // the user's last choice stands, or the first that applies when that one does not.
 //
-// Ctrl+A selects everything shown of the chosen filter, and I opens the selection information.
+// Ctrl+A selects everything shown of the chosen filter, and I opens the selection information;
+// `b` turns box select on and off (M19.11b, ADR-200).
 // Each filter carries its keys here, so the keyboard map (M19.12a) can list them from one place.
 
 import type { SimulationSpec } from "@clearfea/spec";
@@ -70,6 +71,14 @@ export function isSelectAll(press: KeyPress): boolean {
 /** Whether the key is I, the selection information (SPEC 13.10). */
 export function isSelectionInformation(press: KeyPress): boolean {
   return !press.ctrlKey && !press.altKey && !press.metaKey && press.key.toLowerCase() === "i";
+}
+
+/** Box select's key (SPEC 3.5, 13.10; M19.11b): `b` alone turns it on and off. Ctrl+B is the body filter's. */
+export const BOX_SELECT_KEY = "B";
+
+/** Whether the key is `b` alone, which turns box select on and off. */
+export function isBoxSelect(press: KeyPress): boolean {
+  return !press.ctrlKey && !press.altKey && !press.metaKey && !press.shiftKey && press.key.toLowerCase() === "b";
 }
 
 /** What the viewer can pick in what it draws now. */

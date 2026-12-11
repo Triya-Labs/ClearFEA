@@ -73,6 +73,11 @@ vi.mock("../src/viewer/ModelView", () => ({
       scene.vertices.push(vertices === null ? null : vertices.map((v) => v.tag));
     }
     setVertexSelection() {}
+    setBoxSelect() {}
+    cancelBox() {
+      return false;
+    }
+    showHover() {}
     setMarkers() {}
     setArrows(arrows: { direction: number[] }[]) {
       scene.arrows.push(arrows.map((a) => a.direction));

@@ -21,7 +21,10 @@
 // with a cut plane fills the cut with a cap and outlines the plane, so a geometry or mesh can be
 // sectioned before it is solved. The selection filter (M19.11a, ADR-199) says what a click picks:
 // whole bodies (a face's body, painted all at once), faces, the geometry's edges, or its
-// vertices, drawn as dots where the edges end.
+// vertices, drawn as dots where the edges end. With box select on (M19.11b, ADR-200) a left drag
+// draws a box instead of orbiting, and the box takes what boxSelect.ts says it takes; a click with
+// Shift adds and with Ctrl removes, and a right click without a drag lists what lies under the
+// pointer, front to back, for select other.
 
 import {
   AmbientLight,
@@ -43,6 +46,7 @@ import {
   Points,
   PointsMaterial,
   Mesh,
+  MOUSE,
   type Material,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -61,6 +65,24 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import {
+  type BoxKind,
+  bodiesUnder,
+  boxBodies,
+  boxEdges,
+  boxFaces,
+  boxOf,
+  boxVertices,
+  changeOf,
+  edgesUnder,
+  facesInBox,
+  facesUnder,
+  projectorOf,
+  type Rect,
+  type SelectionChange,
+  type Visibility,
+  verticesUnder,
+} from "./boxSelect";
 import { type DisplayFace, type DisplayMesh, faceAtTriangle, faceOutlines, triangleEdges } from "./displayMesh";
 import { type EdgePolyline, type EdgeSegments, edgeSegments, nearestEdge } from "./edges";
 import { nearestPoint } from "./vertices";
@@ -183,12 +205,21 @@ export type PickMode = "bodies" | "faces" | "edges" | "vertices";
 /** A vertex to draw and pick: its tag and position in metres. */
 export type VertexPoint = { tag: number; position: readonly [number, number, number] };
 
+/** Where a right click was, and what lies under it, nearest first. */
+export type ViewerMenu = { x: number; y: number; under: number[] };
+
 export type ModelViewEvents = {
   /** The body, face, edge or vertex under the pointer changed, as the pick mode says; null when
    * there is none. */
   onHover: (tag: number | null) => void;
-  /** A body, face, edge or vertex was clicked (not dragged), as the pick mode says. */
-  onPick: (tag: number) => void;
+  /** A body, face, edge or vertex was clicked (not dragged), as the pick mode says: with Shift
+   * to add it, with Ctrl (Command on a Mac) to remove it, otherwise (no `how`) to toggle it. */
+  onPick: (tag: number, how?: Exclude<SelectionChange, "replace">) => void;
+  /** With box select on, a box was dragged (M19.11b): what it takes, and what to do with the selection. */
+  onBox?: (tags: number[], how: SelectionChange) => void;
+  /** A right click without a drag while picking (M19.11b): where, in CSS pixels from the canvas's
+   * top left, and what the pick mode picks under the pointer, nearest first (select other). */
+  onMenu?: (menu: ViewerMenu) => void;
   /** While the model shows results, the surface was clicked: the vertex nearest the click. */
   onProbe?: (vertex: number) => void;
 };
@@ -247,6 +278,8 @@ export class ModelView {
   private surface: Mesh<BufferGeometry, MeshStandardMaterial> | null = null;
   private outlines: LineSegments | null = null;
   private edges: EdgeSegments | null = null;
+  /** The edges as given, for box select and select other. */
+  private edgePolylines: readonly EdgePolyline[] = [];
   private edgeLines: LineSegments2 | null = null;
   /** The hovered and selected edges, drawn again wider over edgeLines. */
   private pickedEdgeLines: LineSegments2 | null = null;
@@ -267,6 +300,12 @@ export class ModelView {
   private hoveredVertex: number | null = null;
   private selectedVertices = new Set<number>();
   private pressedAt: { x: number; y: number } | null = null;
+  /** Whether a left drag draws a box (M19.11b), where the box being drawn started, and the box. */
+  private boxing = false;
+  private boxStart: { x: number; y: number } | null = null;
+  private readonly boxShown: HTMLDivElement;
+  /** Where the right button went down, to tell a right click from a right drag. */
+  private rightAt: { x: number; y: number } | null = null;
   private frame = 0;
   private bands: DataTexture | null = null;
   /** The band colours from the smallest value's to the largest's (M17.1). */
@@ -327,6 +366,10 @@ export class ModelView {
     this.markerLayer = document.createElement("div");
     this.markerLayer.className = "viewer-markers";
     container.appendChild(this.markerLayer);
+    this.boxShown = document.createElement("div");
+    this.boxShown.className = "viewer-box";
+    this.boxShown.hidden = true;
+    container.appendChild(this.boxShown);
 
     if (this.interactive) {
       // Sky and ground light give the interactive model some depth; figures keep the flat light.
@@ -349,6 +392,7 @@ export class ModelView {
     canvas.addEventListener("pointerleave", this.pointerLeave);
     canvas.addEventListener("pointerdown", this.pointerDown);
     canvas.addEventListener("pointerup", this.pointerUp);
+    canvas.addEventListener("contextmenu", this.contextMenu);
 
     this.resize = new ResizeObserver(() => this.fitCanvas());
     this.resize.observe(container);
@@ -542,6 +586,7 @@ export class ModelView {
     if (edges !== null) {
       this.setHovered(null);
       this.edges = edgeSegments(edges);
+      this.edgePolylines = edges;
       const geometry = new LineSegmentsGeometry();
       geometry.setPositions(this.edges.positions);
       this.edgeLines = new LineSegments2(geometry, this.edgeMaterial(EDGE_WIDTH_PX, false));
@@ -580,6 +625,36 @@ export class ModelView {
     this.selectedVertices = new Set(tags);
     this.paintVertices();
     this.requestRender();
+  }
+
+  /**
+   * Box select (M19.11b): while on, a left drag draws a box in place of orbiting (the middle
+   * button and Shift-free right drag still move the camera) and a click still picks. Turning it
+   * off drops a box being drawn.
+   */
+  setBoxSelect(on: boolean): void {
+    if (on === this.boxing) return;
+    this.boxing = on;
+    this.controls.mouseButtons.LEFT = on ? null : MOUSE.ROTATE;
+    this.renderer.domElement.classList.toggle("viewer-boxing", on);
+    if (!on) this.cancelBox();
+  }
+
+  /** Drops the box being drawn, if there is one; says whether there was. */
+  cancelBox(): boolean {
+    const was = this.boxStart !== null;
+    this.boxStart = null;
+    this.boxShown.hidden = true;
+    return was;
+  }
+
+  /** Lights what the pick mode picks with this tag as if the pointer were over it, or nothing
+   * with null: the entries of select other's list light their face this way. */
+  showHover(tag: number | null): void {
+    if (this.mode === "edges") this.setHoveredEdge(tag);
+    else if (this.mode === "vertices") this.setHoveredVertex(tag);
+    else if (this.mode === "bodies") this.setHoveredBody(tag);
+    else this.setHovered(tag);
   }
 
   /**
@@ -836,6 +911,7 @@ export class ModelView {
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.markerLayer.remove();
+    this.boxShown.remove();
   }
 
   /** A wide-line material `width` pixels wide, in the edge colour or the vertices' own. */
@@ -864,6 +940,7 @@ export class ModelView {
     this.clearPickedEdges();
     this.edgeLines = null;
     this.edges = null;
+    this.edgePolylines = [];
     this.hoveredEdge = null;
   }
 
@@ -1413,6 +1490,10 @@ export class ModelView {
   }
 
   private readonly pointerMove = (event: PointerEvent) => {
+    if (this.boxStart !== null && (event.buttons & 1) !== 0) {
+      this.drawBox(event);
+      return;
+    }
     // While a button is held the user is orbiting or panning; leave the hover alone.
     if (event.buttons !== 0) return;
     this.hoverAt(event);
@@ -1424,29 +1505,122 @@ export class ModelView {
 
   private readonly pointerDown = (event: PointerEvent) => {
     this.pressedAt = event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
+    this.rightAt = event.button === 2 ? { x: event.clientX, y: event.clientY } : null;
+    // A finger still orbits: a box is drawn with a mouse or a pen.
+    this.boxStart = this.boxing && this.picking && event.button === 0 && event.pointerType !== "touch" ? this.pressedAt : null;
+  };
+
+  /** Where a pointer event is on the canvas, in CSS pixels from its top left. */
+  private onCanvas(x: number, y: number): [number, number] {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return [x - rect.left, y - rect.top];
+  }
+
+  /** Draws the box from where the drag started to the pointer: solid when it takes what it
+   * encloses (left to right), dashed when it takes what it touches (right to left). */
+  private drawBox(event: PointerEvent): void {
+    const start = this.boxStart;
+    if (start === null) return;
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) <= CLICK_SLOP_PX) {
+      this.boxShown.hidden = true;
+      return;
+    }
+    const { rect, kind } = boxOf(this.onCanvas(start.x, start.y), this.onCanvas(event.clientX, event.clientY));
+    const box = this.boxShown;
+    box.hidden = false;
+    box.classList.toggle("viewer-box-touched", kind === "touched");
+    box.style.left = `${rect.left}px`;
+    box.style.top = `${rect.top}px`;
+    box.style.width = `${rect.right - rect.left}px`;
+    box.style.height = `${rect.bottom - rect.top}px`;
+  }
+
+  /** What the visibility rules of box select and select other leave out: hidden faces and the cut. */
+  private visibility(): Visibility {
+    return {
+      hiddenFaces: this.hiddenFaces,
+      cutAway: this.plane === null ? undefined : (x, y, z) => this.cutAway(x, y, z),
+      reference: this.reference ?? undefined,
+    };
+  }
+
+  /** A projection of world points to the canvas, in CSS pixels, as the camera stands now. */
+  private projector() {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return projectorOf(this.camera, rect.width, rect.height);
+  }
+
+  /** What a box takes of what the pick mode picks (boxSelect.ts). */
+  private boxTags(rect: Rect, kind: BoxKind): number[] {
+    if (!this.mesh) return [];
+    const project = this.projector();
+    const tolerance = (this.surface?.geometry.boundingSphere?.radius ?? 1) * 0.01;
+    const visibility = this.visibility();
+    if (this.mode === "edges") return boxEdges(this.edgePolylines, this.mesh, project, rect, kind, tolerance, visibility);
+    if (this.mode === "vertices") return boxVertices(this.vertices ?? [], this.mesh, project, rect, tolerance, visibility);
+    const states = facesInBox(this.mesh, project, rect, tolerance, visibility);
+    return this.mode === "bodies" ? boxBodies(states, this.bodyOfFace, kind) : boxFaces(states, kind);
+  }
+
+  /** What the pick mode picks under the pointer, nearest first (select other). */
+  private under(event: MouseEvent): number[] {
+    if (!this.mesh) return [];
+    const pointer = this.onCanvas(event.clientX, event.clientY);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (this.mode === "edges") return edgesUnder(this.edgePolylines, pointer, EDGE_SLOP_PX, this.projector());
+    if (this.mode === "vertices") return verticesUnder(this.vertices ?? [], pointer, EDGE_SLOP_PX, this.projector());
+    this.raycaster.setFromCamera(
+      new Vector2((pointer[0] / rect.width) * 2 - 1, -(pointer[1] / rect.height) * 2 + 1),
+      this.camera,
+    );
+    const { origin, direction } = this.raycaster.ray;
+    const faces = facesUnder(this.mesh, origin.toArray(), direction.toArray(), this.visibility());
+    return this.mode === "bodies" ? bodiesUnder(faces, this.bodyOfFace) : faces;
+  }
+
+  private readonly contextMenu = (event: MouseEvent) => {
+    const start = this.rightAt;
+    this.rightAt = null;
+    // The browser's own menu never opens over the model (a right drag pans).
+    event.preventDefault();
+    if (!this.picking || this.events.onMenu === undefined) return;
+    // Some systems send the menu as the button goes down, others as it comes up after a drag.
+    if (start !== null && Math.hypot(event.clientX - start.x, event.clientY - start.y) > CLICK_SLOP_PX) return;
+    const [x, y] = this.onCanvas(event.clientX, event.clientY);
+    this.events.onMenu({ x, y, under: this.under(event) });
   };
 
   private readonly pointerUp = (event: PointerEvent) => {
     const start = this.pressedAt;
+    const box = this.boxStart;
     this.pressedAt = null;
+    this.boxStart = null;
+    this.boxShown.hidden = true;
     if (!start || event.button !== 0) return;
-    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > CLICK_SLOP_PX) return;
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > CLICK_SLOP_PX) {
+      if (box === null || !this.picking) return;
+      const { rect, kind } = boxOf(this.onCanvas(box.x, box.y), this.onCanvas(event.clientX, event.clientY));
+      this.events.onBox?.(this.boxTags(rect, kind), changeOf(event));
+      return;
+    }
+    const how = changeOf(event);
+    const change = how === "replace" ? undefined : how;
     if (this.mode === "edges") {
       const edge = this.edgeAt(event);
       this.setHoveredEdge(edge);
-      if (edge !== null && this.picking) this.events.onPick(edge);
+      if (edge !== null && this.picking) this.events.onPick(edge, change);
       return;
     }
     if (this.mode === "vertices") {
       const vertex = this.vertexTagAt(event);
       this.setHoveredVertex(vertex);
-      if (vertex !== null && this.picking) this.events.onPick(vertex);
+      if (vertex !== null && this.picking) this.events.onPick(vertex, change);
       return;
     }
     if (this.mode === "bodies" && this.picking) {
       const body = this.bodyAt(event);
       this.setHoveredBody(body);
-      if (body !== null) this.events.onPick(body);
+      if (body !== null) this.events.onPick(body, change);
       return;
     }
     if (!this.picking) {
@@ -1456,7 +1630,7 @@ export class ModelView {
     }
     const tag = this.faceAt(event);
     this.setHovered(tag);
-    if (tag !== null) this.events.onPick(tag);
+    if (tag !== null) this.events.onPick(tag, change);
   };
 
   /** The vertex of the drawn surface nearest the point under the pointer, or null. */

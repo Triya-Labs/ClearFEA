@@ -20,6 +20,11 @@ vi.mock("../src/viewer/ModelView", () => ({
     setBodySelection() {}
     setVertices() {}
     setVertexSelection() {}
+    setBoxSelect() {}
+    cancelBox() {
+      return false;
+    }
+    showHover() {}
     setEdgeSelection() {}
     setMarkers() {}
     setArrows() {}
