@@ -26,8 +26,16 @@ export type Reading =
   /** Text that is not a value of this field, with what to do about it. */
   | { kind: "problem"; problem: string };
 
-/** Significant digits kept of a converted value: the last one or two of a double are noise. */
+/** The most significant digits a converted value keeps. */
 const DIGITS = 15;
+
+/**
+ * How far a converted value may move, in SI and relative to the value in SI, when it is shortened
+ * for showing and storing. The noise of a conversion through SI is a few parts in 10¹⁶ of the SI
+ * value; this hides it (68 °F shows as 20 °C, not 20.0000000000001 °C) and stays a hundred times
+ * inside the tolerance the frontend and the worker are held to (10⁻¹², the shared fixture).
+ */
+const SHORTENED = 1e-14;
 
 /** A number, then a unit after optional spaces. The unit is whatever follows the number. */
 const WITH_UNIT = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*(\S.*)$/;
@@ -83,7 +91,8 @@ export function shown(value: number): string {
 /**
  * Reads a field's text. `kind` is the field's quantity kind and `unit` the unit its list shows.
  * A bare number is a value in `unit` as typed; a number with a unit of `kind` is converted into
- * `unit` and kept to 15 significant digits, so the value stored is the value shown.
+ * `unit` and kept to the fewest significant digits (at most 15) that hold its SI value to one part
+ * in 10¹⁴, so the value stored is the value shown.
  */
 export function readQuantity(text: string, kind: string, unit: string, table: UnitsTable = unitsTable): Reading {
   const trimmed = text.trim();
@@ -112,6 +121,16 @@ export function readQuantity(text: string, kind: string, unit: string, table: Un
   if (!Object.hasOwn(table.kinds[kind]?.units ?? {}, unit)) {
     return { kind: "problem", problem: `This field's unit, ${unit}, is not in the units table. Choose a unit from the list first.` };
   }
-  const value = Number(fromSi(toSi(number, named, kind, table), unit, kind, table).toPrecision(DIGITS));
+  const si = toSi(number, named, kind, table);
+  const exact = fromSi(si, unit, kind, table);
+  // The fewest significant digits whose value, back in SI, is the typed value's SI value.
+  let value = Number(exact.toPrecision(DIGITS));
+  for (let digits = 1; digits < DIGITS; digits++) {
+    const short = Number(exact.toPrecision(digits));
+    if (Math.abs(toSi(short, unit, kind, table) - si) <= SHORTENED * Math.abs(si)) {
+      value = short;
+      break;
+    }
+  }
   return { kind: "value", value, typed: named, text: shown(value) };
 }

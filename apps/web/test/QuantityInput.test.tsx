@@ -106,9 +106,9 @@ describe("quantity input", () => {
     render(<Harness system="metric-mm" kind="pressure" onChange={onChange} />);
     const field = screen.getByLabelText("Value") as HTMLInputElement;
     fireEvent.change(field, { target: { value: "3 ksi" } });
-    expect(onChange).toHaveBeenLastCalledWith({ value: 20.6842718795051, unit: "MPa" });
+    expect(onChange).toHaveBeenLastCalledWith({ value: 20.684271879505, unit: "MPa" });
     fireEvent.blur(field);
-    expect(field.value).toBe("20.6842718795051");
+    expect(field.value).toBe("20.684271879505");
   });
 
   it("converts into a unit picked after the value was typed", () => {

@@ -172,12 +172,15 @@ describe("typed units, against values worked by hand (M19.12c)", () => {
     expect(readQuantity("0.1mm", "length", "mm")).toEqual({ kind: "value", value: 0.1, typed: "mm", text: "0.1" });
   });
 
-  it("shows and stores a converted value to 15 significant digits", () => {
+  it("shows and stores a converted value to the fewest digits that hold its SI value", () => {
+    expect(readQuantity("68 °F", "temperature", "°C")).toEqual({ kind: "value", value: 20, typed: "°F", text: "20" });
+    expect(readQuantity("-40 C", "temperature", "°F")).toEqual({ kind: "value", value: -40, typed: "°C", text: "-40" });
+    expect(readQuantity("800 mm²", "area", "in²")).toMatchObject({ text: "1.24000248000496" });
     expect(readQuantity("25 mm", "length", "m")).toEqual({ kind: "value", value: 0.025, typed: "mm", text: "0.025" });
     expect(readQuantity("1 in", "length", "mm")).toEqual({ kind: "value", value: 25.4, typed: "in", text: "25.4" });
     const ksi = readQuantity("3 ksi", "pressure", "MPa");
-    expect(ksi).toMatchObject({ kind: "value", typed: "ksi", text: "20.6842718795051" });
-    if (ksi.kind === "value") expect(ksi.value).toBe(20.6842718795051);
+    expect(ksi).toMatchObject({ kind: "value", typed: "ksi", text: "20.684271879505" });
+    if (ksi.kind === "value") expect(ksi.value).toBe(20.684271879505);
   });
 
   it("refuses a unit of another quantity, naming its kind and the field's units", () => {
