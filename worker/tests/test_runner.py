@@ -746,23 +746,34 @@ def test_a_missing_solver_is_a_platform_fault(tmp_path: Path, no_calculix: Any) 
         assert outcome["failureCause"] == "solver_missing"
 
 
-def test_a_bond_in_a_mesh_of_hexahedra_is_refused_before_the_solver_runs(
+def test_elements_the_deck_does_not_write_are_refused_before_the_solver_runs(
     tmp_path: Path, no_calculix: Any
 ) -> None:
-    """What the deck generator does not take yet (a bond in a mesh that holds hexahedra, until
-    M20.6a; a thermal analysis with hexahedra was refused here until M20.5b) fails as no fault
-    of the user's, with the reason, and nothing is solved or uploaded (no mesher makes
-    hexahedra before M20.8a)."""
-    from .test_volume_mesh import hex_and_tet
+    """What the deck generator does not take (an 8-node hexahedron: no linear hexahedron at
+    launch, ADR-210 reading 1; a bond in a mesh that holds hexahedra was refused here until
+    M20.6a, a thermal analysis with hexahedra until M20.5b) fails as no fault of the user's,
+    with the reason, and nothing is solved or uploaded."""
+    from clearfea_worker.meshing.volume import C3D8
+
+    from .test_volume_mesh import CUBE
 
     no_calculix.setattr(solver, "run_calculix", lambda *args, **kwargs: pytest.fail("solved"))
+    positions = [c for corner in CUBE for c in corner] + [0.0, 0.0, 2.0]
+    mesh = VolumeMesh(
+        order=1,
+        positions=positions,
+        elements=[*range(8), 4, 5, 7, 8],
+        bodies={1: (0, 1), 2: (1, 1)},
+        faces={1: [(0, 0)], 2: [(0, 5)], 3: [(1, 0)], 4: [(1, 1), (1, 2), (1, 3)]},
+        types={1: C3D8.code},
+    )
     spec = fixture_spec() | {
         "bodies": [{"tag": 1, "material": "steel"}, {"tag": 2, "material": "steel"}],
         "loads": [],
         "bonds": [{"faces": [2, 3], "status": "detected"}],
     }
     with FakeApi() as api:
-        solve_job(api, tmp_path, spec, mesh=hex_and_tet())
+        solve_job(api, tmp_path, spec, mesh=mesh)
         settings = settings_for(api)
         run_once(client_for(settings), settings, HANDLERS)
         outcome = api.jobs["j1"]["outcome"]
@@ -770,7 +781,7 @@ def test_a_bond_in_a_mesh_of_hexahedra_is_refused_before_the_solver_runs(
             "platform_fault",
             "unsupported_elements",
         )
-        assert outcome["failureMessage"].startswith("The bond between faces 2 and 3 is in a mesh")
+        assert outcome["failureMessage"].startswith("Body 1 of this mesh is meshed with 8-node")
         assert api.uploads == {}
 
 

@@ -41,7 +41,6 @@ from clearfea_worker.deck.loads import (
 )
 from clearfea_worker.meshing.volume import (
     C3D8,
-    C3D20,
     HEX_FACES,
     UnsupportedElements,
     VolumeMesh,
@@ -54,7 +53,7 @@ from clearfea_worker.spec.simulation_schema import (
     SimulationSpec,
 )
 
-from .deck_meshes import HEX_SIDES, bonded_tets, hex_and_tets, hex_block
+from .deck_meshes import HEX_SIDES, hex_and_tets, hex_block
 from .test_deck import (
     edge_supports_spec,
     elastic_spec,
@@ -64,7 +63,6 @@ from .test_deck import (
     modal_spec,
     remote_spec,
 )
-from .test_ties import bonded_spec
 
 SNAPSHOTS = Path(__file__).resolve().parent / "snapshots" / "deck"
 
@@ -473,57 +471,6 @@ def test_a_support_on_edges_of_a_c3d20r_body_gets_a_warning() -> None:
     assert all(len(x) <= 132 for x in text.splitlines())
     assert hourglass_warnings(spec, mesh, {1}) == []
     assert hourglass_warnings(spec_of(fixture_spec()), mesh) == []
-
-
-def test_a_bond_to_a_hexahedral_body_waits_for_its_task() -> None:
-    data = bonded_spec().model_dump(by_alias=True)
-    data["bodies"] = [{"tag": t, "material": data["bodies"][0]["material"]} for t in (1, 2)]
-    data["supports"] = [{"id": "f", "type": "fixed", "name": "Fixed", "faces": [1]}]
-    data["loads"] = []
-    data["bonds"] = [{"faces": [2, 11], "status": "detected"}]
-    with pytest.raises(UnsupportedElements, match="cannot yet write a bond in a mesh"):
-        deck(data, hex_and_tets())
-
-
-def test_a_bond_between_tetrahedral_bodies_beside_hexahedra_waits_too() -> None:
-    """A hexahedral block before two bonded tetrahedral bodies: neither bonded body holds
-    hexahedra, but the bond's face nodes are still found as if every element had the same
-    number of nodes, which would tie nodes inside the block. Until M20.6a the bond is
-    refused (found by M20.5a's second reading)."""
-    block = hex_block()
-    tets = bonded_tets(2)
-    offset = block.node_count
-    positions = list(block.positions)
-    for n in range(tets.node_count):
-        x, y, z = tets.positions[3 * n : 3 * n + 3]
-        positions.extend((x + 0.05, y, z))
-    first = block.element_count
-    faces = dict(block.faces)
-    for tag, pairs in tets.faces.items():
-        faces[10 + tag] = [(first + e, local) for e, local in pairs]
-    bodies = {1: (0, first)}
-    for body, (start, count) in tets.bodies.items():
-        bodies[body + 1] = (first + start, count)
-    mesh = VolumeMesh(
-        2,
-        positions,
-        [*block.elements, *(n + offset for n in tets.elements)],
-        bodies,
-        faces,
-        dict(block.edges),
-        types={1: C3D20.code},
-    )
-    data = bonded_spec().model_dump(by_alias=True)
-    material = data["bodies"][0]["material"]
-    data["bodies"] = [{"tag": t, "material": material} for t in (1, 2, 3)]
-    data["supports"] = [
-        {"id": "f", "type": "fixed", "name": "Base", "faces": [12]},
-        {"id": "g", "type": "fixed", "name": "Hex", "faces": [1]},
-    ]
-    data["loads"] = []
-    data["bonds"] = [{"faces": [11, 13], "status": "detected"}]
-    with pytest.raises(UnsupportedElements, match="body 1 is meshed with 20-node hexahedra"):
-        deck(data, mesh)
 
 
 def test_an_8_node_hexahedron_is_refused() -> None:

@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from bonds import CHECKS as BOND_CHECKS  # noqa: E402
 from thermal import CHECKS as THERMAL_CHECKS  # noqa: E402
 
 from clearfea_worker.deck import REACTION_SET, generate_deck  # noqa: E402
@@ -626,6 +627,9 @@ def main() -> int:
     # M20.5b: thermal conditions on hexahedra (thermal.py).
     for thermal_check in THERMAL_CHECKS:
         thermal_check(work, solve, row)
+    # M20.6a: bonds between hexahedra and tetrahedra (bonds.py).
+    for bond_check in BOND_CHECKS:
+        bond_check(work, solve, row)
     failed = [r for r in ROWS if not r[3]]
     table = ["| Check | Result | Wanted | |", "|---|---|---|---|"] + [
         f"| {c} | {g} | {w} | {'ok' if ok else 'NOT OK'} |" for c, g, w, ok in ROWS

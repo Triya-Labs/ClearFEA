@@ -695,7 +695,7 @@ For every task of this milestone:
   - Implements: SPEC 4.10 item 1 for the thermal conditions (convection, heat flux, heat flow, radiation, temperature on a face) on hex faces; thermal stress on hexahedra. No linear hexahedron (C3D8I) at launch (reading 1): a linear thermal mesh stays tetrahedral.
   - Exit: a closed-form unit test per thermal condition on a hex face; a deck snapshot per condition; the thermal slab and hollow cylinder cases of 19.5 written, run on hand-built hex meshes in the session; tetrahedral decks unchanged.
   - Waits for: M20.5a.
-- [ ] M20.6a **Hexahedra in bonds.** Group D. Physics-critical (`deck/loads/tie.py`).
+- [x] M20.6a **Hexahedra in bonds.** Done 2026-12-11 (ADR-219). Group D. Physics-critical (`deck/loads/tie.py`).
   - Changes: `worker/clearfea_worker/deck/loads/tie.py`, `worker/tests/`, `verification/cases/` (two cases).
   - Implements: SPEC 4.10 item 3, 7.1 ("swept hex bodies join tet bodies through this same mechanism"). A bond is written as equations between the finer side's nodes and the coarser side's faces, with the shape functions of an 8-node quadrilateral face beside those of the 6-node triangle; the finer side is read from the version 3 interfaces table.
   - Exit: the hex-to-tet cases of 19.5 (a bar in uniform tension and a cylinder under pressure, half swept hex and half tet10): stress continuity across the joint within 2 % away from the interface and reaction balance within 0.1 %, on hand-built meshes in the session and through the full path once M20.8a merges; tet-to-tet bond decks unchanged.

@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-31: a quarter of a square bar in uniform tension, cut across at its middle into two bonded
+# bodies meshed differently on each side of the bond (SPEC 19.5, "Hex bonded to tet"; M20.6a,
+# ADR-219). Until the method per body exists (M20.8a) both halves are 10-node tetrahedra; then
+# the first half is a swept hexahedral body. Derivation: reference.md.
+id: V-31
+title: Bar in tension, two bonded halves
+analysis: linear_static
+features: [bonded interface, multi-body, local mesh refinement, frictionless support, force, mixed input units]
+geometry:
+  unit: mm # declared in the STEP file and confirmed after upload
+# Each face by its bounding box, in the geometry's unit. The two faces at x = 50 mm have the
+# same box; the bond between them is found by the import and needs no name.
+faces:
+  start: { min: [0, 0, 0], max: [0, 20, 20] }
+  end: { min: [100, 0, 0], max: [100, 20, 20] }
+  sym-y-first: { min: [0, 0, 0], max: [50, 0, 20] }
+  sym-y-second: { min: [50, 0, 0], max: [100, 0, 20] }
+  sym-z-first: { min: [0, 0, 0], max: [50, 20, 0] }
+  sym-z-second: { min: [50, 0, 0], max: [100, 20, 0] }
+  side-first: { min: [0, 20, 0], max: [50, 20, 20] }
+  side-second: { min: [50, 20, 0], max: [100, 20, 20] }
+mesh:
+  coarse: { value: 5, unit: mm }
+  full: { value: 2.5, unit: mm }
+  # The second half is meshed finer than the first, so the two faces of the bond have
+  # different nodes and the tie, not shared nodes, carries the load across it.
+  local:
+    second:
+      coarse: { value: 3.5, unit: mm }
+      full: { value: 1.75, unit: mm }
+# Stresses and displacements are read from x = 15 to 35 mm and from 65 to 85 mm: 15 mm (three
+# coarse elements) or more from the bond at x = 50 mm, where SPEC 19.5 asks for the stress on the
+# two sides to agree within 2 percent.
+checks:
+  - name: Axial stress in the first half, away from the bond
+    quantity: stress.xx
+    face: side-first
+    box: { min: [15, 20, 0], max: [35, 20, 20] }
+    reference: { value: 50, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.01 }
+  - name: Axial stress in the second half, away from the bond
+    quantity: stress.xx
+    face: side-second
+    box: { min: [65, 20, 0], max: [85, 20, 20] }
+    reference: { value: 50, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.01 }
+  - name: Side of the first half contracts (−ν ε y)
+    quantity: displacement.y
+    face: side-first
+    box: { min: [15, 20, 0], max: [35, 20, 20] }
+    reference: { value: -0.0015, unit: mm }
+    tolerance: { coarse: 0.02, full: 0.01 }
+  - name: Side of the second half contracts (−ν ε y)
+    quantity: displacement.y
+    face: side-second
+    box: { min: [65, 20, 0], max: [85, 20, 20] }
+    reference: { value: -0.0015, unit: mm }
+    tolerance: { coarse: 0.02, full: 0.01 }
+  - name: End stretched by σ L / E
+    quantity: displacement.x
+    face: end
+    reference: { value: 0.025, unit: mm }
+    tolerance: { coarse: 0.005, full: 0.005 }
+  - name: The start carries the pull through the bond
+    quantity: reaction.x
+    support: symmetry
+    reference: { value: -20, unit: kN }
+    tolerance: { coarse: 0.001, full: 0.001 }
