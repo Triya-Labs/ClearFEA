@@ -705,7 +705,7 @@ For every task of this milestone:
   - Implements: SPEC 3.3 (share topology, per group), 7.1 ("Shared faces instead of bonds"), 3.8 rule 2. A group of bodies set to share topology is imprinted and meshed with common nodes on its shared faces, and no bond is written inside it; a group that holds a swept body is refused with the reason, since hex and tet bodies cannot share nodes.
   - Exit: a two-body bar meshed as a group gives the same answer as the one-body bar, within Tier A; the deck of a group has no equation inside it; a group with a hex body is refused with its reason.
   - Waits for: M20.6a, M20.3b, M20.4b.
-- [ ] M20.7a **Hexahedra in the result reader.** Group R. Physics-critical (`results/`).
+- [x] M20.7a **Hexahedra in the result reader.** Done 2026-12-11 (ADR-216). Group R. Physics-critical (`results/`).
   - Changes: `worker/clearfea_worker/results/` (`frd.py`, `fields.py`, `surface.py`, `summary.py`), `packages/spec/result-fields.md`.
   - Implements: SPEC 4.10 item 4 (fields, exterior surface on meshes that mix C3D10 and C3D20R), 11.6, 11.10. The exterior surface of a hexahedral block as triangles of its quadrilateral faces, drawn as today; reactions and face tables on hex faces.
   - Exit: unit tests reading a mixed `.frd` of a hand-built mesh against values worked by hand; the patch test and the hex-to-tet cases read through the full path once M20.8a merges; tetrahedral results unchanged.

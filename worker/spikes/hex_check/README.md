@@ -1,6 +1,6 @@
 # M20.5a hex check
 
-Script only, not part of the worker package or its tests. It solves decks of 20-node hexahedra with CalculiX and compares them with closed-form answers and with the loads the result reader takes out of the reactions (ADR-214). The meshes are built by hand (`tests/deck_meshes.py`), since no mesher makes hexahedra before M20.8a, and no result is read through the result reader, which takes hexahedra with M20.7a. Run it by hand after changes to the element mapping or to a load on faces (`clearfea_worker/deck/`).
+Script only, not part of the worker package or its tests. It solves decks of 20-node hexahedra with CalculiX and compares them with closed-form answers and with the loads the result reader takes out of the reactions (ADR-214). The meshes are built by hand (`tests/deck_meshes.py`), since no mesher makes hexahedra before M20.8a. Since M20.7a it also reads its solves through the result reader (ADR-216). Run it by hand after changes to the element mapping, to a load on faces (`clearfea_worker/deck/`) or to the result reader (`clearfea_worker/results/`).
 
 ```
 cd worker
@@ -18,5 +18,6 @@ It needs `ccx` on the PATH; the worker image has it (`docker run --rm --entrypoi
 7. **Two element types.** C3D20R and C3D10 bodies in one deck: the reactions balance the pressures.
 8. **Cantilever.** The first bending frequency of a 200 × 20 × 20 mm steel cantilever of 10 × 2 × 2 elements, against Euler-Bernoulli.
 9. **Snapshots.** Every committed hexahedral deck snapshot (`tests/snapshots/deck/hex-*.inp`) solves as written.
+10. **The result reader** (M20.7a, ADR-216), C3D20R: the patch test's displacements at every node, its reaction (P A along x) and its von Mises stress (P everywhere); the curved block under five pressures, gravity and spin, balanced; C3D20R beside C3D10, fixed, pressed and pushed, balanced, and its surface drawn whole (the area of every side); the cantilever's frequencies as the `.dat` file gives them.
 
-Result on 2026-12-11 (CalculiX 2.21 of the worker image): 33 of 33 checks pass.
+Result on 2026-12-11 (CalculiX 2.21 of the worker image): 40 of 40 checks pass (33 before M20.7a).

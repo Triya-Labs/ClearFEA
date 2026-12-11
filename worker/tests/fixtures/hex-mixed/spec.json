@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": "00000000-0000-4000-8000-000000000020",
+  "bodies": [
+    { "tag": 1, "material": "steel" },
+    { "tag": 2, "material": "alu" }
+  ],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200, "unit": "GPa" },
+      "poissonsRatio": 0.3,
+      "yieldStrength": { "value": 250, "unit": "MPa" }
+    },
+    {
+      "id": "alu",
+      "name": "Aluminium",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 70, "unit": "GPa" },
+      "poissonsRatio": 0.33,
+      "yieldStrength": { "value": 160, "unit": "MPa" }
+    }
+  ],
+  "supports": [
+    { "id": "block-end", "type": "frictionless", "name": "Block end", "faces": [1] },
+    { "id": "cube-end", "type": "frictionless", "name": "Cube end", "faces": [11] },
+    { "id": "planes", "type": "frictionless", "name": "Planes", "faces": [3, 5, 13, 15] }
+  ],
+  "loads": [
+    {
+      "id": "pull-block",
+      "type": "pressure",
+      "name": "Pull on the block",
+      "faces": [2],
+      "magnitude": { "value": -50, "unit": "MPa" }
+    },
+    {
+      "id": "pull-cube",
+      "type": "pressure",
+      "name": "Pull on the cube",
+      "faces": [12],
+      "magnitude": { "value": -20, "unit": "MPa" }
+    }
+  ],
+  "mesh": { "size": { "value": 5, "unit": "mm" } }
+}

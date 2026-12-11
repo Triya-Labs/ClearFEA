@@ -44,6 +44,7 @@ from .fields import (
 from .heat import THERMAL_LOADS, HeatFlow, balance_floor, heat_balance, read_heat_flows
 from .modal import ModalFields, frequency, read_eigenvalues, read_mode_shapes
 from .safety import safety_factor_field
+from .surface import require_readable
 
 
 @dataclass(frozen=True)
@@ -240,8 +241,17 @@ def read_results(
     of its heat transfer step beside the structural results of its static step (M5.4): each
     block of the result files is asked for in one step only, so each is read as before. A
     modal run has its natural frequencies (M6.1, ADR-070) and since M6.2 its mode shapes
-    (ADR-071). A mesh with hexahedra raises UnsupportedElements until M20.7a reads them."""
-    require_tetrahedra(mesh, "read results for")
+    (ADR-071).
+
+    Since M20.7a a mesh may mix 10-node tetrahedra and 20-node hexahedra (C3D20R or C3D20) in
+    a linear static or modal run: CalculiX writes the same nodal blocks for both, and the
+    reactions, the loads taken out of them and the faces' centroids are found per element type
+    (deck.elements.Cells). A thermal analysis with hexahedra, whose heat flows on quadrilateral
+    faces come with M20.5b, and an 8-node hexahedron (none at launch, ADR-210 reading 1) raise
+    UnsupportedElements, as the deck generator does before any solve."""
+    require_readable(mesh)
+    if spec.analysis in ("steady_thermal", "thermal_stress"):
+        require_tetrahedra(mesh, "read the heat flows of")
     if spec.analysis == "modal":
         eigenvalues = read_eigenvalues(dat)
         shapes = read_mode_shapes(frd, mesh.node_count, len(eigenvalues))

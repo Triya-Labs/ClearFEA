@@ -260,7 +260,7 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     viewer's surface and field files (M1.9) and the fields at every node for cut planes (M3.4)."""
     from .deck import DeckError, generate_deck
     from .deck.generator import DEFAULT_SOLVER, SOLVER_NAMES
-    from .meshing.volume import UnsupportedElements, read_volume_mesh, require_tetrahedra
+    from .meshing.volume import UnsupportedElements, read_volume_mesh
     from .report.labels import SOLVER_LABELS
     from .results import DatError, FrdError, read_results, write_viewer_files
     from .solver import run_calculix
@@ -280,19 +280,18 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         mesh = read_volume_mesh(files.download("mesh.bin"))
     except ValueError as error:
         raise JobFailure("platform_fault", "bad_mesh", f"mesh.bin: {error}") from None
-    try:
-        # Hexahedra reach the deck with M20.5a and the result reader with M20.7a; until both
-        # read them, a mesh that holds any is refused before anything runs, as no fault of the
-        # user's (no mesher makes one before M20.8a).
-        require_tetrahedra(mesh, "solve")
-    except UnsupportedElements as error:
-        raise JobFailure("platform_fault", "unsupported_elements", str(error)) from None
     context.check_stopped()
     context.set_stage("writing input")
     try:
         deck_text = generate_deck(params.spec, mesh)
     except DeckError as error:
         raise JobFailure("user_fault", "setup_invalid", str(error)) from None
+    except UnsupportedElements as error:
+        # The deck (M20.5a) and the result reader (M20.7a) take 20-node hexahedra beside
+        # tetrahedra in a linear static or modal run; what they do not take yet (a thermal
+        # analysis or a bond with hexahedra, an 8-node hexahedron) is refused here, before
+        # anything runs, as no fault of the user's (no mesher makes hexahedra before M20.8a).
+        raise JobFailure("platform_fault", "unsupported_elements", str(error)) from None
     work = files.workdir / "solve"
     work.mkdir()
     deck = work / "job.inp"
@@ -319,6 +318,8 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
             deck_text = generate_deck(params.spec, mesh, solver=SOLVER_NAMES[fallback])
         except DeckError as error:
             raise JobFailure("user_fault", "setup_invalid", str(error)) from None
+        except UnsupportedElements as error:
+            raise JobFailure("platform_fault", "unsupported_elements", str(error)) from None
         work = files.workdir / f"solve-{fallback}"
         work.mkdir()
         deck = work / "job.inp"
