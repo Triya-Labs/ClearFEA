@@ -521,7 +521,7 @@ For every task of this milestone:
   - Exit: unit tests for the overlay's steps and that it shows once; E-14 ends with a new user's first result through the overlay.
   - Waits for: M19.7c, M19.6b.
   - **Done, 2026-12-11 (ADR-197):** `users.first_run_seen_at` (migration 0049) records that the user was shown the overlay or chose not to follow it, read and set through the profile (`firstRunSeenAt`, `{ "firstRunSeen": true }`); a user who has not and has never opened a project finds the start page on Examples, the tutorial's card marked "start here" with Start here and No, thanks; Start here copies it and opens the copy on its geometry with the six-step overlay (`src/workbench/FirstRunOverlay.tsx`, `firstRun.ts`), which follows the user's own run to its result and ends on the report; the empty groups, Runs and the Usage page say what to do next. E-14 ends with Start here and the overlay through the user's own first result and the report.
-- [ ] M19.14b **The user guide for the new shell.**
+- [x] M19.14b **The user guide for the new shell.** Done 2026-12-11 (ADR-207).
   - Changes: `docs/USER_GUIDE.md`, `docs/images/`, `apps/web/public/tutorial/`.
   - Implements: SPEC 13.9, 18.6 (User guide). The guide rewritten around the four workspaces and the tutorial example, with pictures taken by the browser tests; it no longer speaks of a closed beta.
   - Exit: every picture in the guide is written by `make e2e`; every help link of M19.12b resolves to a heading of the guide (a test); `apps/web/test/words.test.ts` passes on the guide.
