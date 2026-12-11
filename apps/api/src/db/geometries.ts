@@ -7,6 +7,7 @@
 import type { BoundingBox, GeometryStatus, ImportResult } from "@clearfea/spec";
 import { getJob, type Job, newJob } from "./jobs";
 import { NO_SPACE, scope } from "./policy";
+import { firstPreparationStatements } from "./preparations";
 
 export interface Geometry {
   id: string;
@@ -276,13 +277,16 @@ export async function recordImportOutcome(
 ): Promise<void> {
   if (job.targetId === null) return;
   const own = "WHERE id = ? AND space_id = ? AND import_job_id = ?";
+  // The geometry's first preparation follows its latest import, in the same batch (SPEC 3.8
+  // rule 1, ADR-211): one made by an earlier import goes, and a succeeded import makes one.
+  const preparation = firstPreparationStatements(db, job.targetId, job.spaceId);
   if (outcome.status === "failed") {
-    await db
-      .prepare(
-        `UPDATE geometries SET status = 'failed', problem = ?, updated_at = ${NOW} ${own}`,
-      )
-      .bind(outcome.problem, job.targetId, job.spaceId, job.id)
-      .run();
+    await db.batch([
+      db
+        .prepare(`UPDATE geometries SET status = 'failed', problem = ?, updated_at = ${NOW} ${own}`)
+        .bind(outcome.problem, job.targetId, job.spaceId, job.id),
+      ...preparation,
+    ]);
     return;
   }
   const { result } = outcome;
@@ -292,15 +296,16 @@ export async function recordImportOutcome(
     : result.unit.detectedUnit === null
       ? "needs_unit"
       : "unconfirmed";
-  await db
-    .prepare(
-      `UPDATE geometries
-          SET status = ?, problem = NULL, declared_unit = ?, detected_unit = ?, unit_problem = ?,
-              reading_factor = ?, scaling = ?, body_count = ?, face_count = ?, size = ?, bbox = ?,
-              updated_at = ${NOW}
-        ${own}`,
-    )
-    .bind(
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE geometries
+            SET status = ?, problem = NULL, declared_unit = ?, detected_unit = ?, unit_problem = ?,
+                reading_factor = ?, scaling = ?, body_count = ?, face_count = ?, size = ?, bbox = ?,
+                updated_at = ${NOW}
+          ${own}`,
+      )
+      .bind(
       status,
       result.unit.declared,
       result.unit.detectedUnit,
@@ -311,9 +316,10 @@ export async function recordImportOutcome(
       result.faces,
       result.size,
       JSON.stringify(result.bbox),
-      job.targetId,
-      job.spaceId,
-      job.id,
-    )
-    .run();
+        job.targetId,
+        job.spaceId,
+        job.id,
+      ),
+    ...preparation,
+  ]);
 }

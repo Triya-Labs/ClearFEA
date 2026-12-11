@@ -5,6 +5,7 @@
 
 import type { InterfaceMode, SimulationSpec } from "@clearfea/spec";
 import { NO_SPACE, scope } from "./policy";
+import { firstPreparationStatements } from "./preparations";
 
 export interface Simulation {
   id: string;
@@ -15,6 +16,11 @@ export interface Simulation {
   /** Always the project of the geometry (migration 0029). */
   projectId: string;
   geometryId: string;
+  /**
+   * The preparation of its geometry it is set up on (SPEC 3.8, migration 0050, ADR-211); null only
+   * for one that code from before the migration made, until the next scheduled tick gives it one.
+   */
+  preparationId: string | null;
   name: string;
   spec: SimulationSpec;
   /** The interface mode it opens in, overriding its owner's; null follows the owner's (migration 0045, ADR-183). */
@@ -29,6 +35,8 @@ interface SimulationRow {
   space_id: string | null;
   project_id: string;
   geometry_id: string;
+  /** Absent before migration 0050 is applied. */
+  preparation_id?: string | null;
   name: string;
   spec: string;
   /** Absent before migration 0045 is applied. */
@@ -44,6 +52,7 @@ function toSimulation(row: SimulationRow): Simulation {
     spaceId: row.space_id ?? NO_SPACE,
     projectId: row.project_id,
     geometryId: row.geometry_id,
+    preparationId: row.preparation_id ?? null,
     name: row.name,
     spec: JSON.parse(row.spec),
     mode: row.interface_mode ?? null,
@@ -55,9 +64,12 @@ function toSimulation(row: SimulationRow): Simulation {
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
 /**
- * Creates a simulation on one of the user's geometries, in the geometry's project. The insert happens only while the
+ * Creates a simulation on one of the user's geometries, in the geometry's project, set up on the
+ * geometry's first preparation (SPEC 3.8 rule 1, ADR-211). The insert happens only while the
  * geometry is ready, in the same statement, so a unit change cannot slip in between the
- * check and the insert; returns null if the geometry is not (or no longer) ready.
+ * check and the insert; returns null if the geometry is not (or no longer) ready. The same batch
+ * first brings the first preparation in step with the import result, so a geometry that code from
+ * before migration 0050 imported gets its first one here.
  */
 export async function createSimulation(
   db: D1Database,
@@ -66,25 +78,28 @@ export async function createSimulation(
 ): Promise<Simulation | null> {
   const { spec } = simulation;
   const space = scope(userId, "write");
-  const result = await db
-    .prepare(
-      `INSERT INTO simulations (id, owner_id, space_id, geometry_id, project_id, name, analysis_type, spec_version, spec)
-       SELECT ?, ?, ?, id, project_id, ?, ?, ?, ? FROM geometries
-        WHERE id = ? AND space_id = ? AND status = 'ready'`,
-    )
-    .bind(
-      simulation.id,
-      userId,
-      space,
-      simulation.name,
-      spec.analysis,
-      spec.version,
-      JSON.stringify(spec),
-      spec.geometryId,
-      space,
-    )
-    .run();
-  if (result.meta.changes !== 1) return null;
+  const results = await db.batch([
+    ...firstPreparationStatements(db, spec.geometryId, space),
+    db
+      .prepare(
+        `INSERT INTO simulations (id, owner_id, space_id, geometry_id, project_id, preparation_id, name, analysis_type, spec_version, spec)
+         SELECT ?, ?, ?, g.id, g.project_id, p.id, ?, ?, ?, ? FROM geometries g
+           JOIN preparations p ON p.geometry_id = g.id AND p.space_id = g.space_id AND p.number = 1
+          WHERE g.id = ? AND g.space_id = ? AND g.status = 'ready'`,
+      )
+      .bind(
+        simulation.id,
+        userId,
+        space,
+        simulation.name,
+        spec.analysis,
+        spec.version,
+        JSON.stringify(spec),
+        spec.geometryId,
+        space,
+      ),
+  ]);
+  if (results.at(-1)?.meta.changes !== 1) return null;
   return getSimulation(db, userId, simulation.id);
 }
 

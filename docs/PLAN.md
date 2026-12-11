@@ -639,7 +639,7 @@ For every task of this milestone:
 
 #### Preparations
 
-- [ ] M20.3a **The preparation record.** Server lane. Sensitive (the data-access layer, a migration). Reading 7.
+- [x] M20.3a **The preparation record.** Done 2026-12-11 (ADR-211, migration 0050). Server lane. Sensitive (the data-access layer, a migration). Reading 7.
   - Changes: `docs/DECISIONS.md` first; one migration in `apps/api/migrations/` (a `preparations` table, space-owned; `simulations.preparation_id`); `apps/api/src/db/` (a module for preparations, through the policy of M19.4b), `apps/api/src/routes/geometries.ts` and the import's completion (a geometry's first preparation); `apps/api/test/isolation.test.ts`, `apps/api/test/spaces.test.ts`.
   - Implements: SPEC 3.8 (the table of records; rule 1), 14.2, 17.7 rules 1 and 3. Every geometry has a first preparation, made by the import: its recipe holds only the healing options, its result is the model as imported. The migration gives every existing geometry its first preparation from its stored import result and points every simulation at it. Nothing a user sees changes.
   - Exit: the migration tried on a database seeded with realistic data, as M19.4a's was, with the row counts before and after in the pull request; a test that every simulation points at a preparation of its own geometry; the isolation suite gains a preparation of another space refused on every route; `make e2e` green.
