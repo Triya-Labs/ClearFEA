@@ -11,6 +11,7 @@
 // kilograms, kg·m². Bodies are taken as of one material each, of uniform density.
 
 import type { DisplayMesh } from "./displayMesh";
+import { facesTurn } from "./facets";
 
 export type Vec3 = [number, number, number];
 
@@ -59,6 +60,11 @@ export type BodyMass = {
   inertia: Inertia | null;
   /** Per unit density, about the centre; null when the surface gave none. */
   second: SecondMoments | null;
+  /**
+   * The largest turn between neighbouring facets of the body's curved faces (radians; 0 when every
+   * face is flat). The moments carry the facets' error, about `momentShortfall` of it.
+   */
+  facetTurn: number;
   problem: SurfaceProblem | null;
 };
 
@@ -320,7 +326,20 @@ export function bodyMass(
     second,
     inertia: second === null || density === null ? null : inertiaOf(second, density),
     problem: surface !== null && "problem" in surface ? surface.problem : null,
+    facetTurn: mesh === null ? 0 : facesTurn(mesh, body.faces),
   };
+}
+
+/**
+ * How far below the true moments of inertia those of a body drawn in facets turning by `turn`
+ * radians can come out, as a fraction, after the scaling to the kernel's volume: θ² / 6. A
+ * cylinder drawn in n facets is the polygon, whose moment about its axis is r² (2 + cos θ) / 6
+ * per unit mass against the circle's r² / 2, short by (1 − cos θ) / 3 ≈ θ² / 6 with θ = 2π / n;
+ * 2.0% at the import's usual 18 facets a turn, 2.5% at 16. Measured on the corpus's curved
+ * bodies: up to 2.0% (ADR-222).
+ */
+export function momentShortfall(turn: number): number {
+  return (1 - Math.cos(turn)) / 3;
 }
 
 function boxCentre(box: Box | null): Vec3 {
@@ -338,6 +357,8 @@ export type TotalMass = {
   box: Box | null;
   /** About the total's centre; null unless every body has a density and moments. */
   inertia: Inertia | null;
+  /** The largest facet turn of all the bodies (see BodyMass). */
+  facetTurn: number;
 };
 
 /**
@@ -375,5 +396,6 @@ export function totalMass(bodies: readonly BodyMass[]): TotalMass {
     centreOf: massKnown ? "mass" : "volume",
     box: unionOf(bodies.map((b) => b.box)),
     inertia,
+    facetTurn: bodies.reduce((most, b) => Math.max(most, b.facetTurn), 0),
   };
 }

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { facetNote, momentNote } from "../src/layout/InspectPanels";
+import { type SizeUnits, short } from "../src/units/sizes";
 import { emptySimulationSpec, type GeometryView, type RunView, type ViewLegend } from "@clearfea/spec";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
@@ -2128,6 +2130,8 @@ describe("Measure, Mass properties and the body list (M20.10e)", () => {
       "dx, dy, dz: 0, 0, 30 mm",
       "Angle: 0°",
     ]);
+    // Two flat faces are drawn as they are.
+    expect(measured().textContent).toContain("Measured between flat faces, straight edges or points, which are drawn exactly.");
     const line = view.measureLines.at(-1);
     expect(line?.[1][2]).toBeCloseTo(0.03, 6);
     expect(line?.[0][2]).toBeCloseTo(0, 6);
@@ -2182,6 +2186,7 @@ describe("Measure, Mass properties and the body list (M20.10e)", () => {
       // A box along the axes has no products of inertia; the sums' rounding is shown as 0.
       "Pxy, Pyz, Pzx: 0 kg·mm², 0 kg·mm², 0 kg·mm²",
     ]);
+    expect(panel.textContent).toContain("Every face is flat, so they are worked out exactly from the drawn surface.");
   });
 
   it("colours the bodies as the setup says, and isolates one from the Bodies list", async () => {
@@ -2202,5 +2207,24 @@ describe("Measure, Mass properties and the body list (M20.10e)", () => {
     const { view, tools } = await start();
     act(() => tools.current?.isolate([2]));
     expect(view.hiddenFaces.at(-1)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+});
+
+describe("what the facets of curved faces do to Measure and Mass properties (ADR-222)", () => {
+  it("says how far a distance can be off, from the facets' sag", () => {
+    const units = { length: (metres: number) => `${short(metres / 1e-3)} mm` } as SizeUnits;
+    // V-01's wall drawn in 18 facets a turn: (40 + 60)(1 - cos 10°) = 1.519 mm on 19.09 mm.
+    expect(facetNote(0.0015192, 0.019088, units)).toBe(
+      "Measured on the drawn surface, whose facets lie up to 1.519 mm from the curved true surface here: the distance can be off by up to that (7.959% of it).",
+    );
+    expect(facetNote(0, 0.03, units)).toBe("Measured between flat faces, straight edges or points, which are drawn exactly.");
+  });
+
+  it("says how low the moments can be, from the facets' turn", () => {
+    // 18 facets a turn: 20°, (1 - cos 20°) / 3 = 2.01%.
+    expect(momentNote((2 * Math.PI) / 18)).toBe(
+      "They are worked out on the drawn surface, scaled to the exact volume: its curved faces are drawn in facets turning up to 20°, so the moments can come out up to about 2.01% low, and a product of inertia that symmetry makes 0 can show a small value.",
+    );
+    expect(momentNote(0)).toBe("Every face is flat, so they are worked out exactly from the drawn surface.");
   });
 });

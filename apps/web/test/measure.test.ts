@@ -11,6 +11,7 @@ import {
   nearestOnTriangle,
   radiusOfEdge,
 } from "../src/viewer/measure";
+import { faceSag, polylineSag } from "../src/viewer/facets";
 import { boxPatches, cylinderPatches, meshOfPatches } from "./massModels";
 
 const MM = 1e-3;
@@ -209,5 +210,60 @@ describe("the nearest points", () => {
 
   it("refuses a radius to points off a circle", () => {
     expect(radiusOfEdge([0, 0, 0, 1, 0, 0, 2, 0.5, 0, 3, 3, 0])).toBeNull();
+  });
+});
+
+describe("how far the facets can put a measurement off", () => {
+  // The wall of V-01: radii 40 and 60 mm, 20 mm thick, drawn as the import draws it, in about 18
+  // facets to a full turn. A chord of a circle of radius r over the angle 2π/n stands
+  // r (1 - cos(π/n)) inside it: 40 (1 - cos 10°) = 0.6077 mm and 60 (1 - cos 10°) = 0.9115 mm.
+  // The inner face's corners are turned half a facet, as an import may draw them: each then points
+  // at the middle of an outer facet.
+  const side = (r: number, tag: number, turn: number) => {
+    const patch = cylinderPatches(r, 100, 18)[2] as { tag: number; positions: number[]; triangles: number[] };
+    const positions = patch.positions.map((v, k, all) => {
+      const at = k - (k % 3);
+      const [x, y] = [all[at] as number, all[at + 1] as number];
+      return k % 3 === 0 ? x * Math.cos(turn) - y * Math.sin(turn) : k % 3 === 1 ? x * Math.sin(turn) + y * Math.cos(turn) : v;
+    });
+    return { ...patch, positions, tag };
+  };
+  const wall: MeasureModel = {
+    mesh: meshOfPatches([side(40, 1, Math.PI / 18), side(60, 2, 0)]),
+    faces: new Map([
+      [1, { tag: 1, type: "cylinder", area: 2 * Math.PI * 40 * 100 * MM * MM, radius: 0.04, bodies: [1] }],
+      [2, { tag: 2, type: "cylinder", area: 2 * Math.PI * 60 * 100 * MM * MM, radius: 0.06, bodies: [1] }],
+    ]),
+    edges: [],
+    bodies: new Map(),
+    vertices: [],
+  };
+  const sag = (r: number) => r * (1 - Math.cos(Math.PI / 18));
+
+  it("gives a faceted cylinder's sag from its facets", () => {
+    expect(faceSag(wall.mesh, 1) / MM).toBeCloseTo(sag(40), 5);
+    expect(faceSag(wall.mesh, 2) / MM).toBeCloseTo(sag(60), 5);
+    // A flat face has none.
+    expect(faceSag(MODEL.mesh, 6)).toBe(0);
+  });
+
+  it("says how far the wall's thickness can be off, and the true 20 mm is within it", () => {
+    const m = two(measureOf([{ kind: "face", tag: 1 }, { kind: "face", tag: 2 }], wall));
+    // Drawn, the middle of an outer facet stands 0.91 mm inside the true face, on the ray of an
+    // inner corner: 60 cos 10° - 40 = 19.09 mm, 4.6% short of 20, as V-01 measured.
+    expect(m.closest.distance / MM).toBeCloseTo(60 * Math.cos(Math.PI / 18) - 40, 4);
+    expect(m.sag / MM).toBeCloseTo(sag(40) + sag(60), 5);
+    expect(Math.abs(m.closest.distance / MM - 20)).toBeLessThanOrEqual(m.sag / MM);
+  });
+
+  it("gives an arc's sag from its points, and none for flat or straight things", () => {
+    // The circle of radius 10 mm in 32 steps: 10 (1 - cos(π/32)) = 0.04815 mm.
+    expect(polylineSag(circle) / MM).toBeCloseTo(10 * (1 - Math.cos(Math.PI / 32)), 9);
+    expect(polylineSag(mm(0, 0, 10, 50, 0, 10, 100, 0, 10))).toBe(0);
+    expect(two(measureOf([{ kind: "face", tag: 6 }, { kind: "face", tag: 11 }], MODEL)).sag).toBe(0);
+    expect(two(measureOf([{ kind: "edge", tag: 3 }, { kind: "vertex", tag: 3 }], MODEL)).sag / MM).toBeCloseTo(
+      10 * (1 - Math.cos(Math.PI / 32)),
+      9,
+    );
   });
 });

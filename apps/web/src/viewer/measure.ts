@@ -5,10 +5,11 @@
 //
 // Sizes of one entity are the geometry kernel's (topology.json). The distance between two is
 // measured on what the viewer draws: the faces' display triangles, the edges' polylines and the
-// vertices' points, so on a curved face it can differ from the true surface by the facets' sag
-// (16 facets to a full turn, ADR-023). Every length is in metres.
+// vertices' points, so on a curved face it can differ from the true surface by the facets' sag,
+// which the measurement carries (facets.ts). Every length is in metres.
 
 import type { DisplayMesh } from "./displayMesh";
+import { facesSag, faceSag, polylineSag } from "./facets";
 
 export type Point3 = [number, number, number];
 
@@ -353,7 +354,20 @@ export type Measurement =
       delta: Point3;
       /** Degrees from 0 to 90, or null when one of the two has no direction (see sizes). */
       angle: number | null;
+      /**
+       * How far the drawn shapes of the two can lie from the true ones, added (metres): the
+       * distance and its parts can be off by up to this. 0 when both are flat or straight.
+       */
+      sag: number;
     };
+
+/** How far an entity's drawn shape can lie from its true one (facets.ts). */
+function sagOf(entity: MeasureEntity, model: MeasureModel): number {
+  if (entity.kind === "face") return faceSag(model.mesh, entity.tag);
+  if (entity.kind === "body") return facesSag(model.mesh, model.bodies.get(entity.tag)?.faces ?? []);
+  if (entity.kind === "edge") return polylineSag(model.edges?.find((e) => e.tag === entity.tag)?.points ?? []);
+  return 0;
+}
 
 function shapesOf(entity: MeasureEntity, model: MeasureModel): Shapes {
   const none: Shapes = { points: [], segments: [], triangles: [] };
@@ -425,5 +439,6 @@ export function measureOf(entities: readonly MeasureEntity[], model: MeasureMode
     closest,
     delta: sub(closest.to, closest.from),
     angle: one === null || other === null ? null : angleBetween(one, other),
+    sag: sagOf(first, model) + sagOf(second, model),
   };
 }

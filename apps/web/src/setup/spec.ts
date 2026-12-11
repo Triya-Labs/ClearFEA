@@ -986,7 +986,14 @@ export function sameValue(a: unknown, b: unknown): boolean {
  * solved with SPOOLES, a setup without one would be solved with PaStiX (ADR-063).
  */
 export function sameSpec(run: SimulationSpec, current: SimulationSpec): boolean {
+  // A body's colour in the viewer (ADR-222) is no part of what was solved: painting a body does
+  // not make the run's setup a different one.
+  const uncoloured = (spec: SimulationSpec): SimulationSpec => ({
+    ...spec,
+    bodies: spec.bodies.map(({ colour: _colour, ...body }) => body),
+  });
   return (
-    canonical({ ...run, solver: run.solver ?? "spooles" }) === canonical({ ...current, solver: specSolver(current) })
+    canonical({ ...uncoloured(run), solver: run.solver ?? "spooles" }) ===
+    canonical({ ...uncoloured(current), solver: specSolver(current) })
   );
 }

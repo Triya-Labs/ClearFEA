@@ -2,7 +2,7 @@
 // Mass properties (SPEC 3.3; M20.10e, ADR-222) against bodies whose values are worked by hand.
 
 import { describe, expect, it } from "vitest";
-import { bodyMass, boxOfFaces, integrateSurface, totalMass } from "../src/viewer/massProperties";
+import { bodyMass, boxOfFaces, integrateSurface, momentShortfall, totalMass } from "../src/viewer/massProperties";
 import { FILLETED_BLOCK_FACES, filletedBlockMesh } from "./filletedBlock";
 import { boxesOf, boxPatches, cylinderPatches, meshOfPatches } from "./massModels";
 
@@ -119,6 +119,28 @@ describe("one body", () => {
     expect(Math.abs(kgmm2(result.inertia?.izz ?? 0) / mass - 50) / 50).toBeLessThan(2e-3);
     expect(Math.abs(kgmm2(result.inertia?.ixx ?? 0) / mass - 158.333) / 158.333).toBeLessThan(1e-3);
     expect(result.centre[2] / MM).toBeCloseTo(20, 4);
+  });
+
+  it("says how low a cylinder's moments come out at the import's usual facets", () => {
+    // The import draws a full turn in about 18 facets (16 at the least): θ = 20°. Scaled to the
+    // kernel's volume, the moment about the axis is the polygon's, r² (2 + cos 20°) / 6 per unit
+    // mass = 100 x 2.93969 / 6 = 48.995 mm² against the circle's 50: 2.01% low, which is
+    // momentShortfall(20°) = (1 - cos 20°) / 3. The corpus's curved bodies measured up to 2.0%.
+    const patches = cylinderPatches(10, 40, 18);
+    const volume = Math.PI * 100 * 40 * MM ** 3;
+    const result = bodyMass({ tag: 1, volume, faces: [1, 2, 3], centre: null }, boxesOf(patches), meshOfPatches(patches), STEEL);
+    const mass = STEEL * volume;
+    const turn = (2 * Math.PI) / 18;
+    expect(result.facetTurn).toBeCloseTo(turn, 5);
+    expect(momentShortfall(turn)).toBeCloseTo(0.0201025, 6);
+    expect(kgmm2(result.inertia?.izz ?? 0) / mass).toBeCloseTo((100 * (2 + Math.cos(turn))) / 6, 3);
+    expect(1 - kgmm2(result.inertia?.izz ?? 0) / mass / 50).toBeCloseTo(momentShortfall(turn), 5);
+    // About an axis across, (3 r² + h²) / 12 = 158.33 mm²: the radius's share is short by as
+    // much, so the error stays within the shortfall.
+    expect(1 - kgmm2(result.inertia?.ixx ?? 0) / mass / 158.333).toBeLessThan(momentShortfall(turn));
+    // A box has no facets that turn.
+    const plate = boxPatches([0, 0, 0], [100, 60, 10], 1);
+    expect(bodyMass({ tag: 1, volume: 6e-5, faces: [1, 2, 3, 4, 5, 6], centre: null }, boxesOf(plate), meshOfPatches(plate), STEEL).facetTurn).toBe(0);
   });
 
   it("integrates a body with curved faces as the import draws them", () => {

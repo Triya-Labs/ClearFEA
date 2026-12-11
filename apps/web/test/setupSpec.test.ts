@@ -408,6 +408,14 @@ describe("sameSpec", () => {
     expect(sameSpec(spec, { ...spec, mesh: { size: { value: 3, unit: "mm" } } })).toBe(false);
     expect(sameSpec(spec, { ...spec, bodies: [] })).toBe(false);
   });
+
+  it("takes a body's colour as no change of the setup, and its name or material as one (ADR-222)", () => {
+    const spec: SimulationSpec = { ...empty(), bodies: [{ tag: 1, material: null }] };
+    expect(sameSpec(spec, { ...spec, bodies: [{ tag: 1, material: null, colour: "#1c7ed6" }] })).toBe(true);
+    expect(sameSpec({ ...spec, bodies: [{ tag: 1, material: null, colour: "#1c7ed6" }] }, spec)).toBe(true);
+    expect(sameSpec(spec, { ...spec, bodies: [{ tag: 1, material: null, name: "Lug" }] })).toBe(false);
+    expect(sameSpec(spec, { ...spec, bodies: [{ tag: 1, material: "m1" }] })).toBe(false);
+  });
 });
 
 describe("bonds (M4.2)", () => {

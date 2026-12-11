@@ -8,7 +8,7 @@ import { X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { filterEntry, type SelectionFilter } from "../commands/selection";
 import { type SizeUnits, short, useSizeUnits as useUnits } from "../units/sizes";
-import type { BodyMass, Inertia, SurfaceProblem, TotalMass } from "../viewer/massProperties";
+import { type BodyMass, type Inertia, momentShortfall, type SurfaceProblem, type TotalMass } from "../viewer/massProperties";
 import type { EntitySizes, Measurement } from "../viewer/measure";
 
 type Units = SizeUnits;
@@ -123,13 +123,20 @@ export function MeasurePanel({
     <section className="viewer-panel viewer-measure" aria-label="Measure">
       <PanelTitle title="Measure" onClose={onClose} close="Close Measure" />
       {body}
-      {measurement.kind === "two" && (
-        <span className="viewer-hint">
-          Measured on the drawn surface: on a curved face it can differ from the true surface by its facets.
-        </span>
-      )}
+      {measurement.kind === "two" && <span className="viewer-hint">{facetNote(measurement.sag, measurement.closest.distance, units)}</span>}
     </section>
   );
+}
+
+/**
+ * What the facets do to a distance: the drawn shapes of the two can lie up to `sag` from the true
+ * ones (facets.ts), so the distance can be off by as much; flat faces and straight edges are drawn
+ * as they are.
+ */
+export function facetNote(sag: number, distance: number, units: Units): string {
+  if (sag <= Math.max(1e-12, distance * 1e-9)) return "Measured between flat faces, straight edges or points, which are drawn exactly.";
+  const share = distance > 0 ? ` (${short((100 * sag) / distance)}% of it)` : "";
+  return `Measured on the drawn surface, whose facets lie up to ${units.length(sag)} from the curved true surface here: the distance can be off by up to that${share}.`;
 }
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -162,6 +169,18 @@ function InertiaRows({ inertia, units }: { inertia: Inertia; units: Units }) {
       <Row label="Pxy, Pyz, Pzx" value={[inertia.pxy, inertia.pyz, inertia.pzx].map(product).join(", ")} />
     </>
   );
+}
+
+/**
+ * How far the moments can be off: they are worked out on the drawn surface (scaled to the exact
+ * volume), so curved faces drawn in facets turning by `turn` radians leave them low by up to about
+ * `momentShortfall(turn)`, and a product that symmetry makes 0 shows what the facets leave of it.
+ */
+export function momentNote(turn: number): string {
+  if (turn <= 1e-9) return "Every face is flat, so they are worked out exactly from the drawn surface.";
+  return `They are worked out on the drawn surface, scaled to the exact volume: its curved faces are drawn in facets turning up to ${short(
+    (turn * 180) / Math.PI,
+  )}°, so the moments can come out up to about ${short(100 * momentShortfall(turn))}% low, and a product of inertia that symmetry makes 0 can show a small value.`;
 }
 
 /**
@@ -240,8 +259,8 @@ export function MassPanel({
           </span>
         ))}
       <span className="viewer-hint">
-        Moments of inertia are about the centre of mass, along the global axes; the products are ∫xy dm and so on. They
-        are worked out on the drawn surface, scaled to the body's exact volume.
+        Moments of inertia are about the centre of mass, along the global axes; the products are ∫xy dm and so on.{" "}
+        {momentNote(one === null ? total.facetTurn : one.facetTurn)}
       </span>
     </section>
   );

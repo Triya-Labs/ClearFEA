@@ -208,7 +208,7 @@
           "definition": "0.45359237 kg x 0.0254² m² = 2.926396534292e-4 kg·m² exactly"
         },
         "lb·ft²": {
-          "factor": 0.042140110093804806,
+          "factor": 0.0421401100938048,
           "definition": "0.45359237 kg x 0.3048² m² = 0.0421401100938048 kg·m² exactly; stored as the nearest double"
         }
       }
