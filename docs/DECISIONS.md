@@ -2646,7 +2646,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 
 **What it changes.** `apps/api/src/routes/projects.ts`, `apps/api/src/db/projects.ts`, `apps/api/src/db/runs.ts` (`runStatusOf` exported), `apps/api/src/db/jobs.ts` (`toJob` and `JobRow` exported), `packages/spec/schemas/project.schema.json` and what `make spec` generates from it, `apps/api/test/projectPage.test.ts`, `apps/api/test/isolation.test.ts`, `apps/web/src/project/`, `apps/web/src/api/projects.ts`, `apps/web/src/pages.ts`, `apps/web/src/main.tsx`, `apps/web/src/App.tsx`, `apps/web/src/home/HomePage.tsx`, `apps/web/src/layout/HeaderMenus.tsx`, `apps/web/test/projectPage.test.tsx`, `apps/web/test/pages.test.ts`, `apps/web/test/Setup.test.tsx` (the app menu's items); `docs/PLAN.md`, `docs/PROGRESS.md`, `docs/SPEC-STATUS.md`, `docs/ARCHITECTURE.md`.
 
-### ADR-199: The selection filter: four filters on the viewer toolbar, those the open panel takes and the model can pick, one in force by itself; vertices found where the edges end; a selection per filter
+### ADR-199: The selection filter: four filters in a row over the viewer, those the open panel takes and the model can pick, one in force by itself; vertices found where the edges end; a selection per filter
 
 2026-12-11 · Made by the session that built M19.11a, under the maintainer's word of 2026-12-10 that sessions merge their own pull requests on their own judgement. Not sensitive: the web app and its tests only; no route, schema, migration, policy, data-access layer, physics-critical module, ledger or seam touched. SPEC 3.3 (selection filter toolbar), 3.5 (hover tooltip, Selection Information), 13.1 (viewer toolbar), 13.10 (Ctrl+B/F/E/P and 1 to 4, Ctrl+A, I); ADR-045, ADR-105.
 
