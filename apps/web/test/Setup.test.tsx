@@ -37,6 +37,10 @@ const scene = vi.hoisted(() => ({
   // Each setEdges call (M2.8): the geometry edge tags drawn, or null for none.
   geometryEdges: [] as (number[] | null)[],
   edgeSelections: [] as number[][],
+  // Each setPickMode call (M19.11a), the body selections and the vertices drawn.
+  modes: [] as string[],
+  bodySelections: [] as number[][],
+  vertices: [] as (number[] | null)[],
   // Each setArrows call (M16.1): the directions drawn.
   arrows: [] as number[][][],
 }));
@@ -58,6 +62,17 @@ vi.mock("../src/viewer/ModelView", () => ({
     setEdgeSelection(tags: ReadonlySet<number>) {
       scene.edgeSelections.push([...tags].sort((a, b) => a - b));
     }
+    setPickMode(mode: string) {
+      scene.modes.push(mode);
+    }
+    setBodies() {}
+    setBodySelection(tags: ReadonlySet<number>) {
+      scene.bodySelections.push([...tags].sort((a, b) => a - b));
+    }
+    setVertices(vertices: { tag: number }[] | null) {
+      scene.vertices.push(vertices === null ? null : vertices.map((v) => v.tag));
+    }
+    setVertexSelection() {}
     setMarkers() {}
     setArrows(arrows: { direction: number[] }[]) {
       scene.arrows.push(arrows.map((a) => a.direction));
@@ -614,6 +629,53 @@ describe("setup tree", () => {
     fireEvent.click(tree().getByRole("button", { name: "Fixed support 1, complete" }));
     expect(scene.geometryEdges.at(-1)).toEqual([5, 6]);
     expect(scene.edgeSelections.at(-1)).toEqual([6]);
+  });
+
+  it("picks with the selection filter chosen, and gives a panel that takes faces its faces (M19.11a)", async () => {
+    const { sent, route } = saves();
+    serve(routes([simulation()], { "PUT /api/simulations/s1/spec": route }));
+    render(<App />);
+    await screen.findByText(/Click a face to select it/);
+    const status = () => within(screen.getByRole("contentinfo", { name: "Status" }));
+    const filters = () => within(screen.getByRole("group", { name: "Selection filter" }));
+    const pressed = () =>
+      filters()
+        .getAllByRole("button")
+        .filter((button) => button.getAttribute("aria-pressed") === "true")
+        .map((button) => button.textContent);
+    // With nothing open that takes a selection, every filter applies: Ctrl+E picks edges.
+    expect(pressed()).toEqual(["Face"]);
+    fireEvent.keyDown(window, { key: "e", code: "KeyE", ctrlKey: true });
+    expect(scene.modes.at(-1)).toBe("edges");
+    expect(scene.geometryEdges.at(-1)).toEqual([5, 6]);
+    act(() => scene.events[0]?.onPick(6));
+    expect(scene.edgeSelections.at(-1)).toEqual([6]);
+    // Key 1 picks bodies; the status bar counts each kind.
+    fireEvent.keyDown(window, { key: "1", code: "Digit1" });
+    act(() => scene.events[0]?.onPick(1));
+    expect(scene.bodySelections.at(-1)).toEqual([1]);
+    expect(status().getByTestId("status-selection").textContent).toBe("Selected: 1 body and 1 edge");
+
+    // A pressure takes faces only: faces are in force by themselves, and a click gives it a face.
+    fireEvent.click(tree().getByRole("button", { name: "Loads, incomplete" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add a pressure" }));
+    expect(pressed()).toEqual(["Face"]);
+    expect(scene.modes.at(-1)).toBe("faces");
+    expect((filters().getByRole("button", { name: "Edge" }) as HTMLButtonElement).disabled).toBe(true);
+    act(() => scene.events[0]?.onPick(7));
+    fireEvent.click(settings().getByRole("button", { name: "Use the selected face" }));
+    await waitFor(() => expect(sent.at(-1)?.loads[0]).toMatchObject({ faces: [7] }));
+
+    // A fixed support takes faces or edges: its own choice and the filter are one.
+    fireEvent.click(tree().getByRole("button", { name: "Supports, incomplete" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add a fixed support" }));
+    expect((settings().getByLabelText("Faces") as HTMLInputElement).checked).toBe(true);
+    fireEvent.keyDown(window, { key: "e", code: "KeyE", ctrlKey: true });
+    expect((settings().getByLabelText("Edges") as HTMLInputElement).checked).toBe(true);
+    expect(pressed()).toEqual(["Edge"]);
+    fireEvent.click(settings().getByLabelText("Faces"));
+    expect(pressed()).toEqual(["Face"]);
+    expect((filters().getByRole("button", { name: "Body" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("adds a prescribed displacement and a frictionless support (M2.2)", async () => {
