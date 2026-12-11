@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The engine folded in at one commit and connected to nothing (M20.1a, ADR-213; SPEC 4.9).
 
-- Nothing in `clearfea_worker` imports or names the engine: the adapter of M20.2a is the first
-  module allowed to, and only from `prep/` (ADR-210, M20.2a).
+- Nothing in `clearfea_worker` but the adapter, `prep/`, imports or names the engine (M20.2a,
+  ADR-215), and nothing in the adapter names the engine's own `.inp` writer: the deck generator
+  stays the only writer of solver input (SPEC 4.9).
 - `mesh0_mesher/` is the engine's package at the recorded commit, file for file, with nothing
   changed but the licence header on the first line (ADR-210 reading 5). A later fix to it changes
   the recorded digest in `tests/fixtures/mesh0-fold-in.json` in the same pull request, which
@@ -45,18 +46,51 @@ def imported_modules(path: Path, root: Path = WORKER) -> list[str]:
     return names
 
 
-def test_nothing_in_clearfea_worker_imports_the_engine():
+ADAPTER = OURS / "prep"
+#: The engine's writer of CalculiX input, kept as a check in its own tests (SPEC 4.9).
+INP_WRITER = "inp_writer"
+
+
+def engine_mentions(root: Path) -> list[str]:
+    """Each file under ``root`` (a clearfea_worker tree) outside its prep/ that imports or names
+    the engine."""
     offenders = []
-    for path in sorted(OURS.rglob("*.py")):
-        rel = path.relative_to(WORKER)
-        for name in imported_modules(path):
+    adapter = root / "prep"
+    for path in sorted(root.rglob("*.py")):
+        if adapter in path.parents:
+            continue
+        rel = path.relative_to(root.parent)
+        for name in imported_modules(path, root.parent):
             if name == "mesh0_mesher" or name.startswith("mesh0_mesher."):
                 offenders.append(f"{rel} imports {name}")
         if "mesh0_mesher" in path.read_text():
             offenders.append(f"{rel} names mesh0_mesher (a child process or a dynamic import)")
-    assert not offenders, "The engine is connected to nothing until M20.2a:\n" + "\n".join(
-        sorted(set(offenders))
+    return sorted(set(offenders))
+
+
+def test_nothing_in_clearfea_worker_but_the_adapter_imports_the_engine():
+    offenders = engine_mentions(OURS)
+    assert not offenders, "The engine is reached only through prep/ (M20.2a):\n" + "\n".join(
+        offenders
     )
+
+
+def test_the_adapter_reaches_the_engine_and_never_its_inp_writer():
+    texts = {p: p.read_text() for p in sorted(ADAPTER.rglob("*.py"))}
+    assert any("mesh0_mesher" in t for t in texts.values()), "the adapter calls the engine"
+    named = [str(p.relative_to(WORKER)) for p, t in texts.items() if INP_WRITER in t]
+    assert not named, f"The engine's .inp writer is off the run path (SPEC 4.9): {named}"
+
+
+def test_the_guard_finds_the_engine_outside_the_adapter_only(tmp_path):
+    root = tmp_path / "clearfea_worker"
+    (root / "prep").mkdir(parents=True)
+    (root / "prep" / "fine.py").write_text("from mesh0_mesher.worker import ipc\n")
+    (root / "deck").mkdir()
+    (root / "deck" / "probe.py").write_text('MODULE = "mesh0_mesher.worker.mesh_worker"\n')
+    assert engine_mentions(root) == [
+        "clearfea_worker/deck/probe.py names mesh0_mesher (a child process or a dynamic import)"
+    ]
 
 
 def test_the_guard_sees_an_import_of_the_engine(tmp_path):

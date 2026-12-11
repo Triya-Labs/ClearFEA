@@ -135,8 +135,11 @@ def run_noop(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
 
 
 def run_import(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
-    """Imports an uploaded STEP file: topology.json and display.bin (M1.2)."""
-    from .geometry.importer import ImportFailure, import_geometry
+    """Imports an uploaded STEP file through the engine, behind the adapter: topology.json and
+    display.bin (M1.2; M20.2a)."""
+    from .geometry.importer import ImportFailure
+    from .prep import allow, child
+    from .prep.importing import PlatformFault, import_geometry
     from .spec.geometry_schema import ImportParams
 
     try:
@@ -148,13 +151,59 @@ def run_import(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     step = files.download("model.step")
     context.set_stage("importing")
     try:
-        output = import_geometry(step, files.workdir / "out", params.confirmed_unit)
+        output = import_geometry(
+            step,
+            files.workdir / "out",
+            params.confirmed_unit,
+            on_event=engine_events(context),
+            stopped=context.cancelled.is_set,
+        )
     except ImportFailure as failure:
         raise JobFailure("user_fault", failure.cause, failure.message) from None
+    except PlatformFault as fault:
+        raise JobFailure("platform_fault", fault.cause, fault.message) from None
+    except allow.Refused as refused:
+        raise JobFailure("platform_fault", "held_back", refused.message) from None
+    except child.Stopped:
+        raise JobStopped() from None
     context.set_stage("uploading")
     files.upload("topology.json", output.topology_path)
     files.upload("display.bin", output.display_path)
     return output.result.model_dump(mode="json", by_alias=True)
+
+
+#: The stage of the job while each phase of the engine's geometry worker, or of the adapter's own
+#: check, runs (the phases of their progress events).
+ENGINE_STAGES = {
+    "import": "importing",
+    "topology": "analysing",
+    "tessellate": "tessellating",
+    "done": "checking",
+    "check": "checking",
+    "bonds": "finding bonds",
+}
+
+
+def engine_events(context: JobContext) -> Callable[[dict[str, Any]], None]:
+    """Turns the engine's progress and log lines into the job's stage and log (SPEC 4.9 item 2)."""
+
+    def on_event(event: dict[str, Any]) -> None:
+        kind = event.get("event")
+        if kind == "progress":
+            stage = ENGINE_STAGES.get(str(event.get("phase")))
+            if stage is not None:
+                context.set_stage(stage)
+            message = event.get("message")
+            if message:
+                context.log(f"[{float(event.get('progress', 0)):5.1f} %] {message}\n")
+        elif kind == "log":
+            level = str(event.get("level", "info"))
+            prefix = "" if level == "info" else f"{level}: "
+            context.log(f"{prefix}{event.get('text', '')}\n")
+        elif kind == "error":
+            context.log(f"error: {event.get('error', '')}\n")
+
+    return on_event
 
 
 def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:

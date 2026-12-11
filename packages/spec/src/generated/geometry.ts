@@ -36,6 +36,13 @@ export type BoundingBox = [number, number, number, number, number, number];
  */
 export type FaceType = "plane" | "cylinder" | "other";
 /**
+ * Centre of mass of the body, face or edge, in metres.
+ *
+ * @minItems 3
+ * @maxItems 3
+ */
+export type Vector31 = [number, number, number];
+/**
  * importing: an import job is queued or running. needs_unit: the file declares no usable unit and the user must choose one. unconfirmed: a unit was detected and awaits the user's confirmation. ready: the unit is confirmed and topology.json is at that scale. failed: the import failed; problem says why.
  *
  * This interface was referenced by `Geometry`'s JSON-Schema
@@ -74,6 +81,27 @@ export interface UnitReading {
   readingFactor: number;
 }
 /**
+ * An entity's fingerprint from the engine's report of the import (SPEC 4.9 Identity, M20.2a): its centre, its size, its type and its neighbours, in metres. Stored beside the tag and used only to verify a hand-over, to re-map after a change of preparation (SPEC 3.8) and to replay a recipe on revised CAD; the tag stays the reference for which entity is which.
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "Fingerprint".
+ */
+export interface Fingerprint {
+  centre: Vector31;
+  /**
+   * Volume of a body (cubic metres), area of a face (square metres) or length of an edge (metres).
+   */
+  size: number;
+  /**
+   * solid for a body; for a face its surface type and for an edge its curve type, in Gmsh's names (Plane, Cylinder, Torus, BSpline surface; Line, Circle, BSpline curve).
+   */
+  type: string;
+  /**
+   * Tags of the entities of the same kind next to it: for a body, the bodies it touches or overlaps; for a face, the faces that share an edge with it; for an edge, the edges that share a vertex with it. Sorted.
+   */
+  neighbours: number[];
+}
+/**
  * This interface was referenced by `Geometry`'s JSON-Schema
  * via the `definition` "TopologyBody".
  */
@@ -88,6 +116,25 @@ export interface TopologyBody {
    */
   volume: number;
   faces: number[];
+  fingerprint?: Fingerprint1;
+}
+/**
+ * Absent for geometries imported before the engine (M20.2a).
+ */
+export interface Fingerprint1 {
+  centre: Vector31;
+  /**
+   * Volume of a body (cubic metres), area of a face (square metres) or length of an edge (metres).
+   */
+  size: number;
+  /**
+   * solid for a body; for a face its surface type and for an edge its curve type, in Gmsh's names (Plane, Cylinder, Torus, BSpline surface; Line, Circle, BSpline curve).
+   */
+  type: string;
+  /**
+   * Tags of the entities of the same kind next to it: for a body, the bodies it touches or overlaps; for a face, the faces that share an edge with it; for an edge, the edges that share a vertex with it. Sorted.
+   */
+  neighbours: number[];
 }
 /**
  * This interface was referenced by `Geometry`'s JSON-Schema
@@ -107,6 +154,29 @@ export interface TopologyFace {
   centroid: Vector3;
   bbox: BoundingBox;
   bodies: number[];
+  /**
+   * Metres: the radius of a cylinder or a sphere, and the tube radius of a torus (the radius of a fillet that runs round a curved edge). Absent for every other surface type and for geometries imported before the engine (M20.2a).
+   */
+  radius?: number;
+  fingerprint?: Fingerprint2;
+}
+/**
+ * Absent for geometries imported before the engine (M20.2a).
+ */
+export interface Fingerprint2 {
+  centre: Vector31;
+  /**
+   * Volume of a body (cubic metres), area of a face (square metres) or length of an edge (metres).
+   */
+  size: number;
+  /**
+   * solid for a body; for a face its surface type and for an edge its curve type, in Gmsh's names (Plane, Cylinder, Torus, BSpline surface; Line, Circle, BSpline curve).
+   */
+  type: string;
+  /**
+   * Tags of the entities of the same kind next to it: for a body, the bodies it touches or overlaps; for a face, the faces that share an edge with it; for an edge, the edges that share a vertex with it. Sorted.
+   */
+  neighbours: number[];
 }
 /**
  * An edge (CAD curve) of the geometry (M2.8). points is a polyline along it, from the display tessellation, for drawing and picking it in the viewer; it is not part of the edge's identity.
@@ -131,6 +201,25 @@ export interface TopologyEdge {
    * @minItems 6
    */
   points: [number, number, number, number, number, number, ...number[]];
+  fingerprint?: Fingerprint3;
+}
+/**
+ * Absent for geometries imported before the engine (M20.2a).
+ */
+export interface Fingerprint3 {
+  centre: Vector31;
+  /**
+   * Volume of a body (cubic metres), area of a face (square metres) or length of an edge (metres).
+   */
+  size: number;
+  /**
+   * solid for a body; for a face its surface type and for an edge its curve type, in Gmsh's names (Plane, Cylinder, Torus, BSpline surface; Line, Circle, BSpline curve).
+   */
+  type: string;
+  /**
+   * Tags of the entities of the same kind next to it: for a body, the bodies it touches or overlaps; for a face, the faces that share an edge with it; for an edge, the edges that share a vertex with it. Sorted.
+   */
+  neighbours: number[];
 }
 /**
  * Two faces of different bodies that touch over an area (M4.2): a candidate bond, which M4.3 ties unless the user removes it. Found by the import job within the topology's bondTolerance.
@@ -185,7 +274,17 @@ export interface Topology {
    */
   software: {
     gmsh: string;
+    /**
+     * The OpenCASCADE Gmsh is built with.
+     */
     occt: string;
+    /**
+     * The engine's geometry kernel that read the file and handed it to Gmsh (M20.2a): its OCP bindings and the OpenCASCADE they wrap. Absent for geometries imported before the engine.
+     */
+    kernel?: {
+      ocp: string;
+      occt: string;
+    };
   };
   bodies: TopologyBody[];
   faces: TopologyFace[];
@@ -307,6 +406,7 @@ export const validateBoundingBox = validator<BoundingBox>(schema, "BoundingBox")
 export const FaceTypeValues = ["plane", "cylinder", "other"] as const satisfies readonly FaceType[];
 export const validateFaceType = validator<FaceType>(schema, "FaceType");
 export const validateUnitReading = validator<UnitReading>(schema, "UnitReading");
+export const validateFingerprint = validator<Fingerprint>(schema, "Fingerprint");
 export const validateTopologyBody = validator<TopologyBody>(schema, "TopologyBody");
 export const validateTopologyFace = validator<TopologyFace>(schema, "TopologyFace");
 export const validateTopologyEdge = validator<TopologyEdge>(schema, "TopologyEdge");

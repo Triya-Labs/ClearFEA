@@ -11,6 +11,7 @@ from clearfea_worker.geometry.bonds import (
     BOND_TOLERANCE_FRACTION,
     boxes_meet,
     candidate_pairs,
+    clipped_area,
     triangle_areas,
     triangle_centroids,
 )
@@ -54,8 +55,56 @@ def test_a_block_overhanging_a_plate_bonds_over_the_overlap_only(tmp_path: Path)
     assert len(topo.bonds) == 1
     bond = topo.bonds[0]
     assert bond.bodies == [1, 2]
-    # Sampled on the tessellation: triangles crossing the overlap's edges are left out.
+    # Measured on the tessellation: triangles crossing the overlap's edges count in part.
     assert 0.8 * 1600 * MM**2 <= bond.area <= 1.001 * 1600 * MM**2
+
+
+@pytest.mark.parametrize("overlap", [5, 10])
+def test_a_lap_joint_narrower_than_a_triangle_bonds_over_the_overlap(
+    tmp_path: Path, overlap: int
+) -> None:
+    """Two 200 x 100 mm plates overlapping by 5 or 10 mm: far narrower than the plates' display
+    triangles, so a triangle counted whole or not at all found no bond (M20.2a, ADR-215)."""
+    topo = detect(tmp_path, bond_model(tmp_path / "lap.step", f"lap_joint_{overlap}"))
+    assert topo.bonds is not None and len(topo.bonds) == 1
+    assert topo.bonds[0].bodies == [1, 2]
+    assert topo.bonds[0].area == pytest.approx(overlap * 100 * MM**2, rel=1e-6)
+
+
+def _lens(r1: float, r2: float, d: float) -> float:
+    """Area common to two discs of radii ``r1`` and ``r2`` whose centres are ``d`` apart."""
+    if d >= r1 + r2:
+        return 0.0
+    if d <= abs(r1 - r2):
+        return math.pi * min(r1, r2) ** 2
+    a = r1**2 * math.acos((d * d + r1 * r1 - r2 * r2) / (2 * d * r1))
+    b = r2**2 * math.acos((d * d + r2 * r2 - r1 * r1) / (2 * d * r2))
+    c = 0.5 * math.sqrt((-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2))
+    return a + b - c
+
+
+def test_two_partly_overlapping_rings_bond_over_their_common_area(tmp_path: Path) -> None:
+    topo = detect(tmp_path, bond_model(tmp_path / "rings.step", "rings"))
+    assert topo.bonds is not None and len(topo.bonds) == 1
+    # Rings of radii 50 and 30 mm, centres 40 mm apart: outer with outer, less each outer with
+    # the other's hole, plus the holes' common part. Within the display tessellation's chords.
+    common = _lens(50, 50, 40) - 2 * _lens(50, 30, 40) + _lens(30, 30, 40)
+    assert topo.bonds[0].area == pytest.approx(common * MM**2, rel=0.01)
+
+
+def test_a_pad_over_a_discs_edge_bonds_over_the_disc_only(tmp_path: Path) -> None:
+    topo = detect(tmp_path, bond_model(tmp_path / "pad.step", "pad_over_disc"))
+    assert topo.bonds is not None and len(topo.bonds) == 1
+    # A 40 x 40 mm pad centred on the edge of a 100 mm radius disc: the full width up to
+    # x = sqrt(100^2 - 20^2), then the disc's chord up to x = 100.
+    start = math.sqrt(100**2 - 20**2)
+    steps = 10000
+    width = (100 - start) / steps
+    cap = sum(
+        2 * math.sqrt(100**2 - (start + (i + 0.5) * width) ** 2) * width for i in range(steps)
+    )
+    inside = 40 * (start - 80) + cap
+    assert topo.bonds[0].area == pytest.approx(inside * MM**2, rel=0.01)
 
 
 def test_a_modelled_clearance_is_not_a_bond(tmp_path: Path) -> None:
@@ -130,3 +179,14 @@ def test_triangle_areas_and_centroids() -> None:
     patch = FacePatch(1, [0, 0, 0, 2, 0, 0, 0, 3, 0, 2, 3, 0], [0, 1, 2, 1, 3, 2])
     assert triangle_areas(patch) == pytest.approx([3, 3])
     assert triangle_centroids(patch) == pytest.approx([2 / 3, 1, 0, 4 / 3, 2, 0])
+
+
+def test_clipped_area_is_the_exact_common_part_of_two_triangles() -> None:
+    right = [(0.0, 0.0), (2.0, 0.0), (0.0, 2.0)]
+    # The same triangle, either way round: all of it.
+    assert clipped_area(right, list(reversed(right))) == pytest.approx(2.0)
+    # A triangle reaching x = 1 only: the part of the big one left of x = 1 is 2 - 0.5.
+    left = [(-5.0, -5.0), (1.0, -5.0), (1.0, 10.0)]
+    assert clipped_area(right, left) == pytest.approx(0.5 * 1 * 1 + 1 * 1, rel=1e-12)
+    # Apart: nothing.
+    assert clipped_area(right, [(3.0, 3.0), (4.0, 3.0), (3.0, 4.0)]) == 0.0

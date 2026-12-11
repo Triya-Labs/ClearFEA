@@ -5,12 +5,11 @@ Bodies of an assembly are imported apart (ADR-058), so two parts that touch have
 the same patch of space. A pair of faces is a candidate bond when, over at least
 ``MIN_AREA_FRACTION`` of the smaller face, the faces lie within the tolerance of each other.
 
-The area is measured on the display tessellation: a triangle counts when its vertices and its
-centroid (moved onto its own face, so a curved face is sampled on the surface, not on the chord)
-are all within the tolerance of the other face's surface and the centroid lands inside the other
-face's trimmed boundary. Both faces are sampled and the
-larger area kept, so a small face on a large one is found even when the large face's triangles
-are bigger than the small face. Faces that meet only along an edge, a line or at a point
+The area is measured on the display tessellations: a triangle of one face takes part when its
+vertices and its centroid (moved onto its own face, so a curved face is sampled on the surface,
+not on the chord) are all within the tolerance of the other face's surface, and of it counts the
+part that the other face's triangles cover, clipped exactly in its plane (ADR-215). Both faces
+are measured and the larger area kept. Faces that meet only along an edge, a line or at a point
 have no triangle wholly within the tolerance and are not bonds.
 """
 
@@ -91,31 +90,181 @@ def _distances(gmsh: ModuleType, face: int, points: list[float]) -> tuple[list[f
     ], projected
 
 
+def _sub(a: Sequence[float], b: Sequence[float]) -> list[float]:
+    return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+
+
+def _dot(a: Sequence[float], b: Sequence[float]) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _cross(a: Sequence[float], b: Sequence[float]) -> list[float]:
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def _unit(a: Sequence[float]) -> list[float] | None:
+    length = math.hypot(*a)
+    return None if length == 0 else [c / length for c in a]
+
+
+def _corners(patch: FacePatch) -> list[list[list[float]]]:
+    p = patch.positions
+    t = patch.triangles
+    return [
+        [[float(c) for c in p[3 * t[k + j] : 3 * t[k + j] + 3]] for j in range(3)]
+        for k in range(0, len(t), 3)
+    ]
+
+
+def _polygon_area(points: Sequence[tuple[float, float]]) -> float:
+    twice = 0.0
+    for i, (x0, y0) in enumerate(points):
+        x1, y1 = points[(i + 1) % len(points)]
+        twice += x0 * y1 - x1 * y0
+    return 0.5 * twice
+
+
+def clipped_area(
+    subject: Sequence[tuple[float, float]], clip: Sequence[tuple[float, float]]
+) -> float:
+    """Area of the part of the convex polygon ``subject`` inside the convex polygon ``clip``,
+    both in one plane's coordinates (Sutherland and Hodgman's clipping)."""
+    if _polygon_area(clip) < 0:
+        clip = list(reversed(clip))
+    out = list(subject)
+    for i, (ax, ay) in enumerate(clip):
+        bx, by = clip[(i + 1) % len(clip)]
+        if not out:
+            return 0.0
+        given, out = out, []
+
+        def side(x: float, y: float) -> float:
+            return (bx - ax) * (y - ay) - (by - ay) * (x - ax)  # noqa: B023
+
+        for j, (px, py) in enumerate(given):
+            qx, qy = given[(j + 1) % len(given)]
+            sp, sq = side(px, py), side(qx, qy)
+            if sp >= 0:
+                out.append((px, py))
+            if (sp >= 0) != (sq >= 0):
+                f = sp / (sp - sq)
+                out.append((px + f * (qx - px), py + f * (qy - py)))
+    return abs(_polygon_area(out)) if len(out) >= 3 else 0.0
+
+
+class _Grid:
+    """The triangles of a face, found by box: each in every cell its box meets."""
+
+    def __init__(self, corners: list[list[list[float]]]) -> None:
+        self.boxes = [
+            [min(c[i] for c in tri) for i in range(3)] + [max(c[i] for c in tri) for i in range(3)]
+            for tri in corners
+        ]
+        sizes = sorted(max(b[i + 3] - b[i] for i in range(3)) for b in self.boxes)
+        self.cell = max(sizes[len(sizes) // 2] if sizes else 0.0, 1e-12)
+        self.cells: dict[tuple[int, int, int], list[int]] = {}
+        for j, box in enumerate(self.boxes):
+            for key in self._keys(box, 0.0):
+                self.cells.setdefault(key, []).append(j)
+
+    def _keys(self, box: Sequence[float], reach: float) -> list[tuple[int, int, int]]:
+        lo = [math.floor((box[i] - reach) / self.cell) for i in range(3)]
+        hi = [math.floor((box[i + 3] + reach) / self.cell) for i in range(3)]
+        return [
+            (x, y, z)
+            for x in range(lo[0], hi[0] + 1)
+            for y in range(lo[1], hi[1] + 1)
+            for z in range(lo[2], hi[2] + 1)
+        ]
+
+    def near(self, box: Sequence[float], reach: float) -> list[int]:
+        found: set[int] = set()
+        for key in self._keys(box, reach):
+            found.update(self.cells.get(key, ()))
+        return [j for j in sorted(found) if boxes_meet(box, self.boxes[j], reach)]
+
+
+#: Two triangles further from parallel than this lie on different surfaces, not on one patch.
+_PARALLEL = math.cos(math.radians(45))
+
+
 def _contact(
-    gmsh: ModuleType, face: int, other: int, patch: FacePatch, area: float, tolerance: float
+    gmsh: ModuleType,
+    face: int,
+    other: int,
+    patch: FacePatch,
+    other_patch: FacePatch,
+    area: float,
+    tolerance: float,
 ) -> tuple[float, float]:
     """Area of ``face`` within ``tolerance`` of ``other`` and the largest distance over it.
 
-    A triangle counts when its three vertices (which lie on the face) and its centroid (moved
-    onto the face) are all within the tolerance of the other face's surface, and the centroid
-    lands inside the other face's boundary. Requiring every vertex keeps out triangles that only
-    cross the other face along a line, as at an edge or a line contact.
+    A triangle of the face takes part when its three vertices (which lie on the face) and its
+    centroid (moved onto the face) are all within the tolerance of the other face's surface;
+    requiring every vertex near keeps out triangles that only cross the other face along a line,
+    as at an edge or a line contact. Of such a triangle, the part that the other face's own
+    triangles cover counts: each of them that lies on the same patch of surface is projected
+    into the triangle's plane and clipped against it, exactly, so a bond's area is the overlap
+    of the two faces however the tessellations fall, and an overlap narrower than a triangle is
+    still found (M20.2a, ADR-215). Before, a triangle counted whole or not at all by where its
+    centroid landed.
     """
     areas = triangle_areas(patch)
     total = sum(areas)
-    if total <= 0:
+    if total <= 0 or not other_patch.triangles:
         return 0.0, 0.0
     near, _ = _distances(gmsh, other, [float(c) for c in patch.positions])
-    on_face, _ = gmsh.model.getClosestPoint(2, face, triangle_centroids(patch))
-    middle, landed = _distances(gmsh, other, [float(c) for c in on_face])
+    chord = [float(c) for c in triangle_centroids(patch)]
+    on_face, _ = gmsh.model.getClosestPoint(2, face, chord)
+    on_face = [float(c) for c in on_face]
+    middle, _ = _distances(gmsh, other, on_face)
+    # How far each triangle's chord leaves its own face: how far two triangles on one patch of a
+    # curved surface can lie apart.
+    sag = [
+        math.dist(chord[3 * k : 3 * k + 3], on_face[3 * k : 3 * k + 3]) for k in range(len(areas))
+    ]
+    others = _corners(other_patch)
+    other_chord = [float(c) for c in triangle_centroids(other_patch)]
+    other_sag, _ = _distances(gmsh, other, other_chord)
+    grid = _Grid(others)
+    deepest = max(other_sag, default=0.0)
     t = patch.triangles
+    mine = _corners(patch)
     touching = 0.0
     gap = 0.0
     for k, weight in enumerate(areas):
-        corners = [near[t[3 * k + j]] for j in range(3)]
-        worst = max(*corners, middle[k])
-        if worst <= tolerance and gmsh.model.isInside(2, other, landed[3 * k : 3 * k + 3]):
-            touching += weight
+        worst = max(*(near[t[3 * k + j]] for j in range(3)), middle[k])
+        if worst > tolerance or weight <= 0:
+            continue
+        a, b, c = mine[k]
+        normal = _unit(_cross(_sub(b, a), _sub(c, a)))
+        e1 = _unit(_sub(b, a))
+        if normal is None or e1 is None:
+            continue
+        e2 = _cross(normal, e1)
+
+        def flat(point: Sequence[float]) -> tuple[float, float]:
+            d = _sub(point, a)  # noqa: B023
+            return (_dot(d, e1), _dot(d, e2))  # noqa: B023
+
+        clip = [flat(a), flat(b), flat(c)]
+        centre = chord[3 * k : 3 * k + 3]
+        box = [min(p[i] for p in mine[k]) for i in range(3)] + [
+            max(p[i] for p in mine[k]) for i in range(3)
+        ]
+        covered = 0.0
+        for j in grid.near(box, tolerance + 2 * (sag[k] + deepest)):
+            tri = others[j]
+            theirs = _unit(_cross(_sub(tri[1], tri[0]), _sub(tri[2], tri[0])))
+            if theirs is None or abs(_dot(theirs, normal)) < _PARALLEL:
+                continue
+            # Over this triangle the other one's plane must pass within the tolerance and the
+            # two chords' sag: the far side of a curved face lies far off.
+            if abs(_dot(_sub(centre, tri[0]), theirs)) > tolerance + 2 * (sag[k] + other_sag[j]):
+                continue
+            covered += clipped_area([flat(p) for p in tri], clip)
+        if covered > 0:
+            touching += min(covered, weight)
             gap = max(gap, worst)
     # Scale from the flat triangles to the face's own area.
     return touching * area / total, gap
@@ -139,8 +288,8 @@ def detect_bonds(
         if gmsh.model.occ.getDistance(2, a, 2, b)[0] > tolerance:
             continue
         fa, fb = by_tag[a], by_tag[b]
-        area_ab, gap_ab = _contact(gmsh, a, b, patch[a], fa.area, tolerance)
-        area_ba, gap_ba = _contact(gmsh, b, a, patch[b], fb.area, tolerance)
+        area_ab, gap_ab = _contact(gmsh, a, b, patch[a], patch[b], fa.area, tolerance)
+        area_ba, gap_ba = _contact(gmsh, b, a, patch[b], patch[a], fb.area, tolerance)
         # The larger sample, never more than the smaller face (chords make a curved face's
         # triangles a little smaller than the face).
         area = min(max(area_ab, area_ba), fa.area, fb.area)
