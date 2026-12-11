@@ -417,12 +417,12 @@ For every task of this milestone:
   - Implements: SPEC 0.6, 2.3, 13.2 rule 5. The mode is a preference of the user with an override per simulation, kept on the simulation's record and outside the `SimulationSpec` a run freezes, so that changing the mode never reads as a changed setup; Simple shows L1 commands and fields, Advanced all three levels; a node whose L2 or L3 setting differs from its default shows "advanced settings changed" in Simple mode; planned and not-yet-built items never show in Simple mode. The level of each field is the one its row of SPEC sections 2 to 12 gives. The keyword preview of 2.3 and 13.1 is not part of this task (reading 4).
   - Exit: unit tests render each workspace in both modes and find exactly the L1 entries in Simple; the badge appears when an L2 setting is changed and goes when it is set back; a simulation saved before this task opens unchanged; `make e2e` 12 of 12, run in Advanced mode and again in Simple mode for E-01.
   - Waits for: M19.2c.
-- [ ] M19.3 **Every existing browser test passes in the new shell, before anything is added to it.**
+- [x] M19.3 **Every existing browser test passes in the new shell, before anything is added to it.**
   - Changes: `apps/web/e2e/` (one new test), `docs/PROGRESS.md`.
   - Implements: SPEC 20.2 step 2 (exit test), 21.3, 19.5 (browser row: workspace switching).
   - Exit: `make e2e` on `main` after M19.2d, E-01 to E-12, with a list of every selector that M19.2a to M19.2d changed and the confirmation that no step or assertion was removed; a new browser test, E-13, that moves through the four workspaces by the switcher, the keys and the tree; a phase-end run on `main`, started by hand, green and linked in `PROGRESS.md`.
   - Waits for: M19.2d.
-- [ ] M19.15 **The tree's order and names** (new, reading 3).
+- [x] M19.15 **The tree's order and names** (new, reading 3).
   - Changes: `apps/web/src/layout/SimulationTree.tsx`, `apps/web/src/setup/spec.ts`, `apps/web/src/commands/` (which workspace a node belongs to).
   - Implements: SPEC 2.1 and the tree row of 13.1: an open simulation's nodes in the order Analysis settings, Geometry, Connections, Mesh, Materials, Supports, Loads, Solver, Runs, with thermal conditions in place of supports and loads for a thermal analysis. Saved selections, Output requests and preparations join the tree with the tasks that build them (M20.10, M21.9, M20.3). The project's lists of geometries and simulations stay as built (ADR-134).
   - Exit: unit tests for the order per analysis type; every mark and every panel opens as before; `make e2e` 13 of 13.
@@ -473,7 +473,7 @@ For every task of this milestone:
   - Implements: SPEC 13.4 (New, Recent and Projects, Usage, and the two tabs' frames), 13.8 (new-project dialog), 3.7 (the greyed card). New: Import a STEP file, Start from an example, and greyed Create in Triya CAD 3D. Recent and Projects as built in M14. Usage: solver time used today and this month, storage used. The new-project dialog asks for title, description, default unit system and the starting point. The Examples and Verification tabs are present and say that this server holds none yet, until M19.6b fills them.
   - Exit: unit tests for each area and the dialog; E-10 passes; `make e2e` green.
   - Waits for: M19.3. May run beside a server-lane task.
-- [ ] M19.5b **Project page.** (reading 7)
+- [x] M19.5b **Project page.** (reading 7; ADR-198, no migration)
   - Changes: `apps/web/src/home/` or a new `apps/web/src/project/`, `apps/api/src/routes/projects.ts`, `apps/api/src/db/projects.ts`, `packages/spec/schemas/project.schema.json`.
   - Implements: SPEC 13.8 (project page): a project's geometries, simulations, a runs table (name, state, lane, duration, solver time used), reports, share links and an activity log read from what the server already records for the project.
   - Exit: API tests that the page's route answers for the owner only; unit tests for the tables; a screenshot of a project with runs in each state.

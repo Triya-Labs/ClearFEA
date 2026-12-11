@@ -23,8 +23,8 @@ void capabilities();
 createRoot(root).render(
   <StrictMode>
     {page.kind === "landing" && <LandingPage />}
-    {/* The projects home, each project's workbench (M14.3) and an example read-only (M19.7b). */}
-    {(page.kind === "home" || page.kind === "project" || page.kind === "example") && (
+    {/* The projects home, each project's workbench (M14.3) and page (M19.5b), and an example read-only (M19.7b). */}
+    {(page.kind === "home" || page.kind === "project" || page.kind === "projectPage" || page.kind === "example") && (
       <ToastProvider>
         <App />
       </ToastProvider>

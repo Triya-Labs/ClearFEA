@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The signed-in user's projects and folders (M2.1, ADR-038; M14.2, ADR-114, ADR-124): the home
-// with every folder and project, create, rename, move, duplicate, trash and restore, and a copy
-// of one of the server's examples (M19.7c, ADR-184). /api/project
+// with every folder and project, create, rename, move, duplicate, trash and restore, a project's
+// page (M19.5b, ADR-198), and a copy of one of the server's examples (M19.7c, ADR-184). /api/project
 // is the user's oldest project outside the trash, which the workbench uses until the home page
 // opens a chosen project (M14.3). Shapes: packages/spec/schemas/project.schema.json.
 
@@ -14,6 +14,7 @@ import {
   isUnitSystem,
   type ProjectJob,
   type ProjectJobListResponse,
+  type ProjectPageResponse,
   type ProjectResponse,
   type ProjectView,
   unitsTable,
@@ -41,6 +42,7 @@ import {
   markProjectOpened,
   markProjectThumbnail,
   type Project,
+  projectPage,
   projectThumbnailKey,
   restoreFolder,
   restoreProject,
@@ -287,6 +289,18 @@ home.get("/:id/thumbnail", async (c) => {
       "X-Content-Type-Options": "nosniff",
     },
   });
+});
+
+/**
+ * The project page (SPEC 13.8, M19.5b, ADR-198): the project's geometries and simulations, the
+ * runs table, the latest report of each run, the runs shared by a link and the activity log, read
+ * from the records the server keeps. For the project's owner only, in the trash or not.
+ */
+home.get("/:id/page", async (c) => {
+  const project = await getProject(c.env.DB, c.var.userId, c.req.param("id"));
+  if (project === null) return refusal(c, "project", "notFound");
+  const page = await projectPage(c.env.DB, c.var.userId, project);
+  return c.json({ project: projectView(project), ...page } satisfies ProjectPageResponse);
 });
 
 /** What a job of the project works on, in words: the geometry's file, or the simulation's name and run. */

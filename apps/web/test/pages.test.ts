@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { pageOf, projectPath } from "../src/pages";
+import { pageOf, projectPagePath, projectPath } from "../src/pages";
 
 describe("pageOf", () => {
   it("opens the projects home at /app and a project's workbench at /app/p/<id> (M14.3)", () => {
@@ -12,6 +12,14 @@ describe("pageOf", () => {
     expect(pageOf("/app/p/")).toEqual({ kind: "missing" });
     expect(pageOf("/app/p/a/b")).toEqual({ kind: "missing" });
     expect(pageOf("/app/p/%E0%A4%A")).toEqual({ kind: "missing" });
+  });
+
+  it("opens a project's page at /app/p/<id>/page (M19.5b)", () => {
+    expect(pageOf("/app/p/0c6f/page")).toEqual({ kind: "projectPage", id: "0c6f" });
+    expect(pageOf("/app/p/0c6f/page/")).toEqual({ kind: "projectPage", id: "0c6f" });
+    expect(pageOf(projectPagePath("a b"))).toEqual({ kind: "projectPage", id: "a b" });
+    expect(pageOf("/app/p/0c6f/pages")).toEqual({ kind: "missing" });
+    expect(pageOf("/app/p/%E0%A4%A/page")).toEqual({ kind: "missing" });
   });
 
   it("opens a share link's run", () => {

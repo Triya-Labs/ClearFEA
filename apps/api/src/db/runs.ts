@@ -185,7 +185,7 @@ function toRun(row: RunRow): Run {
         : { seconds: row.job_billed_seconds, counted: row.job_counted === 1 },
     // The runs table keeps 'failed' for every run that ended without results; the job says
     // whether its owner cancelled it (M8.2, ADR-085) or its stop limit stopped it (M8.3).
-    status: row.status === "failed" ? (JOB_RUN_STATUS[row.job_status] ?? "failed") : row.status,
+    status: runStatusOf(row.status, row.job_status),
     problem: row.problem,
     failure:
       row.status === "failed" && row.job_status === "failed" && row.job_failure_category !== null
@@ -231,6 +231,14 @@ const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
 /** A run that ended without results, as its job's status names it. */
 const JOB_RUN_STATUS: Partial<Record<JobStatus, RunStatus>> = { cancelled: "cancelled", stopped_at_limit: "stopped" };
+
+/**
+ * The run's status as its owner sees it: the runs table keeps 'failed' for every run that ended
+ * without results, and the job says whether it was cancelled or stopped at its limit.
+ */
+export function runStatusOf(status: RunStatus, jobStatus: JobStatus): RunStatus {
+  return status === "failed" ? (JOB_RUN_STATUS[jobStatus] ?? "failed") : status;
+}
 
 const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stage,
                        jobs.failure_category AS job_failure_category, jobs.failure_cause AS job_failure_cause,

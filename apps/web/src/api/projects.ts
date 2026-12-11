@@ -7,11 +7,13 @@ import {
   type FolderView,
   type HomeResponse,
   type ProjectJob,
+  type ProjectPageResponse,
   type ProjectView,
   validateExampleCopyResponse,
   validateFolderResponse,
   validateHomeResponse,
   validateProjectJobListResponse,
+  validateProjectPageResponse,
   validateProjectResponse,
 } from "@clearfea/spec";
 import { exampleCopyPath } from "../visit/address";
@@ -108,4 +110,9 @@ export function thumbnailUrl(view: ProjectView): string | null {
 export async function fetchProjectJobs(id: string): Promise<ApiResult<ProjectJob[]>> {
   const result = await apiRequest("GET", `${projectPath(id)}/jobs`, validateProjectJobListResponse);
   return result.kind === "ok" ? { kind: "ok", value: result.value.jobs } : result;
+}
+
+/** The project page of one of the user's projects (SPEC 13.8, M19.5b, ADR-198). */
+export function fetchProjectPage(id: string): Promise<ApiResult<ProjectPageResponse>> {
+  return apiRequest("GET", `${projectPath(id)}/page`, validateProjectPageResponse);
 }
