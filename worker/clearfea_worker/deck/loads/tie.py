@@ -10,6 +10,14 @@ master nodes' shape functions there times their displacements. The deck writes t
 prints a held node's raw nodal force, which leaves out the share of the tie forces a master
 node on a support carries, and the result reader adds that share back (ADR-060).
 
+Either face may belong to a body of 20-node hexahedra (M20.6a, ADR-219; SPEC 4.10 item 3, 7.1):
+its element faces are then 8-node quadrilaterals, the closest point is found on the
+quadrilateral's own shape and the weights are its serendipity shape functions (deck/faces.py),
+beside the triangles of tetrahedra. A swept hexahedral body joins a tetrahedral one through this
+same mechanism. The slave side is the one the mesh file's table of interfaces names finer
+(``finer_side``); a node's place in the flat element list is found by its body's block
+(deck.elements.Cells), whatever the bodies before it hold.
+
 A slave node's equations are written in its own deck directions (deck.constraints.Frame), one
 for every direction no support holds; a master node's terms are in its own directions too, so
 nodes with a *TRANSFORM take part correctly. No node depends on another dependent node:
@@ -31,11 +39,12 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ...meshing.volume import NODES_PER_ELEMENT, UnsupportedElements, VolumeMesh, finer_face
+from ...meshing.volume import VolumeMesh, finer_face
 from ...spec.simulation_schema import Bond, SimulationSpec
 from ..common import DeckError
 from ..constraints import FREE, Frame
 from ..elements import Cells
+from ..faces import quad_nodes, quad_shape
 from ..linalg import Vector, dot
 from .force import _triangle_nodes, _triangle_shape
 
@@ -119,43 +128,40 @@ def _body_of_face(mesh: VolumeMesh, tag: int) -> int:
     return bodies.pop()
 
 
-def _require_tetrahedra(mesh: VolumeMesh, bond: Bond) -> None:
-    """UnsupportedElements when any body of the mesh holds hexahedra: bonds take them with
-    M20.6a. The whole mesh is refused, not only the bond's bodies, because finding a face's
-    nodes here (``_patches``, and ``corner_area`` and ``finer_face`` of meshing/volume.py)
-    still counts the same number of nodes for every element, which a hexahedral block before
-    the bonded bodies would throw off."""
-    for body in sorted(mesh.types):
-        kind = mesh.element_type(body)
-        if kind.shape != "tetrahedron":
-            raise UnsupportedElements(
-                f"The bond between faces {bond.faces[0]} and {bond.faces[1]} is in a mesh where "
-                f"body {body} is meshed with {kind.nodes}-node hexahedra, and ClearFEA cannot yet "
-                "write a bond in a mesh that holds hexahedra. Mesh every body with tetrahedra, "
-                "or remove the bond, and try again."
-            )
-
-
 @dataclass(frozen=True)
 class _Patch:
-    """An element face: its nodes (corners, then mid-edge nodes for order 2) and positions."""
+    """An element face: its nodes and positions. A tetrahedron's face is a triangle: corners,
+    then mid-edge nodes for order 2. A hexahedron's is an 8-node quadrilateral (M20.6a): four
+    corners going round it, then the mid-edge nodes between corners 1-2, 2-3, 3-4 and 4-1
+    (deck/faces.py)."""
 
     nodes: tuple[int, ...]
     points: tuple[Vector, ...]
+    quadrilateral: bool = False
 
     @property
     def longest(self) -> float:
+        if self.quadrilateral:
+            a, b, c, d = self.points[:4]
+            return max(math.dist(a, b), math.dist(b, c), math.dist(c, d), math.dist(d, a))
         a, b, c = self.points[:3]
         return max(math.dist(a, b), math.dist(b, c), math.dist(c, a))
 
 
-def _patches(mesh: VolumeMesh, tag: int) -> list[_Patch]:
-    npe = NODES_PER_ELEMENT[mesh.order]
+def _patches(mesh: VolumeMesh, tag: int, cells: Cells | None = None) -> list[_Patch]:
+    cells = cells or Cells(mesh)
     p = mesh.positions
     out = []
     for element, local in mesh.faces[tag]:
-        ids = tuple(mesh.elements[element * npe + k] for k in _triangle_nodes(mesh.order, local))
-        out.append(_Patch(ids, tuple((p[3 * n], p[3 * n + 1], p[3 * n + 2]) for n in ids)))
+        quadrilateral = cells.mapping(element).quadrilateral
+        if quadrilateral:
+            ids = tuple(quad_nodes(cells, element, local))
+        else:
+            start = cells.start(element)
+            ids = tuple(mesh.elements[start + k] for k in _triangle_nodes(mesh.order, local))
+        out.append(
+            _Patch(ids, tuple((p[3 * n], p[3 * n + 1], p[3 * n + 2]) for n in ids), quadrilateral)
+        )
     return out
 
 
@@ -172,9 +178,24 @@ def _clamp(l1: float, l2: float) -> tuple[float, float]:
     return l1, l2
 
 
+def _clamp_square(xi: float, eta: float) -> tuple[float, float]:
+    """The nearest point of the reference square -1 <= xi, eta <= 1 (in xi, eta)."""
+    return min(max(xi, -1.0), 1.0), min(max(eta, -1.0), 1.0)
+
+
+def _shape(
+    order: int, patch: _Patch, l1: float, l2: float
+) -> tuple[list[float], list[tuple[float, float]]]:
+    """Shape functions of the element face's nodes at (l1, l2) and their derivatives: the
+    triangle's at its area coordinates, or the 8-node quadrilateral's at (xi, eta) = (l1, l2)."""
+    if patch.quadrilateral:
+        return quad_shape(l1, l2)
+    return _triangle_shape(order, l1, l2)
+
+
 def _point(order: int, patch: _Patch, l1: float, l2: float) -> tuple[Vector, Vector, Vector]:
     """Position on the element face at (l1, l2) and its derivatives along l1 and l2."""
-    n, d = _triangle_shape(order, l1, l2)
+    n, d = _shape(order, patch, l1, l2)
     x = [sum(n[k] * patch.points[k][i] for k in range(len(n))) for i in range(3)]
     t1 = [sum(d[k][0] * patch.points[k][i] for k in range(len(n))) for i in range(3)]
     t2 = [sum(d[k][1] * patch.points[k][i] for k in range(len(n))) for i in range(3)]
@@ -182,12 +203,17 @@ def _point(order: int, patch: _Patch, l1: float, l2: float) -> tuple[Vector, Vec
 
 
 def closest_point(order: int, patch: _Patch, q: Vector) -> tuple[float, float, float]:
-    """(l1, l2, distance) of the point of the element face closest to ``q``.
+    """(l1, l2, distance) of the point of the element face closest to ``q``: area coordinates
+    on a triangle, (xi, eta) on a quadrilateral.
 
-    Gauss-Newton on the face's own shape (exact in one step for a flat face), each step kept
-    inside the triangle, started from the corners' plane."""
-    l1, l2 = 1 / 3, 1 / 3
-    steps = 2 if order == 1 else _STEPS
+    Gauss-Newton on the face's own shape (exact in one step for a flat triangle or a flat
+    parallelogram), each step kept inside the triangle or the square, started from the
+    triangle's centroid or the square's centre. A quadrilateral face is always quadratic
+    (hexahedra are 20-node elements), so it takes the steps of a curved face."""
+    quadrilateral = patch.quadrilateral
+    l1, l2 = (0.0, 0.0) if quadrilateral else (1 / 3, 1 / 3)
+    clamp = _clamp_square if quadrilateral else _clamp
+    steps = 2 if order == 1 and not quadrilateral else _STEPS
     for _ in range(steps):
         x, t1, t2 = _point(order, patch, l1, l2)
         r = [q[i] - x[i] for i in range(3)]
@@ -198,7 +224,7 @@ def closest_point(order: int, patch: _Patch, q: Vector) -> tuple[float, float, f
             break
         d1 = (a22 * b1 - a12 * b2) / det
         d2 = (a11 * b2 - a12 * b1) / det
-        n1, n2 = _clamp(l1 + d1, l2 + d2)
+        n1, n2 = clamp(l1 + d1, l2 + d2)
         if n1 == l1 and n2 == l2:
             break
         l1, l2 = n1, n2
@@ -234,15 +260,29 @@ class _Grid:
         return self.bins.get(self._key(q), [])
 
 
-def _slave_and_master(mesh: VolumeMesh, bond: Bond) -> tuple[int, int, list[_Patch], list[_Patch]]:
+def finer_side(mesh: VolumeMesh, a: int, b: int) -> int:
+    """The face of a bond whose nodes follow the other: the finer side the mesh file lists for
+    the pair in its table of interfaces (version 3, ADR-212), where the mesher measured it with
+    ``finer_face``; for a pair the table does not list (a version 1 or 2 file, which holds
+    tetrahedra only, or a pair the mesher was not given) the same rule measured here."""
+    pair = (min(a, b), max(a, b))
+    for interface in mesh.interfaces:
+        if interface.faces == pair:
+            return interface.finer
+    return finer_face(mesh, a, b)
+
+
+def _slave_and_master(
+    mesh: VolumeMesh, bond: Bond, cells: Cells | None = None
+) -> tuple[int, int, list[_Patch], list[_Patch]]:
     """The bond's slave face and master face with their element faces. The slave is the face
     with the finer mesh (the smaller mean element face); when the two are within a quarter of
-    each other, the face with the smaller area, then the larger tag. The rule is the volume
-    mesh's (``finer_face``), by which a version 3 mesh file lists the finer side of each pair of
-    touching faces (ADR-212)."""
+    each other, the face with the smaller area, then the larger tag (``finer_side``). Either
+    face may be a tetrahedral body's triangles or a hexahedral body's quadrilaterals (M20.6a)."""
+    cells = cells or Cells(mesh)
     a, b = bond.faces
-    pa, pb = _patches(mesh, a), _patches(mesh, b)
-    return (a, b, pa, pb) if finer_face(mesh, a, b) == a else (b, a, pb, pa)
+    pa, pb = _patches(mesh, a, cells), _patches(mesh, b, cells)
+    return (a, b, pa, pb) if finer_side(mesh, a, b) == a else (b, a, pb, pa)
 
 
 def ties(
@@ -260,15 +300,15 @@ def ties(
     dependent: set[int] = set()
     masters: set[int] = set()
     p = mesh.positions
+    cells = Cells(mesh)
     for bond in tied_bonds(spec):
-        unknown = [f for f in bond.faces if f not in mesh.faces]
+        unknown = [f for f in bond.faces if not mesh.faces.get(f)]
         if unknown:
             raise DeckError(
                 f"The bond between faces {bond.faces[0]} and {bond.faces[1]} uses faces "
                 f"{unknown}, which the mesh does not have. Mesh the simulation again."
             )
-        _require_tetrahedra(mesh, bond)
-        slave, master, slave_patches, master_patches = _slave_and_master(mesh, bond)
+        slave, master, slave_patches, master_patches = _slave_and_master(mesh, bond, cells)
         slave_body, master_body = _body_of_face(mesh, slave), _body_of_face(mesh, master)
         if slave_body == master_body:
             raise DeckError(
@@ -306,7 +346,7 @@ def ties(
             if any(n in dependent for n in patch.nodes):
                 shared += 1
                 continue
-            shape, _ = _triangle_shape(mesh.order, l1, l2)
+            shape, _ = _shape(mesh.order, patch, l1, l2)
             if temperature is not None:
                 terms = [Term(s, TEMPERATURE, 1.0)]
                 terms.extend(

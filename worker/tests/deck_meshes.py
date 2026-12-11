@@ -19,6 +19,7 @@ __all__ = [
     "bonded_tets",
     "hex_and_tets",
     "hex_beside_tet_cube",
+    "hex_bonded_to_tet_cube",
     "hex_block",
     "tet_cube",
     "two_tets",
@@ -283,4 +284,53 @@ def hex_beside_tet_cube() -> VolumeMesh:
         faces,
         dict(block.edges),
         types={1: C3D20.code},
+    )
+
+
+def hex_bonded_to_tet_cube(
+    divisions: tuple[int, int, int] = (2, 1, 1),
+    *,
+    tets_first: bool = False,
+    place: Callable[[Point], Point] | None = None,
+) -> VolumeMesh:
+    """A block of 20-node hexahedra, 20 x 10 x 10 mm from the origin (hex_block with
+    ``divisions``), and a 10 mm cube of six 10-node tetrahedra (tet_cube) from (20, 0, 0) mm,
+    each with nodes of its own: the block's side x = 20 mm (face 2) touches the cube's side
+    x = 20 mm (face 11), as two bodies of an assembly meshed apart do (ADR-058). Faces 1 to 6
+    are the block's sides and 11 to 16 the cube's, both in HEX_SIDES' order; edges as in
+    hex_block. The block is body 1 and the cube body 2; with ``tets_first`` the cube is body 1
+    and comes first in the lists and the block is body 2, so that a hexahedral block is tried
+    both before and after a tetrahedral one in the flat element list. ``place`` moves the
+    cube's and the block's nodes alike (it must map the shared side onto itself to keep the
+    two faces touching)."""
+    block = hex_block(divisions, place=place)
+    cube = tet_cube((0.02, 0.0, 0.0))
+    if place is not None:
+        moved = []
+        for n in range(cube.node_count):
+            moved.extend(place(tuple(cube.positions[3 * n : 3 * n + 3])))  # type: ignore[arg-type]
+        cube = VolumeMesh(2, moved, cube.elements, cube.bodies, cube.faces)
+    first, second = (cube, block) if tets_first else (block, cube)
+    offset = first.node_count
+    start = first.element_count
+    shifted = {
+        tag: [(start + e, local) for e, local in pairs] for tag, pairs in second.faces.items()
+    }
+    first_faces = {tag: list(pairs) for tag, pairs in first.faces.items()}
+    block_faces, cube_faces = (shifted, first_faces) if tets_first else (first_faces, shifted)
+    faces = dict(block_faces)
+    for tag, pairs in cube_faces.items():
+        faces[10 + tag] = pairs
+    block_range = (start, block.element_count) if tets_first else (0, block.element_count)
+    cube_range = (0, cube.element_count) if tets_first else (start, cube.element_count)
+    block_shift = offset if tets_first else 0
+    edges = {tag: [n + block_shift for n in nodes] for tag, nodes in block.edges.items()}
+    return VolumeMesh(
+        2,
+        [*first.positions, *second.positions],
+        [*first.elements, *(n + offset for n in second.elements)],
+        {1: cube_range, 2: block_range} if tets_first else {1: block_range, 2: cube_range},
+        faces,
+        edges,
+        types={2 if tets_first else 1: C3D20.code},
     )
