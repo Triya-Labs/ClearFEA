@@ -6,9 +6,10 @@
 // The keyboard map lists every key of the workbench (M19.12a, ADR-203); Section view's key is `x`.
 // New project and Open lead to the projects, where a project is started or picked, as the title
 // bar's app menu does with the same entries (M19.2c, ADR-180). Show all brings back every hidden
-// body and face, and Named views opens the simulation's saved views (M19.11d, ADR-202). The
-// others of 13.3's Tools table (model info, examples, duplicate, undo and redo, feedback) are greyed in their places until the tasks that build them switch them on (M19.2b,
-// ADR-178).
+// body and face, and Named views opens the simulation's saved views (M19.11d, ADR-202). Model info
+// counts the open model's bodies, faces, nodes and elements (M19.12d, ADR-208). The others of
+// 13.3's Tools table (examples, duplicate, undo and redo, feedback) are greyed in their places
+// until the tasks that build them switch them on (M19.2b, ADR-178).
 
 import { Bookmark, BookOpen, Copy, Eye, FilePlus, FolderOpen, House, Info, Keyboard, LibraryBig, MessageSquare, Paintbrush, Scissors, Undo2 } from "lucide-react";
 import { USER_GUIDE_URL } from "../landing/content";
@@ -38,7 +39,15 @@ const UNITS_TOOLTIP = "Units offered first and used for results. Values keep the
 const inTools = (group: string) => at("every", "Tools", group);
 
 export const TOOLS_COMMANDS: readonly WorkbenchCommand[] = [
-  notYet(inTools("Model"), { id: "tools.info", name: "Model info", icon: Info }),
+  command({
+    id: "tools.info",
+    name: "Model info",
+    tooltip: "Bodies, faces, nodes and elements of the model, its analysis type and unit system",
+    icon: Info,
+    group: "Model",
+    run: ({ onModelInfo }) => onModelInfo(),
+    state: afterSetup,
+  }),
   list({
     id: "tools.units",
     name: "Units",

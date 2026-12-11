@@ -566,7 +566,7 @@ Only one task at a time changes the viewer (`apps/web/src/viewer/`, `apps/web/sr
   - Implements: SPEC 13.7, 6.5: a numeric field accepts a value with its unit ("25 mm", "3 ksi") and converts it on Enter, with factors from `packages/spec/units.json` only.
   - Exit: unit tests convert every unit of the table in both directions against values worked by hand, refuse a unit of another quantity, and leave a bare number in the field's own unit; E-02 (mixed units) passes; the table of typed value, unit, stored SI value and expected is in the pull request.
   - Waits for: M19.12b.
-- [ ] M19.12d **Model info and the remaining tree marks.**
+- [x] M19.12d **Model info and the remaining tree marks.** Done 2026-12-11 (ADR-208). The suppressed mark names no body until Suppress body (M20.10) gives a body its switch.
   - Changes: `apps/web/src/commands/`, `apps/web/src/layout/SimulationTree.tsx`, `apps/web/src/setup/spec.ts`, a Model info panel.
   - Implements: SPEC 13.3 (Tools: Model info), 13.6 (suppressed; potential problem). Model info: bodies, faces, nodes and elements of the mesh in use, the analysis type, the unit system. A body left out of the solve shows the suppressed mark; a node that a warning of the Messages pane points at shows the orange outline. The "outdated" mark arrives with preparations (M20.3).
   - Exit: unit tests for both marks and for Model info against a known model.

@@ -70,7 +70,12 @@ export type SupportType = Support["type"];
  */
 export type LoadType = Load["type"];
 
-export type Mark = "complete" | "incomplete" | "error";
+/**
+ * A tree item's status mark (SPEC 13.6): complete, required input missing, an error, or suppressed:
+ * left out of the mesh and the solve (M19.12d, ADR-208), which is no problem and so never the
+ * worst of a group's marks.
+ */
+export type Mark = "complete" | "incomplete" | "error" | "suppressed";
 
 /** A tree item's mark and the reasons for it, worst first. */
 export interface ItemStatus {
@@ -189,9 +194,13 @@ export function bodyOf(item: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-const rank: Record<Mark, number> = { complete: 0, incomplete: 1, error: 2 };
+// A suppressed item ranks below a complete one: it neither stops a run nor marks its group.
+const rank: Record<Mark, number> = { suppressed: -1, complete: 0, incomplete: 1, error: 2 };
 
-/** The worst of several marks, with the notes of those that have it: a group's mark from its items'. */
+/**
+ * The worst of several marks, with the notes of those that have it: a group's mark from its items'.
+ * Suppressed items count for nothing, so a group of them alone is complete.
+ */
 export function worst(statuses: readonly ItemStatus[]): ItemStatus {
   let mark: Mark = "complete";
   for (const status of statuses) if (rank[status.mark] > rank[mark]) mark = status.mark;
@@ -204,8 +213,31 @@ function status(errors: readonly string[], missing: readonly string[]): ItemStat
   return { mark: "complete", notes: [] };
 }
 
-/** Marks for every item and group of the tree, keyed by item id or group name. */
-export function setupStatus(spec: SimulationSpec, topology?: TopologyTags): Map<string, ItemStatus> {
+/** What a suppressed body's row says (SPEC 13.6, M19.12d). */
+export const SUPPRESSED_NOTE = "Suppressed: left out of the mesh and the solve.";
+
+/**
+ * The bodies of the setup left out of the mesh and the solve (SPEC 3.1 "suppress", 13.6; M19.12d,
+ * ADR-208): the bodies whose rows carry the suppressed mark. Nothing in today's setup leaves a body
+ * out: every body of the geometry is listed in it, meshed and solved, and the solver input refuses
+ * a body without a material. Suppress body (SPEC 13.3, M20.10) gives the setup's body its switch
+ * and is read here; until then the set is empty and the mark is drawn only where a caller names
+ * bodies, as the tests do.
+ */
+export function bodiesLeftOut(_spec: SimulationSpec): ReadonlySet<number> {
+  return new Set();
+}
+
+/**
+ * Marks for every item and group of the tree, keyed by item id or group name. `leftOut` names the
+ * bodies left out of the mesh and the solve (bodiesLeftOut): their rows are suppressed, and they
+ * are not asked for a material.
+ */
+export function setupStatus(
+  spec: SimulationSpec,
+  topology?: TopologyTags,
+  leftOut: ReadonlySet<number> = bodiesLeftOut(spec),
+): Map<string, ItemStatus> {
   const errors = new Map<string, string[]>();
   for (const problem of simulationSpecProblems(spec, topology)) {
     errors.set(problem.item, [...(errors.get(problem.item) ?? []), problem.message]);
@@ -286,6 +318,10 @@ export function setupStatus(spec: SimulationSpec, topology?: TopologyTags): Map<
     solvesTemperature(spec) ? unreachedBodies(spec, topology, spec.loads.filter(setsTemperature).flatMap((l) => l.faces)).flat() : [],
   );
   for (const b of spec.bodies) {
+    if (leftOut.has(b.tag)) {
+      result.set(bodyItem(b.tag), { mark: "suppressed", notes: [SUPPRESSED_NOTE] });
+      continue;
+    }
     const missing =
       b.material !== null
         ? []
@@ -302,7 +338,7 @@ export function setupStatus(spec: SimulationSpec, topology?: TopologyTags): Map<
     }
     result.set(bodyItem(b.tag), status([], missing));
   }
-  const unassigned = spec.bodies.filter((b) => b.material === null).map((b) => labels.get(b.tag) ?? `Body ${b.tag}`);
+  const unassigned = spec.bodies.filter((b) => b.material === null && !leftOut.has(b.tag)).map((b) => labels.get(b.tag) ?? `Body ${b.tag}`);
   const bodiesMissing =
     unassigned.length === 0
       ? []

@@ -11,6 +11,9 @@
 //
 // Only a job's message is new news: it pops for 5 s (the Dock). A pre-run message follows the
 // user's own edits and is shown in the pane and counted, without popping.
+//
+// A tree row that a warning points at carries the orange outline of SPEC 13.6 (M19.12d, ADR-208):
+// warnedRows says which.
 
 import type { JobType, ProjectJob } from "@clearfea/spec";
 import type { RunBlocker } from "../setup/RunPanel";
@@ -91,6 +94,23 @@ export function messagesOf({
   });
   const order = (m: Message) => SEVERITIES.indexOf(m.severity);
   return [...fromJobs, ...checks].sort((a, b) => order(a) - order(b));
+}
+
+/**
+ * The tree rows a warning of the list points at, which carry the orange outline (SPEC 13.6,
+ * M19.12d, ADR-208): the node a pre-run warning names, and the run of a job stopped at its limit.
+ * The setup's word for the mesh runs use, "mesh", is that mesh's own row. Errors are left out:
+ * their rows carry the red mark already.
+ */
+export function warnedRows(messages: readonly Message[], chosenMesh: string | null): Set<string> {
+  const rows = new Set<string>();
+  for (const message of messages) {
+    if (message.severity !== "warning") continue;
+    const { target } = message;
+    if (target.kind === "item") rows.add(target.item === "mesh" && chosenMesh !== null ? chosenMesh : target.item);
+    else if (target.job.runId !== null) rows.add(target.job.runId);
+  }
+  return rows;
 }
 
 export type Counts = Record<Severity, number>;

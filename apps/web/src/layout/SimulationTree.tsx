@@ -13,6 +13,9 @@
 // Since the UI redesign (ADR-094) each row has an icon for its kind of item.
 // In Simple mode a row whose L2 or L3 settings are not their defaults carries the "advanced
 // settings changed" badge, so that nothing is hidden from a reviewer (SPEC 0.6, M19.2d).
+// A body left out of the mesh and the solve carries the suppressed mark, its name struck through
+// in grey, and a row that a warning of the Messages pane points at the orange outline (SPEC 13.6,
+// M19.12d, ADR-208).
 // F3, or the search button by the tree's title, finds rows by their names (SPEC 13.10, M19.12a):
 // the rows that hold what is typed are marked, and Enter opens the next of them (Shift+Enter the
 // one before); Esc closes the find field.
@@ -73,7 +76,14 @@ export const markLabels: Record<Mark, string> = {
   complete: "complete",
   incomplete: "incomplete",
   error: "has a problem",
+  suppressed: "suppressed",
 };
+
+/**
+ * How the orange outline is read out, as the row's description (SPEC 13.6, M19.12d). The tooltip
+ * already gives the row's notes, which are what the warnings say.
+ */
+export const WARNED_LABEL = "warning in Messages";
 
 /** Whether a row's name holds what is typed in the find field: letter case and runs of spaces aside. */
 export function matchesFind(label: string, text: string): boolean {
@@ -117,6 +127,7 @@ function Row({
   icon: Icon,
   badge,
   advanced,
+  warned = false,
 }: {
   id: string;
   label: string;
@@ -130,22 +141,28 @@ function Row({
   icon: LucideIcon;
   /** In Simple mode, what differs from the defaults among the row's L2 and L3 settings. */
   advanced?: readonly string[];
+  /** Whether a warning of the Messages pane points at the row: the orange outline (SPEC 13.6). */
+  warned?: boolean;
 }) {
   const mark = status === null ? null : (status?.mark ?? "incomplete");
   const changed = advanced !== undefined && advanced.length > 0;
   const found = matchesFind(label, useContext(FindText));
+  const notes = [...(status?.notes ?? []), ...(changed ? [`Advanced settings changed: ${advanced.join(" ")}`] : [])];
   return (
     <button
       type="button"
-      className={`tree-row tree-depth-${depth}${found ? " tree-row-found" : ""}`}
+      className={`tree-row tree-depth-${depth}${found ? " tree-row-found" : ""}${warned ? " tree-row-warned" : ""}${mark === "suppressed" ? " tree-row-suppressed" : ""}`}
       data-found={found ? "" : undefined}
+      data-warned={warned ? "" : undefined}
       aria-current={current ? "true" : undefined}
       aria-label={[
         badge === undefined ? label : `${label} (${badge})`,
         ...(mark === null ? [] : [markLabels[mark]]),
         ...(changed ? [ADVANCED_CHANGED] : []),
       ].join(", ")}
-      title={changed ? [...(status?.notes ?? []), `Advanced settings changed: ${advanced.join(" ")}`].join(" ") : status?.notes.join(" ")}
+      // The outline is said after the name, not in it, so a row keeps its name while warnings come and go.
+      aria-description={warned ? WARNED_LABEL : undefined}
+      title={notes.join(" ")}
       onClick={() => onSelect(id)}
     >
       <Icon className="tree-icon" size={15} strokeWidth={1.8} aria-hidden="true" />
@@ -192,6 +209,7 @@ export function SimulationTree({
   shownRunId = null,
   onPickRun,
   advanced,
+  warned,
   findAsked = 0,
 }: {
   /** The open project's name, the tree's title; null while it loads. */
@@ -227,6 +245,8 @@ export function SimulationTree({
   onPickRun?: (id: string) => void;
   /** In Simple mode, the rows whose L2 or L3 settings are not their defaults, with what differs (M19.2d). */
   advanced?: ReadonlyMap<string, readonly string[]>;
+  /** The rows a warning of the Messages pane points at, which carry the orange outline (M19.12d). */
+  warned?: ReadonlySet<string>;
   /** Counts the presses of F3: each one opens the find field and gives it the keys (M19.12a). */
   findAsked?: number;
 }) {
@@ -289,6 +309,7 @@ export function SimulationTree({
       depth={depth}
       badge={badge}
       advanced={advanced?.get(id)}
+      warned={warned?.has(id)}
     />
   );
   const geometryStatus = (listed: GeometryView): ItemStatus => {
@@ -401,6 +422,7 @@ export function SimulationTree({
                                   current={selected === "run" && shownRunId === run.id}
                                   onSelect={(id) => onPickRun?.(id)}
                                   depth={1}
+                                  warned={warned?.has(run.id)}
                                 />
                               </li>
                             ))}

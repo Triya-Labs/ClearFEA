@@ -2222,6 +2222,25 @@ fieldset.field {
   text-underline-offset: 3px;
 }
 
+/* A row a warning of the Messages pane points at: the orange outline of SPEC 13.6 (M19.12d). */
+.tree-row.tree-row-warned {
+  box-shadow: inset 0 0 0 1.5px var(--warn);
+}
+
+.tree-row.tree-row-warned.tree-row-found {
+  box-shadow: inset 0 0 0 1px var(--accent), inset 0 0 0 2.5px var(--warn);
+}
+
+/* A body left out of the mesh and the solve: its name struck through in grey (SPEC 13.6, M19.12d). */
+.tree-row.tree-row-suppressed .tree-label {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.tree-row.tree-row-suppressed .tree-icon {
+  opacity: 0.6;
+}
+
 .mark {
   flex: none;
   width: 8px;
@@ -2240,6 +2259,12 @@ fieldset.field {
 .mark-error {
   background: var(--error);
   box-shadow: 0 0 0 3px rgb(220 38 38 / 18%);
+}
+
+/* Suppressed: a grey ring struck through. */
+.mark-suppressed {
+  border: 1.5px solid var(--muted);
+  background: linear-gradient(135deg, transparent 42%, var(--muted) 42%, var(--muted) 58%, transparent 58%);
 }
 
 /* On the workspace switcher's filled tab a mark stands on a white ring, so its colour reads on the accent. */
@@ -4232,6 +4257,26 @@ details > summary {
 .keymap-or {
   margin: 0 6px;
   font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+/* Model info (SPEC 13.3, M19.12d), drawn as the keyboard map is. */
+.home-dialog.keymap.model-info {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.model-info-value {
+  padding: 6px 8px 6px 0;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+
+.model-info-note {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 

@@ -94,6 +94,7 @@ describe("the help menu in Simple and Advanced modes", () => {
     onHome: nothing,
     onNewProject: nothing,
     onKeyboardMap: nothing,
+    onModelInfo: nothing,
     units: { value: "metric-mm", systems: UNIT_SYSTEMS, onChange: nothing, disabled: false },
     tools: { current: null },
   };

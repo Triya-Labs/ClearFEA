@@ -170,7 +170,7 @@ const CATALOGUE: readonly (readonly [
   ["report.figures", "results", "Report", "Report", "Figures", 1, null, null, "built"],
   ["report.open", "results", "Report", "Report", "Generate", 1, null, null, "built"],
   ["report.verification", "results", "Report", "Report", "Verification record", 1, null, "first releases after launch", "greyed"],
-  ["tools.info", "every", "Tools", "Model", "Model info", 1, null, null, "greyed"],
+  ["tools.info", "every", "Tools", "Model", "Model info", 1, null, null, "built"],
   ["tools.units", "every", "Tools", "Model", "Units", 1, null, null, "built"],
   ["tools.start", "every", "Tools", "File", "Start page", 1, null, null, "built"],
   ["tools.new", "every", "Tools", "File", "New project", 1, null, null, "built"],
@@ -472,6 +472,7 @@ function spied() {
     onHome: vi.fn(),
     onNewProject: vi.fn(),
     onKeyboardMap: vi.fn(),
+    onModelInfo: vi.fn(),
     units: vi.fn(),
   };
   const shown: Shown = {
@@ -488,6 +489,7 @@ function spied() {
     onHome: calls.onHome,
     onNewProject: calls.onNewProject,
     onKeyboardMap: calls.onKeyboardMap,
+    onModelInfo: calls.onModelInfo,
   };
   return { calls, shown };
 }
