@@ -40,9 +40,10 @@ The live set-up is described in section 11 and the maintainer's steps in `DEPLOY
 ```
 apps/web/            React + Vite + TypeScript frontend
 apps/api/            Cloudflare Worker (Hono), D1 migrations
-worker/              Python package clearfea_worker and Dockerfile
+worker/              Python package clearfea_worker and Dockerfile; the meshing engine mesh0_mesher,
+                     folded in at one commit and called by nothing until the adapter (M20.2a, ADR-213)
 packages/spec/       JSON Schemas, units.json, shared fixtures
-verification/        Benchmark cases: geometry, spec, reference values
+verification/        Benchmark cases: geometry, spec, reference values; the engine's part corpus
 infra/               docker-compose.yml, later cloud deployment
 docs/
 ```

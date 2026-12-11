@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Single entry point for ClearFEA.
 
-.PHONY: help dev install spec spec-check test test-ts test-py lint format clean worker-image verify e2e kill-check
+.PHONY: help dev install spec spec-check test test-ts test-py lint format clean worker-image verify e2e kill-check corpus
 
 help:
 	@echo "make install   install TypeScript (pnpm) and Python (uv) dependencies"
@@ -11,6 +11,7 @@ help:
 	@echo "make verify    verification cases through a fresh API and worker (VERIFY_TIER=full, CASES=\"V-01\")"
 	@echo "make e2e       browser end-to-end tests (Playwright) through a fresh API, worker and web app"
 	@echo "make kill-check  kill a solve container from outside and check its job is re-queued and finishes"
+	@echo "make corpus    the engine alone: its unit tests, the corpus checks and the corpus run (CORPUS_OUT=dir)"
 	@echo "make lint      lint only"
 	@echo "make format    format Python code"
 	@echo "make clean     remove installed dependencies and caches"
@@ -70,6 +71,18 @@ e2e:
 # M12's exit check: a solve container killed from outside is re-queued and finishes. BUILD_CA as above.
 kill-check:
 	CLEARFEA_BUILD_CA=$(BUILD_CA) infra/kill-check.sh
+
+# The engine's corpus tier, the engine alone (M20.1a, ADR-213): the engine's unit tests, the
+# corpus's own checks, then every corpus file through the engine's geometry and mesh jobs, written
+# to results.md and results.json in CORPUS_OUT (default: a temporary folder it names).
+# CORPUS_PARTS="A01 H03" narrows the run. Needs Gmsh's system libraries on the host (no Docker).
+corpus:
+	@status=0; \
+	uv run --directory worker --locked pytest -q -p no:cacheprovider tests/mesh0 || status=1; \
+	(cd verification && uv run --project ../worker --locked pytest -q -p no:cacheprovider corpus) || status=1; \
+	(cd verification && uv run --project ../worker --locked python -m harness.corpus \
+	  $(if $(CORPUS_OUT),--out $(CORPUS_OUT)) $(CORPUS_PARTS)) || status=1; \
+	exit $$status
 
 comma := ,
 worker-image:
