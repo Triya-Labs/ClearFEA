@@ -510,6 +510,7 @@ describe("spaces from the migration on", () => {
     const { mesh } = await createMesh(db(), ALICE, {
       geometryId: geometry.id,
       preparationId: simulation.preparationId,
+      preparationFolder: null,
       scaling: 1,
       size: { value: 5, unit: "mm" },
       order: 2,

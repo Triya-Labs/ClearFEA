@@ -77,6 +77,7 @@ import {
 import { machineRefusal } from "../launcher";
 import { listMachineSizes, machineSizeExists, switchedSizesOnly } from "../db/machines";
 import { createRun, listRuns } from "../db/runs";
+import { getPreparation } from "../db/preparations";
 import {
   createSimulation,
   getSimulation,
@@ -301,9 +302,15 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
   if (geometry.status !== "ready" || geometry.scaling === null) {
     return c.json({ error: "Confirm the geometry's length unit before meshing it." }, 409);
   }
+  // The preparation's own files when a recipe made it (M20.3c), else the geometry's (ADR-223).
+  const preparation = simulation.preparationId === null ? null : await getPreparation(c.env.DB, c.var.userId, simulation.preparationId);
+  if (simulation.preparationId !== null && preparation?.geometryId !== geometry.id) {
+    throw new Error("A simulation's preparation is not of its geometry.");
+  }
   const meshRequest: MeshMaking = {
     geometryId: geometry.id,
     preparationId: simulation.preparationId,
+    preparationFolder: preparation?.folder ?? null,
     scaling: geometry.scaling,
     size,
     order: elementOrder(settings),

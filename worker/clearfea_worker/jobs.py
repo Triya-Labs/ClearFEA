@@ -312,6 +312,13 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     files = context.require_files()
     context.set_stage("downloading")
     prepared = files.offers(PREPARED_MODEL)
+    if params.preparation_folder is not None and not prepared:
+        raise JobFailure(
+            "platform_fault",
+            "bad_params",
+            f"The mesh job names preparation {params.preparation_id} of a recipe "
+            f"but offers no {PREPARED_MODEL}.",
+        )
     model = files.download(PREPARED_MODEL if prepared else "model.step")
     try:
         reference = Topology.model_validate_json(files.download("topology.json").read_bytes())

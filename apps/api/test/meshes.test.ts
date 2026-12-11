@@ -499,13 +499,13 @@ describe("reusing a mesh by its settings hash (M2.10)", () => {
 
 describe("a mesh belongs to a preparation (M20.4b, ADR-223)", () => {
   /** A second preparation of the simulation's geometry, made by hand as a prepare job's result will be. */
-  async function secondPreparation(simulationId: string): Promise<string> {
+  async function secondPreparation(simulationId: string, folder: string | null = null): Promise<string> {
     const id = crypto.randomUUID();
     await env.DB.prepare(
-      `INSERT INTO preparations (id, owner_id, space_id, geometry_id, number, recipe)
-       SELECT ?, owner_id, space_id, geometry_id, 2, '{"version":1,"steps":[]}' FROM simulations WHERE id = ?`,
+      `INSERT INTO preparations (id, owner_id, space_id, geometry_id, number, recipe, folder)
+       SELECT ?, owner_id, space_id, geometry_id, 2, '{"version":1,"steps":[]}', ? FROM simulations WHERE id = ?`,
     )
-      .bind(id, simulationId)
+      .bind(id, folder, simulationId)
       .run();
     return id;
   }
@@ -520,6 +520,11 @@ describe("a mesh belongs to a preparation (M20.4b, ADR-223)", () => {
     const preparation = await preparationOf("simulations", id);
     expect(preparation).toEqual(expect.any(String));
     expect(await preparationOf("meshes", made.id)).toBe(preparation);
+    // A first preparation's job names it and reads the geometry's own files.
+    const job = await claim();
+    expect(job.params).toMatchObject({ preparationId: preparation });
+    expect(job.params).not.toHaveProperty("preparationFolder");
+    expect(job.transfers.map((t) => t.name).slice(0, 2)).toEqual(["model.step", "topology.json"]);
   });
 
   it("is reused only on the same preparation, and is out of date for a run on another", async () => {
@@ -553,6 +558,32 @@ describe("a mesh belongs to a preparation (M20.4b, ADR-223)", () => {
     expect(back.status).toBe(200);
     expect((await meshOf(back)).id).toBe(first.id);
     expect(await count("jobs")).toBe(2);
+  });
+
+  it("is made from a recipe's preparation's own model.brep and topology.json (M20.3c's folder)", async () => {
+    const id = await simulation({ value: 4, unit: "mm" });
+    const folder = "preparations/prepare-job-1";
+    const prepared = await secondPreparation(id, folder);
+    const row = await env.DB.prepare("SELECT geometry_id AS g FROM simulations WHERE id = ?").bind(id).first<{ g: string }>();
+    const geometryId = row?.g ?? "";
+    const own = { ...TOPOLOGY, bodies: [...TOPOLOGY.bodies, { tag: 2, volume: 1e-4, faces: [] }] };
+    await env.FILES.put(`owners/${aliceId}/geometries/${geometryId}/${folder}/topology.json`, JSON.stringify(own));
+    await env.FILES.put(`owners/${aliceId}/geometries/${geometryId}/${folder}/model.brep`, "DBRep_DrawableShape");
+    await moveTo(id, prepared);
+
+    await meshOf(await requestMesh(id));
+    const job = await claim();
+    expect(job.params).toMatchObject({ geometryId, preparationId: prepared, preparationFolder: folder });
+    expect(job.transfers.map((t) => `${t.direction} ${t.name}`)).toEqual([
+      "download model.brep",
+      "download topology.json",
+      "upload mesh.bin",
+      "upload display.bin",
+    ]);
+    const topology = await call("GET", transferPath(job, "topology.json", "download"), { token: TOKEN });
+    expect(await topology.json()).toEqual(own);
+    const model = await call("GET", transferPath(job, "model.brep", "download"), { token: TOKEN });
+    expect(await model.text()).toBe("DBRep_DrawableShape");
   });
 
   it("is never reused for a simulation that earlier code made without a preparation", async () => {

@@ -110,6 +110,11 @@ export interface MeshRequest {
  */
 export interface MeshMaking extends MeshRequest {
   preparationId: string | null;
+  /**
+   * The folder of a preparation a recipe made (M20.3c, ADR-224), whose model.brep and
+   * topology.json the mesh job reads; null for a first preparation, read from its geometry's files.
+   */
+  preparationFolder: string | null;
 }
 
 /** The settings hash of a mesh request: SHA-256 of meshSettingsText, in hex. */
@@ -200,6 +205,8 @@ export async function createMesh(
     size: request.size,
     order: request.order,
     local: request.local,
+    ...(request.preparationId === null ? {} : { preparationId: request.preparationId }),
+    ...(request.preparationFolder === null ? {} : { preparationFolder: request.preparationFolder }),
   });
   const [, , linked] = await db.batch([
     job.statement,
