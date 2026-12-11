@@ -308,7 +308,7 @@ export function setupStatus(
   // Bodies (M4.1): each body's row is incomplete until it has a material; problems with the body
   // list (an unknown material, a body listed twice) mark the group.
   // A body no support or bond reaches (M4.4) is incomplete too, and so is the group.
-  const labels = topology ? bodyLabels(topology) : new Map<number, string>();
+  const labels = topology ? bodyLabels(topology, spec.bodies) : new Map<number, string>();
   // A thermal analysis has no supports, so no body is "unheld"; its body messages are its own.
   // A body no support holds in a modal analysis vibrates freely (ADR-070).
   const unheld = new Set(thermal || modal ? [] : unheldBodies(spec, topology).flat());
@@ -799,6 +799,47 @@ export function assignMaterial(spec: SimulationSpec, body: number, material: str
 }
 
 /**
+ * Names a body in the setup (M20.10e, ADR-222); an empty name, or the file's own, takes the
+ * setup's name away so the body goes by the file's again.
+ */
+export function renameBody(spec: SimulationSpec, body: number, name: string, fileName: string | undefined): SimulationSpec {
+  const trimmed = name.trim().slice(0, 100);
+  return {
+    ...spec,
+    bodies: spec.bodies.map((b) => {
+      if (b.tag !== body) return b;
+      const { name: _old, ...rest } = b;
+      return trimmed === "" || trimmed === fileName ? rest : { ...rest, name: trimmed };
+    }),
+  };
+}
+
+/** Colours a body in the viewer (M20.10e, ADR-222): "#rrggbb", or null for the viewer's grey. */
+export function colourBody(spec: SimulationSpec, body: number, colour: string | null): SimulationSpec {
+  return {
+    ...spec,
+    bodies: spec.bodies.map((b) => {
+      if (b.tag !== body) return b;
+      const { colour: _old, ...rest } = b;
+      return colour === null ? rest : { ...rest, colour: colour.toLowerCase() };
+    }),
+  };
+}
+
+/** A body's density in kg/m³ from its material (M20.10e), or null when it has none. */
+export function densityOf(spec: SimulationSpec, body: number): number | null {
+  const id = spec.bodies.find((b) => b.tag === body)?.material ?? null;
+  const density = spec.materials.find((m) => m.id === id)?.density ?? null;
+  if (density === null || density === undefined) return null;
+  try {
+    const value = toSi(density.value, density.unit, "density");
+    return value > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Sets the review of bonds (M4.2): every bond whose faces are listed in `keys` (bondKey) gets
  * `status`. A spec saved before M4.2 gets its own bond list first.
  */
@@ -945,7 +986,14 @@ export function sameValue(a: unknown, b: unknown): boolean {
  * solved with SPOOLES, a setup without one would be solved with PaStiX (ADR-063).
  */
 export function sameSpec(run: SimulationSpec, current: SimulationSpec): boolean {
+  // A body's colour in the viewer (ADR-222) is no part of what was solved: painting a body does
+  // not make the run's setup a different one.
+  const uncoloured = (spec: SimulationSpec): SimulationSpec => ({
+    ...spec,
+    bodies: spec.bodies.map(({ colour: _colour, ...body }) => body),
+  });
   return (
-    canonical({ ...run, solver: run.solver ?? "spooles" }) === canonical({ ...current, solver: specSolver(current) })
+    canonical({ ...uncoloured(run), solver: run.solver ?? "spooles" }) ===
+    canonical({ ...uncoloured(current), solver: specSolver(current) })
   );
 }

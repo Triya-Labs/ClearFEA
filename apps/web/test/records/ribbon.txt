@@ -15,8 +15,8 @@ workspace Prepare
       command "Bodies" | tooltip "Start the setup first." | icon lucide-box | disabled
       command "Check geometry" | tooltip "Check geometry. Not available yet." | icon lucide-scan-search | greyed
       command "Small features" | tooltip "Small features. Not available yet." | icon lucide-zoom-in | greyed
-      command "Measure" | tooltip "Measure. Not available yet." | icon lucide-ruler | greyed
-      command "Mass properties" | tooltip "Mass properties. Not available yet." | icon lucide-scale | greyed
+      command "Measure" | tooltip "Pick one entity for its area, length or radius, or two for the least distance and the angle between them" | icon lucide-ruler
+      command "Mass properties" | tooltip "Volume, mass, centre of mass, box and moments of inertia, per body and in total" | icon lucide-scale
     group "Heal" (named "Heal commands")
       command "Healing options" | tooltip "Healing options. Not available yet." | icon lucide-bandage | greyed
       command "Re-import with options" | tooltip "Re-import with options. Not available yet." | icon lucide-refresh-cw | greyed
@@ -240,11 +240,11 @@ workspace Prepare
       command "IGES" | tooltip "IGES. Planned: Phase 1." | icon lucide-file-input | greyed | tag "planned"
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
-      command "Bodies" | tooltip "Each body's material and whether it is solved" | icon lucide-box
+      command "Bodies" | tooltip "Each body's name, colour, material, volume and mass" | icon lucide-box
       command "Check geometry" | tooltip "Check geometry. Not available yet." | icon lucide-scan-search | greyed
       command "Small features" | tooltip "Small features. Not available yet." | icon lucide-zoom-in | greyed
-      command "Measure" | tooltip "Measure. Not available yet." | icon lucide-ruler | greyed
-      command "Mass properties" | tooltip "Mass properties. Not available yet." | icon lucide-scale | greyed
+      command "Measure" | tooltip "Pick one entity for its area, length or radius, or two for the least distance and the angle between them" | icon lucide-ruler
+      command "Mass properties" | tooltip "Volume, mass, centre of mass, box and moments of inertia, per body and in total" | icon lucide-scale
     group "Heal" (named "Heal commands")
       command "Healing options" | tooltip "Healing options. Not available yet." | icon lucide-bandage | greyed
       command "Re-import with options" | tooltip "Re-import with options. Not available yet." | icon lucide-refresh-cw | greyed
@@ -490,11 +490,11 @@ workspace Prepare
       command "IGES" | tooltip "IGES. Planned: Phase 1." | icon lucide-file-input | greyed | tag "planned"
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
-      command "Bodies" | tooltip "Each body's material and whether it is solved" | icon lucide-box
+      command "Bodies" | tooltip "Each body's name, colour, material, volume and mass" | icon lucide-box
       command "Check geometry" | tooltip "Check geometry. Not available yet." | icon lucide-scan-search | greyed
       command "Small features" | tooltip "Small features. Not available yet." | icon lucide-zoom-in | greyed
-      command "Measure" | tooltip "Measure. Not available yet." | icon lucide-ruler | greyed
-      command "Mass properties" | tooltip "Mass properties. Not available yet." | icon lucide-scale | greyed
+      command "Measure" | tooltip "Pick one entity for its area, length or radius, or two for the least distance and the angle between them" | icon lucide-ruler
+      command "Mass properties" | tooltip "Volume, mass, centre of mass, box and moments of inertia, per body and in total" | icon lucide-scale
     group "Heal" (named "Heal commands")
       command "Healing options" | tooltip "Healing options. Not available yet." | icon lucide-bandage | greyed
       command "Re-import with options" | tooltip "Re-import with options. Not available yet." | icon lucide-refresh-cw | greyed
@@ -740,11 +740,11 @@ workspace Prepare
       command "IGES" | tooltip "IGES. Planned: Phase 1." | icon lucide-file-input | greyed | tag "planned"
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
-      command "Bodies" | tooltip "Each body's material and whether it is solved" | icon lucide-box
+      command "Bodies" | tooltip "Each body's name, colour, material, volume and mass" | icon lucide-box
       command "Check geometry" | tooltip "Check geometry. Not available yet." | icon lucide-scan-search | greyed
       command "Small features" | tooltip "Small features. Not available yet." | icon lucide-zoom-in | greyed
-      command "Measure" | tooltip "Measure. Not available yet." | icon lucide-ruler | greyed
-      command "Mass properties" | tooltip "Mass properties. Not available yet." | icon lucide-scale | greyed
+      command "Measure" | tooltip "Pick one entity for its area, length or radius, or two for the least distance and the angle between them" | icon lucide-ruler
+      command "Mass properties" | tooltip "Volume, mass, centre of mass, box and moments of inertia, per body and in total" | icon lucide-scale
     group "Heal" (named "Heal commands")
       command "Healing options" | tooltip "Healing options. Not available yet." | icon lucide-bandage | greyed
       command "Re-import with options" | tooltip "Re-import with options. Not available yet." | icon lucide-refresh-cw | greyed
@@ -974,11 +974,11 @@ workspace Prepare
       command "IGES" | tooltip "IGES. Planned: Phase 1." | icon lucide-file-input | greyed | tag "planned"
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
-      command "Bodies" | tooltip "Each body's material and whether it is solved" | icon lucide-box
+      command "Bodies" | tooltip "Each body's name, colour, material, volume and mass" | icon lucide-box
       command "Check geometry" | tooltip "Check geometry. Not available yet." | icon lucide-scan-search | greyed
       command "Small features" | tooltip "Small features. Not available yet." | icon lucide-zoom-in | greyed
-      command "Measure" | tooltip "Measure. Not available yet." | icon lucide-ruler | greyed
-      command "Mass properties" | tooltip "Mass properties. Not available yet." | icon lucide-scale | greyed
+      command "Measure" | tooltip "Pick one entity for its area, length or radius, or two for the least distance and the angle between them" | icon lucide-ruler
+      command "Mass properties" | tooltip "Volume, mass, centre of mass, box and moments of inertia, per body and in total" | icon lucide-scale
     group "Heal" (named "Heal commands")
       command "Healing options" | tooltip "Healing options. Not available yet." | icon lucide-bandage | greyed
       command "Re-import with options" | tooltip "Re-import with options. Not available yet." | icon lucide-refresh-cw | greyed
@@ -1230,11 +1230,11 @@ workspace Prepare
       command "IGES" | tooltip "IGES. Planned: Phase 1." | icon lucide-file-input | greyed | tag "planned"
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
-      command "Bodies" | tooltip "Each body's material and whether it is solved" | icon lucide-box
+      command "Bodies" | tooltip "Each body's name, colour, material, volume and mass" | icon lucide-box
       command "Check geometry" | tooltip "Check geometry. Not available yet." | icon lucide-scan-search | greyed
       command "Small features" | tooltip "Small features. Not available yet." | icon lucide-zoom-in | greyed
-      command "Measure" | tooltip "Measure. Not available yet." | icon lucide-ruler | greyed
-      command "Mass properties" | tooltip "Mass properties. Not available yet." | icon lucide-scale | greyed
+      command "Measure" | tooltip "Pick one entity for its area, length or radius, or two for the least distance and the angle between them" | icon lucide-ruler
+      command "Mass properties" | tooltip "Volume, mass, centre of mass, box and moments of inertia, per body and in total" | icon lucide-scale
     group "Heal" (named "Heal commands")
       command "Healing options" | tooltip "Healing options. Not available yet." | icon lucide-bandage | greyed
       command "Re-import with options" | tooltip "Re-import with options. Not available yet." | icon lucide-refresh-cw | greyed

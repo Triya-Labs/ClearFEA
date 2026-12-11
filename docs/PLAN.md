@@ -756,7 +756,7 @@ For every task of this milestone:
   - Implements: SPEC 3.3 (saved selections panel: name, type, count, area or length, Manual or Imported; used as scoping everywhere), 3.1 (`NS_` tags become saved selections), 13.3 (Geometry / Selections: Saved selection, From CAD names), 13.10 (N), 2.1 (the Saved selections node). Also "same fillet radius" for expand selection, on the radius per face of M20.2a (ADR-173 item 3), and the Invert button shown only in Advanced mode, as its entry's level says.
   - Exit: unit tests for each column, for a load scoped by a saved selection, for `NS_` names, for same fillet radius on a filleted block, and for Invert in Simple mode; `make e2e` green.
   - Waits for: M20.2a, M20.3d.
-- [ ] M20.10e **Measure, mass properties and the body list.**
+- [x] M20.10e **Measure, mass properties and the body list.** Done 2026-12-11 (ADR-222).
   - Changes: `apps/web/src/commands/`, `apps/web/src/viewer/` (the measure line), `apps/web/src/setup/BodyPanels.tsx`, `apps/web/src/layout/Viewer.tsx` (Bodies).
   - Implements: SPEC 3.3 (body list: rename with F2, colour, isolate, volume, mass, centre of mass and box readout; measure: one entity's area, length or radius, two entities' least distance and angle; mass properties per body and in total), 13.3 (Geometry / Inspect: Bodies, Measure, Mass properties).
   - Exit: unit tests against a project model whose values are worked by hand; `make e2e` green.

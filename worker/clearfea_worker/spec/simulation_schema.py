@@ -80,6 +80,14 @@ class BodyAssignment(BaseModel):
     """
     Id of an entry in materials; null until one is assigned.
     """
+    name: ItemName | None = None
+    """
+    The name the user gave the body (M20.10e, ADR-222), shown wherever the body is named instead of its part name from the STEP file. Absent while the body keeps the file's name, and in specs saved before M20.10e.
+    """
+    colour: Annotated[str | None, Field(pattern="^#[0-9a-f]{6}$")] = None
+    """
+    The colour the viewer draws the body in on the geometry and the mesh (M20.10e, ADR-222), as #rrggbb. Absent for the viewer's own grey, and in specs saved before M20.10e. Nothing but the viewer reads it.
+    """
 
 
 type BondStatus = Literal["detected", "accepted", "removed"]

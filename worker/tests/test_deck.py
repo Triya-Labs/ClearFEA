@@ -779,6 +779,22 @@ def test_deck_matches_snapshot(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", sorted(SNAPSHOT_CASES))
+def test_a_body_name_and_colour_change_no_deck(name: str) -> None:
+    """A body's own name and colour (M20.10e, ADR-222) are for the tree, the viewer and the
+    report: every snapshot's deck is the same with each body named and coloured."""
+    make_spec, make_mesh = SNAPSHOT_CASES[name]
+    spec = make_spec()
+    named = {
+        **spec,
+        "bodies": [
+            {**body, "name": f"Part {body['tag']}", "colour": "#e8590c"} for body in spec["bodies"]
+        ],
+    }
+    assert SimulationSpec.model_validate(named).bodies[0].colour == "#e8590c"
+    assert deck(named, make_mesh()) == (SNAPSHOTS / f"{name}.inp").read_text()
+
+
+@pytest.mark.parametrize("name", sorted(SNAPSHOT_CASES))
 def test_deck_is_the_same_from_a_version_2_and_a_version_3_mesh_file(
     name: str, tmp_path: Path
 ) -> None:

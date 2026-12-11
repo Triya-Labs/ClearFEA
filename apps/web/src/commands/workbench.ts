@@ -281,7 +281,7 @@ const importStep = command({
 const bodies = command({
   id: "geometry.bodies",
   name: "Bodies",
-  tooltip: "Each body's material and whether it is solved",
+  tooltip: "Each body's name, colour, material, volume and mass",
   icon: Box,
   level: 1,
   workspace: "prepare",
@@ -289,6 +289,32 @@ const bodies = command({
   group: "Inspect",
   state: opens("bodies"),
   run: ({ onOpen }) => onOpen("bodies"),
+});
+
+// Measure and Mass properties open the viewer's own panels (M20.10e, ADR-222): they read what is
+// drawn and picked, so they need no setup.
+const measure = command({
+  id: "geometry.measure",
+  name: "Measure",
+  tooltip: "Pick one entity for its area, length or radius, or two for the least distance and the angle between them",
+  icon: Ruler,
+  level: 1,
+  workspace: "prepare",
+  tab: "Geometry",
+  group: "Inspect",
+  run: ({ tools }) => tools.current?.measure(),
+});
+
+const massProperties = command({
+  id: "geometry.mass",
+  name: "Mass properties",
+  tooltip: "Volume, mass, centre of mass, box and moments of inertia, per body and in total",
+  icon: Scale,
+  level: 1,
+  workspace: "prepare",
+  tab: "Geometry",
+  group: "Inspect",
+  run: ({ tools }) => tools.current?.mass(),
 });
 
 const meshSettings = command({
@@ -493,8 +519,8 @@ const PREPARE: readonly WorkbenchCommand[] = [
   bodies,
   notYet(GEOMETRY_INSPECT, { id: "geometry.check", name: "Check geometry", icon: ScanSearch }),
   notYet(GEOMETRY_INSPECT, { id: "geometry.small", name: "Small features", icon: ZoomIn }),
-  notYet(GEOMETRY_INSPECT, { id: "geometry.measure", name: "Measure", icon: Ruler }),
-  notYet(GEOMETRY_INSPECT, { id: "geometry.mass", name: "Mass properties", icon: Scale }),
+  measure,
+  massProperties,
   notYet(GEOMETRY_HEAL, { id: "geometry.heal", name: "Healing options", icon: Bandage, level: 2 }),
   notYet(GEOMETRY_HEAL, { id: "geometry.reimport", name: "Re-import with options", icon: RefreshCw, level: 2 }),
   notYet(GEOMETRY_PREPARE, { id: "geometry.split", name: "Split by plane", icon: SquareSplitHorizontal }),

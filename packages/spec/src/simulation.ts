@@ -133,19 +133,25 @@ export function unreachedBodies(spec: SimulationSpec, topology: TopologyTags | u
 }
 
 /**
- * What the setup calls each body (M4.1, ADR-058): its part name from the STEP file, or "Body <tag>"
- * when the file gives none. A name several bodies share (a part used twice) gets the tag added,
- * "Bolt (body 3)", so every label is unique.
+ * What the setup calls each body (M4.1, ADR-058): the name the user gave it in the setup
+ * (M20.10e, ADR-222), else its part name from the STEP file, or "Body <tag>" when it has neither.
+ * A name several bodies share (a part used twice) gets the tag added, "Bolt (body 3)", so every
+ * label is unique.
  */
-export function bodyLabels(topology: TopologyTags): Map<number, string> {
+export function bodyLabels(
+  topology: TopologyTags,
+  named: readonly { tag: number; name?: string | undefined }[] = [],
+): Map<number, string> {
+  const given = new Map(named.flatMap((b) => (b.name === undefined ? [] : [[b.tag, b.name] as const])));
+  const names = topology.bodies.map((body) => ({ tag: body.tag, name: given.get(body.tag) ?? body.name }));
   const uses = new Map<string, number>();
-  for (const body of topology.bodies) {
-    if (body.name !== undefined) uses.set(body.name, (uses.get(body.name) ?? 0) + 1);
+  for (const { name } of names) {
+    if (name !== undefined) uses.set(name, (uses.get(name) ?? 0) + 1);
   }
   return new Map(
-    topology.bodies.map((body) => {
-      if (body.name === undefined) return [body.tag, `Body ${body.tag}`];
-      return [body.tag, (uses.get(body.name) ?? 0) > 1 ? `${body.name} (body ${body.tag})` : body.name];
+    names.map(({ tag, name }) => {
+      if (name === undefined) return [tag, `Body ${tag}`];
+      return [tag, (uses.get(name) ?? 0) > 1 ? `${name} (body ${tag})` : name];
     }),
   );
 }
