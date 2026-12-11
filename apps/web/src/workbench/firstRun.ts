@@ -94,7 +94,7 @@ export function stepCard(step: FirstRunStep, run: TourRun): StepCard {
       return run === "succeeded"
         ? {
             title: "Read the result",
-            text: "The colours show the von Mises stress. It is highest at the sides of the hole, about three times the stress away from it. The largest value is marked in the viewer and listed on the right.",
+            text: "The colours show the von Mises stress, highest at the sides of the hole: about three times the stress away from it. Min and max in the viewer's toolbar marks the largest value; Run results on the right lists it.",
             waiting: null,
           }
         : run === "ended"

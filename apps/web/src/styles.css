@@ -1692,7 +1692,8 @@ fieldset.field {
 }
 
 /* The first-run overlay (SPEC 13.9, M19.14a): one step of the tutorial's tour, over the foot of
-   the viewer, where it hides neither the tree nor the panel the step opens. */
+   the viewer, where it hides neither the tree nor the panel the step opens, and above the
+   viewer's selection and probe bar along its foot. */
 .first-run {
   grid-area: viewer;
   align-self: end;
@@ -1701,8 +1702,8 @@ fieldset.field {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  width: min(380px, calc(100% - 24px));
-  margin: 0 0 12px 12px;
+  width: min(360px, calc(100% - 24px));
+  margin: 0 0 56px 12px;
   padding: 10px 12px 12px 14px;
   border: 1px solid var(--glass-border);
   border-left: 3px solid var(--accent);

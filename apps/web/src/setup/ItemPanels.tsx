@@ -235,9 +235,9 @@ export function GroupPanel({
             Select faces in the viewer first to give the new item those faces. A body no support holds vibrates freely:
             its six rigid-body modes come out at or near zero.
           </p>
-        ) : (
+        ) : emptyText === null ? (
           <p className="field-hint">Select faces in the viewer first to give the new item those faces.</p>
-        ))}
+        ) : null)}
       {group === "loads" &&
         (modal ? (
           <p className="field-hint">
