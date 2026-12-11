@@ -4373,3 +4373,225 @@ details > summary {
 .panel-advanced[open] > summary {
   margin-bottom: 8px;
 }
+
+/* Command search (SPEC 13.5, 13.1; M19.10, ADR-209): the search in the title bar, beside the
+   workspace switcher, and the dialog Ctrl+K opens over the workbench. */
+.header-search {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  margin-left: 12px;
+  padding: 0 6px 0 10px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: var(--radius-md);
+  background: rgb(255 255 255 / 6%);
+  color: var(--header-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.header-search:hover:not(:disabled) {
+  background: var(--header-hover);
+  color: var(--header-text);
+}
+
+.header-search-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header-search-key {
+  padding: 0 5px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: var(--radius-sm);
+  font: 600 var(--text-2xs) / 1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--header-muted);
+}
+
+/* Below a wide screen the title bar keeps the search's icon alone, so the project's name and the
+   save state keep their room; the words stay its accessible name and the key is in its tooltip. */
+@media (max-width: 1679px) {
+  .header-search {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+    margin-left: 8px;
+  }
+
+  .header-search-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .header-search-key {
+    display: none;
+  }
+}
+
+.command-search-backdrop {
+  padding-top: 10vh;
+}
+
+.pane.command-search {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, calc(100vw - 32px));
+  max-height: 72vh;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  background: var(--pane);
+  color: var(--text);
+}
+
+.command-search-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.command-search-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-lg);
+}
+
+.command-search-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+}
+
+.command-search-list {
+  flex: 1;
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  list-style: none;
+}
+
+.command-search-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.command-search-option[aria-selected="true"] {
+  background: var(--accent-soft);
+}
+
+.command-search-icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.command-search-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.command-search-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.command-search-name {
+  font-weight: 600;
+}
+
+.command-search-greyed .command-search-icon,
+.command-search-greyed .command-search-name {
+  color: var(--muted);
+}
+
+.command-search-tag {
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+.command-search-place {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-search-note {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.command-search-why {
+  color: var(--warn);
+}
+
+.command-search-key {
+  flex: none;
+  align-self: center;
+}
+
+.command-search-empty {
+  margin: 0;
+  padding: 18px 16px;
+  color: var(--muted);
+}
+
+.command-search-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+/* The command a search chose, marked for a moment where it stands on the ribbon. */
+.ribbon-found {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: var(--radius-md);
+  animation: ribbon-found 1.6s ease-out forwards;
+}
+
+@keyframes ribbon-found {
+  0%,
+  60% {
+    outline-color: var(--accent);
+  }
+  100% {
+    outline-color: transparent;
+  }
+}

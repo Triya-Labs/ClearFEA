@@ -4313,3 +4313,136 @@ describe("hidden bodies (M19.11d)", () => {
     expect(scene.hidden.at(-1)).toEqual([7]);
   });
 });
+
+describe("command search (M19.10)", () => {
+  const switcher = () => within(screen.getByRole("tablist", { name: "Workspaces" }));
+  /** The workspace shown, as the switcher and the ribbon both say it. */
+  const shown = () => {
+    const name = switcher().getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+    expect(screen.getByRole("toolbar", { name: "Ribbon" }).getAttribute("data-workspace")).toBe(name?.toLowerCase());
+    return name;
+  };
+  const ribbon = () => within(screen.getByRole("toolbar", { name: "Ribbon" }));
+  const ribbonTab = () => ribbon().getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+  const go = (name: string) => fireEvent.click(switcher().getByRole("tab", { name: new RegExp(`^${name}`) }));
+  const search = () => screen.queryByRole("dialog", { name: "Search commands" });
+  const field = () => within(search() as HTMLElement).getByRole("combobox", { name: "Search commands" });
+  /** Ctrl+K, the words, and Enter on the first command found. */
+  const find = (words: string) => {
+    fireEvent.keyDown(window, { key: "k", code: "KeyK", ctrlKey: true });
+    fireEvent.change(field(), { target: { value: words } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+  };
+
+  it("opens on Ctrl+K and from the title bar, never while a field is typed in, and closes on Esc", async () => {
+    serve(routes([simulation(supported)], finishedRun()));
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    expect(search()).toBeNull();
+    expect(fireEvent.keyDown(window, { key: "k", code: "KeyK", ctrlKey: true })).toBe(false);
+    expect(search()).not.toBeNull();
+    expect(document.activeElement).toBe(field());
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(search()).toBeNull();
+    // The search in the title bar, beside the workspace switcher.
+    fireEvent.click(header().getByRole("button", { name: /Search commands/ }));
+    expect(search()).not.toBeNull();
+    fireEvent.keyDown(field(), { key: "Escape" });
+    // In a field the keys are the field's (ADR-203).
+    fireEvent.click(tree().getByRole("button", { name: "Mesh 1, complete" }));
+    const size = settings().getByLabelText("Global size", { exact: true });
+    expect(fireEvent.keyDown(size, { key: "k", code: "KeyK", ctrlKey: true })).toBe(true);
+    expect(search()).toBeNull();
+  });
+
+  it("finds a command of another workspace, moves there with its tab forward and starts it", async () => {
+    const { sent, route } = saves();
+    serve(routes([simulation(supported)], { ...finishedRun(), "PUT /api/simulations/s1/spec": route }));
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    act(() => scene.events[0]?.onPick(7));
+    go("Solve");
+    // "Fixed" is the support's name and "support" a word of its tooltip.
+    find("fixed support");
+    expect(search()).toBeNull();
+    expect(shown()).toBe("Model");
+    expect(ribbonTab()).toBe("Supports");
+    // Started as the ribbon's Fixed does: a new fixed support on the face selected, open.
+    expect(tree().getByRole("button", { name: /^Fixed support 2,/ })).toBeTruthy();
+    expect(within(settings().getByRole("region", { name: "Fixed support" })).getByText("7")).toBeTruthy();
+    // The command is marked where it stands on the ribbon.
+    expect(ribbon().getByRole("button", { name: "Fixed" }).classList.contains("ribbon-found")).toBe(true);
+    pressEnter();
+    await waitFor(() => expect(sent.at(-1)?.supports.map((support) => support.faces)).toEqual([[3], [7]]));
+
+    // A command of Prepare from Model: Generate's key is G, and the search starts it too.
+    find("generate mesh");
+    expect(shown()).toBe("Prepare");
+    expect(ribbonTab()).toBe("Mesh");
+  });
+
+  it("gives a list of the results the keys, and moves to a command that cannot start yet without starting it", async () => {
+    serve(routes([simulation(supported)], finishedRun()));
+    render(<App />);
+    await screen.findByRole("button", { name: "Run 1, complete" });
+    // The run is shown with its results once it is opened.
+    fireEvent.click(tree().getByRole("button", { name: "Run 1, complete" }));
+    await waitFor(() => expect(shown()).toBe("Results"));
+    go("Prepare");
+    find("quantity");
+    expect(shown()).toBe("Results");
+    expect(ribbonTab()).toBe("Results");
+    expect(document.activeElement?.tagName).toBe("SELECT");
+    expect(screen.getByRole("toolbar", { name: "Ribbon" }).contains(document.activeElement)).toBe(true);
+
+    // A planned command moves to its place and starts nothing.
+    const before = tree().getAllByRole("button").length;
+    find("iges");
+    expect(shown()).toBe("Prepare");
+    expect(ribbonTab()).toBe("Geometry");
+    expect(tree().getAllByRole("button")).toHaveLength(before);
+  });
+
+  it("searches in Simple mode only what the Simple ribbon shows", async () => {
+    serve(
+      routes([simulation(supported)], {
+        ...finishedRun(),
+        "GET /api/profile": {
+          status: 200,
+          json: {
+            profile: {
+              id: "a",
+              login: "alice",
+              name: "Alice",
+              email: null,
+              picture: null,
+              defaultUnitSystem: "metric-mm",
+              titleBlock: { preparedBy: "", checkedBy: "", approvedBy: "" },
+              firstRunSeenAt: "2026-10-14T12:00:00.000Z",
+              signIn: "password",
+              createdAt: "2026-10-14T12:00:00.000Z",
+              interfaceMode: "simple",
+            },
+          },
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    await waitFor(() =>
+      expect((within(settings().getByRole("group", { name: "Interface mode" })).getByRole("radio", { name: "Simple" }) as HTMLInputElement).checked).toBe(true),
+    );
+    fireEvent.click(settings().getByRole("heading", { name: "Solver" }));
+    fireEvent.keyDown(window, { key: "k", code: "KeyK", ctrlKey: true });
+    const dialog = within(search() as HTMLElement);
+    // The L1 supports are found by the word of their tooltips, the L2 elastic support and the
+    // greyed symmetry and remote displacement are not.
+    fireEvent.change(field(), { target: { value: "support" } });
+    const found = dialog.getAllByRole("option").map((option) => option.getAttribute("data-command"));
+    expect(found).toEqual(expect.arrayContaining(["supports.fixed", "supports.frictionless"]));
+    for (const id of ["supports.elastic", "supports.symmetry", "supports.remote"]) expect(found).not.toContain(id);
+    fireEvent.change(field(), { target: { value: "elastic" } });
+    expect(dialog.queryAllByRole("option")).toHaveLength(0);
+    expect(dialog.getByText(/in Simple mode/)).toBeTruthy();
+  });
+});

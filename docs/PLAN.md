@@ -574,7 +574,7 @@ Only one task at a time changes the viewer (`apps/web/src/viewer/`, `apps/web/sr
 
 #### Last
 
-- [ ] M19.10 **Command search.** cut 4.
+- [x] M19.10 **Command search.** cut 4. Done 2026-12-11 (ADR-209). Planned items are listed with their tag; the roadmap they open arrives with M24.11.
   - Changes: `apps/web/src/commands/`, `apps/web/src/layout/AppHeader.tsx`, `apps/web/e2e/`.
   - Implements: SPEC 13.5, 13.1 (title bar), 19.5 (browser row: command search). Ctrl+K searches every entry of the registry by name and by the words of its tooltip; choosing one moves to its workspace and starts it; a planned item is listed with its tag; Simple mode hides L2 and L3 entries.
   - Exit: unit tests for search, the move and the modes; E-13 gains a step that finds a command of another workspace and starts it.

@@ -67,6 +67,12 @@ export function inField(target: EventTarget | null): boolean {
 /** The keys of the shell, in the order the keyboard map lists them. */
 export const SHELL_KEYS: readonly KeyEntry[] = [
   {
+    id: "shell.search",
+    name: "Search commands",
+    tooltip: "Find any command of the four workspaces by its name or what it does, and start it",
+    keys: ["Ctrl+K"],
+  },
+  {
     id: "shell.ribbon",
     name: "Collapse the ribbon",
     tooltip: "Fold the ribbon to its tabs, or unfold it",
