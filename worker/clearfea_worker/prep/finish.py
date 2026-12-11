@@ -13,6 +13,11 @@ is verified against it (`handover.py`), and then:
   the engine (``geometry.importer.tessellate``). The candidate bonds are measured on it, so a
   change of tessellation is a change of the bonds and is a task of its own (ADR-215).
 
+A prepare job (M20.3b, ADR-221) runs the same child on its prepared model (``model.brep``):
+``clearfea.json`` then carries ``prepared``, the body names and healing record of the child that
+applied the recipe, and the STEP file whose own facts (tolerance, loose faces, validation
+properties) the check reports.
+
 Events go to stdout as JSON lines, as the engine's workers write them (`child.py`). A failure is
 an ``error`` event with ``category``, ``cause`` and ``message``.
 """
@@ -27,7 +32,7 @@ from typing import Any
 from ..geometry.bonds import bond_tolerance, detect_bonds
 from ..geometry.display import write_display
 from ..geometry.importer import tessellate, topology
-from ..spec.geometry_schema import HealingOptions, Kernel, Topology, UnitReading
+from ..spec.geometry_schema import Healing, HealingOptions, Kernel, Topology, UnitReading
 from . import handover, kernel_facts
 from . import report as checks
 from .child import emit
@@ -115,6 +120,8 @@ def finish(job_dir: Path) -> dict[str, Any]:
     options = (
         HealingOptions.model_validate(ours["healing"]) if ours.get("healing") else checks.NO_HEALING
     )
+    #: Set by a prepare job (`preparing.py`): the model is its recipe's, read from model.brep.
+    prepared = ours.get("prepared")
 
     init_gmsh(threads=1)
     try:
@@ -155,7 +162,12 @@ def finish(job_dir: Path) -> dict[str, Any]:
         if kernel.get("ocp") and kernel.get("occt"):
             topo.software.kernel = Kernel(ocp=str(kernel["ocp"]), occt=str(kernel["occt"]))
         prints = fingerprints(report)
-        names = body_names(report["bodies"])
+        # A prepared model's BREP file holds no part names: the recipe's child kept them.
+        names = (
+            {int(t): n for t, n in prepared["names"].items()}
+            if prepared
+            else body_names(report["bodies"])
+        )
         for body in topo.bodies:
             body.name = names.get(body.tag)
             body.fingerprint = prints["bodies"].get(body.tag)
@@ -170,13 +182,32 @@ def finish(job_dir: Path) -> dict[str, Any]:
         sweeps = {int(b["tag"]): b.get("sweep") for b in report["bodies"]}
         for body in topo.bodies:
             body.sweep = checks.sweep_of(sweeps.get(body.tag))
-        facts = kernel_facts.read(Path(engine_input["source_path"]), float(report["scale_applied"]))
-        topo.healing = checks.healing_record(
-            options,
-            report,
-            checks.counts({"bodies": topo.bodies, "faces": topo.faces, "edges": topo.edges or []}),
-        )
-        topo.check = checks.check_report(report, facts, topo.healing)
+        if prepared:
+            # The file's own facts come from the STEP file, as at its import; the healing record
+            # is the heal step's (the model as the kernel read the file, and as healed).
+            facts = kernel_facts.read(
+                Path(prepared["facts_path"]),
+                float(prepared["facts_scale"]),
+                changed=bool(prepared["changed"]),
+            )
+            topo.healing = Healing(
+                options=options,
+                before=checks.counts(prepared["healing"]["before"]),
+                after=checks.counts(prepared["healing"]["after"]),
+            )
+        else:
+            facts = kernel_facts.read(
+                Path(engine_input["source_path"]), float(report["scale_applied"])
+            )
+            topo.healing = checks.healing_record(
+                options,
+                report,
+                checks.counts(
+                    {"bodies": topo.bodies, "faces": topo.faces, "edges": topo.edges or []}
+                ),
+            )
+        # The engine's report of a prepared model numbers it as the model's own tags.
+        topo.check = checks.check_report(report, facts, topo.healing, own_tags=bool(prepared))
         topo.small_features = checks.small_features(report)
         blocking = [row.check for row in topo.check.checks if row.blocks]
         emit(
