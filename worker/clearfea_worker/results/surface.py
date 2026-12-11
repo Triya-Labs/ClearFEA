@@ -7,7 +7,11 @@ results pipeline step 3. Two files per run for the surface:
 - ``surface.bin`` in the display mesh format (packages/spec/display-mesh.md): every element
   face listed under a face tag in mesh.bin, oriented outwards. A 10-node element face is drawn
   as four triangles through its mid-edge nodes, so every surface node of the mesh is a vertex
-  and curved faces stay curved.
+  and curved faces stay curved. Since M20.7a a 20-node hexahedron's face, an 8-node
+  quadrilateral, is drawn as six triangles through the same eight nodes: one at each corner
+  and two across the quadrilateral of its mid-edge nodes, split along that quadrilateral's
+  shorter diagonal (ADR-216). Meshes that mix 10-node tetrahedra and 20-node hexahedra (volume
+  mesh version 3) are drawn face by face, each element by its own type.
 - ``fields.bin`` (packages/spec/result-fields.md): the value of each field at each vertex of
   surface.bin, in SI, as float32: displacement (x, y, z), von Mises stress, and since M3.1 the
   stress components, the principal stresses and the total strain components (ADR-050), and
@@ -29,9 +33,9 @@ from array import array
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..deck.elements import GMSH_EDGES
+from ..deck.elements import GMSH_EDGES, HEX_FACE_NODES, Cells
 from ..geometry.display import FacePatch, write_display
-from ..meshing.volume import NODES_PER_ELEMENT, TET_FACES, VolumeMesh, require_tetrahedra
+from ..meshing.volume import C3D20, TET_FACES, UnsupportedElements, VolumeMesh
 from .fields import NodalFields, ThermalFields, principal_field, von_mises_field
 from .modal import ModalFields
 
@@ -74,12 +78,77 @@ def _outward(p: list[float], a: int, b: int, c: int, opposite: int) -> bool:
     return normal[0] * w[0] + normal[1] * w[1] + normal[2] * w[2] < 0
 
 
+_PLURAL = {"hexahedron": "hexahedra", "wedge": "wedges"}
+
+
+def require_readable(mesh: VolumeMesh) -> None:
+    """UnsupportedElements when a body holds elements the result reader cannot draw: anything
+    but tetrahedra and 20-node hexahedra. An 8-node hexahedron is not offered at launch
+    (ADR-210 reading 1), and the deck generator refuses it before any solve."""
+    for body in sorted(mesh.bodies):
+        kind = mesh.element_type(body)
+        if kind.shape != "tetrahedron" and kind.code != C3D20.code:
+            raise UnsupportedElements(
+                f"Body {body} of this mesh is meshed with {kind.nodes}-node "
+                f"{_PLURAL[kind.shape]}, whose results ClearFEA cannot read: hexahedra are read "
+                "as 20-node (quadratic) elements only. Mesh it with quadratic elements and try "
+                "again."
+            )
+
+
+def _tet_triangles(
+    p: list[float], nodes: list[int], order: int, face: int
+) -> list[tuple[int, int, int]]:
+    """A tetrahedron's local face as triangles of local node numbers, facing outwards: one
+    for a 4-node element, four through the mid-edge nodes for a 10-node one."""
+    a, b, c = TET_FACES[face]
+    (d,) = {0, 1, 2, 3} - {a, b, c}
+    if not _outward(p, *(nodes[i] for i in (a, b, c, d))):
+        b, c = c, b
+    if order == 1:
+        return [(a, b, c)]
+    ab, bc, ca = (_TET_MID[frozenset(edge)] for edge in ((a, b), (b, c), (c, a)))
+    # Four triangles with the corner triangle's winding.
+    return [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
+
+
+def _dist2(p: list[float], a: int, b: int) -> float:
+    return sum(x * x for x in _sub(p, a, b))
+
+
+def _hex_triangles(p: list[float], nodes: list[int], face: int) -> list[tuple[int, int, int]]:
+    """A 20-node hexahedron's local face as six triangles of local node numbers, facing
+    outwards (ADR-216): the 8-node quadrilateral's corners a, b, c, d go round the face
+    (HEX_FACE_NODES: corners, then the mid-edge nodes ab, bc, cd, da), each corner cut off as
+    a triangle with its two mid-edge nodes, and the quadrilateral ab, bc, cd, da left in the
+    middle split in two along its shorter diagonal (ab to cd on a tie)."""
+    a, b, c, d, ab, bc, cd, da = HEX_FACE_NODES[face]
+    # Outward when the face's normal, the cross product of its diagonals, points away from
+    # the element's centre (the mean of its eight corners).
+    u, v = _sub(p, nodes[c], nodes[a]), _sub(p, nodes[d], nodes[b])
+    normal = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+    face_centre = [sum(p[3 * nodes[k] + i] for k in (a, b, c, d)) / 4 for i in range(3)]
+    centre = [sum(p[3 * nodes[k] + i] for k in range(8)) / 8 for i in range(3)]
+    if sum(normal[i] * (face_centre[i] - centre[i]) for i in range(3)) < 0:
+        # The other way round: d, c, b, a with mid-edge nodes cd, bc, ab, da between them.
+        a, b, c, d, ab, bc, cd, da = a, d, c, b, da, cd, bc, ab
+    corners = [(a, ab, da), (ab, b, bc), (bc, c, cd), (cd, d, da)]
+    if _dist2(p, nodes[bc], nodes[da]) < _dist2(p, nodes[ab], nodes[cd]):
+        return [*corners, (ab, bc, da), (bc, cd, da)]
+    return [*corners, (ab, bc, cd), (ab, cd, da)]
+
+
+#: Gmsh's mid-edge node of each edge of a 10-node tetrahedron, by its corners.
+_TET_MID = {frozenset(edge): 4 + k for k, edge in enumerate(GMSH_EDGES)}
+
+
 def extract_surface(mesh: VolumeMesh) -> Surface:
-    """The outer surface of ``mesh`` as display patches, one per face tag. Tetrahedra only until
-    M20.7a (UnsupportedElements)."""
-    require_tetrahedra(mesh, "show results on")
-    npe = NODES_PER_ELEMENT[mesh.order]
-    mid = {frozenset(edge): 4 + k for k, edge in enumerate(GMSH_EDGES)}
+    """The outer surface of ``mesh`` as display patches, one per face tag. Tetrahedra and, since
+    M20.7a, 20-node hexahedra, in meshes that mix them; other elements raise
+    UnsupportedElements."""
+    require_readable(mesh)
+    cells = Cells(mesh)
+    p = mesh.positions
     patches: list[FacePatch] = []
     nodes: list[int] = []
     for tag in sorted(mesh.faces):
@@ -87,23 +156,18 @@ def extract_surface(mesh: VolumeMesh) -> Surface:
         positions: list[float] = []
         triangles: list[int] = []
         for element, face in mesh.faces[tag]:
-            element_nodes = mesh.elements[element * npe : (element + 1) * npe]
-            a, b, c = TET_FACES[face]
-            (d,) = {0, 1, 2, 3} - {a, b, c}
-            if not _outward(mesh.positions, *(element_nodes[i] for i in (a, b, c, d))):
-                b, c = c, b
-            if mesh.order == 1:
-                corners = [(a, b, c)]
+            element_nodes = cells.nodes(element)
+            kind = cells.kind(element)
+            if kind.shape == "hexahedron":
+                pieces = _hex_triangles(p, element_nodes, face)
             else:
-                ab, bc, ca = (mid[frozenset(edge)] for edge in ((a, b), (b, c), (c, a)))
-                # Four triangles with the corner triangle's winding.
-                corners = [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
-            for triangle in corners:
+                pieces = _tet_triangles(p, element_nodes, kind.order, face)
+            for triangle in pieces:
                 for i in triangle:
                     node = element_nodes[i]
                     if node not in local:
                         local[node] = len(local)
-                        positions.extend(mesh.positions[3 * node : 3 * node + 3])
+                        positions.extend(p[3 * node : 3 * node + 3])
                         nodes.append(node)
                     triangles.append(local[node])
         patches.append(FacePatch(tag, positions, triangles))

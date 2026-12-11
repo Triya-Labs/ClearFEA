@@ -34,10 +34,11 @@ from clearfea_worker.deck.loads import (  # noqa: E402
     spring_forces,
 )
 from clearfea_worker.meshing.volume import VolumeMesh  # noqa: E402
+from clearfea_worker.results import read_results, write_viewer_files  # noqa: E402
 from clearfea_worker.results.dat import read_node_forces  # noqa: E402
 from clearfea_worker.results.modal import frequency, read_eigenvalues  # noqa: E402
 from clearfea_worker.spec.simulation_schema import SimulationSpec  # noqa: E402
-from tests.deck_meshes import hex_and_tets, hex_block  # noqa: E402
+from tests.deck_meshes import hex_and_tets, hex_beside_tet_cube, hex_block  # noqa: E402
 
 E, NU, P = 200e9, 0.3, 1e6
 LX, LY, LZ = 0.02, 0.01, 0.01
@@ -418,6 +419,150 @@ def mixed(work: Path) -> None:
     )
 
 
+def surface_area(folder: Path) -> float:
+    """The area of every triangle of a surface.bin."""
+    from clearfea_worker.geometry.display import read_display
+
+    area = 0.0
+    for patch in read_display(folder / "surface.bin"):
+        p = patch.positions
+        t = patch.triangles
+        for k in range(0, len(t), 3):
+            a, b, c = (p[3 * t[k + j] : 3 * t[k + j] + 3] for j in range(3))
+            u = [b[i] - a[i] for i in range(3)]
+            v = [c[i] - a[i] for i in range(3)]
+            n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+            area += math.hypot(*n) / 2
+    return area
+
+
+def reader(work: Path) -> None:
+    """The result reader (M20.7a) on what CalculiX wrote for hexahedra, C3D20R (the default,
+    whose rules the reader takes the held nodes' loads out with): the patch test's fields and
+    reaction, the balance of the curved block under five pressures, gravity and spin, the
+    mixed mesh of C3D20R and C3D10 drawn whole, and the cantilever's frequencies."""
+    mesh = distorted(hex_block((2, 2, 2)))
+    model = spec([plane([1, 3, 5])], [pressure([2])])
+    base = solve(generate_deck(model, mesh), work, "reader-patch")
+    fields, result = read_results(
+        model, mesh, base.with_suffix(".frd"), base.with_suffix(".dat"), "2.21"
+    )
+    p = mesh.positions
+    worst = 0.0
+    for n in range(mesh.node_count):
+        x, y, z = p[3 * n : 3 * n + 3]
+        exact = (-P * x / E, NU * P * y / E, NU * P * z / E)
+        worst = max(worst, *(abs(fields.displacement[3 * n + i] - exact[i]) for i in range(3)))
+    scale = P * LX / E
+    row(
+        "reader: patch test displacements, C3D20R",
+        f"worst error {worst / scale:.1e} of P·L/E",
+        "< 1e-5",
+        worst < 1e-5 * scale,
+    )
+    force = result.reactions[0].force
+    gap = math.dist(force, (P * LY * LZ, 0.0, 0.0)) / (P * LY * LZ)
+    row(
+        "reader: patch test reaction is P·A along x",
+        ", ".join(f"{c:.6g}" for c in force) + " N",
+        f"{P * LY * LZ:.6g}, 0, 0 within 1e-6",
+        gap < 1e-6,
+    )
+    row(
+        "reader: patch test von Mises is P at every node",
+        f"{result.von_mises.min.value / P:.6f} to {result.von_mises.max.value / P:.6f} of P",
+        "1 within 1e-4",
+        abs(result.von_mises.min.value / P - 1) < 1e-4
+        and abs(result.von_mises.max.value / P - 1) < 1e-4,
+    )
+    curved = hex_block((2, 2, 2), place=bulged)
+    loads = [
+        pressure([2, 3, 4, 5, 6]),
+        {
+            "id": "g",
+            "type": "gravity",
+            "name": "Weight",
+            "x": q(0, "m/s²"),
+            "y": q(0, "m/s²"),
+            "z": q(-2000, "m/s²"),
+        },
+        {
+            "id": "w",
+            "type": "centrifugal",
+            "name": "Spin",
+            "angularVelocity": q(30000, "rpm"),
+            "axisPoint": {"x": q(0, "m"), "y": q(0, "m"), "z": q(0, "m")},
+            "axisDirection": {"x": 0, "y": 0, "z": 1},
+        },
+    ]
+    model = spec([fixed([1])], loads)
+    base = solve(generate_deck(model, curved), work, "reader-curved")
+    _, result = read_results(
+        model, curved, base.with_suffix(".frd"), base.with_suffix(".dat"), "2.21"
+    )
+    balance = result.balance
+    row(
+        "reader: curved block, five pressures, gravity, spin: balance",
+        f"force {balance.force_ratio:.1e}, moment {balance.moment_ratio:.1e}",
+        "< 1e-6",
+        balance.force_ratio < 1e-6 and balance.moment_ratio < 1e-6,
+    )
+    both = hex_beside_tet_cube()
+    data = {
+        "supports": [fixed([1, 11])],
+        "loads": [
+            pressure([2, 12]),
+            {
+                "id": "f",
+                "type": "force",
+                "name": "Force",
+                "faces": [4, 14],
+                "x": q(1, "kN"),
+                "y": q(0, "kN"),
+                "z": q(-2, "kN"),
+            },
+        ],
+    }
+    model = spec(**data, bodies=[{"tag": 1, "material": "steel"}, {"tag": 2, "material": "steel"}])  # type: ignore[arg-type]
+    base = solve(generate_deck(model, both), work, "reader-mixed")
+    fields, result = read_results(
+        model, both, base.with_suffix(".frd"), base.with_suffix(".dat"), "2.21"
+    )
+    balance = result.balance
+    row(
+        "reader: C3D20R beside C3D10, fixed, pressed and pushed: balance",
+        f"force {balance.force_ratio:.1e}, moment {balance.moment_ratio:.1e}",
+        "< 1e-6",
+        balance.force_ratio < 1e-6 and balance.moment_ratio < 1e-6,
+    )
+    folder = work / "reader-mixed-viewer"
+    folder.mkdir(exist_ok=True)
+    write_viewer_files(both, fields, folder)
+    # The block has two 10 x 10 mm ends and four 20 x 10 mm sides; the cube six 10 x 10 mm.
+    want = 2 * 1e-4 + 4 * 2e-4 + 6 * 1e-4
+    area = surface_area(folder)
+    row(
+        "reader: the mixed mesh's surface is drawn whole",
+        f"{area * 1e6:.6f} mm²",
+        f"{want * 1e6:.0f} mm² within 1e-6 (float32 positions)",
+        abs(area - want) < 1e-6 * want,
+    )
+    length, h = 0.2, 0.02
+    beam = hex_block((10, 2, 2), size=(length, h, h))
+    model = spec([fixed([1])], [], analysis="modal", modes=4, solver="spooles")
+    base = solve(generate_deck(model, beam), work, "reader-modal")
+    _, result = read_results(
+        model, beam, base.with_suffix(".frd"), base.with_suffix(".dat"), "2.21"
+    )
+    direct = sorted(frequency(v) for v in read_eigenvalues(base.with_suffix(".dat")))
+    row(
+        "reader: cantilever's frequencies through the reader",
+        ", ".join(f"{f:.1f}" for f in result.frequencies) + " Hz",
+        "the .dat file's",
+        sorted(result.frequencies) == direct,
+    )
+
+
 def cantilever(work: Path) -> None:
     """A 200 x 20 x 20 mm steel cantilever of 10 x 2 x 2 elements: its first bending
     frequency, against Euler-Bernoulli's 1.875² / (2 pi L²) sqrt(E I / (rho A)), which a beam
@@ -470,6 +615,7 @@ def main() -> int:
         mixed,
         cantilever,
         snapshots,
+        reader,
     ]
     for check in checks:
         check(work)

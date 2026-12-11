@@ -54,3 +54,5 @@ Thumbs.db
 !worker/tests/fixtures/heat/*.dat
 !worker/tests/fixtures/modal/*.frd
 !worker/tests/fixtures/modal/*.dat
+!worker/tests/fixtures/hex-mixed/*.frd
+!worker/tests/fixtures/hex-mixed/*.dat
