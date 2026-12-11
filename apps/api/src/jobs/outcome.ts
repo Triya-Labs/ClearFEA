@@ -8,6 +8,7 @@ import {
   type RunFileName,
   validateImportResult,
   validateMeshResult,
+  validatePrepareResult,
   validateSolveResult,
 } from "@clearfea/spec";
 import { tellLedgerEntry } from "../billing/ledger";
@@ -25,6 +26,7 @@ import {
   type StopReason,
 } from "../db/jobs";
 import { recordMeshOutcome } from "../db/meshes";
+import { recordPrepareOutcome } from "../db/preparations";
 import { recordRunOutcome } from "../db/runs";
 import { endTry, modelSize } from "../db/stats";
 import { heartbeatTimeoutSeconds } from "../db/settings";
@@ -47,6 +49,12 @@ function validatedImportResult(result: unknown) {
 function validatedMeshResult(result: unknown) {
   const checked = validateMeshResult(result);
   if (!checked.ok) throw new Error("checkedCompletion lets only valid mesh results through.");
+  return checked.value;
+}
+
+function validatedPrepareResult(result: unknown) {
+  const checked = validatePrepareResult(result);
+  if (!checked.ok) throw new Error("checkedCompletion lets only valid prepare results through.");
   return checked.value;
 }
 
@@ -184,6 +192,10 @@ const IMPORT_FAULT =
   "The import stopped because of a fault in ClearFEA, not in your file ({cause}). Upload the file again; if it fails again, report it.";
 const RUN_FAULT =
   "The run stopped because of a fault in ClearFEA, not in your setup ({cause}). The solver log shows what happened. Run it again; if it fails again, report it.";
+const PREPARE_FAULT =
+  "Preparing stopped because of a fault in ClearFEA, not in your recipe ({cause}). Apply the recipe again; if it fails again, report it.";
+const PREPARE_STOPPED =
+  "Preparing was stopped before it finished, so nothing was made from the recipe. Apply it again; if it is stopped again, report it.";
 const MESH_FAULT =
   "Meshing stopped because of a fault in ClearFEA, not in your setup ({cause}). Generate the mesh again; if it fails again, report it.";
 
@@ -220,6 +232,10 @@ export async function recordOutcome(env: Env, job: Job, completion: Completion, 
         : { status: "failed", problem: problem(completion, IMPORT_FAULT) },
     );
   }
+  // A prepare job's failure is read from the job itself (prepareProblem); a preview makes nothing.
+  if (job.type === "prepare" && completion.status === "succeeded") {
+    await recordPrepareOutcome(env.DB, job, validatedPrepareResult(completion.result));
+  }
   if (job.type === "mesh") {
     await recordMeshOutcome(
       env.DB,
@@ -255,10 +271,31 @@ export async function recordOutcome(env: Env, job: Job, completion: Completion, 
   if (use?.counted) await tellLedgerEntry(env, seam, { ownerId: job.ownerId, seconds: use.billedSeconds, kind: "use" });
 }
 
+/**
+ * What the owner of a prepare job that ended without success is told (M20.3c): the worker's words
+ * when their recipe caused it, and ClearFEA's own, with the cause, when ClearFEA did. Null for a
+ * job that has not ended so.
+ */
+export function prepareProblem(job: Job): string | null {
+  // A prepare job is not a run and has no stop limit; only an admin cancels one (M20.3c).
+  if (job.status === "cancelled" || job.status === "stopped_at_limit") return PREPARE_STOPPED;
+  if (job.status !== "failed" || job.failureCategory === null) return null;
+  return problem(
+    {
+      status: "failed",
+      failureCategory: job.failureCategory,
+      failureCause: job.failureCause ?? "unknown",
+      failureMessage: job.failureMessage,
+    },
+    PREPARE_FAULT,
+  );
+}
+
 /** What to do again after a lost worker, per job type. */
 const AGAIN: Record<Job["type"], string> = {
   noop: "",
   import: " Upload the file again; if it fails again, report it.",
+  prepare: " Apply the recipe again; if it fails again, report it.",
   mesh: " Generate the mesh again; if it fails again, report it.",
   solve: " Run it again; if it fails again, report it.",
   report: " Make the report again; if it fails again, report it.",
@@ -267,6 +304,7 @@ const AGAIN: Record<Job["type"], string> = {
 const WORK: Record<Job["type"], string> = {
   noop: "The job",
   import: "The import",
+  prepare: "Preparing",
   mesh: "Meshing",
   solve: "The run",
   report: "The report",

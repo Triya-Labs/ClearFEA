@@ -341,3 +341,65 @@ class PrepareResult(BaseModel):
     bbox: Annotated[list[float], Field(max_length=6, min_length=6)]
     display_triangles: Annotated[int | None, Field(alias="displayTriangles", ge=1)] = None
     steps: list[PrepStepOutcome]
+
+
+class PrepareRequest(BaseModel):
+    """
+    Body of POST /api/geometries/{id}/preparations (apply) and /preparations/preview (M20.3c): the whole recipe of the new preparation, applied to the geometry's file as uploaded. Without a heal step it takes the geometry's import's healing options as its first step, so a file healed at import is healed the same way.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    recipe: PrepRecipe
+
+
+class MakeCurrentRequest(BaseModel):
+    """
+    Body of PUT /api/geometries/{id}/preparations/current (SPEC 3.8 rule 8): the preparation of the geometry to make its current one. No simulation moves, and a new simulation is still set up on the first preparation (ADR-224 item 8).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    preparation_id: Annotated[str, Field(alias="preparationId", max_length=100, min_length=1)]
+
+
+type Bbox = Annotated[list[float], Field(max_length=6, min_length=6)]
+
+
+class PreparationView(BaseModel):
+    """
+    A preparation of a geometry as its owner sees it (SPEC 3.8 rule 8). recipe: its steps, as applied; null for a first preparation, whose recipe is its import's own (its healing options, no other step). jobId: the job that made it, the import's for a first one; null for a copy. current: whether it is the geometry's current preparation. Counts, size (the box's diagonal, metres) and box (metres) are its result's.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: str
+    geometry_id: Annotated[str, Field(alias="geometryId")]
+    number: Annotated[int, Field(ge=1)]
+    recipe: PrepRecipe | None
+    job_id: Annotated[str | None, Field(alias="jobId")]
+    current: bool
+    body_count: Annotated[int | None, Field(alias="bodyCount")]
+    face_count: Annotated[int | None, Field(alias="faceCount")]
+    size: float | None
+    bbox: Bbox | None
+    created_at: Annotated[str, Field(alias="createdAt")]
+
+
+class PreparationListResponse(BaseModel):
+    """
+    Answer to GET /api/geometries/{id}/preparations and PUT /api/geometries/{id}/preparations/current: the geometry's preparations, first to last, and the id of its current one.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    preparations: list[PreparationView]
+    current_preparation_id: Annotated[str | None, Field(alias="currentPreparationId")]

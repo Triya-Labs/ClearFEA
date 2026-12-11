@@ -45,8 +45,11 @@ interface Plan {
 const GEOMETRY_COLUMNS =
   "name, size_bytes, sha256, status, problem, declared_unit, detected_unit, unit_problem, reading_factor, confirmed_unit, scaling, body_count, face_count, size, bbox";
 
-/** What a copy of a preparation keeps: all but its id, owner, space, geometry and job (ADR-211). */
-const PREPARATION_COLUMNS = "number, recipe, body_count, face_count, size, bbox";
+/**
+ * What a copy of a preparation keeps: all but its id, owner, space, geometry and job (ADR-211). Its
+ * folder is kept with its files, which the copy of its geometry's folder brings (ADR-224).
+ */
+const PREPARATION_COLUMNS = "number, recipe, folder, body_count, face_count, size, bbox";
 
 /** Adds the copy of one of the user's projects to the plan; "busy" while one of its geometries imports. */
 async function planProject(
@@ -61,7 +64,9 @@ async function planProject(
   const owner = `owners/${space}`;
   const [geometries, preparations, simulations, views, options] = await db.batch([
     db
-      .prepare("SELECT id, status FROM geometries WHERE project_id = ? AND space_id = ? ORDER BY created_at, id")
+      .prepare(
+        "SELECT id, status, current_preparation_id FROM geometries WHERE project_id = ? AND space_id = ? ORDER BY created_at, id",
+      )
       .bind(sourceId, space),
     db
       .prepare(
@@ -87,7 +92,7 @@ async function planProject(
       )
       .bind(sourceId, space),
   ]);
-  const geometryRows = (geometries?.results ?? []) as Array<{ id: string; status: string }>;
+  const geometryRows = (geometries?.results ?? []) as Array<{ id: string; status: string; current_preparation_id: string | null }>;
   if (geometryRows.some((g) => g.status === "importing")) return "busy";
   plan.geometries += geometryRows.length;
   plan.statements.push(
@@ -113,9 +118,9 @@ async function planProject(
         .bind(id, space, copy.id, geometry.id, space),
     );
   }
-  // Each geometry's preparations, numbered as they were. Their results are the copied geometry's
-  // own files while every preparation is a first one, the model as imported (ADR-211); a
-  // preparation with files of its own (M20.3c) brings them here too. No job of the copy's made
+  // Each geometry's preparations, numbered as they were. A first preparation's results are the
+  // copied geometry's own files (ADR-211); one a recipe made keeps its files in its folder below
+  // them, which the geometry's copy brings with the rest (ADR-224). No job of the copy's made
   // them, so none is named, as the copied geometry names no import job.
   const preparationIds = new Map<string, string>();
   for (const preparation of (preparations?.results ?? []) as Array<{ id: string; geometry_id: string }>) {
@@ -128,6 +133,16 @@ async function planProject(
            SELECT ?, owner_id, ?, ?, ${PREPARATION_COLUMNS} FROM preparations WHERE id = ? AND space_id = ?`,
         )
         .bind(id, space, geometryIds.get(preparation.geometry_id), preparation.id, space),
+    );
+  }
+  // Each copy is prepared from the copy of its original's current preparation (SPEC 3.8 rule 8).
+  for (const geometry of geometryRows) {
+    const current = preparationIds.get(geometry.current_preparation_id ?? "");
+    if (current === undefined) continue;
+    plan.statements.push(
+      db
+        .prepare("UPDATE geometries SET current_preparation_id = ? WHERE id = ? AND space_id = ?")
+        .bind(current, geometryIds.get(geometry.id), space),
     );
   }
   const simulationIds = new Map<string, string>();
@@ -465,8 +480,8 @@ export async function copyExample(
     ...preparations.map((preparation) =>
       db
         .prepare(
-          `INSERT INTO preparations (id, owner_id, space_id, geometry_id, number, recipe, body_count, face_count, size, bbox)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO preparations (id, owner_id, space_id, geometry_id, number, recipe, folder, body_count, face_count, size, bbox)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           preparationIds.get(preparation.id),
@@ -475,12 +490,21 @@ export async function copyExample(
           ids.geometry,
           preparation.number,
           preparation.recipe === null ? null : JSON.stringify(preparation.recipe),
+          preparation.folder,
           preparation.bodyCount,
           preparation.faceCount,
           preparation.size,
           preparation.bbox === null ? null : JSON.stringify(preparation.bbox),
         ),
     ),
+    // The copy is prepared from the copy of the example's current preparation (SPEC 3.8 rule 8).
+    ...(geometry.currentPreparationId !== null && preparationIds.has(geometry.currentPreparationId)
+      ? [
+          db
+            .prepare("UPDATE geometries SET current_preparation_id = ? WHERE id = ? AND space_id = ?")
+            .bind(preparationIds.get(geometry.currentPreparationId), ids.geometry, space),
+        ]
+      : []),
     // A ready mesh made by no job of the user's: the copy's mesh, reused by a later mesh request of
     // the same settings on the copy's preparation as any mesh of theirs would be.
     db

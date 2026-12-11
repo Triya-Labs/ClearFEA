@@ -685,6 +685,8 @@ async function runOf(response: Response) {
 }
 
 const STEP_FILE = "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n";
+/** A prep recipe with no steps: the model as imported (M20.3c). */
+const RECIPE = { version: 1, steps: [] };
 
 async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -723,6 +725,17 @@ async function jobRoutes(cookie: string, headers: Record<string, string> = {}) {
         name: "POST /api/geometries/:id/unit",
         type: "import",
         send: (built: Built) => call(built, "POST", `/api/geometries/${spare}/unit`, { cookie, headers, json: { unit: "m" } }),
+      },
+      // A prep recipe, previewed and applied: prepare jobs in the light lane, not metered (M20.3c).
+      {
+        name: "POST /api/geometries/:id/preparations/preview",
+        type: "prepare",
+        send: (built: Built) => call(built, "POST", `/api/geometries/${geometryId}/preparations/preview`, { cookie, headers, json: { recipe: RECIPE } }),
+      },
+      {
+        name: "POST /api/geometries/:id/preparations",
+        type: "prepare",
+        send: (built: Built) => call(built, "POST", `/api/geometries/${geometryId}/preparations`, { cookie, headers, json: { recipe: RECIPE } }),
       },
       { name: "POST /api/simulations/:id/mesh", type: "mesh", send: (built: Built) => call(built, "POST", `/api/simulations/${unmeshed}/mesh`, { cookie, headers }) },
       { name: "POST /api/simulations/:id/runs", type: "solve", send: (built: Built) => call(built, "POST", `/api/simulations/${meshed}/runs`, { cookie, headers }) },
@@ -918,6 +931,36 @@ describe("the recording fake sees every call (SPEC 17.14 rule 8)", () => {
         if (metered) expect(asked[1]?.args).toEqual([{ userId: ALICE, type: "mesh", estimateSeconds: 0 }]);
         expect(admitted).toMatchObject({ estimateSeconds: 0, memoryBytes: 0 });
       }
+    }
+  });
+
+  it("asks the standing once for each request on a geometry's routes and its preparations' routes (M20.3c)", async () => {
+    const alice = await signIn("alice");
+    const geometryId = await geometryRow();
+    const seen = recording();
+    const built = buildApp(seen.ext);
+    const g = `/api/geometries/${geometryId}`;
+    const queued = await call(built, "POST", `${g}/preparations/preview`, { cookie: alice, json: { recipe: RECIPE } });
+    expect(queued.status, await queued.clone().text()).toBe(201);
+    const { job } = await queued.json<{ job: { id: string } }>();
+    const listed = await call(built, "GET", `${g}/preparations`, { cookie: alice });
+    const { preparations } = await listed.json<{ preparations: Array<{ id: string }> }>();
+    const first = preparations[0]?.id ?? "nobody";
+    const requests: Array<[string, string, unknown?]> = [
+      ["GET", g],
+      ["GET", `${g}/preparations`],
+      ["POST", `${g}/preparations/preview`, { recipe: RECIPE }],
+      ["POST", `${g}/preparations`, { recipe: RECIPE }],
+      ["GET", `${g}/prepare-jobs/${job.id}`],
+      ["PUT", `${g}/preparations/current`, { preparationId: first }],
+      ["GET", `${g}/preparations/${first}/topology`],
+      ["GET", `${g}/preparations/${first}/display`],
+    ];
+    for (const [method, path, json] of requests) {
+      const before = seen.of("entitlements.standing").length;
+      const answer = await call(built, method, path, { cookie: alice, ...(json !== undefined && { json }) });
+      expect(answer.status, `${method} ${path}: ${await answer.clone().text()}`).toBeLessThan(500);
+      expect(seen.of("entitlements.standing").length - before, `${method} ${path}`).toBe(1);
     }
   });
 
@@ -1219,6 +1262,8 @@ describe("the denying fake is answered in its own words (SPEC 17.14 rule 3)", ()
       "POST /api/jobs",
       "POST /api/geometries",
       "POST /api/geometries/:id/unit",
+      "POST /api/geometries/:id/preparations/preview",
+      "POST /api/geometries/:id/preparations",
       "POST /api/simulations/:id/mesh",
       "POST /api/simulations/:id/runs",
       "POST /api/runs/:id/rerun",

@@ -214,7 +214,8 @@ class JobTry(BaseModel):
     )
     job_id: Annotated[str, Field(alias="jobId")]
     job_type: Annotated[
-        Literal["noop", "import", "mesh", "solve", "report"], Field(alias="jobType")
+        Literal["noop", "import", "prepare", "mesh", "solve", "report"],
+        Field(alias="jobType"),
     ]
     owner_id: Annotated[str, Field(alias="ownerId")]
     """
@@ -697,7 +698,7 @@ class CostsJobType(BaseModel):
         extra="forbid",
         populate_by_name=True,
     )
-    type: Literal["noop", "import", "mesh", "solve", "report"]
+    type: Literal["noop", "import", "prepare", "mesh", "solve", "report"]
     jobs: Annotated[int, Field(ge=0)]
     """
     Jobs that finished in the month.
@@ -778,7 +779,7 @@ class AdminJob(BaseModel):
         populate_by_name=True,
     )
     id: str
-    type: Literal["noop", "import", "mesh", "solve", "report"]
+    type: Literal["noop", "import", "prepare", "mesh", "solve", "report"]
     lane: Literal["solve", "light"]
     """
     Solve jobs run in the solve lane, the rest in the light lane (ADR-107).

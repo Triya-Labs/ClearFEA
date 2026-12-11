@@ -14,7 +14,10 @@ Wire shapes of the job routes: the worker's internal routes and the signed-in us
 """
 
 
-type JobType = Literal["noop", "import", "mesh", "solve", "report"]
+type JobType = Literal["noop", "import", "prepare", "mesh", "solve", "report"]
+"""
+What a job does (SPEC 17.4): prepare applies a prep recipe to a geometry (M20.3c), in the light lane, and counts no solver time.
+"""
 
 
 type JobStatus = Literal[
@@ -103,7 +106,7 @@ class ClaimRequest(BaseModel):
         str | None, Field(alias="machineSize", pattern="^[a-z0-9][a-z0-9-]{0,31}$")
     ] = None
     """
-    The machine size the worker runs on (M10.6, ADR-099), from CLEARFEA_MACHINE_SIZE: it is given only that size's jobs, and the default size's also takes the jobs that have no size (import, report). Left out by a local worker, which takes every size's jobs.
+    The machine size the worker runs on (M10.6, ADR-099), from CLEARFEA_MACHINE_SIZE: it is given only that size's jobs, and the default size's also takes the jobs that have no size (import, prepare, report). Left out by a local worker, which takes every size's jobs.
     """
 
 
@@ -543,3 +546,19 @@ class JobResponse(BaseModel):
     )
     job: JobView
     wait: JobWait | None = None
+
+
+class PrepareJobResponse(BaseModel):
+    """
+    A prepare job as its owner sees it (M20.3c): the answer to POST /api/geometries/{id}/preparations and /preparations/preview (HTTP 201) and to GET /api/geometries/{id}/prepare-jobs/{jobId}. result is the job's PrepareResult (prep-recipe.schema.json) once it has succeeded, and null before; preparationId names the preparation an applied recipe made, once it is made, and is null for a preview.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    job: JobView
+    wait: JobWait | None = None
+    preview: bool
+    result: dict[str, Any] | None
+    preparation_id: Annotated[str | None, Field(alias="preparationId")]

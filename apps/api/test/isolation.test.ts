@@ -25,7 +25,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { useStatement } from "../src/billing/ledger";
 import { createJob, getJob, jobForAdmin } from "../src/db/jobs";
 import { actingSpace, adminCan, can, NO_SPACE, scope, SYSTEM_ACCOUNT_ID, VISITOR_ID } from "../src/db/policy";
-import { getPreparation, listPreparations } from "../src/db/preparations";
+import { getPreparation, listPreparations, preparationHistory } from "../src/db/preparations";
 import { createProject, getProject, userProject } from "../src/db/projects";
 import { reportKey } from "../src/db/reports";
 import { hashShareToken, newShareToken } from "../src/db/shareLinks";
@@ -103,11 +103,19 @@ const TOPOLOGY: Topology = {
 const RESULT = { nodes: 100, software: { calculix: "2.21" } };
 const RUN_FILES = ["deck.inp", "solver.log", "results.frd", "results.dat", "surface.bin", "fields.bin", "nodes.bin"];
 
-/** One user's records: a geometry, its first preparation, a simulation on it, its mesh, a solved run and a solving run. */
+/**
+ * One user's records: a geometry, its first preparation, a second that an applied recipe made
+ * (with its prepare job and its own files), a simulation on the first, its mesh, a solved run and
+ * a solving run.
+ */
 interface Owned {
   geometryId: string;
   /** The geometry's first preparation, which the simulation is set up on (M20.3a, ADR-211). */
   preparationId: string;
+  /** The preparation the geometry's prepare job made from a recipe, with files of its own (M20.3c, ADR-224). */
+  preparedId: string;
+  /** That prepare job. */
+  prepareJobId: string;
   simulationId: string;
   meshId: string;
   runId: string;
@@ -128,6 +136,8 @@ async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId):
   const ids = {
     geometryId: crypto.randomUUID(),
     preparationId: crypto.randomUUID(),
+    preparedId: crypto.randomUUID(),
+    prepareJobId: crypto.randomUUID(),
     simulationId: crypto.randomUUID(),
     meshId: crypto.randomUUID(),
     runId: crypto.randomUUID(),
@@ -153,7 +163,8 @@ async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId):
          (?3, ?1, ?2, 'import', ?4, 'succeeded', NULL),
          (?5, ?1, ?2, 'mesh', ?6, 'succeeded', ?7),
          (?8, ?1, ?2, 'solve', ?9, 'succeeded', ?10),
-         (?11, ?1, ?2, 'solve', ?12, 'running', ?13)`,
+         (?11, ?1, ?2, 'solve', ?12, 'running', ?13),
+         (?14, ?1, ?2, 'prepare', ?4, 'succeeded', ?15)`,
     ).bind(
       ownerId,
       spaceId,
@@ -168,6 +179,8 @@ async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId):
       solvingJob,
       ids.solvingRunId,
       JSON.stringify({ meshId: ids.meshId }),
+      ids.prepareJobId,
+      JSON.stringify({ confirmedUnit: "mm", recipe: { version: 1, steps: [] }, preview: false }),
     ),
     env.DB.prepare(`INSERT INTO job_logs (job_id, seq, text) VALUES (?, 0, ?)`).bind(solveJob, `${marker} solver log`),
     env.DB.prepare(
@@ -179,6 +192,10 @@ async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId):
       `INSERT INTO preparations (id, owner_id, space_id, geometry_id, number, job_id, body_count, face_count)
        VALUES (?, ?, ?, ?, 1, ?, 1, 3)`,
     ).bind(ids.preparationId, ownerId, spaceId, ids.geometryId, importJob),
+    env.DB.prepare(
+      `INSERT INTO preparations (id, owner_id, space_id, geometry_id, number, recipe, job_id, folder, body_count, face_count)
+       VALUES (?, ?, ?, ?, 2, '{"version":1,"steps":[]}', ?, ?, 1, 3)`,
+    ).bind(ids.preparedId, ownerId, spaceId, ids.geometryId, ids.prepareJobId, `preparations/${ids.prepareJobId}`),
     env.DB.prepare(
       `INSERT INTO meshes (id, owner_id, space_id, geometry_id, size, element_order, status, node_count, element_count, job_id)
        VALUES (?, ?, ?, ?, '{"value":5,"unit":"mm"}', 2, 'ready', 100, 40, ?)`,
@@ -202,7 +219,10 @@ async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId):
   await env.FILES.put(`${prefix}/meshes/${ids.meshId}/mesh.bin`, `${marker} mesh`);
   await env.FILES.put(`${prefix}/meshes/${ids.meshId}/display.bin`, `${marker} mesh display`);
   for (const name of RUN_FILES) await env.FILES.put(`${prefix}/runs/${ids.runId}/${name}`, `${marker} ${name}`);
-  return { ...ids, projectId, jobIds: [importJob, meshJob, solveJob, solvingJob], spec };
+  for (const name of ["topology.json", "display.bin", "model.brep"]) {
+    await env.FILES.put(`${prefix}/geometries/${ids.geometryId}/preparations/${ids.prepareJobId}/${name}`, `${marker} prepared ${name}`);
+  }
+  return { ...ids, projectId, jobIds: [importJob, meshJob, solveJob, solvingJob, ids.prepareJobId], spec };
 }
 
 const ALICE_MARKER = "alice-private-7f3c";
@@ -358,8 +378,12 @@ interface Route {
 
 interface Ids {
   geometryId: string;
-  /** Named by no route yet (M20.3a): its id must still never reach another space's user. */
+  /** The geometry's first preparation, named by the route that makes it current (M20.3c). */
   preparationId: string;
+  /** A preparation a recipe made, whose own files the preparation routes serve (M20.3c). */
+  preparedId: string;
+  /** The prepare job that made it. */
+  prepareJobId: string;
   simulationId: string;
   meshId: string;
   runId: string;
@@ -383,6 +407,8 @@ const aliceIds = (): Ids => ({
 const nobodysIds = (): Ids => ({
   geometryId: crypto.randomUUID(),
   preparationId: crypto.randomUUID(),
+  preparedId: crypto.randomUUID(),
+  prepareJobId: crypto.randomUUID(),
   simulationId: crypto.randomUUID(),
   meshId: crypto.randomUUID(),
   runId: crypto.randomUUID(),
@@ -479,6 +505,26 @@ const ROUTES: Record<string, Route> = {
   "GET /api/geometries/:id/topology": { area: "owned", owned: (i) => ({ path: `${g(i)}/topology` }) },
   "GET /api/geometries/:id/display": { area: "owned", owned: (i) => ({ path: `${g(i)}/display` }) },
   "POST /api/geometries/:id/unit": { area: "owned", owned: (i) => ({ path: `${g(i)}/unit`, json: { unit: "in" } }) },
+  // A geometry's preparations (M20.3c, ADR-224).
+  "GET /api/geometries/:id/preparations": { area: "owned", owned: (i) => ({ path: `${g(i)}/preparations` }) },
+  "POST /api/geometries/:id/preparations": { area: "owned", owned: (i) => ({ path: `${g(i)}/preparations`, json: { recipe: { version: 1, steps: [] } } }) },
+  "POST /api/geometries/:id/preparations/preview": {
+    area: "owned",
+    owned: (i) => ({ path: `${g(i)}/preparations/preview`, json: { recipe: { version: 1, steps: [] } } }),
+  },
+  "GET /api/geometries/:id/prepare-jobs/:jobId": { area: "owned", owned: (i) => ({ path: `${g(i)}/prepare-jobs/${i.prepareJobId}` }) },
+  "PUT /api/geometries/:id/preparations/current": {
+    area: "owned",
+    owned: (i) => ({ path: `${g(i)}/preparations/current`, json: { preparationId: i.preparedId } }),
+  },
+  "GET /api/geometries/:id/preparations/:preparationId/topology": {
+    area: "owned",
+    owned: (i) => ({ path: `${g(i)}/preparations/${i.preparedId}/topology` }),
+  },
+  "GET /api/geometries/:id/preparations/:preparationId/display": {
+    area: "owned",
+    owned: (i) => ({ path: `${g(i)}/preparations/${i.preparedId}/display` }),
+  },
 
   "POST /api/simulations": {
     area: "owned",
@@ -1116,13 +1162,15 @@ describe("a record of another space", () => {
     expect(await spaceSnapshot(aliceId)).toBe(before);
   });
 
-  it("hides its preparation from its maker, who named it on no route above, and gives it to the owner of its space (M20.3a)", async () => {
-    // No route takes a preparation yet; the data-access layer's reads are the only door to one.
-    expect(await getPreparation(env.DB, bobId, stray.ids.preparationId)).toBeNull();
+  it("hides its preparations from its maker, on the routes above and in the data-access layer's reads, and gives them to the owner of its space (M20.3a, M20.3c)", async () => {
+    for (const id of [stray.ids.preparationId, stray.ids.preparedId]) {
+      expect(await getPreparation(env.DB, bobId, id)).toBeNull();
+      expect(await getPreparation(env.DB, VISITOR_ID, id)).toBeNull();
+      expect((await getPreparation(env.DB, aliceId, id))?.geometryId).toBe(stray.ids.geometryId);
+    }
     expect(await listPreparations(env.DB, bobId, stray.ids.geometryId)).toEqual([]);
-    expect(await getPreparation(env.DB, VISITOR_ID, stray.ids.preparationId)).toBeNull();
-    expect((await getPreparation(env.DB, aliceId, stray.ids.preparationId))?.geometryId).toBe(stray.ids.geometryId);
-    expect((await listPreparations(env.DB, aliceId, stray.ids.geometryId)).map((p) => p.id)).toEqual([stray.ids.preparationId]);
+    expect(await preparationHistory(env.DB, bobId, stray.ids.geometryId)).toEqual({ preparations: [], currentId: null });
+    expect((await listPreparations(env.DB, aliceId, stray.ids.geometryId)).map((p) => p.id)).toEqual([stray.ids.preparationId, stray.ids.preparedId]);
     // Nor can one of his own simulations be set up on it: the database refuses another geometry's preparation.
     await expect(
       env.DB.prepare("UPDATE simulations SET preparation_id = ? WHERE id = ?").bind(stray.ids.preparationId, bobs.simulationId).run(),
@@ -1729,6 +1777,7 @@ const SERVER_QUERIES: Record<string, string> = {
   "health.ts: probeDatabase": "the health check reads no row's content",
   "preparations.ts: firstPreparationStatements":
     "a geometry's first preparation brought in step with its import result, within the space its caller names: the job's for an import's outcome, the policy's for a new simulation (createSimulation)",
+  "preparations.ts: recordPrepareOutcome": "the worker's answer for a prepare job it holds: only that job's own geometry, in the job's space",
   "preparations.ts: repairPreparations": "the scheduled tick giving simulations that earlier code made their geometry's first preparation, in their own space, over every space",
 };
 

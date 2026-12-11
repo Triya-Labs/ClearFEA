@@ -60,7 +60,8 @@ class ManagerSettings:
 
 
 #: Starting values from ADR-107 for the Contabo Cloud VPS 8 (8 vCPU, 24 GB); M12.6 measures them.
-LIGHT_TYPES: tuple[JobType, ...] = ("noop", "import", "mesh", "report")
+#: A prepare job (M20.3c, SPEC 3.8 rule 4, 17.4) runs in the light lane, as the import does.
+LIGHT_TYPES: tuple[JobType, ...] = ("noop", "import", "prepare", "mesh", "report")
 SOLVE_TYPES: tuple[JobType, ...] = ("solve",)
 DEFAULT_LIGHT = Lane("light", LIGHT_TYPES, cpus=1.0, memory_bytes=4 * 1024**3)
 DEFAULT_SOLVE = Lane("solve", SOLVE_TYPES, cpus=6.0, memory_bytes=17 * 1024**3)

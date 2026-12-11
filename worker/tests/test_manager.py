@@ -284,7 +284,7 @@ def test_the_lanes_start_at_adr_107s_values_and_can_be_changed() -> None:
         17 * 1024**3,
     )
     assert (light.name, light.cpus, light.memory_bytes) == ("light", 1.0, 4 * 1024**3)
-    assert set(light.job_types) == {"noop", "import", "mesh", "report"}
+    assert set(light.job_types) == {"noop", "import", "prepare", "mesh", "report"}
     assert settings.network == "bridge" and settings.image == "clearfea-worker"
     assert settings.scratch_path is None and settings.scratch_min_free_bytes == 20 * 1024**3
 
@@ -339,7 +339,7 @@ def test_each_lane_claims_its_job_types_under_its_own_worker_id() -> None:
     claims = [body for path, body in api.calls if path.endswith("/claim")]
     assert [(c["workerId"], c["jobTypes"]) for c in claims] == [
         ("vps1-solve", ["solve"]),
-        ("vps1-light", ["noop", "import", "mesh", "report"]),
+        ("vps1-light", ["noop", "import", "prepare", "mesh", "report"]),
     ]
     # The claim names the software of the image that runs the job, read from the image itself.
     assert all(c["software"] == SOFTWARE for c in claims)

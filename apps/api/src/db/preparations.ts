@@ -6,12 +6,21 @@
 // own result and files. A simulation points at one preparation of its own geometry. A preparation
 // never changes once a simulation uses it; the database refuses any update of one (migration 0050).
 //
+// A preparation a prepare job made (M20.3c, ADR-224) is numbered after its geometry's others,
+// holds the recipe it was made by and keeps its own files below its geometry's, in its `folder`.
+// A geometry has one current preparation (SPEC 3.8 rule 8), the one its user works from: the
+// first, unless another was made current or made last. It is recorded and listed here; the
+// prepare workspace starts the next recipe from its steps (M20.10b) and the re-mapping moves
+// simulations to it (M20.3d). A new simulation is still set up on the first.
+//
 // Functions used on behalf of a user take the user id and compare the space the policy gives
 // (db/policy.ts). The first preparation's statements below are written once and used by the
 // import's outcome (the worker's answer for a job it holds, in the job's space), by a new
-// simulation (the user's, through the policy) and by the repair on the scheduled tick.
+// simulation (the user's, through the policy) and by the repair on the scheduled tick; a prepare
+// job's outcome is the worker's answer for a job it holds, in the job's space.
 
-import type { BoundingBox } from "@clearfea/spec";
+import type { BoundingBox, PrepareResult } from "@clearfea/spec";
+import type { Job } from "./jobs";
 import { scope } from "./policy";
 
 export interface Preparation {
@@ -27,6 +36,11 @@ export interface Preparation {
   recipe: unknown;
   /** The job whose result it is: the import job for a first preparation; null for a copy. */
   jobId: string | null;
+  /**
+   * Where its own files are, below its geometry's (`preparations/<job id>`), for one a prepare job
+   * made (M20.3c) and its copies; null for a first preparation, whose files are its geometry's.
+   */
+  folder: string | null;
   bodyCount: number | null;
   faceCount: number | null;
   size: number | null;
@@ -42,6 +56,7 @@ interface PreparationRow {
   number: number;
   recipe: string | null;
   job_id: string | null;
+  folder: string | null;
   body_count: number | null;
   face_count: number | null;
   size: number | null;
@@ -58,6 +73,7 @@ function toPreparation(row: PreparationRow): Preparation {
     number: row.number,
     recipe: row.recipe === null ? null : JSON.parse(row.recipe),
     jobId: row.job_id,
+    folder: row.folder ?? null,
     bodyCount: row.body_count,
     faceCount: row.face_count,
     size: row.size,
@@ -167,4 +183,120 @@ export async function repairPreparations(db: D1Database): Promise<number> {
     ),
   ]);
   return simulations?.meta.changes ?? 0;
+}
+
+/** The files a preparation a prepare job made keeps below its geometry's (M20.3c). */
+export type PreparationFile = "topology.json" | "display.bin" | "model.brep";
+
+/** The folder, below its geometry's files, that the preparation a prepare job makes keeps its files in. */
+export function preparationFolder(jobId: string): string {
+  return `preparations/${jobId}`;
+}
+
+/**
+ * Where a preparation's own file is stored: below its geometry's files, in the space of both
+ * (ADR-174 item 6), so a geometry's removal and a project's copy take it with the rest.
+ */
+export function preparationKey(spaceId: string, geometryId: string, folder: string, file: PreparationFile): string {
+  return `owners/${spaceId}/geometries/${geometryId}/${folder}/${file}`;
+}
+
+/** A geometry's preparations, first to last, and the id of its current one (SPEC 3.8 rule 8). */
+export interface PreparationHistory {
+  preparations: Preparation[];
+  /** The current preparation: the one the geometry names, else its first; null while it has none. */
+  currentId: string | null;
+}
+
+/** The preparations of one of the user's geometries and its current one; none when it is not theirs. */
+export async function preparationHistory(db: D1Database, userId: string, geometryId: string): Promise<PreparationHistory> {
+  const { results } = await db
+    .prepare(
+      `SELECT p.*, g.current_preparation_id AS current_id FROM preparations p
+         JOIN geometries g ON g.id = p.geometry_id AND g.space_id = p.space_id
+        WHERE p.geometry_id = ?1 AND p.space_id = ?2 ORDER BY p.number`,
+    )
+    .bind(geometryId, scope(userId, "read"))
+    .all<PreparationRow & { current_id: string | null }>();
+  const preparations = results.map(toPreparation);
+  const named = results[0]?.current_id ?? null;
+  const currentId = preparations.find((p) => p.id === named)?.id ?? preparations.find((p) => p.number === 1)?.id ?? null;
+  return { preparations, currentId };
+}
+
+/**
+ * Makes one of the geometry's preparations its current one (SPEC 3.8 rule 8, "go back to a
+ * preparation"). No simulation moves (rule 6, M20.3d). The
+ * first is named by none, since an import may replace it. False when the geometry or the
+ * preparation is not the user's, or the preparation is of another geometry.
+ */
+export async function makeCurrent(db: D1Database, userId: string, geometryId: string, preparationId: string): Promise<boolean> {
+  const own = "p.id = ?1 AND p.geometry_id = geometries.id AND p.space_id = geometries.space_id";
+  const changed = await db
+    .prepare(
+      `UPDATE geometries
+          SET current_preparation_id = (SELECT CASE WHEN p.number = 1 THEN NULL ELSE p.id END FROM preparations p WHERE ${own}),
+              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE id = ?2 AND space_id = ?3 AND EXISTS (SELECT 1 FROM preparations p WHERE ${own})`,
+    )
+    .bind(preparationId, geometryId, scope(userId, "write"))
+    .run();
+  return changed.meta.changes === 1;
+}
+
+/** The id of the preparation one of the user's prepare jobs made, or null while it has made none. */
+export async function preparationOfJob(db: D1Database, userId: string, jobId: string): Promise<string | null> {
+  const row = await db
+    .prepare("SELECT id FROM preparations WHERE job_id = ? AND space_id = ?")
+    .bind(jobId, scope(userId, "read"))
+    .first<{ id: string }>();
+  return row?.id ?? null;
+}
+
+/**
+ * Records what a succeeded prepare job made (SPEC 3.8 rules 4 and 8): for an applied recipe, a new
+ * preparation of the job's geometry, numbered after its others, with the recipe the job was given,
+ * its result's counts and the folder its files were uploaded to, made the geometry's current one,
+ * in one batch. A preview makes nothing. Nothing is made either when the geometry is no longer the
+ * one the job read: no longer ready at the same scaling, or imported again after the job was
+ * queued (a new unit, ADR-023), or when the job made one already. Returns whether it made one.
+ */
+export async function recordPrepareOutcome(db: D1Database, job: Job, result: PrepareResult): Promise<boolean> {
+  if (job.targetId === null || result.preview || job.params?.preview !== false) return false;
+  const id = crypto.randomUUID();
+  const [made] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO preparations (id, owner_id, space_id, geometry_id, number, recipe, job_id, folder, body_count, face_count, size, bbox)
+         SELECT ?1, j.owner_id, j.space_id, g.id,
+                (SELECT MAX(p.number) + 1 FROM preparations p WHERE p.geometry_id = g.id),
+                ?2, j.id, ?3, ?4, ?5, ?6, ?7
+           FROM jobs j JOIN geometries g ON g.id = j.target_id AND g.space_id = j.space_id
+          WHERE j.id = ?8 AND j.type = 'prepare' AND j.space_id = ?9
+            AND g.status = 'ready' AND abs(g.scaling - ?10) <= 1e-9 * g.scaling
+            AND (g.import_job_id IS NULL
+                 OR (SELECT i.finished_at FROM jobs i WHERE i.id = g.import_job_id) <= j.created_at)
+            AND EXISTS (SELECT 1 FROM preparations p WHERE p.geometry_id = g.id AND p.number = 1)
+            AND NOT EXISTS (SELECT 1 FROM preparations p WHERE p.job_id = j.id)`,
+      )
+      .bind(
+        id,
+        JSON.stringify(job.params?.recipe ?? null),
+        preparationFolder(job.id),
+        result.bodies,
+        result.faces,
+        result.size,
+        JSON.stringify(result.bbox),
+        job.id,
+        job.spaceId,
+        result.scaling,
+      ),
+    db
+      .prepare(
+        `UPDATE geometries SET current_preparation_id = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          WHERE id = ?2 AND space_id = ?3 AND EXISTS (SELECT 1 FROM preparations p WHERE p.id = ?1 AND p.job_id = ?4)`,
+      )
+      .bind(id, job.targetId, job.spaceId, job.id),
+  ]);
+  return made?.meta.changes === 1;
 }

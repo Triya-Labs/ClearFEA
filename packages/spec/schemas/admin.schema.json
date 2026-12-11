@@ -178,7 +178,7 @@
       "required": ["jobId", "jobType", "ownerId", "targetId", "attempt", "workerId", "host", "lane", "image", "queuedAt", "claimedAt", "endedAt", "queueWaitMs", "stageMs", "lastStage", "status", "failureCategory", "failureCause", "nodes", "elements", "dofs", "solver", "analysis", "exitCode", "signal", "outOfMemory", "runMs", "peakMemoryBytes", "cpuSeconds", "cpuAverage", "cpuPeak", "diskWrittenBytes"],
       "properties": {
         "jobId": { "type": "string" },
-        "jobType": { "enum": ["noop", "import", "mesh", "solve", "report"] },
+        "jobType": { "enum": ["noop", "import", "prepare", "mesh", "solve", "report"] },
         "ownerId": { "type": "string", "description": "The user the job is for; nothing else of their records is shown." },
         "targetId": { "type": ["string", "null"], "description": "The geometry, mesh or run the job works on: a run id for a solve job." },
         "attempt": { "type": "integer", "minimum": 1, "description": "1 for the first try; a job re-queued after a platform fault (M12.2) is tried again under the same id." },
@@ -324,6 +324,7 @@
           "enum": [
             "noop",
             "import",
+            "prepare",
             "mesh",
             "solve",
             "report"
@@ -936,6 +937,7 @@
           "enum": [
             "noop",
             "import",
+            "prepare",
             "mesh",
             "solve",
             "report"

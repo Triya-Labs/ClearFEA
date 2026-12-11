@@ -7,6 +7,7 @@ import type { ReportJobParams, RunView, Transfer } from "@clearfea/spec";
 import { type GeometryFile, geometryKey } from "../db/geometries";
 import type { Job } from "../db/jobs";
 import { type MeshFile, meshKey } from "../db/meshes";
+import { type PreparationFile, preparationFolder, preparationKey } from "../db/preparations";
 import { figureKey, logoKey } from "../db/report";
 import { reportKey } from "../db/reports";
 import { type RunFile, runKey } from "../db/runs";
@@ -28,6 +29,15 @@ export function jobFiles(job: Job): JobFile[] {
       { name: "topology.json", direction: "upload", key: key("topology.json") },
       { name: "display.bin", direction: "upload", key: key("display.bin") },
     ];
+  }
+  if (job.type === "prepare" && target !== null) {
+    // The geometry's file as uploaded; an applied recipe's preparation is written to a folder of
+    // its own below the geometry's (M20.3c, ADR-224), a preview's nowhere.
+    const step = { name: "model.step", direction: "download", key: geometryKey(job.spaceId, target, "model.step") } as const;
+    if (job.params?.preview !== false) return [step];
+    const folder = preparationFolder(job.id);
+    const files: PreparationFile[] = ["topology.json", "display.bin", "model.brep"];
+    return [step, ...files.map((name) => ({ name, direction: "upload", key: preparationKey(job.spaceId, target, folder, name) }) as const)];
   }
   const geometryId = job.params?.geometryId;
   if (job.type === "mesh" && target !== null && typeof geometryId === "string") {
@@ -77,7 +87,7 @@ export function jobFiles(job: Job): JobFile[] {
 /** How long a presigned URL stays valid past the job's stop limit: uploads come after the solve. */
 export const PRESIGN_MARGIN_SECONDS = 60 * 60;
 
-/** Validity for a job with no stop limit (import, mesh, report): longer than any of them runs. */
+/** Validity for a job with no stop limit (import, prepare, mesh, report): longer than any of them runs. */
 export const PRESIGN_DEFAULT_SECONDS = 24 * 60 * 60;
 
 /** The signer for presigned R2 URLs, or null when the API is not configured for them (`make dev`). */
