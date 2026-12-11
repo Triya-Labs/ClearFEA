@@ -3819,6 +3819,7 @@ describe("Simple and Advanced modes (M19.2d)", () => {
     picture: null,
     defaultUnitSystem: "metric-mm",
     titleBlock: { preparedBy: "", checkedBy: "", approvedBy: "" },
+    firstRunSeenAt: "2026-10-14T12:00:00.000Z",
     signIn: "password",
     createdAt: "2026-10-14T12:00:00.000Z",
   };

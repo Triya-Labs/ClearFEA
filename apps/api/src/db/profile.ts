@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The signed-in user's profile (M15.4, ADR-137): their name and picture, the unit system their
-// new projects start with, the interface mode their simulations open in (M19.2d), their Google
-// sign-in sessions, and every record kept about them for
+// new projects start with, the interface mode their simulations open in (M19.2d), when they were
+// shown the first-run overlay (M19.14a), their Google sign-in sessions, and every record kept about them for
 // the data download. Every query is the user's own: the user's row and sessions by their id, the
 // records of their personal space through the policy (db/policy.ts, M19.4b), and their ledger
 // entries by their id (the usage ledger is the account's, ADR-174 item 3).
@@ -19,6 +19,8 @@ export interface ProfileRow {
   titleBlock: DefaultTitleBlock;
   /** The mode the user's simulations open in; null until they choose (migration 0045, ADR-183). */
   interfaceMode: InterfaceMode | null;
+  /** When the user was shown the first-run overlay, or chose not to follow it; null until then (migration 0049, ADR-197). */
+  firstRunSeenAt: string | null;
   createdAt: string;
 }
 
@@ -46,7 +48,8 @@ export async function getProfile(db: D1Database, userId: string): Promise<Profil
   const row = await db
     .prepare(
       `SELECT id, login, name, email, default_unit_system AS defaultUnitSystem, picture_at AS pictureAt,
-              title_block AS titleBlock, interface_mode AS interfaceMode, created_at AS createdAt
+              title_block AS titleBlock, interface_mode AS interfaceMode, first_run_seen_at AS firstRunSeenAt,
+              created_at AS createdAt
          FROM users WHERE id = ?`,
     )
     .bind(userId)
@@ -62,17 +65,26 @@ export async function titleBlockNames(db: D1Database, userId: string): Promise<D
 
 /**
  * Changes the user's name, the unit system of their new projects, the names of their new report
- * title blocks or the mode their simulations open in; a field left out stays.
+ * title blocks or the mode their simulations open in, or records that they were shown the
+ * first-run overlay; a field left out stays. The first-run overlay keeps the first time it was
+ * recorded, and nothing takes it back (ADR-197).
  */
 export async function changeProfile(
   db: D1Database,
   userId: string,
-  change: { name?: string; defaultUnitSystem?: string; titleBlock?: DefaultTitleBlock; interfaceMode?: InterfaceMode },
+  change: {
+    name?: string;
+    defaultUnitSystem?: string;
+    titleBlock?: DefaultTitleBlock;
+    interfaceMode?: InterfaceMode;
+    firstRunSeen?: true;
+  },
 ): Promise<void> {
   await db
     .prepare(
       `UPDATE users SET name = COALESCE(?, name), default_unit_system = COALESCE(?, default_unit_system),
-              title_block = COALESCE(?, title_block), interface_mode = COALESCE(?, interface_mode), updated_at = ${NOW}
+              title_block = COALESCE(?, title_block), interface_mode = COALESCE(?, interface_mode),
+              first_run_seen_at = COALESCE(first_run_seen_at, CASE WHEN ? THEN ${NOW} END), updated_at = ${NOW}
         WHERE id = ?`,
     )
     .bind(
@@ -80,6 +92,7 @@ export async function changeProfile(
       change.defaultUnitSystem ?? null,
       change.titleBlock === undefined ? null : JSON.stringify(change.titleBlock),
       change.interfaceMode ?? null,
+      change.firstRunSeen === true ? 1 : 0,
       userId,
     )
     .run();

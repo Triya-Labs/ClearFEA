@@ -1691,6 +1691,109 @@ fieldset.field {
   justify-content: space-between;
 }
 
+/* The first-run overlay (SPEC 13.9, M19.14a): one step of the tutorial's tour, over the foot of
+   the viewer, where it hides neither the tree nor the panel the step opens, and above the
+   viewer's selection and probe bar along its foot. */
+.first-run {
+  grid-area: viewer;
+  align-self: end;
+  justify-self: start;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(360px, calc(100% - 24px));
+  margin: 0 0 56px 12px;
+  padding: 10px 12px 12px 14px;
+  border: 1px solid var(--glass-border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--glass-solid);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  animation: toast-in 160ms ease-out;
+}
+
+.first-run-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+}
+
+.first-run-count {
+  flex: 1;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.first-run-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+.first-run-title:focus {
+  outline: none;
+}
+
+.first-run-text,
+.first-run-waiting {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.first-run-waiting {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.first-run-link {
+  align-self: flex-start;
+}
+
+.first-run-dots {
+  display: flex;
+  gap: 5px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.first-run-dots li {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--glass-border);
+}
+
+.first-run-dots li.first-run-dot-done {
+  background: var(--muted);
+}
+
+.first-run-dots li.first-run-dot-on {
+  background: var(--accent);
+}
+
+.first-run-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.first-run-next,
+.first-run-next:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.first-run-next:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
 /* The next workspace, offered over the viewer when a step finishes (SPEC 13.2 rule 4). */
 .workspace-offer {
   grid-area: viewer;

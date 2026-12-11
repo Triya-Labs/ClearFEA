@@ -7,7 +7,8 @@
 // Verification, the server's examples and verification cases (M19.6b, ADR-195, Library.tsx), each
 // opening read-only at /app/s/<id>. Usage sits under the side bar. A new project is made in the
 // new-project dialog (13.8), from a STEP file or as a copy of an example. Every change goes to the
-// API and the home is read again from its one listing.
+// API and the home is read again from its one listing. A new user (13.9, M19.14a) finds the page
+// on the Examples tab, with the tutorial marked "start here".
 
 import type { ExampleCopyResponse, FolderView, HomeResponse, ProjectView, SessionUser } from "@clearfea/spec";
 import { unitsTable } from "@clearfea/spec";
@@ -33,7 +34,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   changeFolder,
   changeProject,
@@ -71,6 +72,7 @@ import "./home.css";
 import { Loading } from "../ui/Loading";
 import { ExamplesTab, examplesOf, LibraryChoice, useLibrary, VerificationTab } from "./Library";
 import { type NewProject, NewProjectDialog } from "./NewProjectDialog";
+import { TUTORIAL_ID } from "./pictures";
 import { UsageSummary } from "./UsageSummary";
 
 type Section = { kind: "recent" } | { kind: "folder"; id: string | null } | { kind: "trash" };
@@ -82,6 +84,22 @@ const TABS: readonly { id: Tab; name: string }[] = [
   { id: "verification", name: "Verification" },
 ];
 type Layout = "grid" | "list";
+
+/**
+ * Whether the user has been shown the first-run overlay (SPEC 13.9, M19.14a, ADR-197): unknown
+ * until the profile is read; pending while the tutorial is marked "start here".
+ */
+export type FirstRun = "unknown" | "pending" | "seen";
+
+/**
+ * The start page opens on the Examples tab for a new user (13.9): one who has not been shown the
+ * first-run overlay and has never opened a project, on a server that holds the tutorial. Every user
+ * has a first project, made for them on first use, so "never opened one" is what tells a new user
+ * apart; a server with no examples loaded keeps them on Projects.
+ */
+export function opensOnExamples(firstRun: FirstRun, home: HomeResponse, tutorialHeld: boolean): boolean {
+  return tutorialHeld && firstRun === "pending" && recentOf(home).length === 0;
+}
 type Loaded = { kind: "loading" } | { kind: "ok"; home: HomeResponse } | { kind: "error"; problem: string };
 
 const TOP = "";
@@ -115,6 +133,9 @@ export function HomePage({
   onUsage,
   onOpenExample,
   onCopiedExample,
+  firstRun = "seen",
+  onStartTutorial,
+  onSkipTutorial,
 }: {
   user: SessionUser;
   theme: Theme;
@@ -138,6 +159,12 @@ export function HomePage({
   onOpenExample: (id: string) => void;
   /** Opens the user's copy of an example on its copied run's results (M19.7c). */
   onCopiedExample: (copy: ExampleCopyResponse) => void;
+  /** Whether the tutorial is marked "start here" (M19.14a). */
+  firstRun?: FirstRun;
+  /** Opens the copy of the tutorial made from its mark, with the guided overlay. */
+  onStartTutorial?: (copy: ExampleCopyResponse) => void;
+  /** Takes the mark away for good: the user chose not to follow the tour. */
+  onSkipTutorial?: () => void;
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [section, setSection] = useState<Section | null>(null);
@@ -153,6 +180,11 @@ export function HomePage({
   // The example or verification case chosen on its tab.
   const [chosen, setChosen] = useState<string | null>(null);
   const library = useLibrary(onSignedOut);
+  // The tutorial's copy from its mark (M19.14a): while it is being made, and why it was not.
+  const [tutorialBusy, setTutorialBusy] = useState(false);
+  const [tutorialProblem, setTutorialProblem] = useState<string>();
+  // Whether the tab was chosen, by the user or for a new user, so it is chosen once.
+  const tabChosen = useRef(startNew);
 
   /** The value of an API answer, or undefined with its problem shown. */
   const handle = useCallback(
@@ -182,6 +214,38 @@ export function HomePage({
   }, [reload]);
 
   const home = loaded.kind === "ok" ? loaded.home : null;
+
+  // A new user's start page opens on the Examples tab (13.9), once the profile, the home and the
+  // examples are read.
+  const tutorialHeld =
+    library.kind === "loading" ? null : library.kind === "ok" && examplesOf(library).some((e) => e.id === TUTORIAL_ID);
+  useEffect(() => {
+    if (tabChosen.current || home === null || firstRun === "unknown" || tutorialHeld === null) return;
+    tabChosen.current = true;
+    if (opensOnExamples(firstRun, home, tutorialHeld)) setTab("examples");
+  }, [home, firstRun, tutorialHeld]);
+
+  /** Copies the tutorial from its mark and opens the copy with the guided overlay (13.9). */
+  async function startTutorial() {
+    if (TUTORIAL_ID === null || tutorialBusy) return;
+    setTutorialBusy(true);
+    setTutorialProblem(undefined);
+    const result = await copyExample(TUTORIAL_ID);
+    setTutorialBusy(false);
+    if (result.kind === "ok") return onStartTutorial?.(result.value);
+    if (result.kind === "signedOut") return onSignedOut(result.problem);
+    setTutorialProblem(result.problem);
+  }
+  const startHere =
+    firstRun === "pending" && TUTORIAL_ID !== null && onStartTutorial !== undefined
+      ? {
+          exampleId: TUTORIAL_ID,
+          busy: tutorialBusy,
+          problem: tutorialProblem,
+          onStart: () => void startTutorial(),
+          onSkip: onSkipTutorial,
+        }
+      : undefined;
   // Recent first once the user has opened a project, else the top of My projects.
   const shown: Section = section ?? (home !== null && recentOf(home).length > 0 ? { kind: "recent" } : { kind: "folder", id: null });
   const searching = query.trim() !== "" && shown.kind !== "trash";
@@ -197,6 +261,7 @@ export function HomePage({
   const selected = items.find((item) => itemId(item) === selectedId) ?? null;
 
   function go(next: Section) {
+    tabChosen.current = true;
     setTab("projects");
     setChosen(null);
     setSection(next);
@@ -348,6 +413,7 @@ export function HomePage({
           <StartNew
             onImport={newProject}
             onExample={() => {
+              tabChosen.current = true;
               setTab("examples");
               setSelectedId(null);
               setChosen(null);
@@ -366,6 +432,7 @@ export function HomePage({
               aria-controls="home-tab-panel"
               className="home-tab"
               onClick={() => {
+                tabChosen.current = true;
                 setTab(t.id);
                 setSelectedId(null);
                 setChosen(null);
@@ -379,7 +446,7 @@ export function HomePage({
         </div>
         <div className="home-tab-panel" id="home-tab-panel" role="tabpanel" aria-labelledby={`home-tab-${tab}`}>
           {tab === "examples" ? (
-            <ExamplesTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenExample} />
+            <ExamplesTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenExample} startHere={startHere} />
           ) : tab === "verification" ? (
             <VerificationTab library={library} selectedId={chosen} onSelect={setChosen} onOpen={onOpenExample} />
           ) : (

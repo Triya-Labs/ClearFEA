@@ -104,6 +104,8 @@ const profile = {
   defaultUnitSystem: "metric-mm",
   titleBlock: { preparedBy: "", checkedBy: "", approvedBy: "" },
   interfaceMode: "advanced",
+  // Shown the first-run overlay already (M19.14a): no "start here" mark (test/firstRun.test.tsx has it).
+  firstRunSeenAt: T0,
   signIn: "password",
   createdAt: T0,
 };

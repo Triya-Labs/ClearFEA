@@ -14,7 +14,7 @@ import { validator } from "../validate";
 export type InterfaceMode = "simple" | "advanced";
 
 /**
- * Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, the interface mode their simulations open in (M19.2d), their sign-in sessions and a download of their data. Each message is a definition under $defs.
+ * Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, the interface mode their simulations open in (M19.2d), whether they have been shown the first-run overlay (M19.14a), their sign-in sessions and a download of their data. Each message is a definition under $defs.
  */
 export interface Profile {
   [k: string]: unknown;
@@ -58,6 +58,10 @@ export interface UserProfile {
    */
   interfaceMode: "simple" | "advanced";
   /**
+   * When the user was shown the first-run overlay of the tutorial example, or chose not to follow it (SPEC 13.9, ADR-197); null until then, while the start page marks the tutorial "start here".
+   */
+  firstRunSeenAt: string | null;
+  /**
    * How this site signs people in (ADR-097).
    */
   signIn: "password" | "google";
@@ -83,6 +87,10 @@ export interface ProfileChange {
   defaultUnitSystem?: string;
   titleBlock?: DefaultTitleBlock;
   interfaceMode?: InterfaceMode;
+  /**
+   * Records that the user has been shown the first-run overlay, or chose not to follow it (ADR-197). Only the first time is kept; it cannot be taken back.
+   */
+  firstRunSeen?: true;
 }
 /**
  * One signed-in browser of the user (Google sign-in only).

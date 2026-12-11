@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 type Profile = Annotated[Any, Field(title="Profile")]
 """
-Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, the interface mode their simulations open in (M19.2d), their sign-in sessions and a download of their data. Each message is a definition under $defs.
+Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, the interface mode their simulations open in (M19.2d), whether they have been shown the first-run overlay (M19.14a), their sign-in sessions and a download of their data. Each message is a definition under $defs.
 """
 
 
@@ -63,6 +63,10 @@ class UserProfile(BaseModel):
     """
     The mode the user's simulations open in unless one says otherwise; advanced until the user chooses (ADR-183).
     """
+    first_run_seen_at: Annotated[str | None, Field(alias="firstRunSeenAt")]
+    """
+    When the user was shown the first-run overlay of the tutorial example, or chose not to follow it (SPEC 13.9, ADR-197); null until then, while the start page marks the tutorial "start here".
+    """
     sign_in: Annotated[Literal["password", "google"], Field(alias="signIn")]
     """
     How this site signs people in (ADR-097).
@@ -97,6 +101,10 @@ class ProfileChange(BaseModel):
     ] = None
     title_block: Annotated[DefaultTitleBlock | None, Field(alias="titleBlock")] = None
     interface_mode: Annotated[InterfaceMode | None, Field(alias="interfaceMode")] = None
+    first_run_seen: Annotated[Literal[True] | None, Field(alias="firstRunSeen")] = None
+    """
+    Records that the user has been shown the first-run overlay, or chose not to follow it (ADR-197). Only the first time is kept; it cannot be taken back.
+    """
 
 
 class SignInSession(BaseModel):
