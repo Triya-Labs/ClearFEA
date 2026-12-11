@@ -2,12 +2,15 @@
 // Cut planes (M3.4, ADR-053): the section of a run's volume mesh by a plane, computed in the
 // browser from the run's mesh.bin (packages/spec/volume-mesh.md). A 10-node tetrahedron is
 // split into eight 4-node tetrahedra through its mid-edge nodes, so curved elements and the
-// mid-edge nodes' values take part, and each small tetrahedron is cut by the plane. Every
-// section vertex lies on an edge between two mesh nodes, so it is stored as those two nodes
-// and how far along it is: any nodal field (and the deformed shape) is then drawn on the
-// section by linear interpolation along that edge, without cutting again. Versions 1 to 3 of
-// the file are read; a version 3 block of hexahedra is refused with a plain message until
-// M20.7b cuts them (M20.4a, ADR-212).
+// mid-edge nodes' values take part, and each small tetrahedron is cut by the plane. A 20-node
+// hexahedron (M20.7b, ADR-220) is split the same way, through its sub-cells: a tetrahedron at
+// each corner and the solid of its twelve mid-edge nodes in between, split from the one with
+// the lowest node number, so that two hexahedra split the face they share alike. Every section
+// vertex lies on an edge between two mesh nodes, so it is stored as those two nodes and how far
+// along it is: any nodal field (and the deformed shape) is then drawn on the section by linear
+// interpolation along that edge, without cutting again. Versions 1 to 3 of the file are read; a
+// mesh may mix tetrahedra and 20-node hexahedra, body by body. A block of 8-node hexahedra is
+// refused with a plain message, as the result reader refuses it (ADR-216).
 
 const MAGIC = "CFVM";
 const VERSION = 3;
@@ -15,26 +18,34 @@ const VERSION = 3;
  * version 3 (M20.4a, ADR-212) has a header of its own, element blocks and interfaces. */
 const HEADER_BYTES = { 1: 32, 2: 40, 3: 48 } as const;
 
-/** The element types of a version 3 block, by type code (packages/spec/volume-mesh.md). */
-const ELEMENT_TYPES: Record<number, { name: string; nodes: number; order: 1 | 2; tetrahedron: boolean; reserved?: true }> = {
-  1: { name: "4-node tetrahedra", nodes: 4, order: 1, tetrahedron: true },
-  2: { name: "10-node tetrahedra", nodes: 10, order: 2, tetrahedron: true },
-  3: { name: "8-node hexahedra", nodes: 8, order: 1, tetrahedron: false },
-  4: { name: "20-node hexahedra", nodes: 20, order: 2, tetrahedron: false },
-  5: { name: "6-node wedges", nodes: 6, order: 1, tetrahedron: false, reserved: true },
-  6: { name: "15-node wedges", nodes: 15, order: 2, tetrahedron: false, reserved: true },
+/** The element types of a version 3 block, by type code (packages/spec/volume-mesh.md), and
+ * whether this viewer reads them. */
+const ELEMENT_TYPES: Record<number, { name: string; nodes: number; order: 1 | 2; read: boolean; reserved?: true }> = {
+  1: { name: "4-node tetrahedra", nodes: 4, order: 1, read: true },
+  2: { name: "10-node tetrahedra", nodes: 10, order: 2, read: true },
+  // No mesher makes them and the result reader refuses them (SPEC 4.10, ADR-210 reading 1).
+  3: { name: "8-node hexahedra", nodes: 8, order: 1, read: false },
+  4: { name: "20-node hexahedra", nodes: 20, order: 2, read: true },
+  5: { name: "6-node wedges", nodes: 6, order: 1, read: false, reserved: true },
+  6: { name: "15-node wedges", nodes: 15, order: 2, read: false, reserved: true },
 };
 
-/** The volume mesh as the cut needs it: nodes and element connectivity, 0-based. Tetrahedra
- * only: a version 3 file with a block of hexahedra is refused until M20.7b reads them. */
+/** Nodes per element of a 20-node hexahedron; 4 and 10 are the tetrahedra. */
+export const HEXAHEDRON_NODES = 20;
+
+/** The volume mesh as the cut needs it: nodes and element connectivity, 0-based. Element `e`'s
+ * nodes are `elements[start[e]]` up to, not including, `elements[start[e + 1]]`: 4 or 10 for a
+ * tetrahedron, 20 for a hexahedron (M20.7b), in Gmsh's node order. */
 export type VolumeMesh = {
   order: 1 | 2;
   nodeCount: number;
   elementCount: number;
   /** x, y, z per node, in metres. */
   positions: Float64Array;
-  /** 4 or 10 node indices per element, in Gmsh's node order. */
+  /** Every element's node indices, one after another, block by block. */
   elements: Uint32Array;
+  /** Where each element's nodes start in `elements`, and after the last, where they end. */
+  start: Uint32Array;
   /** Each body's run of elements, in ascending tag order (M3.6: hidden bodies are not cut). */
   bodies: { tag: number; firstElement: number; elementCount: number }[];
 };
@@ -87,7 +98,10 @@ export function parseVolumeMesh(buffer: ArrayBuffer): VolumeMesh {
   if (expected !== buffer.byteLength) throw broken(`its ${buffer.byteLength} bytes do not match its header`);
   const bodies: VolumeMesh["bodies"] = [];
   const bodiesStart = elementsStart + indexCount * 4;
+  // Each block's nodes per element; a version 1 or 2 file is tetrahedra of its order throughout.
+  const blockNodes: number[] = [];
   let next = 0;
+  let indices = 0;
   for (let k = 0; k < bodyCount; k++) {
     const at = bodiesStart + k * bodyBytes;
     const tag = view.getInt32(at, true);
@@ -97,17 +111,29 @@ export function parseVolumeMesh(buffer: ArrayBuffer): VolumeMesh {
       if (type === undefined || type.reserved) throw broken(`body ${tag} holds an element type no mesh holds yet`);
       if (type.nodes !== u32(at + 8) || type.order !== order) throw broken(`body ${tag}'s block does not match its element type`);
       if (firstElement !== next) throw broken(`body ${tag}'s block is out of order`);
-      if (!type.tetrahedron) {
+      if (!type.read) {
         throw new VolumeMeshError(
-          `Body ${tag} of this run's mesh is meshed with ${type.name}, which this viewer cannot yet cut, threshold or export.`,
+          `Body ${tag} of this run's mesh is meshed with ${type.name}, which this viewer cannot cut, threshold or export.`,
         );
       }
       next += count;
+      indices += count * type.nodes;
+      blockNodes.push(type.nodes);
     }
     if (firstElement + count > elementCount) throw broken(`body ${tag} runs past the last element`);
     bodies.push({ tag, firstElement, elementCount: count });
   }
-  if (v3 && (next !== elementCount || indexCount !== elementCount * npe)) throw broken("its blocks do not cover its elements");
+  if (v3 && (next !== elementCount || indices !== indexCount)) throw broken("its blocks do not cover its elements");
+  const start = new Uint32Array(elementCount + 1);
+  if (v3) {
+    let e = 0;
+    bodies.forEach((body, k) => {
+      const nodes = blockNodes[k] ?? npe;
+      for (let i = 0; i < body.elementCount; i++, e++) start[e + 1] = (start[e] ?? 0) + nodes;
+    });
+  } else {
+    for (let e = 0; e <= elementCount; e++) start[e] = e * npe;
+  }
   // The header keeps positions on an 8-byte boundary, so the arrays are views, not copies,
   // on a little-endian machine (every browser ClearFEA supports).
   const positions = new Float64Array(buffer, header, nodeCount * 3);
@@ -115,7 +141,7 @@ export function parseVolumeMesh(buffer: ArrayBuffer): VolumeMesh {
   for (let i = 0; i < elements.length; i++) {
     if ((elements[i] ?? 0) >= nodeCount) throw broken("an element uses a node that does not exist");
   }
-  return { order, nodeCount, elementCount, positions, elements, bodies };
+  return { order, nodeCount, elementCount, positions, elements, start, bodies };
 }
 
 /** A cut plane: the points x with normal · x = offset; the side normal · x > offset is cut away. */
@@ -149,6 +175,93 @@ const SUB_TETS = [
   [4, 8, 6, 5],
 ] as const;
 const LINEAR = [[0, 1, 2, 3]] as const;
+
+/** Gmsh's 20-node hexahedron: mid-edge node 8 + k lies on edge k (packages/spec/volume-mesh.md). */
+const HEX_EDGES = [
+  [0, 1],
+  [0, 3],
+  [0, 4],
+  [1, 2],
+  [1, 5],
+  [2, 3],
+  [2, 6],
+  [3, 7],
+  [4, 5],
+  [4, 7],
+  [5, 6],
+  [6, 7],
+] as const;
+
+/** A hexahedron's six faces by their corners, going round counter-clockwise seen from outside
+ * the element (Gmsh's local faces 0 to 5). */
+export const HEX_FACES = [
+  [0, 3, 2, 1],
+  [0, 1, 5, 4],
+  [0, 4, 7, 3],
+  [1, 2, 6, 5],
+  [2, 3, 7, 6],
+  [4, 5, 6, 7],
+] as const;
+
+/** The local mid-edge node of a 20-node hexahedron between two of its corners joined by an edge. */
+export function hexMid(a: number, b: number): number {
+  const k = HEX_EDGES.findIndex(([p, q]) => (p === a && q === b) || (p === b && q === a));
+  if (k < 0) throw new Error(`corners ${a} and ${b} of a hexahedron share no edge`);
+  return 8 + k;
+}
+
+/** The three mid-edge nodes next to each corner: with it, the small tetrahedron cut off at that
+ * corner; without it, a triangle of the solid of the twelve mid-edge nodes left in the middle. */
+const CORNER_MIDS = [0, 1, 2, 3, 4, 5, 6, 7].map((c) => HEX_EDGES.flatMap(([p, q], k) => (p === c || q === c ? [8 + k] : [])));
+
+/** The middle solid's other six faces: each face's four mid-edge nodes, going round it. */
+const MID_SQUARES = HEX_FACES.map((face) => face.map((a, i) => hexMid(a, face[(i + 1) % 4] ?? 0)));
+
+const flat = (tets: readonly (readonly number[])[]) => Uint8Array.from(tets.flat());
+/** Local nodes of each small tetrahedron, four by four, of the tetrahedra of each order. */
+const LINEAR_LOCAL = flat(LINEAR);
+const QUADRATIC_LOCAL = flat(SUB_TETS);
+const HEX_CORNERS_LOCAL = flat(CORNER_MIDS.map((mids, c) => [c, ...mids]));
+/** Small tetrahedra of a 20-node hexahedron: eight at its corners and fourteen in the middle. */
+export const HEX_SUB_TETS = 22;
+
+/**
+ * The small tetrahedra of the 20-node hexahedron whose nodes start at `base`, written four local
+ * node numbers each into `out`; returns how many. The eight corner tetrahedra leave a solid of
+ * the twelve mid-edge nodes (a cuboctahedron in a straight-sided element), bounded by the eight
+ * corner triangles and the six faces' middle quadrilaterals. That solid is split from its lowest
+ * numbered node v: a tetrahedron from v to each triangle not touching v, and two to each
+ * quadrilateral not touching v, split along the diagonal from its own lowest numbered node. Two
+ * hexahedra sharing a face hold the same quadrilateral there and split it along the same
+ * diagonal (the one touching v is split through v, which is also its lowest node), so their
+ * sections and iso-surfaces meet without a gap.
+ */
+export function hexSubTets(elements: Uint32Array, base: number, out: Uint8Array): number {
+  const node = (k: number) => elements[base + k] ?? 0;
+  let v = 8;
+  for (let k = 9; k < 20; k++) if (node(k) < node(v)) v = k;
+  out.set(HEX_CORNERS_LOCAL);
+  let n = 8;
+  const push = (a: number, b: number, c: number, d: number) => {
+    out[4 * n] = a;
+    out[4 * n + 1] = b;
+    out[4 * n + 2] = c;
+    out[4 * n + 3] = d;
+    n++;
+  };
+  for (const [a = 0, b = 0, c = 0] of CORNER_MIDS) {
+    if (a !== v && b !== v && c !== v) push(v, a, b, c);
+  }
+  for (const square of MID_SQUARES) {
+    if (square.includes(v)) continue;
+    let low = 0;
+    for (let i = 1; i < 4; i++) if (node(square[i] ?? 0) < node(square[low] ?? 0)) low = i;
+    const [w = 0, x = 0, y = 0, z = 0] = [0, 1, 2, 3].map((i) => square[(low + i) % 4]);
+    push(v, w, x, y);
+    push(v, w, y, z);
+  }
+  return n;
+}
 
 /** A growable typed array. */
 class Grow<T extends Uint32Array | Float32Array> {
@@ -269,8 +382,8 @@ function slice(
     triangles.push(turn < 0 ? b : c);
   };
 
-  const npe = mesh.order === 1 ? 4 : 10;
-  const tets = mesh.order === 1 ? LINEAR : SUB_TETS;
+  const { start } = mesh;
+  const hexLocal = new Uint8Array(4 * HEX_SUB_TETS);
   const above: number[] = [];
   const below: number[] = [];
   let elementsCut = 0;
@@ -280,7 +393,8 @@ function slice(
   }
   for (let e = 0; e < mesh.elementCount; e++) {
     if (hidden[e] === 1) continue;
-    const base = e * npe;
+    const base = start[e] ?? 0;
+    const npe = (start[e + 1] ?? 0) - base;
     // A node exactly on the plane counts as cut away, so every cut edge has one node on each side.
     let some = false;
     let all = true;
@@ -291,11 +405,13 @@ function slice(
     }
     if (!some || all) continue;
     elementsCut++;
-    for (const tet of tets) {
+    const local = npe === 4 ? LINEAR_LOCAL : npe === 10 ? QUADRATIC_LOCAL : hexLocal;
+    const tetCount = npe === HEXAHEDRON_NODES ? hexSubTets(elements, base, hexLocal) : local.length / 4;
+    for (let s = 0; s < tetCount; s++) {
       above.length = 0;
       below.length = 0;
-      for (const k of tet) {
-        const node = elements[base + k] ?? 0;
+      for (let i = 0; i < 4; i++) {
+        const node = elements[base + (local[4 * s + i] ?? 0)] ?? 0;
         ((distance[node] ?? 0) >= 0 ? above : below).push(node);
       }
       if (above.length === 0 || below.length === 0) continue;

@@ -46,7 +46,7 @@ The header is 48 bytes, so `positions` starts on an 8-byte boundary. Node and el
 
 The CalculiX family names the element's shape and nodes; which element is written (C3D20R or C3D20, for example) is the deck generator's choice. The wedge codes are reserved so they are never given to anything else; no mesh holds wedges at launch (SPEC 4.10, 5), and readers refuse a block of them as a file that is not valid. `nodesPerElement` repeats the type's node count, and a reader refuses a block where the two differ, or whose type is not of the header's order.
 
-A body is one block: all its elements are of one type. A reader that cannot take a type yet refuses the file with a plain message naming the body and the elements; until M20.5a (the deck generator), M20.7a (the result reader) and M20.7b (the viewer's cut planes, threshold and export), that is every reader but the format's own, for hexahedra.
+A body is one block: all its elements are of one type. A reader that cannot take a type yet refuses the file with a plain message naming the body and the elements. Since M20.5a (the deck generator), M20.7a (the result reader) and M20.7b (the viewer's cut planes, iso-surfaces, threshold and export, ADR-220) every reader takes 20-node hexahedra beside tetrahedra; 8-node hexahedra are refused by all but the format's own (no linear hexahedron at launch, SPEC 4.10).
 
 ### Node order and local faces
 
