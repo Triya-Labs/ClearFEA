@@ -47,8 +47,9 @@ export function kindInWords(kind: string): string {
 
 /**
  * A unit as letters alone: superscripts as digits, the micro sign and Greek mu as u, epsilon as
- * e, the degree sign or "deg" dropped, and the marks between factors (·, *, ., -, spaces, ^)
- * dropped. Case is kept.
+ * e, the degree sign as "deg", which is dropped before C or F alone ("degC", "°C" and "C" are one
+ * spelling, but "/s" is not °/s), and the marks between factors (·, *, ., -, spaces, ^) dropped.
+ * Case is kept.
  */
 export function spelling(unit: string): string {
   return unit
@@ -56,8 +57,9 @@ export function spelling(unit: string): string {
     .replace(/ε/g, "e")
     .replace(/²/g, "2")
     .replace(/³/g, "3")
-    .replace(/deg|[°º]/g, "")
-    .replace(/[·⋅*.\-^\s]/g, "");
+    .replace(/[·⋅*.\-^\s]/g, "")
+    .replace(/[°º]/g, "deg")
+    .replace(/deg(?=[CF])/g, "");
 }
 
 /** The table's unit of `kind` that `typed` names, as written or spelt in plain letters. */
@@ -91,8 +93,8 @@ export function shown(value: number): string {
 /**
  * Reads a field's text. `kind` is the field's quantity kind and `unit` the unit its list shows.
  * A bare number is a value in `unit` as typed; a number with a unit of `kind` is converted into
- * `unit` and kept to the fewest significant digits (at most 15) that hold its SI value to one part
- * in 10¹⁴, so the value stored is the value shown.
+ * `unit` and kept to the fewest significant digits that hold its SI value to one part in 10¹⁴ (15
+ * when no fewer do), so the value stored is the value shown.
  */
 export function readQuantity(text: string, kind: string, unit: string, table: UnitsTable = unitsTable): Reading {
   const trimmed = text.trim();
@@ -103,7 +105,8 @@ export function readQuantity(text: string, kind: string, unit: string, table: Un
   const number = Number(match?.[1]);
   const typed = (match?.[2] ?? "").trim();
   // No number, or a number whose exponent is still being typed ("2.1e").
-  if (match === null || /^[eE][+-]?$/.test(typed)) {
+  // A unit is never a sign or digits alone: "12-1/K" and "5 1" are typos, not 12 1/K and 5 (ratio).
+  if (match === null || /^[eE][+-]?$/.test(typed) || /^[+-]/.test(typed) || /^\d+$/.test(typed)) {
     return { kind: "problem", problem: `Enter a number, for example 210 or 2.1e5, or a number with its unit, for example 25 ${unit}.` };
   }
   if (!Number.isFinite(number)) return { kind: "problem", problem: "Enter a number small enough to be a value." };
@@ -117,13 +120,18 @@ export function readQuantity(text: string, kind: string, unit: string, table: Un
     }
     return { kind: "problem", problem: `${typed} is not a unit of ${words}. ${use}` };
   }
-  if (named === unit) return { kind: "value", value: number, typed: named, text: shown(number) };
+  // The field's own unit: the number as typed, stored and shown alike.
+  if (named === unit) return { kind: "value", value: number, typed: named, text: match[1] as string };
   if (!Object.hasOwn(table.kinds[kind]?.units ?? {}, unit)) {
     return { kind: "problem", problem: `This field's unit, ${unit}, is not in the units table. Choose a unit from the list first.` };
   }
   const si = toSi(number, named, kind, table);
   const exact = fromSi(si, unit, kind, table);
-  // The fewest significant digits whose value, back in SI, is the typed value's SI value.
+  if (!Number.isFinite(exact)) {
+    return { kind: "problem", problem: `${trimmed} is too large to hold once converted to ${unit}. Enter a smaller value.` };
+  }
+  // The fewest significant digits whose value, back in SI, is the typed value's SI value to 10⁻¹⁴;
+  // when not even 14 do, 15 are kept, which is within a few parts in 10¹⁵ of it.
   let value = Number(exact.toPrecision(DIGITS));
   for (let digits = 1; digits < DIGITS; digits++) {
     const short = Number(exact.toPrecision(digits));

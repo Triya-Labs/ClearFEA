@@ -501,6 +501,22 @@ describe("a value typed with its unit in a panel (M19.12c, ADR-206)", () => {
     expect(field("Global size").value).toBe("5.08");
   });
 
+  it("never stores a half-typed value when another node opens while the field is refused", async () => {
+    const { sent, state } = server();
+    render(<App />);
+    await open("Mesh 1");
+    fireEvent.focus(field("Global size"));
+    type("Global size", "25 m");
+    type("Global size", "25 mx");
+    expect(field("Global size").getAttribute("aria-invalid")).toBe("true");
+    await open("Supports");
+    await settle();
+    for (const spec of sent.specs) expect((spec as SimulationSpec).mesh.size).toEqual({ value: 5, unit: "mm" });
+    expect(state.spec.mesh.size).toEqual({ value: 5, unit: "mm" });
+    await open("Mesh 1");
+    expect(field("Global size").value).toBe("5");
+  });
+
   it("never stores a unit of another quantity", async () => {
     const { sent, state } = server();
     render(<App />);

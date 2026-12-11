@@ -148,4 +148,30 @@ describe("quantity input", () => {
     expect(field.value).toBe("25");
     expect(onChange).toHaveBeenLastCalledWith({ value: 25, unit: "in" });
   });
+
+  it("gives back the value it held before the edit while the text is refused", () => {
+    const onChange = vi.fn();
+    render(<Harness system="metric-mm" kind="length" initial={{ value: 5, unit: "mm" }} onChange={onChange} />);
+    const field = screen.getByLabelText("Value") as HTMLInputElement;
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: "25 m" } });
+    expect(onChange).toHaveBeenLastCalledWith({ value: 25000, unit: "mm" });
+    fireEvent.change(field, { target: { value: "25 mx" } });
+    expect(onChange).toHaveBeenLastCalledWith({ value: 5, unit: "mm" });
+    fireEvent.change(field, { target: { value: "25 mm" } });
+    expect(onChange).toHaveBeenLastCalledWith({ value: 25, unit: "mm" });
+    // After Enter the value stored is the one given back on a later refusal.
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.change(field, { target: { value: "30 q" } });
+    expect(onChange).toHaveBeenLastCalledWith({ value: 25, unit: "mm" });
+  });
+
+  it("refuses a value that overflows once converted, and reports nothing for it", () => {
+    const onChange = vi.fn();
+    render(<Harness system="metric-mm" kind="length" onChange={onChange} />);
+    const field = screen.getByLabelText("Value") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "1e306 ft" } });
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

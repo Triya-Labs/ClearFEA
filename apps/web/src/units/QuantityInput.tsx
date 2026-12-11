@@ -8,7 +8,7 @@
 // left. The worker converts the stored value to SI for the solver (ARCHITECTURE.md section 5).
 
 import { type Quantity, unitsTable } from "@clearfea/spec";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { readQuantity } from "./parse";
 import { type QuantityKind, useSystemUnit } from "./system";
 
@@ -57,9 +57,26 @@ export function QuantityInput({
   const converting = "converted" in checked && checked.converted !== undefined ? `= ${checked.converted} ${unit}` : undefined;
   const note = problem ?? converting ?? hint;
   const hintId = useId();
+  // The value the field held when the user began this edit (on focus, and again on Enter). While
+  // the text is refused the field gives that value back, never the value of the last keystroke that
+  // read cleanly: moving on with "25 mx" on screen, after "25 m" read as 25 m, must not store 25 m
+  // (ADR-206 item 8, refining ADR-204 item 5's "last valid value").
+  const before = useRef(value);
+  // Whether a value has been reported since `before` was taken.
+  const reported = useRef(false);
   const commit = (nextText: string, nextUnit: string) => {
     const next = check(nextText, kind, nextUnit, positive);
-    if ("value" in next) onChange(next.value === null ? null : { value: next.value, unit: nextUnit });
+    if ("value" in next) {
+      onChange(next.value === null ? null : { value: next.value, unit: nextUnit });
+      reported.current = true;
+    } else if (reported.current) {
+      onChange(before.current);
+      reported.current = false;
+    }
+  };
+  const begin = () => {
+    before.current = value;
+    reported.current = false;
   };
   // On Enter or leaving the field, a value typed with its unit is shown converted. The value was
   // reported converted as it was typed, so the panel's Enter stores what the field then shows.
@@ -80,8 +97,12 @@ export function QuantityInput({
             setText(event.target.value);
             commit(event.target.value, unit);
           }}
+          onFocus={begin}
           onKeyDown={(event) => {
-            if (event.key === "Enter") showConverted();
+            if (event.key !== "Enter") return;
+            showConverted();
+            // Enter stores what the field holds, so the next refusal gives back this value.
+            if (problem === undefined) begin();
           }}
           onBlur={showConverted}
         />

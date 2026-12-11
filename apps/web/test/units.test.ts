@@ -143,11 +143,14 @@ describe("typed units, against values worked by hand (M19.12c)", () => {
     expect(BY_HAND.map(({ kind, unit }) => `${kind} ${unit}`).sort()).toEqual(table.sort());
   });
 
-  it.each(BY_HAND)("2.5 $unit typed in the SI field of $kind", ({ kind, unit, si, offset = 0 }) => {
+  // The ratio's unit, "1", is digits alone and is never typed (a ratio is typed as a bare number).
+  const TYPED = BY_HAND.filter(({ unit }) => unit !== "1");
+
+  it.each(TYPED)("2.5 $unit typed in the SI field of $kind", ({ kind, unit, si, offset = 0 }) => {
     expectClose(readValue(`2.5 ${unit}`, kind, siOf(kind)), 2.5 * si + offset);
   });
 
-  it.each(BY_HAND)("the SI value of 2.5 $unit typed in a $unit field of $kind", ({ kind, unit, si, offset = 0 }) => {
+  it.each(TYPED)("the SI value of 2.5 $unit typed in a $unit field of $kind", ({ kind, unit, si, offset = 0 }) => {
     expectClose(readValue(`${2.5 * si + offset} ${siOf(kind)}`, kind, unit), 2.5);
   });
 
@@ -217,6 +220,28 @@ describe("typed units, against values worked by hand (M19.12c)", () => {
     }
     expect(readQuantity("1e400 mm", "length", "mm")).toMatchObject({ kind: "problem" });
     expect(readQuantity("1.2.3 mm", "length", "mm")).toMatchObject({ kind: "problem" });
+  });
+
+  it("refuses a value that overflows once converted", () => {
+    expect(readQuantity("1e306 ft", "length", "mm")).toEqual({
+      kind: "problem",
+      problem: "1e306 ft is too large to hold once converted to mm. Enter a smaller value.",
+    });
+    expect(readQuantity("1e308 GPa", "pressure", "Pa")).toMatchObject({ kind: "problem" });
+  });
+
+  it("never reads a sign or digits alone as a unit, nor a bare slash as degrees", () => {
+    expect(readQuantity("5 1", "ratio", "1")).toMatchObject({ kind: "problem" });
+    expect(readQuantity("12-1/K", "thermalExpansion", "1/K")).toMatchObject({ kind: "problem" });
+    expect(readQuantity("12 1/K", "thermalExpansion", "1/°C")).toMatchObject({ kind: "value", value: 12 });
+    // 1/s is not a unit of the table: "/s" must not quietly mean °/s, 57 times smaller than rad/s.
+    expect(unitNamed("/s", "angularVelocity")).toBeUndefined();
+    expect(unitNamed("deg/s", "angularVelocity")).toBe("°/s");
+  });
+
+  it("shows a number typed in the field's own unit as typed, as it is stored", () => {
+    const reading = readQuantity("1.2345678901234567 mm", "length", "mm");
+    expect(reading).toMatchObject({ kind: "value", value: 1.2345678901234567, text: "1.2345678901234567" });
   });
 
   it("reads empty text as no value", () => {
