@@ -48,6 +48,18 @@
         }
       }
     },
+    "Fingerprint": {
+      "description": "An entity's fingerprint from the engine's report of the import (SPEC 4.9 Identity, M20.2a): its centre, its size, its type and its neighbours, in metres. Stored beside the tag and used only to verify a hand-over, to re-map after a change of preparation (SPEC 3.8) and to replay a recipe on revised CAD; the tag stays the reference for which entity is which.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["centre", "size", "type", "neighbours"],
+      "properties": {
+        "centre": { "description": "Centre of mass of the body, face or edge, in metres.", "$ref": "#/$defs/Vector3" },
+        "size": { "description": "Volume of a body (cubic metres), area of a face (square metres) or length of an edge (metres).", "type": "number", "minimum": 0 },
+        "type": { "description": "solid for a body; for a face its surface type and for an edge its curve type, in Gmsh's names (Plane, Cylinder, Torus, BSpline surface; Line, Circle, BSpline curve).", "type": "string", "minLength": 1 },
+        "neighbours": { "description": "Tags of the entities of the same kind next to it: for a body, the bodies it touches or overlaps; for a face, the faces that share an edge with it; for an edge, the edges that share a vertex with it. Sorted.", "type": "array", "items": { "type": "integer" } }
+      }
+    },
     "TopologyBody": {
       "type": "object",
       "additionalProperties": false,
@@ -56,7 +68,8 @@
         "tag": { "type": "integer" },
         "name": { "description": "The body's name from the STEP file (its part's name), when the file gives one (M4.1, ADR-058). Absent for geometries imported before M4.1 and for unnamed bodies.", "type": "string", "minLength": 1 },
         "volume": { "description": "Cubic metres.", "type": "number" },
-        "faces": { "type": "array", "items": { "type": "integer" } }
+        "faces": { "type": "array", "items": { "type": "integer" } },
+        "fingerprint": { "description": "Absent for geometries imported before the engine (M20.2a).", "$ref": "#/$defs/Fingerprint" }
       }
     },
     "TopologyFace": {
@@ -70,7 +83,9 @@
         "area": { "description": "Square metres.", "type": "number" },
         "centroid": { "$ref": "#/$defs/Vector3" },
         "bbox": { "$ref": "#/$defs/BoundingBox" },
-        "bodies": { "type": "array", "items": { "type": "integer" } }
+        "bodies": { "type": "array", "items": { "type": "integer" } },
+        "radius": { "description": "Metres: the radius of a cylinder or a sphere, and the tube radius of a torus (the radius of a fillet that runs round a curved edge). Absent for every other surface type and for geometries imported before the engine (M20.2a).", "type": "number", "exclusiveMinimum": 0 },
+        "fingerprint": { "description": "Absent for geometries imported before the engine (M20.2a).", "$ref": "#/$defs/Fingerprint" }
       }
     },
     "TopologyEdge": {
@@ -88,7 +103,8 @@
           "type": "array",
           "items": { "type": "number" },
           "minItems": 6
-        }
+        },
+        "fingerprint": { "description": "Absent for geometries imported before the engine (M20.2a).", "$ref": "#/$defs/Fingerprint" }
       }
     },
     "TopologyBond": {
@@ -123,7 +139,17 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["gmsh", "occt"],
-          "properties": { "gmsh": { "type": "string" }, "occt": { "type": "string" } }
+          "properties": {
+            "gmsh": { "type": "string" },
+            "occt": { "description": "The OpenCASCADE Gmsh is built with.", "type": "string" },
+            "kernel": {
+              "description": "The engine's geometry kernel that read the file and handed it to Gmsh (M20.2a): its OCP bindings and the OpenCASCADE they wrap. Absent for geometries imported before the engine.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["ocp", "occt"],
+              "properties": { "ocp": { "type": "string" }, "occt": { "type": "string" } }
+            }
+          }
         },
         "bodies": { "type": "array", "items": { "$ref": "#/$defs/TopologyBody" } },
         "faces": { "type": "array", "items": { "$ref": "#/$defs/TopologyFace" } },

@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""STEP import with Gmsh: topology.json and the display mesh (ARCHITECTURE.md section 3).
+"""The topology of a STEP model in Gmsh, and the import's names (ARCHITECTURE.md section 3).
 
-The import follows ADR-023 and ADR-024: the declared length unit is read from the file
-(``step_units``), Gmsh is asked for metres (``Geometry.OCCTargetUnit = "M"``, its default
-is millimetres), and a unit the user corrects is applied by re-importing with
-``Geometry.OCCScaling``, never by scaling after import. Every later job that imports the
-same geometry must use ``import_options`` with the same scaling, or the face tags and
-measures in topology.json no longer describe what it meshes.
+The import itself runs through the engine, behind the adapter (``prep/``, M20.2a, ADR-215);
+``topology`` here is what both the import and the mesh job read from the model in Gmsh, so the
+mesh job's re-import is compared field for field with what the import wrote.
+
+The units follow ADR-023 and ADR-024: the declared length unit is read from the file
+(``step_units``), the model is read in metres, and a unit the user corrects is applied by
+importing again with a scaling (``Geometry.OCCScaling``), never by scaling after import. Every
+later job that imports the same geometry must use ``import_options`` with the same scaling, or
+the face tags and measures in topology.json no longer describe what it meshes.
 """
 
-import json
 import logging
 import math
 import re
@@ -29,9 +31,8 @@ from ..spec.geometry_schema import (
     UnitReading,
 )
 from ..units import default_table, to_si
-from .bonds import bond_tolerance, detect_bonds
-from .display import FacePatch, write_display
-from .step_units import Detection, StepFormatError, detect_length_unit
+from .display import FacePatch
+from .step_units import Detection
 
 #: Display tessellation: elements per 2*pi of curvature, and the largest triangle edge as a
 #: fraction of the model's bounding box diagonal (the values the M1.1 spike checked).
@@ -247,73 +248,11 @@ def tessellate(gmsh: ModuleType, size: float) -> list[FacePatch]:
 def import_geometry(step: Path, out_dir: Path, confirmed_unit: str | None) -> ImportOutput:
     """Imports ``step`` and writes topology.json and display.bin into ``out_dir``.
 
-    ``confirmed_unit`` is the unit the user says the file is in, or None to read the file
-    as it is. Raises ImportFailure when the file is the problem.
+    The import runs through the engine, behind the adapter (``prep.importing``, M20.2a); this
+    name stays for the spikes, benchmarks and tests that import a STEP file. ``confirmed_unit`` is
+    the unit the user says the file is in, or None to read the file as it is. Raises
+    ImportFailure when the file is the problem.
     """
-    text = step.read_text(encoding="utf-8", errors="replace")
-    try:
-        detection = detect_length_unit(text)
-    except StepFormatError:
-        raise ImportFailure(
-            "not_step",
-            "The file is not a STEP file: it does not start with ISO-10303-21 or has no DATA "
-            "section. Export the part from your CAD system as STEP (.step or .stp).",
-        ) from None
-    scaling = scaling_for(detection, confirmed_unit)
-    unit = UnitReading(
-        declared=detection.declared,
-        detected_unit=detection.unit.symbol if detection.unit else None,
-        problem=detection.problem,
-        reading_factor=detection.reading_factor,
-    )
-    out_dir.mkdir(parents=True, exist_ok=True)
-    with gmsh_session() as gmsh:
-        import_options(gmsh, scaling)
-        try:
-            gmsh.model.occ.importShapes(str(step))
-            gmsh.model.occ.synchronize()
-        except Exception as error:
-            log.info("Gmsh could not import %s: %s", step, error)
-            raise ImportFailure(
-                "step_unreadable",
-                "Gmsh could not read the STEP file. Check that the file is complete, then "
-                "export it again from your CAD system.",
-            ) from None
-        if not gmsh.model.getEntities(3):
-            raise ImportFailure(
-                "no_solids",
-                "The file contains no solid bodies. ClearFEA analyses solids only; export "
-                "the part as a solid body, not as surfaces.",
-            )
-        topo = topology(gmsh, unit, scaling)
-        try:
-            patches = tessellate(gmsh, topo.size)
-        except Exception as error:
-            log.info("Gmsh could not tessellate %s: %s", step, error)
-            raise ImportFailure(
-                "tessellation_failed",
-                "Gmsh could not draw the faces of this part. The geometry may have faces "
-                "that are broken or too small; repair them in your CAD system.",
-            ) from None
-        # Candidate bonds between touching bodies (M4.2, ADR-059), sampled on the tessellation.
-        tolerance = bond_tolerance(topo.size)
-        topo.bond_tolerance = tolerance
-        topo.bonds = detect_bonds(gmsh, topo.faces, patches, tolerance)
-    topology_path = out_dir / "topology.json"
-    document = topo.model_dump(mode="json", by_alias=True)
-    for body in document["bodies"]:
-        if body["name"] is None:
-            del body["name"]  # the schema has no null name: an unnamed body has none
-    topology_path.write_text(json.dumps(document), encoding="utf-8")
-    display_path = out_dir / "display.bin"
-    triangles = write_display(display_path, patches)
-    result = ImportResult(
-        unit=unit,
-        scaling=scaling,
-        bodies=len(topo.bodies),
-        faces=len(topo.faces),
-        size=topo.size,
-        bbox=topo.bbox,
-        display_triangles=triangles,
-    )
-    return ImportOutput(result, topology_path, display_path)
+    from ..prep.importing import import_geometry as through_the_engine
+
+    return through_the_engine(step, out_dir, confirmed_unit)

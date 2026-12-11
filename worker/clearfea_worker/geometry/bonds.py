@@ -97,15 +97,17 @@ def _contact(
     """Area of ``face`` within ``tolerance`` of ``other`` and the largest distance over it.
 
     A triangle counts when its three vertices (which lie on the face) and its centroid (moved
-    onto the face) are all within the tolerance of the other face's surface, and the centroid
-    lands inside the other face's boundary. Requiring every vertex keeps out triangles that only
-    cross the other face along a line, as at an edge or a line contact.
+    onto the face) are all within the tolerance of the other face's surface, and all four land
+    inside the other face's boundary (or on it). Requiring every vertex near keeps out triangles
+    that only cross the other face along a line, as at an edge or a line contact; requiring every
+    vertex inside keeps out triangles that cross the other face's boundary, so the area is never
+    more than the overlap, whichever way the tessellation happens to fall (M20.2a, ADR-215).
     """
     areas = triangle_areas(patch)
     total = sum(areas)
     if total <= 0:
         return 0.0, 0.0
-    near, _ = _distances(gmsh, other, [float(c) for c in patch.positions])
+    near, corners_landed = _distances(gmsh, other, [float(c) for c in patch.positions])
     on_face, _ = gmsh.model.getClosestPoint(2, face, triangle_centroids(patch))
     middle, landed = _distances(gmsh, other, [float(c) for c in on_face])
     t = patch.triangles
@@ -114,7 +116,11 @@ def _contact(
     for k, weight in enumerate(areas):
         corners = [near[t[3 * k + j]] for j in range(3)]
         worst = max(*corners, middle[k])
-        if worst <= tolerance and gmsh.model.isInside(2, other, landed[3 * k : 3 * k + 3]):
+        if worst <= tolerance and all(
+            gmsh.model.isInside(2, other, point)
+            for point in [landed[3 * k : 3 * k + 3]]
+            + [corners_landed[3 * v : 3 * v + 3] for v in t[3 * k : 3 * k + 3]]
+        ):
             touching += weight
             gap = max(gap, worst)
     # Scale from the flat triangles to the face's own area.

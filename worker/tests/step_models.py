@@ -63,6 +63,18 @@ def _write(path: Path, build: str) -> Path:
             inner = occ.addCylinder(0, 0, 99, 0, 0, 102, 200)
             (cut,), _ = occ.cut([(3, ring)], [(3, inner)])
             occ.intersect([cut], [(3, occ.addBox(150, -60, 90, 200, 120, 120))])
+        elif build == "rounded_post":
+            # Face radii (M20.2a): a 40 mm diameter post, 50 mm tall, whose top edge is rounded
+            # with a 3 mm fillet (a torus of tube radius 3 mm), and apart from it a 10 mm ball.
+            post = occ.addCylinder(0, 0, 0, 0, 0, 50, 20)
+            occ.synchronize()
+            top = [
+                c
+                for _, c in gmsh.model.getEntities(1)
+                if abs(gmsh.model.getBoundingBox(1, c)[2] - 50) < 1e-6
+            ]
+            occ.fillet([post], top, [3])
+            occ.addSphere(100, 0, 25, 5)
         elif build == "cylinder_on_plate":
             # A 20 mm rod lying on a plate: a line contact, not a bond.
             occ.addBox(0, 0, 0, 100, 100, 10)
@@ -105,6 +117,11 @@ def bond_model(path: Path, build: str) -> Path:
     """A multi-body model for bond detection (M4.2): ``block_on_plate``, ``blocks_with_gap``,
     ``pin_in_hole``, ``pad_on_shell`` or ``cylinder_on_plate``."""
     return _write(path, build)
+
+
+def rounded_post(path: Path) -> Path:
+    """A post with a filleted top edge and a ball beside it: cylinder, torus and sphere faces."""
+    return _write(path, "rounded_post")
 
 
 def plate_surface(path: Path) -> Path:

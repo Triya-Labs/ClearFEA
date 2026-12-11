@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""ClearFEA's own child of an import: the hand-over check and ClearFEA's files (M20.2a, ADR-215).
+
+Usage: ``python -m clearfea_worker.prep.finish <job_dir>``, after the engine's geometry worker has
+written its report (``out/topology.json``) for the same job folder. The model is read again the
+way the engine read it (the engine's own route, as its mesh jobs do), every entity of the report
+is verified against it (`handover.py`), and then:
+
+- ``topology.json``: ClearFEA's topology of the model (`geometry.importer.topology`, the function
+  the mesh job compares against), with the engine's names, each entity's fingerprint and each
+  face's radius, and the candidate bonds (M4.2) found on it;
+- ``display.bin``: ClearFEA's display tessellation of the verified model, the one it drew before
+  the engine (``geometry.importer.tessellate``). The candidate bonds are measured on it, so a
+  change of tessellation is a change of the bonds and is a task of its own (ADR-215).
+
+Events go to stdout as JSON lines, as the engine's workers write them (`child.py`). A failure is
+an ``error`` event with ``category``, ``cause`` and ``message``.
+"""
+
+import json
+import sys
+import traceback
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+from ..geometry.bonds import bond_tolerance, detect_bonds
+from ..geometry.display import write_display
+from ..geometry.importer import tessellate, topology
+from ..spec.geometry_schema import Kernel, Topology, UnitReading
+from . import handover
+from .child import emit
+from .fingerprint import body_names, fingerprints
+
+#: Names of the files the engine's geometry worker writes into its out_dir.
+ENGINE_REPORT = "topology.json"
+#: ClearFEA's part of the job folder, written by the adapter before the children run.
+CLEARFEA_INPUT = "clearfea.json"
+#: Fields of topology.json that the schema leaves out rather than null.
+_LEFT_OUT_WHEN_NONE = ("name", "radius", "fingerprint", "kernel", "bonds", "bondTolerance")
+
+
+class Failure(Exception):
+    def __init__(self, category: str, cause: str, message: str) -> None:
+        super().__init__(message)
+        self.category = category
+        self.cause = cause
+        self.message = message
+
+
+def _parallel(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
+    na = sum(x * x for x in a) ** 0.5
+    nb = sum(y * y for y in b) ** 0.5
+    return abs(dot) / (na * nb) if na > 0 and nb > 0 else 0.0
+
+
+def face_radius(gmsh: ModuleType, tag: int, kind: str) -> float | None:
+    """The radius of a cylinder or a sphere, or the tube radius of a torus; None for others.
+
+    Read from the surface's principal curvatures at the middle of its parameter range, which
+    OpenCASCADE evaluates exactly on analytic surfaces. On a torus the tube's curvature is the one
+    along the second parameter (OpenCASCADE's V runs round the tube).
+    """
+    if kind not in ("Cylinder", "Sphere", "Torus"):
+        return None
+    lo, hi = gmsh.model.getParametrizationBounds(2, tag)
+    uv = [(float(lo[0]) + float(hi[0])) / 2, (float(lo[1]) + float(hi[1])) / 2]
+    k_max, k_min, d_max, d_min = gmsh.model.getPrincipalCurvatures(tag, uv)
+    curvatures = [abs(float(k_max[0])), abs(float(k_min[0]))]
+    if kind == "Torus":
+        along_v = [float(c) for c in gmsh.model.getDerivative(2, tag, uv)[3:6]]
+        directions = [[float(c) for c in d_max[:3]], [float(c) for c in d_min[:3]]]
+        curvature = max(
+            zip(curvatures, directions, strict=True), key=lambda kd: _parallel(kd[1], along_v)
+        )[0]
+    else:
+        curvature = max(curvatures)
+    return 1.0 / curvature if curvature > 0 else None
+
+
+def _dropped_nones(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            k: _dropped_nones(v)
+            for k, v in value.items()
+            if not (v is None and k in _LEFT_OUT_WHEN_NONE)
+        }
+    if isinstance(value, list):
+        return [_dropped_nones(v) for v in value]
+    return value
+
+
+def document(topo: Topology) -> dict[str, Any]:
+    """topology.json's content: the schema leaves an absent name, radius or fingerprint out."""
+    return _dropped_nones(topo.model_dump(mode="json", by_alias=True))
+
+
+def finish(job_dir: Path) -> dict[str, Any]:
+    import gmsh
+
+    from mesh0_mesher.models import HealingSettings
+    from mesh0_mesher.worker.geometry_io import init_gmsh, load_geometry
+    from mesh0_mesher.worker.geometry_worker import gmsh_rows
+
+    engine_input = json.loads((job_dir / "input.json").read_text())
+    ours = json.loads((job_dir / CLEARFEA_INPUT).read_text())
+    engine_out = Path(engine_input["out_dir"])
+    out_dir = Path(ours["out_dir"])
+    report = json.loads((engine_out / ENGINE_REPORT).read_text())
+    healing = HealingSettings.model_validate(engine_input["healing"])
+    unit = UnitReading.model_validate(ours["unit"])
+    scaling = float(ours["scaling"])
+
+    init_gmsh(threads=1)
+    try:
+        gmsh.model.add("clearfea")
+        emit(
+            "progress",
+            progress=0,
+            phase="check",
+            message="Reading the model again for the hand-over check",
+        )
+        notes = load_geometry(
+            engine_input["source_path"],
+            healing,
+            log=lambda text, level="info": None,
+            route=report.get("kernel"),
+            threads=1,
+        )
+        problems = handover.mismatches(report, gmsh_rows(notes), float(report["diagonal"]))
+        if problems:
+            raise Failure(
+                "platform_fault",
+                "handover_mismatch",
+                "The engine's report of this import does not describe the model ClearFEA read "
+                f"again ({len(problems)} differences, first: {problems[0]}). This is a fault in "
+                "ClearFEA, not in your file; the import uses no solver time. Try the upload again "
+                "later.",
+            )
+        emit(
+            "log",
+            level="info",
+            text=f"Hand-over verified: {len(report['bodies'])} bodies, "
+            f"{len(report['faces'])} faces, {len(report['edges'])} edges, "
+            f"{len(report['vertices'])} vertices within {handover.RTOL:g}",
+        )
+
+        topo = topology(gmsh, unit, scaling)
+        kernel = report.get("kernel") or {}
+        if kernel.get("ocp") and kernel.get("occt"):
+            topo.software.kernel = Kernel(ocp=str(kernel["ocp"]), occt=str(kernel["occt"]))
+        prints = fingerprints(report)
+        names = body_names(report["bodies"])
+        for body in topo.bodies:
+            body.name = names.get(body.tag)
+            body.fingerprint = prints["bodies"].get(body.tag)
+        for face in topo.faces:
+            face.fingerprint = prints["faces"].get(face.tag)
+            face.radius = face_radius(gmsh, face.tag, face.gmsh_type)
+        for edge in topo.edges or []:
+            edge.fingerprint = prints["edges"].get(edge.tag)
+
+        try:
+            ordered = tessellate(gmsh, topo.size)
+        except Exception as error:
+            raise Failure(
+                "user_fault",
+                "tessellation_failed",
+                "Gmsh could not draw the faces of this part. The geometry may have faces "
+                f"that are broken or too small; repair them in your CAD system. ({error})",
+            ) from None
+        emit(
+            "progress",
+            progress=50,
+            phase="bonds",
+            message="Finding touching faces of different bodies",
+        )
+        topo.bond_tolerance = bond_tolerance(topo.size)
+        topo.bonds = detect_bonds(gmsh, topo.faces, ordered, topo.bond_tolerance)
+    finally:
+        gmsh.finalize()
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "topology.json").write_text(json.dumps(document(topo)), encoding="utf-8")
+    triangles = write_display(out_dir / "display.bin", ordered)
+    return {
+        "bodies": len(topo.bodies),
+        "faces": len(topo.faces),
+        "triangles": triangles,
+        "size": topo.size,
+        "bbox": topo.bbox,
+    }
+
+
+def main(argv: list[str]) -> int:
+    job_dir = Path(argv[1])
+    try:
+        summary = finish(job_dir)
+    except Failure as failure:
+        emit("error", error=failure.message, category=failure.category, cause=failure.cause)
+        return 3
+    except Exception as error:  # reported to the parent, which fails the job as a platform fault
+        emit("error", error=f"{type(error).__name__}: {error}", traceback=traceback.format_exc())
+        return 2
+    emit("result", **summary)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

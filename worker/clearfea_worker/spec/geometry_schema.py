@@ -59,6 +59,33 @@ class UnitReading(BaseModel):
     """
 
 
+class Fingerprint(BaseModel):
+    """
+    An entity's fingerprint from the engine's report of the import (SPEC 4.9 Identity, M20.2a): its centre, its size, its type and its neighbours, in metres. Stored beside the tag and used only to verify a hand-over, to re-map after a change of preparation (SPEC 3.8) and to replay a recipe on revised CAD; the tag stays the reference for which entity is which.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    centre: Vector3
+    """
+    Centre of mass of the body, face or edge, in metres.
+    """
+    size: Annotated[float, Field(ge=0.0)]
+    """
+    Volume of a body (cubic metres), area of a face (square metres) or length of an edge (metres).
+    """
+    type: Annotated[str, Field(min_length=1)]
+    """
+    solid for a body; for a face its surface type and for an edge its curve type, in Gmsh's names (Plane, Cylinder, Torus, BSpline surface; Line, Circle, BSpline curve).
+    """
+    neighbours: list[int]
+    """
+    Tags of the entities of the same kind next to it: for a body, the bodies it touches or overlaps; for a face, the faces that share an edge with it; for an edge, the edges that share a vertex with it. Sorted.
+    """
+
+
 class TopologyBody(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -74,6 +101,10 @@ class TopologyBody(BaseModel):
     Cubic metres.
     """
     faces: list[int]
+    fingerprint: Fingerprint | None = None
+    """
+    Absent for geometries imported before the engine (M20.2a).
+    """
 
 
 class TopologyFace(BaseModel):
@@ -94,6 +125,14 @@ class TopologyFace(BaseModel):
     centroid: Vector3
     bbox: BoundingBox
     bodies: list[int]
+    radius: Annotated[float | None, Field(gt=0.0)] = None
+    """
+    Metres: the radius of a cylinder or a sphere, and the tube radius of a torus (the radius of a fillet that runs round a curved edge). Absent for every other surface type and for geometries imported before the engine (M20.2a).
+    """
+    fingerprint: Fingerprint | None = None
+    """
+    Absent for geometries imported before the engine (M20.2a).
+    """
 
 
 class TopologyEdge(BaseModel):
@@ -118,6 +157,10 @@ class TopologyEdge(BaseModel):
     points: Annotated[list[float], Field(min_length=6)]
     """
     x, y, z of each polyline point in turn, in metres; a closed edge repeats its first point at the end.
+    """
+    fingerprint: Fingerprint | None = None
+    """
+    Absent for geometries imported before the engine (M20.2a).
     """
 
 
@@ -148,6 +191,19 @@ class TopologyBond(BaseModel):
     """
 
 
+class Kernel(BaseModel):
+    """
+    The engine's geometry kernel that read the file and handed it to Gmsh (M20.2a): its OCP bindings and the OpenCASCADE they wrap. Absent for geometries imported before the engine.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    ocp: str
+    occt: str
+
+
 class Software(BaseModel):
     """
     Versions that produced the tags. Tags are only stable for the same file and the same versions.
@@ -159,6 +215,13 @@ class Software(BaseModel):
     )
     gmsh: str
     occt: str
+    """
+    The OpenCASCADE Gmsh is built with.
+    """
+    kernel: Kernel | None = None
+    """
+    The engine's geometry kernel that read the file and handed it to Gmsh (M20.2a): its OCP bindings and the OpenCASCADE they wrap. Absent for geometries imported before the engine.
+    """
 
 
 class Topology(BaseModel):
