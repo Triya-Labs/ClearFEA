@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The signed-in user's preparations of a geometry (M20.3c, SPEC 3.8 rules 4 and 8; ADR-224):
+// preview and apply a prep recipe, each a `prepare` job in the light lane that draws no solver
+// time; follow such a job; list the geometry's preparations with their recipes; make one current;
+// read a preparation's own topology and display mesh. Mounted under /api/geometries beside the
+// geometry's own routes. Shapes: packages/spec/schemas/prep-recipe.schema.json and jobs.schema.json.
+
+import {
+  type HealingOptions,
+  type MakeCurrentRequest,
+  type PreparationListResponse,
+  type PreparationView,
+  type PrepareJobResponse,
+  type PrepRecipe,
+  validateHealingOptions,
+  validateMakeCurrentRequest,
+} from "@clearfea/spec";
+import { Hono } from "hono";
+import { readBody } from "../body";
+import { type Geometry, geometryKey, getGeometry } from "../db/geometries";
+import { createJob, getJob, type Job } from "../db/jobs";
+import {
+  makeCurrent,
+  type Preparation,
+  type PreparationFile,
+  preparationHistory,
+  preparationKey,
+  preparationOfJob,
+} from "../db/preparations";
+import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
+import { prepareProblem } from "../jobs/outcome";
+import { MAX_RECIPE_BYTES, readRecipe, withImportHealing } from "../jobs/recipe";
+import { jobWait } from "../jobs/wait";
+import { requestMeta, seamOf } from "../seam";
+import { requireUser, type SessionEnv } from "../session";
+import { view as jobView } from "./jobs";
+import { refusesInTrash } from "./trash";
+
+export const preparations = new Hono<SessionEnv>();
+
+preparations.use("*", requireUser);
+
+const NOT_FOUND = "There is no geometry with that id in your account.";
+const NO_PREPARATION = "This geometry has no preparation with that id.";
+const NO_JOB = "This geometry has no prepare job with that id.";
+
+function preparationView(preparation: Preparation, currentId: string | null): PreparationView {
+  return {
+    id: preparation.id,
+    geometryId: preparation.geometryId,
+    number: preparation.number,
+    recipe: preparation.recipe as PrepRecipe | null,
+    jobId: preparation.jobId,
+    current: preparation.id === currentId,
+    bodyCount: preparation.bodyCount,
+    faceCount: preparation.faceCount,
+    size: preparation.size,
+    bbox: preparation.bbox,
+    createdAt: preparation.createdAt,
+  };
+}
+
+async function listAnswer(db: D1Database, userId: string, geometryId: string): Promise<PreparationListResponse> {
+  const history = await preparationHistory(db, userId, geometryId);
+  return {
+    preparations: history.preparations.map((p) => preparationView(p, history.currentId)),
+    currentPreparationId: history.currentId,
+  };
+}
+
+/** The answer about one prepare job: its state, and once it ends, its result or what stopped it. */
+async function jobAnswer(env: SessionEnv["Bindings"], userId: string, job: Job): Promise<PrepareJobResponse> {
+  const wait = await jobWait(env, userId, job.id);
+  const problem = prepareProblem(job);
+  return {
+    job: { ...jobView(job), ...(problem !== null && { failureMessage: problem }) },
+    ...(wait && { wait }),
+    preview: job.params?.preview !== false,
+    result: job.status === "succeeded" && typeof job.result === "object" ? (job.result as Record<string, unknown>) : null,
+    preparationId: job.params?.preview === false ? await preparationOfJob(env.DB, userId, job.id) : null,
+  };
+}
+
+/**
+ * The healing options the geometry's import took (SPEC 3.1, M20.2b), as its topology records
+ * them; null when it took none or was imported before they were recorded. Read from the file, so
+ * a copy of a geometry, which names no import job, carries its original's.
+ */
+async function importHealing(files: R2Bucket, geometry: Geometry): Promise<HealingOptions | null> {
+  const object = await files.get(geometryKey(geometry.spaceId, geometry.id, "topology.json"));
+  if (object === null) return null;
+  // Only the options are read and checked: a large model's topology is megabytes of faces.
+  const topology = (await object.json()) as { healing?: { options?: unknown } } | null;
+  const options = validateHealingOptions(topology?.healing?.options);
+  return options.ok ? options.value : null;
+}
+
+/** Why a geometry cannot be prepared now, or null when it can. */
+function notPreparable(geometry: Geometry): string | null {
+  if (geometry.status === "importing") return "The file is still being imported. Prepare it when the import has finished.";
+  if (geometry.status === "failed") return "The import failed, so there is no geometry to prepare. Upload the file again.";
+  if (geometry.status !== "ready" || geometry.confirmedUnit === null) {
+    return "Confirm the geometry's length unit before preparing it: a recipe is applied at that unit.";
+  }
+  return null;
+}
+
+/** Queues a prepare job for the recipe in the request: an applied recipe, or a preview of it. */
+function prepare(preview: boolean) {
+  return async (c: import("hono").Context<SessionEnv>) => {
+    const declared = Number(c.req.header("Content-Length") ?? Number.NaN);
+    if (Number.isFinite(declared) && declared > MAX_RECIPE_BYTES) {
+      return c.json({ error: `A recipe's request may hold at most ${MAX_RECIPE_BYTES / 1024} KiB.` }, 413);
+    }
+    if (!/^application\/json\s*(;|$)/i.test(c.req.header("Content-Type") ?? "")) {
+      return c.json({ error: "Send the PrepareRequest as JSON with the header Content-Type: application/json." }, 400);
+    }
+    const text = await c.req.text();
+    if (new TextEncoder().encode(text).byteLength > MAX_RECIPE_BYTES) {
+      return c.json({ error: `A recipe's request may hold at most ${MAX_RECIPE_BYTES / 1024} KiB.` }, 413);
+    }
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return c.json({ error: "The request body must be JSON (a PrepareRequest)." }, 400);
+    }
+    if (typeof body !== "object" || body === null || Array.isArray(body) || Object.keys(body).some((key) => key !== "recipe")) {
+      return c.json({ error: 'The request body is a PrepareRequest: { "recipe": { "version": 1, "steps": [...] } }.' }, 400);
+    }
+    const read = readRecipe((body as { recipe?: unknown }).recipe);
+    if ("error" in read) return c.json({ error: read.error }, 400);
+    const geometry = await getGeometry(c.env.DB, c.var.userId, c.req.param("id") ?? "");
+    // Another user's geometry answers exactly like a missing one, so ids reveal nothing.
+    if (geometry === null) return c.json({ error: NOT_FOUND }, 404);
+    const why = notPreparable(geometry);
+    if (why !== null) return c.json({ error: why }, 409);
+    const full = await queueRefusal(
+      seamOf(c).ext,
+      c.env,
+      { userId: c.var.userId, type: "prepare", geometrySha256: geometry.sha256 },
+      requestMeta(c.req.raw),
+    );
+    if (full !== null) return refused(c, full);
+    const recipe = withImportHealing(read.recipe, await importHealing(c.env.FILES, geometry));
+    const job = await createJob(c.env.DB, c.var.userId, "prepare", geometry.id, {
+      confirmedUnit: geometry.confirmedUnit,
+      recipe,
+      preview,
+    });
+    return c.json((await jobAnswer(c.env, c.var.userId, job)) satisfies PrepareJobResponse, 201);
+  };
+}
+
+preparations.get("/:id/preparations", async (c) => {
+  const geometry = await getGeometry(c.env.DB, c.var.userId, c.req.param("id"));
+  if (geometry === null) return c.json({ error: NOT_FOUND }, 404);
+  return c.json((await listAnswer(c.env.DB, c.var.userId, geometry.id)) satisfies PreparationListResponse);
+});
+
+preparations.post("/:id/preparations", launchesMachines, refusesInTrash("geometry"), prepare(false));
+
+preparations.post("/:id/preparations/preview", launchesMachines, refusesInTrash("geometry"), prepare(true));
+
+preparations.get("/:id/prepare-jobs/:jobId", async (c) => {
+  const job = await getJob(c.env.DB, c.var.userId, c.req.param("jobId"));
+  if (job === null || job.type !== "prepare" || job.targetId !== c.req.param("id")) return c.json({ error: NO_JOB }, 404);
+  return c.json((await jobAnswer(c.env, c.var.userId, job)) satisfies PrepareJobResponse);
+});
+
+preparations.put("/:id/preparations/current", refusesInTrash("geometry"), async (c) => {
+  const body = await readBody(c.req.raw, validateMakeCurrentRequest, "MakeCurrentRequest", "prep-recipe.schema.json");
+  if ("error" in body) return c.json({ error: body.error }, 400);
+  const { preparationId }: MakeCurrentRequest = body.value;
+  const geometry = await getGeometry(c.env.DB, c.var.userId, c.req.param("id"));
+  if (geometry === null) return c.json({ error: NOT_FOUND }, 404);
+  if (!(await makeCurrent(c.env.DB, c.var.userId, geometry.id, preparationId))) return c.json({ error: NO_PREPARATION }, 404);
+  return c.json((await listAnswer(c.env.DB, c.var.userId, geometry.id)) satisfies PreparationListResponse);
+});
+
+/** One of a preparation's files: its own, for one a recipe made, else its geometry's. */
+async function preparationFile(
+  c: { env: SessionEnv["Bindings"]; var: SessionEnv["Variables"] },
+  geometryId: string,
+  preparationId: string,
+  file: Exclude<PreparationFile, "model.brep">,
+  contentType: string,
+): Promise<Response> {
+  const geometry = await getGeometry(c.env.DB, c.var.userId, geometryId);
+  if (geometry === null) return Response.json({ error: NOT_FOUND }, { status: 404 });
+  const { preparations: all } = await preparationHistory(c.env.DB, c.var.userId, geometry.id);
+  const preparation = all.find((p) => p.id === preparationId);
+  if (preparation === undefined) return Response.json({ error: NO_PREPARATION }, { status: 404 });
+  const key =
+    preparation.folder === null
+      ? geometryKey(geometry.spaceId, geometry.id, file)
+      : preparationKey(geometry.spaceId, geometry.id, preparation.folder, file);
+  const object = await c.env.FILES.get(key);
+  if (object === null) {
+    return Response.json({ error: `The ${file} of this preparation is missing from storage. Apply its recipe again.` }, { status: 500 });
+  }
+  return new Response(object.body, { headers: { "Content-Type": contentType, "Content-Length": String(object.size) } });
+}
+
+preparations.get("/:id/preparations/:preparationId/topology", (c) =>
+  preparationFile(c, c.req.param("id"), c.req.param("preparationId"), "topology.json", "application/json"),
+);
+
+preparations.get("/:id/preparations/:preparationId/display", (c) =>
+  preparationFile(c, c.req.param("id"), c.req.param("preparationId"), "display.bin", "application/octet-stream"),
+);

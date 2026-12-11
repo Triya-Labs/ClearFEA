@@ -6,6 +6,7 @@ import type { AdminJob } from "@clearfea/spec";
 export const JOB_TYPE_NAMES: Record<AdminJob["type"], string> = {
   noop: "No-op",
   import: "Import",
+  prepare: "Prepare",
   mesh: "Mesh",
   solve: "Solve",
   report: "Report",

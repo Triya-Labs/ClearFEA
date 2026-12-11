@@ -32,6 +32,7 @@ import { provision } from "./jobs/provision";
 import { admin } from "./routes/admin";
 import { examples } from "./routes/examples";
 import { geometries } from "./routes/geometries";
+import { preparations } from "./routes/preparations";
 import { jobs } from "./routes/jobs";
 import { materials } from "./routes/materials";
 import { meshes } from "./routes/meshes";
@@ -140,6 +141,7 @@ export function buildApp(ext: Extensions): Hono<{ Bindings: Env }> {
   app.route("/api/projects", home);
   app.route("/api/folders", folders);
   app.route("/api/geometries", geometries);
+  app.route("/api/geometries", preparations);
   app.route("/api/simulations", simulations);
   app.route("/api/materials", materials);
   app.route("/api/meshes", meshes);

@@ -94,6 +94,7 @@ export async function lastPausedAt(db: D1Database): Promise<string | null> {
 const JOB_NAME: Record<Job["type"], string> = {
   noop: "A no-op job",
   import: "An import",
+  prepare: "A prepare job",
   mesh: "A mesh job",
   solve: "A solve",
   report: "A report job",

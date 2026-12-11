@@ -41,6 +41,7 @@ export type Message = {
 export const JOB_SOURCES: Record<JobType, string> = {
   noop: "Test job",
   import: "Import",
+  prepare: "Prepare",
   mesh: "Mesh",
   solve: "Run",
   report: "Report",

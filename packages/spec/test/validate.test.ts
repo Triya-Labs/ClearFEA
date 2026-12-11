@@ -44,7 +44,7 @@ describe("generated validators", () => {
   });
 
   it("export enum values in schema order", () => {
-    expect(JobTypeValues).toEqual(["noop", "import", "mesh", "solve", "report"]);
+    expect(JobTypeValues).toEqual(["noop", "import", "prepare", "mesh", "solve", "report"]);
   });
 });
 

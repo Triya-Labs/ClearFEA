@@ -654,7 +654,7 @@ def test_the_prepare_job_uploads_the_preparation_s_files(
 
     context = JobContext()
     context.files = Files()  # type: ignore[assignment]
-    result = jobs.NOT_YET_CLAIMED["prepare"](Job(), context)  # type: ignore[arg-type]
+    result = jobs.HANDLERS["prepare"](Job(), context)  # type: ignore[arg-type]
     assert set(uploaded) == {"topology.json", "display.bin", "model.brep"}
     assert result["bodies"] == 2 and result["preview"] is False
     assert math.isclose(result["scaling"], 1.0)
@@ -668,7 +668,7 @@ def test_bad_prepare_parameters_fail_as_the_platform_s(tmp_path: Path) -> None:
 
     context = JobContext()
     with pytest.raises(JobFailure) as failure:
-        jobs.NOT_YET_CLAIMED["prepare"](Job(), context)  # type: ignore[arg-type]
+        jobs.HANDLERS["prepare"](Job(), context)  # type: ignore[arg-type]
     assert (failure.value.category, failure.value.cause) == ("platform_fault", "bad_params")
 
 

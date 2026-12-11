@@ -15,6 +15,7 @@ import { usePolling } from "../jobs/usePolling";
 const TYPE_LABELS: Record<JobType, string> = {
   noop: "Test job",
   import: "Import",
+  prepare: "Prepare",
   mesh: "Mesh",
   solve: "Run",
   report: "Report",

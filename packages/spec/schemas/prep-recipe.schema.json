@@ -264,6 +264,49 @@
         "displayTriangles": { "type": "integer", "minimum": 1 },
         "steps": { "type": "array", "items": { "$ref": "#/$defs/PrepStepOutcome" } }
       }
+    },
+    "PrepareRequest": {
+      "description": "Body of POST /api/geometries/{id}/preparations (apply) and /preparations/preview (M20.3c): the whole recipe of the new preparation, applied to the geometry's file as uploaded. Without a heal step it takes the geometry's import's healing options as its first step, so a file healed at import is healed the same way.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recipe"],
+      "properties": { "recipe": { "$ref": "#/$defs/PrepRecipe" } }
+    },
+    "MakeCurrentRequest": {
+      "description": "Body of PUT /api/geometries/{id}/preparations/current (SPEC 3.8 rule 8): the preparation of the geometry to prepare from next and to set new simulations up on. No simulation moves.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preparationId"],
+      "properties": { "preparationId": { "type": "string", "minLength": 1, "maxLength": 100 } }
+    },
+    "PreparationView": {
+      "description": "A preparation of a geometry as its owner sees it (SPEC 3.8 rule 8). recipe: its steps, as applied; null for a first preparation, whose recipe is its import's own (its healing options, no other step). jobId: the job that made it, the import's for a first one; null for a copy. current: whether it is the geometry's current preparation. Counts, size (the box's diagonal, metres) and box (metres) are its result's.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "geometryId", "number", "recipe", "jobId", "current", "bodyCount", "faceCount", "size", "bbox", "createdAt"],
+      "properties": {
+        "id": { "type": "string" },
+        "geometryId": { "type": "string" },
+        "number": { "type": "integer", "minimum": 1 },
+        "recipe": { "oneOf": [{ "$ref": "#/$defs/PrepRecipe" }, { "type": "null" }] },
+        "jobId": { "type": ["string", "null"] },
+        "current": { "type": "boolean" },
+        "bodyCount": { "type": ["integer", "null"] },
+        "faceCount": { "type": ["integer", "null"] },
+        "size": { "type": ["number", "null"] },
+        "bbox": { "oneOf": [{ "type": "array", "items": { "type": "number" }, "minItems": 6, "maxItems": 6 }, { "type": "null" }] },
+        "createdAt": { "type": "string" }
+      }
+    },
+    "PreparationListResponse": {
+      "description": "Answer to GET /api/geometries/{id}/preparations and PUT /api/geometries/{id}/preparations/current: the geometry's preparations, first to last, and the id of its current one.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preparations", "currentPreparationId"],
+      "properties": {
+        "preparations": { "type": "array", "items": { "$ref": "#/$defs/PreparationView" } },
+        "currentPreparationId": { "type": ["string", "null"] }
+      }
     }
   }
 }

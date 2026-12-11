@@ -27,7 +27,10 @@ export interface Geometry {
   unitProblem: string | null;
   readingFactor: number | null;
   confirmedUnit: string | null;
-  /** True once a simulation uses the geometry; its unit can then no longer change (ADR-026). */
+  /**
+   * True once a simulation uses the geometry or a recipe has prepared it; its unit can then no
+   * longer change (ADR-026, ADR-224).
+   */
   unitLocked: boolean;
   scaling: number | null;
   bodyCount: number | null;
@@ -35,6 +38,8 @@ export interface Geometry {
   size: number | null;
   bbox: BoundingBox | null;
   importJobId: string | null;
+  /** Its current preparation, when a recipe made it; null for its first (M20.3c, SPEC 3.8 rule 8). */
+  currentPreparationId: string | null;
   createdAt: string;
 }
 
@@ -60,6 +65,7 @@ interface GeometryRow {
   size: number | null;
   bbox: string | null;
   import_job_id: string | null;
+  current_preparation_id?: string | null;
   created_at: string;
 }
 
@@ -86,14 +92,19 @@ function toGeometry(row: GeometryRow): Geometry {
     size: row.size,
     bbox: row.bbox === null ? null : JSON.parse(row.bbox),
     importJobId: row.import_job_id,
+    currentPreparationId: row.current_preparation_id ?? null,
     createdAt: row.created_at,
   };
 }
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
-/** True when a simulation uses the geometry in the surrounding statement. */
-const USED = "EXISTS (SELECT 1 FROM simulations s WHERE s.geometry_id = geometries.id)";
+/**
+ * True when a simulation uses the geometry in the surrounding statement, or a recipe has prepared
+ * it (M20.3c): a preparation a recipe made was made at the geometry's unit, so the unit stays.
+ */
+const USED = `(EXISTS (SELECT 1 FROM simulations s WHERE s.geometry_id = geometries.id)
+  OR EXISTS (SELECT 1 FROM preparations p WHERE p.geometry_id = geometries.id AND p.number > 1))`;
 const SELECT = `SELECT geometries.*, ${USED} AS unit_locked FROM geometries`;
 
 /** The files of a geometry in R2. */
@@ -224,7 +235,8 @@ export function unitNeedsImport(geometry: Geometry, unit: string): boolean {
  * that unit, the geometry becomes ready. Otherwise the file is imported again with the
  * unit applied by OpenCASCADE at import (ADR-023), never by scaling the old result.
  * Once a simulation uses the geometry its face tags and sizes are fixed, so only the unit
- * already confirmed may be confirmed again (ADR-026).
+ * already confirmed may be confirmed again (ADR-026); so too once a recipe has prepared it, since
+ * its preparations were made at that unit (ADR-224).
  */
 export async function confirmUnit(
   db: D1Database,

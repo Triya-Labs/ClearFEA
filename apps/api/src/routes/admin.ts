@@ -499,7 +499,7 @@ const JOB_STATUSES: AdminJob["status"][] = [
   "cancelled",
   "stopped_at_limit",
 ];
-const JOB_TYPES: AdminJob["type"][] = ["noop", "import", "mesh", "solve", "report"];
+const JOB_TYPES: AdminJob["type"][] = ["noop", "import", "prepare", "mesh", "solve", "report"];
 
 /** Most jobs one read returns, and how many by default. */
 const MAX_JOBS = 500;
@@ -565,6 +565,7 @@ admin.get("/jobs/:id/log", async (c) => {
 const JOB_NAME: Record<AdminJob["type"], string> = {
   noop: "no-op job",
   import: "import",
+  prepare: "prepare job",
   mesh: "mesh job",
   solve: "solve",
   report: "report job",

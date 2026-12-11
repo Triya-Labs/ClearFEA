@@ -238,7 +238,7 @@ describe("the geometry's unit", () => {
 
     const changed = await setUnit(geometryId, "in");
     expect(changed.status).toBe(409);
-    expect(await errorOf(changed)).toMatch(/used by a simulation, so its unit stays mm/);
+    expect(await errorOf(changed)).toMatch(/used by a simulation or has been prepared, so its unit stays mm/);
     const same = await setUnit(geometryId, "mm");
     expect(same.status).toBe(200);
     const after = validateGeometryResponse(await same.json());

@@ -499,11 +499,8 @@ def run_report(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
 HANDLERS: dict[str, Handler] = {
     "noop": run_noop,
     "import": run_import,
+    "prepare": run_prepare,
     "mesh": run_mesh,
     "solve": run_solve,
     "report": run_report,
 }
-
-#: Handlers of job types the API does not hand out yet. ``prepare`` (M20.3b) joins HANDLERS when
-#: the job types gain it (M20.3c): the worker claims only types the API knows.
-NOT_YET_CLAIMED: dict[str, Handler] = {"prepare": run_prepare}
