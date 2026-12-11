@@ -31,11 +31,12 @@ describe("threshold filter (M17.3)", () => {
   it("pairs every inner face with the element across it", () => {
     for (const order of [1, 2] as const) {
       const mesh = parseVolumeMesh(boxMesh(2, order));
-      const neighbours = faceNeighbours(mesh);
+      const { first, across } = faceNeighbours(mesh);
+      expect([...first.subarray(0, 3)]).toEqual([0, 4, 8]);
       // Each side of the cube is four cells of two triangles.
-      expect(neighbours.filter((e) => e === -1)).toHaveLength(6 * 8);
-      neighbours.forEach((across, i) => {
-        if (across >= 0) expect([...neighbours.subarray(4 * across, 4 * across + 4)]).toContain(Math.floor(i / 4));
+      expect(across.filter((e) => e === -1)).toHaveLength(6 * 8);
+      across.forEach((other, i) => {
+        if (other >= 0) expect([...across.subarray(4 * other, 4 * other + 4)]).toContain(Math.floor(i / 4));
       });
     }
   });

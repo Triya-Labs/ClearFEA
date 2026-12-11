@@ -4,8 +4,8 @@
 // mesh node, packages/spec/result-fields.md) and the run's summary. Nothing is computed here
 // that the viewer does not already show: the values are the stored ones, converted for the CSV
 // with units.json (convert.ts) into the units the result is shown in, and written to the VTK
-// file in SI as stored. Numbers only. The mesh is tetrahedral whatever its file's version:
-// parseVolumeMesh refuses a block of hexahedra until M20.7b (ADR-212).
+// file in SI as stored. Numbers only. A mesh may mix tetrahedra and 20-node hexahedra, body by
+// body; the VTK file writes each as VTK's cell of that kind (M20.7b, ADR-220).
 
 import type { SimulationSpec, SolveResult } from "@clearfea/spec";
 import { fromSi } from "../units/convert";
@@ -167,9 +167,9 @@ export function heatFlowsCsv(result: SolveResult, spec: SimulationSpec, units: E
   return `${BOM}${rows.map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
 }
 
-/** VTK cell types (VTK's vtkCellType.h). */
-const VTK_TETRA = 10;
-const VTK_QUADRATIC_TETRA = 24;
+/** VTK cell types (VTK's vtkCellType.h), by nodes per element: VTK_TETRA,
+ * VTK_QUADRATIC_TETRA and VTK_QUADRATIC_HEXAHEDRON. */
+const VTK_CELL_TYPE: Readonly<Record<number, number>> = { 4: 10, 10: 24, 20: 25 };
 
 /**
  * For each VTK node position of a 10-node tetrahedron, the mesh.bin (Gmsh) local node there.
@@ -180,6 +180,17 @@ export const VTK_NODE_ORDER: Readonly<Record<1 | 2, readonly number[]>> = {
   1: [0, 1, 2, 3],
   2: [0, 1, 2, 3, 4, 5, 6, 7, 9, 8],
 };
+
+/**
+ * The same for a 20-node hexahedron (VTK_QUADRATIC_HEXAHEDRON). Corners are the same; VTK lists
+ * the mid-edge nodes of edges (0,1), (1,2), (2,3), (3,0), then (4,5), (5,6), (6,7), (7,4), then
+ * (0,4), (1,5), (2,6), (3,7), where Gmsh lists (0,1), (0,3), (0,4), (1,2), (1,5), (2,3), (2,6),
+ * (3,7), (4,5), (4,7), (5,6), (6,7) as nodes 8 to 19.
+ */
+export const VTK_HEX_NODE_ORDER: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 13, 9, 16, 18, 19, 17, 10, 12, 14, 15];
+
+/** The VTK node order of an element with `nodes` nodes. */
+const vtkOrder = (nodes: number) => (nodes === 20 ? VTK_HEX_NODE_ORDER : nodes === 10 ? VTK_NODE_ORDER[2] : VTK_NODE_ORDER[1]);
 
 /** The VTK array name of a fields.bin field: its name and its SI unit. */
 const VTK_UNITS: Record<string, string> = { length: "m", pressure: "Pa", strain: "m/m", temperature: "K", heatFlux: "W/m^2" };
@@ -210,16 +221,18 @@ export function vtuParts(mesh: VolumeMesh, nodes: ResultFields): BlobPart[] {
       `The run's node values cover ${nodes.vertexCount} nodes but its mesh has ${mesh.nodeCount}. Run the simulation again; if it happens again, report it as a bug.`,
     );
   }
-  const { order, elementCount } = mesh;
-  const npe = order === 1 ? 4 : 10;
-  const map = VTK_NODE_ORDER[order];
-  const connectivity = new Int32Array(elementCount * npe);
-  for (let e = 0; e < elementCount; e++) {
-    for (let k = 0; k < npe; k++) connectivity[e * npe + k] = mesh.elements[e * npe + (map[k] ?? 0)] ?? 0;
-  }
+  const { elementCount, start } = mesh;
+  const connectivity = new Int32Array(mesh.elements.length);
   const offsets = new Int32Array(elementCount);
-  for (let e = 0; e < elementCount; e++) offsets[e] = (e + 1) * npe;
-  const types = new Uint8Array(elementCount).fill(order === 1 ? VTK_TETRA : VTK_QUADRATIC_TETRA);
+  const types = new Uint8Array(elementCount);
+  for (let e = 0; e < elementCount; e++) {
+    const base = start[e] ?? 0;
+    const end = start[e + 1] ?? 0;
+    const map = vtkOrder(end - base);
+    for (let k = 0; k < end - base; k++) connectivity[base + k] = mesh.elements[base + (map[k] ?? 0)] ?? 0;
+    offsets[e] = end;
+    types[e] = VTK_CELL_TYPE[end - base] ?? 0;
+  }
   const body = new Int32Array(elementCount);
   for (const b of mesh.bodies) body.fill(b.tag, b.firstElement, b.firstElement + b.elementCount);
 

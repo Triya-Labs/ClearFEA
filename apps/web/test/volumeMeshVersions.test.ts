@@ -3,12 +3,12 @@
 // committed files of packages/spec/fixtures (worker/tests/test_volume_mesh.py writes the same
 // bytes). volume-mesh-v2.bin is a stored run's mesh of two touching blocks, written before
 // M20.4a; volume-mesh-v3.bin is the same mesh as version 3; volume-mesh-v3-hex.bin holds a
-// block of 20-node hexahedra, which the viewer refuses until M20.7b.
+// block of 20-node hexahedra, which the viewer reads since M20.7b (test/hexahedra.test.ts).
 
 import { describe, expect, it } from "vitest";
 import type { ResultField, ResultFields } from "../src/viewer/resultFields";
 import { nodeCsv, vtuParts } from "../src/viewer/resultExport";
-import { cutMesh, parseVolumeMesh, type VolumeMesh, VolumeMeshError } from "../src/viewer/section";
+import { cutMesh, parseVolumeMesh, type VolumeMesh } from "../src/viewer/section";
 import { elementValues, faceNeighbours, thresholdSurface } from "../src/viewer/threshold";
 import { readFixture } from "./fixtures";
 
@@ -123,12 +123,9 @@ describe("a stored run's version 2 mesh and the same mesh as version 3", () => {
 });
 
 describe("refusals", () => {
-  it("refuses a mesh with hexahedra with a plain message until the viewer reads them", () => {
-    const hex = readFixture("volume-mesh-v3-hex.bin");
-    expect(() => parseVolumeMesh(hex)).toThrow(VolumeMeshError);
-    expect(() => parseVolumeMesh(hex)).toThrow(
-      "Body 1 of this run's mesh is meshed with 20-node hexahedra, which this viewer cannot yet cut, threshold or export.",
-    );
+  it("reads a mesh with hexahedra since M20.7b", () => {
+    const hex = parseVolumeMesh(readFixture("volume-mesh-v3-hex.bin"));
+    expect([hex.elementCount, hex.elements.length]).toEqual([2, 30]);
   });
 
   it("refuses a damaged version 3 file and says what to do", () => {
