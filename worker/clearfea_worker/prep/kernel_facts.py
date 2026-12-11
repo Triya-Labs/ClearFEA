@@ -185,9 +185,10 @@ def compare(
     )
 
 
-def read(path: Path, scale: float) -> KernelFacts:
+def read(path: Path, scale: float, *, changed: bool = False) -> KernelFacts:
     """The kernel's facts of the STEP file at ``path``; ``scale`` takes the kernel's millimetres
-    to the model's metres."""
+    to the model's metres. ``changed``: a prepare job's recipe changed the model after the file
+    was read (M20.3b), so the validation properties are not compared with it."""
     from mesh0_mesher.geometry_kernel import shapes
 
     validation = None
@@ -209,4 +210,5 @@ def read(path: Path, scale: float) -> KernelFacts:
         loose_faces=_loose_faces(shape),
         validation=validation,
         validation_compared=compared,
+        changed=changed,
     )

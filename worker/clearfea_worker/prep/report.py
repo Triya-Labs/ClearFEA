@@ -94,6 +94,9 @@ class KernelFacts:
     #: Properties declared and compared, all of them (a finding is one over the limit).
     validation_compared: int = 0
     notes: tuple[str, ...] = field(default_factory=tuple)
+    #: Whether a recipe's steps changed the model after the file was read (M20.3b): the
+    #: properties the file declares then describe the file, not the model.
+    changed: bool = False
 
 
 def options_on(options: HealingOptions) -> bool:
@@ -451,6 +454,17 @@ def _gaps(report: Row) -> CheckRow:
 
 
 def _validation(facts: KernelFacts) -> CheckRow:
+    if facts.changed and facts.validation is not None:
+        return _row(
+            "validation_properties",
+            [],
+            threshold=VALIDATION_LIMIT,
+            status="not_applicable",
+            note=(
+                "The recipe's steps changed the model, so the properties the file declares no "
+                "longer describe it; they are compared on the model as imported."
+            ),
+        )
     if facts.validation is None:
         return _row(
             "validation_properties",
@@ -486,9 +500,17 @@ def _validation(facts: KernelFacts) -> CheckRow:
     )
 
 
-def check_report(report: Row, facts: KernelFacts, healing: Healing) -> CheckReport:
-    """The eight checks of SPEC 3.2 for the engine's ``report`` of an import."""
+def check_report(
+    report: Row, facts: KernelFacts, healing: Healing, *, own_tags: bool = False
+) -> CheckReport:
+    """The eight checks of SPEC 3.2 for the engine's ``report`` of an import.
+
+    ``own_tags``: the report is of a prepared model (M20.3b), which the engine read with every
+    index equal to the model's tag, whatever healing did before it was written.
+    """
     model = model_of(report, healing)
+    if own_tags:
+        model = Model(bodies=model.bodies, faces=model.faces, same_tags=True)
     rows = [
         _invalid_shape(report, model),
         _open_sheet(report, facts, healing, model),
