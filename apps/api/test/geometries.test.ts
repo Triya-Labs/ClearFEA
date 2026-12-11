@@ -6,6 +6,7 @@ import {
   validateClaimResponse,
   validateGeometryListResponse,
   validateGeometryResponse,
+  validateImportParams,
 } from "@clearfea/spec";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -59,8 +60,8 @@ beforeEach(async () => {
   ]);
 });
 
-async function upload(cookie = alice, content: string = STEP, name = "bracket.step") {
-  return call("POST", `/api/geometries?name=${encodeURIComponent(name)}`, {
+async function upload(cookie = alice, content: string = STEP, name = "bracket.step", query = "") {
+  return call("POST", `/api/geometries?name=${encodeURIComponent(name)}${query}`, {
     raw: content,
     type: "application/octet-stream",
     cookie,
@@ -153,6 +154,30 @@ describe("uploading a STEP file", () => {
       ["topology.json", "upload"],
       ["display.bin", "upload"],
     ]);
+  });
+
+  it("queues the import with the healing options the upload names, every other one off (M20.2b)", async () => {
+    const response = await upload(alice, STEP, "bracket.step", "&healing=sewFaces,makeSolids");
+    expect(response.status).toBe(201);
+    const job = await claim();
+    expect(job.params).toEqual({
+      confirmedUnit: null,
+      healing: { fixDegenerated: false, fixSmallEdges: false, fixSmallFaces: false, sewFaces: true, makeSolids: true },
+    });
+    expect(validateImportParams(job.params).ok).toBe(true);
+  });
+
+  it("leaves healing out of the import when no option is named (M20.2b)", async () => {
+    expect((await upload(alice, STEP, "bracket.step", "&healing=")).status).toBe(201);
+    expect((await claim()).params).toEqual({ confirmedUnit: null });
+  });
+
+  it("refuses a healing option it does not know, before storing the file (M20.2b)", async () => {
+    const response = await upload(alice, STEP, "bracket.step", "&healing=fixSmallEdges,mergeBodies");
+    expect(response.status).toBe(400);
+    expect((await response.json<{ error: string }>()).error).toContain("mergeBodies is not a healing option");
+    const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM geometries").first<{ n: number }>();
+    expect(count?.n).toBe(0);
   });
 
   it("tells the owner how the import is getting on while it has not finished (M11.2)", async () => {
@@ -359,6 +384,18 @@ describe("confirming the unit", () => {
     const job = await runImport(result({}, 25.4));
     expect(job.params).toEqual({ confirmedUnit: "in" });
     expect(await geometry(created.id)).toMatchObject({ status: "ready", confirmedUnit: "in" });
+  });
+
+  it("imports the file again with the healing options of the first import (M20.2b)", async () => {
+    const response = await upload(alice, STEP, "bracket.step", "&healing=fixSmallFaces");
+    const created = ((await response.json()) as { geometry: GeometryView }).geometry;
+    await runImport();
+    await setUnit(created.id, "in");
+    const job = await runImport(result({}, 25.4));
+    expect(job.params).toEqual({
+      confirmedUnit: "in",
+      healing: { fixDegenerated: false, fixSmallEdges: false, fixSmallFaces: true, sewFaces: false, makeSolids: false },
+    });
   });
 
   it("ignores a late answer from an older import", async () => {

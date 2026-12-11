@@ -27,8 +27,9 @@ from typing import Any
 from ..geometry.bonds import bond_tolerance, detect_bonds
 from ..geometry.display import write_display
 from ..geometry.importer import tessellate, topology
-from ..spec.geometry_schema import Kernel, Topology, UnitReading
-from . import handover
+from ..spec.geometry_schema import HealingOptions, Kernel, Topology, UnitReading
+from . import handover, kernel_facts
+from . import report as checks
 from .child import emit
 from .fingerprint import body_names, fingerprints
 
@@ -111,6 +112,9 @@ def finish(job_dir: Path) -> dict[str, Any]:
     healing = HealingSettings.model_validate(engine_input["healing"])
     unit = UnitReading.model_validate(ours["unit"])
     scaling = float(ours["scaling"])
+    options = (
+        HealingOptions.model_validate(ours["healing"]) if ours.get("healing") else checks.NO_HEALING
+    )
 
     init_gmsh(threads=1)
     try:
@@ -160,6 +164,30 @@ def finish(job_dir: Path) -> dict[str, Any]:
             face.radius = face_radius(gmsh, face.tag, face.gmsh_type)
         for edge in topo.edges or []:
             edge.fingerprint = prints["edges"].get(edge.tag)
+
+        # The check report, the sweep classes and the small features (SPEC 3.2, 4.10, 4.5; M20.2b).
+        emit("progress", progress=30, phase="check", message="Checking the geometry")
+        sweeps = {int(b["tag"]): b.get("sweep") for b in report["bodies"]}
+        for body in topo.bodies:
+            body.sweep = checks.sweep_of(sweeps.get(body.tag))
+        facts = kernel_facts.read(Path(engine_input["source_path"]), float(report["scale_applied"]))
+        topo.healing = checks.healing_record(
+            options,
+            report,
+            checks.counts({"bodies": topo.bodies, "faces": topo.faces, "edges": topo.edges or []}),
+        )
+        topo.check = checks.check_report(report, facts, topo.healing)
+        topo.small_features = checks.small_features(report)
+        blocking = [row.check for row in topo.check.checks if row.blocks]
+        emit(
+            "log",
+            level="warning" if blocking else "info",
+            text="Geometry check: "
+            + ", ".join(f"{row.check} {row.count}" for row in topo.check.checks if row.count)
+            + (f"; blocked by {', '.join(blocking)}" if blocking else "")
+            if any(row.count for row in topo.check.checks)
+            else "Geometry check: nothing found",
+        )
 
         try:
             ordered = tessellate(gmsh, topo.size)

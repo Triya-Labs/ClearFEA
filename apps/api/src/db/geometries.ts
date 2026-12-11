@@ -4,7 +4,7 @@
 // recordImportOutcome is called for a job the worker holds, and touches only that job's own
 // geometry, in the job's space.
 
-import type { BoundingBox, GeometryStatus, ImportResult } from "@clearfea/spec";
+import type { BoundingBox, GeometryStatus, HealingOptions, ImportResult } from "@clearfea/spec";
 import { getJob, type Job, newJob } from "./jobs";
 import { NO_SPACE, scope } from "./policy";
 import { firstPreparationStatements } from "./preparations";
@@ -104,6 +104,17 @@ export function geometryKey(spaceId: string, geometryId: string, file: GeometryF
   return `owners/${spaceId}/geometries/${geometryId}/${file}`;
 }
 
+/** An import job's parameters (ImportParams): healing is left out when every option is off. */
+function importParams(confirmedUnit: string | null, healing: HealingOptions | null): Record<string, unknown> {
+  return healing !== null && Object.values(healing).some(Boolean) ? { confirmedUnit, healing } : { confirmedUnit };
+}
+
+/** The healing options an import job was given, or null for none (M20.2b). */
+export function healingOf(params: Record<string, unknown> | null): HealingOptions | null {
+  const healing = params?.healing;
+  return typeof healing === "object" && healing !== null ? (healing as HealingOptions) : null;
+}
+
 /**
  * Records an uploaded file and queues its first import, in one batch so a geometry never
  * exists without its import job. The STEP file must already be stored under geometryKey.
@@ -112,8 +123,9 @@ export async function createGeometry(
   db: D1Database,
   userId: string,
   geometry: { id: string; projectId: string; name: string; sizeBytes: number; sha256: string },
+  healing: HealingOptions | null = null,
 ): Promise<{ geometry: Geometry; job: Job }> {
-  const job = newJob(db, userId, "import", geometry.id, { confirmedUnit: null });
+  const job = newJob(db, userId, "import", geometry.id, importParams(null, healing));
   await db.batch([
     job.statement,
     db
@@ -237,7 +249,9 @@ export async function confirmUnit(
   } else {
     // If a simulation is created between the check above and this batch, the guarded update
     // changes nothing and the queued job's answer is ignored, since it is not import_job_id.
-    const job = newJob(db, userId, "import", geometry.id, { confirmedUnit: unit });
+    // A re-import takes the healing options of the import it replaces (M20.2b).
+    const replaced = geometry.importJobId === null ? null : await getJob(db, userId, geometry.importJobId);
+    const job = newJob(db, userId, "import", geometry.id, importParams(unit, healingOf(replaced?.params ?? null)));
     await db.batch([
       job.statement,
       db

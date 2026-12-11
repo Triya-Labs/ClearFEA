@@ -451,8 +451,22 @@ def mesh_geometry(
     out_dir.mkdir(parents=True, exist_ok=True)
     with gmsh_session() as gmsh:
         import_options(gmsh, scaling)
-        gmsh.model.occ.importShapes(str(step))
-        gmsh.model.occ.synchronize()
+
+        def read() -> None:
+            gmsh.model.occ.importShapes(str(step))
+            gmsh.model.occ.synchronize()
+
+        read()
+        if reference.healing is not None:
+            # The import healed the model with the options the user chose (M20.2b): heal this
+            # copy the same way, so that it is the model topology.json describes.
+            from ..prep.healing import heal_like_the_import
+
+            def reimport() -> None:
+                gmsh.clear()
+                read()
+
+            heal_like_the_import(gmsh, reference.healing.options, reimport)
         mismatch = topology_mismatch(reference, topology(gmsh, reference.unit, scaling))
         if mismatch:
             raise MeshFailure(

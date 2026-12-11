@@ -1,0 +1,503 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The check report, the sweep class per body and the small features of an import (M20.2b).
+
+The engine's geometry worker finds all of these on the model it imports (its kernel's validity
+and self-intersection check, its small-feature thresholds, its interference and gap checks, its
+sweep classifier); this module turns its report into ClearFEA's words and shapes
+(`geometry.schema.json`: `CheckReport`, `BodySweep`, `SmallFeature`, `Healing`). The few facts
+the engine's report does not hold (the model tolerance, faces that belong to no solid, the
+validation properties a STEP file declares) come from `kernel_facts.py`, read in the same child.
+
+SPEC 3.2 gives eight checks with starting thresholds and says the engine's thresholds win where
+they differ; the threshold each row used is written in the row. Severities are the
+specification's: an invalid shape and an open sheet are errors and block, gaps are information,
+everything else is a warning.
+
+Pure: no Gmsh, no engine import. Every length, area and volume is in metres, as the engine's
+report is (the import asks the engine for metres, ADR-215).
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..spec.geometry_schema import (
+    BodySweep,
+    CheckItem,
+    CheckKind,
+    CheckReport,
+    CheckRow,
+    EntityCounts,
+    Healing,
+    HealingOptions,
+    SmallFeature,
+    SweepReason,
+)
+
+Row = Mapping[str, Any]
+
+#: Every healing option off: the default of an import (SPEC 3.1).
+NO_HEALING = HealingOptions(
+    fix_degenerated=False,
+    fix_small_edges=False,
+    fix_small_faces=False,
+    sew_faces=False,
+    make_solids=False,
+)
+#: A STEP file's declared validation property and the value computed from the model differ by
+#: more than this fraction: a warning (SPEC 3.2, "Validation-property mismatch").
+VALIDATION_LIMIT = 0.005
+#: The engine flags a face as a sliver when its area over its perimeter squared is below this
+#: (its topology report; kept here only to say so in the row's note).
+SLIVER_RATIO = 0.006
+
+SEVERITY: dict[CheckKind, str] = {
+    "invalid_shape": "error",
+    "open_sheet": "error",
+    "small_edges": "warning",
+    "small_faces": "warning",
+    "tolerance": "warning",
+    "interferences": "warning",
+    "gaps": "info",
+    "validation_properties": "warning",
+}
+#: The order of SPEC 3.2's table.
+ORDER: tuple[CheckKind, ...] = tuple(SEVERITY)
+
+
+@dataclass(frozen=True)
+class ValidationFinding:
+    """A validation property the file declares for a part, against the model's own value."""
+
+    #: "volume", "area" or "centroid".
+    quantity: str
+    declared: float | tuple[float, float, float]
+    computed: float | tuple[float, float, float]
+    #: The difference as a fraction: of the declared value, or for a centroid of the part's
+    #: bounding-box diagonal.
+    difference: float
+    #: Tags of the bodies the part is, every placement of it; empty when they cannot be named.
+    bodies: tuple[int, ...]
+    part: str
+
+
+@dataclass(frozen=True)
+class KernelFacts:
+    """What the kernel reads from the file that the engine's report does not hold."""
+
+    #: The largest OpenCASCADE tolerance stored in the model (vertices, edges, faces), metres.
+    tolerance: float
+    #: Faces of the file that belong to no solid: the engine leaves them out of the model.
+    loose_faces: int
+    #: The validation properties the file declares, compared; None when it declares none.
+    validation: tuple[ValidationFinding, ...] | None = None
+    #: Properties declared and compared, all of them (a finding is one over the limit).
+    validation_compared: int = 0
+    notes: tuple[str, ...] = field(default_factory=tuple)
+
+
+def options_on(options: HealingOptions) -> bool:
+    """Whether any healing option is on."""
+    return any(options.model_dump().values())
+
+
+# ---- sweep classes ---------------------------------------------------------------------------
+
+
+def sweep_of(entry: Row | None) -> BodySweep:
+    """A body's sweep class from the engine's `sweep` entry of the body (its report's tags).
+
+    An entry the engine did not write (a failure before the classifier ran) reads as a body not
+    analysed. The faces in the way are listed only when the engine matched them to its report.
+    """
+    if entry is None:
+        return BodySweep(
+            class_="none",
+            analysed=False,
+            summary="not analysed",
+            axis=None,
+            reason=SweepReason(
+                code="error",
+                text="The sweep analysis gave no result for this body.",
+                faces=[],
+            ),
+        )
+    cls = str(entry["class"])
+    analysed = bool(entry.get("analysed", True))
+    reason = entry.get("reason")
+    axis = entry.get("axis")
+    listed = bool(entry.get("entities_listed", True))
+    sweep_reason = None
+    if cls == "none":
+        reason = reason or {}
+        faces = sorted(int(f) for f in reason.get("faces") or []) if listed else []
+        if not faces and listed and reason.get("face") is not None:
+            faces = [int(reason["face"])]
+        sweep_reason = SweepReason(
+            code=str(reason.get("code") or "error"),
+            text=str(reason.get("text") or "The body cannot be swept."),
+            faces=faces,
+        )
+    return BodySweep(
+        class_=cls,  # type: ignore[arg-type]  # the engine's five classes are the schema's
+        analysed=analysed,
+        summary=str(entry.get("summary") or ("not analysed" if not analysed else cls)),
+        axis=[float(a) for a in axis]
+        if axis is not None and cls not in ("blocks", "none")
+        else None,
+        reason=sweep_reason,
+    )
+
+
+# ---- small features --------------------------------------------------------------------------
+
+
+def small_features(report: Row) -> list[SmallFeature]:
+    """The engine's small-feature list (SPEC 4.5), as it flags them, in its order."""
+    return [
+        SmallFeature(
+            kind=row["kind"],
+            tag=int(row["tag"]),
+            value=float(row["value"]),
+            threshold=float(row["threshold"]),
+            hint=str(row["hint"]),
+        )
+        for row in report.get("small_features") or []
+    ]
+
+
+# ---- healing ---------------------------------------------------------------------------------
+
+
+def counts(rows: Mapping[str, Sequence[Any] | int]) -> EntityCounts:
+    def n(value: Sequence[Any] | int) -> int:
+        return value if isinstance(value, int) else len(value)
+
+    return EntityCounts(bodies=n(rows["bodies"]), faces=n(rows["faces"]), edges=n(rows["edges"]))
+
+
+def healing_record(options: HealingOptions, report: Row, after: EntityCounts) -> Healing:
+    """The options an import took, with the model's counts as the kernel read it (the hand-over
+    to Gmsh, before healing; loose faces included) and as imported."""
+    handoff = ((report.get("kernel") or {}).get("handoff") or {}).get("counts")
+    before = counts(handoff) if handoff else after
+    return Healing(options=options, before=before, after=after)
+
+
+# ---- the check report ------------------------------------------------------------------------
+
+
+def _item(
+    text: str,
+    *,
+    bodies: Sequence[int] = (),
+    faces: Sequence[int] = (),
+    edges: Sequence[int] = (),
+    value: float | None = None,
+) -> CheckItem:
+    return CheckItem(
+        bodies=sorted(set(bodies)),
+        faces=sorted(set(faces)),
+        edges=sorted(set(edges)),
+        value=value,
+        text=text,
+    )
+
+
+def _row(
+    check: CheckKind,
+    items: list[CheckItem],
+    *,
+    threshold: float | None = None,
+    status: str = "checked",
+    value: float | None = None,
+    note: str | None = None,
+) -> CheckRow:
+    severity = SEVERITY[check]
+    return CheckRow(
+        check=check,
+        severity=severity,  # type: ignore[arg-type]
+        status=status,  # type: ignore[arg-type]
+        threshold=threshold,
+        count=len(items),
+        blocks=severity == "error" and bool(items),
+        value=value,
+        note=note,
+        items=items,
+    )
+
+
+def _plural(n: int, one: str, many: str | None = None) -> str:
+    return f"{n} {one if n == 1 else (many or one + 's')}"
+
+
+@dataclass(frozen=True)
+class Model:
+    """The model as imported, for naming what the kernel's check found by its indices.
+
+    The engine hands the kernel's shape to Gmsh with every tag equal to the kernel's index,
+    verified (ADR-215); the cleanup after it removes loose entities without renumbering. Healing
+    may rebuild entities, so after healing that changed the model's counts the kernel's indices
+    are not named as tags.
+    """
+
+    bodies: frozenset[int]
+    faces: frozenset[int]
+    same_tags: bool
+
+    def body(self, index: int) -> list[int]:
+        return [index] if self.same_tags and index in self.bodies else []
+
+    def face_list(self, indices: Sequence[int]) -> list[int]:
+        if not self.same_tags:
+            return []
+        return [i for i in indices if i in self.faces]
+
+
+def model_of(report: Row, healing: Healing) -> Model:
+    changed = (
+        options_on(healing.options) and healing.before.model_dump() != healing.after.model_dump()
+    )
+    return Model(
+        bodies=frozenset(int(b["tag"]) for b in report["bodies"]),
+        faces=frozenset(int(f["tag"]) for f in report["faces"]),
+        same_tags=not changed,
+    )
+
+
+def _invalid_shape(report: Row, model: Model) -> CheckRow:
+    check = (report.get("kernel") or {}).get("check")
+    if check is None:
+        return _row(
+            "invalid_shape",
+            [],
+            status="partial",
+            note="The kernel's validity check did not run on this import.",
+        )
+    items = []
+    for entry in check.get("invalid") or []:
+        index = int(entry["index"])
+        why = []
+        if not entry.get("brepcheck", True):
+            problems = entry.get("problems") or {}
+            kinds = ", ".join(
+                _plural(int(n), kind, "vertices" if kind == "vertex" else None)
+                for kind, n in (problems.get("counts") or {}).items()
+            )
+            why.append(
+                "fails OpenCASCADE's validity check (BRepCheck"
+                + (f": invalid {kinds}" if kinds else "")
+                + ")"
+            )
+        if entry.get("self_intersecting"):
+            why.append("intersects itself")
+        faces = list(entry.get("self_intersecting_faces") or []) + list(
+            (entry.get("problems") or {}).get("faces") or []
+        )
+        body = model.body(index)
+        who = f"Body {body[0]}" if body else f"Body {index} of the file"
+        items.append(
+            _item(
+                f"{who} {' and '.join(why)}. Meshing it may fail or give a wrong volume; heal it, "
+                "or repair it in your CAD system and upload it again.",
+                bodies=body,
+                faces=model.face_list([int(f) for f in faces if int(f) > 0]),
+            )
+        )
+    skipped = int(check.get("self_intersection_skipped") or 0)
+    note = None
+    if skipped:
+        note = (
+            f"The self-intersection check did not reach {_plural(skipped, 'body', 'bodies')} of "
+            f"{check.get('bodies')} (its time budget, or more faces than it checks); "
+            f"{'it is' if skipped == 1 else 'they are'} not known to be free of it."
+        )
+    return _row("invalid_shape", items, status="partial" if skipped else "checked", note=note)
+
+
+def _left_out(facts: KernelFacts, healing: Healing) -> int:
+    """Faces of the file in no solid of the model as imported. A file of surfaces only that sewing
+    closed into solids used its faces; those sewing did not take are left out, as are the loose
+    faces of a file that has solids."""
+    if healing.before.bodies == 0:
+        return max(0, healing.before.faces - healing.after.faces)
+    return facts.loose_faces
+
+
+def _open_sheet(report: Row, facts: KernelFacts, healing: Healing, model: Model) -> CheckRow:
+    items = []
+    n = _left_out(facts, healing)
+    if n:
+        items.append(
+            _item(
+                f"{_plural(n, 'face')} of the file {'belongs' if n == 1 else 'belong'} to no "
+                "solid: an open sheet, left out of the model as imported. Close it into a solid in "
+                "your CAD system, or upload the surfaces alone with sewing and making solids "
+                "among the healing options.",
+            )
+        )
+    check = (report.get("kernel") or {}).get("check") or {}
+    for entry in check.get("invalid") or []:
+        shells = (entry.get("problems") or {}).get("shells") or []
+        if any("NotClosed" in s for s in shells):
+            index = int(entry["index"])
+            body = model.body(index)
+            who = f"Body {body[0]}" if body else f"Body {index} of the file"
+            items.append(
+                _item(
+                    f"{who} has free edges: its shell is not closed, so it does not enclose a "
+                    "volume.",
+                    bodies=body,
+                )
+            )
+    return _row("open_sheet", items)
+
+
+def _small(report: Row, kinds: tuple[str, ...]) -> list[Row]:
+    return [row for row in report.get("small_features") or [] if row["kind"] in kinds]
+
+
+def _fraction(report: Row) -> float:
+    return float((report.get("healing_applied") or {}).get("small_feature_fraction", 0.0))
+
+
+def _threshold(report: Row) -> float:
+    return _fraction(report) * float(report["diagonal"])
+
+
+def _small_edges(report: Row) -> CheckRow:
+    items = [
+        _item(
+            f"Edge {int(row['tag'])} is shorter than the small-edge length: it forces tiny "
+            "elements nearby.",
+            edges=[int(row["tag"])],
+            value=float(row["value"]),
+        )
+        for row in _small(report, ("short_edge",))
+    ]
+    return _row(
+        "small_edges",
+        items,
+        threshold=_threshold(report),
+        note=f"The engine's threshold: an edge shorter than {_fraction(report) * 100:g} % of the "
+        "model's diagonal.",
+    )
+
+
+def _small_faces(report: Row) -> CheckRow:
+    items = []
+    for row in _small(report, ("small_face", "sliver_face")):
+        tag = int(row["tag"])
+        if row["kind"] == "small_face":
+            text = f"Face {tag} is smaller than the small-face area."
+        else:
+            text = (
+                f"Face {tag} is a sliver: its area over its perimeter squared is "
+                f"{float(row['value']):.3g}, below {SLIVER_RATIO:g}."
+            )
+        items.append(_item(text, faces=[tag], value=float(row["value"])))
+    threshold = _threshold(report)
+    return _row(
+        "small_faces",
+        items,
+        threshold=threshold * threshold,
+        note=(
+            "The engine's thresholds: a face of less area than the square of "
+            f"{_fraction(report) * 100:g} % of the model's diagonal, or a sliver, whose area over "
+            f"its perimeter squared is below {SLIVER_RATIO:g}."
+        ),
+    )
+
+
+def _tolerance(facts: KernelFacts) -> CheckRow:
+    return _row(
+        "tolerance",
+        [],
+        value=facts.tolerance,
+        note=(
+            "The largest tolerance stored in the model. An element smaller than it may not mesh "
+            "the face it lies on."
+        ),
+    )
+
+
+def _interferences(report: Row) -> CheckRow:
+    items = [
+        _item(
+            f"Bodies {int(row['body_a'])} and {int(row['body_b'])} overlap: they are left as "
+            "they are, never meshed through each other. Remove the overlap in your CAD system.",
+            bodies=[int(row["body_a"]), int(row["body_b"])],
+            faces=[int(f) for f in row.get("face_tags") or []],
+            value=float(row.get("volume") or 0.0),
+        )
+        for row in report.get("interfaces") or []
+        if row.get("kind") == "overlap"
+    ]
+    return _row("interferences", items)
+
+
+def _gaps(report: Row) -> CheckRow:
+    items = [
+        _item(
+            f"Bodies {int(row['body_a'])} and {int(row['body_b'])} do not touch but are closer "
+            "than the gap distance: they are not bonded.",
+            bodies=[int(row["body_a"]), int(row["body_b"])],
+            value=float(row["distance"]),
+        )
+        for row in report.get("gaps") or []
+    ]
+    healing = report.get("healing_applied") or {}
+    return _row("gaps", items, threshold=float(healing.get("gap_tolerance", 0.0)))
+
+
+def _validation(facts: KernelFacts) -> CheckRow:
+    if facts.validation is None:
+        return _row(
+            "validation_properties",
+            [],
+            threshold=VALIDATION_LIMIT,
+            status="not_applicable",
+            note=(
+                "The file declares no validation properties (volume, area or centroid) to compare."
+            ),
+        )
+    items = []
+    for finding in facts.validation:
+        who = (
+            "Body " + ", ".join(str(b) for b in finding.bodies)
+            if finding.bodies
+            else f"Part {finding.part or 'without a name'}"
+        )
+        items.append(
+            _item(
+                f"{who}: the {finding.quantity} the file declares differs from the model's by "
+                f"{finding.difference * 100:.3g} %. The file may have been read differently from "
+                "how it was written; check the model's size and shape.",
+                bodies=finding.bodies,
+                value=finding.difference,
+            )
+        )
+    return _row(
+        "validation_properties",
+        items,
+        threshold=VALIDATION_LIMIT,
+        note=_plural(facts.validation_compared, "declared property", "declared properties")
+        + " compared.",
+    )
+
+
+def check_report(report: Row, facts: KernelFacts, healing: Healing) -> CheckReport:
+    """The eight checks of SPEC 3.2 for the engine's ``report`` of an import."""
+    model = model_of(report, healing)
+    rows = [
+        _invalid_shape(report, model),
+        _open_sheet(report, facts, healing, model),
+        _small_edges(report),
+        _small_faces(report),
+        _tolerance(facts),
+        _interferences(report),
+        _gaps(report),
+        _validation(facts),
+    ]
+    assert tuple(r.check for r in rows) == ORDER
+    return CheckReport(blocked=any(r.blocks for r in rows), checks=rows)

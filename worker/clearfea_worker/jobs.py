@@ -136,7 +136,7 @@ def run_noop(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
 
 def run_import(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     """Imports an uploaded STEP file through the engine, behind the adapter: topology.json and
-    display.bin (M1.2; M20.2a)."""
+    display.bin (M1.2; M20.2a), with the healing options the job names (M20.2b)."""
     from .geometry.importer import ImportFailure
     from .prep import allow, child
     from .prep.importing import PlatformFault, import_geometry
@@ -157,6 +157,7 @@ def run_import(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
             params.confirmed_unit,
             on_event=engine_events(context),
             stopped=context.cancelled.is_set,
+            options=params.healing,
         )
     except ImportFailure as failure:
         raise JobFailure("user_fault", failure.cause, failure.message) from None

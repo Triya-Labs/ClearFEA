@@ -190,7 +190,10 @@ def test_refuses_a_unit_it_cannot_scale(mm_step: Path, tmp_path: Path) -> None:
 def test_refuses_a_file_without_solids(tmp_path: Path) -> None:
     with pytest.raises(ImportFailure) as failure:
         import_geometry(plate_surface(tmp_path / "plate.step"), tmp_path / "out", None)
-    assert failure.value.cause == "no_solids"
+    # A file of surfaces only is an open sheet (SPEC 3.2) since M20.2b (ADR-218); the words point
+    # to the healing options that can sew it into a solid.
+    assert failure.value.cause == "open_sheet"
+    assert "sewing and making solids" in failure.value.message
 
 
 @pytest.mark.parametrize(
