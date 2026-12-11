@@ -169,6 +169,50 @@
         }
       }
     },
+    "mass": {
+      "description": "Masses (M20.10e, ADR-222): a body's mass in Mass properties.",
+      "si": "kg",
+      "units": {
+        "kg": {
+          "factor": 1,
+          "definition": "SI base unit"
+        },
+        "t": {
+          "factor": 1000,
+          "definition": "1 t = 1e3 kg exactly"
+        },
+        "lb": {
+          "factor": 0.45359237,
+          "definition": "1 lb = 0.45359237 kg exactly (international pound)"
+        }
+      }
+    },
+    "massMoment": {
+      "description": "Mass moments of inertia (M20.10e, ADR-222): a body's moments and products of inertia in Mass properties.",
+      "si": "kg·m²",
+      "units": {
+        "kg·m²": {
+          "factor": 1,
+          "definition": "SI derived unit"
+        },
+        "kg·mm²": {
+          "factor": 1e-06,
+          "definition": "1 kg·mm² = 1e-6 kg·m² exactly"
+        },
+        "t·mm²": {
+          "factor": 0.001,
+          "definition": "1 t·mm² = 1e3 kg x 1e-6 m² = 1e-3 kg·m² exactly (the mm-N-s consistent unit)"
+        },
+        "lb·in²": {
+          "factor": 0.0002926396534292,
+          "definition": "0.45359237 kg x 0.0254² m² = 2.926396534292e-4 kg·m² exactly"
+        },
+        "lb·ft²": {
+          "factor": 0.042140110093804806,
+          "definition": "0.45359237 kg x 0.3048² m² = 0.0421401100938048 kg·m² exactly; stored as the nearest double"
+        }
+      }
+    },
     "acceleration": {
       "description": "Linear accelerations, such as gravity.",
       "si": "m/s²",
@@ -474,6 +518,8 @@
         "moment": "N·mm",
         "pressure": "MPa",
         "density": "kg/m³",
+        "mass": "kg",
+        "massMoment": "kg·mm²",
         "acceleration": "m/s²",
         "angularVelocity": "rpm",
         "foundationStiffness": "N/mm³",
@@ -499,6 +545,8 @@
         "moment": "N·m",
         "pressure": "Pa",
         "density": "kg/m³",
+        "mass": "kg",
+        "massMoment": "kg·m²",
         "acceleration": "m/s²",
         "angularVelocity": "rad/s",
         "foundationStiffness": "N/m³",
@@ -524,6 +572,8 @@
         "moment": "lbf·in",
         "pressure": "psi",
         "density": "lb/in³",
+        "mass": "lb",
+        "massMoment": "lb·in²",
         "acceleration": "in/s²",
         "angularVelocity": "rpm",
         "foundationStiffness": "lbf/in³",

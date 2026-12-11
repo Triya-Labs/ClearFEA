@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Sizes of the geometry in the project's units (M20.10e): lengths, areas, volumes, masses, boxes
+// and moments of inertia, from SI values, as Measure, Mass properties and the bodies' panels show
+// them. Conversion goes through the units table (convert.ts) only.
+
+import type { Box } from "../viewer/massProperties";
+import { fromSi } from "./convert";
+import { useSystemUnit } from "./system";
+
+/** Four significant digits, as the viewer's other panels show numbers. */
+export const short = (value: number) => String(Number(value.toPrecision(4)));
+
+export function useSizeUnits() {
+  const length = useSystemUnit("length");
+  const area = useSystemUnit("area");
+  const mass = useSystemUnit("mass");
+  const moment = useSystemUnit("massMoment");
+  const lengthOf = (metres: number) => fromSi(metres, length, "length");
+  return {
+    length: (metres: number) => `${short(lengthOf(metres))} ${length}`,
+    point: (at: readonly number[]) => `${at.map((v) => short(lengthOf(v))).join(", ")} ${length}`,
+    area: (squareMetres: number) => `${short(fromSi(squareMetres, area, "area"))} ${area}`,
+    // A volume in the cube of the length unit, as the import's preview and Selection information give it.
+    volume: (cubicMetres: number) => `${short(cubicMetres * fromSi(1, length, "length") ** 3)} ${length}³`,
+    mass: (kilograms: number) => `${short(fromSi(kilograms, mass, "mass"))} ${mass}`,
+    moment: (kgm2: number) => `${short(fromSi(kgm2, moment, "massMoment"))} ${moment}`,
+    box: (box: Box) =>
+      `${[0, 1, 2].map((i) => short(lengthOf((box.hi[i] as number) - (box.lo[i] as number)))).join(" × ")} ${length}`,
+  };
+}
+
+export type SizeUnits = ReturnType<typeof useSizeUnits>;
