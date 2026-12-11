@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { type ExportUnits, heatFlowsCsv, nodeCsv, reactionsCsv, VTK_NODE_ORDER, vtuParts } from "../src/viewer/resultExport";
 import type { ResultField, ResultFields } from "../src/viewer/resultFields";
 import { parseVolumeMesh, type VolumeMesh } from "../src/viewer/section";
+import { readVtu } from "./readVtu";
 import { boxMesh } from "./volumeBox";
 
 const SI: ExportUnits = {
@@ -120,34 +121,6 @@ describe("reactions CSV", () => {
     expect(reactionsCsv(old, spec, SI).split("\r\n")[1]).toBe('reaction,"Base, fixed",1,2,3,,,,,,');
   });
 });
-
-/** A .vtu file read back: its XML head, and each appended array by name. */
-async function readVtu(parts: BlobPart[]) {
-  const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
-  const marker = new TextEncoder().encode('<AppendedData encoding="raw">\n_');
-  let start = -1;
-  for (let i = 0; i + marker.length <= bytes.length && start < 0; i++) {
-    if (marker.every((b, k) => bytes[i + k] === b)) start = i + marker.length;
-  }
-  expect(start).toBeGreaterThan(0);
-  const head = new TextDecoder().decode(bytes.subarray(0, start));
-  const view = new DataView(bytes.buffer);
-  const arrays = new Map<string, { type: string; components: number; data: DataView; tag: string }>();
-  for (const match of head.matchAll(/<DataArray ([^>]*)\/>/g)) {
-    const tag = match[1] ?? "";
-    const attr = (name: string) => new RegExp(`${name}="([^"]*)"`).exec(tag)?.[1];
-    const offset = Number(attr("offset"));
-    const size = Number(view.getBigUint64(start + offset, true));
-    arrays.set(attr("Name") ?? "", {
-      type: attr("type") ?? "",
-      components: Number(attr("NumberOfComponents") ?? 1),
-      data: new DataView(bytes.buffer, start + offset + 8, size),
-      tag,
-    });
-  }
-  const tail = new TextDecoder().decode(bytes.subarray(bytes.length - 30));
-  return { head, arrays, tail };
-}
 
 describe("VTK file", () => {
   it("writes the mesh, its bodies and every field, readable back with the XML head's offsets", async () => {

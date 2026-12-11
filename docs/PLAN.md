@@ -710,7 +710,7 @@ For every task of this milestone:
   - Implements: SPEC 4.10 item 4 (fields, exterior surface on meshes that mix C3D10 and C3D20R), 11.6, 11.10. The exterior surface of a hexahedral block as triangles of its quadrilateral faces, drawn as today; reactions and face tables on hex faces.
   - Exit: unit tests reading a mixed `.frd` of a hand-built mesh against values worked by hand; the patch test and the hex-to-tet cases read through the full path once M20.8a merges; tetrahedral results unchanged.
   - Waits for: M20.4a. May run beside M20.5a or M20.6a (reading 8).
-- [ ] M20.7b **Hexahedra in the browser's results tools.** Interface lane. Bottleneck: the viewer.
+- [x] M20.7b **Hexahedra in the browser's results tools.** Done 2026-12-11 (ADR-220). Interface lane. Bottleneck: the viewer.
   - Changes: `apps/web/src/viewer/` (`section.ts`, `threshold.ts`, `resultExport.ts`, the iso-surface and the probe), `apps/web/test/`.
   - Implements: SPEC 4.10 item 4 (cut planes, iso-surfaces and probes on mixed meshes), 11.9 (the VTU export with hexahedra), 21.1 item 13 for mixed meshes. A 20-node hexahedron is cut through its sub-cells as a 10-node tetrahedron is today.
   - Exit: unit tests cutting a hand-built mixed mesh, against values worked by hand; a VTU of a mixed mesh read back; the time to draw and cut the largest hex model of the verification set measured and recorded in the pull request.

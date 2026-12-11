@@ -2070,6 +2070,10 @@ describe("run", () => {
     expect(failureText({ category: "platform_fault", cause: "worker_lost" })).toBe(
       "A fault in ClearFEA: the machine stopped responding. No solver time is counted.",
     );
+    // An element type the deck or the result reader cannot take (ADR-216, M20.7b).
+    expect(failureText({ category: "platform_fault", cause: "unsupported_elements" })).toBe(
+      "A fault in ClearFEA: this server cannot yet solve or read the mesh's element types. No solver time is counted.",
+    );
     serve(
       routes([simulation(supported)], {
         "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
