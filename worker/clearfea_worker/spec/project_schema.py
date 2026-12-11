@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -211,3 +211,205 @@ class ExampleCopyResponse(BaseModel):
     project: ProjectView
     simulation_id: Annotated[str, Field(alias="simulationId")]
     run_id: Annotated[str, Field(alias="runId")]
+
+
+class ProjectPageGeometry(BaseModel):
+    """
+    A geometry of the project, as the project page lists it (SPEC 13.8, M19.5b). Its preparations join with M20.3.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: str
+    name: str
+    """
+    The STEP file's name as uploaded.
+    """
+    status: Literal["importing", "needs_unit", "unconfirmed", "ready", "failed"]
+    """
+    The geometry's state, as GeometryStatus of geometry.schema.json names it.
+    """
+    size_bytes: Annotated[int, Field(alias="sizeBytes", ge=0)]
+    body_count: Annotated[int | None, Field(alias="bodyCount", ge=0)]
+    face_count: Annotated[int | None, Field(alias="faceCount", ge=0)]
+    created_at: Annotated[str, Field(alias="createdAt")]
+    """
+    When it was uploaded.
+    """
+
+
+class ProjectPageSimulation(BaseModel):
+    """
+    A simulation of the project, as the project page lists it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: str
+    name: str
+    geometry_id: Annotated[str, Field(alias="geometryId")]
+    analysis: Literal["linear_static", "steady_thermal", "thermal_stress", "modal"]
+    """
+    The analysis type of its setup, as AnalysisType of simulation.schema.json names it.
+    """
+    run_count: Annotated[int, Field(alias="runCount", ge=0)]
+    created_at: Annotated[str, Field(alias="createdAt")]
+    updated_at: Annotated[str, Field(alias="updatedAt")]
+
+
+class CopiedFrom(BaseModel):
+    """
+    The example the run was copied from (M19.7c); null for a run solved here.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    example_id: Annotated[str, Field(alias="exampleId")]
+    title: str
+
+
+class ProjectPageRun(BaseModel):
+    """
+    A row of the project page's runs table (SPEC 13.8): name, state, lane, duration and solver time used.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: str
+    simulation_id: Annotated[str, Field(alias="simulationId")]
+    simulation_name: Annotated[str, Field(alias="simulationName")]
+    number: Annotated[int, Field(ge=1)]
+    """
+    Its number in its simulation, 1 for the first; with the simulation's name it is the run's name.
+    """
+    status: Literal["solving", "succeeded", "failed", "cancelled", "stopped"]
+    """
+    As RunStatus of simulation.schema.json names it.
+    """
+    lane: Literal["solve"]
+    """
+    The lane its solve job ran in, as UsageLane of usage.schema.json names it: a run is always in the solve lane until the lanes of SPEC 10.4 are built (M23.2).
+    """
+    queued_at: Annotated[str, Field(alias="queuedAt")]
+    started_at: Annotated[str | None, Field(alias="startedAt")]
+    """
+    When a worker took its solve job; null while it waits, and for a run copied from an example.
+    """
+    finished_at: Annotated[str | None, Field(alias="finishedAt")]
+    duration_seconds: Annotated[int | None, Field(alias="durationSeconds", ge=0)]
+    """
+    Whole seconds from startedAt to its end; null until both are known.
+    """
+    solver_seconds: Annotated[int | None, Field(alias="solverSeconds", ge=0)]
+    """
+    The solver time it used, in whole seconds, as the usage ledger counts it: 0 when nothing was counted (a fault in ClearFEA, a cancel before the start, a return); null while it solves and for a run copied from an example, which used none.
+    """
+    copied_from: Annotated[CopiedFrom | None, Field(alias="copiedFrom")]
+    """
+    The example the run was copied from (M19.7c); null for a run solved here.
+    """
+
+
+class ProjectPageReport(BaseModel):
+    """
+    The latest report asked for of one of the project's runs. Once it has succeeded its DOCX is GET /api/runs/{runId}/report/docx and its PDF GET /api/runs/{runId}/report/pdf.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: str
+    run_id: Annotated[str, Field(alias="runId")]
+    simulation_id: Annotated[str, Field(alias="simulationId")]
+    simulation_name: Annotated[str, Field(alias="simulationName")]
+    run_number: Annotated[int, Field(alias="runNumber", ge=1)]
+    status: Literal["queued", "making", "succeeded", "failed"]
+    """
+    As ReportStatus of report.schema.json names it.
+    """
+    size_bytes: Annotated[int | None, Field(alias="sizeBytes", ge=0)]
+    pdf_size_bytes: Annotated[int | None, Field(alias="pdfSizeBytes", ge=0)]
+    created_at: Annotated[str, Field(alias="createdAt")]
+    finished_at: Annotated[str | None, Field(alias="finishedAt")]
+
+
+class ProjectPageShareLink(BaseModel):
+    """
+    A run of the project with an active read-only share link (M8.7). The link itself is shown only when it is made: the server keeps no more than its token's hash.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    run_id: Annotated[str, Field(alias="runId")]
+    simulation_id: Annotated[str, Field(alias="simulationId")]
+    simulation_name: Annotated[str, Field(alias="simulationName")]
+    run_number: Annotated[int, Field(alias="runNumber", ge=1)]
+    created_at: Annotated[str, Field(alias="createdAt")]
+    """
+    When the active link was made.
+    """
+
+
+class ProjectActivity(BaseModel):
+    """
+    One line of the project page's activity log, read from the records the server already keeps (ADR-173 reading 7, ADR-198): no separate trail is written. project_created, geometry_uploaded, simulation_created, mesh_started, run_started, run_copied (a run copied from an example, M19.7c, which was never solved), report_asked and share_link_made happen when the record is made; mesh_finished, run_finished and report_finished when its job ends, with how it ended in status.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    at: str
+    kind: Literal[
+        "project_created",
+        "geometry_uploaded",
+        "simulation_created",
+        "mesh_started",
+        "mesh_finished",
+        "run_started",
+        "run_finished",
+        "run_copied",
+        "report_asked",
+        "report_finished",
+        "share_link_made",
+    ]
+    label: str
+    """
+    What it happened to, in words: the project's or a geometry's or simulation's name, or the simulation's name and the run's number.
+    """
+    status: Literal["succeeded", "failed", "cancelled", "stopped"] | None
+    """
+    How a job ended, for the three kinds that end one; null for the rest.
+    """
+    geometry_id: Annotated[str | None, Field(alias="geometryId")]
+    simulation_id: Annotated[str | None, Field(alias="simulationId")]
+    run_id: Annotated[str | None, Field(alias="runId")]
+
+
+class ProjectPageResponse(BaseModel):
+    """
+    Answer to GET /api/projects/{id}/page: the project page of SPEC 13.8 (M19.5b, ADR-198), for the project's owner only. Geometries and simulations oldest first; runs, reports, share links and the activity log newest first. The activity log holds at most the 200 newest lines.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    project: ProjectView
+    geometries: list[ProjectPageGeometry]
+    simulations: list[ProjectPageSimulation]
+    runs: list[ProjectPageRun]
+    reports: list[ProjectPageReport]
+    share_links: Annotated[list[ProjectPageShareLink], Field(alias="shareLinks")]
+    activity: Annotated[list[ProjectActivity], Field(max_length=200)]

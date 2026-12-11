@@ -3758,7 +3758,7 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     fireEvent.click(header().getByRole("button", { name: "App menu" }));
     const menu = within(screen.getByRole("menu", { name: "App menu" }));
     expect(await menu.findByRole("menuitem", { name: "Pump housing" })).toBeTruthy();
-    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Start page", "New project", "Open", "Pump housing", "My project"]);
+    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Start page", "New project", "Open", "Project page", "Pump housing", "My project"]);
     expect(menu.getByRole("menuitem", { name: "My project" }).getAttribute("aria-current")).toBe("page");
     // The first item has the focus; the arrows move it and Escape closes the menu.
     expect(document.activeElement?.textContent).toBe("Start page");

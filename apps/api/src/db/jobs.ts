@@ -52,7 +52,8 @@ export interface Job {
   finishedAt: string | null;
 }
 
-interface JobRow {
+/** A row of the jobs table, for a query of another module that reads whole jobs. */
+export interface JobRow {
   id: string;
   owner_id: string;
   space_id: string | null;
@@ -81,7 +82,7 @@ interface JobRow {
   finished_at: string | null;
 }
 
-function toJob(row: JobRow): Job {
+export function toJob(row: JobRow): Job {
   return {
     id: row.id,
     ownerId: row.owner_id,

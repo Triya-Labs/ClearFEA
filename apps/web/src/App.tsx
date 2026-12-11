@@ -130,7 +130,8 @@ import {
 } from "./viewer/resultFields";
 import { UNIT_SYSTEMS, UnitSystemProvider } from "./units/system";
 import { useProject } from "./units/useProject";
-import { type Page, pageOf, projectPath, SIGN_IN_QUERY, WORKBENCH_PATH } from "./pages";
+import { type Page, pageOf, projectPagePath, projectPath, SIGN_IN_QUERY, WORKBENCH_PATH } from "./pages";
+import { ProjectPage } from "./project/ProjectPage";
 import { examplePath } from "./visit/address";
 
 type SessionState =
@@ -167,8 +168,8 @@ function groupOf(spec: SimulationSpec, id: string): Group | null {
 }
 
 /**
- * Sign-in form until a user is signed in, then the start page at /app (M14.3, M19.5a) or a project's
- * workbench at /app/p/<id>. Moving between them changes the address without loading the page
+ * Sign-in form until a user is signed in, then the start page at /app (M14.3, M19.5a), a project's
+ * workbench at /app/p/<id> or its project page at /app/p/<id>/page (M19.5b). Moving between them changes the address without loading the page
  * again; the browser's back button goes back. The Usage and admin pages are drawn over either.
  * An example at /app/s/<id> opens read-only without sign-in (SPEC 13.4, M19.7b), where the
  * server lets visitors read it; where it does not, its routes ask for a session and the sign-in
@@ -459,11 +460,33 @@ export function App() {
         onSignedOut={signedOut}
         onUsage={openUsage}
         onOpenProject={(id) => navigate(projectPath(id))}
+        onProjectPage={() => navigate(projectPagePath(page.id))}
         onNewProject={() => {
           navigate(WORKBENCH_PATH);
           setStartNew(true);
         }}
         userMenu={userMenu}
+        overlays={overlays}
+      />
+    );
+  }
+  if (page.kind === "projectPage") {
+    return (
+      <ProjectPage
+        key={`page:${page.id}`}
+        projectId={page.id}
+        user={user}
+        theme={theme}
+        onTheme={setTheme}
+        onOpenWorkbench={() => navigate(projectPath(page.id))}
+        onOpenRun={(simulationId, runId) => {
+          navigate(projectPath(page.id));
+          setOpening({ projectId: page.id, simulationId, runId });
+        }}
+        onHome={() => navigate(WORKBENCH_PATH)}
+        onSignedOut={signedOut}
+        userMenu={userMenu}
+        statusBar={<StatusBar />}
         overlays={overlays}
       />
     );
@@ -474,6 +497,7 @@ export function App() {
       theme={theme}
       onTheme={setTheme}
       onOpenProject={(id) => navigate(projectPath(id))}
+      onProjectPage={(id) => navigate(projectPagePath(id))}
       onSignedOut={signedOut}
       statusBar={<StatusBar />}
       userMenu={userMenu}
@@ -546,6 +570,7 @@ function Workbench({
   onSignedOut: signedOut,
   onUsage,
   onOpenProject,
+  onProjectPage,
   onNewProject,
   userMenu,
   overlays,
@@ -567,6 +592,8 @@ function Workbench({
   onUsage: () => void;
   /** Opens another project, from the app menu's recent projects. */
   onOpenProject: (id: string) => void;
+  /** Opens this project's page (SPEC 13.8, M19.5b), from the app menu; not given for an example. */
+  onProjectPage?: () => void;
   /** Goes to the projects with a new project's name asked for. */
   onNewProject: () => void;
   /** The title bar's user menu. */
@@ -1646,7 +1673,7 @@ function Workbench({
         geometry={geometry}
         setup={setup}
         save={simulation.save}
-        appMenu={<AppMenu context={commandContext} projectId={projectId} onOpenProject={onOpenProject} />}
+        appMenu={<AppMenu context={commandContext} projectId={projectId} onOpenProject={onOpenProject} onProjectPage={onProjectPage} />}
         meter={user === null ? undefined : <UsageMeter onOpen={onUsage} refresh={runs.latest?.status} />}
         switcher={<WorkspaceSwitcher workspace={workspace} marks={marks} onChange={setWorkspace} />}
         help={<HelpMenu context={commandContext} />}

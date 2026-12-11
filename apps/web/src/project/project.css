@@ -1,0 +1,178 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The project page (M19.5b): the header across the top, the page's sections in one scrolling
+   column, the status bar along the bottom. Colours come from the app's tokens in styles.css, so
+   light and dark both work. */
+
+.project-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 48px minmax(0, 1fr) 28px;
+  grid-template-areas:
+    "header"
+    "main"
+    "status";
+  height: 100vh;
+  min-width: 1024px;
+  min-height: 600px;
+}
+
+.project-main {
+  grid-area: main;
+  overflow: auto;
+  padding: 20px 28px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background: var(--bg);
+}
+
+.project-main > * {
+  flex-shrink: 0;
+}
+
+.project-problem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.project-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.project-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.project-title {
+  font-size: var(--text-xl);
+  margin: 0 auto 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-title-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.project-description {
+  margin: 0;
+  max-width: 880px;
+  white-space: pre-line;
+  color: var(--text);
+}
+
+.project-note {
+  margin: 0;
+  color: var(--warn);
+}
+
+.project-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0;
+  padding: 12px 18px;
+  background: var(--pane-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.project-facts dt {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.project-facts dd {
+  margin: 2px 0 0;
+  font-size: var(--text-md);
+}
+
+.project-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.project-section {
+  background: var(--pane);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 16px 14px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.project-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-md);
+  margin: 0 0 8px;
+}
+
+.project-section-title svg {
+  color: var(--muted);
+}
+
+.project-table td:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.project-state {
+  font-weight: 550;
+}
+
+.project-state-succeeded {
+  color: var(--ok);
+}
+
+.project-state-failed,
+.project-state-stopped {
+  color: var(--error);
+}
+
+.project-state-solving {
+  color: var(--accent-text);
+}
+
+.project-copied {
+  color: var(--muted);
+}
+
+.project-downloads {
+  display: inline-flex;
+  gap: 12px;
+}
+
+.project-activity {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.project-activity li {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.project-activity time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
