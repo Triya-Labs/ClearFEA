@@ -2707,6 +2707,54 @@ fieldset.field {
   font-variant-numeric: tabular-nums;
 }
 
+/* Box select (M19.11b, ADR-200): its button beside the filter, the box being drawn (solid from
+   left to right, which takes what it encloses; dashed from right to left, which takes what it
+   touches), and the right click's menu with Invert selection and Select other. */
+.viewer-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.viewer-canvas canvas.viewer-boxing {
+  cursor: crosshair;
+}
+
+.viewer-box {
+  position: absolute;
+  border: 1.5px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  pointer-events: none;
+}
+
+.viewer-box-touched {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.viewer-menu {
+  position: absolute;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  max-width: 320px;
+  max-height: 60%;
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--glass-solid);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: var(--text-md);
+}
+
+.viewer-menu .menu-item svg.viewer-menu-unchecked {
+  visibility: hidden;
+}
+
 /* Min/max markers and probes on the result view (M3.3): a dot at the node with its label
    beside it, drawn over the canvas. */
 .viewer-markers {

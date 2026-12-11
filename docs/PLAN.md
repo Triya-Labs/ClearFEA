@@ -536,7 +536,7 @@ Only one task at a time changes the viewer (`apps/web/src/viewer/`, `apps/web/sr
   - Implements: SPEC 3.3 (selection filter toolbar), 13.1 (viewer toolbar), 13.10 (Ctrl+B, F, E, P and 1 to 4; Ctrl+A; I). Bodies, faces, edges and vertices are picked by the filter, which is chosen by itself when only one applies; picking bodies and vertices is new. Selection information on I.
   - Exit: unit tests for each filter and key; a panel that asks for faces still gets faces; `make e2e` green (E-09 and E-11 pick edges and faces).
   - Waits for: M19.3.
-- [ ] M19.11b **Box select, invert and select other.**
+- [x] M19.11b **Box select, invert and select other.**
   - Changes: `apps/web/src/viewer/ModelView.ts`, `apps/web/src/layout/Viewer.tsx`.
   - Implements: SPEC 3.3 (box select with direction; invert; select other), 3.5 (`b`). Left to right takes what is fully enclosed, right to left what is touched; Shift adds, Ctrl removes.
   - Exit: unit tests on a model with known faces for both directions, add, remove, invert and an occluded face.

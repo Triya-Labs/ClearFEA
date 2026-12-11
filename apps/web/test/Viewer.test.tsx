@@ -38,6 +38,9 @@ type Recorded = {
   bodySelections: number[][];
   vertices: (number[] | null)[];
   vertexSelections: number[][];
+  /** Each setBoxSelect call, and each showHover call (M19.11b). */
+  boxSelect: boolean[];
+  hovers: (number | null)[];
   /** Each setMarkers call. */
   markers: Marker[][];
   /** Each setCut call (M3.4). */
@@ -63,7 +66,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     record: Recorded;
     constructor(_host: HTMLElement, events: ModelViewEvents) {
       if (scene.failToStart) throw new Error("no WebGL");
-      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], swings: [], swingOptions: [], colours: [], overlays: [], disposed: false };
+      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], swings: [], swingOptions: [], colours: [], overlays: [], disposed: false };
       scene.instances.push(this.record);
     }
     setMesh(mesh: DisplayMesh, _edges?: string, _keep?: boolean, bands?: Float32Array) {
@@ -93,6 +96,15 @@ vi.mock("../src/viewer/ModelView", () => ({
     }
     setVertexSelection(tags: ReadonlySet<number>) {
       this.record.vertexSelections.push([...tags]);
+    }
+    setBoxSelect(on: boolean) {
+      this.record.boxSelect.push(on);
+    }
+    cancelBox() {
+      return false;
+    }
+    showHover(tag: number | null) {
+      this.record.hovers.push(tag);
     }
     setArrows() {}
     setMarkers(markers: Marker[]) {
@@ -1494,5 +1506,107 @@ describe("selection filter (M19.11a)", () => {
     expect((filterTool("Vertex") as HTMLButtonElement).disabled).toBe(true);
     expect(filterTool("Edge").getAttribute("title")).toMatch(/imported before edges could be picked. Upload the STEP file again/);
     expect((filterTool("Body") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  // Box select, invert and select other (M19.11b, ADR-200). What a box takes on a real camera is
+  // tested in boxSelect.test.ts; here the stand-in reports a box and the viewer applies it.
+  const boxTool = () => within(screen.getByRole("group", { name: "Selection tools" })).getByRole("button", { name: "Box" });
+
+  it("turns box select on and off with b and its button, and leaves Ctrl+B to the body filter", async () => {
+    serve(routes);
+    render(<Picking />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    expect(boxTool().getAttribute("aria-pressed")).toBe("false");
+    expect(boxTool().getAttribute("title")).toBe("Drag a box to select (B)");
+    expect(fireEvent.keyDown(window, { key: "b", code: "KeyB" })).toBe(false);
+    expect(boxTool().getAttribute("aria-pressed")).toBe("true");
+    expect(view?.boxSelect.at(-1)).toBe(true);
+    expect(screen.getByText(/Drag a box: left to right takes the faces wholly inside, right to left those it touches/)).toBeTruthy();
+    fireEvent.click(boxTool());
+    expect(view?.boxSelect.at(-1)).toBe(false);
+    expect(screen.getByText(/Click a face to select it/)).toBeTruthy();
+    // Ctrl+B is still Body; b in a field types a b.
+    fireEvent.keyDown(window, { key: "b", code: "KeyB", ctrlKey: true });
+    expect(pressed()).toEqual(["Body"]);
+    expect(view?.boxSelect.at(-1)).toBe(false);
+    expect(fireEvent.keyDown(screen.getByLabelText("A field"), { key: "b", code: "KeyB" })).toBe(true);
+    expect(view?.boxSelect.at(-1)).toBe(false);
+  });
+
+  it("replaces the selection with what a box takes, adds with Shift and removes with Ctrl, in the filter in force", async () => {
+    serve(routes);
+    render(<Picking />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    act(() => view?.events.onPick(3));
+    act(() => view?.events.onBox?.([7], "replace"));
+    expect(view?.selections.at(-1)).toEqual([7]);
+    act(() => view?.events.onBox?.([3], "add"));
+    expect(view?.selections.at(-1)?.sort()).toEqual([3, 7]);
+    act(() => view?.events.onBox?.([7, 9], "remove"));
+    expect(view?.selections.at(-1)).toEqual([3]);
+    // A click with Shift adds and with Ctrl removes, where a plain click toggles.
+    act(() => view?.events.onPick(3, "add"));
+    expect(view?.selections.at(-1)).toEqual([3]);
+    act(() => view?.events.onPick(3, "remove"));
+    expect(view?.selections.at(-1)).toEqual([]);
+    // In the edge filter a box changes the edges' selection alone.
+    fireEvent.keyDown(window, { key: "3", code: "Digit3" });
+    act(() => view?.events.onBox?.([5, 6], "replace"));
+    expect(view?.edgeSelections.at(-1)?.sort()).toEqual([5, 6]);
+    expect(view?.selections.at(-1)).toEqual([]);
+  });
+
+  it("inverts the selection among what is shown, from the selection bar and the right click's menu", async () => {
+    serve(routes);
+    render(<Picking />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    act(() => view?.events.onPick(3));
+    fireEvent.click(screen.getByRole("button", { name: "Invert" }));
+    expect(view?.selections.at(-1)).toEqual([7]);
+    fireEvent.keyDown(window, { key: "3", code: "Digit3" });
+    act(() => view?.events.onPick(6));
+    act(() => view?.events.onMenu?.({ x: 40, y: 50, under: [6] }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Invert selection" }));
+    expect(view?.edgeSelections.at(-1)?.sort()).toEqual([5, 8]);
+    expect(screen.queryByRole("menu", { name: "Selection" })).toBeNull();
+  });
+
+  it("lists what lies under the pointer, front first, for select other, and picks one behind the other", async () => {
+    serve(routes);
+    render(<Picking />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    act(() => view?.events.onPick(3));
+    act(() => view?.events.onMenu?.({ x: 40, y: 50, under: [3, 7] }));
+    const menu = screen.getByRole("menu", { name: "Selection" });
+    expect(menu.textContent).toContain("Faces under the pointer, front first:");
+    const entries = within(menu).getAllByRole("menuitemcheckbox");
+    expect(entries.map((entry) => entry.textContent)).toEqual([
+      "Face 3, plane, 5000 mm², Base",
+      "Face 7, cylinder, 5000 mm², Body 2",
+    ]);
+    expect(entries.map((entry) => entry.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+    // Hovering an entry lights it on the model; choosing it adds it, as a click on it would.
+    fireEvent.pointerEnter(entries[1] as HTMLElement);
+    expect(view?.hovers.at(-1)).toBe(7);
+    fireEvent.click(entries[1] as HTMLElement);
+    expect(view?.selections.at(-1)?.sort()).toEqual([3, 7]);
+    expect(screen.queryByRole("menu")).toBeNull();
+    // Escape closes the menu before it clears the selection; nothing under the pointer is said so.
+    act(() => view?.events.onMenu?.({ x: 40, y: 50, under: [] }));
+    expect(screen.getByRole("menu").textContent).toContain("No face under the pointer.");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(view?.selections.at(-1)?.sort()).toEqual([3, 7]);
+    // A press elsewhere closes it too, and so does changing the filter.
+    act(() => view?.events.onMenu?.({ x: 40, y: 50, under: [3] }));
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+    act(() => view?.events.onMenu?.({ x: 40, y: 50, under: [3] }));
+    fireEvent.keyDown(window, { key: "1", code: "Digit1" });
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });

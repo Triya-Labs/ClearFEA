@@ -23,6 +23,10 @@
 // The selection filter (M19.11a, ADR-199) on the toolbar, Ctrl+B, Ctrl+F, Ctrl+E, Ctrl+P or the
 // keys 1 to 4 say whether a click picks bodies, faces, edges or vertices, among what the open
 // panel takes; Ctrl+A selects all that is shown of the filter and I lists what is selected.
+// Box select (M19.11b, ADR-200), on the toolbar or `b`, makes a left drag draw a box: left to
+// right takes what is wholly inside, right to left what it touches; Shift adds, Ctrl removes, as
+// they do for a click. A right click offers Invert selection and Select other, which lists what
+// lies under the pointer front to back, so a face behind another can be picked.
 
 import type {
   Axes,
@@ -44,7 +48,9 @@ import type {
 } from "@clearfea/spec";
 import { bodyLabels as labelBodies } from "@clearfea/spec";
 import {
+  ArrowRightLeft,
   Boxes,
+  Check,
   Crosshair,
   Expand,
   Eye,
@@ -54,9 +60,10 @@ import {
   Shrink,
   Paintbrush,
   Scissors,
+  SquareDashedMousePointer,
   X,
 } from "lucide-react";
-import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchDisplayMesh, fetchTopology } from "../api/geometries";
 import { fetchMeshDisplay } from "../api/meshes";
 import type { ApiResult } from "../api/request";
@@ -66,6 +73,8 @@ import {
   filterInForce,
   filterOfKey,
   filtersThatApply,
+  BOX_SELECT_KEY,
+  isBoxSelect,
   isSelectAll,
   isSelectionInformation,
   SELECTION_FILTERS,
@@ -75,7 +84,8 @@ import { useViews } from "../setup/useViews";
 import { fromSi, toSi } from "../units/convert";
 import { useSystemUnit } from "../units/system";
 import { type DisplayMesh, DisplayMeshError, parseDisplayMesh } from "../viewer/displayMesh";
-import { type DisplayStyle, type Marker, ModelView, type Overlay } from "../viewer/ModelView";
+import { changed, inverted } from "../viewer/boxSelect";
+import { type DisplayStyle, type Marker, ModelView, type Overlay, type ViewerMenu } from "../viewer/ModelView";
 import { elementValues, faceNeighbours, thresholdSurface } from "../viewer/threshold";
 import { AxisTriad, type CameraSubscribe, TRIAD_COLOURS, ViewCube } from "../viewer/ViewCube";
 import { type Vertex, verticesOf } from "../viewer/vertices";
@@ -1250,6 +1260,98 @@ function SelectionInformation({
 }
 
 /** The display styles, one radio each (UI redesign). */
+/**
+ * The right click's menu (M19.11b, SimScale's conventions): Invert selection, and Select other,
+ * which lists what the filter picks under the pointer, nearest first, so a face behind another
+ * can be picked. Hovering an entry lights it on the model; choosing one adds or removes it as a
+ * click would. Closed by Escape, a choice or a press anywhere else.
+ */
+function SelectionMenu({
+  menu,
+  area,
+  filter,
+  selected,
+  describe,
+  onInvert,
+  onPick,
+  onHover,
+  onClose,
+}: {
+  menu: ViewerMenu;
+  /** The viewer's size in CSS pixels. */
+  area: { width: number; height: number };
+  filter: SelectionFilter;
+  selected: ReadonlySet<number>;
+  describe: (tag: number) => string;
+  onInvert: () => void;
+  onPick: (tag: number) => void;
+  onHover: (tag: number | null) => void;
+  onClose: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  const entry = filterEntry(filter);
+  useEffect(() => {
+    box.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    const away = (event: PointerEvent) => {
+      if (event.target instanceof Node && box.current?.contains(event.target)) return;
+      close.current();
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, []);
+  /** Up and down move between the entries, lighting each on the model. */
+  const onKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const all = [...(box.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    const next = all[(at + (event.key === "ArrowDown" ? 1 : all.length - 1)) % all.length];
+    next?.focus();
+    const tag = Number(next?.dataset.tag);
+    onHover(Number.isFinite(tag) && next?.dataset.tag !== undefined ? tag : null);
+  };
+  // Kept inside the viewer: opened near the right or bottom edge, it opens to the left or upwards.
+  const style: { left?: number; right?: number; top?: number; bottom?: number } = {};
+  if (area.width > 0 && menu.x > area.width - 280) style.right = area.width - menu.x;
+  else style.left = menu.x;
+  if (area.height > 0 && menu.y > area.height / 2) style.bottom = area.height - menu.y;
+  else style.top = menu.y;
+  return (
+    <div className="viewer-menu" role="menu" aria-label="Selection" ref={box} style={style} onKeyDown={onKey} onPointerLeave={() => onHover(null)}>
+      <button type="button" role="menuitem" className="menu-item" onClick={onInvert}>
+        <ArrowRightLeft size={14} aria-hidden="true" />
+        Invert selection
+      </button>
+      <hr className="menu-separator" />
+      <div className="menu-heading" role="presentation">
+        Select other
+      </div>
+      <div className="menu-note" role="presentation">
+        {menu.under.length === 0
+          ? `No ${entry.one} under the pointer.`
+          : `${entry.many[0]?.toUpperCase()}${entry.many.slice(1)} under the pointer, front first:`}
+      </div>
+      {menu.under.map((tag) => (
+        <button
+          key={tag}
+          type="button"
+          role="menuitemcheckbox"
+          className="menu-item"
+          aria-checked={selected.has(tag)}
+          data-tag={tag}
+          onPointerEnter={() => onHover(tag)}
+          onClick={() => onPick(tag)}
+        >
+          <Check size={14} aria-hidden="true" className={selected.has(tag) ? undefined : "viewer-menu-unchecked"} />
+          <span className="menu-label">{describe(tag)}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function StylePanel({ style, onChange }: { style: DisplayStyle; onChange: (next: DisplayStyle) => void }) {
   return (
     <section className="viewer-panel viewer-styles" aria-label="Display style">
@@ -1545,6 +1647,9 @@ export function Viewer({
   /** Hidden bodies of the geometry shown (M3.6). */
   const [hiddenBodies, setHiddenBodies] = useState<ReadonlySet<number>>(new Set());
   const [panel, setPanel] = useState<"bodies" | "views" | "style" | "information" | null>(null);
+  /** Whether a left drag draws a box (M19.11b), and the right click's menu while it is open. */
+  const [boxing, setBoxing] = useState(false);
+  const [menu, setMenu] = useState<ViewerMenu | null>(null);
   const [style, setStyle] = useState<DisplayStyle>("shadedEdges");
   // Set once the scene exists, so the view cube and triad can follow its camera.
   const [subscribe, setSubscribe] = useState<CameraSubscribe | null>(null);
@@ -1574,11 +1679,23 @@ export function Viewer({
     try {
       created = new ModelView(host, {
         onHover: setHovered,
-        onPick: (tag) => {
+        // A click toggles; with Shift it adds and with Ctrl it removes (M19.11b).
+        onPick: (tag, how) => {
           const now = latest.current;
           if (now.previewing || now.inForce === null) return;
           const picked = now.selections[now.inForce];
-          picked.onChange(toggleFace(picked.tags, tag));
+          picked.onChange(how === undefined ? toggleFace(picked.tags, tag) : changed(picked.tags, [tag], how));
+        },
+        onBox: (tags, how) => {
+          const now = latest.current;
+          if (now.previewing || now.inForce === null) return;
+          const picked = now.selections[now.inForce];
+          picked.onChange(changed(picked.tags, tags, how));
+        },
+        onMenu: (opened) => {
+          const now = latest.current;
+          if (now.previewing || now.inForce === null) return;
+          setMenu(opened);
         },
         // A second click on a probed node removes its probe.
         onProbe: (vertex) => setProbes((was) => (was.includes(vertex) ? was.filter((v) => v !== vertex) : [...was, vertex])),
@@ -2010,6 +2127,18 @@ export function Viewer({
     // With no filter in force (results), a click probes as on faces.
     view.current?.setPickMode(inForce ?? "faces");
   }, [inForce]);
+  // Box select is on while the user keeps it on and something can be picked.
+  const boxOn = boxing && inForce !== null;
+  useEffect(() => {
+    view.current?.setBoxSelect(boxOn);
+  }, [boxOn]);
+  // The right click's menu lists what the filter in force picks on the model drawn: either
+  // changing closes it.
+  const [menuFor, setMenuFor] = useState({ inForce, model });
+  if (menuFor.inForce !== inForce || menuFor.model !== model) {
+    setMenuFor({ inForce, model });
+    setMenu(null);
+  }
 
   useEffect(() => {
     view.current?.setSelection(selection);
@@ -2035,16 +2164,31 @@ export function Viewer({
     if (which === "edges") return (shownEdges ?? []).map((edge) => edge.tag);
     return (shownVertices ?? []).map((vertex) => vertex.tag);
   };
-  const keys = useRef({ apply, allShown, onFilterChange });
-  keys.current = { apply, allShown, onFilterChange };
+  const keys = useRef({ apply, allShown, onFilterChange, menu });
+  keys.current = { apply, allShown, onFilterChange, menu };
 
   const clear = useCallback(() => {
     const now = latest.current;
     if (now.inForce !== null) now.selections[now.inForce].onChange(new Set());
   }, []);
+  /** Invert (M19.11b): everything shown of the filter in force that is not selected. */
+  const invert = useCallback(() => {
+    const now = latest.current;
+    if (now.inForce === null) return;
+    const picked = now.selections[now.inForce];
+    picked.onChange(inverted(picked.tags, keys.current.allShown(now.inForce)));
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const now = latest.current;
+      // Escape drops a box being drawn, then closes the menu, then clears the selection.
+      if (event.key === "Escape") {
+        if (view.current?.cancelBox()) return;
+        if (keys.current.menu !== null) {
+          setMenu(null);
+          return;
+        }
+      }
       if (event.key === "Escape" && now.inForce !== null && now.selections[now.inForce].tags.size > 0) clear();
       // No key below fires while the user types in a field.
       const target = event.target;
@@ -2068,6 +2212,11 @@ export function Viewer({
       if (isSelectAll(event)) {
         event.preventDefault();
         now.selections[now.inForce].onChange(new Set(shownOf(now.inForce)));
+        return;
+      }
+      if (isBoxSelect(event)) {
+        event.preventDefault();
+        setBoxing((was) => !was);
         return;
       }
       if (isSelectionInformation(event)) setPanel((was) => (was === "information" ? null : "information"));
@@ -2236,7 +2385,27 @@ export function Viewer({
         <>
           <div className="viewer-chips">
             {apply.length > 0 && (
-              <FilterTools apply={apply} inForce={inForce} takes={takes} edgesKnown={model?.edges != null} onChoose={onFilterChange} />
+              <div className="viewer-pick">
+                <FilterTools apply={apply} inForce={inForce} takes={takes} edgesKnown={model?.edges != null} onChoose={onFilterChange} />
+                <fieldset className="viewer-filter">
+                  <legend className="visually-hidden">Selection tools</legend>
+                  <button
+                    type="button"
+                    className="viewer-filter-tool"
+                    aria-pressed={boxOn}
+                    aria-keyshortcuts={BOX_SELECT_KEY}
+                    title={
+                      boxOn
+                        ? "Dragging draws a box. Left to right takes what is wholly inside, right to left what it touches; Shift adds, Ctrl removes. Press B to orbit again"
+                        : "Drag a box to select (B)"
+                    }
+                    onClick={() => setBoxing((was) => !was)}
+                  >
+                    <SquareDashedMousePointer size={14} aria-hidden="true" />
+                    Box
+                  </button>
+                </fieldset>
+              </div>
             )}
             <div className="viewer-hover" aria-live="polite">
               {previewing ? "Preview read in your browser" : hovered !== null ? describe(hovered) : ""}
@@ -2424,6 +2593,27 @@ export function Viewer({
               />
             )}
           </div>
+          {menu !== null && inForce !== null && (
+            <SelectionMenu
+              menu={menu}
+              area={{ width: canvasHost.current?.clientWidth ?? 0, height: canvasHost.current?.clientHeight ?? 0 }}
+              filter={inForce}
+              selected={selections[inForce].tags}
+              describe={describe}
+              onInvert={() => {
+                setMenu(null);
+                invert();
+              }}
+              onPick={(tag) => {
+                setMenu(null);
+                view.current?.showHover(null);
+                const picked = selections[inForce];
+                picked.onChange(toggleFace(picked.tags, tag));
+              }}
+              onHover={(tag) => view.current?.showHover(tag)}
+              onClose={() => setMenu(null)}
+            />
+          )}
           <div className="viewer-footer">
             {legend && model && (
               <Probes
@@ -2438,7 +2628,9 @@ export function Viewer({
               <section className="viewer-selection" aria-label={`Selected ${picking.many}`}>
                 {sorted.length === 0 ? (
                   <span className="viewer-hint">
-                    Click {picking.one === "edge" ? "an edge" : `a ${picking.one}`} to select it. Drag to orbit, scroll to zoom.
+                    {boxOn
+                      ? `Drag a box: left to right takes the ${picking.many} wholly inside, right to left those it touches. Shift adds, Ctrl removes.`
+                      : `Click ${picking.one === "edge" ? "an edge" : `a ${picking.one}`} to select it. Drag to orbit, scroll to zoom.`}
                   </span>
                 ) : (
                   <>
@@ -2456,6 +2648,10 @@ export function Viewer({
                     >
                       <Info size={14} aria-hidden="true" />
                       Information
+                    </button>
+                    <button type="button" title={`Select every ${picking.one} shown that is not selected, and only those`} onClick={invert}>
+                      <ArrowRightLeft size={14} aria-hidden="true" />
+                      Invert
                     </button>
                     <button type="button" onClick={clear}>
                       Clear
