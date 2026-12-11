@@ -22,7 +22,10 @@ A local size on bodies keeps the meaning it has always had in ClearFEA (ADR-045)
 inside the bodies and on their own faces, and nothing outside them. The engine's body control
 also grades the size out into whatever touches the body, so body sizes are not given to the
 engine as controls: each is added here as a Constant field beside the engine's own fields
-(`inside_bodies`), as the mesher before the engine set it.
+(`inside_bodies`), as the mesher before the engine set it. And no size is taken from the
+model's points (`no_point_sizes`): the global size means what it says, as it always has, where
+the engine's own setting lets the points' sizes cut a 40 mm wall meshed at 10 mm into five
+segments instead of four.
 
 Then the engine meshes the model as its own worker does (``mesh_worker.main``), writing its
 files into the job's ``out`` folder. ClearFEA reads only its ``mesh.msh`` (`mesh_finish.py`).
@@ -82,6 +85,20 @@ def checked(load: Any, reference: Topology, scaling: float) -> Any:
         return notes
 
     return load_and_check
+
+
+def no_point_sizes(apply: Any) -> Any:
+    """``apply`` (the engine's apply_global), then no mesh size from the model's points, as the
+    mesher before the engine set it (ClearFEA has no local size on points)."""
+
+    def apply_global(*args: Any, **kwargs: Any) -> Any:
+        import gmsh
+
+        sizes = apply(*args, **kwargs)
+        gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 0)
+        return sizes
+
+    return apply_global
 
 
 def inside_bodies(build: Any, sizes: list[tuple[list[int], float]]) -> Any:
@@ -151,6 +168,7 @@ def main(argv: list[str]) -> int:
     # ClearFEA's local sizes on bodies, inside the bodies only.
     sizes = [(list(item["bodies"]), float(item["size"])) for item in ours.get("bodySizes", [])]
     mesh_worker.build_fields = inside_bodies(mesh_worker.build_fields, sizes)
+    mesh_worker.apply_global = no_point_sizes(mesh_worker.apply_global)
     mesh_worker.main(str(job_dir))
     return 0
 

@@ -21,7 +21,7 @@ from clearfea_worker.prep import allow, child, importing, meshing, preparing
 from clearfea_worker.prep.mesh_finish import mesh_mismatches
 from clearfea_worker.spec.geometry_schema import Topology
 
-from .step_models import block_with_hole, two_blocks
+from .step_models import block_with_hole, two_blocks, wall
 from .test_geometry_check import SEW, _write, surface_box
 
 MM = 1e-3
@@ -105,6 +105,21 @@ def test_a_local_size_on_a_body_stays_inside_it(tmp_path: Path) -> None:
     # Every face of the first block is meshed finer; the other block is meshed as without it.
     assert all(fine[face] > 2 * plain[face] for face in first)
     assert {face: fine[face] for face in other} == {face: plain[face] for face in other}
+
+
+def test_the_global_size_means_what_it_says(tmp_path: Path) -> None:
+    """No size from the model's points: V-13's 40 mm wall meshed at 10 mm is cut into four along
+    its thickness, as before the engine (with the engine's own setting it was cut into five)."""
+    step = wall(tmp_path / "wall.step")
+    importing.import_geometry(step, tmp_path / "import", None)
+    topology = Topology.model_validate_json((tmp_path / "import" / "topology.json").read_bytes())
+    out = mesh_geometry(
+        step, topology, tmp_path / "mesh", scaling=1.0, size=0.01, unit="mm", order=1
+    )
+    positions = read_volume_mesh(out.mesh_path).positions
+    xyz = [positions[k : k + 3] for k in range(0, len(positions), 3)]
+    edge = sorted(round(x / MM, 6) for x, y, z in xyz if abs(y) < 1e-9 and abs(z) < 1e-9)
+    assert edge == [0.0, 10.0, 20.0, 30.0, 40.0]
 
 
 def mesh_job(**changes: Any) -> dict[str, Any]:
