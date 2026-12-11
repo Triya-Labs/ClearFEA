@@ -3,7 +3,8 @@
 //
 // - The app menu, behind the ClearFEA mark: Start page, New project and Open, which are the
 //   registry's entries of the Tools tab's File group (so the menu and the ribbon cannot differ),
-//   then the projects opened most recently.
+//   the open project's page (SPEC 13.8, M19.5b; not a ribbon command), then the projects opened
+//   most recently.
 // - Help: the registry's entries of the Tools tab's Help group (User guide, Keyboard map,
 //   Feedback), those not built yet shown as the ribbon shows them. In Simple mode both menus
 //   leave out what the ribbon leaves out: L2 and L3 commands and greyed ones (M19.2d, ADR-183).
@@ -11,7 +12,7 @@
 //   which stood in the status bar before.
 
 import type { SessionUser } from "@clearfea/spec";
-import { ChevronDown, CircleHelp, FolderClosed, Gauge, LogOut, Shield, UserRound } from "lucide-react";
+import { ChevronDown, CircleHelp, FolderClosed, Gauge, LayoutList, LogOut, Shield, UserRound } from "lucide-react";
 import { useCallback, useState } from "react";
 import { fetchHome } from "../api/projects";
 import { entryShown, useMode } from "../commands/modes";
@@ -41,16 +42,22 @@ export function entryItem(entry: RegistryEntry, context: WorkbenchContext): Menu
 
 type Recent = { kind: "loading" } | { kind: "loaded"; projects: { id: string; name: string }[] } | { kind: "failed"; problem: string };
 
+/** The app menu's item that opens the open project's page (M19.5b, ADR-198). */
+export const PROJECT_PAGE_ITEM = "Project page";
+
 export function AppMenu({
   context,
   projectId,
   onOpenProject,
+  onProjectPage,
 }: {
   /** What the registry's commands read and call. */
   context: WorkbenchContext;
   /** The project open now, marked in the list. */
   projectId: string | null;
   onOpenProject: (id: string) => void;
+  /** Opens the open project's page; left out where there is none (an example read-only). */
+  onProjectPage?: () => void;
 }) {
   const mode = useMode();
   const [recent, setRecent] = useState<Recent>({ kind: "loading" });
@@ -68,6 +75,17 @@ export function AppMenu({
     ...APP_MENU_COMMANDS.map((id) => command(id))
       .filter((entry) => entryShown(mode, entry))
       .map((entry) => entryItem(entry, context)),
+    ...(onProjectPage === undefined
+      ? []
+      : [
+          {
+            kind: "item",
+            label: PROJECT_PAGE_ITEM,
+            title: "The project's geometries, simulations, runs, reports, share links and activity",
+            icon: LayoutList,
+            onSelect: onProjectPage,
+          } as const,
+        ]),
     { kind: "separator" },
     { kind: "heading", label: "Recent" },
     ...(recent.kind === "loading"

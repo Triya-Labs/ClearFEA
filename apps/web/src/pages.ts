@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Which page a path opens. One origin serves every page and the API (ADR-095): the landing page
-// at /, the projects home at /app (M14.3), a project's workbench at /app/p/<id> and read-only
-// share links at /share/<token>, and an example opened read-only at /app/s/<id> (M19.7b).
+// at /, the projects home at /app (M14.3), a project's workbench at /app/p/<id>, its project page
+// at /app/p/<id>/page (M19.5b), read-only share links at /share/<token>, and an example opened
+// read-only at /app/s/<id> (M19.7b).
 
 import { shareTokenOf } from "./api/shareLinks";
 import { exampleOf } from "./visit/address";
@@ -19,16 +20,32 @@ export const SIGN_IN_PATH = `${WORKBENCH_PATH}?${SIGN_IN_QUERY}`;
 export type Page =
   | { kind: "home" }
   | { kind: "project"; id: string }
+  | { kind: "projectPage"; id: string }
   | { kind: "example"; id: string }
   | { kind: "shared"; token: string }
   | { kind: "landing" }
   | { kind: "missing" };
 
 const PROJECT = /^\/app\/p\/([^/]+)\/?$/;
+const PROJECT_PAGE = /^\/app\/p\/([^/]+)\/page\/?$/;
 
 /** The workbench of one project. */
 export function projectPath(id: string): string {
   return `${WORKBENCH_PATH}/p/${encodeURIComponent(id)}`;
+}
+
+/** The project page of one project (SPEC 13.8, M19.5b): what it holds and what happened to it. */
+export function projectPagePath(id: string): string {
+  return `${projectPath(id)}/page`;
+}
+
+/** The project id a path names, decoded, or null when it cannot be. */
+function decoded(id: string): string | null {
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return null;
+  }
 }
 
 export function pageOf(pathname: string): Page {
@@ -40,11 +57,13 @@ export function pageOf(pathname: string): Page {
   if (example !== null) return { kind: "example", id: example };
   const project = PROJECT.exec(pathname)?.[1];
   if (project !== undefined) {
-    try {
-      return { kind: "project", id: decodeURIComponent(project) };
-    } catch {
-      return { kind: "missing" };
-    }
+    const id = decoded(project);
+    return id === null ? { kind: "missing" } : { kind: "project", id };
+  }
+  const projectPage = PROJECT_PAGE.exec(pathname)?.[1];
+  if (projectPage !== undefined) {
+    const id = decoded(projectPage);
+    return id === null ? { kind: "missing" } : { kind: "projectPage", id };
   }
   return { kind: "missing" };
 }

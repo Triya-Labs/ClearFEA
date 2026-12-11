@@ -144,6 +144,159 @@
         "simulationId": { "type": "string" },
         "runId": { "type": "string" }
       }
+    },
+    "ProjectPageGeometry": {
+      "description": "A geometry of the project, as the project page lists it (SPEC 13.8, M19.5b). Its preparations join with M20.3.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "status", "sizeBytes", "bodyCount", "faceCount", "createdAt"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string", "description": "The STEP file's name as uploaded." },
+        "status": {
+          "description": "The geometry's state, as GeometryStatus of geometry.schema.json names it.",
+          "enum": ["importing", "needs_unit", "unconfirmed", "ready", "failed"]
+        },
+        "sizeBytes": { "type": "integer", "minimum": 0 },
+        "bodyCount": { "type": ["integer", "null"], "minimum": 0 },
+        "faceCount": { "type": ["integer", "null"], "minimum": 0 },
+        "createdAt": { "type": "string", "description": "When it was uploaded." }
+      }
+    },
+    "ProjectPageSimulation": {
+      "description": "A simulation of the project, as the project page lists it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "geometryId", "analysis", "runCount", "createdAt", "updatedAt"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "geometryId": { "type": "string" },
+        "analysis": {
+          "description": "The analysis type of its setup, as AnalysisType of simulation.schema.json names it.",
+          "enum": ["linear_static", "steady_thermal", "thermal_stress", "modal"]
+        },
+        "runCount": { "type": "integer", "minimum": 0 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      }
+    },
+    "ProjectPageRun": {
+      "description": "A row of the project page's runs table (SPEC 13.8): name, state, lane, duration and solver time used.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "simulationId", "simulationName", "number", "status", "lane", "queuedAt", "startedAt", "finishedAt", "durationSeconds", "solverSeconds", "copiedFrom"],
+      "properties": {
+        "id": { "type": "string" },
+        "simulationId": { "type": "string" },
+        "simulationName": { "type": "string" },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Its number in its simulation, 1 for the first; with the simulation's name it is the run's name."
+        },
+        "status": {
+          "description": "As RunStatus of simulation.schema.json names it.",
+          "enum": ["solving", "succeeded", "failed", "cancelled", "stopped"]
+        },
+        "lane": {
+          "description": "The lane its solve job ran in, as UsageLane of usage.schema.json names it: a run is always in the solve lane until the lanes of SPEC 10.4 are built (M23.2).",
+          "enum": ["solve"]
+        },
+        "queuedAt": { "type": "string" },
+        "startedAt": {
+          "type": ["string", "null"],
+          "description": "When a worker took its solve job; null while it waits, and for a run copied from an example."
+        },
+        "finishedAt": { "type": ["string", "null"] },
+        "durationSeconds": { "type": ["integer", "null"], "minimum": 0, "description": "Whole seconds from startedAt to its end; null until both are known." },
+        "solverSeconds": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "The solver time it used, in whole seconds, as the usage ledger counts it: 0 when nothing was counted (a fault in ClearFEA, a cancel before the start, a return); null while it solves and for a run copied from an example, which used none."
+        },
+        "copiedFrom": {
+          "description": "The example the run was copied from (M19.7c); null for a run solved here.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["exampleId", "title"],
+              "properties": { "exampleId": { "type": "string" }, "title": { "type": "string" } }
+            }
+          ]
+        }
+      }
+    },
+    "ProjectPageReport": {
+      "description": "The latest report asked for of one of the project's runs. Once it has succeeded its DOCX is GET /api/runs/{runId}/report/docx and its PDF GET /api/runs/{runId}/report/pdf.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "runId", "simulationId", "simulationName", "runNumber", "status", "sizeBytes", "pdfSizeBytes", "createdAt", "finishedAt"],
+      "properties": {
+        "id": { "type": "string" },
+        "runId": { "type": "string" },
+        "simulationId": { "type": "string" },
+        "simulationName": { "type": "string" },
+        "runNumber": { "type": "integer", "minimum": 1 },
+        "status": { "description": "As ReportStatus of report.schema.json names it.", "enum": ["queued", "making", "succeeded", "failed"] },
+        "sizeBytes": { "type": ["integer", "null"], "minimum": 0 },
+        "pdfSizeBytes": { "type": ["integer", "null"], "minimum": 0 },
+        "createdAt": { "type": "string" },
+        "finishedAt": { "type": ["string", "null"] }
+      }
+    },
+    "ProjectPageShareLink": {
+      "description": "A run of the project with an active read-only share link (M8.7). The link itself is shown only when it is made: the server keeps no more than its token's hash.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runId", "simulationId", "simulationName", "runNumber", "createdAt"],
+      "properties": {
+        "runId": { "type": "string" },
+        "simulationId": { "type": "string" },
+        "simulationName": { "type": "string" },
+        "runNumber": { "type": "integer", "minimum": 1 },
+        "createdAt": { "type": "string", "description": "When the active link was made." }
+      }
+    },
+    "ProjectActivity": {
+      "description": "One line of the project page's activity log, read from the records the server already keeps (ADR-173 reading 7, ADR-198): no separate trail is written. project_created, geometry_uploaded, simulation_created, mesh_started, run_started, run_copied (a run copied from an example, M19.7c, which was never solved), report_asked and share_link_made happen when the record is made; mesh_finished, run_finished and report_finished when its job ends, with how it ended in status.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "kind", "label", "status", "geometryId", "simulationId", "runId"],
+      "properties": {
+        "at": { "type": "string" },
+        "kind": {
+          "enum": ["project_created", "geometry_uploaded", "simulation_created", "mesh_started", "mesh_finished", "run_started", "run_finished", "run_copied", "report_asked", "report_finished", "share_link_made"]
+        },
+        "label": {
+          "type": "string",
+          "description": "What it happened to, in words: the project's or a geometry's or simulation's name, or the simulation's name and the run's number."
+        },
+        "status": {
+          "description": "How a job ended, for the three kinds that end one; null for the rest.",
+          "enum": ["succeeded", "failed", "cancelled", "stopped", null]
+        },
+        "geometryId": { "type": ["string", "null"] },
+        "simulationId": { "type": ["string", "null"] },
+        "runId": { "type": ["string", "null"] }
+      }
+    },
+    "ProjectPageResponse": {
+      "description": "Answer to GET /api/projects/{id}/page: the project page of SPEC 13.8 (M19.5b, ADR-198), for the project's owner only. Geometries and simulations oldest first; runs, reports, share links and the activity log newest first. The activity log holds at most the 200 newest lines.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project", "geometries", "simulations", "runs", "reports", "shareLinks", "activity"],
+      "properties": {
+        "project": { "$ref": "#/$defs/ProjectView" },
+        "geometries": { "type": "array", "items": { "$ref": "#/$defs/ProjectPageGeometry" } },
+        "simulations": { "type": "array", "items": { "$ref": "#/$defs/ProjectPageSimulation" } },
+        "runs": { "type": "array", "items": { "$ref": "#/$defs/ProjectPageRun" } },
+        "reports": { "type": "array", "items": { "$ref": "#/$defs/ProjectPageReport" } },
+        "shareLinks": { "type": "array", "items": { "$ref": "#/$defs/ProjectPageShareLink" } },
+        "activity": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/ProjectActivity" } }
+      }
     }
   }
 }

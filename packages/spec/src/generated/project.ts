@@ -177,6 +177,179 @@ export interface ExampleCopyResponse {
   simulationId: string;
   runId: string;
 }
+/**
+ * A geometry of the project, as the project page lists it (SPEC 13.8, M19.5b). Its preparations join with M20.3.
+ *
+ * This interface was referenced by `Project`'s JSON-Schema
+ * via the `definition` "ProjectPageGeometry".
+ */
+export interface ProjectPageGeometry {
+  id: string;
+  /**
+   * The STEP file's name as uploaded.
+   */
+  name: string;
+  /**
+   * The geometry's state, as GeometryStatus of geometry.schema.json names it.
+   */
+  status: "importing" | "needs_unit" | "unconfirmed" | "ready" | "failed";
+  sizeBytes: number;
+  bodyCount: number | null;
+  faceCount: number | null;
+  /**
+   * When it was uploaded.
+   */
+  createdAt: string;
+}
+/**
+ * A simulation of the project, as the project page lists it.
+ *
+ * This interface was referenced by `Project`'s JSON-Schema
+ * via the `definition` "ProjectPageSimulation".
+ */
+export interface ProjectPageSimulation {
+  id: string;
+  name: string;
+  geometryId: string;
+  /**
+   * The analysis type of its setup, as AnalysisType of simulation.schema.json names it.
+   */
+  analysis: "linear_static" | "steady_thermal" | "thermal_stress" | "modal";
+  runCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+/**
+ * A row of the project page's runs table (SPEC 13.8): name, state, lane, duration and solver time used.
+ *
+ * This interface was referenced by `Project`'s JSON-Schema
+ * via the `definition` "ProjectPageRun".
+ */
+export interface ProjectPageRun {
+  id: string;
+  simulationId: string;
+  simulationName: string;
+  /**
+   * Its number in its simulation, 1 for the first; with the simulation's name it is the run's name.
+   */
+  number: number;
+  /**
+   * As RunStatus of simulation.schema.json names it.
+   */
+  status: "solving" | "succeeded" | "failed" | "cancelled" | "stopped";
+  /**
+   * The lane its solve job ran in, as UsageLane of usage.schema.json names it: a run is always in the solve lane until the lanes of SPEC 10.4 are built (M23.2).
+   */
+  lane: "solve";
+  queuedAt: string;
+  /**
+   * When a worker took its solve job; null while it waits, and for a run copied from an example.
+   */
+  startedAt: string | null;
+  finishedAt: string | null;
+  /**
+   * Whole seconds from startedAt to its end; null until both are known.
+   */
+  durationSeconds: number | null;
+  /**
+   * The solver time it used, in whole seconds, as the usage ledger counts it: 0 when nothing was counted (a fault in ClearFEA, a cancel before the start, a return); null while it solves and for a run copied from an example, which used none.
+   */
+  solverSeconds: number | null;
+  /**
+   * The example the run was copied from (M19.7c); null for a run solved here.
+   */
+  copiedFrom: null | {
+    exampleId: string;
+    title: string;
+  };
+}
+/**
+ * The latest report asked for of one of the project's runs. Once it has succeeded its DOCX is GET /api/runs/{runId}/report/docx and its PDF GET /api/runs/{runId}/report/pdf.
+ *
+ * This interface was referenced by `Project`'s JSON-Schema
+ * via the `definition` "ProjectPageReport".
+ */
+export interface ProjectPageReport {
+  id: string;
+  runId: string;
+  simulationId: string;
+  simulationName: string;
+  runNumber: number;
+  /**
+   * As ReportStatus of report.schema.json names it.
+   */
+  status: "queued" | "making" | "succeeded" | "failed";
+  sizeBytes: number | null;
+  pdfSizeBytes: number | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+/**
+ * A run of the project with an active read-only share link (M8.7). The link itself is shown only when it is made: the server keeps no more than its token's hash.
+ *
+ * This interface was referenced by `Project`'s JSON-Schema
+ * via the `definition` "ProjectPageShareLink".
+ */
+export interface ProjectPageShareLink {
+  runId: string;
+  simulationId: string;
+  simulationName: string;
+  runNumber: number;
+  /**
+   * When the active link was made.
+   */
+  createdAt: string;
+}
+/**
+ * One line of the project page's activity log, read from the records the server already keeps (ADR-173 reading 7, ADR-198): no separate trail is written. project_created, geometry_uploaded, simulation_created, mesh_started, run_started, run_copied (a run copied from an example, M19.7c, which was never solved), report_asked and share_link_made happen when the record is made; mesh_finished, run_finished and report_finished when its job ends, with how it ended in status.
+ *
+ * This interface was referenced by `Project`'s JSON-Schema
+ * via the `definition` "ProjectActivity".
+ */
+export interface ProjectActivity {
+  at: string;
+  kind:
+    | "project_created"
+    | "geometry_uploaded"
+    | "simulation_created"
+    | "mesh_started"
+    | "mesh_finished"
+    | "run_started"
+    | "run_finished"
+    | "run_copied"
+    | "report_asked"
+    | "report_finished"
+    | "share_link_made";
+  /**
+   * What it happened to, in words: the project's or a geometry's or simulation's name, or the simulation's name and the run's number.
+   */
+  label: string;
+  /**
+   * How a job ended, for the three kinds that end one; null for the rest.
+   */
+  status: "succeeded" | "failed" | "cancelled" | "stopped" | null;
+  geometryId: string | null;
+  simulationId: string | null;
+  runId: string | null;
+}
+/**
+ * Answer to GET /api/projects/{id}/page: the project page of SPEC 13.8 (M19.5b, ADR-198), for the project's owner only. Geometries and simulations oldest first; runs, reports, share links and the activity log newest first. The activity log holds at most the 200 newest lines.
+ *
+ * This interface was referenced by `Project`'s JSON-Schema
+ * via the `definition` "ProjectPageResponse".
+ */
+export interface ProjectPageResponse {
+  project: ProjectView;
+  geometries: ProjectPageGeometry[];
+  simulations: ProjectPageSimulation[];
+  runs: ProjectPageRun[];
+  reports: ProjectPageReport[];
+  shareLinks: ProjectPageShareLink[];
+  /**
+   * @maxItems 200
+   */
+  activity: ProjectActivity[];
+}
 
 export const validateName = validator<Name>(schema, "Name");
 export const validateProjectView = validator<ProjectView>(schema, "ProjectView");
@@ -192,3 +365,10 @@ export const validateFolderCreate = validator<FolderCreate>(schema, "FolderCreat
 export const validateFolderChange = validator<FolderChange>(schema, "FolderChange");
 export const validateDuplicateRequest = validator<DuplicateRequest>(schema, "DuplicateRequest");
 export const validateExampleCopyResponse = validator<ExampleCopyResponse>(schema, "ExampleCopyResponse");
+export const validateProjectPageGeometry = validator<ProjectPageGeometry>(schema, "ProjectPageGeometry");
+export const validateProjectPageSimulation = validator<ProjectPageSimulation>(schema, "ProjectPageSimulation");
+export const validateProjectPageRun = validator<ProjectPageRun>(schema, "ProjectPageRun");
+export const validateProjectPageReport = validator<ProjectPageReport>(schema, "ProjectPageReport");
+export const validateProjectPageShareLink = validator<ProjectPageShareLink>(schema, "ProjectPageShareLink");
+export const validateProjectActivity = validator<ProjectActivity>(schema, "ProjectActivity");
+export const validateProjectPageResponse = validator<ProjectPageResponse>(schema, "ProjectPageResponse");

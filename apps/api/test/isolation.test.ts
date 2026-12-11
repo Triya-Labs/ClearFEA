@@ -451,6 +451,7 @@ const ROUTES: Record<string, Route> = {
   "PUT /api/projects/:id/thumbnail": { area: "owned", owned: (i) => ({ path: `${p(i)}/thumbnail`, bytes: png(64, 40) }) },
   "GET /api/projects/:id/thumbnail": { area: "owned", owned: (i) => ({ path: `${p(i)}/thumbnail` }) },
   "GET /api/projects/:id/jobs": { area: "owned", owned: (i) => ({ path: `${p(i)}/jobs` }) },
+  "GET /api/projects/:id/page": { area: "owned", owned: (i) => ({ path: `${p(i)}/page` }) },
   "POST /api/projects/:id/duplicate": { area: "owned", owned: (i) => ({ path: `${p(i)}/duplicate`, json: {} }) },
   "POST /api/projects/:id/trash": { area: "owned", owned: (i) => ({ path: `${p(i)}/trash` }) },
   "POST /api/projects/:id/restore": { area: "owned", owned: (i) => ({ path: `${p(i)}/restore` }) },

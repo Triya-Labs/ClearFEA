@@ -21,6 +21,7 @@ import {
   FolderOpen,
   FolderPlus,
   LayoutGrid,
+  LayoutList,
   LibraryBig,
   List,
   Moon,
@@ -104,6 +105,7 @@ export function HomePage({
   theme,
   onTheme,
   onOpenProject,
+  onProjectPage,
   onSignedOut,
   statusBar,
   overlays,
@@ -118,6 +120,8 @@ export function HomePage({
   theme: Theme;
   onTheme: (next: Theme) => void;
   onOpenProject: (id: string) => void;
+  /** Opens a project's page (SPEC 13.8, M19.5b), from its details. */
+  onProjectPage?: (id: string) => void;
   onSignedOut: (problem: string) => void;
   statusBar: ReactNode;
   /** The Usage or admin page, drawn over the home. */
@@ -558,6 +562,7 @@ export function HomePage({
             inTrash={shown.kind === "trash"}
             busy={busy}
             onOpen={() => open(selected)}
+            onProjectPage={selected.kind === "project" && onProjectPage ? () => onProjectPage(selected.project.id) : undefined}
             onRename={(name) =>
               act(() =>
                 selected.kind === "project"
@@ -775,6 +780,7 @@ function Info({
   inTrash,
   busy,
   onOpen,
+  onProjectPage,
   onRename,
   onMove,
   onDuplicate,
@@ -786,6 +792,8 @@ function Info({
   inTrash: boolean;
   busy: boolean;
   onOpen: () => void;
+  /** Opens the project's page; not given for a folder. */
+  onProjectPage?: () => void;
   onRename: (name: string) => Promise<boolean>;
   onMove: (folderId: string | null) => Promise<boolean>;
   onDuplicate: () => void;
@@ -866,6 +874,12 @@ function Info({
               <FolderOpen size={15} aria-hidden="true" />
               {item.kind === "folder" ? "Open folder" : "Open project"}
             </button>
+            {onProjectPage && (
+              <button type="button" className="secondary" onClick={onProjectPage}>
+                <LayoutList size={15} aria-hidden="true" />
+                Project page
+              </button>
+            )}
             <button type="button" className="secondary" onClick={() => setRenaming(true)} disabled={busy || renaming}>
               <Pencil size={15} aria-hidden="true" />
               Rename
