@@ -717,6 +717,50 @@ class GapRefinement(BaseModel):
     """
 
 
+type MeshMethod = Literal["automatic", "tetrahedra"]
+"""
+How the bodies of a mesh are meshed (SPEC 4.1, 4.10; M20.8a, ADR-234). automatic: every body that a built sweep method can mesh gets 20-node hexahedra, swept from one end face to the other, and every other body gets tetrahedra, with the reason per body in the mesh's summary; one-to-one sweeps are built, and a body whose sweep class is stacked, revolve or blocks gets tetrahedra with the reason that its method is not available yet (ADR-210 reading 9). tetrahedra: every body gets tetrahedra, as every mesh did before M20.8a. Hexahedra are quadratic only: with linear elements every body gets tetrahedra, with that reason (ADR-210 reading 1).
+"""
+
+
+type BodyMethod = Literal["tetrahedra", "swept"]
+"""
+The mesh method chosen for some bodies (SPEC 4.2, 4.10's per-body override; M20.8a). tetrahedra keeps them out of the sweep; swept asks for swept hexahedra whatever the mesh's method, and a body that cannot be swept gets tetrahedra with the reason, as a warning. A body named by two items takes the later one.
+"""
+
+
+class BodyMeshMethod(BaseModel):
+    """
+    A mesh method for some bodies, and for a sweep of one body its source and target end faces (SPEC 4.2; M20.8a). Source and target are found by the sweep analysis unless picked here: a picked face must be one of the two end faces the analysis found, and picking one end makes the other the target; otherwise the body gets tetrahedra with the reason.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    name: ItemName
+    tags: list[int]
+    """
+    Body tags; empty until picked.
+    """
+    method: BodyMethod
+    source: int | None = None
+    """
+    The face the sweep starts from, for method swept on one body; absent or null for the analysis's own.
+    """
+    target: int | None = None
+    """
+    The face the sweep ends on, for method swept on one body; absent or null for the analysis's own.
+    """
+
+
+type HexIntegration = Literal["reduced", "full"]
+"""
+The integration scheme of 20-node hexahedra in the solver input (SPEC 4.2, L3; M20.8a): reduced writes C3D20R, the default (SPEC 5); full writes C3D20. Tetrahedra are not changed by it.
+"""
+
+
 type Solver = Literal["pastix", "spooles", "iterative_cholesky", "iterative_scaling"]
 """
 CalculiX's equation solver for a run (ADR-063). pastix, the default, and spooles are direct solvers, verified to the 0.1 percent checks. iterative_cholesky and iterative_scaling need far less memory but stop at CalculiX 2.21's fixed relative residual of 1e-4, which left verification results up to about 0.5 percent off.
@@ -862,6 +906,21 @@ class GapParams(BaseModel):
     Two different faces, smaller tag first.
     """
     cells_across: Annotated[int, Field(alias="cellsAcross", ge=1, le=10)]
+
+
+class BodyMethodParams(BaseModel):
+    """
+    A complete BodyMeshMethod as a mesh is made with it (M20.8a): bodies picked, tags sorted; source and target only when picked.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    tags: Annotated[list[int], Field(min_length=1)]
+    method: BodyMethod
+    source: int | None = None
+    target: int | None = None
 
 
 class LocalSizeParams(BaseModel):
@@ -1012,6 +1071,65 @@ class MeshCurving(BaseModel):
     straightened: Annotated[int, Field(ge=0)]
     over_limit: Annotated[int, Field(alias="overLimit", ge=0)]
     largest_boundary_move: Annotated[float, Field(alias="largestBoundaryMove", ge=0.0)]
+
+
+class MeshBodySweep(BaseModel):
+    """
+    How a swept body was built (SPEC 4.10; M20.8a): its two end faces, the layers between them, the quad mesh of its source face (the rung of the source ladder that made it, its quads, and its smallest and median corner scaled Jacobian, which must reach 0.35 and 0.85), its volume against the CAD body's (relative), and its quadratic hexahedra given straight edges because they would be invalid curved.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    source_faces: Annotated[list[int], Field(alias="sourceFaces")]
+    target_faces: Annotated[list[int], Field(alias="targetFaces")]
+    layers: Annotated[int, Field(ge=1)]
+    source_quads: Annotated[int, Field(alias="sourceQuads", ge=1)]
+    source_method: Annotated[str, Field(alias="sourceMethod")]
+    source_jacobian_min: Annotated[float, Field(alias="sourceJacobianMin")]
+    source_jacobian_median: Annotated[float, Field(alias="sourceJacobianMedian")]
+    volume_error: Annotated[float, Field(alias="volumeError")]
+    straightened: Annotated[int, Field(ge=0)]
+
+
+class Reason(BaseModel):
+    """
+    Why a body that asked for hexahedra got tetrahedra; absent for a swept body and for a body that asked for none.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    code: str
+    text: str
+
+
+class MeshBody(BaseModel):
+    """
+    How one body was meshed (SPEC 4.5, 4.10; M20.8a): its element type and count, and, for a body that asked for hexahedra (the mesh's automatic method or its own swept method) and got tetrahedra, why, in words, with a code for programs. Nothing falls back silently.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    tag: int
+    element: Literal["C3D4", "C3D10", "C3D20"]
+    """
+    C3D4, C3D10, or C3D20 for the 20-node hexahedron, which the solver input writes as C3D20R or C3D20 by the integration scheme.
+    """
+    elements: Annotated[int, Field(ge=1)]
+    reason: Reason | None = None
+    """
+    Why a body that asked for hexahedra got tetrahedra; absent for a swept body and for a body that asked for none.
+    """
+    chosen: Literal[True] | None = None
+    """
+    True when tetrahedra were chosen for the body, not a fallback.
+    """
+    sweep: MeshBodySweep | None = None
 
 
 class Software(BaseModel):
@@ -1990,6 +2108,22 @@ class MeshSettings(BaseModel):
     """
     Gap refinement per face pair (M20.4c). Absent means none.
     """
+    method: MeshMethod | None = None
+    """
+    How the bodies are meshed (M20.8a). Absent in specs saved before M20.8a, which means tetrahedra, as those meshes were made.
+    """
+    body_methods: Annotated[list[BodyMeshMethod] | None, Field(alias="bodyMethods")] = None
+    """
+    The method chosen per body, over the mesh's method (M20.8a). Absent means none.
+    """
+    through_thickness: Annotated[int | None, Field(alias="throughThickness", ge=1, le=20)] = None
+    """
+    Elements through the thickness of a swept body, at least (SPEC 4.10, M20.8a): the layers along the sweep, and the elements across the narrowest part of its end face, are never fewer than this, so a thin plate or a thin wall gets them where the element size alone would give fewer. Edge divisions on a linking edge set the layers exactly. Absent means 2.
+    """
+    integration: HexIntegration | None = None
+    """
+    The integration scheme of hexahedra (M20.8a). It changes the solver input, not the mesh, so a mesh is not made again for it. Absent means reduced.
+    """
 
 
 class SimulationSpec(BaseModel):
@@ -2116,7 +2250,7 @@ class SimulationListResponse(BaseModel):
 
 class MeshParams(BaseModel):
     """
-    Parameters of a mesh job (ADR-028, ADR-223). The worker reads the preparation's model (the geometry's STEP file with scaling, or a recipe's model.brep), checks it against the preparation's topology.json, and meshes it through the engine with tetrahedra no larger than size, or than the maximum fineness gives when size is null (M20.4c). The keys of the sizing set are left out when not used, so a mesh without them is asked for exactly as before M20.4c.
+    Parameters of a mesh job (ADR-028, ADR-223). The worker reads the preparation's model (the geometry's STEP file with scaling, or a recipe's model.brep), checks it against the preparation's topology.json, and meshes it through the engine with elements no larger than size, or than the maximum fineness gives when size is null (M20.4c). The keys of the sizing set are left out when not used, so a mesh without them is asked for exactly as before M20.4c.
     """
 
     model_config = ConfigDict(
@@ -2152,11 +2286,20 @@ class MeshParams(BaseModel):
     divisions: list[EdgeDivisionParams] | None = None
     regions: list[MeshRegionParams] | None = None
     gaps: list[GapParams] | None = None
+    method: Literal["automatic"] | None = None
+    """
+    automatic when the mesh's method is (M20.8a); left out for tetrahedra, so a mesh without hexahedra is asked for exactly as before M20.8a.
+    """
+    body_methods: Annotated[list[BodyMethodParams] | None, Field(alias="bodyMethods")] = None
+    through_thickness: Annotated[int | None, Field(alias="throughThickness", ge=1, le=20)] = None
+    """
+    Elements through the thickness of a swept body, at least (M20.8a); present whenever a body may be swept.
+    """
 
 
 class MeshQuality(BaseModel):
     """
-    Quality summary of a mesh (M2.8, ADR-045). shape is Gmsh's gamma, the inscribed to circumscribed sphere radius ratio scaled so a regular tetrahedron is 1 and a flat one 0. jacobianMin is the smallest scaled Jacobian of any element, 1 for an undistorted one; curved second-order elements fall below 1.
+    Quality summary of a mesh (M2.8, ADR-045). shape is Gmsh's gamma, the inscribed to circumscribed sphere radius ratio scaled so a regular tetrahedron is 1 and a flat one 0; a hexahedron, which has no gamma, is measured by Gmsh's signed inverse condition number (SICN), 1 for a cube (M20.8a). jacobianMin is the smallest scaled Jacobian of any element, 1 for an undistorted one; curved second-order elements fall below 1.
     """
 
     model_config = ConfigDict(
@@ -2185,6 +2328,10 @@ class MeshQuality(BaseModel):
     """
     What SPEC 4.11's curving rule did to the quadratic tetrahedra (M20.9a); null for a first-order mesh, which is not curved; absent for meshes made before it.
     """
+    bodies: list[MeshBody] | None = None
+    """
+    Each body's elements and method (M20.8a), with the reason a body that asked for hexahedra got tetrahedra; absent for meshes made before M20.8a, which are tetrahedra throughout.
+    """
 
 
 class MeshResult(BaseModel):
@@ -2201,7 +2348,7 @@ class MeshResult(BaseModel):
     nodes: Annotated[int, Field(ge=4)]
     elements: Annotated[int, Field(ge=1)]
     """
-    Tetrahedra in the volume mesh.
+    Elements in the volume mesh: tetrahedra, and 20-node hexahedra on swept bodies (M20.8a).
     """
     surface_triangles: Annotated[int, Field(alias="surfaceTriangles", ge=1)]
     """
@@ -2269,6 +2416,18 @@ class MeshView(BaseModel):
     True when mesh.bin keeps the segments along the geometry's edges (ADR-105). A support on edges needs such a mesh; one made before edge supports has none, and the simulation's mesh is then made again.
     """
     created_at: Annotated[str, Field(alias="createdAt")]
+    method: Literal["automatic"] | None = None
+    """
+    automatic when the mesh was made with it (M20.8a); absent for a mesh of tetrahedra only.
+    """
+    body_methods: Annotated[list[BodyMethodParams] | None, Field(alias="bodyMethods")] = None
+    """
+    Absent when none (M20.8a).
+    """
+    through_thickness: Annotated[int | None, Field(alias="throughThickness", ge=1, le=20)] = None
+    """
+    Present when a body may have been swept (M20.8a).
+    """
 
 
 class MeshResponse(BaseModel):

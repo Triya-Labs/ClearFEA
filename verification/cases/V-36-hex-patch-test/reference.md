@@ -1,0 +1,31 @@
+# V-36 Patch test on swept hexahedra: reference values
+
+## Model
+
+A straight prism along z, 60 mm long, on an irregular pentagon with corners (0, 0), (40, 0), (50, 25), (20, 45) and (0, 30) mm; its area is A = 1675 mm² (by the shoelace formula). The bottom z = 0 and the two sides on the planes x = 0 and y = 0 carry frictionless supports (no motion along their normals), which hold the prism without restraining its Poisson contraction. A force F = 16.75 kN along +z, entered as 3.7655498 kip, acts on the top z = 60 mm. E = 200,000 MPa, ν = 0.3.
+
+The mesh's method is automatic (SPEC 4.1, M20.8a). The prism sweeps one-to-one along z (SPEC 4.10), from quads that the engine's full-quad recombination makes on the pentagon. No two sides of the pentagon are parallel and only one corner is square, so those quads are distorted (smallest corner scaled Jacobian about 0.7 on the coarse tier); their edges are straight. This is SPEC 19.5's "patch test on hexahedra".
+
+## Closed form
+
+The force spreads over the top as a uniform traction F / A, and the exact solution is a uniform uniaxial stress (Timoshenko and Goodier, section 1; it meets every boundary condition: the slanted sides' normals have no z part, so σz puts no traction on them, and the frictionless planes see no shear):
+
+- σz = F / A = 16,750 N / 1675 mm² = 10 MPa (1450.3774 psi) everywhere; every other stress component 0, so von Mises is 10 MPa.
+- u = (−ν σz x / E, −ν σz y / E, σz z / E): the top moves up by 10 × 60 / 200,000 = 0.003 mm; the edge through (50, 25) moves in x by −0.3 × 10 × 50 / 200,000 = −0.00075 mm, the edge through (20, 45) in y by −0.000675 mm.
+- The supports carry −16.75 kN along z.
+
+A 20-node hexahedron with straight edges represents a linear displacement exactly whatever its shape, so the finite element solution is the exact one: the patch test (Irons and Razzaque; MacNeal and Harder's standard tests). A wrong node order, a wrong face number for the force, a wrong Jacobian or a wrong reduced-integration rule fails it.
+
+## Where the results are read
+
+The stresses on the slanted side, on the plane x = 0 and on the bottom, and at every mesh node inside the prism (M3.4: interior nodes included); the top's z displacement; the x and y displacements along the vertical edges through (50, 25) and (20, 45), where x and y are those corners'.
+
+## Tolerances
+
+0.01 percent on every check, on both tiers: the solution is exact, and what remains is the solver's round-off and the result files' single precision. A larger error means a fault, not a mesh too coarse.
+
+## Measured
+
+Full tier (5 mm, 1,020 hexahedra, 5,006 nodes) and coarse tier (222 hexahedra), 2026-12-12:
+axial stress 9.9996 MPa at every node (−0.004 %, the stored values' own rounding), every
+displacement and the reaction exact to the digits shown.

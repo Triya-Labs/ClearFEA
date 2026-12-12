@@ -75,7 +75,7 @@ kill-check:
 # The engine's corpus tier, the engine alone (M20.1a, ADR-213): the engine's unit tests, the
 # corpus's own checks, then every corpus file through the engine's geometry and mesh jobs, written
 # to results.md and results.json in CORPUS_OUT (default: a temporary folder it names). It also
-# imports all 46 verification cases and examples through the adapter and compares them with Gmsh's
+# imports all 52 verification cases and examples through the adapter and compares them with Gmsh's
 # own import (M20.2a, ADR-215; make test compares nine of them).
 # CORPUS_PARTS="A01 H03" narrows the run. Needs Gmsh's system libraries on the host (no Docker).
 corpus:

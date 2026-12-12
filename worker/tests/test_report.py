@@ -640,3 +640,75 @@ def test_no_verdict_word_in_the_report_whatever_the_mesh() -> None:
         for word in ("PASS", "FAIL", "WARN", "compliant", "acceptable", "OK"):
             assert re.search(rf"\b{word}\b", text) is None, (verdict, word)
         assert "SPEC" not in text
+
+
+def swept(*, fell: bool = False, full: bool = False) -> dict[str, Any]:  # M20.8a, ADR-234
+    params = static_params()
+    params["run"]["spec"]["bodies"] = [
+        {"tag": 1, "material": "m1", "name": "Shaft"},
+        {"tag": 2, "material": "m1", "name": "Hub"},
+    ]
+    params["run"]["spec"]["mesh"]["method"] = "automatic"
+    if full:
+        params["run"]["spec"]["mesh"]["integration"] = "full"
+    hub: dict[str, Any] = {"tag": 2, "element": "C3D10", "elements": 900}
+    if fell:
+        hub["reason"] = {
+            "code": "not_available",
+            "text": "Its sweep class is stacked, and that sweep method is not available yet.",
+        }
+    else:
+        hub["chosen"] = True
+    params["meshQuality"] = {
+        **params["meshQuality"],
+        "bodies": [
+            {
+                "tag": 1,
+                "element": "C3D20",
+                "elements": 400,
+                "sweep": {
+                    "sourceFaces": [1],
+                    "targetFaces": [2, 3],
+                    "layers": 10,
+                    "sourceQuads": 40,
+                    "sourceMethod": "polar rings",
+                    "sourceJacobianMin": 0.99,
+                    "sourceJacobianMedian": 0.99,
+                    "volumeError": 0.0,
+                    "straightened": 0,
+                },
+            },
+            hub,
+        ],
+    }
+    return params
+
+
+def test_the_mesh_section_names_each_body_s_method_and_why_a_body_has_tetrahedra() -> None:
+    text = texts(build(swept(fell=True)))
+    assert (
+        "Element order | Second order (20-node hexahedra, C3D20R, and 10-node tetrahedra, C3D10)"
+        in text
+    )
+    assert "Hexahedra written as | C3D20R, reduced integration (the default)" in text
+    assert "Smallest element shape (gamma; SICN for hexahedra)" in text
+    assert "Mesh method by body\nBody | Method | Elements | Why tetrahedra" in text
+    assert "Shaft | Swept, 10 layers from face 1 to faces 2, 3 |" in text
+    assert "| 400 hexahedra (C3D20R) |" in text
+    assert (
+        "Body 2 | Tetrahedra | 900 tetrahedra (C3D10) | Its sweep class is stacked, and that sweep "
+        "method is not available yet." in text
+    )
+    chosen = texts(build(swept(full=True)))
+    assert "Hexahedra written as | C3D20, full integration" in chosen
+    # The test geometry has one body: the second goes by its tag.
+    assert (
+        "Body 2 | Tetrahedra | 900 tetrahedra (C3D10) | Tetrahedra chosen for this body" in chosen
+    )
+
+
+def test_a_mesh_that_asked_for_no_hexahedra_reads_as_before() -> None:
+    text = texts(build(static_params()))
+    assert "Mesh method by body" not in text
+    assert "Hexahedra written as" not in text
+    assert "Smallest element shape (gamma)" in text

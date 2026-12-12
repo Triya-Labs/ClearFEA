@@ -25,8 +25,9 @@ from ..spec.jobs_schema import FailureCategory
 from ..spec.simulation_schema import MeshQuality, MeshResult
 from ..units import from_si
 from .volume import (
-    NODES_PER_ELEMENT,
-    TET_FACES,
+    C3D20,
+    TETRAHEDRON,
+    ElementType,
     Interface,
     VolumeMesh,
     finer_face,
@@ -61,6 +62,12 @@ GROWTH = 0.2
 _TETRAHEDRON = {1: 4, 2: 11}
 _TRIANGLE = {1: 2, 2: 9}
 _LINE = {1: 1, 2: 8}
+#: Gmsh's 20-node hexahedron and the 8-node quadrilateral on its faces, which a swept body holds
+#: (M20.8a). Hexahedra are quadratic only at launch (ADR-210 reading 1).
+_HEXAHEDRON = {2: 17}
+_QUADRANGLE = {2: 16}
+#: Gmsh's hexahedra of either order, for the shape measure of `quality`.
+_HEXAHEDRA = frozenset({5, 17})
 
 
 class MeshFailure(Exception):
@@ -283,12 +290,16 @@ def check_size(
 
 
 def quality(gmsh: ModuleType) -> MeshQuality:
-    """The mesh's quality summary: element shape (gamma) and the smallest scaled Jacobian."""
+    """The mesh's quality summary: element shape and the smallest scaled Jacobian. Shape is Gmsh's
+    gamma for a tetrahedron; Gmsh gives no gamma for a hexahedron (it answers 0), so a swept
+    body's elements are measured by Gmsh's SICN, 1 for a cube, the shape measure Gmsh defines for
+    both (M20.8a)."""
     shapes: list[float] = []
     jacobian = math.inf
     for _, body in gmsh.model.getEntities(3):
-        _, tags, _ = gmsh.model.mesh.getElements(3, body)
-        shapes.extend(float(q) for q in gmsh.model.mesh.getElementQualities(tags[0], "gamma"))
+        types, tags, _ = gmsh.model.mesh.getElements(3, body)
+        measure = "minSICN" if int(types[0]) in _HEXAHEDRA else "gamma"
+        shapes.extend(float(q) for q in gmsh.model.mesh.getElementQualities(tags[0], measure))
         jacobian = min(
             jacobian, *(float(q) for q in gmsh.model.mesh.getElementQualities(tags[0], "minSJ"))
         )
@@ -304,83 +315,115 @@ def quality(gmsh: ModuleType) -> MeshQuality:
 
 
 def _volume_mesh(gmsh: ModuleType, order: int) -> tuple[VolumeMesh, list[FacePatch]]:
+    """ClearFEA's volume mesh of the Gmsh model: one block per body, tetrahedra of ``order``, or
+    for a swept body 20-node hexahedra (M20.8a; quadratic only, ADR-210 reading 1), with each
+    surface element of a face matched to the element face with the same corners (a triangle to a
+    tetrahedron's face, a quadrilateral to a hexahedron's), the segments along each edge, and the
+    display patches (a quadrilateral drawn as two triangles through its corners)."""
     model = gmsh.model
-    npe = NODES_PER_ELEMENT[order]
     tags, coords, _ = model.mesh.getNodes()
     index = {int(t): i for i, t in enumerate(tags)}
     positions = [float(c) for c in coords]
+    allowed = {_TETRAHEDRON[order]: TETRAHEDRON[order]}
+    if order in _HEXAHEDRON:
+        allowed[_HEXAHEDRON[order]] = C3D20
 
     elements: list[int] = []
     bodies: dict[int, tuple[int, int]] = {}
+    types: dict[int, int] = {}
+    # Each element's first node in ``elements`` and its corner faces, for the face map below.
+    starts: list[int] = []
+    shapes: list[ElementType] = []
     for _, body in sorted(model.getEntities(3)):
-        types, _, nodes = model.mesh.getElements(3, body)
-        if [int(t) for t in types] != [_TETRAHEDRON[order]]:
+        found, _, nodes = model.mesh.getElements(3, body)
+        kinds = [int(t) for t in found]
+        if len(kinds) != 1 or kinds[0] not in allowed:
             raise MeshFailure(
-                "platform_fault", "unexpected_elements", f"Body {body} has element types {types}."
+                "platform_fault", "unexpected_elements", f"Body {body} has element types {found}."
             )
-        first = len(elements) // npe
+        kind = allowed[kinds[0]]
+        if kind.shape != "tetrahedron":
+            types[body] = kind.code
+        first = len(starts)
+        for k in range(len(nodes[0]) // kind.nodes):
+            starts.append(len(elements) + k * kind.nodes)
+            shapes.append(kind)
         elements.extend(index[int(n)] for n in nodes[0])
-        bodies[body] = (first, len(elements) // npe - first)
+        bodies[body] = (first, len(starts) - first)
 
-    # Surface triangles by their sorted corner nodes, then each tetrahedron face looked up.
-    triangle_of: dict[tuple[int, ...], tuple[int, int]] = {}
+    # Surface elements by their sorted corner nodes, then each element face looked up.
+    surface_of: dict[tuple[int, ...], tuple[int, int]] = {}
     patches = []
     for _, face in sorted(model.getEntities(2)):
-        types, _, nodes = model.mesh.getElements(2, face)
-        if [int(t) for t in types] != [_TRIANGLE[order]]:
-            raise MeshFailure(
-                "platform_fault", "unexpected_elements", f"Face {face} has element types {types}."
-            )
-        per = 3 if order == 1 else 6
-        flat = [index[int(n)] for n in nodes[0]]
+        found, _, nodes = model.mesh.getElements(2, face)
         local: dict[int, int] = {}
         patch_positions: list[float] = []
         triangles: list[int] = []
-        for k in range(len(flat) // per):
-            corners = flat[k * per : k * per + 3]
-            key = tuple(sorted(corners))
-            if key in triangle_of:
+        count = 0
+        for kind, flat_tags in zip(found, nodes, strict=True):
+            if int(kind) == _TRIANGLE[order]:
+                per, corners_of = (3 if order == 1 else 6), 3
+            elif int(kind) == _QUADRANGLE.get(order):
+                per, corners_of = 8, 4
+            else:
                 raise MeshFailure(
-                    "platform_fault", "face_map", f"A triangle lies on faces {face} and another."
+                    "platform_fault",
+                    "unexpected_elements",
+                    f"Face {face} has element types {found}.",
                 )
-            triangle_of[key] = (face, k)
-            for n in corners:
-                if n not in local:
-                    local[n] = len(local)
-                    patch_positions.extend(positions[3 * n : 3 * n + 3])
-                triangles.append(local[n])
+            flat = [index[int(n)] for n in flat_tags]
+            for k in range(len(flat) // per):
+                corners = flat[k * per : k * per + corners_of]
+                key = tuple(sorted(corners))
+                if key in surface_of:
+                    raise MeshFailure(
+                        "platform_fault",
+                        "face_map",
+                        f"A surface element lies on faces {face} and another.",
+                    )
+                surface_of[key] = (face, count)
+                count += 1
+                for n in corners:
+                    if n not in local:
+                        local[n] = len(local)
+                        patch_positions.extend(positions[3 * n : 3 * n + 3])
+                if corners_of == 3:
+                    triangles.extend(local[n] for n in corners)
+                else:
+                    a, b, c, d = (local[n] for n in corners)
+                    triangles.extend((a, b, c, a, c, d))
         patches.append(FacePatch(face, patch_positions, triangles))
 
     faces: dict[int, list[tuple[int, int]]] = {face: [] for _, face in model.getEntities(2)}
-    found = 0
-    for e in range(len(elements) // npe):
-        corners = elements[e * npe : e * npe + 4]
-        for local_face, (a, b, c) in enumerate(TET_FACES):
-            hit = triangle_of.get(tuple(sorted((corners[a], corners[b], corners[c]))))
+    found_faces = 0
+    for e, (at, kind) in enumerate(zip(starts, shapes, strict=True)):
+        corners = elements[at : at + kind.nodes]
+        for local_face, face_corners in enumerate(kind.faces):
+            hit = surface_of.get(tuple(sorted(corners[c] for c in face_corners)))
             if hit is not None:
                 faces[hit[0]].append((e, local_face))
-                found += 1
-    if found != len(triangle_of):
+                found_faces += 1
+    if found_faces != len(surface_of):
         raise MeshFailure(
             "platform_fault",
             "face_map",
-            f"{len(triangle_of)} surface triangles matched {found} tetrahedron faces.",
+            f"{len(surface_of)} surface elements matched {found_faces} element faces.",
         )
     # The segments along each edge (ADR-105), for supports on edges: Gmsh's line elements,
     # whose nodes are the two ends and then, for order 2, the middle node.
     edges: dict[int, list[int]] = {}
     for _, curve in sorted(model.getEntities(1)):
-        types, _, nodes = model.mesh.getElements(1, curve)
-        if len(types) == 0:
+        found, _, nodes = model.mesh.getElements(1, curve)
+        if len(found) == 0:
             # A pole edge has no segments; mesh_mismatches holds that to the topology's length.
             edges[curve] = []
             continue
-        if [int(t) for t in types] != [_LINE[order]]:
+        if [int(t) for t in found] != [_LINE[order]]:
             raise MeshFailure(
-                "platform_fault", "unexpected_elements", f"Edge {curve} has element types {types}."
+                "platform_fault", "unexpected_elements", f"Edge {curve} has element types {found}."
             )
         edges[curve] = [index[int(n)] for n in nodes[0]]
-    return VolumeMesh(order, positions, elements, bodies, faces, edges), patches
+    return VolumeMesh(order, positions, elements, bodies, faces, edges, types), patches
 
 
 def interfaces(mesh: VolumeMesh, reference: Topology) -> tuple[Interface, ...]:

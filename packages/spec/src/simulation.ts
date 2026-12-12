@@ -436,6 +436,10 @@ function madeWithValue(mesh: MeshMadeWith): Record<string, unknown> {
     ...(mesh.divisions === undefined ? {} : { divisions: mesh.divisions.map((d) => ({ tags: [...d.tags].sort((a, b) => a - b), count: d.count })) }),
     ...(mesh.regions === undefined ? {} : { regions: mesh.regions.map((r) => JSON.parse(canonicalJson(r))) }),
     ...(mesh.gaps === undefined ? {} : { gaps: mesh.gaps.map((g) => ({ faces: [...g.faces], cellsAcross: g.cellsAcross })) }),
+    // The method set (M20.8a), in the form meshMethodSet writes it.
+    ...(mesh.method === undefined ? {} : { method: mesh.method }),
+    ...(mesh.bodyMethods === undefined ? {} : { bodyMethods: mesh.bodyMethods.map((m) => JSON.parse(canonicalJson(m))) }),
+    ...(mesh.throughThickness === undefined ? {} : { throughThickness: mesh.throughThickness }),
   };
 }
 
@@ -610,6 +614,20 @@ function sizingSetProblems(mesh: NamedMesh, add: (item: string, message: string 
   for (const g of mesh.gaps ?? []) {
     if (g.faces.length === 2 && g.faces[0] === g.faces[1]) {
       add(g.id, `Gap refinement "${g.name}" names face ${g.faces[0]} twice. A gap is between two different faces.`);
+    }
+  }
+  // The method per body (M20.8a): a source and a target belong to the sweep of one body.
+  for (const m of mesh.bodyMethods ?? []) {
+    const repeated = m.tags.filter((tag, k) => m.tags.indexOf(tag) !== k);
+    if (repeated.length > 0) add(m.id, `Mesh method "${m.name}" lists body ${listTags(repeated)} more than once.`);
+    const picked = m.source != null || m.target != null;
+    if (picked && m.method !== "swept") {
+      add(m.id, `Mesh method "${m.name}" gives tetrahedra, which have no source or target face. Choose swept hexahedra, or clear the faces.`);
+    } else if (picked && m.tags.length > 1) {
+      add(m.id, `Mesh method "${m.name}" picks a source or target face for ${m.tags.length} bodies. A source and a target belong to the sweep of one body: give each body its own.`);
+    }
+    if (m.source != null && m.source === m.target) {
+      add(m.id, `Mesh method "${m.name}" picks face ${m.source} as both source and target. A sweep goes from one end face to the other.`);
     }
   }
 }
@@ -929,6 +947,23 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
       for (const g of mesh.gaps ?? []) {
         const unknown = g.faces.filter((tag) => !faces.has(tag));
         if (unknown.length > 0) add(g.id, `Gap refinement "${g.name}" uses face ${listTags(unknown)}, which the geometry does not have.`);
+      }
+      // The method per body's bodies, and its source and target faces on that body (M20.8a).
+      for (const m of mesh.bodyMethods ?? []) {
+        const unknown = m.tags.filter((tag) => !known.has(tag));
+        if (unknown.length > 0) add(m.id, `Mesh method "${m.name}" uses body ${listTags(unknown)}, which the geometry does not have.`);
+        const [body] = m.tags;
+        for (const [end, face] of [
+          ["source", m.source],
+          ["target", m.target],
+        ] as const) {
+          if (face == null || m.tags.length !== 1 || body === undefined || !known.has(body)) continue;
+          const on = topology.faces.find((f) => f.tag === face);
+          if (on === undefined) add(m.id, `Mesh method "${m.name}" picks face ${face} as its ${end}, which the geometry does not have.`);
+          else if (on.bodies !== undefined && !on.bodies.includes(body)) {
+            add(m.id, `Mesh method "${m.name}" picks face ${face} as its ${end}, which is not a face of body ${body}. Pick an end face of the body.`);
+          }
+        }
       }
     }
     for (const item of namedMeshes(spec).flatMap((m) => m.local ?? [])) {

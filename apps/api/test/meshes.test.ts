@@ -767,3 +767,86 @@ describe("the sizing set (M20.4c, ADR-226)", () => {
     expect(await count("jobs")).toBe(0);
   });
 });
+
+describe("the method set (M20.8a, ADR-234)", () => {
+  async function column(meshId: string): Promise<string | null> {
+    const row = await env.DB.prepare("SELECT sizing_set AS s, quality AS q FROM meshes WHERE id = ?").bind(meshId).first<{ s: string | null }>();
+    return row?.s ?? null;
+  }
+
+  it("asks for a sweep in the job, stores the set with the mesh and keeps each body's row", async () => {
+    const id = await simulation({ value: 4, unit: "mm" }, {
+      method: "automatic",
+      bodyMethods: [{ id: "m", name: "Block", tags: [1], method: "swept", source: 2, target: null }],
+      integration: "full",
+    });
+    const response = await requestMesh(id);
+    expect(response.status).toBe(201);
+    const mesh = await meshOf(response);
+    const set = { method: "automatic", bodyMethods: [{ tags: [1], method: "swept", source: 2 }], throughThickness: 2 };
+    expect(mesh).toMatchObject(set);
+    expect(JSON.parse((await column(mesh.id)) ?? "null")).toEqual(set);
+    const bodies = [
+      {
+        tag: 1,
+        element: "C3D20" as const,
+        elements: 400,
+        sweep: {
+          sourceFaces: [2],
+          targetFaces: [3],
+          layers: 10,
+          sourceQuads: 40,
+          sourceMethod: "mapped four-sided face",
+          sourceJacobianMin: 1,
+          sourceJacobianMedian: 1,
+          volumeError: 0,
+          straightened: 0,
+        },
+      },
+    ];
+    const job = await runMesh({ ...RESULT, quality: { ...RESULT.quality, bodies } });
+    expect(job.params).toMatchObject(set);
+    expect(job.params).not.toHaveProperty("integration");
+    const read = await call("GET", `/api/simulations/${id}/mesh`, { cookie: alice });
+    expect(((await read.json()) as { mesh: { quality: { bodies: unknown } } }).mesh.quality.bodies).toEqual(bodies);
+    // The integration scheme changes the solver input, not the mesh: the same mesh is found again.
+    await saveMesh(id, {
+      size: { value: 4, unit: "mm" },
+      method: "automatic",
+      bodyMethods: [{ id: "m", name: "Block", tags: [1], method: "swept", source: 2, target: null }],
+    });
+    const again = await requestMesh(id);
+    expect(again.status).toBe(200);
+    expect((await meshOf(again)).id).toBe(mesh.id);
+  });
+
+  it("leaves a mesh of tetrahedra as before: no method in its job, no set stored", async () => {
+    const id = await simulation({ value: 4, unit: "mm" }, {
+      method: "tetrahedra",
+      bodyMethods: [{ id: "m", name: "Block", tags: [1], method: "tetrahedra" }],
+      throughThickness: 3,
+    });
+    const mesh = await meshOf(await requestMesh(id));
+    expect(await column(mesh.id)).toBeNull();
+    const job = await claim();
+    for (const key of ["method", "bodyMethods", "throughThickness"]) expect(job.params).not.toHaveProperty(key);
+  });
+
+  it("refuses a picked face that is not one of the body's", async () => {
+    const geometry = await geometryRow();
+    const response = await call("POST", "/api/simulations", {
+      json: {
+        geometryId: geometry,
+        name: "Static structural",
+        spec: {
+          ...(JSON.parse(JSON.stringify(fixture)) as SimulationSpec),
+          geometryId: geometry,
+          mesh: { size: { value: 4, unit: "mm" }, bodyMethods: [{ id: "m", name: "Block", tags: [1], method: "swept", source: 99 }] },
+        },
+      },
+      cookie: alice,
+    });
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as { error: string }).error).toContain("picks face 99 as its source");
+  });
+});

@@ -33,7 +33,6 @@ from typing import Any
 from ..geometry.display import write_display
 from ..geometry.importer import gmsh_session, software
 from ..meshing.mesher import (
-    _TETRAHEDRON,
     MAX_ELEMENTS,
     MeshFailure,
     _volume_mesh,
@@ -41,10 +40,11 @@ from ..meshing.mesher import (
     no_extent,
     quality,
 )
-from ..meshing.volume import TET_FACES, VolumeMesh, write_volume_mesh
+from ..meshing.volume import ElementType, VolumeMesh, write_volume_mesh
 from ..spec.geometry_schema import Topology
-from ..spec.simulation_schema import MeshCurving, MeshGate, MeshMetric, MeshResult
+from ..spec.simulation_schema import MeshBody, MeshCurving, MeshGate, MeshMetric, MeshResult
 from ..spec.simulation_schema import Software as MeshSoftware
+from . import sweeping
 from .child import emit
 from .curving import RECORD, empty_record
 from .mesh_engine import MESH_INPUT
@@ -71,7 +71,6 @@ def mesh_mismatches(mesh: VolumeMesh, reference: Topology) -> list[str]:
     """Where the mesh does not hold the preparation's entities as ``reference`` describes them,
     in words; empty when the hand-over is right. Pure."""
     problems: list[str] = []
-    npe = len(mesh.elements) // max(mesh.element_count, 1)
     pad = BOX_TOLERANCE * reference.size
 
     def point(n: int) -> tuple[float, float, float]:
@@ -102,12 +101,21 @@ def mesh_mismatches(mesh: VolumeMesh, reference: Topology) -> list[str]:
         return problems
 
     body_of: list[int] = [0] * mesh.element_count
-    for tag, (first, count) in mesh.bodies.items():
+    # Each element's first node and type: a body is one block of tetrahedra or, swept, of
+    # hexahedra (M20.8a), stored block after block in the order of their first elements.
+    start: list[int] = [0] * mesh.element_count
+    kind_of: list[ElementType] = [mesh.element_type(next(iter(mesh.bodies)))] * mesh.element_count
+    offset = 0
+    for tag, (first, count) in sorted(mesh.bodies.items(), key=lambda b: b[1][0]):
+        kind = mesh.element_type(tag)
         body_of[first : first + count] = [tag] * count
+        start[first : first + count] = range(offset, offset + count * kind.nodes, kind.nodes)
+        kind_of[first : first + count] = [kind] * count
         if count == 0:
             problems.append(f"body {tag} has no elements")
             continue
-        nodes = set(mesh.elements[first * npe : (first + count) * npe])
+        nodes = set(mesh.elements[offset : offset + count * kind.nodes])
+        offset += count * kind.nodes
         box = _union([faces[f].bbox for f in bodies[tag].faces if f in faces])
         if n := outside(nodes, box):
             problems.append(f"{n} nodes of body {tag} lie outside it")
@@ -119,7 +127,9 @@ def mesh_mismatches(mesh: VolumeMesh, reference: Topology) -> list[str]:
         if wrong_body:
             problems.append(f"face {tag} lies on elements of bodies {wrong_body}")
         nodes = {
-            mesh.elements[e * npe + corner] for e, local in entries for corner in TET_FACES[local]
+            mesh.elements[start[e] + corner]
+            for e, local in entries
+            for corner in kind_of[e].faces[local]
         }
         if n := outside(nodes, faces[tag].bbox):
             problems.append(f"{n} nodes of face {tag} lie outside it")
@@ -161,7 +171,7 @@ def finish(job_dir: Path) -> dict[str, Any]:
                 "fault in ClearFEA, not in your geometry or settings; the mesh uses no solver "
                 "time. Try again later.",
             )
-        elements = len(gmsh.model.mesh.getElementsByType(_TETRAHEDRON[order])[0])
+        elements = mesh.element_count
         if elements > MAX_ELEMENTS:
             raise MeshFailure(
                 "user_fault",
@@ -190,6 +200,12 @@ def finish(job_dir: Path) -> dict[str, Any]:
         }
     )
     emit("log", level="info", text=gate_line(graded))
+    # Each body's elements and method, with the reason a body that asked for hexahedra did not
+    # get them (SPEC 4.5, 4.10; M20.8a).
+    bodies = sweeping.body_rows(mesh, sweeping.read_record(job_dir))
+    summary = summary.model_copy(update={"bodies": [MeshBody.model_validate(b) for b in bodies]})
+    if line := sweeping.summary_line(bodies):
+        emit("log", level="info", text=line)
     out_dir.mkdir(parents=True, exist_ok=True)
     write_volume_mesh(out_dir / "mesh.bin", mesh)
     triangles = write_display(out_dir / "display.bin", patches)

@@ -136,19 +136,23 @@ _MESH_KEYS = frozenset(
     }
 )
 #: The parts of the engine's mesh settings the workbench sends (M20.4b): the global settings,
-#: the model's reading and local sizes. Inflation, shells, connections, instancing, hexahedral
-#: methods, virtual topology and recipe steps are never sent.
-_MESH_SETTINGS = frozenset({"global_settings", "healing", "sizing_controls", "refinement_regions"})
+#: the model's reading and local sizes, and the bodies that keep tetrahedra in a mesh that sweeps
+#: (M20.8a). Inflation, shells, connections, instancing, recorded block cuts, virtual topology
+#: and recipe steps are never sent.
+_MESH_SETTINGS = frozenset(
+    {"global_settings", "healing", "sizing_controls", "refinement_regions", "hex_methods"}
+)
 
 
 def check_mesh_job(document: Mapping[str, Any], *, prepared: bool = False) -> None:
     """Refuses a mesh job folder that reaches past the allow-list (M20.4b, ADR-223).
 
     Allowed: the geometry's STEP file, or a prepare job's ``model.brep`` (``prepared``), read as
-    a geometry job reads it; tetrahedra, with sizes on bodies, faces and edges, divisions on
-    edges, regions of influence and the global settings of the sizing set (M20.4c); nothing else
-    of the engine's mesh settings. A capability of SPEC 4.12 is refused with the block it arrives
-    with.
+    a geometry job reads it; tetrahedra, and quadratic hexahedra swept by the engine's automatic
+    method with bodies kept to tetrahedra by name (M20.8a); sizes on bodies, faces and edges,
+    divisions on edges, regions of influence and the global settings of the sizing set (M20.4c);
+    nothing else of the engine's mesh settings. A capability of SPEC 4.12 is refused with the
+    block it arrives with.
     """
     unknown = sorted(set(document) - _MESH_KEYS)
     if unknown:
@@ -169,8 +173,22 @@ def check_mesh_job(document: Mapping[str, Any], *, prepared: bool = False) -> No
     element_type = global_settings.get("element_type")
     if element_type in ("surface_tri", "surface_quad"):
         raise refusal("shell", "A surface mesh")
-    if element_type != "tetrahedral":
-        raise Refused("The workbench's meshes are tetrahedral until swept hexahedra (M20.8a).")
+    if element_type == "hexahedral":
+        # One-to-one sweeps of quadratic hexahedra (M20.8a, ADR-210 readings 1 and 9); the
+        # engine's subdivision of tetrahedra is never asked for (SPEC 4.10).
+        if global_settings.get("hex_method") != "auto":
+            raise Refused("The workbench's hexahedra are swept, never subdivided tetrahedra.")
+        if global_settings.get("element_order") != 2:
+            raise Refused("The workbench's hexahedra are quadratic (ADR-210 reading 1).")
+        if global_settings.get("serendipity") is not True:
+            raise Refused("The workbench's hexahedra have 20 nodes.")
+    elif element_type != "tetrahedral":
+        raise Refused(f"The workbench makes no {element_type} mesh.")
+    for choice in settings.get("hex_methods") or []:
+        if choice.get("method") != "tet" or element_type != "hexahedral":
+            raise Refused(
+                "A body's own method may only keep it to tetrahedra in a mesh that sweeps."
+            )
     route = document.get("route") or {}
     if route.get("instanced"):
         raise refusal("instancing", "Instanced meshing")

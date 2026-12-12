@@ -28,6 +28,7 @@ from ..spec.simulation_schema import (
     HeatGenerationLoad,
     HydrostaticLoad,
     IsotropicMaterial,
+    MeshBody,
     MeshQuality,
     NodeValue,
     PrescribedDisplacement,
@@ -374,11 +375,28 @@ class _Builder:
 
     def mesh(self) -> list[Block]:
         mesh = self.run.mesh
-        order = (
-            "Second order (10-node tetrahedra, C3D10)"
-            if mesh.order == 2
-            else "First order (4-node tetrahedra, C3D4)"
+        quality = (
+            None
+            if self.params.mesh_quality is None
+            else MeshQuality.model_validate(self.params.mesh_quality)
         )
+        bodies = [] if quality is None else list(quality.bodies or [])
+        hexahedra = [b for b in bodies if _value(b.element) == "C3D20"]
+        full = _value(self.spec.mesh.integration) == "full"
+        hex_name = "C3D20" if full else "C3D20R"
+        if mesh.order == 2 and hexahedra:
+            # Swept bodies (M20.8a): 20-node hexahedra beside any tetrahedral body.
+            order = (
+                f"Second order (20-node hexahedra, {hex_name})"
+                if len(hexahedra) == len(bodies)
+                else f"Second order (20-node hexahedra, {hex_name}, and 10-node tetrahedra, C3D10)"
+            )
+        else:
+            order = (
+                "Second order (10-node tetrahedra, C3D10)"
+                if mesh.order == 2
+                else "First order (4-node tetrahedra, C3D4)"
+            )
         sizing = mesh.sizing
         size = (
             f"From fineness {sizing.fineness} of 10"
@@ -400,19 +418,24 @@ class _Builder:
             ["Nodes", _count(mesh.node_count)],
             ["Elements", _count(mesh.element_count)],
         ]
-        quality = (
-            None
-            if self.params.mesh_quality is None
-            else MeshQuality.model_validate(self.params.mesh_quality)
-        )
+        if hexahedra:
+            rows.append(
+                [
+                    "Hexahedra written as",
+                    f"{hex_name}, "
+                    + ("full integration" if full else "reduced integration (the default)"),
+                ]
+            )
+        shape = "gamma; SICN for hexahedra" if hexahedra else "gamma"
         if quality is not None:
             rows += [
-                ["Smallest element shape (gamma)", format_number(quality.shape_min)],
-                ["Mean element shape (gamma)", format_number(quality.shape_mean)],
+                [f"Smallest element shape ({shape})", format_number(quality.shape_min)],
+                [f"Mean element shape ({shape})", format_number(quality.shape_mean)],
                 ["Smallest scaled Jacobian", format_number(quality.jacobian_min)],
             ]
         rows.append(["Mesh quality limits", self.gate_verdict(quality)])
         blocks: list[Block] = [Table("Mesh", ["Item", "Value"], rows, [1, 2])]
+        blocks += self.mesh_methods(bodies, hex_name)
         blocks += self.gate_blocks(quality)
         local = self.spec.mesh.local or []
         if local:
@@ -429,13 +452,20 @@ class _Builder:
                 Paragraph(
                     "Element shape is Gmsh's gamma, the ratio of inscribed to circumscribed sphere "
                     "radius scaled so that a regular tetrahedron is 1 and a flat one 0."
+                    + (
+                        " A hexahedron's shape is Gmsh's SICN, the signed inverse condition "
+                        "number of its corners, 1 for a cube and 0 or less for a flat or folded "
+                        "element."
+                        if hexahedra
+                        else ""
+                    )
                 )
             )
             bands = [f"{i / 10:.1f} to {(i + 1) / 10:.1f}" for i in range(10)]
             blocks.append(
                 Table(
                     "Elements by shape",
-                    ["Shape (gamma)", "Elements"],
+                    [f"Shape ({shape})", "Elements"],
                     [
                         [band, f"{n:,}"]
                         for band, n in zip(bands, quality.shape_histogram, strict=True)
@@ -443,6 +473,44 @@ class _Builder:
                 )
             )
         return blocks
+
+    def mesh_methods(self, bodies: list[MeshBody], hex_name: str) -> list[Block]:
+        """How each body was meshed (SPEC 4.10, M20.8a), when any body asked for hexahedra: swept
+        from which end face to which in how many layers, or tetrahedra and why. Nothing falls
+        back silently; a mesh that asked for no hexahedra prints nothing here."""
+        if not any(_value(b.element) == "C3D20" or b.reason is not None for b in bodies):
+            return []
+        rows = []
+        for body in sorted(bodies, key=lambda b: b.tag):
+            label = self.body_labels.get(body.tag, f"Body {body.tag}")
+            if body.sweep is not None:
+                sweep = body.sweep
+                method = (
+                    f"Swept, {sweep.layers} layers from {_face_tags(sweep.source_faces)} to "
+                    f"{_face_tags(sweep.target_faces)}"
+                )
+                elements = f"{body.elements:,} hexahedra ({hex_name})"
+                note = ""
+            else:
+                method = "Tetrahedra"
+                kind = "C3D10" if _value(body.element) == "C3D10" else "C3D4"
+                elements = f"{body.elements:,} tetrahedra ({kind})"
+                note = (
+                    body.reason.text
+                    if body.reason is not None
+                    else "Tetrahedra chosen for this body"
+                    if body.chosen
+                    else ""
+                )
+            rows.append([label, method, elements, note])
+        return [
+            Table(
+                "Mesh method by body",
+                ["Body", "Method", "Elements", "Why tetrahedra"],
+                rows,
+                [2, 3, 2, 4],
+            )
+        ]
 
     def gate_verdict(self, quality: MeshQuality | None) -> str:
         """What the mesh's quality limits found (M20.9a), said of the mesh and never of the
@@ -996,6 +1064,11 @@ METRIC_NAMES = {
     "max_angle": "Largest angle (°)",
     "shape_factor": "Tet shape factor",
 }
+
+
+def _face_tags(tags: list[int]) -> str:
+    """Faces by tag, as the mesh summary names a sweep's end faces: "face 3", "faces 3, 4"."""
+    return f"face {tags[0]}" if len(tags) == 1 else "faces " + ", ".join(map(str, tags))
 
 
 def _value(field: object) -> str:

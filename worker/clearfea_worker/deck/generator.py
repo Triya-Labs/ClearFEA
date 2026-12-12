@@ -730,13 +730,13 @@ def generate_deck(
     solver benchmark (M2.11). Raises DeckError when the spec is incomplete or does not fit the mesh.
 
     A body meshed with 20-node hexahedra is written as C3D20R, or as C3D20 when
-    elements.full_integration names it; ``full_integration_bodies`` replaces that choice for
-    the checks that solve both (worker/spikes/hex_check) until the setup holds it (M20.8a).
-    Hexahedra take every analysis: the structural ones since M20.5a, steady-state thermal and
-    thermal stress since M20.5b (ADR-217), whose face loads CalculiX integrates on an 8-node
-    face with the element's own rule as it does a pressure; a bond in a mesh that holds
-    hexahedra (M20.6a) and an 8-node hexahedron (none at launch, ADR-210 reading 1) raise
-    UnsupportedElements.
+    elements.full_integration names it, from the setup's integration scheme for hexahedra
+    (SPEC 4.2, M20.8a); ``full_integration_bodies`` replaces that choice for the checks that
+    solve both (worker/spikes/hex_check). Hexahedra take every analysis: the structural ones
+    since M20.5a, steady-state thermal and thermal stress since M20.5b (ADR-217), whose face
+    loads CalculiX integrates on an 8-node face with the element's own rule as it does a
+    pressure, and bonds since M20.6a (ADR-219); an 8-node hexahedron (none at launch, ADR-210
+    reading 1) raises UnsupportedElements.
     """
     check_element_types(mesh)
     full = (

@@ -8,7 +8,7 @@ millimetres.
 assembly: a first half from x = 0 to 50 mm and a second half from 50 to 100 mm. They touch over
 the 20 mm by 20 mm face at x = 50 mm and are not fused, so each has its own face there: one
 bond. Each half is a straight extrusion, which a one-to-one sweep can mesh with hexahedra
-(SPEC 4.10) once the method per body exists (M20.8a).
+(SPEC 4.10), as the method per body has let it since M20.8a.
 """
 
 import sys

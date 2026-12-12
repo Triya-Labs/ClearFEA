@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-36: the patch test on hexahedra (SPEC 19.5, "Hex, structural"; M20.8a): a prism on an
+# irregular pentagon in uniform tension along its axis, meshed by a one-to-one sweep whose
+# source quads are distorted. The exact solution is a constant stress and a linear displacement,
+# which 20-node hexahedra with straight edges must reproduce whatever their shape.
+# Reference values and their derivation: reference.md. Layout: verification/README.md.
+id: V-36
+title: Patch test on swept hexahedra
+analysis: linear_static
+features: [swept hexahedra, frictionless support, force, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit.
+faces:
+  bottom: { min: [0, 0, 0], max: [50, 45, 0] }
+  top: { min: [0, 0, 60], max: [50, 45, 60] }
+  plane-x: { min: [0, 0, 0], max: [0, 30, 60] }
+  plane-y: { min: [0, 0, 0], max: [40, 0, 60] }
+  slanted: { min: [20, 25, 0], max: [50, 45, 60] }
+# The mesh's method is automatic (spec.json): the prism sweeps one-to-one along z, from quads
+# that full-quad recombination makes on the pentagon (scaled Jacobian down to about 0.7). The
+# harness checks that body 1 got hexahedra.
+mesh:
+  coarse: { value: 10, unit: mm }
+  full: { value: 5, unit: mm }
+  hexahedra: [1]
+# σz = F / A everywhere, u = (−ν σ x / E, −ν σ y / E, σ z / E) (reference.md). A constant stress
+# is exact on any mesh; the tolerance is the result files' single precision.
+checks:
+  - name: Axial stress on the slanted side, F / A
+    quantity: stress.zz
+    face: slanted
+    reference: { value: 10, unit: MPa }
+    tolerance: { coarse: 0.0001, full: 0.0001 }
+  - name: Axial stress on a symmetry plane
+    quantity: stress.zz
+    face: plane-x
+    reference: { value: 1450.3774, unit: psi }
+    tolerance: { coarse: 0.0001, full: 0.0001 }
+  - name: Axial stress at every node inside the prism
+    quantity: stress.zz
+    inside: true
+    box: { min: [0, 0, 0], max: [50, 45, 60] }
+    reference: { value: 10, unit: MPa }
+    tolerance: { coarse: 0.0001, full: 0.0001 }
+  - name: von Mises stress on the bottom
+    quantity: vonMises
+    face: bottom
+    reference: { value: 10, unit: MPa }
+    tolerance: { coarse: 0.0001, full: 0.0001 }
+  - name: Top moves up by σ L / E
+    quantity: displacement.z
+    face: top
+    reference: { value: 0.003, unit: mm }
+    tolerance: { coarse: 0.0001, full: 0.0001 }
+  - name: Corner edge at (50, 25) moves in by ν σ x / E
+    quantity: displacement.x
+    face: slanted
+    box: { min: [49.99, 24.99, 0], max: [50.01, 25.01, 60] }
+    reference: { value: -0.00075, unit: mm }
+    tolerance: { coarse: 0.0001, full: 0.0001 }
+  - name: Corner edge at (20, 45) moves in by ν σ y / E
+    quantity: displacement.y
+    face: slanted
+    box: { min: [19.99, 44.99, 0], max: [20.01, 45.01, 60] }
+    reference: { value: -0.000675, unit: mm }
+    tolerance: { coarse: 0.0001, full: 0.0001 }
+  - name: Bottom carries the pull
+    quantity: reaction.z
+    support: planes
+    reference: { value: -16.75, unit: kN }
+    tolerance: { coarse: 0.0001, full: 0.0001 }

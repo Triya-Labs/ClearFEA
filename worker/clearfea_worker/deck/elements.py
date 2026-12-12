@@ -280,13 +280,20 @@ class Cells:
         return self.mesh.elements[start : start + count * self.mesh.element_type(body).nodes]
 
 
+def _value(item: object) -> object:
+    """An enum member's value, or the value itself."""
+    return getattr(item, "value", item)
+
+
 def full_integration(spec: SimulationSpec) -> frozenset[int]:
-    """The hexahedral bodies written as C3D20 (full integration) rather than C3D20R. The
-    choice is SPEC 4.2's "Integration scheme for hex" at L3, a field of the setup from M20.8a;
-    until then every hexahedral body is written as C3D20R, the default (SPEC 5). The deck and
-    the loads the result reader takes out of the reactions both ask this function."""
-    del spec
-    return frozenset()
+    """The bodies whose hexahedra are written as C3D20 (full integration) rather than C3D20R: every
+    body when the setup's integration scheme for hexahedra is full (SPEC 4.2, L3; M20.8a), none
+    otherwise, the default (SPEC 5). Only a hexahedral body's element name reads it
+    (`element_name`). The deck and the loads the result reader takes out of the reactions both ask
+    this function."""
+    if spec.mesh.integration is None or _value(spec.mesh.integration) != "full":
+        return frozenset()
+    return frozenset(body.tag for body in spec.bodies)
 
 
 def element_name(mesh: VolumeMesh, body: int, full: Collection[int] = frozenset()) -> str:

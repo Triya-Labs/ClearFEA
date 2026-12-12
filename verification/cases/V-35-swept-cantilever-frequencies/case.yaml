@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-35: V-20's cantilever natural frequencies and mode shapes, on a one-to-one sweep with
+# 20-node hexahedra written as C3D20R (SPEC 19.5, "Hex, structural"; M20.8a). The model and its
+# values are V-20's. Reference values and tolerances: reference.md.
+id: V-35
+title: Cantilever beam frequencies, swept hexahedra
+analysis: modal
+features: [swept hexahedra, modal analysis, mode shapes, fixed support, density, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit.
+faces:
+  root: { min: [0, 0, 0], max: [0, 16, 8] }
+  top: { min: [0, 0, 8], max: [800, 16, 8] }
+  side: { min: [0, 16, 0], max: [800, 16, 8] }
+# Two and about three elements through the 8 mm depth.
+# The mesh's method is automatic (spec.json): the bar sweeps one-to-one along x; the harness
+# checks that body 1 got hexahedra.
+mesh:
+  coarse: { value: 4, unit: mm }
+  full: { value: 3, unit: mm }
+  hexahedra: [1]
+# Euler-Bernoulli frequencies (reference.md): bending in z (8 mm deep) and in y (16 mm wide)
+# interleave as z1, y1, z2, y2, z3. Tolerances: reference.md, "Tolerances".
+checks:
+  - name: First bending mode in z, βL = 1.8751
+    quantity: frequency
+    mode: 1
+    reference: { value: 10.192259, unit: Hz }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: First bending mode in y, βL = 1.8751
+    quantity: frequency
+    mode: 2
+    reference: { value: 20.384518, unit: Hz }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: Second bending mode in z, βL = 4.6941
+    quantity: frequency
+    mode: 3
+    reference: { value: 3832.42776, unit: cpm }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: Second bending mode in y, βL = 4.6941
+    quantity: frequency
+    mode: 4
+    reference: { value: 127.747591, unit: Hz }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: Third bending mode in z, βL = 7.8548
+    quantity: frequency
+    mode: 5
+    reference: { value: 178.848477, unit: Hz }
+    tolerance: { coarse: 0.005, full: 0.003 }
+# Mode shapes (M6.2, ADR-071): each scaled to a largest displacement of 1, at the tip, signed
+# so the tip moves the positive way; read at mid-span, x from 396 to 404 mm.
+  - name: First bending mode in z, shape at mid-span
+    quantity: modeShape.z
+    mode: 1
+    face: top
+    box: { min: [396, 0, 8], max: [404, 16, 8] }
+    reference: { value: 0.3395231, unit: "1" }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: First bending mode in y, shape at mid-span
+    quantity: modeShape.y
+    mode: 2
+    face: side
+    box: { min: [396, 16, 0], max: [404, 16, 8] }
+    reference: { value: 0.3395231, unit: "1" }
+    tolerance: { coarse: 0.005, full: 0.003 }
+  - name: Second bending mode in z, shape at mid-span
+    quantity: modeShape.z
+    mode: 3
+    face: top
+    box: { min: [396, 0, 8], max: [404, 16, 8] }
+    reference: { value: -0.7136658, unit: "1" }
+    tolerance: { coarse: 0.005, full: 0.003 }
