@@ -496,3 +496,52 @@ def test_global_sizes_is_what_the_mesh_job_hands_the_engine(block: Any, tmp_path
     g = written["settings"]["global_settings"]
     assert (g["max_size"], g["min_size"]) == (sizes.max_size, sizes.min_size)
     assert json.loads((tmp_path / "job" / "input.json").read_text()) == written
+
+
+def test_a_vertex_that_is_not_there_is_named_in_the_user_s_unit(block: Any, tmp_path: Path) -> None:
+    step, topology = block
+    with pytest.raises(MeshFailure) as failure:
+        meshing.mesh_preparation(
+            step, topology, tmp_path / "inch", scaling=1.0, unit="in", order=1, size=None,
+            sizing=Sizing(),
+            local=(LocalSize("vertices", (), 1 * MM, "0.04 in", points=((0.0254,) * 3,)),),
+        )  # fmt: skip
+    assert "at (1, 1, 1) in, where the model has none" in failure.value.message
+
+
+@pytest.mark.parametrize(
+    ("item", "named"),
+    [
+        (
+            {"regions": (Region("sphere", (0.05, 0.025, 0.01), 0.2 * MM, radius=0.02),)},
+            "the sphere region of 0.2 mm at (50, 25, 10) mm alone gives about",
+        ),
+        (
+            {"regions": (Region("box", (0.05, 0.025, 0.01), 0.1 * MM, extents=(0.1, 0.05, 0.02)),)},
+            "the box region of 0.1 mm",
+        ),
+        ({"gaps": (Gap((3, 5), 100),)}, "the gap refinement between faces 3 and 5 alone"),
+    ],
+)
+def test_a_region_or_gap_too_fine_is_refused_before_meshing(
+    block: Any, tmp_path: Path, item: dict[str, Any], named: str
+) -> None:
+    """A 0.2 mm ball of 20 mm radius is about 25 million elements: refused at once, by name,
+    instead of filling a solver host's memory (the second reading of M20.4c)."""
+    with pytest.raises(MeshFailure) as failure:
+        made(block, tmp_path / "fine", sizing=Sizing(), **item)
+    assert failure.value.cause == "mesh_too_large"
+    assert named in failure.value.message
+    assert not (tmp_path / "fine" / "engine").exists()
+
+
+def test_a_region_and_gap_are_counted_on_the_high_side(block: Any) -> None:
+    _, topology = block
+    region = Region("sphere", (0.05, 0.025, 0.01), 1 * MM, radius=0.01)
+    ((_, ball),) = meshing.zone_elements(topology, 5 * MM, "mm", (region,), ())
+    # The ball's inside alone: 6 elements per cube of the size over 4.19 cm3.
+    assert ball > 6 * (4 / 3 * math.pi * 0.01**3) / (1 * MM) ** 3
+    ((_, gap),) = meshing.zone_elements(topology, 5 * MM, "mm", (), (Gap((3, 5), 4),))
+    # 20 mm between top and bottom at 5 mm across 4: the top's area (the hole out) times 20 mm.
+    top = next(f.area for f in topology.faces if f.tag == 3)
+    assert gap >= 6 * top * 0.02 / (5 * MM) ** 3

@@ -229,12 +229,28 @@ def check_local(reference: Topology, size: float, unit: str, local: tuple[LocalS
 
 
 def check_size(
-    reference: Topology, size: float, unit: str, local: tuple[LocalSize, ...] = ()
+    reference: Topology,
+    size: float,
+    unit: str,
+    local: tuple[LocalSize, ...] = (),
+    zones: tuple[tuple[str, float], ...] = (),
 ) -> None:
-    """Refuses sizes that would give more elements than a Phase 0 mesh may have."""
-    estimate = estimated_elements(reference, size, local)
+    """Refuses sizes that would give more elements than a Phase 0 mesh may have. ``zones`` are
+    the elements other items add (the sizing set's regions and gaps, M20.4c), each with the words
+    that name it."""
+    estimate = estimated_elements(reference, size, local) + sum(n for _, n in zones)
     if estimate <= MAX_ELEMENTS:
         return
+    if zones:
+        name, most = max(zones, key=lambda zone: zone[1])
+        raise MeshFailure(
+            "user_fault",
+            "mesh_too_large",
+            f"These mesh sizes would give about {_round_up(estimate, 2):,.0f} elements, more "
+            f"than the {MAX_ELEMENTS:,} ClearFEA can mesh; {name} alone gives about "
+            f"{_round_up(most, 2):,.0f}. Make it coarser: a larger element size, a smaller "
+            "region, or fewer cells across a gap.",
+        )
     if local:
         raise MeshFailure(
             "user_fault",

@@ -29,6 +29,7 @@ ClearFEA's own limit for the whole mesh.
 """
 
 import json
+import math
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -36,9 +37,11 @@ from typing import Any
 
 from ..geometry.step_units import StepFormatError, detect_length_unit
 from ..meshing.mesher import (
+    ELEMENTS_PER_SIZE_CUBED,
     LocalSize,
     MeshFailure,
     MeshOutput,
+    _graded,
     check_local,
     check_size,
 )
@@ -372,7 +375,7 @@ def write_job(
         ]
         ours["divided"] = sorted({tag for d in divisions for tag in d.tags})
     if vertices or gaps:
-        ours["field"] = {"maxSize": sizes.max_size, "growth": sizes.local_growth}
+        ours["field"] = {"maxSize": sizes.max_size, "growth": sizes.local_growth, "unit": unit}
     (job_dir / MESH_INPUT).write_text(json.dumps(ours), encoding="utf-8")
     return engine_input
 
@@ -415,7 +418,13 @@ def mesh_preparation(
     check_regions(regions, sizes.max_size, unit)
     check_gaps(reference, gaps)
     check_local(reference, sizes.max_size, unit, local)
-    check_size(reference, sizes.max_size, unit, local)
+    check_size(
+        reference,
+        sizes.max_size,
+        unit,
+        local,
+        zone_elements(reference, sizes.max_size, unit, regions, gaps),
+    )
     job_dir = job_dir or out_dir / "engine"
     write_job(
         model,
@@ -489,3 +498,59 @@ def check_gaps(reference: Topology, gaps: tuple[Gap, ...]) -> None:
                 f"Gap refinement names face {', '.join(map(str, unknown))}, which the geometry "
                 "does not have.",
             )
+
+
+def zone_elements(
+    reference: Topology,
+    max_size: float,
+    unit: str,
+    regions: tuple[Region, ...],
+    gaps: tuple[Gap, ...],
+) -> tuple[tuple[str, float], ...]:
+    """The elements each region and gap adds, on the high side, with the words that name it
+    (M20.4c): a region is filled at its size, no more than the model's volume, and graded out to
+    the global size around it (Steiner's formula for the area at a distance); a gap fills the
+    smaller face's area times the gap's width at the width over the cells across, the width read
+    as the distance between the two faces' boxes, or their centres where the boxes meet."""
+    volume = sum(b.volume for b in reference.bodies)
+    zones: list[tuple[str, float]] = []
+    for region in regions:
+        at = ", ".join(f"{from_si(c, unit, 'length'):.3g}" for c in region.centre)
+        if region.shape == "sphere":
+            r = region.radius or 0.0
+            inside = 4 / 3 * math.pi * r**3
+
+            def spread(d: float, r: float = r) -> float:
+                return 4 * math.pi * (r + d) ** 2
+
+        else:
+            a, b, c = region.extents or (0.0, 0.0, 0.0)
+            inside = a * b * c
+
+            def spread(d: float, a: float = a, b: float = b, c: float = c) -> float:
+                return (
+                    2 * (a * b + b * c + c * a)
+                    + 2 * math.pi * (a + b + c) * d
+                    + 4 * math.pi * d * d
+                )
+
+        count = ELEMENTS_PER_SIZE_CUBED * min(inside, volume) / region.size**3
+        count += _graded(max_size, region.size, spread)
+        zones.append(
+            (f"the {region.shape} region of {_length(region.size, unit)} at ({at}) {unit}", count)
+        )
+    faces = {f.tag: f for f in reference.faces}
+    for gap in gaps:
+        a, b = (faces[t] for t in gap.faces)
+        apart = [max(0.0, a.bbox[k] - b.bbox[k + 3], b.bbox[k] - a.bbox[k + 3]) for k in range(3)]
+        width = math.hypot(*apart)
+        if width <= 1e-9 * reference.size:
+            width = math.dist(a.centroid, b.centroid)
+        if width <= 0:
+            continue  # the child refuses touching faces with its own message
+        size = width / gap.cells_across
+        area = min(a.area, b.area)
+        count = ELEMENTS_PER_SIZE_CUBED * area * width / size**3
+        count += _graded(max_size, size, lambda d, area=area: 2 * area)
+        zones.append((f"the gap refinement between faces {gap.faces[0]} and {gap.faces[1]}", count))
+    return tuple(zones)

@@ -55,6 +55,7 @@ from typing import Any
 from ..geometry.importer import gmsh_session, import_options, topology
 from ..meshing.mesher import topology_mismatch
 from ..spec.geometry_schema import Topology
+from ..units import from_si
 from .child import emit
 
 #: ClearFEA's part of the mesh job folder, written by the adapter (`meshing.py`).
@@ -201,8 +202,9 @@ def inside_bodies(build: Any, sizes: list[tuple[list[int], float]], ours: Any = 
     return build_fields
 
 
-def vertex_points(points: list[list[float]], diagonal: float) -> list[int]:
-    """The model's vertex at each of ``points`` (metres); SizingRefused for a point with none."""
+def vertex_points(points: list[list[float]], diagonal: float, unit: str = "m") -> list[int]:
+    """The model's vertex at each of ``points`` (metres); SizingRefused for a point with none,
+    named in ``unit``, the unit the user entered the mesh size in."""
     import gmsh
 
     tolerance = VERTEX_TOLERANCE * diagonal
@@ -212,9 +214,9 @@ def vertex_points(points: list[list[float]], diagonal: float) -> list[int]:
         near = [(math.dist(xyz, point), tag) for tag, xyz in vertices]
         distance, tag = min(near, default=(math.inf, -1))
         if distance > tolerance:
-            where = ", ".join(f"{1000 * c:.6g}" for c in point)
+            where = ", ".join(f"{from_si(c, unit, 'length'):.6g}" for c in point)
             raise SizingRefused(
-                f"A local size is on a vertex at ({where}) mm, where the model has none. Pick "
+                f"A local size is on a vertex at ({where}) {unit}, where the model has none. Pick "
                 "the vertex again."
             )
         found.append(int(tag))
@@ -285,7 +287,7 @@ def own_fields(ours: dict[str, Any], diagonal: float) -> Any:
         max_size, growth = float(config.get("maxSize", 0)), float(config.get("growth", 1.2))
         added: list[tuple[int, float]] = []
         for item in ours.get("vertexSizes", []):
-            tags = vertex_points(item["points"], diagonal)
+            tags = vertex_points(item["points"], diagonal, str(config.get("unit", "m")))
             size = float(item["size"])
             added.append((vertex_field(tags, size, max_size, growth), size))
         for item in ours.get("gaps", []):

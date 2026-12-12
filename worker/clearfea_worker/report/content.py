@@ -387,9 +387,13 @@ class _Builder:
         )
         rows = [["Global element size", size]]
         if sizing is not None:
-            # The sizing set (M20.4c): its preset and fineness.
+            # The sizing set (M20.4c): its preset, and the fineness when it gave the size.
+            preset = f"{sizing.preset.capitalize()} preset"
             rows.append(
-                ["Sizing", f"{sizing.preset.capitalize()} preset, fineness {sizing.fineness}"]
+                [
+                    "Sizing",
+                    preset if mesh.size is not None else f"{preset}, fineness {sizing.fineness}",
+                ]
             )
         rows += [
             ["Element order", order],

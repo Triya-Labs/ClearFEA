@@ -369,7 +369,8 @@ async function runnableMesh(
   if (mesh.status === "meshing") {
     return { error: "The mesh is still being made. Run the simulation when it has finished." };
   }
-  if (!sameMeshSettings(simulation.spec, mesh)) {
+  // The database's mesh keeps its sizing set under `set` (M20.4c, ADR-226); the comparison reads it beside the size.
+  if (!sameMeshSettings(simulation.spec, { ...mesh, ...mesh.set })) {
     return { error: "The mesh settings changed after the mesh was made. Generate the mesh again, then run." };
   }
   if (mesh.preparationId !== null && simulation.preparationId !== null && mesh.preparationId !== simulation.preparationId) {
