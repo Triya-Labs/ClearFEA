@@ -1690,6 +1690,38 @@ describe("the Usage page and meter (M18.4, SPEC 15.4, ADR-169)", () => {
     return body.value.usage;
   }
 
+  // The Usage page and the queue's demand find a solve job's run by the job's target (M20.21,
+  // ADR-240), so a solve job whose target were not its own run would drop out of both silently.
+  it("finds every solve job's run by the job's target: the rule its query rests on", async () => {
+    const id = await meshed();
+    const first = await runOf(await startRun(id));
+    const job = await claim("solve");
+    await upload(job, RUN_FILES);
+    await complete(job.id, { status: "succeeded", result: SOLVED });
+    const again = await call("POST", `/api/runs/${first.id}/rerun`, { cookie: alice });
+    expect(again.status).toBe(201);
+    const pairs = await env.DB.prepare(
+      `SELECT j.id AS job, j.target_id AS target, r.id AS run, r.job_id AS run_job
+         FROM jobs j LEFT JOIN runs r ON r.job_id = j.id
+        WHERE j.type = 'solve'`,
+    ).all<{ job: string; target: string | null; run: string | null; run_job: string | null }>();
+    expect(pairs.results.length).toBe(2);
+    for (const pair of pairs.results) expect(pair.target, pair.job).toBe(pair.run);
+    // Every run's job targets it, whatever the job's type (a copied example's run has a no-op job).
+    const stray = await env.DB.prepare("SELECT r.id FROM runs r JOIN jobs j ON j.id = r.job_id WHERE j.target_id IS NOT r.id").all();
+    expect(stray.results).toEqual([]);
+    expect((await usage()).jobs.filter((j) => j.type === "solve").every((j) => j.run !== null)).toBe(true);
+  });
+
+  it("queues solve jobs in one place only, the run's creation, which targets the run", () => {
+    const sources = import.meta.glob("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
+    const queuers = Object.entries(sources)
+      .filter(([, text]) => /newJob\([^)]*"solve"|INSERT INTO jobs[\s\S]{0,300}'solve'/.test(text as string))
+      .map(([path]) => path);
+    expect(queuers).toEqual(["../src/db/runs.ts"]);
+    expect(sources["../src/db/runs.ts"]).toMatch(/const id = crypto\.randomUUID\(\);[\s\S]{0,400}newJob\(db, userId, "solve", id,/);
+  });
+
   it("is refused without a session", async () => {
     expect((await call("GET", "/api/usage/jobs")).status).toBe(401);
     expect((await call("GET", "/api/usage")).status).toBe(401);

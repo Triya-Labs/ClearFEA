@@ -131,7 +131,7 @@ const TOKEN_ACCOUNT_WORDS: Record<TokenAccount, { name: string; purpose: string 
  * and the error's class and message in the log, so the operator sees what happened.
  */
 export const TOKEN_SIGN_IN_FAILED_MESSAGE =
-  "The sign-in could not be completed just now: the server's database did not answer. Nothing was signed in. Try again in a minute.";
+  "The sign-in could not be completed just now: the server failed while signing in, most likely because its database was busy. Nothing was signed in. Try again in a minute.";
 
 session.post("/verification", async (c) => {
   const wanted = verificationToken(c.env);
