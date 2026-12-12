@@ -15,6 +15,7 @@ import type {
   FailureCategory,
   JobStatus,
   MeshSizingParams,
+  MeshVerdict,
   RunUsage,
   RunEstimate,
   RunFailure,
@@ -155,6 +156,10 @@ interface RunRow {
   mesh_order: ElementOrder;
   mesh_nodes: number | null;
   mesh_elements: number | null;
+  /** The verdict of the mesh's quality gate (M20.9a); null for a mesh made before it. */
+  mesh_verdict: MeshVerdict | null;
+  /** 1 when the run's user acknowledged the mesh's quality warnings (migration 0058). */
+  mesh_warnings_acknowledged?: number | null;
   created_at: string;
   finished_at: string | null;
   pinned: number;
@@ -189,6 +194,8 @@ function toRun(row: RunRow): Run {
       order: row.mesh_order,
       nodeCount: row.mesh_nodes,
       elementCount: row.mesh_elements,
+      ...(row.mesh_verdict === null ? {} : { verdict: row.mesh_verdict }),
+      ...(row.mesh_warnings_acknowledged === 1 ? { warningsAcknowledged: true as const } : {}),
     },
     software: { ...UNKNOWN_SOFTWARE, ...(row.software === null ? {} : JSON.parse(row.software)) },
     files: row.files === null ? [] : JSON.parse(row.files),
@@ -283,6 +290,7 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                          WHERE g.id = json_extract(runs.spec, '$.geometryId') AND g.space_id = runs.space_id) AS geometry_files_at,
                        meshes.size AS mesh_size, meshes.sizing_set AS mesh_sizing_set, meshes.element_order AS mesh_order,
                        meshes.node_count AS mesh_nodes, meshes.element_count AS mesh_elements,
+                       json_extract(meshes.quality, '$.gate.verdict') AS mesh_verdict,
                        (SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = runs.simulation_id AND r2.space_id = runs.space_id
                            AND (r2.created_at < runs.created_at OR (r2.created_at = runs.created_at AND r2.rowid <= runs.rowid)))
                          AS run_number,
@@ -321,6 +329,8 @@ export async function createRun(
     rerunOf?: string;
     /** The solver the worker solves it with again when its own crashes (M12.2, ADR-108). */
     fallbackSolver?: Solver | null;
+    /** The user acknowledged the warned rows of the mesh's quality gate (M20.9a). */
+    warningsAcknowledged?: boolean;
   },
 ): Promise<{ run: Run; job: Job } | null> {
   const id = crypto.randomUUID();
@@ -336,8 +346,9 @@ export async function createRun(
     db
       .prepare(
         // The mesh's versions come from its own job's MeshResult.
-        `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, job_id, estimate, rerun_of, software)
-         SELECT ?, ?, ?, ?, meshes.id, ?, ?, ?, ?,
+        `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, job_id, estimate, rerun_of,
+                           mesh_warnings_acknowledged, software)
+         SELECT ?, ?, ?, ?, meshes.id, ?, ?, ?, ?, ?,
                 json_object('gmsh', json_extract(jobs.result, '$.software.gmsh'),
                             'occt', json_extract(jobs.result, '$.software.occt'))
            FROM meshes LEFT JOIN jobs ON jobs.id = meshes.job_id
@@ -353,6 +364,7 @@ export async function createRun(
         job.id,
         JSON.stringify(request.estimate),
         request.rerunOf ?? null,
+        request.warningsAcknowledged === true ? 1 : null,
         request.meshId,
         space,
         job.id,

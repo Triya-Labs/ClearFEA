@@ -15,6 +15,8 @@ import {
   DEFAULT_SOLVER,
   DEFAULT_STOP_MULTIPLIER,
   elementLimitProblem,
+  gateRows,
+  meshGateProblem,
   preRunProblems,
   sameMeshSettings,
   specRunKind,
@@ -796,6 +798,11 @@ function Workbench({
   // The named mesh runs use (M15.2, ADR-135) and its latest mesh.
   const chosenId = spec === null ? null : chosenMeshId(spec);
   const mesh = chosenId === null ? null : (meshes.meshes.get(chosenId) ?? null);
+  // The mesh whose quality warnings the user has acknowledged for a run (M20.9a, SPEC 4.11); a new
+  // mesh asks again.
+  const [acknowledgedMesh, setAcknowledgedMesh] = useState<string | null>(null);
+  const meshWarned = mesh !== null && mesh.status === "ready" && mesh.quality?.gate?.verdict === "warn";
+  const warningsAcknowledged = meshWarned && acknowledgedMesh === mesh.id;
   const selected = picked === "mesh" && chosenId !== null ? chosenId : picked;
   // The named mesh whose panel is open, or whose local size is.
   const openMesh = spec === null ? undefined : (namedMeshOf(spec, selected) ?? localSizeMesh(spec, selected));
@@ -1001,6 +1008,9 @@ function Workbench({
         // The API refuses the same run (ADR-063): it could run out of memory.
         const tooLarge = elementLimitProblem(solver, mesh.order, mesh.elementCount, specRunKind(setup.spec));
         if (tooLarge !== null) blockers.push({ message: tooLarge, item: "mesh" });
+        // SPEC 10.5 row 11 (M20.9a): the API refuses the same run.
+        const gate = meshGateProblem(mesh.quality, warningsAcknowledged);
+        if (gate !== null) blockers.push({ message: gate, item: "mesh" });
       }
     }
     return blockers;
@@ -1303,6 +1313,15 @@ function Workbench({
           hasRun={runs.latest !== null}
           solving={solvingRun !== null}
           blockers={runBlockers()}
+          meshWarnings={
+            meshWarned
+              ? {
+                  rows: gateRows(mesh.quality, "warn"),
+                  acknowledged: warningsAcknowledged,
+                  onAcknowledge: (yes) => setAcknowledgedMesh(yes ? mesh.id : null),
+                }
+              : null
+          }
           onOpen={select}
           estimate={estimate}
           solver={solver}
@@ -1496,7 +1515,7 @@ function Workbench({
     if (await commitSetup()) void meshes.generate(meshId);
   }
   async function startRun(stopMultiplier: number) {
-    if (await commitSetup()) void runs.start(undefined, stopMultiplier);
+    if (await commitSetup()) void runs.start(undefined, stopMultiplier, warningsAcknowledged);
   }
 
   /** Why the mesh cannot be generated from the ribbon now, or null when it can. */

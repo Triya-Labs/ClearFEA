@@ -8,6 +8,7 @@
 import {
   DEFAULT_STOP_MULTIPLIER,
   elementLimitProblem,
+  meshGateProblem,
   fallbackSolver,
   type RunLogResponse,
   type RunProgress,
@@ -373,6 +374,11 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
   if (mesh === null || mesh.status !== "ready" || mesh.nodeCount === null || mesh.elementCount === null) {
     return c.json({ error: "The mesh this run was solved on is no longer available, so it cannot be run again." }, 409);
   }
+  // The mesh's quality gate holds a rerun as it held the run (M20.9a): the warnings the run's user
+  // acknowledged for that mesh stay acknowledged, since the mesh has not changed.
+  const acknowledged = run.mesh.warningsAcknowledged === true;
+  const gateProblem = meshGateProblem(mesh.quality, acknowledged);
+  if (gateProblem !== null) return c.json({ error: gateProblem }, 409);
   const solver = specSolver(run.spec);
   const kind = specRunKind(run.spec);
   const cannot = runSolverProblem(solver, kind) ?? elementLimitProblem(solver, mesh.order, mesh.elementCount, kind);
@@ -406,6 +412,7 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
     stopLimit: { multiplier, seconds: stopLimitSeconds(estimate.seconds, multiplier) },
     rerunOf: run.id,
     fallbackSolver: fallbackSolver(solver, mesh.order, mesh.elementCount, kind),
+    warningsAcknowledged: acknowledged && mesh.quality?.gate?.verdict === "warn",
   });
   if (created === null) {
     return c.json({ error: "The mesh or the machine sizes changed meanwhile. Try running it again." }, 409);

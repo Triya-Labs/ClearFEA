@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   type ClaimResponse,
+  type MeshGateRuleId,
   type MeshResult,
   type RunView,
   type SimulationSpec,
@@ -1960,4 +1961,115 @@ describe("a run on a mesh made with the sizing set (M20.4c, ADR-226)", () => {
       expect(started.status, await started.clone().text()).toBe(201);
     });
   }
+});
+
+describe("the mesh's quality gate (M20.9a, ADR-232)", () => {
+  function graded(verdict: "pass" | "warn" | "fail"): MeshResult {
+    const rule = (id: MeshGateRuleId, level: "fail" | "warn", unit: "elements" | "nodes", label: string, count: number) => ({
+      id,
+      level,
+      unit,
+      label,
+      count,
+    });
+    return {
+      ...RESULT,
+      quality: {
+        ...RESULT.quality,
+        gate: {
+          verdict,
+          failedElements: verdict === "fail" ? 2 : 0,
+          warnedElements: verdict === "pass" ? 0 : 5,
+          rules: [
+            rule("jacobian_fail", "fail", "elements", "Jacobian ratio 0 or less, or below 0.025", verdict === "fail" ? 2 : 0),
+            rule("duplicate_nodes", "fail", "nodes", "Duplicate nodes (two nodes of one body in one place)", verdict === "fail" ? 1 : 0),
+            rule("skewness_warn", "warn", "elements", "Skewness above 0.9 (tetrahedra)", verdict === "pass" ? 0 : 5),
+          ],
+        },
+      },
+    };
+  }
+
+  async function meshedWith(verdict: "pass" | "warn" | "fail"): Promise<string> {
+    const id = await simulation();
+    await requestMesh(id);
+    await runMesh(graded(verdict));
+    return id;
+  }
+
+  async function jobCount(): Promise<number> {
+    return (await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE type = 'solve'").first<{ n: number }>())?.n ?? -1;
+  }
+
+  it("refuses a run on a failed mesh with the rows that failed, acknowledged or not, and queues nothing", async () => {
+    const id = await meshedWith("fail");
+    for (const json of [undefined, { acknowledgeMeshWarnings: true }]) {
+      const response = await startRun(id, alice, json);
+      expect(response.status).toBe(409);
+      const { error } = (await response.json()) as { error: string };
+      expect(error).toBe(
+        "The mesh fails its quality gate, so it cannot be solved (Jacobian ratio 0 or less, or below 0.025: 2 elements; " +
+          "Duplicate nodes (two nodes of one body in one place): 1 node). Refine the mesh where these are, with a smaller " +
+          "size there or a smaller global size, and mesh again.",
+      );
+    }
+    expect(await jobCount()).toBe(0);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM runs").first<{ n: number }>())?.n).toBe(0);
+  });
+
+  it("holds a run on a warned mesh until the warnings are acknowledged, and the run records it", async () => {
+    const id = await meshedWith("warn");
+    const held = await startRun(id);
+    expect(held.status).toBe(409);
+    expect(((await held.json()) as { error: string }).error).toBe(
+      "The mesh's quality gate warns (Skewness above 0.9 (tetrahedra): 5 elements). Acknowledge the warnings to run on " +
+        "this mesh, or refine the mesh where these are and mesh again.",
+    );
+    expect(await jobCount()).toBe(0);
+    const started = await startRun(id, alice, { acknowledgeMeshWarnings: true });
+    expect(started.status, await started.clone().text()).toBe(201);
+    const run = await runOf(started);
+    expect(run.mesh.verdict).toBe("warn");
+    expect(run.mesh.warningsAcknowledged).toBe(true);
+    expect((await readRun(run.id)).mesh.warningsAcknowledged).toBe(true);
+    // A rerun keeps the acknowledgement, since the mesh has not changed.
+    await env.DB.prepare("UPDATE runs SET status = 'succeeded'").run();
+    const again = await call("POST", `/api/runs/${run.id}/rerun`, { cookie: alice });
+    expect(again.status, await again.clone().text()).toBe(201);
+    expect((await runOf(again)).mesh.warningsAcknowledged).toBe(true);
+  });
+
+  it("refuses an acknowledgement that is not true", async () => {
+    const id = await meshedWith("warn");
+    const response = await startRun(id, alice, { acknowledgeMeshWarnings: false });
+    expect(response.status).toBe(400);
+  });
+
+  it("lets a run start on a passed mesh and records no acknowledgement there", async () => {
+    const id = await meshedWith("pass");
+    const response = await startRun(id, alice, { acknowledgeMeshWarnings: true });
+    expect(response.status, await response.clone().text()).toBe(201);
+    const run = await runOf(response);
+    expect(run.mesh.verdict).toBe("pass");
+    expect(run.mesh.warningsAcknowledged).toBeUndefined();
+  });
+
+  it("does not hold a mesh made before the gate", async () => {
+    const id = await meshed();
+    const response = await startRun(id);
+    expect(response.status).toBe(201);
+    const run = await runOf(response);
+    expect(run.mesh.verdict).toBeUndefined();
+    expect(run.mesh.warningsAcknowledged).toBeUndefined();
+  });
+
+  it("holds a rerun on a warned mesh whose first run was started before the gate graded it", async () => {
+    const id = await meshed();
+    const run = await runOf(await startRun(id));
+    // The mesh's quality as a gated mesh job would have written it; the run acknowledged nothing.
+    await env.DB.prepare("UPDATE meshes SET quality = ?").bind(JSON.stringify(graded("warn").quality)).run();
+    await env.DB.prepare("UPDATE runs SET status = 'succeeded'").run();
+    const again = await call("POST", `/api/runs/${run.id}/rerun`, { cookie: alice });
+    expect(again.status).toBe(409);
+  });
 });

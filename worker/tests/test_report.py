@@ -542,3 +542,93 @@ def test_a_body_goes_by_the_name_given_in_the_setup() -> None:
     assert "Bodies | Base plate" in lines
     assert "Faces | 1 face (tag 1) of Base plate" in lines
     assert "Bodies | Block" not in lines
+
+
+def gated(verdict: str, acknowledged: bool = False) -> dict[str, Any]:  # M20.9a, ADR-232
+    params = static_params()
+    warned = 3 if verdict == "warn" else 0
+    failed = 2 if verdict == "fail" else 0
+    params["meshQuality"] = {
+        **params["meshQuality"],
+        "gate": {
+            "verdict": verdict,
+            "failedElements": failed,
+            "warnedElements": warned,
+            "rules": [
+                {
+                    "id": "jacobian_fail",
+                    "level": "fail",
+                    "unit": "elements",
+                    "label": "Jacobian ratio below 0.025, or not positive",
+                    "count": failed,
+                },
+                {
+                    "id": "skewness_warn",
+                    "level": "warn",
+                    "unit": "elements",
+                    "label": "Skewness above 0.9 (tetrahedra)",
+                    "count": warned,
+                },
+            ],
+        },
+        "metrics": [
+            {
+                "metric": "jacobian",
+                "shape": "tetrahedron",
+                "count": 567,
+                "min": 0.41,
+                "max": 1.0,
+                "mean": 0.93,
+                "std": 0.05,
+                "tail": 0.5,
+                "range": [0, 1],
+                "histogram": [0, 0, 0, 0, 1, 2, 10, 50, 200, 304],
+                "worst": [{"element": 7, "body": 1, "value": 0.41}],
+            },
+        ],
+        "curving": {
+            "curved": 120,
+            "straightened": 2,
+            "overLimit": 0,
+            "largestBoundaryMove": 0.0004,
+        },
+    }
+    if acknowledged:
+        params["run"]["mesh"]["warningsAcknowledged"] = True
+    return params
+
+
+def test_the_mesh_section_names_the_gate_verdict_and_its_rows() -> None:
+    text = texts(build(gated("warn", acknowledged=True)))
+    assert (
+        "Mesh quality gate (SPEC 4.3) | WARN (3 elements warned, acknowledged when the run started)"
+        in text
+    )
+    assert "Skewness above 0.9 (tetrahedra) (warn, 3 elements)" in text
+    assert "The gate describes the mesh, not the design." in text
+    assert "Skewness above 0.9 (tetrahedra) | Warn | 3 elements" in text
+    assert "Jacobian ratio below 0.025, or not positive | Fail | 0 elements" in text
+    assert "Jacobian ratio (tetrahedron) | 567 | 0.41 | 0.93 | 1" in text
+    assert "120 tetrahedra are curved; 2 were given straight edges" in text
+    assert "the largest move of a boundary node is 0.4 mm." in text
+    assert "Mesh quality gate (SPEC 4.3) | PASS" in texts(build(gated("pass")))
+    assert "Mesh quality gate (SPEC 4.3) | WARN (3 elements warned)" in texts(build(gated("warn")))
+
+
+def test_a_mesh_made_before_the_gate_is_not_graded() -> None:
+    text = texts(build(static_params()))
+    assert (
+        "Mesh quality gate (SPEC 4.3) | Not graded: the mesh was made before the quality gate"
+        in text
+    )
+    assert "Mesh quality metrics" not in text
+
+
+def test_a_verdict_word_is_only_ever_the_meshs() -> None:
+    # SPEC 4.11 and 12.2 row 9: the gate's verdict is about the mesh, and it is the only verdict
+    # word in the report; the results stay numbers only.
+    for verdict in ("pass", "warn", "fail"):
+        lines = texts(build(gated(verdict))).splitlines()
+        for word in ("PASS", "FAIL", "WARN", "compliant", "acceptable", "OK"):
+            hits = [line for line in lines if re.search(rf"\b{word}\b", line)]
+            assert all(line.startswith("Mesh quality gate (SPEC 4.3) | ") for line in hits), hits

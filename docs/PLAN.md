@@ -728,7 +728,7 @@ For every task of this milestone:
 
 #### Quality
 
-- [ ] M20.9a **The quality metrics and the gate.** Group A and the server lane's pre-run check. Physics-critical (`prep/`). Bottleneck: the shared schemas.
+- [x] M20.9a **The quality metrics and the gate.** Done 2026-12-12 (ADR-232). Group A and the server lane's pre-run check. Physics-critical (`prep/`). Bottleneck: the shared schemas.
   - Changes: `worker/clearfea_worker/prep/` (the engine's metrics), `packages/spec/schemas/simulation.schema.json` (`MeshQuality`), `packages/spec/src/prerun.ts`, `apps/api/src/routes/` where a run is queued, `worker/clearfea_worker/report/content.py` (the mesh section).
   - Implements: SPEC 4.3 (the gate table), 4.11 (metrics, curving, gate), 10.5 row 11, 12.2 (the mesh section's verdict). A mesh's verdict is PASS, WARN or FAIL, about the mesh and never the design; FAIL refuses a run with the rows that failed; WARN asks for an acknowledgement that the run records.
   - Exit: unit tests per metric against hand-built elements; a run on a FAIL mesh refused by the API, not only the browser; the report's mesh section names the verdict and the warned rows; no verdict word about the design anywhere (`apps/web/test/words.test.ts`).

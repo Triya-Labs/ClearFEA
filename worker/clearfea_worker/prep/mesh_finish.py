@@ -12,7 +12,10 @@ every node and element, and:
   triangles, an edge's segments and a body's elements lies inside that entity's box; and every
   surface triangle is the face of an element of a body the face bounds. A mismatch is a fault
   in ClearFEA (platform fault), never the user's;
-- a mesh with an inverted element or more elements than ClearFEA meshes is refused, as before;
+- a mesh with more elements than ClearFEA meshes is refused, as before;
+- every element is measured and the mesh graded by SPEC 4.3's gate (`quality.py`, M20.9a): a
+  mesh with an inverted element is no longer refused here but kept with the verdict FAIL, which
+  refuses every run on it, and with the elements that failed;
 - ``mesh.bin`` (volume mesh version 3, its face and edge maps and the interfaces between bodies)
   and ``display.bin`` are written by ClearFEA's own code (`meshing/`), with the quality summary.
 
@@ -33,7 +36,6 @@ from ..meshing.mesher import (
     _TETRAHEDRON,
     MAX_ELEMENTS,
     MeshFailure,
-    _inverted,
     _volume_mesh,
     interfaces,
     no_extent,
@@ -41,10 +43,12 @@ from ..meshing.mesher import (
 )
 from ..meshing.volume import TET_FACES, VolumeMesh, write_volume_mesh
 from ..spec.geometry_schema import Topology
-from ..spec.simulation_schema import MeshResult
+from ..spec.simulation_schema import MeshCurving, MeshGate, MeshMetric, MeshResult
 from ..spec.simulation_schema import Software as MeshSoftware
 from .child import emit
+from .curving import RECORD, empty_record
 from .mesh_engine import MESH_INPUT
+from .quality import gate, measure, metric_table, node_faults
 
 #: The engine's mesh file, the one file of its output ClearFEA reads.
 ENGINE_MESH = "mesh.msh"
@@ -122,6 +126,21 @@ def mesh_mismatches(mesh: VolumeMesh, reference: Topology) -> list[str]:
     return problems
 
 
+def curved(job_dir: Path) -> dict[str, Any]:
+    """What the curving rule did (`curving.py`), or nothing, when no quadratic tetrahedron was
+    curved (the engine gave every edge straight)."""
+    path = job_dir / RECORD
+    return json.loads(path.read_text()) if path.exists() else empty_record()
+
+
+def gate_line(graded: dict[str, Any]) -> str:
+    """The job log's line for the gate: the verdict and every row that counted something."""
+    counted = [f"{r['label']}: {r['count']:,} {r['unit']}" for r in graded["rules"] if r["count"]]
+    return f"Mesh quality gate (SPEC 4.3): {graded['verdict'].upper()}" + (
+        f" ({'; '.join(counted)})" if counted else ""
+    )
+
+
 def finish(job_dir: Path) -> dict[str, Any]:
     ours = json.loads((job_dir / MESH_INPUT).read_text())
     engine_input = json.loads((job_dir / "input.json").read_text())
@@ -142,14 +161,6 @@ def finish(job_dir: Path) -> dict[str, Any]:
                 "fault in ClearFEA, not in your geometry or settings; the mesh uses no solver "
                 "time. Try again later.",
             )
-        inverted = _inverted(gmsh)
-        if inverted:
-            raise MeshFailure(
-                "user_fault",
-                "inverted_elements",
-                f"The mesh has {inverted} distorted elements that the solver cannot use. "
-                f"Try a smaller mesh size than {ours['sizeText']}.",
-            )
         elements = len(gmsh.model.mesh.getElementsByType(_TETRAHEDRON[order])[0])
         if elements > MAX_ELEMENTS:
             raise MeshFailure(
@@ -159,6 +170,8 @@ def finish(job_dir: Path) -> dict[str, Any]:
                 "can mesh. Make the mesh sizes larger.",
             )
         summary = quality(gmsh)
+        emit("progress", progress=50, phase="quality", message="Measuring the mesh's quality")
+        measured = measure(gmsh, order)
         emit(
             "log",
             level="info",
@@ -167,6 +180,16 @@ def finish(job_dir: Path) -> dict[str, Any]:
         )
         mesh = replace(mesh, interfaces=interfaces(mesh, reference))
         versions = software(gmsh)
+    duplicate, free = node_faults(mesh, reference.size)
+    graded = gate(measured, duplicate, free)
+    summary = summary.model_copy(
+        update={
+            "gate": MeshGate.model_validate(graded),
+            "metrics": [MeshMetric.model_validate(m) for m in metric_table(measured)],
+            "curving": MeshCurving.model_validate(curved(job_dir)) if order == 2 else None,
+        }
+    )
+    emit("log", level="info", text=gate_line(graded))
     out_dir.mkdir(parents=True, exist_ok=True)
     write_volume_mesh(out_dir / "mesh.bin", mesh)
     triangles = write_display(out_dir / "display.bin", patches)

@@ -14,15 +14,21 @@
 // The start page's Examples and Verification tabs (M19.6b, SPEC 1.6 item 4, 19.6) give numbers and
 // never a verdict: their sources' strings, and the tabs drawn with checks that were and were not
 // within their tolerance, hold no pass, fail, compliant or the like.
+//
+// The mesh's quality gate (M20.9a, SPEC 4.3, 4.11, ADR-232) grades the mesh, never the design: the
+// web app writes no verdict word in capitals (the report's mesh section alone prints the mesh's
+// verdict, held by the worker's report tests), and every sentence of the gate's messages that says
+// pass, fail or the like says it of the mesh.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import type { Example } from "@clearfea/spec";
+import { type Example, type MeshQuality, meshGateProblem } from "@clearfea/spec";
 import { cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import { ExamplesTab, type Library, LibraryDetails, VerificationTab } from "../src/home/Library";
+import { SimulationControlPanel } from "../src/setup/RunPanel";
 
 const ROOT = join(__dirname, "../../..");
 
@@ -195,5 +201,75 @@ describe("no verdict in the Examples and Verification tabs (M19.6b)", () => {
       expect(container.textContent?.match(VERDICTS) ?? []).toEqual([]);
       cleanup();
     }
+  });
+});
+
+describe("the mesh's quality gate grades the mesh, never the design (M20.9a)", () => {
+  afterEach(cleanup);
+
+  const quality = (verdict: "warn" | "fail"): MeshQuality => ({
+    shapeMin: 0.2,
+    shapeMean: 0.7,
+    shapeHistogram: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    jacobianMin: 0.9,
+    gate: {
+      verdict,
+      failedElements: verdict === "fail" ? 1 : 0,
+      warnedElements: 1,
+      rules: [
+        { id: "jacobian_fail", level: "fail", unit: "elements", label: "Jacobian ratio 0 or less, or below 0.025", count: verdict === "fail" ? 1 : 0 },
+        { id: "min_angle_warn", level: "warn", unit: "elements", label: "Smallest face angle below 5 degrees", count: 1 },
+      ],
+    },
+  });
+
+  it("writes no verdict word in capitals anywhere in the web app", () => {
+    const hits = sources(join(ROOT, "apps/web/src")).flatMap((file) =>
+      userText(readFileSync(file, "utf8"), file).flatMap(({ line, text }) =>
+        (text.match(/\b(PASS|PASSED|WARN|FAIL|FAILED|OK)\b/g) ?? []).map((word) => `${relative(ROOT, file)}:${line}: "${word}"`),
+      ),
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it("says pass or fail in its messages only of the mesh", () => {
+    for (const message of [meshGateProblem(quality("fail"), false), meshGateProblem(quality("warn"), false)]) {
+      expect(message).not.toBeNull();
+      for (const sentence of (message ?? "").split(/(?<=\.) /)) {
+        if (VERDICTS.test(sentence)) expect(sentence).toMatch(/^The mesh\b/);
+        VERDICTS.lastIndex = 0;
+      }
+    }
+  });
+
+  it("finds no verdict word in the warnings beside the Run button", () => {
+    const { container } = render(
+      createElement(SimulationControlPanel, {
+        currentSpec: {
+          version: 1,
+          analysis: "linear_static",
+          geometryId: "g1",
+          materials: [],
+          bodies: [],
+          supports: [],
+          loads: [],
+          mesh: { size: { value: 5, unit: "mm" } },
+        } as unknown as Parameters<typeof SimulationControlPanel>[0]["currentSpec"],
+        meshName: "Mesh 1",
+        hasRun: false,
+        solving: false,
+        blockers: [],
+        meshWarnings: { rows: quality("warn").gate?.rules.filter((r) => r.count > 0) ?? [], acknowledged: false, onAcknowledge: () => {} },
+        onOpen: () => {},
+        estimate: { kind: "none" },
+        solver: "pastix",
+        meshOrder: 2,
+        onSolverChange: () => {},
+        requesting: false,
+        onRun: () => {},
+      }),
+    );
+    expect(container.textContent).toContain("Smallest face angle below 5 degrees: 1 element");
+    expect(container.textContent?.match(VERDICTS) ?? []).toEqual([]);
   });
 });

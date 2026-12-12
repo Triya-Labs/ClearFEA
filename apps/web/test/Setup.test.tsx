@@ -1662,6 +1662,74 @@ describe("run", () => {
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3 });
   });
 
+  // The mesh's quality gate (M20.9a, SPEC 4.3, 4.11, 10.5 row 11): a warned mesh runs once its
+  // warnings are acknowledged, and the run asks the API with the acknowledgement; a failed one never.
+  function gated(verdict: "warn" | "fail"): MeshView["quality"] {
+    return {
+      shapeMin: 0.2,
+      shapeMean: 0.7,
+      shapeHistogram: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      jacobianMin: 0.9,
+      gate: {
+        verdict,
+        failedElements: verdict === "fail" ? 2 : 0,
+        warnedElements: 3,
+        rules: [
+          { id: "jacobian_fail", level: "fail", unit: "elements", label: "Jacobian ratio 0 or less, or below 0.025", count: verdict === "fail" ? 2 : 0 },
+          { id: "skewness_warn", level: "warn", unit: "elements", label: "Skewness above 0.9 (tetrahedra)", count: 3 },
+          { id: "aspect_warn", level: "warn", unit: "elements", label: "Aspect ratio above 10", count: 0 },
+        ],
+      },
+    };
+  }
+
+  it("runs on a warned mesh once its warnings are acknowledged (M20.9a)", async () => {
+    const fetchMock = serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality: gated("warn") }) }] } },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
+    expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Skewness above 0.9 (tetrahedra): 3 elements"]);
+    const button = settings().getByRole("button", { name: "Run" });
+    expect(button).toHaveProperty("disabled", true);
+    expect(within(settings().getByLabelText("Before running")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "The mesh's quality gate warns (Skewness above 0.9 (tetrahedra): 3 elements). Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+    ]);
+    const box = warnings.getByRole("checkbox", { name: "I have read these warnings and run on this mesh anyway. The run records it." });
+    fireEvent.click(box);
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    expect(settings().queryByLabelText("Before running")).toBeNull();
+    fireEvent.click(box);
+    await waitFor(() => expect(button).toHaveProperty("disabled", true));
+    fireEvent.click(box);
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    fireEvent.click(button);
+    expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
+    const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3, acknowledgeMeshWarnings: true });
+  });
+
+  it("never runs on a failed mesh, and names the rows that failed (M20.9a)", async () => {
+    serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality: gated("fail") }) }] } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const list = within(await settings().findByLabelText("Before running"));
+    expect(list.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "The mesh fails its quality gate, so it cannot be solved (Jacobian ratio 0 or less, or below 0.025: 2 elements). Refine the mesh where these are, with a smaller size there or a smaller global size, and mesh again.",
+    ]);
+    expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
+    expect(settings().queryByRole("region", { name: "Mesh quality warnings" })).toBeNull();
+  });
+
   it("runs with the stop limit the user sets, and refuses one out of range (M8.3)", async () => {
     const slow: RunEstimate = { ...ESTIMATE, seconds: 112 };
     const fetchMock = serve(

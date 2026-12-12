@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export * from "./generated";
-export { movesByDisplacement, preRunProblems, thermalBodyMessages, unheldBodyMessages, wrongAnalysisMessage } from "./prerun";
+export {
+  gateRows,
+  meshGateProblem,
+  movesByDisplacement,
+  preRunProblems,
+  thermalBodyMessages,
+  unheldBodyMessages,
+  wrongAnalysisMessage,
+} from "./prerun";
 export {
   analysisKinds,
   analysisLoads,
