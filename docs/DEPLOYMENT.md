@@ -401,6 +401,8 @@ If the tests fail, nothing is deployed and the site keeps the previous release. 
 
 GitHub → your copy → **Actions** → **Deploy your own** → **Run workflow**, keep **Use workflow from** on `main`, and type the tag of the last good release. The site, the database migrations already applied excepted, and the worker image (while its archive is among the three newest) go back to that release. To go back to a commit that has no tag, tag it first (7.1 step 2). Data changes are not undone by this; to get data back, Cloudflare D1 → `clearfea` → **Time Travel** restores the database to any minute in the last 30 days.
 
+Going back to a release from before setups were carried across preparations (M20.3d, ADR-228) needs one more step, since that code refuses a saved setup that carries fingerprints and so could neither save nor copy any setup saved since: Cloudflare → **D1** → `clearfea` → **Console**, and run the first statement of `apps/api/scripts/0056-mapping-reports-undo.sql` (`UPDATE simulations SET spec = json_remove(…)`). Run the whole script only to take the migration out as well.
+
 ### 7.3 Machine sizes
 
 On the solver host every run goes into the solve lane; the standard size is that lane (6 vCPU, 17 GB), whose element limits and estimates were measured on a host of the size in 4.1 (ADR-132). The large machine (8 vCPU, 32 GB) exists only for the parked AWS launcher and is off. The dashboard's **Settings** tab → **Machine sizes** shows what runs may choose.

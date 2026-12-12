@@ -154,10 +154,22 @@ describe("migration 0056, mapping reports (ADR-228)", () => {
     expect(await all(db(), "SELECT COUNT(*) AS n FROM mapping_reports")).toEqual([{ n: 0 }]);
   });
 
-  it("is taken out by its undo script", async () => {
+  it("is taken out by its undo script, which takes the fingerprints out of every setup", async () => {
+    // A setup saved since carries fingerprints, which the code before this migration refuses.
+    const sims = await all(db(), "SELECT id, spec FROM simulations ORDER BY id");
+    expect(sims.length).toBeGreaterThan(1);
+    const first = sims[0] as { id: string; spec: string };
+    const printed = { ...JSON.parse(first.spec), fingerprints: { bodies: [], faces: [{ tag: 1, centre: [0, 0, 0], size: 1, type: "plane" }], edges: [] } };
+    await db().prepare("UPDATE simulations SET spec = ? WHERE id = ?").bind(JSON.stringify(printed), first.id).run();
     await run(db(), script("0056-mapping-reports-undo.sql"));
     expect(await all(db(), `SELECT type, name, sql FROM sqlite_master WHERE ${INTERNAL} ORDER BY type, name`)).toEqual(objectsBefore);
     expect(await all(db(), "SELECT name FROM d1_migrations WHERE name = '0056_mapping_reports.sql'")).toEqual([]);
+    const after = (await all(db(), "SELECT id, spec FROM simulations ORDER BY id")) as { id: string; spec: string }[];
+    expect(after.map((r) => r.id)).toEqual(sims.map((r) => r.id));
+    expect(after.filter((r) => JSON.parse(r.spec).fingerprints !== undefined)).toEqual([]);
+    // Every other setup is as it was, byte for byte; the one with fingerprints is as before them.
+    expect(after.slice(1)).toEqual(sims.slice(1));
+    expect(JSON.parse(after[0]?.spec ?? "{}")).toEqual(JSON.parse(first.spec));
   });
 });
 

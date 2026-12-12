@@ -475,3 +475,131 @@ def test_two_blocks_keep_their_contact_through_a_split(
     assert all(len(i) == 1 for i in images)
     assert sorted(i[0] for i in images) in [sorted(b["faces"]) for b in case["split"]["bonds"]]
     assert all(r["status"] == "matched" for k in ("bodies", "faces", "edges") for r in split[k])
+
+
+# ---- second read of M20.3d: a look-alike is never taken for an entity --------------------------
+
+
+def _split(step: Path, out: Path, body: dict[str, Any], x: float) -> dict[str, Any]:
+    """The preparation of ``step`` that splits ``body`` by the plane x = ``x`` (metres)."""
+    fp = body["fingerprint"]
+    preparing.prepare_geometry(
+        step,
+        out,
+        None,
+        {
+            "version": 1,
+            "steps": [
+                {
+                    "id": "split-1",
+                    "kind": "split",
+                    "body": {
+                        "tag": body["tag"],
+                        "fingerprint": {
+                            "centre": fp["centre"],
+                            "size": fp["size"],
+                            "type": "solid",
+                        },
+                    },
+                    "point": [x, fp["centre"][1], fp["centre"][2]],
+                    "normal": [1.0, 0.0, 0.0],
+                    "keep": "both",
+                }
+            ],
+        },
+        preview=False,
+    )
+    return cast(dict[str, Any], json.loads((out / "topology.json").read_text()))
+
+
+def _at_the_same_place(old: dict[str, Any], new: dict[str, Any], mapping: dict[str, Any]) -> list:
+    """Every one-to-one match whose new entity is not where the old one was, to 1e-9 m."""
+    wrong = []
+    for kind in ("bodies", "faces", "edges"):
+        before = {e["tag"]: e for e in old[kind]}
+        after = {e["tag"]: e for e in new[kind]}
+        for row in mapping[kind]:
+            if row["status"] == "matched" and row["by"] in ("tag", "fingerprint", "name"):
+                a = before[row["tag"]]["fingerprint"]["centre"]
+                b = after[row["tags"][0]]["fingerprint"]["centre"]
+                if sum((x - y) ** 2 for x, y in zip(a, b, strict=True)) ** 0.5 > 1e-9:
+                    wrong.append((kind, row["tag"], row["by"], row["tags"]))
+    return wrong
+
+
+def test_a_thin_sheets_faces_keep_their_places_when_another_body_is_split(tmp_path: Path) -> None:
+    """A 1 mm sheet in a 2 m model: its top and bottom faces are within the engine's centre
+    tolerance (0.1 % of the diagonal) of each other. Splitting another body renumbers them; the old
+    top face's tag is then the new bottom face's, which fits it loosely. It must find its own top
+    face, at the very same place, not the face its tag now names."""
+    from tests.test_prepare import _write
+
+    def model(o: Any) -> None:
+        sphere = o.addSphere(0, 0, 0, 50)
+        cutter = o.addBox(-60, -60, -60, 120, 120, 60)
+        o.cut([(3, sphere)], [(3, cutter)])  # a hemisphere above z = 0
+        sheet = o.addBox(0, 300, 0, 2000, 1000, 1)
+        hole = o.addCylinder(500, 800, -1, 0, 0, 3, 50)
+        o.cut([(3, sheet)], [(3, hole)])
+
+    step = _write(tmp_path / "sheet.step", model)
+    importing.import_geometry(step, tmp_path / "import", None)
+    imported = json.loads((tmp_path / "import" / "topology.json").read_text())
+    hemisphere = min(imported["bodies"], key=lambda b: b["fingerprint"]["centre"][1])
+    split = _split(step, tmp_path / "split", hemisphere, 0.0)
+    mapping = map_preparations(imported, split, "import")
+    # The sheet's faces were renumbered, so a tag rule alone would have moved them.
+    sheet_faces = [f for f in imported["faces"] if f["fingerprint"]["centre"][1] > 0.1]
+    renamed = {f["tag"] for f in split["faces"]} & {f["tag"] for f in sheet_faces}
+    assert renamed, "the split no longer renumbers the sheet's faces: the case tests nothing"
+    assert _at_the_same_place(imported, split, mapping) == []
+    targets = [t for r in mapping["faces"] for t in r["tags"]]
+    assert len(targets) == len(set(targets))
+    assert all(r["status"] == "matched" for k in ("bodies", "faces") for r in mapping[k])
+
+
+def test_a_sliver_cut_off_a_body_is_matched_as_one_of_its_pieces(tmp_path: Path) -> None:
+    """A plate split 0.3 mm from its end: its large piece fits it within 1 %, but the two pieces
+    make it up exactly, so the body and each face the plane crossed are matched to both, the
+    sliver keeps its material and its strips, and the end face is found on the sliver."""
+    from tests.test_prepare import _write, plate
+
+    step = _write(tmp_path / "plate.step", plate)
+    importing.import_geometry(step, tmp_path / "import", None)
+    imported = json.loads((tmp_path / "import" / "topology.json").read_text())
+    split = _split(step, tmp_path / "split", imported["bodies"][0], 0.0003)
+    mapping = map_preparations(imported, split, "import")
+    [plate_row] = mapping["bodies"]
+    assert plate_row["by"] == "pieces" and len(plate_row["tags"]) == 2
+    by = sorted(r["by"] for r in mapping["faces"])
+    assert by.count("pieces") == 4 and all(r["status"] == "matched" for r in mapping["faces"])
+    # Every new face but the two cut faces at x = 0.3 mm comes from an old one.
+    faces = {f["tag"]: f for f in split["faces"]}
+    reached = {t for r in mapping["faces"] for t in r["tags"]}
+    left = [t for t in faces if t not in reached]
+    assert len(left) == 2 and all(abs(faces[t]["centroid"][0] - 0.0003) < 1e-9 for t in left)
+    # Taken back, both pieces of each face are joined into it again.
+    back = map_preparations(split, imported, "split")
+    assert all(r["by"] == "merged" for r in back["bodies"])
+    assert sorted(r["status"] for r in back["faces"]).count("unmatched") == 2
+
+
+def test_two_entities_that_fit_only_one_are_both_ambiguous() -> None:
+    """Two faces 1 mm apart in a 3 m model both fit the one face left near them; neither is at its
+    place, so neither is sure, and both are left to the user."""
+    near = face(1, (0, 0, 0, 1, 1, 0), [1])
+    other = face(2, (0, 0, 0.001, 1, 1, 0.001), [1])
+    # The one new face, halfway: 0.5 mm from each, within 0.1 % of the 3 m diagonal.
+    middle = face(7, (0, 0, 0.0005, 1, 1, 0.0005), [1])
+    faces = rows(
+        map_preparations(topology([BLOCK], [near, other]), topology([BLOCK], [middle]), "p1"),
+        "faces",
+    )
+    for tag in (1, 2):
+        assert faces[tag] == {
+            "tag": tag,
+            "status": "ambiguous",
+            "by": None,
+            "tags": [],
+            "candidates": [7],
+        }

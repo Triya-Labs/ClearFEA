@@ -279,6 +279,19 @@ def owners_from(rows: Sequence[Mapping[str, Any]]) -> Owners:
     return allowed
 
 
+def _exact(a: Entity, b: Entity, diagonal: float) -> bool:
+    """The same entity, not a look-alike near it: at the very same place (the engine's
+    ``_coincides``, 1e-6 of the diagonal) and of the same size to the kernel's precision. An entity
+    no step touched is read again exactly so; one a step cut a sliver off, or imprinted a small face
+    on, is not, though it still fits within the engine's tolerances."""
+    return (
+        a.centre is not None
+        and b.centre is not None
+        and engine._coincides(a.fingerprint(), b.fingerprint(), diagonal)
+        and abs(a.size - b.size) <= PIECES_TOL * max(a.size, b.size)
+    )
+
+
 def match_kind(
     old: Mapping[int, Entity],
     new: Mapping[int, Entity],
@@ -289,7 +302,20 @@ def match_kind(
 ) -> list[dict[str, Any]]:
     """The rows for every entity of ``old`` (one kind), in its order (EntityMatch). An entity whose
     owners are known is looked for only among the entities on one of their images: a face of one
-    body is never taken for the face of another body it lies against."""
+    body is never taken for the face of another body it lies against.
+
+    In four passes, so that a loose fit never takes what is more surely another's:
+
+    1. exact: the entity at the very same place and of the same size (its own tag first);
+    2. pieces: of the rest, an entity the new entities make up exactly, which wins over a loose
+       one-to-one fit (a body cut 0.3 mm from its end still fits its large piece within 1 %);
+    3. merged: one new entity that several of the rest make up exactly;
+    4. loose: what still fits within the engine's tolerances and nothing took; one fit is matched
+       (by tag when it has the tag), several are ambiguous.
+
+    Last, two entities matched one-to-one onto the same new entity are both ambiguous: neither is
+    sure.
+    """
     rows: dict[int, dict[str, Any]] = {}
     claimed: set[int] = set()
     grid = _Grid(new.values(), CENTRE_TOL * diagonal)
@@ -310,7 +336,8 @@ def match_kind(
                 rows[item.tag] = _row(item.tag, "matched", "name", [found.tag])
                 claimed.add(found.tag)
     same_count = len(old) == len(new)
-    pending: list[Entity] = []
+    # Pass 1: exact. What is left keeps its loose fits for pass 4.
+    loose: dict[int, list[Entity]] = {}
     for item in old.values():
         if item.tag in rows:
             continue
@@ -323,33 +350,30 @@ def match_kind(
             else:
                 rows[item.tag] = _row(item.tag, "unmatched", None)
             continue
-        here = new.get(item.tag)
-        if here is not None and _same(item, here, diagonal) and on_owners(item, here):
-            rows[item.tag] = _row(item.tag, "matched", "tag", [item.tag])
-            claimed.add(item.tag)
-            continue
         fits = [
             c for c in grid.near(item.centre) if _same(item, c, diagonal) and on_owners(item, c)
         ]
-        if len(fits) > 1:
-            # Of several look-alikes, the one at the very same place (the engine's own rule).
-            exact = [
-                c for c in fits if engine._coincides(item.fingerprint(), c.fingerprint(), diagonal)
-            ]
-            fits = exact if len(exact) == 1 else fits
-        if len(fits) == 1:
-            rows[item.tag] = _row(item.tag, "matched", "fingerprint", [fits[0].tag])
-            claimed.add(fits[0].tag)
-        elif fits:
-            rows[item.tag] = _row(item.tag, "ambiguous", None, candidates=[c.tag for c in fits])
-            claimed.update(c.tag for c in fits)
+        exact = [c for c in fits if _exact(item, c, diagonal)]
+        here = new.get(item.tag)
+        if here is not None and here in exact:
+            rows[item.tag] = _row(item.tag, "matched", "tag", [item.tag])
+            claimed.add(item.tag)
+        elif len(exact) == 1:
+            rows[item.tag] = _row(item.tag, "matched", "fingerprint", [exact[0].tag])
+            claimed.add(exact[0].tag)
+        elif exact:
+            # Two at the very same place, such as concentric cylinders of one size.
+            rows[item.tag] = _row(item.tag, "ambiguous", None, candidates=[c.tag for c in exact])
+            claimed.update(c.tag for c in exact)
         else:
-            pending.append(item)
+            loose[item.tag] = fits
     slack = CENTRE_TOL * diagonal
-    # The pieces an entity was cut into: none of them is the whole any more, so none was claimed.
+    # Pass 2: the pieces an entity was cut into. None of them is the whole any more, so none was
+    # taken in pass 1; a loose fit is tried among them, as the large piece it is.
     left = [c for c in new.values() if c.tag not in claimed and c.centre is not None]
     unfound: list[Entity] = []
-    for item in pending:
+    for tag in loose:
+        item = old[tag]
         inside = [
             c
             for c in left
@@ -365,7 +389,7 @@ def match_kind(
             claimed.update(c.tag for c in parts)
         else:
             unfound.append(item)
-    # The one entity several were joined into.
+    # Pass 3: the one entity several were joined into.
     for whole in left:
         if whole.tag in claimed:
             continue
@@ -383,8 +407,27 @@ def match_kind(
             for item in parts:
                 rows[item.tag] = _row(item.tag, "matched", "merged", [whole.tag])
             claimed.add(whole.tag)
+    # Pass 4: loose fits that nothing above took.
     for item in unfound:
-        rows.setdefault(item.tag, _row(item.tag, "unmatched", None))
+        if item.tag in rows:
+            continue
+        fits = [c for c in loose[item.tag] if c.tag not in claimed]
+        if len(fits) == 1:
+            by = "tag" if fits[0].tag == item.tag else "fingerprint"
+            rows[item.tag] = _row(item.tag, "matched", by, [fits[0].tag])
+        elif fits:
+            rows[item.tag] = _row(item.tag, "ambiguous", None, candidates=[c.tag for c in fits])
+        else:
+            rows[item.tag] = _row(item.tag, "unmatched", None)
+    # Two entities on one: neither is sure, so both are the user's to choose.
+    onto: dict[int, list[int]] = defaultdict(list)
+    for row in rows.values():
+        if row["status"] == "matched" and row["by"] in ("name", "tag", "fingerprint"):
+            onto[row["tags"][0]].append(row["tag"])
+    for target, sources in onto.items():
+        if len(sources) > 1:
+            for tag in sources:
+                rows[tag] = _row(tag, "ambiguous", None, candidates=[target])
     return [rows[tag] for tag in old]
 
 

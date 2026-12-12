@@ -380,6 +380,18 @@ simulations.get("/:id/runs", async (c) => {
 });
 
 /**
+ * Whether a mesh's preparation is the simulation's. Either may name none (made before
+ * preparations, or the row since removed): that is read as the model as imported, the same as a
+ * first preparation, and never as a recipe's, whose tags are others (ADR-228).
+ */
+async function samePreparation(db: D1Database, userId: string, mesh: string | null, simulation: string | null): Promise<boolean> {
+  if (mesh === simulation) return true;
+  if (mesh !== null && simulation !== null) return false;
+  const named = await getPreparation(db, userId, mesh ?? simulation ?? "");
+  return named !== null && named.folder === null;
+}
+
+/**
  * The simulation's current mesh when a run can be solved on it: ready, and made with the saved
  * spec's mesh settings. Otherwise what to do first, in plain language.
  */
@@ -399,7 +411,7 @@ async function runnableMesh(
   if (!sameMeshSettings(simulation.spec, { ...mesh, ...mesh.set })) {
     return { error: "The mesh settings changed after the mesh was made. Generate the mesh again, then run." };
   }
-  if (mesh.preparationId !== null && simulation.preparationId !== null && mesh.preparationId !== simulation.preparationId) {
+  if (!(await samePreparation(db, userId, mesh.preparationId, simulation.preparationId))) {
     // A mesh belongs to the preparation it was made from (M20.4b, ADR-223).
     return { error: "The model was prepared again after the mesh was made. Generate the mesh again, then run." };
   }

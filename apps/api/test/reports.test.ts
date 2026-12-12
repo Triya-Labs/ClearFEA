@@ -197,6 +197,8 @@ describe("a run's report", () => {
     expect(params.geometry).toEqual({ name: "block.step", unit: "mm" });
     expect(params.meshQuality).toMatchObject({ shapeMin: 0.3 });
     expect(params.logo).toBeNull();
+    // A run on the model as imported names no folder: a worker from before M20.3d takes the job.
+    expect(job.params).not.toHaveProperty("preparationFolder");
     expect(params.figures.map((f) => [f.file, f.kind, f.item])).toEqual([
       ["figure-0.png", "support", "s1"],
       ["figure-1.png", "load", "l1"],

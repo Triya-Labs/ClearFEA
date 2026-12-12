@@ -12,7 +12,11 @@
 // an amount per area (pressure, flux, a convection or radiation, a foundation's stiffness) or as
 // a total spread over all its faces by area (a force, a remote load), so the pieces carry the
 // same load as the face did. A body cut into pieces gives each its material; a mesh control on it
-// holds on each. Pure: no storage.
+// holds on each. The other way round an assignment could grow or shrink without a word, so it asks
+// instead: a reference joined with entities its assignment does not name is ambiguous (on the
+// joined face a pressure would cover more), and while an assignment keeps some of its references,
+// each one lost is ambiguous with nothing to choose but leaving it out (a force on what is left
+// would carry its whole total). Pure: no storage.
 
 import {
   type Bond,
@@ -62,6 +66,20 @@ function rows(mapping: PreparationMapping): Record<"body" | "face" | "edge", Map
   };
 }
 
+/** For each entity of the new preparation that several were joined into, the tags of those several. */
+function mergedSources(mapping: PreparationMapping): Record<"body" | "face" | "edge", Map<number, number[]>> {
+  const of = (list: readonly EntityMatch[]) => {
+    const out = new Map<number, number[]>();
+    for (const row of list) {
+      const whole = row.tags[0];
+      if (row.status !== "matched" || row.by !== "merged" || whole === undefined) continue;
+      out.set(whole, [...(out.get(whole) ?? []), row.tag]);
+    }
+    return out;
+  };
+  return { body: of(mapping.bodies), face: of(mapping.faces), edge: of(mapping.edges) };
+}
+
 function unique<T>(values: readonly T[]): T[] {
   return [...new Set(values)];
 }
@@ -72,9 +90,39 @@ function unique<T>(values: readonly T[]): T[] {
  */
 export function remap(spec: SimulationSpec, mapping: PreparationMapping, topology: Topology, choices: Choices = new Map()): Remapped {
   const found = rows(mapping);
+  const joined = mergedSources(mapping);
   const items: MappingItem[] = [];
 
-  /** One reference: an item of the report, and the new tags it gives the setup. */
+  /** What the mapping says of one reference. */
+  const lookup = (entity: Exclude<Entity, "vertex">, tag: number): Resolved => {
+    const row = found[entity].get(tag);
+    return row === undefined
+      ? UNMATCHED
+      : { status: row.status, by: row.by, tags: [...row.tags], candidates: [...row.candidates] };
+  };
+
+  /** One reference as an item of the report, and the new tags it gives the setup. */
+  const record = (
+    key: string,
+    kind: Kind,
+    itemId: string,
+    name: string,
+    meshId: string | null,
+    entity: Exclude<Entity, "vertex">,
+    tag: number,
+    resolved: Resolved,
+    note?: string,
+  ): number[] => {
+    items.push({ key, kind, itemId, name, meshId, entity, tag, ...resolved, ...(note !== undefined && { note }) });
+    if (resolved.status === "matched") return resolved.tags;
+    if (resolved.status === "ambiguous") {
+      const choice = choices.get(key);
+      return choice === undefined || choice === null ? [] : [choice];
+    }
+    return [];
+  };
+
+  /** One reference on its own (a body's material, a gap's face). */
   const resolve = (
     key: string,
     kind: Kind,
@@ -85,27 +133,52 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
     tag: number,
     single = false,
   ): number[] => {
-    const row = found[entity].get(tag);
-    let resolved: Resolved =
-      row === undefined
-        ? UNMATCHED
-        : { status: row.status, by: row.by, tags: [...row.tags], candidates: [...row.candidates] };
+    let resolved = lookup(entity, tag);
     // A field that holds one entity per reference (a gap's two faces) takes one piece: the user chooses it.
     if (single && resolved.status === "matched" && resolved.tags.length > 1) {
       resolved = { status: "ambiguous", by: null, tags: [], candidates: resolved.tags };
     }
-    items.push({ key, kind, itemId, name, meshId, entity, tag, ...resolved });
-    if (resolved.status === "matched") return resolved.tags;
-    if (resolved.status === "ambiguous") {
-      const choice = choices.get(key);
-      return choice === undefined || choice === null ? [] : [choice];
-    }
-    return [];
+    return record(key, kind, itemId, name, meshId, entity, tag, resolved);
   };
 
+  /**
+   * Every reference of one assignment. Two rules hold its total where the matcher alone would
+   * change it without a word (SPEC 3.4 rule 3):
+   * - a reference joined with others into one entity is ambiguous unless the assignment names every
+   *   entity joined: put on the joined one, a pressure or a support would cover more than it did;
+   * - while the assignment keeps any of its references, each one lost is ambiguous with nothing to
+   *   choose: left out without a click, a force on what is left would carry the whole total.
+   * An assignment that keeps none of its references is left without them: missing input.
+   */
   const many = (kind: Kind, itemId: string, name: string, meshId: string | null, entity: "face" | "edge" | "body", tags: readonly number[]) => {
     const prefix = `${kind}:${meshId === null ? "" : `${meshId}/`}${itemId}:${entity}`;
-    return unique(tags.flatMap((tag) => resolve(`${prefix}:${tag}`, kind, itemId, name, meshId, entity, tag)));
+    const named = new Set(tags);
+    const found = tags.map((tag) => {
+      const resolved = lookup(entity, tag);
+      if (resolved.status === "matched" && resolved.by === "merged") {
+        const whole = resolved.tags[0] ?? 0;
+        const others = (joined[entity].get(whole) ?? []).filter((t) => !named.has(t));
+        if (others.length > 0) {
+          return {
+            tag,
+            resolved: { status: "ambiguous", by: null, tags: [], candidates: [whole] } satisfies Resolved,
+            note: `Joined into ${entity} ${whole} with ${others.length === 1 ? `${entity} ${others[0]}` : `${LISTS[entity]} ${others.join(", ")}`}, which this does not name: on ${entity} ${whole} it would cover more than it did. Choose ${entity} ${whole} to put it there, or leave it out.`,
+          };
+        }
+      }
+      return { tag, resolved, note: undefined };
+    });
+    const keeps = found.some((f) => f.resolved.status !== "unmatched");
+    return unique(
+      found.flatMap(({ tag, resolved, note }) => {
+        if (keeps && resolved.status === "unmatched") {
+          const lost: Resolved = { status: "ambiguous", by: null, tags: [], candidates: [] };
+          const words = `${entity === "body" ? "Body" : entity === "face" ? "Face" : "Edge"} ${tag} is not in the new preparation, and the rest of this keeps its ${LISTS[entity]}: what it carried would move onto them. Leave it out to confirm, or change the assignment after accepting.`;
+          return record(`${prefix}:${tag}`, kind, itemId, name, meshId, entity, tag, lost, words);
+        }
+        return record(`${prefix}:${tag}`, kind, itemId, name, meshId, entity, tag, resolved, note);
+      }),
+    );
   };
 
   // Bodies: each body of the new preparation once, with the material, name and colour of the
@@ -153,7 +226,16 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
     const take = report
       ? many
       : (_kind: Kind, _id: string, _name: string, _mesh: string | null, entity: "face" | "edge" | "body", tags: readonly number[]) =>
-          unique(tags.flatMap((tag) => (found[entity].get(tag)?.status === "matched" ? (found[entity].get(tag)?.tags ?? []) : [])));
+          unique(
+            tags.flatMap((tag) => {
+              const resolved = lookup(entity, tag);
+              if (resolved.status !== "matched") return [];
+              // Joined with entities this does not name: left out, as it would cover more.
+              const whole = resolved.tags[0] ?? 0;
+              if (resolved.by === "merged" && (joined[entity].get(whole) ?? []).some((t) => !tags.includes(t))) return [];
+              return resolved.tags;
+            }),
+          );
     const local = mesh.local?.map((item) => {
       if (item.scope === "vertices") {
         if (report) {

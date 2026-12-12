@@ -66,7 +66,8 @@ async function reportParams(db: D1Database, userId: string, run: Run): Promise<R
   const shown = figures.filter((f) => (f.kind === "view" ? printed.has("results") : printed.has("loadsSupports")));
   return {
     runId: run.id,
-    preparationFolder,
+    // Left out for a first preparation, so a worker from before M20.3d still takes the job.
+    ...(preparationFolder !== null && { preparationFolder }),
     generatedAt: new Date().toISOString(),
     unitSystem: reportUnitSystem(options.unitSystem, projectSystem),
     sections: options.sections,

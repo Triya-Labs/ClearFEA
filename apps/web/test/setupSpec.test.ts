@@ -416,6 +416,16 @@ describe("sameSpec", () => {
     expect(sameSpec(spec, { ...spec, bodies: [{ tag: 1, material: null, name: "Lug" }] })).toBe(false);
     expect(sameSpec(spec, { ...spec, bodies: [{ tag: 1, material: "m1" }] })).toBe(false);
   });
+
+  it("takes the fingerprints a saved setup carries as no change: a run's frozen setup has none (ADR-228)", () => {
+    const run: SimulationSpec = { ...empty(), bodies: [{ tag: 1, material: null }] };
+    const saved: SimulationSpec = {
+      ...run,
+      fingerprints: { bodies: [{ tag: 1, centre: [0, 0, 0], size: 1e-6, type: "solid" }], faces: [], edges: [] },
+    };
+    expect(sameSpec(run, saved)).toBe(true);
+    expect(sameSpec(run, { ...saved, bodies: [{ tag: 1, material: "m1" }] })).toBe(false);
+  });
 });
 
 describe("bonds (M4.2)", () => {

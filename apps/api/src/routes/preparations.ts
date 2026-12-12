@@ -152,7 +152,8 @@ function prepare(preview: boolean) {
       confirmedUnit: geometry.confirmedUnit,
       recipe,
       preview,
-      ...(!preview && { sources }),
+      // Left out when empty, so a worker from before M20.3d still takes the job.
+      ...(sources.length > 0 && { sources }),
     });
     return c.json((await jobAnswer(c.env, c.var.userId, job)) satisfies PrepareJobResponse, 201);
   };
