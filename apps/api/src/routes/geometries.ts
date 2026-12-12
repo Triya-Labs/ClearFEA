@@ -25,6 +25,7 @@ import {
   listGeometries,
 } from "../db/geometries";
 import { scope } from "../db/policy";
+import { geometryFileKey } from "../db/storedFiles";
 import { getProject, userProject } from "../db/projects";
 import { launchesMachines, limitRefusal, queueRefusal, refused, seamRefusal } from "../jobs/limits";
 import { jobWait } from "../jobs/wait";
@@ -252,6 +253,9 @@ geometries.post("/", launchesMachines, async (c) => {
     { id, projectId: project.id, name, sizeBytes: declared, sha256 },
     healing,
   );
+  // The server already held this file, which the geometry now names: the copy just stored goes
+  // (M20.3e, SPEC 17.6). No record names it, since the geometry names the other.
+  if (geometry.stepKey !== null) await c.env.FILES.delete(key);
   return c.json({ geometry: view(geometry) } satisfies GeometryResponse, 201);
 });
 
@@ -283,7 +287,7 @@ async function output(
         : "The import failed, so there is nothing to show. Upload the file again.";
     return Response.json({ error: why }, { status: 409 });
   }
-  const object = await c.env.FILES.get(geometryKey(geometry.spaceId, geometry.id, file));
+  const object = await c.env.FILES.get(geometryFileKey(geometry, file));
   if (object === null) {
     return Response.json(
       { error: `The ${file} of this geometry is missing from storage. Upload the file again.` },

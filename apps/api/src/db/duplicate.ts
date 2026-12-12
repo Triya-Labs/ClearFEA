@@ -5,6 +5,12 @@
 // record of what was solved; the copy is meshed and run again. Every function takes the acting
 // user's id and reads and writes only rows of the space the policy gives (db/policy.ts, M19.4b).
 //
+// A copy stores nothing twice (M20.3e, SPEC 17.6, 14.3; ADR-227): its records name their
+// original's files (db/storedFiles.ts), which are never written again once a copy may name them.
+// A geometry no simulation uses and no recipe prepared can still be imported again at another
+// unit, which writes its topology and display mesh again (ADR-023, ADR-026): of such a geometry
+// the copy names only the STEP file, which never changes, and keeps its own copy of the other two.
+//
 // Copying an example (M19.7c, SPEC 13.4 visitor mode item 3, 14.3; ADR-184) is the one copy that
 // takes a run along: the example's stored run, with the mesh it was solved on, so its results show
 // at once. The example is read as the visitor (`VISITOR_ID`), whom the policy lets read the
@@ -13,15 +19,22 @@
 
 import { chosenMeshId, type RunCopiedFrom, type SimulationSpec } from "@clearfea/spec";
 import { getExample } from "./examples";
-import { type Geometry, getGeometry } from "./geometries";
+import { type Geometry, type GeometryFile, getGeometry, USED } from "./geometries";
 import { getMesh, type Mesh, meshSettingsHash } from "./meshes";
 import { deletePrefix } from "./trash";
-import { getFolder, getProject, projectThumbnailKey, type Folder, type Project, type Refusal } from "./projects";
+import { getFolder, getProject, type Folder, type Project, type Refusal } from "./projects";
 import { NO_SPACE, scope, VISITOR_ID } from "./policy";
 import { listPreparations } from "./preparations";
 import { getReportOptions } from "./report";
-import { getRun, type Run, runKey } from "./runs";
+import { getRun, type Run } from "./runs";
 import { getSimulation, type Simulation } from "./simulations";
+import {
+  geometryFileKey,
+  NAMED_SQL,
+  ownFolder,
+  preparationFolderKey,
+  thumbnailFileKey,
+} from "./storedFiles";
 import { listViews } from "./views";
 
 /** Geometries one duplicate may copy, which bounds the R2 calls of one request. */
@@ -35,7 +48,7 @@ export function copyName(name: string): string {
   return `${name.slice(0, 113)} (copy)`;
 }
 
-/** Everything one duplicate writes: R2 folders to copy, then rows in one batch. */
+/** Everything one duplicate writes: R2 files to copy, then rows in one batch. */
 interface Plan {
   copies: Array<{ from: string; to: string }>;
   statements: D1PreparedStatement[];
@@ -47,7 +60,7 @@ const GEOMETRY_COLUMNS =
 
 /**
  * What a copy of a preparation keeps: all but its id, owner, space, geometry and job (ADR-211). Its
- * folder is kept with its files, which the copy of its geometry's folder brings (ADR-224).
+ * folder is kept, and it names its original's files there (M20.3e).
  */
 const PREPARATION_COLUMNS = "number, recipe, folder, body_count, face_count, size, bbox";
 
@@ -61,11 +74,11 @@ async function planProject(
 ): Promise<"busy" | null> {
   // A copy is made in the space its maker acts in, from that space's rows and files only.
   const space = scope(userId, "write");
-  const owner = `owners/${space}`;
   const [geometries, preparations, simulations, views, options] = await db.batch([
     db
       .prepare(
-        "SELECT id, status, current_preparation_id FROM geometries WHERE project_id = ? AND space_id = ? ORDER BY created_at, id",
+        `SELECT id, status, current_preparation_id, step_key, files_at, ${USED} AS used
+           FROM geometries WHERE project_id = ? AND space_id = ? ORDER BY created_at, id`,
       )
       .bind(sourceId, space),
     db
@@ -92,36 +105,55 @@ async function planProject(
       )
       .bind(sourceId, space),
   ]);
-  const geometryRows = (geometries?.results ?? []) as Array<{ id: string; status: string; current_preparation_id: string | null }>;
+  const geometryRows = (geometries?.results ?? []) as Array<{
+    id: string;
+    status: string;
+    current_preparation_id: string | null;
+    step_key: string | null;
+    files_at: string | null;
+    used: number;
+  }>;
   if (geometryRows.some((g) => g.status === "importing")) return "busy";
   plan.geometries += geometryRows.length;
+  // The copy names its original's thumbnail (M20.3e), read in the statement that writes it.
   plan.statements.push(
     db
       .prepare(
-        `INSERT INTO projects (id, owner_id, space_id, name, description, default_unit_system, folder_id, thumbnail_at)
-         SELECT ?, owner_id, ?, ?, description, default_unit_system, ?, thumbnail_at FROM projects WHERE id = ? AND space_id = ?`,
+        `INSERT INTO projects (id, owner_id, space_id, name, description, default_unit_system, folder_id, thumbnail_at, thumbnail_key)
+         SELECT ?, owner_id, ?, ?, description, default_unit_system, ?, thumbnail_at, ${NAMED_SQL.thumbnail("projects")}
+           FROM projects WHERE id = ? AND space_id = ?`,
       )
       .bind(copy.id, space, copy.name, copy.folderId, sourceId, space),
   );
-  plan.copies.push({ from: `${owner}/projects/${sourceId}/`, to: `${owner}/projects/${copy.id}/` });
   const geometryIds = new Map<string, string>();
   for (const geometry of geometryRows) {
     const id = crypto.randomUUID();
     geometryIds.set(geometry.id, id);
-    plan.copies.push({ from: `${owner}/geometries/${geometry.id}/`, to: `${owner}/geometries/${id}/` });
+    // The STEP file never changes, so the copy names it. Of a geometry that can no longer be
+    // imported again the copy names the import's result too; of one that can, it keeps a copy of
+    // its own, which an import of either writes over alone (M20.3e).
+    const named = geometry.used === 1;
+    if (!named) {
+      const source = { id: geometry.id, spaceId: space, stepKey: geometry.step_key, filesAt: geometry.files_at };
+      for (const file of ["topology.json", "display.bin"] as const satisfies readonly GeometryFile[]) {
+        plan.copies.push({ from: geometryFileKey(source, file), to: `${ownFolder("geometries", space, id)}${file}` });
+      }
+    }
     plan.statements.push(
       db
         .prepare(
-          `INSERT INTO geometries (id, owner_id, space_id, project_id, ${GEOMETRY_COLUMNS})
-           SELECT ?, owner_id, ?, ?, ${GEOMETRY_COLUMNS} FROM geometries WHERE id = ? AND space_id = ?`,
+          `INSERT INTO geometries (id, owner_id, space_id, project_id, ${GEOMETRY_COLUMNS}, step_key, files_at)
+           SELECT ?, owner_id, ?, ?, ${GEOMETRY_COLUMNS}, ${NAMED_SQL.step("geometries")},
+                  ${named ? NAMED_SQL.geometry("geometries") : "NULL"}
+             FROM geometries WHERE id = ? AND space_id = ?`,
         )
         .bind(id, space, copy.id, geometry.id, space),
     );
   }
   // Each geometry's preparations, numbered as they were. A first preparation's results are the
-  // copied geometry's own files (ADR-211); one a recipe made keeps its files in its folder below
-  // them, which the geometry's copy brings with the rest (ADR-224). No job of the copy's made
-  // them, so none is named, as the copied geometry names no import job.
+  // copied geometry's own (ADR-211); one a recipe made names its original's files, below its
+  // original geometry's (ADR-224, M20.3e). No job of the copy's made them, so none is named, as
+  // the copied geometry names no import job.
   const preparationIds = new Map<string, string>();
   for (const preparation of (preparations?.results ?? []) as Array<{ id: string; geometry_id: string }>) {
     const id = crypto.randomUUID();
@@ -129,8 +161,9 @@ async function planProject(
     plan.statements.push(
       db
         .prepare(
-          `INSERT INTO preparations (id, owner_id, space_id, geometry_id, ${PREPARATION_COLUMNS})
-           SELECT ?, owner_id, ?, ?, ${PREPARATION_COLUMNS} FROM preparations WHERE id = ? AND space_id = ?`,
+          `INSERT INTO preparations (id, owner_id, space_id, geometry_id, ${PREPARATION_COLUMNS}, files_at)
+           SELECT ?, owner_id, ?, ?, ${PREPARATION_COLUMNS}, ${NAMED_SQL.preparation("preparations")}
+             FROM preparations WHERE id = ? AND space_id = ?`,
         )
         .bind(id, space, geometryIds.get(preparation.geometry_id), preparation.id, space),
     );
@@ -202,27 +235,17 @@ async function planProject(
   return null;
 }
 
-/** Copies every R2 object under one prefix to another. */
-async function copyPrefix(files: R2Bucket, from: string, to: string): Promise<void> {
-  let cursor: string | undefined;
-  do {
-    const page = await files.list({ prefix: from, cursor, limit: 1000 });
-    for (const listed of page.objects) {
-      const object = await files.get(listed.key);
-      if (object === null) continue;
-      await files.put(`${to}${listed.key.slice(from.length)}`, object.body, {
-        httpMetadata: object.httpMetadata,
-        customMetadata: object.customMetadata,
-      });
-    }
-    cursor = page.truncated ? page.cursor : undefined;
-  } while (cursor !== undefined);
+/** Copies one R2 object to another key; nothing when there is none (an import that failed wrote none). */
+async function copyFile(files: R2Bucket, from: string, to: string): Promise<void> {
+  const object = await files.get(from);
+  if (object === null) return;
+  await files.put(to, object.body, { httpMetadata: object.httpMetadata, customMetadata: object.customMetadata });
 }
 
 /** Copies the files, then writes the rows in one batch; on a failure removes the copied files. */
 async function carryOut(db: D1Database, files: R2Bucket, plan: Plan): Promise<void> {
   try {
-    for (const { from, to } of plan.copies) await copyPrefix(files, from, to);
+    for (const { from, to } of plan.copies) await copyFile(files, from, to);
     await db.batch(plan.statements);
   } catch (error) {
     for (const { to } of plan.copies) await deletePrefix(files, to);
@@ -373,10 +396,14 @@ const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
 /**
  * Copies one of the server's examples into a new project of the user's own (M19.7c, ADR-184):
- * the example's geometry with its files, the setup its stored run was solved with, the
- * simulation's saved views and report options, the mesh the run was solved on and the run, with
- * its result and files, so the result shows at once. The files are copied under the user's own
- * keys, as a duplicate copies them (until files are stored once, M20.3).
+ * the example's geometry, the setup its stored run was solved with, the simulation's saved views
+ * and report options, the mesh the run was solved on and the run, with its result, so the result
+ * shows at once. The copy stores no file (M20.3e, SPEC 14.3, ADR-227): its records name the
+ * example's files (db/storedFiles.ts), which the example's records hold and which never change,
+ * since its geometry is used by its simulation, its mesh is ready and its run finished. The names
+ * are worked out from the records read as the visitor, so no statement reads the system space and
+ * writes the user's; nothing removes an example's file meanwhile, since only a project in the trash
+ * past its retention period loses its files and an example's is outside the trash.
  *
  * The copied run says which example it came from (`copied_from`) and counts no solver time: no
  * solver ran for it, so it has no ledger entry, and its job is a no-op job recorded as already
@@ -430,30 +457,39 @@ export async function copyExample(
   // the copy of the example simulation's own (ADR-211).
   const preparationIds = new Map(preparations.map((preparation) => [preparation.id, crypto.randomUUID()]));
 
-  const from = project.spaceId;
-  const copies: Array<{ from: string; to: string }> = [
-    { from: `owners/${from}/geometries/${geometry.id}/`, to: `owners/${space}/geometries/${ids.geometry}/` },
-    { from: `owners/${from}/meshes/${mesh.id}/`, to: `owners/${space}/meshes/${ids.mesh}/` },
-    // The run's own files only (its input, log, result files and any raw output still kept), not
-    // the reports or figures stored beside them, whose records are not copied.
-    ...run.files.map((file) => ({ from: runKey(from, run.id, file), to: runKey(space, ids.run, file) })),
-  ];
-  if (project.thumbnailAt !== null) {
-    copies.push({ from: projectThumbnailKey(from, project.id), to: projectThumbnailKey(space, ids.project) });
-  }
+  // Where the example's files are, which the copy's records name. The run's are its own files
+  // (its input, log, result files and any raw output still kept), never the reports or figures
+  // stored beside them, whose records are not copied.
+  const named = {
+    step: geometryFileKey(geometry, "model.step"),
+    geometry: geometry.filesAt ?? ownFolder("geometries", geometry.spaceId, geometry.id),
+    mesh: mesh.filesAt ?? ownFolder("meshes", mesh.spaceId, mesh.id),
+    run: run.filesAt ?? ownFolder("runs", run.spaceId, run.id),
+    thumbnail: thumbnailFileKey(project),
+  };
 
   const statements: D1PreparedStatement[] = [
     db
       .prepare(
-        `INSERT INTO projects (id, owner_id, space_id, name, default_unit_system, folder_id, thumbnail_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO projects (id, owner_id, space_id, name, default_unit_system, folder_id, thumbnail_at, thumbnail_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(ids.project, userId, space, options.name ?? source.copiedFrom.title, project.unitSystem, folderId, project.thumbnailAt),
+      .bind(
+        ids.project,
+        userId,
+        space,
+        options.name ?? source.copiedFrom.title,
+        project.unitSystem,
+        folderId,
+        named.thumbnail === null ? null : project.thumbnailAt,
+        named.thumbnail,
+      ),
     db
       .prepare(
         `INSERT INTO geometries (id, owner_id, space_id, project_id, name, size_bytes, sha256, status, problem, declared_unit,
-                                 detected_unit, unit_problem, reading_factor, confirmed_unit, scaling, body_count, face_count, size, bbox)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                 detected_unit, unit_problem, reading_factor, confirmed_unit, scaling, body_count, face_count, size, bbox,
+                                 step_key, files_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         ids.geometry,
@@ -475,13 +511,16 @@ export async function copyExample(
         geometry.faceCount,
         geometry.size,
         geometry.bbox === null ? null : JSON.stringify(geometry.bbox),
+        named.step,
+        named.geometry,
       ),
-    // Made by no job of the user's, as the copied geometry was imported by none (ADR-211).
+    // Made by no job of the user's, as the copied geometry was imported by none (ADR-211); one a
+    // recipe made names the example's preparation's files (M20.3e).
     ...preparations.map((preparation) =>
       db
         .prepare(
-          `INSERT INTO preparations (id, owner_id, space_id, geometry_id, number, recipe, folder, body_count, face_count, size, bbox)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO preparations (id, owner_id, space_id, geometry_id, number, recipe, folder, body_count, face_count, size, bbox, files_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           preparationIds.get(preparation.id),
@@ -495,6 +534,7 @@ export async function copyExample(
           preparation.faceCount,
           preparation.size,
           preparation.bbox === null ? null : JSON.stringify(preparation.bbox),
+          preparation.folder === null ? null : preparationFolderKey(geometry, { folder: preparation.folder, filesAt: preparation.filesAt }),
         ),
     ),
     // The copy is prepared from the copy of the example's current preparation (SPEC 3.8 rule 8).
@@ -510,8 +550,8 @@ export async function copyExample(
     db
       .prepare(
         `INSERT INTO meshes (id, owner_id, space_id, geometry_id, preparation_id, size, element_order, local_sizes, status,
-                             node_count, element_count, quality, settings_hash, edge_count, job_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, NULL)`,
+                             node_count, element_count, quality, settings_hash, edge_count, job_id, files_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, NULL, ?)`,
       )
       .bind(
         ids.mesh,
@@ -528,6 +568,7 @@ export async function copyExample(
         mesh.quality === null ? null : JSON.stringify(mesh.quality),
         hash,
         mesh.edgeCount,
+        named.mesh,
       ),
     db
       .prepare(
@@ -566,8 +607,8 @@ export async function copyExample(
     db
       .prepare(
         `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, status, result, job_id, finished_at, software,
-                           files, estimate, raw_removed_at, copied_from)
-         VALUES (?, ?, ?, ?, ?, ?, 'succeeded', ?, ?, ${NOW}, ?, ?, ?, ?, ?)`,
+                           files, estimate, raw_removed_at, copied_from, files_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'succeeded', ?, ?, ${NOW}, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         ids.run,
@@ -583,6 +624,7 @@ export async function copyExample(
         run.estimate === null ? null : JSON.stringify(run.estimate),
         run.rawRemovedAt,
         JSON.stringify(source.copiedFrom),
+        named.run,
       ),
     // The solver log as the run's log panel reads it, in the chunks the solving worker sent.
     db
@@ -602,7 +644,18 @@ export async function copyExample(
     );
   }
 
-  await carryOut(db, files, { copies, statements, geometries: 1 });
+  await carryOut(db, files, { copies: [], statements, geometries: 1 });
+  // The storage sweep may have removed the example's raw output since it was read: the copy, which
+  // names the same files, has then lost it too (db/storedFiles.ts, removeRawOutput).
+  if (run.rawRemovedAt === null) {
+    const now = await getRun(db, VISITOR_ID, run.id);
+    if (now === null || now.rawRemovedAt !== null) {
+      await db
+        .prepare("UPDATE runs SET raw_removed_at = ? WHERE id = ? AND space_id = ? AND raw_removed_at IS NULL")
+        .bind(now?.rawRemovedAt ?? new Date().toISOString(), ids.run, space)
+        .run();
+    }
+  }
   const made = await getProject(db, userId, ids.project);
   if (made === null) throw new Error("Copying an example returned no project.");
   return { project: made, simulationId: ids.simulation, runId: ids.run };

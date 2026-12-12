@@ -8,6 +8,7 @@ import type { BoundingBox, GeometryStatus, HealingOptions, ImportResult } from "
 import { getJob, type Job, newJob } from "./jobs";
 import { NO_SPACE, scope } from "./policy";
 import { firstPreparationStatements } from "./preparations";
+import { HELD_STEP_SQL } from "./storedFiles";
 
 export interface Geometry {
   id: string;
@@ -40,6 +41,10 @@ export interface Geometry {
   importJobId: string | null;
   /** Its current preparation, when a recipe made it; null for its first (M20.3c, SPEC 3.8 rule 8). */
   currentPreparationId: string | null;
+  /** Its STEP file's key when that is another geometry's (M20.3e, db/storedFiles.ts); null for its own. Never shown. */
+  stepKey: string | null;
+  /** The folder of its import result when that is another geometry's (M20.3e); null for its own. Never shown. */
+  filesAt: string | null;
   createdAt: string;
 }
 
@@ -66,6 +71,8 @@ interface GeometryRow {
   bbox: string | null;
   import_job_id: string | null;
   current_preparation_id?: string | null;
+  step_key?: string | null;
+  files_at?: string | null;
   created_at: string;
 }
 
@@ -93,6 +100,8 @@ function toGeometry(row: GeometryRow): Geometry {
     bbox: row.bbox === null ? null : JSON.parse(row.bbox),
     importJobId: row.import_job_id,
     currentPreparationId: row.current_preparation_id ?? null,
+    stepKey: row.step_key ?? null,
+    filesAt: row.files_at ?? null,
     createdAt: row.created_at,
   };
 }
@@ -103,7 +112,7 @@ const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
  * True when a simulation uses the geometry in the surrounding statement, or a recipe has prepared
  * it (M20.3c): a preparation a recipe made was made at the geometry's unit, so the unit stays.
  */
-const USED = `(EXISTS (SELECT 1 FROM simulations s WHERE s.geometry_id = geometries.id)
+export const USED = `(EXISTS (SELECT 1 FROM simulations s WHERE s.geometry_id = geometries.id)
   OR EXISTS (SELECT 1 FROM preparations p WHERE p.geometry_id = geometries.id AND p.number > 1))`;
 const SELECT = `SELECT geometries.*, ${USED} AS unit_locked FROM geometries`;
 
@@ -128,7 +137,11 @@ export function healingOf(params: Record<string, unknown> | null): HealingOption
 
 /**
  * Records an uploaded file and queues its first import, in one batch so a geometry never
- * exists without its import job. The STEP file must already be stored under geometryKey.
+ * exists without its import job. The STEP file must already be stored under geometryKey. When the
+ * server already holds a file with the same SHA-256, in a geometry outside the trash of any space,
+ * the new geometry names that file instead (`stepKey`, M20.3e, SPEC 17.6) and the caller removes
+ * the copy it stored; the geometry it names is read in the same statement, so the file cannot be
+ * removed in between (db/storedFiles.ts).
  */
 export async function createGeometry(
   db: D1Database,
@@ -141,17 +154,17 @@ export async function createGeometry(
     job.statement,
     db
       .prepare(
-        `INSERT INTO geometries (id, owner_id, space_id, project_id, name, size_bytes, sha256, import_job_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO geometries (id, owner_id, space_id, project_id, name, size_bytes, sha256, import_job_id, step_key)
+         VALUES (?2, ?3, ?4, ?5, ?6, ?7, ?1, ?8, ${HELD_STEP_SQL})`,
       )
       .bind(
+        geometry.sha256,
         geometry.id,
         userId,
         scope(userId, "write"),
         geometry.projectId,
         geometry.name,
         geometry.sizeBytes,
-        geometry.sha256,
         job.id,
       ),
   ]);
@@ -261,7 +274,9 @@ export async function confirmUnit(
   } else {
     // If a simulation is created between the check above and this batch, the guarded update
     // changes nothing and the queued job's answer is ignored, since it is not import_job_id.
-    // A re-import takes the healing options of the import it replaces (M20.2b).
+    // A re-import takes the healing options of the import it replaces (M20.2b). Its result is
+    // written to the geometry's own folder: a copy names another's only once that can no longer
+    // change (db/duplicate.ts), so this clears what an unused geometry never holds (M20.3e).
     const replaced = geometry.importJobId === null ? null : await getJob(db, userId, geometry.importJobId);
     const job = newJob(db, userId, "import", geometry.id, importParams(unit, healingOf(replaced?.params ?? null)));
     await db.batch([
@@ -270,7 +285,7 @@ export async function confirmUnit(
         .prepare(
           `UPDATE geometries
               SET status = 'importing', confirmed_unit = ?, import_job_id = ?, problem = NULL,
-                  updated_at = ${NOW}
+                  files_at = NULL, updated_at = ${NOW}
             WHERE id = ? AND space_id = ? AND NOT ${USED}`,
         )
         .bind(unit, job.id, geometry.id, scope(userId, "write")),

@@ -66,7 +66,7 @@ function validatedSolveResult(result: unknown) {
 
 /** The run files a solve job stored, whether it succeeded or not (a failed run may have a deck and log). */
 async function storedFiles(env: Env, job: Job): Promise<RunFileName[]> {
-  const uploads = jobFiles(job).filter((f) => f.direction === "upload");
+  const uploads = (await jobFiles(env.DB, job)).filter((f) => f.direction === "upload");
   const stored = await Promise.all(uploads.map((f) => env.FILES.head(f.key)));
   return uploads.filter((_, i) => stored[i] !== null).map((f) => f.name as RunFileName);
 }

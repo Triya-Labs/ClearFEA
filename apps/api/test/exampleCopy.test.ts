@@ -26,6 +26,7 @@ import { meshSettingsHash } from "../src/db/meshes";
 import { SYSTEM_ACCOUNT_ID } from "../src/db/policy";
 import { SPACE_OWNED_TABLES } from "../src/db/spaces";
 import { queueCounts } from "../src/db/jobs";
+import { namedFiles } from "../src/db/storedFiles";
 import { SYSTEM_SPACE_ID } from "../src/db/users";
 import type { Env } from "../src/env";
 import { app } from "../src/index";
@@ -383,7 +384,7 @@ describe("copy to my projects", () => {
     });
   });
 
-  it("serves the result at once from files under the user's own keys", async () => {
+  it("serves the result at once from the example's files, which the copy names", async () => {
     for (const [path, stored] of [
       ["surface", "surface.bin"],
       ["fields", "fields.bin"],
@@ -405,12 +406,21 @@ describe("copy to my projects", () => {
     expect(JSON.stringify(log)).toContain(`${MARKER} log one`);
     expect(JSON.stringify(log)).toContain(`${MARKER} log two`);
 
-    // Every file of the copy is under alice's prefix; the run's reports and figures were not taken along.
+    // The copy stores no file (M20.3e, ADR-227): nothing of its records is under alice's prefix.
     const listed = await env.FILES.list({ prefix: `owners/${aliceId}/` });
-    const keys = listed.objects.map((o) => o.key);
-    for (const name of RUN_FILES) expect(keys).toContain(`owners/${aliceId}/runs/${mine.runId}/${name}`);
-    expect(keys.some((key) => key.startsWith(`owners/${aliceId}/runs/${mine.runId}/reports/`))).toBe(false);
-    expect(keys.some((key) => key.startsWith(`owners/${aliceId}/runs/${mine.runId}/figures/`))).toBe(false);
+    const { run: copiedRun } = await json<{ run: { meshId: string } }>(await call("GET", `/api/runs/${mine.runId}`, { cookie: alice }));
+    const copied = [mine.project.id, simulation.geometryId, mine.runId, copiedRun.meshId];
+    expect(listed.objects.map((o) => o.key).filter((key) => copied.some((id) => key.includes(id)))).toEqual([]);
+    // Her storage counts the files her records name as hers, by the keys they would have in her own
+    // folder; the run's reports and figures were not taken along.
+    const named = (await namedFiles(env.DB, env.FILES, aliceId)).map((file) => file.key);
+    for (const name of RUN_FILES) expect(named).toContain(`runs/${mine.runId}/${name}`);
+    for (const name of ["model.step", "topology.json", "display.bin"]) expect(named).toContain(`geometries/${simulation.geometryId}/${name}`);
+    expect(named).toContain(`meshes/${copiedRun.meshId}/mesh.bin`);
+    expect(named).toContain(`projects/${mine.project.id}/thumbnail.png`);
+    expect(named.some((key) => key.startsWith(`runs/${mine.runId}/reports/`))).toBe(false);
+    expect(named.some((key) => key.startsWith(`runs/${mine.runId}/figures/`))).toBe(false);
+    expect(named.some((key) => key.includes(SYSTEM_SPACE_ID))).toBe(false);
   });
 
   it("writes every record of the copy in the user's own space, owned by the user", async () => {
@@ -497,16 +507,13 @@ describe("copy to my projects", () => {
     expect(await systemSnapshot()).toBe(before);
   });
 
-  it("survives the example's next refresh, and the removal of the example's files", async () => {
-    // A refresh: a new load becomes the stored run; then the old run's and mesh's files go.
+  it("survives the example's next refresh", async () => {
+    // A refresh: a new load becomes the stored run. The old run keeps its files, which the copy
+    // names (M20.3e); nothing removes a file a record names.
     const next = await solvedRun(example.simulationId, example.meshId, example.spec, `${MARKER}-next`);
     await report(load(next.runId, "b".repeat(64)));
     const listed = await json<{ examples: Array<{ id: string; runId: string }> }>(await call("GET", "/api/examples"));
     expect(listed.examples.find((e) => e.id === EXAMPLE)?.runId).toBe(next.runId);
-    for (const prefix of [`runs/${example.runId}/`, `meshes/${example.meshId}/`, `geometries/${example.geometryId}/`]) {
-      const objects = await env.FILES.list({ prefix: `owners/${SYSTEM_SPACE_ID}/${prefix}` });
-      await env.FILES.delete(objects.objects.map((o) => o.key));
-    }
     const run = await json<{ run: { status: string; copiedFrom: unknown; result: unknown } }>(await call("GET", `/api/runs/${mine.runId}`, { cookie: alice }));
     expect(run.run).toMatchObject({ status: "succeeded", copiedFrom: { exampleId: EXAMPLE, title: "Plate with a hole" }, result: RESULT });
     expect(await (await call("GET", `/api/runs/${mine.runId}/fields`, { cookie: alice })).text()).toBe(`${MARKER} fields.bin`);
@@ -597,17 +604,18 @@ describe("a copy that fails partway", () => {
     await expectNothingLeft(response, before);
   });
 
-  it("removes the files it copied when a later file cannot be stored", async () => {
+  it("stores no file, so a bucket that refuses every file does not stop it (M20.3e)", async () => {
     const before = { count: await projects(), keys: await keysOf(aliceId) };
     let puts = 0;
-    const FILES = replaced(env.FILES, "put", (real) => (...args) => {
+    const FILES = replaced(env.FILES, "put", () => () => {
       puts += 1;
-      return puts >= 3 ? Promise.reject(new Error("the test's bucket refuses the file")) : real(...args);
+      return Promise.reject(new Error("the test's bucket refuses the file"));
     });
     const response = await call("POST", `/api/projects/examples/${EXAMPLE}/copy`, { cookie: alice, json: {} }, { ...CONFIG, FILES });
-    // Two files were stored before the third was refused.
-    expect(puts).toBe(3);
-    await expectNothingLeft(response, before);
+    expect(response.status, await response.clone().text()).toBe(201);
+    expect(puts).toBe(0);
+    expect(await projects()).toBe((before.count ?? 0) + 1);
+    expect(await keysOf(aliceId)).toEqual(before.keys);
   });
 });
 

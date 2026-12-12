@@ -79,6 +79,13 @@ export interface Run {
   pinned: boolean;
   /** When the storage sweep removed the run's raw solver output; null while it is kept. */
   rawRemovedAt: string | null;
+  /**
+   * Where its own files are, its mesh's and its geometry's, when those are another record's (a
+   * copy's, M20.3e, db/storedFiles.ts); null for the record's own folder. Never shown.
+   */
+  filesAt: string | null;
+  meshFilesAt: string | null;
+  geometryFilesAt: string | null;
   /** When the retention period of the run's raw output ends, or null (see rawOutputKeptUntil). */
   keptUntil: string | null;
   /** The run this one solved again to regenerate its raw output. */
@@ -149,6 +156,9 @@ interface RunRow {
   finished_at: string | null;
   pinned: number;
   raw_removed_at: string | null;
+  files_at?: string | null;
+  mesh_files_at?: string | null;
+  geometry_files_at?: string | null;
   rerun_of: string | null;
   copied_from: string | null;
   run_number: number;
@@ -202,6 +212,9 @@ function toRun(row: RunRow): Run {
     finishedAt: row.finished_at,
     pinned: row.pinned === 1,
     rawRemovedAt: row.raw_removed_at,
+    filesAt: row.files_at ?? null,
+    meshFilesAt: row.mesh_files_at ?? null,
+    geometryFilesAt: row.geometry_files_at ?? null,
     keptUntil: null,
     rerunOf: row.rerun_of,
     copiedFrom: row.copied_from === null ? null : (JSON.parse(row.copied_from) as RunCopiedFrom),
@@ -255,6 +268,9 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                        (EXISTS (SELECT 1 FROM ledger_entries l WHERE l.job_id = jobs.id AND l.kind = 'use')
                         AND NOT EXISTS (SELECT 1 FROM ledger_entries l WHERE l.job_id = jobs.id AND l.kind = 'return'))
                          AS job_counted,
+                       meshes.files_at AS mesh_files_at,
+                       (SELECT g.files_at FROM geometries g
+                         WHERE g.id = json_extract(runs.spec, '$.geometryId') AND g.space_id = runs.space_id) AS geometry_files_at,
                        meshes.size AS mesh_size, meshes.element_order AS mesh_order,
                        meshes.node_count AS mesh_nodes, meshes.element_count AS mesh_elements,
                        (SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = runs.simulation_id AND r2.space_id = runs.space_id

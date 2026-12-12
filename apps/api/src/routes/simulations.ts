@@ -63,7 +63,8 @@ import {
 import { Hono } from "hono";
 import { estimateRun, runSize, simulatedMachine } from "../billing/estimate";
 import { readBody } from "../body";
-import { type Geometry, geometryKey, getGeometry } from "../db/geometries";
+import { type Geometry, getGeometry } from "../db/geometries";
+import { geometryFileKey } from "../db/storedFiles";
 import {
   createMesh,
   findReusableMesh,
@@ -125,7 +126,7 @@ async function topologyOf(
   env: Env,
   geometry: Geometry,
 ): Promise<{ topology: Topology } | { error: string }> {
-  const object = await env.FILES.get(geometryKey(geometry.spaceId, geometry.id, "topology.json"));
+  const object = await env.FILES.get(geometryFileKey(geometry, "topology.json"));
   const checked = object === null ? null : validateTopology(await object.json());
   if (checked === null || !checked.ok) {
     return {
