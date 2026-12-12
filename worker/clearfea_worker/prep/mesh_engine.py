@@ -38,6 +38,9 @@ entities against curvature, proximity and the grading of sizes around them, thro
 callback, since Gmsh applies curvature to every face alike. Each of these lowers the minimum size
 Gmsh meshes with to its own size, so no local size is held up by the global minimum.
 
+Quadratic tetrahedra are curved onto the model by the engine and then held to SPEC 4.11's
+curving rule (`curving.py`, M20.9a) in the place of the engine's own straightening.
+
 Then the engine meshes the model as its own worker does (``mesh_worker.main``), writing its
 files into the job's ``out`` folder. ClearFEA reads only its ``mesh.msh`` (`mesh_finish.py`).
 Events go to stdout as JSON lines (`child.py`). A failed check is an ``error`` event whose text
@@ -56,6 +59,7 @@ from ..geometry.importer import gmsh_session, import_options, topology
 from ..meshing.mesher import topology_mismatch
 from ..spec.geometry_schema import Topology
 from ..units import from_si
+from . import curving
 from .child import emit
 
 #: ClearFEA's part of the mesh job folder, written by the adapter (`meshing.py`).
@@ -474,6 +478,10 @@ def main(argv: list[str]) -> int:
         build = held_hard(build, ours["hard"], ours.get("regions", []), ours.get("divided"))
     mesh_worker.build_fields = build
     mesh_worker.apply_global = no_point_sizes(mesh_worker.apply_global)
+    # SPEC 4.11's curving rule in place of the engine's straightening (M20.9a).
+    from mesh0_mesher.worker import high_order
+
+    high_order.straighten_invalid = curving.in_place_of(high_order.straighten_invalid, job_dir)
     mesh_worker.main(str(job_dir))
     return 0
 

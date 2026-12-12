@@ -390,16 +390,6 @@ def interfaces(mesh: VolumeMesh, reference: Topology) -> tuple[Interface, ...]:
     return tuple(Interface((a, b), finer_face(mesh, a, b)) for a, b in pairs)
 
 
-def _inverted(gmsh: ModuleType) -> int:
-    """Elements whose scaled Jacobian is zero or negative somewhere: unusable by the solver."""
-    count = 0
-    for _, body in gmsh.model.getEntities(3):
-        _, tags, _ = gmsh.model.mesh.getElements(3, body)
-        qualities = gmsh.model.mesh.getElementQualities(tags[0], "minSJ")
-        count += sum(1 for q in qualities if q <= 0)
-    return count
-
-
 def mesh_geometry(
     step: Path,
     reference: Topology,

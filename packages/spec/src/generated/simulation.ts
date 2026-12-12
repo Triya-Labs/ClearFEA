@@ -154,6 +154,49 @@ export type Solver = "pastix" | "spooles" | "iterative_cholesky" | "iterative_sc
  */
 export type ElementOrder = 1 | 2;
 /**
+ * The verdict of SPEC 4.3's gate on a mesh: about the mesh, never the design. fail blocks a run; warn allows it after the user acknowledges the warned rows, which the run records.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshVerdict".
+ */
+export type MeshVerdict = "pass" | "warn" | "fail";
+/**
+ * A row of SPEC 4.3's gate table.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshGateRuleId".
+ */
+export type MeshGateRuleId =
+  | "jacobian_fail"
+  | "volume_fail"
+  | "duplicate_nodes"
+  | "free_nodes"
+  | "jacobian_warn"
+  | "aspect_warn"
+  | "aspect_hard"
+  | "min_angle_warn"
+  | "max_angle_warn"
+  | "shape_factor_warn"
+  | "skewness_warn";
+/**
+ * A quality metric (SPEC 4.3, 4.11): the Jacobian ratio (smallest over largest determinant), the scaled Jacobian, the volume in m3, Ansys's element quality, Gmsh's SICN and gamma, the aspect ratio (longest over shortest edge), the equivolume skewness, the smallest and largest angle in degrees (dihedral for a tetrahedron, face corner for a hexahedron) and Abaqus's tet shape factor.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshMetricName".
+ */
+export type MeshMetricName =
+  | "jacobian"
+  | "scaled_jacobian"
+  | "volume"
+  | "element_quality"
+  | "sicn"
+  | "gamma"
+  | "aspect"
+  | "skewness"
+  | "min_angle"
+  | "max_angle"
+  | "shape_factor";
+/**
  * meshing: the mesh job is queued or running. ready: the mesh and its display file exist. failed: problem says why.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -1344,6 +1387,101 @@ export interface MeshQuality {
    */
   shapeHistogram: [number, number, number, number, number, number, number, number, number, number];
   jacobianMin: number;
+  gate?: MeshGate;
+  /**
+   * Every metric per element shape (SPEC 4.4, 4.11; M20.9a); absent for meshes made before it.
+   */
+  metrics?: MeshMetric[];
+  /**
+   * What SPEC 4.11's curving rule did to the quadratic tetrahedra (M20.9a); null for a first-order mesh, which is not curved; absent for meshes made before it.
+   */
+  curving?: MeshCurving | null;
+}
+/**
+ * SPEC 4.3's quality gate (M20.9a, ADR-232); absent for meshes made before it, which were not graded.
+ */
+export interface MeshGate {
+  verdict: MeshVerdict;
+  failedElements: number;
+  /**
+   * Elements on a warn row and on no fail row.
+   */
+  warnedElements: number;
+  rules: MeshGateRule[];
+}
+/**
+ * One row of the gate: what it counts, in words written by the mesh job, and how many elements or nodes it counted.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshGateRule".
+ */
+export interface MeshGateRule {
+  id: MeshGateRuleId;
+  level: "fail" | "warn";
+  unit: "elements" | "nodes";
+  label: string;
+  count: number;
+}
+/**
+ * One metric over the elements of one shape: its statistics, a ten-bin histogram over range (the first and last bins take what lies outside it), tail (the 0.1st percentile, or the 99.9th where smaller is better) and the 25 worst elements, each by its index in mesh.bin, with its body.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshMetric".
+ */
+export interface MeshMetric {
+  metric: MeshMetricName;
+  shape: "tetrahedron" | "hexahedron";
+  count: number;
+  min: number;
+  max: number;
+  mean: number;
+  std: number;
+  tail: number;
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  range: [number, number];
+  /**
+   * @minItems 10
+   * @maxItems 10
+   */
+  histogram: [number, number, number, number, number, number, number, number, number, number];
+  /**
+   * @maxItems 25
+   */
+  worst: {
+    element: number;
+    body: number;
+    value: number;
+  }[];
+}
+/**
+ * SPEC 4.11's curving rule (M20.9a): quadratic tetrahedra curved onto the model, those given straight edges again because they would fail the gate only when curved, those kept curved because a boundary mid-side node would have moved farther than allowed (a fifth of its edge and 0.5 percent of its body's diagonal), and the largest move of a boundary node, in m.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshCurving".
+ */
+export interface MeshCurving {
+  curved: number;
+  straightened: number;
+  overLimit: number;
+  largestBoundaryMove: number;
+}
+/**
+ * SPEC 4.3's gate on a mesh (M20.9a): the verdict, the elements that failed or only warned, and every row in the table's order.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshGate".
+ */
+export interface MeshGate1 {
+  verdict: MeshVerdict;
+  failedElements: number;
+  /**
+   * Elements on a warn row and on no fail row.
+   */
+  warnedElements: number;
+  rules: MeshGateRule[];
 }
 /**
  * Result summary of a succeeded mesh job.
@@ -1752,6 +1890,14 @@ export interface RunMesh {
   sizing?: MeshSizingParams2;
   nodeCount: number | null;
   elementCount: number | null;
+  /**
+   * The verdict of SPEC 4.3's gate on a mesh: about the mesh, never the design. fail blocks a run; warn allows it after the user acknowledges the warned rows, which the run records.
+   */
+  verdict?: "pass" | "warn" | "fail";
+  /**
+   * True when the run was started on a mesh whose verdict is warn, after its user acknowledged the warned rows (M20.9a). Absent otherwise.
+   */
+  warningsAcknowledged?: true;
 }
 /**
  * MeshSizing as a mesh is made with it (M20.4c): every setting written out, the defaults included, and minSize, curvatureAngle and growth present only when the custom preset sets them.
@@ -1889,6 +2035,10 @@ export interface EstimateResponse {
 export interface CreateRunRequest {
   machineSize?: string;
   stopMultiplier?: number;
+  /**
+   * The user has read the warned rows of the mesh's quality gate and runs on it anyway (SPEC 4.11, M20.9a). A mesh whose verdict is warn is refused without it; the run records it.
+   */
+  acknowledgeMeshWarnings?: true;
 }
 /**
  * What happens to a run's raw solver output, results.frd and results.dat (M8.6, ADR-086). It is removed by the daily storage sweep once the retention period after the run ended has passed, unless the run is pinned; running the same setup again regenerates it. Everything else a run keeps is kept permanently.
@@ -2315,6 +2465,16 @@ export const validateMeshRegionParams = validator<MeshRegionParams>(schema, "Mes
 export const validateGapParams = validator<GapParams>(schema, "GapParams");
 export const validateLocalSizeParams = validator<LocalSizeParams>(schema, "LocalSizeParams");
 export const validateMeshQuality = validator<MeshQuality>(schema, "MeshQuality");
+export const MeshVerdictValues = ["pass", "warn", "fail"] as const satisfies readonly MeshVerdict[];
+export const validateMeshVerdict = validator<MeshVerdict>(schema, "MeshVerdict");
+export const MeshGateRuleIdValues = ["jacobian_fail", "volume_fail", "duplicate_nodes", "free_nodes", "jacobian_warn", "aspect_warn", "aspect_hard", "min_angle_warn", "max_angle_warn", "shape_factor_warn", "skewness_warn"] as const satisfies readonly MeshGateRuleId[];
+export const validateMeshGateRuleId = validator<MeshGateRuleId>(schema, "MeshGateRuleId");
+export const validateMeshGateRule = validator<MeshGateRule>(schema, "MeshGateRule");
+export const validateMeshGate = validator<MeshGate>(schema, "MeshGate");
+export const MeshMetricNameValues = ["jacobian", "scaled_jacobian", "volume", "element_quality", "sicn", "gamma", "aspect", "skewness", "min_angle", "max_angle", "shape_factor"] as const satisfies readonly MeshMetricName[];
+export const validateMeshMetricName = validator<MeshMetricName>(schema, "MeshMetricName");
+export const validateMeshMetric = validator<MeshMetric>(schema, "MeshMetric");
+export const validateMeshCurving = validator<MeshCurving>(schema, "MeshCurving");
 export const validateMeshResult = validator<MeshResult>(schema, "MeshResult");
 export const MeshStatusValues = ["meshing", "ready", "failed"] as const satisfies readonly MeshStatus[];
 export const validateMeshStatus = validator<MeshStatus>(schema, "MeshStatus");

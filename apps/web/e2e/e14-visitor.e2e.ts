@@ -15,6 +15,7 @@
 // material, the support and the load to Run, the user's own first result and the report. The mark
 // is gone afterwards.
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { readyToRun } from "./home";
 
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
 
@@ -113,7 +114,8 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
     await treeRow(page, "Solver").click();
     await expect(switcherTab(page, "Solve")).toHaveAttribute("aria-selected", "true");
     const control = page.getByRole("region", { name: "Solver", exact: true });
-    await control.getByRole("button", { name: /^Run( again)?$/ }).click();
+    // The tutorial plate's mesh warns (M20.9a): its warnings are acknowledged before Run.
+    await (await readyToRun(control)).click();
     await expect(prompt).toBeVisible();
     await expect(prompt).toContainText("Running this model needs a copy of it of your own.");
     await page.screenshot({ path: `${OUT}/e14-prompt-run.png` });
@@ -139,7 +141,7 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
 
   await test.step("sign in from the prompt: the example opens again, read-only, for the signed-in user", async () => {
     await treeRow(page, "Solver").click();
-    await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: /^Run( again)?$/ }).click();
+    await (await readyToRun(page.getByRole("region", { name: "Solver", exact: true }))).click();
     await prompt.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("button", { name: "Back to the example" })).toBeVisible();
     await page.getByLabel("Login").fill("alice");
@@ -151,7 +153,7 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
     await expect(banner.getByText("Example, read-only")).toBeVisible();
     await expect(page.getByRole("region", { name: "Legend", exact: true })).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
     await treeRow(page, "Solver").click();
-    await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: /^Run( again)?$/ }).click();
+    await (await readyToRun(page.getByRole("region", { name: "Solver", exact: true }))).click();
     const readOnly = page.getByRole("dialog", { name: "This example is read-only" });
     await expect(readOnly).toBeVisible();
     await page.screenshot({ path: `${OUT}/e14-signed-in-prompt.png` });
@@ -239,7 +241,7 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
 
   await test.step("Run gives the new user's own first result through the overlay", async () => {
     const control = page.getByRole("region", { name: "Solver", exact: true });
-    await control.getByRole("button", { name: /^Run( again)?$/ }).click();
+    await (await readyToRun(control)).click();
     await expect(overlay.getByRole("heading", { name: "Read the result" })).toBeVisible();
     // The run's own result opens in Results by itself once it has finished.
     await expect(switcherTab(page, "Results")).toHaveAttribute("aria-selected", "true", { timeout: 180_000 });

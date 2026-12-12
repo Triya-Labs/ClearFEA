@@ -1,7 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import fixture from "../fixtures/simulation-v1.json";
-import { emptySimulationSpec, preRunProblems, type SimulationSpec, unheldBodies, validateSimulationSpec } from "../src";
+import {
+  emptySimulationSpec,
+  gateRows,
+  type MeshGateRule,
+  type MeshQuality,
+  meshGateProblem,
+  preRunProblems,
+  type SimulationSpec,
+  unheldBodies,
+  validateSimulationSpec,
+} from "../src";
 
 const topology = {
   bodies: [{ tag: 1 }],
@@ -855,5 +865,59 @@ describe("pre-run validation of a modal analysis (M6.1)", () => {
   it("does not report a body no support holds", () => {
     const two = { ...modal(), supports: [], solver: "spooles" as const, bodies: [{ tag: 1, material: "steel" }, { tag: 2, material: "steel" }] };
     expect(preRunProblems(two, { ...topology, bodies: [{ tag: 1 }, { tag: 2 }] })).toEqual([]);
+  });
+});
+
+describe("the mesh's quality gate before a run (M20.9a, ADR-232)", () => {
+  const rules: MeshGateRule[] = [
+    { id: "jacobian_fail", level: "fail", unit: "elements", label: "Jacobian ratio 0 or less, or below 0.025", count: 3 },
+    { id: "free_nodes", level: "fail", unit: "nodes", label: "Free nodes (used by no element)", count: 1 },
+    { id: "volume_fail", level: "fail", unit: "elements", label: "Element volume 0 or less", count: 0 },
+    { id: "skewness_warn", level: "warn", unit: "elements", label: "Skewness above 0.9", count: 1200 },
+    { id: "aspect_warn", level: "warn", unit: "elements", label: "Aspect ratio above 10", count: 0 },
+  ];
+  function quality(verdict: "pass" | "warn" | "fail"): MeshQuality {
+    const counted = rules.map((r) => ({
+      ...r,
+      count: verdict === "pass" || (verdict === "warn" && r.level === "fail") ? 0 : r.count,
+    }));
+    return {
+      shapeMin: 0.3,
+      shapeMean: 0.8,
+      shapeHistogram: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      jacobianMin: 0.9,
+      gate: { verdict, failedElements: verdict === "fail" ? 3 : 0, warnedElements: 1200, rules: counted },
+    };
+  }
+
+  it("refuses a failed mesh with the rows that failed, acknowledged or not", () => {
+    const message =
+      "The mesh fails its quality gate, so it cannot be solved (Jacobian ratio 0 or less, or below 0.025: " +
+      "3 elements; Free nodes (used by no element): 1 node). Refine the mesh where these are, with a smaller " +
+      "size there or a smaller global size, and mesh again.";
+    expect(meshGateProblem(quality("fail"), false)).toBe(message);
+    expect(meshGateProblem(quality("fail"), true)).toBe(message);
+  });
+
+  it("holds a warned mesh until its warnings are acknowledged", () => {
+    expect(meshGateProblem(quality("warn"), false)).toBe(
+      "The mesh's quality gate warns (Skewness above 0.9: 1,200 elements). Acknowledge the warnings to run " +
+        "on this mesh, or refine the mesh where these are and mesh again.",
+    );
+    expect(meshGateProblem(quality("warn"), true)).toBeNull();
+  });
+
+  it("lets a passed mesh, and one made before the gate, run", () => {
+    expect(meshGateProblem(quality("pass"), false)).toBeNull();
+    const { gate: _, ...before } = quality("pass");
+    expect(meshGateProblem(before, false)).toBeNull();
+    expect(meshGateProblem(null, false)).toBeNull();
+    expect(meshGateProblem(undefined, false)).toBeNull();
+  });
+
+  it("lists the rows of one level that counted something", () => {
+    expect(gateRows(quality("fail"), "fail").map((r) => r.id)).toEqual(["jacobian_fail", "free_nodes"]);
+    expect(gateRows(quality("warn"), "warn").map((r) => r.id)).toEqual(["skewness_warn"]);
+    expect(gateRows(null, "warn")).toEqual([]);
   });
 });

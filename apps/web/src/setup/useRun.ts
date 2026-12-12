@@ -135,10 +135,10 @@ export function useRun(simulationId: string | null, onSignedOut: (problem: strin
   });
 
   const start = useCallback(
-    async (machineSize?: string, stopMultiplier?: number) => {
+    async (machineSize?: string, stopMultiplier?: number, acknowledgeMeshWarnings = false) => {
     if (simulationId === null) return;
     setRequesting(true);
-    const result = await startRun(simulationId, machineSize, stopMultiplier);
+    const result = await startRun(simulationId, machineSize, stopMultiplier, acknowledgeMeshWarnings);
     setRequesting(false);
     const problem = failed(result);
     if (problem !== null || result.kind !== "ok") {

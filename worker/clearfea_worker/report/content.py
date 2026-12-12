@@ -411,7 +411,9 @@ class _Builder:
                 ["Mean element shape (gamma)", format_number(quality.shape_mean)],
                 ["Smallest scaled Jacobian", format_number(quality.jacobian_min)],
             ]
+        rows.append(["Mesh quality limits", self.gate_verdict(quality)])
         blocks: list[Block] = [Table("Mesh", ["Item", "Value"], rows, [1, 2])]
+        blocks += self.gate_blocks(quality)
         local = self.spec.mesh.local or []
         if local:
             blocks.append(
@@ -438,6 +440,91 @@ class _Builder:
                         [band, f"{n:,}"]
                         for band, n in zip(bands, quality.shape_histogram, strict=True)
                     ],
+                )
+            )
+        return blocks
+
+    def gate_verdict(self, quality: MeshQuality | None) -> str:
+        """What the mesh's quality limits found (M20.9a), said of the mesh and never of the
+        design, without a verdict word (CLAUDE.md), and the acknowledgement of warned elements
+        that the run records."""
+        gate = None if quality is None else quality.gate
+        if gate is None:
+            return "Not checked: the mesh was made before the quality limits were checked"
+        verdict = _value(gate.verdict)
+        if verdict == "fail":
+            return (
+                f"{gate.failed_elements:,} elements outside the limits that block a run, "
+                "so the mesh cannot be solved"
+            )
+        if verdict == "warn":
+            acknowledged = self.run.mesh.warnings_acknowledged is True
+            when = ", acknowledged when the run started" if acknowledged else ""
+            return f"{gate.warned_elements:,} elements outside the warning limits{when}"
+        return "No element outside the mesh quality limits"
+
+    def gate_blocks(self, quality: MeshQuality | None) -> list[Block]:
+        """The quality limits with their counts, those that counted named first, the statistics
+        of each metric, and what the curving rule did (SPEC 4.11, 12.2 row 9)."""
+        if quality is None or quality.gate is None:
+            return []
+        gate = quality.gate
+        blocks: list[Block] = []
+        counted = [r for r in gate.rules if r.count > 0]
+        if counted:
+            blocks.append(
+                Paragraph(
+                    "Mesh quality limits that counted elements or nodes: "
+                    + "; ".join(
+                        f"{r.label} ({GATE_LEVELS[_value(r.level)].lower()}, "
+                        f"{r.count:,} {_value(r.unit)})"
+                        for r in counted
+                    )
+                    + ". The limits describe the mesh, not the design."
+                )
+            )
+        blocks.append(
+            Table(
+                "Mesh quality limits",
+                ["Limit", "Outside it", "Count"],
+                [
+                    [r.label, GATE_LEVELS[_value(r.level)], f"{r.count:,} {_value(r.unit)}"]
+                    for r in gate.rules
+                ],
+                [3, 1, 1],
+            )
+        )
+        metrics = [m for m in quality.metrics or [] if _value(m.metric) in METRIC_NAMES]
+        if metrics:
+            blocks.append(
+                Table(
+                    "Mesh quality metrics",
+                    ["Metric", "Elements", "Smallest", "Mean", "Largest"],
+                    [
+                        [
+                            f"{METRIC_NAMES[_value(m.metric)]} ({_value(m.shape)})",
+                            f"{m.count:,}",
+                            format_number(m.min),
+                            format_number(m.mean),
+                            format_number(m.max),
+                        ]
+                        for m in metrics
+                    ],
+                    [3, 1, 1, 1, 1],
+                )
+            )
+        curving = quality.curving
+        if curving is not None:
+            blocks.append(
+                Paragraph(
+                    "Quadratic elements are curved onto the model: "
+                    f"{curving.curved:,} tetrahedra are curved; "
+                    f"{curving.straightened:,} were given straight edges because only their "
+                    "curved shape was below the Jacobian ratio limit; "
+                    f"{curving.over_limit:,} kept their curved edges because straightening them "
+                    "would move a boundary node farther than a fifth of its edge or 0.5 % of its "
+                    "body's diagonal, whichever is smaller; the largest move of a boundary node is "
+                    f"{self.si(curving.largest_boundary_move, 'length')}."
                 )
             )
         return blocks
@@ -891,6 +978,29 @@ class _Builder:
         if closing:
             sections.append(Section("Software and verification", _texts(closing)))
         return sections
+
+
+#: The quality metrics of a mesh as the report names them (M20.9a); the volume is left out.
+# What being outside a quality limit means for a run (SPEC 4.3), in place of the levels' names.
+GATE_LEVELS = {"fail": "Blocks a run", "warn": "Needs acknowledgement"}
+
+METRIC_NAMES = {
+    "jacobian": "Jacobian ratio",
+    "scaled_jacobian": "Scaled Jacobian",
+    "element_quality": "Element quality",
+    "sicn": "SICN",
+    "gamma": "Shape (gamma)",
+    "aspect": "Aspect ratio",
+    "skewness": "Skewness",
+    "min_angle": "Smallest angle (°)",
+    "max_angle": "Largest angle (°)",
+    "shape_factor": "Tet shape factor",
+}
+
+
+def _value(field: object) -> str:
+    """An enumeration's text, whether the model kept it as an Enum or a string."""
+    return str(getattr(field, "value", field))
 
 
 def build_report(

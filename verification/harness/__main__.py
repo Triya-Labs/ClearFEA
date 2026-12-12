@@ -179,6 +179,14 @@ def heat_balance_rows(
     )
 
 
+def run_request(mesh: dict[str, Any]) -> dict[str, Any]:
+    """The body of a run on ``mesh``: a mesh whose quality gate warns (M20.9a, SPEC 4.11) is run
+    with its warnings acknowledged, as a user who has read them would; one that fails is refused
+    by the API, and the case fails with the API's words."""
+    gate = (mesh.get("quality") or {}).get("gate") or {}
+    return {"acknowledgeMeshWarnings": True} if gate.get("verdict") == "warn" else {}
+
+
 def run_case(
     api: Client,
     case: Case,
@@ -240,7 +248,7 @@ def run_case(
     order = "" if mesh["order"] == 2 else ", first order"
     outcome.mesh = f"{size['value']:g} {size['unit']}{local}{order}, {counts}"
 
-    run = api.json("POST", f"/api/simulations/{sid}/runs")["run"]
+    run = api.json("POST", f"/api/simulations/{sid}/runs", run_request(mesh))["run"]
     run = api.wait(f"/api/runs/{run['id']}", "run", {"solving"}, timeout)
     outcome.software = run["software"]
     if run["status"] != "succeeded":
