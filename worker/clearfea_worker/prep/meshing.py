@@ -14,14 +14,18 @@ The model is the preparation's: for a first preparation the STEP file, read as i
 it (the same scale, the same healing options, through the engine's kernel); for a preparation a
 recipe made (M20.3b) its ``model.brep``, read as the prepare job's own check read it.
 
-Today's mesh settings pass to the engine as they are (ADR-210, M20.4b): the global size as the
-largest element, the element order and the local sizes on bodies, faces and edges, growing away
-from the entity as before; a local size on bodies is set inside the bodies only, by ClearFEA's
-child beside the engine's fields, since the engine's own body control grades out into the bodies
-around (`mesh_engine.inside_bodies`). Nothing else of the engine's sizing is switched on (curvature,
-proximity and the size floor wait for the sizing set, M20.4c); tetrahedra only; no repair stage
-(M20.9b); one thread and Delaunay, so the same job gives the same mesh. The engine's per-body
-cap stays its own ceiling (1,000,000 tetrahedra), under ClearFEA's own limit for the whole mesh.
+A setup without the sizing set passes to the engine as M20.4b passed it (ADR-223): the global
+size as the largest element, the element order and the local sizes on bodies, faces and edges,
+growing away from the entity as before; no curvature or proximity capture. With the sizing set
+(M20.4c, ADR-226) `sizing.global_sizes` works out the maximum (entered, or from fineness), the
+minimum, the curvature angle, the growth, proximity capture and the volume algorithm, all handed to
+the engine as manual settings; edge divisions and regions of influence are the engine's own
+controls. A local size on bodies is set inside the bodies only, by ClearFEA's child beside the
+engine's fields, since the engine's own body control grades out into the bodies around; so are
+sizes on vertices (found by where they are), gap refinement per face pair and hard sizes
+(`mesh_engine.py`). The engine's size floor stays off, and so does its repair stage (M20.9b);
+tetrahedra only. The engine's per-body cap stays its own ceiling (1,000,000 tetrahedra), under
+ClearFEA's own limit for the whole mesh.
 """
 
 import json
@@ -43,9 +47,22 @@ from ..spec.simulation_schema import MeshResult
 from ..units import from_si
 from . import allow, child, importing
 from .finish import document
-from .mesh_engine import MESH_INPUT, MISMATCH
+from .mesh_engine import MESH_INPUT, MISMATCH, REFUSED
 from .preparing import prepared_healing
 from .report import NO_HEALING, options_on
+from .sizing import (
+    LEGACY_GROWTH,
+    LEGACY_LOCAL_GROWTH,
+    Divisions,
+    Gap,
+    GlobalSizes,
+    Region,
+    Sizing,
+    blend_distance,
+    engine_minimum,
+    global_sizes,
+    legacy,
+)
 
 #: ClearFEA's child that checks the model and runs the engine's mesh worker on it.
 ENGINE = "clearfea_worker.prep.mesh_engine"
@@ -53,13 +70,12 @@ ENGINE = "clearfea_worker.prep.mesh_engine"
 FINISH = "clearfea_worker.prep.mesh_finish"
 #: The engine's per-body cap of tetrahedra, at the ceiling it allows (its part_cap module).
 ENGINE_TETS_PER_BODY = 1_000_000
-#: Gmsh's own ratio between neighbouring element sizes, which the mesher before the engine used;
-#: the growth setting of SPEC 4.2 arrives with the sizing set (M20.4c).
-GLOBAL_GROWTH = 1.8
-#: The ratio that gives a local size's zone the extent the mesher before the engine gave it:
-#: the size grows from the local size to the global size over (global - local) / 0.2 (ADR-045),
-#: and the engine's zone is (global - local) / (growth - 1).
-LOCAL_GROWTH = 1.2
+#: Gmsh's own ratio between neighbouring element sizes, which setups without the sizing set keep.
+GLOBAL_GROWTH = LEGACY_GROWTH
+#: The ratio that gives a local size's zone, without the sizing set, the extent the mesher before
+#: the engine gave it: (global - local) / 0.2 (ADR-045); the engine's zone is
+#: (global - local) / (growth - 1).
+LOCAL_GROWTH = LEGACY_LOCAL_GROWTH
 #: What the message says when a geometry imported before the engine does not read the same
 #: (ADR-210 reading 7).
 IMPORTED_BEFORE = (
@@ -88,44 +104,97 @@ def _length(value: float, unit: str) -> str:
 
 
 def engine_settings(
-    size: float, order: int, local: tuple[LocalSize, ...], healing: dict[str, Any]
+    size: float | GlobalSizes,
+    order: int,
+    local: tuple[LocalSize, ...],
+    healing: dict[str, Any],
+    *,
+    divisions: tuple[Divisions, ...] = (),
+    regions: tuple[Region, ...] = (),
+    edge_lengths: dict[int, float] | None = None,
 ) -> dict[str, Any]:
-    """The engine's MeshSettings for today's mesh settings, sizes in metres (pure)."""
-    sizes = [item.size for item in local if item.tags]
-    return {
-        "global_settings": {
-            "element_type": "tetrahedral",
-            "element_order": order,
-            "size_mode": "manual",
-            "max_size": size,
-            # Only below the smallest local size, so that no local size is held up by it.
-            "min_size": min(sizes) if sizes else None,
-            "growth_rate": GLOBAL_GROWTH,
-            "capture_curvature": False,
-            "capture_proximity": False,
-            "size_floor_from_defeature": False,
-            "algorithm_2d": "frontal_delaunay",
-            "algorithm_3d": "delaunay",
-            "high_order_optimize": "none",
-            "deterministic": True,
-            "threads": 1,
-            "repair": "off",
-            "wrap": False,
-        },
-        "healing": healing,
-        "sizing_controls": [
-            {
-                "name": item.text,
-                "kind": SCOPES[item.scope][0],
-                "entities": [{"dim": SCOPES[item.scope][1], "tag": tag} for tag in item.tags],
-                "element_size": item.size,
-                "growth_rate": LOCAL_GROWTH,
-            }
-            for item in local
-            # A local size on bodies is ClearFEA's own field (body_sizes).
-            if item.tags and item.scope != "bodies"
-        ],
+    """The engine's MeshSettings, sizes in metres (pure). ``size``: the global sizes, or the
+    global size of a setup without the sizing set, which is asked for as M20.4b asked it.
+    ``edge_lengths`` (metres, by tag) set each divided edge's element length."""
+    sizes = size if isinstance(size, GlobalSizes) else legacy(size)
+    lengths = edge_lengths or {}
+    controls = [
+        {
+            "name": item.text,
+            "kind": SCOPES[item.scope][0],
+            "entities": [{"dim": SCOPES[item.scope][1], "tag": tag} for tag in item.tags],
+            "element_size": item.size,
+            "growth_rate": sizes.local_growth,
+        }
+        for item in local
+        # Local sizes on bodies and vertices are ClearFEA's own fields (`mesh_engine.py`).
+        if item.tags and item.scope in ("faces", "edges")
+    ]
+    # Each divided edge on its own: its element length is its length over the count.
+    controls += [
+        {
+            "name": f"{division.count} divisions",
+            "kind": "edge",
+            "entities": [{"dim": 1, "tag": tag}],
+            "element_size": lengths[tag] / division.count,
+            "growth_rate": sizes.local_growth,
+            "num_divisions": division.count,
+        }
+        for division in divisions
+        for tag in division.tags
+    ]
+    zones = [
+        {
+            "name": f"{region.shape} region",
+            "shape": region.shape,
+            "center": list(region.centre),
+            "radius": region.radius or 0.0,
+            "size": list(region.extents or (0.0, 0.0, 0.0)),
+            "element_size": region.size,
+            "transition_thickness": blend_distance(region.size, sizes.max_size, sizes.local_growth),
+        }
+        for region in regions
+    ]
+    if sizes.sizing_set:
+        engine_local = [c["element_size"] for c in controls] + [z["element_size"] for z in zones]
+    else:
+        # As M20.4b: only below the smallest local size, so that no local size is held up by it.
+        engine_local = [item.size for item in local if item.tags]
+        engine_local += [c["element_size"] for c in controls if c.get("num_divisions")]
+        engine_local += [z["element_size"] for z in zones]
+    global_settings: dict[str, Any] = {
+        "element_type": "tetrahedral",
+        "element_order": order,
+        "size_mode": "manual",
+        "max_size": sizes.max_size,
+        "min_size": engine_minimum(sizes, engine_local),
+        "growth_rate": sizes.growth,
+        "capture_curvature": sizes.curvature_angle is not None,
+        "capture_proximity": sizes.cells_across is not None,
+        "size_floor_from_defeature": False,
+        "algorithm_2d": "frontal_delaunay",
+        "algorithm_3d": sizes.algorithm,
+        "high_order_optimize": "none",
+        "deterministic": sizes.deterministic,
+        "threads": 1,
+        "repair": "off",
+        "wrap": False,
     }
+    if sizes.sizing_set:
+        # The angle as worked out here, never the engine's automatic one.
+        global_settings["curvature_auto"] = False
+        if sizes.curvature_angle is not None:
+            global_settings["curvature_normal_angle"] = sizes.curvature_angle
+        if sizes.cells_across is not None:
+            global_settings["proximity_cells_across"] = sizes.cells_across
+    settings: dict[str, Any] = {
+        "global_settings": global_settings,
+        "healing": healing,
+        "sizing_controls": controls,
+    }
+    if zones:
+        settings["refinement_regions"] = zones
+    return settings
 
 
 def body_sizes(local: tuple[LocalSize, ...]) -> list[dict[str, Any]]:
@@ -146,6 +215,9 @@ def _engine_failure(outcome: child.Outcome, reference: Topology, size_text: str)
     text = str(error.get("error") or "")
     if error.get("category") in ("user_fault", "platform_fault"):
         return MeshFailure(str(error["category"]), str(error.get("cause")), text)
+    if text.startswith(REFUSED):
+        # A control of the sizing set that does not fit the model (M20.4c).
+        return MeshFailure("user_fault", "sizing_refused", text.split(": ", 1)[-1])
     if text.startswith(MISMATCH):
         if reference.software.kernel is None:
             return MeshFailure("platform_fault", "imported_before_engine", IMPORTED_BEFORE)
@@ -207,13 +279,19 @@ def write_job(
     *,
     prepared: bool,
     scaling: float,
-    size: float,
+    size: float | GlobalSizes,
     unit: str,
     order: int,
     local: tuple[LocalSize, ...],
+    divisions: tuple[Divisions, ...] = (),
+    regions: tuple[Region, ...] = (),
+    gaps: tuple[Gap, ...] = (),
+    size_text: str | None = None,
 ) -> dict[str, Any]:
     """The mesh job folder: the model, the topology, the engine's input.json (checked by the
-    allow-list) and ClearFEA's clearfea-mesh.json."""
+    allow-list) and ClearFEA's clearfea-mesh.json. ``size``: the global sizes, or the global
+    size of a setup without the sizing set."""
+    sizes = size if isinstance(size, GlobalSizes) else legacy(size)
     job_dir.mkdir(parents=True, exist_ok=True)
     name = allow.PREPARED_MODEL if prepared else "model.step"
     source = job_dir / name
@@ -232,10 +310,19 @@ def write_job(
         healing = importing.healing(importing.engine_scale(detection, scaling), options)
     topology_path = job_dir / "topology.json"
     topology_path.write_text(json.dumps(document(reference)), encoding="utf-8")
+    edge_lengths = {e.tag: e.length for e in reference.edges or []}
     engine_input = {
         "source_path": str(source),
         "filename": name,
-        "settings": engine_settings(size, order, local, healing),
+        "settings": engine_settings(
+            sizes,
+            order,
+            local,
+            healing,
+            divisions=divisions,
+            regions=regions,
+            edge_lengths=edge_lengths,
+        ),
         "out_dir": str(job_dir / "out"),
         "mode": "mesh",
         "body_names": {str(b.tag): b.name or f"body {b.tag}" for b in reference.bodies},
@@ -246,17 +333,46 @@ def write_job(
     }
     allow.check_mesh_job(engine_input, prepared=prepared)
     (job_dir / "input.json").write_text(json.dumps(engine_input), encoding="utf-8")
-    ours = {
+    ours: dict[str, Any] = {
         "topology": str(topology_path),
         "scaling": reference.scaling,
         # Gmsh reads the model on its own unless the import healed it (`mesh_engine.py`).
         "independent": prepared or not options_on(options),
         "independentScaling": 1.0 if prepared else scaling,
         "order": order,
-        "sizeText": _length(size, unit),
+        "sizeText": size_text or _length(sizes.max_size, unit),
         "out_dir": str(out_dir),
         "bodySizes": body_sizes(local),
     }
+    # ClearFEA's own fields of the sizing set (M20.4c), written only when used.
+    vertices = [
+        {"points": [list(p) for p in item.points], "size": item.size}
+        for item in local
+        if item.scope == "vertices" and item.points
+    ]
+    if vertices:
+        ours["vertexSizes"] = vertices
+    if gaps:
+        ours["gaps"] = [{"faces": list(g.faces), "cellsAcross": g.cells_across} for g in gaps]
+    if any(item.hard for item in local):
+        ours["hard"] = [
+            {"scope": item.scope, "tags": list(item.tags), "size": item.size, "hard": item.hard}
+            for item in local
+            if item.tags
+        ]
+        ours["regions"] = [
+            {
+                "shape": r.shape,
+                "centre": list(r.centre),
+                "radius": r.radius,
+                "extents": None if r.extents is None else list(r.extents),
+                "size": r.size,
+            }
+            for r in regions
+        ]
+        ours["divided"] = sorted({tag for d in divisions for tag in d.tags})
+    if vertices or gaps:
+        ours["field"] = {"maxSize": sizes.max_size, "growth": sizes.local_growth}
     (job_dir / MESH_INPUT).write_text(json.dumps(ours), encoding="utf-8")
     return engine_input
 
@@ -268,10 +384,14 @@ def mesh_preparation(
     *,
     prepared: bool = False,
     scaling: float,
-    size: float,
+    size: float | None,
     unit: str,
     order: int,
     local: tuple[LocalSize, ...] = (),
+    sizing: Sizing | None = None,
+    divisions: tuple[Divisions, ...] = (),
+    regions: tuple[Region, ...] = (),
+    gaps: tuple[Gap, ...] = (),
     on_event: Events = _quiet,
     stopped: Callable[[], bool] = lambda: False,
     job_dir: Path | None = None,
@@ -279,15 +399,23 @@ def mesh_preparation(
     """Meshes the preparation whose model is ``model`` and whose topology is ``reference``.
 
     ``prepared``: ``model`` is a prepare job's ``model.brep``; otherwise it is the geometry's
-    STEP file, read at ``scaling`` with the healing options in ``reference``. ``size`` and the
-    ``local`` sizes are in metres; ``unit`` is the unit the user entered the size in, for
-    messages. Writes mesh.bin and display.bin into ``out_dir``. Raises MeshFailure when the mesh
-    cannot be made or a check fails, importing.PlatformFault when the engine or ClearFEA's child
-    fails for no reason of the user's, allow.Refused for a held-back capability, and
-    child.Stopped when ``stopped`` answers True while a child runs.
+    STEP file, read at ``scaling`` with the healing options in ``reference``. ``size`` (None for
+    the maximum fineness gives, with ``sizing``) and the ``local`` sizes are in metres; ``unit`` is
+    the unit the user entered the size in, for messages. ``sizing`` is the sizing set (M20.4c),
+    None for a setup without it. Writes mesh.bin and display.bin into ``out_dir``. Raises
+    MeshFailure when the mesh cannot be made or a check fails, importing.PlatformFault when the
+    engine or ClearFEA's child fails for no reason of the user's, allow.Refused for a held-back
+    capability, and child.Stopped when ``stopped`` answers True while a child runs.
     """
-    check_local(reference, size, unit, local)
-    check_size(reference, size, unit, local)
+    sizes = global_sizes(sizing, size, order, reference.size)
+    size_text = _length(sizes.max_size, unit)
+    if size is None and sizing is not None:
+        size_text = f"fineness {sizing.fineness} (a largest element of {size_text})"
+    check_divisions(reference, divisions)
+    check_regions(regions, sizes.max_size, unit)
+    check_gaps(reference, gaps)
+    check_local(reference, sizes.max_size, unit, local)
+    check_size(reference, sizes.max_size, unit, local)
     job_dir = job_dir or out_dir / "engine"
     write_job(
         model,
@@ -296,14 +424,18 @@ def mesh_preparation(
         out_dir,
         prepared=prepared,
         scaling=scaling,
-        size=size,
+        size=sizes,
         unit=unit,
         order=order,
         local=local,
+        divisions=divisions,
+        regions=regions,
+        gaps=gaps,
+        size_text=size_text,
     )
     outcome = child.run(ENGINE, job_dir, on_event=on_event, stopped=stopped)
     if not outcome.succeeded:
-        raise _engine_failure(outcome, reference, _length(size, unit))
+        raise _engine_failure(outcome, reference, size_text)
     # The engine's own solver deck is written by its worker and never read (SPEC 4.9): the deck
     # is the deck generator's alone.
     (job_dir / "out" / "mesh.inp").unlink(missing_ok=True)
@@ -316,3 +448,44 @@ def mesh_preparation(
         out_dir / "mesh.bin",
         out_dir / "display.bin",
     )
+
+
+def check_divisions(reference: Topology, divisions: tuple[Divisions, ...]) -> None:
+    """Refuses edge divisions on edges the geometry does not have (M20.4c)."""
+    known = {e.tag for e in reference.edges or []}
+    for division in divisions:
+        unknown = [t for t in division.tags if t not in known]
+        if unknown:
+            raise MeshFailure(
+                "user_fault",
+                "unknown_tags",
+                f"Edge divisions name edge {', '.join(map(str, unknown))}, which the geometry "
+                "does not have.",
+            )
+
+
+def check_regions(regions: tuple[Region, ...], max_size: float, unit: str) -> None:
+    """Refuses a region with an element size larger than the global maximum (M20.4c)."""
+    for region in regions:
+        if region.size > max_size * (1 + 1e-9):
+            raise MeshFailure(
+                "user_fault",
+                "local_size_too_large",
+                f"A {region.shape} region's element size of {_length(region.size, unit)} is "
+                f"larger than the global size of {_length(max_size, unit)}. Regions make the "
+                "mesh finer; enter a smaller size, or make the global size larger.",
+            )
+
+
+def check_gaps(reference: Topology, gaps: tuple[Gap, ...]) -> None:
+    """Refuses gap refinement on faces the geometry does not have (M20.4c)."""
+    known = {f.tag for f in reference.faces}
+    for gap in gaps:
+        unknown = [t for t in gap.faces if t not in known]
+        if unknown:
+            raise MeshFailure(
+                "user_fault",
+                "unknown_tags",
+                f"Gap refinement names face {', '.join(map(str, unknown))}, which the geometry "
+                "does not have.",
+            )

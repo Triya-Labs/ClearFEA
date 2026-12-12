@@ -11,6 +11,7 @@ import {
   type LocalSizeParams,
   type MeshQuality,
   type MeshResult,
+  type MeshSizingSet,
   type MeshStatus,
   meshSettingsText,
   type Quantity,
@@ -30,9 +31,12 @@ export interface Mesh {
    * 0051 on a geometry without a first preparation, or whose preparation was removed.
    */
   preparationId: string | null;
-  size: Quantity;
+  /** As entered; null when fineness gave the maximum (M20.4c). */
+  size: Quantity | null;
   order: ElementOrder;
   local: LocalSizeParams[];
+  /** The parts of the sizing set the mesh was made with (M20.4c); empty for a mesh made without them. */
+  set: MeshSizingSet;
   status: MeshStatus;
   problem: string | null;
   nodeCount: number | null;
@@ -53,6 +57,8 @@ interface MeshRow {
   size: string;
   element_order: ElementOrder;
   local_sizes: string;
+  /** JSON MeshSizingSet, or null (migration 0054). */
+  sizing_set: string | null;
   status: MeshStatus;
   problem: string | null;
   node_count: number | null;
@@ -73,6 +79,7 @@ function toMesh(row: MeshRow): Mesh {
     size: JSON.parse(row.size),
     order: row.element_order,
     local: JSON.parse(row.local_sizes),
+    set: row.sizing_set === null ? {} : JSON.parse(row.sizing_set),
     status: row.status,
     problem: row.problem,
     nodeCount: row.node_count,
@@ -95,12 +102,30 @@ export function meshKey(spaceId: string, meshId: string, file: MeshFile): string
 }
 
 /** What a mesh is made from: the geometry at its scaling, and the mesh settings. */
-export interface MeshRequest {
+export interface MeshRequest extends MeshSizingSet {
   geometryId: string;
   scaling: number;
-  size: Quantity;
+  /** Null with the sizing set only, for the maximum fineness gives (M20.4c). */
+  size: Quantity | null;
   order: ElementOrder;
   local: LocalSizeParams[];
+}
+
+/** The parts of the sizing set a request uses (M20.4c), as stored and sent: none is written when none is used. */
+export function sizingSetOf(request: MeshSizingSet): MeshSizingSet {
+  const { sizing, divisions, regions, gaps } = request;
+  return {
+    ...(sizing === undefined ? {} : { sizing }),
+    ...(divisions === undefined ? {} : { divisions }),
+    ...(regions === undefined ? {} : { regions }),
+    ...(gaps === undefined ? {} : { gaps }),
+  };
+}
+
+/** The sizing_set column of a mesh made with this set: null when it uses none of it. */
+export function sizingSetColumn(set: MeshSizingSet): string | null {
+  const used = sizingSetOf(set);
+  return Object.keys(used).length === 0 ? null : JSON.stringify(used);
 }
 
 /**
@@ -207,13 +232,15 @@ export async function createMesh(
     local: request.local,
     ...(request.preparationId === null ? {} : { preparationId: request.preparationId }),
     ...(request.preparationFolder === null ? {} : { preparationFolder: request.preparationFolder }),
+    // Only the parts used, so a mesh without the sizing set is asked for as before M20.4c.
+    ...sizingSetOf(request),
   });
   const [, , linked] = await db.batch([
     job.statement,
     db
       .prepare(
-        `INSERT INTO meshes (id, owner_id, space_id, geometry_id, preparation_id, size, element_order, local_sizes, settings_hash, job_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO meshes (id, owner_id, space_id, geometry_id, preparation_id, size, element_order, local_sizes, sizing_set, settings_hash, job_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         id,
@@ -224,6 +251,7 @@ export async function createMesh(
         JSON.stringify(request.size),
         request.order,
         JSON.stringify(request.local),
+        sizingSetColumn(request),
         request.hash,
         job.id,
       ),

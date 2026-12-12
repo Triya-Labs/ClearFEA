@@ -4,7 +4,7 @@
 // of its results: the viewer with the quantity, shape and units chosen here, the result figures
 // and the run's record without its cost. Nothing on it changes data; choices last until reload.
 
-import { analysisKinds, type SharedRunResponse } from "@clearfea/spec";
+import { analysisKinds, meshSizeText, type SharedRunResponse } from "@clearfea/spec";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSharedRun, sharedSource } from "../api/shareLinks";
 import { Logo } from "../layout/AppHeader";
@@ -108,7 +108,7 @@ export function SharedRunPage({ token }: { token: string }) {
             )}
             <dt>Mesh</dt>
             <dd>
-              {run.mesh.size.value} {run.mesh.size.unit}, {ORDERS[run.mesh.order]}; {count(run.mesh.elementCount)}{" "}
+              {meshSizeText(run.mesh)}, {ORDERS[run.mesh.order]}; {count(run.mesh.elementCount)}{" "}
               elements, {count(run.mesh.nodeCount)} nodes
             </dd>
             <dt>ClearFEA</dt>

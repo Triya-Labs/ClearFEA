@@ -21,6 +21,7 @@ import type {
   Support,
 } from "./generated/simulation";
 import { systemAxes } from "./coordinates";
+import { lengthPoint, type MeshSizingSet, meshSizingSet, PRESET_SETTINGS } from "./meshSizing";
 import { unitsTable } from "./units";
 
 /**
@@ -309,6 +310,7 @@ export const localScopes = {
   faces: { label: "Faces", one: "face", many: "faces" },
   edges: { label: "Edges", one: "edge", many: "edges" },
   bodies: { label: "Bodies", one: "body", many: "bodies" },
+  vertices: { label: "Vertices", one: "vertex", many: "vertices" },
 } as const satisfies Record<LocalMeshScope, { label: string; one: string; many: string }>;
 
 /** The id and name of the one mesh of a spec saved before M15.2, which has no meshes list. */
@@ -376,80 +378,96 @@ export function elementOrder(spec: SimulationSpec): ElementOrder {
 }
 
 /**
- * The local sizes a mesh for the spec is made with: each complete one (tags picked and a size
- * entered), tags sorted. Names and ids do not change a mesh, so they are left out.
+ * The local sizes a mesh for the spec is made with: each complete one (tags picked, or for vertices
+ * every point entered, and a size entered), tags sorted. Names and ids do not change a mesh, so
+ * they are left out; so is a soft behaviour, the meaning of none (M20.4c).
  */
-export function localSizeParams(spec: SimulationSpec): LocalSizeParams[] {
-  return (spec.mesh.local ?? []).flatMap((item) =>
-    item.size === null || item.tags.length === 0
-      ? []
-      : [{ scope: item.scope, tags: [...item.tags].sort((a, b) => a - b), size: { ...item.size } }],
-  );
+export function localSizeParams(spec: Pick<SimulationSpec, "mesh">): LocalSizeParams[] {
+  return (spec.mesh.local ?? []).flatMap((item): LocalSizeParams[] => {
+    if (item.size === null) return [];
+    const hard = item.behaviour === "hard" ? { behaviour: "hard" as const } : {};
+    if (item.scope === "vertices") {
+      const points = (item.points ?? []).map(lengthPoint);
+      if (points.length === 0 || points.some((p) => p === null)) return [];
+      return [{ scope: item.scope, tags: [], points: points as NonNullable<(typeof points)[number]>[], size: { ...item.size }, ...hard }];
+    }
+    if (item.tags.length === 0) return [];
+    return [{ scope: item.scope, tags: [...item.tags].sort((a, b) => a - b), size: { ...item.size }, ...hard }];
+  });
 }
 
-function sameSize(a: Quantity | null, b: Quantity | null): boolean {
-  return a === null || b === null ? a === b : a.value === b.value && a.unit === b.unit;
+/** The settings a mesh is made with, beside its geometry: what sameMeshSettings and the hash read. */
+export type MeshMadeWith = {
+  size: Quantity | null;
+  order: ElementOrder;
+  local: readonly LocalSizeParams[];
+} & MeshSizingSet;
+
+/** The settings of the spec's mesh in the form a mesh records them (M20.4c). */
+export function meshMadeWith(spec: Pick<SimulationSpec, "mesh">): MeshMadeWith & { local: LocalSizeParams[] } {
+  return {
+    size: spec.mesh.size === null ? null : { ...spec.mesh.size },
+    order: spec.mesh.order ?? 2,
+    local: localSizeParams(spec),
+    ...meshSizingSet(spec.mesh),
+  };
+}
+
+/** The settings as the hash and the comparison read them: keys in a fixed order, absent parts left out. */
+function madeWithValue(mesh: MeshMadeWith): Record<string, unknown> {
+  const quantity = (q: Quantity) => ({ value: q.value, unit: q.unit });
+  const point = (p: { x: Quantity; y: Quantity; z: Quantity }) => ({ x: quantity(p.x), y: quantity(p.y), z: quantity(p.z) });
+  return {
+    size: mesh.size === null ? null : quantity(mesh.size),
+    order: mesh.order,
+    local: mesh.local.map((l) => ({
+      scope: l.scope,
+      tags: [...l.tags].sort((a, b) => a - b),
+      ...(l.points === undefined ? {} : { points: l.points.map(point) }),
+      size: quantity(l.size),
+      ...(l.behaviour === "hard" ? { behaviour: "hard" } : {}),
+    })),
+    ...(mesh.sizing === undefined ? {} : { sizing: JSON.parse(canonicalJson(mesh.sizing)) }),
+    ...(mesh.divisions === undefined ? {} : { divisions: mesh.divisions.map((d) => ({ tags: [...d.tags].sort((a, b) => a - b), count: d.count })) }),
+    ...(mesh.regions === undefined ? {} : { regions: mesh.regions.map((r) => JSON.parse(canonicalJson(r))) }),
+    ...(mesh.gaps === undefined ? {} : { gaps: mesh.gaps.map((g) => ({ faces: [...g.faces], cellsAcross: g.cellsAcross })) }),
+  };
 }
 
 /**
  * True when a mesh made with these settings is the one the spec asks for: the same global size,
- * order and local sizes, as entered (a size typed in another unit is another mesh).
+ * order, local sizes and sizing set, as entered (a size typed in another unit is another mesh).
  */
-export function sameMeshSettings(
-  spec: SimulationSpec,
-  mesh: { size: Quantity; order: ElementOrder; local: readonly LocalSizeParams[] },
-): boolean {
-  const local = localSizeParams(spec);
-  return (
-    sameSize(spec.mesh.size, mesh.size) &&
-    elementOrder(spec) === mesh.order &&
-    local.length === mesh.local.length &&
-    local.every((item, k) => {
-      const other = mesh.local[k];
-      return (
-        other !== undefined &&
-        item.scope === other.scope &&
-        sameSize(item.size, other.size) &&
-        item.tags.length === other.tags.length &&
-        item.tags.every((tag, i) => tag === other.tags[i])
-      );
-    })
-  );
+export function sameMeshSettings(spec: Pick<SimulationSpec, "mesh">, mesh: MeshMadeWith): boolean {
+  return JSON.stringify(madeWithValue(meshMadeWith(spec))) === JSON.stringify(madeWithValue(mesh));
 }
 
 /**
  * Bumped when the mesher changes what the same settings produce, so older meshes stop being reused.
  * 2: mesh.bin keeps the segments along each edge, which supports on edges need (ADR-105).
  * 3: meshes are made by the meshing engine through the adapter (M20.4b, ADR-223).
+ * Not bumped by M20.4c: settings without the sizing set give the text, and the mesh, they gave.
  */
 export const MESH_SETTINGS_VERSION = 3;
 
 /**
  * The text the mesh-settings hash is taken of (M2.10, ADR-047): everything that decides a mesh,
  * which is the geometry, the scale it is imported at (its unit), the global size, the element
- * order and the local sizes, in the form sameMeshSettings compares them (sizes as entered, local
- * sizes complete and with sorted tags, in setup order). Keys are written in a fixed order so equal
- * settings always give equal text.
+ * order, the local sizes and the sizing set (M20.4c), in the form sameMeshSettings compares them
+ * (sizes as entered, items complete, tags sorted, in setup order). Keys are written in a fixed
+ * order so equal settings always give equal text, and a part of the sizing set that is not used
+ * writes nothing, so settings from before it give the text they gave.
  */
-export function meshSettingsText(settings: {
-  geometryId: string;
-  scaling: number;
-  size: Quantity;
-  order: ElementOrder;
-  local: readonly LocalSizeParams[];
-}): string {
-  const quantity = (q: Quantity) => ({ value: q.value, unit: q.unit });
+export function meshSettingsText(settings: { geometryId: string; scaling: number } & MeshMadeWith): string {
+  const { size, order, local, ...set } = madeWithValue(settings);
   return JSON.stringify({
     version: MESH_SETTINGS_VERSION,
     geometryId: settings.geometryId,
     scaling: settings.scaling,
-    size: quantity(settings.size),
-    order: settings.order,
-    local: settings.local.map((l) => ({
-      scope: l.scope,
-      tags: [...l.tags].sort((a, b) => a - b),
-      size: quantity(l.size),
-    })),
+    size,
+    order,
+    local,
+    ...set,
   });
 }
 
@@ -544,6 +562,56 @@ function unitProblem(
     return `${what} must be greater than zero; it is ${quantity.value} ${quantity.unit}.`;
   }
   return null;
+}
+
+/**
+ * What is wrong in a mesh's sizing set (M20.4c): units, sizes of zero or less, a preset's setting
+ * set by hand, a minimum above the maximum, items listed twice. Missing values are not wrong here.
+ */
+function sizingSetProblems(mesh: NamedMesh, add: (item: string, message: string | null) => void) {
+  const sizing = mesh.sizing;
+  if (sizing !== undefined) {
+    const which = `mesh "${mesh.name}"`;
+    if (sizing.preset !== "custom") {
+      const set = PRESET_SETTINGS.filter((key) => sizing[key] != null);
+      if (set.length > 0) {
+        add(mesh.id, `The ${sizing.preset} preset of ${which} sets its own ${set.join(", ")}. Choose the custom preset to set ${set.length === 1 ? "it" : "them"} by hand.`);
+      }
+    }
+    add(mesh.id, unitProblem(sizing.minSize ?? null, "length", `The minimum size of ${which}`, true));
+    const min = sizing.minSize;
+    if (min != null && mesh.size !== null && unitProblem(min, "length", "", true) === null && unitProblem(mesh.size, "length", "", true) === null) {
+      if (toSi(min, "length") > toSi(mesh.size, "length") * (1 + 1e-9)) {
+        add(mesh.id, `The minimum size of ${which} is larger than its maximum. Make it smaller.`);
+      }
+    }
+  }
+  for (const d of mesh.divisions ?? []) {
+    const repeated = d.tags.filter((tag, k) => d.tags.indexOf(tag) !== k);
+    if (repeated.length > 0) add(d.id, `Edge divisions "${d.name}" lists edge ${listTags(repeated)} more than once.`);
+  }
+  for (const r of mesh.regions ?? []) {
+    for (const axis of ["x", "y", "z"] as const) {
+      add(r.id, unitProblem(r.centre[axis], "length", `The centre's ${axis} of region "${r.name}"`, false));
+      if (r.shape === "box") add(r.id, unitProblem(r.extents?.[axis] ?? null, "length", `The length in ${axis} of region "${r.name}"`, true));
+    }
+    if (r.shape === "sphere") add(r.id, unitProblem(r.radius ?? null, "length", `The radius of region "${r.name}"`, true));
+    if (r.shape === "sphere" && r.extents !== undefined) add(r.id, `Region "${r.name}" is a sphere, which has a radius, not lengths along the axes.`);
+    if (r.shape === "box" && r.radius !== undefined) add(r.id, `Region "${r.name}" is a box, which has lengths along the axes, not a radius.`);
+    add(r.id, unitProblem(r.size, "length", `The element size of region "${r.name}"`, true));
+  }
+  for (const g of mesh.gaps ?? []) {
+    if (g.faces.length === 2 && g.faces[0] === g.faces[1]) {
+      add(g.id, `Gap refinement "${g.name}" names face ${g.faces[0]} twice. A gap is between two different faces.`);
+    }
+  }
+}
+
+/** A quantity in SI, by the units table. */
+function toSi(quantity: Quantity, kind: keyof typeof kindNames): number {
+  const unit = unitsTable.kinds[kind]?.units[quantity.unit];
+  if (unit === undefined) throw new Error(`No unit ${quantity.unit}`);
+  return quantity.value * unit.factor + (unit.offset ?? 0);
 }
 
 function listTags(tags: readonly number[]): string {
@@ -755,7 +823,19 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
     if (repeated.length > 0) {
       add(item.id, `Local mesh size "${item.name}" lists ${localScopes[item.scope].one} ${listTags(repeated)} more than once.`);
     }
+    if (item.scope === "vertices" && item.tags.length > 0) {
+      add(item.id, `Local mesh size "${item.name}" is on vertices, which are given by where they are, not by tags.`);
+    }
+    if (item.scope !== "vertices" && item.points !== undefined) {
+      add(item.id, `Local mesh size "${item.name}" is on ${localScopes[item.scope].many}, which are given by tags, not points.`);
+    }
+    for (const point of item.points ?? []) {
+      for (const axis of ["x", "y", "z"] as const) {
+        add(item.id, unitProblem(point[axis], "length", `A vertex's ${axis} of local mesh size "${item.name}"`, false));
+      }
+    }
   }
+  for (const mesh of namedMeshes(spec)) sizingSetProblems(mesh, add);
 
   const bondKeys = new Set<string>();
   for (const bond of spec.bonds ?? []) {
@@ -825,7 +905,22 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
       faces,
       bodies: known,
       edges: topology.edges === undefined ? undefined : new Set(topology.edges.map((e) => e.tag)),
+      vertices: new Set(),
     };
+    for (const mesh of namedMeshes(spec)) {
+      // The sizing set's edges and faces (M20.4c).
+      for (const d of mesh.divisions ?? []) {
+        const unknown = d.tags.filter((tag) => tagsOf.edges !== undefined && !tagsOf.edges.has(tag));
+        if (unknown.length > 0) add(d.id, `Edge divisions "${d.name}" uses edge ${listTags(unknown)}, which the geometry does not have.`);
+        if (tagsOf.edges === undefined && d.tags.length > 0) {
+          add(d.id, `Edge divisions "${d.name}" uses edges, but this geometry was imported before edges could be picked. Upload the STEP file again.`);
+        }
+      }
+      for (const g of mesh.gaps ?? []) {
+        const unknown = g.faces.filter((tag) => !faces.has(tag));
+        if (unknown.length > 0) add(g.id, `Gap refinement "${g.name}" uses face ${listTags(unknown)}, which the geometry does not have.`);
+      }
+    }
     for (const item of namedMeshes(spec).flatMap((m) => m.local ?? [])) {
       const tags = tagsOf[item.scope];
       if (tags === undefined) {

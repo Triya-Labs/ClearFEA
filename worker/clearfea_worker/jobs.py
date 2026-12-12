@@ -282,32 +282,86 @@ def engine_events(
     return on_event
 
 
+def mesh_controls(params: Any) -> dict[str, Any]:
+    """The mesh settings of MeshParams in metres, as `prep.meshing.mesh_preparation` takes them:
+    the global size (None for the maximum fineness gives), its unit for messages, the local sizes
+    and the sizing set (M20.4c)."""
+    from .meshing.mesher import LocalSize
+    from .prep.sizing import Divisions, Gap, Region, Sizing
+    from .units import to_si
+
+    def metres(q: Any) -> float:
+        return to_si(q.value, q.unit, "length")
+
+    def point(p: Any) -> tuple[float, float, float]:
+        return (metres(p.x), metres(p.y), metres(p.z))
+
+    size = None if params.size is None else metres(params.size)
+    if size is None and params.sizing is None:
+        raise ValueError("a mesh without the sizing set needs a size")
+    local = tuple(
+        LocalSize(
+            scope=item.scope,
+            tags=tuple(item.tags),
+            size=metres(item.size),
+            text=f"{item.size.value:g} {item.size.unit}",
+            points=tuple(point(p) for p in item.points or []),
+            hard=item.behaviour == "hard",
+        )
+        for item in params.local or []
+    )
+    sizing = params.sizing
+    unit = params.size.unit if params.size is not None else None
+    return {
+        "size": size,
+        # None when fineness gives the size: messages then use the geometry's unit.
+        "unit": unit,
+        "local": local,
+        "sizing": None
+        if sizing is None
+        else Sizing(
+            preset=sizing.preset,
+            fineness=sizing.fineness,
+            min_size=None if sizing.min_size is None else metres(sizing.min_size),
+            curvature=sizing.curvature,
+            curvature_angle=sizing.curvature_angle,
+            growth=sizing.growth,
+            proximity=sizing.proximity,
+            cells_across=sizing.cells_across,
+            algorithm=sizing.algorithm,
+        ),
+        "divisions": tuple(Divisions(tuple(d.tags), d.count) for d in params.divisions or []),
+        "regions": tuple(
+            Region(
+                shape=r.shape,
+                centre=point(r.centre),
+                size=metres(r.size),
+                radius=None if r.radius is None else metres(r.radius),
+                extents=None if r.extents is None else point(r.extents),
+            )
+            for r in params.regions or []
+        ),
+        "gaps": tuple(Gap((g.faces[0], g.faces[1]), g.cells_across) for g in params.gaps or []),
+    }
+
+
 def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     """Meshes a preparation through the engine, behind the adapter (SPEC 4.9, 3.8 rule 5; M20.4b,
     ADR-223) with a global size (M1.6) and local sizes (M2.8): mesh.bin and the mesh's
     display.bin. The preparation's model is its model.brep when the API offers one (a preparation
     a recipe made), and otherwise the geometry's STEP file, read as its import read it."""
-    from .meshing.mesher import LocalSize, MeshFailure
+    from .meshing.mesher import MeshFailure
     from .prep import allow, child
     from .prep.importing import PlatformFault
     from .prep.meshing import mesh_preparation
     from .spec.geometry_schema import Topology
     from .spec.simulation_schema import MeshParams
-    from .units import UnitError, to_si
+    from .units import UnitError
 
     try:
         params = MeshParams.model_validate(job.params or {})
-        size = to_si(params.size.value, params.size.unit, "length")
-        local = tuple(
-            LocalSize(
-                scope=item.scope,
-                tags=tuple(item.tags),
-                size=to_si(item.size.value, item.size.unit, "length"),
-                text=f"{item.size.value:g} {item.size.unit}",
-            )
-            for item in params.local or []
-        )
-    except (ValidationError, UnitError) as error:
+        controls = mesh_controls(params)
+    except (ValidationError, UnitError, ValueError) as error:
         raise JobFailure("platform_fault", "bad_params", f"Mesh parameters: {error}") from None
     files = context.require_files()
     context.set_stage("downloading")
@@ -325,6 +379,8 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     except ValidationError as error:
         raise JobFailure("platform_fault", "bad_topology", f"topology.json: {error}") from None
     context.set_stage("meshing")
+    if controls["unit"] is None:
+        controls["unit"] = reference.unit
     try:
         output = mesh_preparation(
             model,
@@ -332,10 +388,8 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
             files.workdir / "out",
             prepared=prepared,
             scaling=params.scaling,
-            size=size,
-            unit=params.size.unit,
             order=params.order,
-            local=local,
+            **controls,
             on_event=engine_events(context, MESH_STAGES),
             stopped=context.cancelled.is_set,
         )

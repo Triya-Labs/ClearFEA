@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The sizing set of SPEC 4.1 and 4.2 (M20.4c, ADR-226): the forms a mesh is made, compared and
+// hashed with, and what is still missing before one can be made. The sizes themselves, from
+// fineness and the presets, are worked out by the worker (worker/clearfea_worker/prep/sizing.py),
+// which knows the model; nothing here converts a unit.
+
+import type {
+  AxisPoint,
+  EdgeDivisionParams,
+  GapParams,
+  LengthPoint,
+  MeshRegionParams,
+  MeshSettings,
+  MeshSizing,
+  MeshSizingParams,
+  Quantity,
+} from "./generated/simulation";
+
+/** Fineness when none is given, the slider's middle (SPEC 4.1). */
+export const DEFAULT_FINENESS = 5;
+/** Elements across a narrow gap when none is given (the engine's default). */
+export const DEFAULT_CELLS_ACROSS = 3;
+
+/** The settings a preset sets, which only the custom preset may set by hand (SPEC 4.1). */
+export const PRESET_SETTINGS = ["minSize", "curvatureAngle", "growth"] as const;
+
+export const PRESET_NAMES = {
+  mechanical: "Mechanical",
+  nonlinear: "Nonlinear",
+  custom: "Custom",
+} as const satisfies Record<MeshSizing["preset"], string>;
+
+/**
+ * The parts of a mesh's settings beside its global size, order and local sizes (M20.4c): each
+ * present only when used, so a mesh without them is asked for, compared and hashed exactly as
+ * before the sizing set.
+ */
+export interface MeshSizingSet {
+  sizing?: MeshSizingParams;
+  divisions?: EdgeDivisionParams[];
+  regions?: MeshRegionParams[];
+  gaps?: GapParams[];
+}
+
+/** MeshSizing written out as a mesh is made with it: defaults filled, unset settings left out. */
+export function sizingParams(sizing: MeshSizing): MeshSizingParams {
+  const custom = sizing.preset === "custom";
+  return {
+    preset: sizing.preset,
+    fineness: sizing.fineness,
+    ...(custom && sizing.minSize != null ? { minSize: { ...sizing.minSize } } : {}),
+    curvature: sizing.curvature ?? true,
+    ...(custom && sizing.curvatureAngle != null ? { curvatureAngle: sizing.curvatureAngle } : {}),
+    ...(custom && sizing.growth != null ? { growth: sizing.growth } : {}),
+    proximity: sizing.proximity ?? true,
+    cellsAcross: sizing.cellsAcross ?? DEFAULT_CELLS_ACROSS,
+    algorithm: sizing.algorithm ?? "automatic",
+  };
+}
+
+/** A point with every coordinate entered, or null. */
+export function lengthPoint(point: AxisPoint | undefined): LengthPoint | null {
+  if (point === undefined || point.x === null || point.y === null || point.z === null) return null;
+  return { x: { ...point.x }, y: { ...point.y }, z: { ...point.z } };
+}
+
+function sorted(tags: readonly number[]): number[] {
+  return [...tags].sort((a, b) => a - b);
+}
+
+/**
+ * The sizing set a mesh made with these settings uses: the sizing written out, and each complete
+ * edge division, region and gap (incomplete ones are what preRunProblems lists, and the API
+ * refuses to mesh with them).
+ */
+export function meshSizingSet(mesh: MeshSettings): MeshSizingSet {
+  const set: MeshSizingSet = {};
+  if (mesh.sizing !== undefined) set.sizing = sizingParams(mesh.sizing);
+  const divisions = (mesh.divisions ?? []).flatMap((d) =>
+    d.tags.length === 0 || d.count === null ? [] : [{ tags: sorted(d.tags), count: d.count }],
+  );
+  if (divisions.length > 0) set.divisions = divisions;
+  const regions = (mesh.regions ?? []).flatMap((r): MeshRegionParams[] => {
+    const centre = lengthPoint(r.centre);
+    if (centre === null || r.size === null) return [];
+    if (r.shape === "sphere") {
+      return r.radius == null ? [] : [{ shape: "sphere", centre, radius: { ...r.radius }, size: { ...r.size } }];
+    }
+    const extents = lengthPoint(r.extents);
+    return extents === null ? [] : [{ shape: "box", centre, extents, size: { ...r.size } }];
+  });
+  if (regions.length > 0) set.regions = regions;
+  const gaps = (mesh.gaps ?? []).flatMap((g): GapParams[] => {
+    const [a, b] = g.faces;
+    if (a === undefined || b === undefined || a === b) return [];
+    return [{ faces: [Math.min(a, b), Math.max(a, b)], cellsAcross: g.cellsAcross }];
+  });
+  if (gaps.length > 0) set.gaps = gaps;
+  return set;
+}
+
+/** The global size a mesh is shown with: as entered, or the fineness that gave it (M20.4c). */
+export function meshSizeText(mesh: { size: Quantity | null; sizing?: MeshSizingParams }): string {
+  if (mesh.size !== null) return `${mesh.size.value} ${mesh.size.unit}`;
+  if (mesh.sizing !== undefined) return `fineness ${mesh.sizing.fineness} of 10`;
+  return "no size";
+}
+
+/** What is missing in the sizing set's items before a mesh can be made, by item id. */
+export function sizingSetMissing(mesh: MeshSettings): { item: string; message: string }[] {
+  const out: { item: string; message: string }[] = [];
+  const add = (item: string, message: string) => out.push({ item, message });
+  for (const d of mesh.divisions ?? []) {
+    if (d.tags.length === 0) add(d.id, `Edge divisions "${d.name}" has no edges. Select the edges and add them to it, or delete it.`);
+    if (d.count === null) add(d.id, `Edge divisions "${d.name}" has no number of elements. Enter it.`);
+  }
+  for (const r of mesh.regions ?? []) {
+    if (lengthPoint(r.centre) === null) add(r.id, `Region "${r.name}" has no centre. Enter all three coordinates.`);
+    if (r.shape === "sphere" && r.radius == null) add(r.id, `Region "${r.name}" has no radius. Enter it.`);
+    if (r.shape === "box" && lengthPoint(r.extents) === null) {
+      add(r.id, `Region "${r.name}" has no size along each axis. Enter its length in x, y and z.`);
+    }
+    if (r.size === null) add(r.id, `Region "${r.name}" has no element size. Enter it.`);
+  }
+  for (const g of mesh.gaps ?? []) {
+    if (g.faces.length < 2) add(g.id, `Gap refinement "${g.name}" needs the two faces across the gap. Select them and add them to it.`);
+  }
+  return out;
+}

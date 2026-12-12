@@ -67,13 +67,18 @@ class MeshFailure(Exception):
 
 @dataclass(frozen=True)
 class LocalSize:
-    """A local size in metres on faces, edges or bodies (``scope``), by tag."""
+    """A local size in metres on faces, edges or bodies (``scope``), by tag, or on vertices, by
+    where they are (``points``, metres; M20.4c)."""
 
     scope: str
     tags: tuple[int, ...]
     size: float
     #: The size as the user entered it, for messages.
     text: str
+    #: For scope vertices: each vertex's x, y, z in metres (M20.4c).
+    points: tuple[tuple[float, float, float], ...] = ()
+    #: A hard size (SPEC 4.2, M20.4c); soft otherwise.
+    hard: bool = False
 
 
 @dataclass(frozen=True)
@@ -154,6 +159,9 @@ def estimated_elements(
     edges = {e.tag: e for e in reference.edges or []}
     bodies = {b.tag: b for b in reference.bodies}
     for item in local:
+        for _ in item.points:
+            # A vertex's zone is a ball.
+            total += _graded(size, item.size, lambda d: 4 * math.pi * d * d)
         for tag in item.tags:
             if item.scope == "bodies":
                 total += ELEMENTS_PER_SIZE_CUBED * bodies[tag].volume / item.size**3
@@ -195,9 +203,9 @@ def check_local(reference: Topology, size: float, unit: str, local: tuple[LocalS
         "edges": {e.tag for e in reference.edges or []},
         "bodies": {b.tag for b in reference.bodies},
     }
-    noun = {"faces": "face", "edges": "edge", "bodies": "body"}
+    noun = {"faces": "face", "edges": "edge", "bodies": "body", "vertices": "vertex"}
     for item in local:
-        unknown = [t for t in item.tags if t not in known[item.scope]]
+        unknown = [t for t in item.tags if t not in known.get(item.scope, set())]
         if unknown:
             hint = (
                 " Upload the STEP file again to pick its edges."

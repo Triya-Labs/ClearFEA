@@ -504,15 +504,21 @@ class HydrostaticLoad(BaseModel):
     """
 
 
-type LocalMeshScope = Literal["faces", "edges", "bodies"]
+type LocalMeshScope = Literal["faces", "edges", "bodies", "vertices"]
 """
-What a local mesh size applies to: faces, edges or bodies of the geometry, by their topology.json tags.
+What a local mesh size applies to: faces, edges or bodies of the geometry, by their topology.json tags, or vertices of the geometry, by where they are (M20.4c, ADR-226; topology.json lists no vertices).
+"""
+
+
+type LocalSizeBehaviour = Literal["soft", "hard"]
+"""
+How a local size holds (SPEC 4.2, M20.4c, ADR-226). soft: the size is the largest an element on the entity may have, and curvature and proximity capture may make it finer there. hard: the entity's own mesh has that size and nothing automatic changes it; a finer local size on the same entity still wins. Both grow to the global size away from the entity, and neither is held up by the global minimum.
 """
 
 
 class LocalMeshSize(BaseModel):
     """
-    A smaller element size on some faces, edges or bodies (M2.8, ADR-045). The mesh grows from it to the global size away from them.
+    A smaller element size on some faces, edges, bodies or vertices (M2.8, ADR-045; vertices M20.4c). The mesh grows from it to the global size away from them.
     """
 
     model_config = ConfigDict(
@@ -524,11 +530,150 @@ class LocalMeshSize(BaseModel):
     scope: LocalMeshScope
     tags: list[int]
     """
-    Face, edge or body tags, as scope says; empty until picked.
+    Face, edge or body tags, as scope says; empty until picked, and always empty for vertices.
+    """
+    points: list[AxisPoint] | None = None
+    """
+    For scope vertices: where each vertex is, in global coordinates (a vertex of the geometry within a millionth of the model's size of it). Absent for the other scopes.
     """
     size: Quantity | None
     """
     Element size on them, a length quantity greater than zero and no larger than the global size; null until entered.
+    """
+    behaviour: LocalSizeBehaviour | None = None
+    """
+    Soft or hard (M20.4c). Absent in specs saved before M20.4c, which means soft.
+    """
+
+
+type MeshPreset = Literal["mechanical", "nonlinear", "custom"]
+"""
+What sets the curvature angle, the growth and the minimum size together (SPEC 4.1, M20.4c, ADR-226). mechanical: the default. nonlinear: a growth of 1.2, half the curvature angle and half the minimum size. custom: mechanical's values, with any of minSize, curvatureAngle and growth set by hand.
+"""
+
+
+type MeshAlgorithm = Literal["automatic", "delaunay", "frontal", "hxt"]
+"""
+The volume mesher (SPEC 4.2, an L3 setting). automatic: Delaunay on one thread, so the same settings give the same mesh. delaunay: the same. frontal: Gmsh's frontal mesher, on one thread. hxt: Gmsh's HXT, on one thread; its mesh may differ between two runs of the same settings.
+"""
+
+
+class MeshSizing(BaseModel):
+    """
+    The sizing set of SPEC 4.1 and 4.2 (M20.4c, ADR-226). Absent in specs saved before M20.4c, which keep the sizing they had: the global size as a custom maximum, no curvature or proximity capture, and the growth the mesher had then. With it, the global maximum is the mesh's size when one is entered (a custom maximum) and otherwise follows fineness, as the engine maps it: a fraction of the model's diagonal, 6.6 percent at 1, 3.1 percent at 5 and 1.2 percent at 10, evenly on a log scale.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    preset: MeshPreset
+    fineness: Annotated[int, Field(ge=1, le=10)]
+    """
+    1 (very coarse) to 10 (very fine), 5 by default; step n is the engine's fineness of 10 n percent. It also scales the automatic curvature angle and the minimum size, unless the mesh's size is entered.
+    """
+    min_size: Annotated[OptionalQuantity | None, Field(alias="minSize")] = None
+    """
+    The global minimum size, for the custom preset only; absent or null for the preset's (the maximum over 20, scaled with fineness). Never larger than the maximum. A local size below it is not held up by it.
+    """
+    curvature: bool | None = None
+    """
+    Curvature capture; absent means on.
+    """
+    curvature_angle: Annotated[float | None, Field(alias="curvatureAngle", ge=3.0, le=90.0)] = None
+    """
+    Degrees of arc an element may span on a curved face or edge, 3 to 90, for the custom preset only; absent or null for the automatic angle (36 degrees for quadratic elements and 18 for linear at fineness 5, finer with fineness; half that in the nonlinear preset).
+    """
+    growth: Annotated[float | None, Field(ge=1.05, le=3.0)] = None
+    """
+    The largest ratio between the sizes of neighbouring elements, 1.05 to 3, for the custom preset only; absent or null for the preset's (1.5 mechanical, 1.2 nonlinear). Local sizes grow to the global size at the same ratio.
+    """
+    proximity: bool | None = None
+    """
+    Proximity capture: elements across every narrow gap between faces of the same body; absent means on.
+    """
+    cells_across: Annotated[int | None, Field(alias="cellsAcross", ge=1, le=10)] = None
+    """
+    Elements across a narrow gap when proximity is on, 1 to 10; absent means 3. A gap is narrow when it is less than this many global maximum sizes across.
+    """
+    algorithm: MeshAlgorithm | None = None
+    """
+    Absent means automatic.
+    """
+
+
+class EdgeDivisions(BaseModel):
+    """
+    A fixed number of elements along each of some edges (SPEC 4.2, M20.4c). The mesh around grows from the edge's element length to the global size.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    name: ItemName
+    tags: list[int]
+    """
+    Edge tags; empty until picked.
+    """
+    count: Annotated[int | None, Field(ge=1, le=1000)]
+    """
+    Elements along each edge, 1 to 1000; null until entered.
+    """
+
+
+type MeshRegionShape = Literal["sphere", "box"]
+"""
+sphere: a ball around centre of radius. box: a box along the global axes around centre, extents long in x, y and z.
+"""
+
+
+class MeshRegion(BaseModel):
+    """
+    A region of influence (SPEC 4.2, M20.4c): elements of size or smaller inside it, growing to the global size outside it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    name: ItemName
+    shape: MeshRegionShape
+    centre: AxisPoint
+    radius: OptionalQuantity | None = None
+    """
+    For a sphere: its radius, greater than zero.
+    """
+    extents: AxisPoint | None = None
+    """
+    For a box: its length along x, y and z, each greater than zero.
+    """
+    size: OptionalQuantity
+    """
+    Element size inside the region, no larger than the global size; null until entered.
+    """
+
+
+class GapRefinement(BaseModel):
+    """
+    Elements across the gap between two faces of a body (SPEC 4.2, M20.4c). Proximity capture of the sizing set does the same for every narrow gap.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    name: ItemName
+    faces: Annotated[list[int], Field(max_length=2)]
+    """
+    The two faces across the gap; fewer until picked.
+    """
+    cells_across: Annotated[int, Field(alias="cellsAcross", ge=1, le=10)]
+    """
+    Elements across the gap, 1 to 10.
     """
 
 
@@ -574,6 +719,82 @@ type ElementOrder = Literal[1, 2]
 """
 
 
+class LengthPoint(BaseModel):
+    """
+    A point in global coordinates, each coordinate a length quantity as entered.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    x: Quantity
+    y: Quantity
+    z: Quantity
+
+
+class MeshSizingParams(BaseModel):
+    """
+    MeshSizing as a mesh is made with it (M20.4c): every setting written out, the defaults included, and minSize, curvatureAngle and growth present only when the custom preset sets them.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    preset: MeshPreset
+    fineness: Annotated[int, Field(ge=1, le=10)]
+    min_size: Annotated[Quantity | None, Field(alias="minSize")] = None
+    curvature: bool
+    curvature_angle: Annotated[float | None, Field(alias="curvatureAngle", ge=3.0, le=90.0)] = None
+    growth: Annotated[float | None, Field(ge=1.05, le=3.0)] = None
+    proximity: bool
+    cells_across: Annotated[int, Field(alias="cellsAcross", ge=1, le=10)]
+    algorithm: MeshAlgorithm
+
+
+class EdgeDivisionParams(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    tags: list[int]
+    """
+    Never empty when sent by the API; sorted.
+    """
+    count: Annotated[int, Field(ge=1, le=1000)]
+
+
+class MeshRegionParams(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    shape: MeshRegionShape
+    centre: LengthPoint
+    radius: Quantity | None = None
+    """
+    A sphere's.
+    """
+    extents: LengthPoint | None = None
+    """
+    A box's.
+    """
+    size: Quantity
+
+
+class GapParams(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    faces: Annotated[list[int], Field(max_length=2, min_length=2)]
+    """
+    Two different faces, smaller tag first.
+    """
+    cells_across: Annotated[int, Field(alias="cellsAcross", ge=1, le=10)]
+
+
 class LocalSizeParams(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -582,9 +803,17 @@ class LocalSizeParams(BaseModel):
     scope: LocalMeshScope
     tags: list[int]
     """
-    Never empty when sent by the API.
+    Never empty when sent by the API, but for vertices, which have none.
+    """
+    points: list[LengthPoint] | None = None
+    """
+    For vertices only, never empty then (M20.4c).
     """
     size: Quantity
+    behaviour: Literal["hard"] | None = None
+    """
+    Present only for a hard size (M20.4c); absent is soft.
+    """
 
 
 type ShapeHistogramItem = Annotated[int, Field(ge=0)]
@@ -671,14 +900,30 @@ class MeshView(BaseModel):
     )
     id: str
     geometry_id: Annotated[str, Field(alias="geometryId")]
-    size: Quantity
+    size: OptionalQuantity
     """
-    The global size the mesh was made with, as entered.
+    The global size the mesh was made with, as entered; null when fineness gave it (M20.4c).
     """
     order: ElementOrder
     local: list[LocalSizeParams]
     """
     The local sizes the mesh was made with, as entered (M2.8).
+    """
+    sizing: MeshSizingParams | None = None
+    """
+    The sizing set the mesh was made with (M20.4c); absent for a mesh made without it.
+    """
+    divisions: list[EdgeDivisionParams] | None = None
+    """
+    Absent when none (M20.4c).
+    """
+    regions: list[MeshRegionParams] | None = None
+    """
+    Absent when none (M20.4c).
+    """
+    gaps: list[GapParams] | None = None
+    """
+    Absent when none (M20.4c).
     """
     status: MeshStatus
     problem: str | None
@@ -1097,8 +1342,15 @@ class RunMesh(BaseModel):
         extra="forbid",
         populate_by_name=True,
     )
-    size: Quantity
+    size: OptionalQuantity
+    """
+    As entered; null when fineness gave the maximum (M20.4c).
+    """
     order: ElementOrder
+    sizing: MeshSizingParams | None = None
+    """
+    The sizing set the mesh was made with (M20.4c); absent for a mesh made without it.
+    """
     node_count: Annotated[int | None, Field(alias="nodeCount")]
     element_count: Annotated[int | None, Field(alias="elementCount")]
 
@@ -1553,7 +1805,7 @@ class MeshSettings(BaseModel):
     name: ItemName | None = None
     size: Quantity | None
     """
-    Global element size, a length quantity greater than zero; null until entered.
+    Global element size, the largest an element may have, a length quantity greater than zero; null until entered. With the sizing set (M20.4c) it is a custom maximum, and null means the maximum that fineness gives.
     """
     order: ElementOrder | None = None
     """
@@ -1562,6 +1814,22 @@ class MeshSettings(BaseModel):
     local: list[LocalMeshSize] | None = None
     """
     Local mesh sizes (M2.8). Absent in specs saved before M2.8, which means none.
+    """
+    sizing: MeshSizing | None = None
+    """
+    The sizing set (M20.4c). Absent in specs saved before it: size is then a custom global maximum and the rest is sized as before M20.4c. With it, size may be null, and fineness gives the maximum.
+    """
+    divisions: list[EdgeDivisions] | None = None
+    """
+    Edge divisions (M20.4c). Absent means none.
+    """
+    regions: list[MeshRegion] | None = None
+    """
+    Sphere and box regions of influence (M20.4c). Absent means none.
+    """
+    gaps: list[GapRefinement] | None = None
+    """
+    Gap refinement per face pair (M20.4c). Absent means none.
     """
 
 
@@ -1677,7 +1945,7 @@ class SimulationListResponse(BaseModel):
 
 class MeshParams(BaseModel):
     """
-    Parameters of a mesh job (ADR-028, ADR-223). The worker reads the preparation's model (the geometry's STEP file with scaling, or a recipe's model.brep), checks it against the preparation's topology.json, and meshes it through the engine with tetrahedra no larger than size.
+    Parameters of a mesh job (ADR-028, ADR-223). The worker reads the preparation's model (the geometry's STEP file with scaling, or a recipe's model.brep), checks it against the preparation's topology.json, and meshes it through the engine with tetrahedra no larger than size, or than the maximum fineness gives when size is null (M20.4c). The keys of the sizing set are left out when not used, so a mesh without them is asked for exactly as before M20.4c.
     """
 
     model_config = ConfigDict(
@@ -1700,15 +1968,19 @@ class MeshParams(BaseModel):
     """
     Geometry.OCCScaling of the geometry's topology.json; the re-import must use the same.
     """
-    size: Quantity
+    size: Quantity | None
     """
-    Global element size as the user entered it (a length quantity); the worker converts it to metres.
+    Global element size as the user entered it (a length quantity); the worker converts it to metres. Null only with sizing, for the maximum fineness gives (M20.4c).
     """
     order: ElementOrder
     local: list[LocalSizeParams] | None = None
     """
-    Local sizes (M2.8), each complete: tags picked and a size entered.
+    Local sizes (M2.8), each complete: tags or points picked and a size entered.
     """
+    sizing: MeshSizingParams | None = None
+    divisions: list[EdgeDivisionParams] | None = None
+    regions: list[MeshRegionParams] | None = None
+    gaps: list[GapParams] | None = None
 
 
 class SolveParams(BaseModel):
