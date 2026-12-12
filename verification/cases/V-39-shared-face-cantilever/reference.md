@@ -23,15 +23,16 @@ V-02's, for the same reasons (its reference.md): tip deflection 2 percent coarse
 
 ## Comparison with the one-body bar
 
-Tier A of SPEC 19.5 asks that the two-body bar meshed as a group gives the one-body bar's answer within 0.5 percent of displacement and 2 percent of stress. Measured while the case was written (the coarse 5 mm mesh, V-02 run beside it):
+Tier A of SPEC 19.5 asks that the two-body bar meshed as a group gives the one-body bar's answer within 0.5 percent of displacement and 2 percent of stress. Measured while the case was written, V-02 run beside it (V-11, the same bar of two bonded bodies, for comparison):
 
-| Result | V-02 (one body) | V-39 (two bodies, one group) |
-| --- | --- | --- |
-| Tip deflection | −0.063825 in (−0.76 %) | −0.063825 in (−0.76 %) |
-| Top at mid-length | 13,535 psi (+0.26 %) | 13,493 psi (−0.05 %), across the shared face |
-| Underneath at mid-length | 13,509 psi (+0.06 %) | 13,488 psi (−0.09 %), across the shared face |
+| Result | Tier | V-02 (one body) | V-39 (two bodies, one group) | V-39 against V-02 |
+| --- | --- | --- | --- | --- |
+| Tip deflection | coarse 5 mm | −0.063825 in | −0.063825 in | 0.00 % |
+| Tip deflection | full 2.5 mm | −0.063851 in | −0.063851 in | 0.00 % |
+| Top at mid-length | full | 13,495 psi | 13,503 psi, across the shared face | +0.06 % |
+| Underneath at mid-length | full | 13,497 psi | 13,501 psi, across the shared face | +0.03 % |
 
-The full tier's figures are in the pull request of M20.6b.
+On the full tier V-11's bonded bar gives −0.063861 in, 13,486 psi and 13,508 psi, its stress read 2 in past the bond, away from the joint.
 
 ## Reaction balance
 
