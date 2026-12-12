@@ -245,8 +245,9 @@ _NODES_OF_TYPE = {4: 4, 10: 10, 8: 8, 20: 20}
 
 def element_status(measured: Measured) -> tuple[np.ndarray, dict[str, np.ndarray]]:
     """Each element's place in the gate (0 clear, 1 warned, 2 failed) and the mask of every
-    element rule of `RULES`. A gate metric that could not be measured fails its element: nothing
-    passes silently."""
+    element rule of `RULES`. Nothing passes silently: a Jacobian ratio or volume that could not be
+    measured (NaN) fails its element, and a missing value on a warning row warns it, as the
+    engine's metrics give NaN where Gmsh could not measure an element."""
     v = measured.values
     tet = measured.shapes == "tetrahedron"
     smallest = np.where(tet, TET_ANGLES[0], HEX_ANGLES[0])
@@ -256,12 +257,13 @@ def element_status(measured: Measured) -> tuple[np.ndarray, dict[str, np.ndarray
             "jacobian_fail": ~(v["jacobian"] >= JACOBIAN_FAIL),
             "volume_fail": ~(v["volume"] > 0),
             "jacobian_warn": (v["jacobian"] >= JACOBIAN_FAIL) & (v["jacobian"] < JACOBIAN_WARN),
-            "aspect_warn": v["aspect"] > ASPECT_WARN,
-            "aspect_hard": v["aspect"] > ASPECT_HARD,
-            "min_angle_warn": v["min_angle"] < smallest,
-            "max_angle_warn": v["max_angle"] > largest,
-            "shape_factor_warn": tet & (v["shape_factor"] < SHAPE_FACTOR_WARN),
-            "skewness_warn": tet & (v["skewness"] > SKEWNESS_WARN),
+            # Written as "not within the limit", so a missing value (NaN) warns too.
+            "aspect_warn": ~(v["aspect"] <= ASPECT_WARN),
+            "aspect_hard": ~(v["aspect"] <= ASPECT_HARD),
+            "min_angle_warn": ~(v["min_angle"] >= smallest),
+            "max_angle_warn": ~(v["max_angle"] <= largest),
+            "shape_factor_warn": tet & ~(v["shape_factor"] >= SHAPE_FACTOR_WARN),
+            "skewness_warn": tet & ~(v["skewness"] <= SKEWNESS_WARN),
         }
     status = np.zeros(measured.count, dtype=np.int8)
     for rule, level, unit, _ in RULES:

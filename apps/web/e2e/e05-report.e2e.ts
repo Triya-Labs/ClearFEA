@@ -220,20 +220,9 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
     expect(text).toContain('Figure 3. Von Mises stress, view "Overall"');
     expect(text).toContain("CF-E05-001");
     expect(lines).toContain("1 MPa");
-    // No verdict on the design (CLAUDE.md, SPEC 12.2): the one verdict in the report is the mesh's
-    // quality gate (SPEC 4.11, M20.9a, ADR-232), in its row of the mesh table, the gate's own table
-    // of rows and its sentences about the mesh.
-    expect(lines[lines.indexOf("Mesh quality gate (SPEC 4.3)") + 1]).toBe("PASS");
-    const gateTable = lines.findIndex((line) => /^Table \d+\. Mesh quality gate$/.test(line));
-    const metricsTable = lines.findIndex((line) => /^Table \d+\. Mesh quality metrics$/.test(line));
-    expect(gateTable).toBeGreaterThan(0);
-    const aboutTheMesh = (line: string, i: number) =>
-      lines[i - 1] === "Mesh quality gate (SPEC 4.3)" ||
-      (i > gateTable && i < metricsTable && /^(Fail|Warn)$/.test(line)) ||
-      line.startsWith("Rows of the quality gate that counted") ||
-      line.startsWith("Quadratic elements are curved onto the model");
-    const verdicts = lines.filter((line, i) => /\b(PASS|FAIL)\b|compliant/i.test(line) && !aboutTheMesh(line, i));
-    expect(verdicts).toEqual([]);
+    // The mesh's quality limits are said of the mesh, without a verdict word (M20.9a, ADR-232).
+    expect(lines[lines.indexOf("Mesh quality limits") + 1]).toBe("No element outside the mesh quality limits");
+    expect(text).not.toMatch(/\b(PASS|FAIL)\b|compliant/i);
     const media = execFileSync("unzip", ["-l", path], { encoding: "utf-8" });
     expect(media.match(/word\/media\/\S+\.png/g) ?? []).toHaveLength(3);
   });

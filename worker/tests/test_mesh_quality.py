@@ -241,6 +241,25 @@ def test_the_warn_lines() -> None:
     assert (graded["verdict"], graded["warnedElements"]) == ("warn", 5)
 
 
+def test_a_missing_value_on_a_warning_row_warns() -> None:
+    """Nothing passes silently (ADR-232): a metric Gmsh could not measure (the engine gives NaN)
+    warns the element on that row; skewness and shape factor are rows of tetrahedra only, so a
+    hexahedron, which has none, is not warned by them."""
+    nan = math.nan
+    for metric, row in [
+        ("skewness", "skewness_warn"),
+        ("shape_factor", "shape_factor_warn"),
+        ("min_angle", "min_angle_warn"),
+        ("max_angle", "max_angle_warn"),
+    ]:
+        graded = gate(measured_with(**{metric: [nan]}), 0, 0)
+        assert (graded["verdict"], counts(graded)) == ("warn", {row: 1}), metric
+    graded = gate(measured_with(aspect=[nan]), 0, 0)
+    assert counts(graded) == {"aspect_warn": 1, "aspect_hard": 1}
+    graded = gate(measured_with(skewness=[nan], shape_factor=[nan], shape=["hexahedron"]), 0, 0)
+    assert graded["verdict"] == "pass"
+
+
 def test_hexahedra_have_their_own_angles() -> None:
     graded = gate(
         measured_with(min_angle=[9.9, 10.0, 7.0], max_angle=[160.1, 160.0, 165.0],

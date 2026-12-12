@@ -411,7 +411,7 @@ class _Builder:
                 ["Mean element shape (gamma)", format_number(quality.shape_mean)],
                 ["Smallest scaled Jacobian", format_number(quality.jacobian_min)],
             ]
-        rows.append(["Mesh quality gate (SPEC 4.3)", self.gate_verdict(quality)])
+        rows.append(["Mesh quality limits", self.gate_verdict(quality)])
         blocks: list[Block] = [Table("Mesh", ["Item", "Value"], rows, [1, 2])]
         blocks += self.gate_blocks(quality)
         local = self.spec.mesh.local or []
@@ -445,21 +445,27 @@ class _Builder:
         return blocks
 
     def gate_verdict(self, quality: MeshQuality | None) -> str:
-        """The verdict of the mesh's quality gate (M20.9a), which describes the mesh and never
-        the design, and the acknowledgement of a warned mesh that the run records."""
+        """What the mesh's quality limits found (M20.9a), said of the mesh and never of the
+        design, without a verdict word (CLAUDE.md), and the acknowledgement of warned elements
+        that the run records."""
         gate = None if quality is None else quality.gate
         if gate is None:
-            return "Not graded: the mesh was made before the quality gate"
-        verdict = _value(gate.verdict).upper()
-        if verdict == "WARN":
+            return "Not checked: the mesh was made before the quality limits were checked"
+        verdict = _value(gate.verdict)
+        if verdict == "fail":
+            return (
+                f"{gate.failed_elements:,} elements outside the limits that block a run, "
+                "so the mesh cannot be solved"
+            )
+        if verdict == "warn":
             acknowledged = self.run.mesh.warnings_acknowledged is True
             when = ", acknowledged when the run started" if acknowledged else ""
-            return f"WARN ({gate.warned_elements:,} elements warned{when})"
-        return verdict
+            return f"{gate.warned_elements:,} elements outside the warning limits{when}"
+        return "No element outside the mesh quality limits"
 
     def gate_blocks(self, quality: MeshQuality | None) -> list[Block]:
-        """The gate's rows with their counts, the warned and failed ones first named, the
-        statistics of each metric, and what the curving rule did (SPEC 4.11, 12.2 row 9)."""
+        """The quality limits with their counts, those that counted named first, the statistics
+        of each metric, and what the curving rule did (SPEC 4.11, 12.2 row 9)."""
         if quality is None or quality.gate is None:
             return []
         gate = quality.gate
@@ -468,20 +474,21 @@ class _Builder:
         if counted:
             blocks.append(
                 Paragraph(
-                    "Rows of the quality gate that counted elements or nodes: "
+                    "Mesh quality limits that counted elements or nodes: "
                     + "; ".join(
-                        f"{r.label} ({_value(r.level)}, {r.count:,} {_value(r.unit)})"
+                        f"{r.label} ({GATE_LEVELS[_value(r.level)].lower()}, "
+                        f"{r.count:,} {_value(r.unit)})"
                         for r in counted
                     )
-                    + ". The gate describes the mesh, not the design."
+                    + ". The limits describe the mesh, not the design."
                 )
             )
         blocks.append(
             Table(
-                "Mesh quality gate",
-                ["Row", "Level", "Count"],
+                "Mesh quality limits",
+                ["Limit", "Outside it", "Count"],
                 [
-                    [r.label, _value(r.level).capitalize(), f"{r.count:,} {_value(r.unit)}"]
+                    [r.label, GATE_LEVELS[_value(r.level)], f"{r.count:,} {_value(r.unit)}"]
                     for r in gate.rules
                 ],
                 [3, 1, 1],
@@ -512,8 +519,8 @@ class _Builder:
                 Paragraph(
                     "Quadratic elements are curved onto the model: "
                     f"{curving.curved:,} tetrahedra are curved; "
-                    f"{curving.straightened:,} were given straight edges because they would fail "
-                    "the gate only when curved; "
+                    f"{curving.straightened:,} were given straight edges because only their "
+                    "curved shape was below the Jacobian ratio limit; "
                     f"{curving.over_limit:,} kept their curved edges because straightening them "
                     "would move a boundary node farther than a fifth of its edge or 0.5 % of its "
                     "body's diagonal, whichever is smaller; the largest move of a boundary node is "
@@ -974,6 +981,9 @@ class _Builder:
 
 
 #: The quality metrics of a mesh as the report names them (M20.9a); the volume is left out.
+# What being outside a quality limit means for a run (SPEC 4.3), in place of the levels' names.
+GATE_LEVELS = {"fail": "Blocks a run", "warn": "Needs acknowledgement"}
+
 METRIC_NAMES = {
     "jacobian": "Jacobian ratio",
     "scaled_jacobian": "Scaled Jacobian",

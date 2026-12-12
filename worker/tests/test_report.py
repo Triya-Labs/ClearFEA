@@ -598,37 +598,45 @@ def gated(verdict: str, acknowledged: bool = False) -> dict[str, Any]:  # M20.9a
     return params
 
 
-def test_the_mesh_section_names_the_gate_verdict_and_its_rows() -> None:
+def test_the_mesh_section_says_what_the_quality_limits_found() -> None:
     text = texts(build(gated("warn", acknowledged=True)))
     assert (
-        "Mesh quality gate (SPEC 4.3) | WARN (3 elements warned, acknowledged when the run started)"
-        in text
+        "Mesh quality limits | 3 elements outside the warning limits, acknowledged when the run "
+        "started" in text
     )
-    assert "Skewness above 0.9 (tetrahedra) (warn, 3 elements)" in text
-    assert "The gate describes the mesh, not the design." in text
-    assert "Skewness above 0.9 (tetrahedra) | Warn | 3 elements" in text
-    assert "Jacobian ratio below 0.025, or not positive | Fail | 0 elements" in text
+    assert "Skewness above 0.9 (tetrahedra) (needs acknowledgement, 3 elements)" in text
+    assert "The limits describe the mesh, not the design." in text
+    assert "Limit | Outside it | Count" in text
+    assert "Skewness above 0.9 (tetrahedra) | Needs acknowledgement | 3 elements" in text
+    assert "Jacobian ratio below 0.025, or not positive | Blocks a run | 0 elements" in text
     assert "Jacobian ratio (tetrahedron) | 567 | 0.41 | 0.93 | 1" in text
     assert "120 tetrahedra are curved; 2 were given straight edges" in text
     assert "the largest move of a boundary node is 0.4 mm." in text
-    assert "Mesh quality gate (SPEC 4.3) | PASS" in texts(build(gated("pass")))
-    assert "Mesh quality gate (SPEC 4.3) | WARN (3 elements warned)" in texts(build(gated("warn")))
+    passed = texts(build(gated("pass")))
+    assert "Mesh quality limits | No element outside the mesh quality limits" in passed
+    warned = texts(build(gated("warn")))
+    assert "Mesh quality limits | 3 elements outside the warning limits\n" in warned
+    failed = texts(build(gated("fail")))
+    assert (
+        "Mesh quality limits | 2 elements outside the limits that block a run, so the mesh "
+        "cannot be solved" in failed
+    )
 
 
-def test_a_mesh_made_before_the_gate_is_not_graded() -> None:
+def test_a_mesh_made_before_the_gate_is_not_checked() -> None:
     text = texts(build(static_params()))
     assert (
-        "Mesh quality gate (SPEC 4.3) | Not graded: the mesh was made before the quality gate"
-        in text
+        "Mesh quality limits | Not checked: the mesh was made before the quality limits were "
+        "checked" in text
     )
     assert "Mesh quality metrics" not in text
 
 
-def test_a_verdict_word_is_only_ever_the_meshs() -> None:
-    # SPEC 4.11 and 12.2 row 9: the gate's verdict is about the mesh, and it is the only verdict
-    # word in the report; the results stay numbers only.
+def test_no_verdict_word_in_the_report_whatever_the_mesh() -> None:
+    # CLAUDE.md: no verdict as a result in a report. SPEC 4.11's verdict on the mesh is said in
+    # words about the mesh, and no spec section is cited.
     for verdict in ("pass", "warn", "fail"):
-        lines = texts(build(gated(verdict))).splitlines()
+        text = texts(build(gated(verdict)))
         for word in ("PASS", "FAIL", "WARN", "compliant", "acceptable", "OK"):
-            hits = [line for line in lines if re.search(rf"\b{word}\b", line)]
-            assert all(line.startswith("Mesh quality gate (SPEC 4.3) | ") for line in hits), hits
+            assert re.search(rf"\b{word}\b", text) is None, (verdict, word)
+        assert "SPEC" not in text

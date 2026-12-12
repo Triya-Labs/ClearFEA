@@ -16,9 +16,9 @@
 // within their tolerance, hold no pass, fail, compliant or the like.
 //
 // The mesh's quality gate (M20.9a, SPEC 4.3, 4.11, ADR-232) grades the mesh, never the design: the
-// web app writes no verdict word in capitals (the report's mesh section alone prints the mesh's
-// verdict, held by the worker's report tests), and every sentence of the gate's messages that says
-// pass, fail or the like says it of the mesh.
+// web app writes no verdict word in capitals (the report says what the limits found in words about
+// the mesh, held by the worker's report tests and E-05), and every sentence of the gate's messages
+// that says pass, fail or the like says it of the mesh.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
