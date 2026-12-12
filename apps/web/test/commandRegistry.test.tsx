@@ -41,12 +41,12 @@ const CATALOGUE: readonly (readonly [
   ["geometry.iges", "prepare", "Geometry", "Import", "IGES", 1, null, "Phase 1", "greyed"],
   ["geometry.stl", "prepare", "Geometry", "Import", "STL with wrap", 1, null, "Phase 2", "greyed"],
   ["geometry.bodies", "prepare", "Geometry", "Inspect", "Bodies", 1, null, null, "built"],
-  ["geometry.check", "prepare", "Geometry", "Inspect", "Check geometry", 1, null, null, "greyed"],
-  ["geometry.small", "prepare", "Geometry", "Inspect", "Small features", 1, null, null, "greyed"],
+  ["geometry.check", "prepare", "Geometry", "Inspect", "Check geometry", 1, null, null, "built"],
+  ["geometry.small", "prepare", "Geometry", "Inspect", "Small features", 1, null, null, "built"],
   ["geometry.measure", "prepare", "Geometry", "Inspect", "Measure", 1, null, null, "built"],
   ["geometry.mass", "prepare", "Geometry", "Inspect", "Mass properties", 1, null, null, "built"],
-  ["geometry.heal", "prepare", "Geometry", "Heal", "Healing options", 2, null, null, "greyed"],
-  ["geometry.reimport", "prepare", "Geometry", "Heal", "Re-import with options", 2, null, null, "greyed"],
+  ["geometry.heal", "prepare", "Geometry", "Heal", "Healing options", 2, null, null, "built"],
+  ["geometry.reimport", "prepare", "Geometry", "Heal", "Re-import with options", 2, null, null, "built"],
   ["geometry.split", "prepare", "Geometry", "Prepare", "Split by plane", 1, null, null, "greyed"],
   ["geometry.imprint", "prepare", "Geometry", "Prepare", "Imprint", 1, null, null, "greyed"],
   ["geometry.share", "prepare", "Geometry", "Prepare", "Share topology", 2, null, null, "greyed"],
@@ -412,6 +412,10 @@ describe("the command registry in the four workspaces", () => {
   const BUILT_SINCE = [
     "geometry.measure", // M20.10e
     "geometry.mass", // M20.10e
+    "geometry.check", // M20.10a
+    "geometry.small", // M20.10a
+    "geometry.heal", // M20.10a
+    "geometry.reimport", // M20.10a
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {

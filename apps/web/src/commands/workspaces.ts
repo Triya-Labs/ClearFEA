@@ -97,10 +97,15 @@ export type Place = { workspace: Workspace; tab: string };
  * watched, until then. The project's list of simulations and a simulation's own row span all
  * four, so they belong to none and leave the workspace as it is.
  */
+/** The panels of the geometry shown, opened from the Geometry tab's Inspect and Heal groups (M20.10a). */
+export const GEOMETRY_PANELS: readonly string[] = ["check", "small", "healing", "reimport"];
+
 export function placeOf(item: string, spec: SimulationSpec | null, runHasResults: boolean): Place | null {
   const at = (workspace: Workspace, tab: string): Place => ({ workspace, tab });
   if (item === "simulations" || item === "simulation") return null;
   if (item === "geometry" || item === "bodies" || bodyOf(item) !== null || item === "coordinates") return at("prepare", "Geometry");
+  // The geometry's own panels (M20.10a).
+  if (GEOMETRY_PANELS.includes(item)) return at("prepare", "Geometry");
   if (item === "meshes" || item === "mesh") return at("prepare", "Mesh");
   if (item === "analysis") return at("model", "Analysis");
   if (item === "bonds") return at("model", "Connections");

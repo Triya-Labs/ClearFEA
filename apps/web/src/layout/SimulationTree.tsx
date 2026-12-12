@@ -117,6 +117,15 @@ export const geometryMarks: Record<GeometryStatus, Mark> = {
   failed: "error",
 };
 
+/**
+ * A geometry's mark: its import's state, and an error where the geometry check found one that
+ * stops a simulation (SPEC 3.2, M20.10a; `block` is known for the geometry shown only).
+ */
+export function geometryStatusOf(geometry: GeometryView, block: string | null = null): ItemStatus {
+  if (geometry.status === "ready" && block !== null) return { mark: "error", notes: [block] };
+  return { mark: geometryMarks[geometry.status], notes: geometry.status === "failed" && geometry.problem ? [geometry.problem] : [] };
+}
+
 function Row({
   id,
   label,
@@ -201,6 +210,7 @@ export function SimulationTree({
   onPickGeometry,
   onPickSimulation,
   onStart,
+  startBlock = null,
   starting,
   startProblem,
   units,
@@ -231,6 +241,8 @@ export function SimulationTree({
   /** Opens one of the project's simulations, with its geometry. */
   onPickSimulation: (id: string) => void;
   onStart: () => void;
+  /** Why a simulation cannot be set up on the geometry shown (SPEC 3.2, M20.10a), or null. */
+  startBlock?: string | null;
   starting: boolean;
   startProblem?: string;
   /** Shown under the tree. */
@@ -312,10 +324,8 @@ export function SimulationTree({
       warned={warned?.has(id)}
     />
   );
-  const geometryStatus = (listed: GeometryView): ItemStatus => {
-    const shown = geometry?.id === listed.id ? geometry : listed;
-    return { mark: geometryMarks[shown.status], notes: shown.status === "failed" && shown.problem ? [shown.problem] : [] };
-  };
+  const geometryStatus = (listed: GeometryView): ItemStatus =>
+    geometry?.id === listed.id ? geometryStatusOf(geometry, startBlock) : geometryStatusOf(listed);
   return (
     <nav ref={nav} className="pane pane-tree" aria-label="Simulation tree">
       <div className="tree-head">
@@ -449,13 +459,19 @@ export function SimulationTree({
       )}
       {setup.kind === "absent" && (
         <div className="tree-note">
-          <button type="button" onClick={onStart} disabled={starting}>
+          <button type="button" onClick={onStart} disabled={starting || startBlock !== null}>
             Start setup
           </button>
-          <p className="field-hint">
-            Starts a simulation on {geometry?.name ?? "the geometry"}. The geometry's length unit is locked once the setup
-            starts.
-          </p>
+          {startBlock !== null ? (
+            <p className="form-problem" role="alert">
+              {startBlock}
+            </p>
+          ) : (
+            <p className="field-hint">
+              Starts a simulation on {geometry?.name ?? "the geometry"}. The geometry's length unit is locked once the setup
+              starts.
+            </p>
+          )}
           {startProblem && (
             <p className="form-problem" role="alert">
               {startProblem}

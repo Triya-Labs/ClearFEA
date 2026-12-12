@@ -3795,7 +3795,7 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     expect(status().getByRole("button", { name: /^Messages: / })).toBeTruthy();
     // The run's record gives the engine versions.
     await waitFor(() => expect(status().getByTestId("status-engines").textContent).toBe("CalculiX 2.21 · Gmsh 4.15.2"));
-    expect(dock().getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Messages", "Log"]);
+    expect(dock().getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Messages", "Issues", "Log"]);
     expect(dock().queryByRole("tabpanel")).toBeNull();
   });
 
@@ -4524,5 +4524,78 @@ describe("command search (M19.10)", () => {
     fireEvent.change(field(), { target: { value: "elastic" } });
     expect(dialog.queryAllByRole("option")).toHaveLength(0);
     expect(dialog.getByText(/in Simple mode/)).toBeTruthy();
+  });
+});
+
+describe("the geometry check in the workbench (M20.10a)", () => {
+  const ribbon = () => within(screen.getByRole("toolbar", { name: "Ribbon" }));
+  const dock = () => within(screen.getByRole("region", { name: "Dock" }));
+  const row = (check: string, items: { bodies?: number[]; faces?: number[]; edges?: number[]; text: string }[] = []) => ({
+    check,
+    severity: check === "invalid_shape" || check === "open_sheet" ? "error" : check === "gaps" ? "info" : "warning",
+    status: "checked",
+    threshold: null,
+    count: items.length,
+    blocks: (check === "invalid_shape" || check === "open_sheet") && items.length > 0,
+    value: check === "tolerance" ? 1e-7 : null,
+    note: null,
+    items: items.map((item) => ({ bodies: [], faces: [], edges: [], value: null, ...item })),
+  });
+  const checked = (invalid: boolean) => ({
+    ...topology,
+    healing: {
+      options: { fixDegenerated: false, fixSmallEdges: false, fixSmallFaces: false, sewFaces: false, makeSolids: false },
+      before: { bodies: 1, faces: 2, edges: 2 },
+      after: { bodies: 1, faces: 2, edges: 2 },
+    },
+    check: {
+      blocked: invalid,
+      checks: [
+        row("invalid_shape", invalid ? [{ bodies: [1], faces: [7], text: "Body 1 intersects itself." }] : []),
+        row("open_sheet"),
+        row("small_edges", [{ edges: [6], text: "Edge 6 is shorter than the small-edge length." }]),
+        row("small_faces"),
+        row("tolerance"),
+        row("interferences"),
+        row("gaps"),
+        row("validation_properties"),
+      ],
+    },
+    smallFeatures: [{ kind: "short_edge", tag: 6, value: 0.0001, threshold: 0.0004, hint: "Collapse it or accept it." }],
+  });
+
+  it("stops Start setup on an error, opens Check geometry from the ribbon and shows what a finding names", async () => {
+    serve(routes([], { "GET /api/geometries/g1/topology": { status: 200, json: checked(true) } }));
+    render(<App />);
+    const start = (await screen.findByRole("button", { name: "Start setup" })) as HTMLButtonElement;
+    expect(start.disabled).toBe(true);
+    expect(tree().getByRole("alert").textContent).toMatch(/found an error \(invalid shape\)/);
+    expect(tree().getByRole("button", { name: "bracket.step, has a problem" })).toBeTruthy();
+    fireEvent.click(ribbon().getByRole("button", { name: "Check geometry" }));
+    const panel = within(await screen.findByRole("region", { name: "Check geometry" }));
+    fireEvent.click(panel.getAllByRole("button", { name: "Show" })[0] as HTMLElement);
+    // Body 1's faces with face 7: every face of the body.
+    expect(scene.selections.at(-1)).toEqual([3, 7]);
+    fireEvent.click(panel.getAllByRole("button", { name: "Show" })[1] as HTMLElement);
+    expect(scene.edgeSelections.at(-1)).toEqual([6]);
+    // The same findings are the dock's Issues.
+    fireEvent.click(dock().getByRole("tab", { name: "Issues, 2" }));
+    expect(dock().getByRole("table", { name: "Issues" }).textContent).toMatch(/Body 1 intersects itself/);
+    // Heal opens Re-import with options with its options on.
+    fireEvent.click(panel.getByRole("button", { name: "Heal" }));
+    const reimport = within(await screen.findByRole("region", { name: "Re-import with options" }));
+    expect((reimport.getByRole("checkbox", { name: /Fix degenerated/ }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("lists the small features and lets a clean geometry start its setup", async () => {
+    serve(routes([], { "GET /api/geometries/g1/topology": { status: 200, json: checked(false) } }));
+    render(<App />);
+    const start = (await screen.findByRole("button", { name: "Start setup" })) as HTMLButtonElement;
+    expect(start.disabled).toBe(false);
+    fireEvent.click(ribbon().getByRole("button", { name: "Small features" }));
+    const panel = within(await screen.findByRole("region", { name: "Small features" }));
+    fireEvent.click(panel.getByRole("button", { name: "Short edge 6" }));
+    expect(scene.edgeSelections.at(-1)).toEqual([6]);
+    expect(panel.getByText("Collapse it or accept it.")).toBeTruthy();
   });
 });
