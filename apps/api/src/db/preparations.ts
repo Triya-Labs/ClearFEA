@@ -50,6 +50,12 @@ export interface Preparation {
   size: number | null;
   bbox: BoundingBox | null;
   createdAt: string;
+  /**
+   * The name its user gave it (M20.10b, migration 0057, ADR-233), kept beside the preparation,
+   * which never changes; null where it has none and is called by its number and last step. Read by
+   * `preparationHistory` only: null from every other reader.
+   */
+  name: string | null;
 }
 
 interface PreparationRow {
@@ -67,6 +73,7 @@ interface PreparationRow {
   size: number | null;
   bbox: string | null;
   created_at: string;
+  name?: string | null;
 }
 
 function toPreparation(row: PreparationRow): Preparation {
@@ -85,6 +92,7 @@ function toPreparation(row: PreparationRow): Preparation {
     size: row.size,
     bbox: row.bbox === null ? null : JSON.parse(row.bbox),
     createdAt: row.created_at,
+    name: row.name ?? null,
   };
 }
 
@@ -222,8 +230,9 @@ export interface PreparationHistory {
 export async function preparationHistory(db: D1Database, userId: string, geometryId: string): Promise<PreparationHistory> {
   const { results } = await db
     .prepare(
-      `SELECT p.*, g.current_preparation_id AS current_id FROM preparations p
+      `SELECT p.*, g.current_preparation_id AS current_id, n.name AS name FROM preparations p
          JOIN geometries g ON g.id = p.geometry_id AND g.space_id = p.space_id
+         LEFT JOIN preparation_names n ON n.preparation_id = p.id AND n.space_id = p.space_id
         WHERE p.geometry_id = ?1 AND p.space_id = ?2 ORDER BY p.number`,
     )
     .bind(geometryId, scope(userId, "read"))
@@ -252,6 +261,44 @@ export async function makeCurrent(db: D1Database, userId: string, geometryId: st
     .bind(preparationId, geometryId, scope(userId, "write"))
     .run();
   return changed.meta.changes === 1;
+}
+
+/**
+ * Names one of the geometry's preparations (M20.10b, ADR-210 reading 2: F2 renames one), or takes
+ * its name away with null, so that it is called by its number and last step again. The name is a
+ * row of its own (migration 0057): the preparation itself never changes. False when the geometry or
+ * the preparation is not the user's, or the preparation is of another geometry.
+ */
+export async function namePreparation(
+  db: D1Database,
+  userId: string,
+  geometryId: string,
+  preparationId: string,
+  name: string | null,
+): Promise<boolean> {
+  const space = scope(userId, "write");
+  const own = await db
+    .prepare(
+      `SELECT p.id FROM preparations p JOIN geometries g ON g.id = p.geometry_id AND g.space_id = p.space_id
+        WHERE p.id = ?1 AND p.geometry_id = ?2 AND p.space_id = ?3`,
+    )
+    .bind(preparationId, geometryId, space)
+    .first<{ id: string }>();
+  if (own === null) return false;
+  if (name === null) {
+    await db.prepare("DELETE FROM preparation_names WHERE preparation_id = ?1 AND space_id = ?2").bind(preparationId, space).run();
+    return true;
+  }
+  await db
+    .prepare(
+      `INSERT INTO preparation_names (preparation_id, owner_id, space_id, name) VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT (preparation_id) DO UPDATE
+          SET name = excluded.name, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE preparation_names.space_id = excluded.space_id`,
+    )
+    .bind(preparationId, userId, space, name)
+    .run();
+  return true;
 }
 
 /** The id of the preparation one of the user's prepare jobs made, or null while it has made none. */

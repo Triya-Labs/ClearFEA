@@ -439,12 +439,24 @@ class MakeCurrentRequest(BaseModel):
     preparation_id: Annotated[str, Field(alias="preparationId", max_length=100, min_length=1)]
 
 
+class NamePreparationRequest(BaseModel):
+    """
+    Body of PUT /api/geometries/{id}/preparations/{preparationId}/name (M20.10b, ADR-210 reading 2, ADR-233): the name to call the preparation by, or null to call it by its number and last step again. Answered with the PreparationListResponse.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    name: Annotated[str | None, Field(max_length=100, min_length=1)]
+
+
 type Bbox = Annotated[list[float], Field(max_length=6, min_length=6)]
 
 
 class PreparationView(BaseModel):
     """
-    A preparation of a geometry as its owner sees it (SPEC 3.8 rule 8). recipe: its steps, as applied; null for a first preparation, whose recipe is its import's own (its healing options, no other step). jobId: the job that made it, the import's for a first one; null for a copy. current: whether it is the geometry's current preparation. Counts, size (the box's diagonal, metres) and box (metres) are its result's.
+    A preparation of a geometry as its owner sees it (SPEC 3.8 rule 8). recipe: its steps, as applied; null for a first preparation, whose recipe is its import's own (its healing options, no other step). jobId: the job that made it, the import's for a first one; null for a copy. current: whether it is the geometry's current preparation. Counts, size (the box's diagonal, metres) and box (metres) are its result's. name: the name its user gave it (M20.10b, ADR-233); absent or null where it has none, and it is called by its number and last step ("Preparation 2 · Split by plane").
     """
 
     model_config = ConfigDict(
@@ -462,6 +474,7 @@ class PreparationView(BaseModel):
     size: float | None
     bbox: Bbox | None
     created_at: Annotated[str, Field(alias="createdAt")]
+    name: Annotated[str | None, Field(max_length=100, min_length=1)] = None
 
 
 class PreparationListResponse(BaseModel):

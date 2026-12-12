@@ -527,6 +527,10 @@ const ROUTES: Record<string, Route> = {
     area: "owned",
     owned: (i) => ({ path: `${g(i)}/preparations/current`, json: { preparationId: i.preparedId } }),
   },
+  "PUT /api/geometries/:id/preparations/:preparationId/name": {
+    area: "owned",
+    owned: (i) => ({ path: `${g(i)}/preparations/${i.preparedId}/name`, json: { name: "Halved" } }),
+  },
   "GET /api/geometries/:id/preparations/:preparationId/topology": {
     area: "owned",
     owned: (i) => ({ path: `${g(i)}/preparations/${i.preparedId}/topology` }),

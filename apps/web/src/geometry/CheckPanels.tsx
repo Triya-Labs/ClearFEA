@@ -22,6 +22,7 @@ import type { ApiResult } from "../api/request";
 import { useMode } from "../commands/modes";
 import { usePolling, waitChanged } from "../jobs/usePolling";
 import { MachineStartNote } from "../jobs/MachineStartNote";
+import { preparationName } from "./preparations";
 import { SeverityIcon } from "../layout/Dock";
 import { short, type SizeUnits, useSizeUnits } from "../units/sizes";
 import {
@@ -426,6 +427,8 @@ export function ReimportPanel({
   preset,
   onShow,
   onSignedOut,
+  onMade,
+  onCurrentChange,
 }: {
   geometryId: string;
   topology: Topology;
@@ -433,6 +436,10 @@ export function ReimportPanel({
   preset: Partial<HealingOptions>;
   onShow: (target: Target) => void;
   onSignedOut: (problem: string) => void;
+  /** An applied heal made this preparation (M20.10b): the workbench lists it and opens its mapping reports. */
+  onMade?: (preparationId: string) => void;
+  /** Going back made another preparation current (M20.10b): the tree and the history read it again. */
+  onCurrentChange?: () => void;
 }) {
   const imported = topology.healing?.options ?? NO_HEALING;
   const [options, setOptions] = useState(() => withPreset(imported, preset));
@@ -475,6 +482,8 @@ export function ReimportPanel({
     return { changed, retryAfter: followed.wait?.retryAfter };
   });
 
+  const madeRef = useRef(onMade);
+  madeRef.current = onMade;
   // Once an applied recipe has made its preparation, read its number and its own check.
   const madeId = answer !== null && !answer.preview ? answer.preparationId : null;
   useEffect(() => {
@@ -485,6 +494,7 @@ export function ReimportPanel({
       const listed = checkRef.current(list);
       const read = checkRef.current(own);
       setMade({ preparation: listed?.preparations.find((p) => p.id === madeId) ?? null, topology: read });
+      madeRef.current?.(madeId);
     });
     return () => {
       current = false;
@@ -516,7 +526,10 @@ export function ReimportPanel({
     setBusy(true);
     const list = check(await makeCurrent(geometryId, before.id));
     setBusy(false);
-    if (list !== null) setWentBack(true);
+    if (list !== null) {
+      setWentBack(true);
+      onCurrentChange?.();
+    }
   }
 
   const result = answer === null ? null : prepareResultOf(answer);
@@ -650,7 +663,7 @@ function MadePreparation({
   const block = topology === null ? null : simulationBlock(topology);
   return (
     <section className="reimport-outcome" aria-label="New preparation">
-      <h3 className="pane-subtitle">{preparation === null ? "New preparation" : `Preparation ${preparation.number} · Heal`}</h3>
+      <h3 className="pane-subtitle">{preparation === null ? "New preparation" : preparationName(preparation)}</h3>
       {rows !== null && (
         <p className="field-hint">
           Its check:{" "}
@@ -661,18 +674,18 @@ function MadePreparation({
         </p>
       )}
       <p className="field-hint">
-        New simulations are still set up on the model as imported, which the viewer shows, until a simulation can be moved
-        to another preparation.
+        New simulations are still set up on the model as imported. Each simulation set up on this geometry opens its mapping
+        report, which moves it to this preparation when accepted.
       </p>
       {before !== null &&
         (wentBack ? (
           <p className="field-hint" role="status">
-            Preparation {before.number} is current again.
+            {preparationName(before)} is current again.
           </p>
         ) : (
           <div className="field-actions">
             <button type="button" disabled={busy} onClick={onGoBack}>
-              Go back to Preparation {before.number}
+              Go back to {preparationName(before)}
             </button>
           </div>
         ))}

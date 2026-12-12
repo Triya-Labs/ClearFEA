@@ -1385,6 +1385,10 @@ export interface MeshView {
   id: string;
   geometryId: string;
   /**
+   * The preparation of the geometry it was made from (M20.4b), whose tags its surface carries; null for a mesh made before preparations or whose preparation is gone, read as the model as imported (M20.10b, ADR-233). Absent from a server from before M20.10b.
+   */
+  preparationId?: string | null;
+  /**
    * A Quantity, or null until the user has entered it.
    */
   size: Quantity | null;

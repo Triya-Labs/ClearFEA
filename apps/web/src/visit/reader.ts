@@ -61,6 +61,9 @@ const READS: readonly [RegExp, (match: RegExpExecArray) => Read][] = [
   [/^\/api\/geometries(\?projectId=[^&]*)?$/, () => ({ kind: "route", path: "geometry", shape: (json) => ({ geometries: [field(json, "geometry")] }) })],
   [new RegExp(`^/api/geometries/${ID}$`), () => ({ kind: "route", path: "geometry" })],
   [new RegExp(`^/api/geometries/${ID}/(topology|display)$`), (m) => ({ kind: "route", path: `geometry/${m[1]}` })],
+  // An example is set up on its geometry's first preparation, whose files are the geometry's (M20.10b).
+  [new RegExp(`^/api/geometries/${ID}/preparations/${ID}/(topology|display)$`), (m) => ({ kind: "route", path: `geometry/${m[1]}` })],
+  [new RegExp(`^/api/geometries/${ID}/preparations$`), () => ({ kind: "answer", json: { preparations: [], currentPreparationId: null } })],
   [
     /^\/api\/simulations\?(projectId|geometryId)=[^&]*$/,
     () => ({ kind: "route", path: "simulation", shape: (json) => ({ simulations: [field(json, "simulation")] }) }),
@@ -68,10 +71,13 @@ const READS: readonly [RegExp, (match: RegExpExecArray) => Read][] = [
   [new RegExp(`^/api/simulations/${ID}$`), () => ({ kind: "route", path: "simulation" })],
   [new RegExp(`^/api/simulations/${ID}/(views|report-options)$`), (m) => ({ kind: "route", path: `simulation/${m[1]}` })],
   [new RegExp(`^/api/simulations/${ID}/mesh$`), () => ({ kind: "route", path: "mesh", shape: (json) => ({ mesh: field(json, "mesh") }) })],
+  [new RegExp(`^/api/simulations/${ID}/mappings$`), () => ({ kind: "answer", json: { reports: [] } })],
   [new RegExp(`^/api/simulations/${ID}/meshes$`), () => ({ kind: "route", path: "mesh", shape: namedMeshList })],
   [new RegExp(`^/api/simulations/${ID}/runs$`), () => ({ kind: "route", path: "run", shape: (json) => ({ runs: [field(json, "run")] }) })],
   [new RegExp(`^/api/simulations/${ID}/estimate(\\?.*)?$`), () => ({ kind: "route", path: "run", shape: storedEstimate })],
   [new RegExp(`^/api/meshes/${ID}/display$`), () => ({ kind: "route", path: "mesh/display" })],
+  // The stored run's mesh, the only one an example has, with the preparation its surface is of.
+  [new RegExp(`^/api/meshes/${ID}$`), () => ({ kind: "route", path: "mesh" })],
   [new RegExp(`^/api/runs/${ID}$`), () => ({ kind: "route", path: "run" })],
   [new RegExp(`^/api/runs/${ID}/(surface|fields|mesh|nodes)(\\?.*)?$`), (m) => ({ kind: "route", path: `run/${m[1]}${m[2] ?? ""}` })],
   [new RegExp(`^/api/runs/${ID}/files/(${ID})(\\?download=1)?$`), (m) => ({ kind: "route", path: `run/files/${m[1]}${m[2] ?? ""}` })],

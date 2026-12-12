@@ -78,6 +78,7 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchDisplayMesh, fetchTopology } from "../api/geometries";
+import { fetchPreparationDisplay, fetchPreparationTopology } from "../api/preparations";
 import { fetchMeshDisplay } from "../api/meshes";
 import type { ApiResult } from "../api/request";
 import { fetchRunFields, fetchRunMesh, fetchRunNodeField, fetchRunSurface } from "../api/runs";
@@ -172,7 +173,8 @@ export type Deformation = DeformationName;
 
 /** Where the viewer reads a geometry's topology and a run's files from. */
 export interface ViewerSource {
-  topology(geometryId: string): Promise<ApiResult<Topology>>;
+  /** The topology of a preparation of the geometry (M20.10b), or the geometry's own for none. */
+  topology(geometryId: string, preparationId: string | null): Promise<ApiResult<Topology>>;
   runSurface(runId: string): Promise<ApiResult<ArrayBuffer>>;
   runFields(runId: string): Promise<ApiResult<ArrayBuffer>>;
   runMesh(runId: string): Promise<ApiResult<ArrayBuffer>>;
@@ -181,7 +183,8 @@ export interface ViewerSource {
 
 /** The signed-in owner's routes. */
 export const OWNER_SOURCE: ViewerSource = {
-  topology: fetchTopology,
+  topology: (geometryId, preparationId) =>
+    preparationId === null ? fetchTopology(geometryId) : fetchPreparationTopology(geometryId, preparationId),
   runSurface: fetchRunSurface,
   runFields: fetchRunFields,
   runMesh: fetchRunMesh,
@@ -1797,6 +1800,7 @@ export function Viewer({
   tools,
   fullScreen,
   bodies = null,
+  preparationId = null,
 }: {
   /** The geometry to draw; a shared run's page passes what it knows of it (M8.7). */
   geometry: Pick<GeometryView, "id" | "status" | "scaling"> | null;
@@ -1851,6 +1855,13 @@ export function Viewer({
   fullScreen?: { on: boolean; onToggle: () => void };
   /** The setup's names, colours and densities of the bodies (M20.10e); null without a setup. */
   bodies?: ViewerBodies | null;
+  /**
+   * The preparation of the geometry whose tags what is drawn carries (SPEC 3.8, M20.10b): the open
+   * simulation's, a mesh's or a run's mesh's, or the new one while a mapping report is read; its
+   * own display mesh is drawn for the geometry. Null for the geometry's own files, its first
+   * preparation's.
+   */
+  preparationId?: string | null;
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const view = useRef<ModelView | null>(null);
@@ -1945,13 +1956,14 @@ export function Viewer({
   const analysis = viewable && mesh !== null && mesh.status === "ready" && mesh.geometryId === geometry.id ? mesh : null;
   const runId = viewable && result?.run.status === "succeeded" ? result.run.id : null;
   const key = viewable
-    ? `${geometry.id}:${geometry.scaling}:${runId !== null ? `run:${runId}` : (analysis?.id ?? "geometry")}`
+    ? `${geometry.id}:${geometry.scaling}:${runId !== null ? `run:${runId}` : (analysis?.id ?? "geometry")}:${preparationId ?? "first"}`
     : null;
   const id = geometry?.id;
-  // Body tags belong to one geometry.
-  const [bodiesOf, setBodiesOf] = useState(id);
-  if (bodiesOf !== id) {
-    setBodiesOf(id);
+  // Body tags belong to one preparation of one geometry (M20.10b).
+  const tagsOf = `${id}:${preparationId ?? "first"}`;
+  const [bodiesOf, setBodiesOf] = useState(tagsOf);
+  if (bodiesOf !== tagsOf) {
+    setBodiesOf(tagsOf);
     setHiddenBodies(new Set());
     setHiddenOwnFaces(new Set());
   }
@@ -1973,9 +1985,15 @@ export function Viewer({
     const shownMesh = runId === null ? analysisNow.current : null;
     setLoad((was) => (was.kind === "shown" && was.key === key ? was : { kind: "loading" }));
     const surface =
-      runId !== null ? source.runSurface(runId) : shownMesh === null ? fetchDisplayMesh(id) : fetchMeshDisplay(shownMesh.id);
+      runId !== null
+        ? source.runSurface(runId)
+        : shownMesh !== null
+          ? fetchMeshDisplay(shownMesh.id)
+          : preparationId === null
+            ? fetchDisplayMesh(id)
+            : fetchPreparationDisplay(id, preparationId);
     const fields = runId !== null ? source.runFields(runId) : Promise.resolve(null);
-    void Promise.all([surface, source.topology(id), fields]).then(([display, topology, values]) => {
+    void Promise.all([surface, source.topology(id, preparationId), fields]).then(([display, topology, values]) => {
       if (!current) return;
       for (const reply of [display, topology, values]) {
         if (reply === null) continue;
@@ -2004,7 +2022,7 @@ export function Viewer({
     return () => {
       current = false;
     };
-  }, [key, id, runId, source, onSignedOut]);
+  }, [key, id, runId, source, onSignedOut, preparationId]);
 
   const model = load.kind === "shown" ? load.model : null;
   latest.current.bodies = model?.bodies ?? [];
@@ -2534,13 +2552,13 @@ export function Viewer({
   const bendsFound = useRef<{ key: string; bends: Promise<Bends | null> } | null>(null);
   const bendsNow = (): Promise<Bends | null> => {
     if (model === null || id === undefined) return Promise.resolve(null);
-    const of = `${id}:${geometry?.scaling}`;
+    const of = `${id}:${geometry?.scaling}:${preparationId ?? "first"}`;
     if (bendsFound.current?.key === of) return bendsFound.current.bends;
     const drawn = model.analysis === null ? model.mesh : null;
     const bends =
       drawn !== null
         ? Promise.resolve(bendsOf(drawn))
-        : fetchDisplayMesh(id).then((reply) => {
+        : (preparationId === null ? fetchDisplayMesh(id) : fetchPreparationDisplay(id, preparationId)).then((reply) => {
             if (reply.kind === "signedOut") onSignedOut(reply.problem);
             if (reply.kind !== "ok") return null;
             try {

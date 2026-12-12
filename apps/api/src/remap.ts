@@ -180,7 +180,12 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
       found.flatMap(({ tag, resolved, note }) => {
         if (keeps && resolved.status === "unmatched") {
           const lost: Resolved = { status: "ambiguous", by: null, tags: [], candidates: [] };
-          const words = `${entity === "body" ? "Body" : entity === "face" ? "Face" : "Edge"} ${tag} is not in the new preparation, and the rest of this keeps its ${LISTS[entity]}: what it carried would move onto them. Leave it out to confirm, or change the assignment after accepting.`;
+          const lostOne = `${entity === "body" ? "Body" : entity === "face" ? "Face" : "Edge"} ${tag} is not in the new preparation`;
+          // A saved selection carries nothing itself: the items it scopes would keep the rest of it (M20.10b).
+          const words =
+            kind === "selection"
+              ? `${lostOne}, and the rest of this selection keeps its ${LISTS[entity]}: what it scopes would cover the rest only. Leave it out to confirm, or change the selection after accepting.`
+              : `${lostOne}, and the rest of this keeps its ${LISTS[entity]}: what it carried would move onto them. Leave it out to confirm, or change the assignment after accepting.`;
           return record(`${prefix}:${tag}`, kind, itemId, name, meshId, entity, tag, lost, words);
         }
         return record(`${prefix}:${tag}`, kind, itemId, name, meshId, entity, tag, resolved, note);

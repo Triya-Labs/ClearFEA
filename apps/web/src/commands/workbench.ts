@@ -325,7 +325,7 @@ const geometryPanel = (
   name: string,
   tooltip: string,
   icon: LucideIcon,
-  group: "Inspect" | "Heal",
+  group: "Inspect" | "Heal" | "Prepare",
   level: 1 | 2,
 ): WorkbenchCommand =>
   command({
@@ -406,6 +406,18 @@ const reimport = geometryPanel(
   RefreshCw,
   "Heal",
   2,
+);
+
+// Preparations (M20.10b, SPEC 3.8 rule 8): the history of the geometry shown, each preparation with
+// its steps, and going back to any one.
+const preparationsCommand = geometryPanel(
+  "geometry.preparations",
+  "preparations",
+  "Preparations",
+  "Preparations (history): how the geometry was prepared, each preparation with its steps, and going back to one",
+  History,
+  "Prepare",
+  1,
 );
 
 const meshSettings = command({
@@ -619,7 +631,7 @@ const PREPARE: readonly WorkbenchCommand[] = [
   notYet(GEOMETRY_PREPARE, { id: "geometry.defeature", name: "Defeature", icon: Eraser, level: 2, cut: 2 }),
   notYet(GEOMETRY_PREPARE, { id: "geometry.merge", name: "Merge faces", icon: Combine, level: 2, cut: 2 }),
   notYet(GEOMETRY_PREPARE, { id: "geometry.collapse", name: "Collapse edges", icon: Minimize2, level: 2, cut: 2 }),
-  notYet(GEOMETRY_PREPARE, { id: "geometry.preparations", name: "Preparations", full: "Preparations (history)", icon: History }),
+  preparationsCommand,
   planned(GEOMETRY_PREPARE, { id: "geometry.midsurface", name: "Mid-surface", icon: Layers3, block: "Code_Aster block" }),
   planned(GEOMETRY_PREPARE, { id: "geometry.fasteners", name: "Fasteners", icon: Wrench, block: "nonlinear block" }),
   planned(GEOMETRY_PREPARE, { id: "geometry.replace", name: "Replace geometry", icon: Replace, block: "templates block" }),

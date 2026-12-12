@@ -8,7 +8,9 @@
 // so a problem shows at once and a spec the API would refuse is never sent (ADR-026). Changes still
 // in the draft are stored when another simulation opens, when the workbench closes and when the
 // page is left. In the read-only workbench (M19.7b) nothing is stored, and the mode chosen is kept
-// in the page alone: an example's simulation is never written.
+// in the page alone: an example's simulation is never written. Since M20.10b a simulation is
+// opened on the topology of the preparation it is set up on, whose tags its setup names, and
+// `moved` opens it again on its new one once its mapping report is accepted (SPEC 3.8 rule 6).
 
 import {
   checkSimulationSpec,
@@ -22,6 +24,7 @@ import {
 } from "@clearfea/spec";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchTopology } from "../api/geometries";
+import { fetchPreparationTopology } from "../api/preparations";
 import type { ApiResult } from "../api/request";
 import { createSimulation, getSimulation, saveSimulationMode, saveSimulationSpec } from "../api/simulations";
 import { sameSetup } from "./panelContract";
@@ -34,7 +37,19 @@ export type Setup =
   | { kind: "loading" }
   | { kind: "failed"; problem: string }
   | { kind: "absent"; topology: Topology }
-  | { kind: "open"; id: string; spec: SimulationSpec; topology: Topology };
+  | {
+      kind: "open";
+      id: string;
+      spec: SimulationSpec;
+      topology: Topology;
+      /** The preparation it is set up on (SPEC 3.8), whose topology this is; null or absent for one from before preparations. */
+      preparationId?: string | null;
+    };
+
+/** The topology a simulation's setup names: its preparation's, or the geometry's own for none. */
+export function simulationTopology(geometryId: string, preparationId: string | null): Promise<ApiResult<Topology>> {
+  return preparationId === null ? fetchTopology(geometryId) : fetchPreparationTopology(geometryId, preparationId);
+}
 
 export type SaveState =
   | { kind: "saved" }
@@ -91,7 +106,7 @@ export function useSimulation(
     setSave({ kind: "saved" });
     setOverride({ id: view.id, mode: view.mode ?? null });
     setModeProblem(undefined);
-    setSetup({ kind: "open", id: view.id, spec: view.spec, topology: topologyOf });
+    setSetup({ kind: "open", id: view.id, spec: view.spec, topology: topologyOf, preparationId: view.preparationId ?? null });
   }, []);
 
   /**
@@ -130,9 +145,15 @@ export function useSimulation(
     }
     let current = true;
     setSetup({ kind: "loading" });
-    const simulation: Promise<ApiResult<SimulationView> | null> =
-      simulationId === null ? Promise.resolve(null) : getSimulation(simulationId);
-    void Promise.all([simulation, fetchTopology(id)]).then(([loaded, topology]) => {
+    // A simulation is opened on its own preparation's topology (M20.10b); a new one on the
+    // geometry's, which is its first preparation's.
+    const read = async (): Promise<[ApiResult<SimulationView> | null, ApiResult<Topology>]> => {
+      if (simulationId === null) return [null, await fetchTopology(id)];
+      const loaded = await getSimulation(simulationId);
+      if (loaded.kind !== "ok") return [loaded, loaded];
+      return [loaded, await simulationTopology(id, loaded.value.preparationId ?? null)];
+    };
+    void read().then(([loaded, topology]) => {
       if (!current) return;
       for (const result of [loaded, topology]) {
         const problem = result === null ? null : failed(result);
@@ -175,6 +196,27 @@ export function useSimulation(
       return result.value;
     },
     [id, setup, failed, opened],
+  );
+
+  /**
+   * Opens the simulation again as the API now holds it, on the topology of the preparation it is
+   * set up on: after its mapping report is accepted, the simulation is on the new preparation with
+   * its tags re-mapped (SPEC 3.8 rule 6). Its draft was stored before the report was read.
+   */
+  const moved = useCallback(
+    async (view: SimulationView): Promise<boolean> => {
+      if (id === null || openId.current !== view.id) return false;
+      const read = await simulationTopology(id, view.preparationId ?? null);
+      const problem = failed(read);
+      if (problem !== null || read.kind !== "ok") {
+        setSetup({ kind: "failed", problem: problem ?? "The new preparation's topology could not be read." });
+        return false;
+      }
+      if (openId.current !== view.id) return false;
+      opened(view, read.value);
+      return true;
+    },
+    [id, failed, opened],
   );
 
   /** Where the draft stands against the stored setup. */
@@ -261,7 +303,7 @@ export function useSimulation(
   );
 
   const mode = setup.kind === "open" && override?.id === setup.id ? override.mode : null;
-  return { setup, save, start, starting, startProblem, edit, commit, discard, discards, mode, setMode, modeProblem };
+  return { setup, save, start, starting, startProblem, edit, commit, discard, discards, mode, setMode, modeProblem, moved };
 }
 
 /** Why a draft cannot be stored: the schema's check, then the API's own (ADR-026). */
