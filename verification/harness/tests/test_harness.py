@@ -1121,3 +1121,52 @@ def test_sends_the_access_service_token_only_when_both_parts_are_set() -> None:
     ) == {"CF-Access-Client-Id": "id.access", "CF-Access-Client-Secret": "secret"}
     with pytest.raises(ApiError, match="CLEARFEA_ACCESS_CLIENT_SECRET"):
         access_headers({"CLEARFEA_ACCESS_CLIENT_ID": "id.access"})
+
+
+@pytest.mark.parametrize("account", ["verification", "system"])
+def test_tries_a_token_sign_in_again_after_a_server_error_only(
+    monkeypatch: pytest.MonkeyPatch, account: str
+) -> None:
+    """M20.21 (ADR-240): a sign-in the server failed with a 5xx is tried again after a pause, up
+    to three times; a refusal (4xx) is raised at once, and so is the fourth 5xx."""
+    from harness import client as client_module
+    from harness.client import SIGN_IN_PAUSES, ApiError
+
+    monkeypatch.setenv("CLEARFEA_VERIFY_TOKEN", "t" * 40)
+    slept: list[float] = []
+    monkeypatch.setattr(client_module.time, "sleep", slept.append)
+
+    def signs_in(api: client_module.Client) -> None:
+        if account == "system":
+            api.sign_in_system()
+        else:
+            api.sign_in("alice", "alice-local")
+
+    def answering(statuses: list[int]) -> list[str]:
+        asked: list[str] = []
+
+        def send(self: client_module.Client, method: str, path: str, *rest: object) -> bytes:
+            asked.append(f"{method} {path}")
+            status = statuses.pop(0)
+            if status >= 400:
+                raise ApiError(f"{method} {path} answered {status}: no", status)
+            return b"{}"
+
+        monkeypatch.setattr(client_module.Client, "_send", send)
+        return asked
+
+    asked = answering([500, 503, 200])
+    signs_in(client_module.Client("https://example.test"))
+    assert len(asked) == 3 and all(a.startswith("POST /api/session/verification") for a in asked)
+    assert slept == list(SIGN_IN_PAUSES[:2])
+
+    slept.clear()
+    answering([401])
+    with pytest.raises(ApiError, match="401"):
+        signs_in(client_module.Client("https://example.test"))
+    assert slept == []
+
+    answering([500, 500, 500, 500])
+    with pytest.raises(ApiError, match="500"):
+        signs_in(client_module.Client("https://example.test"))
+    assert slept == list(SIGN_IN_PAUSES)
