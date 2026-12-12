@@ -689,6 +689,35 @@ How many natural frequencies a modal analysis finds, the lowest first (M6.1, ADR
 """
 
 
+class EntityFingerprint(BaseModel):
+    """
+    A tag the setup names and its fingerprint, as the preparation's topology.json gives it: its centre in metres, its size (volume, area or length) and its type (solid for a body; Gmsh's surface or curve type for a face or an edge).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    tag: int
+    centre: Annotated[list[float], Field(max_length=3, min_length=3)]
+    size: Annotated[float, Field(ge=0.0)]
+    type: Annotated[str, Field(min_length=1)]
+
+
+class SpecFingerprints(BaseModel):
+    """
+    The fingerprints of the bodies, faces and edges a setup names, each list in order of tag. An entity whose preparation records no fingerprint (a geometry imported before the engine) is left out; a face of such a geometry is fingerprinted from its centroid, area and Gmsh type.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    bodies: list[EntityFingerprint]
+    faces: list[EntityFingerprint]
+    edges: list[EntityFingerprint]
+
+
 class SimulationModeChange(BaseModel):
     """
     Body of PUT /api/simulations/{id}/mode (M19.2d, ADR-183): the interface mode the simulation opens in, or null to follow its owner's.
@@ -1602,6 +1631,117 @@ class RunLogResponse(BaseModel):
     """
 
 
+class MappingItem(BaseModel):
+    """
+    One reference of the setup in a mapping report (SPEC 3.4 rule 3, 3.8 rule 6; M20.3d, ADR-228): a body, face, edge or vertex an assignment names in the preparation the simulation is on, and where it is in the new one. key: the item's own name in the report, which a choice gives back. kind: what names it: body (a body's material, name and colour), bond (a reviewed candidate bond, by its two faces), support, load, localSize, divisions or gap (mesh controls of the mesh meshId). itemId and name: the assignment's own, a body's tag and name for kind body. tag: the entity in the preparation mapped from, null for a vertex of a local size, which is a point in space and is kept where it is (by position; meshing says if the model has no vertex there). status: matched (tags: where it is now, one entity or the pieces it was cut into), ambiguous (candidates: the entities that fit; the user chooses one or leaves it out), unmatched (it is left out and its assignment misses it). by: how it was matched. note: why a matched item changes the setup more than its tags (a body joined to others of other materials loses its material).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    key: str
+    kind: Literal["body", "bond", "support", "load", "localSize", "divisions", "gap"]
+    item_id: Annotated[str, Field(alias="itemId")]
+    name: str
+    mesh_id: Annotated[str | None, Field(alias="meshId")]
+    entity: Literal["body", "face", "edge", "vertex"]
+    tag: int | None
+    status: Literal["matched", "ambiguous", "unmatched"]
+    by: Literal["name", "tag", "fingerprint", "pieces", "merged", "position"] | None
+    tags: list[int]
+    candidates: list[int]
+    note: str | None = None
+
+
+type MappingReportStatus = Literal["open", "accepted", "kept", "superseded"]
+"""
+open: waiting for the user, who accepts it (the simulation moves to the new preparation) or keeps the simulation where it is (SPEC 3.4 rule 5); accepted; kept; superseded: the simulation moved by another report, so this one no longer applies.
+"""
+
+
+class Counts(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    matched: Annotated[int, Field(ge=0)]
+    ambiguous: Annotated[int, Field(ge=0)]
+    unmatched: Annotated[int, Field(ge=0)]
+
+
+class MappingReportView(BaseModel):
+    """
+    A simulation's mapping report from the preparation it is set up on to a newer one of its geometry (SPEC 3.4 rule 3, 3.8 rule 6; M20.3d). Made for every simulation on a preparation the new one was mapped from, when the prepare job's preparation is recorded; its items are worked out from the setup as it is when the report is read (basis: the simulation's updatedAt they were worked out against), and an accepted report keeps the items it was accepted with. counts: the items by status.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: str
+    simulation_id: Annotated[str, Field(alias="simulationId")]
+    geometry_id: Annotated[str, Field(alias="geometryId")]
+    from_preparation_id: Annotated[str, Field(alias="fromPreparationId")]
+    to_preparation_id: Annotated[str, Field(alias="toPreparationId")]
+    status: MappingReportStatus
+    basis: str | None
+    counts: Counts
+    items: list[MappingItem]
+    created_at: Annotated[str, Field(alias="createdAt")]
+    decided_at: Annotated[str | None, Field(alias="decidedAt")]
+
+
+class MappingReportListResponse(BaseModel):
+    """
+    Answer to GET /api/simulations/{id}/mappings: the simulation's mapping reports, newest first, without their items (counts only, items empty).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    reports: list[MappingReportView]
+
+
+class MappingReportResponse(BaseModel):
+    """
+    Answer to GET /api/simulations/{id}/mappings/{reportId} and to keeping one: the report with its items.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    report: MappingReportView
+
+
+class MappingChoice(BaseModel):
+    """
+    The user's choice for an ambiguous item (SPEC 3.4 rule 3): the item's key and one of its candidates, or null to leave it out.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    key: Annotated[str, Field(max_length=300, min_length=1)]
+    tag: int | None
+
+
+class AcceptMappingRequest(BaseModel):
+    """
+    Body of POST /api/simulations/{id}/mappings/{reportId}/accept (SPEC 3.8 rule 6): the basis of the report the user read, which must still be the simulation's, and a choice for every ambiguous item of it, none for any other.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    basis: Annotated[str, Field(max_length=40, min_length=1)]
+    choices: Annotated[list[MappingChoice], Field(max_length=10000)]
+
+
 class IsotropicMaterial(BaseModel):
     """
     A linear elastic isotropic material. The spec holds its own copy of the values, so a run made from it never changes when a library material does.
@@ -1882,6 +2022,10 @@ class SimulationSpec(BaseModel):
     """
     Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json. Absent in specs saved before M4.2, where every candidate counts as detected.
     """
+    fingerprints: SpecFingerprints | None = None
+    """
+    The fingerprint of every body, face and edge the setup names, beside its tag (SPEC 3.4 rule 1; M20.3d, ADR-228), taken from the topology of the simulation's preparation whenever the setup is saved. Absent in specs saved before M20.3d: such a setup's references get their fingerprints from its preparation's topology when they are read, and it opens unchanged. Tags stay the references within a preparation; the fingerprints are what a reference is when the model changes.
+    """
 
 
 class SimulationView(BaseModel):
@@ -1902,6 +2046,10 @@ class SimulationView(BaseModel):
     mode: Literal["simple", "advanced"] | None = None
     """
     The interface mode this simulation opens in, overriding its owner's (InterfaceMode in profile.schema.json; SPEC 0.6, M19.2d, ADR-183): simple or advanced. Null or absent, as for every simulation saved before M19.2d, it follows the owner's. It is the simulation's record, never its SimulationSpec, so a run never freezes it and changing it changes no setup.
+    """
+    preparation_id: Annotated[str | None, Field(alias="preparationId")] = None
+    """
+    The preparation of its geometry the setup's tags belong to (SPEC 3.8, M20.3d): its topology and display mesh are the ones to draw it on. Null only for a simulation older code made, until the scheduled tick gives it one; absent where a view leaves it out (a visitor's).
     """
 
 
@@ -2146,3 +2294,16 @@ class SharedRunResponse(BaseModel):
     run: SharedRunView
     simulation_name: Annotated[str, Field(alias="simulationName")]
     unit_system: Annotated[str, Field(alias="unitSystem")]
+
+
+class AcceptMappingResponse(BaseModel):
+    """
+    Answer to accepting a mapping report: the report as accepted and the simulation, now set up on the new preparation with its tags.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    report: MappingReportView
+    simulation: SimulationView

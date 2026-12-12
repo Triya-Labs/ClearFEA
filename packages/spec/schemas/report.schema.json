@@ -159,12 +159,13 @@
       "properties": { "name": { "type": "string" }, "unit": { "type": ["string", "null"] } }
     },
     "ReportJobParams": {
-      "description": "Parameters of a report job (M7.3, ADR-077), built by the API when the report is asked for from the run's frozen record, the simulation's saved report options and the user's company name and logo. The job downloads the figures, the logo, the geometry's topology.json and the run's solver.log, and uploads report.docx and report.pdf (M7.4). run and meshQuality are a RunView and a MeshQuality of simulation.schema.json, which the job checks against that schema.",
+      "description": "Parameters of a report job (M7.3, ADR-077), built by the API when the report is asked for from the run's frozen record, the simulation's saved report options and the user's company name and logo. The job downloads the figures, the logo, the topology.json of the run's preparation and the run's solver.log, and uploads report.docx and report.pdf (M7.4). run and meshQuality are a RunView and a MeshQuality of simulation.schema.json, which the job checks against that schema.",
       "type": "object",
       "additionalProperties": false,
       "required": ["runId", "generatedAt", "unitSystem", "sections", "titleBlock", "companyName", "logo", "projectName", "simulationName", "geometry", "run", "meshQuality", "figures", "statements", "notes"],
       "properties": {
         "runId": { "type": "string", "minLength": 1 },
+        "preparationFolder": { "description": "The folder of the preparation the run's mesh was made from, below the geometry's files, whose topology.json the job downloads (M20.3d, ADR-228); null or absent for a first preparation, whose topology is the geometry's own. Only the API reads it.", "type": ["string", "null"] },
         "generatedAt": { "description": "When the report was asked for (UTC, ISO 8601); its date is the report's date.", "type": "string", "minLength": 10 },
         "unitSystem": { "description": "Id of the unit system in packages/spec/units.json that every value prints in (M7.6).", "type": "string", "minLength": 1, "maxLength": 50 },
         "sections": { "description": "The sections to print, in printing order.", "type": "array", "items": { "$ref": "#/$defs/ReportSection" }, "uniqueItems": true },

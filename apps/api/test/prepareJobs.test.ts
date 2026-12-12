@@ -480,11 +480,15 @@ describe("prepare jobs and the preparations history, through the API", () => {
     const queued = answer(await json(await apply(geometryId), 201));
     expect(queued).toMatchObject({ preview: false, preparationId: null });
     const job = await finishPrepare({ status: "succeeded", result: prepareResult(false) });
+    // It maps the first preparation, which the geometry's new simulations are set up on, to the new one (M20.3d).
+    expect(job.params).toMatchObject({ sources: [{ preparationId: before.preparations[0]?.id, folder: null }] });
     expect(job.transfers.map((t) => [t.name, t.direction])).toEqual([
       ["model.step", "download"],
+      ["source-0.json", "download"],
       ["topology.json", "upload"],
       ["display.bin", "upload"],
       ["model.brep", "upload"],
+      ["mapping-0.json", "upload"],
     ]);
     const done = answer(await json(await call("GET", `/api/geometries/${geometryId}/prepare-jobs/${job.id}`, { cookie: alice })));
     expect(done.job.status).toBe("succeeded");

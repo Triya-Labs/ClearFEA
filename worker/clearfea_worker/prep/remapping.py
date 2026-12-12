@@ -1,0 +1,418 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The matcher between two preparations of one geometry (SPEC 3.4 rules 1 and 2, 3.8 rule 6;
+M20.3d, ADR-228).
+
+A new preparation runs this for every preparation its geometry's simulations are set up on: each
+body, face and edge of the preparation mapped from is looked for in the new one, in the order of
+SPEC 3.8 rule 6:
+
+1. ``name``: a body whose name from the file only it has, on both sides, and whose volume is
+   within the engine's size tolerance (a body cut in two keeps its name on one piece and is not
+   matched by it);
+2. ``tag``: the same tag, where the step left the entity as it was (its fingerprint still fits);
+3. ``fingerprint``: the one entity of its type whose centre and size fit;
+4. ``pieces``: the entities it was cut into (a split), of its type and radius, each inside its
+   box, whose sizes add up to its size about its centre;
+5. ``merged``: the one entity it and others of its type were joined into, the same test the other
+   way round.
+
+Rules 2 and 3 are the engine's re-mapping rules and tolerances (``mesh0_mesher.remap``: the centre
+within 0.1 % of the model's diagonal and the size within 1 %, types compared without their
+spelling differences, and of several look-alikes the one at the very same place). Every entity is
+compared, not only those a step changed: a step's model is read again after it, so an imprint of
+some bodies renumbers the bodies it did not touch. More than one fitting entity is ambiguous and
+left to the user; none is unmatched. A preparation of a geometry imported before the engine has
+no fingerprints for its bodies and edges: those keep their tag only while the counts are the same
+(SPEC 3.4 rule 2b), else they are unmatched.
+
+Pure: no Gmsh, no kernel. The topologies are ``topology.json`` documents, in metres.
+"""
+
+import math
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from itertools import combinations
+from typing import Any
+
+from mesh0_mesher import remap as engine
+
+#: The kinds of entity mapped, as topology.json lists them.
+KINDS = ("bodies", "faces", "edges")
+
+#: The engine's tolerances (``mesh0_mesher.remap``), used for every comparison here.
+CENTRE_TOL = engine.CENTROID_TOL
+SIZE_TOL = engine.SIZE_TOL
+
+#: Pieces of one entity add up to it to the kernel's precision (its volumes of curved bodies agree
+#: to about 1e-5), not to the 1 % a fingerprint is allowed to drift by: their sizes and their centre
+#: are held to this, relative to the size and to the model's diagonal.
+PIECES_TOL = 1e-4
+
+#: At most this many entities inside an entity's box are tried as its pieces (every set of two or
+#: more of them); with more, it is unmatched rather than guessed.
+MAX_PIECE_CANDIDATES = 12
+
+#: Two radii are the same surface's to this, relative.
+RADIUS_TOL = 1e-6
+
+
+@dataclass(frozen=True)
+class Entity:
+    """What the matcher knows of one body, face or edge."""
+
+    tag: int
+    #: The type without its spelling differences; "" where the topology records none.
+    type: str
+    #: Its centre in metres; None where the topology records no fingerprint for it.
+    centre: tuple[float, float, float] | None
+    size: float
+    #: min x, y, z, max x, y, z in metres; None where the topology records none.
+    box: tuple[float, float, float, float, float, float] | None
+    name: str | None = None
+    radius: float | None = None
+    #: The bodies a face is on, the faces an edge bounds: entities of the kind mapped before it.
+    owners: frozenset[int] = frozenset()
+
+    def fingerprint(self) -> dict[str, Any]:
+        """The engine's form of the fingerprint."""
+        return {"type": self.type, "centroid": list(self.centre or ()), "size": self.size}
+
+
+def _box(values: Sequence[float] | None) -> tuple[float, float, float, float, float, float] | None:
+    if values is None or len(values) != 6:
+        return None
+    x0, y0, z0, x1, y1, z1 = (float(v) for v in values)
+    return (x0, y0, z0, x1, y1, z1)
+
+
+def _union(
+    boxes: Iterable[tuple[float, ...] | None],
+) -> tuple[float, float, float, float, float, float] | None:
+    found = [b for b in boxes if b is not None]
+    if not found:
+        return None
+    return (
+        min(b[0] for b in found),
+        min(b[1] for b in found),
+        min(b[2] for b in found),
+        max(b[3] for b in found),
+        max(b[4] for b in found),
+        max(b[5] for b in found),
+    )
+
+
+def _centre(values: Sequence[float] | None) -> tuple[float, float, float] | None:
+    if values is None or len(values) != 3:
+        return None
+    x, y, z = (float(v) for v in values)
+    return (x, y, z)
+
+
+def entities(topology: Mapping[str, Any]) -> dict[str, dict[int, Entity]]:
+    """The bodies, faces and edges of a topology.json by tag, with what the matcher compares.
+
+    A face of a geometry imported before the engine (no fingerprint) is fingerprinted from its
+    centroid, area and Gmsh type, which the topology has always recorded; a body or an edge of one
+    has no centre and is matched by tag only.
+    """
+    faces: dict[int, Entity] = {}
+    for face in topology.get("faces") or []:
+        fp = face.get("fingerprint")
+        faces[int(face["tag"])] = Entity(
+            tag=int(face["tag"]),
+            type=engine._loose_type(fp["type"] if fp else face.get("gmshType")),
+            centre=_centre(fp["centre"] if fp else face.get("centroid")),
+            size=float(fp["size"] if fp else face.get("area") or 0.0),
+            box=_box(face.get("bbox")),
+            radius=float(face["radius"]) if face.get("radius") is not None else None,
+            owners=frozenset(int(b) for b in face.get("bodies") or []),
+        )
+    edges: dict[int, Entity] = {}
+    for edge in topology.get("edges") or []:
+        fp = edge.get("fingerprint")
+        edges[int(edge["tag"])] = Entity(
+            tag=int(edge["tag"]),
+            type=engine._loose_type(fp["type"]) if fp else "",
+            centre=_centre(fp["centre"]) if fp else None,
+            size=float(fp["size"] if fp else edge.get("length") or 0.0),
+            box=_box(edge.get("bbox")),
+            owners=frozenset(int(f) for f in edge.get("faces") or []),
+        )
+    bodies: dict[int, Entity] = {}
+    for body in topology.get("bodies") or []:
+        fp = body.get("fingerprint")
+        bodies[int(body["tag"])] = Entity(
+            tag=int(body["tag"]),
+            type=engine._loose_type(fp["type"]) if fp else "",
+            centre=_centre(fp["centre"]) if fp else None,
+            size=float(fp["size"] if fp else body.get("volume") or 0.0),
+            box=_union(faces[t].box if t in faces else None for t in body.get("faces") or []),
+            name=body.get("name") or None,
+        )
+    return {"bodies": bodies, "faces": faces, "edges": edges}
+
+
+class _Grid:
+    """The entities of one kind by where their centre is, in cells as wide as the centre tolerance,
+    so a fingerprint is compared with its neighbours only (the engine compares it with all, which
+    is minutes for a model of tens of thousands of faces)."""
+
+    def __init__(self, items: Iterable[Entity], cell: float) -> None:
+        self.cell = cell
+        self.cells: dict[tuple[int, int, int], list[Entity]] = defaultdict(list)
+        for item in items:
+            if item.centre is not None:
+                self.cells[self._key(item.centre)].append(item)
+
+    def _key(self, point: Sequence[float]) -> tuple[int, int, int]:
+        return (
+            math.floor(point[0] / self.cell),
+            math.floor(point[1] / self.cell),
+            math.floor(point[2] / self.cell),
+        )
+
+    def near(self, point: Sequence[float]) -> list[Entity]:
+        i, j, k = self._key(point)
+        return [
+            item
+            for di in (-1, 0, 1)
+            for dj in (-1, 0, 1)
+            for dk in (-1, 0, 1)
+            for item in self.cells.get((i + di, j + dj, k + dk), ())
+        ]
+
+
+def _same(a: Entity, b: Entity, diagonal: float) -> bool:
+    """The engine's test: the same type, the centre within its tolerance, the size within 1 %."""
+    if a.centre is None or b.centre is None:
+        return False
+    return engine.same_entity(a.fingerprint(), b.fingerprint(), diagonal)
+
+
+def _inside(inner: Entity, outer: Entity, slack: float) -> bool:
+    if inner.box is None or outer.box is None:
+        return False
+    return all(inner.box[i] >= outer.box[i] - slack for i in range(3)) and all(
+        inner.box[i] <= outer.box[i] + slack for i in range(3, 6)
+    )
+
+
+def _same_radius(a: Entity, b: Entity) -> bool:
+    if a.radius is None and b.radius is None:
+        return True
+    if a.radius is None or b.radius is None:
+        return False
+    return abs(a.radius - b.radius) <= RADIUS_TOL * max(a.radius, b.radius)
+
+
+def _make_up(whole: Entity, parts: Sequence[Entity], diagonal: float) -> bool:
+    """Whether parts, two or more, are the whole cut up: their sizes add up to its size and their
+    centre (weighted by size) is its centre, to the kernel's precision."""
+    if len(parts) < 2 or whole.centre is None or any(p.centre is None for p in parts):
+        return False
+    total = sum(p.size for p in parts)
+    if total <= 0 or abs(total - whole.size) > PIECES_TOL * max(whole.size, total):
+        return False
+    centre = [sum(p.size * p.centre[i] for p in parts if p.centre) / total for i in range(3)]
+    return math.dist(centre, whole.centre) <= PIECES_TOL * diagonal
+
+
+def _pieces(whole: Entity, inside: Sequence[Entity], diagonal: float) -> list[Entity] | None:
+    """The one set of two or more of ``inside`` that makes up ``whole``; None when there is none, or
+    more than one, or too many entities to try."""
+    if _make_up(whole, inside, diagonal):
+        return list(inside)
+    if len(inside) > MAX_PIECE_CANDIDATES:
+        return None
+    found: list[list[Entity]] = []
+    for count in range(2, len(inside)):
+        found += [list(c) for c in combinations(inside, count) if _make_up(whole, c, diagonal)]
+        if len(found) > 1:
+            return None
+    return found[0] if found else None
+
+
+def _row(
+    tag: int, status: str, by: str | None, tags: Iterable[int] = (), candidates: Iterable[int] = ()
+) -> dict[str, Any]:
+    return {
+        "tag": tag,
+        "status": status,
+        "by": by,
+        "tags": sorted(tags),
+        "candidates": sorted(candidates),
+    }
+
+
+def _unique_names(items: Iterable[Entity]) -> dict[str, Entity]:
+    seen: dict[str, list[Entity]] = defaultdict(list)
+    for item in items:
+        if item.name:
+            seen[item.name].append(item)
+    return {name: found[0] for name, found in seen.items() if len(found) == 1}
+
+
+#: For an entity of the preparation mapped from, the entities of the kind mapped before it that its
+#: counterpart may be on (a face's bodies, an edge's faces), or None where that is not known.
+Owners = Callable[[Entity], frozenset[int] | None]
+
+
+def _no_owners(_: Entity) -> None:
+    return None
+
+
+def owners_from(rows: Sequence[Mapping[str, Any]]) -> Owners:
+    """Where the entities on what ``rows`` mapped may be: on the images of all their owners, when
+    every owner was matched; anywhere when one was not."""
+    image = {
+        int(r["tag"]): frozenset(int(t) for t in r["tags"])
+        for r in rows
+        if r["status"] == "matched"
+    }
+
+    def allowed(item: Entity) -> frozenset[int] | None:
+        if not item.owners or any(o not in image for o in item.owners):
+            return None
+        return frozenset().union(*(image[o] for o in item.owners))
+
+    return allowed
+
+
+def match_kind(
+    old: Mapping[int, Entity],
+    new: Mapping[int, Entity],
+    diagonal: float,
+    *,
+    by_name: bool = False,
+    owners: Owners = _no_owners,
+) -> list[dict[str, Any]]:
+    """The rows for every entity of ``old`` (one kind), in its order (EntityMatch). An entity whose
+    owners are known is looked for only among the entities on one of their images: a face of one
+    body is never taken for the face of another body it lies against."""
+    rows: dict[int, dict[str, Any]] = {}
+    claimed: set[int] = set()
+    grid = _Grid(new.values(), CENTRE_TOL * diagonal)
+
+    def on_owners(item: Entity, candidate: Entity) -> bool:
+        allowed = owners(item)
+        return allowed is None or not candidate.owners.isdisjoint(allowed)
+
+    if by_name:
+        new_names = _unique_names(new.values())
+        for name, item in _unique_names(old.values()).items():
+            found = new_names.get(name)
+            if (
+                found is not None
+                and found.type == item.type
+                and abs(found.size - item.size) <= SIZE_TOL * max(found.size, item.size)
+            ):
+                rows[item.tag] = _row(item.tag, "matched", "name", [found.tag])
+                claimed.add(found.tag)
+    same_count = len(old) == len(new)
+    pending: list[Entity] = []
+    for item in old.values():
+        if item.tag in rows:
+            continue
+        if item.centre is None:
+            # Before the engine: no fingerprint, so the tag holds only where nothing was added or
+            # taken away (SPEC 3.4 rule 2b).
+            if same_count and item.tag in new:
+                rows[item.tag] = _row(item.tag, "matched", "tag", [item.tag])
+                claimed.add(item.tag)
+            else:
+                rows[item.tag] = _row(item.tag, "unmatched", None)
+            continue
+        here = new.get(item.tag)
+        if here is not None and _same(item, here, diagonal) and on_owners(item, here):
+            rows[item.tag] = _row(item.tag, "matched", "tag", [item.tag])
+            claimed.add(item.tag)
+            continue
+        fits = [
+            c for c in grid.near(item.centre) if _same(item, c, diagonal) and on_owners(item, c)
+        ]
+        if len(fits) > 1:
+            # Of several look-alikes, the one at the very same place (the engine's own rule).
+            exact = [
+                c for c in fits if engine._coincides(item.fingerprint(), c.fingerprint(), diagonal)
+            ]
+            fits = exact if len(exact) == 1 else fits
+        if len(fits) == 1:
+            rows[item.tag] = _row(item.tag, "matched", "fingerprint", [fits[0].tag])
+            claimed.add(fits[0].tag)
+        elif fits:
+            rows[item.tag] = _row(item.tag, "ambiguous", None, candidates=[c.tag for c in fits])
+            claimed.update(c.tag for c in fits)
+        else:
+            pending.append(item)
+    slack = CENTRE_TOL * diagonal
+    # The pieces an entity was cut into: none of them is the whole any more, so none was claimed.
+    left = [c for c in new.values() if c.tag not in claimed and c.centre is not None]
+    unfound: list[Entity] = []
+    for item in pending:
+        inside = [
+            c
+            for c in left
+            if c.tag not in claimed
+            and c.type == item.type
+            and _same_radius(c, item)
+            and _inside(c, item, slack)
+            and on_owners(item, c)
+        ]
+        parts = _pieces(item, inside, diagonal)
+        if parts is not None:
+            rows[item.tag] = _row(item.tag, "matched", "pieces", [c.tag for c in parts])
+            claimed.update(c.tag for c in parts)
+        else:
+            unfound.append(item)
+    # The one entity several were joined into.
+    for whole in left:
+        if whole.tag in claimed:
+            continue
+        inside = [
+            item
+            for item in unfound
+            if item.tag not in rows
+            and item.type == whole.type
+            and _same_radius(item, whole)
+            and _inside(item, whole, slack)
+            and on_owners(item, whole)
+        ]
+        parts = _pieces(whole, inside, diagonal)
+        if parts is not None:
+            for item in parts:
+                rows[item.tag] = _row(item.tag, "matched", "merged", [whole.tag])
+            claimed.add(whole.tag)
+    for item in unfound:
+        rows.setdefault(item.tag, _row(item.tag, "unmatched", None))
+    return [rows[tag] for tag in old]
+
+
+def map_preparations(
+    old: Mapping[str, Any], new: Mapping[str, Any], from_preparation_id: str
+) -> dict[str, Any]:
+    """The mapping from preparation ``old`` to ``new`` (PreparationMapping), both topology.json:
+    bodies first, then faces on the bodies' images, then edges on the faces' images."""
+    diagonal = max(float(old.get("size") or 0.0), float(new.get("size") or 0.0)) or 1.0
+    before, after = entities(old), entities(new)
+    bodies = match_kind(before["bodies"], after["bodies"], diagonal, by_name=True)
+    faces = match_kind(before["faces"], after["faces"], diagonal, owners=owners_from(bodies))
+    edges = match_kind(before["edges"], after["edges"], diagonal, owners=owners_from(faces))
+    return {
+        "version": 1,
+        "fromPreparationId": from_preparation_id,
+        "bodies": bodies,
+        "faces": faces,
+        "edges": edges,
+    }
+
+
+def counted(mapping: Mapping[str, Any]) -> dict[str, Any]:
+    """The mapping's rows by status, per kind (MappingSummary)."""
+    out: dict[str, Any] = {"fromPreparationId": mapping["fromPreparationId"]}
+    for kind in KINDS:
+        counts = {"matched": 0, "ambiguous": 0, "unmatched": 0}
+        for row in mapping[kind]:
+            counts[row["status"]] += 1
+        out[kind] = counts
+    return out

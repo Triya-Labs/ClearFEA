@@ -14,6 +14,8 @@ import type {
 import { type Context, Hono } from "hono";
 import type { Env } from "../env";
 import { geometryKey } from "../db/geometries";
+import { runPreparationFolder } from "../db/mappings";
+import { preparationKey } from "../db/preparations";
 import { getProject } from "../db/projects";
 import { getRun, type Run } from "../db/runs";
 import { createShareLink, getShareLink, newShareToken, resolveShareLink, revokeShareLink } from "../db/shareLinks";
@@ -108,7 +110,13 @@ shared.get("/:token", async (c) => {
 shared.get("/:token/topology", async (c) => {
   const run = await sharedRun(c);
   if (run instanceof Response) return run;
-  const object = await c.env.FILES.get(geometryKey(run.spaceId, run.spec.geometryId, "topology.json"));
+  // The topology of the run's preparation, whose tags its setup names (M20.3d).
+  const folder = await runPreparationFolder(c.env.DB, run.spaceId, run.id);
+  const object = await c.env.FILES.get(
+    folder === null
+      ? geometryKey(run.spaceId, run.spec.geometryId, "topology.json")
+      : preparationKey(run.spaceId, run.spec.geometryId, folder, "topology.json"),
+  );
   if (object === null) {
     return c.json({ error: "The geometry of this run is missing from storage, so its faces cannot be named." }, 500);
   }

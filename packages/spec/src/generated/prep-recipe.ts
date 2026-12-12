@@ -54,6 +54,20 @@ export type PrepStep =
   | SuppressBodyStep
   | FaceSplitStep
   | ScaleStep;
+/**
+ * SPEC 3.4 rule 3: matched, the entity is found in the new preparation (as one entity, or as the pieces it was cut into, or as the one it was merged into); ambiguous, more than one entity fits and the user chooses; unmatched, none fits.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "MatchStatus".
+ */
+export type MatchStatus = "matched" | "ambiguous" | "unmatched";
+/**
+ * How a matched entity was found (SPEC 3.8 rule 6, in this order): name, by the body's name from the file where one body has it in both; tag, the same tag where the step left the entity as it was; fingerprint, one entity with its type, centre and size; pieces, the entities it was cut into, of its type, inside its box, whose sizes add up to its size about its centre; merged, the one entity it and others of its type were joined into.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "MatchedBy".
+ */
+export type MatchedBy = "name" | "tag" | "fingerprint" | "pieces" | "merged";
 
 /**
  * The prep recipe, version 1 (SPEC 3.8, ADR-210 reading 6, ADR-221): the steps that turn a geometry into a preparation, the prepare job's parameters and its result. A recipe is applied to the geometry's STEP file at its confirmed unit, step by step in order. Every length is in metres. Each step names its targets by fingerprint, with the tag of the preparation it was chosen on only as a hint. A recipe of another version, a step of an unknown kind and an unknown field are refused, so a recipe is never half-understood. Each message is a definition under $defs.
@@ -239,6 +253,69 @@ export interface PrepareParams {
   confirmedUnit: string | null;
   recipe: PrepRecipe;
   preview: boolean;
+  /**
+   * For an applied recipe (M20.3d, ADR-228): the geometry's preparations the new one is mapped from, the ones its simulations are set up on when the job is queued. The job reads the topology of the nth as source-n.json and writes its mapping to the new preparation as mapping-n.json. Absent for a preview and in jobs queued before M20.3d, which map nothing.
+   *
+   * @maxItems 100
+   */
+  sources?: PrepareSource[];
+}
+/**
+ * A preparation a new preparation is mapped from (M20.3d): its id, and its folder below the geometry's files, null for a first preparation, whose files are the geometry's own. Only the API reads the folder.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PrepareSource".
+ */
+export interface PrepareSource {
+  preparationId: string;
+  folder: string | null;
+}
+/**
+ * Where one body, face or edge of the preparation mapped from is in the new one. tags: the new preparation's entities it became (one, or the pieces), empty unless matched. candidates: for an ambiguous one, the entities that fit, smallest tag first.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "EntityMatch".
+ */
+export interface EntityMatch {
+  tag: number;
+  status: MatchStatus;
+  by: MatchedBy | null;
+  tags: number[];
+  candidates: number[];
+}
+/**
+ * The matcher's mapping from one preparation to a newer one of the same geometry (SPEC 3.4 rules 1 and 2, 3.8 rule 6; M20.3d, ADR-228): a row for every body, face and edge of the preparation mapped from, in its order. Written by the prepare job as the file mapping-n.json beside the new preparation's files; every simulation set up on that preparation is re-mapped from it.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "PreparationMapping".
+ */
+export interface PreparationMapping {
+  version: 1;
+  fromPreparationId: string;
+  bodies: EntityMatch[];
+  faces: EntityMatch[];
+  edges: EntityMatch[];
+}
+/**
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "MatchCounts".
+ */
+export interface MatchCounts {
+  matched: number;
+  ambiguous: number;
+  unmatched: number;
+}
+/**
+ * A prepare job's mapping from one source preparation, counted: its bodies, faces and edges by status.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "MappingSummary".
+ */
+export interface MappingSummary {
+  fromPreparationId: string;
+  bodies: MatchCounts;
+  faces: MatchCounts;
+  edges: MatchCounts;
 }
 /**
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
@@ -298,6 +375,10 @@ export interface PrepareResult {
   bbox: [number, number, number, number, number, number];
   displayTriangles?: number;
   steps: PrepStepOutcome[];
+  /**
+   * For an applied recipe given sources (M20.3d): the mapping from each, counted, in the order of the sources.
+   */
+  mappings?: MappingSummary[];
 }
 /**
  * Body of POST /api/geometries/{id}/preparations (apply) and /preparations/preview (M20.3c): the whole recipe of the new preparation, applied to the geometry's file as uploaded. Without a heal step it takes the geometry's import's healing options as its first step, so a file healed at import is healed the same way.
@@ -366,6 +447,15 @@ export const validateScaleStep = validator<ScaleStep>(schema, "ScaleStep");
 export const validatePrepStep = validator<PrepStep>(schema, "PrepStep");
 export const validatePrepRecipe = validator<PrepRecipe>(schema, "PrepRecipe");
 export const validatePrepareParams = validator<PrepareParams>(schema, "PrepareParams");
+export const validatePrepareSource = validator<PrepareSource>(schema, "PrepareSource");
+export const MatchStatusValues = ["matched", "ambiguous", "unmatched"] as const satisfies readonly MatchStatus[];
+export const validateMatchStatus = validator<MatchStatus>(schema, "MatchStatus");
+export const MatchedByValues = ["name", "tag", "fingerprint", "pieces", "merged"] as const satisfies readonly MatchedBy[];
+export const validateMatchedBy = validator<MatchedBy>(schema, "MatchedBy");
+export const validateEntityMatch = validator<EntityMatch>(schema, "EntityMatch");
+export const validatePreparationMapping = validator<PreparationMapping>(schema, "PreparationMapping");
+export const validateMatchCounts = validator<MatchCounts>(schema, "MatchCounts");
+export const validateMappingSummary = validator<MappingSummary>(schema, "MappingSummary");
 export const validatePrepCounts = validator<PrepCounts>(schema, "PrepCounts");
 export const validatePrepRemoved = validator<PrepRemoved>(schema, "PrepRemoved");
 export const validatePrepStepOutcome = validator<PrepStepOutcome>(schema, "PrepStepOutcome");

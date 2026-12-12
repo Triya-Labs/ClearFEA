@@ -117,6 +117,8 @@ interface Owned {
   /** That prepare job. */
   prepareJobId: string;
   simulationId: string;
+  /** The simulation's mapping report to the second preparation (M20.3d, ADR-228). */
+  mappingReportId: string;
   meshId: string;
   runId: string;
   solvingRunId: string;
@@ -139,6 +141,7 @@ async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId):
     preparedId: crypto.randomUUID(),
     prepareJobId: crypto.randomUUID(),
     simulationId: crypto.randomUUID(),
+    mappingReportId: crypto.randomUUID(),
     meshId: crypto.randomUUID(),
     runId: crypto.randomUUID(),
     solvingRunId: crypto.randomUUID(),
@@ -205,6 +208,10 @@ async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId):
        VALUES (?, ?, ?, ?, ?, ?, ?, 'linear_static', 1, ?, ?)`,
     ).bind(ids.simulationId, ownerId, spaceId, ids.geometryId, projectId, ids.preparationId, `${marker} simulation`, runSpec, ids.meshId),
     env.DB.prepare(
+      `INSERT INTO mapping_reports (id, owner_id, space_id, simulation_id, geometry_id, from_preparation_id, to_preparation_id, mapping_file)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'mapping-0.json')`,
+    ).bind(ids.mappingReportId, ownerId, spaceId, ids.simulationId, ids.geometryId, ids.preparationId, ids.preparedId),
+    env.DB.prepare(
       `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, status, job_id, files, result, finished_at)
        VALUES (?, ?, ?, ?, ?, ?, 'succeeded', ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`,
     ).bind(ids.runId, ownerId, spaceId, ids.simulationId, ids.meshId, runSpec, solveJob, JSON.stringify(RUN_FILES), JSON.stringify(RESULT)),
@@ -219,7 +226,7 @@ async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId):
   await env.FILES.put(`${prefix}/meshes/${ids.meshId}/mesh.bin`, `${marker} mesh`);
   await env.FILES.put(`${prefix}/meshes/${ids.meshId}/display.bin`, `${marker} mesh display`);
   for (const name of RUN_FILES) await env.FILES.put(`${prefix}/runs/${ids.runId}/${name}`, `${marker} ${name}`);
-  for (const name of ["topology.json", "display.bin", "model.brep"]) {
+  for (const name of ["topology.json", "display.bin", "model.brep", "mapping-0.json"]) {
     await env.FILES.put(`${prefix}/geometries/${ids.geometryId}/preparations/${ids.prepareJobId}/${name}`, `${marker} prepared ${name}`);
   }
   return { ...ids, projectId, jobIds: [importJob, meshJob, solveJob, solvingJob, ids.prepareJobId], spec };
@@ -385,6 +392,8 @@ interface Ids {
   /** The prepare job that made it. */
   prepareJobId: string;
   simulationId: string;
+  /** A mapping report of the simulation (M20.3d). */
+  mappingReportId: string;
   meshId: string;
   runId: string;
   solvingRunId: string;
@@ -410,6 +419,7 @@ const nobodysIds = (): Ids => ({
   preparedId: crypto.randomUUID(),
   prepareJobId: crypto.randomUUID(),
   simulationId: crypto.randomUUID(),
+  mappingReportId: crypto.randomUUID(),
   meshId: crypto.randomUUID(),
   runId: crypto.randomUUID(),
   solvingRunId: crypto.randomUUID(),
@@ -555,6 +565,14 @@ const ROUTES: Record<string, Route> = {
   },
   "DELETE /api/simulations/:id/views/:viewId": { area: "owned", owned: (i) => ({ path: `${s(i)}/views/${i.viewId}` }) },
   "GET /api/simulations/:id/report-options": { area: "owned", owned: (i) => ({ path: `${s(i)}/report-options` }) },
+  // A simulation's mapping reports (M20.3d, ADR-228).
+  "GET /api/simulations/:id/mappings": { area: "owned", owned: (i) => ({ path: `${s(i)}/mappings` }) },
+  "GET /api/simulations/:id/mappings/:reportId": { area: "owned", owned: (i) => ({ path: `${s(i)}/mappings/${i.mappingReportId}` }) },
+  "POST /api/simulations/:id/mappings/:reportId/accept": {
+    area: "owned",
+    owned: (i) => ({ path: `${s(i)}/mappings/${i.mappingReportId}/accept`, json: { basis: "2026-01-01T00:00:00.000Z", choices: [] } }),
+  },
+  "POST /api/simulations/:id/mappings/:reportId/keep": { area: "owned", owned: (i) => ({ path: `${s(i)}/mappings/${i.mappingReportId}/keep` }) },
   "PUT /api/simulations/:id/report-options": {
     area: "owned",
     owned: (i) => ({
@@ -1778,6 +1796,9 @@ const SERVER_QUERIES: Record<string, string> = {
   "preparations.ts: firstPreparationStatements":
     "a geometry's first preparation brought in step with its import result, within the space its caller names: the job's for an import's outcome, the policy's for a new simulation (createSimulation)",
   "preparations.ts: recordPrepareOutcome": "the worker's answer for a prepare job it holds: only that job's own geometry, in the job's space",
+  "mappings.ts: reportStatements":
+    "the worker's answer for a prepare job it holds: reports for the simulations of that job's own geometry, in the job's space",
+  "mappings.ts: runPreparationFolder": "the preparation of a run its caller read already, through the policy or a share link, in that run's space",
   "preparations.ts: repairPreparations": "the scheduled tick giving simulations that earlier code made their geometry's first preparation, in their own space, over every space",
 };
 

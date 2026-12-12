@@ -16,6 +16,7 @@ import {
 } from "@clearfea/spec";
 import { Hono } from "hono";
 import { getGeometry, simulationGeometrySha256 } from "../db/geometries";
+import { runPreparationFolder } from "../db/mappings";
 import { getMesh } from "../db/meshes";
 import { titleBlockNames } from "../db/profile";
 import { getProject } from "../db/projects";
@@ -45,13 +46,15 @@ function reportUnitSystem(saved: string | undefined, projectSystem: string): str
 
 /** Everything the report job prints, frozen now so a later change to the setup cannot reach it. */
 async function reportParams(db: D1Database, userId: string, run: Run): Promise<ReportJobParams | null> {
-  const [simulation, geometry, mesh, branding, saved, figures] = await Promise.all([
+  const [simulation, geometry, mesh, branding, saved, figures, preparationFolder] = await Promise.all([
     getSimulation(db, userId, run.simulationId),
     getGeometry(db, userId, run.spec.geometryId),
     getMesh(db, userId, run.meshId),
     getBranding(db, userId),
     getReportOptions(db, userId, run.simulationId),
     listFigures(db, userId, run.id),
+    // The topology the run's tags name: its preparation's (M20.3d).
+    runPreparationFolder(db, run.spaceId, run.id),
   ]);
   if (simulation === null || geometry === null) return null;
   // The simulation's own project (ADR-114): its name and unit system.
@@ -63,6 +66,7 @@ async function reportParams(db: D1Database, userId: string, run: Run): Promise<R
   const shown = figures.filter((f) => (f.kind === "view" ? printed.has("results") : printed.has("loadsSupports")));
   return {
     runId: run.id,
+    preparationFolder,
     generatedAt: new Date().toISOString(),
     unitSystem: reportUnitSystem(options.unitSystem, projectSystem),
     sections: options.sections,

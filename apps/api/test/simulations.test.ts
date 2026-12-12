@@ -7,6 +7,7 @@ import {
   validateGeometryResponse,
   validateSimulationListResponse,
   validateSimulationResponse,
+  withFingerprints,
 } from "@clearfea/spec";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { env, exports } from "cloudflare:workers";
@@ -141,7 +142,7 @@ describe("creating a simulation", () => {
     const geometryId = await geometryRow(aliceId);
     const simulation = await created({ geometryId, name: "Static 1" });
     expect(simulation).toMatchObject({ name: "Static 1", geometryId });
-    expect(simulation.spec).toEqual({
+    const empty: SimulationSpec = {
       version: 1,
       analysis: "linear_static",
       geometryId,
@@ -151,13 +152,16 @@ describe("creating a simulation", () => {
       loads: [],
       mesh: { size: null, order: 2, local: [] },
       solver: "pastix",
-    });
+    };
+    // Stored with the fingerprints of the tags it names, from the geometry's topology (M20.3d).
+    expect(simulation.spec).toEqual(withFingerprints(empty, TOPOLOGY));
   });
 
-  it("accepts a complete spec, stored exactly as typed", async () => {
+  it("accepts a complete spec, stored as typed with the fingerprints of its tags", async () => {
     const geometryId = await geometryRow(aliceId);
     const simulation = await created({ geometryId, name: "Static 1", spec: specFor(geometryId) });
-    expect(simulation.spec).toEqual(specFor(geometryId));
+    expect(simulation.spec).toEqual(withFingerprints(specFor(geometryId), TOPOLOGY));
+    expect(simulation.spec.fingerprints?.faces.length).toBeGreaterThan(0);
     const row = await env.DB.prepare("SELECT analysis_type, spec_version FROM simulations").first();
     expect(row).toEqual({ analysis_type: "linear_static", spec_version: 1 });
   });
@@ -202,7 +206,7 @@ describe("saving the spec", () => {
     const fetched = validateSimulationResponse(
       await (await call("GET", `/api/simulations/${simulation.id}`, { cookie: alice })).json(),
     );
-    expect(fetched.ok && fetched.value.simulation.spec).toEqual(specFor(geometryId));
+    expect(fetched.ok && fetched.value.simulation.spec).toEqual(withFingerprints(specFor(geometryId), TOPOLOGY));
 
     const moved = await save(simulation.id, specFor(await geometryRow(aliceId)));
     expect(moved.status).toBe(400);

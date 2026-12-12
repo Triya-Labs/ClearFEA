@@ -60,6 +60,7 @@ import {
   validateSimulationModeChange,
   validateSimulationSpec,
   validateTopology,
+  withFingerprints,
 } from "@clearfea/spec";
 import { Hono } from "hono";
 import { estimateRun, runSize, simulatedMachine } from "../billing/estimate";
@@ -78,7 +79,7 @@ import {
 import { machineRefusal } from "../launcher";
 import { listMachineSizes, machineSizeExists, switchedSizesOnly } from "../db/machines";
 import { createRun, listRuns } from "../db/runs";
-import { getPreparation } from "../db/preparations";
+import { getPreparation, preparationKey } from "../db/preparations";
 import {
   createSimulation,
   getSimulation,
@@ -97,6 +98,7 @@ import { jobWait } from "../jobs/wait";
 import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
 import { requestMeta, seamOf } from "../seam";
 import { requireUser, type SessionEnv } from "../session";
+import { mappings } from "./mappings";
 import { meshView } from "./meshes";
 import { projectUnitSystem } from "./projects";
 import { runView } from "./runs";
@@ -113,6 +115,8 @@ export function view(simulation: Simulation): SimulationView {
     id: simulation.id,
     name: simulation.name,
     geometryId: simulation.geometryId,
+    // The preparation of the geometry it is set up on (SPEC 3.8, M20.3d).
+    preparationId: simulation.preparationId,
     spec: simulation.spec,
     createdAt: simulation.createdAt,
     updatedAt: simulation.updatedAt,
@@ -121,12 +125,20 @@ export function view(simulation: Simulation): SimulationView {
   };
 }
 
-/** The geometry's topology.json, or a plain-language reason it cannot be read. */
+/**
+ * The topology.json of a preparation of the geometry, or a plain-language reason it cannot be read:
+ * the geometry's own for its first preparation (no folder), else the preparation's (M20.3d).
+ */
 async function topologyOf(
   env: Env,
   geometry: Geometry,
+  folder: string | null = null,
 ): Promise<{ topology: Topology } | { error: string }> {
-  const object = await env.FILES.get(geometryKey(geometry.spaceId, geometry.id, "topology.json"));
+  const key =
+    folder === null
+      ? geometryKey(geometry.spaceId, geometry.id, "topology.json")
+      : preparationKey(geometry.spaceId, geometry.id, folder, "topology.json");
+  const object = await env.FILES.get(key);
   const checked = object === null ? null : validateTopology(await object.json());
   if (checked === null || !checked.ok) {
     return {
@@ -134,6 +146,22 @@ async function topologyOf(
     };
   }
   return { topology: checked.value };
+}
+
+/**
+ * The folder of the preparation a simulation is set up on (M20.3c): null for a first preparation,
+ * whose files are its geometry's, and for a simulation earlier code made without one.
+ */
+async function preparationFolderOf(db: D1Database, userId: string, simulation: Simulation): Promise<string | null> {
+  if (simulation.preparationId === null) return null;
+  const preparation = await getPreparation(db, userId, simulation.preparationId);
+  if (preparation?.geometryId !== simulation.geometryId) throw new Error("A simulation's preparation is not of its geometry.");
+  return preparation.folder;
+}
+
+/** The topology of the preparation the simulation is set up on, whose tags its setup names. */
+async function simulationTopology(env: Env, userId: string, simulation: Simulation, geometry: Geometry) {
+  return topologyOf(env, geometry, await preparationFolderOf(env.DB, userId, simulation));
 }
 
 /** Problems with a spec for this geometry, joined into one message; null when there are none. */
@@ -174,7 +202,8 @@ simulations.post("/", async (c) => {
   const created = await createSimulation(c.env.DB, c.var.userId, {
     id: crypto.randomUUID(),
     name: request.name,
-    spec,
+    // Set up on the first preparation, whose topology is the geometry's (SPEC 3.4 rule 1, M20.3d).
+    spec: withFingerprints(spec, read.topology),
   });
   if (created === null) {
     return c.json({ error: "The geometry's unit was changed meanwhile. Confirm it and try again." }, 409);
@@ -222,11 +251,12 @@ simulations.put("/:id/spec", refusesInTrash("simulation"), async (c) => {
   }
   const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
   if (geometry === null) throw new Error("A simulation's geometry disappeared.");
-  const read = await topologyOf(c.env, geometry);
+  const read = await simulationTopology(c.env, c.var.userId, simulation, geometry);
   if ("error" in read) return c.json({ error: read.error }, 500);
   const problem = specProblem(spec, read.topology);
   if (problem !== null) return c.json({ error: problem }, 400);
-  const saved = await saveSpec(c.env.DB, c.var.userId, simulation.id, spec);
+  // Every assignment is stored with its tag and its fingerprint (SPEC 3.4 rule 1, M20.3d).
+  const saved = await saveSpec(c.env.DB, c.var.userId, simulation.id, withFingerprints(spec, read.topology));
   if (saved === null) return c.json({ error: NOT_FOUND }, 404);
   return c.json({ simulation: view(saved) } satisfies SimulationResponse);
 });
@@ -310,14 +340,10 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
     return c.json({ error: "Confirm the geometry's length unit before meshing it." }, 409);
   }
   // The preparation's own files when a recipe made it (M20.3c), else the geometry's (ADR-223).
-  const preparation = simulation.preparationId === null ? null : await getPreparation(c.env.DB, c.var.userId, simulation.preparationId);
-  if (simulation.preparationId !== null && preparation?.geometryId !== geometry.id) {
-    throw new Error("A simulation's preparation is not of its geometry.");
-  }
   const meshRequest: MeshMaking = {
     geometryId: geometry.id,
     preparationId: simulation.preparationId,
-    preparationFolder: preparation?.folder ?? null,
+    preparationFolder: await preparationFolderOf(c.env.DB, c.var.userId, simulation),
     scaling: geometry.scaling,
     ...meshMadeWith(settings),
   };
@@ -456,7 +482,7 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
   const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
   if (geometry === null) throw new Error("A simulation's geometry disappeared.");
-  const read = await topologyOf(c.env, geometry);
+  const read = await simulationTopology(c.env, c.var.userId, simulation, geometry);
   if ("error" in read) return c.json({ error: read.error }, 500);
   const problems = preRunProblems(simulation.spec, read.topology);
   if (problems.length > 0) {
@@ -625,3 +651,6 @@ simulations.put("/:id/mode", refusesInTrash("simulation"), async (c) => {
   if (changed === null) return c.json({ error: NOT_FOUND }, 404);
   return c.json({ simulation: view(changed) } satisfies SimulationResponse);
 });
+
+// A simulation's mapping reports (M20.3d, ADR-228), behind the one sign-in check above.
+simulations.route("/", mappings);

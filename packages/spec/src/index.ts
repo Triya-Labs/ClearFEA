@@ -128,3 +128,10 @@ export {
   sizingParams,
   sizingSetMissing,
 } from "./meshSizing";
+export {
+  type FingerprintTopology,
+  fingerprintsOf,
+  type SpecReferences,
+  specReferences,
+  withFingerprints,
+} from "./fingerprints";

@@ -18,6 +18,7 @@ import {
   type SimulationView,
   type Topology,
   validateSimulationSpec,
+  withFingerprints,
 } from "@clearfea/spec";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchTopology } from "../api/geometries";
@@ -105,8 +106,10 @@ export function useSimulation(
       if (readOnly || id === null || spec === null || topology.current === null) return;
       if (sameSetup(spec, stored.current) || problemsOf(spec, topology.current).length > 0) return;
       stored.current = spec;
-      if (keepalive) void saveSimulationSpec(id, spec, true);
-      else queue.current = queue.current.then(() => saveSimulationSpec(id, spec));
+      // Every assignment is stored with its tag and its fingerprint (SPEC 3.4 rule 1, M20.3d).
+      const sent = withFingerprints(spec, topology.current);
+      if (keepalive) void saveSimulationSpec(id, sent, true);
+      else queue.current = queue.current.then(() => saveSimulationSpec(id, sent));
     },
     [readOnly],
   );
@@ -212,8 +215,9 @@ export function useSimulation(
       return true;
     }
     setSave({ kind: "saving" });
+    const withTags = withFingerprints(spec, topology.current);
     const sent = queue.current.then(async () => {
-      const result = await saveSimulationSpec(id, spec);
+      const result = await saveSimulationSpec(id, withTags);
       const problem = failed(result);
       if (problem === null && openId.current === id) stored.current = spec;
       return problem;

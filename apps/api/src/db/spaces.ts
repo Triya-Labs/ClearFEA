@@ -32,11 +32,11 @@ export const SPACED_BY_0042 = [
 ] as const;
 
 /**
- * Every table whose records belong to a space: migration 0042's, and the preparations (migration
- * 0050, ADR-211), which no code from before that migration writes and whose space the database
- * never lets be null.
+ * Every table whose records belong to a space: migration 0042's, the preparations (migration
+ * 0050, ADR-211) and the mapping reports (migration 0056, ADR-228), which no code from before
+ * their migrations writes and whose space the database never lets be null.
  */
-export const SPACE_OWNED_TABLES = [...SPACED_BY_0042, "preparations"] as const;
+export const SPACE_OWNED_TABLES = [...SPACED_BY_0042, "preparations", "mapping_reports"] as const;
 
 /**
  * Gives every record without a space its owner's personal space and returns how many it changed.

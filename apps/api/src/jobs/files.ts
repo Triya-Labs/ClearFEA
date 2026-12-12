@@ -3,9 +3,10 @@
 // transfer URLs built from them; which storage key a name maps to is decided here. Every key is
 // under the job's own space (M19.4b, ADR-174 item 6), so a job reaches no other space's files.
 
-import type { ReportJobParams, RunView, Transfer } from "@clearfea/spec";
+import type { PrepareSource, ReportJobParams, RunView, Transfer } from "@clearfea/spec";
 import { type GeometryFile, geometryKey } from "../db/geometries";
 import type { Job } from "../db/jobs";
+import { mappingFile } from "../db/mappings";
 import { type MeshFile, meshKey } from "../db/meshes";
 import { type PreparationFile, preparationFolder, preparationKey } from "../db/preparations";
 import { figureKey, logoKey } from "../db/report";
@@ -37,7 +38,25 @@ export function jobFiles(job: Job): JobFile[] {
     if (job.params?.preview !== false) return [step];
     const folder = preparationFolder(job.id);
     const files: PreparationFile[] = ["topology.json", "display.bin", "model.brep"];
-    return [step, ...files.map((name) => ({ name, direction: "upload", key: preparationKey(job.spaceId, target, folder, name) }) as const)];
+    // The preparations it maps from (M20.3d, ADR-228): each one's topology in, its mapping out.
+    const sources = Array.isArray(job.params?.sources) ? (job.params.sources as PrepareSource[]) : [];
+    const mapping = sources.flatMap((source, index) => [
+      {
+        name: `source-${index}.json`,
+        direction: "download",
+        key:
+          source.folder === null
+            ? geometryKey(job.spaceId, target, "topology.json")
+            : preparationKey(job.spaceId, target, source.folder, "topology.json"),
+      } as const,
+      { name: mappingFile(index), direction: "upload", key: preparationKey(job.spaceId, target, folder, mappingFile(index)) } as const,
+    ]);
+    return [
+      step,
+      ...mapping.filter((file) => file.direction === "download"),
+      ...files.map((name) => ({ name, direction: "upload", key: preparationKey(job.spaceId, target, folder, name) }) as const),
+      ...mapping.filter((file) => file.direction === "upload"),
+    ];
   }
   const geometryId = job.params?.geometryId;
   if (job.type === "mesh" && target !== null && typeof geometryId === "string") {
@@ -80,8 +99,17 @@ export function jobFiles(job: Job): JobFile[] {
     // The API built these params itself when the report was asked for (routes/reports.ts).
     const params = job.params as unknown as ReportJobParams;
     const run = params.run as unknown as RunView;
+    // The topology of the run's preparation, whose tags the run's setup names (M20.3d).
+    const folder = params.preparationFolder ?? null;
     return [
-      { name: "topology.json", direction: "download", key: geometryKey(job.spaceId, run.spec.geometryId, "topology.json") },
+      {
+        name: "topology.json",
+        direction: "download",
+        key:
+          folder === null
+            ? geometryKey(job.spaceId, run.spec.geometryId, "topology.json")
+            : preparationKey(job.spaceId, run.spec.geometryId, folder, "topology.json"),
+      },
       ...(run.files.includes("solver.log")
         ? [{ name: "solver.log", direction: "download", key: runKey(job.spaceId, target, "solver.log") } as const]
         : []),
