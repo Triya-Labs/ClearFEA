@@ -850,3 +850,47 @@ describe("the method set (M20.8a, ADR-234)", () => {
     expect(((await response.json()) as { error: string }).error).toContain("picks face 99 as its source");
   });
 });
+
+describe("automatic repair (M20.9b, ADR-236)", () => {
+  async function column(meshId: string): Promise<string | null> {
+    const row = await env.DB.prepare("SELECT sizing_set AS s FROM meshes WHERE id = ?").bind(meshId).first<{ s: string | null }>();
+    return row?.s ?? null;
+  }
+
+  it("asks for repair in the job, stores it with the mesh, and keeps the repair's record", async () => {
+    const id = await simulation({ value: 4, unit: "mm" }, { repair: { mode: "automatic", targetSicn: 0.02 } });
+    const response = await requestMesh(id);
+    expect(response.status).toBe(201);
+    const mesh = await meshOf(response);
+    const set = { repair: { mode: "automatic", targetSicn: 0.02 } };
+    expect(mesh).toMatchObject(set);
+    expect(JSON.parse((await column(mesh.id)) ?? "null")).toEqual(set);
+    const record = {
+      mode: "automatic" as const,
+      outcome: "improved" as const,
+      target: { minSicn: 0.02 },
+      tetrahedra: 4000,
+      before: 12,
+      after: 2,
+      operators: [{ name: "collapse" as const, elements: 40, before: 12, after: 2, steps: 9, kept: true }],
+      largestNodeMove: 4e-6,
+      volumeChangePercent: 1e-5,
+      lockedFaces: 0,
+      without: { verdict: "warn" as const, failedElements: 0, warnedElements: 12 },
+      notes: ["10 of 12 element(s) at or below the target were repaired."],
+    };
+    const job = await runMesh({ ...RESULT, quality: { ...RESULT.quality, repair: record } });
+    expect(job.params).toMatchObject(set);
+    const read = await call("GET", `/api/simulations/${id}/mesh`, { cookie: alice });
+    expect(((await read.json()) as { mesh: { quality: { repair: unknown } } }).mesh.quality.repair).toEqual(record);
+    // Another target is another mesh; repair off is another again, the mesh asked for before M20.9b.
+    await saveMesh(id, { size: { value: 4, unit: "mm" }, repair: { mode: "automatic" } });
+    expect((await requestMesh(id)).status).toBe(201);
+    await runMesh();
+    await saveMesh(id, { size: { value: 4, unit: "mm" }, repair: { mode: "off", targetSicn: 0.02 } });
+    const off = await meshOf(await requestMesh(id));
+    expect(await column(off.id)).toBeNull();
+    const offJob = await claim();
+    expect(offJob.params).not.toHaveProperty("repair");
+  });
+});

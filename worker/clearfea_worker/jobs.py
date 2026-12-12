@@ -333,6 +333,7 @@ def mesh_controls(params: Any) -> dict[str, Any]:
     the global size (None for the maximum fineness gives), its unit for messages, the local sizes
     and the sizing set (M20.4c), and the method set (M20.8a)."""
     from .meshing.mesher import LocalSize
+    from .prep.repairing import OFF, TARGET_SICN, Repair
     from .prep.sizing import Divisions, Gap, Region, Sizing
     from .prep.sweeping import DEFAULT_THROUGH_THICKNESS, BodyChoice, Methods
     from .units import to_si
@@ -398,6 +399,14 @@ def mesh_controls(params: Any) -> dict[str, Any]:
                 for m in params.body_methods or []
             ),
             through_thickness=params.through_thickness or DEFAULT_THROUGH_THICKNESS,
+        ),
+        # Automatic repair (M20.9b); a mesh asked for without it, as before M20.9b, has none.
+        "repair": OFF
+        if params.repair is None
+        else Repair(
+            automatic=True,
+            target_sicn=params.repair.target_sicn or TARGET_SICN,
+            target_edge_ratio=params.repair.target_edge_ratio,
         ),
     }
 

@@ -123,7 +123,7 @@ export interface MeshRequest extends MeshSizingSet {
  * and sent: none is written when none is used. The method set is kept in the same column.
  */
 export function sizingSetOf(request: MeshSizingSet): MeshSizingSet {
-  const { sizing, divisions, regions, gaps, method, bodyMethods, throughThickness } = request;
+  const { sizing, divisions, regions, gaps, method, bodyMethods, throughThickness, repair } = request;
   return {
     ...(sizing === undefined ? {} : { sizing }),
     ...(divisions === undefined ? {} : { divisions }),
@@ -132,6 +132,7 @@ export function sizingSetOf(request: MeshSizingSet): MeshSizingSet {
     ...(method === undefined ? {} : { method }),
     ...(bodyMethods === undefined ? {} : { bodyMethods }),
     ...(throughThickness === undefined ? {} : { throughThickness }),
+    ...(repair === undefined ? {} : { repair }),
   };
 }
 

@@ -761,6 +761,34 @@ The integration scheme of 20-node hexahedra in the solver input (SPEC 4.2, L3; M
 """
 
 
+type MeshRepairMode = Literal["automatic", "off"]
+"""
+Automatic repair of a mesh (SPEC 4.2, 4.11; M20.9b): automatic, the default, repairs the linear tetrahedra at or below the repair's target before the quadratic step and keeps a repair only when the finished mesh is never worse by the quality gate; off delivers the mesh as the mesher made it.
+"""
+
+
+class MeshRepair(BaseModel):
+    """
+    The repair setting of a mesh (SPEC 4.2, M20.9b): its mode, and the contract's target at L3. An element is a target of the repair when its straight-sided SICN is at or below targetSicn (0.01, the default, is the near-flat element that fails once it is curved; a target may be stricter, never looser) or, with targetEdgeRatio, its longest over shortest edge is above it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    mode: MeshRepairMode
+    target_sicn: Annotated[float | None, Field(alias="targetSicn", ge=0.01, lt=1.0)] = None
+    """
+    Absent means 0.01.
+    """
+    target_edge_ratio: Annotated[float | None, Field(alias="targetEdgeRatio", gt=1.0, le=30.0)] = (
+        None
+    )
+    """
+    Absent means none: the edge ratio is not a target.
+    """
+
+
 type Solver = Literal["pastix", "spooles", "iterative_cholesky", "iterative_scaling"]
 """
 CalculiX's equation solver for a run (ADR-063). pastix, the default, and spooles are direct solvers, verified to the 0.1 percent checks. iterative_cholesky and iterative_scaling need far less memory but stop at CalculiX 2.21's fixed relative residual of 1e-4, which left verification results up to about 0.5 percent off.
@@ -830,6 +858,22 @@ type ElementOrder = Literal[1, 2]
 """
 1: four-node tetrahedra (CalculiX C3D4). 2: ten-node tetrahedra with curved edges on curved faces (C3D10), the default (ADR-028, ADR-045).
 """
+
+
+class MeshRepairParams(BaseModel):
+    """
+    Automatic repair as a mesh is made with it (M20.9b): mode automatic, and the target when it is not the default.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    mode: Literal["automatic"]
+    target_sicn: Annotated[float | None, Field(alias="targetSicn", ge=0.01, lt=1.0)] = None
+    target_edge_ratio: Annotated[float | None, Field(alias="targetEdgeRatio", gt=1.0, le=30.0)] = (
+        None
+    )
 
 
 class LengthPoint(BaseModel):
@@ -945,6 +989,44 @@ class LocalSizeParams(BaseModel):
 
 
 type ShapeHistogramItem = Annotated[int, Field(ge=0)]
+
+
+type MeshRepairOutcome = Literal[
+    "off", "no_tetrahedra", "nothing_to_repair", "repaired", "improved", "unchanged", "not_kept"
+]
+"""
+What automatic repair came to (M20.9b). off: repair was off. no_tetrahedra: the mesh has no tetrahedra to repair. nothing_to_repair: no element was at or below the target; the mesh is the one made without repair. repaired: every such element was repaired. improved: some were, the rest are left (after says how many). unchanged: no repair step was kept. not_kept: the repair changed the linear mesh, but the finished mesh would have been worse by the quality gate than the one made without repair, which is delivered (without gives its gate).
+"""
+
+
+class MeshRepairOperator(BaseModel):
+    """
+    One repair operator of SPEC 4.11, in the order tried: collapse (a short boundary edge), snap (a node onto the opposite edge), peel (a flat element off a face), patch_remesh (a patch re-meshed with its surface frozen), finer_remesh (one re-mesh with a finer size around what is left). elements: the elements it worked on; before and after: the targets among them; steps: the single steps kept; kept: whether its result was kept.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    name: Literal["collapse", "snap", "peel", "patch_remesh", "finer_remesh"]
+    elements: Annotated[int, Field(ge=0)]
+    before: Annotated[int, Field(ge=0)]
+    after: Annotated[int, Field(ge=0)]
+    steps: Annotated[int, Field(ge=0)]
+    kept: bool
+
+
+class MeshRepairTarget(BaseModel):
+    """
+    The repair contract's target as a mesh was repaired to it (M20.9b): an element is a target when its straight-sided SICN is at or below minSicn or, with maxEdgeRatio, its longest over shortest edge is above it (absent: the edge ratio was not a target).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    min_sicn: Annotated[float, Field(alias="minSicn")]
+    max_edge_ratio: Annotated[float | None, Field(alias="maxEdgeRatio")] = None
 
 
 type MeshVerdict = Literal["pass", "warn", "fail"]
@@ -1479,38 +1561,6 @@ class RunSoftware(BaseModel):
     calculix: str | None
     gmsh: str | None
     occt: str | None
-
-
-class RunMesh(BaseModel):
-    """
-    The mesh a run was solved on, as it was made. Meshes do not change once ready.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    size: OptionalQuantity
-    """
-    As entered; null when fineness gave the maximum (M20.4c).
-    """
-    order: ElementOrder
-    sizing: MeshSizingParams | None = None
-    """
-    The sizing set the mesh was made with (M20.4c); absent for a mesh made without it.
-    """
-    node_count: Annotated[int | None, Field(alias="nodeCount")]
-    element_count: Annotated[int | None, Field(alias="elementCount")]
-    verdict: MeshVerdict | None = None
-    """
-    The verdict of the mesh's quality gate (M20.9a); absent for a mesh made before it.
-    """
-    warnings_acknowledged: Annotated[Literal[True] | None, Field(alias="warningsAcknowledged")] = (
-        None
-    )
-    """
-    True when the run was started on a mesh whose verdict is warn, after its user acknowledged the warned rows (M20.9a). Absent otherwise.
-    """
 
 
 type RunFileName = Literal[
@@ -2124,6 +2174,10 @@ class MeshSettings(BaseModel):
     """
     The integration scheme of hexahedra (M20.8a). It changes the solver input, not the mesh, so a mesh is not made again for it. Absent means reduced.
     """
+    repair: MeshRepair | None = None
+    """
+    Automatic repair (M20.9b, SPEC 4.2). Absent means off: a setup saved without it meshes as before M20.9b; a setup gets Automatic, SPEC 4.2's default, where the Mesh tab shows the setting (ADR-236 item 1).
+    """
 
 
 class SimulationSpec(BaseModel):
@@ -2295,203 +2349,47 @@ class MeshParams(BaseModel):
     """
     Elements through the thickness of a swept body, at least (M20.8a); present whenever a body may be swept.
     """
-
-
-class MeshQuality(BaseModel):
+    repair: MeshRepairParams | None = None
     """
-    Quality summary of a mesh (M2.8, ADR-045). shape is Gmsh's gamma, the inscribed to circumscribed sphere radius ratio scaled so a regular tetrahedron is 1 and a flat one 0; a hexahedron, which has no gamma, is measured by Gmsh's signed inverse condition number (SICN), 1 for a cube (M20.8a). jacobianMin is the smallest scaled Jacobian of any element, 1 for an undistorted one; curved second-order elements fall below 1.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    shape_min: Annotated[float, Field(alias="shapeMin")]
-    shape_mean: Annotated[float, Field(alias="shapeMean")]
-    shape_histogram: Annotated[
-        list[ShapeHistogramItem],
-        Field(alias="shapeHistogram", max_length=10, min_length=10),
-    ]
-    """
-    Number of elements with shape in [0, 0.1), [0.1, 0.2), ... [0.9, 1].
-    """
-    jacobian_min: Annotated[float, Field(alias="jacobianMin")]
-    gate: MeshGate | None = None
-    """
-    SPEC 4.3's quality gate (M20.9a, ADR-232); absent for meshes made before it, which were not graded.
-    """
-    metrics: list[MeshMetric] | None = None
-    """
-    Every metric per element shape (SPEC 4.4, 4.11; M20.9a); absent for meshes made before it.
-    """
-    curving: MeshCurving | None = None
-    """
-    What SPEC 4.11's curving rule did to the quadratic tetrahedra (M20.9a); null for a first-order mesh, which is not curved; absent for meshes made before it.
-    """
-    bodies: list[MeshBody] | None = None
-    """
-    Each body's elements and method (M20.8a), with the reason a body that asked for hexahedra got tetrahedra; absent for meshes made before M20.8a, which are tetrahedra throughout.
+    Automatic repair and its target (M20.9b); left out when repair is off, so a mesh without repair is asked for exactly as before M20.9b.
     """
 
 
-class MeshResult(BaseModel):
+class MeshRepairGate(BaseModel):
     """
-    Result summary of a succeeded mesh job.
+    The quality gate's counts of a finished mesh, for the never-worse rule (M20.9b).
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    order: ElementOrder
-    quality: MeshQuality
-    nodes: Annotated[int, Field(ge=4)]
-    elements: Annotated[int, Field(ge=1)]
-    """
-    Elements in the volume mesh: tetrahedra, and 20-node hexahedra on swept bodies (M20.8a).
-    """
-    surface_triangles: Annotated[int, Field(alias="surfaceTriangles", ge=1)]
-    """
-    Triangles in the mesh display file.
-    """
-    edges: Annotated[int | None, Field(ge=0)] = None
-    """
-    Edges of the geometry whose mesh segments mesh.bin keeps (version 2, ADR-105), for supports on edges. Absent from meshes made before edge supports.
-    """
-    software: Software
-    """
-    Versions that made the mesh.
-    """
+    verdict: MeshVerdict
+    failed_elements: Annotated[int, Field(alias="failedElements", ge=0)]
+    warned_elements: Annotated[int, Field(alias="warnedElements", ge=0)]
 
 
-class MeshView(BaseModel):
+class MeshRepairRecord(BaseModel):
     """
-    A mesh as its owner sees it.
+    SPEC 4.11's record of automatic repair (M20.9b): what ran, on how many elements, with what result. target: the contract's target; tetrahedra: the linear tetrahedra checked; before and after: those at or below the target before and after the repair; largestNodeMove: the farthest a node moved, in m (at most a fifth of the local element size and 0.5 percent of the body's diagonal); volumeChangePercent: the change of the tetrahedra's volume; lockedFaces: faces between bodies held as they are; without: the gate of the mesh made without repair, when the two were compared; notes: what was not done and why.
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    id: str
-    geometry_id: Annotated[str, Field(alias="geometryId")]
-    preparation_id: Annotated[str | None, Field(alias="preparationId")] = None
-    """
-    The preparation of the geometry it was made from (M20.4b), whose tags its surface carries; null for a mesh made before preparations or whose preparation is gone, read as the model as imported (M20.10b, ADR-233). Absent from a server from before M20.10b.
-    """
-    size: OptionalQuantity
-    """
-    The global size the mesh was made with, as entered; null when fineness gave it (M20.4c).
-    """
-    order: ElementOrder
-    local: list[LocalSizeParams]
-    """
-    The local sizes the mesh was made with, as entered (M2.8).
-    """
-    sizing: MeshSizingParams | None = None
-    """
-    The sizing set the mesh was made with (M20.4c); absent for a mesh made without it.
-    """
-    divisions: list[EdgeDivisionParams] | None = None
-    """
-    Absent when none (M20.4c).
-    """
-    regions: list[MeshRegionParams] | None = None
-    """
-    Absent when none (M20.4c).
-    """
-    gaps: list[GapParams] | None = None
-    """
-    Absent when none (M20.4c).
-    """
-    status: MeshStatus
-    problem: str | None
-    """
-    Why meshing failed, in plain language.
-    """
-    node_count: Annotated[int | None, Field(alias="nodeCount")]
-    element_count: Annotated[int | None, Field(alias="elementCount")]
-    quality: MeshQuality | None
-    """
-    Null until the mesh is ready, and for meshes made before M2.8.
-    """
-    edges_kept: Annotated[bool, Field(alias="edgesKept")]
-    """
-    True when mesh.bin keeps the segments along the geometry's edges (ADR-105). A support on edges needs such a mesh; one made before edge supports has none, and the simulation's mesh is then made again.
-    """
-    created_at: Annotated[str, Field(alias="createdAt")]
-    method: Literal["automatic"] | None = None
-    """
-    automatic when the mesh was made with it (M20.8a); absent for a mesh of tetrahedra only.
-    """
-    body_methods: Annotated[list[BodyMethodParams] | None, Field(alias="bodyMethods")] = None
-    """
-    Absent when none (M20.8a).
-    """
-    through_thickness: Annotated[int | None, Field(alias="throughThickness", ge=1, le=20)] = None
-    """
-    Present when a body may have been swept (M20.8a).
-    """
-
-
-class MeshResponse(BaseModel):
-    """
-    Answer to POST /api/simulations/{id}/mesh (HTTP 201 for a new mesh, 200 when a mesh with the same settings hash is reused, ADR-047) and GET /api/meshes/{id}.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    mesh: MeshView
-    reused: bool | None = None
-    """
-    Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or counted.
-    """
-
-
-class SimulationMeshResponse(BaseModel):
-    """
-    Answer to GET /api/simulations/{id}/mesh: the latest mesh made or reused for the mesh a run of the saved setup uses, or null before the first one is requested.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    mesh: MeshView | None
-    wait: dict[str, Any] | None = None
-    """
-    On GET while the mesh job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112).
-    """
-
-
-class Mesh(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    mesh_id: Annotated[str, Field(alias="meshId")]
-    """
-    The named mesh's id in the setup.
-    """
-    mesh: MeshView | None
-    wait: dict[str, Any] | None = None
-    """
-    While its mesh job has not finished: a JobWait (jobs.schema.json).
-    """
-
-
-class SimulationMeshesResponse(BaseModel):
-    """
-    Answer to GET /api/simulations/{id}/meshes (M15.2): each named mesh of the saved setup, in its order, with the latest mesh made or reused for it, or null before the first one is requested.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    meshes: list[Mesh]
+    mode: MeshRepairMode
+    outcome: MeshRepairOutcome
+    target: MeshRepairTarget | None = None
+    tetrahedra: Annotated[int | None, Field(ge=0)] = None
+    before: Annotated[int | None, Field(ge=0)] = None
+    after: Annotated[int | None, Field(ge=0)] = None
+    operators: list[MeshRepairOperator] | None = None
+    largest_node_move: Annotated[float | None, Field(alias="largestNodeMove", ge=0.0)] = None
+    volume_change_percent: Annotated[float | None, Field(alias="volumeChangePercent")] = None
+    locked_faces: Annotated[int | None, Field(alias="lockedFaces", ge=0)] = None
+    without: MeshRepairGate | None = None
+    notes: list[str]
 
 
 class SolveParams(BaseModel):
@@ -2512,6 +2410,42 @@ class SolveParams(BaseModel):
     fallback_solver: Annotated[Solver | None, Field(alias="fallbackSolver")] = None
     """
     The solver the worker solves the run with again when its own solver crashes (M12.2, ADR-108): SPOOLES for a PaStiX run within SPOOLES's element limit, since both give the same answers (ADR-048). Absent when there is none, and for jobs queued before M12.2.
+    """
+
+
+class RunMesh(BaseModel):
+    """
+    The mesh a run was solved on, as it was made. Meshes do not change once ready.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    size: OptionalQuantity
+    """
+    As entered; null when fineness gave the maximum (M20.4c).
+    """
+    order: ElementOrder
+    sizing: MeshSizingParams | None = None
+    """
+    The sizing set the mesh was made with (M20.4c); absent for a mesh made without it.
+    """
+    node_count: Annotated[int | None, Field(alias="nodeCount")]
+    element_count: Annotated[int | None, Field(alias="elementCount")]
+    verdict: MeshVerdict | None = None
+    """
+    The verdict of the mesh's quality gate (M20.9a); absent for a mesh made before it.
+    """
+    warnings_acknowledged: Annotated[Literal[True] | None, Field(alias="warningsAcknowledged")] = (
+        None
+    )
+    """
+    True when the run was started on a mesh whose verdict is warn, after its user acknowledged the warned rows (M20.9a). Absent otherwise.
+    """
+    repair: MeshRepairRecord | None = None
+    """
+    What automatic repair did to the mesh (M20.9b), as its quality summary records it; absent for a mesh made before it.
     """
 
 
@@ -2670,3 +2604,208 @@ class AcceptMappingResponse(BaseModel):
     )
     report: MappingReportView
     simulation: SimulationView
+
+
+class MeshQuality(BaseModel):
+    """
+    Quality summary of a mesh (M2.8, ADR-045). shape is Gmsh's gamma, the inscribed to circumscribed sphere radius ratio scaled so a regular tetrahedron is 1 and a flat one 0; a hexahedron, which has no gamma, is measured by Gmsh's signed inverse condition number (SICN), 1 for a cube (M20.8a). jacobianMin is the smallest scaled Jacobian of any element, 1 for an undistorted one; curved second-order elements fall below 1.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    shape_min: Annotated[float, Field(alias="shapeMin")]
+    shape_mean: Annotated[float, Field(alias="shapeMean")]
+    shape_histogram: Annotated[
+        list[ShapeHistogramItem],
+        Field(alias="shapeHistogram", max_length=10, min_length=10),
+    ]
+    """
+    Number of elements with shape in [0, 0.1), [0.1, 0.2), ... [0.9, 1].
+    """
+    jacobian_min: Annotated[float, Field(alias="jacobianMin")]
+    gate: MeshGate | None = None
+    """
+    SPEC 4.3's quality gate (M20.9a, ADR-232); absent for meshes made before it, which were not graded.
+    """
+    metrics: list[MeshMetric] | None = None
+    """
+    Every metric per element shape (SPEC 4.4, 4.11; M20.9a); absent for meshes made before it.
+    """
+    curving: MeshCurving | None = None
+    """
+    What SPEC 4.11's curving rule did to the quadratic tetrahedra (M20.9a); null for a first-order mesh, which is not curved; absent for meshes made before it.
+    """
+    bodies: list[MeshBody] | None = None
+    """
+    Each body's elements and method (M20.8a), with the reason a body that asked for hexahedra got tetrahedra; absent for meshes made before M20.8a, which are tetrahedra throughout.
+    """
+    repair: MeshRepairRecord | None = None
+    """
+    What automatic repair did (SPEC 4.11's record; M20.9b); absent for meshes made before it.
+    """
+
+
+class MeshResult(BaseModel):
+    """
+    Result summary of a succeeded mesh job.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    order: ElementOrder
+    quality: MeshQuality
+    nodes: Annotated[int, Field(ge=4)]
+    elements: Annotated[int, Field(ge=1)]
+    """
+    Elements in the volume mesh: tetrahedra, and 20-node hexahedra on swept bodies (M20.8a).
+    """
+    surface_triangles: Annotated[int, Field(alias="surfaceTriangles", ge=1)]
+    """
+    Triangles in the mesh display file.
+    """
+    edges: Annotated[int | None, Field(ge=0)] = None
+    """
+    Edges of the geometry whose mesh segments mesh.bin keeps (version 2, ADR-105), for supports on edges. Absent from meshes made before edge supports.
+    """
+    software: Software
+    """
+    Versions that made the mesh.
+    """
+
+
+class MeshView(BaseModel):
+    """
+    A mesh as its owner sees it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: str
+    geometry_id: Annotated[str, Field(alias="geometryId")]
+    preparation_id: Annotated[str | None, Field(alias="preparationId")] = None
+    """
+    The preparation of the geometry it was made from (M20.4b), whose tags its surface carries; null for a mesh made before preparations or whose preparation is gone, read as the model as imported (M20.10b, ADR-233). Absent from a server from before M20.10b.
+    """
+    size: OptionalQuantity
+    """
+    The global size the mesh was made with, as entered; null when fineness gave it (M20.4c).
+    """
+    order: ElementOrder
+    local: list[LocalSizeParams]
+    """
+    The local sizes the mesh was made with, as entered (M2.8).
+    """
+    sizing: MeshSizingParams | None = None
+    """
+    The sizing set the mesh was made with (M20.4c); absent for a mesh made without it.
+    """
+    divisions: list[EdgeDivisionParams] | None = None
+    """
+    Absent when none (M20.4c).
+    """
+    regions: list[MeshRegionParams] | None = None
+    """
+    Absent when none (M20.4c).
+    """
+    gaps: list[GapParams] | None = None
+    """
+    Absent when none (M20.4c).
+    """
+    status: MeshStatus
+    problem: str | None
+    """
+    Why meshing failed, in plain language.
+    """
+    node_count: Annotated[int | None, Field(alias="nodeCount")]
+    element_count: Annotated[int | None, Field(alias="elementCount")]
+    quality: MeshQuality | None
+    """
+    Null until the mesh is ready, and for meshes made before M2.8.
+    """
+    edges_kept: Annotated[bool, Field(alias="edgesKept")]
+    """
+    True when mesh.bin keeps the segments along the geometry's edges (ADR-105). A support on edges needs such a mesh; one made before edge supports has none, and the simulation's mesh is then made again.
+    """
+    created_at: Annotated[str, Field(alias="createdAt")]
+    method: Literal["automatic"] | None = None
+    """
+    automatic when the mesh was made with it (M20.8a); absent for a mesh of tetrahedra only.
+    """
+    body_methods: Annotated[list[BodyMethodParams] | None, Field(alias="bodyMethods")] = None
+    """
+    Absent when none (M20.8a).
+    """
+    through_thickness: Annotated[int | None, Field(alias="throughThickness", ge=1, le=20)] = None
+    """
+    Present when a body may have been swept (M20.8a).
+    """
+    repair: MeshRepairParams | None = None
+    """
+    Present when the mesh was made with automatic repair (M20.9b); absent for repair off, and for a mesh made before M20.9b, which had none.
+    """
+
+
+class MeshResponse(BaseModel):
+    """
+    Answer to POST /api/simulations/{id}/mesh (HTTP 201 for a new mesh, 200 when a mesh with the same settings hash is reused, ADR-047) and GET /api/meshes/{id}.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    mesh: MeshView
+    reused: bool | None = None
+    """
+    Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or counted.
+    """
+
+
+class SimulationMeshResponse(BaseModel):
+    """
+    Answer to GET /api/simulations/{id}/mesh: the latest mesh made or reused for the mesh a run of the saved setup uses, or null before the first one is requested.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    mesh: MeshView | None
+    wait: dict[str, Any] | None = None
+    """
+    On GET while the mesh job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112).
+    """
+
+
+class Mesh(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    mesh_id: Annotated[str, Field(alias="meshId")]
+    """
+    The named mesh's id in the setup.
+    """
+    mesh: MeshView | None
+    wait: dict[str, Any] | None = None
+    """
+    While its mesh job has not finished: a JobWait (jobs.schema.json).
+    """
+
+
+class SimulationMeshesResponse(BaseModel):
+    """
+    Answer to GET /api/simulations/{id}/meshes (M15.2): each named mesh of the saved setup, in its order, with the latest mesh made or reused for it, or null before the first one is requested.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    meshes: list[Mesh]

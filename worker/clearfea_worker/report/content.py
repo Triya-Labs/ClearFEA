@@ -15,7 +15,7 @@ from datetime import datetime
 from ..deck.common import DeckError
 from ..deck.coordinates import system_axes
 from ..spec.geometry_schema import Topology
-from ..spec.report_schema import ReportJobFigure, ReportJobParams, ReportJobText
+from ..spec.report_schema import ReportJobFigure, ReportJobParams, ReportJobText, ReportPreparation
 from ..spec.simulation_schema import (
     BalanceCheck,
     CentrifugalLoad,
@@ -30,6 +30,7 @@ from ..spec.simulation_schema import (
     IsotropicMaterial,
     MeshBody,
     MeshQuality,
+    MeshRepairRecord,
     NodeValue,
     PrescribedDisplacement,
     PressureLoad,
@@ -403,7 +404,11 @@ class _Builder:
             if mesh.size is None and sizing is not None
             else self.q(mesh.size, "length")
         )
-        rows = [["Global element size", size]]
+        rows = []
+        preparation = self.params.preparation
+        if preparation is not None:
+            rows.append(["Preparation", _preparation_name(preparation)])
+        rows.append(["Global element size", size])
         if sizing is not None:
             # The sizing set (M20.4c): its preset, and the fineness when it gave the size.
             preset = f"{sizing.preset.capitalize()} preset"
@@ -433,9 +438,15 @@ class _Builder:
                 [f"Mean element shape ({shape})", format_number(quality.shape_mean)],
                 ["Smallest scaled Jacobian", format_number(quality.jacobian_min)],
             ]
+        repair = None if quality is None else quality.repair
+        if repair is not None:
+            rows.append(["Automatic repair", repair_summary(repair)])
         rows.append(["Mesh quality limits", self.gate_verdict(quality)])
         blocks: list[Block] = [Table("Mesh", ["Item", "Value"], rows, [1, 2])]
+        if preparation is not None:
+            blocks.append(Paragraph(_preparation_notes(preparation)))
         blocks += self.mesh_methods(bodies, hex_name)
+        blocks += self.repair_blocks(repair)
         blocks += self.gate_blocks(quality)
         local = self.spec.mesh.local or []
         if local:
@@ -511,6 +522,69 @@ class _Builder:
                 [2, 3, 2, 4],
             )
         ]
+
+    def repair_blocks(self, repair: MeshRepairRecord | None) -> list[Block]:
+        """SPEC 4.11's record of automatic repair in the mesh section (12.2, M20.9b): what ran, on
+        how many elements, with what result, how far it moved the model's nodes and why anything
+        was not done. Nothing for a mesh made with repair off or before M20.9b."""
+        if repair is None or _value(repair.mode) == "off":
+            return []
+        target = repair.target
+        what = "straight-sided SICN at or below " + format_number(
+            target.min_sicn if target is not None else 0.01
+        )
+        if target is not None and target.max_edge_ratio is not None:
+            what += ", or longest over shortest edge above " + format_number(target.max_edge_ratio)
+        text = (
+            "Automatic repair runs between the linear mesh and the quadratic step, on the patches "
+            f"around the tetrahedra it targets ({what}) only: first local surgery, then a re-mesh "
+            "of a patch with its surface held, then one re-mesh with a finer local size. A "
+            "result is kept only when it leaves no more elements outside the mesh quality limits "
+            "than before. Faces between bodies and bonded faces are not moved"
+        )
+        locked = repair.locked_faces or 0
+        text += f" ({locked:,} faces here)." if locked else "."
+        if repair.tetrahedra is not None and repair.before is not None:
+            text += (
+                f" Of {repair.tetrahedra:,} linear tetrahedra, {repair.before:,} were targets "
+                f"before the repair and {repair.after or 0:,} after it."
+            )
+        if repair.largest_node_move is not None and repair.volume_change_percent is not None:
+            text += (
+                f" The largest move of a node is {self.si(repair.largest_node_move, 'length')}; "
+                "the tetrahedra's volume changed by "
+                f"{format_number(repair.volume_change_percent)} %."
+            )
+        if repair.without is not None:
+            without = repair.without
+            text += (
+                " The mesh made without repair has "
+                f"{without.failed_elements:,} elements outside the limits that block a run and "
+                f"{without.warned_elements:,} outside the warning limits."
+            )
+        blocks: list[Block] = [Paragraph(text)]
+        operators = repair.operators or []
+        if operators:
+            blocks.append(
+                Table(
+                    "Automatic repair",
+                    ["Operator", "Elements worked on", "Targets before", "Targets after", "Kept"],
+                    [
+                        [
+                            REPAIR_OPERATORS[_value(o.name)],
+                            f"{o.elements:,}",
+                            f"{o.before:,}",
+                            f"{o.after:,}",
+                            "Yes" if o.kept else "No",
+                        ]
+                        for o in operators
+                    ],
+                    [3, 1, 1, 1, 1],
+                )
+            )
+        if repair.notes:
+            blocks.append(Paragraph("Repair notes: " + " ".join(repair.notes)))
+        return blocks
 
     def gate_verdict(self, quality: MeshQuality | None) -> str:
         """What the mesh's quality limits found (M20.9a), said of the mesh and never of the
@@ -1046,6 +1120,82 @@ class _Builder:
         if closing:
             sections.append(Section("Software and verification", _texts(closing)))
         return sections
+
+
+# Automatic repair's operators (SPEC 4.11, M20.9b), as the report names them.
+REPAIR_OPERATORS = {
+    "collapse": "Collapse a short boundary edge",
+    "snap": "Snap a node onto the opposite edge",
+    "peel": "Peel a flat element off a face",
+    "patch_remesh": "Re-mesh the patch, surface held",
+    "finer_remesh": "Re-mesh with a finer local size",
+}
+
+
+def repair_summary(repair: MeshRepairRecord) -> str:
+    """What automatic repair came to, in one line of the mesh table (M20.9b), said of the mesh."""
+    outcome = _value(repair.outcome)
+    before, after = repair.before or 0, repair.after or 0
+    targets = f"{before:,} elements at or below the target"
+    if outcome == "off":
+        return "Off"
+    if outcome == "no_tetrahedra":
+        return "On; the mesh has no tetrahedra to repair"
+    if outcome == "nothing_to_repair":
+        return "On; no element at or below the target, so the mesh is the one made without repair"
+    if outcome == "repaired":
+        return f"{targets}; every one repaired"
+    if outcome == "improved":
+        return f"{targets}; {before - after:,} repaired, {after:,} left"
+    if outcome == "not_kept":
+        return (
+            f"{targets}; the repair was not kept, since the finished mesh would have been worse, "
+            "and the mesh is the one made without repair"
+        )
+    return f"{targets}; no repair step was kept"
+
+
+# The kinds of a prep recipe's steps (prep-recipe.schema.json), by the ribbon's names (SPEC 13.3).
+PREP_STEP_NAMES = {
+    "heal": "Heal",
+    "split": "Split by plane",
+    "imprint": "Imprint",
+    "share_topology": "Share topology",
+    "defeature": "Defeature",
+    "merge_faces": "Merge faces",
+    "collapse_edges": "Collapse edges",
+    "suppress_body": "Suppress body",
+    "face_split": "Split faces",
+    "scale": "Scale",
+}
+
+
+def _step_name(kind: object) -> str:
+    text = _value(kind)
+    return PREP_STEP_NAMES.get(text, text)
+
+
+def _preparation_name(preparation: ReportPreparation) -> str:
+    """A preparation as the workbench names it: its own name, else its number and last step."""
+    own = (preparation.name or "").strip()
+    if own:
+        return own
+    last = _step_name(preparation.steps[-1]) if preparation.steps else "As imported"
+    return f"Preparation {preparation.number} · {last}"
+
+
+def _preparation_notes(preparation: ReportPreparation) -> str:
+    """The mesh section's preparation notes (SPEC 12.2): what the meshed model was made from."""
+    name = _preparation_name(preparation)
+    if not preparation.steps:
+        return (
+            f"The mesh is made from {name}: the model as the import read it, with no step applied."
+        )
+    steps = ", ".join(f"{i}. {_step_name(k)}" for i, k in enumerate(preparation.steps, start=1))
+    return (
+        f"The mesh is made from {name}, preparation {preparation.number} of its geometry: the "
+        f"model as imported with these steps applied in order: {steps}."
+    )
 
 
 #: The quality metrics of a mesh as the report names them (M20.9a); the volume is left out.

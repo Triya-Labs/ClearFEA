@@ -41,6 +41,9 @@ Gmsh meshes with to its own size, so no local size is held up by the global mini
 Quadratic tetrahedra are curved onto the model by the engine and then held to SPEC 4.11's
 curving rule (`curving.py`, M20.9a) in the place of the engine's own straightening.
 
+With automatic repair (M20.9b) the engine's repair stage is held to SPEC 4.11 by
+`repairing.install`, and what it did is written to ``repair.json``.
+
 A body may be swept with hexahedra (M20.8a): the engine's sweep is held to SPEC 4.10's rules by
 `sweeping.install`, and what each body got is written to ``sweep.json`` (`sweeping.record`).
 
@@ -62,7 +65,7 @@ from ..geometry.importer import gmsh_session, import_options, topology
 from ..meshing.mesher import topology_mismatch
 from ..spec.geometry_schema import Topology
 from ..units import from_si
-from . import curving, sweeping
+from . import curving, repairing, sweeping
 from .child import emit
 
 #: ClearFEA's part of the mesh job folder, written by the adapter (`meshing.py`).
@@ -485,6 +488,10 @@ def main(argv: list[str]) -> int:
     from mesh0_mesher.worker import high_order
 
     high_order.straighten_invalid = curving.in_place_of(high_order.straighten_invalid, job_dir)
+    # Automatic repair held to SPEC 4.11 (M20.9b): no face leaves the mesh, faces between bodies
+    # stay, and the curving is ClearFEA's own.
+    if ours.get("repair") is not None:
+        repairing.install(job_dir, ours["repair"])
     # One-to-one sweeps held to SPEC 4.10's rules (M20.8a), and every body's method recorded.
     kept = None
     if ours.get("sweep") is not None:

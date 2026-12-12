@@ -23,17 +23,25 @@ the engine as manual settings; edge divisions and regions of influence are the e
 controls. A local size on bodies is set inside the bodies only, by ClearFEA's child beside the
 engine's fields, since the engine's own body control grades out into the bodies around; so are
 sizes on vertices (found by where they are), gap refinement per face pair and hard sizes
-(`mesh_engine.py`). The engine's size floor stays off, and so does its repair stage (M20.9b).
+(`mesh_engine.py`). The engine's size floor stays off.
 With the method set (M20.8a, ADR-234) a quadratic mesh may sweep bodies with 20-node hexahedra,
 held to SPEC 4.10's rules by `sweeping.py`; every other body is meshed with tetrahedra as before,
 and every body says which it got and why. The engine's per-body cap stays its own ceiling
 (1,000,000 tetrahedra), under ClearFEA's own limit for the whole mesh.
+
+With automatic repair (M20.9b, ADR-236) the engine's repair stage runs between the linear mesh and
+the quadratic step, held to SPEC 4.11 by `repairing.install`. When it changed the mesh, the same
+job is meshed again without it, and the repaired mesh is delivered only when it is never worse
+by the quality gate than that one (`repairing.never_worse`); otherwise the mesh without repair
+is, exactly as repair off would have made it. A crash or an overrun of the repair's re-mesh with
+a finer size costs that operator only: the job is meshed again without it.
 """
 
 import json
 import math
 import re
 import shutil
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -52,10 +60,11 @@ from ..meshing.mesher import (
 from ..spec.geometry_schema import Topology
 from ..spec.simulation_schema import MeshResult
 from ..units import from_si
-from . import allow, child, importing
+from . import allow, child, importing, repairing
 from .finish import document
 from .mesh_engine import MESH_INPUT, MISMATCH, REFUSED
 from .preparing import prepared_healing
+from .repairing import OFF, Repair
 from .report import NO_HEALING, options_on
 from .sizing import (
     LEGACY_GROWTH,
@@ -78,6 +87,9 @@ ENGINE = "clearfea_worker.prep.mesh_engine"
 FINISH = "clearfea_worker.prep.mesh_finish"
 #: The engine's per-body cap of tetrahedra, at the ceiling it allows (its part_cap module).
 ENGINE_TETS_PER_BODY = 1_000_000
+#: How long the repair's re-mesh with a finer size may run before it is given up (SPEC 4.11:
+#: every operator under a time budget); the job is then meshed again without that operator.
+REMESH_BUDGET_S = 300.0
 #: Gmsh's own ratio between neighbouring element sizes, which setups without the sizing set keep.
 GLOBAL_GROWTH = LEGACY_GROWTH
 #: The ratio that gives a local size's zone, without the sizing set, the extent the mesher before
@@ -124,13 +136,14 @@ def engine_settings(
     edge_lengths: dict[int, float] | None = None,
     methods: Methods | None = None,
     bodies: tuple[int, ...] = (),
+    repair: Repair = OFF,
 ) -> dict[str, Any]:
     """The engine's MeshSettings, sizes in metres (pure). ``size``: the global sizes, or the
     global size of a setup without the sizing set, which is asked for as M20.4b asked it.
     ``edge_lengths`` (metres, by tag) set each divided edge's element length. ``methods``: the
     method set (M20.8a) of the model's ``bodies``; a quadratic mesh in which any body may be swept
     is the engine's hexahedral job, every body it cannot sweep, or that keeps tetrahedra, meshed
-    with tetrahedra."""
+    with tetrahedra. ``repair``: automatic repair (M20.9b), off unless asked."""
     sizes = size if isinstance(size, GlobalSizes) else legacy(size)
     lengths = edge_lengths or {}
     controls = [
@@ -193,8 +206,8 @@ def engine_settings(
         "high_order_optimize": "none",
         "deterministic": sizes.deterministic,
         "threads": 1,
-        "repair": "off",
         "wrap": False,
+        **repair.engine(),
     }
     if sizes.sizing_set:
         # The angle as worked out here, never the engine's automatic one.
@@ -346,10 +359,12 @@ def write_job(
     gaps: tuple[Gap, ...] = (),
     size_text: str | None = None,
     methods: Methods | None = None,
+    repair: Repair = OFF,
 ) -> dict[str, Any]:
     """The mesh job folder: the model, the topology, the engine's input.json (checked by the
     allow-list) and ClearFEA's clearfea-mesh.json. ``size``: the global sizes, or the global
-    size of a setup without the sizing set; ``methods``: the method set (M20.8a)."""
+    size of a setup without the sizing set; ``methods``: the method set (M20.8a); ``repair``:
+    automatic repair (M20.9b)."""
     sizes = size if isinstance(size, GlobalSizes) else legacy(size)
     job_dir.mkdir(parents=True, exist_ok=True)
     name = allow.PREPARED_MODEL if prepared else "model.step"
@@ -384,6 +399,7 @@ def write_job(
             edge_lengths=edge_lengths,
             methods=methods,
             bodies=bodies,
+            repair=repair,
         ),
         "out_dir": str(job_dir / "out"),
         "mode": "mesh",
@@ -442,6 +458,13 @@ def write_job(
         ours["sweep"] = methods.config()
     elif methods is not None and methods.sweeps_any(bodies):
         ours["kept"] = linear_rows(methods, bodies)
+    if repair.automatic:
+        # The faces between bodies, which no repair moves (SPEC 4.11, Scope).
+        ours["repair"] = {
+            "lockedFaces": repairing.touching_faces(
+                reference.faces, reference.size, reference.bonds
+            )
+        }
     (job_dir / MESH_INPUT).write_text(json.dumps(ours), encoding="utf-8")
     return engine_input
 
@@ -462,6 +485,7 @@ def mesh_preparation(
     regions: tuple[Region, ...] = (),
     gaps: tuple[Gap, ...] = (),
     methods: Methods | None = None,
+    repair: Repair = OFF,
     on_event: Events = _quiet,
     stopped: Callable[[], bool] = lambda: False,
     job_dir: Path | None = None,
@@ -472,11 +496,12 @@ def mesh_preparation(
     STEP file, read at ``scaling`` with the healing options in ``reference``. ``size`` (None for
     the maximum fineness gives, with ``sizing``) and the ``local`` sizes are in metres; ``unit`` is
     the unit the user entered the size in, for messages. ``sizing`` is the sizing set (M20.4c),
-    None for a setup without it; ``methods`` the method set (M20.8a), None for tetrahedra only.
-    Writes mesh.bin and display.bin into ``out_dir``. Raises
-    MeshFailure when the mesh cannot be made or a check fails, importing.PlatformFault when the
-    engine or ClearFEA's child fails for no reason of the user's, allow.Refused for a held-back
-    capability, and child.Stopped when ``stopped`` answers True while a child runs.
+    None for a setup without it; ``methods`` the method set (M20.8a), None for tetrahedra only;
+    ``repair`` automatic repair (M20.9b), off unless asked. Writes mesh.bin and display.bin into
+    ``out_dir``. Raises MeshFailure when the mesh cannot be made or a check fails,
+    importing.PlatformFault when the engine or ClearFEA's child fails for no reason of the user's,
+    allow.Refused for a held-back capability, and child.Stopped when ``stopped`` answers True
+    while a child runs.
     """
     sizes = global_sizes(sizing, size, order, reference.size)
     size_text = _length(sizes.max_size, unit)
@@ -494,24 +519,98 @@ def mesh_preparation(
         zone_elements(reference, sizes.max_size, unit, regions, gaps),
     )
     job_dir = job_dir or out_dir / "engine"
-    write_job(
-        model,
-        reference,
-        job_dir,
-        out_dir,
-        prepared=prepared,
-        scaling=scaling,
-        size=sizes,
-        unit=unit,
-        order=order,
-        local=local,
-        divisions=divisions,
-        regions=regions,
-        gaps=gaps,
-        size_text=size_text,
-        methods=methods,
+    job = {
+        "prepared": prepared,
+        "scaling": scaling,
+        "size": sizes,
+        "unit": unit,
+        "order": order,
+        "local": local,
+        "divisions": divisions,
+        "regions": regions,
+        "gaps": gaps,
+        "size_text": size_text,
+        "methods": methods,
+    }
+    write_job(model, reference, job_dir, out_dir, repair=repair, **job)
+    result = _mesh(job_dir, reference, size_text, repair, on_event, stopped)
+    entry = result.quality.repair
+    if (
+        repair.automatic
+        and entry is not None
+        and repairing.changed(entry.model_dump(by_alias=True))
+    ):
+        # SPEC 4.11, never worse: the same job without repair, and the one of the two that the
+        # rule keeps. The mesh without repair is the step before's, exactly.
+        alone = job_dir.parent / f"{job_dir.name}-without-repair"
+        shutil.rmtree(alone, ignore_errors=True)
+        write_job(model, reference, alone, alone / "files", repair=OFF, **job)
+        on_event(
+            {
+                "event": "log",
+                "level": "info",
+                "text": "Repair changed the mesh: meshing it again without repair to compare",
+            }
+        )
+        without = _mesh(alone, reference, size_text, OFF, on_event, stopped)
+        result = _never_worse(result, without, out_dir, alone / "files", on_event)
+        shutil.rmtree(alone, ignore_errors=True)
+    return MeshOutput(result, out_dir / "mesh.bin", out_dir / "display.bin")
+
+
+def _gate(result: MeshResult) -> dict[str, Any]:
+    gate = result.quality.gate
+    assert gate is not None
+    return {
+        "verdict": str(getattr(gate.verdict, "value", gate.verdict)),
+        "failedElements": gate.failed_elements,
+        "warnedElements": gate.warned_elements,
+    }
+
+
+def _never_worse(
+    repaired: MeshResult, without: MeshResult, out_dir: Path, without_dir: Path, on_event: Events
+) -> MeshResult:
+    """The mesh SPEC 4.11's never-worse rule keeps (`repairing.never_worse`): the repaired one,
+    with the gate of the mesh without repair in its record, or the mesh without repair, whose
+    files then take the repaired one's place, with the repair's record saying why."""
+    entry = repaired.quality.repair
+    assert entry is not None
+    record = entry.model_dump(mode="json", by_alias=True, exclude_none=False)
+    record["without"] = _gate(without)
+    remesh_kept = any(
+        o["name"] == "finer_remesh" and o["kept"] for o in record.get("operators") or []
     )
-    outcome = child.run(ENGINE, job_dir, on_event=on_event, stopped=stopped)
+    kept, why = repairing.never_worse(_gate(without), _gate(repaired), remesh_kept)
+    if kept:
+        text = "Repair kept: the repaired mesh is never worse by the quality gate"
+        chosen = repaired
+    else:
+        record["outcome"] = "not_kept"
+        record["notes"] = [
+            *record.get("notes", []),
+            f"The repaired mesh was not kept: once quadratic, {why}. The mesh is the one made "
+            "without repair.",
+        ]
+        text = f"Repair not kept: {why}; the mesh without repair is delivered"
+        for name in ("mesh.bin", "display.bin"):
+            shutil.copyfile(without_dir / name, out_dir / name)
+        chosen = without
+    on_event({"event": "log", "level": "info", "text": text})
+    quality = chosen.quality.model_copy(update={"repair": type(entry).model_validate(record)})
+    return chosen.model_copy(update={"quality": quality})
+
+
+def _mesh(
+    job_dir: Path,
+    reference: Topology,
+    size_text: str,
+    repair: Repair,
+    on_event: Events,
+    stopped: Callable[[], bool],
+) -> MeshResult:
+    """The two children of a mesh job written into ``job_dir``, and the mesh's result."""
+    outcome = _engine(job_dir, repair, on_event, stopped)
     if not outcome.succeeded:
         raise _engine_failure(outcome, reference, size_text)
     # The engine's own solver deck is written by its worker and never read (SPEC 4.9): the deck
@@ -521,11 +620,71 @@ def mesh_preparation(
     if not outcome.succeeded:
         raise _finish_failure(outcome)
     assert outcome.result is not None
-    return MeshOutput(
-        MeshResult.model_validate(outcome.result["mesh"]),
-        out_dir / "mesh.bin",
-        out_dir / "display.bin",
+    return MeshResult.model_validate(outcome.result["mesh"])
+
+
+def _engine(
+    job_dir: Path, repair: Repair, on_event: Events, stopped: Callable[[], bool]
+) -> child.Outcome:
+    """The engine's child. With repair on, a crash in the repair's re-mesh with a finer size, or
+    that re-mesh running past `REMESH_BUDGET_S`, costs that operator only (SPEC 4.11): the job
+    is run again without it, as the engine's own job manager would relaunch it."""
+    stage: dict[str, Any] = {"name": None, "since": 0.0, "overran": False}
+
+    def watch(event: dict[str, Any]) -> None:
+        if event.get("event") == "stage":
+            stage["name"], stage["since"] = event.get("stage"), time.monotonic()
+        on_event(event)
+
+    def stop() -> bool:
+        if stopped():
+            return True
+        if (
+            stage["name"] == repairing.REMESH_STAGE
+            and time.monotonic() - stage["since"] > REMESH_BUDGET_S
+        ):
+            stage["overran"] = True
+            return True
+        return False
+
+    if not repair.automatic:
+        return child.run(ENGINE, job_dir, on_event=on_event, stopped=stopped)
+    try:
+        outcome = child.run(ENGINE, job_dir, on_event=watch, stopped=stop)
+    except child.Stopped:
+        if not stage["overran"]:
+            raise
+        why = f"it ran past its {REMESH_BUDGET_S:.0f} s"
+    else:
+        if outcome.succeeded or outcome.error is not None:
+            return outcome
+        if stage["name"] != repairing.REMESH_STAGE:
+            return outcome
+        why = f"the mesher stopped in it (exit code {outcome.returncode})"
+    on_event(
+        {
+            "event": "log",
+            "level": "warning",
+            "text": (
+                f"Repair's re-mesh with a finer size given up ({why}); meshing again without it"
+            ),
+        }
     )
+    path = job_dir / "input.json"
+    engine_input = json.loads(path.read_text(encoding="utf-8"))
+    engine_input["stage_fallbacks"] = [
+        {"stage": repairing.REMESH_STAGE, "fallback": repairing.WITHOUT_REMESH, "reason": why}
+    ]
+    allow.check_mesh_job(engine_input, prepared=engine_input["filename"] == allow.PREPARED_MODEL)
+    path.write_text(json.dumps(engine_input), encoding="utf-8")
+    (job_dir / repairing.RECORD).unlink(missing_ok=True)
+    outcome = child.run(ENGINE, job_dir, on_event=on_event, stopped=stopped)
+    if outcome.succeeded:
+        repairing.add_note(
+            job_dir,
+            f"The re-mesh with a finer size was given up, since {why}; the repair ran without it.",
+        )
+    return outcome
 
 
 def check_divisions(reference: Topology, divisions: tuple[Divisions, ...]) -> None:

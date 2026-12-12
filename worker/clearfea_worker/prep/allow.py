@@ -133,6 +133,7 @@ _MESH_KEYS = frozenset(
         "mesh_name",
         "route",
         "max_tets_per_part",
+        "stage_fallbacks",
     }
 )
 #: The parts of the engine's mesh settings the workbench sends (M20.4b): the global settings,
@@ -189,6 +190,20 @@ def check_mesh_job(document: Mapping[str, Any], *, prepared: bool = False) -> No
             raise Refused(
                 "A body's own method may only keep it to tetrahedra in a mesh that sweeps."
             )
+    for fallback in document.get("stage_fallbacks") or []:
+        # The one relaunch the workbench asks for: automatic repair without its re-mesh with a
+        # finer size, after that operator crashed or overran (M20.9b).
+        if (fallback.get("stage"), fallback.get("fallback")) != (
+            "repair_remesh",
+            "without_local_remesh",
+        ):
+            raise Refused("The workbench relaunches a mesh job only without the repair's re-mesh.")
+    repair = global_settings.get("repair", "off")
+    if repair not in ("auto", "off"):
+        raise Refused(f"The workbench's repair is automatic or off, not {repair}.")
+    contract = global_settings.get("repair_contract") or {}
+    if set(contract) - {"min_sicn", "max_edge_ratio"}:
+        raise Refused("The workbench sets the repair's target only (SPEC 4.2).")
     route = document.get("route") or {}
     if route.get("instanced"):
         raise refusal("instancing", "Instanced meshing")
