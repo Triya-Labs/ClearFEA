@@ -101,6 +101,15 @@ async function objectsHolding(text: string): Promise<string[]> {
   return found;
 }
 
+/** Waits until no object but those named holds the text: the copy of a matched upload goes after the answer. */
+async function onlyObjectsHolding(text: string, keys: string[]): Promise<void> {
+  for (let tries = 0; tries < 50; tries += 1) {
+    if (JSON.stringify(await objectsHolding(text)) === JSON.stringify(keys)) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  expect(await objectsHolding(text)).toEqual(keys);
+}
+
 /** Puts a project in the trash and makes it old enough for the sweep to purge it. */
 async function purge(cookie: string, projectId: string): Promise<void> {
   expect((await call("POST", `/api/projects/${projectId}/trash`, cookie)).status).toBe(200);
@@ -117,7 +126,7 @@ describe("two uploads of one file", () => {
     expect(a?.sha256).toBe(b?.sha256);
     expect(a?.step_key).toBeNull();
     expect(b?.step_key).toBe(`owners/${aliceId}/geometries/${first}/model.step`);
-    expect(await objectsHolding(content)).toEqual([`owners/${aliceId}/geometries/${first}/model.step`]);
+    await onlyObjectsHolding(content, [`owners/${aliceId}/geometries/${first}/model.step`]);
     // Bob's import job reads the one object; what it writes stays in his own folder.
     const geometry = await env.DB.prepare("SELECT import_job_id FROM geometries WHERE id = ?").bind(second).first<{ import_job_id: string }>();
     const job = await getJob(env.DB, bobId, geometry?.import_job_id ?? "");
@@ -128,10 +137,26 @@ describe("two uploads of one file", () => {
     // A third upload names the same object, however the second named it.
     const third = await upload(alice, await newProject(alice, "Third"), content);
     expect((await geometryRow(third))?.step_key).toBe(`owners/${aliceId}/geometries/${first}/model.step`);
-    expect(await objectsHolding(content)).toHaveLength(1);
+    await onlyObjectsHolding(content, [`owners/${aliceId}/geometries/${first}/model.step`]);
     // Another file is stored on its own.
     const other = await upload(bob, await newProject(bob, "Other"), step("another file"));
     expect((await geometryRow(other))?.step_key).toBeNull();
+  });
+
+  it("answer the uploader alike, whether or not the server held the file (second read of M20.3e)", async () => {
+    const content = step("answered alike");
+    const answer = async (cookie: string) => {
+      const project = await newProject(cookie, "Alike");
+      const response = await call("POST", `/api/geometries?name=part.step&projectId=${project}`, cookie, undefined, content);
+      expect(response.status).toBe(201);
+      const { geometry } = (await response.json()) as { geometry: Record<string, unknown> };
+      return { keys: Object.keys(geometry).sort(), geometry };
+    };
+    const held = await answer(alice);
+    const matched = await answer(bob);
+    expect(matched.keys).toEqual(held.keys);
+    expect(JSON.stringify(matched.geometry)).not.toContain(aliceId);
+    expect(JSON.stringify(matched.geometry)).not.toMatch(/owners\/|step_key|stepKey|filesAt/);
   });
 
   it("names no file of a project in the trash, which may soon lose its files", async () => {
@@ -282,6 +307,66 @@ describe("raw solver output that two runs name", () => {
     expect(await env.FILES.head(`${folder}results.frd`)).toBeNull();
     expect(await env.FILES.head(`${folder}results.dat`)).toBeNull();
     expect(await env.FILES.head(`${folder}deck.inp`)).not.toBeNull();
+  });
+});
+
+/**
+ * A run in one project and a copy of it, in another, that names its folder, each with a simulation
+ * of its own; the files in the original's folder are written. Returns the ids and the folder.
+ */
+async function runAndCopy(marker: string, original: { finished: string; pinned: number }, copy: { finished: string; pinned: number }) {
+  const projects = { original: await newProject(alice, `${marker} original`), copy: await newProject(alice, `${marker} copy`) };
+  const geometries = { original: await upload(alice, projects.original, step(`${marker} original`)), copy: await upload(alice, projects.copy, step(`${marker} copy`)) };
+  const ids = { original: crypto.randomUUID(), copy: crypto.randomUUID(), mesh: crypto.randomUUID() };
+  const folder = `owners/${aliceId}/runs/${ids.original}/`;
+  const spec = (geometryId: string): SimulationSpec => ({ ...(JSON.parse(JSON.stringify(fixture)) as SimulationSpec), geometryId });
+  const statements = [
+    env.DB.prepare(
+      `INSERT INTO meshes (id, owner_id, geometry_id, size, element_order, status) VALUES (?, ?, ?, '{"value":5,"unit":"mm"}', 2, 'ready')`,
+    ).bind(ids.mesh, aliceId, geometries.original),
+  ];
+  for (const [which, given] of [["original", original], ["copy", copy]] as const) {
+    const simulation = crypto.randomUUID();
+    const job = crypto.randomUUID();
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO simulations (id, owner_id, geometry_id, project_id, name, analysis_type, spec_version, spec)
+         VALUES (?, ?, ?, ?, 'Static', 'linear_static', 1, ?)`,
+      ).bind(simulation, aliceId, geometries[which], projects[which], JSON.stringify(spec(geometries[which]))),
+      env.DB.prepare("INSERT INTO jobs (id, owner_id, type, target_id, status) VALUES (?, ?, 'noop', ?, 'succeeded')").bind(job, aliceId, ids[which]),
+      env.DB.prepare(
+        `INSERT INTO runs (id, owner_id, simulation_id, mesh_id, spec, status, job_id, files, finished_at, files_at, pinned)
+         VALUES (?, ?, ?, ?, ?, 'succeeded', ?, '["deck.inp","results.frd","results.dat"]', ?, ?, ?)`,
+      ).bind(ids[which], aliceId, simulation, ids.mesh, JSON.stringify(spec(geometries[which])), job, given.finished, which === "copy" ? folder : null, given.pinned),
+    );
+  }
+  await env.DB.batch(statements);
+  await repairSpaces(env.DB);
+  for (const name of ["deck.inp", "results.frd", "results.dat"]) await env.FILES.put(`${folder}${name}`, name);
+  return { projects, ids, folder };
+}
+
+describe("a copy's run, purged", () => {
+  const old = () => new Date(Date.now() - 400 * 86_400_000).toISOString();
+  const now = () => new Date().toISOString();
+
+  it("takes the original's raw output with it when it alone kept it (second read of M20.3e)", async () => {
+    // The copy is pinned, so the sweep marks only the original's output removed, and the copy keeps it.
+    const { projects, folder } = await runAndCopy("pinned copy", { finished: old(), pinned: 0 }, { finished: now(), pinned: 1 });
+    await sweepStorage(env.DB, env.FILES, new Date());
+    expect(await env.FILES.head(`${folder}results.frd`)).not.toBeNull();
+    await purge(alice, projects.copy);
+    // Nobody keeps it now: it goes, and the original's own solver input stays.
+    expect(await env.FILES.head(`${folder}results.frd`)).toBeNull();
+    expect(await env.FILES.head(`${folder}results.dat`)).toBeNull();
+    expect(await env.FILES.head(`${folder}deck.inp`)).not.toBeNull();
+  });
+
+  it("leaves raw output the original still keeps", async () => {
+    const { projects, ids, folder } = await runAndCopy("kept original", { finished: now(), pinned: 1 }, { finished: now(), pinned: 1 });
+    await purge(alice, projects.copy);
+    for (const name of ["deck.inp", "results.frd", "results.dat"]) expect(await env.FILES.head(`${folder}${name}`), name).not.toBeNull();
+    expect((await namedFiles(env.DB, env.FILES, aliceId)).map((f) => f.key)).toContain(`runs/${ids.original}/results.frd`);
   });
 });
 

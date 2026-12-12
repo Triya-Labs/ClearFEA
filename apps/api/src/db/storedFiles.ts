@@ -217,16 +217,19 @@ export async function removeRawOutput(
   db: D1Database,
   run: { id: string; spaceId: string; filesAt: string | null },
   rawOutput: readonly RunFile[],
+  leaving: string | null = null,
 ): Promise<boolean> {
   const folder = run.filesAt ?? ownFolder("runs", run.spaceId, run.id);
   const owner = ownerOfKey(folder);
+  // Runs of the project `leaving` (one being purged) keep nothing.
   const kept = await db
     .prepare(
       `SELECT 1 FROM runs r
         WHERE r.id <> ?1 AND r.raw_removed_at IS NULL
+          AND (?5 IS NULL OR NOT EXISTS (SELECT 1 FROM simulations s WHERE s.id = r.simulation_id AND s.project_id = ?5))
           AND (r.files_at = ?2 OR (r.files_at IS NULL AND r.id = ?3 AND r.space_id = ?4)) LIMIT 1`,
     )
-    .bind(run.id, folder, owner?.id ?? null, owner?.spaceId ?? null)
+    .bind(run.id, folder, owner?.id ?? null, owner?.spaceId ?? null, leaving)
     .first();
   if (kept !== null) return false;
   await files.delete(rawOutput.map((name) => runFileKey(run, name)));
@@ -361,7 +364,7 @@ export async function namedFiles(db: D1Database, files: R2Bucket, userId: string
 }
 
 /** A run's raw solver output, by name (db/runs.ts RAW_OUTPUT, repeated so this module imports no runtime code of it). */
-const RAW: readonly string[] = ["results.frd", "results.dat"];
+export const RAW: readonly string[] = ["results.frd", "results.dat"];
 
 /** The records a job reads files of, by id, all in the job's space. */
 export interface JobRecords {

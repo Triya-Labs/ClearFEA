@@ -9,7 +9,8 @@
 
 import { projectFolderKey, trashCutoff } from "./projects";
 import { trashRetentionDays } from "./settings";
-import { ownFolder, removeUnnamed } from "./storedFiles";
+import type { RunFile } from "./runs";
+import { ownFolder, RAW, removeRawOutput, removeUnnamed } from "./storedFiles";
 
 /** Deletes every R2 object under the prefix, a page of at most 1,000 at a time. */
 export async function deletePrefix(files: R2Bucket, prefix: string): Promise<void> {
@@ -93,6 +94,11 @@ async function purgeProject(
   ];
   for (const result of [geometries, meshes, runs, preparations, projectRow]) {
     for (const row of rows(result)) for (const named of [row.named, row.also]) if (named !== null && !prefixes.includes(named)) prefixes.push(named);
+  }
+  // The raw output its runs name in a folder whose own run stays: that run may have had it removed
+  // already, and then the copies kept it alone (M20.3e, second read).
+  for (const row of rows(runs)) {
+    if (row.named !== null) await removeRawOutput(files, db, { id: row.id, spaceId, filesAt: row.named }, RAW as readonly RunFile[], projectId);
   }
   for (const prefix of prefixes) await removeUnnamed(files, db, prefix, projectId);
   const inProject = "project_id IN (SELECT id FROM projects WHERE id = ?1 AND space_id = ?2 AND deleted_at <= ?3)";
