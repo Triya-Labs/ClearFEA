@@ -12,7 +12,7 @@ topology before meshing. Two reads are checked against the preparation's ``topol
    has always compared (`meshing.mesher.topology_mismatch`: the same tags, and every face, edge
    and body where it was, within 1e-9), or the STEP file at the import's scale, compared on each
    body's solid (`solid_mismatch`, ADR-244): Gmsh's OpenCASCADE and the engine's translate a STEP
-   file each with its own reader, and on real files cut its faces and edges differently. A first
+   file each with its own reader, and on real files place its edges differently. A first
    preparation that the import healed is skipped here (Gmsh alone cannot heal as the engine
    healed), and the log says so; the second check still holds it.
 2. *The engine's own read*, the model the engine then meshes: the engine's ``load_geometry`` is
@@ -94,12 +94,12 @@ class SizingRefused(Exception):
 #: The independent read of a STEP file is compared on each body's solid, within these fractions
 #: (ADR-244). Gmsh's OpenCASCADE (7.8.1) and the engine's kernel (8.0.1) each translate the file
 #: with their own STEP reader and shape processing, so a real file comes out of the two as the same
-#: solid but not always the same faces and edges: edges split or merged, a shared edge whose 3D
-#: curve disagrees with its curves on the faces placed differently, tolerances (and so boxes)
-#: widened differently. On the 25 pilot models where they disagreed, each body's volume agreed
-#: within 1.3e-4, its surface area within 2.1e-5 and its surface's centroid within 3.6e-6 of the
-#: model's size. What the check is for, another file, another scale, a body or a face lost, moves
-#: these by far more: a unit mistake by a factor of 10 or more, a lost face by that face's share.
+#: solid with the same faces per body but not the same edges: edges split or merged, a shared edge
+#: whose 3D curve disagrees with its curves on the faces placed differently, tolerances (and so
+#: boxes) widened differently. On the 25 pilot models where they disagreed, each body's volume
+#: agreed within 1.3e-4, its surface area within 2.1e-5 and its surface's centroid within 3.6e-6
+#: of the model's size. Another file, another scale, a body or a feature lost changes the count of
+#: faces or moves these by far more; a small feature the engine reads otherwise may not (ADR-244).
 SOLID_VOLUME_TOLERANCE = 1e-3
 #: Of the body's surface area (ADR-244).
 SOLID_AREA_TOLERANCE = 1e-3
@@ -124,15 +124,22 @@ def _solids(topology: Topology) -> dict[int, tuple[float, float, tuple[float, ..
 
 def solid_mismatch(reference: Topology, current: Topology) -> list[int]:
     """Tags of bodies whose solid differs between topology.json and another reader's read of the
-    same STEP file, compared as ``SOLID_*_TOLERANCE`` say: what two STEP translators of one file
-    must agree on (ADR-244). Which faces and edges the model has, and their tags, are held by the
+    same STEP file: another number of faces, or a volume, area or centroid outside what
+    ``SOLID_*_TOLERANCE`` say, which is what two STEP translators of one file must agree on
+    (ADR-244). Which faces and edges the model has, and their tags, are held by the
     engine's own read (`checked`), at 1e-9, against the same topology.json."""
     ref, cur = _solids(reference), _solids(current)
+    # How many faces each body has: on all 25 pilot models the two translators gave every body
+    # the same faces in number and tag (only edges were cut otherwise), while a feature one reader
+    # loses or adds (a small boss, a hole) changes the count and may stay inside the fractions.
+    ref_faces = {b.tag: len(b.faces) for b in reference.bodies}
+    cur_faces = {b.tag: len(b.faces) for b in current.bodies}
     wrong = set(ref) ^ set(cur)
     for tag in set(ref) & set(cur):
         (v0, a0, c0), (v1, a1, c1) = ref[tag], cur[tag]
         if (
-            abs(v0 - v1) > SOLID_VOLUME_TOLERANCE * abs(v0)
+            ref_faces[tag] != cur_faces[tag]
+            or abs(v0 - v1) > SOLID_VOLUME_TOLERANCE * abs(v0)
             or abs(a0 - a1) > SOLID_AREA_TOLERANCE * a0
             or math.dist(c0, c1) > SOLID_CENTROID_TOLERANCE * reference.size
         ):

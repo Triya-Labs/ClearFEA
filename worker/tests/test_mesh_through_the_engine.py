@@ -465,8 +465,8 @@ def test_the_hand_over_allows_what_real_files_do_and_nothing_more(
 
 
 def with_face_split(topology: Topology, tag: int) -> Topology:
-    """``topology`` with face ``tag`` cut in two halves, as one STEP translator may cut a face that
-    another keeps whole: the solid is the same."""
+    """``topology`` with face ``tag`` cut in two halves: the same volume, area and centroid, but a
+    face more, which the two translators never gave a body on the pilot models."""
     face = next(f for f in topology.faces if f.tag == tag)
     new = max(f.tag for f in topology.faces) + 1
     half = face.area / 2
@@ -481,14 +481,39 @@ def with_face_split(topology: Topology, tag: int) -> Topology:
     return topology.model_copy(update={"faces": faces, "bodies": bodies})
 
 
-def test_two_reads_of_one_solid_agree_however_its_faces_are_cut(
+def with_face_nudged(topology: Topology, tag: int) -> Topology:
+    """``topology`` with face ``tag`` larger by half of SOLID_AREA_TOLERANCE of its body's area,
+    as one STEP translator may place a shared edge otherwise than another: the solid is within
+    its fractions, the face is not within 1e-9."""
+    body = next(b for b in topology.bodies if tag in b.faces)
+    nudge = (
+        0.5
+        * mesh_engine.SOLID_AREA_TOLERANCE
+        * sum(f.area for f in topology.faces if f.tag in body.faces)
+    )
+    return topology.model_copy(
+        update={
+            "faces": [
+                f.model_copy(update={"area": f.area + nudge}) if f.tag == tag else f
+                for f in topology.faces
+            ]
+        }
+    )
+
+
+def test_two_reads_of_one_solid_agree_however_its_faces_are_placed_but_not_counted(
     imported: tuple[Path, Topology],
 ) -> None:
+    """A face whose area differs within the solid's fractions passes; a face more or fewer is
+    refused: the pilot models' two reads never differed in faces per body, a feature lost does."""
     _, topology = imported
     assert mesh_engine.solid_mismatch(topology, topology) == []
-    assert mesh_engine.solid_mismatch(topology, with_face_split(topology, 7)) == []
-    # Face by face, the same split is a different model.
-    assert meshing_mismatch(topology, with_face_split(topology, 7)) != []
+    nudged = with_face_nudged(topology, 7)
+    assert mesh_engine.solid_mismatch(topology, nudged) == []
+    # Face by face, the same change is a different model.
+    assert meshing_mismatch(topology, nudged) != []
+    body = next(b for b in topology.bodies if 7 in b.faces)
+    assert mesh_engine.solid_mismatch(topology, with_face_split(topology, 7)) == [body.tag]
 
 
 def meshing_mismatch(reference: Topology, current: Topology) -> list[int]:
@@ -595,7 +620,7 @@ def test_a_prepared_model_s_brep_file_is_still_compared_face_by_face(
     """Both readers take a BREP file as written, so its read is compared as before, every face
     and edge within 1e-9; a STEP file's read is compared on its solids."""
     step, topology = imported
-    kind, wrong = mesh_engine.independent_read(step, 1.0, with_face_split(topology, 7))
+    kind, wrong = mesh_engine.independent_read(step, 1.0, with_face_nudged(topology, 7))
     assert (kind, wrong) == ("bodies", [])
     import gmsh
 
@@ -610,7 +635,7 @@ def test_a_prepared_model_s_brep_file_is_still_compared_face_by_face(
     finally:
         gmsh.finalize()
     assert mesh_engine.independent_read(brep, 1.0, topology) == ("faces", [])
-    kind, wrong = mesh_engine.independent_read(brep, 1.0, with_face_split(topology, 7))
+    kind, wrong = mesh_engine.independent_read(brep, 1.0, with_face_nudged(topology, 7))
     assert kind == "faces" and wrong
 
 
