@@ -782,6 +782,12 @@ def test_the_mesh_section_says_what_automatic_repair_did() -> None:
     )
     kept = texts(build(repaired("not_kept")))
     assert "the repair was not kept, since the finished mesh would have been worse" in kept
+    # The mesh is the one made without repair: nothing said of the repaired mesh reads as this
+    # mesh's (second reading of M20.9b).
+    assert "83 were targets; the repaired mesh, which had 9 left, was set aside, so no node" in kept
+    assert "The largest move of a node" not in kept
+    assert "The mesh made without repair has" not in kept
+    assert "Kept in the repaired mesh" in kept
     for params in (repaired(), repaired("not_kept"), repaired("unchanged")):
         for word in ("PASS", "FAIL", "WARN"):
             assert re.search(rf"\b{word}\b", texts(build(params))) is None

@@ -544,18 +544,30 @@ class _Builder:
         )
         locked = repair.locked_faces or 0
         text += f" ({locked:,} faces here)." if locked else "."
+        # A repair that was not kept moved nothing in this mesh, which is the mesh made without
+        # repair: its numbers are said of the repaired mesh that was set aside.
+        set_aside = _value(repair.outcome) == "not_kept"
         if repair.tetrahedra is not None and repair.before is not None:
             text += (
-                f" Of {repair.tetrahedra:,} linear tetrahedra, {repair.before:,} were targets "
-                f"before the repair and {repair.after or 0:,} after it."
+                f" Of {repair.tetrahedra:,} linear tetrahedra, {repair.before:,} were targets"
+                + (
+                    f"; the repaired mesh, which had {repair.after or 0:,} left, was set aside, "
+                    "so no node of this mesh was moved by the repair."
+                    if set_aside
+                    else f" before the repair and {repair.after or 0:,} after it."
+                )
             )
-        if repair.largest_node_move is not None and repair.volume_change_percent is not None:
+        if (
+            not set_aside
+            and repair.largest_node_move is not None
+            and repair.volume_change_percent is not None
+        ):
             text += (
                 f" The largest move of a node is {self.si(repair.largest_node_move, 'length')}; "
                 "the tetrahedra's volume changed by "
                 f"{format_number(repair.volume_change_percent)} %."
             )
-        if repair.without is not None:
+        if repair.without is not None and not set_aside:
             without = repair.without
             text += (
                 " The mesh made without repair has "
@@ -567,8 +579,14 @@ class _Builder:
         if operators:
             blocks.append(
                 Table(
-                    "Automatic repair",
-                    ["Operator", "Elements worked on", "Targets before", "Targets after", "Kept"],
+                    "Automatic repair, set aside" if set_aside else "Automatic repair",
+                    [
+                        "Operator",
+                        "Elements worked on",
+                        "Targets before",
+                        "Targets after",
+                        "Kept in the repaired mesh" if set_aside else "Kept",
+                    ],
                     [
                         [
                             REPAIR_OPERATORS[_value(o.name)],
