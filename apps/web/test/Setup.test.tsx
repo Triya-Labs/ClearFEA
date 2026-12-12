@@ -4657,6 +4657,24 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     expect((reimport.getByRole("checkbox", { name: /Fix degenerated/ }) as HTMLInputElement).checked).toBe(true);
   });
 
+  it("opens Leave loose faces out from the open sheet's row while the model as imported is current (M20.22)", async () => {
+    const loose = {
+      ...checked(false),
+      check: {
+        blocked: true,
+        checks: checked(false).check.checks.map((r) => (r.check === "open_sheet" ? row("open_sheet", [{ text: "1 face of the file belongs to no solid." }]) : r)),
+      },
+    };
+    serve(routes([], { "GET /api/geometries/g1/topology": { status: 200, json: loose } }));
+    render(<App />);
+    const start = (await screen.findByRole("button", { name: "Start setup" })) as HTMLButtonElement;
+    expect(start.disabled).toBe(true);
+    fireEvent.click(ribbon().getByRole("button", { name: "Check geometry" }));
+    const panel = within(await screen.findByRole("region", { name: "Check geometry" }));
+    fireEvent.click(panel.getByRole("button", { name: "Leave the loose faces out" }));
+    expect(await screen.findByRole("region", { name: "Leave loose faces out" })).toBeTruthy();
+  });
+
   it("lets a setup start on the current preparation that leaves the loose faces out, and starts it there (M20.22)", async () => {
     const loose = {
       ...checked(false),
@@ -4704,8 +4722,9 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     fireEvent.click(ribbon().getByRole("button", { name: "Check geometry" }));
     const panel = within(await screen.findByRole("region", { name: "Check geometry" }));
     expect(panel.getByRole("status").textContent).toMatch(/set up on Preparation 2 · Leave loose faces out, the current preparation/);
-    fireEvent.click(panel.getByRole("button", { name: "Leave the loose faces out" }));
-    expect(await screen.findByRole("region", { name: "Leave loose faces out" })).toBeTruthy();
+    // The import's row is a note now: no block and no second Leave the loose faces out.
+    expect(panel.getByText(/loose faces? (is|are) left out by Preparation 2 · Leave loose faces out, the current preparation/)).toBeTruthy();
+    expect(panel.queryByRole("button", { name: "Leave the loose faces out" })).toBeNull();
     fireEvent.click(tree().getByRole("button", { name: "Start setup" }));
     await vi.waitFor(() => expect(created).toEqual([{ geometryId: "g1", name: "Static structural", preparationId: "prep-2" }]));
   });

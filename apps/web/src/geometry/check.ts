@@ -196,27 +196,35 @@ export interface CheckRowView {
   actions: CheckAction[];
 }
 
-/** The check report of a geometry, or null for one imported before the check existed. */
-export function checkRows(topology: Topology): CheckRowView[] | null {
+/**
+ * The check report of a geometry, or null for one imported before the check existed.
+ * `leftOutBy` names the geometry's current preparation when it leaves the file's loose faces
+ * out and this report is the model as imported (M20.22, ADR-243): the open sheet's loose faces
+ * are then a note, not a finding, and stop no simulation; a body's own open shell still does.
+ */
+export function checkRows(topology: Topology, leftOutBy: string | null = null): CheckRowView[] | null {
   if (topology.check === undefined) return null;
   const poles = poleEdges(topology);
   return topology.check.checks.map((row) => {
     const isPole = (item: CheckItem) =>
       row.check === "small_edges" && item.edges.length > 0 && item.edges.every((edge) => poles.has(edge));
-    const items = row.items.filter((item) => !isPole(item)).map((item) => ({ ...item, target: targetOf(item) }));
+    const shown = row.items.filter((item) => !isPole(item)).map((item) => ({ ...item, target: targetOf(item) }));
+    const settled = row.check === "open_sheet" && leftOutBy !== null && hasLooseFaces(shown);
+    const items = settled ? shown.filter((item) => showable(item.target)) : shown;
+    const loose = shown.length - items.length;
     return {
       kind: row.check,
       name: CHECK_NAMES[row.check],
       severity: row.severity,
       status: row.status,
       count: items.length,
-      blocks: row.blocks,
+      blocks: row.blocks && items.length > 0,
       threshold: row.threshold,
       value: row.value,
       quantity: CHECK_THRESHOLD[row.check],
-      note: row.note,
+      note: settled ? `${loose === 1 ? "The file's loose face is" : "The file's loose faces are"} left out by ${leftOutBy}, the current preparation.` : row.note,
       items,
-      poles: row.items.length - items.length,
+      poles: row.items.length - shown.length,
       actions: items.length > 0 ? actionsOf(row.check, topology, row.check === "open_sheet" && hasLooseFaces(items)) : [],
     };
   });

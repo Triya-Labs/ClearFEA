@@ -67,9 +67,10 @@ export function GeometryCheckPanel({
   topology: Topology;
   /**
    * The preparation new simulations are set up on, when it is not the model shown here (the
-   * geometry's current one, M20.22), with why its own check stops a simulation, or null.
+   * geometry's current one, M20.22), with why its own check stops a simulation and whether it
+   * leaves the file's loose faces out, or null.
    */
-  current?: { name: string; block: string | null } | null;
+  current?: { name: string; block: string | null; leavesLoose: boolean } | null;
   /** What each body is called. */
   labels: ReadonlyMap<number, string>;
   /** Shows a finding's bodies, faces and edges in the viewer. */
@@ -79,7 +80,7 @@ export function GeometryCheckPanel({
 }) {
   const units = useSizeUnits();
   const advanced = useMode() === "advanced";
-  const rows = checkRows(topology);
+  const rows = checkRows(topology, current?.leavesLoose ? current.name : null);
   if (rows === null) {
     return (
       <section className="setup-panel geometry-check" aria-label="Check geometry">

@@ -150,7 +150,7 @@ import {
 } from "./geometry/preparations";
 import { useMappingReports, usePreparations, useSuppressedLabels } from "./geometry/usePreparations";
 import { ImprintPanel, LeaveLooseFacesPanel, SplitPanel, type StepPanelProps, SuppressedBodyPanel, SuppressPanel } from "./geometry/StepPanels";
-import { suppressedBodies, suppressedOf } from "./geometry/prepSteps";
+import { leavesLooseFaces, suppressedBodies, suppressedOf } from "./geometry/prepSteps";
 import type { Plane } from "./viewer/section";
 import { listMappingReports } from "./api/mappings";
 import { fetchPreparationTopology, listPreparations, makeCurrent, namePreparation } from "./api/preparations";
@@ -1088,7 +1088,8 @@ function Workbench({
   // another model (M20.22): the check of the model as imported stays as it was.
   const newPreparation = preparations.find((p) => p.id === newPreparationId) ?? null;
   const checkCurrent =
-    newElsewhere && newPreparation !== null && newOnTopology !== null ? { name: preparationName(newPreparation), block: newSimulationBlock } : null;
+    newElsewhere && newPreparation !== null && newOnTopology !== null ? { name: preparationName(newPreparation), block: newSimulationBlock, leavesLoose: leavesLooseFaces(newPreparation) }
+      : null;
   // Each face's box, for a body's box in its panel (M20.10e).
   const faceBoxes = useMemo(
     () => (setup.kind === "open" ? new Map(setup.topology.faces.map((face) => [face.tag, face.bbox] as const)) : new Map<number, readonly number[]>()),

@@ -362,10 +362,10 @@ describe("the check panel", () => {
     const onAction = vi.fn();
     const blocked = topology({ check: report({ open_sheet: [item("1 face of the file belongs to no solid.")] }) });
     const { unmount } = render(
-      <GeometryCheckPanel topology={blocked} labels={new Map()} current={{ name: "Preparation 2 · Leave loose faces out", block: null }} onShow={() => {}} onAction={onAction} />,
+      <GeometryCheckPanel topology={blocked} labels={new Map()} current={{ name: "Preparation 2 · Split", block: null, leavesLoose: false }} onShow={() => {}} onAction={onAction} />,
     );
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("status").textContent).toMatch(/New simulations are set up on Preparation 2 · Leave loose faces out, the current preparation, whose check finds no error/);
+    expect(screen.getByRole("status").textContent).toMatch(/New simulations are set up on Preparation 2 · Split, the current preparation, whose check finds no error/);
     fireEvent.click(screen.getByRole("button", { name: "Leave the loose faces out" }));
     expect(onAction).toHaveBeenCalledWith({ kind: "leaveLoose", label: "Leave the loose faces out" });
     unmount();
@@ -374,6 +374,27 @@ describe("the check panel", () => {
     const left = topology({ check: { ...clean, checks: checks as typeof clean.checks } });
     render(<GeometryCheckPanel topology={left} labels={new Map()} onShow={() => {}} onAction={() => {}} />);
     expect(screen.getByText(/is left out of the model, as the step Leave loose faces out chose/)).toBeTruthy();
+  });
+
+  it("turns the loose faces of the model as imported into a note once the current preparation leaves them out (M20.22)", () => {
+    const current = { name: "Preparation 2 · Leave loose faces out", block: null, leavesLoose: true };
+    const loose = topology({ check: report({ open_sheet: [item("1 face of the file belongs to no solid.")] }) });
+    const { unmount } = render(<GeometryCheckPanel topology={loose} labels={new Map()} current={current} onShow={() => {}} onAction={() => {}} />);
+    const row = document.querySelector('[data-check="open_sheet"]') as HTMLElement;
+    expect(row.textContent).not.toMatch(/blocks a simulation/);
+    expect(screen.queryByRole("button", { name: "Leave the loose faces out" })).toBeNull();
+    expect(screen.getByText("The file's loose face is left out by Preparation 2 · Leave loose faces out, the current preparation.")).toBeTruthy();
+    unmount();
+    // A body's own open shell is not a loose face: it still stops a simulation, with its own actions.
+    const both = topology({
+      check: report({ open_sheet: [item("1 face of the file belongs to no solid."), item("Body 1's shell is open.", { bodies: [1] })] }),
+    });
+    render(<GeometryCheckPanel topology={both} labels={new Map()} current={current} onShow={() => {}} onAction={() => {}} />);
+    const still = document.querySelector('[data-check="open_sheet"]') as HTMLElement;
+    expect(still.textContent).toMatch(/blocks a simulation/);
+    expect(screen.getByText("Body 1's shell is open.")).toBeTruthy();
+    expect(screen.queryByText("1 face of the file belongs to no solid.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Leave the loose faces out" })).toBeNull();
   });
 
   it("says a clean model can take a simulation", () => {
