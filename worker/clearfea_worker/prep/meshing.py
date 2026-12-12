@@ -30,6 +30,7 @@ ClearFEA's own limit for the whole mesh.
 
 import json
 import math
+import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -44,6 +45,7 @@ from ..meshing.mesher import (
     _graded,
     check_local,
     check_size,
+    no_extent,
 )
 from ..spec.geometry_schema import Topology
 from ..spec.simulation_schema import MeshResult
@@ -84,6 +86,8 @@ LOCAL_GROWTH = LEGACY_LOCAL_GROWTH
 IMPORTED_BEFORE = (
     "This geometry was imported by an earlier version of the workbench; upload the file again."
 )
+#: Gmsh's words when the volume mesher cannot recover a face's triangles, and the face's tag.
+_BOUNDARY_FAILED = re.compile(r"Invalid boundary mesh \(overlapping facets\) on surface (\d+)")
 #: The engine's errors that are faults in code, never in a geometry or its settings.
 _CODE_ERRORS = (
     "AssertionError",
@@ -249,6 +253,15 @@ def _engine_failure(outcome: child.Outcome, reference: Topology, size_text: str)
         )
     if text.split(":", 1)[0] in _CODE_ERRORS:
         return importing.PlatformFault("engine_error", f"The meshing engine failed: {text}")
+    if tip := sharp_tip(text, reference):
+        return MeshFailure(
+            "user_fault",
+            "sharp_tip",
+            f"The part could not be meshed at the sharp tip of face {tip}, a point where a cone "
+            "closes. The mesher cannot fill a solid cone up to a sharp tip, and another mesh "
+            "size does not help. Cut the tip off flat or round it in your CAD system (a tenth "
+            "of a millimetre is enough), then upload the file again.",
+        )
     return MeshFailure(
         "user_fault",
         "mesher_failed",
@@ -256,6 +269,24 @@ def _engine_failure(outcome: child.Outcome, reference: Topology, size_text: str)
         "if that fails too, the geometry may have faces that are broken or very small, which "
         "you can repair in your CAD system.",
     )
+
+
+def sharp_tip(text: str, reference: Topology) -> int | None:
+    """The face whose triangles the volume mesher could not recover, when it closes in a point:
+    a cone's apex, where Gmsh 4.15's Delaunay mesher fails whatever the size (M20.16). Pure."""
+    found = _BOUNDARY_FAILED.search(text)
+    if found is None:
+        return None
+    face = int(found.group(1))
+    tips = [
+        edge
+        for edge in reference.edges or []
+        if face in edge.faces and no_extent(edge.length, reference.size)
+    ]
+    faces = {f.tag: f for f in reference.faces}
+    if not tips or face not in faces or faces[face].gmsh_type != "Cone":
+        return None
+    return face
 
 
 def _finish_failure(outcome: child.Outcome) -> Exception:
