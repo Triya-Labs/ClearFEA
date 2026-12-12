@@ -168,8 +168,10 @@ def _volumes(block: dict[str, Any], xyz: np.ndarray) -> np.ndarray:
         return tet_volume(xyz, block["corners"])
     if kind == 11:
         return tet10_volume(xyz, block["nodes"])
-    # The engine's closed form, exact for hexahedra with straight mid-side nodes, the only ones
-    # a sweep makes (SPEC 4.10).
+    # The engine's closed form over the eight corners: exact for a hexahedron with straight
+    # edges, about the corners' volume for a curved one (a sweep's hexahedra on a round face are
+    # curved, V-33's bore). The volume row is a sign test; an inverted curved hexahedron is
+    # caught by its Jacobian ratio, which Gmsh measures over the whole element.
     return hex_volume(block["corners"], xyz)
 
 

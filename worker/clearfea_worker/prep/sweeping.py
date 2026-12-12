@@ -19,8 +19,11 @@ asks of it and holds it to SPEC 4.10's rules where the engine does less:
 - *Source and target* (SPEC 4.2): a picked face must be one of the two ends the analysis found;
   picking the other end turns the sweep round (`turned`), anything else keeps tetrahedra.
 - *Elements through the thickness* (SPEC 4.10, default 2): never fewer layers than that, and the
-  source never coarser than the narrowest part of its end face over that many (`at_least`,
-  `thickness_size`).
+  source never coarser than the width of its end face over that many, the width read as the
+  diameter of the largest circle inside the face (`at_least`, `thickness_size`, `inscribed_width`).
+  That reaches a uniform wall, ring or strip; a thin flange beside a thicker part of the same end
+  face is not refined by it (an L section's 2 mm flange beside a 20 mm block gets one element
+  across at a 10 mm size). A rule by the narrowest local width is a parked idea (ADR-234).
 - *Checks before a swept body is kept* (SPEC 4.10): the engine measures every boundary node
   against its CAD entity and refuses an inverted element; ClearFEA adds the body's volume against
   the CAD body's (`VOLUME_TOLERANCE`) and the quality gate's Jacobian ratio (`jacobian_ratio`,
@@ -56,7 +59,7 @@ NOT_YET = ("stacked", "revolve", "blocks")
 #: "reproduce the body's volume"). A quadratic hexahedron follows a circular arc within about
 #: (h / R)^4 / 2000 of its area, far below this for any mesh the quality gate passes.
 VOLUME_TOLERANCE = 1e-4
-#: Points of the face's own parameters, per direction, sampled for its narrowest part.
+#: Points of the face's own parameters, per direction, sampled for its inscribed width.
 THICKNESS_SAMPLES = 41
 #: Points per boundary edge for the same.
 EDGE_SAMPLES = 200
@@ -172,19 +175,21 @@ def at_least(layer_count: Callable[..., tuple[int, str | None]], least: int) -> 
     return counted
 
 
-def thickness_size(size: float, narrowest: float, least: int) -> float:
-    """The source's element size, no larger than the narrowest part of the end face over the
+def thickness_size(size: float, width: float, least: int) -> float:
+    """The source's element size, no larger than the end face's inscribed width over the
     elements it must have across it (pure)."""
-    if narrowest <= 0:
+    if width <= 0:
         return size
-    return min(size, narrowest / least)
+    return min(size, width / least)
 
 
-def narrowest(face: int, skip_edges: set[int]) -> float:
+def inscribed_width(face: int, skip_edges: set[int]) -> float:
     """The diameter of the largest circle inside a plane face, about: twice the greatest
     distance from a point of the face to its boundary, sampled on a grid of its parameters and
     along its boundary edges (a ring's width, a strip's width, a square's side). Edges in
-    ``skip_edges`` (between two source faces) are not boundary. Needs the Gmsh model."""
+    ``skip_edges`` (between two source faces) are not boundary. This is the face's widest part, not
+    its narrowest: a thin flange of a thicker section reads as the thicker part. Needs the Gmsh
+    model."""
     import gmsh
 
     lo, hi = gmsh.model.getParametrizationBounds(2, face)
@@ -331,7 +336,7 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
             if hasattr(topo, "side_of_edge")
             else set()
         )
-        across = min((narrowest(f, inner) for f in topo.source_faces), default=0.0)
+        across = min((inscribed_width(f, inner) for f in topo.source_faces), default=0.0)
         sizes.h = thickness_size(sizes.h, across, least)
         return sizes, rule, notes
 

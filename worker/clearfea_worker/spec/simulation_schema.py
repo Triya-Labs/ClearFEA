@@ -2118,7 +2118,7 @@ class MeshSettings(BaseModel):
     """
     through_thickness: Annotated[int | None, Field(alias="throughThickness", ge=1, le=20)] = None
     """
-    Elements through the thickness of a swept body, at least (SPEC 4.10, M20.8a): the layers along the sweep, and the elements across the narrowest part of its end face, are never fewer than this, so a thin plate or a thin wall gets them where the element size alone would give fewer. Edge divisions on a linking edge set the layers exactly. Absent means 2.
+    Elements through the thickness of a swept body, at least (SPEC 4.10, M20.8a): the layers along the sweep are never fewer than this, and the source's element size is never larger than its end face's width over this many, the width being the diameter of the largest circle inside the face, so a thin plate, a uniform thin wall or a ring gets them where the element size alone would give fewer; a thin flange beside a thicker part of the same end face is not refined by it. Edge divisions on a linking edge set the layers exactly. Absent means 2.
     """
     integration: HexIntegration | None = None
     """

@@ -38,6 +38,12 @@ def _write(path: Path, build: str) -> Path:
             occ.addBox(0, 0, 0, 400, 20, 20)
         elif build == "plate_surface":
             occ.addRectangle(0, 0, 0, 100, 50)
+        elif build == "l_section":
+            # An extrusion 50 mm long of an L section: a 20 x 20 mm block with a 60 x 2 mm
+            # flange along one side (a thin flange beside a thicker part of one end face).
+            block = occ.addBox(0, 0, 0, 20, 20, 50)
+            flange = occ.addBox(20, 0, 0, 60, 2, 50)
+            occ.fuse([(3, block)], [(3, flange)])
         elif build == "two_blocks":
             # A 50 x 20 x 20 mm base and a 30 x 20 x 20 mm lug touching it at x = 50 mm.
             occ.addBox(0, 0, 0, 50, 20, 20)
@@ -118,6 +124,10 @@ def block_with_hole(path: Path) -> Path:
 
 def wall(path: Path) -> Path:
     return _write(path, "wall")
+
+
+def l_section(path: Path) -> Path:
+    return _write(path, "l_section")
 
 
 def long_bar(path: Path) -> Path:

@@ -20,7 +20,7 @@ from clearfea_worker.prep import allow, importing, meshing, quality, sweeping
 from clearfea_worker.prep.sweeping import BodyChoice, Methods
 from clearfea_worker.spec.geometry_schema import Topology
 
-from .step_models import two_blocks, wall
+from .step_models import l_section, two_blocks, wall
 
 MM = 1e-3
 CORPUS = Path(__file__).resolve().parents[2] / "verification" / "corpus"
@@ -350,9 +350,47 @@ def test_elements_through_the_thickness_reach_a_thin_end_face(tmp_path: Path) ->
     }
     one, four = sweeps[1], sweeps[4]
     assert one is not None and four is not None
-    # 40 mm across the end face's narrowest part: one element at 40 mm, at least four when asked.
+    # 40 mm across the end face (its inscribed width): one element at 40 mm, four when asked.
     assert four.layers >= 4 > one.layers
     assert four.source_quads >= 4 * one.source_quads
+
+
+def test_the_thickness_cap_reads_the_end_face_s_inscribed_width() -> None:
+    import gmsh
+
+    gmsh.initialize(readConfigFiles=False, interruptible=False)
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        occ = gmsh.model.occ
+        strip = occ.addRectangle(0, 0, 0, 60, 2)
+        (l_face,), _ = occ.fuse(
+            [(2, occ.addRectangle(0, 10, 0, 20, 20))], [(2, occ.addRectangle(20, 10, 0, 60, 2))]
+        )
+        occ.synchronize()
+        # A strip's width, and for an L section the block's side, not its 2 mm flange.
+        assert sweeping.inscribed_width(strip, set()) == pytest.approx(2, rel=0.02)
+        assert sweeping.inscribed_width(l_face[1], set()) == pytest.approx(20, rel=0.1)
+    finally:
+        gmsh.finalize()
+
+
+def test_a_thin_flange_beside_a_thicker_part_is_not_refined_across(tmp_path: Path) -> None:
+    # What is built (ADR-234 item 3): the source size is capped by the end face's inscribed
+    # width, so the L section's 2 mm flange keeps one element across at a 10 mm size, while the
+    # layers along the sweep still reach the elements through the thickness. A rule by the
+    # narrowest local width is a parked idea; this test changes with it.
+    step = l_section(tmp_path / "l.step")
+    importing.import_geometry(step, tmp_path / "import", None)
+    topology = Topology.model_validate_json((tmp_path / "import" / "topology.json").read_bytes())
+    output = mesh((step, topology), tmp_path / "out", Methods(automatic=True, through_thickness=2))
+    sweep = rows_of(output)[1].sweep
+    assert sweep is not None and sweep.layers >= 5
+    volume = read_volume_mesh(output.mesh_path)
+    xyz = np.asarray(volume.positions).reshape(-1, 3) / MM
+    corners = np.unique(np.asarray(volume.elements).reshape(-1, 20)[:, :8])
+    p = xyz[corners]
+    flange = p[(np.abs(p[:, 2]) < 1e-6) & (p[:, 0] > 30) & (p[:, 0] < 70)]
+    assert sorted({round(float(y), 3) for y in flange[:, 1]}) == [0.0, 2.0]
 
 
 def test_a_stacked_body_keeps_tetrahedra_until_its_method_is_built(tmp_path: Path) -> None:
