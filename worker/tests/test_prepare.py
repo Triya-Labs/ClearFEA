@@ -660,6 +660,33 @@ def test_the_prepare_job_uploads_the_preparation_s_files(
     assert math.isclose(result["scaling"], 1.0)
 
 
+@pytest.mark.parametrize("preview", [True, False])
+def test_a_prepare_job_without_sources_leaves_mappings_out(
+    tmp_path: Path, steps: dict[str, Path], preview: bool
+) -> None:
+    """The schema has no null for mappings, and the API fails a job whose result does not meet
+    it (invalid_result): every preview failed so until M20.10c."""
+    from clearfea_worker import jobs
+
+    class Files:
+        workdir = tmp_path
+
+        def download(self, name: str) -> Path:
+            return steps["plate"]
+
+        def upload(self, name: str, path: Path) -> None:
+            pass
+
+    class Job:
+        params = {"confirmedUnit": None, "recipe": recipe(split()), "preview": preview}
+
+    context = JobContext()
+    context.files = Files()  # type: ignore[assignment]
+    result = jobs.HANDLERS["prepare"](Job(), context)  # type: ignore[arg-type]
+    assert "mappings" not in result and result["preview"] is preview
+    assert result["steps"][0]["status"] == "applied"
+
+
 def test_bad_prepare_parameters_fail_as_the_platform_s(tmp_path: Path) -> None:
     from clearfea_worker import jobs
 

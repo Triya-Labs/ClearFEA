@@ -47,10 +47,10 @@ const CATALOGUE: readonly (readonly [
   ["geometry.mass", "prepare", "Geometry", "Inspect", "Mass properties", 1, null, null, "built"],
   ["geometry.heal", "prepare", "Geometry", "Heal", "Healing options", 2, null, null, "built"],
   ["geometry.reimport", "prepare", "Geometry", "Heal", "Re-import with options", 2, null, null, "built"],
-  ["geometry.split", "prepare", "Geometry", "Prepare", "Split by plane", 1, null, null, "greyed"],
-  ["geometry.imprint", "prepare", "Geometry", "Prepare", "Imprint", 1, null, null, "greyed"],
+  ["geometry.split", "prepare", "Geometry", "Prepare", "Split by plane", 1, null, null, "built"],
+  ["geometry.imprint", "prepare", "Geometry", "Prepare", "Imprint", 1, null, null, "built"],
   ["geometry.share", "prepare", "Geometry", "Prepare", "Share topology", 2, null, null, "greyed"],
-  ["geometry.suppress", "prepare", "Geometry", "Prepare", "Suppress body", 1, null, null, "greyed"],
+  ["geometry.suppress", "prepare", "Geometry", "Prepare", "Suppress body", 1, null, null, "built"],
   ["geometry.defeature", "prepare", "Geometry", "Prepare", "Defeature", 2, 2, null, "greyed"],
   ["geometry.merge", "prepare", "Geometry", "Prepare", "Merge faces", 2, 2, null, "greyed"],
   ["geometry.collapse", "prepare", "Geometry", "Prepare", "Collapse edges", 2, 2, null, "greyed"],
@@ -419,6 +419,9 @@ describe("the command registry in the four workspaces", () => {
     "geometry.selection", // M20.10d
     "geometry.cadnames", // M20.10d
     "geometry.preparations", // M20.10b
+    "geometry.split", // M20.10c
+    "geometry.imprint", // M20.10c
+    "geometry.suppress", // M20.10c
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {
