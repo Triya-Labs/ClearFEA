@@ -751,7 +751,7 @@ For every task of this milestone:
   - Implements: SPEC 3.8 rules 6 and 8, 3.4 rules 3 and 6, 13.1 (preparations under their geometry), 13.3 (Preparations), 13.6 (the "outdated" mark). A preparation is named as reading 2 says; the history lists each with its steps and makes one current; a new preparation's report opens for each simulation it touches, an ambiguous item needs a click, and the Geometry node carries "outdated" until the user acts.
   - Exit: unit tests for the names, the history, the report's three groups and the mark; `make e2e` green.
   - Waits for: M20.3d.
-- [ ] M20.10c **Split by plane, Imprint and Suppress body.**
+- [x] M20.10c **Split by plane, Imprint and Suppress body.**
   - Changes: `apps/web/src/commands/`, panels in `apps/web/src/geometry/`, `apps/web/src/viewer/` (the plane and what a step removes, drawn in a preview), `apps/web/src/setup/spec.ts` (the suppressed mark of M19.12d fed).
   - Implements: SPEC 3.3 (split body by plane, keep one or both sides; imprint, automatic on import with its tolerance, reporting the interfaces found; suppress, left out of mesh and solve), 3.8 rule 4 (a preview with before and after counts), 13.3 (Geometry / Prepare). Each applied step makes a new preparation through M20.3c's routes.
   - Exit: unit tests for each panel's preview and apply; a suppressed body shows the suppressed mark and is in no mesh and no run; `make e2e` green.

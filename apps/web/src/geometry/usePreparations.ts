@@ -7,8 +7,10 @@
 import type { MappingReportView, PreparationListResponse, PreparationView } from "@clearfea/spec";
 import { useCallback, useEffect, useState } from "react";
 import { listMappingReports } from "../api/mappings";
-import { listPreparations } from "../api/preparations";
+import { bodyLabels } from "@clearfea/spec";
+import { fetchPreparationTopology, listPreparations } from "../api/preparations";
 import type { ApiResult } from "../api/request";
+import type { SuppressedBody } from "./prepSteps";
 
 const NONE: readonly PreparationView[] = [];
 const NO_REPORTS: readonly MappingReportView[] = [];
@@ -58,4 +60,40 @@ export function useMappingReports(simulationId: string | null, refresh: number, 
     };
   }, [simulationId, refresh, onSignedOut]);
   return state !== null && state.simulationId === simulationId ? state.reports : NO_REPORTS;
+}
+
+/**
+ * What each suppressed body is called (M20.10c): its name in the preparation it was suppressed
+ * from, whose topology is read once for each such preparation; "Body <tag>" until it is read, or
+ * when that preparation is not listed.
+ */
+export function useSuppressedLabels(
+  geometryId: string | null,
+  bodies: readonly SuppressedBody[],
+  onSignedOut: (problem: string) => void,
+): ReadonlyMap<string, string> {
+  const sources = [...new Set(bodies.flatMap((b) => (b.from === null ? [] : [b.from])))].sort();
+  const sourcesKey = sources.join(",");
+  const [read, setRead] = useState<{ geometryId: string; labels: ReadonlyMap<string, ReadonlyMap<number, string>> } | null>(null);
+  useEffect(() => {
+    if (geometryId === null || sourcesKey === "") return;
+    let current = true;
+    const ids = sourcesKey.split(",");
+    void Promise.all(ids.map((id) => fetchPreparationTopology(geometryId, id))).then((answers) => {
+      if (!current) return;
+      const labels = new Map<string, ReadonlyMap<number, string>>();
+      answers.forEach((answer, k) => {
+        if (answer.kind === "signedOut") onSignedOut(answer.problem);
+        if (answer.kind === "ok") labels.set(ids[k] as string, bodyLabels(answer.value));
+      });
+      setRead({ geometryId, labels });
+    });
+    return () => {
+      current = false;
+    };
+  }, [geometryId, sourcesKey, onSignedOut]);
+  const known = read !== null && read.geometryId === geometryId ? read.labels : null;
+  return new Map(
+    bodies.map((b) => [b.item, (b.from === null ? undefined : known?.get(b.from)?.get(b.tag)) ?? `Body ${b.tag}`] as const),
+  );
 }

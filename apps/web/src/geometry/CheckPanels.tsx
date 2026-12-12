@@ -8,21 +8,11 @@
 // What they read is the shown geometry's `topology.json`, the model as imported, which is what
 // the viewer draws and what a new simulation is set up on (ADR-224 item 8).
 
-import type { HealingOptions, JobView, PreparationView, PrepareJobResponse, PrepareResult, Topology } from "@clearfea/spec";
-import { useEffect, useRef, useState } from "react";
-import {
-  fetchPreparationTopology,
-  followPrepareJob,
-  listPreparations,
-  makeCurrent,
-  prepare,
-  prepareResultOf,
-} from "../api/preparations";
-import type { ApiResult } from "../api/request";
+import type { HealingOptions, Topology } from "@clearfea/spec";
+import { useEffect, useState } from "react";
 import { useMode } from "../commands/modes";
-import { usePolling, waitChanged } from "../jobs/usePolling";
 import { MachineStartNote } from "../jobs/MachineStartNote";
-import { preparationName } from "./preparations";
+import { countsText, MadePreparation, StepOutcome, usePrepareJob } from "./PrepareJob";
 import { SeverityIcon } from "../layout/Dock";
 import { short, type SizeUnits, useSizeUnits } from "../units/sizes";
 import {
@@ -352,10 +342,6 @@ function HealingFields({
   );
 }
 
-function countsText(c: { bodies: number; faces: number; edges: number }): string {
-  return `${plural(c.bodies, "body", "bodies")}, ${plural(c.faces, "face")}, ${plural(c.edges, "edge")}`;
-}
-
 export function HealingOptionsPanel({
   topology,
   next,
@@ -416,11 +402,6 @@ export function HealingOptionsPanel({
   );
 }
 
-const FINISHED: readonly JobView["status"][] = ["succeeded", "failed", "cancelled", "stopped_at_limit"];
-
-/** What Re-import with options is doing: nothing yet, a preview or an apply on its way, or done. */
-type Asked = { jobId: string; preview: boolean; options: HealingOptions } | null;
-
 export function ReimportPanel({
   geometryId,
   topology,
@@ -449,91 +430,8 @@ export function ReimportPanel({
   useEffect(() => {
     setOptions(withPreset(JSON.parse(importedKey) as HealingOptions, JSON.parse(presetKey) as Partial<HealingOptions>));
   }, [presetKey, importedKey]);
-  const [asked, setAsked] = useState<Asked>(null);
-  const [answer, setAnswer] = useState<PrepareJobResponse | null>(null);
-  const [problem, setProblem] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  /** The preparation that was current before an apply, to go back to (SPEC 3.2: every fix is undoable). */
-  const [before, setBefore] = useState<PreparationView | null>(null);
-  const [made, setMade] = useState<{ preparation: PreparationView | null; topology: Topology | null } | null>(null);
-  const [wentBack, setWentBack] = useState(false);
-
-  const check = <T,>(result: ApiResult<T>): T | null => {
-    if (result.kind === "ok") {
-      setProblem(undefined);
-      return result.value;
-    }
-    if (result.kind === "signedOut") onSignedOut(result.problem);
-    setProblem(result.problem);
-    return null;
-  };
-  const checkRef = useRef(check);
-  checkRef.current = check;
-
-  const running = asked !== null && (answer === null || !FINISHED.includes(answer.job.status));
-  usePolling(running ? asked.jobId : null, async (current) => {
-    if (asked === null) return { changed: false };
-    const result = await followPrepareJob(geometryId, asked.jobId);
-    if (!current()) return { changed: false };
-    const followed = checkRef.current(result);
-    if (followed === null) return { changed: false };
-    const changed = followed.job.status !== answer?.job.status || waitChanged(answer?.wait ?? null, followed.wait ?? null);
-    setAnswer(followed);
-    return { changed, retryAfter: followed.wait?.retryAfter };
-  });
-
-  const madeRef = useRef(onMade);
-  madeRef.current = onMade;
-  // Once an applied recipe has made its preparation, read its number and its own check.
-  const madeId = answer !== null && !answer.preview ? answer.preparationId : null;
-  useEffect(() => {
-    if (madeId === null) return;
-    let current = true;
-    void Promise.all([listPreparations(geometryId), fetchPreparationTopology(geometryId, madeId)]).then(([list, own]) => {
-      if (!current) return;
-      const listed = checkRef.current(list);
-      const read = checkRef.current(own);
-      setMade({ preparation: listed?.preparations.find((p) => p.id === madeId) ?? null, topology: read });
-      madeRef.current?.(madeId);
-    });
-    return () => {
-      current = false;
-    };
-  }, [geometryId, madeId]);
-
-  async function ask(preview: boolean) {
-    setBusy(true);
-    setAnswer(null);
-    setMade(null);
-    setWentBack(false);
-    if (!preview) {
-      const list = check(await listPreparations(geometryId));
-      if (list === null) {
-        setBusy(false);
-        return;
-      }
-      setBefore(list.preparations.find((p) => p.current) ?? list.preparations[0] ?? null);
-    }
-    const queued = check(await prepare(geometryId, healRecipe(options), preview));
-    setBusy(false);
-    if (queued === null) return;
-    setAsked({ jobId: queued.job.id, preview, options });
-    setAnswer(queued);
-  }
-
-  async function goBack() {
-    if (before === null) return;
-    setBusy(true);
-    const list = check(await makeCurrent(geometryId, before.id));
-    setBusy(false);
-    if (list !== null) {
-      setWentBack(true);
-      onCurrentChange?.();
-    }
-  }
-
-  const result = answer === null ? null : prepareResultOf(answer);
-  const status = answer?.job.status;
+  const job = usePrepareJob(geometryId, { onSignedOut, onMade, onCurrentChange });
+  const { asked, result, running, busy } = job;
   const surfaces = surfacesOnly(topology);
   return (
     <section className="setup-panel" aria-label="Re-import with options">
@@ -552,10 +450,10 @@ export function ReimportPanel({
         {healingOn(imported) ? `The import used: ${healingText(imported)}.` : "The import used no healing options."}
       </p>
       <div className="field-actions">
-        <button type="button" disabled={busy || running} onClick={() => void ask(true)}>
+        <button type="button" disabled={busy || running} onClick={() => void job.ask(healRecipe(options), true)}>
           Preview
         </button>
-        <button type="button" disabled={busy || running} onClick={() => void ask(false)}>
+        <button type="button" disabled={busy || running} onClick={() => void job.ask(healRecipe(options), false)}>
           Apply
         </button>
       </div>
@@ -564,14 +462,14 @@ export function ReimportPanel({
           {asked?.preview ? "Previewing" : "Applying"} the healing options…
         </p>
       )}
-      <MachineStartNote wait={running ? (answer?.wait ?? null) : null} />
-      {status !== undefined && FINISHED.includes(status) && status !== "succeeded" && (
+      <MachineStartNote wait={running ? (job.answer?.wait ?? null) : null} />
+      {job.failed && (
         <p className="form-problem" role="alert">
-          {answer?.job.failureMessage ?? "The healing options could not be applied."}
+          {job.answer?.job.failureMessage ?? "The healing options could not be applied."}
         </p>
       )}
       {result !== null && asked !== null && (
-        <Outcome
+        <StepOutcome
           result={result}
           preview={asked.preview}
           imported={{ bodies: topology.bodies.length, faces: topology.faces.length, edges: topology.edges?.length ?? 0 }}
@@ -580,115 +478,21 @@ export function ReimportPanel({
           onShow={healingOn(imported) ? null : onShow}
         />
       )}
-      {made !== null && (
+      {job.made !== null && (
         <MadePreparation
-          preparation={made.preparation}
-          topology={made.topology}
-          before={before}
-          wentBack={wentBack}
+          preparation={job.made.preparation}
+          topology={job.made.topology}
+          before={job.before}
+          wentBack={job.wentBack}
           busy={busy}
-          onGoBack={() => void goBack()}
+          onGoBack={() => void job.goBack()}
         />
       )}
-      {problem && (
+      {job.problem && (
         <p className="form-problem" role="alert">
-          {problem}
+          {job.problem}
         </p>
       )}
-    </section>
-  );
-}
-
-function Outcome({
-  result,
-  preview,
-  imported,
-  onShow,
-}: {
-  result: PrepareResult;
-  preview: boolean;
-  /** The model as imported, counted when the step itself gives no counts from before it. */
-  imported: { bodies: number; faces: number; edges: number };
-  onShow: ((target: Target) => void) | null;
-}) {
-  const step = result.steps[0];
-  const removed = step?.removed;
-  const target = removed === undefined ? null : { bodies: removed.bodies, faces: removed.faces, edges: removed.edges };
-  return (
-    <section className="reimport-outcome" aria-label={preview ? "Preview" : "Applied"}>
-      <h3 className="pane-subtitle">{preview ? "Preview" : "Applied"}</h3>
-      {step !== undefined && step.status === "failed" && (
-        <p className="form-problem" role="alert">
-          {step.message}
-        </p>
-      )}
-      <dl className="geometry-facts">
-        <dt>Before</dt>
-        <dd>{countsText(step?.before ?? imported)}</dd>
-        <dt>After</dt>
-        <dd>{countsText(result)}</dd>
-      </dl>
-      {target !== null && showable(target) && (
-        <p className="field-hint">
-          {preview ? "Would take away or replace" : "Took away or replaced"}:{" "}
-          {countsText({ bodies: target.bodies.length, faces: target.faces.length, edges: target.edges.length })}.{" "}
-          {onShow !== null && (
-            <button type="button" className="link-button" onClick={() => onShow(target)}>
-              Show
-            </button>
-          )}
-        </p>
-      )}
-    </section>
-  );
-}
-
-function MadePreparation({
-  preparation,
-  topology,
-  before,
-  wentBack,
-  busy,
-  onGoBack,
-}: {
-  preparation: PreparationView | null;
-  topology: Topology | null;
-  before: PreparationView | null;
-  wentBack: boolean;
-  busy: boolean;
-  onGoBack: () => void;
-}) {
-  const rows = topology === null ? null : checkRows(topology);
-  const found = rows?.filter((row) => row.count > 0 && row.kind !== "tolerance") ?? [];
-  const block = topology === null ? null : simulationBlock(topology);
-  return (
-    <section className="reimport-outcome" aria-label="New preparation">
-      <h3 className="pane-subtitle">{preparation === null ? "New preparation" : preparationName(preparation)}</h3>
-      {rows !== null && (
-        <p className="field-hint">
-          Its check:{" "}
-          {found.length === 0
-            ? "nothing found."
-            : `${found.map((row) => `${row.name.toLowerCase()} ${row.count}`).join(", ")}.`}
-          {block !== null && " An error is still there."}
-        </p>
-      )}
-      <p className="field-hint">
-        New simulations are still set up on the model as imported. Each simulation set up on this geometry opens its mapping
-        report, which moves it to this preparation when accepted.
-      </p>
-      {before !== null &&
-        (wentBack ? (
-          <p className="field-hint" role="status">
-            {preparationName(before)} is current again.
-          </p>
-        ) : (
-          <div className="field-actions">
-            <button type="button" disabled={busy} onClick={onGoBack}>
-              Go back to {preparationName(before)}
-            </button>
-          </div>
-        ))}
     </section>
   );
 }

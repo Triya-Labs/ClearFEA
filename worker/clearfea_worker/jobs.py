@@ -230,6 +230,9 @@ def run_prepare(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     except child.Stopped:
         raise JobStopped() from None
     result = document(output.result)
+    # The schema has no null for mappings: a preview, and a recipe applied without sources, have
+    # none, so the field is left out (the API refuses a result that holds null there).
+    result.pop("mappings", None)
     if not params.preview:
         assert output.topology_path and output.display_path and output.model_path
         mappings = map_from_sources(params.sources or [], output.topology_path, files, context)

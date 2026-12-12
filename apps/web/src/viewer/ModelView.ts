@@ -39,6 +39,7 @@ import {
   DirectionalLight,
   DoubleSide,
   HemisphereLight,
+  Line,
   LineLoop,
   LineBasicMaterial,
   LineSegments,
@@ -354,6 +355,8 @@ export class ModelView {
   private cap: Mesh<BufferGeometry, MeshBasicMaterial> | null = null;
   /** The cut plane's outline and faint fill (interactive only). */
   private planeShown: Group | null = null;
+  /** Split by plane's plane (M20.10c), drawn over the model. */
+  private splitPlane: Group | null = null;
   private readonly cameraListeners = new Set<(basis: CameraBasis) => void>();
 
   /** Throws if the browser cannot create a WebGL context. */
@@ -911,6 +914,32 @@ export class ModelView {
   }
 
   /**
+   * Draws the plane of Split by plane (M20.10c, SPEC 3.8 rule 4): a see-through square on it around
+   * the model, with a line along its normal from where the plane meets the model's centre, the side
+   * a split keeps as "positive"; null takes it away. Unlike the cut plane it hides nothing.
+   * setMesh clears it.
+   */
+  setSplitPlane(plane: Plane | null): void {
+    this.clearSplitPlane();
+    const sphere = this.surface?.geometry.boundingSphere;
+    if (plane === null || !sphere) {
+      this.requestRender();
+      return;
+    }
+    const group = planeSquare(sphere.center, sphere.radius, plane, COLOURS.measure, 0.9, 0.16);
+    const normal = new Vector3(...plane.normal);
+    const centre = sphere.center.clone().addScaledVector(normal, plane.offset - normal.dot(sphere.center));
+    const tip = centre.clone().addScaledVector(normal, sphere.radius * 0.5);
+    group.add(new Line(new BufferGeometry().setFromPoints([centre, tip]), new LineBasicMaterial({ color: COLOURS.measure })));
+    const dot = new BufferGeometry();
+    dot.setAttribute("position", new BufferAttribute(new Float32Array([tip.x, tip.y, tip.z]), 3));
+    group.add(new Points(dot, new PointsMaterial({ size: 8, sizeAttenuation: false, color: COLOURS.measure })));
+    this.splitPlane = group;
+    this.scene.add(group);
+    this.requestRender();
+  }
+
+  /**
    * Colours faces by their body's colour (M20.10e, ADR-222): face tag to "#rrggbb"; a face not
    * listed keeps the viewer's grey. Picking and hovering still colour over it.
    */
@@ -1218,32 +1247,8 @@ export class ModelView {
     this.applyStyle();
     const sphere = surface.geometry.boundingSphere;
     if (!sphere) return;
-    // A square on the plane around the model, a little larger than it.
-    const normal = new Vector3(...plane.normal);
-    const size = sphere.radius * 1.25;
-    const centre = sphere.center.clone().addScaledVector(normal, plane.offset - normal.dot(sphere.center));
-    const along = Math.abs(normal.y) > 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
-    const u = new Vector3().crossVectors(normal, along).normalize().multiplyScalar(size);
-    const v = new Vector3().crossVectors(normal, u).normalize().multiplyScalar(size);
-    const corners = [
-      centre.clone().add(u).add(v),
-      centre.clone().sub(u).add(v),
-      centre.clone().sub(u).sub(v),
-      centre.clone().add(u).sub(v),
-    ];
-    const outline = new BufferGeometry().setFromPoints(corners);
-    const fill = new BufferGeometry().setFromPoints(corners);
-    fill.setIndex([0, 1, 2, 0, 2, 3]);
-    const group = new Group();
-    group.add(new LineLoop(outline, new LineBasicMaterial({ color: COLOURS.plane, transparent: true, opacity: 0.6 })));
-    group.add(
-      new Mesh(
-        fill,
-        new MeshBasicMaterial({ color: COLOURS.plane, transparent: true, opacity: 0.06, side: DoubleSide, depthWrite: false }),
-      ),
-    );
-    this.planeShown = group;
-    this.scene.add(group);
+    this.planeShown = planeSquare(sphere.center, sphere.radius, plane, COLOURS.plane, 0.6, 0.06);
+    this.scene.add(this.planeShown);
   }
 
   /** Puts the display style on the surface and its lines. */
@@ -1299,9 +1304,22 @@ export class ModelView {
     this.measureLine = null;
   }
 
+  private clearSplitPlane(): void {
+    if (this.splitPlane === null) return;
+    this.scene.remove(this.splitPlane);
+    for (const part of this.splitPlane.children) {
+      if (part instanceof Mesh || part instanceof LineLoop || part instanceof Line || part instanceof Points) {
+        part.geometry.dispose();
+        (part.material as Material).dispose();
+      }
+    }
+    this.splitPlane = null;
+  }
+
   private clearModel(): void {
     this.clearArrows();
     this.clearMeasureLine();
+    this.clearSplitPlane();
     this.clearEdges();
     this.clearVertices();
     this.clearSection();
@@ -1710,4 +1728,30 @@ export class ModelView {
     const { x, y, z } = hit.point;
     return nearestCorner(positions.array as Float32Array, this.mesh.indices, hit.faceIndex, [x, y, z]);
   }
+}
+
+/**
+ * A square on the plane around a sphere, a little larger than it, outlined and filled see-through:
+ * the cut plane's outline and Split by plane's plane.
+ */
+function planeSquare(centreOf: Vector3, radius: number, plane: Plane, colour: Color, line: number, fill: number): Group {
+  const normal = new Vector3(...plane.normal);
+  const size = radius * 1.25;
+  const centre = centreOf.clone().addScaledVector(normal, plane.offset - normal.dot(centreOf));
+  const along = Math.abs(normal.y) > 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
+  const u = new Vector3().crossVectors(normal, along).normalize().multiplyScalar(size);
+  const v = new Vector3().crossVectors(normal, u).normalize().multiplyScalar(size);
+  const corners = [
+    centre.clone().add(u).add(v),
+    centre.clone().sub(u).add(v),
+    centre.clone().sub(u).sub(v),
+    centre.clone().add(u).sub(v),
+  ];
+  const outline = new BufferGeometry().setFromPoints(corners);
+  const area = new BufferGeometry().setFromPoints(corners);
+  area.setIndex([0, 1, 2, 0, 2, 3]);
+  const group = new Group();
+  group.add(new LineLoop(outline, new LineBasicMaterial({ color: colour, transparent: true, opacity: line })));
+  group.add(new Mesh(area, new MeshBasicMaterial({ color: colour, transparent: true, opacity: fill, side: DoubleSide, depthWrite: false })));
+  return group;
 }
