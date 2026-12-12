@@ -348,20 +348,22 @@ export interface LaneDemand {
   memoryBytes: number;
 }
 
+/** The query of `queueDemand`, for a test of its plan. */
+export const QUEUE_DEMAND_SQL = `SELECT ${laneSql("jobs.type")} AS lane, COUNT(*) AS waiting, MIN(jobs.created_at) AS oldest,
+              MAX(COALESCE(json_extract(runs.estimate, '$.memoryBytes'), 0)) AS memory_bytes
+         FROM jobs LEFT JOIN runs ON runs.id = jobs.target_id AND runs.job_id = jobs.id
+        WHERE jobs.status = 'queued'
+        GROUP BY lane`;
+
 /**
  * The waiting work per lane at a moment, both lanes always, an empty one with zeros. Counted
  * over every user's queued jobs, whether or not the queue is paused; nothing of a job's inputs is
- * read but a run's estimated memory.
+ * read but a run's estimated memory. A solve job's run is found by the job's target, its own id,
+ * since `runs` has no index on `job_id` (M20.21, ADR-240).
  */
 export async function queueDemand(db: D1Database, at: Date): Promise<LaneDemand[]> {
   const { results } = await db
-    .prepare(
-      `SELECT ${laneSql("jobs.type")} AS lane, COUNT(*) AS waiting, MIN(jobs.created_at) AS oldest,
-              MAX(COALESCE(json_extract(runs.estimate, '$.memoryBytes'), 0)) AS memory_bytes
-         FROM jobs LEFT JOIN runs ON runs.job_id = jobs.id
-        WHERE jobs.status = 'queued'
-        GROUP BY lane`,
-    )
+    .prepare(QUEUE_DEMAND_SQL)
     .all<{ lane: Lane; waiting: number; oldest: string; memory_bytes: number }>();
   return (["solve", "light"] as const).map((lane) => {
     const row = results.find((found) => found.lane === lane);

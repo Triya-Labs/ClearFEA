@@ -224,14 +224,14 @@ interface UsageRow {
 }
 
 /**
- * The user's Usage page (SPEC 15.4, ADR-169): every mesh and solve job they queued, newest first,
- * with its lane, the seconds it counted and, when it counted nothing, why. Every join is on the
- * owner too, so nothing of another user's can be named here.
+ * The Usage page's query (M20.21, ADR-240). A solve job's run is found by the job's target, which
+ * is the run's own id (db/runs.ts queues it so), and the run's job is checked as well: `runs` has
+ * no index on `job_id`, so joining by it alone searched every run of the owner once per job, a
+ * query that grew with the square of the account's runs and took seconds of a database's time on
+ * an account with a few thousand jobs. The ledger, meshes, simulations and geometries are found by
+ * their own keys. test/billing.test.ts holds every join to a key.
  */
-export async function usageOf(db: D1Database, userId: string): Promise<UsageView> {
-  const { results } = await db
-    .prepare(
-      `SELECT j.id, j.type, j.status, j.failure_category, j.billable_ms, j.billed_seconds,
+export const USAGE_SQL = `SELECT j.id, j.type, j.status, j.failure_category, j.billable_ms, j.billed_seconds,
               j.created_at, j.finished_at,
               u.seconds AS used, ret.seconds AS returned,
               r.id AS run_id, s.id AS simulation_id, s.name AS simulation_name,
@@ -239,15 +239,20 @@ export async function usageOf(db: D1Database, userId: string): Promise<UsageView
          FROM jobs j
          LEFT JOIN ledger_entries u ON u.job_id = j.id AND u.kind = 'use' AND u.owner_id = j.owner_id
          LEFT JOIN ledger_entries ret ON ret.job_id = j.id AND ret.kind = 'return' AND ret.owner_id = j.owner_id
-         LEFT JOIN runs r ON j.type = 'solve' AND r.job_id = j.id AND r.owner_id = j.owner_id
+         LEFT JOIN runs r ON j.type = 'solve' AND r.id = j.target_id AND r.job_id = j.id AND r.owner_id = j.owner_id
          LEFT JOIN simulations s ON s.id = r.simulation_id AND s.owner_id = j.owner_id
          LEFT JOIN meshes m ON j.type = 'mesh' AND m.id = j.target_id AND m.owner_id = j.owner_id
          LEFT JOIN geometries g ON g.id = m.geometry_id AND g.owner_id = j.owner_id
         WHERE j.owner_id = ? AND j.type IN ('mesh', 'solve')
-        ORDER BY j.created_at DESC, j.id DESC`,
-    )
-    .bind(userId)
-    .all<UsageRow>();
+        ORDER BY j.created_at DESC, j.id DESC`;
+
+/**
+ * The user's Usage page (SPEC 15.4, ADR-169): every mesh and solve job they queued, newest first,
+ * with its lane, the seconds it counted and, when it counted nothing, why. Every join is on the
+ * owner too, so nothing of another user's can be named here.
+ */
+export async function usageOf(db: D1Database, userId: string): Promise<UsageView> {
+  const { results } = await db.prepare(USAGE_SQL).bind(userId).all<UsageRow>();
   const jobs = results.map(usageJob);
   const usedSeconds = jobs.reduce((sum, job) => sum + job.seconds, 0);
   return { usedSeconds, jobs };

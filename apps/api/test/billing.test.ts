@@ -5,7 +5,8 @@
 // a ledger entry, and the migration that converted the ledger from micro-credits to seconds.
 import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
-import { grantSeconds, jobEntries, listLedger, returnSeconds, usedSince, useStatement } from "../src/billing/ledger";
+import { grantSeconds, jobEntries, listLedger, returnSeconds, USAGE_SQL, usedSince, useStatement } from "../src/billing/ledger";
+import { QUEUE_DEMAND_SQL } from "../src/db/jobs";
 import { eventStatement } from "../src/db/events";
 import { billedSeconds, isMetered, useFor } from "../src/billing/usage";
 import { type Extensions, openDefaults } from "../src/extensions";
@@ -459,5 +460,34 @@ describe("migration 0041, the ledger in seconds (ADR-168)", () => {
       { name: "raw_output_retention_days", value: 14 },
       { name: "storage_free_bytes", value: 2 * 2 ** 30 },
     ]);
+  });
+});
+
+describe("the Usage page's query and the queue's demand (M20.21, ADR-240)", () => {
+  // Every join finds its row by a key. The Usage page's query once found a solve job's run by
+  // `runs.job_id`, which has no index, so it searched every run of the owner for each job: a
+  // query that grew with the square of the account's runs and took seconds of the database's
+  // time on an account with a few thousand jobs, after which a server's database refused the
+  // next sign-in's write.
+  async function plan(sql: string, ...params: unknown[]): Promise<string[]> {
+    const { results } = await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(...params).all<{ detail: string }>();
+    return results.map((step) => step.detail);
+  }
+
+  it("finds a solve job's run by its id, and every other joined row by a key", async () => {
+    const steps = await plan(USAGE_SQL, "someone");
+    expect(steps.filter((step) => /^SCAN /.test(step))).toEqual([]);
+    const runStep = steps.find((step) => /^SEARCH r /.test(step));
+    expect(runStep).toMatch(/\(id=\?\)/);
+    for (const alias of ["u", "ret", "s", "m", "g"]) {
+      const step = steps.find((found) => found.startsWith(`SEARCH ${alias} `));
+      expect(step, alias).toMatch(/\((id=\?|job_id=\? AND kind=\?)\)/);
+    }
+  });
+
+  it("finds a queued solve job's run by its id, without reading every run", async () => {
+    const steps = await plan(QUEUE_DEMAND_SQL);
+    expect(steps.filter((step) => /^SCAN runs/.test(step))).toEqual([]);
+    expect(steps.find((step) => /^SEARCH runs /.test(step))).toMatch(/\(id=\?\)/);
   });
 });

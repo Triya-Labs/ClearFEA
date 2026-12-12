@@ -12,7 +12,16 @@ from typing import Any
 
 
 class ApiError(RuntimeError):
-    pass
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        #: The HTTP status the API answered, when it answered one.
+        self.status = status
+
+
+#: Pauses before each new try of a sign-in the server failed with a 5xx (M20.21, ADR-240): a
+#: second line only. A server's database may refuse a write for some seconds after a heavy
+#: query; the fault is fixed in the API, and these keep a run from failing on what is left.
+SIGN_IN_PAUSES = (5.0, 15.0, 30.0)
 
 
 #: Cloudflare refuses urllib's default "Python-urllib" agent on the live site (error 1010).
@@ -71,7 +80,20 @@ class Client:
                 return response.read()
         except urllib.error.HTTPError as error:
             text = error.read().decode("utf-8", "replace")
-            raise ApiError(f"{method} {path} answered {error.code}: {text}") from None
+            raise ApiError(f"{method} {path} answered {error.code}: {text}", error.code) from None
+
+    def _sign_in(self, path: str, headers: dict[str, str]) -> None:
+        """POSTs a token sign-in, trying again after each of SIGN_IN_PAUSES while the server
+        answers a 5xx; any other answer, and the last 5xx, is raised at once."""
+        for pause in (*SIGN_IN_PAUSES, None):
+            try:
+                self._send("POST", path, None, None, headers)
+                return
+            except ApiError as error:
+                if pause is None or error.status is None or error.status < 500:
+                    raise
+                print(f"[sign-in] {error}; trying again in {pause:.0f} s", flush=True)
+                time.sleep(pause)
 
     def json(self, method: str, path: str, body: Any = None) -> Any:
         data = None if body is None else json.dumps(body).encode()
@@ -90,8 +112,7 @@ class Client:
         where password sign-in is off), else with this seeded local login."""
         token = os.environ.get("CLEARFEA_VERIFY_TOKEN", "").strip()
         if token:
-            headers = {"Authorization": f"Bearer {token}"}
-            self._send("POST", "/api/session/verification", None, None, headers)
+            self._sign_in("/api/session/verification", {"Authorization": f"Bearer {token}"})
         else:
             self.json("POST", "/api/session", {"login": login, "password": password})
 
@@ -105,8 +126,9 @@ class Client:
                 "Set CLEARFEA_VERIFY_TOKEN to the server's VERIFY_TOKEN: the examples loader signs "
                 "in as the system account with it (docs/ADMIN_GUIDE.md, Examples)."
             )
-        headers = {"Authorization": f"Bearer {token}"}
-        self._send("POST", "/api/session/verification?account=system", None, None, headers)
+        self._sign_in(
+            "/api/session/verification?account=system", {"Authorization": f"Bearer {token}"}
+        )
 
     def wait(self, path: str, key: str, busy: set[str], timeout: float) -> dict[str, Any]:
         """Polls GET path until body[key].status leaves `busy`; returns body[key]."""

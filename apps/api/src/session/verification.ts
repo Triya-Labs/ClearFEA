@@ -64,12 +64,20 @@ export async function recordFailure(db: D1Database): Promise<void> {
   ]);
 }
 
+/**
+ * Creates a token account the first time; idempotent. It is looked for first, so a sign-in of an
+ * account that exists, every one after the first, writes nothing here (M20.21, ADR-240): a
+ * database retries a read it could not answer, never a write.
+ */
+async function ensureTokenUser(db: D1Database, id: string, login: string, name: string): Promise<void> {
+  const found = await db.prepare("SELECT 1 AS found FROM users WHERE id = ?").bind(id).first<{ found: number }>();
+  if (found !== null) return;
+  await db.prepare("INSERT INTO users (id, login, name) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING").bind(id, login, name).run();
+}
+
 /** Creates the verification account the first time; idempotent. */
 export async function ensureVerificationUser(db: D1Database): Promise<void> {
-  await db
-    .prepare("INSERT INTO users (id, login, name) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING")
-    .bind(VERIFICATION_USER_ID, VERIFICATION_LOGIN, "Verification account (live checks)")
-    .run();
+  await ensureTokenUser(db, VERIFICATION_USER_ID, VERIFICATION_LOGIN, "Verification account (live checks)");
 }
 
 /**
@@ -77,10 +85,7 @@ export async function ensureVerificationUser(db: D1Database): Promise<void> {
  * database makes it no personal space (migration 0042's trigger): it acts in the system space.
  */
 export async function ensureSystemUser(db: D1Database): Promise<void> {
-  await db
-    .prepare("INSERT INTO users (id, login, name) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING")
-    .bind(SYSTEM_ACCOUNT_ID, SYSTEM_LOGIN, SYSTEM_NAME)
-    .run();
+  await ensureTokenUser(db, SYSTEM_ACCOUNT_ID, SYSTEM_LOGIN, SYSTEM_NAME);
 }
 
 export async function startVerificationSession(c: Context, token: string, userId: string = VERIFICATION_USER_ID): Promise<void> {
