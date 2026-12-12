@@ -52,7 +52,7 @@ export function GenerateEstimate({
 }) {
   const { size, bands } = estimate;
   return (
-    <section className="estimate-card" aria-label="Estimate" data-testid="estimate-before-generate">
+    <section className="estimate-card" aria-label="Estimate before the mesh is made" data-testid="estimate-before-generate">
       <WithHelp topic="estimate" label="Estimate">
         <h3 className="pane-subtitle">Estimate</h3>
       </WithHelp>
@@ -148,8 +148,11 @@ export function ActualAgainstEstimate({ run }: { run: Pick<RunView, "estimate" |
   const { estimate, usage } = run;
   if (estimate === null || usage === null) return null;
   const peak = usage.peakMemoryBytes ?? null;
-  const timeRatio = actualRatio(usage.seconds, estimate.seconds);
-  const memoryRatio = actualRatio(peak, estimate.memoryBytes);
+  // A run that did not finish (failed, cancelled, stopped at its stop limit) used only part of
+  // what the estimate was for: its ratio would read as an error of the estimator.
+  const finished = run.status === "succeeded";
+  const timeRatio = finished ? actualRatio(usage.seconds, estimate.seconds) : null;
+  const memoryRatio = finished ? actualRatio(peak, estimate.memoryBytes) : null;
   return (
     <section aria-label="Estimate against actual" data-testid="estimate-against-actual">
       <h3 className="pane-subtitle">Estimate against actual</h3>
@@ -181,6 +184,11 @@ export function ActualAgainstEstimate({ run }: { run: Pick<RunView, "estimate" |
         Estimated for the mesh's {count(estimate.nodes)} nodes by estimator version {estimate.estimator}. Both figures are
         kept with the run for refitting the estimator.
       </p>
+      {!finished && (
+        <p className="field-hint" data-testid="estimate-not-finished">
+          The run ended before the solver finished, so what it used is not set against the estimate.
+        </p>
+      )}
     </section>
   );
 }

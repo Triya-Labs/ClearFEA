@@ -148,11 +148,15 @@ export function sizedBodies(mesh: MeshSettings, topology: Pick<Topology, "bodies
   const asked = new Map<number, string>();
   for (const body of topology.bodies) asked.set(body.tag, mesh.method === "automatic" ? "automatic" : "tetrahedra");
   for (const choice of mesh.bodyMethods ?? []) for (const tag of choice.tags) if (asked.has(tag)) asked.set(tag, choice.method);
+  // A body that shares a face with another (share topology, M20.6b) is meshed with tetrahedra
+  // whatever its method (worker/clearfea_worker/prep/sweeping.py, sharing).
+  const sharing = new Set<number>();
+  for (const face of topology.faces) if (new Set(face.bodies).size > 1) for (const tag of face.bodies) sharing.add(tag);
   return topology.bodies.map((body) => {
     const area = topology.faces.reduce((sum, face) => (face.bodies.includes(body.tag) ? sum + face.area : sum), 0);
     const method = asked.get(body.tag);
     // Since M20.8a only a one-to-one body sweeps; another that asks for hexahedra gets tetrahedra.
-    const swept = order === 2 && method !== "tetrahedra" && body.sweep?.class === "one_to_one";
+    const swept = order === 2 && method !== "tetrahedra" && body.sweep?.class === "one_to_one" && !sharing.has(body.tag);
     return { tag: body.tag, volume: body.volume, area, swept };
   });
 }
@@ -291,7 +295,10 @@ export function beforeGenerate(
   let caution: string | null = null;
   if (cannot === null) {
     const limit = maxElements(solver, order, kind);
-    if (size.elements.low > limit) problem = elementLimitProblem(solver, order, size.elements.low, kind);
+    if (size.elements.low > limit) {
+      // The run blocker's words, for a mesh not made yet.
+      problem = elementLimitProblem(solver, order, size.elements.low, kind)?.replace(/^The mesh has /, "The mesh would have about ") ?? null;
+    }
     else if (size.elements.high > limit) {
       caution = `The high end of the range is above the ${limit.toLocaleString("en-US")} elements ${SOLVER_LABELS[solver]} can solve, so the mesh may be refused for this run. A coarser mesh makes that less likely.`;
     }

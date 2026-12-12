@@ -82,6 +82,18 @@ describe("what the range is made from", () => {
     expect(sizedBodies(asked, TOPOLOGY).map((b) => b.swept)).toEqual([true, false]);
   });
 
+  it("keeps a body that shares a face with another as tetrahedra, as the mesh job does (M20.6b)", () => {
+    // Body 2 made one-to-one too, and face 6 shared by both bodies: neither is swept.
+    const shared = {
+      ...TOPOLOGY,
+      bodies: TOPOLOGY.bodies.map((body) => ({ ...body, sweep: TOPOLOGY.bodies[0]?.sweep ?? null })),
+      faces: TOPOLOGY.faces.map((face) => (face.tag === 6 ? { ...face, bodies: [1, 2] } : face)),
+    } as Topology;
+    const automatic: MeshSettings = { ...TEN_MM, method: "automatic" };
+    expect(sizedBodies(automatic, { ...shared, faces: TOPOLOGY.faces }).map((b) => b.swept)).toEqual([true, true]);
+    expect(sizedBodies(automatic, shared).map((b) => b.swept)).toEqual([false, false]);
+  });
+
   it("follows proximity and curvature capture as the worker sets them", () => {
     // Without the sizing set: neither.
     expect(sizeCapture(TEN_MM)).toEqual({ cellsAcross: null, curvatureAngle: null });
@@ -208,7 +220,7 @@ describe("the card before Generate", () => {
     const fine = beforeGenerate({ ...TEN_MM, size: mm(1) }, TOPOLOGY, "pastix", { analysis: "linear_static" });
     if (fine === null) throw new Error("no estimate");
     expect(fine.size.elements.low).toBeGreaterThan(maxElements("pastix", 2));
-    expect(fine.problem).toContain("more than the 148,000 PaStiX can solve");
+    expect(fine.problem).toMatch(/^The mesh would have about [\d,]+ 10-node elements, more than the 148,000 PaStiX can solve/);
     // A run that would be refused has no memory or time band.
     expect(fine.bands).toBeNull();
     expect(fine.caution).toBeNull();
@@ -326,9 +338,12 @@ describe("the card before Run", () => {
   it("shows the range from the settings while the mesh is not made yet", () => {
     panel({ kind: "none" });
     expect(screen.getByTestId("estimate-before-generate")).toBeTruthy();
+    // Its own name, so the card before Run (named "Estimate") is never taken for it.
+    expect(screen.getByRole("region", { name: "Estimate before the mesh is made" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Estimate" })).toBeNull();
     cleanup();
     panel({ kind: "none" }, null);
-    expect(screen.queryByLabelText("Estimate")).toBeNull();
+    expect(screen.queryByTestId("estimate-before-generate")).toBeNull();
   });
 });
 
@@ -356,6 +371,20 @@ describe("the card after a run", () => {
     expect(card.textContent).toContain("Solver time9 s12 s");
     expect(card.textContent).toContain("Peak memory410 MiB300 MiB");
     expect(card.textContent).toContain("estimator version 7");
+  });
+
+  it("gives no ratio for a run that did not finish, and says why", () => {
+    for (const status of ["stopped", "cancelled", "failed"] as const) {
+      // Stopped at a 3 x stop limit: 27 s of a 9 s estimate is the user's limit, not the estimator's error.
+      render(<ActualAgainstEstimate run={{ ...finished({ seconds: 27, counted: true, peakMemoryBytes: 300 * 2 ** 20 }), status }} />);
+      const card = screen.getByTestId("estimate-against-actual");
+      expect(within(card).getByTestId("time-ratio").textContent).toBe("–");
+      expect(within(card).getByTestId("memory-ratio").textContent).toBe("–");
+      expect(within(card).getByTestId("estimate-not-finished").textContent).toBe(
+        "The run ended before the solver finished, so what it used is not set against the estimate.",
+      );
+      cleanup();
+    }
   });
 
   it("says the memory was not measured when the job reported none, and is nothing without an estimate", () => {
