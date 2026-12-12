@@ -17,16 +17,16 @@ import {
 } from "@clearfea/spec";
 import { Hono } from "hono";
 import { readBody } from "../body";
-import { type Geometry, geometryKey, getGeometry } from "../db/geometries";
+import { type Geometry, getGeometry } from "../db/geometries";
 import { createJob, getJob, type Job } from "../db/jobs";
+import { mappingSources } from "../db/mappings";
 import {
   makeCurrent,
   type Preparation,
-  type PreparationFile,
   preparationHistory,
-  preparationKey,
   preparationOfJob,
 } from "../db/preparations";
+import { geometryFileKey, preparationFileKey } from "../db/storedFiles";
 import { launchesMachines, queueRefusal, refused } from "../jobs/limits";
 import { prepareProblem } from "../jobs/outcome";
 import { MAX_RECIPE_BYTES, readRecipe, withImportHealing } from "../jobs/recipe";
@@ -90,7 +90,7 @@ async function jobAnswer(env: SessionEnv["Bindings"], userId: string, job: Job):
  * a copy of a geometry, which names no import job, carries its original's.
  */
 async function importHealing(files: R2Bucket, geometry: Geometry): Promise<HealingOptions | null> {
-  const object = await files.get(geometryKey(geometry.spaceId, geometry.id, "topology.json"));
+  const object = await files.get(geometryFileKey(geometry, "topology.json"));
   if (object === null) return null;
   // Only the options are read and checked: a large model's topology is megabytes of faces.
   const topology = (await object.json()) as { healing?: { options?: unknown } } | null;
@@ -146,10 +146,14 @@ function prepare(preview: boolean) {
     );
     if (full !== null) return refused(c, full);
     const recipe = withImportHealing(read.recipe, await importHealing(c.env.FILES, geometry));
+    // An applied recipe maps the preparations the geometry's simulations are on to the new one (M20.3d).
+    const sources = preview ? [] : await mappingSources(c.env.DB, c.var.userId, geometry.id);
     const job = await createJob(c.env.DB, c.var.userId, "prepare", geometry.id, {
       confirmedUnit: geometry.confirmedUnit,
       recipe,
       preview,
+      // Left out when empty, so a worker from before M20.3d still takes the job.
+      ...(sources.length > 0 && { sources }),
     });
     return c.json((await jobAnswer(c.env, c.var.userId, job)) satisfies PrepareJobResponse, 201);
   };
@@ -186,7 +190,7 @@ async function preparationFile(
   c: { env: SessionEnv["Bindings"]; var: SessionEnv["Variables"] },
   geometryId: string,
   preparationId: string,
-  file: Exclude<PreparationFile, "model.brep">,
+  file: "topology.json" | "display.bin",
   contentType: string,
 ): Promise<Response> {
   const geometry = await getGeometry(c.env.DB, c.var.userId, geometryId);
@@ -196,8 +200,8 @@ async function preparationFile(
   if (preparation === undefined) return Response.json({ error: NO_PREPARATION }, { status: 404 });
   const key =
     preparation.folder === null
-      ? geometryKey(geometry.spaceId, geometry.id, file)
-      : preparationKey(geometry.spaceId, geometry.id, preparation.folder, file);
+      ? geometryFileKey(geometry, file)
+      : preparationFileKey(geometry, { folder: preparation.folder, filesAt: preparation.filesAt }, file);
   const object = await c.env.FILES.get(key);
   if (object === null) {
     return Response.json({ error: `The ${file} of this preparation is missing from storage. Apply its recipe again.` }, { status: 500 });

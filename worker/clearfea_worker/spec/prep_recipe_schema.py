@@ -264,18 +264,86 @@ class PrepRecipe(BaseModel):
 type ConfirmedUnit = Annotated[str, Field(max_length=20, min_length=1)]
 
 
-class PrepareParams(BaseModel):
+class PrepareSource(BaseModel):
     """
-    Parameters of a prepare job (SPEC 3.8 rule 4, 17.4): the geometry's confirmed unit, as its import took it (null when the file is read as it is), the recipe, and whether the job only previews it (nothing stored, no file written).
+    A preparation a new preparation is mapped from (M20.3d): its id, and its folder below the geometry's files, null for a first preparation, whose files are the geometry's own. Only the API reads the folder.
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    confirmed_unit: Annotated[ConfirmedUnit | None, Field(alias="confirmedUnit")]
-    recipe: PrepRecipe
-    preview: bool
+    preparation_id: Annotated[str, Field(alias="preparationId", max_length=100, min_length=1)]
+    folder: str | None
+
+
+type MatchStatus = Literal["matched", "ambiguous", "unmatched"]
+"""
+SPEC 3.4 rule 3: matched, the entity is found in the new preparation (as one entity, or as the pieces it was cut into, or as the one it was merged into); ambiguous, more than one entity fits and the user chooses; unmatched, none fits.
+"""
+
+
+type MatchedBy = Literal["name", "tag", "fingerprint", "pieces", "merged"]
+"""
+How a matched entity was found (SPEC 3.8 rule 6, in this order): name, by the body's name from the file where one body has it in both; tag, the same tag where the step left the entity as it was; fingerprint, one entity with its type, centre and size; pieces, the entities it was cut into, of its type, inside its box, whose sizes add up to its size about its centre; merged, the one entity it and others of its type were joined into.
+"""
+
+
+class EntityMatch(BaseModel):
+    """
+    Where one body, face or edge of the preparation mapped from is in the new one. tags: the new preparation's entities it became (one, or the pieces), empty unless matched. candidates: for an ambiguous one, the entities that fit, smallest tag first.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    tag: int
+    status: MatchStatus
+    by: MatchedBy | None
+    tags: list[int]
+    candidates: list[int]
+
+
+class PreparationMapping(BaseModel):
+    """
+    The matcher's mapping from one preparation to a newer one of the same geometry (SPEC 3.4 rules 1 and 2, 3.8 rule 6; M20.3d, ADR-228): a row for every body, face and edge of the preparation mapped from, in its order. Written by the prepare job as the file mapping-n.json beside the new preparation's files; every simulation set up on that preparation is re-mapped from it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    version: Literal[1]
+    from_preparation_id: Annotated[str, Field(alias="fromPreparationId")]
+    bodies: list[EntityMatch]
+    faces: list[EntityMatch]
+    edges: list[EntityMatch]
+
+
+class MatchCounts(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    matched: Annotated[int, Field(ge=0)]
+    ambiguous: Annotated[int, Field(ge=0)]
+    unmatched: Annotated[int, Field(ge=0)]
+
+
+class MappingSummary(BaseModel):
+    """
+    A prepare job's mapping from one source preparation, counted: its bodies, faces and edges by status.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    from_preparation_id: Annotated[str, Field(alias="fromPreparationId")]
+    bodies: MatchCounts
+    faces: MatchCounts
+    edges: MatchCounts
 
 
 class PrepCounts(BaseModel):
@@ -341,6 +409,10 @@ class PrepareResult(BaseModel):
     bbox: Annotated[list[float], Field(max_length=6, min_length=6)]
     display_triangles: Annotated[int | None, Field(alias="displayTriangles", ge=1)] = None
     steps: list[PrepStepOutcome]
+    mappings: list[MappingSummary] | None = None
+    """
+    For an applied recipe given sources (M20.3d): the mapping from each, counted, in the order of the sources.
+    """
 
 
 class PrepareRequest(BaseModel):
@@ -403,3 +475,21 @@ class PreparationListResponse(BaseModel):
     )
     preparations: list[PreparationView]
     current_preparation_id: Annotated[str | None, Field(alias="currentPreparationId")]
+
+
+class PrepareParams(BaseModel):
+    """
+    Parameters of a prepare job (SPEC 3.8 rule 4, 17.4): the geometry's confirmed unit, as its import took it (null when the file is read as it is), the recipe, and whether the job only previews it (nothing stored, no file written).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    confirmed_unit: Annotated[ConfirmedUnit | None, Field(alias="confirmedUnit")]
+    recipe: PrepRecipe
+    preview: bool
+    sources: Annotated[list[PrepareSource] | None, Field(max_length=100)] = None
+    """
+    For an applied recipe (M20.3d, ADR-228): the geometry's preparations the new one is mapped from, the ones its simulations are set up on when the job is queued. The job reads the topology of the nth as source-n.json and writes its mapping to the new preparation as mapping-n.json. Absent for a preview and in jobs queued before M20.3d, which map nothing.
+    """

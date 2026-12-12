@@ -8,6 +8,7 @@
 
 import { type DefaultTitleBlock, type InterfaceMode, validateDefaultTitleBlock } from "@clearfea/spec";
 import { scope } from "./policy";
+import { namedFiles } from "./storedFiles";
 
 export interface ProfileRow {
   id: string;
@@ -166,7 +167,8 @@ const EXPORTED = {
  */
 async function spaceRows(db: D1Database, table: keyof typeof EXPORTED, userId: string): Promise<Record<string, unknown>[]> {
   const { results } = await db.prepare(EXPORTED[table]).bind(scope(userId, "read")).all<Record<string, unknown>>();
-  return results.map(({ space_id: _space, ...row }) => parsed(row));
+  // Where a record's files are stored is the server's, and may be another space's folder (M20.3e).
+  return results.map(({ space_id: _space, step_key: _step, files_at: _at, thumbnail_key: _thumbnail, ...row }) => parsed(row));
 }
 
 /** The user's ledger entries, whole: the usage ledger is counted per account, not per space. */
@@ -192,15 +194,10 @@ export async function exportRecords(db: D1Database, userId: string) {
   return { folders, projects, geometries, simulations, meshes, runs, ledger };
 }
 
-/** Every stored file of the space the user acts in, by its key under the space's folder, with its size. */
-export async function listFiles(files: R2Bucket, userId: string): Promise<{ key: string; bytes: number }[]> {
-  const prefix = `owners/${scope(userId, "read")}/`;
-  const listed: { key: string; bytes: number }[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await files.list({ prefix, cursor, limit: 1000 });
-    for (const object of page.objects) listed.push({ key: object.key.slice(prefix.length), bytes: object.size });
-    cursor = page.truncated ? page.cursor : undefined;
-  } while (cursor !== undefined);
-  return listed;
+/**
+ * Every stored file the records of the space the user acts in name, by its key under the space's
+ * folder (the key it would have there when a record names another's, M20.3e), with its size.
+ */
+export async function listFiles(db: D1Database, files: R2Bucket, userId: string): Promise<{ key: string; bytes: number }[]> {
+  return namedFiles(db, files, userId);
 }

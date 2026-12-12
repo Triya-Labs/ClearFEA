@@ -206,7 +206,79 @@
       "properties": {
         "confirmedUnit": { "oneOf": [{ "type": "string", "minLength": 1, "maxLength": 20 }, { "type": "null" }] },
         "recipe": { "$ref": "#/$defs/PrepRecipe" },
-        "preview": { "type": "boolean" }
+        "preview": { "type": "boolean" },
+        "sources": {
+          "description": "For an applied recipe (M20.3d, ADR-228): the geometry's preparations the new one is mapped from, the ones its simulations are set up on when the job is queued. The job reads the topology of the nth as source-n.json and writes its mapping to the new preparation as mapping-n.json. Absent for a preview and in jobs queued before M20.3d, which map nothing.",
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/PrepareSource" }
+        }
+      }
+    },
+    "PrepareSource": {
+      "description": "A preparation a new preparation is mapped from (M20.3d): its id, and its folder below the geometry's files, null for a first preparation, whose files are the geometry's own. Only the API reads the folder.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preparationId", "folder"],
+      "properties": {
+        "preparationId": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "folder": { "type": ["string", "null"] }
+      }
+    },
+    "MatchStatus": {
+      "description": "SPEC 3.4 rule 3: matched, the entity is found in the new preparation (as one entity, or as the pieces it was cut into, or as the one it was merged into); ambiguous, more than one entity fits and the user chooses; unmatched, none fits.",
+      "enum": ["matched", "ambiguous", "unmatched"]
+    },
+    "MatchedBy": {
+      "description": "How a matched entity was found (SPEC 3.8 rule 6, in this order): name, by the body's name from the file where one body has it in both; tag, the same tag where the step left the entity as it was; fingerprint, one entity with its type, centre and size; pieces, the entities it was cut into, of its type, inside its box, whose sizes add up to its size about its centre; merged, the one entity it and others of its type were joined into.",
+      "enum": ["name", "tag", "fingerprint", "pieces", "merged"]
+    },
+    "EntityMatch": {
+      "description": "Where one body, face or edge of the preparation mapped from is in the new one. tags: the new preparation's entities it became (one, or the pieces), empty unless matched. candidates: for an ambiguous one, the entities that fit, smallest tag first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tag", "status", "by", "tags", "candidates"],
+      "properties": {
+        "tag": { "type": "integer" },
+        "status": { "$ref": "#/$defs/MatchStatus" },
+        "by": { "oneOf": [{ "$ref": "#/$defs/MatchedBy" }, { "type": "null" }] },
+        "tags": { "type": "array", "items": { "type": "integer" } },
+        "candidates": { "type": "array", "items": { "type": "integer" } }
+      }
+    },
+    "PreparationMapping": {
+      "description": "The matcher's mapping from one preparation to a newer one of the same geometry (SPEC 3.4 rules 1 and 2, 3.8 rule 6; M20.3d, ADR-228): a row for every body, face and edge of the preparation mapped from, in its order. Written by the prepare job as the file mapping-n.json beside the new preparation's files; every simulation set up on that preparation is re-mapped from it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "fromPreparationId", "bodies", "faces", "edges"],
+      "properties": {
+        "version": { "const": 1 },
+        "fromPreparationId": { "type": "string" },
+        "bodies": { "type": "array", "items": { "$ref": "#/$defs/EntityMatch" } },
+        "faces": { "type": "array", "items": { "$ref": "#/$defs/EntityMatch" } },
+        "edges": { "type": "array", "items": { "$ref": "#/$defs/EntityMatch" } }
+      }
+    },
+    "MatchCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["matched", "ambiguous", "unmatched"],
+      "properties": {
+        "matched": { "type": "integer", "minimum": 0 },
+        "ambiguous": { "type": "integer", "minimum": 0 },
+        "unmatched": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "MappingSummary": {
+      "description": "A prepare job's mapping from one source preparation, counted: its bodies, faces and edges by status.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fromPreparationId", "bodies", "faces", "edges"],
+      "properties": {
+        "fromPreparationId": { "type": "string" },
+        "bodies": { "$ref": "#/$defs/MatchCounts" },
+        "faces": { "$ref": "#/$defs/MatchCounts" },
+        "edges": { "$ref": "#/$defs/MatchCounts" }
       }
     },
     "PrepCounts": {
@@ -262,7 +334,12 @@
         "size": { "type": "number" },
         "bbox": { "type": "array", "items": { "type": "number" }, "minItems": 6, "maxItems": 6 },
         "displayTriangles": { "type": "integer", "minimum": 1 },
-        "steps": { "type": "array", "items": { "$ref": "#/$defs/PrepStepOutcome" } }
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/PrepStepOutcome" } },
+        "mappings": {
+          "description": "For an applied recipe given sources (M20.3d): the mapping from each, counted, in the order of the sources.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/MappingSummary" }
+        }
       }
     },
     "PrepareRequest": {

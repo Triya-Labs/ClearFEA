@@ -994,7 +994,9 @@ export function sameValue(a: unknown, b: unknown): boolean {
 export function sameSpec(run: SimulationSpec, current: SimulationSpec): boolean {
   // A body's colour in the viewer (ADR-222) is no part of what was solved: painting a body does
   // not make the run's setup a different one.
-  const uncoloured = (spec: SimulationSpec): SimulationSpec => ({
+  // Nor are the fingerprints of the entities it names (ADR-228): a saved setup carries them and a
+  // run's frozen setup never does.
+  const uncoloured = ({ fingerprints: _fingerprints, ...spec }: SimulationSpec): SimulationSpec => ({
     ...spec,
     bodies: spec.bodies.map(({ colour: _colour, ...body }) => body),
   });

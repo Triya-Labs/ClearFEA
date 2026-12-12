@@ -117,6 +117,8 @@ interface Owned {
   /** That prepare job. */
   prepareJobId: string;
   simulationId: string;
+  /** The simulation's mapping report to the second preparation (M20.3d, ADR-228). */
+  mappingReportId: string;
   meshId: string;
   runId: string;
   solvingRunId: string;
@@ -139,6 +141,7 @@ async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId):
     preparedId: crypto.randomUUID(),
     prepareJobId: crypto.randomUUID(),
     simulationId: crypto.randomUUID(),
+    mappingReportId: crypto.randomUUID(),
     meshId: crypto.randomUUID(),
     runId: crypto.randomUUID(),
     solvingRunId: crypto.randomUUID(),
@@ -205,6 +208,10 @@ async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId):
        VALUES (?, ?, ?, ?, ?, ?, ?, 'linear_static', 1, ?, ?)`,
     ).bind(ids.simulationId, ownerId, spaceId, ids.geometryId, projectId, ids.preparationId, `${marker} simulation`, runSpec, ids.meshId),
     env.DB.prepare(
+      `INSERT INTO mapping_reports (id, owner_id, space_id, simulation_id, geometry_id, from_preparation_id, to_preparation_id, mapping_file)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'mapping-0.json')`,
+    ).bind(ids.mappingReportId, ownerId, spaceId, ids.simulationId, ids.geometryId, ids.preparationId, ids.preparedId),
+    env.DB.prepare(
       `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, status, job_id, files, result, finished_at)
        VALUES (?, ?, ?, ?, ?, ?, 'succeeded', ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`,
     ).bind(ids.runId, ownerId, spaceId, ids.simulationId, ids.meshId, runSpec, solveJob, JSON.stringify(RUN_FILES), JSON.stringify(RESULT)),
@@ -219,7 +226,7 @@ async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId):
   await env.FILES.put(`${prefix}/meshes/${ids.meshId}/mesh.bin`, `${marker} mesh`);
   await env.FILES.put(`${prefix}/meshes/${ids.meshId}/display.bin`, `${marker} mesh display`);
   for (const name of RUN_FILES) await env.FILES.put(`${prefix}/runs/${ids.runId}/${name}`, `${marker} ${name}`);
-  for (const name of ["topology.json", "display.bin", "model.brep"]) {
+  for (const name of ["topology.json", "display.bin", "model.brep", "mapping-0.json"]) {
     await env.FILES.put(`${prefix}/geometries/${ids.geometryId}/preparations/${ids.prepareJobId}/${name}`, `${marker} prepared ${name}`);
   }
   return { ...ids, projectId, jobIds: [importJob, meshJob, solveJob, solvingJob, ids.prepareJobId], spec };
@@ -385,6 +392,8 @@ interface Ids {
   /** The prepare job that made it. */
   prepareJobId: string;
   simulationId: string;
+  /** A mapping report of the simulation (M20.3d). */
+  mappingReportId: string;
   meshId: string;
   runId: string;
   solvingRunId: string;
@@ -410,6 +419,7 @@ const nobodysIds = (): Ids => ({
   preparedId: crypto.randomUUID(),
   prepareJobId: crypto.randomUUID(),
   simulationId: crypto.randomUUID(),
+  mappingReportId: crypto.randomUUID(),
   meshId: crypto.randomUUID(),
   runId: crypto.randomUUID(),
   solvingRunId: crypto.randomUUID(),
@@ -555,6 +565,14 @@ const ROUTES: Record<string, Route> = {
   },
   "DELETE /api/simulations/:id/views/:viewId": { area: "owned", owned: (i) => ({ path: `${s(i)}/views/${i.viewId}` }) },
   "GET /api/simulations/:id/report-options": { area: "owned", owned: (i) => ({ path: `${s(i)}/report-options` }) },
+  // A simulation's mapping reports (M20.3d, ADR-228).
+  "GET /api/simulations/:id/mappings": { area: "owned", owned: (i) => ({ path: `${s(i)}/mappings` }) },
+  "GET /api/simulations/:id/mappings/:reportId": { area: "owned", owned: (i) => ({ path: `${s(i)}/mappings/${i.mappingReportId}` }) },
+  "POST /api/simulations/:id/mappings/:reportId/accept": {
+    area: "owned",
+    owned: (i) => ({ path: `${s(i)}/mappings/${i.mappingReportId}/accept`, json: { basis: "2026-01-01T00:00:00.000Z", choices: [] } }),
+  },
+  "POST /api/simulations/:id/mappings/:reportId/keep": { area: "owned", owned: (i) => ({ path: `${s(i)}/mappings/${i.mappingReportId}/keep` }) },
   "PUT /api/simulations/:id/report-options": {
     area: "owned",
     owned: (i) => ({
@@ -967,7 +985,7 @@ describe("file keys", () => {
     for (const id of jobIds) {
       const job = await getJob(env.DB, aliceId, id);
       if (job === null) throw new Error(id);
-      const files = jobFiles(job);
+      const files = await jobFiles(env.DB, job);
       expect(files.length, job.type).toBeGreaterThan(0);
       for (const file of files) expect(file.key.startsWith(`owners/${aliceId}/`), file.key).toBe(true);
     }
@@ -1149,7 +1167,7 @@ describe("a record of another space", () => {
       if (job === null) throw new Error(id);
       expect(job.ownerId).toBe(bobId);
       expect(job.spaceId).toBe(aliceId);
-      for (const file of jobFiles(job)) expect(file.key.startsWith(`owners/${aliceId}/`), file.key).toBe(true);
+      for (const file of await jobFiles(env.DB, job)) expect(file.key.startsWith(`owners/${aliceId}/`), file.key).toBe(true);
     }
     // Nothing of it is stored under its maker's prefix, by any key.
     const listed = await env.FILES.list({ prefix: `owners/${bobId}/` });
@@ -1307,7 +1325,7 @@ describe("the system space", () => {
     for (const id of examples.owned.jobIds) {
       const job = await jobForAdmin(env.DB, id);
       if (job === null) throw new Error(id);
-      for (const file of jobFiles(job)) expect(file.key.startsWith(`owners/${SYSTEM_SPACE_ID}/`), file.key).toBe(true);
+      for (const file of await jobFiles(env.DB, job)) expect(file.key.startsWith(`owners/${SYSTEM_SPACE_ID}/`), file.key).toBe(true);
     }
   });
 
@@ -1562,7 +1580,7 @@ describe("a visitor", () => {
     expect(response.status, text).toBe(201);
     expectNoSecrets("copy", text);
     const { project, runId } = JSON.parse(text) as { project: { id: string }; runId: string };
-    // Every row the copy made is bob's, in bob's space, and every file it stored is under his prefix.
+    // Every row the copy made is bob's, in bob's space; it stored no file (M20.3e), its records name the example's.
     const ids = [project.id, runId];
     let made = 0;
     for (const table of SPACE_OWNED_TABLES) {
@@ -1575,7 +1593,12 @@ describe("a visitor", () => {
     expect(await env.DB.prepare("SELECT owner_id, space_id FROM runs WHERE id = ?").bind(runId).first()).toEqual({ owner_id: bobId, space_id: bobId });
     const owners = new Set((await env.FILES.list()).objects.map((o) => o.key.split("/").slice(0, 2).join("/")));
     expect([...owners].sort()).toEqual([`owners/${aliceId}`, `owners/${bobId}`, `owners/${SYSTEM_SPACE_ID}`].sort());
-    expect((await env.FILES.list({ prefix: `owners/${bobId}/runs/${runId}/` })).objects.length).toBeGreaterThan(0);
+    expect((await env.FILES.list({ prefix: `owners/${bobId}/runs/${runId}/` })).objects.length).toBe(0);
+    // He reaches the example's files only through his own records, never by a key or a hash.
+    expect((await call("GET", { path: `/api/runs/${runId}/surface` }, bob)).status).toBe(200);
+    expect(await env.DB.prepare("SELECT files_at FROM runs WHERE id = ?").bind(runId).first()).toEqual({
+      files_at: expect.stringMatching(new RegExp(`^owners/${SYSTEM_SPACE_ID}/runs/`)),
+    });
     // The copy is bob's alone, and alice does not find it.
     expect((await call("GET", { path: `/api/runs/${runId}` }, bob)).status).toBe(200);
     for (const id of ids) expect((await call("GET", { path: `/api/runs/${id}` }, alice)).status).toBe(404);
@@ -1663,7 +1686,7 @@ describe("a visitor", () => {
         "RunFile",
         "Simulation",
         "VISITOR_ID",
-        "geometryKey",
+        "geometryFileKey",
         "getExample",
         "getGeometry",
         "getMesh",
@@ -1672,10 +1695,10 @@ describe("a visitor", () => {
         "getSimulation",
         "latestReportJob",
         "listViews",
-        "meshKey",
+        "meshFileKey",
         "reportKey",
         "reportView",
-        "runKey",
+        "runFileKey",
       ].sort(),
     );
   });
@@ -1773,11 +1796,19 @@ const SERVER_QUERIES: Record<string, string> = {
   "trash.ts: purgeProject": "the storage sweep purging one expired project, within that project's space",
   "trash.ts: purgeTrash": "the storage sweep finding expired projects and empty folders over every space",
   "storage.ts: sweepStorage": "the storage sweep removing expired raw output over every space, by each run's own space",
+  "storedFiles.ts: filesOfJobRecords": "where the records a held job reads hold their files, in the job's own space: never a record's content",
+  "storedFiles.ts: namesUnder":
+    "whether any record of any space still names a file before it is removed (M20.3e): the names only, which no user sees",
+  "storedFiles.ts: ownerStays": "whether the record whose folder holds a file is still there, by the id the key holds, before the file is removed",
+  "storedFiles.ts: removeRawOutput": "whether another run that keeps its raw output names the same files, before the sweep removes them",
   "shareLinks.ts: resolveShareLink": "a share link's token is the credential; the run it names is then read as the link's owner, through the policy",
   "health.ts: probeDatabase": "the health check reads no row's content",
   "preparations.ts: firstPreparationStatements":
     "a geometry's first preparation brought in step with its import result, within the space its caller names: the job's for an import's outcome, the policy's for a new simulation (createSimulation)",
   "preparations.ts: recordPrepareOutcome": "the worker's answer for a prepare job it holds: only that job's own geometry, in the job's space",
+  "mappings.ts: reportStatements":
+    "the worker's answer for a prepare job it holds: reports for the simulations of that job's own geometry, in the job's space",
+  "mappings.ts: runPreparationFiles": "the preparation of a run its caller read already, through the policy or a share link, in that run's space",
   "preparations.ts: repairPreparations": "the scheduled tick giving simulations that earlier code made their geometry's first preparation, in their own space, over every space",
 };
 
@@ -1847,3 +1878,90 @@ function readDataAccess() {
   }
   return { files, asking, notAsking, problems, outside: outside.sort() };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Files stored once (M20.3e, SPEC 17.6, ADR-210 reading 12, ADR-227). A record may name a file
+// another record's folder holds; the file is still reached only through a record the policy lets
+// the user read, never through its hash. What follows is added to the checks above.
+// ---------------------------------------------------------------------------------------------
+
+describe("files stored once", () => {
+  const STORED_ONCE = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('stored once, isolation'),'2;1');\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n";
+  let alicesGeometry = "";
+  let bobsGeometry = "";
+  let hash = "";
+
+  beforeAll(async () => {
+    // The sweep above left alice's queue full; these uploads are not about the queue's limits.
+    await env.DB.prepare("UPDATE settings SET value = 1000 WHERE name IN ('queue_waiting_per_user', 'queue_total_cap')").run();
+    const project = async (cookie: string) => {
+      const response = await call("POST", { path: "/api/projects", json: { name: "Stored once", folderId: null } }, cookie);
+      expect(response.status).toBe(201);
+      return ((await response.json()) as { project: { id: string } }).project.id;
+    };
+    const upload = async (cookie: string) => {
+      const path = `/api/geometries?name=part.step&projectId=${await project(cookie)}`;
+      const response = await call("POST", { path, bytes: new TextEncoder().encode(STORED_ONCE) }, cookie);
+      expect(response.status, await response.clone().text()).toBe(201);
+      const id = ((await response.json()) as { geometry: { id: string } }).geometry.id;
+      // Its import finished, as its worker would have reported.
+      await env.DB.batch([
+        env.DB.prepare("UPDATE geometries SET status = 'ready' WHERE id = ?").bind(id),
+        env.DB.prepare("UPDATE jobs SET status = 'succeeded' WHERE target_id = ?").bind(id),
+      ]);
+      return id;
+    };
+    alicesGeometry = await upload(alice);
+    // Alice's import result, as her worker would have written it.
+    await env.FILES.put(`owners/${aliceId}/geometries/${alicesGeometry}/topology.json`, JSON.stringify({ marker: ALICE_MARKER }));
+    bobsGeometry = await upload(bob);
+    await env.FILES.put(`owners/${bobId}/geometries/${bobsGeometry}/topology.json`, JSON.stringify({ marker: "bob's own import" }));
+    const row = await env.DB.prepare("SELECT sha256, step_key, files_at FROM geometries WHERE id = ?").bind(bobsGeometry).first<{
+      sha256: string;
+      step_key: string | null;
+      files_at: string | null;
+    }>();
+    hash = row?.sha256 ?? "";
+    // Bob's record names alice's file: the case the checks below are about.
+    expect(row?.step_key).toBe(`owners/${aliceId}/geometries/${alicesGeometry}/model.step`);
+    expect(row?.files_at).toBeNull();
+  });
+
+  it("gives bob nothing of alice's through the hash, which no route takes as an id", async () => {
+    for (const path of [`/api/geometries/${hash}`, `/api/geometries/${hash}/topology`, `/api/geometries/${hash}/display`]) {
+      const byHash = await call("GET", { path }, bob);
+      const nobodys = await call("GET", { path: path.replace(hash, crypto.randomUUID()) }, bob);
+      expect(byHash.status, path).toBe(nobodys.status);
+      expect(byHash.status, path).toBe(404);
+      expectNoSecrets(path, await textOf(byHash));
+    }
+  });
+
+  it("gives bob only what his own record holds: the STEP file is named, the import result is his own", async () => {
+    // His geometry names her STEP file only; her import result is not his, and he is not given it.
+    const own = await call("GET", { path: `/api/geometries/${bobsGeometry}/topology` }, bob);
+    expect(own.status).toBe(200);
+    const ownText = await textOf(own);
+    expect(ownText).toContain("bob's own import");
+    expectNoSecrets("bob's own topology", ownText);
+    const hers = await call("GET", { path: `/api/geometries/${alicesGeometry}/topology` }, bob);
+    expect(hers.status).toBe(404);
+    expectNoSecrets("alice's topology", await textOf(hers));
+    // She still reads her own.
+    const read = await call("GET", { path: `/api/geometries/${alicesGeometry}/topology` }, alice);
+    expect(read.status).toBe(200);
+    expect(await textOf(read)).toContain(ALICE_MARKER);
+  });
+
+  it("is looked up by hash in one statement only, which writes a name and returns nothing to a route", () => {
+    const lookups = Object.entries(SOURCES).filter(([, text]) => /\bsha256\s*(=|IN\b)\s*\?/.test(text));
+    expect(lookups.map(([path]) => path.replace(/^.*\/src\//, ""))).toEqual(["db/storedFiles.ts"]);
+    for (const [path, text] of Object.entries(SOURCES)) {
+      if (!path.includes("/routes/")) continue;
+      // Routes read a record's files through the functions that take the record, never its columns.
+      expect(text, path).not.toMatch(/\b(step_key|files_at|thumbnail_key|HELD_STEP_SQL|NAMED_SQL|namesUnder|ownerStays)\b/);
+      // No route takes a hash as a parameter.
+      expect(text, path).not.toMatch(/["'`][^"'`]*\/:(sha256|hash)\b/);
+    }
+  });
+});

@@ -523,9 +523,9 @@ describe("a geometry's first preparation, from the migration on", () => {
     const [prepared] = await preparationsOf(geometryId);
     const { simulation } = await json<{ simulation: { id: string } }>(await simulate(geometryId), 201);
     expect((await getSimulation(env.DB, aliceId, simulation.id))?.preparationId).toBe(prepared?.id);
-    // The simulation's answer is as it was: nothing a user sees changes.
+    // The simulation's answer names it since M20.3d (ADR-228).
     const answer = await json<{ simulation: Record<string, unknown> }>(await call("GET", `/api/simulations/${simulation.id}`, { cookie: alice }));
-    expect(JSON.stringify(answer)).not.toContain(String(prepared?.id));
+    expect(answer.simulation.preparationId).toBe(prepared?.id);
     // The unit is locked now, and the first preparation with it.
     expect((await setUnit(geometryId, "in")).status).toBe(409);
     expect(await preparationsOf(geometryId)).toEqual([prepared]);

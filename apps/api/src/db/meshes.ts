@@ -45,6 +45,8 @@ export interface Mesh {
   /** Edges whose segments mesh.bin keeps (ADR-105); null for a mesh made before edge supports. */
   edgeCount: number | null;
   jobId: string | null;
+  /** The folder of its files when those are another mesh's (a copy's, M20.3e); null for its own. Never shown. */
+  filesAt: string | null;
   createdAt: string;
 }
 
@@ -66,6 +68,7 @@ interface MeshRow {
   quality: string | null;
   edge_count: number | null;
   job_id: string | null;
+  files_at?: string | null;
   created_at: string;
 }
 
@@ -87,6 +90,7 @@ function toMesh(row: MeshRow): Mesh {
     quality: row.quality === null ? null : JSON.parse(row.quality),
     edgeCount: row.edge_count,
     jobId: row.job_id,
+    filesAt: row.files_at ?? null,
     createdAt: row.created_at,
   };
 }
@@ -96,7 +100,10 @@ const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 /** The files of a mesh in R2. */
 export type MeshFile = "mesh.bin" | "display.bin";
 
-/** Where a mesh's file is stored: under the mesh's space (ADR-174 item 6). */
+/**
+ * Where a mesh job stores a mesh's file: under the mesh's space (ADR-174 item 6). A mesh's files
+ * are read where storedFiles.ts's `meshFileKey` says: a copy names its original's (M20.3e).
+ */
 export function meshKey(spaceId: string, meshId: string, file: MeshFile): string {
   return `owners/${spaceId}/meshes/${meshId}/${file}`;
 }

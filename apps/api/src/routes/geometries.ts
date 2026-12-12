@@ -25,6 +25,7 @@ import {
   listGeometries,
 } from "../db/geometries";
 import { scope } from "../db/policy";
+import { geometryFileKey } from "../db/storedFiles";
 import { getProject, userProject } from "../db/projects";
 import { launchesMachines, limitRefusal, queueRefusal, refused, seamRefusal } from "../jobs/limits";
 import { jobWait } from "../jobs/wait";
@@ -252,6 +253,17 @@ geometries.post("/", launchesMachines, async (c) => {
     { id, projectId: project.id, name, sizeBytes: declared, sha256 },
     healing,
   );
+  // The server already held this file, which the geometry now names: the copy just stored goes
+  // (M20.3e, SPEC 17.6). No record names it, since the geometry names the other.
+  // Removed after the answer where the runtime allows, so the answer takes as long either way and
+  // says nothing of whether the server held the file (ADR-210 reading 12).
+  if (geometry.stepKey !== null) {
+    // A removal that fails leaves an object no record names, which nothing reads or counts.
+    const removal = c.env.FILES.delete(key).catch((error) => console.error(`The upload's own copy ${key} was not removed.`, error));
+    const later = seamOf(c).waitUntil;
+    if (later === null) await removal;
+    else later(removal);
+  }
   return c.json({ geometry: view(geometry) } satisfies GeometryResponse, 201);
 });
 
@@ -283,7 +295,7 @@ async function output(
         : "The import failed, so there is nothing to show. Upload the file again.";
     return Response.json({ error: why }, { status: 409 });
   }
-  const object = await c.env.FILES.get(geometryKey(geometry.spaceId, geometry.id, file));
+  const object = await c.env.FILES.get(geometryFileKey(geometry, file));
   if (object === null) {
     return Response.json(
       { error: `The ${file} of this geometry is missing from storage. Upload the file again.` },
