@@ -528,7 +528,9 @@ export function emptySimulationSpec(geometryId: string, topology: TopologyTags):
     materials: [],
     supports: [],
     loads: [],
-    mesh: { size: null, order: 2, local: [] },
+    // SPEC 4.1 (M20.10f, ADR-237): fineness 5 on the Mechanical preset and the Automatic method, so a
+    // linear static needs only the slider; a spec saved earlier keeps what it has.
+    mesh: { size: null, order: 2, local: [], sizing: { preset: "mechanical", fineness: 5 }, method: "automatic" },
     solver: "pastix",
     // Every candidate bond starts tied and unreviewed (M4.2); geometries imported before M4.2 have none.
     ...(topology.bonds === undefined

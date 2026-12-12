@@ -48,15 +48,15 @@ workspace Prepare
       command "Body size" | tooltip "Start the setup first." | icon lucide-boxes | disabled
       command "Face size" | tooltip "Start the setup first." | icon lucide-square | disabled
       command "Edge size" | tooltip "Start the setup first." | icon lucide-spline | disabled
-      command "Vertex size" | tooltip "Vertex size. Not available yet." | icon lucide-dot | greyed
-      command "Edge divisions" | tooltip "Edge divisions. Not available yet." | icon lucide-separator-horizontal | greyed
-      command "Sphere of influence" | tooltip "Sphere of influence. Not available yet." | icon lucide-globe | greyed
-      command "Box of influence" | tooltip "Box of influence. Not available yet." | icon lucide-square-dashed | greyed
-      command "Gap refinement" | tooltip "Gap refinement. Not available yet." | icon lucide-columns2 lucide-columns-2 | greyed
+      command "Vertex size" | tooltip "Start the setup first." | icon lucide-dot | disabled
+      command "Edge divisions" | tooltip "Start the setup first." | icon lucide-separator-horizontal | disabled
+      command "Sphere of influence" | tooltip "Start the setup first." | icon lucide-globe | disabled
+      command "Box of influence" | tooltip "Start the setup first." | icon lucide-square-dashed | disabled
+      command "Gap refinement" | tooltip "Start the setup first." | icon lucide-columns2 lucide-columns-2 | disabled
     group "Method" (named "Method commands")
-      command "Method per body" | tooltip "Method per body. Not available yet." | icon lucide-shapes | greyed
-      command "Sweepable bodies" | tooltip "Sweepable bodies. Not available yet." | icon lucide-cylinder | greyed
-      command "Source and target" | tooltip "Source and target. Not available yet." | icon lucide-arrow-right-to-line | greyed
+      command "Method per body" | tooltip "Start the setup first." | icon lucide-shapes | disabled
+      command "Sweepable bodies" | tooltip "Start the setup first." | icon lucide-cylinder | disabled
+      command "Source and target" | tooltip "Start the setup first." | icon lucide-arrow-right-to-line | disabled
       command "Blocks" | tooltip "Blocks. Not available yet." | icon lucide-blocks | greyed
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
@@ -276,15 +276,15 @@ workspace Prepare
       command "Body size" | tooltip "Another size for whole bodies" | icon lucide-boxes
       command "Face size" | tooltip "A finer size on the faces selected in the viewer" | icon lucide-square
       command "Edge size" | tooltip "A finer size on edges you pick in the viewer" | icon lucide-spline
-      command "Vertex size" | tooltip "Vertex size. Not available yet." | icon lucide-dot | greyed
-      command "Edge divisions" | tooltip "Edge divisions. Not available yet." | icon lucide-separator-horizontal | greyed
-      command "Sphere of influence" | tooltip "Sphere of influence. Not available yet." | icon lucide-globe | greyed
-      command "Box of influence" | tooltip "Box of influence. Not available yet." | icon lucide-square-dashed | greyed
-      command "Gap refinement" | tooltip "Gap refinement. Not available yet." | icon lucide-columns2 lucide-columns-2 | greyed
+      command "Vertex size" | tooltip "A finer size around the vertices selected in the viewer" | icon lucide-dot
+      command "Edge divisions" | tooltip "A fixed number of elements along the edges selected in the viewer" | icon lucide-separator-horizontal
+      command "Sphere of influence" | tooltip "A finer size inside a sphere placed in the viewer" | icon lucide-globe
+      command "Box of influence" | tooltip "A finer size inside a box placed in the viewer" | icon lucide-square-dashed
+      command "Gap refinement" | tooltip "Elements across the gap between the two faces selected in the viewer" | icon lucide-columns2 lucide-columns-2
     group "Method" (named "Method commands")
-      command "Method per body" | tooltip "Method per body. Not available yet." | icon lucide-shapes | greyed
-      command "Sweepable bodies" | tooltip "Sweepable bodies. Not available yet." | icon lucide-cylinder | greyed
-      command "Source and target" | tooltip "Source and target. Not available yet." | icon lucide-arrow-right-to-line | greyed
+      command "Method per body" | tooltip "Tetrahedra or swept hexahedra for the bodies selected" | icon lucide-shapes
+      command "Sweepable bodies" | tooltip "Show sweepable bodies: each body's sweep class, or why it has none" | icon lucide-cylinder
+      command "Source and target" | tooltip "Pick the end faces a body is swept from and to" | icon lucide-arrow-right-to-line
       command "Blocks" | tooltip "Blocks. Not available yet." | icon lucide-blocks | greyed
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
@@ -526,15 +526,15 @@ workspace Prepare
       command "Body size" | tooltip "Another size for whole bodies" | icon lucide-boxes
       command "Face size" | tooltip "A finer size on the faces selected in the viewer" | icon lucide-square
       command "Edge size" | tooltip "A finer size on edges you pick in the viewer" | icon lucide-spline
-      command "Vertex size" | tooltip "Vertex size. Not available yet." | icon lucide-dot | greyed
-      command "Edge divisions" | tooltip "Edge divisions. Not available yet." | icon lucide-separator-horizontal | greyed
-      command "Sphere of influence" | tooltip "Sphere of influence. Not available yet." | icon lucide-globe | greyed
-      command "Box of influence" | tooltip "Box of influence. Not available yet." | icon lucide-square-dashed | greyed
-      command "Gap refinement" | tooltip "Gap refinement. Not available yet." | icon lucide-columns2 lucide-columns-2 | greyed
+      command "Vertex size" | tooltip "A finer size around the vertices selected in the viewer" | icon lucide-dot
+      command "Edge divisions" | tooltip "A fixed number of elements along the edges selected in the viewer" | icon lucide-separator-horizontal
+      command "Sphere of influence" | tooltip "A finer size inside a sphere placed in the viewer" | icon lucide-globe
+      command "Box of influence" | tooltip "A finer size inside a box placed in the viewer" | icon lucide-square-dashed
+      command "Gap refinement" | tooltip "Elements across the gap between the two faces selected in the viewer" | icon lucide-columns2 lucide-columns-2
     group "Method" (named "Method commands")
-      command "Method per body" | tooltip "Method per body. Not available yet." | icon lucide-shapes | greyed
-      command "Sweepable bodies" | tooltip "Sweepable bodies. Not available yet." | icon lucide-cylinder | greyed
-      command "Source and target" | tooltip "Source and target. Not available yet." | icon lucide-arrow-right-to-line | greyed
+      command "Method per body" | tooltip "Tetrahedra or swept hexahedra for the bodies selected" | icon lucide-shapes
+      command "Sweepable bodies" | tooltip "Show sweepable bodies: each body's sweep class, or why it has none" | icon lucide-cylinder
+      command "Source and target" | tooltip "Pick the end faces a body is swept from and to" | icon lucide-arrow-right-to-line
       command "Blocks" | tooltip "Blocks. Not available yet." | icon lucide-blocks | greyed
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
@@ -776,15 +776,15 @@ workspace Prepare
       command "Body size" | tooltip "Another size for whole bodies" | icon lucide-boxes
       command "Face size" | tooltip "A finer size on the faces selected in the viewer" | icon lucide-square
       command "Edge size" | tooltip "A finer size on edges you pick in the viewer" | icon lucide-spline
-      command "Vertex size" | tooltip "Vertex size. Not available yet." | icon lucide-dot | greyed
-      command "Edge divisions" | tooltip "Edge divisions. Not available yet." | icon lucide-separator-horizontal | greyed
-      command "Sphere of influence" | tooltip "Sphere of influence. Not available yet." | icon lucide-globe | greyed
-      command "Box of influence" | tooltip "Box of influence. Not available yet." | icon lucide-square-dashed | greyed
-      command "Gap refinement" | tooltip "Gap refinement. Not available yet." | icon lucide-columns2 lucide-columns-2 | greyed
+      command "Vertex size" | tooltip "A finer size around the vertices selected in the viewer" | icon lucide-dot
+      command "Edge divisions" | tooltip "A fixed number of elements along the edges selected in the viewer" | icon lucide-separator-horizontal
+      command "Sphere of influence" | tooltip "A finer size inside a sphere placed in the viewer" | icon lucide-globe
+      command "Box of influence" | tooltip "A finer size inside a box placed in the viewer" | icon lucide-square-dashed
+      command "Gap refinement" | tooltip "Elements across the gap between the two faces selected in the viewer" | icon lucide-columns2 lucide-columns-2
     group "Method" (named "Method commands")
-      command "Method per body" | tooltip "Method per body. Not available yet." | icon lucide-shapes | greyed
-      command "Sweepable bodies" | tooltip "Sweepable bodies. Not available yet." | icon lucide-cylinder | greyed
-      command "Source and target" | tooltip "Source and target. Not available yet." | icon lucide-arrow-right-to-line | greyed
+      command "Method per body" | tooltip "Tetrahedra or swept hexahedra for the bodies selected" | icon lucide-shapes
+      command "Sweepable bodies" | tooltip "Show sweepable bodies: each body's sweep class, or why it has none" | icon lucide-cylinder
+      command "Source and target" | tooltip "Pick the end faces a body is swept from and to" | icon lucide-arrow-right-to-line
       command "Blocks" | tooltip "Blocks. Not available yet." | icon lucide-blocks | greyed
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
@@ -1010,15 +1010,15 @@ workspace Prepare
       command "Body size" | tooltip "Another size for whole bodies" | icon lucide-boxes
       command "Face size" | tooltip "A finer size on the faces selected in the viewer" | icon lucide-square
       command "Edge size" | tooltip "A finer size on edges you pick in the viewer" | icon lucide-spline
-      command "Vertex size" | tooltip "Vertex size. Not available yet." | icon lucide-dot | greyed
-      command "Edge divisions" | tooltip "Edge divisions. Not available yet." | icon lucide-separator-horizontal | greyed
-      command "Sphere of influence" | tooltip "Sphere of influence. Not available yet." | icon lucide-globe | greyed
-      command "Box of influence" | tooltip "Box of influence. Not available yet." | icon lucide-square-dashed | greyed
-      command "Gap refinement" | tooltip "Gap refinement. Not available yet." | icon lucide-columns2 lucide-columns-2 | greyed
+      command "Vertex size" | tooltip "A finer size around the vertices selected in the viewer" | icon lucide-dot
+      command "Edge divisions" | tooltip "A fixed number of elements along the edges selected in the viewer" | icon lucide-separator-horizontal
+      command "Sphere of influence" | tooltip "A finer size inside a sphere placed in the viewer" | icon lucide-globe
+      command "Box of influence" | tooltip "A finer size inside a box placed in the viewer" | icon lucide-square-dashed
+      command "Gap refinement" | tooltip "Elements across the gap between the two faces selected in the viewer" | icon lucide-columns2 lucide-columns-2
     group "Method" (named "Method commands")
-      command "Method per body" | tooltip "Method per body. Not available yet." | icon lucide-shapes | greyed
-      command "Sweepable bodies" | tooltip "Sweepable bodies. Not available yet." | icon lucide-cylinder | greyed
-      command "Source and target" | tooltip "Source and target. Not available yet." | icon lucide-arrow-right-to-line | greyed
+      command "Method per body" | tooltip "Tetrahedra or swept hexahedra for the bodies selected" | icon lucide-shapes
+      command "Sweepable bodies" | tooltip "Show sweepable bodies: each body's sweep class, or why it has none" | icon lucide-cylinder
+      command "Source and target" | tooltip "Pick the end faces a body is swept from and to" | icon lucide-arrow-right-to-line
       command "Blocks" | tooltip "Blocks. Not available yet." | icon lucide-blocks | greyed
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
@@ -1266,15 +1266,15 @@ workspace Prepare
       command "Body size" | tooltip "Another size for whole bodies" | icon lucide-boxes
       command "Face size" | tooltip "A finer size on the faces selected in the viewer" | icon lucide-square
       command "Edge size" | tooltip "A finer size on edges you pick in the viewer" | icon lucide-spline
-      command "Vertex size" | tooltip "Vertex size. Not available yet." | icon lucide-dot | greyed
-      command "Edge divisions" | tooltip "Edge divisions. Not available yet." | icon lucide-separator-horizontal | greyed
-      command "Sphere of influence" | tooltip "Sphere of influence. Not available yet." | icon lucide-globe | greyed
-      command "Box of influence" | tooltip "Box of influence. Not available yet." | icon lucide-square-dashed | greyed
-      command "Gap refinement" | tooltip "Gap refinement. Not available yet." | icon lucide-columns2 lucide-columns-2 | greyed
+      command "Vertex size" | tooltip "A finer size around the vertices selected in the viewer" | icon lucide-dot
+      command "Edge divisions" | tooltip "A fixed number of elements along the edges selected in the viewer" | icon lucide-separator-horizontal
+      command "Sphere of influence" | tooltip "A finer size inside a sphere placed in the viewer" | icon lucide-globe
+      command "Box of influence" | tooltip "A finer size inside a box placed in the viewer" | icon lucide-square-dashed
+      command "Gap refinement" | tooltip "Elements across the gap between the two faces selected in the viewer" | icon lucide-columns2 lucide-columns-2
     group "Method" (named "Method commands")
-      command "Method per body" | tooltip "Method per body. Not available yet." | icon lucide-shapes | greyed
-      command "Sweepable bodies" | tooltip "Sweepable bodies. Not available yet." | icon lucide-cylinder | greyed
-      command "Source and target" | tooltip "Source and target. Not available yet." | icon lucide-arrow-right-to-line | greyed
+      command "Method per body" | tooltip "Tetrahedra or swept hexahedra for the bodies selected" | icon lucide-shapes
+      command "Sweepable bodies" | tooltip "Show sweepable bodies: each body's sweep class, or why it has none" | icon lucide-cylinder
+      command "Source and target" | tooltip "Pick the end faces a body is swept from and to" | icon lucide-arrow-right-to-line
       command "Blocks" | tooltip "Blocks. Not available yet." | icon lucide-blocks | greyed
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"

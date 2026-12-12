@@ -21,6 +21,7 @@
 
 import {
   type Bond,
+  type BodyMeshMethod,
   type BondStatus,
   bondKey,
   type EntityMatch,
@@ -254,19 +255,18 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
   // a copy of one of the named meshes, so it is written from the same copy.
   const remapMesh = (mesh: MeshSettings, report: boolean): MeshSettings => {
     const meshId = mesh.id ?? "mesh";
-    const take = report
-      ? many
-      : (_kind: Kind, _id: string, _name: string, _mesh: string | null, entity: "face" | "edge" | "body", tags: readonly number[]) =>
-          unique(
-            tags.flatMap((tag) => {
-              const resolved = lookup(entity, tag);
-              if (resolved.status !== "matched") return [];
-              // Joined with entities this does not name: left out, as it would cover more.
-              const whole = resolved.tags[0] ?? 0;
-              if (resolved.by === "merged" && (joined[entity].get(whole) ?? []).some((t) => !tags.includes(t))) return [];
-              return resolved.tags;
-            }),
-          );
+    const quiet = (_kind: Kind, _id: string, _name: string, _mesh: string | null, entity: "face" | "edge" | "body", tags: readonly number[]) =>
+      unique(
+        tags.flatMap((tag) => {
+          const resolved = lookup(entity, tag);
+          if (resolved.status !== "matched") return [];
+          // Joined with entities this does not name: left out, as it would cover more.
+          const whole = resolved.tags[0] ?? 0;
+          if (resolved.by === "merged" && (joined[entity].get(whole) ?? []).some((t) => !tags.includes(t))) return [];
+          return resolved.tags;
+        }),
+      );
+    const take = report ? many : quiet;
     const local = mesh.local?.map((item) => {
       if (item.scope === "vertices") {
         if (report) {
@@ -302,11 +302,34 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
       // Two faces joined into one leave a gap of one face, which the user picks again.
       return { ...item, faces: unique(faces).slice(0, 2) as GapRefinement["faces"] };
     });
+    // A method per body (M20.8a; M20.10f, ADR-237) follows its bodies as the matcher found them, so a
+    // tag that names another body in the new preparation never moves the choice there: a body cut
+    // into pieces gives each the method, one joined with bodies the method does not name or lost
+    // is left out (the setup then asks for its bodies when none is left). A picked source or target
+    // face is kept where it is one face of a method on one body, and otherwise given back to the
+    // sweep analysis, whose choice the mesh's body rows report. Not yet items of the report: that
+    // needs a kind of its own in the shared schema.
+    const bodyMethods = mesh.bodyMethods?.map((item): BodyMeshMethod => {
+      const tags = quiet("body", item.id, item.name, meshId, "body", item.tags);
+      const end = (face: number | null | undefined): number | null => {
+        if (face == null || tags.length !== 1) return null;
+        const resolved = lookup("face", face);
+        return resolved.status === "matched" && resolved.tags.length === 1 ? (resolved.tags[0] ?? null) : null;
+      };
+      const { source, target, ...rest } = item;
+      return {
+        ...rest,
+        tags,
+        ...(source === undefined ? {} : { source: end(source) }),
+        ...(target === undefined ? {} : { target: end(target) }),
+      };
+    });
     return {
       ...mesh,
       ...(local !== undefined && { local }),
       ...(divisions !== undefined && { divisions }),
       ...(gaps !== undefined && { gaps }),
+      ...(bodyMethods !== undefined && { bodyMethods }),
     };
   };
   const meshes = spec.meshes?.map((mesh) => remapMesh(mesh, true)) as SimulationSpec["meshes"];

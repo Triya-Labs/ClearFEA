@@ -18,7 +18,10 @@
 //   13.3 marks L2.
 
 import {
+  DEFAULT_CELLS_ACROSS,
+  DEFAULT_THROUGH_THICKNESS,
   type InterfaceMode,
+  type MeshSettings,
   namedMeshes,
   runSolvers,
   SOLVER_LABELS,
@@ -28,6 +31,7 @@ import {
   specSolver,
 } from "@clearfea/spec";
 import { createContext, useContext } from "react";
+import { controlsOf, type MeshControl } from "../setup/meshControls";
 import type { LoadType, SupportType } from "../setup/spec";
 import { command } from "./registry";
 import type { Level } from "./types";
@@ -105,11 +109,67 @@ export function advancedChanges(spec: SimulationSpec): ReadonlyMap<string, reado
   }
   for (const mesh of namedMeshes(spec)) {
     if ((mesh.order ?? 2) !== 2) add(mesh.id, "Element order: Linear.");
+    for (const text of meshAdvancedChanges(mesh)) add(mesh.id, text);
+    // The Size and Method groups' L2 items (SPEC 4.2, 13.3; M20.10f).
+    for (const control of controlsOf(mesh)) {
+      const text = controlAdvanced(control);
+      if (text !== null) add(control.item.id, text);
+    }
   }
   const solver = specSolver(spec);
   if (solver !== defaultSolver(spec)) add("control", `Equation solver: ${SOLVER_LABELS[solver]}.`);
   return changes;
 }
+
+/**
+ * A mesh's L2 and L3 settings that are not their defaults (SPEC 4.1, 4.2; M20.10f), in words. The
+ * fineness, the preset and the method's Automatic are L1; everything else of the Settings panel is not.
+ */
+export function meshAdvancedChanges(mesh: MeshSettings): string[] {
+  const out: string[] = [];
+  const sizing = mesh.sizing;
+  if (sizing !== undefined && mesh.size !== null) out.push(`Global size: ${mesh.size.value} ${mesh.size.unit}.`);
+  if (sizing !== undefined) {
+    if (sizing.minSize != null) out.push(`Minimum size: ${sizing.minSize.value} ${sizing.minSize.unit}.`);
+    if (sizing.curvature === false) out.push("Curvature capture: off.");
+    if (sizing.curvatureAngle != null) out.push(`Curvature angle: ${sizing.curvatureAngle}°.`);
+    if (sizing.growth != null) out.push(`Growth: ${sizing.growth}.`);
+    if (sizing.proximity === false) out.push("Proximity capture: off.");
+    if (sizing.cellsAcross != null && sizing.cellsAcross !== DEFAULT_CELLS_ACROSS) out.push(`Elements across a gap: ${sizing.cellsAcross}.`);
+    if ((sizing.algorithm ?? "automatic") !== "automatic") out.push(`Volume algorithm: ${ALGORITHM_NAMES[sizing.algorithm ?? "automatic"]}.`);
+  }
+  if (mesh.method === "tetrahedra") out.push("Method: tetrahedra only.");
+  if (mesh.throughThickness != null && mesh.throughThickness !== DEFAULT_THROUGH_THICKNESS) {
+    out.push(`Elements through the thickness: ${mesh.throughThickness}.`);
+  }
+  if (mesh.integration === "full") out.push("Integration of hexahedra: full (C3D20).");
+  return out;
+}
+
+/** Why an item of a mesh's Size or Method group is Advanced, or null for an L1 one (SPEC 13.3). */
+function controlAdvanced(control: MeshControl): string | null {
+  switch (control.kind) {
+    case "local":
+      if (control.item.scope === "vertices") return "Vertex size is an Advanced mesh size.";
+      return control.item.behaviour === "hard" ? "A hard size." : null;
+    case "divisions":
+      return "Edge divisions are an Advanced mesh size.";
+    case "region":
+      return `${control.item.shape === "sphere" ? "Sphere" : "Box"} of influence is an Advanced mesh size.`;
+    case "gap":
+      return "Gap refinement is an Advanced mesh size.";
+    case "method":
+      return "Method per body is an Advanced mesh setting.";
+  }
+}
+
+/** The volume algorithms by their names (SPEC 4.2, L3). */
+export const ALGORITHM_NAMES = {
+  automatic: "Program controlled",
+  delaunay: "Delaunay",
+  frontal: "Frontal",
+  hxt: "HXT",
+} as const;
 
 /** How the badge reads, out loud and on hover. */
 export const ADVANCED_CHANGED = "advanced settings changed";

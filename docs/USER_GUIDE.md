@@ -192,9 +192,25 @@ A force, a remote force and moment, gravity and a prescribed displacement are gi
 
 ## 7. Prepare: mesh
 
-**Mesh 1** under **Mesh** in the tree, or **Settings** on the Mesh tab, holds the mesh's sizes. The **Global size** is the largest element edge; the tutorial uses **5 mm**. The **Element order**, under Advanced, is second order (10-node tetrahedra) by default, which is what stresses need; first order is for large models where stresses matter less.
+**Mesh 1** under **Mesh** in the tree, or **Settings** on the Mesh tab, holds the mesh's settings. The Size and Method groups of the Mesh tab add items under the mesh in the tree, each with its own panel.
 
-**Local sizes.** Select the faces, then **Face size** on the Mesh tab (or **Add a local size on faces** in the Mesh panel) adds a smaller size on them; **Body size** and **Edge size** do the same for bodies and edges. The tutorial has a local size "Hole" of **0.5 mm** on the hole's face. Elements grow by about 20 percent per element from a local size to the global size.
+### Mesh settings
+
+A new simulation's mesh needs nothing set: **Fineness** (1 very coarse, 10 very fine, 5 to start) gives the largest element as a share of the model's diagonal, about 3 percent at 5, and the panel says what that is on your model. The **Preset** sets how fast elements grow and how closely they follow curves: **Mechanical** for static, thermal and modal runs, **Nonlinear** finer and more even, **Custom** when you set one of its values by hand. The **Element order**, under Advanced, is second order (10-node tetrahedra, or 20-node hexahedra where a body is swept) by default, which is what stresses need; first order is for large models where stresses matter less.
+
+In Advanced mode the panel's Advanced part also holds the **Global size** (the largest element, entered; empty, fineness gives it), the **Minimum size**, **Curvature capture** with its angle, the **Growth**, **Proximity capture** with the elements across a gap, the **Volume algorithm**, the **Elements through the thickness** of a swept body and the **Integration of hexahedra**. Proximity capture fills every narrow gap of a body with elements across it; on a thin part it can triple the element count, so turn it off or use Gap refinement on the gaps that matter. A mesh made before fineness existed keeps its global size alone, and **Use fineness and presets** moves it over. The tutorial enters a **Global size** of **5 mm**.
+
+### Mesh sizes
+
+**Local sizes.** Select the faces, then **Face size** on the Mesh tab (or **Add a local size on faces** in the Mesh panel) adds a smaller size on them; **Body size** and **Edge size** do the same for bodies and edges. The tutorial has a local size "Hole" of **0.5 mm** on the hole's face. Elements grow from a local size to the global size. A size on faces or edges may also make the mesh finer in a body that touches them. In Advanced mode a size is **Soft** (the largest there; curvature may go finer) or **Hard** (exactly that size). A hard size on a face with small holes can bring each hole's rim down to three elements: give the holes their own edge size.
+
+In Advanced mode the Size group also has **Vertex size** (select vertices with the Vertex filter first), **Edge divisions** (a fixed number of elements along the edges selected; on the edge linking a swept body's ends it sets the layers), **Sphere of influence** and **Box of influence** (a size inside a region, drawn in the viewer in orange while its panel is open; **Centre on the selection** puts it on what is selected) and **Gap refinement** (elements across the gap between two faces).
+
+### Mesh method
+
+The mesh's **Method** is **Automatic**: every body that can be swept from one end face to the other gets 20-node hexahedra, every other body tetrahedra, and the mesh's summary says why for each. A body is all hexahedra or none. **Sweepable bodies** on the Mesh tab (or **Show sweepable bodies** in the Mesh panel) lists each body's sweep class, or why it has none with **Show the faces in the way**; once a mesh is made, it also says what each body got. One-to-one sweeps are built; stacked, revolved and block sweeps are not yet, and those bodies get tetrahedra.
+
+In Advanced mode **Method per body** gives the bodies selected **Tetrahedra** or **Swept hexahedra** whatever the mesh's method, and **Source and target** picks the two end faces of one body's sweep: select a face of the body, then **Use the selected face**. A picked face must be one of the ends the sweep analysis finds, or the body gets tetrahedra with the reason. When the geometry is prepared again, each method moves with its bodies.
 
 **Generate.** **Generate** (or **G**) meshes on the server; it counts solver time like solving, a few seconds for the tutorial. The viewer then shows the mesh, with a line that offers **Go to Model**, and the panel the element and node counts and a quality summary: the ratio of inscribed to circumscribed sphere radius per element (1 for a regular tetrahedron) and the smallest scaled Jacobian. A handful of elements below 0.2 is normal; many are a sign that the size is too large for a thin or small feature. The tutorial's mesh has about 25,000 elements and 46,000 nodes.
 

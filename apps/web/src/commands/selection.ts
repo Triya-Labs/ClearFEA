@@ -13,6 +13,7 @@
 
 import type { SimulationSpec } from "@clearfea/spec";
 import { Box, Dot, type LucideIcon, Slash, Square } from "lucide-react";
+import { controlOf } from "../setup/meshControls";
 import { facesOf, localSizeOf } from "../setup/spec";
 import { type KeyEntry, type KeyPress, keyName, pressed } from "./keys";
 
@@ -149,7 +150,12 @@ export function takesOf(spec: SimulationSpec | null, item: string | null): Selec
   const saved = (spec.selections ?? []).find((s) => s.id === item);
   if (saved !== undefined) return [saved.entity];
   const local = localSizeOf(spec, item);
-  if (local !== undefined) return [local.scope === "edges" ? "edges" : "faces"];
+  if (local !== undefined) return [local.scope === "edges" ? "edges" : local.scope === "vertices" ? "vertices" : "faces"];
+  // The Size and Method groups' other items (M20.10f): divisions take edges, a gap and a sweep's
+  // ends take faces; a region is centred on anything.
+  const control = controlOf(spec, item);
+  if (control?.kind === "divisions") return ["edges"];
+  if (control?.kind === "gap" || control?.kind === "method") return ["faces"];
   const support = spec.supports.find((s) => s.id === item);
   if (support?.type === "fixed" || support?.type === "displacement") return ["faces", "edges"];
   if (item === "bonds" || facesOf(spec, item) !== null) return ["faces"];

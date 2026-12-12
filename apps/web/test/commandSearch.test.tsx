@@ -29,6 +29,7 @@ function workbench(over: Partial<WorkbenchContext> = {}): WorkbenchContext {
     onAddSupport: vi.fn(),
     onAddLoad: vi.fn(),
     onAddLocal: vi.fn(),
+    onAddMeshControl: vi.fn(),
     onSaveSelection: vi.fn(),
     onCadSelections: vi.fn(),
     generate: { run: vi.fn(), disabled: null },

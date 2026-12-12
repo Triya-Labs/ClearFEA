@@ -9,6 +9,7 @@
 // which mark each workspace carries on the switcher (rule 3: the worst of its nodes').
 
 import { chosenMeshId, namedMeshes, type SimulationSpec } from "@clearfea/spec";
+import { controlOf, controlsOf } from "../setup/meshControls";
 import { bodyOf, type ItemStatus, localSizeOf, namedMeshOf, worst } from "../setup/spec";
 import type { Workspace } from "./types";
 
@@ -122,7 +123,7 @@ export function placeOf(item: string, spec: SimulationSpec | null, runHasResults
   if (GEOMETRY_PANELS.includes(item) || item.startsWith("preparation:") || item.startsWith("suppressed:")) return at("prepare", "Geometry");
   // Saved selections (M20.10d): Geometry / Selections.
   if (item === "selections") return at("prepare", "Geometry");
-  if (item === "meshes" || item === "mesh") return at("prepare", "Mesh");
+  if (item === "meshes" || item === "mesh" || item === "sweepable") return at("prepare", "Mesh");
   if (item === "analysis") return at("model", "Analysis");
   if (item === "bonds") return at("model", "Connections");
   if (item === "materials") return at("model", "Materials");
@@ -134,7 +135,9 @@ export function placeOf(item: string, spec: SimulationSpec | null, runHasResults
   if (spec === null) return null;
   if ((spec.coordinateSystems ?? []).some((system) => system.id === item)) return at("prepare", "Geometry");
   if ((spec.selections ?? []).some((selection) => selection.id === item)) return at("prepare", "Geometry");
-  if (namedMeshOf(spec, item) !== undefined || localSizeOf(spec, item) !== undefined) return at("prepare", "Mesh");
+  if (namedMeshOf(spec, item) !== undefined || localSizeOf(spec, item) !== undefined || controlOf(spec, item) !== undefined) {
+    return at("prepare", "Mesh");
+  }
   if (spec.materials.some((material) => material.id === item)) return at("model", "Materials");
   if (spec.supports.some((support) => support.id === item)) return at("model", "Supports");
   if (spec.loads.some((load) => load.id === item)) return at("model", "Loads");
@@ -164,7 +167,7 @@ export function workspaceMarks(
       ? []
       : namedMeshes(spec)
           .filter((mesh) => mesh.id !== chosen)
-          .flatMap((mesh) => [mesh.id, ...(mesh.local ?? []).map((local) => local.id)]),
+          .flatMap((mesh) => [mesh.id, ...controlsOf(mesh).map((c) => c.item.id)]),
   );
   for (const [item, status] of statuses) {
     if (unused.has(item)) continue;

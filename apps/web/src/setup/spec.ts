@@ -67,6 +67,7 @@ import {
   usesTable,
 } from "@clearfea/spec";
 import { toSi } from "../units/convert";
+import { controlsOf, freeNumber, hasGlobalSize, withoutControl } from "./meshControls";
 
 /** The types of support the setup offers (M1.5 fixed; M2.2 prescribed displacement, frictionless; M2.6 elastic). */
 export type SupportType = Support["type"];
@@ -462,30 +463,37 @@ export function setupStatus(
   // takes its mark, since the others do not stop a run.
   const chosen = chosenMeshId(spec);
   for (const mesh of namedMeshes(spec)) {
+    // What the sizing set's items still miss (M20.4c), on the item that misses it (M20.10f).
+    const missingOf = new Map<string, string[]>();
+    for (const m of sizingSetMissing(mesh)) missingOf.set(m.item, [...(missingOf.get(m.item) ?? []), m.message]);
     const settings = status(
       errorsOf(mesh.id === chosen ? "mesh" : mesh.id),
-      [
-        // With the sizing set (M20.4c), no size means the maximum that fineness gives.
-        ...(mesh.size === null && mesh.sizing === undefined ? ["Enter a global mesh size."] : []),
-        ...sizingSetMissing(mesh).map((m) => m.message),
-      ],
+      // With the sizing set (M20.4c), no size means the maximum that fineness gives.
+      hasGlobalSize(mesh) ? [] : ["Enter a global mesh size."],
     );
     const global = mesh.size;
-    const locals = (mesh.local ?? []).map((item) => {
-      const missing: string[] = [];
-      const picked = item.scope === "vertices" ? (item.points ?? []).length : item.tags.length;
-      if (picked === 0) missing.push(`Pick the ${localScopes[item.scope].many} to refine.`);
-      if (item.size === null) missing.push("Enter the local size.");
+    const items = controlsOf(mesh).map((control) => {
+      const item = control.item;
+      const missing: string[] = [...(missingOf.get(item.id) ?? [])];
       const errors = errorsOf(item.id);
-      // Local sizes make the mesh finer (ADR-045); the worker refuses a larger one too.
-      if (errors.length === 0 && item.size !== null && global !== null && larger(item.size, global)) {
-        errors.push("The local size is larger than the global size. Enter one no larger, or make the global size larger.");
+      if (control.kind === "local") {
+        const local = control.item;
+        const picked = local.scope === "vertices" ? (local.points ?? []).length : local.tags.length;
+        if (picked === 0) missing.push(`Pick the ${localScopes[local.scope].many} to refine.`);
+        if (local.size === null) missing.push("Enter the local size.");
+        // Local sizes make the mesh finer (ADR-045); the worker refuses a larger one too.
+        if (errors.length === 0 && local.size !== null && global !== null && larger(local.size, global)) {
+          errors.push("The local size is larger than the global size. Enter one no larger, or make the global size larger.");
+        }
+      }
+      if (control.kind === "region" && errors.length === 0 && control.item.size !== null && global !== null && larger(control.item.size, global)) {
+        errors.push("The size inside the region is larger than the global size. Enter one no larger, or make the global size larger.");
       }
       const s = status(errors, missing);
       result.set(item.id, s);
       return s;
     });
-    const s = worst([settings, ...locals]);
+    const s = worst([settings, ...items]);
     result.set(mesh.id, s);
     if (mesh.id === chosen) result.set("mesh", s);
   }
@@ -606,15 +614,7 @@ export function meshStatus(settings: ItemStatus, spec: SimulationSpec, mesh: Mes
 
 /** The smallest n for which `${prefix}-${n}` is not an id in the spec. */
 function nextNumber(spec: SimulationSpec, prefix: string): number {
-  const locals = namedMeshes(spec).flatMap((m) => m.local ?? []);
-  const meshes = namedMeshes(spec);
-  const systems = spec.coordinateSystems ?? [];
-  const ids = new Set(
-    [...spec.materials, ...spec.supports, ...spec.loads, ...locals, ...meshes, ...systems].map((item) => item.id),
-  );
-  let n = 1;
-  while (ids.has(`${prefix}-${n}`)) n += 1;
-  return n;
+  return freeNumber(spec, prefix);
 }
 
 /**
@@ -885,12 +885,13 @@ export function setBondStatus(
 }
 
 /**
- * Removes a material, support, load, local mesh size or coordinate system; bodies that used a
+ * Removes a material, support, load, item of a mesh's Size or Method group, or coordinate system; bodies that used a
  * removed material are left without one. The panels offer to remove a coordinate system only when
  * no item is given in it.
  */
 export function removeItem(spec: SimulationSpec, id: string): SimulationSpec {
-  const meshes = namedMeshes(spec).map((m) => (m.local === undefined ? m : { ...m, local: m.local.filter((l) => l.id !== id) }));
+  // Any item of a mesh's Size or Method group (M20.10f).
+  const meshes = namedMeshes(spec).map((m) => withoutControl(m, id));
   return {
     ...withMeshes(spec, meshes, chosenMeshId(spec)),
     materials: spec.materials.filter((m) => m.id !== id),
