@@ -35,7 +35,7 @@ function rangeSource(estimate: BeforeGenerate): string {
       : ` ${estimate.swept === 1 ? "One body is" : `${estimate.swept} bodies are`} counted as swept into hexahedra; a body that gets tetrahedra instead has more elements.`;
   return (
     `Estimated from the bodies' volumes and areas and the largest element of the settings, by a formula fitted on ClearFEA's test parts; ` +
-    `eight in ten of their meshes fall inside the range. Parts with many small holes, fillets or steps can mesh finer, and thin strips or slender beams coarser.${swept}`
+    `most of their meshes fall inside the range. Parts with many small holes, fillets or steps can mesh finer, and thin strips or slender beams coarser.${swept}`
   );
 }
 
@@ -85,6 +85,12 @@ export function GenerateEstimate({
       {estimate.problem !== null && (
         <p className="field-hint estimate-problem" role="note">
           {estimate.problem}
+        </p>
+      )}
+      {/* Once the mesh is made its own count says whether the solver takes it. */}
+      {estimate.problem === null && estimate.caution !== null && mesh === null && (
+        <p className="field-hint estimate-problem" role="note">
+          {estimate.caution}
         </p>
       )}
       <p className="field-hint">{rangeSource(estimate)}</p>

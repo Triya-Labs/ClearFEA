@@ -175,7 +175,7 @@
   "limitMemoryBytes": 18253611008,
   "meshSize": {
     "source": "worker/benchmarks/solver/sizes.json, the committed part corpus meshed at finenesses 1, 3, 5, 7 and 9",
-    "share": 0.8,
+    "share": 0.875,
     "order1": {
       "elements": {
         "tetrahedraVolume": 4.24206,
@@ -183,7 +183,7 @@
         "hexahedraVolume": 0.0,
         "hexahedraArea": 0.0,
         "range": [
-          0.836,
+          0.803,
           5.21
         ]
       },
@@ -193,7 +193,7 @@
         "hexahedraVolume": 0.0,
         "hexahedraArea": 0.0,
         "range": [
-          0.8,
+          0.779,
           3.48
         ]
       },
@@ -210,7 +210,7 @@
         "hexahedraVolume": 0.807269,
         "hexahedraArea": 0.453985,
         "range": [
-          0.896,
+          0.764,
           5.64
         ]
       },
@@ -220,7 +220,7 @@
         "hexahedraVolume": 3.0352,
         "hexahedraArea": 4.21972,
         "range": [
-          0.866,
+          0.78,
           4.67
         ]
       },

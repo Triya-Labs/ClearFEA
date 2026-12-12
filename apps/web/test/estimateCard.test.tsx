@@ -209,11 +209,35 @@ describe("the card before Generate", () => {
     if (fine === null) throw new Error("no estimate");
     expect(fine.size.elements.low).toBeGreaterThan(maxElements("pastix", 2));
     expect(fine.problem).toContain("more than the 148,000 PaStiX can solve");
+    // A run that would be refused has no memory or time band.
+    expect(fine.bands).toBeNull();
+    expect(fine.caution).toBeNull();
     const modal = beforeGenerate(TEN_MM, TOPOLOGY, "iterative_cholesky", { analysis: "modal", modes: 10 });
     expect(modal?.bands).toBeNull();
     expect(modal?.problem).toContain("cannot solve a modal analysis");
     render(<GenerateEstimate estimate={fine} />);
     expect(screen.getByRole("note").textContent).toContain("Make the mesh coarser");
+  });
+
+  it("cautions while only the high end is above the limit, until the mesh's own count is known", () => {
+    // Finer and finer until the range straddles PaStiX's second-order limit.
+    const limit = maxElements("pastix", 2);
+    let straddling: ReturnType<typeof beforeGenerate> = null;
+    for (let size = 10; size > 0.5 && straddling === null; size *= 0.95) {
+      const estimate = beforeGenerate({ ...TEN_MM, size: mm(size) }, TOPOLOGY, "pastix", { analysis: "linear_static" });
+      if (estimate !== null && estimate.size.elements.low <= limit && estimate.size.elements.high > limit) straddling = estimate;
+    }
+    if (straddling === null) throw new Error("no size straddles the limit");
+    expect(straddling.problem).toBeNull();
+    expect(straddling.bands).not.toBeNull();
+    expect(straddling.caution).toBe(
+      "The high end of the range is above the 148,000 elements PaStiX can solve, so the mesh may be refused for this run. A coarser mesh makes that less likely.",
+    );
+    const { unmount } = render(<GenerateEstimate estimate={straddling} />);
+    expect(screen.getByRole("note").textContent).toContain("may be refused");
+    unmount();
+    render(<GenerateEstimate estimate={straddling} mesh={{ elements: 90_000, nodes: 130_000 }} />);
+    expect(screen.queryByRole("note")).toBeNull();
   });
 
   it("is nothing while the settings give no largest element", () => {

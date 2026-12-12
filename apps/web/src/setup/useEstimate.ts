@@ -86,8 +86,13 @@ export interface BeforeGenerate {
   /** Memory and time bands of the solve; null when the solver cannot solve the analysis. */
   bands: SolveBands | null;
   solver: Solver;
-  /** Why there are no bands, or why the range is above the solver's element limit; null when neither. */
+  /**
+   * Why there are no bands: the solver cannot take this run, or even the range's low end is above
+   * its element limit, so the run would be refused; null when neither.
+   */
   problem: string | null;
+  /** The range's high end alone is above the solver's element limit: the mesh may be refused. */
+  caution: string | null;
   /** Bodies the settings sweep into hexahedra. */
   swept: number;
   /** Settings the range does not count, in words, such as "2 edge divisions". */
@@ -283,11 +288,12 @@ export function beforeGenerate(
   const dofs = { low: roughCount(size.nodes.low * perNode), high: roughCount(size.nodes.high * perNode) };
   const cannot = runSolverProblem(solver, kind);
   let problem = cannot;
+  let caution: string | null = null;
   if (cannot === null) {
     const limit = maxElements(solver, order, kind);
     if (size.elements.low > limit) problem = elementLimitProblem(solver, order, size.elements.low, kind);
     else if (size.elements.high > limit) {
-      problem = `The high end of the range is above the ${limit.toLocaleString("en-US")} elements ${SOLVER_LABELS[solver]} can solve, so the mesh may be refused for this run. A coarser mesh makes that less likely.`;
+      caution = `The high end of the range is above the ${limit.toLocaleString("en-US")} elements ${SOLVER_LABELS[solver]} can solve, so the mesh may be refused for this run. A coarser mesh makes that less likely.`;
     }
   }
   return {
@@ -295,9 +301,11 @@ export function beforeGenerate(
     order,
     size,
     dofs,
-    bands: cannot === null ? solveBands(size.nodes, order, solver, kind) : null,
+    // A run the solver would refuse has no memory or time to give.
+    bands: problem === null ? solveBands(size.nodes, order, solver, kind) : null,
     solver,
     problem,
+    caution,
     swept: bodies.filter((b) => b.swept).length,
     notCounted: zones.notCounted,
   };

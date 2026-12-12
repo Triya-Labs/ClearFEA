@@ -25,7 +25,7 @@ Since M20.11 (ADR-242) it also fits the mesh-size model the estimate card gives 
 node range by before Generate, from the corpus meshes of ``sizes.py`` (``sizes.json``): per
 element order, elements and nodes are each a sum of four terms (``size_features``) with
 coefficients none of which is negative, fitted by relative least squares, and the range is the
-10th to the 90th percentile of measured over fitted.
+2.5th to the 90th percentile of measured over fitted.
 """
 
 import argparse
@@ -272,10 +272,12 @@ def fit(steps: dict) -> dict:
 #: per body, its volume over its element size cubed and its faces' areas over theirs squared, for
 #: tetrahedra and, by second-order meshes only, for 20-node hexahedra (``size_features``).
 SIZE_TERMS = ("tetrahedraVolume", "tetrahedraArea", "hexahedraVolume", "hexahedraArea")
-#: The share of the corpus meshes the range of the mesh-size model holds: the ratios of measured to
-#: fitted between the quantiles (1 - share) / 2 and (1 + share) / 2, so a part with features the
-#: terms do not see may fall outside it.
-SIZE_RANGE_QUANTILE = 0.8
+#: The quantiles of measured over fitted at the two ends of the mesh-size model's range. The low
+#: tail is narrow: the terms over-count thin and slender bodies, and a mesh below the range reads as
+#: a surprise the card did not warn of; the high tail is wider, since parts with small features the
+#: terms do not see mesh much finer. The range holds the share between them.
+SIZE_RANGE_TAILS = (0.025, 0.9)
+SIZE_RANGE_QUANTILE = SIZE_RANGE_TAILS[1] - SIZE_RANGE_TAILS[0]
 
 
 def size_features(row: dict) -> list[float]:
@@ -352,7 +354,7 @@ def quantile(values: list[float], share: float) -> float:
 def fit_mesh_size(sizes: dict) -> dict:
     """The mesh-size model (M20.11, ADR-242): per element order, elements and nodes as a sum of
     the four terms of ``size_features`` with fitted coefficients, and the range of measured over
-    fitted that holds the middle SIZE_RANGE_QUANTILE of the corpus's meshes."""
+    fitted between the quantiles SIZE_RANGE_TAILS of the corpus's meshes."""
     model: dict[str, dict] = {}
     for order in (1, 2):
         rows = [row for row in sizes["runs"] if row["order"] == order]
@@ -367,15 +369,14 @@ def fit_mesh_size(sizes: dict) -> dict:
                 y / sum(c * x for c, x in zip(coefficients, f, strict=True))
                 for f, y in zip(features, measured, strict=True)
             ]
-            tail = (1 - SIZE_RANGE_QUANTILE) / 2
             fitted[quantity] = {
                 **{
                     term: float(f"{c:.6g}")
                     for term, c in zip(SIZE_TERMS, coefficients, strict=True)
                 },
                 "range": [
-                    float(f"{quantile(ratios, tail):.3g}"),
-                    float(f"{quantile(ratios, 1 - tail):.3g}"),
+                    float(f"{quantile(ratios, SIZE_RANGE_TAILS[0]):.3g}"),
+                    float(f"{quantile(ratios, SIZE_RANGE_TAILS[1]):.3g}"),
                 ],
             }
         elements = [row["elements"] for row in rows]
