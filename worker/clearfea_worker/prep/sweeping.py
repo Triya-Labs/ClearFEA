@@ -15,7 +15,11 @@ asks of it and holds it to SPEC 4.10's rules where the engine does less:
   blocks gets tetrahedra with the reason that its method is not available yet; the engine's
   grouping of touching sweepable bodies into one conformal mesh is not used either (each body
   keeps its own nodes and is joined to its neighbours by the setup's bonds, SPEC 4.10's "In
-  assemblies"; shared faces per group are M20.6b).
+  assemblies").
+- *A body that shares faces keeps tetrahedra* (M20.6b, SPEC 3.3, 7.1): bodies of a preparation's
+  share-topology group are meshed with common nodes on their shared faces, which hexahedra and
+  tetrahedra cannot have. Automatic gives such a body tetrahedra with the reason (`shared_rows`);
+  a setup that asks for it to be swept is refused (`swept_but_shared`).
 - *Source and target* (SPEC 4.2): a picked face must be one of the two ends the analysis found;
   picking the other end turns the sweep round (`turned`), anything else keeps tetrahedra.
 - *Elements through the thickness* (SPEC 4.10, default 2): never fewer layers than that, and the
@@ -74,6 +78,8 @@ REASONS = {
     "{limit:g} % a swept mesh may",
     "gate": "{count:,} swept elements would fail the mesh quality limits even with straight edges "
     "(Jacobian ratio below {limit:g})",
+    "shared": "It shares faces with {others} (share topology), and a body that shares faces is "
+    "meshed with tetrahedra: hexahedra and tetrahedra cannot share nodes",
 }
 
 
@@ -123,6 +129,17 @@ class Methods:
     def sweeps_any(self, tags: Iterable[int]) -> bool:
         return any(m != "tetrahedra" for m in self.asked(tags).values())
 
+    def with_tetrahedra(self, tags: Iterable[int]) -> Methods:
+        """The same set with ``tags`` kept to tetrahedra, whatever they asked (pure)."""
+        tags = tuple(sorted(tags))
+        if not tags:
+            return self
+        return Methods(
+            self.automatic,
+            (*self.bodies, BodyChoice(tags, "tetrahedra")),
+            self.through_thickness,
+        )
+
     def config(self) -> dict[str, Any]:
         """What the engine's child reads (`install`), in JSON."""
         return {
@@ -143,6 +160,58 @@ def engine_methods(methods: Methods, tags: Iterable[int]) -> list[dict[str, Any]
             "method": "tet",
             "bodies": [{"dim": 3, "tag": t} for t in keep],
         }
+    ]
+
+
+def sharing(faces: Iterable[Any]) -> dict[int, tuple[int, ...]]:
+    """Each body that shares a face with another (share topology, M20.6b, SPEC 3.3), with the
+    bodies it shares faces with; ``faces`` are the topology's faces (``bodies``). Pure."""
+    out: dict[int, set[int]] = {}
+    for face in faces:
+        owners = sorted({int(b) for b in face.bodies})
+        for b in owners:
+            for other in owners:
+                if other != b:
+                    out.setdefault(b, set()).add(other)
+    return {b: tuple(sorted(o)) for b, o in sorted(out.items())}
+
+
+def _bodies_words(tags: Iterable[int]) -> str:
+    tags = list(tags)
+    if len(tags) == 1:
+        return f"body {tags[0]}"
+    return "bodies " + ", ".join(str(t) for t in tags[:-1]) + f" and {tags[-1]}"
+
+
+def swept_but_shared(
+    methods: Methods, tags: Iterable[int], shared: dict[int, tuple[int, ...]]
+) -> str | None:
+    """The refusal of a mesh whose setup asks a body that shares faces to be swept, in words, or
+    None (pure): hexahedra and tetrahedra cannot share nodes (SPEC 7.1), and a swept body is swept
+    on its own."""
+    asked = methods.asked(tags)
+    refused = sorted(t for t, m in asked.items() if m == "swept" and t in shared)
+    if not refused:
+        return None
+    body = refused[0]
+    return (
+        f"Body {body} is set to be swept with hexahedra, but it shares faces with "
+        f"{_bodies_words(shared[body])} (share topology): hexahedra and tetrahedra cannot share "
+        "nodes, so a body that shares faces is meshed with tetrahedra. Set its method to "
+        "Tetrahedra or Automatic, or mesh a preparation in which it does not share faces."
+    )
+
+
+def shared_rows(
+    methods: Methods, tags: Iterable[int], shared: dict[int, tuple[int, ...]]
+) -> list[dict[str, Any]]:
+    """The rows of the bodies that may be swept but share faces: each keeps tetrahedra, and says
+    why (pure)."""
+    asked = methods.asked(tags)
+    return [
+        {"tag": t, "method": "tet", "reason": reason("shared", others=_bodies_words(shared[t]))}
+        for t in sorted(asked)
+        if asked[t] != "tetrahedra" and t in shared
     ]
 
 
@@ -266,12 +335,13 @@ class Kept:
 
 def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
     """Holds the engine's sweep, in its own process, to the rules of this module (see there)."""
-    kept = Kept()
+    kept = Kept(extra=list(config.get("kept") or []))
     least = int(config.get("throughThickness", DEFAULT_THROUGH_THICKNESS))
     ends = {int(b): (e[0], e[1]) for b, e in (config.get("ends") or {}).items()}
     refused_ends: dict[int, dict[str, str]] = {}
 
-    # Touching sweepable bodies are each swept on their own: no conformal groups (M20.6b, M20.8c).
+    # Touching sweepable bodies are each swept on their own: no conformal groups of hexahedra
+    # (M20.8c); bodies that share faces are kept to tetrahedra before the engine runs (M20.6b).
     hex_sweep._touching_groups = lambda *args, **kwargs: []
 
     topology = hex_sweep.topology
@@ -384,9 +454,12 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
 def record(kept: Kept, job_dir: Path) -> None:
     """Writes `RECORD`: every body's row from the engine's plan, in ClearFEA's words."""
     rows = list(kept.extra)
+    told = {int(r["tag"]) for r in rows}
     plan = kept.plan
     if plan is not None:
         for body in sorted(plan.rows):
+            if int(body) in told:
+                continue  # kept to tetrahedra by ClearFEA, with its own reason (a shared face)
             row = plan.rows[body]
             out: dict[str, Any] = {
                 "tag": int(body),

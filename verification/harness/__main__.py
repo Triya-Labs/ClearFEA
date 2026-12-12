@@ -41,6 +41,7 @@ from .cases import (
     name_edges,
     name_faces,
     reaction,
+    share_recipe,
     unexpected_warnings,
 )
 from .client import ApiError, Client
@@ -212,6 +213,58 @@ def run_request(mesh: dict[str, Any]) -> dict[str, Any]:
     return {"acknowledgeMeshWarnings": True} if gate.get("verdict") == "warn" else {}
 
 
+#: A prepare job's states before it ends.
+PREPARING = {"queued", "claimed", "running"}
+
+
+def prepare(
+    api: Client,
+    case: Case,
+    geometry_id: str,
+    simulation_id: str,
+    imported: dict[str, Any],
+    timeout: float,
+    outcome: Outcome,
+) -> dict[str, Any]:
+    """Applies the case's preparation to its geometry (M20.6b, SPEC 3.8) and moves the simulation
+    onto it by accepting its mapping report, as a user would; returns the preparation's topology.
+    Adds the row of the faces the preparation shares between bodies."""
+    assert case.preparation is not None
+    base = f"/api/geometries/{geometry_id}"
+    queued = api.json("POST", f"{base}/preparations", {"recipe": share_recipe(case, imported)})
+    job = api.wait(f"{base}/prepare-jobs/{queued['job']['id']}", "job", PREPARING, timeout)
+    if job["status"] != "succeeded":
+        raise CaseError(f"The preparation failed: {job.get('failureMessage')}")
+    preparation = api.json("GET", f"{base}/prepare-jobs/{job['id']}")["preparationId"]
+    reports = api.json("GET", f"/api/simulations/{simulation_id}/mappings")["reports"]
+    report = next(
+        (r for r in reports if r["toPreparationId"] == preparation and r["status"] == "open"), None
+    )
+    if report is None:
+        raise CaseError("The preparation made no mapping report for the simulation.")
+    if report["counts"]["ambiguous"]:
+        raise CaseError(f"The mapping report has ambiguous items: {report['counts']}.")
+    basis = api.json("GET", f"/api/simulations/{simulation_id}")["simulation"]["updatedAt"]
+    api.json(
+        "POST",
+        f"/api/simulations/{simulation_id}/mappings/{report['id']}/accept",
+        {"basis": basis, "choices": []},
+    )
+    topology = api.json("GET", f"{base}/preparations/{preparation}/topology")
+    shared = sum(1 for face in topology["faces"] if len(set(face["bodies"])) > 1)
+    outcome.rows.append(
+        Row(
+            "Faces shared by the bodies of a group",
+            str(case.preparation["sharedFaces"]),
+            str(shared),
+            "",
+            "equal",
+            shared == case.preparation["sharedFaces"],
+        )
+    )
+    return topology
+
+
 def run_case(
     api: Client,
     case: Case,
@@ -263,6 +316,12 @@ def run_case(
     )["simulation"]
     sid = simulation["id"]
     outcome.simulation_id = sid
+    if case.preparation is not None:
+        # The setup moves onto the case's preparation, whose faces are named again (M20.6b).
+        topology = prepare(api, case, geometry["id"], sid, topology, timeout, outcome)
+        tags = name_faces(case, topology)
+        spec = build_spec(case, tags, geometry["id"], tier, name_edges(case, topology))
+        api.json("PUT", f"/api/simulations/{sid}/spec", spec)
     api.json("POST", f"/api/simulations/{sid}/mesh")
     mesh = api.wait(f"/api/simulations/{sid}/mesh", "mesh", {"meshing"}, timeout)
     if mesh["status"] != "ready":
@@ -284,6 +343,19 @@ def run_case(
     surface = read_surface(api.bytes(f"/api/runs/{rid}/surface"))
     fields = read_fields(api.bytes(f"/api/runs/{rid}/fields"), len(surface.positions))
     log = api.bytes(f"/api/runs/{rid}/files/solver.log").decode("utf-8", "replace")
+    if case.preparation is not None:
+        deck = api.bytes(f"/api/runs/{rid}/files/deck.inp").decode("utf-8", "replace")
+        equations = sum(1 for line in deck.splitlines() if line.upper().startswith("*EQUATION"))
+        outcome.rows.append(
+            Row(
+                "*EQUATION blocks in the deck (no bond inside a group)",
+                str(case.preparation["equations"]),
+                str(equations),
+                "",
+                "equal",
+                equations == case.preparation["equations"],
+            )
+        )
     # Checks inside the body read the run's mesh and its values at every node (M3.4).
     nodes = None
     if any(check.inside for check in case.checks):

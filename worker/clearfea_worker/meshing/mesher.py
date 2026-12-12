@@ -319,7 +319,9 @@ def _volume_mesh(gmsh: ModuleType, order: int) -> tuple[VolumeMesh, list[FacePat
     for a swept body 20-node hexahedra (M20.8a; quadratic only, ADR-210 reading 1), with each
     surface element of a face matched to the element face with the same corners (a triangle to a
     tetrahedron's face, a quadrilateral to a hexahedron's), the segments along each edge, and the
-    display patches (a quadrilateral drawn as two triangles through its corners)."""
+    display patches (a quadrilateral drawn as two triangles through its corners). A face two
+    bodies share (share topology, M20.6b) is matched on both sides: its surface elements must
+    each be the face of an element of every body the face bounds."""
     model = gmsh.model
     tags, coords, _ = model.mesh.getNodes()
     index = {int(t): i for i, t in enumerate(tags)}
@@ -395,19 +397,25 @@ def _volume_mesh(gmsh: ModuleType, order: int) -> tuple[VolumeMesh, list[FacePat
         patches.append(FacePatch(face, patch_positions, triangles))
 
     faces: dict[int, list[tuple[int, int]]] = {face: [] for _, face in model.getEntities(2)}
-    found_faces = 0
+    # A face lies on the elements of every body it bounds: one body's, or, where bodies share a
+    # face (share topology, M20.6b), each surface element is the face of an element on both sides.
+    sides = {face: len(model.getAdjacencies(2, face)[0]) for _, face in model.getEntities(2)}
+    hits: dict[tuple[int, ...], int] = {}
     for e, (at, kind) in enumerate(zip(starts, shapes, strict=True)):
         corners = elements[at : at + kind.nodes]
         for local_face, face_corners in enumerate(kind.faces):
-            hit = surface_of.get(tuple(sorted(corners[c] for c in face_corners)))
+            key = tuple(sorted(corners[c] for c in face_corners))
+            hit = surface_of.get(key)
             if hit is not None:
                 faces[hit[0]].append((e, local_face))
-                found_faces += 1
-    if found_faces != len(surface_of):
+                hits[key] = hits.get(key, 0) + 1
+    wrong = sum(1 for key, (face, _) in surface_of.items() if hits.get(key, 0) != sides[face])
+    if wrong:
         raise MeshFailure(
             "platform_fault",
             "face_map",
-            f"{len(surface_of)} surface elements matched {found_faces} element faces.",
+            f"{wrong} of {len(surface_of)} surface elements are not the face of an element of "
+            "each body their face bounds.",
         )
     # The segments along each edge (ADR-105), for supports on edges: Gmsh's line elements,
     # whose nodes are the two ends and then, for order 2, the middle node.
