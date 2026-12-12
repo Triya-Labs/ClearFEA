@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import re
+from pathlib import Path
+
 import pytest
 
 from clearfea_worker.geometry.step_units import (
@@ -104,3 +107,55 @@ def test_semicolons_in_strings_and_comments_do_not_split_entities() -> None:
 def test_refuses_text_that_is_not_step(text: str) -> None:
     with pytest.raises(StepFormatError):
         detect_length_unit(text)
+
+
+# ---- a space before the bracket (M20.23, ADR-244) ----------------------------------------------
+
+#: A 40 x 20 x 10 mm block written for this test, its entities spaced as a SolidWorks 2017 export
+#: spaces them (``SI_UNIT ( .MILLI., .METRE. )``), the spelling six of the pilot models use.
+SPACED = Path(__file__).parent / "fixtures" / "step-units" / "spaced-unit-line.step"
+
+
+def spaced(text: str) -> str:
+    """``text`` with a space before and inside every bracket and after every comma."""
+    return re.sub(r"(\w)\(", r"\1 ( ", text).replace(",", ", ").replace(")", " )")
+
+
+@pytest.mark.parametrize(("prefix", "symbol"), [("$", "m"), (".CENTI.", "cm"), (".MILLI.", "mm")])
+def test_reads_si_length_units_with_spaces_before_the_bracket(prefix: str, symbol: str) -> None:
+    detection = detect_length_unit(step(spaced(context("#11", "#12") + si_length(prefix))))
+    assert detection.unit is not None
+    assert detection.unit.symbol == symbol
+    assert detection.reading_factor == to_si(1.0, symbol, "length")
+    # Written the way the reader names it, whatever the file's spacing.
+    assert detection.declared == f"SI_UNIT({prefix},.METRE.)"
+
+
+def test_reads_a_conversion_based_unit_with_spaces_before_the_bracket() -> None:
+    text = step(spaced(context("#11", "#12") + conversion("INCH", 25.4)))
+    detection = detect_length_unit(text)
+    assert detection.unit is not None
+    assert detection.unit.symbol == "in"
+    assert detection.reading_factor == pytest.approx(to_si(1.0, "in", "length"), rel=1e-12)
+
+
+def test_the_spaced_file_declares_millimetres() -> None:
+    text = SPACED.read_text(encoding="utf-8")
+    assert "SI_UNIT ( .MILLI., .METRE. )" in text
+    detection = detect_length_unit(text)
+    assert detection.unit is not None and detection.unit.symbol == "mm"
+    assert detection.problem is None
+    assert detection.reading_factor == pytest.approx(1e-3, rel=1e-15)
+
+
+def test_the_spaced_file_imports_in_millimetres(tmp_path: Path) -> None:
+    from clearfea_worker.prep import importing
+    from clearfea_worker.spec.geometry_schema import Topology
+
+    importing.import_geometry(SPACED, tmp_path, None)
+    topology = Topology.model_validate_json((tmp_path / "topology.json").read_bytes())
+    detected = topology.unit.detected_unit
+    assert str(getattr(detected, "value", detected)) == "mm"
+    assert topology.scaling == 1.0
+    assert [len(topology.bodies), len(topology.faces)] == [1, 6]
+    assert topology.bodies[0].volume == pytest.approx(40e-3 * 20e-3 * 10e-3, rel=1e-9)
