@@ -16,6 +16,10 @@
 // A body left out of the mesh and the solve carries the suppressed mark, its name struck through
 // in grey, and a row that a warning of the Messages pane points at the orange outline (SPEC 13.6,
 // M19.12d, ADR-208).
+// A geometry with more than its first preparation lists them under it, by name ("Preparation 2 ·
+// Split by plane"), the current one marked; a simulation whose geometry has a newer preparation
+// with a mapping report still open, and a mesh made on another preparation, carry the "outdated"
+// mark (SPEC 13.1, 13.6, 3.4 rule 6; M20.10b).
 // F3, or the search button by the tree's title, finds rows by their names (SPEC 13.10, M19.12a):
 // the rows that hold what is typed are marked, and Enter opens the next of them (Shift+Enter the
 // one before); Esc closes the find field.
@@ -41,11 +45,13 @@ import {
   FileText,
   FlaskConical,
   Grid3x3,
+  History,
   Layers,
   Link2,
   type LucideIcon,
   Palette,
   Play,
+  RefreshCw,
   Scan,
   Search,
   Settings2,
@@ -85,6 +91,17 @@ export const markLabels: Record<Mark, string> = {
  * already gives the row's notes, which are what the warnings say.
  */
 export const WARNED_LABEL = "warning in Messages";
+
+/** How the "outdated" mark is read out, as the row's description (SPEC 13.6, M20.10b). */
+export const OUTDATED_DESCRIPTION = "outdated: a newer preparation exists";
+
+/** A preparation listed under its geometry (SPEC 13.1, M20.10b). */
+export interface PreparationRow {
+  /** The row's id: `preparationItem` of the preparation's. */
+  item: string;
+  label: string;
+  current: boolean;
+}
 
 /** Whether a row's name holds what is typed in the find field: letter case and runs of spaces aside. */
 export function matchesFind(label: string, text: string): boolean {
@@ -139,6 +156,7 @@ function Row({
   badge,
   advanced,
   warned = false,
+  outdated,
 }: {
   id: string;
   label: string;
@@ -154,25 +172,35 @@ function Row({
   advanced?: readonly string[];
   /** Whether a warning of the Messages pane points at the row: the orange outline (SPEC 13.6). */
   warned?: boolean;
+  /** Why the row is outdated (SPEC 13.6, M20.10b): circular arrows with a warning after its mark. */
+  outdated?: string;
 }) {
   const mark = status === null ? null : (status?.mark ?? "incomplete");
   const changed = advanced !== undefined && advanced.length > 0;
   const found = matchesFind(label, useContext(FindText));
-  const notes = [...(status?.notes ?? []), ...(changed ? [`Advanced settings changed: ${advanced.join(" ")}`] : [])];
+  const notes = [
+    ...(outdated === undefined ? [] : [outdated]),
+    // A mark whose note says the same as the outdated mark's says it once.
+    ...(status?.notes ?? []).filter((note) => note !== outdated),
+    ...(changed ? [`Advanced settings changed: ${advanced.join(" ")}`] : []),
+  ];
+  const descriptions = [...(warned ? [WARNED_LABEL] : []), ...(outdated === undefined ? [] : [OUTDATED_DESCRIPTION])];
   return (
     <button
       type="button"
       className={`tree-row tree-depth-${depth}${found ? " tree-row-found" : ""}${warned ? " tree-row-warned" : ""}${mark === "suppressed" ? " tree-row-suppressed" : ""}`}
       data-found={found ? "" : undefined}
       data-warned={warned ? "" : undefined}
+      data-outdated={outdated === undefined ? undefined : ""}
       aria-current={current ? "true" : undefined}
       aria-label={[
         badge === undefined ? label : `${label} (${badge})`,
         ...(mark === null ? [] : [markLabels[mark]]),
         ...(changed ? [ADVANCED_CHANGED] : []),
       ].join(", ")}
-      // The outline is said after the name, not in it, so a row keeps its name while warnings come and go.
-      aria-description={warned ? WARNED_LABEL : undefined}
+      // The outline and the outdated mark are said after the name, not in it, so a row keeps its
+      // name while they come and go.
+      aria-description={descriptions.length === 0 ? undefined : descriptions.join("; ")}
       title={notes.join(" ")}
       onClick={() => onSelect(id)}
     >
@@ -181,6 +209,7 @@ function Row({
       {badge !== undefined && <span className="tree-badge">{badge}</span>}
       {changed && <SlidersHorizontal className="tree-advanced" size={12} strokeWidth={2} aria-hidden="true" />}
       {mark !== null && <span className={`mark mark-${mark}`} aria-hidden="true" />}
+      {outdated !== undefined && <RefreshCw className="tree-outdated" size={12} strokeWidth={2.2} aria-hidden="true" />}
     </button>
   );
 }
@@ -222,6 +251,8 @@ export function SimulationTree({
   onPickRun,
   advanced,
   warned,
+  outdated,
+  preparations = [],
   findAsked = 0,
 }: {
   /** The open project's name, the tree's title; null while it loads. */
@@ -261,6 +292,10 @@ export function SimulationTree({
   advanced?: ReadonlyMap<string, readonly string[]>;
   /** The rows a warning of the Messages pane points at, which carry the orange outline (M19.12d). */
   warned?: ReadonlySet<string>;
+  /** The rows that carry the "outdated" mark, with why (SPEC 13.6, M20.10b). */
+  outdated?: ReadonlyMap<string, string>;
+  /** The shown geometry's preparations, listed under it once it has more than its first (M20.10b). */
+  preparations?: readonly PreparationRow[];
   /** Counts the presses of F3: each one opens the find field and gives it the keys (M19.12a). */
   findAsked?: number;
 }) {
@@ -324,6 +359,7 @@ export function SimulationTree({
       badge={badge}
       advanced={advanced?.get(id)}
       warned={warned?.has(id)}
+      outdated={outdated?.get(id)}
     />
   );
   const geometryStatus = (listed: GeometryView): ItemStatus =>
@@ -388,6 +424,24 @@ export function SimulationTree({
                     onSelect={onPickGeometry}
                     depth={1}
                   />
+                  {geometry?.id === listed.id && preparations.length > 0 && (
+                    <ul className="tree">
+                      {preparations.map((preparation) => (
+                        <li key={preparation.item}>
+                          <Row
+                            id={preparation.item}
+                            label={preparation.label}
+                            icon={History}
+                            status={null}
+                            current={selected === preparation.item}
+                            onSelect={onSelect}
+                            depth={2}
+                            badge={preparation.current ? "current" : undefined}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>
@@ -414,6 +468,7 @@ export function SimulationTree({
                     current={selected === "simulation" && openSimulationId === simulation.id}
                     onSelect={onPickSimulation}
                     depth={1}
+                    outdated={open !== null && open.id === simulation.id ? outdated?.get("bodies") : undefined}
                   />
                   {open !== null && open.id === simulation.id && (
                     <OpenSimulation

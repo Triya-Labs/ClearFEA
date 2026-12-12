@@ -57,3 +57,12 @@ export async function requestMesh(simulationId: string, meshId?: string): Promis
 export function fetchMeshDisplay(meshId: string): Promise<ApiResult<ArrayBuffer>> {
   return apiBinary(`/api/meshes/${encodeURIComponent(meshId)}/display`);
 }
+
+/**
+ * The preparation a mesh was made from, whose tags its surface carries (M20.4b; read by the viewer
+ * since M20.10b): null for a mesh made before preparations, read as the model as imported.
+ */
+export async function meshPreparation(meshId: string): Promise<ApiResult<string | null>> {
+  const result = await apiRequest("GET", `/api/meshes/${encodeURIComponent(meshId)}`, validateMeshResponse);
+  return result.kind === "ok" ? { kind: "ok", value: result.value.mesh.preparationId ?? null } : result;
+}

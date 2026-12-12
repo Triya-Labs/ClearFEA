@@ -28,7 +28,7 @@ workspace Prepare
       command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
       command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
       command "Collapse edges" | tooltip "Collapse edges. Not available yet." | icon lucide-minimize2 lucide-minimize-2 | greyed
-      command "Preparations" | tooltip "Preparations (history). Not available yet." | icon lucide-history | greyed
+      command "Preparations" | tooltip "Preparations (history): how the geometry was prepared, each preparation with its steps, and going back to one" | icon lucide-history
       command "Mid-surface" | tooltip "Mid-surface. Planned: Code_Aster block." | icon lucide-layers | greyed | tag "planned"
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
       command "Replace geometry" | tooltip "Replace geometry. Planned: templates block." | icon lucide-replace | greyed | tag "planned"
@@ -256,7 +256,7 @@ workspace Prepare
       command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
       command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
       command "Collapse edges" | tooltip "Collapse edges. Not available yet." | icon lucide-minimize2 lucide-minimize-2 | greyed
-      command "Preparations" | tooltip "Preparations (history). Not available yet." | icon lucide-history | greyed
+      command "Preparations" | tooltip "Preparations (history): how the geometry was prepared, each preparation with its steps, and going back to one" | icon lucide-history
       command "Mid-surface" | tooltip "Mid-surface. Planned: Code_Aster block." | icon lucide-layers | greyed | tag "planned"
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
       command "Replace geometry" | tooltip "Replace geometry. Planned: templates block." | icon lucide-replace | greyed | tag "planned"
@@ -506,7 +506,7 @@ workspace Prepare
       command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
       command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
       command "Collapse edges" | tooltip "Collapse edges. Not available yet." | icon lucide-minimize2 lucide-minimize-2 | greyed
-      command "Preparations" | tooltip "Preparations (history). Not available yet." | icon lucide-history | greyed
+      command "Preparations" | tooltip "Preparations (history): how the geometry was prepared, each preparation with its steps, and going back to one" | icon lucide-history
       command "Mid-surface" | tooltip "Mid-surface. Planned: Code_Aster block." | icon lucide-layers | greyed | tag "planned"
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
       command "Replace geometry" | tooltip "Replace geometry. Planned: templates block." | icon lucide-replace | greyed | tag "planned"
@@ -756,7 +756,7 @@ workspace Prepare
       command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
       command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
       command "Collapse edges" | tooltip "Collapse edges. Not available yet." | icon lucide-minimize2 lucide-minimize-2 | greyed
-      command "Preparations" | tooltip "Preparations (history). Not available yet." | icon lucide-history | greyed
+      command "Preparations" | tooltip "Preparations (history): how the geometry was prepared, each preparation with its steps, and going back to one" | icon lucide-history
       command "Mid-surface" | tooltip "Mid-surface. Planned: Code_Aster block." | icon lucide-layers | greyed | tag "planned"
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
       command "Replace geometry" | tooltip "Replace geometry. Planned: templates block." | icon lucide-replace | greyed | tag "planned"
@@ -990,7 +990,7 @@ workspace Prepare
       command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
       command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
       command "Collapse edges" | tooltip "Collapse edges. Not available yet." | icon lucide-minimize2 lucide-minimize-2 | greyed
-      command "Preparations" | tooltip "Preparations (history). Not available yet." | icon lucide-history | greyed
+      command "Preparations" | tooltip "Preparations (history): how the geometry was prepared, each preparation with its steps, and going back to one" | icon lucide-history
       command "Mid-surface" | tooltip "Mid-surface. Planned: Code_Aster block." | icon lucide-layers | greyed | tag "planned"
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
       command "Replace geometry" | tooltip "Replace geometry. Planned: templates block." | icon lucide-replace | greyed | tag "planned"
@@ -1246,7 +1246,7 @@ workspace Prepare
       command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
       command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
       command "Collapse edges" | tooltip "Collapse edges. Not available yet." | icon lucide-minimize2 lucide-minimize-2 | greyed
-      command "Preparations" | tooltip "Preparations (history). Not available yet." | icon lucide-history | greyed
+      command "Preparations" | tooltip "Preparations (history): how the geometry was prepared, each preparation with its steps, and going back to one" | icon lucide-history
       command "Mid-surface" | tooltip "Mid-surface. Planned: Code_Aster block." | icon lucide-layers | greyed | tag "planned"
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
       command "Replace geometry" | tooltip "Replace geometry. Planned: templates block." | icon lucide-replace | greyed | tag "planned"

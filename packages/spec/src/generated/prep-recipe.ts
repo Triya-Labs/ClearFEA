@@ -399,7 +399,16 @@ export interface MakeCurrentRequest {
   preparationId: string;
 }
 /**
- * A preparation of a geometry as its owner sees it (SPEC 3.8 rule 8). recipe: its steps, as applied; null for a first preparation, whose recipe is its import's own (its healing options, no other step). jobId: the job that made it, the import's for a first one; null for a copy. current: whether it is the geometry's current preparation. Counts, size (the box's diagonal, metres) and box (metres) are its result's.
+ * Body of PUT /api/geometries/{id}/preparations/{preparationId}/name (M20.10b, ADR-210 reading 2, ADR-233): the name to call the preparation by, or null to call it by its number and last step again. Answered with the PreparationListResponse.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "NamePreparationRequest".
+ */
+export interface NamePreparationRequest {
+  name: string | null;
+}
+/**
+ * A preparation of a geometry as its owner sees it (SPEC 3.8 rule 8). recipe: its steps, as applied; null for a first preparation, whose recipe is its import's own (its healing options, no other step). jobId: the job that made it, the import's for a first one; null for a copy. current: whether it is the geometry's current preparation. Counts, size (the box's diagonal, metres) and box (metres) are its result's. name: the name its user gave it (M20.10b, ADR-233); absent or null where it has none, and it is called by its number and last step ("Preparation 2 · Split by plane").
  *
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
  * via the `definition` "PreparationView".
@@ -416,6 +425,7 @@ export interface PreparationView {
   size: number | null;
   bbox: [number, number, number, number, number, number] | null;
   createdAt: string;
+  name?: string | null;
 }
 /**
  * Answer to GET /api/geometries/{id}/preparations and PUT /api/geometries/{id}/preparations/current: the geometry's preparations, first to last, and the id of its current one.
@@ -462,5 +472,6 @@ export const validatePrepStepOutcome = validator<PrepStepOutcome>(schema, "PrepS
 export const validatePrepareResult = validator<PrepareResult>(schema, "PrepareResult");
 export const validatePrepareRequest = validator<PrepareRequest>(schema, "PrepareRequest");
 export const validateMakeCurrentRequest = validator<MakeCurrentRequest>(schema, "MakeCurrentRequest");
+export const validateNamePreparationRequest = validator<NamePreparationRequest>(schema, "NamePreparationRequest");
 export const validatePreparationView = validator<PreparationView>(schema, "PreparationView");
 export const validatePreparationListResponse = validator<PreparationListResponse>(schema, "PreparationListResponse");

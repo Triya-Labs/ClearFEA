@@ -4775,3 +4775,97 @@ details > summary {
 .geometry-healing {
   margin: 0;
 }
+
+/* Preparations, one preparation and the mapping report (SPEC 3.8, 3.4; M20.10b). */
+.preparation-list,
+.mapping-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.preparation-row,
+.mapping-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.preparation-head,
+.mapping-item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.preparation-name {
+  font-weight: 600;
+  text-align: left;
+}
+
+.preparation-current .preparation-name {
+  color: var(--accent);
+}
+
+.preparation-numbered {
+  margin: 0;
+}
+
+.preparation-review {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-sm, 6px);
+}
+
+.mapping-counts {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.mapping-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mapping-group > summary {
+  cursor: pointer;
+}
+
+.mapping-item-shown {
+  background: var(--accent-soft, rgb(37 99 235 / 8%));
+}
+
+.mapping-note {
+  color: var(--text);
+}
+
+.mapping-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 0;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 6px);
+}
+
+/* Outdated (SPEC 13.6): circular arrows with a warning, after the row's mark. */
+.tree-outdated {
+  flex: none;
+  color: var(--warn);
+}
+
+/* The outdated Geometry node's notice, above its panel. */
+.preparation-review-top {
+  margin-bottom: 12px;
+}

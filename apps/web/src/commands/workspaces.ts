@@ -97,15 +97,18 @@ export type Place = { workspace: Workspace; tab: string };
  * watched, until then. The project's list of simulations and a simulation's own row span all
  * four, so they belong to none and leave the workspace as it is.
  */
-/** The panels of the geometry shown, opened from the Geometry tab's Inspect and Heal groups (M20.10a). */
-export const GEOMETRY_PANELS: readonly string[] = ["check", "small", "healing", "reimport"];
+/**
+ * The panels of the geometry shown, opened from the Geometry tab's Inspect and Heal groups
+ * (M20.10a), its Prepare group's Preparations, and the open simulation's mapping report (M20.10b).
+ */
+export const GEOMETRY_PANELS: readonly string[] = ["check", "small", "healing", "reimport", "preparations", "mapping"];
 
 export function placeOf(item: string, spec: SimulationSpec | null, runHasResults: boolean): Place | null {
   const at = (workspace: Workspace, tab: string): Place => ({ workspace, tab });
   if (item === "simulations" || item === "simulation") return null;
   if (item === "geometry" || item === "bodies" || bodyOf(item) !== null || item === "coordinates") return at("prepare", "Geometry");
-  // The geometry's own panels (M20.10a).
-  if (GEOMETRY_PANELS.includes(item)) return at("prepare", "Geometry");
+  // The geometry's own panels (M20.10a), and its preparations (M20.10b).
+  if (GEOMETRY_PANELS.includes(item) || item.startsWith("preparation:")) return at("prepare", "Geometry");
   // Saved selections (M20.10d): Geometry / Selections.
   if (item === "selections") return at("prepare", "Geometry");
   if (item === "meshes" || item === "mesh") return at("prepare", "Mesh");

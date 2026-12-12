@@ -20,6 +20,8 @@ import {
   type Topology,
 } from "@clearfea/spec";
 import { fetchDisplayMesh, fetchTopology } from "../api/geometries";
+import { meshPreparation } from "../api/meshes";
+import { fetchPreparationDisplay, fetchPreparationTopology } from "../api/preparations";
 import { clearFigures, saveFigure } from "../api/figures";
 import type { ApiResult } from "../api/request";
 import { fetchRunFields, fetchRunMesh, fetchRunNodeField, fetchRunSurface } from "../api/runs";
@@ -326,7 +328,15 @@ export async function captureFigures(args: {
   if (cleared.kind !== "ok") return cleared;
 
   const geometry = once(async () => {
-    const [display, topology] = await Promise.all([fetchDisplayMesh(geometryId), fetchTopology(geometryId)]);
+    // The run's faces carry the tags of the preparation its mesh was made from (M20.10b).
+    const made = await meshPreparation(run.meshId);
+    if (made.kind !== "ok") return made.problem;
+    const preparationId = made.value;
+    const [display, topology] = await Promise.all(
+      preparationId === null
+        ? [fetchDisplayMesh(geometryId), fetchTopology(geometryId)]
+        : [fetchPreparationDisplay(geometryId, preparationId), fetchPreparationTopology(geometryId, preparationId)],
+    );
     const mesh = replyValue(display, parseDisplayMesh);
     const topo = replyValue(topology, (t) => t);
     if (typeof mesh === "string") return mesh;

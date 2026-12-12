@@ -18,6 +18,8 @@ export function meshView(mesh: Mesh): MeshView {
   return {
     id: mesh.id,
     geometryId: mesh.geometryId,
+    // The preparation whose tags its surface carries (M20.4b), which the viewer reads (M20.10b).
+    preparationId: mesh.preparationId,
     size: mesh.size,
     order: mesh.order,
     local: mesh.local,

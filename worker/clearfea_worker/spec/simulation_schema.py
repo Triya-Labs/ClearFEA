@@ -2228,6 +2228,10 @@ class MeshView(BaseModel):
     )
     id: str
     geometry_id: Annotated[str, Field(alias="geometryId")]
+    preparation_id: Annotated[str | None, Field(alias="preparationId")] = None
+    """
+    The preparation of the geometry it was made from (M20.4b), whose tags its surface carries; null for a mesh made before preparations or whose preparation is gone, read as the model as imported (M20.10b, ADR-233). Absent from a server from before M20.10b.
+    """
     size: OptionalQuantity
     """
     The global size the mesh was made with, as entered; null when fineness gave it (M20.4c).

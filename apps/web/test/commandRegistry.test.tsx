@@ -54,7 +54,7 @@ const CATALOGUE: readonly (readonly [
   ["geometry.defeature", "prepare", "Geometry", "Prepare", "Defeature", 2, 2, null, "greyed"],
   ["geometry.merge", "prepare", "Geometry", "Prepare", "Merge faces", 2, 2, null, "greyed"],
   ["geometry.collapse", "prepare", "Geometry", "Prepare", "Collapse edges", 2, 2, null, "greyed"],
-  ["geometry.preparations", "prepare", "Geometry", "Prepare", "Preparations", 1, null, null, "greyed"],
+  ["geometry.preparations", "prepare", "Geometry", "Prepare", "Preparations", 1, null, null, "built"],
   ["geometry.midsurface", "prepare", "Geometry", "Prepare", "Mid-surface", 1, null, "Code_Aster block", "greyed"],
   ["geometry.fasteners", "prepare", "Geometry", "Prepare", "Fasteners", 1, null, "nonlinear block", "greyed"],
   ["geometry.replace", "prepare", "Geometry", "Prepare", "Replace geometry", 1, null, "templates block", "greyed"],
@@ -418,6 +418,7 @@ describe("the command registry in the four workspaces", () => {
     "geometry.reimport", // M20.10a
     "geometry.selection", // M20.10d
     "geometry.cadnames", // M20.10d
+    "geometry.preparations", // M20.10b
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {

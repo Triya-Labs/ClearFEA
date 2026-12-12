@@ -4669,3 +4669,31 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     expect(panel.getByText("Collapse it or accept it.")).toBeTruthy();
   });
 });
+
+describe("preparations in the workbench (M20.10b)", () => {
+  // A simulation set up on preparation 2, whose faces carry other numbers than the import's.
+  const onPrep2 = { ...simulation(), preparationId: "prep-2" };
+  const prep2 = (list: Route) =>
+    routes([onPrep2], {
+      "GET /api/geometries/g1/preparations/prep-2/topology": { status: 200, json: topology },
+      "GET /api/geometries/g1/preparations/prep-2/display": { status: 200, bytes: display },
+      "GET /api/geometries/g1/preparations": list,
+      "GET /api/simulations/s1/mappings": { status: 200, json: { reports: [] } },
+    });
+  const read = (fetchMock: ReturnType<typeof serve>, key: string) =>
+    fetchMock.mock.calls.some(([input, init]) => `${init?.method ?? "GET"} ${String(input)}` === key);
+
+  it("draws a simulation's own preparation while the list of preparations is still being read", async () => {
+    // The list never answers: the viewer must not fall back on the import's faces meanwhile.
+    const fetchMock = serve(prep2(() => new Promise<Reply>(() => {})));
+    render(<App />);
+    await vi.waitFor(() => expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/display")).toBe(true));
+    expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/topology")).toBe(true);
+  });
+
+  it("draws a simulation's own preparation when the list of preparations cannot be read", async () => {
+    const fetchMock = serve(prep2({ status: 500, json: { error: "The database is not answering." } }));
+    render(<App />);
+    await vi.waitFor(() => expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/display")).toBe(true));
+  });
+});
