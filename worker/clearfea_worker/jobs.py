@@ -176,14 +176,30 @@ def run_import(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     context.set_stage("uploading")
     files.upload("topology.json", output.topology_path)
     files.upload("display.bin", output.display_path)
-    result = output.result.model_dump(mode="json", by_alias=True)
-    # A body's row leaves out what does not apply to it (MeshBody has no nulls, M20.8a).
+    return mesh_result_json(output.result)
+
+
+def mesh_result_json(made: Any) -> dict[str, Any]:
+    """A MeshResult as the job reports it: a body's row (MeshBody, M20.8a) and the repair's
+    record (MeshRepairRecord, M20.9b) leave out what does not apply to them, since the schema
+    gives them no nulls."""
+    result = made.model_dump(mode="json", by_alias=True)
     quality = result.get("quality") or {}
     if quality.get("bodies"):
         quality["bodies"] = [
             {k: v for k, v in row.items() if v is not None} for row in quality["bodies"]
         ]
+    if quality.get("repair") is not None:
+        quality["repair"] = _without_nulls(quality["repair"])
     return result
+
+
+def _without_nulls(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _without_nulls(v) for k, v in value.items() if v is not None}
+    if isinstance(value, list):
+        return [_without_nulls(v) for v in value]
+    return value
 
 
 def run_prepare(job: ClaimedJob, context: JobContext) -> dict[str, Any]:

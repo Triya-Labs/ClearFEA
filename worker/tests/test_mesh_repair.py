@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from clearfea_worker.jobs import mesh_controls
+from clearfea_worker.jobs import mesh_controls, mesh_result_json
 from clearfea_worker.meshing.mesher import LocalSize
 from clearfea_worker.prep import allow, child, importing, meshing, repairing
 from clearfea_worker.prep.repairing import OFF, Repair
@@ -292,6 +292,16 @@ def test_a_benchmark_part_repaired_is_never_worse(g03: tuple[Topology, Path]) ->
     )
     text = "\n".join(str(e.get("text", "")) for e in events if e.get("event") == "log")
     assert "Repair kept" in text
+    # What the job reports has no nulls in the record, which the schema does not take (the API
+    # refuses such a result as invalid).
+    for made in (off, auto):
+        reported = mesh_result_json(made.result)["quality"]["repair"]
+        assert "null" not in json.dumps(reported)
+    assert mesh_result_json(off.result)["quality"]["repair"] == {
+        "mode": "off",
+        "outcome": "off",
+        "notes": [],
+    }
     # The comparison's own mesh is gone; nothing of the engine's deck is left.
     assert not (root / "auto" / "engine-without-repair").exists()
     assert not list((root / "auto").rglob("*.inp"))
