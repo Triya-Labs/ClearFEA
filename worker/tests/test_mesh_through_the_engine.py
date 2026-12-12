@@ -17,11 +17,11 @@ import pytest
 
 from clearfea_worker.meshing.mesher import LocalSize, MeshFailure, mesh_geometry
 from clearfea_worker.meshing.volume import VolumeMesh, read_volume_mesh
-from clearfea_worker.prep import allow, child, importing, meshing, preparing
+from clearfea_worker.prep import allow, child, importing, mesh_engine, meshing, preparing
 from clearfea_worker.prep.mesh_finish import mesh_mismatches
 from clearfea_worker.spec.geometry_schema import Topology
 
-from .step_models import block_with_hole, two_blocks, wall
+from .step_models import block_with_hole, long_bar, two_blocks, wall
 from .test_geometry_check import SEW, _write, surface_box
 
 MM = 1e-3
@@ -120,6 +120,44 @@ def test_the_global_size_means_what_it_says(tmp_path: Path) -> None:
     xyz = [positions[k : k + 3] for k in range(0, len(positions), 3)]
     edge = sorted(round(x / MM, 6) for x, y, z in xyz if abs(y) < 1e-9 and abs(z) < 1e-9)
     assert edge == [0.0, 10.0, 20.0, 30.0, 40.0]
+
+
+def test_a_local_size_on_a_long_edge_is_the_size_asked_for(tmp_path: Path) -> None:
+    """A local size on a 400 mm edge is measured from enough of its points (ADR-223 item 6):
+    2 mm gives segments of 2 mm along the whole edge, where the engine's own 100 samples let
+    them grow to half as long again between its sample points."""
+    step = long_bar(tmp_path / "bar.step")
+    importing.import_geometry(step, tmp_path / "import", None)
+    topology = Topology.model_validate_json((tmp_path / "import" / "topology.json").read_bytes())
+    edge = next(
+        e.tag
+        for e in topology.edges
+        if e.bbox[3] - e.bbox[0] > 0.39
+        and max(map(abs, (e.bbox[1], e.bbox[2], e.bbox[4], e.bbox[5]))) < 1e-6
+    )
+    local = (LocalSize("edges", (edge,), 2 * MM, "2 mm"),)
+    out = mesh_geometry(
+        step,
+        topology,
+        tmp_path / "mesh",
+        scaling=1.0,
+        size=20 * MM,
+        unit="mm",
+        order=1,
+        local=local,
+    )
+    mesh = read_volume_mesh(out.mesh_path)
+    xs = sorted({round(mesh.positions[3 * n] / MM, 6) for n in mesh.edges[edge]})
+    segments = [b - a for a, b in zip(xs, xs[1:], strict=False)]
+    assert xs[0] == 0.0 and xs[-1] == 400.0
+    assert max(segments) < 2.2, max(segments)
+    assert sum(segments) / len(segments) < 2.1
+
+
+def test_sampling_is_two_points_per_element_within_its_bounds() -> None:
+    assert mesh_engine.sampling(0.4, 0.002) == mesh_engine.SAMPLING_MAX  # 401, held at 400
+    assert mesh_engine.sampling(0.1, 0.002) == 101
+    assert mesh_engine.sampling(0.01, 0.002) == mesh_engine.SAMPLING_MIN
 
 
 def mesh_job(**changes: Any) -> dict[str, Any]:

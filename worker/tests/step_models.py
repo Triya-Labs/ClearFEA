@@ -33,6 +33,9 @@ def _write(path: Path, build: str) -> Path:
         elif build == "wall":
             # V-13's wall: 40 mm thick along x, 60 x 60 mm along y and z.
             occ.addBox(0, 0, 0, 40, 60, 60)
+        elif build == "long_bar":
+            # A 400 mm bar, 20 x 20 mm across: a long edge for a local size.
+            occ.addBox(0, 0, 0, 400, 20, 20)
         elif build == "plate_surface":
             occ.addRectangle(0, 0, 0, 100, 50)
         elif build == "two_blocks":
@@ -115,6 +118,10 @@ def block_with_hole(path: Path) -> Path:
 
 def wall(path: Path) -> Path:
     return _write(path, "wall")
+
+
+def long_bar(path: Path) -> Path:
+    return _write(path, "long_bar")
 
 
 def two_blocks(path: Path, names: tuple[str, str, str] | None = None) -> Path:

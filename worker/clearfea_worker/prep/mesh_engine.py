@@ -25,7 +25,10 @@ engine as controls: each is added here as a Constant field beside the engine's o
 (`inside_bodies`), as the mesher before the engine set it. And no size is taken from the
 model's points (`no_point_sizes`): the global size means what it says, as it always has, where
 the engine's own setting lets the points' sizes cut a 40 mm wall meshed at 10 mm into five
-segments instead of four.
+segments instead of four. A local size on faces or edges is measured from as many points of
+the entity as it has always been (`sampled_as_before`): the engine samples every entity at a
+fixed 100 points per direction, too few on a long edge or a large face, whose mesh then comes
+out coarser than the size asked for (1 mm on a 400 mm edge gave segments of up to 1.64 mm).
 
 Then the engine meshes the model as its own worker does (``mesh_worker.main``), writing its
 files into the job's ``out`` folder. ClearFEA reads only its ``mesh.msh`` (`mesh_finish.py`).
@@ -35,6 +38,7 @@ starts with ``PreparationMismatch`` (the engine's read) or that carries ``catego
 """
 
 import json
+import math
 import sys
 import traceback
 from pathlib import Path
@@ -99,6 +103,46 @@ def no_point_sizes(apply: Any) -> Any:
         return sizes
 
     return apply_global
+
+
+#: Points a local size's Distance field samples per direction of a face or edge: about two per
+#: local element over the entity's extent, within these bounds, as the mesher before the engine
+#: had it (ADR-223 item 6).
+SAMPLING_MIN, SAMPLING_MAX = 20, 400
+
+
+def sampling(extent: float, size: float) -> int:
+    """Points per direction for an entity of ``extent`` (its box's diagonal) meshed at ``size``."""
+    return min(max(math.ceil(2 * extent / size) + 1, SAMPLING_MIN), SAMPLING_MAX)
+
+
+def sampled_as_before(build: Any) -> Any:
+    """``build`` (the engine's build_fields), then every Distance field under one of its Threshold
+    fields sampled by `sampling` over the largest of its faces or edges, not the engine's 100."""
+
+    def build_fields(*args: Any, **kwargs: Any) -> Any:
+        import gmsh
+
+        field = gmsh.model.mesh.field
+        before = set(field.list())
+        notes = build(*args, **kwargs)
+        for threshold in sorted(set(field.list()) - before):
+            if field.getType(threshold) != "Threshold":
+                continue
+            distance = int(field.getNumber(threshold, "InField"))
+            size = field.getNumber(threshold, "SizeMin")
+            if field.getType(distance) != "Distance" or size <= 0:
+                continue
+            extent = 0.0
+            for option, dim in (("SurfacesList", 2), ("CurvesList", 1)):
+                for tag in field.getNumbers(distance, option):
+                    box = gmsh.model.getBoundingBox(dim, int(tag))
+                    extent = max(extent, math.dist(box[:3], box[3:]))
+            if extent > 0:
+                field.setNumber(distance, "Sampling", sampling(extent, size))
+        return notes
+
+    return build_fields
 
 
 def inside_bodies(build: Any, sizes: list[tuple[list[int], float]]) -> Any:
@@ -167,7 +211,7 @@ def main(argv: list[str]) -> int:
     mesh_worker.load_geometry = checked(mesh_worker.load_geometry, reference, scaling)
     # ClearFEA's local sizes on bodies, inside the bodies only.
     sizes = [(list(item["bodies"]), float(item["size"])) for item in ours.get("bodySizes", [])]
-    mesh_worker.build_fields = inside_bodies(mesh_worker.build_fields, sizes)
+    mesh_worker.build_fields = inside_bodies(sampled_as_before(mesh_worker.build_fields), sizes)
     mesh_worker.apply_global = no_point_sizes(mesh_worker.apply_global)
     mesh_worker.main(str(job_dir))
     return 0
