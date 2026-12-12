@@ -516,7 +516,7 @@ class _Builder:
                     "the gate only when curved; "
                     f"{curving.over_limit:,} kept their curved edges because straightening them "
                     "would move a boundary node farther than a fifth of its edge or 0.5 % of its "
-                    "body's diagonal; the largest move of a boundary node is "
+                    "body's diagonal, whichever is smaller; the largest move of a boundary node is "
                     f"{self.si(curving.largest_boundary_move, 'length')}."
                 )
             )

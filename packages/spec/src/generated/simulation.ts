@@ -1347,7 +1347,10 @@ export interface MeshQuality {
    * Every metric per element shape (SPEC 4.4, 4.11; M20.9a); absent for meshes made before it.
    */
   metrics?: MeshMetric[];
-  curving?: MeshCurving;
+  /**
+   * What SPEC 4.11's curving rule did to the quadratic tetrahedra (M20.9a); null for a first-order mesh, which is not curved; absent for meshes made before it.
+   */
+  curving?: MeshCurving | null;
 }
 /**
  * SPEC 4.3's quality gate (M20.9a, ADR-232); absent for meshes made before it, which were not graded.
@@ -1409,7 +1412,10 @@ export interface MeshMetric {
   }[];
 }
 /**
- * What SPEC 4.11's curving rule did to the quadratic tetrahedra (M20.9a); absent for meshes made before it.
+ * SPEC 4.11's curving rule (M20.9a): quadratic tetrahedra curved onto the model, those given straight edges again because they would fail the gate only when curved, those kept curved because a boundary mid-side node would have moved farther than allowed (a fifth of its edge and 0.5 percent of its body's diagonal), and the largest move of a boundary node, in m.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshCurving".
  */
 export interface MeshCurving {
   curved: number;
@@ -1431,18 +1437,6 @@ export interface MeshGate1 {
    */
   warnedElements: number;
   rules: MeshGateRule[];
-}
-/**
- * SPEC 4.11's curving rule (M20.9a): quadratic tetrahedra curved onto the model, those given straight edges again because they would fail the gate only when curved, those kept curved because a boundary mid-side node would have moved farther than allowed (a fifth of its edge and 0.5 percent of its body's diagonal), and the largest move of a boundary node, in m.
- *
- * This interface was referenced by `Simulation`'s JSON-Schema
- * via the `definition` "MeshCurving".
- */
-export interface MeshCurving1 {
-  curved: number;
-  straightened: number;
-  overLimit: number;
-  largestBoundaryMove: number;
 }
 /**
  * Result summary of a succeeded mesh job.

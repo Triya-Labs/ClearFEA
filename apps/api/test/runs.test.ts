@@ -2054,6 +2054,16 @@ describe("the mesh's quality gate (M20.9a, ADR-232)", () => {
     expect(run.mesh.warningsAcknowledged).toBeUndefined();
   });
 
+  it("takes a first-order mesh's result, which has no curving record, as the worker sends it", async () => {
+    const id = await simulation();
+    await requestMesh(id);
+    const linear = graded("pass");
+    await runMesh({ ...linear, order: 1, quality: { ...linear.quality, curving: null } });
+    const response = await startRun(id);
+    expect(response.status, await response.clone().text()).toBe(201);
+    expect((await runOf(response)).mesh.verdict).toBe("pass");
+  });
+
   it("does not hold a mesh made before the gate", async () => {
     const id = await meshed();
     const response = await startRun(id);

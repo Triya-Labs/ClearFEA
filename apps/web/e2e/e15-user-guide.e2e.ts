@@ -15,7 +15,7 @@ import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { GUIDE_PICTURE_TYPE, type GuidePicture } from "./guidePictures";
-import { newProject, userMenu } from "./home";
+import { newProject, readyToRun, userMenu } from "./home";
 
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
 const WRITE = process.env.CLEARFEA_WRITE_GUIDE === "1";
@@ -100,7 +100,8 @@ test("E-15: the user guide's walk, from a visitor's start page through the tutor
   });
 
   await test.step("the tour: Run gives bob's own result, then the report", async () => {
-    await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: /^Run( again)?$/ }).click();
+    // The tutorial plate's mesh warns (M20.9a): bob reads the warnings and acknowledges them.
+    await (await readyToRun(page.getByRole("region", { name: "Solver", exact: true }))).click();
     await expect(switcherTab(page, "Results")).toHaveAttribute("aria-selected", "true", { timeout: 180_000 });
     await expect(next).toBeEnabled();
     const max = page.locator(".viewer-marker-max");

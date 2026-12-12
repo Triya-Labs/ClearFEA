@@ -2137,7 +2137,7 @@ class MeshQuality(BaseModel):
     """
     curving: MeshCurving | None = None
     """
-    What SPEC 4.11's curving rule did to the quadratic tetrahedra (M20.9a); absent for meshes made before it.
+    What SPEC 4.11's curving rule did to the quadratic tetrahedra (M20.9a); null for a first-order mesh, which is not curved; absent for meshes made before it.
     """
 
 

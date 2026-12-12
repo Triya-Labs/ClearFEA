@@ -87,7 +87,7 @@ export function stepCard(step: FirstRunStep, run: TourRun): StepCard {
     case "run":
       return {
         title: "Press Run",
-        text: "The panel on the right gives the run's estimate. Press Run there to solve the plate on the server; the tour waits for it.",
+        text: "The panel on the right gives the run's estimate. Press Run there to solve the plate on the server; the tour waits for it. If the panel lists warnings about the mesh's quality, read them and tick the box above Run first.",
         waiting: run === "none" ? "Press Run on the right to go on." : null,
       };
     case "result":
