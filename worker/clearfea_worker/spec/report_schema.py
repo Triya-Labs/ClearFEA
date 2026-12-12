@@ -241,57 +241,21 @@ class ReportGeometry(BaseModel):
     unit: str | None
 
 
-class ReportJobParams(BaseModel):
+type Step = Annotated[str, Field(max_length=64, min_length=1)]
+
+
+class ReportPreparation(BaseModel):
     """
-    Parameters of a report job (M7.3, ADR-077), built by the API when the report is asked for from the run's frozen record, the simulation's saved report options and the user's company name and logo. The job downloads the figures, the logo, the topology.json of the run's preparation (found by the API from the run, M20.3d) and the run's solver.log, and uploads report.docx and report.pdf (M7.4). run and meshQuality are a RunView and a MeshQuality of simulation.schema.json, which the job checks against that schema.
+    A preparation as the report names it (M20.9b): its number, the name its user gave it (null without one; it is then called by its number and last step) and the kinds of its recipe's steps in order (PrepStepKind of prep-recipe.schema.json; none for the model as imported).
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    run_id: Annotated[str, Field(alias="runId", min_length=1)]
-    generated_at: Annotated[str, Field(alias="generatedAt", min_length=10)]
-    """
-    When the report was asked for (UTC, ISO 8601); its date is the report's date.
-    """
-    unit_system: Annotated[str, Field(alias="unitSystem", max_length=50, min_length=1)]
-    """
-    Id of the unit system in packages/spec/units.json that every value prints in (M7.6).
-    """
-    sections: list[ReportSection]
-    """
-    The sections to print, in printing order.
-    """
-    title_block: Annotated[TitleBlock, Field(alias="titleBlock")]
-    company_name: Annotated[ReportText, Field(alias="companyName")]
-    logo: ReportLogo | None
-    """
-    The user's logo, downloaded as logo; null when they have none.
-    """
-    project_name: Annotated[str, Field(alias="projectName")]
-    simulation_name: Annotated[str, Field(alias="simulationName")]
-    geometry: ReportGeometry
-    run: dict[str, Any]
-    """
-    The run as its owner sees it (RunView in simulation.schema.json); it has succeeded.
-    """
-    mesh_quality: Annotated[dict[str, Any] | None, Field(alias="meshQuality")]
-    """
-    The quality summary of the run's mesh (MeshQuality in simulation.schema.json); null for meshes made before M2.8.
-    """
-    figures: Annotated[list[ReportJobFigure], Field(max_length=1000)]
-    """
-    The run's stored figures in order, without those of sections not printed.
-    """
-    statements: list[ReportJobText]
-    """
-    The standing statements, in printing order.
-    """
-    notes: list[ReportJobText]
-    """
-    The notes the run's frozen setup calls for, in printing order.
-    """
+    number: Annotated[int, Field(ge=1)]
+    name: str | None
+    steps: Annotated[list[Step], Field(max_length=1000)]
 
 
 class ReportJobResult(BaseModel):
@@ -351,4 +315,61 @@ class RunReportResponse(BaseModel):
     wait: dict[str, Any] | None = None
     """
     On GET while the report job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112).
+    """
+
+
+class ReportJobParams(BaseModel):
+    """
+    Parameters of a report job (M7.3, ADR-077), built by the API when the report is asked for from the run's frozen record, the simulation's saved report options and the user's company name and logo. The job downloads the figures, the logo, the topology.json of the run's preparation (found by the API from the run, M20.3d) and the run's solver.log, and uploads report.docx and report.pdf (M7.4). run and meshQuality are a RunView and a MeshQuality of simulation.schema.json, which the job checks against that schema.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    run_id: Annotated[str, Field(alias="runId", min_length=1)]
+    generated_at: Annotated[str, Field(alias="generatedAt", min_length=10)]
+    """
+    When the report was asked for (UTC, ISO 8601); its date is the report's date.
+    """
+    unit_system: Annotated[str, Field(alias="unitSystem", max_length=50, min_length=1)]
+    """
+    Id of the unit system in packages/spec/units.json that every value prints in (M7.6).
+    """
+    sections: list[ReportSection]
+    """
+    The sections to print, in printing order.
+    """
+    title_block: Annotated[TitleBlock, Field(alias="titleBlock")]
+    company_name: Annotated[ReportText, Field(alias="companyName")]
+    logo: ReportLogo | None
+    """
+    The user's logo, downloaded as logo; null when they have none.
+    """
+    project_name: Annotated[str, Field(alias="projectName")]
+    simulation_name: Annotated[str, Field(alias="simulationName")]
+    geometry: ReportGeometry
+    run: dict[str, Any]
+    """
+    The run as its owner sees it (RunView in simulation.schema.json); it has succeeded.
+    """
+    mesh_quality: Annotated[dict[str, Any] | None, Field(alias="meshQuality")]
+    """
+    The quality summary of the run's mesh (MeshQuality in simulation.schema.json); null for meshes made before M2.8.
+    """
+    figures: Annotated[list[ReportJobFigure], Field(max_length=1000)]
+    """
+    The run's stored figures in order, without those of sections not printed.
+    """
+    statements: list[ReportJobText]
+    """
+    The standing statements, in printing order.
+    """
+    notes: list[ReportJobText]
+    """
+    The notes the run's frozen setup calls for, in printing order.
+    """
+    preparation: ReportPreparation | None = None
+    """
+    The preparation the run's mesh was made from, for the mesh section's preparation notes (SPEC 12.2, M20.9b); absent for a mesh of no preparation and in jobs queued before M20.9b.
     """

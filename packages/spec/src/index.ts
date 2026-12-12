@@ -132,6 +132,7 @@ export {
   type MeshSizingSet,
   meshSizeText,
   meshMethodSet,
+  meshRepairSet,
   meshSizingSet,
   PRESET_NAMES,
   PRESET_SETTINGS,

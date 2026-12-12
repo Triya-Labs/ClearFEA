@@ -15,6 +15,7 @@ import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { reportFilename } from "../src/routes/reports";
 import { userProject } from "../src/db/projects";
+import { firstPreparationStatements } from "../src/db/preparations";
 import { repairSpaces } from "../src/db/spaces";
 
 const TOKEN = "test-worker-token";
@@ -212,6 +213,40 @@ describe("a run's report", () => {
       "upload report.docx",
       "upload report.pdf",
     ]);
+  });
+
+  it("names the mesh's preparation and carries what automatic repair did (M20.9b)", async () => {
+    // A first preparation for the geometry, named by its user, and the run's mesh made on it with repair.
+    const space = (await env.DB.prepare("SELECT space_id AS s FROM geometries WHERE id = ?").bind(geometryId).first<{ s: string }>())?.s ?? "";
+    await env.DB.batch(firstPreparationStatements(env.DB, geometryId, space));
+    const preparation = await env.DB.prepare("SELECT id FROM preparations WHERE geometry_id = ?").bind(geometryId).first<{ id: string }>();
+    const record = { mode: "automatic", outcome: "nothing_to_repair", tetrahedra: 40, before: 0, after: 0, notes: [] };
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO preparation_names (preparation_id, owner_id, space_id, name) VALUES (?, ?, ?, 'As drawn')").bind(
+        preparation?.id,
+        aliceId,
+        space,
+      ),
+      env.DB.prepare("UPDATE meshes SET preparation_id = ?, quality = json_set(quality, '$.repair', json(?))").bind(
+        preparation?.id,
+        JSON.stringify(record),
+      ),
+    ]);
+    expect((await call("POST", `/api/runs/${runId}/report`, { cookie: alice })).status).toBe(202);
+    const job = await claimReport();
+    const checked = validateReportJobParams(job.params);
+    if (!checked.ok) throw new Error(checked.errors.join(" "));
+    expect(checked.value.preparation).toEqual({ number: 1, name: "As drawn", steps: [] });
+    expect((checked.value.run as { mesh: { repair?: unknown } }).mesh.repair).toEqual(record);
+    expect((checked.value.meshQuality as { repair?: unknown }).repair).toEqual(record);
+    // The run's own record says the same.
+    const run = (await (await call("GET", `/api/runs/${runId}`, { cookie: alice })).json()) as { run: { mesh: { repair?: unknown } } };
+    expect(run.run.mesh.repair).toEqual(record);
+  });
+
+  it("names no preparation for a mesh of none", async () => {
+    expect((await call("POST", `/api/runs/${runId}/report`, { cookie: alice })).status).toBe(202);
+    expect((await claimReport()).params).not.toHaveProperty("preparation");
   });
 
   it("prints the saved options, unit system and branding, without figures of sections left out", async () => {

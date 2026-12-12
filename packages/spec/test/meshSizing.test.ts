@@ -6,6 +6,7 @@ import fixture from "../fixtures/simulation-v1.json";
 import {
   meshMadeWith,
   meshMethodSet,
+  meshRepairSet,
   meshSettingsText,
   meshSizeText,
   meshSizingSet,
@@ -261,5 +262,55 @@ describe("the method set (M20.8a)", () => {
     expect(validateSimulationSpec(raw).ok).toBe(false);
     raw.mesh.throughThickness = 4;
     expect(validateSimulationSpec(raw).ok).toBe(true);
+  });
+});
+
+describe("automatic repair (M20.9b, ADR-236)", () => {
+  const where = { geometryId: "g1", scaling: 0.001 };
+
+  it("is asked for when the setting is Automatic, with the target only where it was entered", () => {
+    // A setup without the setting is meshed as before M20.9b (ADR-236 item 1).
+    expect(meshRepairSet({ size: mm(5) })).toEqual({});
+    expect(meshRepairSet({ size: mm(5), repair: { mode: "automatic" } })).toEqual({ repair: { mode: "automatic" } });
+    expect(meshRepairSet({ size: mm(5), repair: { mode: "automatic", targetSicn: 0.05, targetEdgeRatio: 20 } })).toEqual({
+      repair: { mode: "automatic", targetSicn: 0.05, targetEdgeRatio: 20 },
+    });
+    expect(meshRepairSet({ size: mm(5), repair: { mode: "off", targetSicn: 0.05 } })).toEqual({});
+  });
+
+  it("with repair off, a mesh is asked for and hashed exactly as before M20.9b", () => {
+    const s = spec();
+    // The text a mesh of these settings had before M20.9b: no repair key at all.
+    const before = meshSettingsText({ ...where, size: mm(5), order: 2, local: [] });
+    for (const mesh of [{ size: mm(5), repair: { mode: "off" as const } }, { size: mm(5) }]) {
+      s.mesh = mesh;
+      const made = meshMadeWith(s);
+      expect(made.repair).toBeUndefined();
+      expect(meshSettingsText({ ...where, ...made })).toBe(before);
+      expect(sameMeshSettings(s, { size: mm(5), order: 2, local: [] })).toBe(true);
+    }
+  });
+
+  it("makes a mesh made without repair out of date, and a different target another mesh", () => {
+    const s = spec();
+    s.mesh = { size: mm(5), repair: { mode: "automatic" } };
+    const automatic = meshSettingsText({ ...where, ...meshMadeWith(s) });
+    expect(automatic).not.toBe(meshSettingsText({ ...where, size: mm(5), order: 2, local: [] }));
+    expect(sameMeshSettings(s, { size: mm(5), order: 2, local: [] })).toBe(false);
+    expect(sameMeshSettings(s, { size: mm(5), order: 2, local: [], repair: { mode: "automatic" } })).toBe(true);
+    s.mesh = { size: mm(5), repair: { mode: "automatic", targetSicn: 0.05 } };
+    expect(meshSettingsText({ ...where, ...meshMadeWith(s) })).not.toBe(automatic);
+  });
+
+  it("holds the target to the contract's limits: never looser than SICN 0.01, edge ratio at most 30", () => {
+    const raw = JSON.parse(JSON.stringify(fixture));
+    raw.mesh.repair = { mode: "automatic", targetSicn: 0.005 };
+    expect(validateSimulationSpec(raw).ok).toBe(false);
+    raw.mesh.repair = { mode: "automatic", targetEdgeRatio: 40 };
+    expect(validateSimulationSpec(raw).ok).toBe(false);
+    raw.mesh.repair = { mode: "automatic", targetSicn: 0.02, targetEdgeRatio: 30 };
+    expect(validateSimulationSpec(raw).ok).toBe(true);
+    raw.mesh.repair = { mode: "never" };
+    expect(validateSimulationSpec(raw).ok).toBe(false);
   });
 });

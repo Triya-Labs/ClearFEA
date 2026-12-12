@@ -176,14 +176,30 @@ def run_import(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     context.set_stage("uploading")
     files.upload("topology.json", output.topology_path)
     files.upload("display.bin", output.display_path)
-    result = output.result.model_dump(mode="json", by_alias=True)
-    # A body's row leaves out what does not apply to it (MeshBody has no nulls, M20.8a).
+    return mesh_result_json(output.result)
+
+
+def mesh_result_json(made: Any) -> dict[str, Any]:
+    """An import's or a mesh's result as the job reports it: a body's row (MeshBody, M20.8a) and
+    the repair's record (MeshRepairRecord, M20.9b) leave out what does not apply to them, since
+    the schema gives them no nulls."""
+    result = made.model_dump(mode="json", by_alias=True)
     quality = result.get("quality") or {}
     if quality.get("bodies"):
         quality["bodies"] = [
             {k: v for k, v in row.items() if v is not None} for row in quality["bodies"]
         ]
+    if quality.get("repair") is not None:
+        quality["repair"] = _without_nulls(quality["repair"])
     return result
+
+
+def _without_nulls(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _without_nulls(v) for k, v in value.items() if v is not None}
+    if isinstance(value, list):
+        return [_without_nulls(v) for v in value]
+    return value
 
 
 def run_prepare(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
@@ -352,6 +368,7 @@ def mesh_controls(params: Any) -> dict[str, Any]:
     the global size (None for the maximum fineness gives), its unit for messages, the local sizes
     and the sizing set (M20.4c), and the method set (M20.8a)."""
     from .meshing.mesher import LocalSize
+    from .prep.repairing import OFF, TARGET_SICN, Repair
     from .prep.sizing import Divisions, Gap, Region, Sizing
     from .prep.sweeping import DEFAULT_THROUGH_THICKNESS, BodyChoice, Methods
     from .units import to_si
@@ -417,6 +434,14 @@ def mesh_controls(params: Any) -> dict[str, Any]:
                 for m in params.body_methods or []
             ),
             through_thickness=params.through_thickness or DEFAULT_THROUGH_THICKNESS,
+        ),
+        # Automatic repair (M20.9b); a mesh asked for without it, as before M20.9b, has none.
+        "repair": OFF
+        if params.repair is None
+        else Repair(
+            automatic=True,
+            target_sicn=params.repair.target_sicn or TARGET_SICN,
+            target_edge_ratio=params.repair.target_edge_ratio,
         ),
     }
 
@@ -485,14 +510,7 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     context.set_stage("uploading")
     files.upload("mesh.bin", output.mesh_path)
     files.upload("display.bin", output.display_path)
-    result = output.result.model_dump(mode="json", by_alias=True)
-    # A body's row leaves out what does not apply to it (MeshBody has no nulls, M20.8a).
-    quality = result.get("quality") or {}
-    if quality.get("bodies"):
-        quality["bodies"] = [
-            {k: v for k, v in row.items() if v is not None} for row in quality["bodies"]
-        ]
-    return result
+    return mesh_result_json(output.result)
 
 
 def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:

@@ -440,6 +440,16 @@ function madeWithValue(mesh: MeshMadeWith): Record<string, unknown> {
     ...(mesh.method === undefined ? {} : { method: mesh.method }),
     ...(mesh.bodyMethods === undefined ? {} : { bodyMethods: mesh.bodyMethods.map((m) => JSON.parse(canonicalJson(m))) }),
     ...(mesh.throughThickness === undefined ? {} : { throughThickness: mesh.throughThickness }),
+    // Automatic repair (M20.9b), in the form meshRepairSet writes it; absent when repair is off.
+    ...(mesh.repair === undefined
+      ? {}
+      : {
+          repair: {
+            mode: mesh.repair.mode,
+            ...(mesh.repair.targetSicn === undefined ? {} : { targetSicn: mesh.repair.targetSicn }),
+            ...(mesh.repair.targetEdgeRatio === undefined ? {} : { targetEdgeRatio: mesh.repair.targetEdgeRatio }),
+          },
+        }),
   };
 }
 
@@ -456,6 +466,8 @@ export function sameMeshSettings(spec: Pick<SimulationSpec, "mesh">, mesh: MeshM
  * 2: mesh.bin keeps the segments along each edge, which supports on edges need (ADR-105).
  * 3: meshes are made by the meshing engine through the adapter (M20.4b, ADR-223).
  * Not bumped by M20.4c: settings without the sizing set give the text, and the mesh, they gave.
+ * Not bumped by M20.9b either: automatic repair adds its key to the text, so a mesh made before it
+ * reads as one made with repair off, which is what it is.
  */
 export const MESH_SETTINGS_VERSION = 3;
 

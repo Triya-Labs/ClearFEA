@@ -260,6 +260,32 @@ export interface ReportJobParams {
    * The notes the run's frozen setup calls for, in printing order.
    */
   notes: ReportJobText[];
+  preparation?: ReportPreparation;
+}
+/**
+ * The preparation the run's mesh was made from, for the mesh section's preparation notes (SPEC 12.2, M20.9b); absent for a mesh of no preparation and in jobs queued before M20.9b.
+ */
+export interface ReportPreparation {
+  number: number;
+  name: string | null;
+  /**
+   * @maxItems 1000
+   */
+  steps: string[];
+}
+/**
+ * A preparation as the report names it (M20.9b): its number, the name its user gave it (null without one; it is then called by its number and last step) and the kinds of its recipe's steps in order (PrepStepKind of prep-recipe.schema.json; none for the model as imported).
+ *
+ * This interface was referenced by `Report`'s JSON-Schema
+ * via the `definition` "ReportPreparation".
+ */
+export interface ReportPreparation1 {
+  number: number;
+  name: string | null;
+  /**
+   * @maxItems 1000
+   */
+  steps: string[];
 }
 /**
  * Result of a succeeded report job (M7.3): the size of report.docx, the size of report.pdf printed from it (M7.4; absent from reports made before) and how many figures it placed.
@@ -326,6 +352,7 @@ export const validateReportJobFigure = validator<ReportJobFigure>(schema, "Repor
 export const validateReportJobText = validator<ReportJobText>(schema, "ReportJobText");
 export const validateReportGeometry = validator<ReportGeometry>(schema, "ReportGeometry");
 export const validateReportJobParams = validator<ReportJobParams>(schema, "ReportJobParams");
+export const validateReportPreparation = validator<ReportPreparation>(schema, "ReportPreparation");
 export const validateReportJobResult = validator<ReportJobResult>(schema, "ReportJobResult");
 export const ReportStatusValues = ["queued", "making", "succeeded", "failed"] as const satisfies readonly ReportStatus[];
 export const validateReportStatus = validator<ReportStatus>(schema, "ReportStatus");

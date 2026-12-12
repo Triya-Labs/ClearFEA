@@ -13,10 +13,12 @@ import {
   type RunReportResponse,
   runReportNotes,
   runReportStatements,
+  type ReportPreparation,
 } from "@clearfea/spec";
 import { Hono } from "hono";
 import { getGeometry, simulationGeometrySha256 } from "../db/geometries";
 import { getMesh } from "../db/meshes";
+import { preparationHistory } from "../db/preparations";
 import { titleBlockNames } from "../db/profile";
 import { getProject } from "../db/projects";
 import { getBranding, getReportOptions, listFigures } from "../db/report";
@@ -59,6 +61,7 @@ async function reportParams(db: D1Database, userId: string, run: Run): Promise<R
   if (project === null) return null;
   const projectSystem = projectUnitSystem(project);
   const options = saved?.options ?? defaultReportOptions(simulation.name, projectSystem, await titleBlockNames(db, userId));
+  const preparation = await meshPreparation(db, userId, run.spec.geometryId, mesh?.preparationId ?? null);
   const printed = new Set(options.sections);
   const shown = figures.filter((f) => (f.kind === "view" ? printed.has("results") : printed.has("loadsSupports")));
   return {
@@ -84,6 +87,30 @@ async function reportParams(db: D1Database, userId: string, run: Run): Promise<R
     })),
     statements: runReportStatements(run),
     notes: runReportNotes(run.spec).map((n) => ({ id: n.id, title: n.title, text: n.text })),
+    ...(preparation === null ? {} : { preparation }),
+  };
+}
+
+/**
+ * The preparation the run's mesh was made from, as the mesh section's preparation notes name it
+ * (SPEC 12.2, M20.9b): its number, its own name and the kinds of its steps; null for a mesh of no
+ * preparation, or of one the user can no longer read.
+ */
+async function meshPreparation(
+  db: D1Database,
+  userId: string,
+  geometryId: string,
+  preparationId: string | null,
+): Promise<ReportPreparation | null> {
+  if (preparationId === null) return null;
+  const { preparations } = await preparationHistory(db, userId, geometryId);
+  const preparation = preparations.find((p) => p.id === preparationId);
+  if (preparation === undefined) return null;
+  const recipe = preparation.recipe as { steps?: { kind: string }[] } | null;
+  return {
+    number: preparation.number,
+    name: preparation.name,
+    steps: (recipe?.steps ?? []).map((step) => step.kind),
   };
 }
 
