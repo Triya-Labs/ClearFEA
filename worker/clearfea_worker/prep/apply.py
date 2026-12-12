@@ -207,6 +207,23 @@ def separate(gmsh: Any, bodies: Sequence[int]) -> list[int]:
     return copies
 
 
+def _not_shared(gmsh: Any, bodies: Sequence[int], what: str) -> None:
+    """Refuses a step that would give ``bodies`` faces of their own again where an earlier
+    share-topology step made a face of two bodies (M20.6b): the group would silently be bonded
+    instead."""
+    inside = set(bodies)
+    for _, face in gmsh.model.getEntities(2):
+        owners = sorted({int(b) for b in gmsh.model.getAdjacencies(2, face)[0]})
+        if len(owners) > 1 and inside & set(owners):
+            body = min(inside & set(owners))
+            other = next(b for b in owners if b != body)
+            raise StepFailed(
+                f"Body {body} shares a face with body {other} (share topology, an earlier step). "
+                f"{what} would give it faces of its own again, so the two would be bonded "
+                "instead of sharing the face. Put this step before the share-topology step."
+            )
+
+
 # ---- the steps ---------------------------------------------------------------------------------
 
 
@@ -219,6 +236,7 @@ def split(
     from mesh0_mesher.worker.operations import split_body
 
     tag = _resolve(step.body, rows["bodies"], diagonal, "body")
+    _not_shared(gmsh, [tag], "A split")
     operation = {
         "id": engine.id,
         "kind": "split",
@@ -255,6 +273,7 @@ def imprint(
         targets = [int(b["tag"]) for b in rows["bodies"]]
     if len(targets) < 2:
         raise StepFailed("Imprint needs at least two bodies.")
+    _not_shared(gmsh, targets, "An imprint")
     if step.tolerance >= IMPRINT_TOLERANCE_LIMIT * diagonal:
         raise StepFailed(
             f"The imprint tolerance is too large for this model: it must be under "
@@ -383,7 +402,9 @@ def share(
             if change > IMPRINT_VOLUME_RTOL:
                 raise StepFailed(
                     f"Sharing topology would change the volume of body {tag} by {change:.2g} of "
-                    "it, so the bodies of the group do not only touch. Remove the overlap first."
+                    f"it, so the bodies of group {number} do not meet exactly: they overlap, or "
+                    "leave a gap too small to see. Make them meet exactly in your CAD system, or "
+                    "leave one of them out of the group, where it stays bonded."
                 )
         shared = _shared_faces(gmsh, images)
         # Faces of two bodies of the group that lie on each other but were not made one face:

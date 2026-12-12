@@ -233,6 +233,45 @@ def test_a_group_that_cannot_share_is_refused_with_its_reason(
     assert "overlaps" in failed(folder, steps, "overlapping", share([BASE, into]))
 
 
+def test_a_later_split_or_imprint_of_a_body_that_shares_faces_is_refused(
+    folder: Path, steps: dict[str, Path]
+) -> None:
+    """A split or an imprint gives its bodies faces of their own again: after a share-topology
+    step it would quietly turn the shared face back into a bond, so it is refused with the order
+    to use instead."""
+    first = share([BASE, LUG])["steps"]
+    cut = {
+        "id": "split-1",
+        "kind": "split",
+        "body": LUG,
+        "point": [65 * MM, 0.0, 0.0],
+        "normal": [1.0, 0.0, 0.0],
+        "keep": "both",
+    }
+    imprint = {"id": "imprint-1", "kind": "imprint", "bodies": [], "tolerance": 1e-6}
+    for later in (cut, imprint):
+        out = folder / "refused" / f"later-{next(_RUNS)}"
+        made = preparing.prepare_geometry(
+            steps["two-blocks"], out, None, {"version": 1, "steps": [*first, later]}, preview=True
+        )
+        applied, refused = made.result.steps
+        assert applied.status == "applied" and refused.status == "failed"
+        assert "shares a face with body" in refused.message
+        assert "Put this step before the share-topology step" in refused.message
+
+
+def test_a_gap_too_small_to_see_is_not_called_an_overlap(folder: Path) -> None:
+    # The lug 0.1 micrometre from the base: OpenCASCADE closes it by moving a face, which the
+    # volume check sees.
+    step = _write(
+        folder / "tenth-micron.step",
+        lambda o: (o.addBox(0, 0, 0, 50, 20, 20), o.addBox(50.0001, 0, 0, 30, 20, 20)),
+    )
+    near = target(2, [65.0001 * MM, 10 * MM, 10 * MM], 30 * 20 * 20 * MM3)
+    message = failed(folder, {"tenth": step}, "tenth", share([BASE, near]))
+    assert "do not meet exactly" in message and "stays bonded" in message
+
+
 # ---- the mesh ------------------------------------------------------------------------------------
 
 

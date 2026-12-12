@@ -442,14 +442,14 @@ def sharing_bodies(mesh: VolumeMesh, cells: Cells | None = None) -> set[frozense
     """The pairs of bodies whose elements use a node in common: the bodies of a share-topology
     group, meshed with common nodes on the faces they share (M20.6b, SPEC 3.3, 7.1)."""
     cells = cells or Cells(mesh)
-    owner: dict[int, int] = {}
-    pairs: set[frozenset[int]] = set()
+    owners: dict[int, set[int]] = {}
     for tag in sorted(mesh.bodies):
         for node in cells.body_nodes(tag):
-            first = owner.setdefault(node, tag)
-            if first != tag:
-                pairs.add(frozenset((first, tag)))
-    return pairs
+            owners.setdefault(node, set()).add(tag)
+    # Every pair at a node, not only the first body's: three bodies meet at a node on an edge.
+    return {
+        frozenset((a, b)) for at in owners.values() if len(at) > 1 for a in at for b in at if a < b
+    }
 
 
 def body_groups(mesh: VolumeMesh, ties_: Sequence[Tie]) -> list[list[int]]:
