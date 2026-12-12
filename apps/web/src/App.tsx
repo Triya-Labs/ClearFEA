@@ -11,6 +11,7 @@ import {
   type IsotropicMaterial,
   type ProjectJob,
   type LocalMeshScope,
+  type MeshSettings,
   type MeshView,
   DEFAULT_SOLVER,
   DEFAULT_STOP_MULTIPLIER,
@@ -99,7 +100,7 @@ import {
   SimulationControlPanel,
 } from "./setup/RunPanel";
 import { runName, RunsPanel } from "./setup/RunsPanel";
-import { useEstimate } from "./setup/useEstimate";
+import { type BeforeGenerate, beforeGenerate, useEstimate } from "./setup/useEstimate";
 import {
   addLoad,
   addCoordinateSystem,
@@ -930,6 +931,11 @@ function Workbench({
     signedOut,
   );
   const { run } = runs;
+  /** The estimate card before Generate for mesh settings, on the simulation's preparation (M20.11). */
+  const settingsEstimate = (settings: MeshSettings | undefined): BeforeGenerate | null =>
+    setup.kind === "open" && spec !== null && settings !== undefined
+      ? beforeGenerate(settings, setup.topology, solver, specRunKind(spec))
+      : null;
   // An example opens on its stored run's results (SPEC 13.4), once, as its view "Example" shows
   // them (ADR-181); the person moves about from there. So does a copy of one just made (M19.7c),
   // whose saved views are the example's.
@@ -1781,6 +1787,7 @@ function Workbench({
           onAddLocal={addLocal}
           modelSize={setup.kind === "open" ? setup.topology.size : null}
           onShowSweepable={() => select("sweepable")}
+          estimate={settingsEstimate(meshView(spec, named).mesh)}
         />
       );
     }
@@ -1859,6 +1866,8 @@ function Workbench({
           }
           onOpen={select}
           estimate={estimate}
+          beforeGenerate={settingsEstimate(namedMeshOf(spec, chosenMeshId(spec)))}
+          meshElements={mesh?.status === "ready" && meshIsCurrent(spec, mesh) ? mesh.elementCount : null}
           solver={solver}
           meshOrder={mesh?.order ?? spec.mesh.order ?? 2}
           onSolverChange={(next) => change({ ...spec, solver: next })}

@@ -8,6 +8,43 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
+type FittedElement = Annotated[int, Field(ge=0)]
+
+
+type RangeItem = Annotated[float, Field(gt=0.0)]
+
+
+class MeshSizeLaw(BaseModel):
+    """
+    A count as the sum over the bodies of a coefficient times the body's volume over its element size cubed and one times each of its faces' areas over the face's element size squared, with coefficients for bodies of tetrahedra and for bodies swept into hexahedra. A body's element size is the largest element, or its thickness (twice its volume over its area) over the cells across a gap where proximity capture is on, the body is not swept and that is smaller; a curved face's is its radius times curvature capture's angle where that is smaller still (worker/benchmarks/solver/fit.py, size_features; packages/spec/src/estimator.ts, sizeTerms).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    tetrahedra_volume: Annotated[float, Field(alias="tetrahedraVolume", ge=0.0)]
+    """
+    Per volume over the element size cubed, for a body of tetrahedra.
+    """
+    tetrahedra_area: Annotated[float, Field(alias="tetrahedraArea", ge=0.0)]
+    """
+    Per face area over the element size squared, for a body of tetrahedra.
+    """
+    hexahedra_volume: Annotated[float, Field(alias="hexahedraVolume", ge=0.0)]
+    """
+    Per volume over the element size cubed, for a swept body; 0 for first-order meshes, which are never swept.
+    """
+    hexahedra_area: Annotated[float, Field(alias="hexahedraArea", ge=0.0)]
+    """
+    Per face area over the element size squared, for a swept body.
+    """
+    range: Annotated[list[RangeItem], Field(max_length=2, min_length=2)]
+    """
+    The ratios of measured to fitted at the low and the high end of the share.
+    """
+
+
 type FittedNode = Annotated[int, Field(ge=1)]
 
 
@@ -48,6 +85,25 @@ class PowerLaw(BaseModel):
     largest_ratio: Annotated[float, Field(alias="largestRatio", gt=0.0)]
     """
     Largest measured value over the fitted one among the measurements: how far the fit fell short at worst.
+    """
+
+
+class MeshSizeOrder(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    elements: MeshSizeLaw
+    nodes: MeshSizeLaw
+    meshes: Annotated[int, Field(ge=1)]
+    """
+    How many meshes of the corpus the laws were fitted on.
+    """
+    fitted_elements: Annotated[
+        list[FittedElement], Field(alias="fittedElements", max_length=2, min_length=2)
+    ]
+    """
+    The fewest and the most elements among those meshes.
     """
 
 
@@ -110,6 +166,29 @@ class JobSecondsByOrder(BaseModel):
     order2: PowerLaw
     """
     Ten-node tetrahedra.
+    """
+
+
+class MeshSizeModel(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    source: str
+    """
+    What the model was fitted on, for people.
+    """
+    share: Annotated[float, Field(gt=0.0, le=1.0)]
+    """
+    The share of the corpus's meshes whose ratio of measured to fitted lies inside each range.
+    """
+    order1: MeshSizeOrder
+    """
+    Meshes of 4-node tetrahedra.
+    """
+    order2: MeshSizeOrder
+    """
+    Second-order meshes: 10-node tetrahedra and, on swept bodies, 20-node hexahedra.
     """
 
 
@@ -215,4 +294,8 @@ class EstimatorTable(BaseModel):
     limit_memory_bytes: Annotated[int, Field(alias="limitMemoryBytes", ge=1)]
     """
     Memory of the machine the element limits are for (ADR-063): 16 GiB in Phase 0. A run whose mesh has more elements than its solver's limit is refused.
+    """
+    mesh_size: Annotated[MeshSizeModel, Field(alias="meshSize")]
+    """
+    The mesh-size model (M20.11, ADR-242; ADR-210 reading 11): how many elements and nodes a mesh will have before it is generated, from each body's volume, its faces' areas and radii and the sizes the mesh settings give, fitted on the committed part corpus (worker/benchmarks/solver/sizes.json). The estimate card shows the fitted count times each end of the range.
     """

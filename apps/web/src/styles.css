@@ -521,6 +521,39 @@ input[type="range"] {
   overflow-wrap: anywhere;
 }
 
+/* The estimate card (SPEC 4.6, M20.11). */
+.estimate-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  margin: 8px 0;
+}
+
+.estimate-card .pane-subtitle {
+  margin-top: 0;
+}
+
+.estimate-card .estimate-problem {
+  color: var(--warn);
+}
+
+.estimate-actual {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.estimate-actual th,
+.estimate-actual td {
+  text-align: left;
+  padding: 3px 8px 3px 0;
+  font-weight: normal;
+}
+
+.estimate-actual thead th {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
 .geometry-status {
   font-weight: 600;
 }

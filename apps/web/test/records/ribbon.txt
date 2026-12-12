@@ -41,7 +41,7 @@ workspace Prepare
   tab Mesh
     group "Mesh" (named "Mesh commands")
       command "Settings" | tooltip "Start the setup first." | icon lucide-sliders-horizontal | disabled
-      command "Estimate" | tooltip "Estimate. Not available yet." | icon lucide-calculator | greyed
+      command "Estimate" | tooltip "Start the setup first." | icon lucide-calculator | disabled
       command "Generate" | tooltip "Upload a STEP file first." | icon lucide-grid3x3 lucide-grid-3x3 | primary | disabled
       command "Convergence helper" | tooltip "Convergence helper. Planned: templates block." | icon lucide-trending-down | greyed | tag "planned"
     group "Size" (named "Size commands")
@@ -269,7 +269,7 @@ workspace Prepare
   tab Mesh
     group "Mesh" (named "Mesh commands")
       command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal
-      command "Estimate" | tooltip "Estimate. Not available yet." | icon lucide-calculator | greyed
+      command "Estimate" | tooltip "Elements, nodes, memory and time before the mesh is made" | icon lucide-calculator
       command "Generate" | tooltip "Give the mesh a size first." | icon lucide-grid3x3 lucide-grid-3x3 | primary | disabled
       command "Convergence helper" | tooltip "Convergence helper. Planned: templates block." | icon lucide-trending-down | greyed | tag "planned"
     group "Size" (named "Size commands")
@@ -519,7 +519,7 @@ workspace Prepare
   tab Mesh
     group "Mesh" (named "Mesh commands")
       command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal
-      command "Estimate" | tooltip "Estimate. Not available yet." | icon lucide-calculator | greyed
+      command "Estimate" | tooltip "Elements, nodes, memory and time before the mesh is made" | icon lucide-calculator
       command "Generate" | tooltip "Make the mesh with the settings as they are (G)" | icon lucide-grid3x3 lucide-grid-3x3 | primary
       command "Convergence helper" | tooltip "Convergence helper. Planned: templates block." | icon lucide-trending-down | greyed | tag "planned"
     group "Size" (named "Size commands")
@@ -769,7 +769,7 @@ workspace Prepare
   tab Mesh
     group "Mesh" (named "Mesh commands")
       command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal
-      command "Estimate" | tooltip "Estimate. Not available yet." | icon lucide-calculator | greyed
+      command "Estimate" | tooltip "Elements, nodes, memory and time before the mesh is made" | icon lucide-calculator
       command "Generate" | tooltip "Make the mesh with the settings as they are (G)" | icon lucide-grid3x3 lucide-grid-3x3 | primary
       command "Convergence helper" | tooltip "Convergence helper. Planned: templates block." | icon lucide-trending-down | greyed | tag "planned"
     group "Size" (named "Size commands")
@@ -1003,7 +1003,7 @@ workspace Prepare
   tab Mesh
     group "Mesh" (named "Mesh commands")
       command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal | current
-      command "Estimate" | tooltip "Estimate. Not available yet." | icon lucide-calculator | greyed
+      command "Estimate" | tooltip "Elements, nodes, memory and time before the mesh is made" | icon lucide-calculator
       command "Generate" | tooltip "Make the mesh with the settings as they are (G)" | icon lucide-grid3x3 lucide-grid-3x3 | primary
       command "Convergence helper" | tooltip "Convergence helper. Planned: templates block." | icon lucide-trending-down | greyed | tag "planned"
     group "Size" (named "Size commands")
@@ -1259,7 +1259,7 @@ workspace Prepare
   tab Mesh
     group "Mesh" (named "Mesh commands")
       command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal
-      command "Estimate" | tooltip "Estimate. Not available yet." | icon lucide-calculator | greyed
+      command "Estimate" | tooltip "Elements, nodes, memory and time before the mesh is made" | icon lucide-calculator
       command "Generate" | tooltip "Make the mesh with the settings as they are (G)" | icon lucide-grid3x3 lucide-grid-3x3 | primary
       command "Convergence helper" | tooltip "Convergence helper. Planned: templates block." | icon lucide-trending-down | greyed | tag "planned"
     group "Size" (named "Size commands")

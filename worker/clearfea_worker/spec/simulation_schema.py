@@ -1611,6 +1611,10 @@ class RunUsage(BaseModel):
     )
     seconds: Annotated[int, Field(ge=0)]
     counted: bool
+    peak_memory_bytes: Annotated[int | None, Field(alias="peakMemoryBytes", ge=0)] = None
+    """
+    The solver's peak memory as the solve job measured it, for the estimate against actual (SPEC 4.6, 15.3; M20.11); absent when the job did not report one.
+    """
 
 
 class SizeEstimate(BaseModel):

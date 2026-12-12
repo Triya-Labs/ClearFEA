@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The estimate card of SPEC 4.6 (M20.11, ADR-242; ADR-210 reading 11). Before Generate: the
+// element and node range from the mesh settings and the preparation's bodies, the degrees of
+// freedom, the memory band, the time band and the solver time expected; the mesh job's own time
+// reads "not measured yet" until the estimator has rows for it (M23.3). Before Run: the same from
+// the mesh's own counts, as the API estimates them. After a run: the estimate against what the
+// run used (SPEC 15.3). The lane line, and the refusal over the standard lane, arrive with M23.2.
+
+import { actualRatio, type CountRange, dofsPerNode, type ElementOrder, type RunEstimate, type RunView } from "@clearfea/spec";
+import { duration, memory } from "../billing/estimate";
+import { WithHelp } from "./help";
+import type { BeforeGenerate } from "./useEstimate";
+
+const count = (n: number) => n.toLocaleString("en-US");
+
+/** A count range in words: "21,000 to 38,000", or one figure when both ends round alike. */
+export function countRange(range: CountRange): string {
+  return range.low === range.high ? `about ${count(range.low)}` : `${count(range.low)} to ${count(range.high)}`;
+}
+
+/** A band written with `write`: "about 4 s to 9 s", or "about 4 s" when both ends read alike. */
+export function band(range: CountRange, write: (n: number) => string): string {
+  const low = write(range.low);
+  const high = write(range.high);
+  return low === high ? `about ${low}` : `about ${low} to ${high}`;
+}
+
+const ORDER_WORDS: Record<ElementOrder, string> = { 1: "4-node", 2: "second-order" };
+
+/** Where the range before Generate comes from, in one line. */
+function rangeSource(estimate: BeforeGenerate): string {
+  const swept =
+    estimate.swept === 0
+      ? ""
+      : ` ${estimate.swept === 1 ? "One body is" : `${estimate.swept} bodies are`} counted as swept into hexahedra; a body that gets tetrahedra instead has more elements.`;
+  return (
+    `Estimated from the bodies' volumes and areas and the largest element of the settings, by a formula fitted on ClearFEA's test parts; ` +
+    `most of their meshes fall inside the range. Parts with many small holes, fillets or steps can mesh finer, and thin strips or slender beams coarser.${swept}`
+  );
+}
+
+/**
+ * The card before Generate. `mesh` is the mesh made with these settings, when there is one, so
+ * the range can be read against it.
+ */
+export function GenerateEstimate({
+  estimate,
+  mesh = null,
+}: {
+  estimate: BeforeGenerate;
+  mesh?: { elements: number; nodes: number } | null;
+}) {
+  const { size, bands } = estimate;
+  return (
+    <section className="estimate-card" aria-label="Estimate before the mesh is made" data-testid="estimate-before-generate">
+      <WithHelp topic="estimate" label="Estimate">
+        <h3 className="pane-subtitle">Estimate</h3>
+      </WithHelp>
+      <dl className="geometry-facts">
+        <dt>Elements</dt>
+        <dd data-testid="estimate-elements">
+          {countRange(size.elements)} {ORDER_WORDS[estimate.order]}
+          {mesh !== null && <span className="field-hint"> · this mesh: {count(mesh.elements)}</span>}
+        </dd>
+        <dt>Nodes</dt>
+        <dd data-testid="estimate-nodes">
+          {countRange(size.nodes)}
+          {mesh !== null && <span className="field-hint"> · this mesh: {count(mesh.nodes)}</span>}
+        </dd>
+        <dt>Degrees of freedom</dt>
+        <dd>{countRange(estimate.dofs)}</dd>
+        {bands !== null && (
+          <>
+            <dt>Solver memory</dt>
+            <dd>{band(bands.memoryBytes, memory)} at its peak</dd>
+            <dt>Time</dt>
+            <dd>
+              meshing not measured yet; solving {band(bands.seconds, duration)}
+            </dd>
+            <dt>Solver time</dt>
+            <dd data-testid="estimate-solver-time">{band(bands.seconds, duration)}</dd>
+          </>
+        )}
+      </dl>
+      {estimate.problem !== null && (
+        <p className="field-hint estimate-problem" role="note">
+          {estimate.problem}
+        </p>
+      )}
+      {/* Once the mesh is made its own count says whether the solver takes it. */}
+      {estimate.problem === null && estimate.caution !== null && mesh === null && (
+        <p className="field-hint estimate-problem" role="note">
+          {estimate.caution}
+        </p>
+      )}
+      <p className="field-hint">{rangeSource(estimate)}</p>
+      {estimate.notCounted.length > 0 && (
+        <p className="field-hint">Not counted: {estimate.notCounted.join(" and ")}; they add elements.</p>
+      )}
+      {(size.extrapolated || bands?.extrapolated) && (
+        <p className="field-hint">
+          The mesh is larger than any the estimate was measured on, so the range is less certain.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The figures before Run, from the mesh's own counts (ADR-049): the API's estimate, with the
+ * mesh's elements and the degrees of freedom beside it.
+ */
+export function RunEstimateFacts({ estimate, elements }: { estimate: RunEstimate; elements: number | null }) {
+  const dofs = estimate.nodes * dofsPerNode(estimate.analysis ?? "linear_static");
+  return (
+    <dl className="geometry-facts" data-testid="estimate-before-run">
+      {elements !== null && (
+        <>
+          <dt>Elements</dt>
+          <dd>{count(elements)}</dd>
+        </>
+      )}
+      <dt>Nodes</dt>
+      <dd>{count(estimate.nodes)}</dd>
+      <dt>Degrees of freedom</dt>
+      <dd>{count(dofs)}</dd>
+      <dt>Solver memory</dt>
+      <dd>about {memory(estimate.memoryBytes)} at its peak</dd>
+      <dt>Time</dt>
+      <dd>about {duration(estimate.seconds)} solving</dd>
+      <dt>Solver time</dt>
+      <dd data-testid="estimate-solver-time">about {duration(estimate.seconds)}</dd>
+    </dl>
+  );
+}
+
+/** A ratio of actual to estimate as people read it: "1.3 ×". */
+function ratioText(ratio: number | null): string {
+  return ratio === null ? "–" : `${ratio} ×`;
+}
+
+/**
+ * Estimate against actual on a finished run (SPEC 4.6, 15.3): the solver time and peak memory
+ * estimated when it started beside what it used, and the ratio of the two. Both are stored for
+ * the estimator's telemetry (17.8): the estimate on the run, what it used on its job.
+ */
+export function ActualAgainstEstimate({ run }: { run: Pick<RunView, "estimate" | "usage" | "status"> }) {
+  const { estimate, usage } = run;
+  if (estimate === null || usage === null) return null;
+  const peak = usage.peakMemoryBytes ?? null;
+  // A run that did not finish (failed, cancelled, stopped at its stop limit) used only part of
+  // what the estimate was for: its ratio would read as an error of the estimator.
+  const finished = run.status === "succeeded";
+  const timeRatio = finished ? actualRatio(usage.seconds, estimate.seconds) : null;
+  const memoryRatio = finished ? actualRatio(peak, estimate.memoryBytes) : null;
+  return (
+    <section aria-label="Estimate against actual" data-testid="estimate-against-actual">
+      <h3 className="pane-subtitle">Estimate against actual</h3>
+      <table className="estimate-actual">
+        <thead>
+          <tr>
+            <th scope="col" />
+            <th scope="col">Estimated</th>
+            <th scope="col">Used</th>
+            <th scope="col">Actual ÷ estimate</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Solver time</th>
+            <td>{duration(estimate.seconds)}</td>
+            <td>{`${count(usage.seconds)} s`}</td>
+            <td data-testid="time-ratio">{ratioText(timeRatio)}</td>
+          </tr>
+          <tr>
+            <th scope="row">Peak memory</th>
+            <td>{memory(estimate.memoryBytes)}</td>
+            <td>{peak === null ? "not measured" : memory(peak)}</td>
+            <td data-testid="memory-ratio">{ratioText(memoryRatio)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="field-hint">
+        Estimated for the mesh's {count(estimate.nodes)} nodes by estimator version {estimate.estimator}. Both figures are
+        kept with the run for refitting the estimator.
+      </p>
+      {!finished && (
+        <p className="field-hint" data-testid="estimate-not-finished">
+          The run ended before the solver finished, so what it used is not set against the estimate.
+        </p>
+      )}
+    </section>
+  );
+}

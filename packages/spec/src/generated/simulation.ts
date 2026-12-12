@@ -2283,6 +2283,10 @@ export interface RunReclassified {
 export interface RunUsage {
   seconds: number;
   counted: boolean;
+  /**
+   * The solver's peak memory as the solve job measured it, for the estimate against actual (SPEC 4.6, 15.3; M20.11); absent when the job did not report one.
+   */
+  peakMemoryBytes?: number;
 }
 /**
  * Whether a run fits one machine size (M2.12, ADR-049). Sizes are internal: the user interface does not show them (SPEC 15.4).

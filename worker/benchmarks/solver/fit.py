@@ -20,6 +20,12 @@ gives the mesh's two parts (for memory the line through the fewest and the most,
 least-squares line through every row of the mesh, M12.6), and each part is fitted as a power
 law over the meshes. Modal element limits are for the most modes a setup may
 ask for, so they hold for every modal run.
+
+Since M20.11 (ADR-242) it also fits the mesh-size model the estimate card gives its element and
+node range by before Generate, from the corpus meshes of ``sizes.py`` (``sizes.json``): per
+element order, elements and nodes are each a sum of four terms (``size_features``) with
+coefficients none of which is negative, fitted by relative least squares, and the range is the
+2.5th to the 90th percentile of measured over fitted.
 """
 
 import argparse
@@ -30,6 +36,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 STEPS = HERE / "steps.json"
+SIZES = HERE / "sizes.json"
 ESTIMATOR = HERE.parents[2] / "packages" / "spec" / "estimator.json"
 
 #: Factor on the fitted peak memory a machine size must hold before it is recommended; covers
@@ -261,16 +268,151 @@ def fit(steps: dict) -> dict:
     }
 
 
-def table(steps: dict, current: dict | None) -> dict:
+#: The terms of the mesh-size model (M20.11, ADR-242), in the order the coefficients are fitted:
+#: per body, its volume over its element size cubed and its faces' areas over theirs squared, for
+#: tetrahedra and, by second-order meshes only, for 20-node hexahedra (``size_features``).
+SIZE_TERMS = ("tetrahedraVolume", "tetrahedraArea", "hexahedraVolume", "hexahedraArea")
+#: The quantiles of measured over fitted at the two ends of the mesh-size model's range. The low
+#: tail is narrow: the terms over-count thin and slender bodies, and a mesh below the range reads as
+#: a surprise the card did not warn of; the high tail is wider, since parts with small features the
+#: terms do not see mesh much finer. The range holds the share between them.
+SIZE_RANGE_TAILS = (0.025, 0.9)
+SIZE_RANGE_QUANTILE = SIZE_RANGE_TAILS[1] - SIZE_RANGE_TAILS[0]
+
+
+def size_features(row: dict) -> list[float]:
+    """A mesh's four terms. A body's element size is the largest element, or its thickness (twice
+    its volume over its area) where that is smaller, as proximity capture puts one element across
+    a thin wall; a curved face's is its radius times the curvature angle where that is smaller
+    still, as curvature capture refines it. The terms are each body's volume over its size cubed
+    and each of its faces' areas over the face's size squared, summed by the element the body was
+    meshed with. packages/spec/src/estimator.ts works out the same terms from the mesh settings."""
+    h = row["maxSizeMetres"]
+    angle = math.radians(row["curvatureAngle"])
+    features = [0.0, 0.0, 0.0, 0.0]
+    sizes: dict[int, float] = {}
+    hexahedra: dict[int, bool] = {}
+    for body in row["bodies"]:
+        tag = body["tag"]
+        hexahedra[tag] = body["element"] == "C3D20"
+        thickness = 2 * body["volume"] / body["area"] if body["area"] > 0 else h
+        # A swept body's cross-section is meshed at the largest element and its length divided
+        # by it too: proximity capture does not reach it (elements through the thickness do).
+        sizes[tag] = h if hexahedra[tag] else min(h, thickness)
+        features[2 if hexahedra[tag] else 0] += body["volume"] / sizes[tag] ** 3
+    for face in row["faces"]:
+        for tag in face["bodies"]:
+            if tag not in sizes:
+                continue
+            size = sizes[tag]
+            if face["radius"] is not None:
+                size = min(size, face["radius"] * angle)
+            features[3 if hexahedra[tag] else 1] += face["area"] / size**2
+    return features
+
+
+def least_squares(rows: list[list[float]], targets: list[float]) -> list[float]:
+    """Coefficients c, none negative, that make every sum(c x) closest to its target relatively:
+    least squares on (sum(c x) / y - 1). A coefficient the fit would make negative is left at
+    zero and the rest fitted again; a term no row has is zero."""
+    free = [k for k in range(len(rows[0])) if any(row[k] > 0 for row in rows)]
+    while True:
+        scaled = [[row[k] / y for k in free] for row, y in zip(rows, targets, strict=True)]
+        n = len(free)
+        a = [[sum(r[i] * r[j] for r in scaled) for j in range(n)] for i in range(n)]
+        b = [sum(r[i] for r in scaled) for i in range(n)]
+        # Gaussian elimination with partial pivoting: at most four unknowns.
+        for i in range(n):
+            pivot = max(range(i, n), key=lambda k, i=i: abs(a[k][i]))
+            a[i], a[pivot] = a[pivot], a[i]
+            b[i], b[pivot] = b[pivot], b[i]
+            for k in range(i + 1, n):
+                factor = a[k][i] / a[i][i]
+                a[k] = [x - factor * y for x, y in zip(a[k], a[i], strict=True)]
+                b[k] -= factor * b[i]
+        solved = [0.0] * n
+        for i in reversed(range(n)):
+            solved[i] = (b[i] - sum(a[i][j] * solved[j] for j in range(i + 1, n))) / a[i][i]
+        negative = [free[i] for i in range(n) if solved[i] < 0]
+        if not negative:
+            out = [0.0] * len(rows[0])
+            for i, k in enumerate(free):
+                out[k] = solved[i]
+            return out
+        free = [k for k in free if k not in negative]
+
+
+def quantile(values: list[float], share: float) -> float:
+    """The value below which ``share`` of ``values`` lie, by linear interpolation."""
+    ordered = sorted(values)
+    at = share * (len(ordered) - 1)
+    low = math.floor(at)
+    high = min(low + 1, len(ordered) - 1)
+    return ordered[low] + (ordered[high] - ordered[low]) * (at - low)
+
+
+def fit_mesh_size(sizes: dict) -> dict:
+    """The mesh-size model (M20.11, ADR-242): per element order, elements and nodes as a sum of
+    the four terms of ``size_features`` with fitted coefficients, and the range of measured over
+    fitted between the quantiles SIZE_RANGE_TAILS of the corpus's meshes."""
+    model: dict[str, dict] = {}
+    for order in (1, 2):
+        rows = [row for row in sizes["runs"] if row["order"] == order]
+        if len(rows) < 8:
+            raise SystemExit(f"sizes.json needs at least eight meshes of order {order}.")
+        features = [size_features(row) for row in rows]
+        fitted: dict[str, dict] = {}
+        for quantity in ("elements", "nodes"):
+            measured = [float(row[quantity]) for row in rows]
+            coefficients = least_squares(features, measured)
+            ratios = [
+                y / sum(c * x for c, x in zip(coefficients, f, strict=True))
+                for f, y in zip(features, measured, strict=True)
+            ]
+            fitted[quantity] = {
+                **{
+                    term: float(f"{c:.6g}")
+                    for term, c in zip(SIZE_TERMS, coefficients, strict=True)
+                },
+                "range": [
+                    float(f"{quantile(ratios, SIZE_RANGE_TAILS[0]):.3g}"),
+                    float(f"{quantile(ratios, SIZE_RANGE_TAILS[1]):.3g}"),
+                ],
+            }
+        elements = [row["elements"] for row in rows]
+        model[f"order{order}"] = {
+            **fitted,
+            "meshes": len(rows),
+            "fittedElements": [min(elements), max(elements)],
+        }
+    finenesses = [str(f) for f in sorted({row["fineness"] for row in sizes["runs"]})]
+    listed = (
+        ", ".join(finenesses[:-1]) + " and " + finenesses[-1]
+        if len(finenesses) > 1
+        else finenesses[0]
+    )
+    return {
+        "source": "worker/benchmarks/solver/sizes.json, the committed part corpus meshed at "
+        + f"finenesses {listed}",
+        "share": SIZE_RANGE_QUANTILE,
+        **model,
+    }
+
+
+def table(steps: dict, current: dict | None, sizes: dict | None = None) -> dict:
     """The full estimator.json: the fit, with the version bumped when the fit changed."""
     fitted = fit(steps)
+    if sizes is not None:
+        fitted["meshSize"] = fit_mesh_size(sizes)
     version = 1
     if current is not None:
         same = all(current.get(key) == value for key, value in fitted.items())
         version = current["version"] if same else current["version"] + 1
     return {
         "version": version,
-        "source": "worker/benchmarks/solver/steps.json, fitted by worker/benchmarks/solver/fit.py",
+        "source": "worker/benchmarks/solver/steps.json"
+        + (" and sizes.json" if sizes is not None else "")
+        + ", fitted by worker/benchmarks/solver/fit.py",
         **fitted,
     }
 
@@ -280,11 +422,13 @@ def main() -> int:
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     steps = json.loads(STEPS.read_text())
+    sizes = json.loads(SIZES.read_text())
     current = json.loads(ESTIMATOR.read_text()) if ESTIMATOR.exists() else None
-    new = table(steps, current)
+    new = table(steps, current, sizes)
     if args.check:
         if new != current:
-            print(f"{ESTIMATOR} is not the fit of {STEPS}; run fit.py.", file=sys.stderr)
+            message = f"{ESTIMATOR} is not the fit of {STEPS} and {SIZES}; run fit.py."
+            print(message, file=sys.stderr)
             return 1
         return 0
     ESTIMATOR.write_text(json.dumps(new, indent=2) + "\n")
@@ -299,6 +443,9 @@ def main() -> int:
                     f"time {model['jobSecondsPerMode']}"
                 )
             print(f"  most elements in {LIMIT_MEMORY_BYTES / 2**30:g} GiB: {model['maxElements']}")
+    for order in ("order1", "order2"):
+        size = new["meshSize"][order]
+        print(f"mesh size {order}: elements {size['elements']}, nodes {size['nodes']}")
     print(f"wrote {ESTIMATOR} (version {new['version']})")
     return 0
 

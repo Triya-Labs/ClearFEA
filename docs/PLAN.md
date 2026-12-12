@@ -781,7 +781,7 @@ For every task of this milestone:
   - Implements: SPEC 4.5 (each situation of the table, with the entity highlighted and the actions offered; a saved selection made of what stopped the job; nothing fails silently, and a fallback from hex to tetrahedra is in the mesh report and the PDF).
   - Exit: a test per situation on a project model made to fail it; the Messages entry names the entity and its actions open what they say.
   - Waits for: M20.9c.
-- [ ] M20.11 **The estimate card.** Interface lane. Reading 11.
+- [x] M20.11 **The estimate card.** Interface lane. Reading 11. Done 2026-12-12 (ADR-242).
   - Changes: `packages/spec/src/estimator.ts`, `apps/web/src/setup/useEstimate.ts`, an estimate card in `apps/web/src/setup/`, `apps/web/src/commands/` (Mesh / Estimate and Solve / Estimate).
   - Implements: SPEC 4.6, as reading 11 reads it before lanes exist: before Generate and before Run, the node and element range, the degrees of freedom, the memory band, the time band and the solver time expected; after a run, estimate against actual, both stored for the estimator (17.8). The lane line and the refusal over the standard lane arrive with M23.2.
   - Exit: unit tests for the card before Generate, before Run and after a run, against estimates worked by hand from the estimator's file; `make e2e` green.

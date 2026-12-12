@@ -20,6 +20,15 @@ cd worker && uv run python benchmarks/solver/bench.py --out /tmp/bench [--target
 
 Needs `ccx` and Gmsh's system libraries on the host, like the spikes. The worker's own mesher and deck generator make every mesh and deck; only the `SOLVER=` on the `*STATIC` line differs between solvers.
 
+## Mesh sizes on the corpus (M20.11, ADR-242)
+
+```
+cd worker && uv run python benchmarks/solver/sizes.py [--only A01 H03 ...] [--fineness 1 3 5 7 9] [--limit 300]
+uv run python benchmarks/solver/fit.py                  # also fits estimator.json's meshSize
+```
+
+`sizes.py` meshes every STEP file of `verification/corpus` (tiers D, F and I and the second versions of E left out) through the mesh job's own path at each fineness, with tetrahedra at both orders and, where a body is one-to-one sweepable, with the Automatic method at order 2, and writes one row per mesh to `sizes.json`: the counts, the largest element and curvature angle, each body's volume, area, sweep class and element, and each face's area, radius and bodies. A mesh the engine refuses as too large, or that runs past `--limit` seconds, is left out. The whole corpus takes about two hours on four cores; the committed file was measured in shards (`--only`) and joined. `fit.py` fits the estimate card's element and node range from it.
+
 ## On the solver VPS (M12.6)
 
 `infra/vps/benchmark.sh` runs the job-step benchmark, `mesh.py` and PaStiX's thread scaling on the solver VPS, each case in its own container from the image the compute manager runs, pinned to the lane's CPUs and held to its memory as the manager's job containers are (the lane settings in `/etc/clearfea/manager.env`). How to start it is in `docs/DEPLOYMENT.md` section 4.3; it takes about 12 to 15 hours and goes on after a stop where it left off. Its `results` folder holds `steps.json` (rows for this folder's `steps.json`), `mesh.json`, `threads.json` (rows in the format of `results.json`) and `host.txt`; the fit is then run on a development machine.
