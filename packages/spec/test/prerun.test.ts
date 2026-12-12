@@ -45,6 +45,15 @@ describe("pre-run validation", () => {
         message:
           "There is no load, so every result would be zero. Add a load under Loads, or give a prescribed displacement a value other than zero.",
       },
+    ]);
+  });
+
+  it("asks for a global size only of a mesh without the sizing set (M20.10f: a new setup has fineness 5)", () => {
+    const fresh = emptySimulationSpec("g1", topology);
+    expect(fresh.mesh.sizing).toEqual({ preset: "mechanical", fineness: 5 });
+    expect(fresh.mesh.method).toBe("automatic");
+    const legacy = { ...fresh, mesh: { size: null, order: 2 as const, local: [] } };
+    expect(preRunProblems(legacy, topology).filter((p) => p.item === "mesh")).toEqual([
       { item: "mesh", message: "There is no global mesh size. Enter one under Mesh." },
     ]);
   });

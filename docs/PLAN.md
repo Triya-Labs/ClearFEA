@@ -766,7 +766,7 @@ For every task of this milestone:
   - Implements: SPEC 3.3 (body list: rename with F2, colour, isolate, volume, mass, centre of mass and box readout; measure: one entity's area, length or radius, two entities' least distance and angle; mass properties per body and in total), 13.3 (Geometry / Inspect: Bodies, Measure, Mass properties).
   - Exit: unit tests against a project model whose values are worked by hand; `make e2e` green.
   - Waits for: M20.2a.
-- [ ] M20.10f **The Mesh tab's Settings, Size and Method groups.**
+- [x] M20.10f **The Mesh tab's Settings, Size and Method groups.** Done 2026-12-12 (ADR-237).
   - Changes: `apps/web/src/commands/`, `apps/web/src/setup/MeshPanel.tsx` and new size and method panels, `apps/web/src/viewer/` (the sphere and box placed in the viewer).
   - Implements: SPEC 13.3 (Mesh / Mesh: Settings; Mesh / Size: every command; Mesh / Method: Method per body, Sweepable bodies, Source and target), 4.1, 4.2, 4.10 ("Show sweepable bodies" with each body's class or reason).
   - Exit: unit tests for each panel and for the fields' levels in Simple and Advanced modes; `make e2e` green.

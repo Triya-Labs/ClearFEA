@@ -11,7 +11,6 @@ import {
   type IsotropicMaterial,
   type ProjectJob,
   type LocalMeshScope,
-  type LocalMeshSize,
   type MeshView,
   DEFAULT_SOLVER,
   DEFAULT_STOP_MULTIPLIER,
@@ -81,7 +80,16 @@ import { BondsPanel } from "./setup/BondPanels";
 import { CoordinateSystemPanel, CoordinateSystemsPanel } from "./setup/CoordinatePanels";
 import { AnalysisPanel, GroupPanel, LoadPanel, MaterialPanel, SupportPanel } from "./setup/ItemPanels";
 import { MaterialChooser } from "./setup/MaterialLibrary";
+import { BodyMethodPanel, DivisionsPanel, GapPanel, RegionPanel, SweepableBodiesPanel } from "./setup/MeshControlPanels";
 import { LocalSizePanel, MeshesPanel, MeshPanel } from "./setup/MeshPanel";
+import {
+  addControl,
+  controlMesh,
+  controlOf,
+  hasGlobalSize,
+  type MeshControlAdd,
+  selectionCentre as centreOfSelection,
+} from "./setup/meshControls";
 import { useDisplayUnits } from "./setup/displayUnits";
 import { ReportPanel } from "./setup/ReportPanel";
 import {
@@ -167,6 +175,7 @@ import { SimulationPanel, SimulationsPanel } from "./workbench/SimulationPanels"
 import { useProjectContents } from "./workbench/useProjectContents";
 import { type PromptAction, SignInPrompt } from "./workbench/SignInPrompt";
 import { onRefusedWrite } from "./visit/reader";
+import { fromSi } from "./units/convert";
 import { UnitSystemField } from "./units/QuantityInput";
 import {
   runChoice,
@@ -176,6 +185,8 @@ import { useProject } from "./units/useProject";
 import { type Page, pageOf, projectPagePath, projectPath, SIGN_IN_QUERY, WORKBENCH_PATH } from "./pages";
 import { ProjectPage } from "./project/ProjectPage";
 import { examplePath } from "./visit/address";
+import type { RegionDrawn } from "./viewer/ModelView";
+import { verticesOf } from "./viewer/vertices";
 
 type SessionState =
   | { kind: "checking" }
@@ -714,6 +725,8 @@ function Workbench({
   const [reimportPreset, setReimportPreset] = useState<Partial<HealingOptions>>({});
   // Split by plane's plane (M20.10c), drawn by the viewer while its panel is open.
   const [splitPlane, setSplitPlane] = useState<Plane | null>(null);
+  // The sphere or box of influence whose panel is open (M20.10f), as the viewer draws it.
+  const [regionDrawn, setRegionDrawn] = useState<RegionDrawn | null>(null);
   const [resultChoice, setResultChoice] = useState<ResultChoice>({
     quantity: "vonMises",
     deformation: "auto",
@@ -904,7 +917,8 @@ function Workbench({
   const warningsAcknowledged = meshWarned && acknowledgedMesh === mesh.id;
   const selected = picked === "mesh" && chosenId !== null ? chosenId : picked;
   // The named mesh whose panel is open, or whose local size is.
-  const openMesh = spec === null ? undefined : (namedMeshOf(spec, selected) ?? localSizeMesh(spec, selected));
+  const openMesh =
+    spec === null ? undefined : (namedMeshOf(spec, selected) ?? localSizeMesh(spec, selected) ?? controlMesh(spec, selected));
   const runs = useRun(setup.kind === "open" ? setup.id : null, signedOut);
   const solver = spec === null ? DEFAULT_SOLVER : specSolver(spec);
   const estimate = useEstimate(
@@ -1029,6 +1043,8 @@ function Workbench({
   const resultUnits = displayUnits.units;
   // What each body is called (M4.1): its part name from the STEP file, or "Body <tag>".
   // The names given in the setup (M20.10e) come before the file's.
+  // The vertices of the setup's preparation, where the edges end (vertex sizes, M20.10f).
+  const setupVertices = useMemo(() => (setup.kind === "open" && setup.topology.edges ? verticesOf(setup.topology.edges) : []), [setup]);
   const bodyLabels = useMemo(
     () => (setup.kind === "open" ? labelBodies(setup.topology, setup.spec.bodies) : new Map<number, string>()),
     [setup],
@@ -1110,8 +1126,8 @@ function Workbench({
     }));
     // Unsaved changes are stored when Run is pressed (M19.12b); changes with a problem are not.
     if (simulation.save.kind === "invalid") blockers.push({ message: NOT_STORABLE, item: null });
-    // Without a mesh size the pre-run list already asks for one.
-    if (setup.spec.mesh.size !== null) {
+    // Without a mesh size the pre-run list already asks for one; fineness gives one (M20.10f).
+    if (hasGlobalSize(setup.spec.mesh)) {
       if (chosenId !== null && staleMeshes.has(chosenId)) {
         blockers.push({ message: MESH_OF_ANOTHER_PREPARATION, item: "mesh" });
       } else if (mesh === null || mesh.status === "failed") {
@@ -1138,7 +1154,7 @@ function Workbench({
   }
 
   /** The faces of the bodies a local size on bodies applies to, to show them in the viewer. */
-  function bodyFaces(item: LocalMeshSize): number[] {
+  function bodyFaces(item: { tags: readonly number[] }): number[] {
     if (setup.kind !== "open") return [];
     return setup.topology.bodies.filter((b) => item.tags.includes(b.tag)).flatMap((b) => b.faces);
   }
@@ -1169,6 +1185,14 @@ function Workbench({
     }
     const local = localSizeOf(spec, id);
     if (local?.scope === "edges") setEdgeSelection(new Set(local.tags));
+    // The Size and Method groups' items (M20.10f) show what they hold.
+    const control = controlOf(spec, id);
+    if (control?.kind === "divisions") setEdgeSelection(new Set(control.item.tags));
+    else if (control?.kind === "gap") setSelection(new Set(control.item.faces));
+    else if (control?.kind === "method") {
+      const ends = [control.item.source, control.item.target].filter((f): f is number => f != null);
+      setSelection(new Set(ends.length > 0 ? ends : bodyFaces(control.item)));
+    }
     // A support on edges shows its edges, and picks edges when it holds no faces (ADR-105).
     const support = spec.supports.find((s) => s.id === id);
     if (support !== undefined) {
@@ -1190,8 +1214,8 @@ function Workbench({
       if (group !== null && groupOf(next, selected) === null) openItem(group, next);
       // A deleted saved selection gives way to the list (M20.10d).
       if (selectionOf(spec, selected) !== undefined && selectionOf(next, selected) === undefined) openItem("selections", next);
-      if (localSizeOf(spec, selected) !== undefined && localSizeOf(next, selected) === undefined) {
-        openItem(localSizeMesh(spec, selected)?.id ?? "mesh", next);
+      if (controlOf(spec, selected) !== undefined && controlOf(next, selected) === undefined) {
+        openItem(controlMesh(spec, selected)?.id ?? "mesh", next);
       }
       const local = localSizeOf(next, selected);
       if (local?.scope === "bodies") setSelection(new Set(bodyFaces(local)));
@@ -1221,6 +1245,68 @@ function Workbench({
     const item = localSizeOf(added.spec, added.id);
     if (item?.scope === "bodies") setSelection(new Set(bodyFaces(item)));
     else if (item?.scope === "edges") setEdgeSelection(new Set(item.tags));
+  }
+
+  /**
+   * Adds an item of the Mesh tab's Size or Method group (M20.10f) to the mesh open, or the one runs
+   * use, with what the viewer has selected where it takes that: a vertex size the vertices, edge
+   * divisions the edges, a gap two faces, a method the bodies (of the faces selected, or the only
+   * body), a region its centre on the selection.
+   */
+  function addMeshControl(kind: MeshControlAdd) {
+    if (readOnly) return setPrompt("edit");
+    if (spec === null || setup.kind !== "open") return;
+    const topology = setup.topology;
+    const unit = systemUnit(unitSystem, "length");
+    const inUnit = (metres: number) => ({ value: Number(fromSi(metres, unit, "length").toPrecision(6)), unit });
+    const point = (at: readonly number[]) => ({ x: inUnit(at[0] ?? 0), y: inUnit(at[1] ?? 0), z: inUnit(at[2] ?? 0) });
+    const bodies = new Set([...bodySelection, ...topology.faces.filter((f) => selection.has(f.tag)).flatMap((f) => f.bodies)]);
+    if (bodies.size === 0 && spec.bodies.length === 1) bodies.add(spec.bodies[0]?.tag ?? 0);
+    const centre = selectedCentre();
+    const added = addControl(
+      spec,
+      kind,
+      {
+        edges: edgeSelection,
+        faces: selection,
+        bodies,
+        points: pickedPoints(),
+        ...(centre === null ? {} : { centre: point(centre) }),
+      },
+      openMesh?.id,
+    );
+    edit(added.spec);
+    openItem(added.id, added.spec);
+    if (kind === "source") {
+      // Its ends are picked from the body's faces.
+      const control = controlOf(added.spec, added.id);
+      if (control?.kind === "method") setSelection(new Set(bodyFaces(control.item)));
+    }
+  }
+
+  /** Where the vertices selected in the viewer are, in the project's length unit (vertex sizes, M20.10f). */
+  function pickedPoints() {
+    const unit = systemUnit(unitSystem, "length");
+    const inUnit = (metres: number) => ({ value: Number(fromSi(metres, unit, "length").toPrecision(6)), unit });
+    return setupVertices
+      .filter((v) => vertexSelection.has(v.tag))
+      .map((v) => ({ x: inUnit(v.position[0]), y: inUnit(v.position[1]), z: inUnit(v.position[2]) }));
+  }
+
+  /** The centre of what the viewer has selected, in metres, or null with nothing selected (M20.10f). */
+  function selectedCentre(): [number, number, number] | null {
+    if (setup.kind !== "open") return null;
+    const topology = setup.topology;
+    const faces = new Set([
+      ...selection,
+      ...topology.bodies.filter((b) => bodySelection.has(b.tag)).flatMap((b) => b.faces),
+    ]);
+    const boxes = [
+      ...topology.faces.filter((f) => faces.has(f.tag)).map((f) => f.bbox),
+      ...(topology.edges ?? []).filter((e) => edgeSelection.has(e.tag)).map((e) => e.bbox),
+    ];
+    const points = setupVertices.filter((v) => vertexSelection.has(v.tag)).map((v) => v.position);
+    return centreOfSelection(boxes, points);
   }
 
   /** What Saved selection (N) would save of the viewer's selection (M20.10d). */
@@ -1693,6 +1779,8 @@ function Workbench({
           onChange={(next) => edit(updateNamedMesh(spec, named.id, next.mesh))}
           onGenerate={() => (readOnly ? setPrompt("generate") : void generate(named.id))}
           onAddLocal={addLocal}
+          modelSize={setup.kind === "open" ? setup.topology.size : null}
+          onShowSweepable={() => select("sweepable")}
         />
       );
     }
@@ -1707,7 +1795,48 @@ function Workbench({
           selection={selection}
           edgeSelection={edgeSelection}
           edgesAvailable={setup.kind === "open" && setup.topology.edges !== undefined}
+          pickedPoints={pickedPoints()}
           onChange={change}
+        />
+      );
+    }
+    // The Mesh tab's Size and Method groups' other items, and Sweepable bodies (M20.10f).
+    const control = controlOf(spec, selected);
+    if (control !== undefined && control.kind !== "local") {
+      const common = { key: selected, spec, status, onChange: change };
+      switch (control.kind) {
+        case "divisions":
+          return (
+            <DivisionsPanel
+              {...common}
+              item={control.item}
+              edgeSelection={edgeSelection}
+              edgesAvailable={setup.kind === "open" && setup.topology.edges !== undefined}
+            />
+          );
+        case "region":
+          return <RegionPanel {...common} item={control.item} selectionCentre={selectedCentre()} onShape={setRegionDrawn} />;
+        case "gap":
+          return <GapPanel {...common} item={control.item} selection={selection} />;
+        case "method":
+          return (
+            <BodyMethodPanel
+              {...common}
+              item={control.item}
+              selection={selection}
+              topology={setup.kind === "open" ? setup.topology : { bodies: [] }}
+              bodyLabels={bodyLabels}
+            />
+          );
+      }
+    }
+    if (selected === "sweepable") {
+      return (
+        <SweepableBodiesPanel
+          topology={setup.kind === "open" ? setup.topology : { bodies: [] }}
+          bodyLabels={bodyLabels}
+          meshBodies={mesh?.status === "ready" ? (mesh.quality?.bodies ?? null) : null}
+          onShowFaces={(faces) => setSelection(new Set(faces))}
         />
       );
     }
@@ -1969,7 +2098,7 @@ function Workbench({
   /** Why the mesh cannot be generated from the ribbon now, or null when it can. */
   function generateBlocker(): string | null {
     if (spec === null) return "Start the setup first.";
-    if ((openMesh ?? spec.mesh).size === null) return "Enter the global size under Mesh first.";
+    if (!hasGlobalSize(openMesh ?? spec.mesh)) return "Enter the global size under Mesh first.";
     if (simulation.save.kind === "invalid") return NOT_STORABLE;
     if (meshes.requesting !== null || meshes.wait !== null) return "A mesh is being made.";
     return null;
@@ -2230,8 +2359,9 @@ function Workbench({
       if (named !== undefined) return named.name;
       const mesh = namedMeshOf(spec, item === "mesh" ? (chosenId ?? "") : item);
       if (mesh !== undefined) return mesh.name;
-      const local = localSizeOf(spec, item);
-      if (local !== undefined) return local.name;
+      const control = controlOf(spec, item);
+      if (control !== undefined) return control.item.name;
+      if (item === "sweepable") return "Sweepable bodies";
     }
     const tag = bodyOf(item);
     if (tag !== null) return bodyLabels.get(tag) ?? `Body ${tag}`;
@@ -2361,6 +2491,7 @@ function Workbench({
     onAddSupport: (type) => add("supports", type),
     onAddLoad: (type) => add("loads", type),
     onAddLocal: addLocal,
+    onAddMeshControl: addMeshControl,
     onSaveSelection: saveSelection,
     onCadSelections: addCadSelections,
     generate: {
@@ -2536,6 +2667,7 @@ function Workbench({
         bodies={viewerBodies}
         preparationId={drawnPreparation}
         splitPlane={selected === "split" && !showGeometry ? splitPlane : null}
+        region={spec !== null && controlOf(spec, selected)?.kind === "region" && !showGeometry ? regionDrawn : null}
       />
       {offer !== null && (
         <div className="workspace-offer" role="status">

@@ -634,7 +634,7 @@ class MeshSizing(BaseModel):
     """
     cells_across: Annotated[int | None, Field(alias="cellsAcross", ge=1, le=10)] = None
     """
-    Elements across a narrow gap when proximity is on, 1 to 10; absent means 3. A gap is narrow when it is less than this many global maximum sizes across.
+    Elements across a narrow gap when proximity is on, 1 to 10; absent means 1. A gap is narrow when it is less than this many global maximum sizes across.
     """
     algorithm: MeshAlgorithm | None = None
     """

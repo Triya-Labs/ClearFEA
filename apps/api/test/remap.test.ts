@@ -138,3 +138,62 @@ describe("a saved selection (M20.10d, ADR-231)", () => {
     expect(facesOf(chosen.spec, "p")).toEqual([6]);
   });
 });
+
+// A method per body follows its bodies (M20.10f, ADR-237; the condition M20.8a left): a body tag
+// that names another body in the new preparation must never move the choice there.
+describe("a method per body", () => {
+  const preparation = "00000000-0000-4000-8000-000000000003";
+  // Body 1 became body 2 and body 2 became body 1 (the new preparation numbers them the other way
+  // round); body 3 was cut into bodies 3 and 4; body 4 was suppressed. Face 7 (body 1's end) is face 17.
+  const mapping: PreparationMapping = {
+    version: 1,
+    fromPreparationId: preparation,
+    bodies: [
+      { tag: 1, status: "matched", by: "fingerprint", tags: [2], candidates: [] },
+      { tag: 2, status: "matched", by: "fingerprint", tags: [1], candidates: [] },
+      { tag: 3, status: "matched", by: "pieces", tags: [3, 4], candidates: [] },
+      { tag: 4, status: "unmatched", by: null, tags: [], candidates: [] },
+    ],
+    faces: [
+      { tag: 7, status: "matched", by: "fingerprint", tags: [17], candidates: [] },
+      { tag: 8, status: "matched", by: "pieces", tags: [18, 19], candidates: [] },
+    ],
+    edges: [],
+  };
+  const topology = {
+    bodies: [1, 2, 3, 4].map((tag) => ({ tag, volume: 1e-4, faces: [] })),
+    faces: [17, 18, 19].map((tag) => ({ tag, area: 1e-3, bodies: [2] })),
+    edges: [],
+  } as unknown as Topology;
+  const withMethods = (bodyMethods: unknown[]) =>
+    ({ ...setup([1, 2, 3, 4], []), mesh: { size: { value: 5, unit: "mm" }, bodyMethods } }) as unknown as SimulationSpec;
+
+  it("goes to the bodies the matcher found, not to the bodies with the old numbers", () => {
+    const { spec } = remap(
+      withMethods([
+        { id: "m1", name: "Swept", tags: [1], method: "swept", source: 7, target: null },
+        { id: "m2", name: "Tetrahedra", tags: [2], method: "tetrahedra" },
+      ]),
+      mapping,
+      topology,
+    );
+    expect(spec.mesh.bodyMethods).toEqual([
+      { id: "m1", name: "Swept", tags: [2], method: "swept", source: 17, target: null },
+      { id: "m2", name: "Tetrahedra", tags: [1], method: "tetrahedra" },
+    ]);
+  });
+
+  it("holds on every piece of a body cut in two, and leaves out a body that is gone", () => {
+    const { spec } = remap(withMethods([{ id: "m", name: "Pieces", tags: [3, 4], method: "tetrahedra" }]), mapping, topology);
+    expect(spec.mesh.bodyMethods?.[0]?.tags).toEqual([3, 4]);
+    const gone = remap(withMethods([{ id: "m", name: "Gone", tags: [4], method: "swept" }]), mapping, topology);
+    expect(gone.spec.mesh.bodyMethods?.[0]?.tags).toEqual([]);
+  });
+
+  it("gives a picked end back to the sweep analysis when it no longer names one face of one body", () => {
+    const cut = remap(withMethods([{ id: "m", name: "Cut", tags: [3], method: "swept", source: 7, target: null }]), mapping, topology);
+    expect(cut.spec.mesh.bodyMethods?.[0]).toMatchObject({ tags: [3, 4], source: null });
+    const split = remap(withMethods([{ id: "m", name: "Split end", tags: [1], method: "swept", source: 8 }]), mapping, topology);
+    expect(split.spec.mesh.bodyMethods?.[0]).toMatchObject({ tags: [2], source: null });
+  });
+});

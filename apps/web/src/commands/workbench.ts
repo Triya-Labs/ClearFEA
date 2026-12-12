@@ -126,6 +126,7 @@ import {
   Wrench,
   ZoomIn,
 } from "lucide-react";
+import type { MeshControlAdd } from "../setup/meshControls";
 import type { LoadType, SupportType } from "../setup/spec";
 import { at, notYet, planned } from "./greyed";
 import type { ActionCommand, CommandState, Level, WorkbenchCommand, WorkbenchContext } from "./types";
@@ -517,6 +518,57 @@ const meshSizes: WorkbenchCommand[] = [
   }),
 ];
 
+/** A command of the Mesh tab's Size or Method group that adds an item (M20.10f, ADR-237). */
+const meshControl = (
+  id: string,
+  name: string,
+  tooltip: string,
+  icon: LucideIcon,
+  group: "Size" | "Method",
+  add: MeshControlAdd,
+): WorkbenchCommand =>
+  command({
+    id,
+    name,
+    tooltip,
+    icon,
+    level: 2,
+    workspace: "prepare",
+    tab: "Mesh",
+    group,
+    state: afterSetup,
+    run: ({ onAddMeshControl }) => onAddMeshControl(add),
+  });
+
+// The rest of SPEC 13.3's Mesh / Size (M20.10f): each adds its item to the mesh open, or the one
+// runs use, taking what the viewer has selected where it fits.
+const meshMoreSizes: WorkbenchCommand[] = [
+  meshControl("mesh.size.vertex", "Vertex size", "A finer size around the vertices selected in the viewer", Dot, "Size", "vertices"),
+  meshControl("mesh.size.divisions", "Edge divisions", "A fixed number of elements along the edges selected in the viewer", SeparatorHorizontal, "Size", "divisions"),
+  meshControl("mesh.size.sphere", "Sphere of influence", "A finer size inside a sphere placed in the viewer", Globe, "Size", "sphere"),
+  meshControl("mesh.size.box", "Box of influence", "A finer size inside a box placed in the viewer", SquareDashed, "Size", "box"),
+  meshControl("mesh.size.gap", "Gap refinement", "Elements across the gap between the two faces selected in the viewer", Columns2, "Size", "gap"),
+];
+
+// Mesh / Method (M20.10f): a method for some bodies, the sweepable bodies' list, and a sweep's
+// source and target faces.
+const meshMethods: WorkbenchCommand[] = [
+  meshControl("mesh.method", "Method per body", "Tetrahedra or swept hexahedra for the bodies selected", Shapes, "Method", "method"),
+  command({
+    id: "mesh.sweepable",
+    name: "Sweepable bodies",
+    tooltip: "Show sweepable bodies: each body's sweep class, or why it has none",
+    icon: Cylinder,
+    level: 1,
+    workspace: "prepare",
+    tab: "Mesh",
+    group: "Method",
+    state: opens("sweepable"),
+    run: ({ onOpen }) => onOpen("sweepable"),
+  }),
+  meshControl("mesh.source", "Source and target", "Pick the end faces a body is swept from and to", ArrowRightToLine, "Method", "source"),
+];
+
 const materials: WorkbenchCommand[] = [
   command({
     id: "materials.new",
@@ -636,7 +688,6 @@ const GEOMETRY_IMPORT = at("prepare", "Geometry", "Import");
 const GEOMETRY_PREPARE = at("prepare", "Geometry", "Prepare");
 const GEOMETRY_SELECTIONS = at("prepare", "Geometry", "Selections");
 const MESH_MESH = at("prepare", "Mesh", "Mesh");
-const MESH_SIZE = at("prepare", "Mesh", "Size");
 const MESH_METHOD = at("prepare", "Mesh", "Method");
 const MESH_QUALITY = at("prepare", "Mesh", "Quality");
 const MESH_EXPORT = at("prepare", "Mesh", "Export");
@@ -685,14 +736,8 @@ const PREPARE: readonly WorkbenchCommand[] = [
   meshGenerate,
   planned(MESH_MESH, { id: "mesh.convergence", name: "Convergence helper", icon: TrendingDown, block: "templates block" }),
   ...meshSizes,
-  notYet(MESH_SIZE, { id: "mesh.size.vertex", name: "Vertex size", icon: Dot, level: 2 }),
-  notYet(MESH_SIZE, { id: "mesh.size.divisions", name: "Edge divisions", icon: SeparatorHorizontal, level: 2 }),
-  notYet(MESH_SIZE, { id: "mesh.size.sphere", name: "Sphere of influence", icon: Globe, level: 2 }),
-  notYet(MESH_SIZE, { id: "mesh.size.box", name: "Box of influence", icon: SquareDashed, level: 2 }),
-  notYet(MESH_SIZE, { id: "mesh.size.gap", name: "Gap refinement", icon: Columns2, level: 2 }),
-  notYet(MESH_METHOD, { id: "mesh.method", name: "Method per body", icon: Shapes, level: 2 }),
-  notYet(MESH_METHOD, { id: "mesh.sweepable", name: "Sweepable bodies", icon: Cylinder }),
-  notYet(MESH_METHOD, { id: "mesh.source", name: "Source and target", icon: ArrowRightToLine, level: 2 }),
+  ...meshMoreSizes,
+  ...meshMethods,
   notYet(MESH_METHOD, { id: "mesh.blocks", name: "Blocks", icon: Blocks, level: 2, cut: 1 }),
   planned(MESH_METHOD, { id: "mesh.inflation", name: "Inflation layers", icon: Rows3, block: "Phase 1" }),
   planned(MESH_METHOD, { id: "mesh.shell", name: "Shell mesh", icon: Shell, block: "Code_Aster block" }),

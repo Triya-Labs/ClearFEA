@@ -20,8 +20,12 @@ import type {
 
 /** Fineness when none is given, the slider's middle (SPEC 4.1). */
 export const DEFAULT_FINENESS = 5;
-/** Elements across a narrow gap when none is given (the engine's default). */
-export const DEFAULT_CELLS_ACROSS = 3;
+/**
+ * Elements across a narrow gap when none is given: one (SPEC 4.1, "about 1-2 cells across the
+ * minimum gap"; ADR-237 item 8). The engine's own default of 3 made thin-walled parts too large to
+ * solve at any fineness.
+ */
+export const DEFAULT_CELLS_ACROSS = 1;
 /** Elements through the thickness of a swept body, at least, when none is given (SPEC 4.10, M20.8a). */
 export const DEFAULT_THROUGH_THICKNESS = 2;
 

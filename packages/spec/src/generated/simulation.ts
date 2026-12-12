@@ -936,7 +936,7 @@ export interface MeshSizing {
    */
   proximity?: boolean;
   /**
-   * Elements across a narrow gap when proximity is on, 1 to 10; absent means 3. A gap is narrow when it is less than this many global maximum sizes across.
+   * Elements across a narrow gap when proximity is on, 1 to 10; absent means 1. A gap is narrow when it is less than this many global maximum sizes across.
    */
   cellsAcross?: number;
   /**
@@ -1133,7 +1133,7 @@ export interface MeshSizing1 {
    */
   proximity?: boolean;
   /**
-   * Elements across a narrow gap when proximity is on, 1 to 10; absent means 3. A gap is narrow when it is less than this many global maximum sizes across.
+   * Elements across a narrow gap when proximity is on, 1 to 10; absent means 1. A gap is narrow when it is less than this many global maximum sizes across.
    */
   cellsAcross?: number;
   /**

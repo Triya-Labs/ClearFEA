@@ -207,9 +207,15 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
   await test.step("mesh", async () => {
     await treeRow(page, "Mesh 1").click();
     const mesh = page.getByRole("region", { name: "Mesh", exact: true });
-    await mesh.getByLabel("Global size", { exact: true }).fill("5");
-    await mesh.getByLabel("Global size unit").selectOption("mm");
-    await saved(page);
+    if (SIMPLE) {
+      // Simple mode sizes a new mesh by fineness alone (SPEC 4.1, M20.10f); the global size is Advanced.
+      await expect(mesh.getByLabel("Fineness")).toHaveValue("5");
+      await expect(mesh.getByLabel("Global size", { exact: true })).toHaveCount(0);
+    } else {
+      await mesh.getByLabel("Global size", { exact: true }).fill("5");
+      await mesh.getByLabel("Global size unit").selectOption("mm");
+      await saved(page);
+    }
     await mesh.getByRole("button", { name: "Generate mesh" }).click();
     await expect(page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/)).toBeVisible({ timeout: 120_000 });
   });

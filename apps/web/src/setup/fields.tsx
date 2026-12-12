@@ -65,6 +65,8 @@ export function NumberField({
   range,
   whole = false,
   help,
+  within,
+  placeholder,
 }: {
   /** The user guide's topic of the field's help link. */
   help?: HelpTopic;
@@ -76,9 +78,20 @@ export function NumberField({
   range?: Bounds;
   /** Whole numbers only (M6.1: the number of modes). */
   whole?: boolean;
+  /** Inclusive bounds with their own words (M20.10f); a value outside them is not reported. */
+  within?: { min: number; max: number };
+  /** What an empty field stands for, shown in it (M20.10f: the preset's value). */
+  placeholder?: string;
 }) {
   const [text, setText] = useState(show(value));
-  const checked = check(text, range, whole);
+  const read = (typed: string) => {
+    const first = check(typed, range, whole);
+    if ("value" in first && first.value !== null && within !== undefined && (first.value < within.min || first.value > within.max)) {
+      return { problem: `Enter a value from ${within.min} to ${within.max}.` };
+    }
+    return first;
+  };
+  const checked = read(text);
   const problem = "problem" in checked ? checked.problem : undefined;
   const hintId = useId();
   return helped(
@@ -90,11 +103,12 @@ export function NumberField({
         id={`${hintId}-value`}
         inputMode={whole ? "numeric" : "decimal"}
         value={text}
+        placeholder={placeholder}
         aria-invalid={problem !== undefined}
         aria-describedby={hint || problem ? hintId : undefined}
         onChange={(event) => {
           setText(event.target.value);
-          const next = check(event.target.value, range, whole);
+          const next = read(event.target.value);
           if ("value" in next) onChange(next.value);
         }}
       />
