@@ -1,6 +1,6 @@
 {
-  "version": 6,
-  "source": "worker/benchmarks/solver/steps.json, fitted by worker/benchmarks/solver/fit.py",
+  "version": 7,
+  "source": "worker/benchmarks/solver/steps.json and sizes.json, fitted by worker/benchmarks/solver/fit.py",
   "analyses": {
     "linear_static": {
       "pastix": {
@@ -172,5 +172,63 @@
   },
   "memoryMargin": 1.25,
   "usableMemoryFraction": 0.85,
-  "limitMemoryBytes": 18253611008
+  "limitMemoryBytes": 18253611008,
+  "meshSize": {
+    "source": "worker/benchmarks/solver/sizes.json, the committed part corpus meshed at finenesses 1, 3, 5, 7 and 9",
+    "share": 0.8,
+    "order1": {
+      "elements": {
+        "tetrahedraVolume": 4.24206,
+        "tetrahedraArea": 2.07151,
+        "hexahedraVolume": 0.0,
+        "hexahedraArea": 0.0,
+        "range": [
+          0.836,
+          5.21
+        ]
+      },
+      "nodes": {
+        "tetrahedraVolume": 0.650112,
+        "tetrahedraArea": 1.14271,
+        "hexahedraVolume": 0.0,
+        "hexahedraArea": 0.0,
+        "range": [
+          0.8,
+          3.48
+        ]
+      },
+      "meshes": 170,
+      "fittedElements": [
+        318,
+        744436
+      ]
+    },
+    "order2": {
+      "elements": {
+        "tetrahedraVolume": 4.53344,
+        "tetrahedraArea": 1.59283,
+        "hexahedraVolume": 0.807269,
+        "hexahedraArea": 0.453985,
+        "range": [
+          0.896,
+          5.64
+        ]
+      },
+      "nodes": {
+        "tetrahedraVolume": 5.9066,
+        "tetrahedraArea": 5.05012,
+        "hexahedraVolume": 3.0352,
+        "hexahedraArea": 4.21972,
+        "range": [
+          0.866,
+          4.67
+        ]
+      },
+      "meshes": 268,
+      "fittedElements": [
+        60,
+        982819
+      ]
+    }
+  }
 }

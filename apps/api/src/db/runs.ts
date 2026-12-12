@@ -150,6 +150,8 @@ interface RunRow {
   job_machine_size: string | null;
   job_host: string | null;
   job_billed_seconds: number | null;
+  /** The solver's peak memory the solve job reported, for the estimate against actual (M20.11). */
+  job_peak_memory_bytes: number | null;
   job_counted: number;
   mesh_size: string;
   /** The mesh's sizing set (migration 0054), whose sizing a run shows beside a size fineness gave. */
@@ -213,7 +215,11 @@ function toRun(row: RunRow): Run {
     usage:
       row.job_billed_seconds === null || row.job_machine_size === null
         ? null
-        : { seconds: row.job_billed_seconds, counted: row.job_counted === 1 },
+        : {
+            seconds: row.job_billed_seconds,
+            counted: row.job_counted === 1,
+            ...(row.job_peak_memory_bytes === null ? {} : { peakMemoryBytes: row.job_peak_memory_bytes }),
+          },
     // The runs table keeps 'failed' for every run that ended without results; the job says
     // whether its owner cancelled it (M8.2, ADR-085) or its stop limit stopped it (M8.3).
     status: runStatusOf(row.status, row.job_status),
@@ -283,6 +289,7 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                             ELSE MAX(0, CAST(ROUND((julianday('now') - julianday(jobs.claimed_at)) * 86400000) AS INTEGER))
                        END AS job_elapsed_ms,
                        jobs.machine_size AS job_machine_size, jobs.billed_seconds AS job_billed_seconds,
+                       jobs.peak_memory_bytes AS job_peak_memory_bytes,
                        COALESCE((SELECT h.name FROM hosts h
                                   WHERE jobs.claimed_by = h.name || '-solve' OR jobs.claimed_by = h.name || '-light'
                                   ORDER BY length(h.name) DESC LIMIT 1), jobs.claimed_by) AS job_host,

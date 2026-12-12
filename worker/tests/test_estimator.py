@@ -5,6 +5,7 @@ cost margin of every benchmark row (M8.9)."""
 
 import importlib.util
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -30,8 +31,116 @@ def test_estimator_json_matches_its_schema() -> None:
 def test_estimator_json_is_the_fit_of_the_benchmark() -> None:
     fit = load_fit()
     steps = json.loads((BENCHMARKS / "steps.json").read_text())
+    sizes = json.loads((BENCHMARKS / "sizes.json").read_text())
     current = json.loads(ESTIMATOR.read_text())
-    assert fit.table(steps, current) == current, "run benchmarks/solver/fit.py"
+    assert fit.table(steps, current, sizes) == current, "run benchmarks/solver/fit.py"
+
+
+def _size_row(order: int, h: float, bodies: list[tuple[float, float, str]], law) -> dict:  # type: ignore[no-untyped-def]
+    """A mesh of ``bodies`` (volume, area, element), each with one flat face of all its area,
+    whose counts follow ``law``."""
+    rows = [
+        {"volume": v, "area": a, "element": e, "elements": 1, "sweep": None, "tag": i + 1}
+        for i, (v, a, e) in enumerate(bodies)
+    ]
+    faces = [{"area": a, "radius": None, "bodies": [i + 1]} for i, (_, a, _) in enumerate(bodies)]
+    row = {
+        "order": order,
+        "fineness": 5,
+        "maxSizeMetres": h,
+        "curvatureAngle": 36.0,
+        "bodies": rows,
+        "faces": faces,
+    }
+    features = load_fit().size_features(row)
+    row["elements"] = law["elements"](features)
+    row["nodes"] = law["nodes"](features)
+    return row
+
+
+def test_the_mesh_size_fit_recovers_a_law_it_is_given() -> None:
+    """Meshes whose elements are 5 V/h^3 + 2 A/h^2 for tetrahedra and 1 V/h^3 for hexahedra, and
+    whose nodes are 7 V/h^3 + 3 A/h^2 and 4 V/h^3 + 1 A/h^2, give those coefficients back, a
+    range of exactly 1, and the first order no hexahedra (M20.11, ADR-242)."""
+    fit = load_fit()
+    law = {
+        "elements": lambda f: 5 * f[0] + 2 * f[1] + 1 * f[2],
+        "nodes": lambda f: 7 * f[0] + 3 * f[1] + 4 * f[2] + 1 * f[3],
+    }
+    runs = []
+    for order in (1, 2):
+        for k, h in enumerate((0.01, 0.005, 0.02, 0.004, 0.008, 0.012, 0.003, 0.015, 0.006)):
+            tet = (1e-3 * (1 + k), 0.06 * (1 + k % 3), "C3D10")
+            hexa = (2e-3 * (1 + k % 4), 0.1 / (1 + k), "C3D20")
+            runs.append(_size_row(order, h, [tet, hexa] if order == 2 and k % 2 else [tet], law))
+    model = fit.fit_mesh_size({"runs": runs})
+    for term, value in zip(fit.SIZE_TERMS, (5, 2, 1, 0), strict=True):
+        assert model["order2"]["elements"][term] == pytest.approx(value, rel=1e-4)
+    for term, value in zip(fit.SIZE_TERMS, (7, 3, 4, 1), strict=True):
+        assert model["order2"]["nodes"][term] == pytest.approx(value, rel=1e-4)
+    assert model["order1"]["elements"]["hexahedraVolume"] == 0
+    for order in ("order1", "order2"):
+        for quantity in ("elements", "nodes"):
+            assert model[order][quantity]["range"] == pytest.approx([1, 1], abs=1e-3)
+
+
+def test_the_mesh_size_terms_see_a_thin_wall_and_a_curved_face() -> None:
+    """A body's size is the largest element, or its thickness 2 V / A where that is smaller and
+    the body is not swept; a curved face's is its radius times the curvature angle where that is
+    smaller still."""
+    fit = load_fit()
+    # A 100 x 100 x 1 mm plate (V 1e-5, A 0.0204): thickness 0.98 mm, below the 5 mm element.
+    plate = {"tag": 1, "volume": 1e-5, "area": 0.0204, "element": "C3D10"}
+    hole = {"area": 0.0004, "radius": 0.002, "bodies": [1]}
+    flat = {"area": 0.02, "radius": None, "bodies": [1]}
+    row = {
+        "maxSizeMetres": 0.005,
+        "curvatureAngle": 36.0,
+        "bodies": [plate],
+        "faces": [flat, hole],
+    }
+    t = 2 * 1e-5 / 0.0204
+    curved = min(t, 0.002 * math.radians(36.0))
+    assert fit.size_features(row) == pytest.approx(
+        [1e-5 / t**3, 0.02 / t**2 + 0.0004 / curved**2, 0, 0]
+    )
+    # A thick block keeps the largest element: 100 mm cube, element 5 mm.
+    cube = {"tag": 1, "volume": 1e-3, "area": 0.06, "element": "C3D20"}
+    row = {
+        "maxSizeMetres": 0.005,
+        "curvatureAngle": 36.0,
+        "bodies": [cube],
+        "faces": [{"area": 0.06, "radius": None, "bodies": [1]}],
+    }
+    assert fit.size_features(row) == pytest.approx([0, 0, 1e-3 / 0.005**3, 0.06 / 0.005**2])
+    # A swept plate keeps the largest element: proximity capture does not reach a sweep.
+    row = {
+        "maxSizeMetres": 0.005,
+        "curvatureAngle": 36.0,
+        "bodies": [{**plate, "element": "C3D20"}],
+        "faces": [flat],
+    }
+    assert fit.size_features(row) == pytest.approx([0, 0, 1e-5 / 0.005**3, 0.02 / 0.005**2])
+
+
+def test_the_mesh_size_range_holds_the_share_of_the_measured_meshes() -> None:
+    fit = load_fit()
+    estimator = json.loads(ESTIMATOR.read_text())
+    sizes = json.loads((BENCHMARKS / "sizes.json").read_text())
+    model = estimator["meshSize"]
+    for order in (1, 2):
+        rows = [row for row in sizes["runs"] if row["order"] == order]
+        law = model[f"order{order}"]
+        for quantity in ("elements", "nodes"):
+            low, high = law[quantity]["range"]
+            inside = 0
+            for row in rows:
+                fitted = sum(
+                    law[quantity][term] * x
+                    for term, x in zip(fit.SIZE_TERMS, fit.size_features(row), strict=True)
+                )
+                inside += low * fitted * 0.999 <= row[quantity] <= high * fitted * 1.001
+            assert inside >= model["share"] * len(rows) - 1, (order, quantity, inside, len(rows))
 
 
 def test_fit_recovers_a_power_law_with_a_constant() -> None:

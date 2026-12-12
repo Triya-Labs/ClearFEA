@@ -1384,6 +1384,18 @@ describe("metering (ADR-033, ADR-169)", () => {
     expect((await charges(aliceId)).map((e) => e.reason)).toEqual(["mesh"]);
   });
 
+  it("gives the solver's peak memory the job reported, for the estimate against actual (M20.11)", async () => {
+    const id = await meshed();
+    const run = await runOf(await startRun(id));
+    const job = await claim("solve");
+    await upload(job, RUN_FILES);
+    await complete(job.id, { status: "succeeded", result: SOLVED, metering: { billableMs: 2500, peakMemoryBytes: 300 * 2 ** 20 } });
+    const ended = await readRun(run.id);
+    expect(ended.usage).toEqual({ seconds: THREE_SECONDS, counted: true, peakMemoryBytes: 300 * 2 ** 20 });
+    // The estimate it is set against was kept on the run when it started.
+    expect(ended.estimate).toMatchObject({ nodes: 7108 });
+  });
+
   it("rounds the measured time up to whole seconds", async () => {
     const id = await meshed();
     const run = await runOf(await startRun(id));

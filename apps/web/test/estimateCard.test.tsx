@@ -1,0 +1,357 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The estimate card of SPEC 4.6 (M20.11, ADR-242; ADR-210 reading 11): before Generate, from the
+// mesh settings and the preparation's bodies by the estimator file's mesh-size model; before Run,
+// from the mesh's own counts; after a run, the estimate against what the run used. Every figure
+// is worked by hand from packages/spec/estimator.json.
+
+import {
+  emptySimulationSpec,
+  estimateMesh,
+  estimatorTable,
+  maxElements,
+  type MeshSettings,
+  type RunEstimate,
+  type RunView,
+  roughCount,
+  type Topology,
+} from "@clearfea/spec";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { duration, memory } from "../src/billing/estimate";
+import { command } from "../src/commands/registry";
+import { ActualAgainstEstimate, band, countRange, GenerateEstimate } from "../src/setup/EstimateCard";
+import { HELP_TOPICS } from "../src/setup/help";
+import { MeshPanel } from "../src/setup/MeshPanel";
+import { SimulationControlPanel } from "../src/setup/RunPanel";
+import { finenessMaximum } from "../src/setup/meshControls";
+import {
+  beforeGenerate,
+  gradedZone,
+  growthSlope,
+  settingsMaximum,
+  sizeCapture,
+  sizedBodies,
+  zoneCells,
+} from "../src/setup/useEstimate";
+
+afterEach(cleanup);
+
+const mm = (value: number) => ({ value, unit: "mm" });
+const { order1, order2 } = estimatorTable.meshSize;
+
+/**
+ * A 100 mm cube (body 1, one-to-one) beside a 100 x 100 x 50 mm block that does not sweep (body
+ * 2); six faces each, areas in square metres.
+ */
+const TOPOLOGY = {
+  version: 1,
+  size: 0.2,
+  bbox: [0, 0, 0, 0.2, 0.1, 0.1],
+  bodies: [
+    { tag: 1, volume: 1e-3, faces: [1, 2, 3, 4, 5, 6], sweep: { class: "one_to_one", analysed: true, summary: "one-to-one along Z", axis: [0, 0, 1], reason: null } },
+    { tag: 2, volume: 5e-4, faces: [7, 8, 9, 10, 11, 12], sweep: { class: "none", analysed: true, summary: "not sweepable", axis: null, reason: null } },
+  ],
+  faces: [
+    ...[1, 2, 3, 4, 5, 6].map((tag) => ({ tag, area: 0.01, bodies: [1] })),
+    ...[7, 8].map((tag) => ({ tag, area: 0.01, bodies: [2] })),
+    ...[9, 10, 11, 12].map((tag) => ({ tag, area: 0.005, bodies: [2] })),
+  ],
+  edges: [{ tag: 1, length: 0.1, faces: [1, 2] }],
+} as unknown as Topology;
+
+/** A mesh with a 10 mm largest element entered: the cube's V/h^3 is 1000 and A/h^2 600. */
+const TEN_MM: MeshSettings = { size: mm(10), order: 2, local: [] };
+
+/** fitted x range, rounded as the card rounds. */
+const ends = (fitted: number, range: number[]) => ({ low: roughCount(fitted * (range[0] ?? 0)), high: roughCount(fitted * (range[1] ?? 0)) });
+
+describe("what the range is made from", () => {
+  it("is each body's volume, the area of its faces, and whether it is swept", () => {
+    expect(sizedBodies(TEN_MM, TOPOLOGY)).toEqual([
+      { tag: 1, volume: 1e-3, area: expect.closeTo(0.06, 12), swept: false },
+      { tag: 2, volume: 5e-4, area: expect.closeTo(0.04, 12), swept: false },
+    ]);
+    // Automatic sweeps the one-to-one body at second order only; a body's own choice wins.
+    const automatic: MeshSettings = { ...TEN_MM, method: "automatic" };
+    expect(sizedBodies(automatic, TOPOLOGY).map((b) => b.swept)).toEqual([true, false]);
+    expect(sizedBodies({ ...automatic, order: 1 }, TOPOLOGY).map((b) => b.swept)).toEqual([false, false]);
+    const own: MeshSettings = { ...automatic, bodyMethods: [{ id: "method-1", name: "Tets", tags: [1], method: "tetrahedra" }] };
+    expect(sizedBodies(own, TOPOLOGY).map((b) => b.swept)).toEqual([false, false]);
+    // A body that asks to be swept but does not sweep gets tetrahedra.
+    const asked: MeshSettings = { ...TEN_MM, bodyMethods: [{ id: "method-1", name: "Hex", tags: [1, 2], method: "swept" }] };
+    expect(sizedBodies(asked, TOPOLOGY).map((b) => b.swept)).toEqual([true, false]);
+  });
+
+  it("follows proximity and curvature capture as the worker sets them", () => {
+    // Without the sizing set: neither.
+    expect(sizeCapture(TEN_MM)).toEqual({ cellsAcross: null, curvatureAngle: null });
+    // Fineness 5, second order: one across, 36 x 2^(1 - 1) = 36 degrees; first order 18.
+    const five: MeshSettings = { size: null, order: 2, local: [], sizing: { preset: "mechanical", fineness: 5 } };
+    expect(sizeCapture(five)).toEqual({ cellsAcross: 1, curvatureAngle: 36 });
+    expect(sizeCapture({ ...five, order: 1 })).toEqual({ cellsAcross: 1, curvatureAngle: 18 });
+    // Fineness 10: 36 x 2^-1 = 18; Nonlinear halves it again; an entered maximum is not scaled.
+    expect(sizeCapture({ ...five, sizing: { preset: "mechanical", fineness: 10 } }).curvatureAngle).toBeCloseTo(18, 12);
+    expect(sizeCapture({ ...five, sizing: { preset: "nonlinear", fineness: 10 } }).curvatureAngle).toBeCloseTo(9, 12);
+    expect(sizeCapture({ ...five, size: mm(4), sizing: { preset: "mechanical", fineness: 10 } }).curvatureAngle).toBe(36);
+    // Fineness 1 on first order: 18 x 2^0.8 = 31.3; custom takes its own angle; off is off.
+    expect(sizeCapture({ ...five, order: 1, sizing: { preset: "mechanical", fineness: 1 } }).curvatureAngle).toBeCloseTo(18 * 2 ** 0.8, 12);
+    expect(sizeCapture({ ...five, sizing: { preset: "custom", fineness: 5, curvatureAngle: 12 } }).curvatureAngle).toBe(12);
+    expect(sizeCapture({ ...five, sizing: { preset: "mechanical", fineness: 5, curvature: false, proximity: false } })).toEqual({
+      cellsAcross: null,
+      curvatureAngle: null,
+    });
+    expect(sizeCapture({ ...five, sizing: { preset: "mechanical", fineness: 5, cellsAcross: 3 } }).cellsAcross).toBe(3);
+  });
+
+  it("takes the largest element entered, else fineness's share of the diagonal", () => {
+    expect(settingsMaximum(TEN_MM, TOPOLOGY)).toBeCloseTo(0.01, 15);
+    const fineness: MeshSettings = { size: null, order: 2, local: [], sizing: { preset: "mechanical", fineness: 5 } };
+    expect(settingsMaximum(fineness, TOPOLOGY)).toBe(finenessMaximum(5, TOPOLOGY));
+    expect(settingsMaximum({ size: null }, TOPOLOGY)).toBeNull();
+  });
+
+  it("counts a body's own size and a region by their volumes at their size", () => {
+    // Body 2 at 5 mm: 5e-4 x (1 / 0.005^3 - 1 / 0.01^3) = 5e-4 x 7e6 = 3500 cells.
+    const body: MeshSettings = { ...TEN_MM, local: [{ id: "local-1", name: "B", scope: "bodies", tags: [2], size: mm(5) }] };
+    expect(zoneCells(body, TOPOLOGY, 0.01).cells).toBeCloseTo(3500, 6);
+    // A 20 mm box at 2 mm: 8e-6 x (1 / 8e-9 - 1 / 1e-6) = 1000 - 8 = 992 cells.
+    const box: MeshSettings = {
+      ...TEN_MM,
+      regions: [{ id: "region-1", name: "Box", shape: "box", centre: { x: mm(0), y: mm(0), z: mm(0) }, extents: { x: mm(20), y: mm(20), z: mm(20) }, size: mm(2) }],
+    };
+    expect(zoneCells(box, TOPOLOGY, 0.01).cells).toBeCloseTo(992, 6);
+    // A size no smaller than the largest element adds nothing.
+    expect(zoneCells({ ...TEN_MM, local: [{ id: "local-1", name: "B", scope: "bodies", tags: [2], size: mm(10) }] }, TOPOLOGY, 0.01).cells).toBe(0);
+  });
+
+  it("grades a face's or an edge's zone from the local size to the largest element", () => {
+    // spread 1 (a unit area), local 1, size 2, slope 1: the integral of 1 / (1 + d)^3 - 1 / 8 over
+    // d from 0 to 1 is (1 - 1/4) / 2 - 1/8 = 0.25.
+    expect(gradedZone(2, 1, 1, () => 1)).toBeCloseTo(0.25, 4);
+    expect(gradedZone(2, 2, 1, () => 1)).toBe(0);
+    expect(growthSlope({})).toBe(0.2);
+    expect(growthSlope({ sizing: { preset: "mechanical", fineness: 5 } })).toBe(0.5);
+    expect(growthSlope({ sizing: { preset: "nonlinear", fineness: 5 } })).toBeCloseTo(0.2, 12);
+    expect(growthSlope({ sizing: { preset: "custom", fineness: 5, growth: 1.3 } })).toBeCloseTo(0.3, 12);
+  });
+
+  it("names the settings it does not count", () => {
+    const mesh: MeshSettings = {
+      ...TEN_MM,
+      divisions: [{ id: "divisions-1", name: "D", tags: [1], count: 20 }],
+      gaps: [
+        { id: "gap-1", name: "G", faces: [1, 7], cellsAcross: 3 },
+        { id: "gap-2", name: "G2", faces: [2, 8], cellsAcross: 3 },
+      ],
+    } as unknown as MeshSettings;
+    expect(zoneCells(mesh, TOPOLOGY, 0.01).notCounted).toEqual(["1 edge division", "2 gap refinements"]);
+  });
+});
+
+describe("the card before Generate", () => {
+  it("gives the element and node range, the degrees of freedom and the solve's bands, worked by hand", () => {
+    const estimate = beforeGenerate(TEN_MM, TOPOLOGY, "pastix", { analysis: "linear_static" });
+    expect(estimate).not.toBeNull();
+    if (estimate === null) return;
+    // Both bodies are tetrahedra: V/h^3 = 1000 + 500 = 1500, A/h^2 = 600 + 400 = 1000.
+    const elements = order2.elements.tetrahedraVolume * 1500 + order2.elements.tetrahedraArea * 1000;
+    const nodes = order2.nodes.tetrahedraVolume * 1500 + order2.nodes.tetrahedraArea * 1000;
+    expect(estimate.size.elements).toEqual(ends(elements, order2.elements.range));
+    expect(estimate.size.nodes).toEqual(ends(nodes, order2.nodes.range));
+    const nodeEnds = ends(nodes, order2.nodes.range);
+    expect(estimate.dofs).toEqual({ low: roughCount(3 * nodeEnds.low), high: roughCount(3 * nodeEnds.high) });
+    const low = estimateMesh(nodeEnds.low, 2, "pastix");
+    const high = estimateMesh(nodeEnds.high, 2, "pastix");
+    expect(estimate.bands).toEqual({
+      memoryBytes: { low: low.memoryBytes, high: high.memoryBytes },
+      seconds: { low: low.seconds, high: high.seconds },
+      extrapolated: false,
+    });
+    expect(estimate.problem).toBeNull();
+
+    render(<GenerateEstimate estimate={estimate} />);
+    const card = screen.getByTestId("estimate-before-generate");
+    expect(within(card).getByTestId("estimate-elements").textContent).toContain(countRange(estimate.size.elements));
+    expect(within(card).getByTestId("estimate-nodes").textContent).toBe(countRange(estimate.size.nodes));
+    expect(card.textContent).toContain(`Degrees of freedom${countRange(estimate.dofs)}`);
+    expect(card.textContent).toContain(`${band({ low: low.memoryBytes, high: high.memoryBytes }, memory)} at its peak`);
+    expect(card.textContent).toContain("meshing not measured yet");
+    expect(within(card).getByTestId("estimate-solver-time").textContent).toBe(band({ low: low.seconds, high: high.seconds }, duration));
+    expect(card.querySelector<HTMLAnchorElement>(".help-link")?.href).toContain(`#${HELP_TOPICS.estimate}`);
+  });
+
+  it("counts a swept body by the hexahedra's coefficients and says so", () => {
+    const estimate = beforeGenerate({ ...TEN_MM, method: "automatic" }, TOPOLOGY, "pastix", { analysis: "linear_static" });
+    if (estimate === null) throw new Error("no estimate");
+    const elements =
+      order2.elements.tetrahedraVolume * 500 +
+      order2.elements.tetrahedraArea * 400 +
+      order2.elements.hexahedraVolume * 1000 +
+      order2.elements.hexahedraArea * 600;
+    expect(estimate.size.elements).toEqual(ends(elements, order2.elements.range));
+    expect(estimate.swept).toBe(1);
+    render(<GenerateEstimate estimate={estimate} />);
+    expect(screen.getByTestId("estimate-before-generate").textContent).toContain("One body is counted as swept into hexahedra");
+  });
+
+  it("uses the first order's laws and one unknown per node in a thermal run", () => {
+    const estimate = beforeGenerate({ ...TEN_MM, order: 1 }, TOPOLOGY, "pastix", { analysis: "steady_thermal" });
+    if (estimate === null) throw new Error("no estimate");
+    const nodes = order1.nodes.tetrahedraVolume * 1500 + order1.nodes.tetrahedraArea * 1000;
+    const nodeEnds = ends(nodes, order1.nodes.range);
+    expect(estimate.size.nodes).toEqual(nodeEnds);
+    expect(estimate.dofs).toEqual({ low: roughCount(nodeEnds.low), high: roughCount(nodeEnds.high) });
+  });
+
+  it("says when the range is above the solver's element limit, and when no solver band can be given", () => {
+    // At 1 mm the cube and block have about a thousand times the elements of 10 mm.
+    const fine = beforeGenerate({ ...TEN_MM, size: mm(1) }, TOPOLOGY, "pastix", { analysis: "linear_static" });
+    if (fine === null) throw new Error("no estimate");
+    expect(fine.size.elements.low).toBeGreaterThan(maxElements("pastix", 2));
+    expect(fine.problem).toContain("more than the 148,000 PaStiX can solve");
+    const modal = beforeGenerate(TEN_MM, TOPOLOGY, "iterative_cholesky", { analysis: "modal", modes: 10 });
+    expect(modal?.bands).toBeNull();
+    expect(modal?.problem).toContain("cannot solve a modal analysis");
+    render(<GenerateEstimate estimate={fine} />);
+    expect(screen.getByRole("note").textContent).toContain("Make the mesh coarser");
+  });
+
+  it("is nothing while the settings give no largest element", () => {
+    expect(beforeGenerate({ size: null, order: 2, local: [] }, TOPOLOGY, "pastix", { analysis: "linear_static" })).toBeNull();
+  });
+
+  it("stands in the mesh's panel before Generate, with the mesh's own counts once it is made", () => {
+    const spec = { ...emptySimulationSpec("00000000-0000-4000-8000-000000000001", TOPOLOGY), mesh: TEN_MM };
+    const estimate = beforeGenerate(TEN_MM, TOPOLOGY, "pastix", { analysis: "linear_static" });
+    const mesh = {
+      id: "m1",
+      geometryId: "g1",
+      size: mm(10),
+      order: 2 as const,
+      local: [],
+      status: "ready" as const,
+      problem: null,
+      nodeCount: 9876,
+      elementCount: 5432,
+      quality: null,
+      edgesKept: true,
+      createdAt: "2026-12-12T12:00:00.000Z",
+    };
+    render(
+      <MeshPanel
+        spec={spec}
+        status={undefined}
+        mesh={mesh}
+        storable
+        requesting={false}
+        onChange={vi.fn()}
+        onGenerate={vi.fn()}
+        onAddLocal={vi.fn()}
+        estimate={estimate}
+      />,
+    );
+    const card = screen.getByTestId("estimate-before-generate");
+    expect(within(card).getByTestId("estimate-elements").textContent).toContain("this mesh: 5,432");
+    expect(within(card).getByTestId("estimate-nodes").textContent).toContain("this mesh: 9,876");
+  });
+});
+
+describe("the card before Run", () => {
+  const estimate: RunEstimate = {
+    estimator: estimatorTable.version,
+    nodes: 47_100,
+    memoryBytes: 412 * 2 ** 20,
+    seconds: 9,
+    extrapolated: false,
+    sizes: [],
+    recommended: null,
+    solver: "pastix",
+    analysis: "linear_static",
+  };
+  const panel = (state: Parameters<typeof SimulationControlPanel>[0]["estimate"], before = beforeGenerate(TEN_MM, TOPOLOGY, "pastix", { analysis: "linear_static" })) =>
+    render(
+      <SimulationControlPanel
+        currentSpec={{ ...emptySimulationSpec("00000000-0000-4000-8000-000000000001", TOPOLOGY), mesh: TEN_MM }}
+        meshName="Mesh 1"
+        hasRun={false}
+        solving={false}
+        blockers={[]}
+        onOpen={vi.fn()}
+        estimate={state}
+        beforeGenerate={before}
+        meshElements={31_716}
+        solver="pastix"
+        meshOrder={2}
+        onSolverChange={vi.fn()}
+        requesting={false}
+        onRun={vi.fn()}
+      />,
+    );
+
+  it("gives the mesh's own counts, its degrees of freedom, memory and time", () => {
+    panel({ kind: "loaded", estimate });
+    const facts = screen.getByTestId("estimate-before-run");
+    expect(facts.textContent).toContain("Elements31,716");
+    expect(facts.textContent).toContain("Nodes47,100");
+    expect(facts.textContent).toContain("Degrees of freedom141,300");
+    expect(facts.textContent).toContain("about 410 MiB at its peak");
+    expect(within(facts).getByTestId("estimate-solver-time").textContent).toBe("about 9 s");
+    expect(screen.queryByTestId("estimate-before-generate")).toBeNull();
+  });
+
+  it("shows the range from the settings while the mesh is not made yet", () => {
+    panel({ kind: "none" });
+    expect(screen.getByTestId("estimate-before-generate")).toBeTruthy();
+    cleanup();
+    panel({ kind: "none" }, null);
+    expect(screen.queryByLabelText("Estimate")).toBeNull();
+  });
+});
+
+describe("the card after a run", () => {
+  const finished = (usage: RunView["usage"]): Pick<RunView, "estimate" | "usage" | "status"> => ({
+    status: "succeeded",
+    usage,
+    estimate: {
+      estimator: 7,
+      nodes: 47_100,
+      memoryBytes: 410 * 2 ** 20,
+      seconds: 9,
+      extrapolated: false,
+      sizes: [],
+      recommended: null,
+    },
+  });
+
+  it("sets the solver time and the peak memory against their estimates, with the ratio of each", () => {
+    render(<ActualAgainstEstimate run={finished({ seconds: 12, counted: true, peakMemoryBytes: 300 * 2 ** 20 })} />);
+    const card = screen.getByTestId("estimate-against-actual");
+    // 12 / 9 = 1.33 and 300 / 410 = 0.732, to two figures.
+    expect(within(card).getByTestId("time-ratio").textContent).toBe("1.3 ×");
+    expect(within(card).getByTestId("memory-ratio").textContent).toBe("0.73 ×");
+    expect(card.textContent).toContain("Solver time9 s12 s");
+    expect(card.textContent).toContain("Peak memory410 MiB300 MiB");
+    expect(card.textContent).toContain("estimator version 7");
+  });
+
+  it("says the memory was not measured when the job reported none, and is nothing without an estimate", () => {
+    render(<ActualAgainstEstimate run={finished({ seconds: 12, counted: true })} />);
+    expect(screen.getByTestId("memory-ratio").textContent).toBe("–");
+    expect(screen.getByTestId("estimate-against-actual").textContent).toContain("not measured");
+    cleanup();
+    const { container } = render(<ActualAgainstEstimate run={{ ...finished(null), usage: null }} />);
+    expect(container.textContent).toBe("");
+  });
+});
+
+describe("Mesh / Estimate", () => {
+  it("opens the mesh's panel, where the card is", () => {
+    const entry = command("mesh.estimate");
+    expect(entry.kind).toBe("action");
+    expect(entry.level).toBe(1);
+    const onOpen = vi.fn();
+    if (entry.kind !== "action") return;
+    entry.run({ onOpen } as never);
+    expect(onOpen).toHaveBeenCalledWith("mesh");
+  });
+});

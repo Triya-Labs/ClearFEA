@@ -99,7 +99,8 @@ import { RawOutput } from "./RawOutput";
 import { RunExport } from "./RunExport";
 import { ShareLink } from "./ShareLink";
 import { type ItemStatus, sameSpec } from "./spec";
-import type { EstimateState } from "./useEstimate";
+import { ActualAgainstEstimate, GenerateEstimate, RunEstimateFacts } from "./EstimateCard";
+import type { BeforeGenerate, EstimateState } from "./useEstimate";
 
 /** What each display kind is called in the Run panel's unit choice. */
 const KIND_LABELS: Record<DisplayKind, string> = {
@@ -306,15 +307,21 @@ export function stopMultiplier(text: string): number | null {
  */
 function Estimate({
   state,
+  beforeGenerate,
+  elements,
   multiplier,
   onMultiplierChange,
 }: {
   state: EstimateState;
+  /** The estimate card before Generate, shown while the mesh runs use is not made yet (M20.11). */
+  beforeGenerate: BeforeGenerate | null;
+  /** The elements of the mesh runs use, when it is ready. */
+  elements: number | null;
   /** The stop limit's multiplier as typed. */
   multiplier: string;
   onMultiplierChange: (multiplier: string) => void;
 }) {
-  if (state.kind === "none") return null;
+  if (state.kind === "none") return beforeGenerate === null ? null : <GenerateEstimate estimate={beforeGenerate} />;
   if (state.kind === "loading") return <p className="field-hint">Estimating memory and time…</p>;
   if (state.kind === "failed") {
     return <p className="field-hint">No estimate: {state.problem}</p>;
@@ -322,14 +329,11 @@ function Estimate({
   const { estimate } = state;
   const factor = stopMultiplier(multiplier);
   return (
-    <section aria-label="Estimate">
-      <h3 className="pane-subtitle">Estimate</h3>
-      <dl className="geometry-facts">
-        <dt>Solver memory</dt>
-        <dd>about {memory(estimate.memoryBytes)} at its peak</dd>
-        <dt>Time</dt>
-        <dd>about {duration(estimate.seconds)}</dd>
-      </dl>
+    <section className="estimate-card" aria-label="Estimate">
+      <WithHelp topic="estimate" label="Estimate">
+        <h3 className="pane-subtitle">Estimate</h3>
+      </WithHelp>
+      <RunEstimateFacts estimate={estimate} elements={elements} />
       <WithHelp topic="solver" label="Stop limit">
         <label className="field">
           Stop limit (× the estimated time)
@@ -1149,6 +1153,8 @@ export function SimulationControlPanel({
   meshWarnings = null,
   onOpen,
   estimate,
+  beforeGenerate = null,
+  meshElements = null,
   solver,
   meshOrder,
   onSolverChange,
@@ -1172,6 +1178,10 @@ export function SimulationControlPanel({
   onOpen: (item: string) => void;
   /** The estimate for the mesh runs use. */
   estimate: EstimateState;
+  /** The estimate card before Generate, for when the mesh runs use is not made yet (M20.11). */
+  beforeGenerate?: BeforeGenerate | null;
+  /** The elements of the mesh runs use, when it is ready. */
+  meshElements?: number | null;
   /** The equation solver the setup asks for (ADR-063). */
   solver: Solver;
   /** The element order the limits are shown for: the mesh's, or the mesh settings'. */
@@ -1196,7 +1206,13 @@ export function SimulationControlPanel({
         A run solves the setup as it is saved now, on {meshName}, and keeps a frozen copy of it. Change anything and run
         again to make another run; earlier runs and their results stay under Runs.
       </p>
-      <Estimate state={estimate} multiplier={multiplier} onMultiplierChange={setMultiplier} />
+      <Estimate
+        state={estimate}
+        beforeGenerate={beforeGenerate}
+        elements={meshElements}
+        multiplier={multiplier}
+        onMultiplierChange={setMultiplier}
+      />
       {/* The equation solver is an L2 setting (SPEC 10.1): after the rest, in Advanced (13.7). */}
       {solverShown && (
         <details className="panel-advanced" open>
@@ -1316,6 +1332,7 @@ export function RunPanel({
         onSignedOut={onSignedOut}
       />
       <RunRecord run={run} currentSpec={currentSpec} />
+      {run.status !== "solving" && run.copiedFrom == null && <ActualAgainstEstimate run={run} />}
       <details className="run-log" open={solving}>
         <summary>Solver log</summary>
         <pre>{log === "" ? "No output yet." : log}</pre>

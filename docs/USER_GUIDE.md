@@ -266,6 +266,14 @@ Every later Run (the button then reads **Run again**) makes a new run with the s
 
 ![The run record with the solver input](images/guide/13-run-record.jpg)
 
+### The estimate card
+
+The **Estimate** card says how large a mesh and a run will be before you make them. In the mesh's panel (or **Estimate** on the Mesh tab), before **Generate**, it gives a range of elements and of nodes, the degrees of freedom (three per node, one in a thermal run), the solver's peak memory, the time and the solver time the run is expected to use. The range comes from the bodies' volumes and areas and the largest element of the settings, by a formula fitted on ClearFEA's own test parts, eight in ten of whose meshes land inside it. A part with many small holes, fillets or steps can mesh finer than the range, and a thin strip or a slender beam coarser. Local sizes and regions are counted; edge divisions and gap refinements are not, and the card says so. The time of the meshing itself reads "not measured yet" for now. Once the mesh is made the card shows its own counts beside the range.
+
+In the Solver panel (the Solve workspace's **Estimate**) the card is made from the mesh's own counts once it is ready; before that it shows the range. If the range is above the equation solver's element limit, the card says so before you mesh.
+
+After a run its panel sets the estimate against what the run used: the solver time and the peak memory, each with the ratio of the two. Both are kept with the run, so the estimator can be fitted again on real runs. As a guide to what a first mesh gives, before you check it by refining: Ansys documents peak stresses within about 20 percent, displacements within 1 to 5 percent and frequencies within 5 percent for an unconverged quality mesh.
+
 ## 12. Results
 
 The **Results** workspace shows the run open: by default the von Mises stress on the deformed shape, with a legend of nine bands. The panel on the right lists the largest displacement, the largest von Mises stress and where they are, and the smallest safety factor against yield.

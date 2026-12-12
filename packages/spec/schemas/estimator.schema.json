@@ -4,7 +4,7 @@
   "description": "Shape of packages/spec/estimator.json, the run estimator's fitted coefficients (ARCHITECTURE.md, Estimator; ADR-049). Written by worker/benchmarks/solver/fit.py from the benchmark data; never edited by hand. Every quantity is SI: bytes and seconds.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "source", "analyses", "memoryMargin", "usableMemoryFraction", "limitMemoryBytes"],
+  "required": ["version", "source", "analyses", "memoryMargin", "usableMemoryFraction", "limitMemoryBytes", "meshSize"],
   "properties": {
     "version": {
       "description": "Bumped whenever a coefficient changes, so a run's frozen estimate says which fit made it.",
@@ -40,9 +40,72 @@
       "description": "Memory of the machine the element limits are for (ADR-063): 16 GiB in Phase 0. A run whose mesh has more elements than its solver's limit is refused.",
       "type": "integer",
       "minimum": 1
+    },
+    "meshSize": {
+      "description": "The mesh-size model (M20.11, ADR-242; ADR-210 reading 11): how many elements and nodes a mesh will have before it is generated, from each body's volume, its faces' areas and radii and the sizes the mesh settings give, fitted on the committed part corpus (worker/benchmarks/solver/sizes.json). The estimate card shows the fitted count times each end of the range.",
+      "$ref": "#/$defs/MeshSizeModel"
     }
   },
   "$defs": {
+    "MeshSizeModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "share", "order1", "order2"],
+      "properties": {
+        "source": { "description": "What the model was fitted on, for people.", "type": "string" },
+        "share": {
+          "description": "The share of the corpus's meshes whose ratio of measured to fitted lies inside each range.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "order1": { "description": "Meshes of 4-node tetrahedra.", "$ref": "#/$defs/MeshSizeOrder" },
+        "order2": {
+          "description": "Second-order meshes: 10-node tetrahedra and, on swept bodies, 20-node hexahedra.",
+          "$ref": "#/$defs/MeshSizeOrder"
+        }
+      }
+    },
+    "MeshSizeOrder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["elements", "nodes", "meshes", "fittedElements"],
+      "properties": {
+        "elements": { "$ref": "#/$defs/MeshSizeLaw" },
+        "nodes": { "$ref": "#/$defs/MeshSizeLaw" },
+        "meshes": { "description": "How many meshes of the corpus the laws were fitted on.", "type": "integer", "minimum": 1 },
+        "fittedElements": {
+          "description": "The fewest and the most elements among those meshes.",
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0 },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "MeshSizeLaw": {
+      "description": "A count as the sum over the bodies of a coefficient times the body's volume over its element size cubed and one times each of its faces' areas over the face's element size squared, with coefficients for bodies of tetrahedra and for bodies swept into hexahedra. A body's element size is the largest element, or its thickness (twice its volume over its area) over the cells across a gap where proximity capture is on, the body is not swept and that is smaller; a curved face's is its radius times curvature capture's angle where that is smaller still (worker/benchmarks/solver/fit.py, size_features; packages/spec/src/estimator.ts, sizeTerms).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tetrahedraVolume", "tetrahedraArea", "hexahedraVolume", "hexahedraArea", "range"],
+      "properties": {
+        "tetrahedraVolume": { "description": "Per volume over the element size cubed, for a body of tetrahedra.", "type": "number", "minimum": 0 },
+        "tetrahedraArea": { "description": "Per face area over the element size squared, for a body of tetrahedra.", "type": "number", "minimum": 0 },
+        "hexahedraVolume": {
+          "description": "Per volume over the element size cubed, for a swept body; 0 for first-order meshes, which are never swept.",
+          "type": "number",
+          "minimum": 0
+        },
+        "hexahedraArea": { "description": "Per face area over the element size squared, for a swept body.", "type": "number", "minimum": 0 },
+        "range": {
+          "description": "The ratios of measured to fitted at the low and the high end of the share.",
+          "type": "array",
+          "items": { "type": "number", "exclusiveMinimum": 0 },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
     "SolverModels": {
       "description": "One model per equation solver a run can use (ADR-063), keyed as SimulationSpec's solver.",
       "type": "object",
