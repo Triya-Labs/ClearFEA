@@ -7,6 +7,7 @@ exactly the mesh made before M20.9b. `python -m harness.repair` runs the same ca
 corpus part.
 """
 
+import inspect
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from clearfea_worker import jobs
 from clearfea_worker.jobs import mesh_controls, mesh_result_json
 from clearfea_worker.meshing.mesher import LocalSize
 from clearfea_worker.prep import allow, child, importing, meshing, repairing
@@ -305,6 +307,14 @@ def test_a_benchmark_part_repaired_is_never_worse(g03: tuple[Topology, Path]) ->
     # The comparison's own mesh is gone; nothing of the engine's deck is left.
     assert not (root / "auto" / "engine-without-repair").exists()
     assert not list((root / "auto").rglob("*.inp"))
+
+
+def test_the_import_and_mesh_jobs_report_their_results_without_nulls() -> None:
+    # make verify caught the mesh job dumping the record itself: every mesh was refused.
+    for job in (jobs.run_import, jobs.run_mesh):
+        source = inspect.getsource(job)
+        assert "return mesh_result_json(output.result)" in source
+        assert "model_dump" not in source
 
 
 def test_a_mesh_with_nothing_to_repair_is_the_mesh_without_repair(tmp_path: Path) -> None:

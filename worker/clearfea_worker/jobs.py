@@ -180,9 +180,9 @@ def run_import(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
 
 
 def mesh_result_json(made: Any) -> dict[str, Any]:
-    """A MeshResult as the job reports it: a body's row (MeshBody, M20.8a) and the repair's
-    record (MeshRepairRecord, M20.9b) leave out what does not apply to them, since the schema
-    gives them no nulls."""
+    """An import's or a mesh's result as the job reports it: a body's row (MeshBody, M20.8a) and
+    the repair's record (MeshRepairRecord, M20.9b) leave out what does not apply to them, since
+    the schema gives them no nulls."""
     result = made.model_dump(mode="json", by_alias=True)
     quality = result.get("quality") or {}
     if quality.get("bodies"):
@@ -491,14 +491,7 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     context.set_stage("uploading")
     files.upload("mesh.bin", output.mesh_path)
     files.upload("display.bin", output.display_path)
-    result = output.result.model_dump(mode="json", by_alias=True)
-    # A body's row leaves out what does not apply to it (MeshBody has no nulls, M20.8a).
-    quality = result.get("quality") or {}
-    if quality.get("bodies"):
-        quality["bodies"] = [
-            {k: v for k, v in row.items() if v is not None} for row in quality["bodies"]
-        ]
-    return result
+    return mesh_result_json(output.result)
 
 
 def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
