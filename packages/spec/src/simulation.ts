@@ -103,8 +103,8 @@ export function holdsEdges(spec: Pick<SimulationSpec, "supports">): boolean {
 }
 
 /**
- * The bodies no face of ``reached`` is on, as groups of bodies joined by tied bonds: a group is
- * reached when one of the faces is on one of its bodies. Supports for unheldBodies; the faces of
+ * The bodies no face of ``reached`` is on, as groups of bodies joined by tied bonds or by a face
+ * they share (M20.6b): a group is reached when one of the faces is on one of its bodies. Supports for unheldBodies; the faces of
  * loads that set the temperature for a thermal analysis, since bonds carry heat (M5.6). Empty for
  * a single body, without faces, or when the topology does not say which body each face is on.
  */
@@ -120,13 +120,19 @@ export function unreachedBodies(spec: SimulationSpec, topology: TopologyTags | u
     while ((parent.get(r) ?? r) !== r) r = parent.get(r) ?? r;
     return r;
   };
+  const join = (first: number, second: number): void => {
+    const [a, b] = [root(first), root(second)];
+    if (a !== b && parent.has(a) && parent.has(b)) parent.set(Math.max(a, b), Math.min(a, b));
+  };
   const candidates = new Map((topology.bonds ?? []).map((b) => [bondKey(b.faces), b.bodies]));
   for (const bond of specBonds(spec, topology)) {
     const [first, second] = candidates.get(bondKey(bond.faces)) ?? [];
     if (!bondIsTied(bond.status) || first === undefined || second === undefined) continue;
-    const [a, b] = [root(first), root(second)];
-    if (a !== b && parent.has(a) && parent.has(b)) parent.set(Math.max(a, b), Math.min(a, b));
+    join(first, second);
   }
+  // Bodies that share a face (share topology, M20.6b, SPEC 3.3) are meshed with common nodes on
+  // it, so they are one piece without a bond.
+  for (const owners of bodiesOf.values()) for (const other of owners.slice(1)) join(owners[0] as number, other);
   const held = new Set(reached.flatMap((f) => bodiesOf.get(f) ?? []).map(root));
   const groups = new Map<number, number[]>();
   for (const tag of topology.bodies.map((b) => b.tag).sort((a, b) => a - b)) {

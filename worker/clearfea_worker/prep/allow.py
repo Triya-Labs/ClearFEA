@@ -111,7 +111,9 @@ def check_geometry_job(document: Mapping[str, Any], *, prepared: bool = False) -
     if healing.get("large_assembly") != "off":
         raise refusal("instancing", "Large-assembly mode")
     if healing.get("body_groups"):
-        raise Refused("Share-topology groups are not available in the workbench yet (M20.6b).")
+        # ClearFEA shares topology in its own prepare step (prep/apply.py, M20.6b), never through
+        # the engine's body groups.
+        raise Refused("The engine's own body groups are not used by the workbench.")
     for step in document.get("operations") or []:
         kind = str(step.get("kind", "split"))
         if kind in STEP_HELD:

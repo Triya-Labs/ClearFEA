@@ -396,6 +396,24 @@ describe("bodies no support holds (M4.4)", () => {
     expect(unheldBodies(assemblySpec(["removed", "removed"]), older)).toEqual([]);
   });
 
+  it("joins bodies that share a face (share topology, M20.6b) without a bond", () => {
+    // Body 4 shares face 8 with the shell: held through it, with no bond between them.
+    const sharing = {
+      ...assembly,
+      faces: [...assembly.faces, { tag: 8, bodies: [1, 4] }],
+    };
+    expect(unheldBodies(assemblySpec(["accepted", "accepted"]), sharing)).toEqual([]);
+    expect(preRunProblems(assemblySpec(["accepted", "accepted"]), sharing)).toEqual([]);
+    // The pad shares a face with body 4 only, and the nozzle's bond to it is removed: the pad and
+    // body 4 hang together, and body 4's support on face 7 holds them both.
+    const apart = {
+      ...assembly,
+      faces: [...assembly.faces, { tag: 8, bodies: [3, 4] }],
+    };
+    expect(unheldBodies(assemblySpec(["accepted", "removed"]), apart)).toEqual([[3, 4]]);
+    expect(unheldBodies(assemblySpec(["accepted", "removed"], [1, 7]), apart)).toEqual([]);
+  });
+
   function assemblyMessages(s: SimulationSpec): string[] {
     return preRunProblems(s, assembly).map((p) => p.message);
   }
