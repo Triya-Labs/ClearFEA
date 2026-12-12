@@ -688,3 +688,65 @@ describe("named meshes (M15.2)", () => {
     expect(await put.json()).toEqual({ error: expect.stringContaining("must be one of the simulation's meshes") });
   });
 });
+
+describe("the sizing set (M20.4c, ADR-226)", () => {
+  const sizing = { preset: "mechanical" as const, fineness: 7 };
+  const centre = { x: { value: 50, unit: "mm" }, y: { value: 25, unit: "mm" }, z: { value: 10, unit: "mm" } };
+
+  async function column(meshId: string): Promise<string | null> {
+    const row = await env.DB.prepare("SELECT sizing_set AS s FROM meshes WHERE id = ?").bind(meshId).first<{ s: string | null }>();
+    return row?.s ?? null;
+  }
+
+  it("meshes from fineness without a global size, and the job and the mesh carry the set", async () => {
+    const id = await simulation(null, {
+      sizing,
+      regions: [{ id: "r", name: "Around the hole", shape: "sphere", centre, radius: { value: 5, unit: "mm" }, size: { value: 1, unit: "mm" } }],
+      gaps: [{ id: "g", name: "Slot", faces: [3, 1], cellsAcross: 4 }],
+    });
+    const response = await requestMesh(id);
+    expect(response.status).toBe(201);
+    const mesh = await meshOf(response);
+    const set = {
+      sizing: { ...sizing, curvature: true, proximity: true, cellsAcross: 3, algorithm: "automatic" },
+      regions: [{ shape: "sphere", centre, radius: { value: 5, unit: "mm" }, size: { value: 1, unit: "mm" } }],
+      gaps: [{ faces: [1, 3], cellsAcross: 4 }],
+    };
+    expect(mesh).toMatchObject({ size: null, ...set });
+    expect(JSON.parse((await column(mesh.id)) ?? "null")).toEqual(set);
+    const job = await claim();
+    expect(job.params).toMatchObject({ size: null, ...set });
+    expect(job.params).not.toHaveProperty("divisions");
+    // Another fineness is another mesh; the first one is found again for the first fineness.
+    await runMesh();
+    await saveMesh(id, { sizing: { ...sizing, fineness: 8 } });
+    const finer = await requestMesh(id);
+    expect(finer.status).toBe(201);
+    expect((await meshOf(finer)).id).not.toBe(mesh.id);
+    await runMesh();
+    await saveMesh(id, { sizing });
+    const back = await requestMesh(id);
+    expect(back.status).toBe(200);
+    expect((await meshOf(back)).id).toBe(mesh.id);
+  });
+
+  it("leaves a mesh made without it as before: no new keys in its job, no set stored", async () => {
+    const id = await simulation({ value: 4, unit: "mm" });
+    const mesh = await meshOf(await requestMesh(id));
+    expect(await column(mesh.id)).toBeNull();
+    const job = await claim();
+    for (const key of ["sizing", "divisions", "regions", "gaps"]) expect(job.params).not.toHaveProperty(key);
+    expect(mesh).not.toHaveProperty("sizing");
+  });
+
+  it("refuses to mesh with an unfinished region, and without fineness or a size", async () => {
+    const unfinished = await simulation(null, {
+      sizing,
+      regions: [{ id: "r", name: "Around the hole", shape: "box", centre, size: { value: 1, unit: "mm" } }],
+    });
+    const response = await requestMesh(unfinished);
+    expect(response.status).toBe(409);
+    expect(((await response.json()) as { error: string }).error).toContain('Region "Around the hole" has no size along each axis');
+    expect(await count("jobs")).toBe(0);
+  });
+});

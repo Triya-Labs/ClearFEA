@@ -91,12 +91,40 @@ export type Load =
   | RadiationLoad
   | HeatGenerationLoad;
 /**
- * What a local mesh size applies to: faces, edges or bodies of the geometry, by their topology.json tags.
+ * What a local mesh size applies to: faces, edges or bodies of the geometry, by their topology.json tags, or vertices of the geometry, by where they are (M20.4c, ADR-226; topology.json lists no vertices).
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "LocalMeshScope".
  */
-export type LocalMeshScope = "faces" | "edges" | "bodies";
+export type LocalMeshScope = "faces" | "edges" | "bodies" | "vertices";
+/**
+ * How a local size holds (SPEC 4.2, M20.4c, ADR-226). soft: the size is the largest an element on the entity may have, and curvature and proximity capture may make it finer there. hard: the entity's own mesh has that size and nothing automatic changes it; a finer local size on the same entity still wins. Both grow to the global size away from the entity, and neither is held up by the global minimum.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "LocalSizeBehaviour".
+ */
+export type LocalSizeBehaviour = "soft" | "hard";
+/**
+ * What sets the curvature angle, the growth and the minimum size together (SPEC 4.1, M20.4c, ADR-226). mechanical: the default. nonlinear: a growth of 1.2, half the curvature angle and half the minimum size. custom: mechanical's values, with any of minSize, curvatureAngle and growth set by hand.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshPreset".
+ */
+export type MeshPreset = "mechanical" | "nonlinear" | "custom";
+/**
+ * The volume mesher (SPEC 4.2, an L3 setting). automatic: Delaunay on one thread, so the same settings give the same mesh. delaunay: the same. frontal: Gmsh's frontal mesher, on one thread. hxt: Gmsh's HXT, on one thread; its mesh may differ between two runs of the same settings.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshAlgorithm".
+ */
+export type MeshAlgorithm = "automatic" | "delaunay" | "frontal" | "hxt";
+/**
+ * sphere: a ball around centre of radius. box: a box along the global axes around centre, extents long in x, y and z.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshRegionShape".
+ */
+export type MeshRegionShape = "sphere" | "box";
 /**
  * CalculiX's equation solver for a run (ADR-063). pastix, the default, and spooles are direct solvers, verified to the 0.1 percent checks. iterative_cholesky and iterative_scaling need far less memory but stop at CalculiX 2.21's fixed relative residual of 1e-4, which left verification results up to about 0.5 percent off.
  *
@@ -722,7 +750,7 @@ export interface AxisPoint4 {
   z: OptionalQuantity;
 }
 /**
- * A smaller element size on some faces, edges or bodies (M2.8, ADR-045). The mesh grows from it to the global size away from them.
+ * A smaller element size on some faces, edges, bodies or vertices (M2.8, ADR-045; vertices M20.4c). The mesh grows from it to the global size away from them.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "LocalMeshSize".
@@ -732,13 +760,129 @@ export interface LocalMeshSize {
   name: ItemName;
   scope: LocalMeshScope;
   /**
-   * Face, edge or body tags, as scope says; empty until picked.
+   * Face, edge or body tags, as scope says; empty until picked, and always empty for vertices.
    */
   tags: number[];
+  /**
+   * For scope vertices: where each vertex is, in global coordinates (a vertex of the geometry within a millionth of the model's size of it). Absent for the other scopes.
+   */
+  points?: AxisPoint[];
   /**
    * Element size on them, a length quantity greater than zero and no larger than the global size; null until entered.
    */
   size: Quantity | null;
+  /**
+   * Soft or hard (M20.4c). Absent in specs saved before M20.4c, which means soft.
+   */
+  behaviour?: "soft" | "hard";
+}
+/**
+ * The sizing set of SPEC 4.1 and 4.2 (M20.4c, ADR-226). Absent in specs saved before M20.4c, which keep the sizing they had: the global size as a custom maximum, no curvature or proximity capture, and the growth the mesher had then. With it, the global maximum is the mesh's size when one is entered (a custom maximum) and otherwise follows fineness, as the engine maps it: a fraction of the model's diagonal, 6.6 percent at 1, 3.1 percent at 5 and 1.2 percent at 10, evenly on a log scale.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshSizing".
+ */
+export interface MeshSizing {
+  preset: MeshPreset;
+  /**
+   * 1 (very coarse) to 10 (very fine), 5 by default; step n is the engine's fineness of 10 n percent. It also scales the automatic curvature angle and the minimum size, unless the mesh's size is entered.
+   */
+  fineness: number;
+  /**
+   * A Quantity, or null until the user has entered it.
+   */
+  minSize?: Quantity | null;
+  /**
+   * Curvature capture; absent means on.
+   */
+  curvature?: boolean;
+  /**
+   * Degrees of arc an element may span on a curved face or edge, 3 to 90, for the custom preset only; absent or null for the automatic angle (36 degrees for quadratic elements and 18 for linear at fineness 5, finer with fineness; half that in the nonlinear preset).
+   */
+  curvatureAngle?: number | null;
+  /**
+   * The largest ratio between the sizes of neighbouring elements, 1.05 to 3, for the custom preset only; absent or null for the preset's (1.5 mechanical, 1.2 nonlinear). Local sizes grow to the global size at the same ratio.
+   */
+  growth?: number | null;
+  /**
+   * Proximity capture: elements across every narrow gap between faces of the same body; absent means on.
+   */
+  proximity?: boolean;
+  /**
+   * Elements across a narrow gap when proximity is on, 1 to 10; absent means 3. A gap is narrow when it is less than this many global maximum sizes across.
+   */
+  cellsAcross?: number;
+  /**
+   * Absent means automatic.
+   */
+  algorithm?: "automatic" | "delaunay" | "frontal" | "hxt";
+}
+/**
+ * A fixed number of elements along each of some edges (SPEC 4.2, M20.4c). The mesh around grows from the edge's element length to the global size.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "EdgeDivisions".
+ */
+export interface EdgeDivisions {
+  id: ItemId;
+  name: ItemName;
+  /**
+   * Edge tags; empty until picked.
+   */
+  tags: number[];
+  /**
+   * Elements along each edge, 1 to 1000; null until entered.
+   */
+  count: number | null;
+}
+/**
+ * A region of influence (SPEC 4.2, M20.4c): elements of size or smaller inside it, growing to the global size outside it.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshRegion".
+ */
+export interface MeshRegion {
+  id: ItemId;
+  name: ItemName;
+  shape: MeshRegionShape;
+  centre: AxisPoint;
+  /**
+   * A Quantity, or null until the user has entered it.
+   */
+  radius?: Quantity | null;
+  extents?: AxisPoint5;
+  /**
+   * A Quantity, or null until the user has entered it.
+   */
+  size: Quantity | null;
+}
+/**
+ * A point in global coordinates; each coordinate a length quantity, null until entered.
+ */
+export interface AxisPoint5 {
+  x: OptionalQuantity;
+  y: OptionalQuantity;
+  z: OptionalQuantity;
+}
+/**
+ * Elements across the gap between two faces of a body (SPEC 4.2, M20.4c). Proximity capture of the sizing set does the same for every narrow gap.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "GapRefinement".
+ */
+export interface GapRefinement {
+  id: ItemId;
+  name: ItemName;
+  /**
+   * The two faces across the gap; fewer until picked.
+   *
+   * @maxItems 2
+   */
+  faces: [] | [number] | [number, number];
+  /**
+   * Elements across the gap, 1 to 10.
+   */
+  cellsAcross: number;
 }
 /**
  * The settings of one mesh. Since M15.2 (ADR-115) a simulation can have several named meshes; their settings carry the mesh's id and name, which specs saved before have not.
@@ -750,7 +894,7 @@ export interface MeshSettings {
   id?: ItemId;
   name?: ItemName;
   /**
-   * Global element size, a length quantity greater than zero; null until entered.
+   * Global element size, the largest an element may have, a length quantity greater than zero; null until entered. With the sizing set (M20.4c) it is a custom maximum, and null means the maximum that fineness gives.
    */
   size: Quantity | null;
   /**
@@ -761,6 +905,57 @@ export interface MeshSettings {
    * Local mesh sizes (M2.8). Absent in specs saved before M2.8, which means none.
    */
   local?: LocalMeshSize[];
+  sizing?: MeshSizing1;
+  /**
+   * Edge divisions (M20.4c). Absent means none.
+   */
+  divisions?: EdgeDivisions[];
+  /**
+   * Sphere and box regions of influence (M20.4c). Absent means none.
+   */
+  regions?: MeshRegion[];
+  /**
+   * Gap refinement per face pair (M20.4c). Absent means none.
+   */
+  gaps?: GapRefinement[];
+}
+/**
+ * The sizing set (M20.4c). Absent in specs saved before it: size is then a custom global maximum and the rest is sized as before M20.4c. With it, size may be null, and fineness gives the maximum.
+ */
+export interface MeshSizing1 {
+  preset: MeshPreset;
+  /**
+   * 1 (very coarse) to 10 (very fine), 5 by default; step n is the engine's fineness of 10 n percent. It also scales the automatic curvature angle and the minimum size, unless the mesh's size is entered.
+   */
+  fineness: number;
+  /**
+   * A Quantity, or null until the user has entered it.
+   */
+  minSize?: Quantity | null;
+  /**
+   * Curvature capture; absent means on.
+   */
+  curvature?: boolean;
+  /**
+   * Degrees of arc an element may span on a curved face or edge, 3 to 90, for the custom preset only; absent or null for the automatic angle (36 degrees for quadratic elements and 18 for linear at fineness 5, finer with fineness; half that in the nonlinear preset).
+   */
+  curvatureAngle?: number | null;
+  /**
+   * The largest ratio between the sizes of neighbouring elements, 1.05 to 3, for the custom preset only; absent or null for the preset's (1.5 mechanical, 1.2 nonlinear). Local sizes grow to the global size at the same ratio.
+   */
+  growth?: number | null;
+  /**
+   * Proximity capture: elements across every narrow gap between faces of the same body; absent means on.
+   */
+  proximity?: boolean;
+  /**
+   * Elements across a narrow gap when proximity is on, 1 to 10; absent means 3. A gap is narrow when it is less than this many global maximum sizes across.
+   */
+  cellsAcross?: number;
+  /**
+   * Absent means automatic.
+   */
+  algorithm?: "automatic" | "delaunay" | "frontal" | "hxt";
 }
 /**
  * Version 1: one linear static analysis of the bodies of one geometry, isotropic materials, fixed supports, prescribed displacements and frictionless supports (M2.2), elastic supports (M2.6), pressures, forces, gravity and a centrifugal load (M2.3), a uniform temperature change (M2.7), or one steady-state thermal analysis with thermal conductivities and fixed temperatures (M5.1), heat fluxes, convection, radiation and heat generation (M5.2), or one thermal stress analysis with its stress-free temperature (M5.4), or one modal analysis with its number of modes (M6.1), material properties against temperature (M5.5), and the mesh settings: a global size, the element order and local sizes (M2.8), the review of the bonds between touching bodies (M4.2), the equation solver (ADR-063), and local Cartesian coordinate systems for the directions of forces, remote loads, gravity and prescribed displacements (M16.1). Item types joining an array do not change version (ADR-026 item 1); version changes whenever the meaning or shape of existing data does; older stored specs are upgraded by code, never reinterpreted.
@@ -814,7 +1009,7 @@ export interface MeshSettings1 {
   id?: ItemId;
   name?: ItemName;
   /**
-   * Global element size, a length quantity greater than zero; null until entered.
+   * Global element size, the largest an element may have, a length quantity greater than zero; null until entered. With the sizing set (M20.4c) it is a custom maximum, and null means the maximum that fineness gives.
    */
   size: Quantity | null;
   /**
@@ -825,6 +1020,19 @@ export interface MeshSettings1 {
    * Local mesh sizes (M2.8). Absent in specs saved before M2.8, which means none.
    */
   local?: LocalMeshSize[];
+  sizing?: MeshSizing1;
+  /**
+   * Edge divisions (M20.4c). Absent means none.
+   */
+  divisions?: EdgeDivisions[];
+  /**
+   * Sphere and box regions of influence (M20.4c). Absent means none.
+   */
+  regions?: MeshRegion[];
+  /**
+   * Gap refinement per face pair (M20.4c). Absent means none.
+   */
+  gaps?: GapRefinement[];
 }
 /**
  * A simulation as its owner sees it.
@@ -892,7 +1100,7 @@ export interface SimulationListResponse {
   simulations: SimulationView[];
 }
 /**
- * Parameters of a mesh job (ADR-028, ADR-223). The worker reads the preparation's model (the geometry's STEP file with scaling, or a recipe's model.brep), checks it against the preparation's topology.json, and meshes it through the engine with tetrahedra no larger than size.
+ * Parameters of a mesh job (ADR-028, ADR-223). The worker reads the preparation's model (the geometry's STEP file with scaling, or a recipe's model.brep), checks it against the preparation's topology.json, and meshes it through the engine with tetrahedra no larger than size, or than the maximum fineness gives when size is null (M20.4c). The keys of the sizing set are left out when not used, so a mesh without them is asked for exactly as before M20.4c.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "MeshParams".
@@ -914,12 +1122,89 @@ export interface MeshParams {
    * Geometry.OCCScaling of the geometry's topology.json; the re-import must use the same.
    */
   scaling: number;
-  size: Quantity1;
+  /**
+   * Global element size as the user entered it (a length quantity); the worker converts it to metres. Null only with sizing, for the maximum fineness gives (M20.4c).
+   */
+  size: Quantity | null;
   order: ElementOrder;
   /**
-   * Local sizes (M2.8), each complete: tags picked and a size entered.
+   * Local sizes (M2.8), each complete: tags or points picked and a size entered.
    */
   local?: LocalSizeParams[];
+  sizing?: MeshSizingParams;
+  divisions?: EdgeDivisionParams[];
+  regions?: MeshRegionParams[];
+  gaps?: GapParams[];
+}
+/**
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "LocalSizeParams".
+ */
+export interface LocalSizeParams {
+  scope: LocalMeshScope;
+  /**
+   * Never empty when sent by the API, but for vertices, which have none.
+   */
+  tags: number[];
+  /**
+   * For vertices only, never empty then (M20.4c).
+   */
+  points?: LengthPoint[];
+  size: Quantity;
+  /**
+   * Present only for a hard size (M20.4c); absent is soft.
+   */
+  behaviour?: "hard";
+}
+/**
+ * A point in global coordinates, each coordinate a length quantity as entered.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "LengthPoint".
+ */
+export interface LengthPoint {
+  x: Quantity;
+  y: Quantity;
+  z: Quantity;
+}
+/**
+ * MeshSizing as a mesh is made with it (M20.4c): every setting written out, the defaults included, and minSize, curvatureAngle and growth present only when the custom preset sets them.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshSizingParams".
+ */
+export interface MeshSizingParams {
+  preset: MeshPreset;
+  fineness: number;
+  minSize?: Quantity;
+  curvature: boolean;
+  curvatureAngle?: number;
+  growth?: number;
+  proximity: boolean;
+  cellsAcross: number;
+  algorithm: MeshAlgorithm;
+}
+/**
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "EdgeDivisionParams".
+ */
+export interface EdgeDivisionParams {
+  /**
+   * Never empty when sent by the API; sorted.
+   */
+  tags: number[];
+  count: number;
+}
+/**
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshRegionParams".
+ */
+export interface MeshRegionParams {
+  shape: MeshRegionShape;
+  centre: LengthPoint;
+  radius?: Quantity1;
+  extents?: LengthPoint1;
+  size: Quantity;
 }
 /**
  * A physical value exactly as the user entered it. unit is a symbol from packages/spec/units.json of the kind the field names; a unit of the wrong kind is refused when the spec is saved.
@@ -929,16 +1214,26 @@ export interface Quantity1 {
   unit: string;
 }
 /**
- * This interface was referenced by `Simulation`'s JSON-Schema
- * via the `definition` "LocalSizeParams".
+ * A point in global coordinates, each coordinate a length quantity as entered.
  */
-export interface LocalSizeParams {
-  scope: LocalMeshScope;
+export interface LengthPoint1 {
+  x: Quantity;
+  y: Quantity;
+  z: Quantity;
+}
+/**
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "GapParams".
+ */
+export interface GapParams {
   /**
-   * Never empty when sent by the API.
+   * Two different faces, smaller tag first.
+   *
+   * @minItems 2
+   * @maxItems 2
    */
-  tags: number[];
-  size: Quantity;
+  faces: [number, number];
+  cellsAcross: number;
 }
 /**
  * Quality summary of a mesh (M2.8, ADR-045). shape is Gmsh's gamma, the inscribed to circumscribed sphere radius ratio scaled so a regular tetrahedron is 1 and a flat one 0. jacobianMin is the smallest scaled Jacobian of any element, 1 for an undistorted one; curved second-order elements fall below 1.
@@ -997,12 +1292,28 @@ export interface MeshResult {
 export interface MeshView {
   id: string;
   geometryId: string;
-  size: Quantity2;
+  /**
+   * A Quantity, or null until the user has entered it.
+   */
+  size: Quantity | null;
   order: ElementOrder;
   /**
    * The local sizes the mesh was made with, as entered (M2.8).
    */
   local: LocalSizeParams[];
+  sizing?: MeshSizingParams1;
+  /**
+   * Absent when none (M20.4c).
+   */
+  divisions?: EdgeDivisionParams[];
+  /**
+   * Absent when none (M20.4c).
+   */
+  regions?: MeshRegionParams[];
+  /**
+   * Absent when none (M20.4c).
+   */
+  gaps?: GapParams[];
   status: MeshStatus;
   /**
    * Why meshing failed, in plain language.
@@ -1021,11 +1332,18 @@ export interface MeshView {
   createdAt: string;
 }
 /**
- * A physical value exactly as the user entered it. unit is a symbol from packages/spec/units.json of the kind the field names; a unit of the wrong kind is refused when the spec is saved.
+ * MeshSizing as a mesh is made with it (M20.4c): every setting written out, the defaults included, and minSize, curvatureAngle and growth present only when the custom preset sets them.
  */
-export interface Quantity2 {
-  value: number;
-  unit: string;
+export interface MeshSizingParams1 {
+  preset: MeshPreset;
+  fineness: number;
+  minSize?: Quantity;
+  curvature: boolean;
+  curvatureAngle?: number;
+  growth?: number;
+  proximity: boolean;
+  cellsAcross: number;
+  algorithm: MeshAlgorithm;
 }
 /**
  * Answer to POST /api/simulations/{id}/mesh (HTTP 201 for a new mesh, 200 when a mesh with the same settings hash is reused, ADR-047) and GET /api/meshes/{id}.
@@ -1330,10 +1648,28 @@ export interface RunSoftware {
  * via the `definition` "RunMesh".
  */
 export interface RunMesh {
-  size: Quantity;
+  /**
+   * A Quantity, or null until the user has entered it.
+   */
+  size: Quantity | null;
   order: ElementOrder;
+  sizing?: MeshSizingParams2;
   nodeCount: number | null;
   elementCount: number | null;
+}
+/**
+ * MeshSizing as a mesh is made with it (M20.4c): every setting written out, the defaults included, and minSize, curvatureAngle and growth present only when the custom preset sets them.
+ */
+export interface MeshSizingParams2 {
+  preset: MeshPreset;
+  fineness: number;
+  minSize?: Quantity;
+  curvature: boolean;
+  curvatureAngle?: number;
+  growth?: number;
+  proximity: boolean;
+  cellsAcross: number;
+  algorithm: MeshAlgorithm;
 }
 /**
  * Where a run was solved (SPEC 15.4, ADR-169): its slot class (as built, the lane: a run is solved in the solve lane, ADR-165 item 2) and the host whose worker took it, null while it waits and for runs from before workers reported one.
@@ -1743,9 +2079,21 @@ export const validateComponents = validator<Components>(schema, "Components");
 export const validateRemoteLoad = validator<RemoteLoad>(schema, "RemoteLoad");
 export const validateHydrostaticLoad = validator<HydrostaticLoad>(schema, "HydrostaticLoad");
 export const validateLoad = validator<Load>(schema, "Load");
-export const LocalMeshScopeValues = ["faces", "edges", "bodies"] as const satisfies readonly LocalMeshScope[];
+export const LocalMeshScopeValues = ["faces", "edges", "bodies", "vertices"] as const satisfies readonly LocalMeshScope[];
 export const validateLocalMeshScope = validator<LocalMeshScope>(schema, "LocalMeshScope");
+export const LocalSizeBehaviourValues = ["soft", "hard"] as const satisfies readonly LocalSizeBehaviour[];
+export const validateLocalSizeBehaviour = validator<LocalSizeBehaviour>(schema, "LocalSizeBehaviour");
 export const validateLocalMeshSize = validator<LocalMeshSize>(schema, "LocalMeshSize");
+export const MeshPresetValues = ["mechanical", "nonlinear", "custom"] as const satisfies readonly MeshPreset[];
+export const validateMeshPreset = validator<MeshPreset>(schema, "MeshPreset");
+export const MeshAlgorithmValues = ["automatic", "delaunay", "frontal", "hxt"] as const satisfies readonly MeshAlgorithm[];
+export const validateMeshAlgorithm = validator<MeshAlgorithm>(schema, "MeshAlgorithm");
+export const validateMeshSizing = validator<MeshSizing>(schema, "MeshSizing");
+export const validateEdgeDivisions = validator<EdgeDivisions>(schema, "EdgeDivisions");
+export const MeshRegionShapeValues = ["sphere", "box"] as const satisfies readonly MeshRegionShape[];
+export const validateMeshRegionShape = validator<MeshRegionShape>(schema, "MeshRegionShape");
+export const validateMeshRegion = validator<MeshRegion>(schema, "MeshRegion");
+export const validateGapRefinement = validator<GapRefinement>(schema, "GapRefinement");
 export const validateMeshSettings = validator<MeshSettings>(schema, "MeshSettings");
 export const SolverValues = ["pastix", "spooles", "iterative_cholesky", "iterative_scaling"] as const satisfies readonly Solver[];
 export const validateSolver = validator<Solver>(schema, "Solver");
@@ -1759,6 +2107,11 @@ export const validateSimulationListResponse = validator<SimulationListResponse>(
 export const ElementOrderValues = [1, 2] as const satisfies readonly ElementOrder[];
 export const validateElementOrder = validator<ElementOrder>(schema, "ElementOrder");
 export const validateMeshParams = validator<MeshParams>(schema, "MeshParams");
+export const validateLengthPoint = validator<LengthPoint>(schema, "LengthPoint");
+export const validateMeshSizingParams = validator<MeshSizingParams>(schema, "MeshSizingParams");
+export const validateEdgeDivisionParams = validator<EdgeDivisionParams>(schema, "EdgeDivisionParams");
+export const validateMeshRegionParams = validator<MeshRegionParams>(schema, "MeshRegionParams");
+export const validateGapParams = validator<GapParams>(schema, "GapParams");
 export const validateLocalSizeParams = validator<LocalSizeParams>(schema, "LocalSizeParams");
 export const validateMeshQuality = validator<MeshQuality>(schema, "MeshQuality");
 export const validateMeshResult = validator<MeshResult>(schema, "MeshResult");

@@ -543,11 +543,15 @@
       ]
     },
     "LocalMeshScope": {
-      "description": "What a local mesh size applies to: faces, edges or bodies of the geometry, by their topology.json tags.",
-      "enum": ["faces", "edges", "bodies"]
+      "description": "What a local mesh size applies to: faces, edges or bodies of the geometry, by their topology.json tags, or vertices of the geometry, by where they are (M20.4c, ADR-226; topology.json lists no vertices).",
+      "enum": ["faces", "edges", "bodies", "vertices"]
+    },
+    "LocalSizeBehaviour": {
+      "description": "How a local size holds (SPEC 4.2, M20.4c, ADR-226). soft: the size is the largest an element on the entity may have, and curvature and proximity capture may make it finer there. hard: the entity's own mesh has that size and nothing automatic changes it; a finer local size on the same entity still wins. Both grow to the global size away from the entity, and neither is held up by the global minimum.",
+      "enum": ["soft", "hard"]
     },
     "LocalMeshSize": {
-      "description": "A smaller element size on some faces, edges or bodies (M2.8, ADR-045). The mesh grows from it to the global size away from them.",
+      "description": "A smaller element size on some faces, edges, bodies or vertices (M2.8, ADR-045; vertices M20.4c). The mesh grows from it to the global size away from them.",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "name", "scope", "tags", "size"],
@@ -555,11 +559,111 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "name": { "$ref": "#/$defs/ItemName" },
         "scope": { "$ref": "#/$defs/LocalMeshScope" },
-        "tags": { "description": "Face, edge or body tags, as scope says; empty until picked.", "type": "array", "items": { "type": "integer" } },
+        "tags": { "description": "Face, edge or body tags, as scope says; empty until picked, and always empty for vertices.", "type": "array", "items": { "type": "integer" } },
+        "points": {
+          "description": "For scope vertices: where each vertex is, in global coordinates (a vertex of the geometry within a millionth of the model's size of it). Absent for the other scopes.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/AxisPoint" }
+        },
         "size": {
           "description": "Element size on them, a length quantity greater than zero and no larger than the global size; null until entered.",
           "oneOf": [{ "$ref": "#/$defs/Quantity" }, { "type": "null" }]
+        },
+        "behaviour": {
+          "description": "Soft or hard (M20.4c). Absent in specs saved before M20.4c, which means soft.",
+          "$ref": "#/$defs/LocalSizeBehaviour"
         }
+      }
+    },
+    "MeshPreset": {
+      "description": "What sets the curvature angle, the growth and the minimum size together (SPEC 4.1, M20.4c, ADR-226). mechanical: the default. nonlinear: a growth of 1.2, half the curvature angle and half the minimum size. custom: mechanical's values, with any of minSize, curvatureAngle and growth set by hand.",
+      "enum": ["mechanical", "nonlinear", "custom"]
+    },
+    "MeshAlgorithm": {
+      "description": "The volume mesher (SPEC 4.2, an L3 setting). automatic: Delaunay on one thread, so the same settings give the same mesh. delaunay: the same. frontal: Gmsh's frontal mesher, on one thread. hxt: Gmsh's HXT, on one thread; its mesh may differ between two runs of the same settings.",
+      "enum": ["automatic", "delaunay", "frontal", "hxt"]
+    },
+    "MeshSizing": {
+      "description": "The sizing set of SPEC 4.1 and 4.2 (M20.4c, ADR-226). Absent in specs saved before M20.4c, which keep the sizing they had: the global size as a custom maximum, no curvature or proximity capture, and the growth the mesher had then. With it, the global maximum is the mesh's size when one is entered (a custom maximum) and otherwise follows fineness, as the engine maps it: a fraction of the model's diagonal, 6.6 percent at 1, 3.1 percent at 5 and 1.2 percent at 10, evenly on a log scale.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preset", "fineness"],
+      "properties": {
+        "preset": { "$ref": "#/$defs/MeshPreset" },
+        "fineness": {
+          "description": "1 (very coarse) to 10 (very fine), 5 by default; step n is the engine's fineness of 10 n percent. It also scales the automatic curvature angle and the minimum size, unless the mesh's size is entered.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "minSize": {
+          "description": "The global minimum size, for the custom preset only; absent or null for the preset's (the maximum over 20, scaled with fineness). Never larger than the maximum. A local size below it is not held up by it.",
+          "$ref": "#/$defs/OptionalQuantity"
+        },
+        "curvature": { "description": "Curvature capture; absent means on.", "type": "boolean" },
+        "curvatureAngle": {
+          "description": "Degrees of arc an element may span on a curved face or edge, 3 to 90, for the custom preset only; absent or null for the automatic angle (36 degrees for quadratic elements and 18 for linear at fineness 5, finer with fineness; half that in the nonlinear preset).",
+          "type": ["number", "null"],
+          "minimum": 3,
+          "maximum": 90
+        },
+        "growth": {
+          "description": "The largest ratio between the sizes of neighbouring elements, 1.05 to 3, for the custom preset only; absent or null for the preset's (1.5 mechanical, 1.2 nonlinear). Local sizes grow to the global size at the same ratio.",
+          "type": ["number", "null"],
+          "minimum": 1.05,
+          "maximum": 3
+        },
+        "proximity": { "description": "Proximity capture: elements across every narrow gap between faces of the same body; absent means on.", "type": "boolean" },
+        "cellsAcross": {
+          "description": "Elements across a narrow gap when proximity is on, 1 to 10; absent means 3. A gap is narrow when it is less than this many global maximum sizes across.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "algorithm": { "description": "Absent means automatic.", "$ref": "#/$defs/MeshAlgorithm" }
+      }
+    },
+    "EdgeDivisions": {
+      "description": "A fixed number of elements along each of some edges (SPEC 4.2, M20.4c). The mesh around grows from the edge's element length to the global size.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "tags", "count"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ItemId" },
+        "name": { "$ref": "#/$defs/ItemName" },
+        "tags": { "description": "Edge tags; empty until picked.", "type": "array", "items": { "type": "integer" } },
+        "count": { "description": "Elements along each edge, 1 to 1000; null until entered.", "type": ["integer", "null"], "minimum": 1, "maximum": 1000 }
+      }
+    },
+    "MeshRegionShape": {
+      "description": "sphere: a ball around centre of radius. box: a box along the global axes around centre, extents long in x, y and z.",
+      "enum": ["sphere", "box"]
+    },
+    "MeshRegion": {
+      "description": "A region of influence (SPEC 4.2, M20.4c): elements of size or smaller inside it, growing to the global size outside it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "shape", "centre", "size"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ItemId" },
+        "name": { "$ref": "#/$defs/ItemName" },
+        "shape": { "$ref": "#/$defs/MeshRegionShape" },
+        "centre": { "$ref": "#/$defs/AxisPoint" },
+        "radius": { "description": "For a sphere: its radius, greater than zero.", "$ref": "#/$defs/OptionalQuantity" },
+        "extents": { "description": "For a box: its length along x, y and z, each greater than zero.", "$ref": "#/$defs/AxisPoint" },
+        "size": { "description": "Element size inside the region, no larger than the global size; null until entered.", "$ref": "#/$defs/OptionalQuantity" }
+      }
+    },
+    "GapRefinement": {
+      "description": "Elements across the gap between two faces of a body (SPEC 4.2, M20.4c). Proximity capture of the sizing set does the same for every narrow gap.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "faces", "cellsAcross"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ItemId" },
+        "name": { "$ref": "#/$defs/ItemName" },
+        "faces": { "description": "The two faces across the gap; fewer until picked.", "type": "array", "items": { "type": "integer" }, "maxItems": 2 },
+        "cellsAcross": { "description": "Elements across the gap, 1 to 10.", "type": "integer", "minimum": 1, "maximum": 10 }
       }
     },
     "MeshSettings": {
@@ -571,7 +675,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "name": { "$ref": "#/$defs/ItemName" },
         "size": {
-          "description": "Global element size, a length quantity greater than zero; null until entered.",
+          "description": "Global element size, the largest an element may have, a length quantity greater than zero; null until entered. With the sizing set (M20.4c) it is a custom maximum, and null means the maximum that fineness gives.",
           "oneOf": [{ "$ref": "#/$defs/Quantity" }, { "type": "null" }]
         },
         "order": {
@@ -582,7 +686,14 @@
           "description": "Local mesh sizes (M2.8). Absent in specs saved before M2.8, which means none.",
           "type": "array",
           "items": { "$ref": "#/$defs/LocalMeshSize" }
-        }
+        },
+        "sizing": {
+          "description": "The sizing set (M20.4c). Absent in specs saved before it: size is then a custom global maximum and the rest is sized as before M20.4c. With it, size may be null, and fineness gives the maximum.",
+          "$ref": "#/$defs/MeshSizing"
+        },
+        "divisions": { "description": "Edge divisions (M20.4c). Absent means none.", "type": "array", "items": { "$ref": "#/$defs/EdgeDivisions" } },
+        "regions": { "description": "Sphere and box regions of influence (M20.4c). Absent means none.", "type": "array", "items": { "$ref": "#/$defs/MeshRegion" } },
+        "gaps": { "description": "Gap refinement per face pair (M20.4c). Absent means none.", "type": "array", "items": { "$ref": "#/$defs/GapRefinement" } }
       }
     },
     "Solver": {
@@ -700,7 +811,7 @@
       "enum": [1, 2]
     },
     "MeshParams": {
-      "description": "Parameters of a mesh job (ADR-028, ADR-223). The worker reads the preparation's model (the geometry's STEP file with scaling, or a recipe's model.brep), checks it against the preparation's topology.json, and meshes it through the engine with tetrahedra no larger than size.",
+      "description": "Parameters of a mesh job (ADR-028, ADR-223). The worker reads the preparation's model (the geometry's STEP file with scaling, or a recipe's model.brep), checks it against the preparation's topology.json, and meshes it through the engine with tetrahedra no larger than size, or than the maximum fineness gives when size is null (M20.4c). The keys of the sizing set are left out when not used, so a mesh without them is asked for exactly as before M20.4c.",
       "type": "object",
       "additionalProperties": false,
       "required": ["geometryId", "scaling", "size", "order"],
@@ -719,13 +830,78 @@
           "type": "number",
           "exclusiveMinimum": 0
         },
-        "size": { "description": "Global element size as the user entered it (a length quantity); the worker converts it to metres.", "$ref": "#/$defs/Quantity" },
+        "size": {
+          "description": "Global element size as the user entered it (a length quantity); the worker converts it to metres. Null only with sizing, for the maximum fineness gives (M20.4c).",
+          "oneOf": [{ "$ref": "#/$defs/Quantity" }, { "type": "null" }]
+        },
         "order": { "$ref": "#/$defs/ElementOrder" },
         "local": {
-          "description": "Local sizes (M2.8), each complete: tags picked and a size entered.",
+          "description": "Local sizes (M2.8), each complete: tags or points picked and a size entered.",
           "type": "array",
           "items": { "$ref": "#/$defs/LocalSizeParams" }
-        }
+        },
+        "sizing": { "$ref": "#/$defs/MeshSizingParams" },
+        "divisions": { "type": "array", "items": { "$ref": "#/$defs/EdgeDivisionParams" } },
+        "regions": { "type": "array", "items": { "$ref": "#/$defs/MeshRegionParams" } },
+        "gaps": { "type": "array", "items": { "$ref": "#/$defs/GapParams" } }
+      }
+    },
+    "LengthPoint": {
+      "description": "A point in global coordinates, each coordinate a length quantity as entered.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "z"],
+      "properties": {
+        "x": { "$ref": "#/$defs/Quantity" },
+        "y": { "$ref": "#/$defs/Quantity" },
+        "z": { "$ref": "#/$defs/Quantity" }
+      }
+    },
+    "MeshSizingParams": {
+      "description": "MeshSizing as a mesh is made with it (M20.4c): every setting written out, the defaults included, and minSize, curvatureAngle and growth present only when the custom preset sets them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preset", "fineness", "curvature", "proximity", "cellsAcross", "algorithm"],
+      "properties": {
+        "preset": { "$ref": "#/$defs/MeshPreset" },
+        "fineness": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "minSize": { "$ref": "#/$defs/Quantity" },
+        "curvature": { "type": "boolean" },
+        "curvatureAngle": { "type": "number", "minimum": 3, "maximum": 90 },
+        "growth": { "type": "number", "minimum": 1.05, "maximum": 3 },
+        "proximity": { "type": "boolean" },
+        "cellsAcross": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "algorithm": { "$ref": "#/$defs/MeshAlgorithm" }
+      }
+    },
+    "EdgeDivisionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tags", "count"],
+      "properties": {
+        "tags": { "description": "Never empty when sent by the API; sorted.", "type": "array", "items": { "type": "integer" } },
+        "count": { "type": "integer", "minimum": 1, "maximum": 1000 }
+      }
+    },
+    "MeshRegionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["shape", "centre", "size"],
+      "properties": {
+        "shape": { "$ref": "#/$defs/MeshRegionShape" },
+        "centre": { "$ref": "#/$defs/LengthPoint" },
+        "radius": { "description": "A sphere's.", "$ref": "#/$defs/Quantity" },
+        "extents": { "description": "A box's.", "$ref": "#/$defs/LengthPoint" },
+        "size": { "$ref": "#/$defs/Quantity" }
+      }
+    },
+    "GapParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["faces", "cellsAcross"],
+      "properties": {
+        "faces": { "description": "Two different faces, smaller tag first.", "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+        "cellsAcross": { "type": "integer", "minimum": 1, "maximum": 10 }
       }
     },
     "LocalSizeParams": {
@@ -734,8 +910,10 @@
       "required": ["scope", "tags", "size"],
       "properties": {
         "scope": { "$ref": "#/$defs/LocalMeshScope" },
-        "tags": { "description": "Never empty when sent by the API.", "type": "array", "items": { "type": "integer" } },
-        "size": { "$ref": "#/$defs/Quantity" }
+        "tags": { "description": "Never empty when sent by the API, but for vertices, which have none.", "type": "array", "items": { "type": "integer" } },
+        "points": { "description": "For vertices only, never empty then (M20.4c).", "type": "array", "items": { "$ref": "#/$defs/LengthPoint" } },
+        "size": { "$ref": "#/$defs/Quantity" },
+        "behaviour": { "description": "Present only for a hard size (M20.4c); absent is soft.", "const": "hard" }
       }
     },
     "MeshQuality": {
@@ -793,9 +971,13 @@
       "properties": {
         "id": { "type": "string" },
         "geometryId": { "type": "string" },
-        "size": { "description": "The global size the mesh was made with, as entered.", "$ref": "#/$defs/Quantity" },
+        "size": { "description": "The global size the mesh was made with, as entered; null when fineness gave it (M20.4c).", "$ref": "#/$defs/OptionalQuantity" },
         "order": { "$ref": "#/$defs/ElementOrder" },
         "local": { "description": "The local sizes the mesh was made with, as entered (M2.8).", "type": "array", "items": { "$ref": "#/$defs/LocalSizeParams" } },
+        "sizing": { "description": "The sizing set the mesh was made with (M20.4c); absent for a mesh made without it.", "$ref": "#/$defs/MeshSizingParams" },
+        "divisions": { "description": "Absent when none (M20.4c).", "type": "array", "items": { "$ref": "#/$defs/EdgeDivisionParams" } },
+        "regions": { "description": "Absent when none (M20.4c).", "type": "array", "items": { "$ref": "#/$defs/MeshRegionParams" } },
+        "gaps": { "description": "Absent when none (M20.4c).", "type": "array", "items": { "$ref": "#/$defs/GapParams" } },
         "status": { "$ref": "#/$defs/MeshStatus" },
         "problem": { "description": "Why meshing failed, in plain language.", "type": ["string", "null"] },
         "nodeCount": { "type": ["integer", "null"] },
@@ -1064,8 +1246,9 @@
       "additionalProperties": false,
       "required": ["size", "order", "nodeCount", "elementCount"],
       "properties": {
-        "size": { "$ref": "#/$defs/Quantity" },
+        "size": { "description": "As entered; null when fineness gave the maximum (M20.4c).", "$ref": "#/$defs/OptionalQuantity" },
         "order": { "$ref": "#/$defs/ElementOrder" },
+        "sizing": { "description": "The sizing set the mesh was made with (M20.4c); absent for a mesh made without it.", "$ref": "#/$defs/MeshSizingParams" },
         "nodeCount": { "type": ["integer", "null"] },
         "elementCount": { "type": ["integer", "null"] }
       }

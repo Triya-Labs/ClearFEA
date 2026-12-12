@@ -20,7 +20,7 @@
 import { chosenMeshId, type RunCopiedFrom, type SimulationSpec } from "@clearfea/spec";
 import { getExample } from "./examples";
 import { type Geometry, type GeometryFile, getGeometry, USED } from "./geometries";
-import { getMesh, type Mesh, meshSettingsHash } from "./meshes";
+import { getMesh, type Mesh, meshSettingsHash, sizingSetColumn } from "./meshes";
 import { deletePrefix } from "./trash";
 import { getFolder, getProject, type Folder, type Project, type Refusal } from "./projects";
 import { NO_SPACE, scope, VISITOR_ID } from "./policy";
@@ -451,6 +451,7 @@ export async function copyExample(
     size: mesh.size,
     order: mesh.order,
     local: mesh.local,
+    ...mesh.set,
   });
   const viewIds = new Map(views.map((view) => [view.id, crypto.randomUUID()]));
   // The example geometry's preparations, numbered as they were; the copy's simulation is set up on
@@ -549,9 +550,9 @@ export async function copyExample(
     // the same settings on the copy's preparation as any mesh of theirs would be.
     db
       .prepare(
-        `INSERT INTO meshes (id, owner_id, space_id, geometry_id, preparation_id, size, element_order, local_sizes, status,
+        `INSERT INTO meshes (id, owner_id, space_id, geometry_id, preparation_id, size, element_order, local_sizes, sizing_set, status,
                              node_count, element_count, quality, settings_hash, edge_count, job_id, files_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, NULL, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, NULL, ?)`,
       )
       .bind(
         ids.mesh,
@@ -563,6 +564,7 @@ export async function copyExample(
         JSON.stringify(mesh.size),
         mesh.order,
         JSON.stringify(mesh.local),
+        sizingSetColumn(mesh.set),
         mesh.nodeCount,
         mesh.elementCount,
         mesh.quality === null ? null : JSON.stringify(mesh.quality),

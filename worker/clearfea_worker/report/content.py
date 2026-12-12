@@ -379,8 +379,23 @@ class _Builder:
             if mesh.order == 2
             else "First order (4-node tetrahedra, C3D4)"
         )
-        rows = [
-            ["Global element size", self.q(mesh.size, "length")],
+        sizing = mesh.sizing
+        size = (
+            f"From fineness {sizing.fineness} of 10"
+            if mesh.size is None and sizing is not None
+            else self.q(mesh.size, "length")
+        )
+        rows = [["Global element size", size]]
+        if sizing is not None:
+            # The sizing set (M20.4c): its preset, and the fineness when it gave the size.
+            preset = f"{sizing.preset.capitalize()} preset"
+            rows.append(
+                [
+                    "Sizing",
+                    preset if mesh.size is not None else f"{preset}, fineness {sizing.fineness}",
+                ]
+            )
+        rows += [
             ["Element order", order],
             ["Nodes", _count(mesh.node_count)],
             ["Elements", _count(mesh.element_count)],

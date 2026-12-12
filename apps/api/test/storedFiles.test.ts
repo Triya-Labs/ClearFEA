@@ -506,6 +506,11 @@ describe("migration 0055 (ADR-227)", () => {
     await applyD1Migrations(db(), through("0052"));
     // The scheduled tick gives the seeded simulations their geometries' first preparations.
     await repairPreparations(db());
+    // Every migration before this one, whose state the undo script must give back.
+    await applyD1Migrations(
+      db(),
+      env.TEST_MIGRATIONS.filter((m) => m.name < "0055_"),
+    );
     before = await snapshot(db());
     await applyD1Migrations(db(), through("0055"));
   });
@@ -532,7 +537,7 @@ describe("migration 0055 (ADR-227)", () => {
     expect(await snapshot(db())).toEqual(named);
   });
 
-  it("is taken out by its undo script otherwise, leaving the tables as migration 0052 left them", async () => {
+  it("is taken out by its undo script otherwise, leaving the tables as the migrations before it left them", async () => {
     await db().batch(script("0055-files-stored-once-undo.sql").map((sql) => db().prepare(sql)));
     expect(await snapshot(db())).toEqual(before);
     expect(await all(db(), "SELECT name FROM sqlite_master WHERE name = 'undo_0055_check'")).toEqual([]);

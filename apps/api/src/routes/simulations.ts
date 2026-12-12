@@ -11,10 +11,10 @@ import {
   DEFAULT_STOP_MULTIPLIER,
   elementLimitProblem,
   fallbackSolver,
-  elementOrder,
   type EstimateResponse,
   localScopes,
   localSizeParams,
+  meshMadeWith,
   type MeshResponse,
   namedMeshes,
   runSpec,
@@ -49,6 +49,7 @@ import {
   type ViewResponse,
   holdsEdges,
   sameMeshSettings,
+  sizingSetMissing,
   specBonds,
   type Topology,
   validateCreateMeshRequest,
@@ -279,11 +280,12 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
   // The named mesh's settings, read the way a spec's own are.
   const settings = { ...simulation.spec, mesh: named };
   const size = named.size;
-  if (size === null) {
+  // With the sizing set (M20.4c), no size means the maximum that fineness gives.
+  if (size === null && named.sizing === undefined) {
     return c.json({ error: `Enter a global mesh size for ${named.name}, then generate the mesh.` }, 409);
   }
   // An unfinished local size would be left out of the mesh without the user knowing.
-  const unfinished = (named.local ?? []).find((l) => l.size === null || l.tags.length === 0);
+  const unfinished = (named.local ?? []).find((l) => localSizeParams({ mesh: { ...named, local: [l] } }).length === 0);
   if (unfinished !== undefined) {
     const { many } = localScopes[unfinished.scope];
     return c.json(
@@ -292,6 +294,11 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
       },
       409,
     );
+  }
+  // So would an unfinished edge division, region or gap (M20.4c).
+  const missing = sizingSetMissing(named)[0];
+  if (missing !== undefined) {
+    return c.json({ error: `${missing.message} Then generate the mesh.` }, 409);
   }
   const made = await simulationMeshes(c.env.DB, c.var.userId, simulation.id);
   if ([...made.values()].some((m) => m.status === "meshing")) {
@@ -313,9 +320,7 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
     preparationId: simulation.preparationId,
     preparationFolder: preparation?.folder ?? null,
     scaling: geometry.scaling,
-    size,
-    order: elementOrder(settings),
-    local: localSizeParams(settings),
+    ...meshMadeWith(settings),
   };
   const hash = await meshSettingsHash(meshRequest);
   // A mesh of the same preparation with the same settings is reused: no job is queued and no solver
@@ -365,7 +370,8 @@ async function runnableMesh(
   if (mesh.status === "meshing") {
     return { error: "The mesh is still being made. Run the simulation when it has finished." };
   }
-  if (!sameMeshSettings(simulation.spec, mesh)) {
+  // The database's mesh keeps its sizing set under `set` (M20.4c, ADR-226); the comparison reads it beside the size.
+  if (!sameMeshSettings(simulation.spec, { ...mesh, ...mesh.set })) {
     return { error: "The mesh settings changed after the mesh was made. Generate the mesh again, then run." };
   }
   if (mesh.preparationId !== null && simulation.preparationId !== null && mesh.preparationId !== simulation.preparationId) {

@@ -21,6 +21,7 @@ export function meshView(mesh: Mesh): MeshView {
     size: mesh.size,
     order: mesh.order,
     local: mesh.local,
+    ...mesh.set,
     status: mesh.status,
     problem: mesh.problem,
     nodeCount: mesh.nodeCount,

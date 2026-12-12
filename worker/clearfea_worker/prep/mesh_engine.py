@@ -30,6 +30,14 @@ the entity as it has always been (`sampled_as_before`): the engine samples every
 fixed 100 points per direction, too few on a long edge or a large face, whose mesh then comes
 out coarser than the size asked for (1 mm on a 400 mm edge gave segments of up to 1.64 mm).
 
+The sizing set (M20.4c, ADR-226) adds three more fields of ClearFEA's own beside the engine's, in
+the same Min: a local size on vertices, each vertex found by where it is (`vertex_points`), since
+ClearFEA's topology names no vertices; gap refinement between two faces, which the engine has only
+for every narrow gap at once (`gap_field`); and hard sizes (`hard_sizes`), which hold on their
+entities against curvature, proximity and the grading of sizes around them, through a size
+callback, since Gmsh applies curvature to every face alike. Each of these lowers the minimum size
+Gmsh meshes with to its own size, so no local size is held up by the global minimum.
+
 Then the engine meshes the model as its own worker does (``mesh_worker.main``), writing its
 files into the job's ``out`` folder. ClearFEA reads only its ``mesh.msh`` (`mesh_finish.py`).
 Events go to stdout as JSON lines (`child.py`). A failed check is an ``error`` event whose text
@@ -47,16 +55,26 @@ from typing import Any
 from ..geometry.importer import gmsh_session, import_options, topology
 from ..meshing.mesher import topology_mismatch
 from ..spec.geometry_schema import Topology
+from ..units import from_si
 from .child import emit
 
 #: ClearFEA's part of the mesh job folder, written by the adapter (`meshing.py`).
 MESH_INPUT = "clearfea-mesh.json"
 #: The start of the engine's error text when its read of the model differs from topology.json.
 MISMATCH = "PreparationMismatch"
+#: The start of the engine's error text when a control of the sizing set cannot be set on the
+#: model: the user's to change (M20.4c).
+REFUSED = "SizingRefused"
+#: How near a vertex must be to the point a local size gives, against the model's diagonal.
+VERTEX_TOLERANCE = 1e-6
 
 
 class PreparationMismatch(Exception):
     """The model the engine loaded is not the preparation that topology.json describes."""
+
+
+class SizingRefused(Exception):
+    """A control of the sizing set does not fit the model; the message says what to change."""
 
 
 def independent_read(model: Path, scaling: float, reference: Topology) -> list[int]:
@@ -145,9 +163,10 @@ def sampled_as_before(build: Any) -> Any:
     return build_fields
 
 
-def inside_bodies(build: Any, sizes: list[tuple[list[int], float]]) -> Any:
+def inside_bodies(build: Any, sizes: list[tuple[list[int], float]], ours: Any = None) -> Any:
     """``build`` (the engine's build_fields), with each of ``sizes`` (body tags, size in metres)
-    added as a Constant field on those bodies, their boundary included, and nowhere else."""
+    added as a Constant field on those bodies, their boundary included, and nowhere else; and
+    ``ours`` (a function that adds ClearFEA's other fields and returns their ids and sizes)."""
 
     def build_fields(*args: Any, **kwargs: Any) -> Any:
         import gmsh
@@ -155,21 +174,257 @@ def inside_bodies(build: Any, sizes: list[tuple[list[int], float]]) -> Any:
         field = gmsh.model.mesh.field
         before = set(field.list())
         notes = build(*args, **kwargs)
-        if not sizes:
-            return notes
         # The engine's own fields end in the Min it makes the background, when it made any.
         made = sorted(set(field.list()) - before)
-        ids = [made[-1]] if made else []
+        added: list[tuple[int, float]] = []
         for tags, size in sizes:
             constant = field.add("Constant")
             field.setNumbers(constant, "VolumesList", tags)
             field.setNumber(constant, "VIn", size)
             field.setNumber(constant, "VOut", 1e22)
             field.setNumber(constant, "IncludeBoundary", 1)
-            ids.append(constant)
+            added.append((constant, size))
+        if ours is not None:
+            added += ours()
+        if not added:
+            return notes
         smallest = field.add("Min")
-        field.setNumbers(smallest, "FieldsList", ids)
+        field.setNumbers(
+            smallest, "FieldsList", ([made[-1]] if made else []) + [i for i, _ in added]
+        )
         field.setAsBackgroundMesh(smallest)
+        # No size of ClearFEA's own is held up by the global minimum (SPEC 4.2).
+        least = min(size for _, size in added)
+        if least < gmsh.option.getNumber("Mesh.MeshSizeMin"):
+            gmsh.option.setNumber("Mesh.MeshSizeMin", least)
+        return notes
+
+    return build_fields
+
+
+def vertex_points(points: list[list[float]], diagonal: float, unit: str = "m") -> list[int]:
+    """The model's vertex at each of ``points`` (metres); SizingRefused for a point with none,
+    named in ``unit``, the unit the user entered the mesh size in."""
+    import gmsh
+
+    tolerance = VERTEX_TOLERANCE * diagonal
+    vertices = [(tag, gmsh.model.getValue(0, tag, [])) for _, tag in gmsh.model.getEntities(0)]
+    found: list[int] = []
+    for point in points:
+        near = [(math.dist(xyz, point), tag) for tag, xyz in vertices]
+        distance, tag = min(near, default=(math.inf, -1))
+        if distance > tolerance:
+            where = ", ".join(f"{from_si(c, unit, 'length'):.6g}" for c in point)
+            raise SizingRefused(
+                f"A local size is on a vertex at ({where}) {unit}, where the model has none. Pick "
+                "the vertex again."
+            )
+        found.append(int(tag))
+    return found
+
+
+def threshold(distance: int, size: float, max_size: float, near: float, far: float) -> int:
+    """A Threshold field: ``size`` within ``near`` of ``distance``'s entities, ``max_size`` from
+    ``far`` on, and beyond."""
+    import gmsh
+
+    field = gmsh.model.mesh.field
+    t = field.add("Threshold")
+    field.setNumber(t, "InField", distance)
+    field.setNumber(t, "SizeMin", size)
+    field.setNumber(t, "SizeMax", max_size)
+    field.setNumber(t, "DistMin", near)
+    field.setNumber(t, "DistMax", far)
+    field.setNumber(t, "StopAtDistMax", 1)
+    return t
+
+
+def vertex_field(tags: list[int], size: float, max_size: float, growth: float) -> int:
+    """A local size on vertices: ``size`` at them, growing to ``max_size`` as the engine grows a
+    local size."""
+    import gmsh
+
+    from .sizing import blend_distance
+
+    field = gmsh.model.mesh.field
+    distance = field.add("Distance")
+    field.setNumbers(distance, "PointsList", tags)
+    return threshold(distance, size, max_size, 0.0, blend_distance(size, max_size, growth))
+
+
+def gap_field(faces: list[int], cells: int, max_size: float, growth: float) -> tuple[int, float]:
+    """``cells`` elements across the gap between two faces: the gap's width over ``cells`` within
+    the gap, growing to ``max_size`` beyond it. Returns the field and its size."""
+    import gmsh
+
+    from .sizing import blend_distance
+
+    a, b = faces
+    width = gmsh.model.occ.getDistance(2, a, 2, b)[0]
+    if width <= VERTEX_TOLERANCE * max_size:
+        raise SizingRefused(
+            f"Faces {a} and {b} of a gap refinement touch, so there is no gap between them. "
+            "Pick two faces with a gap between them."
+        )
+    size = min(width / cells, max_size)
+    field = gmsh.model.mesh.field
+    distance = field.add("Distance")
+    field.setNumbers(distance, "SurfacesList", [a, b])
+    extent = 0.0
+    for tag in (a, b):
+        box = gmsh.model.getBoundingBox(2, tag)
+        extent = max(extent, math.dist(box[:3], box[3:]))
+    field.setNumber(distance, "Sampling", sampling(extent, size))
+    far = width + blend_distance(size, max_size, growth)
+    return threshold(distance, size, max_size, width, far), size
+
+
+def own_fields(ours: dict[str, Any], diagonal: float) -> Any:
+    """The fields of the sizing set that ClearFEA sets itself (M20.4c): vertices and gaps."""
+
+    def add() -> list[tuple[int, float]]:
+        config = ours.get("field") or {}
+        max_size, growth = float(config.get("maxSize", 0)), float(config.get("growth", 1.2))
+        added: list[tuple[int, float]] = []
+        for item in ours.get("vertexSizes", []):
+            tags = vertex_points(item["points"], diagonal, str(config.get("unit", "m")))
+            size = float(item["size"])
+            added.append((vertex_field(tags, size, max_size, growth), size))
+        for item in ours.get("gaps", []):
+            added.append(gap_field(list(item["faces"]), int(item["cellsAcross"]), max_size, growth))
+        return added
+
+    return add
+
+
+def hard_sizes(items: list[dict[str, Any]]) -> dict[tuple[int, int], float]:
+    """The size each entity of a hard local size holds (SPEC 4.2): its faces and edges, and the
+    edges bounding its faces, each at the smallest local size on it, hard or soft, so that a finer
+    size on the same entity still wins."""
+    import gmsh
+
+    def entities(scope: str, tags: list[int]) -> set[tuple[int, int]]:
+        if scope == "edges":
+            return {(1, t) for t in tags}
+        faces = set(tags)
+        if scope == "bodies":
+            faces = {
+                abs(f)
+                for _, f in gmsh.model.getBoundary(
+                    [(3, t) for t in tags], combined=False, oriented=False
+                )
+            }
+        edges = {
+            abs(c)
+            for _, c in gmsh.model.getBoundary(
+                [(2, f) for f in faces], combined=False, oriented=False
+            )
+        }
+        return {(2, f) for f in faces} | {(1, c) for c in edges}
+
+    covered = [
+        (entities(item["scope"], list(item["tags"])), float(item["size"]), bool(item["hard"]))
+        for item in items
+    ]
+    held: dict[tuple[int, int], float] = {}
+    for found, size, hard in covered:
+        if hard:
+            for entity in found:
+                held[entity] = min(held.get(entity, size), size)
+    for found, size, _ in covered:
+        for entity in found & held.keys():
+            held[entity] = min(held[entity], size)
+    return held
+
+
+def hold_hard_sizes(held: dict[tuple[int, int], float], regions: list[dict[str, Any]]) -> None:
+    """Gmsh's size callback: on an entity of a hard size, that size, or a region's finer size where
+    the point is inside the region; everywhere else the size Gmsh worked out."""
+    import gmsh
+
+    from .sizing import Region
+
+    zones = [
+        Region(
+            shape=r["shape"],
+            centre=tuple(r["centre"]),
+            size=float(r["size"]),
+            radius=r.get("radius"),
+            extents=None if r.get("extents") is None else tuple(r["extents"]),
+        )
+        for r in regions
+    ]
+
+    def size_at(dim: int, tag: int, x: float, y: float, z: float, lc: float) -> float:
+        hard = held.get((dim, tag))
+        if hard is None:
+            return lc
+        return min([hard] + [zone.size for zone in zones if zone.holds(x, y, z)])
+
+    gmsh.model.mesh.setSizeCallback(size_at)
+
+
+def hold_hard_edges(
+    held: dict[tuple[int, int], float], regions: list[dict[str, Any]], divided: set[int]
+) -> int:
+    """Each edge of a hard size cut into as many equal segments as its size gives (a transfinite
+    curve), since Gmsh's curvature sizing of an edge (the engine's Mesh.MeshSizeFromCurvature)
+    is applied after the size callback. An edge with divisions of its own, or that reaches into a
+    region, is left to them and to the callback. Returns the number of edges held."""
+    import gmsh
+
+    boxes = [_region_box(r) for r in regions]
+    count = 0
+    for (dim, tag), size in sorted(held.items()):
+        if dim != 1 or tag in divided:
+            continue
+        box = gmsh.model.getBoundingBox(1, tag)
+        if any(_overlap(box, other) for other in boxes):
+            continue
+        length = gmsh.model.occ.getMass(1, tag)
+        ends = gmsh.model.getBoundary([(1, tag)], combined=False, oriented=False)
+        closed = len({abs(t) for _, t in ends}) < 2
+        segments = max(3 if closed else 1, math.ceil(length / size - 1e-9))
+        gmsh.model.mesh.setTransfiniteCurve(tag, segments + 1)
+        count += 1
+    return count
+
+
+def _region_box(region: dict[str, Any]) -> tuple[float, ...]:
+    centre = region["centre"]
+    if region["shape"] == "sphere":
+        half = [float(region["radius"])] * 3
+    else:
+        half = [float(e) / 2 for e in region["extents"]]
+    return tuple([c - h for c, h in zip(centre, half, strict=True)]) + tuple(
+        [c + h for c, h in zip(centre, half, strict=True)]
+    )
+
+
+def _overlap(a: tuple[float, ...], b: tuple[float, ...]) -> bool:
+    return all(a[k] <= b[k + 3] and b[k] <= a[k + 3] for k in range(3))
+
+
+def held_hard(
+    build: Any,
+    items: list[dict[str, Any]],
+    regions: list[dict[str, Any]],
+    divided: list[int] | None = None,
+) -> Any:
+    """``build`` (the engine's build_fields), then the hard sizes held: on faces by Gmsh's size
+    callback, on edges by a count of segments as well."""
+
+    def build_fields(*args: Any, **kwargs: Any) -> Any:
+        notes = build(*args, **kwargs)
+        held = hard_sizes(items)
+        if held:
+            hold_hard_sizes(held, regions)
+            edges = hold_hard_edges(held, regions, set(divided or []))
+            emit(
+                "log",
+                level="info",
+                text=f"Hard sizes held on {len(held)} faces and edges ({edges} edges by count)",
+            )
         return notes
 
     return build_fields
@@ -209,9 +464,15 @@ def main(argv: list[str]) -> int:
 
     # The engine's _run calls its module's load_geometry; ClearFEA's check follows each call.
     mesh_worker.load_geometry = checked(mesh_worker.load_geometry, reference, scaling)
-    # ClearFEA's local sizes on bodies, inside the bodies only.
+    # ClearFEA's local sizes on bodies, inside the bodies only, and its other fields (M20.4c).
     sizes = [(list(item["bodies"]), float(item["size"])) for item in ours.get("bodySizes", [])]
-    mesh_worker.build_fields = inside_bodies(sampled_as_before(mesh_worker.build_fields), sizes)
+    others = (
+        own_fields(ours, reference.size) if ours.get("vertexSizes") or ours.get("gaps") else None
+    )
+    build = inside_bodies(sampled_as_before(mesh_worker.build_fields), sizes, others)
+    if ours.get("hard"):
+        build = held_hard(build, ours["hard"], ours.get("regions", []), ours.get("divided"))
+    mesh_worker.build_fields = build
     mesh_worker.apply_global = no_point_sizes(mesh_worker.apply_global)
     mesh_worker.main(str(job_dir))
     return 0

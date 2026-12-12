@@ -9,6 +9,7 @@
 
 import { isIterative, SOLVER_LABELS, specSolver } from "./estimator";
 import type { Load, SimulationSpec, Support } from "./generated/simulation";
+import { sizingSetMissing } from "./meshSizing";
 import {
   analysisKinds,
   analysisLoads,
@@ -457,12 +458,18 @@ export function preRunProblems(spec: SimulationSpec, topology?: TopologyTags): S
 
 /** What the mesh settings still need. */
 function meshProblems(spec: SimulationSpec, add: (item: string, message: string) => void) {
-  if (spec.mesh.size === null) add("mesh", "There is no global mesh size. Enter one under Mesh.");
+  // With the sizing set (M20.4c), no size means the maximum that fineness gives.
+  if (spec.mesh.size === null && spec.mesh.sizing === undefined) add("mesh", "There is no global mesh size. Enter one under Mesh.");
   for (const item of spec.mesh.local ?? []) {
     const { many } = localScopes[item.scope];
-    if (item.tags.length === 0) {
+    const picked = item.scope === "vertices" ? (item.points ?? []).length : item.tags.length;
+    if (picked === 0) {
       add(item.id, `Local mesh size "${item.name}" has no ${many}. Select the ${many} to refine and add them to it, or delete it.`);
+    }
+    if (item.scope === "vertices" && (item.points ?? []).some((p) => p.x === null || p.y === null || p.z === null)) {
+      add(item.id, `Local mesh size "${item.name}" has a vertex without all three coordinates. Enter them, or pick the vertex again.`);
     }
     if (item.size === null) add(item.id, `Local mesh size "${item.name}" has no size. Enter it.`);
   }
+  for (const missing of sizingSetMissing(spec.mesh)) add(missing.item, missing.message);
 }

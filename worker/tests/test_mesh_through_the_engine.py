@@ -60,7 +60,8 @@ def test_today_s_settings_reach_the_engine_as_they_are() -> None:
         "manual",
         10 * MM,
     )
-    # Nothing of the engine's own sizing is switched on yet (M20.4c), no repair (M20.9b), and
+    # Without the sizing set nothing of the engine's own sizing is switched on (M20.4c), no
+    # repair (M20.9b), and
     # the run is the deterministic one.
     assert g["min_size"] == 1 * MM
     assert not g["capture_curvature"] and not g["capture_proximity"]
@@ -225,7 +226,8 @@ def test_the_mesh_job_the_adapter_writes_is_allowed(tmp_path: Path, imported: An
         (with_global(element_type="surface_tri"), "Block A"),
         (with_global(wrap=True), "Phase 2"),
         (with_settings(sizing_controls=[{"kind": "vertex"}]), "no local size on a vertex"),
-        (with_settings(sizing_controls=[{"kind": "edge", "num_divisions": 4}]), "M20.4c"),
+        (with_settings(sizing_controls=[{"kind": "face", "num_divisions": 4}]), "on edges only"),
+        (with_settings(sizing_controls=[{"kind": "face", "named_selection": "s"}]), "M20.10d"),
         (
             with_settings(healing={**importing.healing(1.0), "large_assembly": "auto"}),
             "Phase 2",

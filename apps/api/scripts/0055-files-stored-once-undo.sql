@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Takes migration 0055 (files stored once, ADR-227) out of a database: the indexes and the six
--- columns go, which leaves the schema and every other value exactly as migration 0052 (or the
--- latest migration before 0055 on the database) left them. The last statement removes the
+-- columns go, which leaves the schema and every other value exactly as the latest migration before
+-- 0055 on the database (0054 on main) left them. The last statement removes the
 -- migration from wrangler's list of applied ones.
 --
 -- It stops, changing nothing, while any record names a file of another record: under earlier code
@@ -15,7 +15,7 @@
 --
 -- Only for a database that will run a commit from before M20.3e for good. To go back one deploy
 -- while no record names another's files, this is not needed: the migration only adds. Run it
--- before the undo script of any earlier migration (0052's, then 0051's, then 0050's).
+-- before the undo script of any earlier migration.
 --
 -- Run it with: wrangler d1 execute DB --file scripts/0055-files-stored-once-undo.sql (add --remote
 -- and the production configuration for a deployed database). apps/api/test/storedFiles.test.ts
