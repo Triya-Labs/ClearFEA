@@ -30,7 +30,8 @@ import {
   type MappingReport,
   storeReportItems,
 } from "../db/mappings";
-import { preparationKey } from "../db/preparations";
+import type { PreparationFile } from "../db/preparations";
+import { preparationFileKey } from "../db/storedFiles";
 import { getSimulation, type Simulation } from "../db/simulations";
 import { type Choices, choiceProblem, countItems, type Remapped, remap } from "../remap";
 import type { SessionEnv } from "../session";
@@ -51,9 +52,11 @@ type Env = SessionEnv["Bindings"];
 
 /** The report's mapping and the new preparation's topology, or null when either is missing or unreadable. */
 async function mappingOf(env: Env, report: MappingReport): Promise<{ mapping: PreparationMapping; topology: Topology } | null> {
-  const key = (file: Parameters<typeof preparationKey>[3]) => preparationKey(report.spaceId, report.geometryId, report.toFolder, file);
+  // The new preparation's files, wherever they are stored (M20.3e).
+  const geometry = { id: report.geometryId, spaceId: report.spaceId };
+  const key = (file: PreparationFile) => preparationFileKey(geometry, { folder: report.toFolder, filesAt: report.toFilesAt }, file);
   const [mappingObject, topologyObject] = await Promise.all([
-    env.FILES.get(key(report.mappingFile as Parameters<typeof preparationKey>[3])),
+    env.FILES.get(key(report.mappingFile as PreparationFile)),
     env.FILES.get(key("topology.json")),
   ]);
   if (mappingObject === null || topologyObject === null) return null;

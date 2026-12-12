@@ -31,6 +31,8 @@ export interface MappingReport {
   toPreparationId: string;
   /** The folder of the preparation it moves to, below its geometry's files: always one a recipe made. */
   toFolder: string;
+  /** The files that preparation names when it is a copy's (M20.3e); null for its own folder. */
+  toFilesAt: string | null;
   /** The mapping's file in that folder (mapping-<n>.json). */
   mappingFile: string;
   status: MappingReportStatus;
@@ -51,6 +53,7 @@ interface MappingReportRow {
   from_preparation_id: string;
   to_preparation_id: string;
   to_folder: string | null;
+  to_files_at: string | null;
   mapping_file: string;
   status: MappingReportStatus;
   items: string | null;
@@ -70,6 +73,7 @@ function toReport(row: MappingReportRow): MappingReport {
     fromPreparationId: row.from_preparation_id,
     toPreparationId: row.to_preparation_id,
     toFolder: row.to_folder,
+    toFilesAt: row.to_files_at ?? null,
     mappingFile: row.mapping_file,
     status: row.status,
     items: row.items === null ? null : (JSON.parse(row.items) as MappingItem[]),
@@ -81,7 +85,7 @@ function toReport(row: MappingReportRow): MappingReport {
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
-const REPORT = `SELECT r.*, p.folder AS to_folder FROM mapping_reports r JOIN preparations p ON p.id = r.to_preparation_id`;
+const REPORT = `SELECT r.*, p.folder AS to_folder, p.files_at AS to_files_at FROM mapping_reports r JOIN preparations p ON p.id = r.to_preparation_id`;
 
 /**
  * The preparations of one of the user's geometries that a recipe applied now maps from: every one
@@ -250,20 +254,24 @@ export async function keepMappingReport(db: D1Database, userId: string, report: 
 }
 
 /**
- * The folder of the preparation a run's mesh was made from: the run's preparation, whose topology
- * names the faces its setup's tags are of. Null for a first preparation (the geometry's own files)
- * and for a mesh that names none. `spaceId` is the run's own, which its caller read through the
- * policy or a share link.
+ * The preparation a run's mesh was made from, whose topology names the run's tags (M20.3d): its
+ * folder (null for a first preparation, whose files are its geometry's) and the files it names
+ * when it is a copy's (M20.3e). Null when the mesh names none. In the run's own space; no user
+ * acts (a report job's files, a share link's viewer).
  */
-export async function runPreparationFolder(db: D1Database, spaceId: string, runId: string): Promise<string | null> {
+export async function runPreparationFiles(
+  db: D1Database,
+  spaceId: string,
+  runId: string,
+): Promise<{ folder: string | null; filesAt: string | null } | null> {
   const row = await db
     .prepare(
-      `SELECT p.folder FROM runs r
+      `SELECT p.folder, p.files_at FROM runs r
          JOIN meshes m ON m.id = r.mesh_id AND m.space_id = r.space_id
          JOIN preparations p ON p.id = m.preparation_id AND p.space_id = m.space_id
         WHERE r.id = ?1 AND r.space_id = ?2`,
     )
     .bind(runId, spaceId)
-    .first<{ folder: string | null }>();
-  return row?.folder ?? null;
+    .first<{ folder: string | null; files_at: string | null }>();
+  return row === null ? null : { folder: row.folder, filesAt: row.files_at };
 }

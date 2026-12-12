@@ -39,6 +39,11 @@ export interface Project {
   lastOpenedAt: string | null;
   /** When the viewer last stored the thumbnail; null for none. */
   thumbnailAt: string | null;
+  /**
+   * The key of its thumbnail (M20.3e, db/storedFiles.ts): a new one each time the viewer stores
+   * one, or its original's for a copy; null for thumbnail.png in its own folder. Never shown.
+   */
+  thumbnailKey: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -53,6 +58,7 @@ interface ProjectRow {
   deleted_at: string | null;
   last_opened_at: string | null;
   thumbnail_at: string | null;
+  thumbnail_key: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -68,6 +74,7 @@ function toProject(row: ProjectRow): Project {
     deletedAt: row.deleted_at,
     lastOpenedAt: row.last_opened_at,
     thumbnailAt: row.thumbnail_at,
+    thumbnailKey: row.thumbnail_key,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -105,7 +112,7 @@ function toFolder(row: FolderRow): Folder {
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 const PROJECT_COLUMNS =
-  "id, space_id, name, description, default_unit_system, folder_id, deleted_at, last_opened_at, thumbnail_at, created_at, updated_at";
+  "id, space_id, name, description, default_unit_system, folder_id, deleted_at, last_opened_at, thumbnail_at, thumbnail_key, created_at, updated_at";
 const FOLDER_COLUMNS = "id, name, parent_id, deleted_at, created_at, updated_at";
 
 /** The name of the project made for a user who has none. */
@@ -222,27 +229,35 @@ export async function markProjectOpened(db: D1Database, userId: string, projectI
 }
 
 /**
- * Records that the viewer stored the project's thumbnail now (M14.3). Refused for a project in
- * the trash, which changes nothing until it is restored.
+ * Records that the viewer stored the project's thumbnail now, under `key` (M14.3; a new key each
+ * time since M20.3e, so a copy that names the one before keeps it). Refused for a project in the
+ * trash, which changes nothing until it is restored. Gives the project as it was before and after.
  */
 export async function markProjectThumbnail(
   db: D1Database,
   userId: string,
   projectId: string,
-): Promise<Project | "notFound" | "inTrash"> {
+  key: string,
+): Promise<{ before: Project; after: Project } | "notFound" | "inTrash"> {
   const project = await getProject(db, userId, projectId);
   if (project === null) return "notFound";
   if (project.deletedAt !== null) return "inTrash";
-  await db
-    .prepare(`UPDATE projects SET thumbnail_at = ${NOW} WHERE id = ? AND space_id = ? AND deleted_at IS NULL`)
-    .bind(projectId, scope(userId, "write"))
+  const changed = await db
+    .prepare(`UPDATE projects SET thumbnail_at = ${NOW}, thumbnail_key = ? WHERE id = ? AND space_id = ? AND deleted_at IS NULL`)
+    .bind(key, projectId, scope(userId, "write"))
     .run();
-  return (await getProject(db, userId, projectId)) ?? "notFound";
+  const after = await getProject(db, userId, projectId);
+  if (after === null) return "notFound";
+  return changed.meta.changes === 1 ? { before: project, after } : "inTrash";
 }
 
-/** The R2 key of the project's thumbnail, in its own folder, under the project's space. */
+/**
+ * A new R2 key for the project's thumbnail, in its own folder, under the project's space. Each
+ * stored thumbnail has its own (M20.3e), so none is written over while a copy names it; one stored
+ * before M20.3e is thumbnail.png in the same folder (db/storedFiles.ts, `thumbnailFileKey`).
+ */
 export function projectThumbnailKey(spaceId: string, projectId: string): string {
-  return `${projectFolderKey(spaceId, projectId)}thumbnail.png`;
+  return `${projectFolderKey(spaceId, projectId)}thumbnail-${crypto.randomUUID()}.png`;
 }
 
 /** Sets the default unit system of the user's project. The caller checks the id against units.json. */
@@ -497,7 +512,7 @@ export async function restoreFolder(
   return (await getFolder(db, userId, folderId)) ?? "notFound";
 }
 
-/** Where the viewer stores the project's thumbnail (M14.3); the folder holds nothing else. */
+/** Where the viewer stores the project's thumbnails (M14.3, M20.3e); the folder holds nothing else. */
 export function projectFolderKey(spaceId: string, projectId: string): string {
   return `owners/${spaceId}/projects/${projectId}/`;
 }

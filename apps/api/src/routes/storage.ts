@@ -17,7 +17,7 @@ storage.use("*", requireUser);
 storage.get("/", async (c) => {
   const [settings, use, runs] = await Promise.all([
     storageSettings(c.env.DB),
-    measureStorage(c.env.FILES, c.var.userId),
+    measureStorage(c.env.DB, c.env.FILES, c.var.userId),
     runsWithRawOutput(c.env.DB, c.var.userId),
   ]);
   return c.json({

@@ -401,6 +401,14 @@ If the tests fail, nothing is deployed and the site keeps the previous release. 
 
 GitHub → your copy → **Actions** → **Deploy your own** → **Run workflow**, keep **Use workflow from** on `main`, and type the tag of the last good release. The site, the database migrations already applied excepted, and the worker image (while its archive is among the three newest) go back to that release. To go back to a commit that has no tag, tag it first (7.1 step 2). Data changes are not undone by this; to get data back, Cloudflare D1 → `clearfea` → **Time Travel** restores the database to any minute in the last 30 days.
 
+**Going back past the release that stores files once (M20.3e, ADR-227).** From that release on, a record may point to a file that another record's folder holds (a second upload of the same STEP file, a duplicated project, a copied example). The releases before it do not know this: a record that points elsewhere shows no files under them, and their daily sweep deletes a project's files and old raw solver output without asking whether another record points to them. Files deleted from storage do not come back with **Time Travel**, which restores the database only. So, before you deploy a release older than that one:
+
+1. In the workbench, **Admin** → **Settings**, set **Days in the trash** and **Days raw solver output is kept** both to 3650 (the most each allows), and note the values they had. The sweep then deletes nothing while the older release runs.
+2. Deploy the older release as above. Records that point to another's files show them as missing until step 3.
+3. Deploy the fixed release (the one storing files once, or a later one) as soon as you can, then set the two settings back to the values you noted.
+
+Going back for good, with no return, needs every record that points elsewhere removed or given its own copy first; `apps/api/scripts/0055-files-stored-once-undo.sql` refuses to take the migration out until then.
+
 Going back to a release from before setups were carried across preparations (M20.3d, ADR-228) needs one more step, since that code refuses a saved setup that carries fingerprints and so could neither save nor copy any setup saved since: Cloudflare → **D1** → `clearfea` → **Console**, and run the first statement of `apps/api/scripts/0056-mapping-reports-undo.sql` (`UPDATE simulations SET spec = json_remove(…)`). Run the whole script only to take the migration out as well.
 
 ### 7.3 Machine sizes

@@ -43,6 +43,8 @@ export interface Preparation {
    * made (M20.3c) and its copies; null for a first preparation, whose files are its geometry's.
    */
   folder: string | null;
+  /** The folder of its own files when those are another preparation's (a copy's, M20.3e); null otherwise. Never shown. */
+  filesAt: string | null;
   bodyCount: number | null;
   faceCount: number | null;
   size: number | null;
@@ -59,6 +61,7 @@ interface PreparationRow {
   recipe: string | null;
   job_id: string | null;
   folder: string | null;
+  files_at?: string | null;
   body_count: number | null;
   face_count: number | null;
   size: number | null;
@@ -76,6 +79,7 @@ function toPreparation(row: PreparationRow): Preparation {
     recipe: row.recipe === null ? null : JSON.parse(row.recipe),
     jobId: row.job_id,
     folder: row.folder ?? null,
+    filesAt: row.files_at ?? null,
     bodyCount: row.body_count,
     faceCount: row.face_count,
     size: row.size,
@@ -199,8 +203,9 @@ export function preparationFolder(jobId: string): string {
 }
 
 /**
- * Where a preparation's own file is stored: below its geometry's files, in the space of both
- * (ADR-174 item 6), so a geometry's removal and a project's copy take it with the rest.
+ * Where a prepare job stores a preparation's own file: below its geometry's own folder, in the
+ * space of both (ADR-174 item 6), so a geometry's removal takes it with the rest. A preparation's
+ * files are read where storedFiles.ts's `preparationFileKey` says: a copy names its original's.
  */
 export function preparationKey(spaceId: string, geometryId: string, folder: string, file: PreparationFile): string {
   return `owners/${spaceId}/geometries/${geometryId}/${folder}/${file}`;

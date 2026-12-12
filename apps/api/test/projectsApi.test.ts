@@ -474,6 +474,7 @@ describe("duplicating", () => {
     const housing = await newProject(alice, "Housing", pumps.id);
     await project(alice, housing.id, undefined, { unitSystem: "us-in" });
     const original = await work(housing.id);
+    await env.DB.prepare("UPDATE projects SET thumbnail_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?").bind(housing.id).run();
     const copy = await project(alice, housing.id, "duplicate", undefined, 201);
     expect(copy).toMatchObject({ name: "Housing (copy)", folderId: pumps.id, unitSystem: "us-in", deletedAt: null });
 
@@ -481,12 +482,18 @@ describe("duplicating", () => {
     expect(geometry).toMatchObject({ name: "w.step", status: "ready", confirmed_unit: "mm", face_count: 3, import_job_id: null });
     const geometryId = geometry?.id as string;
     expect(geometryId).not.toBe(original.geometryId);
+    // The copy stores nothing twice (M20.3e, ADR-227): a simulation uses the geometry, so its files
+    // never change and the copy names them, as the project names its original's thumbnail.
     const owner = `owners/${aliceId}`;
-    expect(await keys(`${owner}/geometries/${geometryId}/`)).toEqual(
-      ["display.bin", "model.step", "topology.json"].map((f) => `${owner}/geometries/${geometryId}/${f}`),
-    );
-    expect(await (await env.FILES.get(`${owner}/geometries/${geometryId}/model.step`))?.text()).toBe("w model.step");
-    expect(await keys(`${owner}/projects/${copy.id}/`)).toEqual([`${owner}/projects/${copy.id}/thumbnail.png`]);
+    const from = `${owner}/geometries/${original.geometryId}/`;
+    expect(geometry).toMatchObject({ step_key: `${from}model.step`, files_at: from });
+    expect(await keys(`${owner}/geometries/${geometryId}/`)).toEqual([]);
+    const topology = await call("GET", `/api/geometries/${geometryId}/topology`, alice);
+    expect(await topology.text()).toBe("w topology.json");
+    expect(await keys(`${owner}/projects/${copy.id}/`)).toEqual([]);
+    const thumbnail = await call("GET", `/api/projects/${copy.id}/thumbnail`, alice);
+    expect(thumbnail.status).toBe(200);
+    expect(await thumbnail.text()).toBe(await (await env.FILES.get(`${owner}/projects/${housing.id}/thumbnail.png`))?.text());
 
     const simulation = await env.DB.prepare("SELECT * FROM simulations WHERE project_id = ?")
       .bind(copy.id)
@@ -707,7 +714,14 @@ describe("the thumbnail", () => {
     expect(served.status).toBe(200);
     expect(served.headers.get("Content-Type")).toBe("image/png");
     expect(new Uint8Array(await served.arrayBuffer())).toEqual(png(320, 200));
-    expect(await env.FILES.head(`owners/${aliceId}/projects/${housing.id}/thumbnail.png`)).not.toBeNull();
+    // Each stored thumbnail has a key of its own in the project's folder (M20.3e), and the one it
+    // replaces goes when no copy names it.
+    const folder = `owners/${aliceId}/projects/${housing.id}/`;
+    expect(await keys(folder)).toHaveLength(1);
+    await json(await put(alice, housing.id, png(160, 100)), 200, validateProjectResponse);
+    const [only] = await keys(folder);
+    expect(await keys(folder)).toHaveLength(1);
+    expect(new Uint8Array((await (await env.FILES.get(only ?? ""))?.arrayBuffer()) ?? new ArrayBuffer(0))).toEqual(png(160, 100));
     expect((await call("GET", `/api/projects/${housing.id}/thumbnail`, bob)).status).toBe(404);
     expect((await put(bob, housing.id, png(320, 200))).status).toBe(404);
   });

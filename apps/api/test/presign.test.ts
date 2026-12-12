@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Presigned R2 URLs for job files (M10.5, ADR-098).
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { Job } from "../src/db/jobs";
 import type { Env } from "../src/env";
@@ -15,7 +16,9 @@ const R2: R2Signer = {
 };
 
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
+// The database is asked where a job's records hold their files (M20.3e); it holds none of these, so each is the job's own.
 const configured = {
+  DB: env.DB,
   R2_ACCESS_KEY_ID: "AKIDEXAMPLE",
   R2_SECRET_ACCESS_KEY: "secret",
   R2_ACCOUNT_ID: ACCOUNT,
@@ -103,10 +106,10 @@ describe("presignUrl", () => {
 
 describe("job transfer URLs", () => {
   it("use the API's pass-through routes unless all four R2 settings are there", async () => {
-    for (const missing of Object.keys(configured)) {
+    for (const missing of ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_ACCOUNT_ID", "R2_BUCKET"]) {
       expect(r2Signer({ ...configured, [missing]: "" })).toBeNull();
     }
-    const [first] = await transfers(job(), "w 1", "http://127.0.0.1:8787", {} as Env);
+    const [first] = await transfers(job(), "w 1", "http://127.0.0.1:8787", { DB: env.DB } as Env);
     expect(first).toEqual({
       name: "model.step",
       direction: "download",

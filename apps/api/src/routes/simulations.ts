@@ -65,7 +65,8 @@ import {
 import { Hono } from "hono";
 import { estimateRun, runSize, simulatedMachine } from "../billing/estimate";
 import { readBody } from "../body";
-import { type Geometry, geometryKey, getGeometry } from "../db/geometries";
+import { type Geometry, getGeometry } from "../db/geometries";
+import { geometryFileKey, preparationFileKey } from "../db/storedFiles";
 import {
   createMesh,
   findReusableMesh,
@@ -79,7 +80,7 @@ import {
 import { machineRefusal } from "../launcher";
 import { listMachineSizes, machineSizeExists, switchedSizesOnly } from "../db/machines";
 import { createRun, listRuns } from "../db/runs";
-import { getPreparation, preparationKey } from "../db/preparations";
+import { getPreparation } from "../db/preparations";
 import {
   createSimulation,
   getSimulation,
@@ -125,20 +126,24 @@ export function view(simulation: Simulation): SimulationView {
   };
 }
 
+/** Where a preparation's own files are: its folder (null for a first preparation) and, for a copy's, the files it names. */
+type PreparationFiles = { folder: string | null; filesAt: string | null };
+
 /**
  * The topology.json of a preparation of the geometry, or a plain-language reason it cannot be read:
- * the geometry's own for its first preparation (no folder), else the preparation's (M20.3d).
+ * the geometry's own for its first preparation (no folder), else the preparation's (M20.3d),
+ * wherever it is stored when the geometry is a copy's (M20.3e).
  */
 async function topologyOf(
   env: Env,
   geometry: Geometry,
-  folder: string | null = null,
+  preparation: PreparationFiles | null = null,
 ): Promise<{ topology: Topology } | { error: string }> {
-  const key =
-    folder === null
-      ? geometryKey(geometry.spaceId, geometry.id, "topology.json")
-      : preparationKey(geometry.spaceId, geometry.id, folder, "topology.json");
-  const object = await env.FILES.get(key);
+  const object = await env.FILES.get(
+    preparation === null || preparation.folder === null
+      ? geometryFileKey(geometry, "topology.json")
+      : preparationFileKey(geometry, { folder: preparation.folder, filesAt: preparation.filesAt }, "topology.json"),
+  );
   const checked = object === null ? null : validateTopology(await object.json());
   if (checked === null || !checked.ok) {
     return {
@@ -149,19 +154,19 @@ async function topologyOf(
 }
 
 /**
- * The folder of the preparation a simulation is set up on (M20.3c): null for a first preparation,
- * whose files are its geometry's, and for a simulation earlier code made without one.
+ * The preparation a simulation is set up on (M20.3c): null for a simulation earlier code made
+ * without one, whose files are its geometry's.
  */
-async function preparationFolderOf(db: D1Database, userId: string, simulation: Simulation): Promise<string | null> {
+async function preparationOf(db: D1Database, userId: string, simulation: Simulation): Promise<PreparationFiles | null> {
   if (simulation.preparationId === null) return null;
   const preparation = await getPreparation(db, userId, simulation.preparationId);
   if (preparation?.geometryId !== simulation.geometryId) throw new Error("A simulation's preparation is not of its geometry.");
-  return preparation.folder;
+  return { folder: preparation.folder, filesAt: preparation.filesAt };
 }
 
 /** The topology of the preparation the simulation is set up on, whose tags its setup names. */
 async function simulationTopology(env: Env, userId: string, simulation: Simulation, geometry: Geometry) {
-  return topologyOf(env, geometry, await preparationFolderOf(env.DB, userId, simulation));
+  return topologyOf(env, geometry, await preparationOf(env.DB, userId, simulation));
 }
 
 /** Problems with a spec for this geometry, joined into one message; null when there are none. */
@@ -343,7 +348,7 @@ simulations.post("/:id/mesh", launchesMachines, refusesInTrash("simulation"), as
   const meshRequest: MeshMaking = {
     geometryId: geometry.id,
     preparationId: simulation.preparationId,
-    preparationFolder: await preparationFolderOf(c.env.DB, c.var.userId, simulation),
+    preparationFolder: (await preparationOf(c.env.DB, c.var.userId, simulation))?.folder ?? null,
     scaling: geometry.scaling,
     ...meshMadeWith(settings),
   };

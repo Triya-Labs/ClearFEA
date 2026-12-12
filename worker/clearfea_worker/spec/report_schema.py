@@ -243,7 +243,7 @@ class ReportGeometry(BaseModel):
 
 class ReportJobParams(BaseModel):
     """
-    Parameters of a report job (M7.3, ADR-077), built by the API when the report is asked for from the run's frozen record, the simulation's saved report options and the user's company name and logo. The job downloads the figures, the logo, the topology.json of the run's preparation and the run's solver.log, and uploads report.docx and report.pdf (M7.4). run and meshQuality are a RunView and a MeshQuality of simulation.schema.json, which the job checks against that schema.
+    Parameters of a report job (M7.3, ADR-077), built by the API when the report is asked for from the run's frozen record, the simulation's saved report options and the user's company name and logo. The job downloads the figures, the logo, the topology.json of the run's preparation (found by the API from the run, M20.3d) and the run's solver.log, and uploads report.docx and report.pdf (M7.4). run and meshQuality are a RunView and a MeshQuality of simulation.schema.json, which the job checks against that schema.
     """
 
     model_config = ConfigDict(
@@ -251,10 +251,6 @@ class ReportJobParams(BaseModel):
         populate_by_name=True,
     )
     run_id: Annotated[str, Field(alias="runId", min_length=1)]
-    preparation_folder: Annotated[str | None, Field(alias="preparationFolder")] = None
-    """
-    The folder of the preparation the run's mesh was made from, below the geometry's files, whose topology.json the job downloads (M20.3d, ADR-228); null or absent for a first preparation, whose topology is the geometry's own. Only the API reads it.
-    """
     generated_at: Annotated[str, Field(alias="generatedAt", min_length=10)]
     """
     When the report was asked for (UTC, ISO 8601); its date is the report's date.

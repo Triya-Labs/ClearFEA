@@ -94,7 +94,7 @@ describe("migration 0056, mapping reports (ADR-228)", () => {
     await applyD1Migrations(db(), through("0049"));
     await run(db(), seedUsers(4).statements);
     await run(db(), script("0042-spaces-repair.sql"));
-    await applyD1Migrations(db(), through("0054"));
+    await applyD1Migrations(db(), through("0055"));
     tablesBefore = (await all<{ name: string }>(db(), `SELECT name FROM sqlite_master WHERE type = 'table' AND ${INTERNAL} ORDER BY name`)).map(
       (t) => t.name,
     );
@@ -254,9 +254,10 @@ describe("mapping reports, through the API", () => {
   });
 
   /** One of alice's geometries, imported with this topology and its unit confirmed. */
-  async function imported(topology: Topology): Promise<string> {
+  async function imported(topology: Topology, projectId?: string): Promise<string> {
+    const into = projectId === undefined ? "" : `&projectId=${projectId}`;
     const uploaded = await json<{ geometry: { id: string } }>(
-      await call("POST", "/api/geometries?name=part.step", { raw: STEP, type: "application/octet-stream", cookie: alice }),
+      await call("POST", `/api/geometries?name=part.step${into}`, { raw: STEP, type: "application/octet-stream", cookie: alice }),
       201,
     );
     const job = await claim("import");
@@ -294,7 +295,7 @@ describe("mapping reports, through the API", () => {
     for (const [index, source] of sources.entries()) {
       // The job reads each source's own topology.
       const download = job.transfers.find((t) => t.name === `source-${index}.json` && t.direction === "download");
-      const read = (await (await call("GET", pathOf(download?.url ?? ""), { token: TOKEN })).json()) as Topology;
+      const read = await json<Topology>(await call("GET", pathOf(download?.url ?? ""), { token: TOKEN }));
       mappings.push({ ...mappingFrom(read), fromPreparationId: source });
     }
     for (const transfer of job.transfers.filter((t) => t.direction === "upload")) {
@@ -558,11 +559,71 @@ describe("mapping reports, through the API", () => {
     expect([...byFaces.values()].sort()).toEqual(["detected", "removed"]);
   });
 
-  it("gives a report job the topology of the run's preparation", () => {
-    const params = (folder: string | null) => ({ run: { spec: { geometryId: "g" }, files: [] }, figures: [], logo: null, preparationFolder: folder });
-    const job = (folder: string | null) =>
-      ({ id: "j", type: "report", targetId: "r", spaceId: "s", params: params(folder) }) as unknown as Parameters<typeof jobFiles>[0];
-    expect(jobFiles(job(null))[0]).toMatchObject({ name: "topology.json", key: "owners/s/geometries/g/topology.json" });
-    expect(jobFiles(job("preparations/p"))[0]).toMatchObject({ name: "topology.json", key: "owners/s/geometries/g/preparations/p/topology.json" });
+  it("reads a duplicated project's preparations where their original stored them (M20.3e): a save, a recipe's sources, a report and a share link", async () => {
+    // A project of its own, so its copy holds this geometry and simulation alone.
+    const project = await json<{ project: { id: string } }>(await call("POST", "/api/projects", { json: { name: "Copied plate", folderId: null }, cookie: alice }), 201);
+    const geometryId = await imported(PLATE.import, project.project.id);
+    // The original's simulation moves onto the split, a recipe's preparation.
+    const sim = await simulation(geometryId, plateSpec(geometryId));
+    const { preparationId: split } = await prepared(geometryId, PLATE.split, mappingOf(PLATE));
+    const [open] = await reports(sim.id);
+    const read = await report(sim.id, open?.id ?? "");
+    const ambiguous = read.items.filter((i) => i.status === "ambiguous").map((i) => ({ key: i.key, tag: i.candidates[0] ?? null }));
+    const moved = checked<AcceptMappingResponse>(validateAcceptMappingResponse, await json(await accept(sim.id, read.id, { basis: read.basis, choices: ambiguous })));
+    expect(moved.simulation.preparationId).toBe(split);
+
+    // A copy of the project names the original's files and writes none of its own.
+    const owner = await env.DB.prepare("SELECT project_id AS p, owner_id AS o FROM simulations WHERE id = ?").bind(sim.id).first<{ p: string; o: string }>();
+    const copied = await json<{ project: { id: string } }>(await call("POST", `/api/projects/${owner?.p}/duplicate`, { cookie: alice }), 201);
+    const copyGeometry = (await env.DB.prepare("SELECT id FROM geometries WHERE project_id = ?").bind(copied.project.id).first<{ id: string }>())?.id ?? "";
+    const copyPreparation = await env.DB.prepare("SELECT id, folder, files_at FROM preparations WHERE geometry_id = ? AND number = 2")
+      .bind(copyGeometry)
+      .first<{ id: string; folder: string; files_at: string }>();
+    const original = `owners/${owner?.o}/geometries/${geometryId}/${copyPreparation?.folder}/`;
+    expect(copyPreparation?.files_at).toBe(original);
+    expect((await env.FILES.list({ prefix: `owners/${owner?.o}/geometries/${copyGeometry}/` })).objects).toEqual([]);
+    const copySim = (await env.DB.prepare("SELECT id FROM simulations WHERE project_id = ?").bind(copied.project.id).first<{ id: string }>())?.id ?? "";
+    const copyView = await getSimulation(copySim);
+    expect(copyView.preparationId).toBe(copyPreparation?.id);
+
+    // Saving the copy's setup checks it against the split's topology, read from the original's folder.
+    const saved = await call("PUT", `/api/simulations/${copySim}/spec`, { json: { ...copyView.spec, geometryId: copyGeometry }, cookie: alice });
+    expect(saved.status, await saved.clone().text()).toBe(200);
+
+    // A recipe applied in the copy reads each source's topology where it is stored: the split's
+    // from the original's folder (prepared() fails on a source it cannot read).
+    const again = await prepared(copyGeometry, PLATE.import, mappingOf(PLATE));
+    expect(again.sources).toContain(copyPreparation?.id);
+    const [copyReport] = await reports(copySim);
+    expect(copyReport).toMatchObject({ fromPreparationId: copyPreparation?.id, toPreparationId: again.preparationId });
+    expect((await report(copySim, copyReport?.id ?? "")).items.length).toBeGreaterThan(0);
+
+    // A run of the copy's simulation on a mesh of the split: its report job and its share link read
+    // the split's topology from the original's folder.
+    const [meshId, jobId, runId] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    const spec = JSON.stringify((await getSimulation(copySim)).spec);
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO meshes (id, owner_id, space_id, geometry_id, preparation_id, size, element_order, status, node_count, element_count)
+         VALUES (?, ?, ?, ?, ?, '{"value":5,"unit":"mm"}', 2, 'ready', 100, 40)`,
+      ).bind(meshId, owner?.o, owner?.o, copyGeometry, copyPreparation?.id),
+      env.DB.prepare(
+        `INSERT INTO jobs (id, owner_id, space_id, type, target_id, status, params, machine_size, billed_seconds)
+         VALUES (?, ?, ?, 'solve', ?, 'succeeded', '{}', 'standard', 12)`,
+      ).bind(jobId, owner?.o, owner?.o, runId),
+      env.DB.prepare(
+        `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, status, job_id, files, result, finished_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'succeeded', ?, '[]', '{}', '2026-12-12T00:00:00Z')`,
+      ).bind(runId, owner?.o, owner?.o, copySim, meshId, spec, jobId),
+    ]);
+    const reportJob = { id: "j", type: "report", targetId: runId, spaceId: owner?.o, params: { run: { spec: { geometryId: copyGeometry }, files: [] }, figures: [], logo: null } };
+    const [topologyFile] = await jobFiles(env.DB, reportJob as unknown as Parameters<typeof jobFiles>[1]);
+    expect(topologyFile).toMatchObject({ name: "topology.json", direction: "download", key: `${original}topology.json` });
+    const token = (await json<{ token: string }>(await call("POST", `/api/runs/${runId}/share`, { cookie: alice }), 201)).token;
+    expect(await (await call("GET", `/api/shared/${token}/topology`)).json()).toEqual(PLATE.split);
+    // The model as imported is still read from the geometry's own files (the copy names the original's).
+    expect((await jobFiles(env.DB, { ...reportJob, targetId: "no-such-run" } as unknown as Parameters<typeof jobFiles>[1]))[0]).toMatchObject({
+      key: `owners/${owner?.o}/geometries/${geometryId}/topology.json`,
+    });
   });
 });

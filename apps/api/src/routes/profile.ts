@@ -168,7 +168,7 @@ profile.post("/sessions/sign-out-others", async (c) => {
 profile.get("/export", async (c) => {
   const row = await getProfile(c.env.DB, c.var.userId);
   if (row === null) throw new Error("A signed-in user has no row.");
-  const [records, files] = await Promise.all([exportRecords(c.env.DB, c.var.userId), listFiles(c.env.FILES, c.var.userId)]);
+  const [records, files] = await Promise.all([exportRecords(c.env.DB, c.var.userId), listFiles(c.env.DB, c.env.FILES, c.var.userId)]);
   const exported: DataExport = {
     format: 1,
     exportedAt: new Date().toISOString(),

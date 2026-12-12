@@ -13,13 +13,12 @@ import type {
 } from "@clearfea/spec";
 import { type Context, Hono } from "hono";
 import type { Env } from "../env";
-import { geometryKey } from "../db/geometries";
-import { runPreparationFolder } from "../db/mappings";
-import { preparationKey } from "../db/preparations";
+import { runPreparationFiles } from "../db/mappings";
 import { getProject } from "../db/projects";
 import { getRun, type Run } from "../db/runs";
 import { createShareLink, getShareLink, newShareToken, resolveShareLink, revokeShareLink } from "../db/shareLinks";
 import { getSimulation } from "../db/simulations";
+import { geometryFileKey, preparationFileKey } from "../db/storedFiles";
 import { requireUser, type SessionEnv } from "../session";
 import { projectUnitSystem } from "./projects";
 import { resultFiles } from "./runs";
@@ -110,12 +109,14 @@ shared.get("/:token", async (c) => {
 shared.get("/:token/topology", async (c) => {
   const run = await sharedRun(c);
   if (run instanceof Response) return run;
-  // The topology of the run's preparation, whose tags its setup names (M20.3d).
-  const folder = await runPreparationFolder(c.env.DB, run.spaceId, run.id);
+  // The topology of the run's preparation, whose tags its setup names (M20.3d), wherever it is
+  // stored when the run is a copy's (M20.3e).
+  const geometry = { id: run.spec.geometryId, spaceId: run.spaceId, stepKey: null, filesAt: run.geometryFilesAt };
+  const preparation = await runPreparationFiles(c.env.DB, run.spaceId, run.id);
   const object = await c.env.FILES.get(
-    folder === null
-      ? geometryKey(run.spaceId, run.spec.geometryId, "topology.json")
-      : preparationKey(run.spaceId, run.spec.geometryId, folder, "topology.json"),
+    preparation?.folder == null
+      ? geometryFileKey(geometry, "topology.json")
+      : preparationFileKey(geometry, { folder: preparation.folder, filesAt: preparation.filesAt }, "topology.json"),
   );
   if (object === null) {
     return c.json({ error: "The geometry of this run is missing from storage, so its faces cannot be named." }, 500);

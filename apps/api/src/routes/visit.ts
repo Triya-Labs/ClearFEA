@@ -30,13 +30,14 @@
 import { type Example, type GeometryResponse, type MeshResponse, type ProjectResponse, type RunReportResponse, type RunResponse, type SimulationResponse, validateExampleId, type ViewListResponse } from "@clearfea/spec";
 import { type Context, Hono } from "hono";
 import { getExample } from "../db/examples";
-import { type GeometryFile, geometryKey, getGeometry } from "../db/geometries";
-import { getMesh, meshKey } from "../db/meshes";
+import { type GeometryFile, getGeometry } from "../db/geometries";
+import { getMesh } from "../db/meshes";
 import { VISITOR_ID } from "../db/policy";
 import { getProject } from "../db/projects";
 import { latestReportJob, type ReportFormat, reportKey, reportView } from "../db/reports";
-import { getRun, type Run, type RunFile, runKey } from "../db/runs";
+import { getRun, type Run, type RunFile } from "../db/runs";
 import { getSimulation, type Simulation } from "../db/simulations";
+import { geometryFileKey, meshFileKey, runFileKey } from "../db/storedFiles";
 import { listViews } from "../db/views";
 import type { SessionEnv } from "../session";
 import { readOnly, visitorOrUser } from "../session/visitor";
@@ -114,7 +115,7 @@ visit.get("/:id/geometry", async (c) => {
 async function geometryFile(c: C, file: GeometryFile, contentType: string): Promise<Response> {
   const geometry = await storedGeometry(c);
   if (geometry instanceof Response) return geometry;
-  const object = await c.env.FILES.get(geometryKey(geometry.spaceId, geometry.id, file));
+  const object = await c.env.FILES.get(geometryFileKey(geometry, file));
   if (object === null) return missing(`geometry's ${file}`);
   return new Response(object.body, { headers: { "Content-Type": contentType, "Content-Length": String(object.size) } });
 }
@@ -157,7 +158,7 @@ visit.get("/:id/mesh", async (c) => {
 visit.get("/:id/mesh/display", async (c) => {
   const mesh = await storedMesh(c);
   if (mesh instanceof Response) return mesh;
-  const object = await c.env.FILES.get(meshKey(mesh.spaceId, mesh.id, "display.bin"));
+  const object = await c.env.FILES.get(meshFileKey(mesh, "display.bin"));
   if (object === null) return missing("mesh's display file");
   return c.body(object.body, 200, { "Content-Type": "application/octet-stream", "Content-Length": String(object.size) });
 });
@@ -189,7 +190,7 @@ visit.get("/:id/run/files/:name", async (c) => {
   if (stored instanceof Response) return stored;
   const { run } = stored;
   if (!run.files.includes(name)) return c.json({ error: `This example's run has no ${name}.` }, 404);
-  const object = await c.env.FILES.get(runKey(run.spaceId, run.id, name));
+  const object = await c.env.FILES.get(runFileKey(run, name));
   if (object === null) return missing(`run's ${name}`);
   const disposition = c.req.query("download") === "1" ? "attachment" : "inline";
   return c.body(object.body, 200, {
