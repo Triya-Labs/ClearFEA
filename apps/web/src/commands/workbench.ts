@@ -317,6 +317,67 @@ const massProperties = command({
   run: ({ tools }) => tools.current?.mass(),
 });
 
+// Check geometry, Small features, Healing options and Re-import with options open the geometry's
+// own panels (M20.10a): they read the model as imported, so they need a geometry, not a setup.
+const geometryPanel = (
+  id: string,
+  item: string,
+  name: string,
+  tooltip: string,
+  icon: LucideIcon,
+  group: "Inspect" | "Heal",
+  level: 1 | 2,
+): WorkbenchCommand =>
+  command({
+    id,
+    name,
+    tooltip,
+    icon,
+    level,
+    workspace: "prepare",
+    tab: "Geometry",
+    group,
+    state: ({ selected }) => ({ active: selected === item }),
+    run: ({ onOpen }) => onOpen(item),
+  });
+
+const checkGeometry = geometryPanel(
+  "geometry.check",
+  "check",
+  "Check geometry",
+  "What the import's checks found: invalid shapes, open sheets, small edges and faces, interferences and gaps, with what can be done",
+  ScanSearch,
+  "Inspect",
+  1,
+);
+const smallFeaturesCommand = geometryPanel(
+  "geometry.small",
+  "small",
+  "Small features",
+  "Short edges, small and sliver faces and tiny bodies that force small elements",
+  ZoomIn,
+  "Inspect",
+  1,
+);
+const healingOptions = geometryPanel(
+  "geometry.heal",
+  "healing",
+  "Healing options",
+  "The healing the import took, and the healing options of the next upload",
+  Bandage,
+  "Heal",
+  2,
+);
+const reimport = geometryPanel(
+  "geometry.reimport",
+  "reimport",
+  "Re-import with options",
+  "Read the file again with other healing options, as a new preparation",
+  RefreshCw,
+  "Heal",
+  2,
+);
+
 const meshSettings = command({
   id: "mesh.settings",
   name: "Settings",
@@ -500,8 +561,6 @@ const toRun = ({ open, selected, hasResults }: WorkbenchContext): CommandState =
 });
 
 const GEOMETRY_IMPORT = at("prepare", "Geometry", "Import");
-const GEOMETRY_INSPECT = at("prepare", "Geometry", "Inspect");
-const GEOMETRY_HEAL = at("prepare", "Geometry", "Heal");
 const GEOMETRY_PREPARE = at("prepare", "Geometry", "Prepare");
 const GEOMETRY_SELECTIONS = at("prepare", "Geometry", "Selections");
 const MESH_MESH = at("prepare", "Mesh", "Mesh");
@@ -517,12 +576,12 @@ const PREPARE: readonly WorkbenchCommand[] = [
   planned(GEOMETRY_IMPORT, { id: "geometry.iges", name: "IGES", icon: FileInput, block: "Phase 1" }),
   planned(GEOMETRY_IMPORT, { id: "geometry.stl", name: "STL with wrap", icon: FileBox, block: "Phase 2" }),
   bodies,
-  notYet(GEOMETRY_INSPECT, { id: "geometry.check", name: "Check geometry", icon: ScanSearch }),
-  notYet(GEOMETRY_INSPECT, { id: "geometry.small", name: "Small features", icon: ZoomIn }),
+  checkGeometry,
+  smallFeaturesCommand,
   measure,
   massProperties,
-  notYet(GEOMETRY_HEAL, { id: "geometry.heal", name: "Healing options", icon: Bandage, level: 2 }),
-  notYet(GEOMETRY_HEAL, { id: "geometry.reimport", name: "Re-import with options", icon: RefreshCw, level: 2 }),
+  healingOptions,
+  reimport,
   notYet(GEOMETRY_PREPARE, { id: "geometry.split", name: "Split by plane", icon: SquareSplitHorizontal }),
   notYet(GEOMETRY_PREPARE, { id: "geometry.imprint", name: "Imprint", icon: Stamp }),
   notYet(GEOMETRY_PREPARE, { id: "geometry.share", name: "Share topology", icon: Workflow, level: 2 }),

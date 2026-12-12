@@ -736,7 +736,7 @@ For every task of this milestone:
 
 #### The Prepare workspace (interface lane, group by group)
 
-- [ ] M20.10a **Inspect and Heal: the geometry check, small features, healing options.**
+- [x] M20.10a **Inspect and Heal: the geometry check, small features, healing options.** Done 2026-12-12 (ADR-225).
   - Changes: `apps/web/src/commands/`, a geometry check panel in `apps/web/src/geometry/`, `apps/web/src/layout/` (the dock's Issues), `apps/web/src/layout/SimulationTree.tsx`.
   - Implements: SPEC 3.2 (the geometry check panel: a row per body, click to highlight, the actions; an error blocks Create simulation), 3.1 (Healing options, L2), 4.5 (the small-feature list), 13.3 (Geometry / Inspect: Check geometry, Small features; Geometry / Heal: Healing options, Re-import with options, which makes a new preparation).
   - Exit: unit tests for each row's severity and action and for the block; the commands switched on in the registry; `make e2e` green.

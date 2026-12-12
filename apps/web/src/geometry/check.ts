@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The geometry check, the small features and the healing options as the workbench shows them
+// (M20.10a, SPEC 3.1, 3.2, 4.5). The import writes all three into `topology.json` (M20.2b,
+// ADR-218); this module only reads them: the eight rows of 3.2 with their names, severities and
+// the actions 3.2 offers, the same findings by body, the block on a new simulation, and the small
+// features of 4.5 with what each is.
+//
+// Pure: no React, no API. Values stay in SI here; the panels format them in the project's units.
+
+import type {
+  CheckItem,
+  CheckKind,
+  CheckRow,
+  HealingOptions,
+  SmallFeature,
+  Topology,
+} from "@clearfea/spec";
+
+export type Severity = CheckRow["severity"];
+
+/** The worse of two severities; null is none. */
+const RANK: Record<Severity, number> = { info: 0, warning: 1, error: 2 };
+export function worse(a: Severity | null, b: Severity | null): Severity | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return RANK[b] > RANK[a] ? b : a;
+}
+
+/** The checks' names, as SPEC 3.2's table gives them. */
+export const CHECK_NAMES: Readonly<Record<CheckKind, string>> = {
+  invalid_shape: "Invalid shape",
+  open_sheet: "Open sheet or free edges",
+  small_edges: "Small edges",
+  small_faces: "Small or sliver faces",
+  tolerance: "Model tolerance",
+  interferences: "Interferences between bodies",
+  gaps: "Gaps between bodies",
+  validation_properties: "Validation properties",
+};
+
+/** What a check's threshold and value are: a length, an area, a fraction, or nothing. */
+export type CheckQuantity = "length" | "area" | "fraction" | null;
+export const CHECK_THRESHOLD: Readonly<Record<CheckKind, CheckQuantity>> = {
+  invalid_shape: null,
+  open_sheet: null,
+  small_edges: "length",
+  small_faces: "area",
+  tolerance: "length",
+  interferences: null,
+  gaps: "length",
+  validation_properties: "fraction",
+};
+
+/** The healing options, named as the Healing options panel names them (SPEC 3.1). */
+export const HEALING_OPTIONS: readonly { key: keyof HealingOptions; name: string; hint: string }[] = [
+  { key: "fixDegenerated", name: "Fix degenerated edges and faces", hint: "Gmsh's OCCFixDegenerated" },
+  { key: "fixSmallEdges", name: "Fix small edges", hint: "Gmsh's OCCFixSmallEdges: drops edges shorter than the tolerance" },
+  { key: "fixSmallFaces", name: "Fix small faces", hint: "Gmsh's OCCFixSmallFaces: removes spot and strip faces" },
+  { key: "sewFaces", name: "Sew faces", hint: "Gmsh's OCCSewFaces: only on a file made only of surfaces" },
+  { key: "makeSolids", name: "Make solids", hint: "Gmsh's OCCMakeSolids: only on a file made only of surfaces" },
+];
+
+export const NO_HEALING: HealingOptions = {
+  fixDegenerated: false,
+  fixSmallEdges: false,
+  fixSmallFaces: false,
+  sewFaces: false,
+  makeSolids: false,
+};
+
+/** Whether any healing option is on. */
+export const healingOn = (options: HealingOptions): boolean => HEALING_OPTIONS.some(({ key }) => options[key]);
+
+/** The options as one line, "Fix small edges, Sew faces", or "none". */
+export function healingText(options: HealingOptions): string {
+  const on = HEALING_OPTIONS.filter(({ key }) => options[key]).map(({ name }) => name);
+  return on.length === 0 ? "none" : on.join(", ");
+}
+
+/**
+ * An action a check row offers (SPEC 3.2's last column). `heal` opens Re-import with options with
+ * these options turned on, `reupload` the upload, and an action that cannot be taken says why.
+ */
+export type CheckAction =
+  | { kind: "heal"; label: string; options: Partial<HealingOptions> }
+  | { kind: "reupload"; label: string }
+  | { kind: "unavailable"; label: string; reason: string };
+
+/** Whether the file the import read held no solid: sewing and making solids act only then (3.1). */
+export function surfacesOnly(topology: Pick<Topology, "healing">): boolean {
+  return topology.healing !== undefined && topology.healing.before.bodies === 0;
+}
+
+const REUPLOAD: CheckAction = { kind: "reupload", label: "Upload again" };
+
+/**
+ * The actions of a row with findings. A row with none offers nothing: there is nothing to fix.
+ * Sew and close is offered only where the file was made only of surfaces, since sewing never
+ * acts on a file that has solids (SPEC 3.1); a loose surface beside a solid is fixed in the CAD
+ * system and uploaded again.
+ */
+export function actionsOf(kind: CheckKind, topology: Pick<Topology, "healing">): CheckAction[] {
+  switch (kind) {
+    case "invalid_shape":
+      return [
+        { kind: "heal", label: "Heal", options: { fixDegenerated: true, fixSmallEdges: true, fixSmallFaces: true } },
+        REUPLOAD,
+      ];
+    case "open_sheet":
+      return surfacesOnly(topology)
+        ? [{ kind: "heal", label: "Sew and close", options: { sewFaces: true, makeSolids: true } }, REUPLOAD]
+        : [
+            {
+              kind: "unavailable",
+              label: "Sew and close",
+              reason: "Sewing acts only on a file made only of surfaces, and this file also has solids.",
+            },
+            REUPLOAD,
+          ];
+    case "small_edges":
+      return [{ kind: "heal", label: "Drop small edges", options: { fixSmallEdges: true } }];
+    case "small_faces":
+      return [{ kind: "heal", label: "Remove spot and strip faces", options: { fixSmallFaces: true } }];
+    case "interferences":
+      return [{ kind: "unavailable", label: "Fix interferences", reason: "Fix interferences is not available in the workbench yet." }];
+    default:
+      return [];
+  }
+}
+
+/** What a finding or a small feature points at in the model: the viewer shows these. */
+export interface Target {
+  bodies: number[];
+  faces: number[];
+  edges: number[];
+}
+
+export const targetOf = (item: Pick<CheckItem, "bodies" | "faces" | "edges">): Target => ({
+  bodies: [...item.bodies],
+  faces: [...item.faces],
+  edges: [...item.edges],
+});
+
+/** Whether a target names anything the viewer can show. */
+export const showable = (target: Target): boolean =>
+  target.bodies.length + target.faces.length + target.edges.length > 0;
+
+/** The faces the viewer marks for a target: its faces, and every face of its bodies. */
+export function facesOf(target: Target, topology: Pick<Topology, "bodies">): number[] {
+  const faces = new Set(target.faces);
+  for (const tag of target.bodies) for (const face of topology.bodies.find((b) => b.tag === tag)?.faces ?? []) faces.add(face);
+  return [...faces].sort((a, b) => a - b);
+}
+
+/**
+ * Edges of no length: where a sphere or a cone closes in a point, the kernel keeps an edge of
+ * length zero (a pole). The engine flags it as a short edge, but there is nothing to drop or fix
+ * there, so the panels set it aside and say how many they set aside. Zero is judged against the
+ * model's size, at a millionth of a millionth of its diagonal.
+ */
+export function poleEdges(topology: Pick<Topology, "edges" | "size">): ReadonlySet<number> {
+  const limit = topology.size * 1e-12;
+  return new Set((topology.edges ?? []).filter((edge) => edge.length <= limit).map((edge) => edge.tag));
+}
+
+/** One row of the check panel: the check with its findings, poles set aside. */
+export interface CheckRowView {
+  kind: CheckKind;
+  name: string;
+  severity: Severity;
+  status: CheckRow["status"];
+  /** The findings shown, as many as `items`. */
+  count: number;
+  /** Whether the row stops a new simulation. */
+  blocks: boolean;
+  threshold: number | null;
+  value: number | null;
+  quantity: CheckQuantity;
+  note: string | null;
+  items: (CheckItem & { target: Target })[];
+  /** Pole edges set aside from a small-edge row. */
+  poles: number;
+  actions: CheckAction[];
+}
+
+/** The check report of a geometry, or null for one imported before the check existed. */
+export function checkRows(topology: Topology): CheckRowView[] | null {
+  if (topology.check === undefined) return null;
+  const poles = poleEdges(topology);
+  return topology.check.checks.map((row) => {
+    const isPole = (item: CheckItem) =>
+      row.check === "small_edges" && item.edges.length > 0 && item.edges.every((edge) => poles.has(edge));
+    const items = row.items.filter((item) => !isPole(item)).map((item) => ({ ...item, target: targetOf(item) }));
+    return {
+      kind: row.check,
+      name: CHECK_NAMES[row.check],
+      severity: row.severity,
+      status: row.status,
+      count: items.length,
+      blocks: row.blocks,
+      threshold: row.threshold,
+      value: row.value,
+      quantity: CHECK_THRESHOLD[row.check],
+      note: row.note,
+      items,
+      poles: row.items.length - items.length,
+      actions: items.length > 0 ? actionsOf(row.check, topology) : [],
+    };
+  });
+}
+
+/** One row per body (SPEC 3.2): its worst finding and the checks that name it. */
+export interface BodyRowView {
+  tag: number;
+  /** The checks with a finding that names this body, in the order of 3.2. */
+  checks: CheckKind[];
+  findings: number;
+  worst: Severity | null;
+  blocks: boolean;
+}
+
+/**
+ * The findings by body. A finding names a body by its tag, or by its faces or edges, whose body
+ * the topology knows; one that names nothing in the model (a loose face left out, the model's
+ * tolerance) belongs to the model as a whole and is in the check rows only.
+ */
+export function bodyRows(topology: Topology, rows: readonly CheckRowView[]): BodyRowView[] {
+  const bodyOfFace = new Map<number, number[]>();
+  for (const face of topology.faces) bodyOfFace.set(face.tag, face.bodies);
+  const facesOfEdge = new Map<number, number[]>();
+  for (const edge of topology.edges ?? []) facesOfEdge.set(edge.tag, edge.faces);
+  const bodiesOf = (target: Target): Set<number> => {
+    const found = new Set(target.bodies);
+    const faces = [...target.faces, ...target.edges.flatMap((edge) => facesOfEdge.get(edge) ?? [])];
+    for (const face of faces) for (const body of bodyOfFace.get(face) ?? []) found.add(body);
+    return found;
+  };
+  return topology.bodies.map((body) => {
+    const checks: CheckKind[] = [];
+    let findings = 0;
+    let worst: Severity | null = null;
+    let blocks = false;
+    for (const row of rows) {
+      const mine = row.items.filter((item) => bodiesOf(item.target).has(body.tag));
+      if (mine.length === 0) continue;
+      checks.push(row.kind);
+      findings += mine.length;
+      worst = worse(worst, row.severity);
+      if (row.blocks) blocks = true;
+    }
+    return { tag: body.tag, checks, findings, worst, blocks };
+  });
+}
+
+/**
+ * Why a new simulation cannot be set up on this model, or null when it can (SPEC 3.2: an error
+ * blocks Create simulation until it is fixed). Only an invalid shape and an open sheet block.
+ */
+export function simulationBlock(topology: { check?: Topology["check"] } | null): string | null {
+  if (topology?.check === undefined || !topology.check.blocked) return null;
+  const blocking = topology.check.checks.filter((row) => row.blocks).map((row) => CHECK_NAMES[row.check].toLowerCase());
+  return `The geometry check found ${blocking.length === 1 ? "an error" : "errors"} (${blocking.join(
+    ", ",
+  )}), which ${blocking.length === 1 ? "stops" : "stop"} a simulation on this geometry. Open Check geometry to see ${
+    blocking.length === 1 ? "it" : "them"
+  } and what can be done.`;
+}
+
+/** The small features' kinds, as SPEC 4.5 calls them. */
+export const FEATURE_NAMES: Readonly<Record<SmallFeature["kind"], string>> = {
+  short_edge: "Short edge",
+  small_face: "Small face",
+  sliver_face: "Sliver face",
+  tiny_body: "Tiny body",
+};
+
+/** What a feature's value is: a length, an area, a ratio or a volume. */
+export const FEATURE_QUANTITY: Readonly<Record<SmallFeature["kind"], "length" | "area" | "ratio" | "volume">> = {
+  short_edge: "length",
+  small_face: "area",
+  sliver_face: "ratio",
+  tiny_body: "volume",
+};
+
+export interface SmallFeatureView extends SmallFeature {
+  name: string;
+  target: Target;
+}
+
+export function featureTarget(feature: SmallFeature): Target {
+  return {
+    bodies: feature.kind === "tiny_body" ? [feature.tag] : [],
+    faces: feature.kind === "small_face" || feature.kind === "sliver_face" ? [feature.tag] : [],
+    edges: feature.kind === "short_edge" ? [feature.tag] : [],
+  };
+}
+
+/**
+ * The small-feature list of SPEC 4.5, smallest first within each kind, pole edges set aside; null
+ * for a geometry imported before the list existed.
+ */
+export function smallFeatures(topology: Topology): { features: SmallFeatureView[]; poles: number } | null {
+  if (topology.smallFeatures === undefined) return null;
+  const poles = poleEdges(topology);
+  const order: SmallFeature["kind"][] = ["tiny_body", "small_face", "sliver_face", "short_edge"];
+  const kept = topology.smallFeatures.filter((f) => !(f.kind === "short_edge" && poles.has(f.tag)));
+  const features = [...kept]
+    .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.value - b.value || a.tag - b.tag)
+    .map((f) => ({ ...f, name: FEATURE_NAMES[f.kind], target: featureTarget(f) }));
+  return { features, poles: topology.smallFeatures.length - kept.length };
+}
+
+/** The healing options with a preset turned on (an action of a check row). */
+export function withPreset(options: HealingOptions, preset: Partial<HealingOptions>): HealingOptions {
+  return { ...options, ...preset };
+}
+
+/** A recipe of one heal step: what Re-import with options applies (SPEC 3.8, a new preparation). */
+export function healRecipe(options: HealingOptions) {
+  return { version: 1 as const, steps: [{ id: "heal", kind: "heal" as const, ...options }] };
+}
+
+/** One line of the dock's Issues (SPEC 13.1): a finding of the geometry check. */
+export interface Issue {
+  id: string;
+  severity: Severity;
+  check: CheckKind;
+  checkName: string;
+  text: string;
+  target: Target;
+}
+
+/**
+ * The dock's Issues: every finding of the geometry check, errors first, in the order of SPEC
+ * 3.2's table within each severity. The model tolerance is a measure, not a finding, and is not
+ * an issue; nor are pole edges.
+ */
+export function issuesOf(topology: Topology | null): Issue[] {
+  const rows = topology === null ? null : checkRows(topology);
+  if (rows === null) return [];
+  const issues = rows.flatMap((row) =>
+    row.kind === "tolerance"
+      ? []
+      : row.items.map((item, i) => ({
+          id: `${row.kind}-${i}`,
+          severity: row.severity,
+          check: row.kind,
+          checkName: row.name,
+          text: item.text,
+          target: item.target,
+        })),
+  );
+  return issues.sort((a, b) => RANK[b.severity] - RANK[a.severity]);
+}

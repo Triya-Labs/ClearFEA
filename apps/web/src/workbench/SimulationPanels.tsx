@@ -39,6 +39,7 @@ export function SimulationsPanel({
   simulations,
   geometries,
   shownGeometryId,
+  blockOf = async () => null,
   onOpen,
   onCreated,
   onSignedOut,
@@ -47,6 +48,11 @@ export function SimulationsPanel({
   geometries: readonly GeometryView[];
   /** The geometry the new simulation is offered on first. */
   shownGeometryId: string | null;
+  /**
+   * Why a simulation cannot be set up on a geometry: an error of its geometry check (SPEC 3.2,
+   * M20.10a); null when it can.
+   */
+  blockOf?: (geometryId: string) => Promise<string | null>;
   onOpen: (id: string) => void;
   onCreated: (simulation: SimulationView) => void;
   onSignedOut: (problem: string) => void;
@@ -59,10 +65,25 @@ export function SimulationsPanel({
   const [busy, setBusy] = useState(false);
   const { problem, check } = useProblem(onSignedOut);
   const geometryName = (id: string) => geometries.find((g) => g.id === id)?.name ?? "a geometry no longer listed";
+  // The geometry chosen is asked whether its check stops a simulation; until the answer, it does not.
+  const [block, setBlock] = useState<{ id: string; reason: string | null } | null>(null);
+  const blockRef = useRef(blockOf);
+  blockRef.current = blockOf;
+  useEffect(() => {
+    if (geometryId === "") return;
+    let current = true;
+    void blockRef.current(geometryId).then((reason) => {
+      if (current) setBlock({ id: geometryId, reason });
+    });
+    return () => {
+      current = false;
+    };
+  }, [geometryId]);
+  const blocked = block !== null && block.id === geometryId ? block.reason : null;
 
   async function create(event: FormEvent) {
     event.preventDefault();
-    if (geometryId === "" || name.trim() === "") return;
+    if (geometryId === "" || name.trim() === "" || blocked !== null) return;
     setBusy(true);
     const created = check(await createSimulation(geometryId, name.trim()));
     setBusy(false);
@@ -110,8 +131,14 @@ export function SimulationsPanel({
               ))}
             </select>
           </label>
-          <p className="field-hint">The geometry's length unit is locked once a simulation uses it.</p>
-          <button type="submit" disabled={busy || name.trim() === "" || geometryId === ""}>
+          {blocked !== null ? (
+            <p className="form-problem" role="alert">
+              {blocked}
+            </p>
+          ) : (
+            <p className="field-hint">The geometry's length unit is locked once a simulation uses it.</p>
+          )}
+          <button type="submit" disabled={busy || name.trim() === "" || geometryId === "" || blocked !== null}>
             Create simulation
           </button>
         </form>

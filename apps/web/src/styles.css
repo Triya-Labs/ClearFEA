@@ -4659,3 +4659,105 @@ details > summary {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* The geometry check, small features and healing panels (SPEC 3.1, 3.2, 4.5; M20.10a). */
+.check-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.check-table th,
+.check-table td {
+  text-align: left;
+  padding: 4px 6px 4px 0;
+  font-weight: normal;
+  vertical-align: top;
+}
+
+.check-table thead th {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.check-table td:first-child,
+.check-table thead th:first-child:empty,
+.check-table thead th:first-child:has(.visually-hidden) {
+  width: 20px;
+}
+
+.check-row {
+  border-top: 1px solid var(--border);
+}
+
+.check-row-error > th {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.check-row-warning > th {
+  font-weight: 600;
+}
+
+.check-blocks {
+  font-size: var(--text-sm);
+  font-weight: normal;
+  color: var(--error);
+}
+
+.check-threshold {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.check-detail > td {
+  padding-top: 0;
+}
+
+.check-items {
+  margin: 0 0 6px;
+  padding-left: 16px;
+}
+
+.check-items li {
+  margin: 2px 0;
+}
+
+.check-items .link-button {
+  margin-left: 6px;
+}
+
+.check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+
+.healing-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 6px);
+}
+
+.healing-options legend {
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.reimport-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.geometry-healing {
+  margin: 0;
+}

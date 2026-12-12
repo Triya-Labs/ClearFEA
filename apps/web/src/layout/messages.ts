@@ -116,7 +116,7 @@ export function warnedRows(messages: readonly Message[], chosenMesh: string | nu
 
 export type Counts = Record<Severity, number>;
 
-export function countsOf(messages: readonly Message[]): Counts {
+export function countsOf(messages: readonly Pick<Message, "severity">[]): Counts {
   const counts: Counts = { error: 0, warning: 0, info: 0 };
   for (const m of messages) counts[m.severity] += 1;
   return counts;

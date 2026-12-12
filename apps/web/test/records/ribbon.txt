@@ -13,13 +13,13 @@ workspace Prepare
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
       command "Bodies" | tooltip "Start the setup first." | icon lucide-box | disabled
-      command "Check geometry" | tooltip "Check geometry. Not available yet." | icon lucide-scan-search | greyed
-      command "Small features" | tooltip "Small features. Not available yet." | icon lucide-zoom-in | greyed
+      command "Check geometry" | tooltip "What the import's checks found: invalid shapes, open sheets, small edges and faces, interferences and gaps, with what can be done" | icon lucide-scan-search
+      command "Small features" | tooltip "Short edges, small and sliver faces and tiny bodies that force small elements" | icon lucide-zoom-in
       command "Measure" | tooltip "Pick one entity for its area, length or radius, or two for the least distance and the angle between them" | icon lucide-ruler
       command "Mass properties" | tooltip "Volume, mass, centre of mass, box and moments of inertia, per body and in total" | icon lucide-scale
     group "Heal" (named "Heal commands")
-      command "Healing options" | tooltip "Healing options. Not available yet." | icon lucide-bandage | greyed
-      command "Re-import with options" | tooltip "Re-import with options. Not available yet." | icon lucide-refresh-cw | greyed
+      command "Healing options" | tooltip "The healing the import took, and the healing options of the next upload" | icon lucide-bandage
+      command "Re-import with options" | tooltip "Read the file again with other healing options, as a new preparation" | icon lucide-refresh-cw
     group "Prepare" (named "Prepare commands")
       command "Split by plane" | tooltip "Split by plane. Not available yet." | icon lucide-square-split-horizontal | greyed
       command "Imprint" | tooltip "Imprint. Not available yet." | icon lucide-stamp | greyed
@@ -241,13 +241,13 @@ workspace Prepare
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
       command "Bodies" | tooltip "Each body's name, colour, material, volume and mass" | icon lucide-box
-      command "Check geometry" | tooltip "Check geometry. Not available yet." | icon lucide-scan-search | greyed
-      command "Small features" | tooltip "Small features. Not available yet." | icon lucide-zoom-in | greyed
+      command "Check geometry" | tooltip "What the import's checks found: invalid shapes, open sheets, small edges and faces, interferences and gaps, with what can be done" | icon lucide-scan-search
+      command "Small features" | tooltip "Short edges, small and sliver faces and tiny bodies that force small elements" | icon lucide-zoom-in
       command "Measure" | tooltip "Pick one entity for its area, length or radius, or two for the least distance and the angle between them" | icon lucide-ruler
       command "Mass properties" | tooltip "Volume, mass, centre of mass, box and moments of inertia, per body and in total" | icon lucide-scale
     group "Heal" (named "Heal commands")
-      command "Healing options" | tooltip "Healing options. Not available yet." | icon lucide-bandage | greyed
-      command "Re-import with options" | tooltip "Re-import with options. Not available yet." | icon lucide-refresh-cw | greyed
+      command "Healing options" | tooltip "The healing the import took, and the healing options of the next upload" | icon lucide-bandage
+      command "Re-import with options" | tooltip "Read the file again with other healing options, as a new preparation" | icon lucide-refresh-cw
     group "Prepare" (named "Prepare commands")
       command "Split by plane" | tooltip "Split by plane. Not available yet." | icon lucide-square-split-horizontal | greyed
       command "Imprint" | tooltip "Imprint. Not available yet." | icon lucide-stamp | greyed
@@ -491,13 +491,13 @@ workspace Prepare
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
       command "Bodies" | tooltip "Each body's name, colour, material, volume and mass" | icon lucide-box
-      command "Check geometry" | tooltip "Check geometry. Not available yet." | icon lucide-scan-search | greyed
-      command "Small features" | tooltip "Small features. Not available yet." | icon lucide-zoom-in | greyed
+      command "Check geometry" | tooltip "What the import's checks found: invalid shapes, open sheets, small edges and faces, interferences and gaps, with what can be done" | icon lucide-scan-search
+      command "Small features" | tooltip "Short edges, small and sliver faces and tiny bodies that force small elements" | icon lucide-zoom-in
       command "Measure" | tooltip "Pick one entity for its area, length or radius, or two for the least distance and the angle between them" | icon lucide-ruler
       command "Mass properties" | tooltip "Volume, mass, centre of mass, box and moments of inertia, per body and in total" | icon lucide-scale
     group "Heal" (named "Heal commands")
-      command "Healing options" | tooltip "Healing options. Not available yet." | icon lucide-bandage | greyed
-      command "Re-import with options" | tooltip "Re-import with options. Not available yet." | icon lucide-refresh-cw | greyed
+      command "Healing options" | tooltip "The healing the import took, and the healing options of the next upload" | icon lucide-bandage
+      command "Re-import with options" | tooltip "Read the file again with other healing options, as a new preparation" | icon lucide-refresh-cw
     group "Prepare" (named "Prepare commands")
       command "Split by plane" | tooltip "Split by plane. Not available yet." | icon lucide-square-split-horizontal | greyed
       command "Imprint" | tooltip "Imprint. Not available yet." | icon lucide-stamp | greyed
@@ -741,13 +741,13 @@ workspace Prepare
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
       command "Bodies" | tooltip "Each body's name, colour, material, volume and mass" | icon lucide-box
-      command "Check geometry" | tooltip "Check geometry. Not available yet." | icon lucide-scan-search | greyed
-      command "Small features" | tooltip "Small features. Not available yet." | icon lucide-zoom-in | greyed
+      command "Check geometry" | tooltip "What the import's checks found: invalid shapes, open sheets, small edges and faces, interferences and gaps, with what can be done" | icon lucide-scan-search
+      command "Small features" | tooltip "Short edges, small and sliver faces and tiny bodies that force small elements" | icon lucide-zoom-in
       command "Measure" | tooltip "Pick one entity for its area, length or radius, or two for the least distance and the angle between them" | icon lucide-ruler
       command "Mass properties" | tooltip "Volume, mass, centre of mass, box and moments of inertia, per body and in total" | icon lucide-scale
     group "Heal" (named "Heal commands")
-      command "Healing options" | tooltip "Healing options. Not available yet." | icon lucide-bandage | greyed
-      command "Re-import with options" | tooltip "Re-import with options. Not available yet." | icon lucide-refresh-cw | greyed
+      command "Healing options" | tooltip "The healing the import took, and the healing options of the next upload" | icon lucide-bandage
+      command "Re-import with options" | tooltip "Read the file again with other healing options, as a new preparation" | icon lucide-refresh-cw
     group "Prepare" (named "Prepare commands")
       command "Split by plane" | tooltip "Split by plane. Not available yet." | icon lucide-square-split-horizontal | greyed
       command "Imprint" | tooltip "Imprint. Not available yet." | icon lucide-stamp | greyed
@@ -975,13 +975,13 @@ workspace Prepare
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
       command "Bodies" | tooltip "Each body's name, colour, material, volume and mass" | icon lucide-box
-      command "Check geometry" | tooltip "Check geometry. Not available yet." | icon lucide-scan-search | greyed
-      command "Small features" | tooltip "Small features. Not available yet." | icon lucide-zoom-in | greyed
+      command "Check geometry" | tooltip "What the import's checks found: invalid shapes, open sheets, small edges and faces, interferences and gaps, with what can be done" | icon lucide-scan-search
+      command "Small features" | tooltip "Short edges, small and sliver faces and tiny bodies that force small elements" | icon lucide-zoom-in
       command "Measure" | tooltip "Pick one entity for its area, length or radius, or two for the least distance and the angle between them" | icon lucide-ruler
       command "Mass properties" | tooltip "Volume, mass, centre of mass, box and moments of inertia, per body and in total" | icon lucide-scale
     group "Heal" (named "Heal commands")
-      command "Healing options" | tooltip "Healing options. Not available yet." | icon lucide-bandage | greyed
-      command "Re-import with options" | tooltip "Re-import with options. Not available yet." | icon lucide-refresh-cw | greyed
+      command "Healing options" | tooltip "The healing the import took, and the healing options of the next upload" | icon lucide-bandage
+      command "Re-import with options" | tooltip "Read the file again with other healing options, as a new preparation" | icon lucide-refresh-cw
     group "Prepare" (named "Prepare commands")
       command "Split by plane" | tooltip "Split by plane. Not available yet." | icon lucide-square-split-horizontal | greyed
       command "Imprint" | tooltip "Imprint. Not available yet." | icon lucide-stamp | greyed
@@ -1231,13 +1231,13 @@ workspace Prepare
       command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
     group "Inspect" (named "Inspect commands")
       command "Bodies" | tooltip "Each body's name, colour, material, volume and mass" | icon lucide-box
-      command "Check geometry" | tooltip "Check geometry. Not available yet." | icon lucide-scan-search | greyed
-      command "Small features" | tooltip "Small features. Not available yet." | icon lucide-zoom-in | greyed
+      command "Check geometry" | tooltip "What the import's checks found: invalid shapes, open sheets, small edges and faces, interferences and gaps, with what can be done" | icon lucide-scan-search
+      command "Small features" | tooltip "Short edges, small and sliver faces and tiny bodies that force small elements" | icon lucide-zoom-in
       command "Measure" | tooltip "Pick one entity for its area, length or radius, or two for the least distance and the angle between them" | icon lucide-ruler
       command "Mass properties" | tooltip "Volume, mass, centre of mass, box and moments of inertia, per body and in total" | icon lucide-scale
     group "Heal" (named "Heal commands")
-      command "Healing options" | tooltip "Healing options. Not available yet." | icon lucide-bandage | greyed
-      command "Re-import with options" | tooltip "Re-import with options. Not available yet." | icon lucide-refresh-cw | greyed
+      command "Healing options" | tooltip "The healing the import took, and the healing options of the next upload" | icon lucide-bandage
+      command "Re-import with options" | tooltip "Read the file again with other healing options, as a new preparation" | icon lucide-refresh-cw
     group "Prepare" (named "Prepare commands")
       command "Split by plane" | tooltip "Split by plane. Not available yet." | icon lucide-square-split-horizontal | greyed
       command "Imprint" | tooltip "Imprint. Not available yet." | icon lucide-stamp | greyed

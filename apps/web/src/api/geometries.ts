@@ -3,6 +3,7 @@
 
 import {
   type GeometryView,
+  type HealingOptions,
   type Topology,
   validateGeometryListResponse,
   validateGeometryResponse,
@@ -31,10 +32,15 @@ export async function followGeometry(id: string): Promise<ApiResult<Followed<Geo
   return result.kind === "ok" ? { kind: "ok", value: { value: result.value.geometry, wait: readWait(result.value.wait) } } : result;
 }
 
-/** Uploads a STEP file into the project, or without one into the user's oldest project. */
-export async function uploadGeometry(file: File, projectId?: string): Promise<ApiResult<GeometryView>> {
+/**
+ * Uploads a STEP file into the project, or without one into the user's oldest project, with the
+ * healing options to switch on for its import (SPEC 3.1, M20.2b; all off when left out).
+ */
+export async function uploadGeometry(file: File, projectId?: string, healing?: HealingOptions): Promise<ApiResult<GeometryView>> {
   const into = projectId === undefined ? "" : `&projectId=${encodeURIComponent(projectId)}`;
-  const path = `/api/geometries?name=${encodeURIComponent(file.name)}${into}`;
+  const on = healing === undefined ? [] : Object.entries(healing).filter(([, value]) => value).map(([name]) => name);
+  const heal = on.length === 0 ? "" : `&healing=${on.join(",")}`;
+  const path = `/api/geometries?name=${encodeURIComponent(file.name)}${into}${heal}`;
   const result = await apiUpload(path, validateGeometryResponse, file);
   return result.kind === "ok" ? { kind: "ok", value: result.value.geometry } : result;
 }

@@ -4,7 +4,7 @@
 // first read in the browser (M16.3, ADR-140): a broken or empty one is refused before upload, and
 // a good one shows its picture and facts while the server imports it.
 
-import { type GeometryStatus, type GeometryView, type JobWait, unitsTable } from "@clearfea/spec";
+import { type GeometryStatus, type GeometryView, type HealingOptions, type JobWait, unitsTable } from "@clearfea/spec";
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { confirmUnit, followGeometry, getGeometry, listGeometries, uploadGeometry } from "../api/geometries";
 import type { ApiResult } from "../api/request";
@@ -15,6 +15,8 @@ import { checkStep } from "./stepCheck";
 import type { StepPreview } from "./stepPreview";
 import { EmptyState } from "../ui/EmptyState";
 import { Box } from "lucide-react";
+import { useMode } from "../commands/modes";
+import { healingText, NO_HEALING } from "./check";
 
 const LENGTH_UNITS = Object.keys(unitsTable.kinds.length?.units ?? {});
 
@@ -61,6 +63,8 @@ export function GeometryPanel({
   refresh = 0,
   onPreview,
   onReadOnly,
+  healing = NO_HEALING,
+  onHealingOptions,
 }: {
   /** The open project, whose geometries are listed and which uploads go into. */
   projectId?: string;
@@ -83,7 +87,12 @@ export function GeometryPanel({
    * instead of the file chooser.
    */
   onReadOnly?: () => void;
+  /** The healing options an upload takes (SPEC 3.1, M20.10a): all off unless chosen. */
+  healing?: HealingOptions;
+  /** Opens Healing options, where they are chosen; shown in Advanced mode, the options being L2. */
+  onHealingOptions?: () => void;
 }) {
+  const advanced = useMode() === "advanced";
   const [geometry, setGeometry] = useState<GeometryView | null>(null);
   const [unit, setUnit] = useState("");
   const [problem, setProblem] = useState<string>();
@@ -192,7 +201,7 @@ export function GeometryPanel({
     }
     // A browser that cannot read the file leaves the verdict to the server's import.
     if (checked.kind === "preview") setPreview(checked.preview);
-    const created = handle(await uploadGeometry(file, projectId));
+    const created = handle(await uploadGeometry(file, projectId, healing));
     if (!created) setPreview(null);
     setBusy(false);
     if (created) {
@@ -291,6 +300,14 @@ export function GeometryPanel({
             {geometry?.status === "ready" ? "Change unit" : "Confirm unit"}
           </button>
         </form>
+      )}
+      {advanced && onHealingOptions !== undefined && onReadOnly === undefined && (
+        <p className="field-hint geometry-healing">
+          Healing options of the upload: {healingText(healing)}.{" "}
+          <button type="button" className="link-button" onClick={onHealingOptions}>
+            Change
+          </button>
+        </p>
       )}
       <label className="file-button">
         <span>{geometry === null ? "Upload a STEP file" : "Upload another STEP file"}</span>
