@@ -7,12 +7,15 @@ holds that dictionary); here a control's effect is checked on the mesh it makes.
 """
 
 import math
+import shutil
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
-from clearfea_worker.jobs import mesh_controls, message_unit
+from clearfea_worker.api import ApiClient, ClaimedJob
+from clearfea_worker.jobs import Files, JobContext, mesh_controls, message_unit, run_mesh
 from clearfea_worker.meshing.mesher import LocalSize, MeshFailure
 from clearfea_worker.meshing.volume import VolumeMesh, read_volume_mesh
 from clearfea_worker.prep import allow, importing, meshing, sizing
@@ -44,7 +47,7 @@ def test_fineness_is_the_engine_s_mapping_at_steps_1_5_and_10() -> None:
         assert sizes.min_size == pytest.approx(fraction / 20 * factor, rel=1e-12)
         assert sizes.curvature_angle == pytest.approx(36.0 * factor, rel=1e-12)
         assert sizes.growth == 1.5 and sizes.local_growth == 1.5
-        assert sizes.cells_across == 3 and (sizes.algorithm, sizes.deterministic) == (
+        assert sizes.cells_across == 1 and (sizes.algorithm, sizes.deterministic) == (
             "delaunay",
             True,
         )
@@ -265,11 +268,50 @@ def test_a_mesh_sized_by_fineness_writes_its_messages_in_the_confirmed_unit(
         update={"unit": topology.unit.model_copy(update={"detected_unit": None})}
     )
     assert message_unit(unknown, 3.0) == "mm"
-    output = meshing.mesh_preparation(
-        step, topology, tmp_path, scaling=1.0, size=None, unit=message_unit(topology, 1.0),
-        order=1, local=(), sizing=Sizing(fineness=3, curvature=False, proximity=False),
-    )  # fmt: skip
-    assert output.result.elements > 0
+    # The whole mesh job, as the API asks it of a new simulation: fineness, no size.
+    topology_path = tmp_path / "topology.json"
+    topology_path.write_text(topology.model_dump_json(by_alias=True))
+    stored = {"model.step": step, "topology.json": topology_path}
+    uploaded: dict[str, Path] = {}
+
+    class Client:
+        def download(self, url: str, dest: Path) -> None:
+            shutil.copy(stored[url], dest)
+
+        def upload(self, url: str, path: Path) -> None:
+            uploaded[url] = path
+
+    def transfer(name: str, direction: str) -> SimpleNamespace:
+        return SimpleNamespace(name=name, direction=direction, url=name)
+
+    params = {
+        "geometryId": "g",
+        "scaling": 1.0,
+        "size": None,
+        "order": 1,
+        "sizing": {
+            "preset": "mechanical",
+            "fineness": 3,
+            "curvature": False,
+            "proximity": False,
+            "cellsAcross": sizing.DEFAULT_CELLS_ACROSS,
+            "algorithm": "automatic",
+        },
+    }
+    job = SimpleNamespace(
+        params=params,
+        transfers=[
+            transfer("model.step", "download"),
+            transfer("topology.json", "download"),
+            transfer("mesh.bin", "upload"),
+            transfer("display.bin", "upload"),
+        ],
+    )
+    workdir = tmp_path / "job"
+    workdir.mkdir()
+    files = Files(job=cast(ClaimedJob, job), client=cast(ApiClient, Client()), workdir=workdir)
+    result = run_mesh(cast(ClaimedJob, job), JobContext(files=files))
+    assert result["elements"] > 0 and set(uploaded) == {"mesh.bin", "display.bin"}
 
 
 # ---- a mesh made with each control --------------------------------------------------------------

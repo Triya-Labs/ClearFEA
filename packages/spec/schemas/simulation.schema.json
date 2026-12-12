@@ -650,7 +650,7 @@
         },
         "proximity": { "description": "Proximity capture: elements across every narrow gap between faces of the same body; absent means on.", "type": "boolean" },
         "cellsAcross": {
-          "description": "Elements across a narrow gap when proximity is on, 1 to 10; absent means 3. A gap is narrow when it is less than this many global maximum sizes across.",
+          "description": "Elements across a narrow gap when proximity is on, 1 to 10; absent means 1. A gap is narrow when it is less than this many global maximum sizes across.",
           "type": "integer",
           "minimum": 1,
           "maximum": 10

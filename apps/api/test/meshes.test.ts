@@ -725,7 +725,7 @@ describe("the sizing set (M20.4c, ADR-226)", () => {
     expect(response.status).toBe(201);
     const mesh = await meshOf(response);
     const set = {
-      sizing: { ...sizing, curvature: true, proximity: true, cellsAcross: 3, algorithm: "automatic" },
+      sizing: { ...sizing, curvature: true, proximity: true, cellsAcross: 1, algorithm: "automatic" },
       regions: [{ shape: "sphere", centre, radius: { value: 5, unit: "mm" }, size: { value: 1, unit: "mm" } }],
       gaps: [{ faces: [1, 3], cellsAcross: 4 }],
     };
