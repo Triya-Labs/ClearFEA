@@ -836,11 +836,12 @@ function Workbench({
   const reviewSummary =
     review !== null && setup.kind === "open" && setup.id === review.simulationId ? (reports.find((r) => r.id === review.reportId) ?? null) : null;
   /**
-   * The preparation the viewer draws, as the viewer is given it: null for the first, the geometry's
-   * own files, and while the list is still being read.
+   * The preparation the viewer draws, as the viewer is given it: the one named, whether or not the
+   * list of preparations has been read (the server serves a first preparation's files from the
+   * geometry's own), so a simulation is never drawn on another preparation's faces; null where
+   * none is named, the geometry's own files.
    */
-  const drawnOf = (id: string | null | undefined): string | null =>
-    id === null || id === undefined || preparations.length === 0 || id === firstPreparationId ? null : id;
+  const drawnOf = (id: string | null | undefined): string | null => id ?? null;
   // Moving to another node, or to another workspace, stores the panel's changes (SPEC 13.1, M19.12b).
   const commitSetup = simulation.commit;
   const place = `${picked} ${workspace}`;
@@ -1358,6 +1359,15 @@ function Workbench({
         </section>
       );
     }
+    if (readOnly) {
+      // An example is set up on its model as imported, and its reader lists no preparation.
+      return (
+        <section className="setup-panel" aria-label="Preparations">
+          <h2 className="pane-title">Preparations</h2>
+          <p className="field-hint">This example is set up on its model as imported. Copy it to your projects to prepare it further.</p>
+        </section>
+      );
+    }
     return (
       <PreparationsPanel
         geometryName={geometry.name}
@@ -1442,11 +1452,8 @@ function Workbench({
           setPreparationsRead((n) => n + 1);
           nextReview();
         }}
-        onLater={() => {
-          setReviewQueue([]);
-          setReviewing(null);
-          openItem("bodies");
-        }}
+        // The report stays open (the mark with it); the next simulation's, if any, opens.
+        onLater={nextReview}
         onSignedOut={signedOut}
       />
     );
