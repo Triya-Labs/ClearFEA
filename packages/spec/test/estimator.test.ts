@@ -2,9 +2,13 @@
 // The estimator's coefficients file and the laws it holds (ADR-049); fit.py writes the file and
 // worker/tests/test_estimator.py checks that it is the fit of the benchmark.
 import { describe, expect, it } from "vitest";
+import type { EstimatorTable } from "../src/generated/estimator";
 import {
+  actualRatio,
   checkEstimatorTable,
+  dofsPerNode,
   elementLimitProblem,
+  estimateMeshSize,
   estimateMesh,
   estimatorTable,
   fallbackSolver,
@@ -13,10 +17,14 @@ import {
   MAX_MODES,
   powerLaw,
   type RunKind,
+  roughCount,
   runSolverProblem,
   runSolvers,
   SOLVERS,
   STATIC_RUN,
+  sizeLaw,
+  sizeTerms,
+  solveBands,
   specRunKind,
 } from "../src/estimator";
 
@@ -168,5 +176,142 @@ describe("the solver a crashed PaStiX run is solved again with (M12.2, ADR-108)"
     for (const solver of ["spooles", "iterative_cholesky", "iterative_scaling"] as const) {
       expect(fallbackSolver(solver, 2, 1000)).toBeNull();
     }
+  });
+});
+
+describe("the mesh-size model before Generate (M20.11, ADR-242)", () => {
+  // A table whose laws are easy to work by hand: tetrahedra 5 per volume term and 2 per area
+  // term, hexahedra 1 per volume term; nodes 1.5 and 3 for tetrahedra, 4 and 1 for hexahedra.
+  const law = (v: number, a: number, hv: number, ha: number, range: [number, number]) => ({
+    tetrahedraVolume: v,
+    tetrahedraArea: a,
+    hexahedraVolume: hv,
+    hexahedraArea: ha,
+    range,
+  });
+  const table: EstimatorTable = {
+    ...estimatorTable,
+    meshSize: {
+      source: "a test",
+      share: 0.8,
+      order1: {
+        elements: law(5, 2, 0, 0, [0.5, 2]),
+        nodes: law(1, 0.5, 0, 0, [0.8, 1.25]),
+        meshes: 10,
+        fittedElements: [100, 1_000_000],
+      },
+      order2: {
+        elements: law(5, 2, 1, 0, [0.5, 2]),
+        nodes: law(1.5, 3, 4, 1, [0.8, 1.25]),
+        meshes: 10,
+        fittedElements: [100, 1_000_000],
+      },
+    },
+  };
+  const off = { cellsAcross: null, curvatureAngle: null };
+  // A 100 mm cube as six 0.01 m^2 faces: at h = 10 mm, V/h^3 = 1000 and A/h^2 = 600.
+  const cube = { tag: 1, volume: 1e-3, area: 0.06, swept: false };
+  const cubeFaces = Array.from({ length: 6 }, () => ({ area: 0.01, bodies: [1] }));
+
+  it("has a body's volume and its faces' areas over its element size", () => {
+    expect(sizeTerms([cube], cubeFaces, 0.01, 2, off)).toEqual({
+      tetrahedraVolume: expect.closeTo(1000, 9),
+      tetrahedraArea: expect.closeTo(600, 9),
+      hexahedraVolume: 0,
+      hexahedraArea: 0,
+    });
+    // Swept, at second order only.
+    expect(sizeTerms([{ ...cube, swept: true }], cubeFaces, 0.01, 2, off).hexahedraVolume).toBeCloseTo(1000, 9);
+    expect(sizeTerms([{ ...cube, swept: true }], cubeFaces, 0.01, 1, off).tetrahedraVolume).toBeCloseTo(1000, 9);
+  });
+
+  it("takes a thin body's thickness, and a curved face's radius times the angle, where smaller", () => {
+    // A 100 x 100 x 1 mm plate, V 1e-5 m^3 and A 0.0204 m^2: thickness 2V/A = 0.980 mm.
+    const plate = { tag: 1, volume: 1e-5, area: 0.0204, swept: false };
+    const t = (2 * 1e-5) / 0.0204;
+    const faces = [{ area: 0.02, bodies: [1] }, { area: 0.0004, radius: 0.002, bodies: [1] }];
+    const curved = Math.min(t, (0.002 * 36 * Math.PI) / 180);
+    const terms = sizeTerms([plate], faces, 0.005, 2, { cellsAcross: 1, curvatureAngle: 36 });
+    expect(terms.tetrahedraVolume).toBeCloseTo(1e-5 / t ** 3, 6);
+    expect(terms.tetrahedraArea).toBeCloseTo(0.02 / t ** 2 + 0.0004 / curved ** 2, 6);
+    // Two across: half the thickness.
+    expect(sizeTerms([plate], faces, 0.005, 2, { cellsAcross: 2, curvatureAngle: null }).tetrahedraVolume).toBeCloseTo(1e-5 / (t / 2) ** 3, 3);
+    // Without proximity and curvature capture, the largest element alone.
+    expect(sizeTerms([plate], faces, 0.005, 2, off).tetrahedraVolume).toBeCloseTo(1e-5 / 0.005 ** 3, 9);
+    // A swept plate is divided at the largest element: proximity does not reach a sweep, but
+    // curvature still sizes its curved face.
+    const sweptPlate = sizeTerms([{ ...plate, swept: true }], faces, 0.005, 2, { cellsAcross: 1, curvatureAngle: 36 });
+    expect(sweptPlate.hexahedraVolume).toBeCloseTo(1e-5 / 0.005 ** 3, 9);
+    expect(sweptPlate.hexahedraArea).toBeCloseTo(0.02 / 0.005 ** 2 + 0.0004 / ((0.002 * 36 * Math.PI) / 180) ** 2, 6);
+    expect(() => sizeTerms([plate], faces, 0, 2, off)).toThrow(/above zero/);
+  });
+
+  it("counts elements and nodes by the law's coefficients, times the range", () => {
+    // elements 5 x 1000 + 2 x 600 = 6200: 3100 to 12400; nodes 1.5 x 1000 + 3 x 600 = 3300:
+    // 2640 to 4125, written to two figures.
+    const terms = { tetrahedraVolume: 1000, tetrahedraArea: 600, hexahedraVolume: 0, hexahedraArea: 0 };
+    expect(estimateMeshSize(terms, 2, table)).toEqual({
+      elements: { low: 3100, high: 12_000 },
+      nodes: { low: 2600, high: 4100 },
+      extrapolated: false,
+    });
+    // Swept: elements 1 x 1000 = 1000, 500 to 2000; nodes 4 x 1000 + 1 x 600 = 4600, 3680 to 5750.
+    const swept = { tetrahedraVolume: 0, tetrahedraArea: 0, hexahedraVolume: 1000, hexahedraArea: 600 };
+    expect(estimateMeshSize(swept, 2, table)).toEqual({
+      elements: { low: 500, high: 2000 },
+      nodes: { low: 3700, high: 5800 },
+      extrapolated: false,
+    });
+    // First order: nodes 1 x 1000 + 0.5 x 600 = 1300, 1040 to 1625.
+    expect(estimateMeshSize(terms, 1, table).nodes).toEqual({ low: 1000, high: 1600 });
+    expect(sizeLaw(table.meshSize.order2.elements, terms)).toBe(6200);
+  });
+
+  it("says when the count is outside what the model was fitted on", () => {
+    const huge = { tetrahedraVolume: 8e6, tetrahedraArea: 0, hexahedraVolume: 0, hexahedraArea: 0 };
+    expect(estimateMeshSize(huge, 2, table).extrapolated).toBe(true);
+  });
+
+  it("is the estimator file's own model by default", () => {
+    const { order2 } = estimatorTable.meshSize;
+    const terms = { tetrahedraVolume: 1000, tetrahedraArea: 600, hexahedraVolume: 0, hexahedraArea: 0 };
+    const fitted = order2.elements.tetrahedraVolume * 1000 + order2.elements.tetrahedraArea * 600;
+    const estimate = estimateMeshSize(terms, 2);
+    expect(estimate.elements.low).toBe(roughCount(fitted * order2.elements.range[0]));
+    expect(estimate.elements.high).toBe(roughCount(fitted * order2.elements.range[1]));
+    expect(estimatorTable.meshSize.share).toBeGreaterThan(0.5);
+  });
+
+  it("rounds a count to two figures", () => {
+    expect([roughCount(0), roughCount(7.4), roughCount(64), roughCount(3125), roughCount(12_400), roughCount(149_999)]).toEqual([
+      1, 7, 64, 3100, 12_000, 150_000,
+    ]);
+  });
+});
+
+describe("the bands, degrees of freedom and ratios of the estimate card (M20.11)", () => {
+  it("has the memory and time of each end of the node range", () => {
+    const bands = solveBands({ low: 10_000, high: 40_000 }, 2, "pastix");
+    const low = estimateMesh(10_000, 2, "pastix");
+    const high = estimateMesh(40_000, 2, "pastix");
+    expect(bands).toEqual({
+      memoryBytes: { low: low.memoryBytes, high: high.memoryBytes },
+      seconds: { low: low.seconds, high: high.seconds },
+      extrapolated: false,
+    });
+  });
+
+  it("has three unknowns per node, one in a steady-state thermal run", () => {
+    expect(dofsPerNode("linear_static")).toBe(3);
+    expect(dofsPerNode("modal")).toBe(3);
+    expect(dofsPerNode("thermal_stress")).toBe(3);
+    expect(dofsPerNode("steady_thermal")).toBe(1);
+  });
+
+  it("divides what was used by what was estimated, to two figures", () => {
+    expect(actualRatio(12, 9)).toBe(1.3);
+    expect(actualRatio(300 * 2 ** 20, 410 * 2 ** 20)).toBe(0.73);
+    expect(actualRatio(null, 9)).toBeNull();
+    expect(actualRatio(12, 0)).toBeNull();
   });
 });

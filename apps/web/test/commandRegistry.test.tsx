@@ -63,7 +63,7 @@ const CATALOGUE: readonly (readonly [
   ["geometry.criteria", "prepare", "Geometry", "Selections", "Criteria selection", 1, null, "Phase 1", "greyed"],
   ["geometry.coordinates", "prepare", "Geometry", "Reference", "Coordinate system", 1, null, null, "built"],
   ["mesh.settings", "prepare", "Mesh", "Mesh", "Settings", 1, null, null, "built"],
-  ["mesh.estimate", "prepare", "Mesh", "Mesh", "Estimate", 1, null, null, "greyed"],
+  ["mesh.estimate", "prepare", "Mesh", "Mesh", "Estimate", 1, null, null, "built"],
   ["mesh.generate", "prepare", "Mesh", "Mesh", "Generate", 1, null, null, "built"],
   ["mesh.convergence", "prepare", "Mesh", "Mesh", "Convergence helper", 1, null, "templates block", "greyed"],
   ["mesh.size.bodies", "prepare", "Mesh", "Size", "Body size", 1, null, null, "built"],
@@ -430,6 +430,7 @@ describe("the command registry in the four workspaces", () => {
     "mesh.method", // M20.10f
     "mesh.sweepable", // M20.10f
     "mesh.source", // M20.10f
+    "mesh.estimate", // M20.11
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {

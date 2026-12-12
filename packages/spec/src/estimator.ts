@@ -10,6 +10,7 @@ import table from "../estimator.json";
 import {
   type AnalysisModel,
   type EstimatorTable,
+  type MeshSizeLaw,
   type ModalModel,
   type PowerLaw,
   validateEstimatorTable,
@@ -247,4 +248,184 @@ export function elementLimitProblem(
     `${SOLVER_LABELS[solver]} can solve${modal} on a ${limitMemoryText(estimator)} machine. ` +
     `Make the mesh coarser${switchOrder}${choose}.`
   );
+}
+
+/**
+ * Unknowns per node in a run of `analysis` (SPEC 10.3): one temperature in a steady-state thermal
+ * run, three displacements otherwise. A thermal stress run solves its temperatures and then its
+ * displacements, so the larger of the two, three, is what it needs (the statistics count it so).
+ */
+export function dofsPerNode(analysis: AnalysisType): number {
+  return analysis === "steady_thermal" ? 1 : 3;
+}
+
+/** A body as the mesh-size model sees it (M20.11, ADR-242), in SI units. */
+export interface SizedBody {
+  tag: number;
+  /** Cubic metres. */
+  volume: number;
+  /** The summed area of its faces, square metres. */
+  area: number;
+  /** True when the mesh will sweep it into 20-node hexahedra. */
+  swept: boolean;
+}
+
+/** A face as the mesh-size model sees it: its area (square metres), its radius (metres) when it is a cylinder, sphere or torus, and its bodies. */
+export interface SizedFace {
+  area: number;
+  radius?: number | null;
+  bodies: readonly number[];
+}
+
+/** The four terms of the mesh-size model, each a count of cells (unitless). */
+export interface SizeTerms {
+  tetrahedraVolume: number;
+  tetrahedraArea: number;
+  hexahedraVolume: number;
+  hexahedraArea: number;
+}
+
+/** What of the sizing set the terms follow: proximity capture's cells across a gap, and curvature capture's angle. */
+export interface SizeCapture {
+  /** Elements across a thin wall when proximity capture is on; null when it is off. */
+  cellsAcross: number | null;
+  /** Curvature capture's angle in degrees; null when it is off. */
+  curvatureAngle: number | null;
+}
+
+/**
+ * The terms of the mesh-size model for `bodies` and their `faces` at a largest element of
+ * `maxSize` metres (M20.11, ADR-242), as worker/benchmarks/solver/fit.py's `size_features` works
+ * them out on the corpus: a body's element size is the largest element, or, with proximity
+ * capture and unless the body is swept, its thickness (twice its volume over its area) over the
+ * cells across where that is smaller; a curved face's is its radius times the curvature angle
+ * where that is smaller still.
+ * The terms are each body's volume over its size cubed and each of its faces' areas over the
+ * face's size squared, by whether the body is swept (never in a first-order mesh).
+ */
+export function sizeTerms(
+  bodies: readonly SizedBody[],
+  faces: readonly SizedFace[],
+  maxSize: number,
+  order: ElementOrder,
+  capture: SizeCapture,
+): SizeTerms {
+  if (!(maxSize > 0)) throw new RangeError(`the largest element must be above zero, not ${maxSize}`);
+  const terms: SizeTerms = { tetrahedraVolume: 0, tetrahedraArea: 0, hexahedraVolume: 0, hexahedraArea: 0 };
+  const sizes = new Map<number, number>();
+  const swept = new Map<number, boolean>();
+  for (const body of bodies) {
+    const hexahedra = body.swept && order === 2;
+    let size = maxSize;
+    // A swept body's cross-section and length are divided at the largest element: proximity
+    // capture does not reach it (elements through the thickness do).
+    if (!hexahedra && capture.cellsAcross !== null && body.area > 0) {
+      size = Math.min(size, (2 * body.volume) / body.area / capture.cellsAcross);
+    }
+    sizes.set(body.tag, size);
+    swept.set(body.tag, hexahedra);
+    terms[hexahedra ? "hexahedraVolume" : "tetrahedraVolume"] += body.volume / size ** 3;
+  }
+  const angle = capture.curvatureAngle === null ? null : (capture.curvatureAngle * Math.PI) / 180;
+  for (const face of faces) {
+    for (const tag of face.bodies) {
+      const bodySize = sizes.get(tag);
+      if (bodySize === undefined) continue;
+      const size = angle !== null && face.radius != null ? Math.min(bodySize, face.radius * angle) : bodySize;
+      terms[swept.get(tag) ? "hexahedraArea" : "tetrahedraArea"] += face.area / size ** 2;
+    }
+  }
+  return terms;
+}
+
+/** A count's range: the fitted count times each end of the model's range, rounded. */
+export interface CountRange {
+  low: number;
+  high: number;
+}
+
+export interface MeshSizeEstimate {
+  elements: CountRange;
+  nodes: CountRange;
+  /** The fitted count is outside the element counts the model was fitted on. */
+  extrapolated: boolean;
+}
+
+/** A count to two significant figures, at least 1: an estimate is not more precise than that. */
+export function roughCount(count: number): number {
+  if (!(count > 1)) return 1;
+  const step = 10 ** Math.max(Math.floor(Math.log10(count)) - 1, 0);
+  return Math.round(count / step) * step;
+}
+
+/** A law of the mesh-size model at `terms`: the sum of each coefficient times its term. */
+export function sizeLaw(law: MeshSizeLaw, terms: SizeTerms): number {
+  return (
+    law.tetrahedraVolume * terms.tetrahedraVolume +
+    law.tetrahedraArea * terms.tetrahedraArea +
+    law.hexahedraVolume * terms.hexahedraVolume +
+    law.hexahedraArea * terms.hexahedraArea
+  );
+}
+
+/**
+ * How many elements and nodes a mesh will have before it is generated (SPEC 4.6, ADR-210
+ * reading 11, ADR-242): the mesh-size model of the estimator's file for the element `order` at
+ * `terms` (sizeTerms, with what local sizes and regions add in tetrahedraVolume), times each end
+ * of the law's range.
+ */
+export function estimateMeshSize(
+  terms: SizeTerms,
+  order: ElementOrder,
+  estimator: EstimatorTable = estimatorTable,
+): MeshSizeEstimate {
+  const model = order === 1 ? estimator.meshSize.order1 : estimator.meshSize.order2;
+  const range = (law: MeshSizeLaw): CountRange => {
+    const count = sizeLaw(law, terms);
+    const [low, high] = law.range;
+    return { low: roughCount(count * low), high: roughCount(count * high) };
+  };
+  const elements = sizeLaw(model.elements, terms);
+  return {
+    elements: range(model.elements),
+    nodes: range(model.nodes),
+    extrapolated: elements < model.fittedElements[0] || elements > model.fittedElements[1],
+  };
+}
+
+/** A solve's memory and time at the two ends of a node range (SPEC 4.6's bands). */
+export interface SolveBands {
+  memoryBytes: CountRange;
+  seconds: CountRange;
+  /** The high end is above every node count the solver's fit was measured on. */
+  extrapolated: boolean;
+}
+
+/**
+ * The memory band and the time band of solving a mesh whose node count lies in `nodes`: the
+ * estimate of each end (estimateMesh). Throws when `solver` cannot solve a run of `kind`.
+ */
+export function solveBands(
+  nodes: CountRange,
+  order: ElementOrder,
+  solver: Solver = DEFAULT_SOLVER,
+  kind: RunKind = STATIC_RUN,
+  estimator: EstimatorTable = estimatorTable,
+): SolveBands {
+  const low = estimateMesh(Math.round(nodes.low), order, solver, kind, estimator);
+  const high = estimateMesh(Math.round(nodes.high), order, solver, kind, estimator);
+  return {
+    memoryBytes: { low: low.memoryBytes, high: high.memoryBytes },
+    seconds: { low: low.seconds, high: high.seconds },
+    extrapolated: high.extrapolated,
+  };
+}
+
+/**
+ * The ratio of what a run used to what was estimated (SPEC 15.3), to two figures; null when
+ * either is missing or the estimate is zero.
+ */
+export function actualRatio(actual: number | null | undefined, estimate: number | null | undefined): number | null {
+  if (actual == null || estimate == null || !(estimate > 0)) return null;
+  return Number((actual / estimate).toPrecision(2));
 }

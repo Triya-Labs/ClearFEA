@@ -36,6 +36,7 @@ export interface EstimatorTable {
    * Memory of the machine the element limits are for (ADR-063): 16 GiB in Phase 0. A run whose mesh has more elements than its solver's limit is refused.
    */
   limitMemoryBytes: number;
+  meshSize: MeshSizeModel;
 }
 /**
  * Linear static runs; steady-state thermal and thermal stress runs are estimated with it too (ADR-064).
@@ -228,6 +229,123 @@ export interface MaxElements1 {
   order2: number;
 }
 /**
+ * The mesh-size model (M20.11, ADR-242; ADR-210 reading 11): how many elements and nodes a mesh will have before it is generated, from each body's volume, its faces' areas and radii and the sizes the mesh settings give, fitted on the committed part corpus (worker/benchmarks/solver/sizes.json). The estimate card shows the fitted count times each end of the range.
+ */
+export interface MeshSizeModel {
+  /**
+   * What the model was fitted on, for people.
+   */
+  source: string;
+  /**
+   * The share of the corpus's meshes whose ratio of measured to fitted lies inside each range.
+   */
+  share: number;
+  order1: MeshSizeOrder;
+  order2: MeshSizeOrder1;
+}
+/**
+ * Meshes of 4-node tetrahedra.
+ */
+export interface MeshSizeOrder {
+  elements: MeshSizeLaw;
+  nodes: MeshSizeLaw;
+  /**
+   * How many meshes of the corpus the laws were fitted on.
+   */
+  meshes: number;
+  /**
+   * The fewest and the most elements among those meshes.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  fittedElements: [number, number];
+}
+/**
+ * A count as the sum over the bodies of a coefficient times the body's volume over its element size cubed and one times each of its faces' areas over the face's element size squared, with coefficients for bodies of tetrahedra and for bodies swept into hexahedra. A body's element size is the largest element, or its thickness (twice its volume over its area) over the cells across a gap where proximity capture is on, the body is not swept and that is smaller; a curved face's is its radius times curvature capture's angle where that is smaller still (worker/benchmarks/solver/fit.py, size_features; packages/spec/src/estimator.ts, sizeTerms).
+ *
+ * This interface was referenced by `EstimatorTable`'s JSON-Schema
+ * via the `definition` "MeshSizeLaw".
+ */
+export interface MeshSizeLaw {
+  /**
+   * Per volume over the element size cubed, for a body of tetrahedra.
+   */
+  tetrahedraVolume: number;
+  /**
+   * Per face area over the element size squared, for a body of tetrahedra.
+   */
+  tetrahedraArea: number;
+  /**
+   * Per volume over the element size cubed, for a swept body; 0 for first-order meshes, which are never swept.
+   */
+  hexahedraVolume: number;
+  /**
+   * Per face area over the element size squared, for a swept body.
+   */
+  hexahedraArea: number;
+  /**
+   * The ratios of measured to fitted at the low and the high end of the share.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  range: [number, number];
+}
+/**
+ * Second-order meshes: 10-node tetrahedra and, on swept bodies, 20-node hexahedra.
+ */
+export interface MeshSizeOrder1 {
+  elements: MeshSizeLaw;
+  nodes: MeshSizeLaw;
+  /**
+   * How many meshes of the corpus the laws were fitted on.
+   */
+  meshes: number;
+  /**
+   * The fewest and the most elements among those meshes.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  fittedElements: [number, number];
+}
+/**
+ * This interface was referenced by `EstimatorTable`'s JSON-Schema
+ * via the `definition` "MeshSizeModel".
+ */
+export interface MeshSizeModel1 {
+  /**
+   * What the model was fitted on, for people.
+   */
+  source: string;
+  /**
+   * The share of the corpus's meshes whose ratio of measured to fitted lies inside each range.
+   */
+  share: number;
+  order1: MeshSizeOrder;
+  order2: MeshSizeOrder1;
+}
+/**
+ * This interface was referenced by `EstimatorTable`'s JSON-Schema
+ * via the `definition` "MeshSizeOrder".
+ */
+export interface MeshSizeOrder2 {
+  elements: MeshSizeLaw;
+  nodes: MeshSizeLaw;
+  /**
+   * How many meshes of the corpus the laws were fitted on.
+   */
+  meshes: number;
+  /**
+   * The fewest and the most elements among those meshes.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  fittedElements: [number, number];
+}
+/**
  * One model per equation solver a run can use (ADR-063), keyed as SimulationSpec's solver.
  *
  * This interface was referenced by `EstimatorTable`'s JSON-Schema
@@ -264,6 +382,9 @@ export interface PowerLaw7 {
 }
 
 export const validateEstimatorTable = validator<EstimatorTable>(schema);
+export const validateMeshSizeModel = validator<MeshSizeModel>(schema, "MeshSizeModel");
+export const validateMeshSizeOrder = validator<MeshSizeOrder>(schema, "MeshSizeOrder");
+export const validateMeshSizeLaw = validator<MeshSizeLaw>(schema, "MeshSizeLaw");
 export const validateSolverModels = validator<SolverModels>(schema, "SolverModels");
 export const validateModalSolverModels = validator<ModalSolverModels>(schema, "ModalSolverModels");
 export const validateModalModel = validator<ModalModel>(schema, "ModalModel");

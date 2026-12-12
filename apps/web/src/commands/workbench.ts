@@ -464,6 +464,34 @@ const meshSettings = command({
   run: ({ onOpen }) => onOpen("mesh"),
 });
 
+/**
+ * Mesh / Estimate (SPEC 4.6, M20.11): the estimate card sits in the mesh's panel, before
+ * Generate, so the command opens that panel and brings the card into view.
+ */
+const meshEstimate = command({
+  id: "mesh.estimate",
+  name: "Estimate",
+  tooltip: "Elements, nodes, memory and time before the mesh is made",
+  icon: Calculator,
+  level: 1,
+  workspace: "prepare",
+  tab: "Mesh",
+  group: "Mesh",
+  state: afterSetup,
+  run: ({ onOpen }) => {
+    onOpen("mesh");
+    showEstimateCard();
+  },
+});
+
+/** Scrolls the estimate card of the panel just opened into view, once it is drawn. */
+export function showEstimateCard(): void {
+  if (typeof window === "undefined") return;
+  window.requestAnimationFrame(() =>
+    document.querySelector('[data-testid="estimate-before-generate"]')?.scrollIntoView?.({ block: "nearest" }),
+  );
+}
+
 const meshGenerate = command({
   id: "mesh.generate",
   name: "Generate",
@@ -732,7 +760,7 @@ const PREPARE: readonly WorkbenchCommand[] = [
     state: opens("coordinates"),
   }),
   meshSettings,
-  notYet(MESH_MESH, { id: "mesh.estimate", name: "Estimate", icon: Calculator }),
+  meshEstimate,
   meshGenerate,
   planned(MESH_MESH, { id: "mesh.convergence", name: "Convergence helper", icon: TrendingDown, block: "templates block" }),
   ...meshSizes,

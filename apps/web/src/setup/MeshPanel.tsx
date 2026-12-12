@@ -21,12 +21,14 @@ import {
 } from "@clearfea/spec";
 import { levelShown, ORDER_LEVEL, useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
+import { GenerateEstimate } from "./EstimateCard";
 import { Notes } from "./ItemPanels";
 import { BodiesField, FacesField, QuantityField, scopingOf, TagsField, TextField } from "./fields";
 import { WithHelp } from "./help";
 import { AdvancedMethod, AdvancedSizing, MethodField, SizingFields } from "./MeshSettingsFields";
 import { hasGlobalSize, withSizing } from "./meshControls";
 import { type ItemStatus, meshIsCurrent, removeItem, scopeItem, updateLocalSize } from "./spec";
+import type { BeforeGenerate } from "./useEstimate";
 
 /** One named mesh as the Mesh panel lists it. */
 export type MeshListing = {
@@ -154,6 +156,7 @@ export function MeshPanel({
   onAddLocal,
   modelSize = null,
   onShowSweepable,
+  estimate = null,
 }: {
   /** The spec as this mesh's panel sees it: the mesh shown as spec.mesh. */
   spec: SimulationSpec;
@@ -180,6 +183,8 @@ export function MeshPanel({
   modelSize?: number | null;
   /** Opens Sweepable bodies (M20.10f). */
   onShowSweepable?: () => void;
+  /** The estimate card for these settings (SPEC 4.6, M20.11); null while they give no size. */
+  estimate?: BeforeGenerate | null;
 }) {
   const size = spec.mesh.size;
   const order = spec.mesh.order ?? 2;
@@ -308,6 +313,16 @@ export function MeshPanel({
         )}
         {advanced && <AdvancedMethod mesh={spec.mesh} onChange={setMesh} />}
       </details>
+      {estimate !== null && (
+        <GenerateEstimate
+          estimate={estimate}
+          mesh={
+            current && mesh?.status === "ready" && mesh.elementCount !== null && mesh.nodeCount !== null
+              ? { elements: mesh.elementCount, nodes: mesh.nodeCount }
+              : null
+          }
+        />
+      )}
       <button type="button" onClick={onGenerate} disabled={!canGenerate}>
         {mesh === null ? "Generate mesh" : "Generate mesh again"}
       </button>

@@ -1741,7 +1741,12 @@
       "required": ["seconds", "counted"],
       "properties": {
         "seconds": { "type": "integer", "minimum": 0 },
-        "counted": { "type": "boolean" }
+        "counted": { "type": "boolean" },
+        "peakMemoryBytes": {
+          "description": "The solver's peak memory as the solve job measured it, for the estimate against actual (SPEC 4.6, 15.3; M20.11); absent when the job did not report one.",
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "SizeEstimate": {
