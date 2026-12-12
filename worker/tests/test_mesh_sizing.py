@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from clearfea_worker.jobs import mesh_controls
+from clearfea_worker.jobs import mesh_controls, message_unit
 from clearfea_worker.meshing.mesher import LocalSize, MeshFailure
 from clearfea_worker.meshing.volume import VolumeMesh, read_volume_mesh
 from clearfea_worker.prep import allow, importing, meshing, sizing
@@ -247,6 +247,29 @@ def test_the_mesh_job_reads_the_sizing_set_from_its_parameters() -> None:
         mesh_controls(
             MeshParams.model_validate({"geometryId": "g", "scaling": 1, "size": None, "order": 2})
         )
+
+
+def test_a_mesh_sized_by_fineness_writes_its_messages_in_the_confirmed_unit(
+    block: Any, tmp_path: Path
+) -> None:
+    """No size was entered, so no unit came with one: the job takes the unit the file was
+    confirmed in, read from the scaling, and meshes (M20.10f: it passed the topology's unit
+    reading as a unit and failed every such mesh)."""
+    step, topology = block
+    assert message_unit(topology, 1.0) == "mm"
+    # The same file confirmed in inches is read at 25.4 times the scaling.
+    assert message_unit(topology, 25.4) == "in"
+    # A scaling no unit of the table gives falls back to the declared unit, then millimetres.
+    assert message_unit(topology, 3.0) == "mm"
+    unknown = topology.model_copy(
+        update={"unit": topology.unit.model_copy(update={"detected_unit": None})}
+    )
+    assert message_unit(unknown, 3.0) == "mm"
+    output = meshing.mesh_preparation(
+        step, topology, tmp_path, scaling=1.0, size=None, unit=message_unit(topology, 1.0),
+        order=1, local=(), sizing=Sizing(fineness=3, curvature=False, proximity=False),
+    )  # fmt: skip
+    assert output.result.elements > 0
 
 
 # ---- a mesh made with each control --------------------------------------------------------------

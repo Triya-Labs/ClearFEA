@@ -331,6 +331,22 @@ def engine_events(
     return on_event
 
 
+def message_unit(reference: Any, scaling: float) -> str:
+    """The length unit of a mesh's messages when fineness gives its size (M20.4c), so that no size
+    was entered in a unit: the unit the user confirmed for the file, whose metres per file unit are
+    the import's reading factor times ``scaling`` (``geometry.importer.scaling_for``); else the
+    unit the file declares; else millimetres. The topology's ``unit`` is what the import read
+    about the file, not a unit, and passing it as one failed every such mesh (M20.10f)."""
+    from .units import default_table
+
+    confirmed = reference.unit.reading_factor * scaling
+    for symbol, definition in default_table().kinds["length"].units.items():
+        if abs(definition.factor - confirmed) <= 1e-9 * confirmed:
+            return symbol
+    detected = reference.unit.detected_unit
+    return detected if detected is not None else "mm"
+
+
 def mesh_controls(params: Any) -> dict[str, Any]:
     """The mesh settings of MeshParams in metres, as `prep.meshing.mesh_preparation` takes them:
     the global size (None for the maximum fineness gives), its unit for messages, the local sizes
@@ -445,7 +461,7 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         raise JobFailure("platform_fault", "bad_topology", f"topology.json: {error}") from None
     context.set_stage("meshing")
     if controls["unit"] is None:
-        controls["unit"] = reference.unit
+        controls["unit"] = message_unit(reference, params.scaling)
     try:
         output = mesh_preparation(
             model,
