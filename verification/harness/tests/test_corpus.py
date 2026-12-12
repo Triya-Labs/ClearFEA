@@ -273,7 +273,9 @@ def test_the_engine_alone_figure_may_move_by_its_allowance():
     assert baseline.compare_figure(figure(45), figure(48))[0] == [
         "pilot figure (engine alone): 45 solvable, was 48"
     ]
-    assert baseline.compare_figure(figure(49), figure(48))[1] != []
+    # A rise is listed beside it, never held: the engine alone is threaded.
+    assert baseline.compare_figure(figure(49), figure(48))[1] == []
+    assert baseline.compare_figure(figure(49), figure(48))[2] != []
 
 
 def test_a_pass_stopped_part_way_is_worse_and_never_written(tmp_path):
@@ -300,3 +302,19 @@ def test_a_pass_stopped_part_way_is_worse_and_never_written(tmp_path):
     assert baseline.main(args) == 1
     # The folders may stand on both sides of --light, as the documents write the command.
     assert baseline.main(["--light", str(light), str(full), "--baseline", str(file)]) == 1
+
+
+def test_a_better_row_fails_until_the_baseline_is_written_again(tmp_path):
+    """A part that was fixed and not recorded could fall back to its old failure unseen."""
+    refused = adapter_row(meshed=corpus.Stage("refused: mesh_too_large"), elements=None, verdict="")
+    was = json.loads(json.dumps(baseline.record(refused)))
+    whole = {"kind": "adapter", "set": "corpus", "narrowed": False, "summary": "s"}
+    rows = [json.loads(json.dumps(corpus.asdict(adapter_row())))]
+    full = tmp_path / "full"
+    full.mkdir()
+    (full / "results.json").write_text(json.dumps(whole | {"finished": True, "rows": rows}))
+    file = tmp_path / "baseline.json"
+    file.write_text(json.dumps({"corpus": {"A/A01_cube_100.step": was}}))
+    assert baseline.main([str(full), "--baseline", str(file)]) == 1
+    assert baseline.main([str(full), "--baseline", str(file), "--write"]) == 0
+    assert baseline.main([str(full), "--baseline", str(file)]) == 0

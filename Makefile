@@ -76,7 +76,7 @@ kill-check:
 # The engine's corpus tier (M20.1a, ADR-213; M20.1b, ADR-241): the engine's unit tests, every
 # verification case and example imported through the adapter against Gmsh's own import (M20.2a,
 # ADR-215; make test compares nine), the corpus's own checks, then every corpus STEP file through
-# the adapter's import, prepare and mesh jobs, written to results.md and results.json in
+# the adapter's import, prepare and mesh functions, written to results.md and results.json in
 # CORPUS_OUT (default: a temporary folder it names) and held to verification/corpus/baseline.json.
 # CORPUS_PARTS="A01 H03" narrows the run. Needs Gmsh's system libraries on the host (no Docker);
 # `ccx` on the path runs the engine's eleven tests that need CalculiX.

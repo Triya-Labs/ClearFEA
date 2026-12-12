@@ -113,8 +113,9 @@ make kill-check  M12's exit check: one verification case through a fresh API on 
 make corpus      the engine corpus tier (M20.1a, ADR-213; M20.1b, ADR-241): the engine's unit tests
                  (worker/tests/mesh0), all 53 cases and examples imported through the adapter and
                  compared with Gmsh's own import (ADR-215), the corpus's own tests, then every STEP file
-                 of verification/corpus through the adapter's import, prepare and mesh jobs, held to
-                 verification/corpus/baseline.json; results.md/results.json in CORPUS_OUT
+                 of verification/corpus through the adapter's import, prepare and mesh functions (not
+                 the worker's job handlers), held to verification/corpus/baseline.json;
+                 results.md/results.json in CORPUS_OUT
                  (CORPUS_PARTS="A01 H03")
 make pilot       the tier's 62 pilot models, fetched by pinned hash into PILOT_MODELS (never committed),
                  through the adapter and through the engine alone with its own deck and CalculiX (the

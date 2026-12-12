@@ -12,8 +12,10 @@ slot table).
 
 Without --write, every row is held to `verification/corpus/baseline.json`, and the exit status is
 1 when any is worse than its baseline (the rules are RULES below): the tier "fails on a
-regression". A row that is better is listed and does not fail; a better result becomes the
-baseline only when the baseline is written again, on purpose, from a run that shows it. With
+regression". A row that is better fails too, until the baseline is written again, on purpose,
+from a run that shows it: a better row left unrecorded would let the same part fall back to its
+old failure without a finding. Only the engine-alone figure, which is threaded, may rise without
+failing (it is listed). With
 --write, the sections of the runs given are written into the baseline file (the others are kept)
 with the run's address, and `baseline.md`, the table, beside it.
 
@@ -51,6 +53,7 @@ RULES = [
     "a corpus part that finished inside the light lane and no longer does",
     f"a pilot figure (engine alone) more than {FIGURE_ALLOWANCE} models below its baseline",
     "a row that is not in the baseline, or a baseline row a full run no longer has",
+    "a row better than its baseline, until the baseline is written again from a run that shows it",
 ]
 
 
@@ -159,9 +162,10 @@ def compare_figure(now: dict[str, Any], was: dict[str, Any] | None) -> tuple[lis
     worse, better = [], []
     if b < a - FIGURE_ALLOWANCE:
         worse.append(f"pilot figure (engine alone): {b} solvable, was {a}")
-    elif b > a:
-        better.append(f"pilot figure (engine alone): {b} solvable, was {a}")
     notes = []
+    if b > a:
+        # Threaded: a rise is listed, never held (a fall past the allowance is).
+        notes.append(f"pilot figure (engine alone): {b} solvable, was {a}")
     for model, row in now["models"].items():
         old = was["models"].get(model)
         if old is not None and old["solvable"] != row["solvable"]:
@@ -304,18 +308,23 @@ def main(argv: list[str] | None = None) -> int:
         findings.append(("Worse than the baseline", "\n".join(f"- {x}" for x in worse)))
     if better:
         listed = "\n".join(f"- {x}" for x in better)
-        findings.append(("Better than the baseline (write it again to keep)", listed))
+        findings.append(("Better than the baseline (write it again to record)", listed))
     if notes:
         findings.append(("Notes (the engine alone, not held)", "\n".join(f"- {x}" for x in notes)))
-    verdict = (
-        f"{len(worse)} rows worse than the baseline" if worse else "No row worse than the baseline"
-    )
+    if worse:
+        verdict = f"{len(worse)} rows worse than the baseline"
+    elif better:
+        verdict = f"{len(better)} rows better than the baseline: write it again to record them"
+    else:
+        verdict = "No row changed from the baseline"
+    if worse and better:
+        verdict += f", and {len(better)} better (write it again to record them)"
     text = f"{verdict}.\n\n" + markdown(findings + sections)
     print(text)
     if args.summary:
         with args.summary.open("a") as summary:
             summary.write(text)
-    return 1 if worse else 0
+    return 1 if worse or better else 0
 
 
 if __name__ == "__main__":

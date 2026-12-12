@@ -6,7 +6,9 @@
 
 Every STEP file of the engine's committed corpus (`verification/corpus/manifest.json`), or with
 --pilot every model of the pilot suite fetched into DIR (`python -m harness.pilot fetch`), goes
-through ClearFEA's own adapter, as a user's file does (SPEC 4.9):
+through ClearFEA's own adapter, as a user's file does (SPEC 4.9). The adapter's functions are
+called directly, not through the worker's job handlers (`jobs.py`), whose parameters, controls and
+result schema this tier does not test:
 
 - *import*: the import job's two children and their hand-over check, with no healing option on
   (the import's default), which makes the geometry's first preparation;
