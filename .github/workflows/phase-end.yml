@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Phase-end tier: the verification cases (`make verify`, full tier) and the browser end-to-end
-# tests (`make e2e`) through a fresh API and worker container, as run locally (ADR-037).
+# tests (`make e2e`) through a fresh API and worker container, as run locally (ADR-037), and the
+# engine corpus tier (SPEC 19.5, ADR-241): the engine's unit tests, the committed corpus and the
+# pilot models through the adapter, the pilot figure with the engine alone, each held to
+# verification/corpus/baseline.json.
 # Runs when a milestone tag such as `m1-complete` is pushed to main, by hand from the Actions tab,
 # and on pull requests that change this file or the scripts it runs. A milestone closes only when
 # this run is green on its tag (docs/VERIFICATION.md).
@@ -23,6 +26,11 @@ on:
       - infra/stack.sh
       - infra/verify.sh
       - infra/e2e.sh
+      - verification/harness/corpus.py
+      - verification/harness/pilot.py
+      - verification/harness/baseline.py
+      - verification/corpus/pilot.json
+      - verification/corpus/baseline.json
 
 permissions:
   contents: read
@@ -125,3 +133,131 @@ jobs:
             [ -f "$f" ] && { echo "::group::$f"; tail -n 200 "$f"; echo "::endgroup::"; }
           done
           true
+
+  # The engine corpus tier, the committed corpus (M20.1b, ADR-241): the engine's unit tests (with
+  # CalculiX for the eleven that need it), every corpus STEP file through the adapter's import,
+  # prepare and mesh jobs, then the same again inside the light lane's limits (one CPU, 4 GB, no
+  # swap: the job containers' limits, manager/config.py), held to the baseline.
+  corpus:
+    name: corpus tier (committed corpus)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.11.32"
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: worker/uv.lock
+      - name: Gmsh system libraries and CalculiX
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 libglu1-mesa libgomp1 libxrender1 libxcursor1 libxft2 libxinerama1 calculix-ccx
+      - run: uv sync --directory worker --locked
+      - name: The engine's unit tests
+        run: uv run --directory worker --locked pytest -q -p no:cacheprovider tests/mesh0
+      - name: Every case and example imported through the adapter, against Gmsh's own import
+        env:
+          CLEARFEA_IMPORT_ALL: "1"
+        run: |
+          uv run --directory worker --locked pytest -q -p no:cacheprovider \
+            tests/test_import_through_the_engine.py
+      - name: The corpus's own checks
+        working-directory: verification
+        run: uv run --project ../worker --locked pytest -q -p no:cacheprovider corpus
+      - name: The corpus through the adapter
+        working-directory: verification
+        run: uv run --project ../worker --locked python -m harness.corpus --out "$RUNNER_TEMP/corpus"
+      # A transient scope of its own holds the run, its children and their children to the light
+      # lane's limits, as Docker holds a job container (the same cgroup settings). On a kill for
+      # memory the kernel takes the largest process, a job's child, and the scope goes on, as a
+      # container does (systemd would otherwise stop the whole scope: OOMPolicy's default).
+      - name: The corpus inside the light lane (one CPU, 4 GB, no swap)
+        working-directory: verification
+        run: |
+          sudo -E systemd-run --scope --quiet --collect \
+            -p MemoryMax=4G -p MemorySwapMax=0 -p CPUQuota=100% -p OOMPolicy=continue \
+            -- sudo -E -u "$USER" env "PATH=$PATH" "HOME=$HOME" bash -c '
+              echo "cgroup $(cut -d: -f3 /proc/self/cgroup): memory.max $(cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max), cpu.max $(cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/cpu.max)"
+              uv run --project ../worker --locked python -m harness.corpus --out "$1"
+            ' light "$RUNNER_TEMP/corpus-light"
+      - name: Held to the baseline
+        if: ${{ !cancelled() }}
+        working-directory: verification
+        run: |
+          uv run --project ../worker --locked python -m harness.baseline \
+            "$RUNNER_TEMP/corpus" --light "$RUNNER_TEMP/corpus-light" --summary "$GITHUB_STEP_SUMMARY"
+      # The tables only: no CAD file leaves the runner.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: corpus-tier-corpus
+          path: |
+            ${{ runner.temp }}/corpus/results.*
+            ${{ runner.temp }}/corpus-light/results.*
+          if-no-files-found: warn
+
+  # The engine corpus tier, the pilot models (M20.1b, ADR-241; ADR-210 readings 3 and 4): the 62
+  # models fetched at run time by their pinned sources and hashes (never committed), then through
+  # the adapter in one job and through the engine alone, with its own deck and CalculiX, in the
+  # other (the pilot figure), each held to the baseline. A job is stopped at 600 s, the budget the
+  # engine's own pilot runs gave an import or a mesh.
+  pilot:
+    name: corpus tier (pilot models, ${{ matrix.through }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        through: [adapter, engine]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.11.32"
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: worker/uv.lock
+      - name: Gmsh system libraries and CalculiX
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 libglu1-mesa libgomp1 libxrender1 libxcursor1 libxft2 libxinerama1 calculix-ccx
+      - run: uv sync --directory worker --locked
+      # Each repository's licence text at its pinned commit and each file's SHA-256; a file that
+      # fails a check stops the job, so the tier never runs on an incomplete suite.
+      - name: Fetch the pilot models
+        working-directory: verification
+        run: uv run --project ../worker --locked python -m harness.pilot fetch --out "$RUNNER_TEMP/models"
+      - name: The pilot models through the adapter
+        if: matrix.through == 'adapter'
+        working-directory: verification
+        run: |
+          uv run --project ../worker --locked python -m harness.corpus \
+            --pilot "$RUNNER_TEMP/models" --out "$RUNNER_TEMP/pilot" --time-limit 600
+      - name: The pilot figure, the engine alone
+        if: matrix.through == 'engine'
+        working-directory: verification
+        run: |
+          uv run --project ../worker --locked python -m harness.pilot engine \
+            --models "$RUNNER_TEMP/models" --out "$RUNNER_TEMP/pilot" --time-limit 600
+      - name: Held to the baseline
+        if: ${{ !cancelled() }}
+        working-directory: verification
+        run: |
+          uv run --project ../worker --locked python -m harness.baseline \
+            "$RUNNER_TEMP/pilot" --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: corpus-tier-pilot-${{ matrix.through }}
+          path: |
+            ${{ runner.temp }}/pilot/results.*
+            ${{ runner.temp }}/models/SOURCES.md
+          if-no-files-found: warn
