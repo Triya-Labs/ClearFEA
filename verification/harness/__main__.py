@@ -179,6 +179,31 @@ def heat_balance_rows(
     )
 
 
+def swept_row(expected: list[int], mesh: dict[str, Any]) -> Row:
+    """The row that holds a hexahedral case to its sweep (M20.8a): every body the case lists was
+    meshed with 20-node hexahedra, as the mesh's summary says, so that a body that fell back to
+    tetrahedra cannot pass the case's other checks unseen."""
+    bodies = {b["tag"]: b for b in (mesh.get("quality") or {}).get("bodies") or []}
+    swept = [t for t in expected if bodies.get(t, {}).get("element") == "C3D20"]
+    why = [
+        f"body {t}: {bodies[t]['reason']['text']}"
+        for t in expected
+        if t not in swept and bodies.get(t, {}).get("reason")
+    ]
+    hexes = sum(bodies[t]["elements"] for t in swept)
+    computed = f"{len(swept)} of {len(expected)} ({hexes:,} hexahedra)"
+    if why:
+        computed += "; " + "; ".join(why)
+    return Row(
+        "Bodies swept with 20-node hexahedra",
+        f"{len(expected)} of {len(expected)}",
+        computed,
+        "",
+        "all",
+        len(swept) == len(expected),
+    )
+
+
 def run_request(mesh: dict[str, Any]) -> dict[str, Any]:
     """The body of a run on ``mesh``: a mesh whose quality gate warns (M20.9a, SPEC 4.11) is run
     with its warnings acknowledged, as a user who has read them would; one that fails is refused
@@ -247,6 +272,8 @@ def run_case(
     local = "".join(f", {q['size']['value']:g} {q['size']['unit']} local" for q in mesh["local"])
     order = "" if mesh["order"] == 2 else ", first order"
     outcome.mesh = f"{size['value']:g} {size['unit']}{local}{order}, {counts}"
+    if case.mesh.get("hexahedra"):
+        outcome.rows.append(swept_row(case.mesh["hexahedra"], mesh))
 
     run = api.json("POST", f"/api/simulations/{sid}/runs", run_request(mesh))["run"]
     run = api.wait(f"/api/runs/{run['id']}", "run", {"solving"}, timeout)

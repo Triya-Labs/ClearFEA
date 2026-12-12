@@ -195,6 +195,9 @@ def parse_case(raw: dict[str, Any], spec: dict[str, Any], folder: Path) -> Case:
     for tier in TIERS:
         if tier not in raw["mesh"]:
             raise CaseError(f"{folder.name}: case.yaml has no mesh size for the {tier} tier.")
+    swept = raw["mesh"].get("hexahedra", [])
+    if not isinstance(swept, list) or not all(isinstance(t, int) for t in swept):
+        raise CaseError(f"{folder.name}: mesh.hexahedra lists the body tags swept with hexahedra.")
     local_ids = {item["id"] for item in spec.get("mesh", {}).get("local", [])}
     for local_id, tiers in raw["mesh"].get("local", {}).items():
         if local_id not in local_ids:
@@ -376,6 +379,11 @@ def build_spec(
             )
         if item["id"] in tiers:
             item["size"] = dict(tiers[item["id"]][tier])
+    for item in spec["mesh"].get("bodyMethods", []):
+        # A sweep's picked end faces by name (M20.8a).
+        for end in ("source", "target"):
+            if isinstance(item.get(end), str):
+                item[end] = _tags(case, item, [item[end]], tags)[0]
     spec["mesh"]["size"] = dict(case.mesh[tier])
     return spec
 

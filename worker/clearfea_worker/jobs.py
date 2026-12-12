@@ -176,7 +176,14 @@ def run_import(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     context.set_stage("uploading")
     files.upload("topology.json", output.topology_path)
     files.upload("display.bin", output.display_path)
-    return output.result.model_dump(mode="json", by_alias=True)
+    result = output.result.model_dump(mode="json", by_alias=True)
+    # A body's row leaves out what does not apply to it (MeshBody has no nulls, M20.8a).
+    quality = result.get("quality") or {}
+    if quality.get("bodies"):
+        quality["bodies"] = [
+            {k: v for k, v in row.items() if v is not None} for row in quality["bodies"]
+        ]
+    return result
 
 
 def run_prepare(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
@@ -324,9 +331,10 @@ def engine_events(
 def mesh_controls(params: Any) -> dict[str, Any]:
     """The mesh settings of MeshParams in metres, as `prep.meshing.mesh_preparation` takes them:
     the global size (None for the maximum fineness gives), its unit for messages, the local sizes
-    and the sizing set (M20.4c)."""
+    and the sizing set (M20.4c), and the method set (M20.8a)."""
     from .meshing.mesher import LocalSize
     from .prep.sizing import Divisions, Gap, Region, Sizing
+    from .prep.sweeping import DEFAULT_THROUGH_THICKNESS, BodyChoice, Methods
     from .units import to_si
 
     def metres(q: Any) -> float:
@@ -381,7 +389,22 @@ def mesh_controls(params: Any) -> dict[str, Any]:
             for r in params.regions or []
         ),
         "gaps": tuple(Gap((g.faces[0], g.faces[1]), g.cells_across) for g in params.gaps or []),
+        "methods": None
+        if params.method is None and not params.body_methods
+        else Methods(
+            automatic=params.method == "automatic",
+            bodies=tuple(
+                BodyChoice(tuple(m.tags), _value(m.method), m.source, m.target)
+                for m in params.body_methods or []
+            ),
+            through_thickness=params.through_thickness or DEFAULT_THROUGH_THICKNESS,
+        ),
     }
+
+
+def _value(item: Any) -> str:
+    """An enum member's value, or the string itself."""
+    return str(getattr(item, "value", item))
 
 
 def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
@@ -443,7 +466,14 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     context.set_stage("uploading")
     files.upload("mesh.bin", output.mesh_path)
     files.upload("display.bin", output.display_path)
-    return output.result.model_dump(mode="json", by_alias=True)
+    result = output.result.model_dump(mode="json", by_alias=True)
+    # A body's row leaves out what does not apply to it (MeshBody has no nulls, M20.8a).
+    quality = result.get("quality") or {}
+    if quality.get("bodies"):
+        quality["bodies"] = [
+            {k: v for k, v in row.items() if v is not None} for row in quality["bodies"]
+        ]
+    return result
 
 
 def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
@@ -478,10 +508,10 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     except DeckError as error:
         raise JobFailure("user_fault", "setup_invalid", str(error)) from None
     except UnsupportedElements as error:
-        # The deck (M20.5a) and the result reader (M20.7a) take 20-node hexahedra beside
-        # tetrahedra in a linear static or modal run; what they do not take yet (a thermal
-        # analysis or a bond with hexahedra, an 8-node hexahedron) is refused here, before
-        # anything runs, as no fault of the user's (no mesher makes hexahedra before M20.8a).
+        # The deck (M20.5a to M20.6a) and the result reader (M20.7a) take 20-node hexahedra
+        # beside tetrahedra; what they do not take (an 8-node hexahedron) is refused here, before
+        # anything runs, as no fault of the user's (the mesh job writes 20-node hexahedra only,
+        # M20.8a).
         raise JobFailure("platform_fault", "unsupported_elements", str(error)) from None
     work = files.workdir / "solve"
     work.mkdir()

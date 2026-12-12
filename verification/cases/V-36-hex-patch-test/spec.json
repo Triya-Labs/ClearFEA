@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (case values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200000, "unit": "MPa" },
+      "poissonsRatio": 0.3
+    }
+  ],
+  "supports": [
+    {
+      "id": "planes",
+      "type": "frictionless",
+      "name": "Symmetry planes",
+      "faces": ["bottom", "plane-x", "plane-y"]
+    }
+  ],
+  "loads": [
+    {
+      "id": "pull",
+      "type": "force",
+      "name": "Pull",
+      "faces": ["top"],
+      "x": { "value": 0, "unit": "N" },
+      "y": { "value": 0, "unit": "lbf" },
+      "z": { "value": 3.7655498, "unit": "kip" }
+    }
+  ],
+  "mesh": { "size": { "value": 10, "unit": "mm" }, "method": "automatic" }
+}

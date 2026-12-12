@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "../fixtures/simulation-v1.json";
 import {
   meshMadeWith,
+  meshMethodSet,
   meshSettingsText,
   meshSizeText,
   meshSizingSet,
@@ -149,5 +150,116 @@ describe("the sizing set (M20.4c)", () => {
     expect(simulationSpecProblems(s, topology).length).toBeGreaterThan(0);
     s.mesh = { size: mm(5), sizing: { preset: "custom", fineness: 5, minSize: mm(1), growth: 1.3 } };
     expect(simulationSpecProblems(s, topology)).toEqual([]);
+  });
+});
+
+describe("the method set (M20.8a)", () => {
+  const twoBodies = {
+    bodies: [{ tag: 1 }, { tag: 2 }],
+    faces: [
+      { tag: 1, bodies: [1] },
+      { tag: 2, bodies: [1] },
+      { tag: 3, bodies: [2] },
+    ],
+    edges: [],
+  };
+
+  it("adds nothing for a mesh of tetrahedra, so it is asked for and hashed as before", () => {
+    const s = spec();
+    s.mesh = { size: mm(5) };
+    const before = meshSettingsText({ geometryId: "g1", scaling: 0.001, ...meshMadeWith(s) });
+    for (const mesh of [
+      { size: mm(5), method: "tetrahedra" as const },
+      { size: mm(5), bodyMethods: [{ id: "m1", name: "Kept", tags: [2], method: "tetrahedra" as const }] },
+      { size: mm(5), throughThickness: 3 },
+      { size: mm(5), integration: "full" as const },
+    ]) {
+      s.mesh = mesh;
+      expect(meshMethodSet(s.mesh)).toEqual({});
+      expect(meshSettingsText({ geometryId: "g1", scaling: 0.001, ...meshMadeWith(s) })).toBe(before);
+    }
+  });
+
+  it("writes the method, each complete body method and the elements through the thickness", () => {
+    expect(meshMethodSet({ size: mm(5), method: "automatic" })).toEqual({ method: "automatic", throughThickness: 2 });
+    expect(
+      meshMethodSet({
+        size: mm(5),
+        throughThickness: 3,
+        bodyMethods: [
+          { id: "m1", name: "Shaft", tags: [2, 1], method: "swept", source: null, target: null },
+          { id: "m2", name: "Unfinished", tags: [], method: "swept" },
+          { id: "m3", name: "Lug", tags: [3], method: "swept", source: 7 },
+        ],
+      }),
+    ).toEqual({
+      bodyMethods: [
+        { tags: [1, 2], method: "swept" },
+        { tags: [3], method: "swept", source: 7 },
+      ],
+      throughThickness: 3,
+    });
+  });
+
+  it("is another mesh for each change of the method set, and the same mesh for the integration scheme", () => {
+    const s = spec();
+    s.mesh = { size: mm(5), method: "automatic" };
+    const made = meshMadeWith(s);
+    expect(sameMeshSettings(s, made)).toBe(true);
+    for (const mesh of [
+      { size: mm(5) },
+      { size: mm(5), method: "automatic" as const, throughThickness: 3 },
+      { size: mm(5), method: "automatic" as const, bodyMethods: [{ id: "m1", name: "Kept", tags: [1], method: "tetrahedra" as const }] },
+    ]) {
+      expect(sameMeshSettings({ mesh }, made)).toBe(false);
+    }
+    expect(sameMeshSettings({ mesh: { size: mm(5), method: "automatic", integration: "full" } }, made)).toBe(true);
+  });
+
+  it("names a body method without bodies before a run", () => {
+    const s = spec();
+    s.mesh = { size: mm(5), bodyMethods: [{ id: "m1", name: "Shaft", tags: [], method: "swept" }] };
+    expect(preRunProblems(s, topology).map((p) => p.message)).toEqual([
+      'Mesh method "Shaft" has no bodies. Select the bodies and add them to it, or delete it.',
+    ]);
+  });
+
+  it("refuses a source or target that is not an end of one swept body", () => {
+    const s = spec();
+    s.bodies = [...s.bodies, ...s.bodies.map((b) => ({ ...b, tag: 2 }))];
+    const problems = (bodyMethods: NonNullable<SimulationSpec["mesh"]["bodyMethods"]>) => {
+      s.mesh = { size: mm(5), bodyMethods };
+      return simulationSpecProblems(s, twoBodies).map((p) => p.message);
+    };
+    expect(problems([{ id: "m1", name: "Shaft", tags: [1], method: "swept", source: 1, target: 2 }])).toEqual([]);
+    expect(problems([{ id: "m1", name: "Shaft", tags: [1], method: "tetrahedra", source: 1 }])[0]).toContain(
+      "gives tetrahedra, which have no source or target face",
+    );
+    expect(problems([{ id: "m1", name: "Shaft", tags: [1, 2], method: "swept", source: 1 }])[0]).toContain(
+      "for 2 bodies",
+    );
+    expect(problems([{ id: "m1", name: "Shaft", tags: [1], method: "swept", source: 2, target: 2 }])[0]).toContain(
+      "as both source and target",
+    );
+    expect(problems([{ id: "m1", name: "Shaft", tags: [1], method: "swept", source: 3 }])).toEqual([
+      'Mesh method "Shaft" picks face 3 as its source, which is not a face of body 1. Pick an end face of the body.',
+    ]);
+    expect(problems([{ id: "m1", name: "Shaft", tags: [1], method: "swept", target: 9 }])).toEqual([
+      'Mesh method "Shaft" picks face 9 as its target, which the geometry does not have.',
+    ]);
+    expect(problems([{ id: "m1", name: "Shaft", tags: [4], method: "swept" }])).toEqual([
+      'Mesh method "Shaft" uses body 4, which the geometry does not have.',
+    ]);
+    expect(problems([{ id: "m1", name: "Shaft", tags: [1, 1], method: "swept" }])[0]).toContain("more than once");
+  });
+
+  it("holds the elements through the thickness to 1 to 20", () => {
+    const raw = JSON.parse(JSON.stringify(spec()));
+    raw.mesh = { size: mm(5), method: "automatic", throughThickness: 0 };
+    expect(validateSimulationSpec(raw).ok).toBe(false);
+    raw.mesh.throughThickness = 21;
+    expect(validateSimulationSpec(raw).ok).toBe(false);
+    raw.mesh.throughThickness = 4;
+    expect(validateSimulationSpec(raw).ok).toBe(true);
   });
 });

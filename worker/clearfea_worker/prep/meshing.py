@@ -23,9 +23,11 @@ the engine as manual settings; edge divisions and regions of influence are the e
 controls. A local size on bodies is set inside the bodies only, by ClearFEA's child beside the
 engine's fields, since the engine's own body control grades out into the bodies around; so are
 sizes on vertices (found by where they are), gap refinement per face pair and hard sizes
-(`mesh_engine.py`). The engine's size floor stays off, and so does its repair stage (M20.9b);
-tetrahedra only. The engine's per-body cap stays its own ceiling (1,000,000 tetrahedra), under
-ClearFEA's own limit for the whole mesh.
+(`mesh_engine.py`). The engine's size floor stays off, and so does its repair stage (M20.9b).
+With the method set (M20.8a, ADR-234) a quadratic mesh may sweep bodies with 20-node hexahedra,
+held to SPEC 4.10's rules by `sweeping.py`; every other body is meshed with tetrahedra as before,
+and every body says which it got and why. The engine's per-body cap stays its own ceiling
+(1,000,000 tetrahedra), under ClearFEA's own limit for the whole mesh.
 """
 
 import json
@@ -68,6 +70,7 @@ from .sizing import (
     global_sizes,
     legacy,
 )
+from .sweeping import Methods, engine_methods, linear_rows
 
 #: ClearFEA's child that checks the model and runs the engine's mesh worker on it.
 ENGINE = "clearfea_worker.prep.mesh_engine"
@@ -119,10 +122,15 @@ def engine_settings(
     divisions: tuple[Divisions, ...] = (),
     regions: tuple[Region, ...] = (),
     edge_lengths: dict[int, float] | None = None,
+    methods: Methods | None = None,
+    bodies: tuple[int, ...] = (),
 ) -> dict[str, Any]:
     """The engine's MeshSettings, sizes in metres (pure). ``size``: the global sizes, or the
     global size of a setup without the sizing set, which is asked for as M20.4b asked it.
-    ``edge_lengths`` (metres, by tag) set each divided edge's element length."""
+    ``edge_lengths`` (metres, by tag) set each divided edge's element length. ``methods``: the
+    method set (M20.8a) of the model's ``bodies``; a quadratic mesh in which any body may be swept
+    is the engine's hexahedral job, every body it cannot sweep, or that keeps tetrahedra, meshed
+    with tetrahedra."""
     sizes = size if isinstance(size, GlobalSizes) else legacy(size)
     lengths = edge_lengths or {}
     controls = [
@@ -169,8 +177,9 @@ def engine_settings(
         engine_local = [item.size for item in local if item.tags]
         engine_local += [c["element_size"] for c in controls if c.get("num_divisions")]
         engine_local += [z["element_size"] for z in zones]
+    swept = sweeps(methods, order, bodies)
     global_settings: dict[str, Any] = {
-        "element_type": "tetrahedral",
+        "element_type": "hexahedral" if swept else "tetrahedral",
         "element_order": order,
         "size_mode": "manual",
         "max_size": sizes.max_size,
@@ -194,6 +203,11 @@ def engine_settings(
             global_settings["curvature_normal_angle"] = sizes.curvature_angle
         if sizes.cells_across is not None:
             global_settings["proximity_cells_across"] = sizes.cells_across
+    if swept:
+        # One-to-one sweeps of 20-node hexahedra (SPEC 4.10): the engine's automatic method, which
+        # gives every body it cannot sweep tetrahedra with the reason.
+        global_settings["hex_method"] = "auto"
+        global_settings["serendipity"] = True
     settings: dict[str, Any] = {
         "global_settings": global_settings,
         "healing": healing,
@@ -201,7 +215,17 @@ def engine_settings(
     }
     if zones:
         settings["refinement_regions"] = zones
+    if swept and methods is not None:
+        keep = engine_methods(methods, bodies)
+        if keep:
+            settings["hex_methods"] = keep
     return settings
+
+
+def sweeps(methods: Methods | None, order: int, bodies: tuple[int, ...]) -> bool:
+    """Whether the engine is asked to sweep: some body may be swept, and the mesh is quadratic
+    (ADR-210 reading 1). Pure."""
+    return methods is not None and order == 2 and methods.sweeps_any(bodies)
 
 
 def body_sizes(local: tuple[LocalSize, ...]) -> list[dict[str, Any]]:
@@ -321,10 +345,11 @@ def write_job(
     regions: tuple[Region, ...] = (),
     gaps: tuple[Gap, ...] = (),
     size_text: str | None = None,
+    methods: Methods | None = None,
 ) -> dict[str, Any]:
     """The mesh job folder: the model, the topology, the engine's input.json (checked by the
     allow-list) and ClearFEA's clearfea-mesh.json. ``size``: the global sizes, or the global
-    size of a setup without the sizing set."""
+    size of a setup without the sizing set; ``methods``: the method set (M20.8a)."""
     sizes = size if isinstance(size, GlobalSizes) else legacy(size)
     job_dir.mkdir(parents=True, exist_ok=True)
     name = allow.PREPARED_MODEL if prepared else "model.step"
@@ -345,6 +370,7 @@ def write_job(
     topology_path = job_dir / "topology.json"
     topology_path.write_text(json.dumps(document(reference)), encoding="utf-8")
     edge_lengths = {e.tag: e.length for e in reference.edges or []}
+    bodies = tuple(b.tag for b in reference.bodies)
     engine_input = {
         "source_path": str(source),
         "filename": name,
@@ -356,6 +382,8 @@ def write_job(
             divisions=divisions,
             regions=regions,
             edge_lengths=edge_lengths,
+            methods=methods,
+            bodies=bodies,
         ),
         "out_dir": str(job_dir / "out"),
         "mode": "mesh",
@@ -407,6 +435,13 @@ def write_job(
         ours["divided"] = sorted({tag for d in divisions for tag in d.tags})
     if vertices or gaps:
         ours["field"] = {"maxSize": sizes.max_size, "growth": sizes.local_growth, "unit": unit}
+    # The method set (M20.8a): the rules ClearFEA holds the engine's sweep to, or, for a linear
+    # mesh, each body that asked for hexahedra and why it keeps tetrahedra.
+    if sweeps(methods, order, bodies):
+        assert methods is not None
+        ours["sweep"] = methods.config()
+    elif methods is not None and methods.sweeps_any(bodies):
+        ours["kept"] = linear_rows(methods, bodies)
     (job_dir / MESH_INPUT).write_text(json.dumps(ours), encoding="utf-8")
     return engine_input
 
@@ -426,6 +461,7 @@ def mesh_preparation(
     divisions: tuple[Divisions, ...] = (),
     regions: tuple[Region, ...] = (),
     gaps: tuple[Gap, ...] = (),
+    methods: Methods | None = None,
     on_event: Events = _quiet,
     stopped: Callable[[], bool] = lambda: False,
     job_dir: Path | None = None,
@@ -436,7 +472,8 @@ def mesh_preparation(
     STEP file, read at ``scaling`` with the healing options in ``reference``. ``size`` (None for
     the maximum fineness gives, with ``sizing``) and the ``local`` sizes are in metres; ``unit`` is
     the unit the user entered the size in, for messages. ``sizing`` is the sizing set (M20.4c),
-    None for a setup without it. Writes mesh.bin and display.bin into ``out_dir``. Raises
+    None for a setup without it; ``methods`` the method set (M20.8a), None for tetrahedra only.
+    Writes mesh.bin and display.bin into ``out_dir``. Raises
     MeshFailure when the mesh cannot be made or a check fails, importing.PlatformFault when the
     engine or ClearFEA's child fails for no reason of the user's, allow.Refused for a held-back
     capability, and child.Stopped when ``stopped`` answers True while a child runs.
@@ -472,6 +509,7 @@ def mesh_preparation(
         regions=regions,
         gaps=gaps,
         size_text=size_text,
+        methods=methods,
     )
     outcome = child.run(ENGINE, job_dir, on_event=on_event, stopped=stopped)
     if not outcome.succeeded:

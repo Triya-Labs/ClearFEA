@@ -118,14 +118,20 @@ export interface MeshRequest extends MeshSizingSet {
   local: LocalSizeParams[];
 }
 
-/** The parts of the sizing set a request uses (M20.4c), as stored and sent: none is written when none is used. */
+/**
+ * The parts of the sizing set a request uses (M20.4c), and of its method set (M20.8a), as stored
+ * and sent: none is written when none is used. The method set is kept in the same column.
+ */
 export function sizingSetOf(request: MeshSizingSet): MeshSizingSet {
-  const { sizing, divisions, regions, gaps } = request;
+  const { sizing, divisions, regions, gaps, method, bodyMethods, throughThickness } = request;
   return {
     ...(sizing === undefined ? {} : { sizing }),
     ...(divisions === undefined ? {} : { divisions }),
     ...(regions === undefined ? {} : { regions }),
     ...(gaps === undefined ? {} : { gaps }),
+    ...(method === undefined ? {} : { method }),
+    ...(bodyMethods === undefined ? {} : { bodyMethods }),
+    ...(throughThickness === undefined ? {} : { throughThickness }),
   };
 }
 

@@ -140,6 +140,27 @@ export type MeshAlgorithm = "automatic" | "delaunay" | "frontal" | "hxt";
  */
 export type MeshRegionShape = "sphere" | "box";
 /**
+ * How the bodies of a mesh are meshed (SPEC 4.1, 4.10; M20.8a, ADR-234). automatic: every body that a built sweep method can mesh gets 20-node hexahedra, swept from one end face to the other, and every other body gets tetrahedra, with the reason per body in the mesh's summary; one-to-one sweeps are built, and a body whose sweep class is stacked, revolve or blocks gets tetrahedra with the reason that its method is not available yet (ADR-210 reading 9). tetrahedra: every body gets tetrahedra, as every mesh did before M20.8a. Hexahedra are quadratic only: with linear elements every body gets tetrahedra, with that reason (ADR-210 reading 1).
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshMethod".
+ */
+export type MeshMethod = "automatic" | "tetrahedra";
+/**
+ * The mesh method chosen for some bodies (SPEC 4.2, 4.10's per-body override; M20.8a). tetrahedra keeps them out of the sweep; swept asks for swept hexahedra whatever the mesh's method, and a body that cannot be swept gets tetrahedra with the reason, as a warning. A body named by two items takes the later one.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "BodyMethod".
+ */
+export type BodyMethod = "tetrahedra" | "swept";
+/**
+ * The integration scheme of 20-node hexahedra in the solver input (SPEC 4.2, L3; M20.8a): reduced writes C3D20R, the default (SPEC 5); full writes C3D20. Tetrahedra are not changed by it.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "HexIntegration".
+ */
+export type HexIntegration = "reduced" | "full";
+/**
  * CalculiX's equation solver for a run (ADR-063). pastix, the default, and spooles are direct solvers, verified to the 0.1 percent checks. iterative_cholesky and iterative_scaling need far less memory but stop at CalculiX 2.21's fixed relative residual of 1e-4, which left verification results up to about 0.5 percent off.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -976,6 +997,29 @@ export interface GapRefinement {
   cellsAcross: number;
 }
 /**
+ * A mesh method for some bodies, and for a sweep of one body its source and target end faces (SPEC 4.2; M20.8a). Source and target are found by the sweep analysis unless picked here: a picked face must be one of the two end faces the analysis found, and picking one end makes the other the target; otherwise the body gets tetrahedra with the reason.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "BodyMeshMethod".
+ */
+export interface BodyMeshMethod {
+  id: ItemId;
+  name: ItemName;
+  /**
+   * Body tags; empty until picked.
+   */
+  tags: number[];
+  method: BodyMethod;
+  /**
+   * The face the sweep starts from, for method swept on one body; absent or null for the analysis's own.
+   */
+  source?: number | null;
+  /**
+   * The face the sweep ends on, for method swept on one body; absent or null for the analysis's own.
+   */
+  target?: number | null;
+}
+/**
  * The settings of one mesh. Since M15.2 (ADR-115) a simulation can have several named meshes; their settings carry the mesh's id and name, which specs saved before have not.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -1009,6 +1053,22 @@ export interface MeshSettings {
    * Gap refinement per face pair (M20.4c). Absent means none.
    */
   gaps?: GapRefinement[];
+  /**
+   * How the bodies are meshed (M20.8a). Absent in specs saved before M20.8a, which means tetrahedra, as those meshes were made.
+   */
+  method?: "automatic" | "tetrahedra";
+  /**
+   * The method chosen per body, over the mesh's method (M20.8a). Absent means none.
+   */
+  bodyMethods?: BodyMeshMethod[];
+  /**
+   * Elements through the thickness of a swept body, at least (SPEC 4.10, M20.8a): the layers along the sweep are never fewer than this, and the source's element size is never larger than its end face's width over this many, the width being the diameter of the largest circle inside the face, so a thin plate, a uniform thin wall or a ring gets them where the element size alone would give fewer; a thin flange beside a thicker part of the same end face is not refined by it. Edge divisions on a linking edge set the layers exactly. Absent means 2.
+   */
+  throughThickness?: number;
+  /**
+   * The integration scheme of hexahedra (M20.8a). It changes the solver input, not the mesh, so a mesh is not made again for it. Absent means reduced.
+   */
+  integration?: "reduced" | "full";
 }
 /**
  * The sizing set (M20.4c). Absent in specs saved before it: size is then a custom global maximum and the rest is sized as before M20.4c. With it, size may be null, and fineness gives the maximum.
@@ -1129,6 +1189,22 @@ export interface MeshSettings1 {
    * Gap refinement per face pair (M20.4c). Absent means none.
    */
   gaps?: GapRefinement[];
+  /**
+   * How the bodies are meshed (M20.8a). Absent in specs saved before M20.8a, which means tetrahedra, as those meshes were made.
+   */
+  method?: "automatic" | "tetrahedra";
+  /**
+   * The method chosen per body, over the mesh's method (M20.8a). Absent means none.
+   */
+  bodyMethods?: BodyMeshMethod[];
+  /**
+   * Elements through the thickness of a swept body, at least (SPEC 4.10, M20.8a): the layers along the sweep are never fewer than this, and the source's element size is never larger than its end face's width over this many, the width being the diameter of the largest circle inside the face, so a thin plate, a uniform thin wall or a ring gets them where the element size alone would give fewer; a thin flange beside a thicker part of the same end face is not refined by it. Edge divisions on a linking edge set the layers exactly. Absent means 2.
+   */
+  throughThickness?: number;
+  /**
+   * The integration scheme of hexahedra (M20.8a). It changes the solver input, not the mesh, so a mesh is not made again for it. Absent means reduced.
+   */
+  integration?: "reduced" | "full";
 }
 /**
  * The fingerprint of every body, face and edge the setup names, beside its tag (SPEC 3.4 rule 1; M20.3d, ADR-228), taken from the topology of the simulation's preparation whenever the setup is saved. Absent in specs saved before M20.3d: such a setup's references get their fingerprints from its preparation's topology when they are read, and it opens unchanged. Tags stay the references within a preparation; the fingerprints are what a reference is when the model changes.
@@ -1235,7 +1311,7 @@ export interface SimulationListResponse {
   simulations: SimulationView[];
 }
 /**
- * Parameters of a mesh job (ADR-028, ADR-223). The worker reads the preparation's model (the geometry's STEP file with scaling, or a recipe's model.brep), checks it against the preparation's topology.json, and meshes it through the engine with tetrahedra no larger than size, or than the maximum fineness gives when size is null (M20.4c). The keys of the sizing set are left out when not used, so a mesh without them is asked for exactly as before M20.4c.
+ * Parameters of a mesh job (ADR-028, ADR-223). The worker reads the preparation's model (the geometry's STEP file with scaling, or a recipe's model.brep), checks it against the preparation's topology.json, and meshes it through the engine with elements no larger than size, or than the maximum fineness gives when size is null (M20.4c). The keys of the sizing set are left out when not used, so a mesh without them is asked for exactly as before M20.4c.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "MeshParams".
@@ -1270,6 +1346,15 @@ export interface MeshParams {
   divisions?: EdgeDivisionParams[];
   regions?: MeshRegionParams[];
   gaps?: GapParams[];
+  /**
+   * automatic when the mesh's method is (M20.8a); left out for tetrahedra, so a mesh without hexahedra is asked for exactly as before M20.8a.
+   */
+  method?: "automatic";
+  bodyMethods?: BodyMethodParams[];
+  /**
+   * Elements through the thickness of a swept body, at least (M20.8a); present whenever a body may be swept.
+   */
+  throughThickness?: number;
 }
 /**
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -1371,7 +1456,22 @@ export interface GapParams {
   cellsAcross: number;
 }
 /**
- * Quality summary of a mesh (M2.8, ADR-045). shape is Gmsh's gamma, the inscribed to circumscribed sphere radius ratio scaled so a regular tetrahedron is 1 and a flat one 0. jacobianMin is the smallest scaled Jacobian of any element, 1 for an undistorted one; curved second-order elements fall below 1.
+ * A complete BodyMeshMethod as a mesh is made with it (M20.8a): bodies picked, tags sorted; source and target only when picked.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "BodyMethodParams".
+ */
+export interface BodyMethodParams {
+  /**
+   * @minItems 1
+   */
+  tags: [number, ...number[]];
+  method: BodyMethod;
+  source?: number;
+  target?: number;
+}
+/**
+ * Quality summary of a mesh (M2.8, ADR-045). shape is Gmsh's gamma, the inscribed to circumscribed sphere radius ratio scaled so a regular tetrahedron is 1 and a flat one 0; a hexahedron, which has no gamma, is measured by Gmsh's signed inverse condition number (SICN), 1 for a cube (M20.8a). jacobianMin is the smallest scaled Jacobian of any element, 1 for an undistorted one; curved second-order elements fall below 1.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "MeshQuality".
@@ -1396,6 +1496,10 @@ export interface MeshQuality {
    * What SPEC 4.11's curving rule did to the quadratic tetrahedra (M20.9a); null for a first-order mesh, which is not curved; absent for meshes made before it.
    */
   curving?: MeshCurving | null;
+  /**
+   * Each body's elements and method (M20.8a), with the reason a body that asked for hexahedra got tetrahedra; absent for meshes made before M20.8a, which are tetrahedra throughout.
+   */
+  bodies?: MeshBody[];
 }
 /**
  * SPEC 4.3's quality gate (M20.9a, ADR-232); absent for meshes made before it, which were not graded.
@@ -1469,6 +1573,49 @@ export interface MeshCurving {
   largestBoundaryMove: number;
 }
 /**
+ * How one body was meshed (SPEC 4.5, 4.10; M20.8a): its element type and count, and, for a body that asked for hexahedra (the mesh's automatic method or its own swept method) and got tetrahedra, why, in words, with a code for programs. Nothing falls back silently.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshBody".
+ */
+export interface MeshBody {
+  tag: number;
+  /**
+   * C3D4, C3D10, or C3D20 for the 20-node hexahedron, which the solver input writes as C3D20R or C3D20 by the integration scheme.
+   */
+  element: "C3D4" | "C3D10" | "C3D20";
+  elements: number;
+  /**
+   * Why a body that asked for hexahedra got tetrahedra; absent for a swept body and for a body that asked for none.
+   */
+  reason?: {
+    code: string;
+    text: string;
+  };
+  /**
+   * True when tetrahedra were chosen for the body, not a fallback.
+   */
+  chosen?: true;
+  sweep?: MeshBodySweep;
+}
+/**
+ * How a swept body was built (SPEC 4.10; M20.8a): its two end faces, the layers between them, the quad mesh of its source face (the rung of the source ladder that made it, its quads, and its smallest and median corner scaled Jacobian, which must reach 0.35 and 0.85), its volume against the CAD body's (relative), and its quadratic hexahedra given straight edges because they would be invalid curved.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshBodySweep".
+ */
+export interface MeshBodySweep {
+  sourceFaces: number[];
+  targetFaces: number[];
+  layers: number;
+  sourceQuads: number;
+  sourceMethod: string;
+  sourceJacobianMin: number;
+  sourceJacobianMedian: number;
+  volumeError: number;
+  straightened: number;
+}
+/**
  * SPEC 4.3's gate on a mesh (M20.9a): the verdict, the elements that failed or only warned, and every row in the table's order.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -1494,7 +1641,7 @@ export interface MeshResult {
   quality: MeshQuality;
   nodes: number;
   /**
-   * Tetrahedra in the volume mesh.
+   * Elements in the volume mesh: tetrahedra, and 20-node hexahedra on swept bodies (M20.8a).
    */
   elements: number;
   /**
@@ -1564,6 +1711,18 @@ export interface MeshView {
    */
   edgesKept: boolean;
   createdAt: string;
+  /**
+   * automatic when the mesh was made with it (M20.8a); absent for a mesh of tetrahedra only.
+   */
+  method?: "automatic";
+  /**
+   * Absent when none (M20.8a).
+   */
+  bodyMethods?: BodyMethodParams[];
+  /**
+   * Present when a body may have been swept (M20.8a).
+   */
+  throughThickness?: number;
 }
 /**
  * MeshSizing as a mesh is made with it (M20.4c): every setting written out, the defaults included, and minSize, curvatureAngle and growth present only when the custom preset sets them.
@@ -2443,6 +2602,13 @@ export const MeshRegionShapeValues = ["sphere", "box"] as const satisfies readon
 export const validateMeshRegionShape = validator<MeshRegionShape>(schema, "MeshRegionShape");
 export const validateMeshRegion = validator<MeshRegion>(schema, "MeshRegion");
 export const validateGapRefinement = validator<GapRefinement>(schema, "GapRefinement");
+export const MeshMethodValues = ["automatic", "tetrahedra"] as const satisfies readonly MeshMethod[];
+export const validateMeshMethod = validator<MeshMethod>(schema, "MeshMethod");
+export const BodyMethodValues = ["tetrahedra", "swept"] as const satisfies readonly BodyMethod[];
+export const validateBodyMethod = validator<BodyMethod>(schema, "BodyMethod");
+export const validateBodyMeshMethod = validator<BodyMeshMethod>(schema, "BodyMeshMethod");
+export const HexIntegrationValues = ["reduced", "full"] as const satisfies readonly HexIntegration[];
+export const validateHexIntegration = validator<HexIntegration>(schema, "HexIntegration");
 export const validateMeshSettings = validator<MeshSettings>(schema, "MeshSettings");
 export const SolverValues = ["pastix", "spooles", "iterative_cholesky", "iterative_scaling"] as const satisfies readonly Solver[];
 export const validateSolver = validator<Solver>(schema, "Solver");
@@ -2463,6 +2629,7 @@ export const validateMeshSizingParams = validator<MeshSizingParams>(schema, "Mes
 export const validateEdgeDivisionParams = validator<EdgeDivisionParams>(schema, "EdgeDivisionParams");
 export const validateMeshRegionParams = validator<MeshRegionParams>(schema, "MeshRegionParams");
 export const validateGapParams = validator<GapParams>(schema, "GapParams");
+export const validateBodyMethodParams = validator<BodyMethodParams>(schema, "BodyMethodParams");
 export const validateLocalSizeParams = validator<LocalSizeParams>(schema, "LocalSizeParams");
 export const validateMeshQuality = validator<MeshQuality>(schema, "MeshQuality");
 export const MeshVerdictValues = ["pass", "warn", "fail"] as const satisfies readonly MeshVerdict[];
@@ -2475,6 +2642,8 @@ export const MeshMetricNameValues = ["jacobian", "scaled_jacobian", "volume", "e
 export const validateMeshMetricName = validator<MeshMetricName>(schema, "MeshMetricName");
 export const validateMeshMetric = validator<MeshMetric>(schema, "MeshMetric");
 export const validateMeshCurving = validator<MeshCurving>(schema, "MeshCurving");
+export const validateMeshBodySweep = validator<MeshBodySweep>(schema, "MeshBodySweep");
+export const validateMeshBody = validator<MeshBody>(schema, "MeshBody");
 export const validateMeshResult = validator<MeshResult>(schema, "MeshResult");
 export const MeshStatusValues = ["meshing", "ready", "failed"] as const satisfies readonly MeshStatus[];
 export const validateMeshStatus = validator<MeshStatus>(schema, "MeshStatus");

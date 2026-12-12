@@ -701,6 +701,42 @@
         "cellsAcross": { "description": "Elements across the gap, 1 to 10.", "type": "integer", "minimum": 1, "maximum": 10 }
       }
     },
+    "MeshMethod": {
+      "description": "How the bodies of a mesh are meshed (SPEC 4.1, 4.10; M20.8a, ADR-234). automatic: every body that a built sweep method can mesh gets 20-node hexahedra, swept from one end face to the other, and every other body gets tetrahedra, with the reason per body in the mesh's summary; one-to-one sweeps are built, and a body whose sweep class is stacked, revolve or blocks gets tetrahedra with the reason that its method is not available yet (ADR-210 reading 9). tetrahedra: every body gets tetrahedra, as every mesh did before M20.8a. Hexahedra are quadratic only: with linear elements every body gets tetrahedra, with that reason (ADR-210 reading 1).",
+      "enum": ["automatic", "tetrahedra"]
+    },
+    "BodyMethod": {
+      "description": "The mesh method chosen for some bodies (SPEC 4.2, 4.10's per-body override; M20.8a). tetrahedra keeps them out of the sweep; swept asks for swept hexahedra whatever the mesh's method, and a body that cannot be swept gets tetrahedra with the reason, as a warning. A body named by two items takes the later one.",
+      "enum": ["tetrahedra", "swept"]
+    },
+    "BodyMeshMethod": {
+      "description": "A mesh method for some bodies, and for a sweep of one body its source and target end faces (SPEC 4.2; M20.8a). Source and target are found by the sweep analysis unless picked here: a picked face must be one of the two end faces the analysis found, and picking one end makes the other the target; otherwise the body gets tetrahedra with the reason.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "tags", "method"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ItemId" },
+        "name": { "$ref": "#/$defs/ItemName" },
+        "tags": {
+          "description": "Body tags; empty until picked.",
+          "type": "array",
+          "items": { "type": "integer" }
+        },
+        "method": { "$ref": "#/$defs/BodyMethod" },
+        "source": {
+          "description": "The face the sweep starts from, for method swept on one body; absent or null for the analysis's own.",
+          "type": ["integer", "null"]
+        },
+        "target": {
+          "description": "The face the sweep ends on, for method swept on one body; absent or null for the analysis's own.",
+          "type": ["integer", "null"]
+        }
+      }
+    },
+    "HexIntegration": {
+      "description": "The integration scheme of 20-node hexahedra in the solver input (SPEC 4.2, L3; M20.8a): reduced writes C3D20R, the default (SPEC 5); full writes C3D20. Tetrahedra are not changed by it.",
+      "enum": ["reduced", "full"]
+    },
     "MeshSettings": {
       "description": "The settings of one mesh. Since M15.2 (ADR-115) a simulation can have several named meshes; their settings carry the mesh's id and name, which specs saved before have not.",
       "type": "object",
@@ -728,7 +764,26 @@
         },
         "divisions": { "description": "Edge divisions (M20.4c). Absent means none.", "type": "array", "items": { "$ref": "#/$defs/EdgeDivisions" } },
         "regions": { "description": "Sphere and box regions of influence (M20.4c). Absent means none.", "type": "array", "items": { "$ref": "#/$defs/MeshRegion" } },
-        "gaps": { "description": "Gap refinement per face pair (M20.4c). Absent means none.", "type": "array", "items": { "$ref": "#/$defs/GapRefinement" } }
+        "gaps": { "description": "Gap refinement per face pair (M20.4c). Absent means none.", "type": "array", "items": { "$ref": "#/$defs/GapRefinement" } },
+        "method": {
+          "description": "How the bodies are meshed (M20.8a). Absent in specs saved before M20.8a, which means tetrahedra, as those meshes were made.",
+          "$ref": "#/$defs/MeshMethod"
+        },
+        "bodyMethods": {
+          "description": "The method chosen per body, over the mesh's method (M20.8a). Absent means none.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/BodyMeshMethod" }
+        },
+        "throughThickness": {
+          "description": "Elements through the thickness of a swept body, at least (SPEC 4.10, M20.8a): the layers along the sweep are never fewer than this, and the source's element size is never larger than its end face's width over this many, the width being the diameter of the largest circle inside the face, so a thin plate, a uniform thin wall or a ring gets them where the element size alone would give fewer; a thin flange beside a thicker part of the same end face is not refined by it. Edge divisions on a linking edge set the layers exactly. Absent means 2.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "integration": {
+          "description": "The integration scheme of hexahedra (M20.8a). It changes the solver input, not the mesh, so a mesh is not made again for it. Absent means reduced.",
+          "$ref": "#/$defs/HexIntegration"
+        }
       }
     },
     "Solver": {
@@ -882,7 +937,7 @@
       "enum": [1, 2]
     },
     "MeshParams": {
-      "description": "Parameters of a mesh job (ADR-028, ADR-223). The worker reads the preparation's model (the geometry's STEP file with scaling, or a recipe's model.brep), checks it against the preparation's topology.json, and meshes it through the engine with tetrahedra no larger than size, or than the maximum fineness gives when size is null (M20.4c). The keys of the sizing set are left out when not used, so a mesh without them is asked for exactly as before M20.4c.",
+      "description": "Parameters of a mesh job (ADR-028, ADR-223). The worker reads the preparation's model (the geometry's STEP file with scaling, or a recipe's model.brep), checks it against the preparation's topology.json, and meshes it through the engine with elements no larger than size, or than the maximum fineness gives when size is null (M20.4c). The keys of the sizing set are left out when not used, so a mesh without them is asked for exactly as before M20.4c.",
       "type": "object",
       "additionalProperties": false,
       "required": ["geometryId", "scaling", "size", "order"],
@@ -914,7 +969,18 @@
         "sizing": { "$ref": "#/$defs/MeshSizingParams" },
         "divisions": { "type": "array", "items": { "$ref": "#/$defs/EdgeDivisionParams" } },
         "regions": { "type": "array", "items": { "$ref": "#/$defs/MeshRegionParams" } },
-        "gaps": { "type": "array", "items": { "$ref": "#/$defs/GapParams" } }
+        "gaps": { "type": "array", "items": { "$ref": "#/$defs/GapParams" } },
+        "method": {
+          "description": "automatic when the mesh's method is (M20.8a); left out for tetrahedra, so a mesh without hexahedra is asked for exactly as before M20.8a.",
+          "const": "automatic"
+        },
+        "bodyMethods": { "type": "array", "items": { "$ref": "#/$defs/BodyMethodParams" } },
+        "throughThickness": {
+          "description": "Elements through the thickness of a swept body, at least (M20.8a); present whenever a body may be swept.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        }
       }
     },
     "LengthPoint": {
@@ -975,6 +1041,18 @@
         "cellsAcross": { "type": "integer", "minimum": 1, "maximum": 10 }
       }
     },
+    "BodyMethodParams": {
+      "description": "A complete BodyMeshMethod as a mesh is made with it (M20.8a): bodies picked, tags sorted; source and target only when picked.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tags", "method"],
+      "properties": {
+        "tags": { "type": "array", "minItems": 1, "items": { "type": "integer" } },
+        "method": { "$ref": "#/$defs/BodyMethod" },
+        "source": { "type": "integer" },
+        "target": { "type": "integer" }
+      }
+    },
     "LocalSizeParams": {
       "type": "object",
       "additionalProperties": false,
@@ -988,7 +1066,7 @@
       }
     },
     "MeshQuality": {
-      "description": "Quality summary of a mesh (M2.8, ADR-045). shape is Gmsh's gamma, the inscribed to circumscribed sphere radius ratio scaled so a regular tetrahedron is 1 and a flat one 0. jacobianMin is the smallest scaled Jacobian of any element, 1 for an undistorted one; curved second-order elements fall below 1.",
+      "description": "Quality summary of a mesh (M2.8, ADR-045). shape is Gmsh's gamma, the inscribed to circumscribed sphere radius ratio scaled so a regular tetrahedron is 1 and a flat one 0; a hexahedron, which has no gamma, is measured by Gmsh's signed inverse condition number (SICN), 1 for a cube (M20.8a). jacobianMin is the smallest scaled Jacobian of any element, 1 for an undistorted one; curved second-order elements fall below 1.",
       "type": "object",
       "additionalProperties": false,
       "required": ["shapeMin", "shapeMean", "shapeHistogram", "jacobianMin"],
@@ -1015,6 +1093,11 @@
         "curving": {
           "description": "What SPEC 4.11's curving rule did to the quadratic tetrahedra (M20.9a); null for a first-order mesh, which is not curved; absent for meshes made before it.",
           "oneOf": [{ "$ref": "#/$defs/MeshCurving" }, { "type": "null" }]
+        },
+        "bodies": {
+          "description": "Each body's elements and method (M20.8a), with the reason a body that asked for hexahedra got tetrahedra; absent for meshes made before M20.8a, which are tetrahedra throughout.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/MeshBody" }
         }
       }
     },
@@ -1105,6 +1188,59 @@
         "largestBoundaryMove": { "type": "number", "minimum": 0 }
       }
     },
+    "MeshBodySweep": {
+      "description": "How a swept body was built (SPEC 4.10; M20.8a): its two end faces, the layers between them, the quad mesh of its source face (the rung of the source ladder that made it, its quads, and its smallest and median corner scaled Jacobian, which must reach 0.35 and 0.85), its volume against the CAD body's (relative), and its quadratic hexahedra given straight edges because they would be invalid curved.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceFaces",
+        "targetFaces",
+        "layers",
+        "sourceQuads",
+        "sourceMethod",
+        "sourceJacobianMin",
+        "sourceJacobianMedian",
+        "volumeError",
+        "straightened"
+      ],
+      "properties": {
+        "sourceFaces": { "type": "array", "items": { "type": "integer" } },
+        "targetFaces": { "type": "array", "items": { "type": "integer" } },
+        "layers": { "type": "integer", "minimum": 1 },
+        "sourceQuads": { "type": "integer", "minimum": 1 },
+        "sourceMethod": { "type": "string" },
+        "sourceJacobianMin": { "type": "number" },
+        "sourceJacobianMedian": { "type": "number" },
+        "volumeError": { "type": "number" },
+        "straightened": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "MeshBody": {
+      "description": "How one body was meshed (SPEC 4.5, 4.10; M20.8a): its element type and count, and, for a body that asked for hexahedra (the mesh's automatic method or its own swept method) and got tetrahedra, why, in words, with a code for programs. Nothing falls back silently.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tag", "element", "elements"],
+      "properties": {
+        "tag": { "type": "integer" },
+        "element": {
+          "description": "C3D4, C3D10, or C3D20 for the 20-node hexahedron, which the solver input writes as C3D20R or C3D20 by the integration scheme.",
+          "enum": ["C3D4", "C3D10", "C3D20"]
+        },
+        "elements": { "type": "integer", "minimum": 1 },
+        "reason": {
+          "description": "Why a body that asked for hexahedra got tetrahedra; absent for a swept body and for a body that asked for none.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "text"],
+          "properties": { "code": { "type": "string" }, "text": { "type": "string" } }
+        },
+        "chosen": {
+          "description": "True when tetrahedra were chosen for the body, not a fallback.",
+          "const": true
+        },
+        "sweep": { "$ref": "#/$defs/MeshBodySweep" }
+      }
+    },
     "MeshResult": {
       "description": "Result summary of a succeeded mesh job.",
       "type": "object",
@@ -1114,7 +1250,7 @@
         "order": { "$ref": "#/$defs/ElementOrder" },
         "quality": { "$ref": "#/$defs/MeshQuality" },
         "nodes": { "type": "integer", "minimum": 4 },
-        "elements": { "description": "Tetrahedra in the volume mesh.", "type": "integer", "minimum": 1 },
+        "elements": { "description": "Elements in the volume mesh: tetrahedra, and 20-node hexahedra on swept bodies (M20.8a).", "type": "integer", "minimum": 1 },
         "surfaceTriangles": { "description": "Triangles in the mesh display file.", "type": "integer", "minimum": 1 },
         "edges": {
           "description": "Edges of the geometry whose mesh segments mesh.bin keeps (version 2, ADR-105), for supports on edges. Absent from meshes made before edge supports.",
@@ -1159,7 +1295,22 @@
           "description": "True when mesh.bin keeps the segments along the geometry's edges (ADR-105). A support on edges needs such a mesh; one made before edge supports has none, and the simulation's mesh is then made again.",
           "type": "boolean"
         },
-        "createdAt": { "type": "string" }
+        "createdAt": { "type": "string" },
+        "method": {
+          "description": "automatic when the mesh was made with it (M20.8a); absent for a mesh of tetrahedra only.",
+          "const": "automatic"
+        },
+        "bodyMethods": {
+          "description": "Absent when none (M20.8a).",
+          "type": "array",
+          "items": { "$ref": "#/$defs/BodyMethodParams" }
+        },
+        "throughThickness": {
+          "description": "Present when a body may have been swept (M20.8a).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        }
       }
     },
     "MeshResponse": {

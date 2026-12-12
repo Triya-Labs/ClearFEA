@@ -580,8 +580,8 @@ def test_a_case_s_differences_must_equal_those_of_the_make_verify_run() -> None:
 def test_cases_takes_every_verification_case_and_both_acceptance_cases() -> None:
     folders = all_case_folders()
     ids = [case_definition(f).id for f in folders]
-    assert len([i for i in ids if i.startswith("V-")]) == 32
+    assert len([i for i in ids if i.startswith("V-")]) == 38
     assert [f.parent.name for f in folders if not f.name.startswith("V-")] == ["acceptance"] * 2
-    assert len(set(ids)) == len(ids) == 34
+    assert len(set(ids)) == len(ids) == 40
     # Every case held back names a case there is, and says why.
     assert set(HELD_BACK) <= set(ids) and all(HELD_BACK.values())

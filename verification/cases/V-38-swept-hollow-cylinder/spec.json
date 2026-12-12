@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "analysis": "steady_thermal",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (case value)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 200, "unit": "GPa" },
+      "poissonsRatio": 0.3,
+      "thermalConductivity": { "value": 26, "unit": "BTU/(h·ft·°F)" }
+    }
+  ],
+  "supports": [],
+  "loads": [
+    {
+      "id": "bore",
+      "type": "fixed_temperature",
+      "name": "Hot bore",
+      "faces": ["bore"],
+      "temperature": { "value": 100, "unit": "°C" }
+    },
+    {
+      "id": "air",
+      "type": "convection",
+      "name": "Air outside",
+      "faces": ["outside"],
+      "coefficient": { "value": 500, "unit": "W/(m²·°C)" },
+      "ambientTemperature": { "value": 68, "unit": "°F" }
+    }
+  ],
+  "mesh": { "size": { "value": 5, "unit": "mm" }, "method": "automatic" }
+}

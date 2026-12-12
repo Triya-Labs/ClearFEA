@@ -41,6 +41,9 @@ Gmsh meshes with to its own size, so no local size is held up by the global mini
 Quadratic tetrahedra are curved onto the model by the engine and then held to SPEC 4.11's
 curving rule (`curving.py`, M20.9a) in the place of the engine's own straightening.
 
+A body may be swept with hexahedra (M20.8a): the engine's sweep is held to SPEC 4.10's rules by
+`sweeping.install`, and what each body got is written to ``sweep.json`` (`sweeping.record`).
+
 Then the engine meshes the model as its own worker does (``mesh_worker.main``), writing its
 files into the job's ``out`` folder. ClearFEA reads only its ``mesh.msh`` (`mesh_finish.py`).
 Events go to stdout as JSON lines (`child.py`). A failed check is an ``error`` event whose text
@@ -59,7 +62,7 @@ from ..geometry.importer import gmsh_session, import_options, topology
 from ..meshing.mesher import topology_mismatch
 from ..spec.geometry_schema import Topology
 from ..units import from_si
-from . import curving
+from . import curving, sweeping
 from .child import emit
 
 #: ClearFEA's part of the mesh job folder, written by the adapter (`meshing.py`).
@@ -482,7 +485,17 @@ def main(argv: list[str]) -> int:
     from mesh0_mesher.worker import high_order
 
     high_order.straighten_invalid = curving.in_place_of(high_order.straighten_invalid, job_dir)
+    # One-to-one sweeps held to SPEC 4.10's rules (M20.8a), and every body's method recorded.
+    kept = None
+    if ours.get("sweep") is not None:
+        from mesh0_mesher.worker import hex_sweep
+
+        kept = sweeping.install(hex_sweep, ours["sweep"], job_dir)
+    elif ours.get("kept"):
+        kept = sweeping.Kept(extra=list(ours["kept"]))
     mesh_worker.main(str(job_dir))
+    if kept is not None:
+        sweeping.record(kept, job_dir)
     return 0
 
 

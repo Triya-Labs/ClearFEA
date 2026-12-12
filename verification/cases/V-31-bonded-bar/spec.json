@@ -36,6 +36,7 @@
   ],
   "mesh": {
     "size": { "value": 5, "unit": "mm" },
-    "local": [{ "id": "second", "name": "Second half", "scope": "bodies", "tags": [2], "size": { "value": 3.5, "unit": "mm" } }]
+    "local": [{ "id": "second", "name": "Second half", "scope": "bodies", "tags": [2], "size": { "value": 3.5, "unit": "mm" } }],
+    "bodyMethods": [{ "id": "first", "name": "First half", "tags": [1], "method": "swept" }]
   }
 }

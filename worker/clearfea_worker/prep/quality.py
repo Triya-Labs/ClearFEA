@@ -168,8 +168,10 @@ def _volumes(block: dict[str, Any], xyz: np.ndarray) -> np.ndarray:
         return tet_volume(xyz, block["corners"])
     if kind == 11:
         return tet10_volume(xyz, block["nodes"])
-    # The engine's closed form, exact for hexahedra with straight mid-side nodes, the only ones
-    # a sweep makes (SPEC 4.10).
+    # The engine's closed form over the eight corners: exact for a hexahedron with straight
+    # edges, about the corners' volume for a curved one (a sweep's hexahedra on a round face are
+    # curved, V-33's bore). The volume row is a sign test; an inverted curved hexahedron is
+    # caught by its Jacobian ratio, which Gmsh measures over the whole element.
     return hex_volume(block["corners"], xyz)
 
 
@@ -230,17 +232,12 @@ def node_faults(mesh: VolumeMesh, diagonal: float) -> tuple[int, int]:
 
 def _starts(mesh: VolumeMesh) -> np.ndarray:
     """Index into ``mesh.elements`` where each element starts, one past the last at the end."""
-    from ..meshing.volume import NODES_PER_ELEMENT
-
-    sizes = np.full(mesh.element_count, NODES_PER_ELEMENT[mesh.order], dtype=np.int64)
-    for tag, kind in mesh.types.items():
-        first, count = mesh.bodies[tag]
-        sizes[first : first + count] = _NODES_OF_TYPE[kind]
+    sizes = np.zeros(mesh.element_count, dtype=np.int64)
+    for tag, (first, count) in mesh.bodies.items():
+        # The body's own type (mesh.bin's type codes are 1 to 6, not node counts: M20.8a found
+        # the 20-node hexahedron's code read as four nodes).
+        sizes[first : first + count] = mesh.element_type(tag).nodes
     return np.concatenate([[0], np.cumsum(sizes)])
-
-
-#: Nodes per element of mesh.bin's type codes (packages/spec/volume-mesh.md).
-_NODES_OF_TYPE = {4: 4, 10: 10, 8: 8, 20: 20}
 
 
 def element_status(measured: Measured) -> tuple[np.ndarray, dict[str, np.ndarray]]:

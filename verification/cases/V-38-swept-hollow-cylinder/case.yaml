@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-38: radial conduction through a quarter of a thick tube from a hot bore to air cooling the
+# outside by convection, meshed by a one-to-one sweep with 20-node hexahedra (SPEC 19.5, "Hex,
+# thermal": the hollow cylinder with convection; M20.8a). Reference values and their derivation:
+# reference.md. Layout: verification/README.md.
+id: V-38
+title: Hollow cylinder with convection, swept hexahedra
+analysis: steady_thermal
+features: [swept hexahedra, steady-state thermal analysis, fixed temperature, convection, thermal conductivity, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit.
+faces:
+  bore: { min: [0, 0, 0], max: [40, 40, 60] }
+  outside: { min: [0, 0, 0], max: [60, 60, 60] }
+  cut-y: { min: [40, 0, 0], max: [60, 0, 60] }
+# The mesh's method is automatic (spec.json): the quarter ring sweeps one-to-one along z. Both
+# sizes divide the 20 mm wall, so the cut face has nodes at r = 45, 50 and 55 mm in every
+# layer, where the checks read the profile. The harness checks that body 1 got hexahedra.
+mesh:
+  coarse: { value: 5, unit: mm } # four quadratic elements through the wall
+  full: { value: 2.5, unit: mm }
+  hexahedra: [1]
+# On the cut y = 0 the radial direction is x. Tolerances: reference.md.
+checks:
+  - name: A quarter of the way through, r = 45 mm
+    quantity: temperature
+    face: cut-y
+    box: { min: [44.9, 0, 0], max: [45.1, 0, 60] }
+    reference: { value: 368.204861, unit: K }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Halfway through, r = 50 mm
+    quantity: temperature
+    face: cut-y
+    box: { min: [49.9, 0, 0], max: [50.1, 0, 60] }
+    reference: { value: 90.631283, unit: °C }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Three quarters of the way through, r = 55 mm
+    quantity: temperature
+    face: cut-y
+    box: { min: [54.9, 0, 0], max: [55.1, 0, 60] }
+    reference: { value: 187.933407, unit: °F }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Outside surface, r = 60 mm
+    quantity: temperature
+    face: outside
+    reference: { value: 82.976484, unit: °C }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Radial heat flux halfway through, Q / ((π/2) r L)
+    quantity: heatFlux.x
+    face: cut-y
+    box: { min: [49.9, 0, 0], max: [50.1, 0, 60] }
+    reference: { value: 11978.06, unit: BTU/(h·ft²) }
+    tolerance: { coarse: 0.02, full: 0.01 }
+  - name: Heat in through the bore, (π/2) L (Ti − T∞) / (ln(b/a) / k + 1 / (h b))
+    quantity: heatFlow
+    load: bore
+    reference: { value: 178.06181, unit: W }
+    tolerance: { coarse: 0.005, full: 0.002 }
+  - name: Heat out to the air by convection
+    quantity: heatFlow
+    load: air
+    reference: { value: -607.57213, unit: BTU/h }
+    tolerance: { coarse: 0.005, full: 0.002 }

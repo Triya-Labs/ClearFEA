@@ -127,9 +127,11 @@ export {
 export {
   DEFAULT_CELLS_ACROSS,
   DEFAULT_FINENESS,
+  DEFAULT_THROUGH_THICKNESS,
   lengthPoint,
   type MeshSizingSet,
   meshSizeText,
+  meshMethodSet,
   meshSizingSet,
   PRESET_NAMES,
   PRESET_SETTINGS,

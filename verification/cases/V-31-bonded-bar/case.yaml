@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # V-31: a quarter of a square bar in uniform tension, cut across at its middle into two bonded
 # bodies meshed differently on each side of the bond (SPEC 19.5, "Hex bonded to tet"; M20.6a,
-# ADR-219). Until the method per body exists (M20.8a) both halves are 10-node tetrahedra; then
-# the first half is a swept hexahedral body. Derivation: reference.md.
+# ADR-219). Since the method per body (M20.8a) the first half is a swept hexahedral body
+# (spec.json), so 20-node hexahedra on it are bonded to 10-node tetrahedra. Derivation: reference.md.
 id: V-31
 title: Bar in tension, two bonded halves
 analysis: linear_static
@@ -21,6 +21,7 @@ faces:
   side-first: { min: [0, 20, 0], max: [50, 20, 20] }
   side-second: { min: [50, 20, 0], max: [100, 20, 20] }
 mesh:
+  hexahedra: [1] # the first half, swept one-to-one
   coarse: { value: 5, unit: mm }
   full: { value: 2.5, unit: mm }
   # The second half is meshed finer than the first, so the two faces of the bond have

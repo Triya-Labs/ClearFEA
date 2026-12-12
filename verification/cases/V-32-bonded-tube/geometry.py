@@ -8,8 +8,8 @@ Bore radius 50 mm, outside radius 80 mm, along z from 0 to 60 mm, the quarter be
 planes x = 0 and y = 0 where x and y are positive. Two parts of an assembly: a first half from
 z = 0 to 30 mm and a second half from 30 to 60 mm, touching over the quarter ring at z = 30 mm
 and not fused, so each has its own face there: one bond. Each half is a straight extrusion of a
-quarter ring, which a one-to-one sweep can mesh with hexahedra (SPEC 4.10) once the method per
-body exists (M20.8a).
+quarter ring, which a one-to-one sweep can mesh with hexahedra (SPEC 4.10), as the method per
+body has let it since M20.8a.
 """
 
 import math

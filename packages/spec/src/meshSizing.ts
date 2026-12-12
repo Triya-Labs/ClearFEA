@@ -6,6 +6,7 @@
 
 import type {
   AxisPoint,
+  BodyMethodParams,
   EdgeDivisionParams,
   GapParams,
   LengthPoint,
@@ -20,6 +21,8 @@ import type {
 export const DEFAULT_FINENESS = 5;
 /** Elements across a narrow gap when none is given (the engine's default). */
 export const DEFAULT_CELLS_ACROSS = 3;
+/** Elements through the thickness of a swept body, at least, when none is given (SPEC 4.10, M20.8a). */
+export const DEFAULT_THROUGH_THICKNESS = 2;
 
 /** The settings a preset sets, which only the custom preset may set by hand (SPEC 4.1). */
 export const PRESET_SETTINGS = ["minSize", "curvatureAngle", "growth"] as const;
@@ -40,6 +43,10 @@ export interface MeshSizingSet {
   divisions?: EdgeDivisionParams[];
   regions?: MeshRegionParams[];
   gaps?: GapParams[];
+  /** The method set (M20.8a): present only when a body may get hexahedra, as each part above. */
+  method?: "automatic";
+  bodyMethods?: BodyMethodParams[];
+  throughThickness?: number;
 }
 
 /** MeshSizing written out as a mesh is made with it: defaults filled, unset settings left out. */
@@ -96,7 +103,36 @@ export function meshSizingSet(mesh: MeshSettings): MeshSizingSet {
     return [{ faces: [Math.min(a, b), Math.max(a, b)], cellsAcross: g.cellsAcross }];
   });
   if (gaps.length > 0) set.gaps = gaps;
-  return set;
+  return { ...set, ...meshMethodSet(mesh) };
+}
+
+/**
+ * The method set a mesh made with these settings uses (SPEC 4.1, 4.2, 4.10; M20.8a): automatic
+ * when the mesh's method is, each complete per-body method (bodies picked; tags sorted; a source
+ * or target only when picked), and the elements through the thickness, filled with its default,
+ * whenever a body may be swept. Nothing when every body gets tetrahedra, so such a mesh is asked
+ * for, compared and hashed exactly as before M20.8a.
+ */
+export function meshMethodSet(mesh: MeshSettings): Pick<MeshSizingSet, "method" | "bodyMethods" | "throughThickness"> {
+  const automatic = mesh.method === "automatic";
+  const bodyMethods = (mesh.bodyMethods ?? []).flatMap((item): BodyMethodParams[] =>
+    item.tags.length === 0
+      ? []
+      : [
+          {
+            tags: sorted(item.tags) as BodyMethodParams["tags"],
+            method: item.method,
+            ...(item.source == null ? {} : { source: item.source }),
+            ...(item.target == null ? {} : { target: item.target }),
+          },
+        ],
+  );
+  if (!automatic && !bodyMethods.some((item) => item.method === "swept")) return {};
+  return {
+    ...(automatic ? { method: "automatic" as const } : {}),
+    ...(bodyMethods.length > 0 ? { bodyMethods } : {}),
+    throughThickness: mesh.throughThickness ?? DEFAULT_THROUGH_THICKNESS,
+  };
 }
 
 /** The global size a mesh is shown with: as entered, or the fineness that gave it (M20.4c). */
@@ -124,6 +160,9 @@ export function sizingSetMissing(mesh: MeshSettings): { item: string; message: s
   }
   for (const g of mesh.gaps ?? []) {
     if (g.faces.length < 2) add(g.id, `Gap refinement "${g.name}" needs the two faces across the gap. Select them and add them to it.`);
+  }
+  for (const m of mesh.bodyMethods ?? []) {
+    if (m.tags.length === 0) add(m.id, `Mesh method "${m.name}" has no bodies. Select the bodies and add them to it, or delete it.`);
   }
   return out;
 }
