@@ -12,6 +12,11 @@ step's options), and then each step is applied in order:
 - imprint: the bodies are cut by each other within the step's tolerance (OpenCASCADE's general
   fuse, through Gmsh), so the part two bodies share is a face of its own on both sides, and then
   each body is given its own faces again; bodies that overlap are refused;
+- share topology: the bodies of each group are cut by each other with no tolerance (the general
+  fuse again), so the faces where they meet exactly become faces both bodies own, meshed once
+  with common nodes and never bonded (SPEC 3.3, 7.1; M20.6b, ADR-238); a group refuses bodies
+  that overlap, that lie on each other within the bond tolerance where they do not meet exactly,
+  that touch no other body of the group, and a body in two groups;
 - suppress body: the bodies leave the model.
 
 After every step the model is written as a BREP file and read again by the engine's own route,
@@ -41,6 +46,7 @@ from ..spec.prep_recipe_schema import (
     ImprintStep,
     PrepRecipe,
     RecipeTarget,
+    ShareTopologyStep,
     SplitStep,
     SuppressBodyStep,
 )
@@ -201,6 +207,23 @@ def separate(gmsh: Any, bodies: Sequence[int]) -> list[int]:
     return copies
 
 
+def _not_shared(gmsh: Any, bodies: Sequence[int], what: str) -> None:
+    """Refuses a step that would give ``bodies`` faces of their own again where an earlier
+    share-topology step made a face of two bodies (M20.6b): the group would silently be bonded
+    instead."""
+    inside = set(bodies)
+    for _, face in gmsh.model.getEntities(2):
+        owners = sorted({int(b) for b in gmsh.model.getAdjacencies(2, face)[0]})
+        if len(owners) > 1 and inside & set(owners):
+            body = min(inside & set(owners))
+            other = next(b for b in owners if b != body)
+            raise StepFailed(
+                f"Body {body} shares a face with body {other} (share topology, an earlier step). "
+                f"{what} would give it faces of its own again, so the two would be bonded "
+                "instead of sharing the face. Put this step before the share-topology step."
+            )
+
+
 # ---- the steps ---------------------------------------------------------------------------------
 
 
@@ -213,6 +236,7 @@ def split(
     from mesh0_mesher.worker.operations import split_body
 
     tag = _resolve(step.body, rows["bodies"], diagonal, "body")
+    _not_shared(gmsh, [tag], "A split")
     operation = {
         "id": engine.id,
         "kind": "split",
@@ -249,6 +273,7 @@ def imprint(
         targets = [int(b["tag"]) for b in rows["bodies"]]
     if len(targets) < 2:
         raise StepFailed("Imprint needs at least two bodies.")
+    _not_shared(gmsh, targets, "An imprint")
     if step.tolerance >= IMPRINT_TOLERANCE_LIMIT * diagonal:
         raise StepFailed(
             f"The imprint tolerance is too large for this model: it must be under "
@@ -308,7 +333,124 @@ def suppress(
     return {}, {}
 
 
-APPLY = {"split": split, "imprint": imprint, "suppress_body": suppress}
+def _shared_faces(gmsh: Any, bodies: Sequence[int]) -> dict[int, list[int]]:
+    """Each face that two of ``bodies`` share, with the two bodies."""
+    inside = set(bodies)
+    shared: dict[int, list[int]] = {}
+    for _, face in gmsh.model.getEntities(2):
+        owners = sorted(set(int(b) for b in gmsh.model.getAdjacencies(2, face)[0]) & inside)
+        if len(owners) == 2:
+            shared[int(face)] = owners
+    return shared
+
+
+def share(
+    gmsh: Any,
+    step: ShareTopologyStep,
+    rows: dict[str, list[dict[str, Any]]],
+    diagonal: float,
+    engine: Any = None,
+) -> tuple[dict[int, int], dict[str, Any]]:
+    """Each group's bodies cut by each other with no tolerance (OpenCASCADE's general fuse,
+    through Gmsh), so where two of them touch they have one face between them, which the mesh
+    job then meshes once: the group is meshed with common nodes there and no bond joins its
+    bodies (SPEC 3.3, 7.1). Bodies of different groups, and bodies in no group, keep faces of
+    their own and stay bonded."""
+    from mesh0_mesher.worker.groups import contact_faces
+
+    from ..geometry.bonds import bond_tolerance
+
+    occ = gmsh.model.occ
+    groups: list[list[int]] = []
+    owner: dict[int, int] = {}
+    for number, group in enumerate(step.groups, start=1):
+        tags = list(dict.fromkeys(_resolve(t, rows["bodies"], diagonal, "body") for t in group))
+        if len(tags) < 2:
+            raise StepFailed(f"Group {number} names one body only; a group needs two or more.")
+        for tag in tags:
+            if tag in owner:
+                raise StepFailed(
+                    f"Body {tag} is in groups {owner[tag]} and {number}; a body shares "
+                    "topology with one group only."
+                )
+            owner[tag] = number
+        groups.append(tags)
+
+    origin: dict[int, int] = {}
+    interfaces = 0
+    for number, tags in enumerate(groups, start=1):
+        volumes = {t: float(occ.getMass(3, t)) for t in tags}
+        tolerance = gmsh.option.getNumber(BOOLEAN_TOLERANCE)
+        gmsh.option.setNumber(BOOLEAN_TOLERANCE, 0.0)
+        try:
+            _, mapped = occ.fragment([(3, tags[0])], [(3, t) for t in tags[1:]])
+            occ.synchronize()
+        finally:
+            gmsh.option.setNumber(BOOLEAN_TOLERANCE, tolerance)
+        images: list[int] = []
+        for tag, pieces in zip(tags, mapped[: len(tags)], strict=True):
+            solids = [t for d, t in pieces if d == 3]
+            if len(solids) != 1:
+                raise StepFailed(
+                    f"Body {tag} overlaps another body of group {number}, so they cannot share "
+                    "topology: sharing is for bodies that touch. Remove the overlap first."
+                )
+            images.append(solids[0])
+        for tag, image in zip(tags, images, strict=True):
+            after = float(occ.getMass(3, image))
+            change = abs(after - volumes[tag]) / volumes[tag] if volumes[tag] > 0 else abs(after)
+            if change > IMPRINT_VOLUME_RTOL:
+                raise StepFailed(
+                    f"Sharing topology would change the volume of body {tag} by {change:.2g} of "
+                    f"it, so the bodies of group {number} do not meet exactly: they overlap, or "
+                    "leave a gap too small to see. Make them meet exactly in your CAD system, or "
+                    "leave one of them out of the group, where it stays bonded."
+                )
+        shared = _shared_faces(gmsh, images)
+        # Faces of two bodies of the group that lie on each other but were not made one face:
+        # they touch as a bond would find them, without meeting exactly.
+        # Measured with the bonds' tolerance as the boolean's fuzzy value, which finds the common
+        # part of two faces that lie that close (the model itself is not changed by it).
+        touch = bond_tolerance(diagonal)
+        for i, a in enumerate(images):
+            for b in images[i + 1 :]:
+                tolerance = gmsh.option.getNumber(BOOLEAN_TOLERANCE)
+                gmsh.option.setNumber(BOOLEAN_TOLERANCE, touch)
+                try:
+                    faces_a, faces_b, _ = contact_faces(a, b, touch, 1e-10 * diagonal * diagonal)
+                finally:
+                    gmsh.option.setNumber(BOOLEAN_TOLERANCE, tolerance)
+                occ.synchronize()
+                apart_a = [f for f in faces_a if f not in shared]
+                apart_b = [f for f in faces_b if f not in shared]
+                if apart_a or apart_b:
+                    raise StepFailed(
+                        f"Bodies {tags[images.index(a)]} and {tags[images.index(b)]} of group "
+                        f"{number} lie on each other where they do not meet exactly, so they "
+                        "cannot share a face there. Close the gap in your CAD system, or leave "
+                        "one of them out of the group, where it stays bonded."
+                    )
+        # The group must hang together through the faces it shares.
+        joined = {images[0]}
+        grew = True
+        while grew:
+            grew = False
+            for a, b in shared.values():
+                if (a in joined) != (b in joined):
+                    joined.update((a, b))
+                    grew = True
+        apart = [tag for tag, image in zip(tags, images, strict=True) if image not in joined]
+        if apart:
+            raise StepFailed(
+                f"Body {apart[0]} of group {number} touches no other body of the group over a "
+                "face, so there is no face for it to share. Leave it out of the group."
+            )
+        interfaces += len(shared)
+        origin.update(zip(images, tags, strict=True))
+    return origin, {"interfaces": interfaces}
+
+
+APPLY = {"split": split, "imprint": imprint, "suppress_body": suppress, "share_topology": share}
 
 
 # ---- the child ---------------------------------------------------------------------------------

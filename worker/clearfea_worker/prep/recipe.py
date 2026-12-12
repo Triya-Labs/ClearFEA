@@ -58,10 +58,12 @@ STEP_MODELS: dict[str, type[BaseModel]] = {
 }
 KINDS: tuple[str, ...] = tuple(STEP_MODELS)
 
-#: The kinds a prepare job applies (M20.3b). The others are refused as not available yet, until
-#: the task that brings each one: share topology (M20.6b), defeature, merge faces and collapse
+#: The kinds a prepare job applies (M20.3b; share topology since M20.6b). The others are refused
+#: as not available yet, until the task that brings each one: defeature, merge faces and collapse
 #: edges (M20.10i), face split and scale (M20.14).
-AVAILABLE: frozenset[str] = frozenset({"heal", "split", "imprint", "suppress_body"})
+AVAILABLE: frozenset[str] = frozenset(
+    {"heal", "split", "imprint", "share_topology", "suppress_body"}
+)
 
 #: How a kind reads in a message.
 WORDS = {

@@ -10,6 +10,7 @@ through units.py.
 
 import re
 import textwrap
+from bisect import bisect_right
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 
@@ -173,6 +174,41 @@ def _check_faces(mesh: VolumeMesh, faces: list[int], what: str) -> None:
             f"{what} uses faces {unknown}, which the mesh does not have. The setup and the "
             "mesh belong to different geometries; mesh the simulation again."
         )
+    inner = shared_faces(mesh, faces)
+    if inner:
+        tag, bodies = next(iter(inner.items()))
+        raise DeckError(
+            f"{what} acts on face {tag}, which bodies {bodies[0]} and {bodies[1]} share (share "
+            "topology): it lies inside the group, where nothing can act on it. Choose a face on "
+            "the outside of the bodies, or leave them out of the group so that each keeps a face "
+            "of its own there."
+        )
+
+
+def shared_faces(mesh: VolumeMesh, faces: Iterable[int]) -> dict[int, tuple[int, ...]]:
+    """Each of ``faces`` that lies inside the mesh, with the bodies on its two sides: a face the
+    bodies of a share-topology group share (M20.6b, SPEC 3.3), whose surface elements are each
+    the face of an element on either side, through the same corner nodes."""
+    runs = sorted((first, first + count, tag) for tag, (first, count) in mesh.bodies.items())
+    starts = [first for first, _, _ in runs]
+    cells = Cells(mesh)
+    found: dict[int, tuple[int, ...]] = {}
+    for tag in faces:
+        sides: dict[frozenset[int], int] = {}
+        owners: set[int] = set()
+        for element, local in mesh.faces.get(tag, ()):
+            k = bisect_right(starts, element) - 1
+            if k < 0 or element >= runs[k][1]:
+                continue
+            mapping, nodes = cells.mapping(element), cells.nodes(element)
+            corners = mapping.face_nodes[local][: 4 if mapping.quadrilateral else 3]
+            key = frozenset(nodes[c] for c in corners)
+            other = sides.setdefault(key, runs[k][2])
+            if other != runs[k][2]:
+                owners.update((other, runs[k][2]))
+        if owners:
+            found[tag] = tuple(sorted(owners))
+    return found
 
 
 def _check_support_edges(

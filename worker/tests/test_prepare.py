@@ -186,7 +186,7 @@ def test_version_one_holds_the_ten_kinds() -> None:
         "face_split",
         "scale",
     )
-    assert AVAILABLE == frozenset({"heal", "split", "imprint", "suppress_body"})
+    assert AVAILABLE == frozenset({"heal", "split", "imprint", "share_topology", "suppress_body"})
 
 
 def test_a_recipe_of_every_available_kind_is_read() -> None:
@@ -625,7 +625,7 @@ def test_a_refused_recipe_fails_the_job_before_anything_runs(
             steps["plate"],
             folder / "refused",
             None,
-            recipe({"id": "g", "kind": "share_topology", "groups": [[PLATE, LUG]]}),
+            recipe({"id": "s", "kind": "scale", "factor": 2.0}),
             preview=True,
         )
     assert (failure.value.category, failure.value.cause) == ("platform_fault", "recipe_refused")
