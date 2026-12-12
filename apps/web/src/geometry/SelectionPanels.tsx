@@ -105,11 +105,11 @@ export function SavedSelectionsPanel({
         </table>
       )}
       <div className="field-actions">
-        <button type="button" disabled={toSave === null} onClick={onSave} aria-keyshortcuts="N" title="Save what is selected in the viewer (N)">
+        <button type="button" className="with-icon" disabled={toSave === null} onClick={onSave} aria-keyshortcuts="N" title="Save what is selected in the viewer (N)">
           <BookmarkPlus size={14} aria-hidden="true" />
           {toSave === null ? "Save the selection" : `Save the ${heldText(toSave, toSave.tags.length)} selected`}
         </button>
-        <button type="button" disabled={!fromCad} onClick={onFromCad} title="A saved selection of each body and face the CAD file names NS_<name>">
+        <button type="button" className="with-icon" disabled={!fromCad} onClick={onFromCad} title="A saved selection of each body and face the CAD file names NS_<name>">
           <Tags size={14} aria-hidden="true" />
           From CAD names
         </button>
@@ -180,7 +180,7 @@ export function SavedSelectionPanel({
         <button type="button" disabled={chosen.length === 0 || same} onClick={() => set({ tags: chosen })}>
           {chosen.length < 2 ? `Use the selected ${noun.one}` : `Use the ${chosen.length} selected ${noun.many}`}
         </button>
-        <button type="button" disabled={selection.tags.length === 0} onClick={onShow}>
+        <button type="button" className="with-icon" disabled={selection.tags.length === 0} onClick={onShow}>
           <Eye size={14} aria-hidden="true" />
           Show in the viewer
         </button>
