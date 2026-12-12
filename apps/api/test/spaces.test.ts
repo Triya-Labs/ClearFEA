@@ -18,7 +18,8 @@ import { createJob } from "../src/db/jobs";
 import { saveMaterial } from "../src/db/materials";
 import { createMesh, linkMesh, meshKey } from "../src/db/meshes";
 import { exportRecords, pictureKey } from "../src/db/profile";
-import { createFolder, createProject, projectThumbnailKey, userProject } from "../src/db/projects";
+import { createFolder, createProject, userProject } from "../src/db/projects";
+import { thumbnailFileKey } from "../src/db/storedFiles";
 import { figureKey, logoKey, saveCompanyName, saveFigure, saveLogo, saveReportOptions } from "../src/db/report";
 import { queueReport, reportKey } from "../src/db/reports";
 import { createRun, type RunFile, runKey } from "../src/db/runs";
@@ -319,7 +320,8 @@ describe("migration 0042, spaces (ADR-174)", () => {
       case "user":
         return pictureKey(file.userId);
       case "project":
-        return projectThumbnailKey(await space("SELECT space_id FROM projects WHERE id = ?", file.id), file.id);
+        // A thumbnail stored before M20.3e, at thumbnail.png in its project's folder.
+        return thumbnailFileKey({ id: file.id, spaceId: await space("SELECT space_id FROM projects WHERE id = ?", file.id), thumbnailAt: "stored", thumbnailKey: null }) ?? "";
       case "geometry":
         return geometryKey(await space("SELECT space_id FROM geometries WHERE id = ?", file.id), file.id, file.file);
       case "mesh":
@@ -372,7 +374,9 @@ describe("migration 0042, spaces (ADR-174)", () => {
       .bind(SYSTEM_SPACE_ID)
       .run();
     expect(await all(db(), "SELECT s.kind FROM projects p JOIN spaces s ON s.id = p.space_id WHERE p.id = 'example-1'")).toEqual([{ kind: "system" }]);
-    expect(projectThumbnailKey(SYSTEM_SPACE_ID, "example-1")).toBe(`owners/${SYSTEM_SPACE_ID}/projects/example-1/thumbnail.png`);
+    expect(thumbnailFileKey({ id: "example-1", spaceId: SYSTEM_SPACE_ID, thumbnailAt: "stored", thumbnailKey: null })).toBe(
+      `owners/${SYSTEM_SPACE_ID}/projects/example-1/thumbnail.png`,
+    );
     // Removing the account removes its records and leaves the space.
     await db().prepare("DELETE FROM users WHERE id = ?").bind(SYSTEM_SPACE_ID).run();
     expect(await all(db(), "SELECT id FROM spaces WHERE id = ?", SYSTEM_SPACE_ID)).toHaveLength(1);

@@ -4,7 +4,8 @@
 
 import type { MeshResponse, MeshView } from "@clearfea/spec";
 import { Hono } from "hono";
-import { getMesh, type Mesh, meshKey } from "../db/meshes";
+import { getMesh, type Mesh } from "../db/meshes";
+import { meshFileKey } from "../db/storedFiles";
 import { requireUser, type SessionEnv } from "../session";
 
 export const meshes = new Hono<SessionEnv>();
@@ -49,7 +50,7 @@ meshes.get("/:id/display", async (c) => {
         : "Meshing failed, so there is no mesh to show. Change the mesh size and generate it again.";
     return c.json({ error: why }, 409);
   }
-  const object = await c.env.FILES.get(meshKey(mesh.spaceId, mesh.id, "display.bin"));
+  const object = await c.env.FILES.get(meshFileKey(mesh, "display.bin"));
   if (object === null) {
     return c.json({ error: "The display file of this mesh is missing from storage. Generate the mesh again." }, 500);
   }

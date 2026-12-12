@@ -54,6 +54,7 @@ import {
 } from "../db/projects";
 import { type ProjectJobRow, projectJobs } from "../db/jobs";
 import { trashRetentionDays } from "../db/settings";
+import { ownFolder, removeUnnamed, thumbnailFileKey } from "../db/storedFiles";
 import { jobWait } from "../jobs/wait";
 import { requireUser, type SessionEnv } from "../session";
 
@@ -268,17 +269,29 @@ home.put("/:id/thumbnail", async (c) => {
   if (info.width > MAX_THUMBNAIL_PIXELS || info.height > MAX_THUMBNAIL_PIXELS) {
     return c.json({ error: `A thumbnail must be at most ${MAX_THUMBNAIL_PIXELS} pixels wide and high.` }, 400);
   }
-  await c.env.FILES.put(projectThumbnailKey(project.spaceId, id), content, { httpMetadata: { contentType: "image/png" } });
-  const result = await markProjectThumbnail(c.env.DB, c.var.userId, id);
-  if (isRefusal(result)) return refusal(c, "project", result);
-  return c.json({ project: projectView(result) } satisfies ProjectResponse);
+  // A new key each time, so a copy that names the thumbnail before keeps it (M20.3e); the one
+  // before goes once nothing names it.
+  const key = projectThumbnailKey(project.spaceId, id);
+  await c.env.FILES.put(key, content, { httpMetadata: { contentType: "image/png" } });
+  const result = await markProjectThumbnail(c.env.DB, c.var.userId, id, key);
+  if (isRefusal(result)) {
+    await c.env.FILES.delete(key);
+    return refusal(c, "project", result);
+  }
+  // Only one of its own: a copy's thumbnail before was its original's, which that project names.
+  const replaced = thumbnailFileKey(result.before);
+  if (replaced !== null && replaced !== key && replaced.startsWith(ownFolder("projects", project.spaceId, id))) {
+    await removeUnnamed(c.env.FILES, c.env.DB, replaced, null, true);
+  }
+  return c.json({ project: projectView(result.after) } satisfies ProjectResponse);
 });
 
 home.get("/:id/thumbnail", async (c) => {
   const id = c.req.param("id");
   const project = await getProject(c.env.DB, c.var.userId, id);
   if (project === null) return refusal(c, "project", "notFound");
-  const object = project.thumbnailAt === null ? null : await c.env.FILES.get(projectThumbnailKey(project.spaceId, id));
+  const key = thumbnailFileKey(project);
+  const object = key === null ? null : await c.env.FILES.get(key);
   if (object === null) return c.json({ error: "This project has no thumbnail yet. Open it and show its geometry." }, 404);
   return new Response(object.body, {
     headers: {

@@ -664,7 +664,7 @@ For every task of this milestone:
   - Implements: SPEC 3.4 rules 1 to 4 and 6, 3.8 rule 6. Every assignment stores its tag and its fingerprint; an assignment saved before this task gets its fingerprint from the preparation's topology when it is read. A new preparation runs the matcher for every simulation of the geometry (name, then tag where the step left the entity untouched, then fingerprint), writes a report of Matched, Ambiguous and Unmatched, and moves a simulation only when the user accepts; the old preparation stays.
   - Exit: the preparation cases of SPEC 19.5 that re-map: a split and a merge of faces carry loads, supports, bonds and mesh controls as their reports say; an ambiguous item is never moved without a click; a simulation saved before this task opens unchanged.
   - Waits for: M20.3c.
-- [ ] M20.3e **Files stored once.** Server lane. Sensitive (the data-access layer, file keys). Reading 12.
+- [x] M20.3e **Files stored once.** Server lane. Sensitive (the data-access layer, file keys). Reading 12.
   - Changes: `apps/api/src/db/` (file keys), `apps/api/src/routes/geometries.ts`, `apps/api/src/db/duplicate.ts` (Duplicate and Copy from an example store nothing twice), a migration if a reference count is kept, `apps/api/test/isolation.test.ts`.
   - Implements: SPEC 17.6 (files stored once by content hash), 14.3 ("a copy stores nothing twice"), ADR-173 reading 14 (which this task ends). Storage a user is shown counts what their records name, as today.
   - Exit: API tests: two uploads of one file store one object; a copy of an example stores no file; removing one record keeps the file the other names; the isolation suite: no route reaches a file through a hash, only through a record the policy lets the user read.

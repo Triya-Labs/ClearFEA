@@ -13,11 +13,11 @@ import type {
 } from "@clearfea/spec";
 import { type Context, Hono } from "hono";
 import type { Env } from "../env";
-import { geometryKey } from "../db/geometries";
 import { getProject } from "../db/projects";
 import { getRun, type Run } from "../db/runs";
 import { createShareLink, getShareLink, newShareToken, resolveShareLink, revokeShareLink } from "../db/shareLinks";
 import { getSimulation } from "../db/simulations";
+import { geometryFileKey } from "../db/storedFiles";
 import { requireUser, type SessionEnv } from "../session";
 import { projectUnitSystem } from "./projects";
 import { resultFiles } from "./runs";
@@ -108,7 +108,9 @@ shared.get("/:token", async (c) => {
 shared.get("/:token/topology", async (c) => {
   const run = await sharedRun(c);
   if (run instanceof Response) return run;
-  const object = await c.env.FILES.get(geometryKey(run.spaceId, run.spec.geometryId, "topology.json"));
+  const object = await c.env.FILES.get(
+    geometryFileKey({ id: run.spec.geometryId, spaceId: run.spaceId, stepKey: null, filesAt: run.geometryFilesAt }, "topology.json"),
+  );
   if (object === null) {
     return c.json({ error: "The geometry of this run is missing from storage, so its faces cannot be named." }, 500);
   }

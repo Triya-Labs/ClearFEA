@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The files each job type reads and writes (ADR-005). The worker sees only names and the
-// transfer URLs built from them; which storage key a name maps to is decided here. Every key is
-// under the job's own space (M19.4b, ADR-174 item 6), so a job reaches no other space's files.
+// transfer URLs built from them; which storage key a name maps to is decided here. Every file a
+// job writes is under its own space (M19.4b, ADR-174 item 6). The files it reads are those of the
+// records its parameters name in its own space, wherever they are stored: a copy's records name
+// their original's files, in another space, which is how a copy's job reads them (M20.3e,
+// db/storedFiles.ts). A job reaches no file but through a record of its own space.
 
 import type { ReportJobParams, RunView, Transfer } from "@clearfea/spec";
 import { type GeometryFile, geometryKey } from "../db/geometries";
@@ -11,6 +14,7 @@ import { type PreparationFile, preparationFolder, preparationKey } from "../db/p
 import { figureKey, logoKey } from "../db/report";
 import { reportKey } from "../db/reports";
 import { type RunFile, runKey } from "../db/runs";
+import { filesOfJobRecords, geometryFileKey, meshFileKey, preparationFileKey, runFileKey } from "../db/storedFiles";
 import type { Env } from "../env";
 import { presignUrl, type R2Signer } from "./presign";
 
@@ -20,12 +24,18 @@ export interface JobFile {
   key: string;
 }
 
-export function jobFiles(job: Job): JobFile[] {
+/** A record of the job's space read as if its files were its own, for one the space no longer holds. */
+function own(spaceId: string, id: string) {
+  return { id, spaceId, stepKey: null, filesAt: null };
+}
+
+export async function jobFiles(db: D1Database, job: Job): Promise<JobFile[]> {
   const target = job.targetId;
   if (job.type === "import" && target !== null) {
+    const { geometry } = await filesOfJobRecords(db, job.spaceId, { geometryId: target });
     const key = (name: GeometryFile) => geometryKey(job.spaceId, target, name);
     return [
-      { name: "model.step", direction: "download", key: key("model.step") },
+      { name: "model.step", direction: "download", key: geometryFileKey(geometry ?? own(job.spaceId, target), "model.step") },
       { name: "topology.json", direction: "upload", key: key("topology.json") },
       { name: "display.bin", direction: "upload", key: key("display.bin") },
     ];
@@ -33,7 +43,8 @@ export function jobFiles(job: Job): JobFile[] {
   if (job.type === "prepare" && target !== null) {
     // The geometry's file as uploaded; an applied recipe's preparation is written to a folder of
     // its own below the geometry's (M20.3c, ADR-224), a preview's nowhere.
-    const step = { name: "model.step", direction: "download", key: geometryKey(job.spaceId, target, "model.step") } as const;
+    const { geometry } = await filesOfJobRecords(db, job.spaceId, { geometryId: target });
+    const step = { name: "model.step", direction: "download", key: geometryFileKey(geometry ?? own(job.spaceId, target), "model.step") } as const;
     if (job.params?.preview !== false) return [step];
     const folder = preparationFolder(job.id);
     const files: PreparationFile[] = ["topology.json", "display.bin", "model.brep"];
@@ -41,20 +52,28 @@ export function jobFiles(job: Job): JobFile[] {
   }
   const geometryId = job.params?.geometryId;
   if (job.type === "mesh" && target !== null && typeof geometryId === "string") {
-    const geometry = (name: GeometryFile) => geometryKey(job.spaceId, geometryId, name);
+    const preparationId = job.params?.preparationId;
+    const records = await filesOfJobRecords(db, job.spaceId, {
+      geometryId,
+      preparationId: typeof preparationId === "string" ? preparationId : null,
+    });
+    const geometry = records.geometry ?? own(job.spaceId, geometryId);
     const mesh = (name: MeshFile) => meshKey(job.spaceId, target, name);
     // A preparation a recipe made is meshed from its own model.brep and topology.json (M20.4b,
-    // ADR-223); a first preparation from its geometry's STEP file and topology.json.
+    // ADR-223), wherever they are stored when it is a copy's; a first preparation from its
+    // geometry's STEP file and topology.json.
     const folder = job.params?.preparationFolder;
+    const named = records.preparation?.folder === folder ? (records.preparation?.filesAt ?? null) : null;
     const model: JobFile[] =
       typeof folder === "string"
-        ? [
-            { name: "model.brep", direction: "download", key: preparationKey(job.spaceId, geometryId, folder, "model.brep") },
-            { name: "topology.json", direction: "download", key: preparationKey(job.spaceId, geometryId, folder, "topology.json") },
-          ]
+        ? (["model.brep", "topology.json"] as const).map((name) => ({
+            name,
+            direction: "download",
+            key: preparationFileKey(geometry, { folder, filesAt: named }, name),
+          }))
         : [
-            { name: "model.step", direction: "download", key: geometry("model.step") },
-            { name: "topology.json", direction: "download", key: geometry("topology.json") },
+            { name: "model.step", direction: "download", key: geometryFileKey(geometry, "model.step") },
+            { name: "topology.json", direction: "download", key: geometryFileKey(geometry, "topology.json") },
           ];
     return [
       ...model,
@@ -64,9 +83,10 @@ export function jobFiles(job: Job): JobFile[] {
   }
   const meshId = job.params?.meshId;
   if (job.type === "solve" && target !== null && typeof meshId === "string") {
+    const records = await filesOfJobRecords(db, job.spaceId, { meshId });
     const run = (name: RunFile) => runKey(job.spaceId, target, name);
     return [
-      { name: "mesh.bin", direction: "download", key: meshKey(job.spaceId, meshId, "mesh.bin") },
+      { name: "mesh.bin", direction: "download", key: meshFileKey(records.mesh ?? { id: meshId, spaceId: job.spaceId, filesAt: null }, "mesh.bin") },
       { name: "deck.inp", direction: "upload", key: run("deck.inp") },
       { name: "solver.log", direction: "upload", key: run("solver.log") },
       { name: "results.frd", direction: "upload", key: run("results.frd") },
@@ -80,10 +100,13 @@ export function jobFiles(job: Job): JobFile[] {
     // The API built these params itself when the report was asked for (routes/reports.ts).
     const params = job.params as unknown as ReportJobParams;
     const run = params.run as unknown as RunView;
+    const records = await filesOfJobRecords(db, job.spaceId, { geometryId: run.spec.geometryId, runId: target });
+    const geometry = records.geometry ?? own(job.spaceId, run.spec.geometryId);
+    const solved = records.run ?? { id: target, spaceId: job.spaceId, filesAt: null };
     return [
-      { name: "topology.json", direction: "download", key: geometryKey(job.spaceId, run.spec.geometryId, "topology.json") },
+      { name: "topology.json", direction: "download", key: geometryFileKey(geometry, "topology.json") },
       ...(run.files.includes("solver.log")
-        ? [{ name: "solver.log", direction: "download", key: runKey(job.spaceId, target, "solver.log") } as const]
+        ? [{ name: "solver.log", direction: "download", key: runFileKey(solved, "solver.log") } as const]
         : []),
       ...params.figures.map(
         (f) => ({ name: f.file, direction: "download", key: figureKey(job.spaceId, target, f.kind, f.item) }) as const,
@@ -130,7 +153,7 @@ export function presignSeconds(job: Job): number {
 export async function transfers(job: Job, workerId: string, origin: string, env: Env): Promise<Transfer[]> {
   const signer = r2Signer(env);
   return Promise.all(
-    jobFiles(job).map(async (file) => ({
+    (await jobFiles(env.DB, job)).map(async (file) => ({
       name: file.name,
       direction: file.direction,
       url:

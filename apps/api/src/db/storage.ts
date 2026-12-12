@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Storage per user (M8.6, ADR-086): what each user keeps in R2, measured from the files
-// themselves under owners/<id>/, where the id is that of the space the user acts in, and the
-// daily sweep that removes raw solver output past its retention period. Storage above the free
+// themselves: those the records of the space the user acts in name, wherever they are stored
+// (M20.3e, db/storedFiles.ts; a file two records name counts for each, as its own copy would),
+// and the daily sweep that removes raw solver output past its retention period. Storage above the free
 // allowance is shown, not charged (SPEC 15.6, ADR-169). Reads are scoped to the space the policy
 // gives (db/policy.ts, M19.4b); the sweep is the one caller that goes over every space, and it
 // runs only from the scheduled handler.
 
 import type { RunFileName, StorageKind, StoragePart } from "@clearfea/spec";
 import { scope } from "./policy";
-import { RAW_OUTPUT, runKey } from "./runs";
+import { RAW_OUTPUT } from "./runs";
 import { storageSettings } from "./settings";
+import { namedFiles, removeRawOutput } from "./storedFiles";
 import { purgeTrash } from "./trash";
 
-/** The kind of a stored file, from its key below owners/<id>/ (see the key functions in db/). */
+/**
+ * The kind of a stored file, from its key below owners/<id>/ (see the key functions in db/), or
+ * the key it would have there when a record names another's (db/storedFiles.ts, namedFiles).
+ */
 export function storageKind(relativeKey: string): StorageKind {
   const [area, , name, ...rest] = relativeKey.split("/");
   if (area === "geometries") return "geometry";
@@ -40,30 +45,23 @@ export interface StorageUse {
   rawBytesByRun: Map<string, number>;
 }
 
-/** Every file kept in the space the user acts in, listed from R2 and added up by kind. */
-export async function measureStorage(files: R2Bucket, userId: string): Promise<StorageUse> {
-  const prefix = `owners/${scope(userId, "read")}/`;
+/** Every file the records of the space the user acts in name, listed from R2 and added up by kind. */
+export async function measureStorage(db: D1Database, files: R2Bucket, userId: string): Promise<StorageUse> {
   const parts = new Map<StorageKind, StoragePart>(KINDS.map((kind) => [kind, { kind, bytes: 0, files: 0 }]));
   const rawBytesByRun = new Map<string, number>();
   let usedBytes = 0;
-  let cursor: string | undefined;
-  do {
-    const page = await files.list({ prefix, cursor, limit: 1000 });
-    for (const object of page.objects) {
-      const relative = object.key.slice(prefix.length);
-      const kind = storageKind(relative);
-      const part = parts.get(kind);
-      if (part === undefined) throw new Error(`No storage part for ${kind}.`);
-      part.bytes += object.size;
-      part.files += 1;
-      usedBytes += object.size;
-      if (kind === "rawOutput") {
-        const runId = relative.split("/")[1] ?? "";
-        rawBytesByRun.set(runId, (rawBytesByRun.get(runId) ?? 0) + object.size);
-      }
+  for (const file of await namedFiles(db, files, userId)) {
+    const kind = storageKind(file.key);
+    const part = parts.get(kind);
+    if (part === undefined) throw new Error(`No storage part for ${kind}.`);
+    part.bytes += file.bytes;
+    part.files += 1;
+    usedBytes += file.bytes;
+    if (kind === "rawOutput") {
+      const runId = file.key.split("/")[1] ?? "";
+      rawBytesByRun.set(runId, (rawBytesByRun.get(runId) ?? 0) + file.bytes);
     }
-    cursor = page.truncated ? page.cursor : undefined;
-  } while (cursor !== undefined);
+  }
   return { usedBytes, parts: [...parts.values()], rawBytesByRun };
 }
 
@@ -133,13 +131,13 @@ export async function sweepStorage(db: D1Database, files: R2Bucket, now: Date): 
   const { results: expired } = await db
     .prepare(
       // A run without a space waits for the repair (db/spaces.ts), which gives it one within a minute.
-      `SELECT id, space_id FROM runs
+      `SELECT id, space_id, files_at FROM runs
         WHERE pinned = 0 AND raw_removed_at IS NULL AND finished_at IS NOT NULL AND finished_at <= ?
           AND space_id IS NOT NULL
           AND EXISTS (SELECT 1 FROM json_each(runs.files) f WHERE f.value IN ('results.frd', 'results.dat'))`,
     )
     .bind(cutoff)
-    .all<{ id: string; space_id: string }>();
+    .all<{ id: string; space_id: string; files_at: string | null }>();
   let removed = 0;
   for (const run of expired) {
     // Marked first, and only while still unpinned: a pin that lands meanwhile wins, and a pin
@@ -149,7 +147,8 @@ export async function sweepStorage(db: D1Database, files: R2Bucket, now: Date): 
       .bind(stamp, run.id)
       .run();
     if (marked.meta.changes !== 1) continue;
-    await files.delete(RAW_OUTPUT.map((name) => runKey(run.space_id, run.id, name)));
+    // The files go unless another run that keeps its raw output names them (M20.3e).
+    await removeRawOutput(files, db, { id: run.id, spaceId: run.space_id, filesAt: run.files_at }, RAW_OUTPUT);
     removed += 1;
   }
   return { day, purgedProjects: purged.projects, purgedFolders: purged.folders, removed };

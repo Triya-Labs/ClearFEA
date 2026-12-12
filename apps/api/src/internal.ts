@@ -207,7 +207,7 @@ async function heldFile(
   if (!workerId) return { error: "Name the worker in ?worker= on file transfers." } as const;
   const job = await getClaimedJob(db, workerId, jobId);
   if (job === null) return { error: "This worker holds no active job with that id." } as const;
-  const file = jobFiles(job).find((f) => f.name === name && f.direction === direction);
+  const file = (await jobFiles(db, job)).find((f) => f.name === name && f.direction === direction);
   if (file === undefined) return { error: `This job has no ${direction} named ${name}.` } as const;
   return { file } as const;
 }
@@ -297,7 +297,7 @@ async function checkedCompletion(
       failureMessage: null,
     });
     if (!check(result, job).ok) return fault("invalid_result");
-    const uploads = jobFiles(job).filter((f) => f.direction === "upload");
+    const uploads = (await jobFiles(env.DB, job)).filter((f) => f.direction === "upload");
     const stored = await Promise.all(uploads.map((f) => env.FILES.head(f.key)));
     if (stored.some((object) => object === null)) return fault("outputs_missing");
   }
