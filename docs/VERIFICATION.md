@@ -11,7 +11,7 @@ CalculiX is well tested. ClearFEA adds layers where errors can enter: unit conve
 | Fast | Every pull request, and locally with `make test` | Unit tests, deck snapshot tests, units fixture tests, type checks, lint | Under 5 minutes |
 | Nightly | Locally with `make verify` and `make e2e`; not scheduled in CI (ADR-037) | All verification cases on coarse meshes, all browser end-to-end tests | Under 45 minutes |
 | Phase end | In CI when a milestone tag such as `m1-complete` is pushed, by hand from the Actions tab, and on pull requests that change the workflow or its scripts (`.github/workflows/phase-end.yml`, ADR-037) | All verification cases on the full tier and all browser end-to-end tests | Under an hour |
-| Engine corpus | Locally with `make corpus` (no Docker); in the phase-end run from M20.1b | The meshing engine alone (ADR-213): its own unit tests (`worker/tests/mesh0/`), all thirty-nine verification cases, both acceptance models and the twelve examples imported through the adapter and compared with Gmsh's own import entity by entity (ADR-215; `make test` compares nine of them), the corpus's own checks, and every file of its part corpus (`verification/corpus/`) through its geometry and mesh jobs, written to `results.md` and `results.json`. From M20.1b also the pilot models, fetched at run time, against a baseline (SPEC 19.5) | Over an hour; the engine's tests take most of it |
+| Engine corpus | In the phase-end run (three jobs, M20.1b, ADR-241); locally with `make corpus` (no Docker) and `make pilot` (hours) | SPEC 19.5's engine corpus tier, held to `verification/corpus/baseline.json`: the engine's own unit tests (`worker/tests/mesh0/`, with CalculiX in CI), all thirty-nine verification cases, both acceptance models and the twelve examples imported through the adapter and compared with Gmsh's own import entity by entity (ADR-215; `make test` compares nine of them), the corpus's own checks, every STEP file of its part corpus (`verification/corpus/`) through the adapter's import, prepare and mesh jobs, again inside the light lane's limits, and the 62 pilot models, fetched at run time, through the adapter and through the engine alone with its own deck and CalculiX (the pilot figure). See "Engine corpus tier" below | The corpus job about an hour; each pilot job a few hours on GitHub |
 | Repair cases | Locally with `cd verification && uv run --project ../worker --locked python -m harness.repair` (no Docker; `--all` for every corpus part, `--file PATH` for any STEP file) | SPEC 19.5's repair row (M20.9b, ADR-236): each benchmark part of the corpus (G03, I01, A06, C04) imported through the adapter and meshed twice through the mesh job's own path, repair Off and Automatic; a row holds when the repaired mesh is never worse by SPEC 4.11's rule and a mesh repair did not change is byte for byte the mesh with repair Off. Prints each Off mesh's SHA-256 to compare with the step before. `make test` runs the same rule on G03, I01 and A06 (`worker/tests/test_mesh_repair.py`) | A minute for the four; about twenty for `--all` |
 | Full | Before a milestone closes (the phase-end run), and after any Gmsh or CalculiX version change (`VERIFY_TIER=full`) | All verification cases on fine meshes with tight tolerances, large-model benchmarks | As long as it takes |
 
@@ -239,6 +239,41 @@ Cases that cannot be shown to a user as they are, which the loader does not hold
 | Case | Reason |
 | --- | --- |
 | none | V-26 is held as it is; it joins this list, with its reason, when M20.13's mesh check blocks its first-order mesh for users (ADR-172) |
+
+## Engine corpus tier
+
+SPEC 19.5's engine corpus tier (M20.1a, ADR-213; M20.1b, ADR-241; ADR-210 readings 3 and 4). It runs in the phase-end run as three jobs side by side and is held to one baseline file; a job fails on a row worse than its baseline.
+
+| Job | What it runs | Where the models come from |
+| --- | --- | --- |
+| corpus tier (committed corpus) | The engine's unit tests, with Ubuntu's `calculix-ccx` for the eleven that need CalculiX; every case and example imported through the adapter against Gmsh's own import; the corpus's own checks; every STEP file of the corpus through the adapter (`python -m harness.corpus`), then the same run again inside the light lane's limits | `verification/corpus/`, made by the engine's own generator and committed (55 STEP files of 51 parts; the BREP, IGES and STL files of groups A and D are not files the workbench takes, and `--engine-alone` still runs them through the engine alone) |
+| corpus tier (pilot models, adapter) | The 62 pilot models through the adapter, each job stopped at 600 s | Fetched at run time by `python -m harness.pilot fetch` from the list `verification/corpus/pilot.json`: 8 repositories at pinned commits (MIT, Apache-2.0, BSD-3-Clause, and the FreeCAD library under CC-BY 3.0), each repository's licence text checked at its commit and each file against its SHA-256; `SOURCES.md` with the attribution is written beside the files. The files are never committed and never leave the runner |
+| corpus tier (pilot models, engine) | The pilot figure (SPEC 21.1 item 7 at fold-in, reading 4): each model through the engine alone at its defaults, the deck its own writer exports checked by its deck validator and solved by a quick CalculiX run (steel, the lowest 2 % held, gravity), as the engine's own pilot benchmark counted it. A model is *solvable* when it imports, meshes, its deck is valid and CalculiX solves it | The same fetch |
+
+A row through the adapter is what a user's file gets:
+
+- **import**: the import job's two children and their hand-over check, no healing option on. It makes the geometry's first preparation.
+- **preparation**: a prepare job applying that preparation's recipe again (version 1, no step): its three children, the hand-over check of the prepared model, and the same bodies, faces and edges as the import ("differs from the import" otherwise).
+- **mesh**: the mesh job's two children on the first preparation at SPEC 4.1's defaults (fineness 5, Mechanical, quadratic tetrahedra, repair Off), one thread in the engine's deterministic mode, so a commit gives the same mesh every time; its verdict is SPEC 4.3's gate.
+
+Each job ends `ok`, `refused: <cause>` (the file or the setup is the reason), `fault: <cause>` (ClearFEA is), `time limit` (1,800 s, the engine's own job limit, for the corpus; 600 s for the pilot), or `differs from the import`.
+
+**The light lane.** The second pass of the corpus runs inside a transient systemd scope with the limits a light-lane job container has (`manager/config.py`: one CPU, 4 GB, no swap, set by the same cgroup controls Docker sets): `MemoryMax=4G`, `MemorySwapMax=0`, `CPUQuota=100%`. A part *finishes in the light lane* when each of its jobs ends as it does without the limits; the table's last column says so, with the time, or names the job that did not (SPEC 21.1 item 6, for M23.1's slot table).
+
+**The baseline.** `verification/corpus/baseline.json` keeps, for each row, what each job ended with, the counts at import, the element count, the verdict, the time and the light lane; `baseline.md` beside it is the same as tables. A run fails when a row is worse than its baseline:
+
+- an import, preparation or mesh that was `ok` and no longer is, or that fails for another cause;
+- a body, face or edge count at import that changed;
+- a mesh's element count more than 10 % from its baseline (the mesh is deterministic on one machine; another processor may round differently);
+- a verdict worse than its baseline;
+- a row that takes more than three times its baseline time plus 60 s (a runner's speed varies);
+- a corpus part that finished in the light lane and no longer does;
+- the pilot figure more than two models below its baseline (the engine alone meshes on several threads, so its figure moves a little: 47 and 48 of 62 in the engine's own record), the pilot models that changed listed beside it without failing;
+- a row that is not in the baseline, or a baseline row that a whole run no longer has.
+
+A row that is better is listed under "Better than the baseline" and does not fail. A change that makes a row better, or one that changes a row on purpose (a new default, a new part), writes the baseline again, in its own pull request, from a phase-end run that shows it: download the run's three `corpus-tier-*` artefacts, then `cd verification && uv run --project ../worker --locked python -m harness.baseline <corpus> --light <corpus-light> <pilot adapter> <pilot engine> --write --run <the run's address>`, and say in the pull request which rows changed and why. A row is never written better than a run showed it.
+
+`make corpus` runs the committed corpus and holds it to the same file locally (no light lane: it needs systemd's cgroups); `make pilot` fetches the pilot models into `PILOT_MODELS` and runs both pilot halves. The table of the run that recorded the baseline is `verification/corpus/baseline.md`.
 
 ## Benchmarks
 
