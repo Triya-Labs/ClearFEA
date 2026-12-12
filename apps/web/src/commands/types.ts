@@ -20,6 +20,7 @@ import type { MutableRefObject, ReactNode } from "react";
 import type { ResultPanel, ViewerTools } from "../layout/Viewer";
 import type { ExportKind } from "../setup/RunExport";
 import type { ResultChoice } from "../setup/RunPanel";
+import type { MeshControlAdd } from "../setup/meshControls";
 import type { LoadType, SupportType } from "../setup/spec";
 
 /** The complexity level of SPEC 0.6: 1 for L1 (Simple mode shows it), 2 and 3 for Advanced. */
@@ -116,6 +117,8 @@ export type WorkbenchContext = {
   onAddSupport: (type: SupportType) => void;
   onAddLoad: (type: LoadType) => void;
   onAddLocal: (scope: LocalMeshScope) => void;
+  /** Adds an item of the Mesh tab's Size or Method group beside the local sizes (M20.10f). */
+  onAddMeshControl: (add: MeshControlAdd) => void;
   /** Saves the viewer's selection as a saved selection, or opens Saved selections when nothing is selected (M20.10d). */
   onSaveSelection: () => void;
   /** Adds the CAD file's NS_ names as saved selections and opens Saved selections (M20.10d). */

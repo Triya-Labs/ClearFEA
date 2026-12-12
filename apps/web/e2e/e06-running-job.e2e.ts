@@ -134,6 +134,9 @@ async function slowRun(page: Page): Promise<Locator> {
     const mesh = page.getByRole("region", { name: "Mesh", exact: true });
     await mesh.getByLabel("Global size", { exact: true }).fill("1");
     await mesh.getByLabel("Global size unit").selectOption("mm");
+    // A new simulation's Automatic method sweeps the block with hexahedra (M20.10f, ADR-237), a
+    // much smaller model: tetrahedra keep the run slow enough to watch.
+    await mesh.getByLabel("Method", { exact: true }).selectOption("tetrahedra");
     await saved(page);
     await mesh.getByRole("button", { name: "Generate mesh" }).click();
     await expect(page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/)).toBeVisible({ timeout: 180_000 });

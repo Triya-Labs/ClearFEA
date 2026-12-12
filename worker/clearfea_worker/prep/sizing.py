@@ -31,8 +31,9 @@ MIN_DIVISOR = 20.0
 #: Curvature angle at fineness 5 by element order, and its bounds (SPEC 4.1; the engine's).
 CURVATURE_BASE_ANGLE = {1: 18.0, 2: 36.0}
 CURVATURE_ANGLE_RANGE = (3.0, 90.0)
-#: Elements across a narrow gap when none is given (the engine's default).
-DEFAULT_CELLS_ACROSS = 3
+#: Elements across a narrow gap when none is given: one (SPEC 4.1, ADR-237 item 8). The engine's
+#: own default of 3 made thin-walled parts too large to solve at any fineness.
+DEFAULT_CELLS_ACROSS = 1
 #: The smallest size the engine meshes with, against the model's diagonal (its own floor).
 SIZE_FLOOR = 1e-6
 #: The engine clips a local size below this fraction of its minimum (its sizing.build_fields).

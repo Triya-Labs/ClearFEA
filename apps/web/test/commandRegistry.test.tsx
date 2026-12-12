@@ -69,14 +69,14 @@ const CATALOGUE: readonly (readonly [
   ["mesh.size.bodies", "prepare", "Mesh", "Size", "Body size", 1, null, null, "built"],
   ["mesh.size.faces", "prepare", "Mesh", "Size", "Face size", 1, null, null, "built"],
   ["mesh.size.edges", "prepare", "Mesh", "Size", "Edge size", 1, null, null, "built"],
-  ["mesh.size.vertex", "prepare", "Mesh", "Size", "Vertex size", 2, null, null, "greyed"],
-  ["mesh.size.divisions", "prepare", "Mesh", "Size", "Edge divisions", 2, null, null, "greyed"],
-  ["mesh.size.sphere", "prepare", "Mesh", "Size", "Sphere of influence", 2, null, null, "greyed"],
-  ["mesh.size.box", "prepare", "Mesh", "Size", "Box of influence", 2, null, null, "greyed"],
-  ["mesh.size.gap", "prepare", "Mesh", "Size", "Gap refinement", 2, null, null, "greyed"],
-  ["mesh.method", "prepare", "Mesh", "Method", "Method per body", 2, null, null, "greyed"],
-  ["mesh.sweepable", "prepare", "Mesh", "Method", "Sweepable bodies", 1, null, null, "greyed"],
-  ["mesh.source", "prepare", "Mesh", "Method", "Source and target", 2, null, null, "greyed"],
+  ["mesh.size.vertex", "prepare", "Mesh", "Size", "Vertex size", 2, null, null, "built"],
+  ["mesh.size.divisions", "prepare", "Mesh", "Size", "Edge divisions", 2, null, null, "built"],
+  ["mesh.size.sphere", "prepare", "Mesh", "Size", "Sphere of influence", 2, null, null, "built"],
+  ["mesh.size.box", "prepare", "Mesh", "Size", "Box of influence", 2, null, null, "built"],
+  ["mesh.size.gap", "prepare", "Mesh", "Size", "Gap refinement", 2, null, null, "built"],
+  ["mesh.method", "prepare", "Mesh", "Method", "Method per body", 2, null, null, "built"],
+  ["mesh.sweepable", "prepare", "Mesh", "Method", "Sweepable bodies", 1, null, null, "built"],
+  ["mesh.source", "prepare", "Mesh", "Method", "Source and target", 2, null, null, "built"],
   ["mesh.blocks", "prepare", "Mesh", "Method", "Blocks", 2, 1, null, "greyed"],
   ["mesh.inflation", "prepare", "Mesh", "Method", "Inflation layers", 1, null, "Phase 1", "greyed"],
   ["mesh.shell", "prepare", "Mesh", "Method", "Shell mesh", 1, null, "Code_Aster block", "greyed"],
@@ -422,6 +422,14 @@ describe("the command registry in the four workspaces", () => {
     "geometry.split", // M20.10c
     "geometry.imprint", // M20.10c
     "geometry.suppress", // M20.10c
+    "mesh.size.vertex", // M20.10f
+    "mesh.size.divisions", // M20.10f
+    "mesh.size.sphere", // M20.10f
+    "mesh.size.box", // M20.10f
+    "mesh.size.gap", // M20.10f
+    "mesh.method", // M20.10f
+    "mesh.sweepable", // M20.10f
+    "mesh.source", // M20.10f
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {
@@ -483,6 +491,7 @@ function spied() {
     onAddSupport: vi.fn(),
     onAddLoad: vi.fn(),
     onAddLocal: vi.fn(),
+    onAddMeshControl: vi.fn(),
     onSaveSelection: vi.fn(),
     onCadSelections: vi.fn(),
     generate: vi.fn(),
@@ -502,6 +511,7 @@ function spied() {
     onAddSupport: calls.onAddSupport,
     onAddLoad: calls.onAddLoad,
     onAddLocal: calls.onAddLocal,
+    onAddMeshControl: calls.onAddMeshControl,
     onSaveSelection: calls.onSaveSelection,
     onCadSelections: calls.onCadSelections,
     generate: { run: calls.generate, disabled: null },

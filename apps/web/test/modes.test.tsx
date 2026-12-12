@@ -88,6 +88,7 @@ describe("the help menu in Simple and Advanced modes", () => {
     onAddSupport: nothing,
     onAddLoad: nothing,
     onAddLocal: nothing,
+    onAddMeshControl: nothing,
     onSaveSelection: nothing,
     onCadSelections: nothing,
     generate: { run: nothing, disabled: null },

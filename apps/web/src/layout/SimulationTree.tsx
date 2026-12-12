@@ -41,9 +41,12 @@ import {
   Bookmark,
   Box,
   Boxes,
+  Columns2,
+  Dot,
   FileBox,
   FileText,
   FlaskConical,
+  Globe,
   Grid3x3,
   History,
   Layers,
@@ -54,9 +57,11 @@ import {
   RefreshCw,
   Scan,
   Search,
+  SeparatorHorizontal,
   Settings2,
   Shapes,
   SlidersHorizontal,
+  SquareDashed,
   Thermometer,
   X,
   Zap,
@@ -64,6 +69,7 @@ import {
 import { createContext, type KeyboardEvent, type ReactNode, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ADVANCED_CHANGED } from "../commands/modes";
 import { runName } from "../setup/RunsPanel";
+import { controlsOf, type MeshControl } from "../setup/meshControls";
 import {
   bodyItem,
   type ItemStatus,
@@ -224,9 +230,25 @@ export function simulationStatus(spec: SimulationSpec, statuses: ReadonlyMap<str
   const unused = new Set(
     namedMeshes(spec)
       .filter((m) => m.id !== chosen)
-      .flatMap((m) => [m.id, ...(m.local ?? []).map((l) => l.id)]),
+      .flatMap((m) => [m.id, ...controlsOf(m).map((c) => c.item.id)]),
   );
   return worst([...statuses].flatMap(([id, status]) => (unused.has(id) ? [] : [status])));
+}
+
+/** The tree's icon of an item of a mesh's Size or Method group (M20.10f): its command's. */
+function controlIcon(control: MeshControl): LucideIcon {
+  switch (control.kind) {
+    case "local":
+      return control.item.scope === "vertices" ? Dot : Scan;
+    case "divisions":
+      return SeparatorHorizontal;
+    case "region":
+      return control.item.shape === "sphere" ? Globe : SquareDashed;
+    case "gap":
+      return Columns2;
+    case "method":
+      return Shapes;
+  }
 }
 
 export function SimulationTree({
@@ -617,10 +639,10 @@ function OpenSimulation({
             {meshes.map((mesh) => (
               <li key={mesh.id}>
                 {row(mesh.id, mesh.name, Grid3x3, 1, statuses.get(mesh.id), meshes.length > 1 && mesh.id === chosen ? "used by runs" : undefined)}
-                {(mesh.local ?? []).length > 0 && (
+                {controlsOf(mesh).length > 0 && (
                   <ul className="tree">
-                    {(mesh.local ?? []).map((item) => (
-                      <li key={item.id}>{row(item.id, item.name, Scan, 2)}</li>
+                    {controlsOf(mesh).map((control) => (
+                      <li key={control.item.id}>{row(control.item.id, control.item.name, controlIcon(control), 2)}</li>
                     ))}
                   </ul>
                 )}

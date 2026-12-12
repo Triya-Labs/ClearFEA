@@ -6,12 +6,15 @@
 // the viewer draws that mesh; while a local size is open it shows the geometry to pick from.
 
 import {
+  type AxisPoint,
   type ElementOrder,
   type JobWait,
   type LocalMeshScope,
   type LocalMeshSize,
+  type LocalSizeBehaviour,
   localScopes,
   type MeshQuality,
+  type MeshSettings,
   meshSizeText,
   type MeshView,
   type SimulationSpec,
@@ -21,6 +24,8 @@ import { MachineStartNote } from "../jobs/MachineStartNote";
 import { Notes } from "./ItemPanels";
 import { BodiesField, FacesField, QuantityField, scopingOf, TagsField, TextField } from "./fields";
 import { WithHelp } from "./help";
+import { AdvancedMethod, AdvancedSizing, MethodField, SizingFields } from "./MeshSettingsFields";
+import { hasGlobalSize, withSizing } from "./meshControls";
 import { type ItemStatus, meshIsCurrent, removeItem, scopeItem, updateLocalSize } from "./spec";
 
 /** One named mesh as the Mesh panel lists it. */
@@ -147,6 +152,8 @@ export function MeshPanel({
   onChange,
   onGenerate,
   onAddLocal,
+  modelSize = null,
+  onShowSweepable,
 }: {
   /** The spec as this mesh's panel sees it: the mesh shown as spec.mesh. */
   spec: SimulationSpec;
@@ -169,15 +176,28 @@ export function MeshPanel({
   onGenerate: () => void;
   /** Adds a local size of the scope, taking the viewer's selection where it fits. */
   onAddLocal: (scope: LocalMeshScope) => void;
+  /** The model's diagonal in metres (topology.json's size), which fineness is a share of (M20.10f). */
+  modelSize?: number | null;
+  /** Opens Sweepable bodies (M20.10f). */
+  onShowSweepable?: () => void;
 }) {
   const size = spec.mesh.size;
   const order = spec.mesh.order ?? 2;
   const meshing = mesh?.status === "meshing";
   const current = meshIsCurrent(spec, mesh);
-  const canGenerate = size !== null && storable && !requesting && !meshing && !(current && mesh?.status === "ready");
+  const canGenerate = hasGlobalSize(spec.mesh) && storable && !requesting && !meshing && !(current && mesh?.status === "ready");
+  const mode = useMode();
   // Choosing first-order elements is an L2 setting (SPEC 5, linear tetrahedra): Simple mode shows
   // the order without the choice (M19.2d).
-  const orderChosen = levelShown(useMode(), ORDER_LEVEL);
+  const orderChosen = levelShown(mode, ORDER_LEVEL);
+  const advanced = levelShown(mode, 2);
+  // A setting cleared is left out, as one never set (M20.10f).
+  const setMesh = (changes: Partial<MeshSettings>) => {
+    const next = { ...spec.mesh, ...changes } as Record<string, unknown>;
+    for (const key of Object.keys(changes)) if (next[key] === undefined) delete next[key];
+    onChange({ ...spec, mesh: next as unknown as MeshSettings });
+  };
+  const sizing = spec.mesh.sizing;
   return (
     <section className="setup-panel" aria-label="Mesh">
       <h2 className="pane-title">{named?.name ?? "Mesh"}</h2>
@@ -201,20 +221,45 @@ export function MeshPanel({
           </div>
         </>
       )}
-      <QuantityField
-        help="mesh"
-        label="Global size"
-        kind="length"
-        positive
-        value={size}
-        hint="The largest element edge length."
-        onChange={(next) => onChange({ ...spec, mesh: { ...spec.mesh, size: next } })}
+      {sizing === undefined ? (
+        <>
+          <QuantityField
+            help="mesh"
+            label="Global size"
+            kind="length"
+            positive
+            value={size}
+            hint="The largest element edge length."
+            onChange={(next) => setMesh({ size: next })}
+          />
+          <div className="field">
+            <span className="field-hint">
+              This mesh is sized by its global size alone, as meshes were before fineness and the presets. Use them to
+              size it from the model, with curvature and proximity capture.
+            </span>
+            <div className="field-actions">
+              <button type="button" onClick={() => onChange({ ...spec, mesh: withSizing(spec.mesh) })}>
+                Use fineness and presets
+              </button>
+            </div>
+          </div>
+        </>
+      ) : (
+        <SizingFields sizing={sizing} size={size} modelSize={modelSize} onChange={(next) => setMesh({ sizing: next })} />
+      )}
+      <MethodField
+        method={spec.mesh.method ?? "tetrahedra"}
+        chosen={advanced}
+        order={order}
+        onChange={(method) => setMesh({ method })}
+        onShowSweepable={onShowSweepable}
       />
       <div className="field">
         <span>Local sizes</span>
         <span className="field-hint">
-          A smaller size on faces, edges or bodies; elements grow by about 20 percent per element to the global size away
-          from them. Select faces or edges in the viewer first to give a new local size those.
+          A smaller size on faces, edges or bodies; elements grow to the global size away from them. Select faces or edges
+          in the viewer first to give a new local size those. A size on faces or edges may also make the mesh finer in a
+          body that touches them.
         </span>
         <div className="field-actions field-actions-column">
           {localAdds.map(({ scope, label }) => (
@@ -234,7 +279,7 @@ export function MeshPanel({
                 <select
                   id="mesh-order"
                   value={order}
-                  onChange={(event) => onChange({ ...spec, mesh: { ...spec.mesh, order: Number(event.target.value) as ElementOrder } })}
+                  onChange={(event) => setMesh({ order: Number(event.target.value) as ElementOrder })}
                 >
                   {orders.map((o) => (
                     <option key={o.order} value={o.order}>
@@ -258,6 +303,10 @@ export function MeshPanel({
             </span>
           </div>
         </WithHelp>
+        {advanced && sizing !== undefined && (
+          <AdvancedSizing mesh={spec.mesh} sizing={sizing} onChange={setMesh} />
+        )}
+        {advanced && <AdvancedMethod mesh={spec.mesh} onChange={setMesh} />}
       </details>
       <button type="button" onClick={onGenerate} disabled={!canGenerate}>
         {mesh === null ? "Generate mesh" : "Generate mesh again"}
@@ -320,6 +369,7 @@ export function LocalSizePanel({
   selection,
   edgeSelection,
   edgesAvailable,
+  pickedPoints = [],
   onChange,
 }: {
   spec: SimulationSpec;
@@ -331,10 +381,14 @@ export function LocalSizePanel({
   edgeSelection: ReadonlySet<number>;
   /** False for a geometry imported before edges could be picked. */
   edgesAvailable: boolean;
+  /** The vertices selected in the viewer, where they are, in the project's length unit (M20.10f). */
+  pickedPoints?: readonly AxisPoint[];
   onChange: (spec: SimulationSpec) => void;
 }) {
   const set = (changes: Partial<LocalMeshSize>) => onChange(updateLocalSize(spec, { ...item, ...changes }));
   const scope = localScopes[item.scope];
+  const advanced = levelShown(useMode(), 2);
+  const behaviour: LocalSizeBehaviour = item.behaviour ?? "soft";
   // The faces, edges or bodies from a saved selection (M20.10d, ADR-231).
   const scoping =
     item.scope === "vertices"
@@ -355,18 +409,84 @@ export function LocalSizePanel({
           </p>
         ))}
       {item.scope === "bodies" && <BodiesField bodies={spec.bodies} tags={item.tags} onChange={(tags) => set({ tags })} scoping={scoping} />}
+      {item.scope === "vertices" && <VerticesField points={item.points ?? []} picked={pickedPoints} onChange={(points) => set({ points })} />}
       <QuantityField
-        help="mesh"
+        help="meshSize"
         label="Size"
         kind="length"
         positive
         value={item.size}
-        hint={`The element size on the ${scope.many}, no larger than the global size.`}
+        hint={`The element size on the ${scope.many}, no larger than the global size.${
+          item.scope === "faces" || item.scope === "edges" ? ` It may also make the mesh finer in a body that touches the ${scope.many}.` : ""
+        }`}
         onChange={(size) => set({ size })}
       />
+      {(advanced || behaviour === "hard") && item.scope !== "vertices" && (
+        <WithHelp topic="meshSize" label="Behaviour">
+          <fieldset className="field">
+            <legend>Behaviour</legend>
+            {(["soft", "hard"] as const).map((b) => (
+              <label key={b} className="checkbox">
+                <input type="radio" name={`behaviour-${item.id}`} checked={behaviour === b} disabled={!advanced} onChange={() => set({ behaviour: b })} />
+                {b === "soft" ? "Soft" : "Hard"}
+              </label>
+            ))}
+            <span className="field-hint">
+              {behaviour === "soft"
+                ? "The largest size there: curvature and proximity capture may make it finer."
+                : item.scope === "faces"
+                  ? "Exactly this size there, whatever curvature asks. On a face with small holes each hole's rim can come down to three elements: give the holes their own edge size."
+                  : "Exactly this size there, whatever curvature asks."}
+            </span>
+          </fieldset>
+        </WithHelp>
+      )}
+      {item.scope === "vertices" && (
+        <p className="field-hint">A vertex size is soft: elements around the vertex are no larger than it.</p>
+      )}
       <button type="button" className="setup-remove" onClick={() => onChange(removeItem(spec, item.id))}>
         Delete local size
       </button>
     </section>
+  );
+}
+
+const pointText = (p: AxisPoint) =>
+  (["x", "y", "z"] as const).map((k) => (p[k] === null ? "?" : `${p[k]?.value}`)).join(", ") + (p.x === null ? "" : ` ${p.x.unit}`);
+
+/** The vertices of a vertex size (M20.4c), by where they are, and a button that takes the viewer's. */
+function VerticesField({
+  points,
+  picked,
+  onChange,
+}: {
+  points: readonly AxisPoint[];
+  picked: readonly AxisPoint[];
+  onChange: (points: AxisPoint[]) => void;
+}) {
+  return (
+    <WithHelp topic="meshSize" label="Vertices">
+      <div className="field">
+        <span>Vertices</span>
+        {points.length === 0 ? (
+          <span className="field-hint">None yet. Click vertices in the viewer (the Vertex filter, 4), then use them here.</span>
+        ) : (
+          <ul className="plain-list">
+            {points.map((p, k) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: points have no id; their order is the list's.
+              <li key={k}>{pointText(p)}</li>
+            ))}
+          </ul>
+        )}
+        <div className="field-actions">
+          <button type="button" disabled={picked.length === 0} onClick={() => onChange(picked.map((p) => ({ ...p })))}>
+            {picked.length < 2 ? "Use the selected vertex" : `Use the ${picked.length} selected vertices`}
+          </button>
+          <button type="button" disabled={points.length === 0} onClick={() => onChange([])}>
+            Remove all vertices
+          </button>
+        </div>
+      </div>
+    </WithHelp>
   );
 }

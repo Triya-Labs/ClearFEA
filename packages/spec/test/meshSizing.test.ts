@@ -79,7 +79,7 @@ describe("the sizing set (M20.4c)", () => {
       fineness: 3,
       curvature: true,
       proximity: true,
-      cellsAcross: 3,
+      cellsAcross: 1,
       algorithm: "automatic",
     });
     expect(sizingParams({ preset: "custom", fineness: 3, growth: 1.3, minSize: mm(1), curvatureAngle: 12 })).toMatchObject({

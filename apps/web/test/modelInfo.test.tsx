@@ -61,7 +61,9 @@ const SIZE = { value: 0.5, unit: "m" } as const;
 /** A setup of the known model, meshed with linear elements of the size the mesh was made with. */
 function knownSetup(): SimulationSpec {
   const spec = emptySimulationSpec("g1", twoBoxes);
-  return { ...spec, mesh: { ...spec.mesh, size: { ...SIZE }, order: 1 } };
+  // A mesh of an entered size alone, as the mesh below was made (a new setup's fineness and method
+  // are settings this mesh was not made with, M20.10f).
+  return { ...spec, mesh: { size: { ...SIZE }, order: 1, local: [] } };
 }
 
 function meshOf(over: Partial<MeshView> = {}): MeshView {

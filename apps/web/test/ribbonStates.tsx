@@ -62,6 +62,7 @@ export function Shell({ workspace, shown, result }: { workspace: Workspace; show
     onAddSupport: nothing,
     onAddLoad: nothing,
     onAddLocal: nothing,
+    onAddMeshControl: nothing,
     onSaveSelection: nothing,
     onCadSelections: nothing,
     generate: { run: nothing, disabled: null },

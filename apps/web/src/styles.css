@@ -4869,3 +4869,21 @@ details > summary {
 .preparation-review-top {
   margin-bottom: 12px;
 }
+
+/* The fineness slider of the Mesh panel (M20.10f): Coarse, the slider, Fine and its value in a row. */
+.field-slider {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.field-slider input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.field-slider output {
+  min-width: 1.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

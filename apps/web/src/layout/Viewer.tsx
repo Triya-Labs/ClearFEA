@@ -118,7 +118,7 @@ import {
   tangentChain,
   tangentLimitOf,
 } from "../viewer/expand";
-import { type DisplayStyle, type Marker, ModelView, type Overlay, type ViewerMenu } from "../viewer/ModelView";
+import { type DisplayStyle, type Marker, ModelView, type Overlay, type RegionDrawn, type ViewerMenu } from "../viewer/ModelView";
 import { elementValues, faceNeighbours, thresholdSurface } from "../viewer/threshold";
 import { AxisTriad, type CameraSubscribe, TRIAD_COLOURS, VIEW_DIRECTIONS, ViewCube } from "../viewer/ViewCube";
 import { type Vertex, verticesOf } from "../viewer/vertices";
@@ -1802,6 +1802,7 @@ export function Viewer({
   bodies = null,
   preparationId = null,
   splitPlane = null,
+  region = null,
 }: {
   /** The geometry to draw; a shared run's page passes what it knows of it (M8.7). */
   geometry: Pick<GeometryView, "id" | "status" | "scaling"> | null;
@@ -1865,6 +1866,8 @@ export function Viewer({
   preparationId?: string | null;
   /** Split by plane's plane (M20.10c), in metres, drawn over the model while its panel is open; null for none. */
   splitPlane?: Plane | null;
+  /** A mesh's sphere or box of influence (M20.10f), in metres, drawn while its panel is open; null for none. */
+  region?: RegionDrawn | null;
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const view = useRef<ModelView | null>(null);
@@ -2305,6 +2308,16 @@ export function Viewer({
     planeDrawn.current = planeKey !== null;
     view.current?.setSplitPlane(planeKey === null ? null : (JSON.parse(planeKey) as Plane));
   }, [model, planeKey]);
+
+  // A sphere or box of influence (M20.10f), after setMesh, which clears it; never over results.
+  const regionKey = region === null || model?.results ? null : JSON.stringify(region);
+  const regionDrawn = useRef(false);
+  useEffect(() => {
+    if (!model) return;
+    if (regionKey === null && !regionDrawn.current) return;
+    regionDrawn.current = regionKey !== null;
+    view.current?.setRegion(regionKey === null ? null : (JSON.parse(regionKey) as RegionDrawn));
+  }, [model, regionKey]);
 
   // After setMesh, which clears them: the colours, the cut plane and the markers. A new shape
   // always brings a new contour, so these follow every setMesh.

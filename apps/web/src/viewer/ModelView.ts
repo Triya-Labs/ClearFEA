@@ -30,6 +30,8 @@ import {
   AmbientLight,
   BackSide,
   Box3,
+  BoxGeometry,
+  EdgesGeometry,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -57,6 +59,7 @@ import {
   Raycaster,
   Scene,
   Sphere,
+  SphereGeometry,
   SRGBColorSpace,
   Vector2,
   Vector3,
@@ -89,6 +92,11 @@ import { type EdgePolyline, type EdgeSegments, edgeSegments, nearestEdge } from 
 import { nearestPoint } from "./vertices";
 import { BAND_COLOURS, nearestCorner, SWING_PERIOD_MS } from "./resultFields";
 import type { Plane } from "./section";
+
+/** A sphere or box of influence as the viewer draws it (M20.10f), in metres. */
+export type RegionDrawn =
+  | { shape: "sphere"; centre: [number, number, number]; radius: number }
+  | { shape: "box"; centre: [number, number, number]; extents: [number, number, number] };
 
 /** An arrow drawn over the model (M7.2): from `origin` along `direction`, `length` long, in metres. */
 /** An arrow over the model; colour is a CSS colour, the report figures' red when left out. */
@@ -357,6 +365,8 @@ export class ModelView {
   private planeShown: Group | null = null;
   /** Split by plane's plane (M20.10c), drawn over the model. */
   private splitPlane: Group | null = null;
+  /** A sphere or box of influence (M20.10f), drawn over the model. */
+  private region: Group | null = null;
   private readonly cameraListeners = new Set<(basis: CameraBasis) => void>();
 
   /** Throws if the browser cannot create a WebGL context. */
@@ -940,6 +950,42 @@ export class ModelView {
   }
 
   /**
+   * Draws a mesh's sphere or box of influence (M20.10f, SPEC 4.2: a region placed in the viewer):
+   * a see-through shape with its outline and its centre, in metres; null takes it away. It hides
+   * nothing and cannot be picked. setMesh clears it.
+   */
+  setRegion(region: RegionDrawn | null): void {
+    this.clearRegion();
+    if (region === null) {
+      this.requestRender();
+      return;
+    }
+    const group = new Group();
+    const shape =
+      region.shape === "sphere"
+        ? new SphereGeometry(region.radius, 32, 16)
+        : new BoxGeometry(region.extents[0], region.extents[1], region.extents[2]);
+    group.add(
+      new Mesh(
+        shape,
+        new MeshBasicMaterial({ color: COLOURS.measure, transparent: true, opacity: 0.14, depthWrite: false, side: DoubleSide }),
+      ),
+    );
+    const outline = new EdgesGeometry(shape, region.shape === "sphere" ? 1 : 20);
+    group.add(new LineSegments(outline, new LineBasicMaterial({ color: COLOURS.measure, transparent: true, opacity: 0.8 })));
+    const dot = new BufferGeometry();
+    dot.setAttribute("position", new BufferAttribute(new Float32Array([0, 0, 0]), 3));
+    group.add(new Points(dot, new PointsMaterial({ size: 8, sizeAttenuation: false, color: COLOURS.measure, depthTest: false })));
+    group.position.set(...region.centre);
+    group.traverse((part) => {
+      part.renderOrder = 10;
+    });
+    this.region = group;
+    this.scene.add(group);
+    this.requestRender();
+  }
+
+  /**
    * Colours faces by their body's colour (M20.10e, ADR-222): face tag to "#rrggbb"; a face not
    * listed keeps the viewer's grey. Picking and hovering still colour over it.
    */
@@ -1316,10 +1362,23 @@ export class ModelView {
     this.splitPlane = null;
   }
 
+  private clearRegion(): void {
+    if (this.region === null) return;
+    this.scene.remove(this.region);
+    for (const part of this.region.children) {
+      if (part instanceof Mesh || part instanceof LineSegments || part instanceof Points) {
+        part.geometry.dispose();
+        (part.material as Material).dispose();
+      }
+    }
+    this.region = null;
+  }
+
   private clearModel(): void {
     this.clearArrows();
     this.clearMeasureLine();
     this.clearSplitPlane();
+    this.clearRegion();
     this.clearEdges();
     this.clearVertices();
     this.clearSection();

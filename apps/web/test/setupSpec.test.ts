@@ -307,7 +307,10 @@ describe("mesh mark", () => {
   });
 
   it("needs a size, then a mesh made with that size", () => {
-    const spec = empty();
+    // A new setup has fineness 5, which gives the size (M20.10f); a mesh saved without the
+    // sizing set needs one entered.
+    expect(setupStatus(empty()).get("mesh")).toEqual({ mark: "complete", notes: [] });
+    const spec: SimulationSpec = { ...empty(), mesh: { size: null, order: 2, local: [] } };
     const settings = setupStatus(spec).get("mesh");
     expect(settings).toEqual({ mark: "incomplete", notes: ["Enter a global mesh size."] });
     if (!settings) throw new Error("no mark");
