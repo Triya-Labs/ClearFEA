@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-39: V-02's square cantilever cut across at mid-length into two bodies that share topology
+# (SPEC 3.3, 7.1; M20.6b, ADR-238): the preparation makes the face where they touch one face of
+# both, so the two halves are meshed with common nodes there and no bond joins them. The answer is
+# the one-body bar's: V-02's references, read also right across the shared face. Derivation and
+# the comparison with V-02: reference.md.
+id: V-39
+title: Cantilever of two bodies sharing a face, end load
+analysis: linear_static
+features: [share topology, multi-body, fixed support, force, mixed input units]
+geometry:
+  unit: in # declared in the STEP file and confirmed after upload
+# A preparation applied after the import, before the setup is meshed (SPEC 3.8): the bodies of
+# each group are the import's body tags. The harness moves the simulation onto it through its
+# mapping report and names the faces again on the preparation's topology.
+preparation:
+  shareTopology: [[1, 2]]
+  sharedFaces: 1 # the 1 in x 1 in face at x = 5 in, one face of both bodies
+  equations: 0 # no bond inside the group, so no *EQUATION in the deck
+# Each face by its bounding box, in the geometry's unit, on the preparation's topology.
+faces:
+  clamped-end: { min: [0, 0, 0], max: [0, 1, 1] }
+  free-end: { min: [10, 0, 0], max: [10, 1, 1] }
+  top-first: { min: [0, 1, 0], max: [5, 1, 1] }
+  top-second: { min: [5, 1, 0], max: [9, 1, 1] }
+  end-patch: { min: [9, 1, 0], max: [10, 1, 1] }
+  bottom-first: { min: [0, 0, 0], max: [5, 0, 1] }
+  bottom-second: { min: [5, 0, 0], max: [10, 0, 1] }
+mesh:
+  coarse: { value: 5, unit: mm } # V-02's sizes
+  full: { value: 2.5, unit: mm }
+checks:
+  - name: Tip deflection (mean over the free end)
+    quantity: displacement.y
+    face: free-end
+    reference: { value: -0.0643128, unit: in }
+    # V-02's tolerance and its reason: the clamp holds the whole root face (reference.md).
+    tolerance: { coarse: 0.02, full: 0.015 }
+  # At mid-length, right across the shared face: the mesh's nodes on the top and the bottom from
+  # x = 4.75 to 5.25 in, of both bodies, as V-02 reads its one body's top and bottom there.
+  - name: Bending stress on top across the shared face
+    quantity: vonMises
+    inside: true
+    box: { min: [4.75, 1, 0], max: [5.25, 1, 1] }
+    reference: { value: 13500, unit: psi }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Bending stress underneath across the shared face
+    quantity: vonMises
+    inside: true
+    box: { min: [4.75, 0, 0], max: [5.25, 0, 1] }
+    reference: { value: 13500, unit: psi }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  # One depth on either side of it, on each body's own top face: P (L − a/2 − x) (h/2) / I.
+  - name: Bending stress on top of the first body at x = 4 in
+    quantity: vonMises
+    face: top-first
+    box: { min: [3.75, 1, 0], max: [4.25, 1, 1] }
+    reference: { value: 16500, unit: psi }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Bending stress on top of the second body at x = 6 in
+    quantity: vonMises
+    face: top-second
+    box: { min: [5.75, 1, 0], max: [6.25, 1, 1] }
+    reference: { value: 10500, unit: psi }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Clamp carries the end load
+    quantity: reaction.y
+    support: fixed-1
+    reference: { value: 500, unit: lbf }
+    tolerance: { coarse: 0.001, full: 0.001 }

@@ -12,6 +12,7 @@ import {
   validateHealStep,
   validateImprintStep,
   validatePrepRecipe,
+  validateShareTopologyStep,
   validateSplitStep,
   validateSuppressBodyStep,
 } from "@clearfea/spec";
@@ -37,7 +38,7 @@ export const RECIPE_KINDS = [
  * The kinds a prepare job applies today, as the adapter's `AVAILABLE` (a worker test holds the two
  * equal). The others are refused as not available yet until the task that brings each one.
  */
-export const AVAILABLE_KINDS: readonly string[] = ["heal", "split", "imprint", "suppress_body"];
+export const AVAILABLE_KINDS: readonly string[] = ["heal", "split", "imprint", "share_topology", "suppress_body"];
 
 /** How a kind reads in a message, as the adapter's `WORDS`. */
 const WORDS: Record<(typeof RECIPE_KINDS)[number], string> = {
@@ -77,6 +78,7 @@ const STEP_CHECKS: Record<string, (value: unknown) => { ok: true } | { ok: false
   heal: validateHealStep,
   split: validateSplitStep,
   imprint: validateImprintStep,
+  share_topology: validateShareTopologyStep,
   suppress_body: validateSuppressBodyStep,
 };
 

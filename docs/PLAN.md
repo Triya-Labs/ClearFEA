@@ -705,7 +705,7 @@ For every task of this milestone:
   - Implements: SPEC 4.10 item 3, 7.1 ("swept hex bodies join tet bodies through this same mechanism"). A bond is written as equations between the finer side's nodes and the coarser side's faces, with the shape functions of an 8-node quadrilateral face beside those of the 6-node triangle; the finer side is read from the version 3 interfaces table.
   - Exit: the hex-to-tet cases of 19.5 (a bar in uniform tension and a cylinder under pressure, half swept hex and half tet10): stress continuity across the joint within 2 % away from the interface and reaction balance within 0.1 %, on hand-built meshes in the session and through the full path once M20.8a merges; tet-to-tet bond decks unchanged.
   - Waits for: M20.5b.
-- [ ] M20.6b **Shared faces instead of bonds, per group.** Groups A and D. Physics-critical (`prep/`, `deck/`). Reading 6.
+- [x] M20.6b **Shared faces instead of bonds, per group.** Done 2026-12-12 (ADR-238). Groups A and D. Physics-critical (`prep/`, `deck/`). Reading 6.
   - Changes: `worker/clearfea_worker/prep/` (the share-topology step and conformal meshing of a group), `worker/clearfea_worker/deck/` (no bond inside a group), `verification/cases/`.
   - Implements: SPEC 3.3 (share topology, per group), 7.1 ("Shared faces instead of bonds"), 3.8 rule 2. A group of bodies set to share topology is imprinted and meshed with common nodes on its shared faces, and no bond is written inside it; a group that holds a swept body is refused with the reason, since hex and tet bodies cannot share nodes.
   - Exit: a two-body bar meshed as a group gives the same answer as the one-body bar, within Tier A; the deck of a group has no equation inside it; a group with a hex body is refused with its reason.

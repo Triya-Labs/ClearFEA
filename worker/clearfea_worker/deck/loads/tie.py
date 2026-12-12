@@ -2,8 +2,11 @@
 """Bonds as ties: each node of one face follows the other face where it lies on it (M4.3).
 
 Physics-critical. Each body is meshed on its own (ADR-058), so the two faces of a bond have
-their own nodes. For every bond the user has not removed (ADR-059), the nodes of one face,
-the slave, are tied to the element faces of the other, the master: a slave node's
+their own nodes. Bodies of a share-topology group (M20.6b, SPEC 3.3, 7.1) are meshed with common
+nodes on the faces they share and have no faces to bond between them: no bond is written inside
+a group, and a bond between two bodies that share nodes is refused (`sharing_bodies`). For
+every bond the user has not removed (ADR-059), the nodes of one face, the slave, are tied to the
+element faces of the other, the master: a slave node's
 displacement equals the master surface's displacement at the point closest to it, the
 master nodes' shape functions there times their displacements. The deck writes these as
 *EQUATION lines rather than CalculiX's *TIE, so that the coefficients are known here: CalculiX
@@ -301,6 +304,7 @@ def ties(
     masters: set[int] = set()
     p = mesh.positions
     cells = Cells(mesh)
+    sharing: set[frozenset[int]] | None = None
     for bond in tied_bonds(spec):
         unknown = [f for f in bond.faces if not mesh.faces.get(f)]
         if unknown:
@@ -315,6 +319,15 @@ def ties(
                 f"The bond between faces {bond.faces[0]} and {bond.faces[1]} joins body "
                 f"{slave_body} to itself. Bonds join different bodies; mesh the simulation "
                 "again."
+            )
+        if sharing is None:
+            sharing = sharing_bodies(mesh, cells)
+        if frozenset((slave_body, master_body)) in sharing:
+            raise DeckError(
+                f"The bond between faces {bond.faces[0]} and {bond.faces[1]} joins bodies "
+                f"{min(slave_body, master_body)} and {max(slave_body, master_body)}, which share "
+                "faces and nodes in the mesh (share topology): no bond is written between bodies "
+                "of one group. Remove the bond under Bonds, or mesh the simulation again."
             )
         grid = _Grid(master_patches)
         nodes = sorted({n for patch in slave_patches for n in patch.nodes})
@@ -423,6 +436,20 @@ def tie_heat(ties_: Sequence[Tie], residual: dict[int, float]) -> dict[int, floa
             for term in equation[1:]:
                 out[term.node] = out.get(term.node, 0.0) - term.coefficient * lam
     return dict(sorted(out.items()))
+
+
+def sharing_bodies(mesh: VolumeMesh, cells: Cells | None = None) -> set[frozenset[int]]:
+    """The pairs of bodies whose elements use a node in common: the bodies of a share-topology
+    group, meshed with common nodes on the faces they share (M20.6b, SPEC 3.3, 7.1)."""
+    cells = cells or Cells(mesh)
+    owner: dict[int, int] = {}
+    pairs: set[frozenset[int]] = set()
+    for tag in sorted(mesh.bodies):
+        for node in cells.body_nodes(tag):
+            first = owner.setdefault(node, tag)
+            if first != tag:
+                pairs.add(frozenset((first, tag)))
+    return pairs
 
 
 def body_groups(mesh: VolumeMesh, ties_: Sequence[Tie]) -> list[list[int]]:

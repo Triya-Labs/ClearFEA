@@ -99,6 +99,10 @@ class Case:
     edges: dict[str, Box] = field(default_factory=dict)  # supports on edges (ADR-105)
     #: A STEP file kept in the repository (an example, M19.6a); None to write it with geometry.py.
     step: Path | None = None
+    #: A preparation applied after the import (M20.6b): ``shareTopology``, groups of the import's
+    #: body tags; ``sharedFaces``, the faces of two bodies the preparation must hold; ``equations``,
+    #: the *EQUATION lines the run's deck must hold. None for a case meshed as imported.
+    preparation: dict[str, Any] | None = None
 
 
 #: Tensor components in fields.bin order (result-fields.md): xx, yy, zz, xy, yz, zx.
@@ -281,9 +285,60 @@ def parse_case(raw: dict[str, Any], spec: dict[str, Any], folder: Path) -> Case:
         name: _box(box, unit, f"{folder.name} edge {name}")
         for name, box in raw.get("edges", {}).items()
     }
+    preparation = raw.get("preparation")
+    if preparation is not None:
+        groups = preparation.get("shareTopology")
+        if (
+            not isinstance(groups, list)
+            or not groups
+            or not all(
+                isinstance(g, list) and len(g) >= 2 and all(isinstance(t, int) for t in g)
+                for g in groups
+            )
+            or not isinstance(preparation.get("sharedFaces"), int)
+            or not isinstance(preparation.get("equations"), int)
+            or set(preparation) != {"shareTopology", "sharedFaces", "equations"}
+        ):
+            raise CaseError(
+                f"{folder.name}: preparation gives shareTopology (groups of two or more body tags "
+                "of the import), sharedFaces and equations (whole numbers), and nothing else."
+            )
     return Case(
-        raw["id"], raw["title"], folder, unit, faces, raw["mesh"], checks, allowed, spec, edges
+        raw["id"],
+        raw["title"],
+        folder,
+        unit,
+        faces,
+        raw["mesh"],
+        checks,
+        allowed,
+        spec,
+        edges,
+        preparation=preparation,
     )
+
+
+def share_recipe(case: Case, topology: dict[str, Any]) -> dict[str, Any]:
+    """The prep recipe of a case's preparation (M20.6b): one share-topology step whose groups
+    name the import's bodies by their fingerprints, with the tags as hints (SPEC 3.8 rule 3)."""
+    assert case.preparation is not None
+    bodies = {b["tag"]: b for b in topology["bodies"]}
+
+    def target(tag: int) -> dict[str, Any]:
+        if tag not in bodies or not bodies[tag].get("fingerprint"):
+            raise CaseError(f"{case.id}: preparation names body {tag}, which the import lacks.")
+        fingerprint = bodies[tag]["fingerprint"]
+        return {
+            "tag": tag,
+            "fingerprint": {
+                "centre": fingerprint["centre"],
+                "size": fingerprint["size"],
+                "type": "solid",
+            },
+        }
+
+    groups = [[target(t) for t in group] for group in case.preparation["shareTopology"]]
+    return {"version": 1, "steps": [{"id": "share", "kind": "share_topology", "groups": groups}]}
 
 
 def name_faces(case: Case, topology: dict[str, Any]) -> dict[str, int]:

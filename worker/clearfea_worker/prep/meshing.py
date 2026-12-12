@@ -79,7 +79,14 @@ from .sizing import (
     global_sizes,
     legacy,
 )
-from .sweeping import Methods, engine_methods, linear_rows
+from .sweeping import (
+    Methods,
+    engine_methods,
+    linear_rows,
+    shared_rows,
+    sharing,
+    swept_but_shared,
+)
 
 #: ClearFEA's child that checks the model and runs the engine's mesh worker on it.
 ENGINE = "clearfea_worker.prep.mesh_engine"
@@ -366,6 +373,16 @@ def write_job(
     size of a setup without the sizing set; ``methods``: the method set (M20.8a); ``repair``:
     automatic repair (M20.9b)."""
     sizes = size if isinstance(size, GlobalSizes) else legacy(size)
+    bodies = tuple(b.tag for b in reference.bodies)
+    # Bodies that share faces (share topology, M20.6b) are meshed with tetrahedra: the engine is
+    # never asked to sweep one, and a setup that asks for it is refused (SPEC 7.1), before
+    # anything is written.
+    shared = sharing(reference.faces)
+    asked = methods
+    if methods is not None and shared:
+        if order == 2 and (refusal := swept_but_shared(methods, bodies, shared)) is not None:
+            raise MeshFailure("user_fault", "swept_body_shares_faces", refusal)
+        methods = methods.with_tetrahedra(shared)
     job_dir.mkdir(parents=True, exist_ok=True)
     name = allow.PREPARED_MODEL if prepared else "model.step"
     source = job_dir / name
@@ -385,7 +402,6 @@ def write_job(
     topology_path = job_dir / "topology.json"
     topology_path.write_text(json.dumps(document(reference)), encoding="utf-8")
     edge_lengths = {e.tag: e.length for e in reference.edges or []}
-    bodies = tuple(b.tag for b in reference.bodies)
     engine_input = {
         "source_path": str(source),
         "filename": name,
@@ -454,10 +470,14 @@ def write_job(
     # The method set (M20.8a): the rules ClearFEA holds the engine's sweep to, or, for a linear
     # mesh, each body that asked for hexahedra and why it keeps tetrahedra.
     if sweeps(methods, order, bodies):
-        assert methods is not None
+        assert methods is not None and asked is not None
         ours["sweep"] = methods.config()
-    elif methods is not None and methods.sweeps_any(bodies):
-        ours["kept"] = linear_rows(methods, bodies)
+        if kept := shared_rows(asked, bodies, shared):
+            ours["sweep"]["kept"] = kept
+    elif asked is not None and asked.sweeps_any(bodies):
+        ours["kept"] = (
+            linear_rows(asked, bodies) if order != 2 else shared_rows(asked, bodies, shared)
+        )
     if repair.automatic:
         # The faces between bodies, which no repair moves (SPEC 4.11, Scope).
         ours["repair"] = {
