@@ -158,6 +158,11 @@ export function nextSelectionId(spec: SimulationSpec): string {
   return `selection-${n}`;
 }
 
+/** A saved selection's name from a CAD file's NS_ name: at most 100 characters, as the schema allows. */
+export function cadName(name: string): string {
+  return name.slice(0, 100);
+}
+
 /** What topology.json says of the CAD file's NS_ names (its namedSelections). */
 export type NamedSelectionTopology = Pick<Topology, "namedSelections">;
 
@@ -170,11 +175,13 @@ export function cadSelections(spec: SimulationSpec, topology: NamedSelectionTopo
   const out: SavedSelection[] = [];
   let next = spec;
   for (const named of topology.namedSelections ?? []) {
-    if (have.has(`${named.entity}:${named.name}`)) continue;
-    have.add(`${named.entity}:${named.name}`);
+    // Compared by the name as stored, cut to 100 characters, so a long name is added once.
+    const key = `${named.entity}:${cadName(named.name)}`;
+    if (have.has(key)) continue;
+    have.add(key);
     const selection: SavedSelection = {
       id: nextSelectionId(next),
-      name: named.name.slice(0, 100),
+      name: cadName(named.name),
       entity: named.entity,
       tags: [...new Set(named.tags)].sort((a, b) => a - b),
       origin: "imported",

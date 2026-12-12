@@ -6,7 +6,7 @@
 // scoped by it and deletes it. Saved selection (N) saves what the viewer has selected; From CAD
 // names adds the file's NS_ names that the setup has not yet.
 
-import { type SavedSelection, type SimulationSpec, selectionNouns, selectionUsers, type Topology } from "@clearfea/spec";
+import { cadName, type SavedSelection, type SimulationSpec, selectionNouns, selectionUsers, type Topology } from "@clearfea/spec";
 import { Bookmark, BookmarkPlus, Eye, Tags } from "lucide-react";
 import { TextField } from "../setup/fields";
 import { Notes } from "../setup/ItemPanels";
@@ -37,7 +37,7 @@ export function cadNamesText(topology: Pick<Topology, "namedSelections">, spec: 
   }
   if (named.length === 0) return "The CAD file names no body or face NS_<name>, so it gives no saved selection.";
   const have = new Set((spec.selections ?? []).filter((s) => s.origin === "imported").map((s) => `${s.entity}:${s.name}`));
-  const left = named.filter((n) => !have.has(`${n.entity}:${n.name}`)).length;
+  const left = named.filter((n) => !have.has(`${n.entity}:${cadName(n.name)}`)).length;
   const names = `The CAD file names ${named.length === 1 ? "one selection" : `${named.length} selections`} with NS_`;
   return left === 0 ? `${names}; each is a saved selection already.` : `${names}; ${left === named.length ? "none is" : `${left} ${left === 1 ? "is" : "are"} not`} a saved selection yet.`;
 }
@@ -64,7 +64,7 @@ export function SavedSelectionsPanel({
   const selections = spec.selections ?? [];
   const named = topology.namedSelections ?? [];
   const have = new Set(selections.filter((s) => s.origin === "imported").map((s) => `${s.entity}:${s.name}`));
-  const fromCad = named.some((n) => !have.has(`${n.entity}:${n.name}`));
+  const fromCad = named.some((n) => !have.has(`${n.entity}:${cadName(n.name)}`));
   return (
     <section className="setup-panel" aria-label="Saved selections">
       <h2 className="pane-title">Saved selections</h2>

@@ -153,4 +153,12 @@ describe("NS_ names of the CAD file (SPEC 3.1)", () => {
     expect(added).toEqual([{ id: "selection-1", name: "fixed", entity: "faces", tags: [1, 4], origin: "imported" }]);
     expect(again.selections?.map((s) => s.name)).toEqual(["pin", "fixed"]);
   });
+
+  it("are added once when a name is longer than a saved selection's 100 characters", () => {
+    const long = "x".repeat(130);
+    const topology = { ...named, namedSelections: [{ name: long, entity: "faces" as const, tags: [1] as [number, ...number[]] }] };
+    const first = withCadSelections(emptySimulationSpec("g1", TOPOLOGY), topology);
+    expect(first.added.map((s) => s.name)).toEqual([long.slice(0, 100)]);
+    expect(withCadSelections(first.spec, topology).added).toHaveLength(0);
+  });
 });

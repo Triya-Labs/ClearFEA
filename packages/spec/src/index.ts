@@ -136,6 +136,7 @@ export {
   withFingerprints,
 } from "./fingerprints";
 export {
+  cadName,
   cadSelections,
   itemTags,
   type NamedSelectionTopology,
