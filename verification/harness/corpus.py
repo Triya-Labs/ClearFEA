@@ -1,28 +1,39 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Runs the engine's part corpus through the engine alone (M20.1a, ADR-213; SPEC 19.5).
+"""The engine corpus tier (SPEC 19.5; M20.1a, ADR-213; M20.1b, ADR-241).
 
     cd verification && uv run --project ../worker --locked python -m harness.corpus \
-        [--out DIR] [A01 H03 ...]
+        [--out DIR] [--pilot DIR] [--engine-alone] [--time-limit S] [A01 H03 ...]
 
-Every CAD file of `verification/corpus/manifest.json` (the engine's committed corpus, folded in
-at the same commit as the engine) goes through the engine's own two jobs, each a child process
-started as the engine expects (`python -m mesh0_mesher.worker.<name> <job folder>`, one process
-per job because Gmsh keeps global state): the geometry job, with the engine's default healing,
-and, when it found bodies, the mesh job, with the engine's default mesh settings. Nothing of
-ClearFEA's worker, deck generator or result reader takes part: this is the engine alone, before
-the adapter of M20.2a connects it. The engine's job manager is not folded in (ADR-210 reading 5),
-so a stage that fails here is not retried as the engine's web service would have retried it.
+Every STEP file of the engine's committed corpus (`verification/corpus/manifest.json`), or with
+--pilot every model of the pilot suite fetched into DIR (`python -m harness.pilot fetch`), goes
+through ClearFEA's own adapter, as a user's file does (SPEC 4.9):
 
-It prints a table (part, file, import, bodies, mesh, element types, elements, nodes, quality
-verdict, seconds) and writes it as `results.md` and, with every figure, `results.json` to --out
-(default: a new temporary folder, named on exit). Exit status 0 whatever the rows say: the corpus
-tier compares the rows with a baseline (M20.1b), and a refused import is the expected row for a
-corrupt file.
+- *import*: the import job's two children and their hand-over check, with no healing option on
+  (the import's default), which makes the geometry's first preparation;
+- *preparation*: a prepare job applying that preparation's recipe again (version 1, no step), its
+  three children and their hand-over check; its bodies, faces and edges must be the import's;
+- *mesh*: the mesh job's two children on the first preparation, at SPEC 4.1's defaults (fineness
+  5, Mechanical, quadratic tetrahedra, no repair, one thread and the engine's deterministic mode,
+  so the same commit gives the same mesh), with its quality verdict of SPEC 4.3.
+
+Each job is stopped at --time-limit seconds (the engine's own job limit by default) and the row
+says "time limit". A refusal, a fault and a crash are rows too, with the cause the job names.
+
+With --engine-alone the committed corpus goes through the engine alone instead (M20.1a's run:
+the engine's geometry and mesh jobs as child processes, its default settings, every CAD file of
+the manifest), which is what the engine's own figures were measured with.
+
+It prints the table and writes it as `results.md` and, with every figure, `results.json` to --out
+(default: a new temporary folder, named on exit). Exit status 0 whatever the rows say: the tier
+holds the rows to the baseline with `python -m harness.baseline`, and a refused import is the
+expected row for a corrupt file.
 """
 
 import argparse
+import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -39,10 +50,294 @@ MANIFEST = CORPUS / "manifest.json"
 NOT_CAD = {"settings"}
 #: The engine's own job time limit (its setting `job_timeout_s`).
 TIME_LIMIT_S = 1800
+#: The files the workbench takes (SPEC 3.1): the adapter rows hold these only.
+STEP_SUFFIXES = {".step", ".stp"}
+#: The prep recipe of a first preparation taken without healing (prep-recipe.schema.json).
+FIRST_RECIPE = {"version": 1, "steps": []}
+#: The order of SPEC 4.3's verdicts, best first.
+VERDICTS = ("pass", "warn", "fail")
+
+
+def corpus_files(only: set[str] | None = None) -> list[tuple[str, str, Path]]:
+    """(part id, file key, path) of every CAD file in the manifest, in the manifest's order."""
+    manifest = json.loads(MANIFEST.read_text())
+    out = []
+    for geom in manifest["geometries"]:
+        if only and geom["id"] not in only:
+            continue
+        for key, entry in geom["files"].items():
+            if key not in NOT_CAD:
+                out.append((geom["id"], key, CORPUS / entry["path"]))
+    return out
+
+
+def first_line(text: str) -> str:
+    """The first line of a message, with this checkout's corpus folder taken out."""
+    text = (text or "").replace(f"{CORPUS}/", "").strip()
+    return text.splitlines()[0][:160] if text else ""
+
+
+def cell(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, float):
+        return f"{value:.1f}"
+    return str(value)
+
+
+# ---- through the adapter (M20.1b) ----------------------------------------------------------------
+
+
+@dataclass
+class Stage:
+    """One job of a row: ``outcome`` is ``ok``, ``refused: <cause>`` (the file or setup is the
+    reason), ``fault: <cause>`` (ClearFEA is), ``time limit``, ``differs from the import`` (a
+    preparation whose counts are not the import's) or ``error: <exception>``."""
+
+    outcome: str = ""
+    message: str = ""
+    seconds: float | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.outcome == "ok"
 
 
 @dataclass
 class Row:
+    set: str
+    part: str
+    file: str
+    sha256: str = ""
+    imported: Stage = field(default_factory=Stage)
+    bodies: int | None = None
+    faces: int | None = None
+    edges: int | None = None
+    prepared: Stage | None = None
+    prepared_counts: list[int] | None = None
+    meshed: Stage | None = None
+    elements: int | None = None
+    nodes: int | None = None
+    verdict: str = ""
+    failed_elements: int | None = None
+    warned_elements: int | None = None
+
+    @property
+    def key(self) -> str:
+        return self.file
+
+    @property
+    def seconds(self) -> float:
+        stages = (self.imported, self.prepared, self.meshed)
+        return round(sum(s.seconds or 0.0 for s in stages if s is not None), 1)
+
+
+def outcome_of(exc: BaseException) -> Stage:
+    """The stage a job's exception makes, with the cause the job names."""
+    from clearfea_worker.prep import allow, child
+
+    message = first_line(str(getattr(exc, "message", "") or exc))
+    if isinstance(exc, child.Stopped):
+        return Stage("time limit", "")
+    if isinstance(exc, allow.Refused):
+        return Stage("fault: held_back", message)
+    cause = getattr(exc, "cause", None)
+    if cause is None:
+        return Stage(f"error: {type(exc).__name__}", message)
+    category = getattr(exc, "category", None)
+    fault = category == "platform_fault" or type(exc).__name__ == "PlatformFault"
+    return Stage(f"{'fault' if fault else 'refused'}: {cause}", message)
+
+
+def _timed(limit_s: float):
+    """A deadline ``limit_s`` seconds from now, as a job's ``stopped`` question."""
+    deadline = time.monotonic() + limit_s
+    return lambda: time.monotonic() > deadline
+
+
+def _counts(topology: Path) -> tuple[int, int, int]:
+    data = json.loads(topology.read_text())
+    return len(data["bodies"]), len(data["faces"]), len(data.get("edges") or [])
+
+
+def run_adapter(row: Row, path: Path, work: Path, limit_s: float) -> Row:
+    """Import, prepare and mesh ``path`` through ClearFEA's adapter; fills ``row``."""
+    from clearfea_worker.prep import importing, meshing, preparing
+    from clearfea_worker.prep.sizing import Sizing
+    from clearfea_worker.spec.geometry_schema import Topology
+
+    folder = work / hashlib.sha256(row.key.encode()).hexdigest()[:16]
+    shutil.rmtree(folder, ignore_errors=True)
+    t0 = time.monotonic()
+    try:
+        importing.import_geometry(path, folder / "import", None, stopped=_timed(limit_s))
+        row.imported = Stage("ok")
+    except Exception as exc:  # noqa: BLE001 - every refusal is a row
+        row.imported = outcome_of(exc)
+    row.imported.seconds = round(time.monotonic() - t0, 1)
+    if not row.imported.ok:
+        shutil.rmtree(folder, ignore_errors=True)
+        return row
+    topology = folder / "import" / "topology.json"
+    row.bodies, row.faces, row.edges = _counts(topology)
+
+    t0 = time.monotonic()
+    try:
+        preparing.prepare_geometry(
+            path, folder / "prepare", None, FIRST_RECIPE, stopped=_timed(limit_s)
+        )
+        counts = list(_counts(folder / "prepare" / "topology.json"))
+        row.prepared_counts = counts
+        if counts != [row.bodies, row.faces, row.edges]:
+            row.prepared = Stage(
+                "differs from the import",
+                f"bodies, faces, edges {counts}, the import {[row.bodies, row.faces, row.edges]}",
+            )
+        else:
+            row.prepared = Stage("ok")
+    except Exception as exc:  # noqa: BLE001
+        row.prepared = outcome_of(exc)
+    row.prepared.seconds = round(time.monotonic() - t0, 1)
+    shutil.rmtree(folder / "prepare", ignore_errors=True)
+
+    reference = Topology.model_validate_json(topology.read_bytes())
+    # The unit of the job's messages only: the file's own, or millimetres when it declares none.
+    detected = reference.unit.detected_unit
+    unit = str(getattr(detected, "value", detected) or "mm")
+    t0 = time.monotonic()
+    try:
+        made = meshing.mesh_preparation(
+            path,
+            reference,
+            folder / "mesh",
+            scaling=reference.scaling,
+            size=None,
+            unit=unit,
+            order=2,
+            sizing=Sizing(),
+            stopped=_timed(limit_s),
+        )
+        gate = made.result.quality.gate
+        row.meshed = Stage("ok")
+        row.elements, row.nodes = made.result.elements, made.result.nodes
+        row.verdict = str(getattr(gate.verdict, "value", gate.verdict))
+        row.failed_elements, row.warned_elements = gate.failed_elements, gate.warned_elements
+    except Exception as exc:  # noqa: BLE001
+        row.meshed = outcome_of(exc)
+    row.meshed.seconds = round(time.monotonic() - t0, 1)
+    shutil.rmtree(folder, ignore_errors=True)
+    return row
+
+
+def adapter_files(pilot: Path | None, only: set[str] | None) -> list[tuple[str, str, str, Path]]:
+    """(set, part, file, path) of every file the adapter rows take: the corpus's STEP files, or
+    the fetched pilot models in the fetch list's order."""
+    if pilot is None:
+        return [
+            ("corpus", part, str(path.relative_to(CORPUS)), path)
+            for part, _, path in corpus_files(only)
+            if path.suffix.lower() in STEP_SUFFIXES
+        ]
+    from harness import pilot as pilots
+
+    return [
+        ("pilot", model.id, f"{model.id}.step", pilot / f"{model.id}.step")
+        for model in pilots.models()
+        if not only or model.id in only
+    ]
+
+
+def table(rows: list[Row], light: dict[str, str] | None = None) -> str:
+    """The corpus table of M20.1b's exit: part, import, preparation, mesh, verdict, time, and the
+    light lane when ``light`` (key to its cell) is given."""
+    columns = ["Part", "File", "Import", "Bodies / faces", "Preparation", "Mesh", "Elements"]
+    columns += ["Verdict (failed / warned)", "Time s"]
+    if light is not None:
+        columns.append("Light lane")
+    lines = ["| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
+    for r in rows:
+        counts = f"{r.bodies} / {r.faces}" if r.bodies is not None else ""
+        verdict = r.verdict and f"{r.verdict} ({r.failed_elements} / {r.warned_elements})"
+        cells = [r.part, r.file, r.imported.outcome, counts]
+        cells += [r.prepared.outcome if r.prepared else "", r.meshed.outcome if r.meshed else ""]
+        cells += [f"{r.elements:,}" if r.elements else "", verdict, r.seconds]
+        if light is not None:
+            cells.append(light.get(r.key, ""))
+        lines.append("| " + " | ".join(cell(c).replace("|", "/") for c in cells) + " |")
+    return "\n".join(lines)
+
+
+def totals(rows: list[Row]) -> str:
+    imported = sum(r.imported.ok for r in rows)
+    prepared = sum(bool(r.prepared and r.prepared.ok) for r in rows)
+    meshed = sum(bool(r.meshed and r.meshed.ok) for r in rows)
+    verdicts = {v: sum(r.verdict == v for r in rows) for v in VERDICTS}
+    by_verdict = ", ".join(f"{v} {n}" for v, n in verdicts.items() if n)
+    seconds = sum(r.seconds for r in rows)
+    return (
+        f"{len(rows)} files: {imported} imported, {prepared} prepared, {meshed} meshed"
+        f" (verdicts: {by_verdict or 'none'}); {seconds:.0f} s in the jobs"
+    )
+
+
+def row_from(data: dict[str, Any]) -> Row:
+    """A Row from its results.json form."""
+    data = dict(data)
+    for name in ("imported", "prepared", "meshed"):
+        if data.get(name) is not None:
+            data[name] = Stage(**data[name])
+    return Row(**data)
+
+
+def read_rows(results: Path) -> list[Row]:
+    return [row_from(r) for r in json.loads(results.read_text())["rows"]]
+
+
+def run_through_adapter(args: argparse.Namespace, out: Path) -> int:
+    files = adapter_files(args.pilot, set(args.parts) or None)
+    if not files:
+        print("No file matches.", file=sys.stderr)
+        return 2
+    rows = []
+    started = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="clearfea-corpus-jobs-") as work:
+        for n, (kind, part, name, path) in enumerate(files, 1):
+            row = Row(set=kind, part=part, file=name)
+            if not path.exists():
+                row.imported = Stage("missing", "the file was not fetched")
+            else:
+                row.sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
+                run_adapter(row, path, Path(work), args.time_limit)
+            rows.append(row)
+            stages = [row.imported, row.prepared, row.meshed]
+            state = row.verdict or next((s.outcome for s in stages if s and not s.ok), "")
+            print(f"[{n}/{len(files)}] {name}: {state} ({row.seconds:.1f} s)", flush=True)
+    summary = totals(rows)
+    title = "Pilot models" if args.pilot else "Engine corpus"
+    md = f"# {title}, through the adapter\n\n{summary}\n\n{table(rows)}\n"
+    (out / "results.md").write_text(md)
+    document = {
+        "kind": "adapter",
+        "set": "pilot" if args.pilot else "corpus",
+        "narrowed": bool(args.parts),
+        "summary": summary,
+        "time_limit_s": args.time_limit,
+        "cpus": os.cpu_count(),
+        "wall_s": round(time.monotonic() - started, 1),
+        "rows": [asdict(r) for r in rows],
+    }
+    (out / "results.json").write_text(json.dumps(document, indent=1) + "\n")
+    print()
+    print(md)
+    print(f"Results in {out}")
+    return 0
+
+
+# ---- the engine alone (M20.1a) -------------------------------------------------------------------
+
+
+@dataclass
+class EngineRow:
     part: str
     file: str
     imported: bool = False
@@ -57,19 +352,6 @@ class Row:
     nodes: int | None = None
     verdict: str = ""
     mesh_s: float | None = None
-
-
-def corpus_files(only: set[str] | None = None) -> list[tuple[str, str, Path]]:
-    """(part id, file key, path) of every CAD file in the manifest, in the manifest's order."""
-    manifest = json.loads(MANIFEST.read_text())
-    out = []
-    for geom in manifest["geometries"]:
-        if only and geom["id"] not in only:
-            continue
-        for key, entry in geom["files"].items():
-            if key not in NOT_CAD:
-                out.append((geom["id"], key, CORPUS / entry["path"]))
-    return out
 
 
 def run_job(
@@ -108,17 +390,14 @@ def run_job(
     return final, seconds
 
 
-def first_line(text: str) -> str:
-    """The first line of an engine message, with this checkout's corpus folder taken out."""
-    text = (text or "").replace(f"{CORPUS}/", "").strip()
-    return text.splitlines()[0][:160] if text else ""
-
-
-def run_part(part: str, key: str, path: Path, work: Path, limit_s: int) -> Row:
+def run_engine(
+    part: str, name: str, path: Path, job: Path, limit_s: int
+) -> tuple[EngineRow, dict[str, Any]]:
+    """``path`` through the engine's geometry job and, when it found bodies, its mesh job, with
+    the engine's default settings; the row and the mesh job's result summary."""
     from mesh0_mesher.models import HealingSettings, MeshSettings
 
-    row = Row(part=part, file=str(path.relative_to(CORPUS)))
-    job = work / f"{part}-{key}"
+    row = EngineRow(part=part, file=name)
     geo_out = job / "geometry"
     result, row.import_s = run_job(
         "geometry_worker",
@@ -135,12 +414,12 @@ def run_part(part: str, key: str, path: Path, work: Path, limit_s: int) -> Row:
     )
     if result.get("event") != "result":
         row.import_error = first_line(result.get("error", ""))
-        return row
+        return row, {}
     row.imported = True
     stats = result.get("stats") or {}
     row.bodies, row.faces = stats.get("bodies"), stats.get("faces")
     if not row.bodies:
-        return row
+        return row, {}
     topo = json.loads((geo_out / "topology.json").read_text())
     result, row.mesh_s = run_job(
         "mesh_worker",
@@ -162,24 +441,21 @@ def run_part(part: str, key: str, path: Path, work: Path, limit_s: int) -> Row:
     if result.get("event") != "result":
         row.meshed = False
         row.mesh_error = first_line(result.get("error", ""))
-        return row
+        return row, {}
     summary = result.get("summary") or {}
     row.meshed = True
     row.element_counts = summary.get("element_counts") or {}
     row.elements, row.nodes = summary.get("num_elements"), summary.get("num_nodes")
     row.verdict = (summary.get("gates") or {}).get("verdict", "")
+    return row, summary
+
+
+def run_part(part: str, key: str, path: Path, work: Path, limit_s: int) -> EngineRow:
+    row, _ = run_engine(part, str(path.relative_to(CORPUS)), path, work / f"{part}-{key}", limit_s)
     return row
 
 
-def cell(value: Any) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, float):
-        return f"{value:.1f}"
-    return str(value)
-
-
-def table(rows: list[Row]) -> str:
+def engine_table(rows: list[EngineRow]) -> str:
     columns = ["Part", "File", "Import", "Bodies", "Mesh", "Element types", "Elements", "Nodes"]
     columns += ["Verdict", "Import s", "Mesh s"]
     lines = ["| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
@@ -196,7 +472,7 @@ def table(rows: list[Row]) -> str:
     return "\n".join(lines)
 
 
-def totals(rows: list[Row]) -> str:
+def engine_totals(rows: list[EngineRow]) -> str:
     imported = sum(r.imported for r in rows)
     meshed = sum(bool(r.meshed) for r in rows)
     tried = sum(r.meshed is not None for r in rows)
@@ -212,16 +488,7 @@ def totals(rows: list[Row]) -> str:
     )
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
-    )
-    parser.add_argument("parts", nargs="*", help="part ids such as A01 H03 (default: all)")
-    parser.add_argument("--out", type=Path, help="folder for results.md and results.json")
-    parser.add_argument("--time-limit", type=int, default=TIME_LIMIT_S, help="seconds per job")
-    args = parser.parse_args(argv)
-    out = args.out or Path(tempfile.mkdtemp(prefix="clearfea-corpus-"))
-    out.mkdir(parents=True, exist_ok=True)
+def run_engine_alone(args: argparse.Namespace, out: Path) -> int:
     files = corpus_files(set(args.parts) or None)
     if not files:
         print("No corpus file matches.", file=sys.stderr)
@@ -236,16 +503,40 @@ def main(argv: list[str] | None = None) -> int:
                 "refused" if not row.imported else row.mesh_error or "no bodies"
             )
             print(f"[{n}/{len(files)}] {row.file}: {state} ({took:.1f} s)", flush=True)
-    summary = totals(rows)
-    md = f"# Engine corpus, the engine alone\n\n{summary}\n\n{table(rows)}\n"
+    summary = engine_totals(rows)
+    md = f"# Engine corpus, the engine alone\n\n{summary}\n\n{engine_table(rows)}\n"
     (out / "results.md").write_text(md)
     (out / "results.json").write_text(
-        json.dumps({"summary": summary, "rows": [asdict(r) for r in rows]}, indent=2) + "\n"
+        json.dumps(
+            {"kind": "engine", "summary": summary, "rows": [asdict(r) for r in rows]}, indent=2
+        )
+        + "\n"
     )
     print()
     print(md)
     print(f"Results in {out}")
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
+    parser.add_argument("parts", nargs="*", help="part or model ids such as A01 H03 (default: all)")
+    parser.add_argument("--out", type=Path, help="folder for results.md and results.json")
+    parser.add_argument("--pilot", type=Path, help="the folder the pilot models were fetched to")
+    parser.add_argument(
+        "--engine-alone", action="store_true", help="the committed corpus through the engine alone"
+    )
+    parser.add_argument("--time-limit", type=int, default=TIME_LIMIT_S, help="seconds per job")
+    args = parser.parse_args(argv)
+    if args.engine_alone and args.pilot:
+        parser.error("--engine-alone runs the committed corpus; the pilot's is harness.pilot")
+    out = args.out or Path(tempfile.mkdtemp(prefix="clearfea-corpus-"))
+    out.mkdir(parents=True, exist_ok=True)
+    if args.engine_alone:
+        return run_engine_alone(args, out)
+    return run_through_adapter(args, out)
 
 
 if __name__ == "__main__":

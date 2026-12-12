@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Single entry point for ClearFEA.
 
-.PHONY: help dev install spec spec-check test test-ts test-py lint format clean worker-image verify e2e kill-check corpus
+.PHONY: help dev install spec spec-check test test-ts test-py lint format clean worker-image verify e2e kill-check corpus pilot
 
 help:
 	@echo "make install   install TypeScript (pnpm) and Python (uv) dependencies"
@@ -11,7 +11,8 @@ help:
 	@echo "make verify    verification cases through a fresh API and worker (VERIFY_TIER=full, CASES=\"V-01\")"
 	@echo "make e2e       browser end-to-end tests (Playwright) through a fresh API, worker and web app"
 	@echo "make kill-check  kill a solve container from outside and check its job is re-queued and finishes"
-	@echo "make corpus    the engine alone: its unit tests, the corpus checks and the corpus run (CORPUS_OUT=dir)"
+	@echo "make corpus    the corpus tier: the engine's tests and the corpus through the adapter, held to its baseline (CORPUS_OUT=dir)"
+	@echo "make pilot     the corpus tier's pilot models, fetched, through the adapter and the engine alone (hours)"
 	@echo "make lint      lint only"
 	@echo "make format    format Python code"
 	@echo "make clean     remove installed dependencies and caches"
@@ -72,20 +73,39 @@ e2e:
 kill-check:
 	CLEARFEA_BUILD_CA=$(BUILD_CA) infra/kill-check.sh
 
-# The engine's corpus tier, the engine alone (M20.1a, ADR-213): the engine's unit tests, the
-# corpus's own checks, then every corpus file through the engine's geometry and mesh jobs, written
-# to results.md and results.json in CORPUS_OUT (default: a temporary folder it names). It also
-# imports all 53 verification cases and examples through the adapter and compares them with Gmsh's
-# own import (M20.2a, ADR-215; make test compares nine of them).
-# CORPUS_PARTS="A01 H03" narrows the run. Needs Gmsh's system libraries on the host (no Docker).
+# The engine's corpus tier (M20.1a, ADR-213; M20.1b, ADR-241): the engine's unit tests, every
+# verification case and example imported through the adapter against Gmsh's own import (M20.2a,
+# ADR-215; make test compares nine), the corpus's own checks, then every corpus STEP file through
+# the adapter's import, prepare and mesh jobs, written to results.md and results.json in
+# CORPUS_OUT (default: a temporary folder it names) and held to verification/corpus/baseline.json.
+# CORPUS_PARTS="A01 H03" narrows the run. Needs Gmsh's system libraries on the host (no Docker);
+# `ccx` on the path runs the engine's eleven tests that need CalculiX.
 corpus:
-	@status=0; \
+	@status=0; out=$$(realpath -m "$${CORPUS_OUT:-$$(mktemp -d -t clearfea-corpus-XXXXXX)}"); \
 	uv run --directory worker --locked pytest -q -p no:cacheprovider tests/mesh0 || status=1; \
 	CLEARFEA_IMPORT_ALL=1 uv run --directory worker --locked pytest -q -p no:cacheprovider \
 	  tests/test_import_through_the_engine.py || status=1; \
 	(cd verification && uv run --project ../worker --locked pytest -q -p no:cacheprovider corpus) || status=1; \
 	(cd verification && uv run --project ../worker --locked python -m harness.corpus \
-	  $(if $(CORPUS_OUT),--out $(CORPUS_OUT)) $(CORPUS_PARTS)) || status=1; \
+	  --out "$$out" $(CORPUS_PARTS)) || status=1; \
+	(cd verification && uv run --project ../worker --locked python -m harness.baseline "$$out") || status=1; \
+	exit $$status
+
+# The pilot models of the corpus tier (M20.1b, ADR-241): the 62 models fetched by their pinned
+# sources and hashes into PILOT_MODELS (default: a temporary folder; never commit them), through
+# the adapter and through the engine alone with its own deck and CalculiX (`ccx` on the path),
+# held to the baseline. Hours on four cores: the phase-end run does it on GitHub.
+pilot:
+	@status=0; models=$$(realpath -m "$${PILOT_MODELS:-$$(mktemp -d -t clearfea-pilot-models-XXXXXX)}"); \
+	out=$$(realpath -m "$${PILOT_OUT:-$$(mktemp -d -t clearfea-pilot-XXXXXX)}"); \
+	(cd verification && uv run --project ../worker --locked python -m harness.pilot fetch \
+	  --out "$$models") || exit 1; \
+	(cd verification && uv run --project ../worker --locked python -m harness.corpus \
+	  --pilot "$$models" --out "$$out/adapter" --time-limit 600) || status=1; \
+	(cd verification && uv run --project ../worker --locked python -m harness.pilot engine \
+	  --models "$$models" --out "$$out/engine" --time-limit 600) || status=1; \
+	(cd verification && uv run --project ../worker --locked python -m harness.baseline \
+	  "$$out/adapter" "$$out/engine") || status=1; \
 	exit $$status
 
 comma := ,
