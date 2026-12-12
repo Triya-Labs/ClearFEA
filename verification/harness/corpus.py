@@ -298,8 +298,34 @@ def run_through_adapter(args: argparse.Namespace, out: Path) -> int:
     if not files:
         print("No file matches.", file=sys.stderr)
         return 2
-    rows = []
+    rows: list[Row] = []
     started = time.monotonic()
+    title = "Pilot models" if args.pilot else "Engine corpus"
+
+    def write(finished: bool) -> str:
+        """The results so far, written after every part, so a pass that is stopped (the light
+        lane's memory limit, the job's time limit) still leaves what it did and says so."""
+        summary = totals(rows)
+        md = f"# {title}, through the adapter\n\n{summary}\n\n{table(rows)}\n"
+        if not finished:
+            md += f"\nStopped after {len(rows)} of {len(files)} files.\n"
+        (out / "results.md").write_text(md)
+        document = {
+            "kind": "adapter",
+            "set": "pilot" if args.pilot else "corpus",
+            "narrowed": bool(args.parts),
+            "finished": finished,
+            "files": len(files),
+            "summary": summary,
+            "time_limit_s": args.time_limit,
+            "cpus": os.cpu_count(),
+            "wall_s": round(time.monotonic() - started, 1),
+            "rows": [asdict(r) for r in rows],
+        }
+        (out / "results.json").write_text(json.dumps(document, indent=1) + "\n")
+        return md
+
+    write(finished=False)
     with tempfile.TemporaryDirectory(prefix="clearfea-corpus-jobs-") as work:
         for n, (kind, part, name, path) in enumerate(files, 1):
             row = Row(set=kind, part=part, file=name)
@@ -312,21 +338,8 @@ def run_through_adapter(args: argparse.Namespace, out: Path) -> int:
             stages = [row.imported, row.prepared, row.meshed]
             state = row.verdict or next((s.outcome for s in stages if s and not s.ok), "")
             print(f"[{n}/{len(files)}] {name}: {state} ({row.seconds:.1f} s)", flush=True)
-    summary = totals(rows)
-    title = "Pilot models" if args.pilot else "Engine corpus"
-    md = f"# {title}, through the adapter\n\n{summary}\n\n{table(rows)}\n"
-    (out / "results.md").write_text(md)
-    document = {
-        "kind": "adapter",
-        "set": "pilot" if args.pilot else "corpus",
-        "narrowed": bool(args.parts),
-        "summary": summary,
-        "time_limit_s": args.time_limit,
-        "cpus": os.cpu_count(),
-        "wall_s": round(time.monotonic() - started, 1),
-        "rows": [asdict(r) for r in rows],
-    }
-    (out / "results.json").write_text(json.dumps(document, indent=1) + "\n")
+            write(finished=n == len(files))
+    md = write(finished=True)
     print()
     print(md)
     print(f"Results in {out}")

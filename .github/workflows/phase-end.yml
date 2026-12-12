@@ -173,12 +173,14 @@ jobs:
         working-directory: verification
         run: uv run --project ../worker --locked python -m harness.corpus --out "$RUNNER_TEMP/corpus"
       # A transient scope of its own holds the run, its children and their children to the light
-      # lane's limits, as Docker holds a job container (the same cgroup settings).
+      # lane's limits, as Docker holds a job container (the same cgroup settings). On a kill for
+      # memory the kernel takes the largest process, a job's child, and the scope goes on, as a
+      # container does (systemd would otherwise stop the whole scope: OOMPolicy's default).
       - name: The corpus inside the light lane (one CPU, 4 GB, no swap)
         working-directory: verification
         run: |
           sudo -E systemd-run --scope --quiet --collect \
-            -p MemoryMax=4G -p MemorySwapMax=0 -p CPUQuota=100% \
+            -p MemoryMax=4G -p MemorySwapMax=0 -p CPUQuota=100% -p OOMPolicy=continue \
             -- sudo -E -u "$USER" env "PATH=$PATH" "HOME=$HOME" bash -c '
               echo "cgroup $(cut -d: -f3 /proc/self/cgroup): memory.max $(cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max), cpu.max $(cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/cpu.max)"
               uv run --project ../worker --locked python -m harness.corpus --out "$1"

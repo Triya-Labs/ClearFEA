@@ -274,3 +274,27 @@ def test_the_engine_alone_figure_may_move_by_its_allowance():
         "pilot figure (engine alone): 45 solvable, was 48"
     ]
     assert baseline.compare_figure(figure(49), figure(48))[1] != []
+
+
+def test_a_pass_stopped_part_way_is_worse_and_never_written(tmp_path):
+    row = json.loads(json.dumps(baseline.record(adapter_row())))
+    whole = {"kind": "adapter", "set": "corpus", "narrowed": False, "summary": "s"}
+    rows = [json.loads(json.dumps(corpus.asdict(adapter_row())))]
+    full, light = tmp_path / "full", tmp_path / "light"
+    full.mkdir()
+    (full / "results.json").write_text(json.dumps(whole | {"finished": True, "rows": rows}))
+    file = tmp_path / "baseline.json"
+    file.write_text(json.dumps({"corpus": {"A/A01_cube_100.step": row}}))
+    assert baseline.main([str(full), "--baseline", str(file)]) == 0
+    assert baseline.stopped({"finished": True, "rows": []}, "x") is None
+    assert baseline.stopped({"rows": []}, "x") is None
+    # The light pass left nothing (killed before its first row was written).
+    args = [str(full), "--light", str(light), "--baseline", str(file)]
+    assert baseline.main(args) == 1
+    assert baseline.main([*args, "--write"]) == 2
+    light.mkdir()
+    (light / "results.json").write_text(
+        json.dumps(whole | {"finished": False, "files": 55, "rows": []})
+    )
+    assert "stopped after 0 of 55 files" in baseline.stopped(baseline.load(light), "light")
+    assert baseline.main(args) == 1

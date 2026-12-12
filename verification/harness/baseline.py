@@ -174,6 +174,17 @@ def load(results_dir: Path) -> dict[str, Any]:
     return json.loads((results_dir / "results.json").read_text())
 
 
+def stopped(document: dict[str, Any], what: str) -> str | None:
+    """Why a run left only part of its rows, or None when it finished: a pass stopped by a
+    limit (the light lane's memory, the job's time) holds every row worse than it should."""
+    if document.get("finished", True):
+        return None
+    return (
+        f"{what} stopped after {len(document['rows'])} of {document.get('files', '?')} files: "
+        "the rest were not run"
+    )
+
+
 def adapter_records(
     document: dict[str, Any], light: dict[str, Any] | None
 ) -> tuple[list[corpus.Row], dict[str, dict[str, Any]], dict[str, str] | None]:
@@ -215,7 +226,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     baseline = json.loads(args.baseline.read_text()) if args.baseline.exists() else {}
-    light = load(args.light) if args.light else None
+    light = None
+    unfinished: list[str] = []
+    if args.light:
+        if (args.light / "results.json").exists():
+            light = load(args.light)
+        else:
+            light = {"rows": [], "finished": False, "files": "?"}
+        if why := stopped(light, "the corpus inside the light lane"):
+            unfinished.append(why)
     sections: list[tuple[str, str]] = []
     worse: list[str] = []
     better: list[str] = []
@@ -223,6 +242,8 @@ def main(argv: list[str] | None = None) -> int:
     written: dict[str, Any] = {}
     for folder in args.results:
         document = load(folder)
+        if why := stopped(document, str(folder)):
+            unfinished.append(why)
         if document["kind"] == "engine-pilot":
             records = engine_records(document)
             written["pilot_engine"] = records
@@ -255,7 +276,11 @@ def main(argv: list[str] | None = None) -> int:
         better += b
         notes += n
 
+    worse = unfinished + worse
     if args.write:
+        if unfinished:
+            print("Not written: " + "; ".join(unfinished), file=sys.stderr)
+            return 2
         recorded = {**baseline}
         recorded.update(written)
         recorded["comment"] = (
