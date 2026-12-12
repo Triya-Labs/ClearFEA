@@ -17,7 +17,10 @@ step's options), and then each step is applied in order:
   with common nodes and never bonded (SPEC 3.3, 7.1; M20.6b, ADR-238); a group refuses bodies
   that overlap, that lie on each other within the bond tolerance where they do not meet exactly,
   that touch no other body of the group, and a body in two groups;
-- suppress body: the bodies leave the model.
+- suppress body: the bodies leave the model;
+- leave loose faces (M20.22, ADR-243): the faces of the file in no solid, which the model as read
+  already lacks, are left out by the user's choice; the model is unchanged, and the step fails
+  when the file has no such face. The check of the preparation then blocks on them no more.
 
 After every step the model is written as a BREP file and read again by the engine's own route,
 which numbers its entities in order and verifies the hand-over: the model a step acts on is
@@ -44,15 +47,18 @@ from ..spec.geometry_schema import UnitReading
 from ..spec.prep_recipe_schema import (
     HealStep,
     ImprintStep,
+    LeaveLooseFacesStep,
     PrepRecipe,
     RecipeTarget,
     ShareTopologyStep,
     SplitStep,
     SuppressBodyStep,
 )
+from . import kernel_facts
 from .child import emit
 from .handover import RTOL
 from .recipe import WORDS, find
+from .report import left_out
 
 #: The adapter's input to this child, in the job folder.
 APPLY_INPUT = "prepare.json"
@@ -580,6 +586,32 @@ def apply(job_dir: Path) -> dict[str, Any]:
             diagonal = _diagonal(gmsh)
             before = found_rows(rows)
             start = {"before": counts(rows), "volumeBefore": volume(rows)}
+            if isinstance(step, LeaveLooseFacesStep):
+                # The model already lacks them: the step records the choice and changes nothing.
+                n = left_out(
+                    kernel_facts.loose_faces(Path(document["source_path"])),
+                    healing["before"]["bodies"],
+                    healing["before"]["faces"],
+                    healing["after"]["faces"],
+                )
+                if n == 0:
+                    failed = StepFailed(
+                        "every face of the file belongs to a solid, so there are no loose faces "
+                        "to leave out."
+                    )
+                    outcomes.append(_outcome(step, "failed", message=failed.message, **start))
+                    continue
+                outcomes.append(
+                    _outcome(
+                        step,
+                        "applied",
+                        after=counts(rows),
+                        volumeAfter=volume(rows),
+                        leftOut=n,
+                        **start,
+                    )
+                )
+                continue
             try:
                 origin, extra = APPLY[step.kind](gmsh, step, before, diagonal, engine.get(step.id))
             except StepFailed as error:
@@ -650,7 +682,8 @@ def apply(job_dir: Path) -> dict[str, Any]:
         "healing": healing,
         "facts_scale": facts_scale,
         "rows": rows,
-        "changed": bool(steps),
+        # Leaving loose faces out changes nothing in the model (ADR-243).
+        "changed": any(not isinstance(s, LeaveLooseFacesStep) for s in steps),
     }
     (job_dir / APPLIED).write_text(json.dumps(record), encoding="utf-8")
     return {"steps": len(outcomes), **summary}

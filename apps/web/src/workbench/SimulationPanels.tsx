@@ -35,11 +35,18 @@ function useProblem(onSignedOut: (problem: string) => void) {
   return { problem, check };
 }
 
+/** Where a new simulation on a geometry is set up, and why it cannot be (null when it can). */
+export interface NewOn {
+  block: string | null;
+  /** The preparation it is set up on, when not the geometry's first. */
+  preparationId?: string;
+}
+
 export function SimulationsPanel({
   simulations,
   geometries,
   shownGeometryId,
-  blockOf = async () => null,
+  newOn = async () => ({ block: null }),
   onOpen,
   onCreated,
   onSignedOut,
@@ -49,10 +56,11 @@ export function SimulationsPanel({
   /** The geometry the new simulation is offered on first. */
   shownGeometryId: string | null;
   /**
-   * Why a simulation cannot be set up on a geometry: an error of its geometry check (SPEC 3.2,
-   * M20.10a); null when it can.
+   * Where a new simulation on a geometry is set up: the preparation, when not the first (its
+   * current one, M20.22), and why it cannot be, an error of that preparation's geometry check
+   * (SPEC 3.2, M20.10a); `block` is null when it can.
    */
-  blockOf?: (geometryId: string) => Promise<string | null>;
+  newOn?: (geometryId: string) => Promise<NewOn>;
   onOpen: (id: string) => void;
   onCreated: (simulation: SimulationView) => void;
   onSignedOut: (problem: string) => void;
@@ -66,26 +74,34 @@ export function SimulationsPanel({
   const { problem, check } = useProblem(onSignedOut);
   const geometryName = (id: string) => geometries.find((g) => g.id === id)?.name ?? "a geometry no longer listed";
   // The geometry chosen is asked whether its check stops a simulation; until the answer, it does not.
-  const [block, setBlock] = useState<{ id: string; reason: string | null } | null>(null);
-  const blockRef = useRef(blockOf);
-  blockRef.current = blockOf;
+  const [block, setBlock] = useState<({ id: string } & NewOn) | null>(null);
+  const newOnRef = useRef(newOn);
+  newOnRef.current = newOn;
   useEffect(() => {
     if (geometryId === "") return;
     let current = true;
-    void blockRef.current(geometryId).then((reason) => {
-      if (current) setBlock({ id: geometryId, reason });
+    void newOnRef.current(geometryId).then((on) => {
+      if (current) setBlock({ id: geometryId, ...on });
     });
     return () => {
       current = false;
     };
   }, [geometryId]);
-  const blocked = block !== null && block.id === geometryId ? block.reason : null;
+  const answered = block !== null && block.id === geometryId ? block : null;
+  const blocked = answered?.block ?? null;
 
   async function create(event: FormEvent) {
     event.preventDefault();
     if (geometryId === "" || name.trim() === "" || blocked !== null) return;
     setBusy(true);
-    const created = check(await createSimulation(geometryId, name.trim()));
+    // Not before the answer, which names the preparation it is set up on.
+    const on = answered ?? (await newOnRef.current(geometryId));
+    if (on.block !== null) {
+      setBusy(false);
+      setBlock({ id: geometryId, ...on });
+      return;
+    }
+    const created = check(await createSimulation(geometryId, name.trim(), on.preparationId));
     setBusy(false);
     if (created !== null) onCreated(created);
   }

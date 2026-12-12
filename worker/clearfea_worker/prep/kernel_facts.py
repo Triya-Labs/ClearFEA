@@ -185,10 +185,21 @@ def compare(
     )
 
 
-def read(path: Path, scale: float, *, changed: bool = False) -> KernelFacts:
+def loose_faces(path: Path) -> int:
+    """The faces of the STEP file at ``path`` that belong to no solid (a prepare job's step Leave
+    loose faces out, M20.22, ADR-243): the kernel's own count, as the check report's."""
+    from mesh0_mesher.geometry_kernel import shapes
+
+    return _loose_faces(shapes.read_step(str(path)))
+
+
+def read(
+    path: Path, scale: float, *, changed: bool = False, loose_left_out: bool = False
+) -> KernelFacts:
     """The kernel's facts of the STEP file at ``path``; ``scale`` takes the kernel's millimetres
     to the model's metres. ``changed``: a prepare job's recipe changed the model after the file
-    was read (M20.3b), so the validation properties are not compared with it."""
+    was read (M20.3b), so the validation properties are not compared with it. ``loose_left_out``:
+    its recipe leaves the file's loose faces out (M20.22, ADR-243)."""
     from mesh0_mesher.geometry_kernel import shapes
 
     validation = None
@@ -211,4 +222,5 @@ def read(path: Path, scale: float, *, changed: bool = False) -> KernelFacts:
         validation=validation,
         validation_compared=compared,
         changed=changed,
+        loose_left_out=loose_left_out,
     )

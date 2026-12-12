@@ -35,6 +35,7 @@ export const STEP_NAMES: Readonly<Record<PrepStep["kind"], string>> = {
   suppress_body: "Suppress body",
   face_split: "Split faces",
   scale: "Scale",
+  leave_loose_faces: "Leave loose faces out",
 };
 
 /** What the first preparation is called beside its number: the model as the import made it. */

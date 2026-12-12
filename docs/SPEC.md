@@ -331,7 +331,7 @@ Pipeline on import: STEP shape processing (OCCT applies a ShapeFix sequence afte
 | Check | Default threshold | Severity | Action offered |
 |---|---|---|---|
 | Invalid shape (BRepCheck) | – | Error (blocks) | Heal (ShapeFix_Shape); Re-upload |
-| Open sheet / free edges | any | Error (blocks in Phase 0; sheets allowed in Phase 1 shell route) | Sew & close; Convert to shell (Phase 1) |
+| Open sheet / free edges | any | Error (blocks in Phase 0; sheets allowed in Phase 1 shell route) | Sew & close (a file of surfaces only); Leave the loose faces out (faces in no solid beside solids: a step of a new preparation, after which that preparation's check no longer blocks on them, ADR-243); Convert to shell (Phase 1) |
 | Small edges | < 0.1% of bbox diagonal **[inferred]** | Warning | Drop small edges (ShapeFix_Wireframe) |
 | Small / sliver faces | area < 1e-6 × bbox² **[inferred]** | Warning | Remove spot/strip faces (ShapeFix_FixSmallFace) |
 | Model tolerance | max tolerance stored; warn at mesh time if element size < tolerance (SimScale's documented failure mode ([SimScale: find CAD faults](https://www.simscale.com/knowledge-base/how-to-find-faults-in-the-cad-model-2/))) | Warning | – |
@@ -339,7 +339,7 @@ Pipeline on import: STEP shape processing (OCCT applies a ShapeFix sequence afte
 | Gaps between bodies | user max distance (default 0.1 mm) | Info/Warning | Highlight; Move face (Phase 1) |
 | Validation-property mismatch | >0.5% | Warning | – |
 
-Every auto-fix shows before/after counts and is undoable. Blocking only on invalid shapes and open sheets follows the vendor consensus that small faces and interferences are mesh-time problems, not import blockers.
+Every auto-fix shows before/after counts and is undoable. Blocking only on invalid shapes and open sheets follows the vendor consensus that small faces and interferences are mesh-time problems, not import blockers. The block reads the check of the preparation a new simulation is set up on, the geometry's current one (3.8 rule 8): leaving the loose faces out lifts it only there, the solids unchanged, and a body whose own shell is open still blocks (ADR-243).
 
 ### 3.3 Preprocessing operations
 
@@ -433,13 +433,13 @@ Until now a simulation pointed straight at an uploaded geometry, and nothing cou
 Rules:
 
 1. **Every geometry has a first preparation**, made by the import job: the recipe holds only the healing options, and the result is the model as imported. A user who never prepares anything sees no difference from today.
-2. **The recipe holds geometry-changing steps only**: heal, split, imprint, share-topology groups, defeature, merge faces, collapse edges, suppress body. Mesh settings (sizes, method per body, blocks, repair) do not change the model and stay in the simulation's mesh settings.
+2. **The recipe holds geometry-changing steps only**: heal, split, imprint, share-topology groups, defeature, merge faces, collapse edges, suppress body, and leaving the file's loose faces out (3.2, ADR-243). Mesh settings (sizes, method per body, blocks, repair) do not change the model and stay in the simulation's mesh settings.
 3. **The recipe is a versioned JSON document** (`prep-recipe.schema.json` in `packages/spec`, version 1), generated into TypeScript and Pydantic like every other shared shape. Each step names its targets by fingerprint, with the tag only as a hint. Unknown step kinds, unknown fields and other versions are refused, so a recipe is never half-understood.
 4. **Applying a recipe is a `prepare` job** in a Light slot. It draws no solver time. Every step can be previewed before it is applied, with before and after counts of bodies, faces and edges, and what the step would remove shown in the viewer.
 5. **Tags are valid inside one preparation**, for the pinned engine versions. The mesh job loads the preparation's model and verifies it against the stored topology before meshing, as the import check does today.
 6. **A new preparation never silently changes a simulation.** When a simulation already has loads, supports, bonds, selections or mesh controls and the user changes the recipe, the re-mapping rules of 3.4 apply: matched by name, then by tag where the step left an entity untouched, then by fingerprint; a mapping report lists Matched, Ambiguous and Unmatched; the simulation moves to the new preparation only when the user accepts the report, and the old preparation stays.
 7. **A recipe can be replayed** on a new upload of revised CAD, because its targets are fingerprints. Replaying onto a new file is the "geometry replace" feature and belongs to Phase 1 (block T1, 20.3); within one geometry it is Phase 0.
-8. **Undo is "go back to a preparation".** Preparations of a geometry are listed with their step lists; any of them can be made current again.
+8. **Undo is "go back to a preparation".** Preparations of a geometry are listed with their step lists; any of them can be made current again. A new simulation is set up on the current one (ADR-243).
 
 The recipe format descends from mesh0's `mesh0.prep-recipe` version 1; the adapter of 4.9 translates between the two until the engine reads ClearFEA's schema directly.
 

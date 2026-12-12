@@ -149,17 +149,17 @@ import {
   showsPreparations,
 } from "./geometry/preparations";
 import { useMappingReports, usePreparations, useSuppressedLabels } from "./geometry/usePreparations";
-import { ImprintPanel, SplitPanel, type StepPanelProps, SuppressedBodyPanel, SuppressPanel } from "./geometry/StepPanels";
+import { ImprintPanel, LeaveLooseFacesPanel, SplitPanel, type StepPanelProps, SuppressedBodyPanel, SuppressPanel } from "./geometry/StepPanels";
 import { suppressedBodies, suppressedOf } from "./geometry/prepSteps";
 import type { Plane } from "./viewer/section";
 import { listMappingReports } from "./api/mappings";
-import { makeCurrent, namePreparation } from "./api/preparations";
+import { fetchPreparationTopology, listPreparations, makeCurrent, namePreparation } from "./api/preparations";
 import { meshPreparation } from "./api/meshes";
 import { selectionToSave } from "./geometry/selections";
 import { useMaterials } from "./setup/useMaterials";
 import { useMesh } from "./setup/useMesh";
 import { useRun } from "./setup/useRun";
-import { useSimulation } from "./setup/useSimulation";
+import { simulationTopology, useSimulation } from "./setup/useSimulation";
 import { useViews } from "./setup/useViews";
 import { FirstRunOverlay } from "./workbench/FirstRunOverlay";
 import {
@@ -172,7 +172,7 @@ import {
   tourRunState,
 } from "./workbench/firstRun";
 import { JobStrip, useProjectJobs } from "./workbench/JobStrip";
-import { SimulationPanel, SimulationsPanel } from "./workbench/SimulationPanels";
+import { type NewOn, SimulationPanel, SimulationsPanel } from "./workbench/SimulationPanels";
 import { useProjectContents } from "./workbench/useProjectContents";
 import { type PromptAction, SignInPrompt } from "./workbench/SignInPrompt";
 import { onRefusedWrite } from "./visit/reader";
@@ -225,6 +225,7 @@ const NODE_NAMES: Readonly<Record<string, string>> = {
   split: "Split by plane",
   imprint: "Imprint",
   suppress: "Suppress body",
+  loose: "Leave loose faces out",
 };
 
 /** The group a material, support or load belongs to, or null when the id names none. */
@@ -1063,24 +1064,31 @@ function Workbench({
     [setup.kind, bodyLabels, geometryTopology],
   );
   // An error of the geometry check stops a new simulation on it (SPEC 3.2). A new simulation is set
-  // up on the first preparation, so the check read is the import's own, also while the open
-  // simulation is on a later preparation (M20.10b).
-  const onLaterPreparation =
-    simulationPreparationId !== null && firstPreparationId !== null && simulationPreparationId !== firstPreparationId;
-  const [importedTopology, setImportedTopology] = useState<{ id: string; topology: Topology } | null>(null);
+  // up on the geometry's current preparation (M20.22, ADR-243), so the check read is that
+  // preparation's: the shown topology's when it is the same (the first while no simulation is open,
+  // else the open simulation's), else its own, read here.
+  const newPreparationId = preparations.find((p) => p.current)?.id ?? firstPreparationId;
+  const shownPreparationId = setup.kind === "open" ? (simulationPreparationId ?? firstPreparationId) : firstPreparationId;
+  const newElsewhere = newPreparationId !== null && shownPreparationId !== null && newPreparationId !== shownPreparationId;
+  const [newTopology, setNewTopology] = useState<{ id: string; topology: Topology } | null>(null);
   useEffect(() => {
-    if (!onLaterPreparation || geometryId === undefined) return;
+    if (!newElsewhere || geometryId === undefined || newPreparationId === null) return;
     let current = true;
-    void fetchTopology(geometryId).then((read) => {
-      if (current && read.kind === "ok") setImportedTopology({ id: geometryId, topology: read.value });
+    const preparationId = newPreparationId === firstPreparationId ? null : newPreparationId;
+    void simulationTopology(geometryId, preparationId).then((read) => {
+      if (current && read.kind === "ok") setNewTopology({ id: newPreparationId, topology: read.value });
     });
     return () => {
       current = false;
     };
-  }, [onLaterPreparation, geometryId]);
-  const newSimulationBlock = simulationBlock(
-    onLaterPreparation ? (importedTopology !== null && importedTopology.id === geometryId ? importedTopology.topology : null) : geometryTopology,
-  );
+  }, [newElsewhere, geometryId, newPreparationId, firstPreparationId]);
+  const newOnTopology = newElsewhere ? (newTopology !== null && newTopology.id === newPreparationId ? newTopology.topology : null) : geometryTopology;
+  const newSimulationBlock = simulationBlock(newOnTopology);
+  // What Check geometry says of the preparation new simulations are set up on, when it shows
+  // another model (M20.22): the check of the model as imported stays as it was.
+  const newPreparation = preparations.find((p) => p.id === newPreparationId) ?? null;
+  const checkCurrent =
+    newElsewhere && newPreparation !== null && newOnTopology !== null ? { name: preparationName(newPreparation), block: newSimulationBlock } : null;
   // Each face's box, for a body's box in its panel (M20.10e).
   const faceBoxes = useMemo(
     () => (setup.kind === "open" ? new Map(setup.topology.faces.map((face) => [face.tag, face.bbox] as const)) : new Map<number, readonly number[]>()),
@@ -1382,7 +1390,13 @@ function Workbench({
   async function start() {
     if (readOnly) return setPrompt("edit");
     if (newSimulationBlock !== null) return;
-    const created = await simulation.start();
+    // On the geometry's current preparation when it is not the first (M20.22).
+    const on =
+      newPreparationId !== null && newPreparationId !== firstPreparationId && newOnTopology !== null
+        ? { preparationId: newPreparationId, topology: newOnTopology }
+        : undefined;
+    if (newPreparationId !== null && newPreparationId !== firstPreparationId && on === undefined) return;
+    const created = await simulation.start(undefined, on);
     if (created !== null) opened(created);
   }
 
@@ -1572,7 +1586,7 @@ function Workbench({
    * A Prepare step's panel (M20.10c): Split by plane, Imprint or Suppress body, added to the
    * preparation the viewer draws. An example is read only.
    */
-  function stepPanel(item: "split" | "imprint" | "suppress", geometryId: string, topology: Topology): ReactNode {
+  function stepPanel(item: "split" | "imprint" | "suppress" | "loose", geometryId: string, topology: Topology): ReactNode {
     if (readOnly) {
       return (
         <section className="setup-panel" aria-label={NODE_NAMES[item]}>
@@ -1600,6 +1614,7 @@ function Workbench({
     const key = `${geometryId}:${stepBase?.id ?? "none"}`;
     if (item === "split") return <SplitPanel key={key} {...props} onPlane={setSplitPlane} />;
     if (item === "imprint") return <ImprintPanel key={key} {...props} />;
+    if (item === "loose") return <LeaveLooseFacesPanel key={key} {...props} />;
     return <SuppressPanel key={key} {...props} />;
   }
 
@@ -1659,10 +1674,12 @@ function Workbench({
           topology={geometryTopology}
           labels={checkLabels}
           onShow={showTarget}
+          current={checkCurrent}
           onAction={(action) => {
             if (action.kind === "unavailable") return;
             if (readOnly) return setPrompt("edit");
             if (action.kind === "reupload") return openItem("geometry");
+            if (action.kind === "leaveLoose") return openItem("loose");
             setReimportPreset(action.options);
             openItem("reimport");
           }}
@@ -1670,7 +1687,7 @@ function Workbench({
       );
     }
     if (item === "small") return <SmallFeaturesPanel topology={geometryTopology} onShow={showTarget} />;
-    if (item === "split" || item === "imprint" || item === "suppress") return stepPanel(item, geometry.id, geometryTopology);
+    if (item === "split" || item === "imprint" || item === "suppress" || item === "loose") return stepPanel(item, geometry.id, geometryTopology);
     if (readOnly) {
       return (
         <section className="setup-panel" aria-label="Re-import with options">
@@ -1693,12 +1710,21 @@ function Workbench({
     );
   }
 
-  /** Why a new simulation on a geometry of the project cannot be set up, or null (SPEC 3.2). */
-  async function blockOf(id: string): Promise<string | null> {
-    if (id === geometry?.id) return newSimulationBlock;
-    if (readOnly) return null;
-    const read = await fetchTopology(id);
-    return read.kind === "ok" ? simulationBlock(read.value) : null;
+  /**
+   * Where a new simulation on a geometry of the project is set up, its current preparation
+   * (M20.22, ADR-243), and why it cannot be, or null (SPEC 3.2).
+   */
+  async function newOn(id: string): Promise<NewOn> {
+    if (id === geometry?.id) {
+      const later = newPreparationId !== null && newPreparationId !== firstPreparationId ? newPreparationId : undefined;
+      return later === undefined ? { block: newSimulationBlock } : { block: newSimulationBlock, preparationId: later };
+    }
+    if (readOnly) return { block: null };
+    const list = await listPreparations(id);
+    const later = list.kind === "ok" ? list.value.preparations.find((p) => p.current && p.number !== 1) : undefined;
+    const read = later === undefined ? await fetchTopology(id) : await fetchPreparationTopology(id, later.id);
+    const block = read.kind === "ok" ? simulationBlock(read.value) : null;
+    return later === undefined ? { block } : { block, preparationId: later.id };
   }
 
   function settings() {
@@ -1713,7 +1739,7 @@ function Workbench({
           simulations={simulationList}
           geometries={geometries}
           shownGeometryId={shownGeometryId ?? null}
-          blockOf={blockOf}
+          newOn={newOn}
           onOpen={(id) => pickSimulation(id)}
           onCreated={(created) => {
             opened(created);

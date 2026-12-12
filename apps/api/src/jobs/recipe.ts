@@ -11,6 +11,7 @@ import {
   type PrepStep,
   validateHealStep,
   validateImprintStep,
+  validateLeaveLooseFacesStep,
   validatePrepRecipe,
   validateShareTopologyStep,
   validateSplitStep,
@@ -32,13 +33,14 @@ export const RECIPE_KINDS = [
   "suppress_body",
   "face_split",
   "scale",
+  "leave_loose_faces",
 ] as const;
 
 /**
  * The kinds a prepare job applies today, as the adapter's `AVAILABLE` (a worker test holds the two
  * equal). The others are refused as not available yet until the task that brings each one.
  */
-export const AVAILABLE_KINDS: readonly string[] = ["heal", "split", "imprint", "share_topology", "suppress_body"];
+export const AVAILABLE_KINDS: readonly string[] = ["heal", "split", "imprint", "share_topology", "suppress_body", "leave_loose_faces"];
 
 /** How a kind reads in a message, as the adapter's `WORDS`. */
 const WORDS: Record<(typeof RECIPE_KINDS)[number], string> = {
@@ -52,6 +54,7 @@ const WORDS: Record<(typeof RECIPE_KINDS)[number], string> = {
   suppress_body: "suppress body",
   face_split: "face split by plane",
   scale: "scale",
+  leave_loose_faces: "leave loose faces out",
 };
 
 /**
@@ -80,6 +83,7 @@ const STEP_CHECKS: Record<string, (value: unknown) => { ok: true } | { ok: false
   imprint: validateImprintStep,
   share_topology: validateShareTopologyStep,
   suppress_body: validateSuppressBodyStep,
+  leave_loose_faces: validateLeaveLooseFacesStep,
 };
 
 /** Where in a step a number that is not finite stands (JSON's 1e999 reads as Infinity), or null. */
@@ -102,7 +106,8 @@ function nonFiniteAt(value: unknown, at: string): string | null {
 /**
  * Reads a recipe or refuses it, naming what is wrong: an unknown field, another version, an
  * unknown kind or field of a step, a kind not available yet, more than MAX_RECIPE_STEPS steps, a
- * heal step that is not first or comes twice, an id used twice, a normal that is no direction.
+ * heal step that is not first or comes twice, an id used twice, a normal that is no direction, a
+ * second step that leaves the loose faces out (ADR-243).
  */
 export function readRecipe(data: unknown): { recipe: PrepRecipe } | { error: string } {
   if (!isObject(data)) return { error: 'A prep recipe is a JSON object with "version" and "steps".' };
@@ -151,6 +156,12 @@ export function readRecipe(data: unknown): { recipe: PrepRecipe } | { error: str
   if (heals.length > 0 && (heals.length > 1 || heals[0] !== 0)) {
     return {
       error: `A heal step comes first, once: the healing options apply as the file is read (${where(heals[heals.length - 1] ?? 0)} is a heal step).`,
+    };
+  }
+  const loose = recipe.steps.flatMap((step, index) => (step.kind === "leave_loose_faces" ? [index] : []));
+  if (loose.length > 1) {
+    return {
+      error: `Leave loose faces out is one step: the file's loose faces are left out once (${where(loose[loose.length - 1] ?? 0)} is a second).`,
     };
   }
   return { recipe };

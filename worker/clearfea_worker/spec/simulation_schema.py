@@ -2280,6 +2280,10 @@ class CreateSimulationRequest(BaseModel):
     geometry_id: Annotated[str, Field(alias="geometryId")]
     name: ItemName
     spec: SimulationSpec | None = None
+    preparation_id: Annotated[str | None, Field(alias="preparationId")] = None
+    """
+    The preparation of the geometry to set the simulation up on, whose tags a spec given here names (SPEC 3.8; M20.22, ADR-243): the workbench sends the geometry's current one. Absent, the first preparation, the model as imported, as before.
+    """
 
 
 class SimulationResponse(BaseModel):

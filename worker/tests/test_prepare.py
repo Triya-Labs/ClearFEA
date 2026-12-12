@@ -173,7 +173,7 @@ def refused(data: Any) -> str:
     return error.value.message
 
 
-def test_version_one_holds_the_ten_kinds() -> None:
+def test_version_one_holds_the_eleven_kinds() -> None:
     assert KINDS == (
         "heal",
         "split",
@@ -185,8 +185,11 @@ def test_version_one_holds_the_ten_kinds() -> None:
         "suppress_body",
         "face_split",
         "scale",
+        "leave_loose_faces",
     )
-    assert AVAILABLE == frozenset({"heal", "split", "imprint", "share_topology", "suppress_body"})
+    assert AVAILABLE == frozenset(
+        {"heal", "split", "imprint", "share_topology", "suppress_body", "leave_loose_faces"}
+    )
 
 
 def test_a_recipe_of_every_available_kind_is_read() -> None:

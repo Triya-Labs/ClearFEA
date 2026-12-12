@@ -79,10 +79,12 @@ export function healingText(options: HealingOptions): string {
 
 /**
  * An action a check row offers (SPEC 3.2's last column). `heal` opens Re-import with options with
- * these options turned on, `reupload` the upload, and an action that cannot be taken says why.
+ * these options turned on, `leaveLoose` the panel that leaves the file's loose faces out (M20.22),
+ * `reupload` the upload, and an action that cannot be taken says why.
  */
 export type CheckAction =
   | { kind: "heal"; label: string; options: Partial<HealingOptions> }
+  | { kind: "leaveLoose"; label: string }
   | { kind: "reupload"; label: string }
   | { kind: "unavailable"; label: string; reason: string };
 
@@ -92,14 +94,24 @@ export function surfacesOnly(topology: Pick<Topology, "healing">): boolean {
 }
 
 const REUPLOAD: CheckAction = { kind: "reupload", label: "Upload again" };
+const LEAVE_LOOSE: CheckAction = { kind: "leaveLoose", label: "Leave the loose faces out" };
+
+/**
+ * Whether an open sheet's findings include faces of the file in no solid: the finding that names
+ * nothing in the model, since those faces are not in it (a body whose own shell is open is named).
+ */
+export function hasLooseFaces(items: readonly Pick<CheckItem, "bodies" | "faces" | "edges">[]): boolean {
+  return items.some((item) => !showable(targetOf(item)));
+}
 
 /**
  * The actions of a row with findings. A row with none offers nothing: there is nothing to fix.
  * Sew and close is offered only where the file was made only of surfaces, since sewing never
- * acts on a file that has solids (SPEC 3.1); a loose surface beside a solid is fixed in the CAD
- * system and uploaded again.
+ * acts on a file that has solids (SPEC 3.1). Faces of the file in no solid (`loose`) can be left
+ * out, carrying on with the solids alone (M20.22, ADR-243), or fixed in the CAD system and
+ * uploaded again.
  */
-export function actionsOf(kind: CheckKind, topology: Pick<Topology, "healing">): CheckAction[] {
+export function actionsOf(kind: CheckKind, topology: Pick<Topology, "healing">, loose = false): CheckAction[] {
   switch (kind) {
     case "invalid_shape":
       return [
@@ -107,16 +119,17 @@ export function actionsOf(kind: CheckKind, topology: Pick<Topology, "healing">):
         REUPLOAD,
       ];
     case "open_sheet":
-      return surfacesOnly(topology)
-        ? [{ kind: "heal", label: "Sew and close", options: { sewFaces: true, makeSolids: true } }, REUPLOAD]
-        : [
-            {
+      return [
+        ...(loose ? [LEAVE_LOOSE] : []),
+        surfacesOnly(topology)
+          ? { kind: "heal", label: "Sew and close", options: { sewFaces: true, makeSolids: true } }
+          : {
               kind: "unavailable",
               label: "Sew and close",
               reason: "Sewing acts only on a file made only of surfaces, and this file also has solids.",
             },
-            REUPLOAD,
-          ];
+        REUPLOAD,
+      ];
     case "small_edges":
       return [{ kind: "heal", label: "Drop small edges", options: { fixSmallEdges: true } }];
     case "small_faces":
@@ -204,7 +217,7 @@ export function checkRows(topology: Topology): CheckRowView[] | null {
       note: row.note,
       items,
       poles: row.items.length - items.length,
-      actions: items.length > 0 ? actionsOf(row.check, topology) : [],
+      actions: items.length > 0 ? actionsOf(row.check, topology, row.check === "open_sheet" && hasLooseFaces(items)) : [],
     };
   });
 }

@@ -23,6 +23,8 @@ import {
   IMPRINT_TOLERANCE,
   imprintProblem,
   imprintStep,
+  LEAVE_LOOSE_FACES,
+  leavesLooseFaces,
   NO_FINGERPRINTS,
   type NewStep,
   planeOf,
@@ -411,6 +413,35 @@ export function SuppressPanel(props: StepPanelProps) {
         <p className="field-hint">{NO_FINGERPRINTS}</p>
       )}
       <StepActions props={props} recipe={recipeOf(base, step)} problem={canPrepare(topology) ? problem : null} doing="the suppression" />
+    </section>
+  );
+}
+
+/**
+ * Leave loose faces out (SPEC 3.2's open sheet; M20.22, ADR-243): the faces of the file that belong
+ * to no solid, which the model as imported already lacks, are left out by the user's choice, as a
+ * step of a new preparation, so its check no longer blocks a simulation on them. The solids are
+ * unchanged; a body whose own shell is open still blocks.
+ */
+export function LeaveLooseFacesPanel(props: StepPanelProps) {
+  const { base } = props;
+  const already = base !== null && leavesLooseFaces(base);
+  return (
+    <section className="setup-panel" aria-label="Leave loose faces out">
+      <h2 className="pane-title">Leave loose faces out</h2>
+      <p className="field-hint">
+        The file has faces that belong to no solid, such as a stray surface beside a part. They are not in the model, and the geometry
+        check stops a simulation until they are dealt with. Leaving them out carries on with the solids alone, as a new preparation;
+        the solids do not change, and you can go back.
+      </p>
+      <OnPreparation base={base} />
+      <StepActions
+        props={props}
+        recipe={already ? null : recipeOf(base, LEAVE_LOOSE_FACES)}
+        problem={already ? "This preparation already leaves the loose faces out." : null}
+        doing="leaving the loose faces out"
+        showRemoved={false}
+      />
     </section>
   );
 }

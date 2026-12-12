@@ -112,6 +112,8 @@ export const GEOMETRY_PANELS: readonly string[] = [
   "split",
   "imprint",
   "suppress",
+  // Leave loose faces out, opened from Check geometry's open sheet (M20.22).
+  "loose",
 ];
 
 export function placeOf(item: string, spec: SimulationSpec | null, runHasResults: boolean): Place | null {

@@ -33,7 +33,14 @@ from ..spec.prep_recipe_schema import PrepareResult
 from . import allow, child, handover, importing
 from .apply import APPLIED, APPLY_INPUT, MODEL
 from .finish import CLEARFEA_INPUT
-from .recipe import RecipeRefused, check_available, heal_options, read_recipe, to_engine
+from .recipe import (
+    RecipeRefused,
+    check_available,
+    heal_options,
+    leaves_loose_faces,
+    read_recipe,
+    to_engine,
+)
 
 #: ClearFEA's child that applies a recipe's steps.
 APPLY = "clearfea_worker.prep.apply"
@@ -222,6 +229,7 @@ def prepare_geometry(
                     "facts_path": str(source),
                     "facts_scale": applied["facts_scale"],
                     "changed": applied["changed"],
+                    "loose_left_out": leaves_loose_faces(recipe),
                 },
             }
         ),

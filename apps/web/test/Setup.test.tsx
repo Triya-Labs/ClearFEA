@@ -4657,6 +4657,59 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     expect((reimport.getByRole("checkbox", { name: /Fix degenerated/ }) as HTMLInputElement).checked).toBe(true);
   });
 
+  it("lets a setup start on the current preparation that leaves the loose faces out, and starts it there (M20.22)", async () => {
+    const loose = {
+      ...checked(false),
+      check: {
+        blocked: true,
+        checks: checked(false).check.checks.map((r) => (r.check === "open_sheet" ? row("open_sheet", [{ text: "1 face of the file belongs to no solid." }]) : r)),
+      },
+    };
+    const prep = (id: string, number: number, current: boolean, recipe: unknown) => ({
+      id,
+      geometryId: "g1",
+      number,
+      recipe,
+      jobId: `j-${id}`,
+      current,
+      bodyCount: 1,
+      faceCount: 2,
+      size: 0.15,
+      bbox: [0, 0, 0, 0.14, 0.05, 0.01],
+      createdAt: "2026-12-12T10:00:00.000Z",
+    });
+    const list = {
+      preparations: [prep("prep-1", 1, false, null), prep("prep-2", 2, true, { version: 1, steps: [{ id: "leave-loose-faces-1", kind: "leave_loose_faces" }] })],
+      currentPreparationId: "prep-2",
+    };
+    const created: unknown[] = [];
+    serve(
+      routes([], {
+        "GET /api/geometries/g1/topology": { status: 200, json: loose },
+        "GET /api/geometries/g1/preparations": { status: 200, json: list },
+        "GET /api/geometries/g1/preparations/prep-2/topology": { status: 200, json: checked(false) },
+        "GET /api/geometries/g1/preparations/prep-2/display": { status: 200, bytes: display },
+        "GET /api/simulations/s1/mappings": { status: 200, json: { reports: [] } },
+        "GET /api/geometries/g1": { status: 200, json: { geometry: geometry({ unitLocked: true }) } },
+        "POST /api/simulations": (init) => {
+          created.push(JSON.parse(String(init?.body)));
+          return { status: 201, json: { simulation: { ...simulation(), preparationId: "prep-2" } } };
+        },
+      }),
+    );
+    render(<App />);
+    const start = (await screen.findByRole("button", { name: "Start setup" })) as HTMLButtonElement;
+    // The model as imported blocks; the current preparation, once read, does not.
+    await vi.waitFor(() => expect(start.disabled).toBe(false));
+    fireEvent.click(ribbon().getByRole("button", { name: "Check geometry" }));
+    const panel = within(await screen.findByRole("region", { name: "Check geometry" }));
+    expect(panel.getByRole("status").textContent).toMatch(/set up on Preparation 2 · Leave loose faces out, the current preparation/);
+    fireEvent.click(panel.getByRole("button", { name: "Leave the loose faces out" }));
+    expect(await screen.findByRole("region", { name: "Leave loose faces out" })).toBeTruthy();
+    fireEvent.click(tree().getByRole("button", { name: "Start setup" }));
+    await vi.waitFor(() => expect(created).toEqual([{ geometryId: "g1", name: "Static structural", preparationId: "prep-2" }]));
+  });
+
   it("lists the small features and lets a clean geometry start its setup", async () => {
     serve(routes([], { "GET /api/geometries/g1/topology": { status: 200, json: checked(false) } }));
     render(<App />);

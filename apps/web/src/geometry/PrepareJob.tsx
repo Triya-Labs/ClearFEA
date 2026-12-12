@@ -183,6 +183,12 @@ export function StepOutcome({
         <dd>{countsText(step?.before ?? imported)}</dd>
         <dt>After</dt>
         <dd>{countsText(result)}</dd>
+        {step?.kind === "leave_loose_faces" && step.leftOut !== undefined && (
+          <>
+            <dt>Loose faces left out</dt>
+            <dd>{plural(step.leftOut, "face")} of the file in no solid</dd>
+          </>
+        )}
         {step?.kind === "imprint" && step.interfaces !== undefined && (
           <>
             <dt>Interfaces found</dt>
@@ -244,7 +250,7 @@ export function MadePreparation({
         </p>
       )}
       <p className="field-hint">
-        New simulations are still set up on the model as imported. Each simulation set up on this geometry opens its mapping
+        New simulations are set up on the current preparation. Each simulation already set up on this geometry opens its mapping
         report, which moves it to this preparation when accepted.
       </p>
       {before !== null &&
