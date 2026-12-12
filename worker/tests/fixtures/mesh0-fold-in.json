@@ -84,5 +84,13 @@
     "worker/thinwall_report.py": "640a5bffba9284d166ce9e31c4a092d11d22c24183901d2185794512cc3bfd9f",
     "worker/virtual_topology.py": "cf242d36c78507f210ae268965a260665483decf5238298202eb1727c9721be5",
     "worker/wrap_stage.py": "f60b5114d34950cc53bd481c7402cf786eb100a8141886ae9941837fd090c218"
+  },
+  "fixes": {
+    "geometry_kernel/handoff.py": {
+      "task": "M20.16",
+      "record": "ADR-229",
+      "digest": "a9a3f9b4fd2d485f4aeb12a32abe5d7d58a3321f07bad07e2aac56ec9487866e",
+      "why": "A pole edge the kernel calls degenerated (the apex of a sharp cone) that Gmsh measures as round-off of about 1.5e-12 of the model's diagonal is taken as no extent when that length is within the hand-over's centre tolerance; the import of a sharp cone stopped there."
+    }
   }
 }

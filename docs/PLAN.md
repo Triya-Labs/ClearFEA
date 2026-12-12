@@ -601,7 +601,7 @@ M19.6a builds the manifest and the route from a definition to a stored run; M19.
 
 **Goal:** geometry preparation and meshing run on the engine behind one adapter, bodies that can be swept are meshed with hexahedra, and a mesh carries a quality verdict before anything is solved.
 
-**Planned in detail on 2026-12-11 (ADR-210).** The numbers M20.1 to M20.14 stay. A task found too large for one pull request is split into parts with a letter; a reference elsewhere in this plan to M20.1 to M20.10 or M20.13 without a letter means all of its parts. One task is new, M20.15, the browser test of SPEC 19.5's "split, hex mesh, run". That makes 40 tasks.
+**Planned in detail on 2026-12-11 (ADR-210).** The numbers M20.1 to M20.14 stay. A task found too large for one pull request is split into parts with a letter; a reference elsewhere in this plan to M20.1 to M20.10 or M20.13 without a letter means all of its parts. One task is new, M20.15, the browser test of SPEC 19.5's "split, hex mesh, run". That makes 40 tasks; M20.16, four faults found on `main`, and M20.17, the fast tier's time limit, were added on 2026-12-12, making 42.
 
 How to read a task here: **Changes** is the modules it touches; **Implements** the specification sections; **Exit** what must be true before its pull request merges, beyond `make test`; **Waits for** the tasks that must be merged first. A task marked **reading N** follows item N of ADR-210, which the maintainer accepted on 2026-12-11 with the other twelve; read the item before starting the task. **Group** names the part of the engine and physics lane a task belongs to (reading 8): A, the adapter and the engine (`worker/clearfea_worker/prep/`, `geometry/`, `meshing/`, `worker/mesh0_mesher/`, `verification/corpus/`); D, the deck generator (`worker/clearfea_worker/deck/`); R, the result reader (`worker/clearfea_worker/results/`).
 
@@ -820,6 +820,14 @@ For every task of this milestone:
   - Exit: the preparation cases for both steps: a load on a split face is re-mapped as the report says; a scale of 2 doubles every length of the topology and the mapping report lists every assignment.
   - Waits for: M20.10c.
 
+#### Faults found on `main`
+
+- [x] M20.16 **Four import and meshing faults of common shapes** (added 2026-12-12 at the maintainer's word). Done 2026-12-12 (ADR-229). Group A. Physics-critical (`prep/`, and one fix inside `worker/mesh0_mesher/`, which ADR-210 allows for fixes only).
+  - Changes: `worker/clearfea_worker/geometry/importer.py` (the display mesh), `worker/clearfea_worker/meshing/mesher.py` and `worker/clearfea_worker/prep/` (`meshing.py`, `mesh_finish.py`), `worker/mesh0_mesher/geometry_kernel/handoff.py` with its line in `worker/tests/fixtures/mesh0-fold-in.json`, `worker/tests/`.
+  - Implements: the four faults the second reading of M20.2b found on `main` (PROGRESS handoff of M20.2b, item 11): (1) a block with a drilled blind hole whose end is a drill's point fails to import ("could not draw the faces"); (2) a solid cone with a sharp tip fails to import, and the message blames the workbench; (3) a plain sphere fails to mesh; (4) a block with 0.05 mm fillets takes about 7 minutes to import and writes a 131 MB display file. Each fault's cause is found and fixed; where a fix costs more than it is worth, the failure is made honest (a message that blames the right thing, given before minutes are spent) and the cost of a real fix is reported. Other faults met on the way are parked, not fixed here.
+  - Exit: a test per fault on a model written for it, failing on `main`; `make verify` (coarse tier) green; `make corpus` run in the session, since the engine changes.
+  - Waits for: nothing.
+
 #### Verification of the step
 
 - [ ] M20.12 **The acceptance case with a swept shell, and the step's exit.** Group A. Reading 4, reading 13.
@@ -848,7 +856,7 @@ For every task of this milestone:
 
 **Order.** M20.1a first in group A; its commit is confirmed by the maintainer in its pull request. Beside it, at once: M20.3a in the server lane and M20.4a, which needs nothing and may run beside M20.1a (reading 8).
 
-- Group A, in turn: M20.1a, M20.2a, M20.2b, M20.3b, M20.4b, M20.4c, M20.3d (with the server lane), M20.9a, M20.8a, M20.9b, M20.6b (with group D), M20.9d, M20.10h and M20.14 (each with the interface lane), M20.12; last M20.10i's steps, M20.8b, M20.8c.
+- Group A, in turn: M20.1a, M20.2a, M20.2b, M20.3b, M20.4b, M20.4c, M20.16 (beside M20.3d, narrow in the files they share), M20.3d (with the server lane), M20.9a, M20.8a, M20.9b, M20.6b (with group D), M20.9d, M20.10h and M20.14 (each with the interface lane), M20.12; last M20.10i's steps, M20.8b, M20.8c.
 - Group D, in turn: M20.4a (with group R and the viewer), M20.5a, M20.5b, M20.6a, then M20.6b (with group A) and M20.13a. Group R: M20.7a, beside group D.
 - Server lane, in turn: M20.3a, M20.3c, M20.3e; M20.3d's routes go with M20.3d.
 - Interface lane, in turn: M20.7b, M20.10e and M20.10d (after M20.2a), M20.10a, M20.10b, M20.10c, M20.10f, M20.11, M20.9c, M20.13b, M20.10g, M20.15; last M20.10i.
@@ -856,7 +864,7 @@ For every task of this milestone:
 
 **Side by side.** A task of group A and a task of group D or R may run at once (reading 8); so may an interface task and a server task with them, within the number of threads at a time. No two tasks change `packages/spec/schemas` at once: M20.2a, M20.2b, M20.3b, M20.3c, M20.3d, M20.4c, M20.8a, M20.8c, M20.9a, M20.9b, M20.9d, M20.10d and M20.13a each do. One task at a time changes the deck generator (M20.4a, M20.5a, M20.5b, M20.6a, M20.6b, M20.13a), and none of them runs beside a task of M21 that changes it. One task at a time changes the viewer (M20.4a, M20.7b, M20.9c, M20.10c, M20.10d, M20.10e, M20.10f).
 
-**Flags.** Physics-critical: every task that changes `prep/` (M20.2a, M20.2b, M20.3b, M20.3d, M20.4b, M20.4c, M20.6b, M20.8a, M20.8b, M20.8c, M20.9a, M20.9b, M20.9d, M20.10i, M20.14), `deck/` (M20.4a, M20.5a, M20.5b, M20.6a, M20.6b, M20.13a) or `results/` (M20.4a, M20.7a). The usage ledger: M20.3c (a prepare job counts no solver time). Seam: M20.3c (`JobType` gains `prepare`). Sign-in: none. Data access: M20.3a, M20.3c, M20.3d, M20.3e, M20.4b (the mesh records). Sensitive: M20.1a, M20.1b, M20.3a, M20.3c, M20.3e. Screens change in M20.7b, M20.9c, M20.9d, M20.10a to M20.10i, M20.11, M20.13b, M20.14.
+**Flags.** Physics-critical: every task that changes `prep/` (M20.2a, M20.2b, M20.3b, M20.3d, M20.4b, M20.4c, M20.16, M20.6b, M20.8a, M20.8b, M20.8c, M20.9a, M20.9b, M20.9d, M20.10i, M20.14), `deck/` (M20.4a, M20.5a, M20.5b, M20.6a, M20.6b, M20.13a) or `results/` (M20.4a, M20.7a). The usage ledger: M20.3c (a prepare job counts no solver time). Seam: M20.3c (`JobType` gains `prepare`). Sign-in: none. Data access: M20.3a, M20.3c, M20.3d, M20.3e, M20.4b (the mesh records). Sensitive: M20.1a, M20.1b, M20.3a, M20.3c, M20.3e. Screens change in M20.7b, M20.9c, M20.9d, M20.10a to M20.10i, M20.11, M20.13b, M20.14.
 
 **Cut line and never cut.** Cut 2: M20.10i. Cut 1: M20.8b, then M20.8c, the first to slip; until they ship, their commands stay greyed and a body of their class is meshed with tetrahedra and says why (reading 9). No task of M20 is on the never-cut list, and none builds something the specification places after launch.
 

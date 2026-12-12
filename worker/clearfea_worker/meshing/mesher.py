@@ -36,6 +36,14 @@ from .volume import (
 #: the M1.1 spike's tolerance, relative to the face area and to the model size.
 REIMPORT_TOLERANCE = 1e-9
 
+
+def no_extent(length: float, size: float) -> bool:
+    """Whether an edge of ``length`` is a point at a model of ``size``: a pole edge (a sphere's
+    pole, a cone's apex, the tip of a drill's point), whose length on each read is round-off of
+    order 1e-13 of the model and differs between reads (M20.16). Gmsh gives it no segments."""
+    return length <= REIMPORT_TOLERANCE * size
+
+
 #: The most tetrahedra the mesher makes. What a run may solve is less, per solver and element
 #: order (packages/spec/estimator.json, ADR-063); the 2-million-element design target is dropped.
 MAX_ELEMENTS = 2_000_000
@@ -109,7 +117,9 @@ def topology_mismatch(reference: Topology, current: Topology) -> list[int]:
                 abs(p - q) > REIMPORT_TOLERANCE * reference.size
                 for p, q in zip(a.bbox, b.bbox, strict=True)
             )
-            resized = abs(a.length - b.length) > REIMPORT_TOLERANCE * a.length
+            resized = abs(a.length - b.length) > REIMPORT_TOLERANCE * a.length and not (
+                no_extent(a.length, reference.size) and no_extent(b.length, reference.size)
+            )
             if moved or resized or a.faces != b.faces:
                 wrong_edges.add(tag)
         # An edge that differs makes the faces it bounds suspect too.
@@ -361,6 +371,10 @@ def _volume_mesh(gmsh: ModuleType, order: int) -> tuple[VolumeMesh, list[FacePat
     edges: dict[int, list[int]] = {}
     for _, curve in sorted(model.getEntities(1)):
         types, _, nodes = model.mesh.getElements(1, curve)
+        if len(types) == 0:
+            # A pole edge has no segments; mesh_mismatches holds that to the topology's length.
+            edges[curve] = []
+            continue
         if [int(t) for t in types] != [_LINE[order]]:
             raise MeshFailure(
                 "platform_fault", "unexpected_elements", f"Edge {curve} has element types {types}."

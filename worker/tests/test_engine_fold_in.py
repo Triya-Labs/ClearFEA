@@ -104,7 +104,7 @@ def test_the_guard_sees_an_import_of_the_engine(tmp_path):
     assert "clearfea_worker.units" in names
 
 
-def test_the_package_is_the_engine_at_the_recorded_commit_with_only_the_header_added():
+def test_the_package_is_the_engine_at_the_recorded_commit_with_only_the_header_and_named_fixes():
     assert re.fullmatch(r"[0-9a-f]{40}", RECORD["commit"])
     found = {
         str(p.relative_to(PACKAGE))
@@ -115,13 +115,21 @@ def test_the_package_is_the_engine_at_the_recorded_commit_with_only_the_header_a
         f"not in the record: {sorted(found - set(RECORD['files']))}; "
         f"missing: {sorted(set(RECORD['files']) - found)}"
     )
+    # A fix to the engine (ADR-210: frozen but for fixes) is named in the record with its task, its
+    # decision record, why, and the digest of the file as fixed; the commit's digest stays.
+    fixes = RECORD.get("fixes", {})
+    assert set(fixes) <= set(RECORD["files"])
+    for rel, fix in fixes.items():
+        assert fix["task"] and fix["record"] and fix["why"], f"{rel}: the fix is not named"
+        assert fix["digest"] != RECORD["files"][rel], f"{rel}: the fix changes nothing"
     changed = []
     for rel, digest in RECORD["files"].items():
         text = (PACKAGE / rel).read_bytes()
         assert text.startswith(HEADER.encode()), f"{rel} lacks the licence header on its first line"
-        if hashlib.sha256(text[len(HEADER) :]).hexdigest() != digest:
+        expected = fixes[rel]["digest"] if rel in fixes else digest
+        if hashlib.sha256(text[len(HEADER) :]).hexdigest() != expected:
             changed.append(rel)
-    assert not changed, f"changed since the recorded commit: {changed}"
+    assert not changed, f"changed since the recorded commit and its named fixes: {changed}"
 
 
 def test_the_left_out_parts_are_not_there_and_nothing_imports_them():
