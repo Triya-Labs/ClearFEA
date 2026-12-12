@@ -27,6 +27,7 @@ import {
   loadHasFaces,
   loadKinds,
   localScopes,
+  sizingSetMissing,
   type MeshView,
   movesByDisplacement,
   chosenMeshId,
@@ -441,12 +442,17 @@ export function setupStatus(
   for (const mesh of namedMeshes(spec)) {
     const settings = status(
       errorsOf(mesh.id === chosen ? "mesh" : mesh.id),
-      mesh.size === null ? ["Enter a global mesh size."] : [],
+      [
+        // With the sizing set (M20.4c), no size means the maximum that fineness gives.
+        ...(mesh.size === null && mesh.sizing === undefined ? ["Enter a global mesh size."] : []),
+        ...sizingSetMissing(mesh).map((m) => m.message),
+      ],
     );
     const global = mesh.size;
     const locals = (mesh.local ?? []).map((item) => {
       const missing: string[] = [];
-      if (item.tags.length === 0) missing.push(`Pick the ${localScopes[item.scope].many} to refine.`);
+      const picked = item.scope === "vertices" ? (item.points ?? []).length : item.tags.length;
+      if (picked === 0) missing.push(`Pick the ${localScopes[item.scope].many} to refine.`);
       if (item.size === null) missing.push("Enter the local size.");
       const errors = errorsOf(item.id);
       // Local sizes make the mesh finer (ADR-045); the worker refuses a larger one too.

@@ -138,15 +138,16 @@ _MESH_KEYS = frozenset(
 #: The parts of the engine's mesh settings the workbench sends (M20.4b): the global settings,
 #: the model's reading and local sizes. Inflation, shells, connections, instancing, hexahedral
 #: methods, virtual topology and recipe steps are never sent.
-_MESH_SETTINGS = frozenset({"global_settings", "healing", "sizing_controls"})
+_MESH_SETTINGS = frozenset({"global_settings", "healing", "sizing_controls", "refinement_regions"})
 
 
 def check_mesh_job(document: Mapping[str, Any], *, prepared: bool = False) -> None:
     """Refuses a mesh job folder that reaches past the allow-list (M20.4b, ADR-223).
 
     Allowed: the geometry's STEP file, or a prepare job's ``model.brep`` (``prepared``), read as
-    a geometry job reads it; tetrahedra, with sizes on bodies, faces and edges; nothing else of
-    the engine's mesh settings. A capability of SPEC 4.12 is refused with the block it arrives
+    a geometry job reads it; tetrahedra, with sizes on bodies, faces and edges, divisions on
+    edges, regions of influence and the global settings of the sizing set (M20.4c); nothing else
+    of the engine's mesh settings. A capability of SPEC 4.12 is refused with the block it arrives
     with.
     """
     unknown = sorted(set(document) - _MESH_KEYS)
@@ -175,8 +176,9 @@ def check_mesh_job(document: Mapping[str, Any], *, prepared: bool = False) -> No
         raise refusal("instancing", "Instanced meshing")
     for control in settings.get("sizing_controls") or []:
         if control.get("kind") not in ("body", "face", "edge"):
+            # Sizes on vertices are ClearFEA's own fields (`mesh_engine.py`).
             raise Refused(f"The workbench sets no local size on a {control.get('kind')}.")
-        if control.get("named_selection") or control.get("num_divisions"):
-            raise Refused(
-                "Saved selections and edge divisions arrive with the sizing set (M20.4c)."
-            )
+        if control.get("named_selection"):
+            raise Refused("Saved selections are not available in the workbench yet (M20.10d).")
+        if control.get("num_divisions") and control.get("kind") != "edge":
+            raise Refused("Divisions are set on edges only.")

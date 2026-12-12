@@ -12,6 +12,7 @@ import {
   type LocalMeshSize,
   localScopes,
   type MeshQuality,
+  meshSizeText,
   type MeshView,
   type SimulationSpec,
 } from "@clearfea/spec";
@@ -278,7 +279,7 @@ export function MeshPanel({
           )}
           {mesh.status === "meshing" && (
             <p>
-              Meshing with a size of {mesh.size.value} {mesh.size.unit}
+              Meshing with a size of {meshSizeText(mesh)}
               {mesh.local.length > 0 ? ` and ${mesh.local.length === 1 ? "a local size" : `${mesh.local.length} local sizes`}` : ""}…
             </p>
           )}
@@ -290,9 +291,7 @@ export function MeshPanel({
                 <dt>Nodes</dt>
                 <dd>{count(mesh.nodeCount)}</dd>
                 <dt>Size</dt>
-                <dd>
-                  {mesh.size.value} {mesh.size.unit}
-                </dd>
+                <dd>{meshSizeText(mesh)}</dd>
                 <dt>Order</dt>
                 <dd>{mesh.order === 2 ? "Second (10 nodes)" : "First (4 nodes)"}</dd>
                 <dt>Local sizes</dt>

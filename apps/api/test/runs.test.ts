@@ -1921,3 +1921,41 @@ describe("on cloud machines (M10.6, ADR-099)", () => {
     expect(body.value.estimate.sizes.map((s) => s.size)).toEqual(["small", "medium", "large", "xlarge"]);
   });
 });
+
+describe("a run on a mesh made with the sizing set (M20.4c, ADR-226)", () => {
+  const mm = (value: number) => ({ value, unit: "mm" });
+  const centre = { x: mm(50), y: mm(25), z: mm(10) };
+  const withEdges: Topology = {
+    ...TOPOLOGY,
+    edges: [{ tag: 1, length: 0.1, bbox: [0, 0, 0, 0.1, 0, 0], faces: [1, 2], points: [0, 0, 0, 0.1, 0, 0] }],
+  };
+  const families: [string, Partial<SimulationSpec["mesh"]>][] = [
+    ["fineness alone", { size: null, sizing: { preset: "mechanical", fineness: 6 } }],
+    ["an entered maximum with the Nonlinear preset", { size: mm(4), sizing: { preset: "nonlinear", fineness: 5 } }],
+    ["a region", { size: mm(4), regions: [{ id: "r", name: "Ball", shape: "sphere", centre, radius: mm(5), size: mm(1) }] }],
+    ["edge divisions", { size: mm(4), divisions: [{ id: "d", name: "Long edge", tags: [1], count: 12 }] }],
+    ["a gap", { size: mm(4), gaps: [{ id: "g", name: "Slot", faces: [1, 3], cellsAcross: 3 }] }],
+    [
+      "a hard size on a vertex",
+      {
+        size: mm(4),
+        local: [{ id: "v", name: "Corner", scope: "vertices", tags: [], points: [centre], size: mm(1), behaviour: "hard" }],
+      },
+    ],
+  ];
+
+  for (const [name, mesh] of families) {
+    it(`starts on a mesh made with ${name}`, async () => {
+      const id = await simulation(mm(4), withEdges);
+      const read = validateSimulationResponse(await (await call("GET", `/api/simulations/${id}`, { cookie: alice })).json());
+      if (!read.ok) throw new Error(read.errors.join(" "));
+      const spec = read.value.simulation.spec;
+      const put = await call("PUT", `/api/simulations/${id}/spec`, { json: { ...spec, mesh: { ...spec.mesh, ...mesh } }, cookie: alice });
+      expect(put.status, await put.clone().text()).toBe(200);
+      await requestMesh(id);
+      await runMesh();
+      const started = await startRun(id);
+      expect(started.status, await started.clone().text()).toBe(201);
+    });
+  }
+});

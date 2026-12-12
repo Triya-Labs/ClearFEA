@@ -32,6 +32,8 @@ export {
   localScopes,
   localSizeParams,
   MESH_SETTINGS_VERSION,
+  type MeshMadeWith,
+  meshMadeWith,
   meshSettingsText,
   runSpec,
   sameMeshSettings,
@@ -114,3 +116,15 @@ export {
   MIN_STOP_SECONDS,
   stopLimitSeconds,
 } from "./stopLimit";
+export {
+  DEFAULT_CELLS_ACROSS,
+  DEFAULT_FINENESS,
+  lengthPoint,
+  type MeshSizingSet,
+  meshSizeText,
+  meshSizingSet,
+  PRESET_NAMES,
+  PRESET_SETTINGS,
+  sizingParams,
+  sizingSetMissing,
+} from "./meshSizing";

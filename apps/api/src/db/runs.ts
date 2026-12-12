@@ -14,6 +14,7 @@ import type {
   RunCopiedFrom,
   FailureCategory,
   JobStatus,
+  MeshSizingParams,
   RunUsage,
   RunEstimate,
   RunFailure,
@@ -142,6 +143,8 @@ interface RunRow {
   job_billed_seconds: number | null;
   job_counted: number;
   mesh_size: string;
+  /** The mesh's sizing set (migration 0054), whose sizing a run shows beside a size fineness gave. */
+  mesh_sizing_set: string | null;
   mesh_order: ElementOrder;
   mesh_nodes: number | null;
   mesh_elements: number | null;
@@ -155,6 +158,12 @@ interface RunRow {
   retention_days: number;
 }
 
+/** The sizing of the sizing set a run's mesh was made with, when it has one (M20.4c). */
+function meshSizing(column: string | null): { sizing?: MeshSizingParams } {
+  const set = column === null ? {} : (JSON.parse(column) as { sizing?: MeshSizingParams });
+  return set.sizing === undefined ? {} : { sizing: set.sizing };
+}
+
 function toRun(row: RunRow): Run {
   return {
     id: row.id,
@@ -165,7 +174,8 @@ function toRun(row: RunRow): Run {
     meshId: row.mesh_id,
     spec: JSON.parse(row.spec),
     mesh: {
-      size: JSON.parse(row.mesh_size) as Quantity,
+      size: JSON.parse(row.mesh_size) as Quantity | null,
+      ...meshSizing(row.mesh_sizing_set),
       order: row.mesh_order,
       nodeCount: row.mesh_nodes,
       elementCount: row.mesh_elements,
@@ -255,7 +265,7 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                        (EXISTS (SELECT 1 FROM ledger_entries l WHERE l.job_id = jobs.id AND l.kind = 'use')
                         AND NOT EXISTS (SELECT 1 FROM ledger_entries l WHERE l.job_id = jobs.id AND l.kind = 'return'))
                          AS job_counted,
-                       meshes.size AS mesh_size, meshes.element_order AS mesh_order,
+                       meshes.size AS mesh_size, meshes.sizing_set AS mesh_sizing_set, meshes.element_order AS mesh_order,
                        meshes.node_count AS mesh_nodes, meshes.element_count AS mesh_elements,
                        (SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = runs.simulation_id AND r2.space_id = runs.space_id
                            AND (r2.created_at < runs.created_at OR (r2.created_at = runs.created_at AND r2.rowid <= runs.rowid)))

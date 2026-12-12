@@ -42,6 +42,7 @@ import {
   MAX_STOP_MULTIPLIER,
   maxElements,
   MIN_STOP_MULTIPLIER,
+  meshSizeText,
   type JobWait,
   type RunFailure,
   type RunKind,
@@ -876,7 +877,7 @@ function RunRecord({ run, currentSpec }: { run: RunView; currentSpec: Simulation
         )}
         <dt>Mesh</dt>
         <dd>
-          {mesh.size.value} {mesh.size.unit}, {ORDERS[mesh.order]}; {count(mesh.elementCount)} elements,{" "}
+          {meshSizeText(mesh)}, {ORDERS[mesh.order]}; {count(mesh.elementCount)} elements,{" "}
           {count(mesh.nodeCount)} nodes
         </dd>
         <dt>Solver</dt>
