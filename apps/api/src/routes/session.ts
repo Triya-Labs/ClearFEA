@@ -8,7 +8,7 @@
 // ADR-186): `admin` in the session view is the user's role, never ADMIN_EMAIL itself.
 
 import { type SessionResponse, type SessionUser, type SignInOptions, validateLoginRequest } from "@clearfea/spec";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { readBody } from "../body";
 import { recordEvent } from "../db/events";
 import { findCredentials, getUser, makeFirstAdmin, type UserWithEmail } from "../db/users";
@@ -125,9 +125,32 @@ const TOKEN_ACCOUNT_WORDS: Record<TokenAccount, { name: string; purpose: string 
   system: { name: "system account", purpose: "examples loader" },
 };
 
+/**
+ * The answer of a token sign-in that failed on the server's side, most likely a database that
+ * did not take a write just then (M20.21, ADR-240): one of the API's own bodies, never a bare 500,
+ * and the error's class and message in the log, so the operator sees what happened.
+ */
+export const TOKEN_SIGN_IN_FAILED_MESSAGE =
+  "The sign-in could not be completed just now: the server failed while signing in, most likely because its database was busy. Nothing was signed in. Try again in a minute.";
+
 session.post("/verification", async (c) => {
   const wanted = verificationToken(c.env);
   if (wanted === null) return c.json({ error: "Not found." }, 404);
+  try {
+    return await tokenSignIn(c, wanted);
+  } catch (error) {
+    const name = error instanceof Error ? error.name : typeof error;
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`A token sign-in failed on the server's side (${name}): ${message}`);
+    return c.json({ error: TOKEN_SIGN_IN_FAILED_MESSAGE }, 503, { "Retry-After": "60" });
+  }
+});
+
+/**
+ * The token sign-in once the token is configured. The session's cookie is set last, after the
+ * sign-in's event is written, so a sign-in that fails part way leaves no session behind.
+ */
+async function tokenSignIn(c: Context<SessionEnv>, wanted: string): Promise<Response> {
   const asked = c.req.query("account") ?? "verification";
   if (!Object.hasOwn(TOKEN_ACCOUNTS, asked)) {
     return c.json({ error: "The verification token signs in account=verification (the default) or account=system, nothing else." }, 400);
@@ -161,7 +184,6 @@ session.post("/verification", async (c) => {
     });
     return c.json({ error: account.message }, 403);
   }
-  await startVerificationSession(c, wanted, userId);
   const user = await getUser(c.env.DB, userId);
   if (user === null) return c.json({ error: `The ${words.name} could not be created.` }, 500);
   await recordEvent(c.env.DB, {
@@ -171,8 +193,9 @@ session.post("/verification", async (c) => {
     message: `The ${words.name} signed in with its token (${words.purpose}).`,
     detail: { method: "verification_token" },
   });
+  await startVerificationSession(c, wanted, userId);
   return c.json({ user: sessionUser(user, account) } satisfies SessionResponse);
-});
+}
 
 session.get("/", async (c) => {
   const problem = configurationProblem(c.env);
