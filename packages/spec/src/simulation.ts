@@ -368,7 +368,8 @@ export function withMeshes(spec: SimulationSpec, meshes: readonly NamedMesh[], c
 
 /** The spec a run freezes (M15.2): without the named meshes, keeping the one it uses as mesh. */
 export function runSpec(spec: SimulationSpec): SimulationSpec {
-  const { meshes: _, ...rest } = spec;
+  // The fingerprints serve the re-mapping between preparations (M20.3d), not the solve.
+  const { meshes: _, fingerprints: _fingerprints, ...rest } = spec;
   return rest;
 }
 

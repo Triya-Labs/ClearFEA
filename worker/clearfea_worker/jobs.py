@@ -16,6 +16,7 @@ from .spec.jobs_schema import FailureCategory
 
 if TYPE_CHECKING:
     from .api import ApiClient
+    from .spec.prep_recipe_schema import PrepareSource
 
 
 class JobFailure(Exception):
@@ -221,13 +222,51 @@ def run_prepare(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         raise JobFailure("platform_fault", "held_back", refused.message) from None
     except child.Stopped:
         raise JobStopped() from None
+    result = document(output.result)
     if not params.preview:
         assert output.topology_path and output.display_path and output.model_path
+        mappings = map_from_sources(params.sources or [], output.topology_path, files, context)
+        if params.sources is not None:
+            result["mappings"] = mappings
         context.set_stage("uploading")
         files.upload("topology.json", output.topology_path)
         files.upload("display.bin", output.display_path)
         files.upload("model.brep", output.model_path)
-    return document(output.result)
+    return result
+
+
+def map_from_sources(
+    sources: "list[PrepareSource]", topology_path: Path, files: Files, context: JobContext
+) -> list[dict[str, Any]]:
+    """Maps each preparation the geometry's simulations are on to the new one (SPEC 3.8 rule 6;
+    M20.3d, ADR-228): reads the nth's topology as ``source-n.json`` and uploads its mapping as
+    ``mapping-n.json``; returns each mapping counted. The topologies are the API's own files, so a
+    source that is not one is a platform fault."""
+    from .prep.remapping import counted, map_preparations
+    from .spec.geometry_schema import Topology
+
+    if not sources:
+        return []
+    context.set_stage("mapping")
+    new = json.loads(topology_path.read_text())
+    summaries: list[dict[str, Any]] = []
+    for index, source in enumerate(sources):
+        path = files.download(f"source-{index}.json")
+        try:
+            old = json.loads(path.read_text())
+            Topology.model_validate(old)
+        except (ValueError, ValidationError) as error:
+            raise JobFailure(
+                "platform_fault",
+                "bad_source",
+                f"The topology of preparation {source.preparation_id} could not be read: {error}",
+            ) from None
+        mapping = map_preparations(old, new, source.preparation_id)
+        written = topology_path.parent / f"mapping-{index}.json"
+        written.write_text(json.dumps(mapping, separators=(",", ":")))
+        files.upload(f"mapping-{index}.json", written)
+        summaries.append(counted(mapping))
+    return summaries
 
 
 #: The stage of the job while each phase of the engine's geometry worker, or of the adapter's own

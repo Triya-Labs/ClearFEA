@@ -19,10 +19,10 @@ import { Hono } from "hono";
 import { readBody } from "../body";
 import { type Geometry, getGeometry } from "../db/geometries";
 import { createJob, getJob, type Job } from "../db/jobs";
+import { mappingSources } from "../db/mappings";
 import {
   makeCurrent,
   type Preparation,
-  type PreparationFile,
   preparationHistory,
   preparationOfJob,
 } from "../db/preparations";
@@ -146,10 +146,14 @@ function prepare(preview: boolean) {
     );
     if (full !== null) return refused(c, full);
     const recipe = withImportHealing(read.recipe, await importHealing(c.env.FILES, geometry));
+    // An applied recipe maps the preparations the geometry's simulations are on to the new one (M20.3d).
+    const sources = preview ? [] : await mappingSources(c.env.DB, c.var.userId, geometry.id);
     const job = await createJob(c.env.DB, c.var.userId, "prepare", geometry.id, {
       confirmedUnit: geometry.confirmedUnit,
       recipe,
       preview,
+      // Left out when empty, so a worker from before M20.3d still takes the job.
+      ...(sources.length > 0 && { sources }),
     });
     return c.json((await jobAnswer(c.env, c.var.userId, job)) satisfies PrepareJobResponse, 201);
   };
@@ -186,7 +190,7 @@ async function preparationFile(
   c: { env: SessionEnv["Bindings"]; var: SessionEnv["Variables"] },
   geometryId: string,
   preparationId: string,
-  file: Exclude<PreparationFile, "model.brep">,
+  file: "topology.json" | "display.bin",
   contentType: string,
 ): Promise<Response> {
   const geometry = await getGeometry(c.env.DB, c.var.userId, geometryId);

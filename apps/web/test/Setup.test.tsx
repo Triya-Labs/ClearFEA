@@ -20,6 +20,7 @@ import {
   type SimulationSpec,
   type SimulationView,
   type SolveResult,
+  withFingerprints,
 } from "@clearfea/spec";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -2627,7 +2628,8 @@ describe("steady-state thermal analysis (M5.1)", () => {
     pressEnter();
     await waitFor(() => expect(sent.at(-1)?.analysis).toBe("steady_thermal"));
     // Only the analysis changed; the support and the pressure stay, marked as having no effect.
-    expect({ ...sent.at(-1), analysis: "linear_static" }).toEqual(supported);
+    // Saved with the fingerprints of the tags it names (M20.3d).
+    expect({ ...sent.at(-1), analysis: "linear_static" }).toEqual(withFingerprints(supported, topology));
     expect(tree().getByRole("button", { name: "Base, has a problem" }).getAttribute("title")).toBe(
       'Fixed support "Base" has no effect in a steady-state thermal analysis. Delete it, or set the analysis type to linear static.',
     );
@@ -3621,7 +3623,7 @@ describe("workspaces (M19.2a)", () => {
     });
     expect(moved.early).toBe(0);
     expect(moved.bodies).toEqual(still.bodies);
-    expect(JSON.parse(moved.bodies[0] ?? "")).toEqual({ ...supported, mesh: { ...supported.mesh, order: 1 } });
+    expect(JSON.parse(moved.bodies[0] ?? "")).toEqual(withFingerprints({ ...supported, mesh: { ...supported.mesh, order: 1 } }, topology));
   });
 
   it("carries on each workspace the worst mark of its tree nodes", async () => {

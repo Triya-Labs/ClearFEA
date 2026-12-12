@@ -185,6 +185,13 @@ export type RunStatus = "solving" | "succeeded" | "failed" | "cancelled" | "stop
  */
 export type RunFileName =
   "deck.inp" | "solver.log" | "results.frd" | "results.dat" | "surface.bin" | "fields.bin" | "nodes.bin";
+/**
+ * open: waiting for the user, who accepts it (the simulation moves to the new preparation) or keeps the simulation where it is (SPEC 3.4 rule 5); accepted; kept; superseded: the simulation moved by another report, so this one no longer applies.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MappingReportStatus".
+ */
+export type MappingReportStatus = "open" | "accepted" | "kept" | "superseded";
 
 /**
  * The SimulationSpec, the one document that describes a simulation's setup (docs/ARCHITECTURE.md section 4, ADR-006, ADR-026), and the wire shapes of /api/simulations. Physical quantities are stored as the user typed them, { value, unit }, and converted to SI only by the deck generator. A spec may be incomplete (null values, items without faces) so the setup can be saved as it is built; pre-run validation (M1.12) lists what is missing. Each message is a definition under $defs.
@@ -1001,6 +1008,7 @@ export interface SimulationSpec {
    * Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json. Absent in specs saved before M4.2, where every candidate counts as detected.
    */
   bonds?: Bond[];
+  fingerprints?: SpecFingerprints;
 }
 /**
  * The settings of the mesh a run of this setup uses: the chosen one of meshes, with its id, when the simulation has named meshes (M15.2).
@@ -1035,6 +1043,41 @@ export interface MeshSettings1 {
   gaps?: GapRefinement[];
 }
 /**
+ * The fingerprint of every body, face and edge the setup names, beside its tag (SPEC 3.4 rule 1; M20.3d, ADR-228), taken from the topology of the simulation's preparation whenever the setup is saved. Absent in specs saved before M20.3d: such a setup's references get their fingerprints from its preparation's topology when they are read, and it opens unchanged. Tags stay the references within a preparation; the fingerprints are what a reference is when the model changes.
+ */
+export interface SpecFingerprints {
+  bodies: EntityFingerprint[];
+  faces: EntityFingerprint[];
+  edges: EntityFingerprint[];
+}
+/**
+ * A tag the setup names and its fingerprint, as the preparation's topology.json gives it: its centre in metres, its size (volume, area or length) and its type (solid for a body; Gmsh's surface or curve type for a face or an edge).
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "EntityFingerprint".
+ */
+export interface EntityFingerprint {
+  tag: number;
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  centre: [number, number, number];
+  size: number;
+  type: string;
+}
+/**
+ * The fingerprints of the bodies, faces and edges a setup names, each list in order of tag. An entity whose preparation records no fingerprint (a geometry imported before the engine) is left out; a face of such a geometry is fingerprinted from its centroid, area and Gmsh type.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "SpecFingerprints".
+ */
+export interface SpecFingerprints1 {
+  bodies: EntityFingerprint[];
+  faces: EntityFingerprint[];
+  edges: EntityFingerprint[];
+}
+/**
  * A simulation as its owner sees it.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -1051,6 +1094,10 @@ export interface SimulationView {
    * The interface mode this simulation opens in, overriding its owner's (InterfaceMode in profile.schema.json; SPEC 0.6, M19.2d, ADR-183): simple or advanced. Null or absent, as for every simulation saved before M19.2d, it follows the owner's. It is the simulation's record, never its SimulationSpec, so a run never freezes it and changing it changes no setup.
    */
   mode?: "simple" | "advanced" | null;
+  /**
+   * The preparation of its geometry the setup's tags belong to (SPEC 3.8, M20.3d): its topology and display mesh are the ones to draw it on. Null only for a simulation older code made, until the scheduled tick gives it one; absent where a view leaves it out (a visitor's).
+   */
+  preparationId?: string | null;
 }
 /**
  * Body of PUT /api/simulations/{id}/mode (M19.2d, ADR-183): the interface mode the simulation opens in, or null to follow its owner's.
@@ -1928,6 +1975,7 @@ export interface SimulationSpec1 {
    * Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json. Absent in specs saved before M4.2, where every candidate counts as detected.
    */
   bonds?: Bond[];
+  fingerprints?: SpecFingerprints;
 }
 /**
  * The example a copied run came from (M19.7c): its id in the server's catalogue and its title, as they were when the run was copied.
@@ -2033,6 +2081,100 @@ export interface RunLogResponse {
    */
   more: boolean;
 }
+/**
+ * One reference of the setup in a mapping report (SPEC 3.4 rule 3, 3.8 rule 6; M20.3d, ADR-228): a body, face, edge or vertex an assignment names in the preparation the simulation is on, and where it is in the new one. key: the item's own name in the report, which a choice gives back. kind: what names it: body (a body's material, name and colour), bond (a reviewed candidate bond, by its two faces), support, load, localSize, divisions or gap (mesh controls of the mesh meshId). itemId and name: the assignment's own, a body's tag and name for kind body. tag: the entity in the preparation mapped from, null for a vertex of a local size, which is a point in space and is kept where it is (by position; meshing says if the model has no vertex there). status: matched (tags: where it is now, one entity or the pieces it was cut into), ambiguous (candidates: the entities that fit; the user chooses one or leaves it out), unmatched (it is left out and its assignment misses it). by: how it was matched. note: why a matched item changes the setup more than its tags (a body joined to others of other materials loses its material).
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MappingItem".
+ */
+export interface MappingItem {
+  key: string;
+  kind: "body" | "bond" | "support" | "load" | "localSize" | "divisions" | "gap";
+  itemId: string;
+  name: string;
+  meshId: string | null;
+  entity: "body" | "face" | "edge" | "vertex";
+  tag: number | null;
+  status: "matched" | "ambiguous" | "unmatched";
+  by: "name" | "tag" | "fingerprint" | "pieces" | "merged" | "position" | null;
+  tags: number[];
+  candidates: number[];
+  note?: string;
+}
+/**
+ * A simulation's mapping report from the preparation it is set up on to a newer one of its geometry (SPEC 3.4 rule 3, 3.8 rule 6; M20.3d). Made for every simulation on a preparation the new one was mapped from, when the prepare job's preparation is recorded; its items are worked out from the setup as it is when the report is read (basis: the simulation's updatedAt they were worked out against), and an accepted report keeps the items it was accepted with. counts: the items by status.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MappingReportView".
+ */
+export interface MappingReportView {
+  id: string;
+  simulationId: string;
+  geometryId: string;
+  fromPreparationId: string;
+  toPreparationId: string;
+  status: MappingReportStatus;
+  basis: string | null;
+  counts: {
+    matched: number;
+    ambiguous: number;
+    unmatched: number;
+  };
+  items: MappingItem[];
+  createdAt: string;
+  decidedAt: string | null;
+}
+/**
+ * Answer to GET /api/simulations/{id}/mappings: the simulation's mapping reports, newest first, without their items (counts only, items empty).
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MappingReportListResponse".
+ */
+export interface MappingReportListResponse {
+  reports: MappingReportView[];
+}
+/**
+ * Answer to GET /api/simulations/{id}/mappings/{reportId} and to keeping one: the report with its items.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MappingReportResponse".
+ */
+export interface MappingReportResponse {
+  report: MappingReportView;
+}
+/**
+ * The user's choice for an ambiguous item (SPEC 3.4 rule 3): the item's key and one of its candidates, or null to leave it out.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MappingChoice".
+ */
+export interface MappingChoice {
+  key: string;
+  tag: number | null;
+}
+/**
+ * Body of POST /api/simulations/{id}/mappings/{reportId}/accept (SPEC 3.8 rule 6): the basis of the report the user read, which must still be the simulation's, and a choice for every ambiguous item of it, none for any other.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "AcceptMappingRequest".
+ */
+export interface AcceptMappingRequest {
+  basis: string;
+  /**
+   * @maxItems 10000
+   */
+  choices: MappingChoice[];
+}
+/**
+ * Answer to accepting a mapping report: the report as accepted and the simulation, now set up on the new preparation with its tags.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "AcceptMappingResponse".
+ */
+export interface AcceptMappingResponse {
+  report: MappingReportView;
+  simulation: SimulationView;
+}
 
 export const validateQuantity = validator<Quantity>(schema, "Quantity");
 export const validateOptionalQuantity = validator<OptionalQuantity>(schema, "OptionalQuantity");
@@ -2098,6 +2240,8 @@ export const validateMeshSettings = validator<MeshSettings>(schema, "MeshSetting
 export const SolverValues = ["pastix", "spooles", "iterative_cholesky", "iterative_scaling"] as const satisfies readonly Solver[];
 export const validateSolver = validator<Solver>(schema, "Solver");
 export const validateSimulationSpec = validator<SimulationSpec>(schema, "SimulationSpec");
+export const validateEntityFingerprint = validator<EntityFingerprint>(schema, "EntityFingerprint");
+export const validateSpecFingerprints = validator<SpecFingerprints>(schema, "SpecFingerprints");
 export const validateSimulationView = validator<SimulationView>(schema, "SimulationView");
 export const validateSimulationModeChange = validator<SimulationModeChange>(schema, "SimulationModeChange");
 export const validateCreateSimulationRequest = validator<CreateSimulationRequest>(schema, "CreateSimulationRequest");
@@ -2160,3 +2304,12 @@ export const validateCreatedShareLinkResponse = validator<CreatedShareLinkRespon
 export const validateSharedRunView = validator<SharedRunView>(schema, "SharedRunView");
 export const validateSharedRunResponse = validator<SharedRunResponse>(schema, "SharedRunResponse");
 export const validateRunLogResponse = validator<RunLogResponse>(schema, "RunLogResponse");
+export const validateMappingItem = validator<MappingItem>(schema, "MappingItem");
+export const MappingReportStatusValues = ["open", "accepted", "kept", "superseded"] as const satisfies readonly MappingReportStatus[];
+export const validateMappingReportStatus = validator<MappingReportStatus>(schema, "MappingReportStatus");
+export const validateMappingReportView = validator<MappingReportView>(schema, "MappingReportView");
+export const validateMappingReportListResponse = validator<MappingReportListResponse>(schema, "MappingReportListResponse");
+export const validateMappingReportResponse = validator<MappingReportResponse>(schema, "MappingReportResponse");
+export const validateMappingChoice = validator<MappingChoice>(schema, "MappingChoice");
+export const validateAcceptMappingRequest = validator<AcceptMappingRequest>(schema, "AcceptMappingRequest");
+export const validateAcceptMappingResponse = validator<AcceptMappingResponse>(schema, "AcceptMappingResponse");

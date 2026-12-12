@@ -409,6 +409,8 @@ GitHub → your copy → **Actions** → **Deploy your own** → **Run workflow*
 
 Going back for good, with no return, needs every record that points elsewhere removed or given its own copy first; `apps/api/scripts/0055-files-stored-once-undo.sql` refuses to take the migration out until then.
 
+Going back to a release from before setups were carried across preparations (M20.3d, ADR-228) needs one more step, since that code refuses a saved setup that carries fingerprints and so could neither save nor copy any setup saved since: Cloudflare → **D1** → `clearfea` → **Console**, and run the first statement of `apps/api/scripts/0056-mapping-reports-undo.sql` (`UPDATE simulations SET spec = json_remove(…)`). Run the whole script only to take the migration out as well.
+
 ### 7.3 Machine sizes
 
 On the solver host every run goes into the solve lane; the standard size is that lane (6 vCPU, 17 GB), whose element limits and estimates were measured on a host of the size in 4.1 (ADR-132). The large machine (8 vCPU, 32 GB) exists only for the parked AWS launcher and is off. The dashboard's **Settings** tab → **Machine sizes** shows what runs may choose.

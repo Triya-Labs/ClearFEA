@@ -377,7 +377,9 @@ describe("starting a run", () => {
     expect((await call("PUT", `/api/simulations/${id}/spec`, { json: edited, cookie: alice })).status).toBe(200);
 
     const job = await claim("solve");
-    expect(job).toMatchObject({ type: "solve", targetId: run.id, params: { meshId: run.meshId, spec: frozen } });
+    // A run's frozen setup leaves out the fingerprints, which serve re-mapping only (M20.3d).
+    const { fingerprints: _, ...solved } = frozen;
+    expect(job).toMatchObject({ type: "solve", targetId: run.id, params: { meshId: run.meshId, spec: solved } });
     expect(job.transfers.map((t) => `${t.direction} ${t.name}`)).toEqual([
       "download mesh.bin",
       ...RUN_FILES.map((name) => `upload ${name}`),

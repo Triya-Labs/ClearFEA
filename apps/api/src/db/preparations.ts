@@ -10,8 +10,9 @@
 // holds the recipe it was made by and keeps its own files below its geometry's, in its `folder`.
 // A geometry has one current preparation (SPEC 3.8 rule 8), the one its user works from: the
 // first, unless another was made current or made last. It is recorded and listed here; the
-// prepare workspace starts the next recipe from its steps (M20.10b) and the re-mapping moves
-// simulations to it (M20.3d). A new simulation is still set up on the first.
+// prepare workspace starts the next recipe from its steps (M20.10b) and a mapping report moves
+// a simulation to a newer one when its user accepts it (M20.3d, db/mappings.ts). A new simulation
+// is still set up on the first.
 //
 // Functions used on behalf of a user take the user id and compare the space the policy gives
 // (db/policy.ts). The first preparation's statements below are written once and used by the
@@ -21,6 +22,7 @@
 
 import type { BoundingBox, PrepareResult } from "@clearfea/spec";
 import type { Job } from "./jobs";
+import { reportStatements } from "./mappings";
 import { scope } from "./policy";
 
 export interface Preparation {
@@ -87,7 +89,7 @@ function toPreparation(row: PreparationRow): Preparation {
 }
 
 /** A random version 4 UUID, as migrations 0029 and 0050 make them. */
-const NEW_ID = `lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2)
+export const NEW_ID = `lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2)
   || '-' || substr('89ab', 1 + abs(random()) % 4, 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))`;
 
 /** The import statuses in which a geometry holds a stored import result. */
@@ -189,8 +191,11 @@ export async function repairPreparations(db: D1Database): Promise<number> {
   return simulations?.meta.changes ?? 0;
 }
 
-/** The files a preparation a prepare job made keeps below its geometry's (M20.3c). */
-export type PreparationFile = "topology.json" | "display.bin" | "model.brep";
+/**
+ * The files a preparation a prepare job made keeps below its geometry's (M20.3c): its model, and
+ * the mapping from each preparation the job mapped from (M20.3d, db/mappings.ts).
+ */
+export type PreparationFile = "topology.json" | "display.bin" | "model.brep" | `mapping-${number}.json`;
 
 /** The folder, below its geometry's files, that the preparation a prepare job makes keeps its files in. */
 export function preparationFolder(jobId: string): string {
@@ -264,7 +269,9 @@ export async function preparationOfJob(db: D1Database, userId: string, jobId: st
  * its result's counts and the folder its files were uploaded to, made the geometry's current one,
  * in one batch. A preview makes nothing. Nothing is made either when the geometry is no longer the
  * one the job read: no longer ready at the same scaling, or imported again after the job was
- * queued (a new unit, ADR-023), or when the job made one already. Returns whether it made one.
+ * queued (a new unit, ADR-023), or when the job made one already. With the new preparation, every
+ * simulation on a preparation the job mapped from gets a mapping report to it (M20.3d, ADR-228).
+ * Returns whether it made one.
  */
 export async function recordPrepareOutcome(db: D1Database, job: Job, result: PrepareResult): Promise<boolean> {
   if (job.targetId === null || result.preview || job.params?.preview !== false) return false;
@@ -302,6 +309,8 @@ export async function recordPrepareOutcome(db: D1Database, job: Job, result: Pre
           WHERE id = ?2 AND space_id = ?3 AND EXISTS (SELECT 1 FROM preparations p WHERE p.id = ?1 AND p.job_id = ?4)`,
       )
       .bind(id, job.targetId, job.spaceId, job.id),
+    // A mapping report for every simulation on a preparation the job mapped from (M20.3d, ADR-228).
+    ...reportStatements(db, job, result, id),
   ]);
   return made?.meta.changes === 1;
 }

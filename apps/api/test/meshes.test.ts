@@ -595,6 +595,23 @@ describe("a mesh belongs to a preparation (M20.4b, ADR-223)", () => {
     expect(again.status).toBe(201);
     expect(await preparationOf("meshes", (await meshOf(again)).id)).toBeNull();
   });
+
+  it("is out of date when it names no preparation and the simulation moved onto a recipe's (ADR-228)", async () => {
+    const id = await simulation({ value: 4, unit: "mm" });
+    const made = await meshOf(await requestMesh(id));
+    await runMesh();
+    // A mesh whose preparation is not known (made before preparations, or its row gone) still
+    // runs while the simulation is on the model as imported.
+    await env.DB.prepare("UPDATE meshes SET preparation_id = NULL WHERE id = ?").bind(made.id).run();
+    expect((await call("GET", `/api/simulations/${id}/estimate`, { cookie: alice })).status).toBe(200);
+    // Once it is set up on a recipe's preparation, whose tags are others, the mesh no longer runs.
+    await moveTo(id, await secondPreparation(id, "preparations/prepare-job-1"));
+    const estimate = await call("GET", `/api/simulations/${id}/estimate`, { cookie: alice });
+    expect(estimate.status).toBe(409);
+    expect(await estimate.json()).toEqual({
+      error: "The model was prepared again after the mesh was made. Generate the mesh again, then run.",
+    });
+  });
 });
 
 describe("reading a mesh", () => {
