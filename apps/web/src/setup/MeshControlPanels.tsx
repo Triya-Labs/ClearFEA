@@ -256,9 +256,19 @@ export function sweepText(body: Pick<TopologyBody, "sweep">): { class: string; t
     return { class: "Not known", text: "This geometry was imported before sweep classes were worked out. Upload the file again to see it.", faces: [] };
   }
   const name = SWEEP_CLASS_NAMES[sweep.class];
-  if (sweep.class === "none") return { class: name, text: sweep.reason?.text ?? sweep.summary, faces: sweep.reason?.faces ?? [] };
-  if (sweep.class === "one_to_one") return { class: name, text: `${sweep.summary}: gets 20-node hexahedra.`, faces: [] };
-  return { class: name, text: `${sweep.summary}: this sweep is not available yet, so the body gets tetrahedra.`, faces: [] };
+  const summary = capital(sweep.summary);
+  if (sweep.class === "none") return { class: name, text: capital(sweep.reason?.text ?? sweep.summary), faces: sweep.reason?.faces ?? [] };
+  if (sweep.class === "one_to_one") return { class: name, text: `${summary}: gets 20-node hexahedra.`, faces: [] };
+  return { class: name, text: `${summary}: this sweep is not available yet, so the body gets tetrahedra.`, faces: [] };
+}
+
+function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** A body's sweep in one line: its class, unless the text already starts with it. */
+export function sweepLine(sweep: { class: string; text: string }): string {
+  return sweep.text.toLowerCase().startsWith(sweep.class.toLowerCase()) ? sweep.text : `${sweep.class}. ${sweep.text}`;
 }
 
 const BODY_METHOD_NAMES: Record<BodyMethod, string> = { tetrahedra: "Tetrahedra", swept: "Swept hexahedra" };
@@ -341,7 +351,7 @@ export function BodyMethodPanel({
             const sweep = body === undefined ? null : sweepText(body);
             return (
               <li key={tag}>
-                <strong>{bodyLabels.get(tag) ?? `Body ${tag}`}</strong>: {sweep === null ? "not in this preparation" : `${sweep.class}. ${sweep.text}`}
+                <strong>{bodyLabels.get(tag) ?? `Body ${tag}`}</strong>: {sweep === null ? "not in this preparation" : sweepLine(sweep)}
               </li>
             );
           })}

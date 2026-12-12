@@ -30,6 +30,7 @@ import {
   RegionPanel,
   regionShape,
   SweepableBodiesPanel,
+  sweepLine,
   sweepText,
 } from "../src/setup/MeshControlPanels";
 import { LocalSizePanel, MeshPanel } from "../src/setup/MeshPanel";
@@ -449,7 +450,7 @@ describe("the Method group's panels", () => {
     const view = render(
       <BodyMethodPanel spec={added.spec} item={item} status={undefined} selection={new Set([5])} topology={TOPOLOGY} bodyLabels={labels} onChange={onChange} />,
     );
-    expect(screen.getByRole("list", { name: "Sweep classes" }).textContent).toContain("Plate: One-to-one. one-to-one along Z: gets 20-node hexahedra.");
+    expect(screen.getByRole("list", { name: "Sweep classes" }).textContent).toContain("Plate: One-to-one along Z: gets 20-node hexahedra.");
     const source = screen.getByText("Source face").closest(".field") as HTMLElement;
     fireEvent.click(within(source).getByRole("button", { name: "Use the selected face" }));
     expect(onChange.mock.lastCall?.[0].mesh.bodyMethods[0]).toMatchObject({ tags: [1], method: "swept", source: 5, target: null });
@@ -488,5 +489,10 @@ describe("the Method group's panels", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show the face in the way" }));
     expect(onShowFaces).toHaveBeenCalledWith([11]);
     expect(sweepText({})).toMatchObject({ class: "Not known" });
+    // The engine's summary starts with the class: one line says it once, with a capital.
+    const swept = sweepText({ sweep: { class: "one_to_one", analysed: true, summary: "one-to-one along X", axis: null, reason: null } });
+    expect(swept.text).toBe("One-to-one along X: gets 20-node hexahedra.");
+    expect(sweepLine(swept)).toBe("One-to-one along X: gets 20-node hexahedra.");
+    expect(sweepLine({ class: "None", text: "A face in the way." })).toBe("None. A face in the way.");
   });
 });
