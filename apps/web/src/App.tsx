@@ -139,7 +139,10 @@ import {
   preparationOf,
   showsPreparations,
 } from "./geometry/preparations";
-import { useMappingReports, usePreparations } from "./geometry/usePreparations";
+import { useMappingReports, usePreparations, useSuppressedLabels } from "./geometry/usePreparations";
+import { ImprintPanel, SplitPanel, type StepPanelProps, SuppressedBodyPanel, SuppressPanel } from "./geometry/StepPanels";
+import { suppressedBodies, suppressedOf } from "./geometry/prepSteps";
+import type { Plane } from "./viewer/section";
 import { listMappingReports } from "./api/mappings";
 import { makeCurrent, namePreparation } from "./api/preparations";
 import { meshPreparation } from "./api/meshes";
@@ -207,6 +210,9 @@ const NODE_NAMES: Readonly<Record<string, string>> = {
   reimport: "Re-import with options",
   preparations: "Preparations",
   mapping: "Mapping report",
+  split: "Split by plane",
+  imprint: "Imprint",
+  suppress: "Suppress body",
 };
 
 /** The group a material, support or load belongs to, or null when the id names none. */
@@ -706,6 +712,8 @@ function Workbench({
   // turns on in Re-import with options.
   const [uploadHealing, setUploadHealing] = useState<HealingOptions>(NO_HEALING);
   const [reimportPreset, setReimportPreset] = useState<Partial<HealingOptions>>({});
+  // Split by plane's plane (M20.10c), drawn by the viewer while its panel is open.
+  const [splitPlane, setSplitPlane] = useState<Plane | null>(null);
   const [resultChoice, setResultChoice] = useState<ResultChoice>({
     quantity: "vonMises",
     deformation: "auto",
@@ -822,6 +830,15 @@ function Workbench({
     [reports, setup.kind, simulationPreparationId],
   );
   const outdatedWhy = outdatedNote(stillOpen, preparations);
+  // The preparation the open simulation is on, which the viewer draws and a Prepare step is added
+  // to (M20.10c); the first while no simulation is open, whose model the geometry's files are.
+  const stepBase = preparations.find((p) => p.id === (simulationPreparationId ?? firstPreparationId)) ?? null;
+  // The bodies its recipe suppressed, listed in the tree with the suppressed mark (SPEC 13.6).
+  const suppressed = useMemo(
+    () => (stepBase === null || setup.kind !== "open" ? [] : suppressedBodies(stepBase, preparations)),
+    [stepBase, preparations, setup.kind],
+  );
+  const suppressedLabels = useSuppressedLabels(readOnly ? null : (geometry?.id ?? null), suppressed, signedOut);
   // The reports a new preparation opened, read one after another, and the one being read now.
   const [reviewQueue, setReviewQueue] = useState<readonly Review[]>([]);
   const [reviewing, setReviewing] = useState<Review | null>(null);
@@ -1459,6 +1476,61 @@ function Workbench({
     );
   }
 
+  /**
+   * A Prepare step's panel (M20.10c): Split by plane, Imprint or Suppress body, added to the
+   * preparation the viewer draws. An example is read only.
+   */
+  function stepPanel(item: "split" | "imprint" | "suppress", geometryId: string, topology: Topology): ReactNode {
+    if (readOnly) {
+      return (
+        <section className="setup-panel" aria-label={NODE_NAMES[item]}>
+          <h2 className="pane-title">{NODE_NAMES[item]}</h2>
+          <p className="field-hint">Copy this example to your projects to prepare its geometry.</p>
+        </section>
+      );
+    }
+    // The bodies selected in the viewer, and the bodies of the faces selected.
+    const picked = [
+      ...new Set([...bodySelection, ...topology.faces.filter((f) => selection.has(f.tag)).flatMap((f) => f.bodies)]),
+    ].sort((a, b) => a - b);
+    const props: StepPanelProps = {
+      geometryId,
+      topology,
+      base: stepBase,
+      labels: checkLabels,
+      picked,
+      onShow: showTarget,
+      onSignedOut: signedOut,
+      onMade: (id) => void preparationMade(id),
+      onCurrentChange: () => setPreparationsRead((n) => n + 1),
+    };
+    // Each panel starts afresh on another preparation, whose tags it names.
+    const key = `${geometryId}:${stepBase?.id ?? "none"}`;
+    if (item === "split") return <SplitPanel key={key} {...props} onPlane={setSplitPlane} />;
+    if (item === "imprint") return <ImprintPanel key={key} {...props} />;
+    return <SuppressPanel key={key} {...props} />;
+  }
+
+  /** A body the open simulation's preparation suppressed (M20.10c): what it was, and bringing it back. */
+  function suppressedPanel(item: string): ReactNode {
+    const body = suppressed.find((b) => b.item === item);
+    if (body === undefined || stepBase === null || geometry === null || geometryTopology === null) return null;
+    return (
+      <SuppressedBodyPanel
+        key={item}
+        body={body}
+        label={suppressedLabels.get(item) ?? `Body ${body.tag}`}
+        preparation={stepBase}
+        geometryId={geometry.id}
+        topology={geometryTopology}
+        onShow={showTarget}
+        onSignedOut={signedOut}
+        onMade={(id) => void preparationMade(id)}
+        onCurrentChange={() => setPreparationsRead((n) => n + 1)}
+      />
+    );
+  }
+
   /** The panels of the geometry shown: Check geometry, Small features and the healing (M20.10a). */
   function geometryPanel(item: string): ReactNode {
     if (item === "preparations") return preparationsPanel();
@@ -1506,6 +1578,7 @@ function Workbench({
       );
     }
     if (item === "small") return <SmallFeaturesPanel topology={geometryTopology} onShow={showTarget} />;
+    if (item === "split" || item === "imprint" || item === "suppress") return stepPanel(item, geometry.id, geometryTopology);
     if (readOnly) {
       return (
         <section className="setup-panel" aria-label="Re-import with options">
@@ -1540,6 +1613,7 @@ function Workbench({
     if (GEOMETRY_PANELS.includes(selected)) return geometryPanel(selected);
     const preparationShown = preparationOf(selected);
     if (preparationShown !== null) return preparationPanel(preparationShown);
+    if (suppressedOf(selected) !== null) return suppressedPanel(selected);
     if (selected === "simulations") {
       return (
         <SimulationsPanel
@@ -2427,6 +2501,7 @@ function Workbench({
         findAsked={findAsked}
         warned={warnedRows(messages, chosenId)}
         preparations={treePreparations}
+        suppressed={suppressed.map((b) => ({ item: b.item, label: suppressedLabels.get(b.item) ?? `Body ${b.tag}` }))}
         outdated={outdatedRows}
       />
       <Viewer
@@ -2460,6 +2535,7 @@ function Workbench({
         fullScreen={{ on: viewerFull, onToggle: () => setViewerFull((was) => !was) }}
         bodies={viewerBodies}
         preparationId={drawnPreparation}
+        splitPlane={selected === "split" && !showGeometry ? splitPlane : null}
       />
       {offer !== null && (
         <div className="workspace-offer" role="status">

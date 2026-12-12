@@ -408,6 +408,36 @@ const reimport = geometryPanel(
   2,
 );
 
+// The Prepare group's steps (M20.10c, SPEC 3.3, 3.8 rule 4): each panel previews its step and
+// applies it as a new preparation of the geometry.
+const split = geometryPanel(
+  "geometry.split",
+  "split",
+  "Split by plane",
+  "Cut a body in two along a plane, for example at a plane of symmetry, keeping both sides or one",
+  SquareSplitHorizontal,
+  "Prepare",
+  1,
+);
+const imprint = geometryPanel(
+  "geometry.imprint",
+  "imprint",
+  "Imprint",
+  "Split the faces where bodies touch, so the part they share is a face of its own on each",
+  Stamp,
+  "Prepare",
+  1,
+);
+const suppress = geometryPanel(
+  "geometry.suppress",
+  "suppress",
+  "Suppress body",
+  "Leave bodies out of the model, so no mesh or run holds them",
+  EyeOff,
+  "Prepare",
+  1,
+);
+
 // Preparations (M20.10b, SPEC 3.8 rule 8): the history of the geometry shown, each preparation with
 // its steps, and going back to any one.
 const preparationsCommand = geometryPanel(
@@ -624,10 +654,10 @@ const PREPARE: readonly WorkbenchCommand[] = [
   massProperties,
   healingOptions,
   reimport,
-  notYet(GEOMETRY_PREPARE, { id: "geometry.split", name: "Split by plane", icon: SquareSplitHorizontal }),
-  notYet(GEOMETRY_PREPARE, { id: "geometry.imprint", name: "Imprint", icon: Stamp }),
+  split,
+  imprint,
   notYet(GEOMETRY_PREPARE, { id: "geometry.share", name: "Share topology", icon: Workflow, level: 2 }),
-  notYet(GEOMETRY_PREPARE, { id: "geometry.suppress", name: "Suppress body", icon: EyeOff }),
+  suppress,
   notYet(GEOMETRY_PREPARE, { id: "geometry.defeature", name: "Defeature", icon: Eraser, level: 2, cut: 2 }),
   notYet(GEOMETRY_PREPARE, { id: "geometry.merge", name: "Merge faces", icon: Combine, level: 2, cut: 2 }),
   notYet(GEOMETRY_PREPARE, { id: "geometry.collapse", name: "Collapse edges", icon: Minimize2, level: 2, cut: 2 }),

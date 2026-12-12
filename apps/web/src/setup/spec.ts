@@ -228,13 +228,16 @@ function status(errors: readonly string[], missing: readonly string[]): ItemStat
 /** What a suppressed body's row says (SPEC 13.6, M19.12d). */
 export const SUPPRESSED_NOTE = "Suppressed: left out of the mesh and the solve.";
 
+/** The mark of a suppressed body's row (SPEC 13.6): struck through, counting for nothing in its group. */
+export const SUPPRESSED_STATUS: ItemStatus = { mark: "suppressed", notes: [SUPPRESSED_NOTE] };
+
 /**
  * The bodies of the setup left out of the mesh and the solve (SPEC 3.1 "suppress", 13.6; M19.12d,
- * ADR-208): the bodies whose rows carry the suppressed mark. Nothing in today's setup leaves a body
- * out: every body of the geometry is listed in it, meshed and solved, and the solver input refuses
- * a body without a material. Suppress body (SPEC 13.3, M20.10) gives the setup's body its switch
- * and is read here; until then the set is empty and the mark is drawn only where a caller names
- * bodies, as the tests do.
+ * ADR-208): the bodies whose rows carry the suppressed mark. Suppress body (M20.10c) is a step of
+ * the preparation's recipe (SPEC 3.8 rule 2), which takes the body out of the model, so a setup on
+ * that preparation does not list it and no body of a setup is left out: the tree's suppressed rows
+ * come from the recipe (`suppressedBodies` in geometry/prepSteps.ts) with SUPPRESSED_STATUS. The
+ * set stays for a caller that names bodies, as the tests do.
  */
 export function bodiesLeftOut(_spec: SimulationSpec): ReadonlySet<number> {
   return new Set();

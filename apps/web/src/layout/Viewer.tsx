@@ -1801,6 +1801,7 @@ export function Viewer({
   fullScreen,
   bodies = null,
   preparationId = null,
+  splitPlane = null,
 }: {
   /** The geometry to draw; a shared run's page passes what it knows of it (M8.7). */
   geometry: Pick<GeometryView, "id" | "status" | "scaling"> | null;
@@ -1862,6 +1863,8 @@ export function Viewer({
    * preparation's.
    */
   preparationId?: string | null;
+  /** Split by plane's plane (M20.10c), in metres, drawn over the model while its panel is open; null for none. */
+  splitPlane?: Plane | null;
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const view = useRef<ModelView | null>(null);
@@ -2291,6 +2294,17 @@ export function Viewer({
       })),
     );
   }, [model, triadKey]);
+
+  // Split by plane's plane (M20.10c), after setMesh, which clears it; drawn on the model only,
+  // never over results. Asked only once a plane has been drawn, so a view without one is untouched.
+  const planeKey = splitPlane === null || model?.results ? null : JSON.stringify(splitPlane);
+  const planeDrawn = useRef(false);
+  useEffect(() => {
+    if (!model) return;
+    if (planeKey === null && !planeDrawn.current) return;
+    planeDrawn.current = planeKey !== null;
+    view.current?.setSplitPlane(planeKey === null ? null : (JSON.parse(planeKey) as Plane));
+  }, [model, planeKey]);
 
   // After setMesh, which clears them: the colours, the cut plane and the markers. A new shape
   // always brings a new contour, so these follow every setMesh.

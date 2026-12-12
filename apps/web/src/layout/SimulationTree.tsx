@@ -69,6 +69,7 @@ import {
   type ItemStatus,
   type Mark,
   runStatus,
+  SUPPRESSED_STATUS,
   showsCoordinateSystems,
   type TreeNodeId,
   treeNodes,
@@ -253,6 +254,7 @@ export function SimulationTree({
   warned,
   outdated,
   preparations = [],
+  suppressed = [],
   findAsked = 0,
 }: {
   /** The open project's name, the tree's title; null while it loads. */
@@ -296,6 +298,11 @@ export function SimulationTree({
   outdated?: ReadonlyMap<string, string>;
   /** The shown geometry's preparations, listed under it once it has more than its first (M20.10b). */
   preparations?: readonly PreparationRow[];
+  /**
+   * The bodies the open simulation's preparation suppressed (M20.10c), listed after its bodies with
+   * the suppressed mark: tree item and name.
+   */
+  suppressed?: readonly { item: string; label: string }[];
   /** Counts the presses of F3: each one opens the find field and gives it the keys (M19.12a). */
   findAsked?: number;
 }) {
@@ -476,6 +483,7 @@ export function SimulationTree({
                       statuses={statuses}
                       row={row}
                       bodyLabels={bodyLabels}
+                      suppressed={suppressed}
                       runRows={
                         runs.length > 0 && (
                           <ul className="tree">
@@ -547,9 +555,12 @@ function OpenSimulation({
   statuses,
   row,
   bodyLabels,
+  suppressed = [],
   runRows,
 }: {
   spec: SimulationSpec;
+  /** The bodies suppressed by the preparation's recipe (M20.10c), which the setup no longer lists. */
+  suppressed?: readonly { item: string; label: string }[];
   /** The rows of the simulation's runs, under Runs. */
   runRows?: ReactNode;
   statuses: ReadonlyMap<string, ItemStatus>;
@@ -571,6 +582,9 @@ function OpenSimulation({
           <ul className="tree">
             {spec.bodies.map((body) => (
               <li key={body.tag}>{row(bodyItem(body.tag), bodyLabels?.get(body.tag) ?? `Body ${body.tag}`, Box, 1)}</li>
+            ))}
+            {suppressed.map((body) => (
+              <li key={body.item}>{row(body.item, body.label, Box, 1, SUPPRESSED_STATUS)}</li>
             ))}
             {/* Coordinate systems sit under Geometry (SPEC 2.1). */}
             {showsCoordinateSystems(spec) && (

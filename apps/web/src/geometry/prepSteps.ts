@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The Prepare tab's steps as the workbench builds them (M20.10c, SPEC 3.3, 3.8 rules 2 to 4, 13.3
+// Geometry / Prepare), pure:
+//
+// - a step is added to the recipe of the preparation the open simulation is on, the one the viewer
+//   draws and whose tags the user picks, so the new preparation is that one with one step more;
+// - a step names its bodies by fingerprint with the tag as a hint (3.8 rule 3), from that
+//   preparation's topology, in metres;
+// - Split by plane: a body, a plane through a point with a normal, and the side or sides kept;
+//   Imprint: the bodies (every body when none is named) and the tolerance, 0.1 mm unless the user
+//   sets another (3.3); Suppress body: the bodies taken out of the model;
+// - each is checked before it is queued, with the worker's own refusals said first in words;
+// - a preparation's suppressed bodies, read from its recipe for the tree's suppressed rows (13.6),
+//   and the recipe that brings one back.
+
+import type { PreparationView, PrepRecipe, PrepStep, RecipeTarget, Topology, TopologyBody } from "@clearfea/spec";
+
+export type Vector = [number, number, number];
+
+/** A step of the recipe without its id, which the recipe it joins gives it. */
+export type NewStep = PrepStep extends infer S ? (S extends PrepStep ? Omit<S, "id"> : never) : never;
+
+/** The normals Split by plane offers by name: the global axes, or one typed in. */
+export const AXIS_NORMALS: Readonly<Record<"x" | "y" | "z", Vector>> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+
+/** Imprint's tolerance unless the user sets another: 0.1 mm, SPEC 3.3 (SpaceClaim's default). */
+export const IMPRINT_TOLERANCE = 1e-4;
+
+/**
+ * The tolerance the worker refuses, as a share of the model's diagonal (ADR-221 item 5): one that
+ * large merges the bodies' own features or imprints nothing.
+ */
+export const IMPRINT_TOLERANCE_LIMIT = 0.01;
+
+/** The id of the heal step the server puts first, carrying the import's healing options (ADR-224 item 6). */
+const IMPORT_HEALING = "import-healing";
+
+/** What the panels say for a geometry imported before the engine, whose entities have no fingerprint. */
+export const NO_FINGERPRINTS =
+  "This geometry was imported by an earlier version of the workbench, so its bodies cannot be named in a preparation step. Upload the file again to prepare it.";
+
+/** A body as a step's target: its fingerprint, which finds it, and its tag as a hint; null without a fingerprint. */
+export function bodyTarget(body: Pick<TopologyBody, "tag" | "fingerprint">): RecipeTarget | null {
+  const print = body.fingerprint;
+  if (print === undefined) return null;
+  return { tag: body.tag, fingerprint: { centre: [...print.centre], size: print.size, type: print.type } };
+}
+
+/** Whether every body of the topology can be named in a step. */
+export function canPrepare(topology: Pick<Topology, "bodies">): boolean {
+  return topology.bodies.length > 0 && topology.bodies.every((b) => b.fingerprint !== undefined);
+}
+
+/** The steps of a preparation's recipe; none for a first preparation, whose recipe is its import's own. */
+export function stepsOf(preparation: Pick<PreparationView, "recipe">): PrepStep[] {
+  return [...(preparation.recipe?.steps ?? [])];
+}
+
+/** An id for a step of this kind not yet used in the steps: "split-2" after one split. */
+export function nextStepId(steps: readonly Pick<PrepStep, "id">[], kind: PrepStep["kind"]): string {
+  const used = new Set(steps.map((s) => s.id));
+  for (let n = 1; ; n++) {
+    const id = `${kind.replace(/_/g, "-")}-${n}`;
+    if (!used.has(id)) return id;
+  }
+}
+
+/** The recipe of the preparation the step is added to, with the step last (SPEC 3.8: the whole recipe, applied to the file). */
+export function recipeWith(base: Pick<PreparationView, "recipe">, step: NewStep): PrepRecipe {
+  const steps = stepsOf(base);
+  return { version: 1, steps: [...steps, { ...step, id: nextStepId(steps, step.kind) } as PrepStep] };
+}
+
+const dot = (a: readonly number[], b: readonly number[]) => (a[0] ?? 0) * (b[0] ?? 0) + (a[1] ?? 0) * (b[1] ?? 0) + (a[2] ?? 0) * (b[2] ?? 0);
+
+/** The normal at unit length, or null for a zero or non-finite one. */
+export function unitNormal(normal: readonly number[]): Vector | null {
+  if (normal.length !== 3 || !normal.every(Number.isFinite)) return null;
+  const length = Math.hypot(...normal);
+  if (!(length > 0)) return null;
+  return [(normal[0] as number) / length, (normal[1] as number) / length, (normal[2] as number) / length];
+}
+
+/** The plane as the viewer draws it: its unit normal and its distance from the origin along it, in metres. */
+export function planeOf(point: readonly number[], normal: readonly number[]): { normal: Vector; offset: number } | null {
+  const unit = unitNormal(normal);
+  if (unit === null || point.length !== 3 || !point.every(Number.isFinite)) return null;
+  return { normal: unit, offset: dot(unit, point) };
+}
+
+/** A body's box from its faces' boxes, [xmin, ymin, zmin, xmax, ymax, zmax] in metres; null when it has no face. */
+export function bodyBox(topology: Pick<Topology, "faces">, body: Pick<TopologyBody, "faces">): number[] | null {
+  const faces = new Set(body.faces);
+  const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  let any = false;
+  for (const face of topology.faces) {
+    if (!faces.has(face.tag)) continue;
+    any = true;
+    for (let k = 0; k < 3; k++) {
+      box[k] = Math.min(box[k] as number, face.bbox[k] as number);
+      box[k + 3] = Math.max(box[k + 3] as number, face.bbox[k + 3] as number);
+    }
+  }
+  return any ? box : null;
+}
+
+/**
+ * Whether the plane passes through the box, leaving some of it on each side: the corners' signed
+ * distances from the plane differ in sign by more than a billionth of the box's diagonal.
+ */
+export function planeCrosses(box: readonly number[], point: readonly number[], normal: readonly number[]): boolean {
+  const unit = unitNormal(normal);
+  if (unit === null) return false;
+  const lo = box.slice(0, 3);
+  const hi = box.slice(3, 6);
+  const diagonal = Math.hypot(...hi.map((h, k) => h - (lo[k] as number)));
+  const margin = diagonal * 1e-9;
+  let below = Infinity;
+  let above = -Infinity;
+  for (let corner = 0; corner < 8; corner++) {
+    const at = [0, 1, 2].map((k) => ((corner >> k) & 1 ? (hi[k] as number) : (lo[k] as number)) - (point[k] as number));
+    const distance = dot(unit, at);
+    below = Math.min(below, distance);
+    above = Math.max(above, distance);
+  }
+  return below < -margin && above > margin;
+}
+
+/** What Split by plane is given: the body, the plane's point (metres) and normal, and the side or sides kept. */
+export interface SplitChoice {
+  body: number | null;
+  point: readonly (number | null)[];
+  normal: readonly (number | null)[];
+  keep: "both" | "positive" | "negative";
+}
+
+const filled = (values: readonly (number | null)[]): values is number[] =>
+  values.length === 3 && values.every((v) => v !== null && Number.isFinite(v));
+
+/** Why the split cannot be queued, or null. `label` names a body in words. */
+export function splitProblem(choice: SplitChoice, topology: Pick<Topology, "bodies" | "faces">, label: (tag: number) => string): string | null {
+  if (!canPrepare(topology)) return NO_FINGERPRINTS;
+  if (choice.body === null) return "Choose the body to split.";
+  const body = topology.bodies.find((b) => b.tag === choice.body);
+  if (body === undefined) return "Choose the body to split: the one chosen is not in this preparation.";
+  if (!filled(choice.point)) return "Enter the plane's position: x, y and z.";
+  if (!filled(choice.normal)) return "Enter the plane's normal: x, y and z.";
+  if (unitNormal(choice.normal) === null) return "Enter a normal that is not zero, for example 1, 0, 0 for a plane at right angles to x.";
+  const box = bodyBox(topology, body);
+  if (box !== null && !planeCrosses(box, choice.point, choice.normal)) {
+    return `The plane does not cut ${label(body.tag)}: move its position inside the body.`;
+  }
+  return null;
+}
+
+/** The split step of the choice, or null while splitProblem has a problem with it. */
+export function splitStep(choice: SplitChoice, topology: Pick<Topology, "bodies" | "faces">): NewStep | null {
+  if (splitProblem(choice, topology, String) !== null) return null;
+  const body = topology.bodies.find((b) => b.tag === choice.body);
+  const target = body === undefined ? null : bodyTarget(body);
+  if (target === null || !filled(choice.point) || !filled(choice.normal)) return null;
+  return { kind: "split", body: target, point: [...choice.point] as Vector, normal: [...choice.normal] as Vector, keep: choice.keep };
+}
+
+/** Why the imprint cannot be queued, or null. `bodies` are the bodies chosen, none for every body; tolerance in metres. */
+export function imprintProblem(bodies: readonly number[], tolerance: number | null, topology: Pick<Topology, "bodies" | "size">): string | null {
+  if (!canPrepare(topology)) return NO_FINGERPRINTS;
+  if (topology.bodies.length < 2) return "Imprint needs two bodies or more that touch; this model has one.";
+  if (bodies.length === 1) return "Choose two bodies or more, or none to imprint every body on the bodies it touches.";
+  if (tolerance === null || !(tolerance > 0)) return "Enter a tolerance greater than 0, for example 0.1 mm.";
+  if (tolerance >= IMPRINT_TOLERANCE_LIMIT * topology.size) {
+    return "The tolerance is too large: it must be under 1 % of the model's size, or it merges the bodies' own features. Close a gap between bodies in the CAD model instead.";
+  }
+  return null;
+}
+
+/** The imprint step, or null while imprintProblem has a problem with it. */
+export function imprintStep(bodies: readonly number[], tolerance: number | null, topology: Pick<Topology, "bodies" | "size">): NewStep | null {
+  if (imprintProblem(bodies, tolerance, topology) !== null || tolerance === null) return null;
+  const targets = topology.bodies.filter((b) => bodies.includes(b.tag)).map(bodyTarget);
+  if (targets.some((t) => t === null)) return null;
+  return { kind: "imprint", bodies: targets as RecipeTarget[], tolerance };
+}
+
+/** Why the bodies cannot be suppressed, or null. */
+export function suppressProblem(bodies: readonly number[], topology: Pick<Topology, "bodies">): string | null {
+  if (!canPrepare(topology)) return NO_FINGERPRINTS;
+  if (bodies.length === 0) return "Choose the bodies to suppress.";
+  if (topology.bodies.every((b) => bodies.includes(b.tag))) return "Keep at least one body: suppressing every body leaves nothing to mesh.";
+  return null;
+}
+
+/** The suppress step, or null while suppressProblem has a problem with it. */
+export function suppressStep(bodies: readonly number[], topology: Pick<Topology, "bodies">): NewStep | null {
+  if (suppressProblem(bodies, topology) !== null) return null;
+  const targets = topology.bodies.filter((b) => bodies.includes(b.tag)).map(bodyTarget);
+  if (targets.some((t) => t === null)) return null;
+  return { kind: "suppress_body", bodies: targets as [RecipeTarget, ...RecipeTarget[]] };
+}
+
+// --- Suppressed bodies (SPEC 3.3 "suppress", 13.6 the suppressed mark) ---------------------------
+
+/** A body a preparation's recipe suppressed: the step, its target, and the preparation it was chosen on, when listed. */
+export interface SuppressedBody {
+  /** Its tree item, `suppressed:<step id>:<tag>`. */
+  item: string;
+  stepId: string;
+  /** Its tag in the preparation it was chosen on (the model before its step). */
+  tag: number;
+  /** Its volume, cubic metres. */
+  volume: number;
+  /** The preparation the step was added to, whose tags `tag` is of; null when none of those listed is it. */
+  from: string | null;
+}
+
+export function suppressedItem(stepId: string, tag: number): string {
+  return `suppressed:${stepId}:${tag}`;
+}
+
+/** The step id and tag of a tree item from suppressedItem, or null. */
+export function suppressedOf(item: string): { stepId: string; tag: number } | null {
+  const match = /^suppressed:(.+):(\d+)$/.exec(item);
+  return match ? { stepId: match[1] as string, tag: Number(match[2]) } : null;
+}
+
+/** A value with its object keys in order, so two recipes compare by what they hold. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, canonical((value as Record<string, unknown>)[key])]),
+    );
+  }
+  return value;
+}
+
+/** The steps as they change the model: the heal step the server carried from the import is the import's own. */
+const asChanged = (steps: readonly PrepStep[]) => JSON.stringify(canonical(steps.filter((s) => !(s.kind === "heal" && s.id === IMPORT_HEALING))));
+
+/** The preparation whose steps are the given ones, the first for none; null when none listed is. */
+export function preparationWithSteps(steps: readonly PrepStep[], preparations: readonly PreparationView[]): PreparationView | null {
+  const wanted = asChanged(steps);
+  return preparations.find((p) => asChanged(stepsOf(p)) === wanted) ?? null;
+}
+
+/** The bodies the preparation's recipe suppressed, step by step, each with the preparation it was chosen on. */
+export function suppressedBodies(preparation: Pick<PreparationView, "recipe">, preparations: readonly PreparationView[]): SuppressedBody[] {
+  const steps = stepsOf(preparation);
+  return steps.flatMap((step, index) => {
+    if (step.kind !== "suppress_body") return [];
+    const from = preparationWithSteps(steps.slice(0, index), preparations)?.id ?? null;
+    return step.bodies.map((body) => ({
+      item: suppressedItem(step.id, body.tag),
+      stepId: step.id,
+      tag: body.tag,
+      volume: body.fingerprint.size,
+      from,
+    }));
+  });
+}
+
+/**
+ * The preparation's recipe with one suppressed body brought back: taken out of its step, and the
+ * step left out when it suppressed nothing else. Applied, it makes a new preparation (3.8: a
+ * preparation never changes).
+ */
+export function recipeWithout(preparation: Pick<PreparationView, "recipe">, stepId: string, tag: number): PrepRecipe {
+  const steps = stepsOf(preparation).flatMap((step): PrepStep[] => {
+    if (step.id !== stepId || step.kind !== "suppress_body") return [step];
+    const [first, ...rest] = step.bodies.filter((b) => b.tag !== tag);
+    return first === undefined ? [] : [{ ...step, bodies: [first, ...rest] }];
+  });
+  return { version: 1, steps };
+}

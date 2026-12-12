@@ -1,0 +1,453 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The Prepare group's steps (M20.10c; SPEC 3.3, 3.8 rules 2 to 4, 13.3 Geometry / Prepare): Split
+// by plane, Imprint and Suppress body, and a suppressed body's own panel. Each panel builds one
+// step on the preparation the open simulation is on (what the viewer draws), previews it with its
+// before and after counts and what it would take away, and applies it as a new preparation, which
+// opens the mapping report of every simulation it touches (M20.10b) and can be undone by going back.
+
+import type { PreparationView, PrepRecipe, Quantity, Topology } from "@clearfea/spec";
+import { useEffect, useId, useMemo, useState } from "react";
+import { useMode } from "../commands/modes";
+import { MachineStartNote } from "../jobs/MachineStartNote";
+import { NumberField, QuantityField } from "../setup/fields";
+import { WithHelp } from "../setup/help";
+import { SUPPRESSED_NOTE } from "../setup/spec";
+import { fromSi, toSi } from "../units/convert";
+import { useSizeUnits } from "../units/sizes";
+import { useSystemUnit } from "../units/system";
+import type { Target } from "./check";
+import { MadePreparation, StepOutcome, usePrepareJob } from "./PrepareJob";
+import {
+  AXIS_NORMALS,
+  canPrepare,
+  IMPRINT_TOLERANCE,
+  imprintProblem,
+  imprintStep,
+  NO_FINGERPRINTS,
+  type NewStep,
+  planeOf,
+  recipeWith,
+  recipeWithout,
+  type SplitChoice,
+  type SuppressedBody,
+  splitProblem,
+  splitStep,
+  suppressProblem,
+  suppressStep,
+  type Vector,
+} from "./prepSteps";
+import { preparationName } from "./preparations";
+
+/** What every step panel is given. */
+export interface StepPanelProps {
+  geometryId: string;
+  /** The model the step is added to: the open simulation's preparation, the one the viewer draws. */
+  topology: Topology;
+  /** That preparation, whose recipe the step is added to; null while the list is read. */
+  base: PreparationView | null;
+  /** What each body of `topology` is called. */
+  labels: ReadonlyMap<number, string>;
+  /** The bodies selected in the viewer, or holding a selected face. */
+  picked: readonly number[];
+  onShow: (target: Target) => void;
+  onSignedOut: (problem: string) => void;
+  onMade: (preparationId: string) => void;
+  onCurrentChange: () => void;
+}
+
+const labelOf = (labels: ReadonlyMap<number, string>) => (tag: number) => labels.get(tag) ?? `Body ${tag}`;
+
+/**
+ * Preview and Apply of one step (SPEC 13.7: a preparation step's panel always has Preview before
+ * Apply), the job's progress, the outcome and the new preparation. `step` is null while `problem`
+ * says what is missing.
+ */
+function StepActions({
+  props,
+  recipe,
+  problem,
+  doing,
+  showRemoved = true,
+}: {
+  props: Pick<StepPanelProps, "geometryId" | "topology" | "base" | "onShow" | "onSignedOut" | "onMade" | "onCurrentChange">;
+  /** The whole recipe of the new preparation; null while the step has a problem. */
+  recipe: PrepRecipe | null;
+  problem: string | null;
+  /** What the job does, for "Previewing the split…". */
+  doing: string;
+  /** Whether what the step takes away carries the viewer's tags: only when the step is added last. */
+  showRemoved?: boolean;
+}) {
+  const { geometryId, topology, base, onShow, onSignedOut, onMade, onCurrentChange } = props;
+  const job = usePrepareJob(geometryId, { onSignedOut, onMade, onCurrentChange });
+  const { asked, result, running, busy } = job;
+  // A changed choice makes an earlier preview stale.
+  const recipeKey = recipe === null ? null : JSON.stringify(recipe);
+  const forget = job.forget;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: forget the answer when the recipe changes, not when the job's functions do
+  useEffect(() => {
+    if (job.asked?.preview) forget();
+  }, [recipeKey]);
+  const blocked = recipe === null || base === null;
+  return (
+    <>
+      {problem !== null && <p className="field-hint">{problem}</p>}
+      {base === null && problem === null && <p className="field-hint">Reading the geometry's preparations…</p>}
+      <div className="field-actions">
+        <button type="button" disabled={blocked || busy || running} onClick={() => recipe !== null && void job.ask(recipe, true)}>
+          Preview
+        </button>
+        <button type="button" disabled={blocked || busy || running} onClick={() => recipe !== null && void job.ask(recipe, false)}>
+          Apply
+        </button>
+      </div>
+      {running && (
+        <p className="field-hint" role="status">
+          {asked?.preview ? "Previewing" : "Applying"} {doing}…
+        </p>
+      )}
+      <MachineStartNote wait={running ? (job.answer?.wait ?? null) : null} />
+      {job.failed && (
+        <p className="form-problem" role="alert">
+          {job.answer?.job.failureMessage ?? `${doing[0]?.toUpperCase()}${doing.slice(1)} could not be applied.`}
+        </p>
+      )}
+      {result !== null && asked !== null && (
+        <StepOutcome
+          result={result}
+          preview={asked.preview}
+          imported={{ bodies: topology.bodies.length, faces: topology.faces.length, edges: topology.edges?.length ?? 0 }}
+          // The step's removed entities carry the tags of the model before it: the preparation the
+          // viewer draws, since the step is added last to its recipe.
+          onShow={showRemoved ? onShow : null}
+        />
+      )}
+      {job.made !== null && (
+        <MadePreparation
+          preparation={job.made.preparation}
+          topology={job.made.topology}
+          before={job.before}
+          wentBack={job.wentBack}
+          busy={busy}
+          onGoBack={() => void job.goBack()}
+        />
+      )}
+      {job.problem && (
+        <p className="form-problem" role="alert">
+          {job.problem}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The recipe of the step on the base preparation, or null while there is no step or no base. */
+function recipeOf(base: PreparationView | null, step: NewStep | null): PrepRecipe | null {
+  return base === null || step === null ? null : recipeWith(base, step);
+}
+
+/** Says which preparation the step is added to. */
+function OnPreparation({ base }: { base: PreparationView | null }) {
+  if (base === null) return null;
+  return <p className="field-hint">Added to {preparationName(base)}, the model the viewer shows.</p>;
+}
+
+/** Tick boxes for the model's bodies, with a button that takes the bodies selected in the viewer. */
+function BodiesChoice({
+  topology,
+  labels,
+  picked,
+  value,
+  onChange,
+  legend,
+  hint,
+}: {
+  topology: Topology;
+  labels: ReadonlyMap<number, string>;
+  picked: readonly number[];
+  value: readonly number[];
+  onChange: (tags: number[]) => void;
+  legend: string;
+  hint?: string;
+}) {
+  const label = labelOf(labels);
+  const usable = picked.filter((tag) => topology.bodies.some((b) => b.tag === tag));
+  const same = usable.length === value.length && usable.every((tag) => value.includes(tag));
+  return (
+    <WithHelp topic="prepare" label={legend}>
+      <fieldset className="field">
+        <legend>{legend}</legend>
+        {hint !== undefined && <span className="field-hint">{hint}</span>}
+        {topology.bodies.map((body) => (
+          <label key={body.tag} className="checkbox">
+            <input
+              type="checkbox"
+              checked={value.includes(body.tag)}
+              onChange={(event) =>
+                onChange(event.target.checked ? [...value, body.tag].sort((a, b) => a - b) : value.filter((tag) => tag !== body.tag))
+              }
+            />
+            {label(body.tag)}
+          </label>
+        ))}
+        <div className="field-actions">
+          <button type="button" disabled={usable.length === 0 || same} onClick={() => onChange([...usable].sort((a, b) => a - b))}>
+            {usable.length < 2 ? "Use the selected body" : `Use the ${usable.length} selected bodies`}
+          </button>
+        </div>
+      </fieldset>
+    </WithHelp>
+  );
+}
+
+type NormalChoice = "x" | "y" | "z" | "custom";
+
+/** Split body by plane (SPEC 3.3): position and normal, keep one or both sides. */
+export function SplitPanel({ onPlane, ...props }: StepPanelProps & { onPlane: (plane: { normal: Vector; offset: number } | null) => void }) {
+  const { topology, base, labels, picked } = props;
+  const unit = useSystemUnit("length");
+  const id = useId();
+  const label = labelOf(labels);
+  const only = topology.bodies.length === 1 ? (topology.bodies[0]?.tag ?? null) : null;
+  const first = picked.find((tag) => topology.bodies.some((b) => b.tag === tag)) ?? only;
+  const [body, setBody] = useState<number | null>(first);
+  // The plane's point in the project's length unit, through the body's centre to start with.
+  const centreOf = (tag: number | null): (Quantity | null)[] => {
+    const centre = topology.bodies.find((b) => b.tag === tag)?.fingerprint?.centre;
+    return centre === undefined ? [null, null, null] : centre.map((v) => ({ value: Number(fromSi(v, unit, "length").toPrecision(6)), unit }));
+  };
+  const [point, setPoint] = useState<(Quantity | null)[]>(() => centreOf(first));
+  // The point's fields start again when the body changes or the point is put back on its centre.
+  const [pointKey, setPointKey] = useState(0);
+  const [normalChoice, setNormalChoice] = useState<NormalChoice>("x");
+  const [custom, setCustom] = useState<(number | null)[]>([1, 0, 0]);
+  const [keep, setKeep] = useState<SplitChoice["keep"]>("both");
+  const normal = normalChoice === "custom" ? custom : AXIS_NORMALS[normalChoice];
+  const metres = point.map((q) => (q === null ? null : toSi(q.value, q.unit, "length")));
+  const choice: SplitChoice = { body, point: metres, normal, keep };
+  const problem = splitProblem(choice, topology, label);
+  const step = splitStep(choice, topology);
+  // The viewer draws the plane while it can be drawn (SPEC 3.8 rule 4).
+  const plane = metres.every((v) => v !== null) ? planeOf(metres as number[], normal.map((v) => v ?? Number.NaN)) : null;
+  const planeKey = plane === null ? null : JSON.stringify(plane);
+  useEffect(() => {
+    onPlane(planeKey === null ? null : (JSON.parse(planeKey) as { normal: Vector; offset: number }));
+  }, [planeKey, onPlane]);
+  useEffect(() => () => onPlane(null), [onPlane]);
+  const choose = (tag: number | null) => {
+    setBody(tag);
+    setPoint(centreOf(tag));
+    setPointKey((n) => n + 1);
+  };
+  const usable = picked.filter((tag) => topology.bodies.some((b) => b.tag === tag));
+  return (
+    <section className="setup-panel" aria-label="Split by plane">
+      <h2 className="pane-title">Split by plane</h2>
+      <p className="field-hint">
+        Cuts a body in two along a plane, for example at a plane of symmetry, and keeps both sides or one. Each side becomes a body
+        with its own faces; two sides kept touch at the cut and are bonded.
+      </p>
+      <OnPreparation base={base} />
+      {!canPrepare(topology) ? (
+        <p className="field-hint">{NO_FINGERPRINTS}</p>
+      ) : (
+        <>
+          <WithHelp topic="prepare" label="Body">
+            <div className="field">
+              <label htmlFor={`${id}-body`}>Body</label>
+              <select id={`${id}-body`} value={body ?? ""} onChange={(event) => choose(event.target.value === "" ? null : Number(event.target.value))}>
+                <option value="">Choose a body</option>
+                {topology.bodies.map((b) => (
+                  <option key={b.tag} value={b.tag}>
+                    {label(b.tag)}
+                  </option>
+                ))}
+              </select>
+              <div className="field-actions">
+                <button type="button" disabled={usable.length !== 1 || usable[0] === body} onClick={() => choose(usable[0] ?? null)}>
+                  Use the selected body
+                </button>
+              </div>
+            </div>
+          </WithHelp>
+          <fieldset className="setup-components" key={pointKey}>
+            <legend>Position (global coordinates)</legend>
+            {(["x", "y", "z"] as const).map((axis, k) => (
+              <QuantityField
+                key={axis}
+                help="prepare"
+                label={axis}
+                kind="length"
+                value={point[k] ?? null}
+                hint={axis === "x" ? "A point on the plane; it starts at the body's centre." : undefined}
+                onChange={(v) => setPoint((was) => was.map((q, i) => (i === k ? v : q)))}
+              />
+            ))}
+            <div className="field-actions">
+              <button type="button" disabled={body === null} onClick={() => choose(body)}>
+                Through the body's centre
+              </button>
+            </div>
+          </fieldset>
+          <WithHelp topic="prepare" label="Normal">
+            <div className="field">
+              <label htmlFor={`${id}-normal`}>Normal</label>
+              <select id={`${id}-normal`} value={normalChoice} onChange={(event) => setNormalChoice(event.target.value as NormalChoice)}>
+                <option value="x">Along x (a plane at right angles to x)</option>
+                <option value="y">Along y</option>
+                <option value="z">Along z</option>
+                <option value="custom">Another direction</option>
+              </select>
+            </div>
+          </WithHelp>
+          {normalChoice === "custom" && (
+            <fieldset className="setup-components">
+              <legend>Normal direction (global components)</legend>
+              {(["x", "y", "z"] as const).map((axis, k) => (
+                <NumberField
+                  key={axis}
+                  help="prepare"
+                  label={axis}
+                  value={custom[k] ?? null}
+                  hint={axis === "x" ? "Of any length, for example 1, 1, 0 for a plane at 45° between x and y." : undefined}
+                  onChange={(v) => setCustom((was) => was.map((c, i) => (i === k ? v : c)))}
+                />
+              ))}
+            </fieldset>
+          )}
+          <WithHelp topic="prepare" label="Keep">
+            <div className="field">
+              <label htmlFor={`${id}-keep`}>Keep</label>
+              <select id={`${id}-keep`} value={keep} onChange={(event) => setKeep(event.target.value as SplitChoice["keep"])}>
+                <option value="both">Both sides</option>
+                <option value="positive">The side the normal points to</option>
+                <option value="negative">The other side</option>
+              </select>
+              <span className="field-hint">The viewer draws the plane in orange, with a line along its normal.</span>
+            </div>
+          </WithHelp>
+        </>
+      )}
+      <StepActions props={props} recipe={recipeOf(base, step)} problem={canPrepare(topology) ? problem : null} doing="the split" />
+    </section>
+  );
+}
+
+/**
+ * Imprint between touching bodies (SPEC 3.3): where bodies touch within the tolerance, the faces of
+ * each are split so that the touching part is a face of its own on both. Simple mode imprints every
+ * body at 0.1 mm (L1 is automatic); Advanced mode chooses the bodies and the tolerance (L2).
+ */
+export function ImprintPanel(props: StepPanelProps) {
+  const { topology, base, labels, picked } = props;
+  const unit = useSystemUnit("length");
+  const units = useSizeUnits();
+  const advanced = useMode() === "advanced";
+  const [bodies, setBodies] = useState<number[]>([]);
+  const [tolerance, setTolerance] = useState<Quantity | null>(() => ({ value: Number(fromSi(IMPRINT_TOLERANCE, unit, "length").toPrecision(6)), unit }));
+  // Simple mode always imprints every body at the default tolerance.
+  const chosen = advanced ? bodies : [];
+  const metres = advanced ? (tolerance === null ? null : toSi(tolerance.value, tolerance.unit, "length")) : IMPRINT_TOLERANCE;
+  const problem = imprintProblem(chosen, metres, topology);
+  const step = imprintStep(chosen, metres, topology);
+  return (
+    <section className="setup-panel" aria-label="Imprint">
+      <h2 className="pane-title">Imprint</h2>
+      <p className="field-hint">
+        Where two bodies touch, splits the faces of each so that the part they share is a face of its own on both. Loads and bonds
+        can then be put on exactly the shared part. The bodies keep their own faces and stay bonded; the preview says how many
+        interfaces it found.
+      </p>
+      <OnPreparation base={base} />
+      {canPrepare(topology) &&
+        (advanced ? (
+          <>
+            <BodiesChoice
+              topology={topology}
+              labels={labels}
+              picked={picked}
+              value={bodies}
+              onChange={setBodies}
+              legend="Bodies"
+              hint="With none ticked, every body is imprinted on the bodies it touches."
+            />
+            <QuantityField
+              help="prepare"
+              label="Tolerance"
+              kind="length"
+              positive
+              value={tolerance}
+              hint={`How far apart two faces may be and still count as touching; ${units.length(IMPRINT_TOLERANCE)} unless set. It never closes a gap.`}
+              onChange={setTolerance}
+            />
+          </>
+        ) : (
+          <p className="field-hint">Every body is imprinted on the bodies it touches, within {units.length(IMPRINT_TOLERANCE)}.</p>
+        ))}
+      {!canPrepare(topology) && <p className="field-hint">{NO_FINGERPRINTS}</p>}
+      <StepActions props={props} recipe={recipeOf(base, step)} problem={canPrepare(topology) ? problem : null} doing="the imprint" />
+    </section>
+  );
+}
+
+/** Suppress body (SPEC 3.3): bodies taken out of the model, so no mesh, bond or run holds them. */
+export function SuppressPanel(props: StepPanelProps) {
+  const { topology, base, labels, picked } = props;
+  const initial = useMemo(() => picked.filter((tag) => topology.bodies.some((b) => b.tag === tag)).sort((a, b) => a - b), [picked, topology]);
+  const [bodies, setBodies] = useState<number[]>(initial);
+  const problem = suppressProblem(bodies, topology);
+  const step = suppressStep(bodies, topology);
+  return (
+    <section className="setup-panel" aria-label="Suppress body">
+      <h2 className="pane-title">Suppress body</h2>
+      <p className="field-hint">
+        Leaves bodies out of the model, so they are in no mesh and no run, for example a bolt or a cover that carries no load. They
+        stay listed under Geometry, struck through, and each can be brought back.
+      </p>
+      <OnPreparation base={base} />
+      {canPrepare(topology) ? (
+        <BodiesChoice topology={topology} labels={labels} picked={picked} value={bodies} onChange={setBodies} legend="Bodies to suppress" />
+      ) : (
+        <p className="field-hint">{NO_FINGERPRINTS}</p>
+      )}
+      <StepActions props={props} recipe={recipeOf(base, step)} problem={canPrepare(topology) ? problem : null} doing="the suppression" />
+    </section>
+  );
+}
+
+/** A suppressed body's row (SPEC 13.6's suppressed mark): what it was, and bringing it back as a new preparation. */
+export function SuppressedBodyPanel({
+  body,
+  label,
+  preparation,
+  ...props
+}: Omit<StepPanelProps, "base" | "labels" | "picked"> & {
+  body: SuppressedBody;
+  label: string;
+  /** The preparation that suppressed it: the open simulation's. */
+  preparation: PreparationView;
+}) {
+  const units = useSizeUnits();
+  return (
+    <section className="setup-panel" aria-label="Suppressed body">
+      <h2 className="pane-title">{label}</h2>
+      <p className="field-hint">{SUPPRESSED_NOTE}</p>
+      <dl className="geometry-facts">
+        <dt>Volume</dt>
+        <dd>{units.volume(body.volume)}</dd>
+        <dt>Suppressed by</dt>
+        <dd>{preparationName(preparation)}</dd>
+      </dl>
+      <p className="field-hint">
+        Bringing it back makes a new preparation with the same steps, this body kept. It comes back as a new body with no material.
+      </p>
+      <StepActions
+        props={{ ...props, base: preparation }}
+        recipe={recipeWithout(preparation, body.stepId, body.tag)}
+        problem={null}
+        doing="the preparation with it kept"
+        showRemoved={false}
+      />
+    </section>
+  );
+}
