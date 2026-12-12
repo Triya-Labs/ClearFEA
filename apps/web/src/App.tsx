@@ -43,7 +43,7 @@ import { UsagePage } from "./billing/UsagePage";
 import { ProfilePage } from "./profile/ProfilePage";
 import { GeometryPanel } from "./geometry/GeometryPanel";
 import { GeometryCheckPanel, HealingOptionsPanel, ReimportPanel, SmallFeaturesPanel } from "./geometry/CheckPanels";
-import { facesOf as targetFaces, issuesOf, NO_HEALING, simulationBlock, type Target } from "./geometry/check";
+import { facesOf as targetFaces, issuesOf, NO_HEALING, currentBlock, simulationBlock, type Target } from "./geometry/check";
 import { fetchTopology } from "./api/geometries";
 import type { StepPreview } from "./geometry/stepPreview";
 import { type FirstRun, HomePage } from "./home/HomePage";
@@ -1087,8 +1087,15 @@ function Workbench({
   // What Check geometry says of the preparation new simulations are set up on, when it shows
   // another model (M20.22): the check of the model as imported stays as it was.
   const newPreparation = preparations.find((p) => p.id === newPreparationId) ?? null;
+  const shownPreparation = preparations.find((p) => p.id === shownPreparationId) ?? null;
   const checkCurrent =
-    newElsewhere && newPreparation !== null && newOnTopology !== null ? { name: preparationName(newPreparation), block: newSimulationBlock, leavesLoose: leavesLooseFaces(newPreparation) }
+    newElsewhere && newPreparation !== null && newOnTopology !== null
+      ? {
+          name: preparationName(newPreparation),
+          shown: shownPreparation === null ? "the model as imported" : preparationName(shownPreparation),
+          block: currentBlock(newOnTopology),
+          leavesLoose: leavesLooseFaces(newPreparation),
+        }
       : null;
   // Each face's box, for a body's box in its panel (M20.10e).
   const faceBoxes = useMemo(
@@ -1600,10 +1607,14 @@ function Workbench({
     const picked = [
       ...new Set([...bodySelection, ...topology.faces.filter((f) => selection.has(f.tag)).flatMap((f) => f.bodies)]),
     ].sort((a, b) => a - b);
+    // Leave loose faces out names no target, so it need not build on the model the viewer shows:
+    // with no simulation open it builds on the current preparation, the one a new simulation is set
+    // up on, so the steps already made there are kept (M20.22).
+    const base = item === "loose" && setup.kind !== "open" ? (newPreparation ?? stepBase) : stepBase;
     const props: StepPanelProps = {
       geometryId,
       topology,
-      base: stepBase,
+      base,
       labels: checkLabels,
       picked,
       onShow: showTarget,
@@ -1612,7 +1623,7 @@ function Workbench({
       onCurrentChange: () => setPreparationsRead((n) => n + 1),
     };
     // Each panel starts afresh on another preparation, whose tags it names.
-    const key = `${geometryId}:${stepBase?.id ?? "none"}`;
+    const key = `${geometryId}:${base?.id ?? "none"}`;
     if (item === "split") return <SplitPanel key={key} {...props} onPlane={setSplitPlane} />;
     if (item === "imprint") return <ImprintPanel key={key} {...props} />;
     if (item === "loose") return <LeaveLooseFacesPanel key={key} {...props} />;

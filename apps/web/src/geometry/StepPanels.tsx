@@ -434,7 +434,7 @@ export function LeaveLooseFacesPanel(props: StepPanelProps) {
         check stops a simulation until they are dealt with. Leaving them out carries on with the solids alone, as a new preparation;
         the solids do not change, and you can go back.
       </p>
-      <OnPreparation base={base} />
+      {base !== null && <p className="field-hint">Added to {preparationName(base)}.</p>}
       <StepActions
         props={props}
         recipe={already ? null : recipeOf(base, LEAVE_LOOSE_FACES)}
