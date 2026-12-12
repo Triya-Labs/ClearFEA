@@ -609,8 +609,8 @@ export async function copyExample(
     db
       .prepare(
         `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, status, result, job_id, finished_at, software,
-                           files, estimate, raw_removed_at, copied_from, files_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'succeeded', ?, ?, ${NOW}, ?, ?, ?, ?, ?, ?)`,
+                           files, estimate, raw_removed_at, copied_from, files_at, mesh_warnings_acknowledged)
+         VALUES (?, ?, ?, ?, ?, ?, 'succeeded', ?, ?, ${NOW}, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         ids.run,
@@ -627,6 +627,8 @@ export async function copyExample(
         run.rawRemovedAt,
         JSON.stringify(source.copiedFrom),
         named.run,
+        // The copy keeps what the example's own run recorded about its mesh's quality (M20.9a).
+        run.mesh.warningsAcknowledged === true ? 1 : null,
       ),
     // The solver log as the run's log panel reads it, in the chunks the solving worker sent.
     db

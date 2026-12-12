@@ -1002,7 +1002,107 @@
           "minItems": 10,
           "maxItems": 10
         },
-        "jacobianMin": { "type": "number" }
+        "jacobianMin": { "type": "number" },
+        "gate": {
+          "description": "SPEC 4.3's quality gate (M20.9a, ADR-232); absent for meshes made before it, which were not graded.",
+          "$ref": "#/$defs/MeshGate"
+        },
+        "metrics": {
+          "description": "Every metric per element shape (SPEC 4.4, 4.11; M20.9a); absent for meshes made before it.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/MeshMetric" }
+        },
+        "curving": {
+          "description": "What SPEC 4.11's curving rule did to the quadratic tetrahedra (M20.9a); null for a first-order mesh, which is not curved; absent for meshes made before it.",
+          "oneOf": [{ "$ref": "#/$defs/MeshCurving" }, { "type": "null" }]
+        }
+      }
+    },
+    "MeshVerdict": {
+      "description": "The verdict of SPEC 4.3's gate on a mesh: about the mesh, never the design. fail blocks a run; warn allows it after the user acknowledges the warned rows, which the run records.",
+      "enum": ["pass", "warn", "fail"]
+    },
+    "MeshGateRuleId": {
+      "description": "A row of SPEC 4.3's gate table.",
+      "enum": [
+        "jacobian_fail", "volume_fail", "duplicate_nodes", "free_nodes", "jacobian_warn", "aspect_warn", "aspect_hard",
+        "min_angle_warn", "max_angle_warn", "shape_factor_warn", "skewness_warn"
+      ]
+    },
+    "MeshGateRule": {
+      "description": "One row of the gate: what it counts, in words written by the mesh job, and how many elements or nodes it counted.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "level", "unit", "label", "count"],
+      "properties": {
+        "id": { "$ref": "#/$defs/MeshGateRuleId" },
+        "level": { "enum": ["fail", "warn"] },
+        "unit": { "enum": ["elements", "nodes"] },
+        "label": { "type": "string", "minLength": 1 },
+        "count": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "MeshGate": {
+      "description": "SPEC 4.3's gate on a mesh (M20.9a): the verdict, the elements that failed or only warned, and every row in the table's order.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verdict", "failedElements", "warnedElements", "rules"],
+      "properties": {
+        "verdict": { "$ref": "#/$defs/MeshVerdict" },
+        "failedElements": { "type": "integer", "minimum": 0 },
+        "warnedElements": { "description": "Elements on a warn row and on no fail row.", "type": "integer", "minimum": 0 },
+        "rules": { "type": "array", "items": { "$ref": "#/$defs/MeshGateRule" } }
+      }
+    },
+    "MeshMetricName": {
+      "description": "A quality metric (SPEC 4.3, 4.11): the Jacobian ratio (smallest over largest determinant), the scaled Jacobian, the volume in m3, Ansys's element quality, Gmsh's SICN and gamma, the aspect ratio (longest over shortest edge), the equivolume skewness, the smallest and largest angle in degrees (dihedral for a tetrahedron, face corner for a hexahedron) and Abaqus's tet shape factor.",
+      "enum": [
+        "jacobian", "scaled_jacobian", "volume", "element_quality", "sicn", "gamma", "aspect", "skewness", "min_angle", "max_angle",
+        "shape_factor"
+      ]
+    },
+    "MeshMetric": {
+      "description": "One metric over the elements of one shape: its statistics, a ten-bin histogram over range (the first and last bins take what lies outside it), tail (the 0.1st percentile, or the 99.9th where smaller is better) and the 25 worst elements, each by its index in mesh.bin, with its body.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metric", "shape", "count", "min", "max", "mean", "std", "tail", "range", "histogram", "worst"],
+      "properties": {
+        "metric": { "$ref": "#/$defs/MeshMetricName" },
+        "shape": { "enum": ["tetrahedron", "hexahedron"] },
+        "count": { "type": "integer", "minimum": 1 },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "mean": { "type": "number" },
+        "std": { "type": "number" },
+        "tail": { "type": "number" },
+        "range": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+        "histogram": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 10, "maxItems": 10 },
+        "worst": {
+          "type": "array",
+          "maxItems": 25,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["element", "body", "value"],
+            "properties": {
+              "element": { "type": "integer", "minimum": 0 },
+              "body": { "type": "integer" },
+              "value": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+    "MeshCurving": {
+      "description": "SPEC 4.11's curving rule (M20.9a): quadratic tetrahedra curved onto the model, those given straight edges again because they would fail the gate only when curved, those kept curved because a boundary mid-side node would have moved farther than allowed (a fifth of its edge and 0.5 percent of its body's diagonal), and the largest move of a boundary node, in m.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["curved", "straightened", "overLimit", "largestBoundaryMove"],
+      "properties": {
+        "curved": { "type": "integer", "minimum": 0 },
+        "straightened": { "type": "integer", "minimum": 0 },
+        "overLimit": { "type": "integer", "minimum": 0 },
+        "largestBoundaryMove": { "type": "number", "minimum": 0 }
       }
     },
     "MeshResult": {
@@ -1321,7 +1421,15 @@
         "order": { "$ref": "#/$defs/ElementOrder" },
         "sizing": { "description": "The sizing set the mesh was made with (M20.4c); absent for a mesh made without it.", "$ref": "#/$defs/MeshSizingParams" },
         "nodeCount": { "type": ["integer", "null"] },
-        "elementCount": { "type": ["integer", "null"] }
+        "elementCount": { "type": ["integer", "null"] },
+        "verdict": {
+          "description": "The verdict of the mesh's quality gate (M20.9a); absent for a mesh made before it.",
+          "$ref": "#/$defs/MeshVerdict"
+        },
+        "warningsAcknowledged": {
+          "description": "True when the run was started on a mesh whose verdict is warn, after its user acknowledged the warned rows (M20.9a). Absent otherwise.",
+          "const": true
+        }
       }
     },
     "RunFileName": {
@@ -1428,7 +1536,11 @@
       "additionalProperties": false,
       "properties": {
         "machineSize": { "type": "string", "minLength": 1 },
-        "stopMultiplier": { "type": "number", "minimum": 0.25, "maximum": 20 }
+        "stopMultiplier": { "type": "number", "minimum": 0.25, "maximum": 20 },
+        "acknowledgeMeshWarnings": {
+          "description": "The user has read the warned rows of the mesh's quality gate and runs on it anyway (SPEC 4.11, M20.9a). A mesh whose verdict is warn is refused without it; the run records it.",
+          "const": true
+        }
       }
     },
     "RunRawOutput": {

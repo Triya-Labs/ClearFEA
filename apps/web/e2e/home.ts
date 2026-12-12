@@ -2,7 +2,7 @@
 // The way into a workbench since the projects home (M14.3), now the start page (M19.5a): /app
 // opens it after sign-in, and each test starts its own project there, so tests that share a user
 // do not share a project.
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * Shows the start page's Projects tab. A new user's start page opens on the Examples tab (SPEC
@@ -68,4 +68,18 @@ export async function pressEnter(page: Page): Promise<void> {
 export async function saveWithEnter(page: Page): Promise<void> {
   await pressEnter(page);
   await expect(page.getByText("All changes saved.")).toBeVisible();
+}
+
+/**
+ * The Solver panel's Run button once it can be pressed. When the mesh's quality gate warns (SPEC
+ * 4.11, M20.9a, ADR-232), the panel lists the warned rows with a box that acknowledges them, and Run
+ * waits for it: this ticks it, as a user who has read them does. A mesh that passes has no box.
+ */
+export async function readyToRun(solver: Locator, timeout = 60_000): Promise<Locator> {
+  const run = solver.getByRole("button", { name: /^Run( again)?$/ });
+  const box = solver.getByRole("checkbox", { name: "I have read these warnings and run on this mesh anyway. The run records it." });
+  await expect.poll(async () => (await box.isVisible()) || (await run.isEnabled()), { timeout }).toBe(true);
+  if ((await box.isVisible()) && !(await box.isChecked())) await box.check();
+  await expect(run).toBeEnabled({ timeout });
+  return run;
 }

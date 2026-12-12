@@ -44,6 +44,7 @@ import {
   MIN_STOP_MULTIPLIER,
   meshSizeText,
   type JobWait,
+  type MeshGateRule,
   type RunFailure,
   type RunKind,
   type RunFileName,
@@ -175,6 +176,37 @@ export const QUANTITY_GROUPS: readonly QuantityGroup[] = [
 export interface RunBlocker {
   message: string;
   item: string | null;
+}
+
+/** The warned rows of a mesh's quality gate, and whether the user has acknowledged them (M20.9a). */
+export interface MeshWarnings {
+  rows: readonly MeshGateRule[];
+  acknowledged: boolean;
+  onAcknowledge: (acknowledged: boolean) => void;
+}
+
+/**
+ * The warnings of the mesh's quality gate above the Run button (SPEC 4.3, 4.11; M20.9a): each warned
+ * row with its count, and the box that acknowledges them, which the run records. They describe the
+ * mesh, never the design.
+ */
+function MeshWarningsBox({ warnings }: { warnings: MeshWarnings }) {
+  return (
+    <section className="run-mesh-warnings" aria-label="Mesh quality warnings">
+      <p className="field-hint">The mesh&apos;s quality gate warns about some of its elements:</p>
+      <ul className="setup-notes">
+        {warnings.rows.map((row) => (
+          <li key={row.id}>
+            {row.label}: {row.count.toLocaleString("en")} {row.count === 1 ? row.unit.replace(/s$/, "") : row.unit}
+          </li>
+        ))}
+      </ul>
+      <label className="checkbox">
+        <input type="checkbox" checked={warnings.acknowledged} onChange={(e) => warnings.onAcknowledge(e.target.checked)} />
+        I have read these warnings and run on this mesh anyway. The run records it.
+      </label>
+    </section>
+  );
 }
 
 /** The list beside the Run button of what still stops the setup from being run. */
@@ -1114,6 +1146,7 @@ export function SimulationControlPanel({
   hasRun,
   solving,
   blockers,
+  meshWarnings = null,
   onOpen,
   estimate,
   solver,
@@ -1133,6 +1166,8 @@ export function SimulationControlPanel({
   solving: boolean;
   /** What stops the simulation from being run now; empty when it can be run. */
   blockers: readonly RunBlocker[];
+  /** The warned rows of the mesh's quality gate and their acknowledgement; null when it does not warn (M20.9a). */
+  meshWarnings?: MeshWarnings | null;
   /** Opens a tree item, from a line of the blocker list. */
   onOpen: (item: string) => void;
   /** The estimate for the mesh runs use. */
@@ -1169,6 +1204,7 @@ export function SimulationControlPanel({
           <SolverChoice solver={solver} order={meshOrder} kind={kind} onChange={onSolverChange} />
         </details>
       )}
+      {meshWarnings !== null && <MeshWarningsBox warnings={meshWarnings} />}
       <button
         type="button"
         onClick={() => factor !== null && onRun(factor)}

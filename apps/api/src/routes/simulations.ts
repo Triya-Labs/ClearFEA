@@ -18,6 +18,7 @@ import {
   type MeshResponse,
   namedMeshes,
   runSpec,
+  meshGateProblem,
   preRunProblems,
   type RunListResponse,
   AnalysisTypeValues,
@@ -512,6 +513,11 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   const found = await runnableMesh(c.env.DB, c.var.userId, simulation);
   if ("error" in found) return c.json({ error: found.error }, 409);
   const { mesh } = found;
+  // SPEC 10.5 row 11: a mesh that fails its quality gate is never solved, and one that warns only
+  // once its user has acknowledged the warnings, which the run records (M20.9a).
+  const acknowledged = request.acknowledgeMeshWarnings === true;
+  const gateProblem = meshGateProblem(mesh.quality, acknowledged);
+  if (gateProblem !== null) return c.json({ error: gateProblem }, 409);
   const solver = specSolver(simulation.spec);
   if (mesh.elementCount === null) throw new Error("A ready mesh has no element count.");
   const kind = specRunKind(simulation.spec);
@@ -562,6 +568,7 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
     estimate,
     stopLimit: { multiplier, seconds: stopLimitSeconds(estimate.seconds, multiplier) },
     fallbackSolver: fallbackSolver(solver, mesh.order, mesh.elementCount, kind),
+    warningsAcknowledged: acknowledged && mesh.quality?.gate?.verdict === "warn",
   });
   if (created === null) {
     return c.json({ error: "The mesh or the machine sizes changed meanwhile. Check the mesh, then run again." }, 409);

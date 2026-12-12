@@ -8,7 +8,7 @@
 // a body of an assembly that no support or bond reaches at all is found here (M4.4).
 
 import { isIterative, SOLVER_LABELS, specSolver } from "./estimator";
-import type { Load, SimulationSpec, Support } from "./generated/simulation";
+import type { Load, MeshGateRule, MeshQuality, SimulationSpec, Support } from "./generated/simulation";
 import { sizingSetMissing } from "./meshSizing";
 import {
   analysisKinds,
@@ -472,4 +472,41 @@ function meshProblems(spec: SimulationSpec, add: (item: string, message: string)
     if (item.size === null) add(item.id, `Local mesh size "${item.name}" has no size. Enter it.`);
   }
   for (const missing of sizingSetMissing(spec.mesh)) add(missing.item, missing.message);
+}
+
+/** A row of the mesh's quality gate as messages say it: its words and its count. */
+function gateRow(rule: MeshGateRule): string {
+  return `${rule.label}: ${rule.count.toLocaleString("en")} ${rule.count === 1 ? rule.unit.replace(/s$/, "") : rule.unit}`;
+}
+
+/** The rows of the gate at one level that counted something. */
+export function gateRows(quality: MeshQuality | null | undefined, level: MeshGateRule["level"]): MeshGateRule[] {
+  return (quality?.gate?.rules ?? []).filter((r) => r.level === level && r.count > 0);
+}
+
+/**
+ * The mesh's quality gate before a run (SPEC 4.3, 4.11 and 10.5 row 11; M20.9a, ADR-232): null when
+ * the run may start on the mesh, else why not. A mesh whose verdict is fail refuses every run and
+ * names the rows that failed; one whose verdict is warn refuses a run until its user acknowledges
+ * the warned rows. A mesh made before the gate has no verdict and is not held by it. The verdict is
+ * about the mesh, never the design. The API refuses with this text and the browser shows it beside
+ * the Run button.
+ */
+export function meshGateProblem(quality: MeshQuality | null | undefined, acknowledged: boolean): string | null {
+  const verdict = quality?.gate?.verdict;
+  if (verdict === "fail") {
+    const rows = gateRows(quality, "fail").map(gateRow).join("; ");
+    return (
+      `The mesh fails its quality gate, so it cannot be solved (${rows}). ` +
+      "Refine the mesh where these are, with a smaller size there or a smaller global size, and mesh again."
+    );
+  }
+  if (verdict === "warn" && !acknowledged) {
+    const rows = gateRows(quality, "warn").map(gateRow).join("; ");
+    return (
+      `The mesh's quality gate warns (${rows}). ` +
+      "Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again."
+    );
+  }
+  return null;
 }

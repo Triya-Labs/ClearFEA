@@ -888,25 +888,130 @@ class LocalSizeParams(BaseModel):
 type ShapeHistogramItem = Annotated[int, Field(ge=0)]
 
 
-class MeshQuality(BaseModel):
+type MeshVerdict = Literal["pass", "warn", "fail"]
+"""
+The verdict of SPEC 4.3's gate on a mesh: about the mesh, never the design. fail blocks a run; warn allows it after the user acknowledges the warned rows, which the run records.
+"""
+
+
+type MeshGateRuleId = Literal[
+    "jacobian_fail",
+    "volume_fail",
+    "duplicate_nodes",
+    "free_nodes",
+    "jacobian_warn",
+    "aspect_warn",
+    "aspect_hard",
+    "min_angle_warn",
+    "max_angle_warn",
+    "shape_factor_warn",
+    "skewness_warn",
+]
+"""
+A row of SPEC 4.3's gate table.
+"""
+
+
+class MeshGateRule(BaseModel):
     """
-    Quality summary of a mesh (M2.8, ADR-045). shape is Gmsh's gamma, the inscribed to circumscribed sphere radius ratio scaled so a regular tetrahedron is 1 and a flat one 0. jacobianMin is the smallest scaled Jacobian of any element, 1 for an undistorted one; curved second-order elements fall below 1.
+    One row of the gate: what it counts, in words written by the mesh job, and how many elements or nodes it counted.
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    shape_min: Annotated[float, Field(alias="shapeMin")]
-    shape_mean: Annotated[float, Field(alias="shapeMean")]
-    shape_histogram: Annotated[
-        list[ShapeHistogramItem],
-        Field(alias="shapeHistogram", max_length=10, min_length=10),
-    ]
+    id: MeshGateRuleId
+    level: Literal["fail", "warn"]
+    unit: Literal["elements", "nodes"]
+    label: Annotated[str, Field(min_length=1)]
+    count: Annotated[int, Field(ge=0)]
+
+
+class MeshGate(BaseModel):
     """
-    Number of elements with shape in [0, 0.1), [0.1, 0.2), ... [0.9, 1].
+    SPEC 4.3's gate on a mesh (M20.9a): the verdict, the elements that failed or only warned, and every row in the table's order.
     """
-    jacobian_min: Annotated[float, Field(alias="jacobianMin")]
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    verdict: MeshVerdict
+    failed_elements: Annotated[int, Field(alias="failedElements", ge=0)]
+    warned_elements: Annotated[int, Field(alias="warnedElements", ge=0)]
+    """
+    Elements on a warn row and on no fail row.
+    """
+    rules: list[MeshGateRule]
+
+
+type MeshMetricName = Literal[
+    "jacobian",
+    "scaled_jacobian",
+    "volume",
+    "element_quality",
+    "sicn",
+    "gamma",
+    "aspect",
+    "skewness",
+    "min_angle",
+    "max_angle",
+    "shape_factor",
+]
+"""
+A quality metric (SPEC 4.3, 4.11): the Jacobian ratio (smallest over largest determinant), the scaled Jacobian, the volume in m3, Ansys's element quality, Gmsh's SICN and gamma, the aspect ratio (longest over shortest edge), the equivolume skewness, the smallest and largest angle in degrees (dihedral for a tetrahedron, face corner for a hexahedron) and Abaqus's tet shape factor.
+"""
+
+
+type HistogramItem = Annotated[int, Field(ge=0)]
+
+
+class WorstItem(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    element: Annotated[int, Field(ge=0)]
+    body: int
+    value: float
+
+
+class MeshMetric(BaseModel):
+    """
+    One metric over the elements of one shape: its statistics, a ten-bin histogram over range (the first and last bins take what lies outside it), tail (the 0.1st percentile, or the 99.9th where smaller is better) and the 25 worst elements, each by its index in mesh.bin, with its body.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    metric: MeshMetricName
+    shape: Literal["tetrahedron", "hexahedron"]
+    count: Annotated[int, Field(ge=1)]
+    min: float
+    max: float
+    mean: float
+    std: float
+    tail: float
+    range: Annotated[list[float], Field(max_length=2, min_length=2)]
+    histogram: Annotated[list[HistogramItem], Field(max_length=10, min_length=10)]
+    worst: Annotated[list[WorstItem], Field(max_length=25)]
+
+
+class MeshCurving(BaseModel):
+    """
+    SPEC 4.11's curving rule (M20.9a): quadratic tetrahedra curved onto the model, those given straight edges again because they would fail the gate only when curved, those kept curved because a boundary mid-side node would have moved farther than allowed (a fifth of its edge and 0.5 percent of its body's diagonal), and the largest move of a boundary node, in m.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    curved: Annotated[int, Field(ge=0)]
+    straightened: Annotated[int, Field(ge=0)]
+    over_limit: Annotated[int, Field(alias="overLimit", ge=0)]
+    largest_boundary_move: Annotated[float, Field(alias="largestBoundaryMove", ge=0.0)]
 
 
 class Software(BaseModel):
@@ -922,154 +1027,10 @@ class Software(BaseModel):
     occt: str
 
 
-class MeshResult(BaseModel):
-    """
-    Result summary of a succeeded mesh job.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    order: ElementOrder
-    quality: MeshQuality
-    nodes: Annotated[int, Field(ge=4)]
-    elements: Annotated[int, Field(ge=1)]
-    """
-    Tetrahedra in the volume mesh.
-    """
-    surface_triangles: Annotated[int, Field(alias="surfaceTriangles", ge=1)]
-    """
-    Triangles in the mesh display file.
-    """
-    edges: Annotated[int | None, Field(ge=0)] = None
-    """
-    Edges of the geometry whose mesh segments mesh.bin keeps (version 2, ADR-105), for supports on edges. Absent from meshes made before edge supports.
-    """
-    software: Software
-    """
-    Versions that made the mesh.
-    """
-
-
 type MeshStatus = Literal["meshing", "ready", "failed"]
 """
 meshing: the mesh job is queued or running. ready: the mesh and its display file exist. failed: problem says why.
 """
-
-
-class MeshView(BaseModel):
-    """
-    A mesh as its owner sees it.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    id: str
-    geometry_id: Annotated[str, Field(alias="geometryId")]
-    size: OptionalQuantity
-    """
-    The global size the mesh was made with, as entered; null when fineness gave it (M20.4c).
-    """
-    order: ElementOrder
-    local: list[LocalSizeParams]
-    """
-    The local sizes the mesh was made with, as entered (M2.8).
-    """
-    sizing: MeshSizingParams | None = None
-    """
-    The sizing set the mesh was made with (M20.4c); absent for a mesh made without it.
-    """
-    divisions: list[EdgeDivisionParams] | None = None
-    """
-    Absent when none (M20.4c).
-    """
-    regions: list[MeshRegionParams] | None = None
-    """
-    Absent when none (M20.4c).
-    """
-    gaps: list[GapParams] | None = None
-    """
-    Absent when none (M20.4c).
-    """
-    status: MeshStatus
-    problem: str | None
-    """
-    Why meshing failed, in plain language.
-    """
-    node_count: Annotated[int | None, Field(alias="nodeCount")]
-    element_count: Annotated[int | None, Field(alias="elementCount")]
-    quality: MeshQuality | None
-    """
-    Null until the mesh is ready, and for meshes made before M2.8.
-    """
-    edges_kept: Annotated[bool, Field(alias="edgesKept")]
-    """
-    True when mesh.bin keeps the segments along the geometry's edges (ADR-105). A support on edges needs such a mesh; one made before edge supports has none, and the simulation's mesh is then made again.
-    """
-    created_at: Annotated[str, Field(alias="createdAt")]
-
-
-class MeshResponse(BaseModel):
-    """
-    Answer to POST /api/simulations/{id}/mesh (HTTP 201 for a new mesh, 200 when a mesh with the same settings hash is reused, ADR-047) and GET /api/meshes/{id}.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    mesh: MeshView
-    reused: bool | None = None
-    """
-    Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or counted.
-    """
-
-
-class SimulationMeshResponse(BaseModel):
-    """
-    Answer to GET /api/simulations/{id}/mesh: the latest mesh made or reused for the mesh a run of the saved setup uses, or null before the first one is requested.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    mesh: MeshView | None
-    wait: dict[str, Any] | None = None
-    """
-    On GET while the mesh job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112).
-    """
-
-
-class Mesh(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    mesh_id: Annotated[str, Field(alias="meshId")]
-    """
-    The named mesh's id in the setup.
-    """
-    mesh: MeshView | None
-    wait: dict[str, Any] | None = None
-    """
-    While its mesh job has not finished: a JobWait (jobs.schema.json).
-    """
-
-
-class SimulationMeshesResponse(BaseModel):
-    """
-    Answer to GET /api/simulations/{id}/meshes (M15.2): each named mesh of the saved setup, in its order, with the latest mesh made or reused for it, or null before the first one is requested.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        populate_by_name=True,
-    )
-    meshes: list[Mesh]
 
 
 class CreateMeshRequest(BaseModel):
@@ -1422,6 +1383,16 @@ class RunMesh(BaseModel):
     """
     node_count: Annotated[int | None, Field(alias="nodeCount")]
     element_count: Annotated[int | None, Field(alias="elementCount")]
+    verdict: MeshVerdict | None = None
+    """
+    The verdict of the mesh's quality gate (M20.9a); absent for a mesh made before it.
+    """
+    warnings_acknowledged: Annotated[Literal[True] | None, Field(alias="warningsAcknowledged")] = (
+        None
+    )
+    """
+    True when the run was started on a mesh whose verdict is warn, after its user acknowledged the warned rows (M20.9a). Absent otherwise.
+    """
 
 
 type RunFileName = Literal[
@@ -1563,6 +1534,12 @@ class CreateRunRequest(BaseModel):
     )
     machine_size: Annotated[str | None, Field(alias="machineSize", min_length=1)] = None
     stop_multiplier: Annotated[float | None, Field(alias="stopMultiplier", ge=0.25, le=20.0)] = None
+    acknowledge_mesh_warnings: Annotated[
+        Literal[True] | None, Field(alias="acknowledgeMeshWarnings")
+    ] = None
+    """
+    The user has read the warned rows of the mesh's quality gate and runs on it anyway (SPEC 4.11, M20.9a). A mesh whose verdict is warn is refused without it; the run records it.
+    """
 
 
 class RunRawOutput(BaseModel):
@@ -2175,6 +2152,183 @@ class MeshParams(BaseModel):
     divisions: list[EdgeDivisionParams] | None = None
     regions: list[MeshRegionParams] | None = None
     gaps: list[GapParams] | None = None
+
+
+class MeshQuality(BaseModel):
+    """
+    Quality summary of a mesh (M2.8, ADR-045). shape is Gmsh's gamma, the inscribed to circumscribed sphere radius ratio scaled so a regular tetrahedron is 1 and a flat one 0. jacobianMin is the smallest scaled Jacobian of any element, 1 for an undistorted one; curved second-order elements fall below 1.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    shape_min: Annotated[float, Field(alias="shapeMin")]
+    shape_mean: Annotated[float, Field(alias="shapeMean")]
+    shape_histogram: Annotated[
+        list[ShapeHistogramItem],
+        Field(alias="shapeHistogram", max_length=10, min_length=10),
+    ]
+    """
+    Number of elements with shape in [0, 0.1), [0.1, 0.2), ... [0.9, 1].
+    """
+    jacobian_min: Annotated[float, Field(alias="jacobianMin")]
+    gate: MeshGate | None = None
+    """
+    SPEC 4.3's quality gate (M20.9a, ADR-232); absent for meshes made before it, which were not graded.
+    """
+    metrics: list[MeshMetric] | None = None
+    """
+    Every metric per element shape (SPEC 4.4, 4.11; M20.9a); absent for meshes made before it.
+    """
+    curving: MeshCurving | None = None
+    """
+    What SPEC 4.11's curving rule did to the quadratic tetrahedra (M20.9a); null for a first-order mesh, which is not curved; absent for meshes made before it.
+    """
+
+
+class MeshResult(BaseModel):
+    """
+    Result summary of a succeeded mesh job.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    order: ElementOrder
+    quality: MeshQuality
+    nodes: Annotated[int, Field(ge=4)]
+    elements: Annotated[int, Field(ge=1)]
+    """
+    Tetrahedra in the volume mesh.
+    """
+    surface_triangles: Annotated[int, Field(alias="surfaceTriangles", ge=1)]
+    """
+    Triangles in the mesh display file.
+    """
+    edges: Annotated[int | None, Field(ge=0)] = None
+    """
+    Edges of the geometry whose mesh segments mesh.bin keeps (version 2, ADR-105), for supports on edges. Absent from meshes made before edge supports.
+    """
+    software: Software
+    """
+    Versions that made the mesh.
+    """
+
+
+class MeshView(BaseModel):
+    """
+    A mesh as its owner sees it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: str
+    geometry_id: Annotated[str, Field(alias="geometryId")]
+    size: OptionalQuantity
+    """
+    The global size the mesh was made with, as entered; null when fineness gave it (M20.4c).
+    """
+    order: ElementOrder
+    local: list[LocalSizeParams]
+    """
+    The local sizes the mesh was made with, as entered (M2.8).
+    """
+    sizing: MeshSizingParams | None = None
+    """
+    The sizing set the mesh was made with (M20.4c); absent for a mesh made without it.
+    """
+    divisions: list[EdgeDivisionParams] | None = None
+    """
+    Absent when none (M20.4c).
+    """
+    regions: list[MeshRegionParams] | None = None
+    """
+    Absent when none (M20.4c).
+    """
+    gaps: list[GapParams] | None = None
+    """
+    Absent when none (M20.4c).
+    """
+    status: MeshStatus
+    problem: str | None
+    """
+    Why meshing failed, in plain language.
+    """
+    node_count: Annotated[int | None, Field(alias="nodeCount")]
+    element_count: Annotated[int | None, Field(alias="elementCount")]
+    quality: MeshQuality | None
+    """
+    Null until the mesh is ready, and for meshes made before M2.8.
+    """
+    edges_kept: Annotated[bool, Field(alias="edgesKept")]
+    """
+    True when mesh.bin keeps the segments along the geometry's edges (ADR-105). A support on edges needs such a mesh; one made before edge supports has none, and the simulation's mesh is then made again.
+    """
+    created_at: Annotated[str, Field(alias="createdAt")]
+
+
+class MeshResponse(BaseModel):
+    """
+    Answer to POST /api/simulations/{id}/mesh (HTTP 201 for a new mesh, 200 when a mesh with the same settings hash is reused, ADR-047) and GET /api/meshes/{id}.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    mesh: MeshView
+    reused: bool | None = None
+    """
+    Present on POST /api/simulations/{id}/mesh: true when an existing mesh of the same geometry, unit and mesh settings was reused, so no mesh job was queued or counted.
+    """
+
+
+class SimulationMeshResponse(BaseModel):
+    """
+    Answer to GET /api/simulations/{id}/mesh: the latest mesh made or reused for the mesh a run of the saved setup uses, or null before the first one is requested.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    mesh: MeshView | None
+    wait: dict[str, Any] | None = None
+    """
+    On GET while the mesh job has not finished: a JobWait (jobs.schema.json), checked against that schema by the browser (M11.2, ADR-112).
+    """
+
+
+class Mesh(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    mesh_id: Annotated[str, Field(alias="meshId")]
+    """
+    The named mesh's id in the setup.
+    """
+    mesh: MeshView | None
+    wait: dict[str, Any] | None = None
+    """
+    While its mesh job has not finished: a JobWait (jobs.schema.json).
+    """
+
+
+class SimulationMeshesResponse(BaseModel):
+    """
+    Answer to GET /api/simulations/{id}/meshes (M15.2): each named mesh of the saved setup, in its order, with the latest mesh made or reused for it, or null before the first one is requested.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    meshes: list[Mesh]
 
 
 class SolveParams(BaseModel):

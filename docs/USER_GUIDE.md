@@ -77,7 +77,7 @@ The tour has six steps. **Next** and **Back** move between them, and each step o
 
    ![Step 3 of the tour: the load on the end face](images/guide/05-tour-load.jpg)
 
-4. **Press Run.** The Solve workspace opens on the Solver panel with the run's estimate. Press **Run** there; the tour waits for the run.
+4. **Press Run.** The Solve workspace opens on the Solver panel with the run's estimate. Press **Run** there; the tour waits for the run. The tutorial's mesh has a few elements that the mesh's quality gate warns about (see Run below): read them and tick the box above **Run** first.
 
    ![Step 4 of the tour: the Solver panel before the run](images/guide/06-tour-run.jpg)
 
@@ -226,7 +226,7 @@ Touching faces of different bodies are found at import and tied together. **Conn
 - **Estimate**: the solver's peak memory and the time, from a benchmark of the solver. It is made for a stocky block; slender parts usually need less.
 - **Stop limit**: a run still solving after three times the estimated time is stopped, and the time it used counts. Change the multiple (0.25 to 20) for a run you expect to be slow.
 
-**Run** solves the simulation as it is: setup, mesh and all, saved first. The run opens as "Run 1" under **Runs**, with its stage, the time so far against the estimate and the solver's log as it is written. **Cancel** stops it; the time a cancelled run used counts. You can close the browser: the run carries on, and its results are there when you come back. While others' jobs go first, the status bar says where yours is in the queue.
+**Run** solves the simulation as it is: setup, mesh and all, saved first. Every mesh is checked against quality limits on its elements' shapes (SPEC 4.3's table). They describe the mesh, never the design. On a mesh with elements outside a warning limit, the Solver panel lists those limits with their counts, and **Run** waits until you tick the box that says you have read them; the run records it, and the report's mesh section names them. A mesh with an element outside a limit that blocks a run cannot be solved: refine it where the limits say and mesh again. The run opens as "Run 1" under **Runs**, with its stage, the time so far against the estimate and the solver's log as it is written. **Cancel** stops it; the time a cancelled run used counts. You can close the browser: the run carries on, and its results are there when you come back. While others' jobs go first, the status bar says where yours is in the queue.
 
 Every later Run (the button then reads **Run again**) makes a new run with the setup and mesh as they are at that moment; earlier runs keep their results. The **Runs** panel lists every run with its largest values and what changed from the run before it. When a run has finished, a line over the viewer offers **Go to Results**; nothing moves by itself.
 

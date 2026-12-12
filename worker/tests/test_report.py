@@ -542,3 +542,101 @@ def test_a_body_goes_by_the_name_given_in_the_setup() -> None:
     assert "Bodies | Base plate" in lines
     assert "Faces | 1 face (tag 1) of Base plate" in lines
     assert "Bodies | Block" not in lines
+
+
+def gated(verdict: str, acknowledged: bool = False) -> dict[str, Any]:  # M20.9a, ADR-232
+    params = static_params()
+    warned = 3 if verdict == "warn" else 0
+    failed = 2 if verdict == "fail" else 0
+    params["meshQuality"] = {
+        **params["meshQuality"],
+        "gate": {
+            "verdict": verdict,
+            "failedElements": failed,
+            "warnedElements": warned,
+            "rules": [
+                {
+                    "id": "jacobian_fail",
+                    "level": "fail",
+                    "unit": "elements",
+                    "label": "Jacobian ratio below 0.025, or not positive",
+                    "count": failed,
+                },
+                {
+                    "id": "skewness_warn",
+                    "level": "warn",
+                    "unit": "elements",
+                    "label": "Skewness above 0.9 (tetrahedra)",
+                    "count": warned,
+                },
+            ],
+        },
+        "metrics": [
+            {
+                "metric": "jacobian",
+                "shape": "tetrahedron",
+                "count": 567,
+                "min": 0.41,
+                "max": 1.0,
+                "mean": 0.93,
+                "std": 0.05,
+                "tail": 0.5,
+                "range": [0, 1],
+                "histogram": [0, 0, 0, 0, 1, 2, 10, 50, 200, 304],
+                "worst": [{"element": 7, "body": 1, "value": 0.41}],
+            },
+        ],
+        "curving": {
+            "curved": 120,
+            "straightened": 2,
+            "overLimit": 0,
+            "largestBoundaryMove": 0.0004,
+        },
+    }
+    if acknowledged:
+        params["run"]["mesh"]["warningsAcknowledged"] = True
+    return params
+
+
+def test_the_mesh_section_says_what_the_quality_limits_found() -> None:
+    text = texts(build(gated("warn", acknowledged=True)))
+    assert (
+        "Mesh quality limits | 3 elements outside the warning limits, acknowledged when the run "
+        "started" in text
+    )
+    assert "Skewness above 0.9 (tetrahedra) (needs acknowledgement, 3 elements)" in text
+    assert "The limits describe the mesh, not the design." in text
+    assert "Limit | Outside it | Count" in text
+    assert "Skewness above 0.9 (tetrahedra) | Needs acknowledgement | 3 elements" in text
+    assert "Jacobian ratio below 0.025, or not positive | Blocks a run | 0 elements" in text
+    assert "Jacobian ratio (tetrahedron) | 567 | 0.41 | 0.93 | 1" in text
+    assert "120 tetrahedra are curved; 2 were given straight edges" in text
+    assert "the largest move of a boundary node is 0.4 mm." in text
+    passed = texts(build(gated("pass")))
+    assert "Mesh quality limits | No element outside the mesh quality limits" in passed
+    warned = texts(build(gated("warn")))
+    assert "Mesh quality limits | 3 elements outside the warning limits\n" in warned
+    failed = texts(build(gated("fail")))
+    assert (
+        "Mesh quality limits | 2 elements outside the limits that block a run, so the mesh "
+        "cannot be solved" in failed
+    )
+
+
+def test_a_mesh_made_before_the_gate_is_not_checked() -> None:
+    text = texts(build(static_params()))
+    assert (
+        "Mesh quality limits | Not checked: the mesh was made before the quality limits were "
+        "checked" in text
+    )
+    assert "Mesh quality metrics" not in text
+
+
+def test_no_verdict_word_in_the_report_whatever_the_mesh() -> None:
+    # CLAUDE.md: no verdict as a result in a report. SPEC 4.11's verdict on the mesh is said in
+    # words about the mesh, and no spec section is cited.
+    for verdict in ("pass", "warn", "fail"):
+        text = texts(build(gated(verdict)))
+        for word in ("PASS", "FAIL", "WARN", "compliant", "acceptable", "OK"):
+            assert re.search(rf"\b{word}\b", text) is None, (verdict, word)
+        assert "SPEC" not in text

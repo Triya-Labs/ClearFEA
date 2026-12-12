@@ -220,6 +220,8 @@ test("E-05: make the report of a solved run and download its Word file and PDF",
     expect(text).toContain('Figure 3. Von Mises stress, view "Overall"');
     expect(text).toContain("CF-E05-001");
     expect(lines).toContain("1 MPa");
+    // The mesh's quality limits are said of the mesh, without a verdict word (M20.9a, ADR-232).
+    expect(lines[lines.indexOf("Mesh quality limits") + 1]).toBe("No element outside the mesh quality limits");
     expect(text).not.toMatch(/\b(PASS|FAIL)\b|compliant/i);
     const media = execFileSync("unzip", ["-l", path], { encoding: "utf-8" });
     expect(media.match(/word\/media\/\S+\.png/g) ?? []).toHaveLength(3);
