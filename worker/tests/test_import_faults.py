@@ -19,6 +19,7 @@ data written by hand.
 
 import json
 import math
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -36,6 +37,8 @@ from clearfea_worker.prep.mesh_finish import mesh_mismatches
 from clearfea_worker.spec.geometry_schema import Topology
 
 MM = 1e-3
+#: How long each import of the module took, in seconds.
+SECONDS: dict[str, float] = {}
 
 
 def _write(path: Path, build: Callable[[Any], None]) -> Path:
@@ -82,11 +85,26 @@ def small_fillets(o: Any) -> None:
     o.fillet([block], edges, [0.05])
 
 
+def pin_in_plate(radius: float) -> Callable[[Any], None]:
+    """A pin of ``radius`` mm, a solid of its own, through a 1000 x 1000 x 10 mm plate: a thin
+    feature in a large model, where too coarse a display floor hung Gmsh (the second reading)."""
+
+    def build(o: Any) -> None:
+        plate = o.addBox(-500, -500, 0, 1000, 1000, 10)
+        hole = o.addCylinder(0, 0, -1, 0, 0, 12, radius)
+        o.cut([(3, plate)], [(3, hole)])
+        o.addCylinder(0, 0, -10, 0, 0, 30, radius)
+
+    return build
+
+
 MODELS = {
     "drilled_block": drilled_block,
     "sharp_cone": sharp_cone,
     "sphere": sphere,
     "small_fillets": small_fillets,
+    "pin_03": pin_in_plate(0.3),
+    "pin_01": pin_in_plate(0.1),
 }
 
 
@@ -101,7 +119,9 @@ def imported(tmp_path_factory: pytest.TempPathFactory) -> dict[str, tuple[Path, 
     def run(name: str) -> tuple[str, tuple[Path, Path, Topology]]:
         step = steps[name]
         out = folder / name
+        started = time.monotonic()
         importing.import_geometry(step, out, None)
+        SECONDS[name] = time.monotonic() - started
         document = json.loads((out / "topology.json").read_text())
         return name, (step, out, Topology.model_validate(document))
 
@@ -171,10 +191,29 @@ def test_small_fillets_give_a_small_display_mesh(
     _, out, topology = imported["small_fillets"]
     assert len(topology.faces) == 10
     triangles = sum(len(p.triangles) // 3 for p in read_display(out / "display.bin"))
-    # 110 MB on main before M20.16, millions of triangles; the floor of diagonal / 1500 holds it.
-    assert triangles < 20_000
-    assert (out / "display.bin").stat().st_size < 2_000_000
+    # 110 MB on main before M20.16, millions of triangles; the floor of diagonal / 5000 holds it.
+    assert triangles < 100_000
+    assert (out / "display.bin").stat().st_size < 4_000_000
     assert _mesh(imported["small_fillets"], tmp_path / "mesh").element_count > 0
+
+
+def _pin_bond(topology: Topology) -> float:
+    (bond,) = topology.bonds or []
+    return bond.area
+
+
+def test_a_thin_pin_in_a_large_plate_imports_with_its_bond(
+    imported: dict[str, tuple[Path, Path, Topology]],
+) -> None:
+    # The pin's side inside the 10 mm plate: 2 pi r t.
+    _, _, wide = imported["pin_03"]
+    assert _pin_bond(wide) == pytest.approx(2 * math.pi * 0.3 * MM * 10 * MM, rel=0.01)
+    # A 0.2 mm pin: Gmsh's surface mesher ran for more than 12 minutes with a floor of 1/1500 of
+    # the diagonal (and took 188 s before M20.16); about 20 s now. Its bond is found, with about
+    # a third of its area: ADR-229 states the limit.
+    _, _, thin = imported["pin_01"]
+    assert SECONDS["pin_01"] < 120
+    assert 0 < _pin_bond(thin) < 2 * math.pi * 0.1 * MM * 10 * MM
 
 
 # ---- the rules ----------------------------------------------------------------------------------
@@ -187,7 +226,7 @@ def test_no_extent_is_a_length_within_the_re_import_tolerance_of_the_model() -> 
 
 
 def test_the_display_mesh_has_a_floor_and_sizes_each_face_by_its_own_curvature() -> None:
-    assert importer.DISPLAY_MIN_SIZE_FRACTION == pytest.approx(1 / 1500)
+    assert importer.DISPLAY_MIN_SIZE_FRACTION == pytest.approx(1 / 5000)
     assert importer.DISPLAY_MIN_SIZE_FRACTION < importer.DISPLAY_MAX_SIZE_FRACTION
 
 

@@ -38,12 +38,16 @@ from .step_units import Detection
 #: fraction of the model's bounding box diagonal (the values the M1.1 spike checked).
 DISPLAY_CURVATURE_ELEMENTS = 16
 DISPLAY_MAX_SIZE_FRACTION = 1 / 20
-#: The smallest triangle edge, as the same fraction (the engine's own display floor, M20.16).
-#: Without it the curvature size shrinks to nothing at a sharp tip (a cone's apex, a drill's
-#: point), where Gmsh then spends minutes and fails, and a fillet of 0.05 mm sets triangles of
-#: 0.02 mm. Each face is sized by its own curvature only: spreading the sizes of its edges into
-#: it (Gmsh's default) carried that fillet's size over every flat face it bounds.
-DISPLAY_MIN_SIZE_FRACTION = 1 / 1500
+#: The smallest triangle edge, as the same fraction (M20.16, ADR-229). Without it the curvature
+#: size shrinks to nothing at a sharp tip (a cone's apex, a drill's point), where Gmsh then
+#: spends minutes and fails, and a fillet of 0.05 mm sets triangles of 0.02 mm. Each face is
+#: sized by its own curvature only: spreading the sizes of its edges into it (Gmsh's default)
+#: carried that fillet's size over every flat face it bounds. The engine's own floor, 1/1500,
+#: is too coarse for a thin pin in a large model (a 0.2 mm pin in a 1 m plate hung Gmsh's
+#: surface mesher, and the bond found on it had a twentieth of its area); at 1/5000 the bond of
+#: a pin of 0.3 mm radius there (a 4700th of the diagonal) is within 0.3 %, and narrower pins
+#: get less of it.
+DISPLAY_MIN_SIZE_FRACTION = 1 / 5000
 
 #: Points of an edge's display polyline (M2.8): straight edges need their two ends, curved
 #: ones are sampled evenly in their parameter, which draws arcs smoothly at viewer scale.
