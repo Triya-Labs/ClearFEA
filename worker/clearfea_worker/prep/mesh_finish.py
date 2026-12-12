@@ -36,6 +36,7 @@ from ..meshing.mesher import (
     _inverted,
     _volume_mesh,
     interfaces,
+    no_extent,
     quality,
 )
 from ..meshing.volume import TET_FACES, VolumeMesh, write_volume_mesh
@@ -89,7 +90,8 @@ def mesh_mismatches(mesh: VolumeMesh, reference: Topology) -> list[str]:
         for tag, nodes in sorted(mesh.edges.items()):
             if tag in edges:
                 if not nodes:
-                    problems.append(f"edge {tag} has no segments")
+                    if not no_extent(edges[tag].length, reference.size):
+                        problems.append(f"edge {tag} has no segments")
                 elif count := outside(set(nodes), edges[tag].bbox):
                     problems.append(f"{count} nodes of edge {tag} lie outside it")
     if problems:

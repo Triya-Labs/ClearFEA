@@ -103,6 +103,10 @@ def to_gmsh(shape: Any, verify: tuple[str, ...] = ("body", "face", "edge", "vert
             zero = 1e-12 * diag ** dim
             km, kc = _kernel_measure(sub, dim, zero)
             gm, gc = _gmsh_measure(gmsh, dim, tag, zero)
+            if dim == 1 and km == 0.0 and gm <= rtol * diag:
+                # a pole edge the kernel calls degenerated, which gmsh's OpenCASCADE can measure as round-off above
+                # `zero` (the apex of a sharp cone: 1.1e-13 m on a 75 mm model): no extent within the centre tolerance
+                gm = 0.0
             e_size = abs(km - gm) / max(abs(km), abs(gm), 1e-300) if (km or gm) else 0.0
             e_centre = math.dist(kc, gc) / diag
             if not (e_size <= rtol and e_centre <= rtol):   # also catches NaN
