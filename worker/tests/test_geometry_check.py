@@ -414,8 +414,8 @@ def test_sewing_closes_a_file_of_surfaces_into_a_solid_that_meshes(tmp_path: Pat
     assert document["check"]["blocked"] is False
     assert topology.bodies[0].volume == pytest.approx(100 * 50 * 20 * MM**3, rel=1e-9)
 
-    # The mesh job heals its own reading of the file the same way, so that it is the model
-    # topology.json describes; without that it would find no solid and stop.
+    # The mesh job has the engine read the file with the import's healing (M20.4b), so that it is
+    # the model topology.json describes; without that it would find no solid and stop.
     size = topology.size / 10
     meshed = mesh_geometry(
         step, topology, tmp_path / "mesh", scaling=topology.scaling, size=size, unit="m", order=2

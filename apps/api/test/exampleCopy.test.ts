@@ -215,16 +215,17 @@ beforeAll(async () => {
          confirmed_unit, scaling, body_count, face_count, size, bbox)
        VALUES (?, ?, ?, ?, 'plate-with-hole.step', 100, ?, 'ready', 'mm', 'mm', 0.001, 'mm', 1, 1, 7, 0.1, '[0,0,0,0.1,0.05,0.005]')`,
     ).bind(example.geometryId, o, s, example.projectId, "c".repeat(64)),
-    env.DB.prepare(
-      `INSERT INTO meshes (id, owner_id, space_id, geometry_id, size, element_order, local_sizes, status, node_count, element_count, quality,
-                           edge_count, settings_hash)
-       VALUES (?, ?, ?, ?, '{"value":5,"unit":"mm"}', 2, '[]', 'ready', 100, 40, '{"worst":0.4}', 12, 'system-hash')`,
-    ).bind(example.meshId, o, s, example.geometryId),
     // Its first preparation, as the import's outcome makes it (M20.3a): the import job is not kept here.
     env.DB.prepare(
       `INSERT INTO preparations (id, owner_id, space_id, geometry_id, number, body_count, face_count, size, bbox)
        VALUES (?, ?, ?, ?, 1, 1, 7, 0.1, '[0,0,0,0.1,0.05,0.005]')`,
     ).bind(example.preparationId, o, s, example.geometryId),
+    // Its mesh, made from that preparation (M20.4b).
+    env.DB.prepare(
+      `INSERT INTO meshes (id, owner_id, space_id, geometry_id, preparation_id, size, element_order, local_sizes, status, node_count, element_count,
+                           quality, edge_count, settings_hash)
+       VALUES (?, ?, ?, ?, ?, '{"value":5,"unit":"mm"}', 2, '[]', 'ready', 100, 40, '{"worst":0.4}', 12, 'system-hash')`,
+    ).bind(example.meshId, o, s, example.geometryId, example.preparationId),
     env.DB.prepare(
       `INSERT INTO simulations (id, owner_id, space_id, geometry_id, project_id, preparation_id, name, analysis_type, spec_version, spec, mesh_id)
        VALUES (?, ?, ?, ?, ?, ?, 'Plate with a hole', 'linear_static', 1, ?, ?)`,
@@ -419,11 +420,18 @@ describe("copy to my projects", () => {
     }
     const run = await env.DB.prepare("SELECT space_id, owner_id, job_id, pinned, rerun_of FROM runs WHERE id = ?").bind(mine.runId).first<{ job_id: string }>();
     expect(run).toMatchObject({ space_id: aliceId, owner_id: aliceId, pinned: 0, rerun_of: null });
-    // The copy's mesh is found again by a mesh request of the same settings on the copy's geometry.
-    const mesh = await env.DB.prepare("SELECT m.settings_hash, m.job_id, g.scaling, m.geometry_id FROM meshes m JOIN geometries g ON g.id = m.geometry_id JOIN runs r ON r.mesh_id = m.id WHERE r.id = ?")
+    // The copy's mesh is found again by a mesh request of the same settings on the copy's preparation.
+    const mesh = await env.DB.prepare(
+      `SELECT m.settings_hash, m.job_id, g.scaling, m.geometry_id, m.preparation_id, s.preparation_id AS setup_preparation_id
+         FROM meshes m JOIN geometries g ON g.id = m.geometry_id JOIN runs r ON r.mesh_id = m.id JOIN simulations s ON s.id = r.simulation_id
+        WHERE r.id = ?`,
+    )
       .bind(mine.runId)
-      .first<{ settings_hash: string; job_id: string | null; scaling: number; geometry_id: string }>();
+      .first<{ settings_hash: string; job_id: string | null; scaling: number; geometry_id: string; preparation_id: string | null; setup_preparation_id: string | null }>();
     expect(mesh?.job_id).toBeNull();
+    expect(mesh?.preparation_id).toEqual(expect.any(String));
+    expect(mesh?.preparation_id).not.toBe(example.preparationId);
+    expect(mesh?.preparation_id).toBe(mesh?.setup_preparation_id);
     expect(mesh?.settings_hash).toBe(
       await meshSettingsHash({ geometryId: mesh?.geometry_id ?? "", scaling: 1, size: { value: 5, unit: "mm" }, order: 2, local: [] }),
     );

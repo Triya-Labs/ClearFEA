@@ -509,6 +509,8 @@ describe("spaces from the migration on", () => {
     if (simulation === null) throw new Error("The simulation was not made.");
     const { mesh } = await createMesh(db(), ALICE, {
       geometryId: geometry.id,
+      preparationId: simulation.preparationId,
+      preparationFolder: null,
       scaling: 1,
       size: { value: 5, unit: "mm" },
       order: 2,

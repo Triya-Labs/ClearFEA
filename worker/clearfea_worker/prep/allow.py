@@ -119,3 +119,64 @@ def check_geometry_job(document: Mapping[str, Any], *, prepared: bool = False) -
         raise Refused(
             f"The engine's geometry job takes no recipe steps; {kind} is the prepare job's."
         )
+
+
+#: The engine's mesh job (worker/mesh_worker.py) reads these keys of input.json for the workbench.
+_MESH_KEYS = frozenset(
+    {
+        "source_path",
+        "filename",
+        "settings",
+        "out_dir",
+        "mode",
+        "body_names",
+        "mesh_name",
+        "route",
+        "max_tets_per_part",
+    }
+)
+#: The parts of the engine's mesh settings the workbench sends (M20.4b): the global settings,
+#: the model's reading and local sizes. Inflation, shells, connections, instancing, hexahedral
+#: methods, virtual topology and recipe steps are never sent.
+_MESH_SETTINGS = frozenset({"global_settings", "healing", "sizing_controls"})
+
+
+def check_mesh_job(document: Mapping[str, Any], *, prepared: bool = False) -> None:
+    """Refuses a mesh job folder that reaches past the allow-list (M20.4b, ADR-223).
+
+    Allowed: the geometry's STEP file, or a prepare job's ``model.brep`` (``prepared``), read as
+    a geometry job reads it; tetrahedra, with sizes on bodies, faces and edges; nothing else of
+    the engine's mesh settings. A capability of SPEC 4.12 is refused with the block it arrives
+    with.
+    """
+    unknown = sorted(set(document) - _MESH_KEYS)
+    if unknown:
+        raise Refused(f"The engine's mesh job does not take {', '.join(unknown)}.")
+    if document.get("mode") != "mesh":
+        raise Refused("The workbench asks the engine for meshes only.")
+    settings = document.get("settings") or {}
+    healing = settings.get("healing") or {}
+    check_geometry_job(
+        {"filename": document.get("filename"), "healing": healing}, prepared=prepared
+    )
+    extra = sorted(set(settings) - _MESH_SETTINGS)
+    if extra:
+        raise Refused(f"The workbench sends the engine no {', '.join(extra)} with a mesh.")
+    global_settings = settings.get("global_settings") or {}
+    if global_settings.get("wrap"):
+        raise refusal("faceted", "Wrap and mesh")
+    element_type = global_settings.get("element_type")
+    if element_type in ("surface_tri", "surface_quad"):
+        raise refusal("shell", "A surface mesh")
+    if element_type != "tetrahedral":
+        raise Refused("The workbench's meshes are tetrahedral until swept hexahedra (M20.8a).")
+    route = document.get("route") or {}
+    if route.get("instanced"):
+        raise refusal("instancing", "Instanced meshing")
+    for control in settings.get("sizing_controls") or []:
+        if control.get("kind") not in ("body", "face", "edge"):
+            raise Refused(f"The workbench sets no local size on a {control.get('kind')}.")
+        if control.get("named_selection") or control.get("num_divisions"):
+            raise Refused(
+                "Saved selections and edge divisions arrive with the sizing set (M20.4c)."
+            )

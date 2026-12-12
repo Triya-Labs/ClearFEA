@@ -49,6 +49,10 @@ class Files:
             "platform_fault", "transfer_missing", f"The API gave no {direction} URL for {name}."
         )
 
+    def offers(self, name: str, direction: str = "download") -> bool:
+        """Whether the API gave a URL for ``name`` in this direction."""
+        return any(t.name == name and t.direction == direction for t in self.job.transfers)
+
     def download(self, name: str) -> Path:
         path = self.workdir / name
         self.client.download(self._url(name, "download"), path)
@@ -239,13 +243,30 @@ ENGINE_STAGES = {
 }
 
 
-def engine_events(context: JobContext) -> Callable[[dict[str, Any]], None]:
-    """Turns the engine's progress and log lines into the job's stage and log (SPEC 4.9 item 2)."""
+#: The stage of a mesh job while each phase of the engine's mesh worker, or of the adapter's own
+#: checks, runs; any other phase of the engine's is meshing.
+MESH_STAGES = {
+    "import": "reading the model",
+    "check": "checking the model",
+    "handover": "checking the mesh",
+}
+#: The prepared model a mesh job reads when the API offers it (M20.3b, M20.4b).
+PREPARED_MODEL = "model.brep"
+
+
+def engine_events(
+    context: JobContext, stages: dict[str, str] | None = None
+) -> Callable[[dict[str, Any]], None]:
+    """Turns the engine's progress and log lines into the job's stage and log (SPEC 4.9 item 2).
+
+    ``stages`` maps a phase to a stage; without it, the geometry job's (ENGINE_STAGES). A mesh
+    job's phases that MESH_STAGES does not name are meshing."""
 
     def on_event(event: dict[str, Any]) -> None:
         kind = event.get("event")
         if kind == "progress":
-            stage = ENGINE_STAGES.get(str(event.get("phase")))
+            phase = str(event.get("phase"))
+            stage = ENGINE_STAGES.get(phase) if stages is None else stages.get(phase, "meshing")
             if stage is not None:
                 context.set_stage(stage)
             message = event.get("message")
@@ -262,9 +283,14 @@ def engine_events(context: JobContext) -> Callable[[dict[str, Any]], None]:
 
 
 def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
-    """Meshes a geometry with a global size (M1.6) and local sizes (M2.8): mesh.bin and the
-    mesh's display.bin."""
-    from .meshing.mesher import LocalSize, MeshFailure, mesh_geometry
+    """Meshes a preparation through the engine, behind the adapter (SPEC 4.9, 3.8 rule 5; M20.4b,
+    ADR-223) with a global size (M1.6) and local sizes (M2.8): mesh.bin and the mesh's
+    display.bin. The preparation's model is its model.brep when the API offers one (a preparation
+    a recipe made), and otherwise the geometry's STEP file, read as its import read it."""
+    from .meshing.mesher import LocalSize, MeshFailure
+    from .prep import allow, child
+    from .prep.importing import PlatformFault
+    from .prep.meshing import mesh_preparation
     from .spec.geometry_schema import Topology
     from .spec.simulation_schema import MeshParams
     from .units import UnitError, to_si
@@ -285,25 +311,42 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         raise JobFailure("platform_fault", "bad_params", f"Mesh parameters: {error}") from None
     files = context.require_files()
     context.set_stage("downloading")
-    step = files.download("model.step")
+    prepared = files.offers(PREPARED_MODEL)
+    if params.preparation_folder is not None and not prepared:
+        raise JobFailure(
+            "platform_fault",
+            "bad_params",
+            f"The mesh job names preparation {params.preparation_id} of a recipe "
+            f"but offers no {PREPARED_MODEL}.",
+        )
+    model = files.download(PREPARED_MODEL if prepared else "model.step")
     try:
         reference = Topology.model_validate_json(files.download("topology.json").read_bytes())
     except ValidationError as error:
         raise JobFailure("platform_fault", "bad_topology", f"topology.json: {error}") from None
     context.set_stage("meshing")
     try:
-        output = mesh_geometry(
-            step,
+        output = mesh_preparation(
+            model,
             reference,
             files.workdir / "out",
+            prepared=prepared,
             scaling=params.scaling,
             size=size,
             unit=params.size.unit,
             order=params.order,
             local=local,
+            on_event=engine_events(context, MESH_STAGES),
+            stopped=context.cancelled.is_set,
         )
     except MeshFailure as failure:
         raise JobFailure(failure.category, failure.cause, failure.message) from None
+    except PlatformFault as fault:
+        raise JobFailure("platform_fault", fault.cause, fault.message) from None
+    except allow.Refused as refused:
+        raise JobFailure("platform_fault", "held_back", refused.message) from None
+    except child.Stopped:
+        raise JobStopped() from None
     context.set_stage("uploading")
     files.upload("mesh.bin", output.mesh_path)
     files.upload("display.bin", output.display_path)
