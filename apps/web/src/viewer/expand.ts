@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Expand selection (SPEC 3.3, L2; M19.11c, ADR-201): from the faces selected, add the faces they
 // meet smoothly, and the faces those meet, and so on (the tangent chain), or every face of the
-// same area. Pure: the viewer hands in the surface it reads and the topology's faces.
+// same area, or (M20.10d, ADR-231) every face of the same fillet radius: the radius per face that
+// the import through the engine records (M20.2a), the radius of a cylinder or sphere and the tube
+// radius of a torus, which is the radius of a fillet along a straight or a curved edge alike.
+// Pure: the viewer hands in the surface it reads and the topology's faces.
 //
 // Where two faces meet, and at what angle, is read from the display mesh: each face's triangles
 // are its own, but a vertex on a CAD edge is the same point in both faces, so a triangle side
@@ -22,6 +25,8 @@ export const DEFAULT_TANGENT_LIMIT = 20;
 export const TANGENT_LIMIT_RANGE = { min: 0, max: 90 } as const;
 /** Two faces have the same area when they differ by no more than this share of the selected face's. */
 export const SAME_AREA_TOLERANCE = 1e-3;
+/** Two faces have the same fillet radius when the radii differ by no more than this share of the selected face's. */
+export const SAME_RADIUS_TOLERANCE = 1e-3;
 
 /** A surface as the display mesh holds it (displayMesh.ts). */
 export type ExpandSurface = { positions: Float32Array; indices: Uint32Array; faces: readonly DisplayFace[] };
@@ -29,8 +34,11 @@ export type ExpandSurface = { positions: Float32Array; indices: Uint32Array; fac
 /** For each face, the faces it meets along an edge and the largest bend there, in degrees. */
 export type Bends = ReadonlyMap<number, ReadonlyMap<number, number>>;
 
-/** The faces of the topology as expanding needs them: area and bodies. */
-export type ExpandFace = { tag: number; area: number; bodies: readonly number[] };
+/**
+ * The faces of the topology as expanding needs them: area and bodies, and the radius of a
+ * cylinder, sphere or torus (absent for other faces and for geometries imported before M20.2a).
+ */
+export type ExpandFace = { tag: number; area: number; bodies: readonly number[]; radius?: number };
 
 type Side = { face: number; away: [number, number, number] };
 
@@ -160,6 +168,30 @@ export function sameArea(
   for (const face of faces.values()) {
     if (result.has(face.tag) || !shown(face.tag)) continue;
     if (areas.some((area) => Math.abs(face.area - area) <= SAME_AREA_TOLERANCE * area)) result.add(face.tag);
+  }
+  return result;
+}
+
+/**
+ * The faces selected and every face `shown` keeps whose radius is that of a face selected, within
+ * SAME_RADIUS_TOLERANCE of it, on any body: every fillet of the same radius. Null when no face
+ * selected has a radius, so there is nothing to compare with.
+ */
+export function sameRadius(
+  selected: Iterable<number>,
+  faces: ReadonlyMap<number, ExpandFace>,
+  shown: (tag: number) => boolean = () => true,
+): Set<number> | null {
+  const result = new Set(selected);
+  const radii = [...result].flatMap((tag) => {
+    const radius = faces.get(tag)?.radius;
+    return radius === undefined ? [] : [radius];
+  });
+  if (radii.length === 0) return null;
+  for (const face of faces.values()) {
+    if (result.has(face.tag) || !shown(face.tag) || face.radius === undefined) continue;
+    const radius = face.radius;
+    if (radii.some((r) => Math.abs(radius - r) <= SAME_RADIUS_TOLERANCE * r)) result.add(face.tag);
   }
   return result;
 }

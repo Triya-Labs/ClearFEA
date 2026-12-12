@@ -108,6 +108,17 @@
         "fingerprint": { "description": "Absent for geometries imported before the engine (M20.2a).", "$ref": "#/$defs/Fingerprint" }
       }
     },
+    "TopologyNamedSelection": {
+      "description": "An NS_ name of the CAD file (SPEC 3.1; M20.10d, ADR-231): the name after NS_, and the bodies or the faces that carry it. A face name that a body name also has is called \"<x> (faces)\".",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "entity", "tags"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "entity": { "enum": ["bodies", "faces"] },
+        "tags": { "type": "array", "items": { "type": "integer" }, "minItems": 1 }
+      }
+    },
     "TopologyBond": {
       "description": "Two faces of different bodies that touch over an area (M4.2): a candidate bond, which M4.3 ties unless the user removes it. Found by the import job within the topology's bondTolerance.",
       "type": "object",
@@ -296,6 +307,11 @@
           "description": "Absent for geometries imported before M20.2b.",
           "type": "array",
           "items": { "$ref": "#/$defs/SmallFeature" }
+        },
+        "namedSelections": {
+          "description": "The NS_ names of the CAD file (SPEC 3.1; M20.10d, ADR-231), as the engine reads them: each body whose part is named NS_<x>, and each face the file names NS_<x>, grouped under <x>. Absent for geometries imported before M20.10d and for a recipe's preparation, whose model file holds no names; empty when the file has none.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/TopologyNamedSelection" }
         }
       }
     },

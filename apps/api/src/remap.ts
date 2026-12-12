@@ -16,7 +16,8 @@
 // instead: a reference joined with entities its assignment does not name is ambiguous (on the
 // joined face a pressure would cover more), and while an assignment keeps some of its references,
 // each one lost is ambiguous with nothing to choose but leaving it out (a force on what is left
-// would carry its whole total). Pure: no storage.
+// would carry its whole total). A saved selection (M20.10d, ADR-231) is an item as an assignment
+// is, and an item it scopes follows it. Pure: no storage.
 
 import {
   type Bond,
@@ -28,10 +29,16 @@ import {
   type MappingItem,
   type MeshSettings,
   type PreparationMapping,
+  type SavedSelection,
+  type ScopedItem,
+  type SelectionEntity,
+  scopingOf,
+  selectionFits,
   type SimulationSpec,
   type Support,
   type Topology,
   withFingerprints,
+  withSelections,
 } from "@clearfea/spec";
 
 type Entity = MappingItem["entity"];
@@ -207,15 +214,34 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
     return { tag: b.tag, material: material ?? null, ...(name !== undefined && { name }), ...(colour !== undefined && { colour }) };
   });
 
+  // Saved selections (M20.10d, ADR-231): each is an item of the report, under the rules of an
+  // assignment. An item scoped by one takes the selection's new tags for what the selection holds,
+  // and is not reported on its own, so that one click answers both.
+  const ENTITY = { bodies: "body", faces: "face", edges: "edge" } as const;
+  const selections = spec.selections?.map(
+    (selection): SavedSelection => ({
+      ...selection,
+      tags: many("selection", selection.id, selection.name, null, ENTITY[selection.entity], selection.tags),
+    }),
+  );
+  const movedSelections = new Map((selections ?? []).map((s) => [s.id, s]));
+  /** The new tags of what a saved selection scopes in the item, or null where the item is picked in the viewer. */
+  const scoped = (item: ScopedItem, entity: SelectionEntity): number[] | null => {
+    const selection = scopingOf(spec, item);
+    if (selection === null || selection.entity !== entity || !selectionFits(item, selection)) return null;
+    return [...(movedSelections.get(selection.id)?.tags ?? [])];
+  };
+
   const supports = spec.supports.map((support): Support => {
-    const faces = many("support", support.id, support.name, null, "face", support.faces);
+    const faces = scoped(support, "faces") ?? many("support", support.id, support.name, null, "face", support.faces);
     if (!("edges" in support) || support.edges === undefined) return { ...support, faces };
-    return { ...support, faces, edges: many("support", support.id, support.name, null, "edge", support.edges) } as Support;
+    const edges = scoped(support, "edges") ?? many("support", support.id, support.name, null, "edge", support.edges);
+    return { ...support, faces, edges } as Support;
   });
 
   const loads = spec.loads.map((load): Load => {
-    if ("faces" in load) return { ...load, faces: many("load", load.id, load.name, null, "face", load.faces) };
-    if ("bodies" in load) return { ...load, bodies: many("load", load.id, load.name, null, "body", load.bodies) };
+    if ("faces" in load) return { ...load, faces: scoped(load, "faces") ?? many("load", load.id, load.name, null, "face", load.faces) };
+    if ("bodies" in load) return { ...load, bodies: scoped(load, "bodies") ?? many("load", load.id, load.name, null, "body", load.bodies) };
     return load;
   });
 
@@ -259,7 +285,7 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
         return item;
       }
       const entity = item.scope === "faces" ? "face" : item.scope === "edges" ? "edge" : "body";
-      return { ...item, tags: take("localSize", item.id, item.name, meshId, entity, item.tags) };
+      return { ...item, tags: scoped(item, item.scope) ?? take("localSize", item.id, item.name, meshId, entity, item.tags) };
     });
     const divisions = mesh.divisions?.map((item) => ({ ...item, tags: take("divisions", item.id, item.name, meshId, "edge", item.tags) }));
     const gaps = mesh.gaps?.map((item) => {
@@ -336,8 +362,9 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
     mesh,
     ...(meshes !== undefined && { meshes }),
     ...(bonds !== undefined && { bonds }),
+    ...(selections !== undefined && { selections }),
   };
-  return { items, spec: withFingerprints(moved, topology) };
+  return { items, spec: withFingerprints(withSelections(moved), topology) };
 }
 
 /** The report's items by status. */

@@ -102,3 +102,30 @@ describe("an assignment that loses part of what it was on", () => {
     expect(items.find((i) => i.key === "body:2")).toMatchObject({ status: "unmatched" });
   });
 });
+
+describe("a saved selection (M20.10d, ADR-231)", () => {
+  const ends = { id: "selection-1", name: "Tops", entity: "faces", tags: [5, 10], origin: "manual" };
+  const scopedPressure = [{ id: "p", type: "pressure", name: "Pressure", selection: "selection-1", faces: [5, 10], magnitude: { value: 1, unit: "MPa" } }];
+
+  it("is an item of the report under an assignment's rules, and the load it scopes follows it without an item of its own", () => {
+    const { items, spec } = remap({ ...setup([1, 2], scopedPressure), selections: [ends] } as unknown as SimulationSpec, PLATE["merge-mapping"], PLATE.import);
+    expect(items.filter((i) => i.kind === "selection").map((i) => [i.key, i.status, i.tags])).toEqual([
+      ["selection:selection-1:face:5", "matched", [6]],
+      ["selection:selection-1:face:10", "matched", [6]],
+    ]);
+    expect(items.filter((i) => i.kind === "load")).toEqual([]);
+    expect(spec.selections?.[0]).toMatchObject({ id: "selection-1", tags: [6] });
+    expect(spec.loads[0]).toMatchObject({ selection: "selection-1", faces: [6] });
+  });
+
+  it("asks when it held only part of a joined face, and the load it scopes waits on the same click", () => {
+    const part = { ...ends, tags: [5] };
+    const load = [{ ...scopedPressure[0], faces: [5] }];
+    const { items, spec } = remap({ ...setup([1, 2], load), selections: [part] } as unknown as SimulationSpec, PLATE["merge-mapping"], PLATE.import);
+    expect(items.map((i) => i.key).filter((k) => k.startsWith("selection") || k.startsWith("load"))).toEqual(["selection:selection-1:face:5"]);
+    expect(items.find((i) => i.kind === "selection")).toMatchObject({ status: "ambiguous", candidates: [6] });
+    expect(facesOf(spec, "p")).toEqual([]);
+    const chosen = remap({ ...setup([1, 2], load), selections: [part] } as unknown as SimulationSpec, PLATE["merge-mapping"], PLATE.import, new Map([["selection:selection-1:face:5", 6]]));
+    expect(facesOf(chosen.spec, "p")).toEqual([6]);
+  });
+});

@@ -612,6 +612,13 @@ input[type="range"] {
   gap: 6px;
 }
 
+/* A button of the saved selections panels with its icon (M20.10d). */
+.field-actions .with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .setup-bodies {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);

@@ -116,6 +116,10 @@ export type WorkbenchContext = {
   onAddSupport: (type: SupportType) => void;
   onAddLoad: (type: LoadType) => void;
   onAddLocal: (scope: LocalMeshScope) => void;
+  /** Saves the viewer's selection as a saved selection, or opens Saved selections when nothing is selected (M20.10d). */
+  onSaveSelection: () => void;
+  /** Adds the CAD file's NS_ names as saved selections and opens Saved selections (M20.10d). */
+  onCadSelections: () => void;
   /** Generates the mesh, or null when it cannot be generated now (with the reason). */
   generate: { run: () => void; disabled: string | null };
   /** Starts a run with the default machine and stop limit, or null when it cannot start now. */

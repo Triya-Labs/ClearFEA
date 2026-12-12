@@ -50,7 +50,7 @@ const SPEC_KEYS: readonly (readonly [key: string, built: true | string])[] = [
   ["3", true],
   ["4", true],
   ["Ctrl+A", true],
-  ["N", "M20.10, saved selections"],
+  ["N", true],
   ["I", true],
   ["F2", true],
   ["F3", true],
@@ -108,6 +108,7 @@ describe("every key of SPEC 13.10 on one entry (M19.12a)", () => {
 
   it("puts a ribbon command's key on its registry entry: g generates the mesh and x cuts the model", () => {
     expect(COMMANDS.filter((entry) => entry.shortcut !== null).map(({ id, shortcut }) => [id, shortcut])).toEqual([
+      ["geometry.selection", "N"],
       ["mesh.generate", "G"],
       ["tools.section", "X"],
     ]);
@@ -213,7 +214,7 @@ describe("the keyboard map page (SPEC 18.6)", () => {
   it("leaves out in Simple mode the keys of commands Simple mode does not show", () => {
     const ribbon = (mode: InterfaceMode) => keyboardMap(mode).find(({ name }) => name === "Ribbon commands")?.rows.map(({ id }) => id);
     expect(ribbon("simple")).toEqual(COMMANDS.filter((e) => e.shortcut !== null && entryShown("simple", e)).map(({ id }) => id));
-    expect(ribbon("advanced")).toEqual(["mesh.generate", "tools.section"]);
+    expect(ribbon("advanced")).toEqual(["geometry.selection", "mesh.generate", "tools.section"]);
     show("simple");
     expect(screen.getByText(/Simple mode leaves out the keys of Advanced commands/)).toBeTruthy();
   });

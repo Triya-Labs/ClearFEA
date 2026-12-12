@@ -61,6 +61,7 @@ import {
   validateSimulationSpec,
   validateTopology,
   withFingerprints,
+  withSelections,
 } from "@clearfea/spec";
 import { Hono } from "hono";
 import { estimateRun, runSize, simulatedMachine } from "../billing/estimate";
@@ -201,7 +202,8 @@ simulations.post("/", async (c) => {
   }
   const read = await topologyOf(c.env, geometry);
   if ("error" in read) return c.json({ error: read.error }, 500);
-  const spec = request.spec ?? emptySimulationSpec(geometry.id, read.topology);
+  // Items scoped by a saved selection hold its tags (M20.10d, ADR-231).
+  const spec = withSelections(request.spec ?? emptySimulationSpec(geometry.id, read.topology));
   const problem = specProblem(spec, read.topology);
   if (problem !== null) return c.json({ error: problem }, 400);
   const created = await createSimulation(c.env.DB, c.var.userId, {
@@ -245,7 +247,8 @@ simulations.patch("/:id", refusesInTrash("simulation"), async (c) => {
 simulations.put("/:id/spec", refusesInTrash("simulation"), async (c) => {
   const body = await readBody(c.req.raw, validateSimulationSpec, "SimulationSpec", "simulation.schema.json");
   if ("error" in body) return c.json({ error: body.error }, 400);
-  const spec = body.value;
+  // Items scoped by a saved selection hold its tags, written again from it on every save (M20.10d, ADR-231).
+  const spec = withSelections(body.value);
   const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
   if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
   if (spec.geometryId !== simulation.geometryId) {
