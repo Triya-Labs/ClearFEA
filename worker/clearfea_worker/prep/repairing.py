@@ -98,8 +98,8 @@ OFF = Repair(automatic=False)
 
 def touching_faces(faces: Iterable[Any], size: float, bonds: Iterable[Any] | None) -> list[int]:
     """The faces a repair may not change (SPEC 4.11, Scope): every face of a candidate bond, and
-    every face whose box meets the box of a face of another body on an area (pure). ``faces`` are the
-    topology's faces (``tag``, ``bodies``, ``bbox``), ``size`` its diagonal."""
+    every face whose box meets the box of a face of another body on an area (pure). ``faces``
+    are the topology's faces (``tag``, ``bodies``, ``bbox``), ``size`` its diagonal."""
     rows = [f for f in faces if f.bodies]
     locked = {int(t) for bond in bonds or [] for t in bond.faces}
     locked |= {int(f.tag) for f in rows if len(set(f.bodies)) > 1}
