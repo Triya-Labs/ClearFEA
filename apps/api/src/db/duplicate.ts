@@ -167,6 +167,15 @@ async function planProject(
         )
         .bind(id, space, geometryIds.get(preparation.geometry_id), preparation.id, space),
     );
+    // Its name, where its user gave it one (M20.10b, migration 0057).
+    plan.statements.push(
+      db
+        .prepare(
+          `INSERT INTO preparation_names (preparation_id, owner_id, space_id, name)
+           SELECT ?, ?, ?, name FROM preparation_names WHERE preparation_id = ? AND space_id = ?`,
+        )
+        .bind(id, userId, space, preparation.id, space),
+    );
   }
   // Each copy is prepared from the copy of its original's current preparation (SPEC 3.8 rule 8).
   for (const geometry of geometryRows) {

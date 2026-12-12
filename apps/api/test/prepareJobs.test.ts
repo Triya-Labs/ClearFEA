@@ -696,4 +696,56 @@ describe("prepare jobs and the preparations history, through the API", () => {
     const file = await call("GET", `/api/geometries/${twin?.id}/preparations/${theirs.currentPreparationId}/topology`, { cookie: alice });
     expect([file.status, await file.text()]).toEqual([200, PREPARED["topology.json"]]);
   });
+
+  // ADR-210 reading 2 (M20.10b, ADR-233): F2 renames a preparation; the name is kept beside it.
+  const rename = (geometryId: string, preparationId: string, name: unknown, cookie = alice) =>
+    call("PUT", `/api/geometries/${geometryId}/preparations/${preparationId}/name`, { json: { name }, cookie });
+
+  it("names a preparation, and calls it by its number again when the name is taken away; the preparation itself never changes", async () => {
+    const geometryId = await ready();
+    const prepared = await applied(geometryId);
+    const before = await env.DB.prepare("SELECT * FROM preparations WHERE id = ?").bind(prepared).first<Row>();
+    const named = list(await json(await rename(geometryId, prepared, "  Halved for the bolt  ")));
+    expect(named.preparations.map((p) => [p.number, p.name ?? null])).toEqual([
+      [1, null],
+      [2, "Halved for the bolt"],
+    ]);
+    expect((await history(geometryId)).preparations[1]?.name).toBe("Halved for the bolt");
+    // The first preparation takes a name too.
+    const first = named.preparations[0]?.id ?? "";
+    expect(list(await json(await rename(geometryId, first, "As the supplier sent it"))).preparations[0]?.name).toBe("As the supplier sent it");
+    expect(list(await json(await rename(geometryId, prepared, "Halved"))).preparations[1]?.name).toBe("Halved");
+    expect(await env.DB.prepare("SELECT * FROM preparations WHERE id = ?").bind(prepared).first<Row>()).toEqual(before);
+    const cleared = list(await json(await rename(geometryId, prepared, null)));
+    expect(cleared.preparations.map((p) => p.name ?? null)).toEqual(["As the supplier sent it", null]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM preparation_names WHERE preparation_id = ?").bind(prepared).first()).toEqual({ n: 0 });
+  });
+
+  it("refuses a blank or long name, a preparation of another geometry, and another user's geometry, changing nothing", async () => {
+    const geometryId = await ready();
+    const prepared = await applied(geometryId);
+    const other = await ready();
+    expect((await rename(geometryId, prepared, "   ")).status).toBe(400);
+    expect((await rename(geometryId, prepared, "x".repeat(101))).status).toBe(400);
+    expect((await rename(geometryId, prepared, 7)).status).toBe(400);
+    expect((await rename(other, prepared, "Elsewhere")).status).toBe(404);
+    expect((await rename(geometryId, prepared, "Bob's", bob)).status).toBe(404);
+    expect((await history(geometryId)).preparations.map((p) => p.name ?? null)).toEqual([null, null]);
+  });
+
+  it("copies a preparation's name with it when its project is duplicated", async () => {
+    const project = await json<{ project: { id: string } }>(await call("POST", "/api/projects", { json: { name: "Named" }, cookie: alice }), 201);
+    const geometryId = await ready(null, project.project.id);
+    const prepared = await applied(geometryId);
+    await json(await rename(geometryId, prepared, "Halved"));
+    const copy = await duplicateProject(env.DB, env.FILES, aliceId, project.project.id, { name: "Copy" });
+    if (typeof copy !== "object" || !("id" in copy)) throw new Error(JSON.stringify(copy));
+    const twin = await env.DB.prepare("SELECT id FROM geometries WHERE project_id = ?").bind(copy.id).first<{ id: string }>();
+    const theirs = await history(twin?.id ?? "");
+    expect(theirs.preparations.map((p) => [p.number, p.name ?? null])).toEqual([
+      [1, null],
+      [2, "Halved"],
+    ]);
+    expect(theirs.preparations[1]?.id).not.toBe(prepared);
+  });
 });

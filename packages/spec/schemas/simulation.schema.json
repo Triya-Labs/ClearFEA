@@ -1278,6 +1278,7 @@
       "properties": {
         "id": { "type": "string" },
         "geometryId": { "type": "string" },
+        "preparationId": { "description": "The preparation of the geometry it was made from (M20.4b), whose tags its surface carries; null for a mesh made before preparations or whose preparation is gone, read as the model as imported (M20.10b, ADR-233). Absent from a server from before M20.10b.", "type": ["string", "null"] },
         "size": { "description": "The global size the mesh was made with, as entered; null when fineness gave it (M20.4c).", "$ref": "#/$defs/OptionalQuantity" },
         "order": { "$ref": "#/$defs/ElementOrder" },
         "local": { "description": "The local sizes the mesh was made with, as entered (M2.8).", "type": "array", "items": { "$ref": "#/$defs/LocalSizeParams" } },

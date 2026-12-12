@@ -97,6 +97,15 @@ describe("an assignment that loses part of what it was on", () => {
     expect(facesOf(spec, "f")).toEqual([]);
   });
 
+  it("says of a saved selection that what it scopes would cover the rest of it, not that it carried a load (M20.10b)", () => {
+    const tops = { id: "selection-1", name: "Tops", entity: "faces", tags: [6, 12], origin: "manual" };
+    const { items } = remap({ ...setup([1, 2], []), selections: [tops] } as unknown as SimulationSpec, mapping, topology);
+    const lost = items.find((i) => i.key === "selection:selection-1:face:12");
+    expect(lost).toMatchObject({ status: "ambiguous", candidates: [] });
+    expect(lost?.note).toContain("the rest of this selection keeps its faces: what it scopes would cover the rest only");
+    expect(lost?.note).not.toContain("carried");
+  });
+
   it("holds for a body's own reference too: the suppressed body is unmatched, not a choice", () => {
     const { items } = remap(setup([1, 2], []), mapping, topology);
     expect(items.find((i) => i.key === "body:2")).toMatchObject({ status: "unmatched" });

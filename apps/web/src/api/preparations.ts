@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Client for a geometry's preparations (M20.3c, ADR-224): preview and apply a prep recipe, follow
-// the prepare job, list the preparations and make one current, and read a preparation's own
-// topology. Shapes: packages/spec/schemas/prep-recipe.schema.json and jobs.schema.json.
+// the prepare job, list the preparations and make one current, name one (M20.10b, ADR-233), and
+// read a preparation's own topology and display mesh. Shapes:
+// packages/spec/schemas/prep-recipe.schema.json and jobs.schema.json.
 
 import {
   type PreparationListResponse,
@@ -14,7 +15,7 @@ import {
   validatePrepareResult,
   validateTopology,
 } from "@clearfea/spec";
-import { type ApiResult, apiRequest } from "./request";
+import { type ApiResult, apiBinary, apiRequest } from "./request";
 
 const base = (geometryId: string) => `/api/geometries/${encodeURIComponent(geometryId)}`;
 
@@ -34,6 +35,17 @@ export function listPreparations(geometryId: string): Promise<ApiResult<Preparat
 
 export function makeCurrent(geometryId: string, preparationId: string): Promise<ApiResult<PreparationListResponse>> {
   return apiRequest("PUT", `${base(geometryId)}/preparations/current`, validatePreparationListResponse, { preparationId });
+}
+
+/** Names the preparation, or with null calls it by its number and last step again (ADR-210 reading 2). */
+export function namePreparation(geometryId: string, preparationId: string, name: string | null): Promise<ApiResult<PreparationListResponse>> {
+  const path = `${base(geometryId)}/preparations/${encodeURIComponent(preparationId)}/name`;
+  return apiRequest("PUT", path, validatePreparationListResponse, { name });
+}
+
+/** A preparation's display mesh (packages/spec/display-mesh.md), unparsed: the geometry's own for a first preparation. */
+export function fetchPreparationDisplay(geometryId: string, preparationId: string): Promise<ApiResult<ArrayBuffer>> {
+  return apiBinary(`${base(geometryId)}/preparations/${encodeURIComponent(preparationId)}/display`);
 }
 
 export function fetchPreparationTopology(geometryId: string, preparationId: string): Promise<ApiResult<Topology>> {

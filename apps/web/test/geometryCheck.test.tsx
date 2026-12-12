@@ -575,8 +575,8 @@ describe("Re-import with options (SPEC 3.8: a new preparation)", () => {
     const made = await screen.findByRole("region", { name: "New preparation" });
     await within(made).findByText("Preparation 2 · Heal");
     expect(made.textContent).toMatch(/Its check: nothing found\./);
-    fireEvent.click(within(made).getByRole("button", { name: "Go back to Preparation 1" }));
-    expect(await within(made).findByText("Preparation 1 is current again.")).toBeTruthy();
+    fireEvent.click(within(made).getByRole("button", { name: "Go back to Preparation 1 · As imported" }));
+    expect(await within(made).findByText("Preparation 1 · As imported is current again.")).toBeTruthy();
     expect(requests.find((r) => r.key.startsWith("PUT"))?.body).toEqual({ preparationId: "p1" });
   });
 

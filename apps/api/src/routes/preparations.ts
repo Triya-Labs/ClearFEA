@@ -2,18 +2,20 @@
 // The signed-in user's preparations of a geometry (M20.3c, SPEC 3.8 rules 4 and 8; ADR-224):
 // preview and apply a prep recipe, each a `prepare` job in the light lane that draws no solver
 // time; follow such a job; list the geometry's preparations with their recipes; make one current;
-// read a preparation's own topology and display mesh. Mounted inside the geometries routes
+// name one (M20.10b, ADR-233); read a preparation's own topology and display mesh. Mounted inside the geometries routes
 // (/api/geometries). Shapes: packages/spec/schemas/prep-recipe.schema.json and jobs.schema.json.
 
 import {
   type HealingOptions,
   type MakeCurrentRequest,
+  type NamePreparationRequest,
   type PreparationListResponse,
   type PreparationView,
   type PrepareJobResponse,
   type PrepRecipe,
   validateHealingOptions,
   validateMakeCurrentRequest,
+  validateNamePreparationRequest,
 } from "@clearfea/spec";
 import { Hono } from "hono";
 import { readBody } from "../body";
@@ -22,6 +24,7 @@ import { createJob, getJob, type Job } from "../db/jobs";
 import { mappingSources } from "../db/mappings";
 import {
   makeCurrent,
+  namePreparation,
   type Preparation,
   preparationHistory,
   preparationOfJob,
@@ -60,6 +63,7 @@ function preparationView(preparation: Preparation, currentId: string | null): Pr
     size: preparation.size,
     bbox: preparation.bbox,
     createdAt: preparation.createdAt,
+    name: preparation.name,
   };
 }
 
@@ -182,6 +186,24 @@ preparations.put("/:id/preparations/current", refusesInTrash("geometry"), async 
   const geometry = await getGeometry(c.env.DB, c.var.userId, c.req.param("id"));
   if (geometry === null) return c.json({ error: NOT_FOUND }, 404);
   if (!(await makeCurrent(c.env.DB, c.var.userId, geometry.id, preparationId))) return c.json({ error: NO_PREPARATION }, 404);
+  return c.json((await listAnswer(c.env.DB, c.var.userId, geometry.id)) satisfies PreparationListResponse);
+});
+
+/**
+ * Names a preparation, or with null calls it by its number and last step again (M20.10b, ADR-210
+ * reading 2: F2 renames one). Only the name changes, kept beside the preparation (migration 0057).
+ */
+preparations.put("/:id/preparations/:preparationId/name", refusesInTrash("geometry"), async (c) => {
+  const body = await readBody(c.req.raw, validateNamePreparationRequest, "NamePreparationRequest", "prep-recipe.schema.json");
+  if ("error" in body) return c.json({ error: body.error }, 400);
+  const { name }: NamePreparationRequest = body.value;
+  const trimmed = name === null ? null : name.trim();
+  if (trimmed === "") return c.json({ error: "A preparation's name cannot be blank. Send null to call it by its number again." }, 400);
+  const geometry = await getGeometry(c.env.DB, c.var.userId, c.req.param("id"));
+  if (geometry === null) return c.json({ error: NOT_FOUND }, 404);
+  if (!(await namePreparation(c.env.DB, c.var.userId, geometry.id, c.req.param("preparationId"), trimmed))) {
+    return c.json({ error: NO_PREPARATION }, 404);
+  }
   return c.json((await listAnswer(c.env.DB, c.var.userId, geometry.id)) satisfies PreparationListResponse);
 });
 

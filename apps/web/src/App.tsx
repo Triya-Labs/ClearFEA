@@ -12,6 +12,7 @@ import {
   type ProjectJob,
   type LocalMeshScope,
   type LocalMeshSize,
+  type MeshView,
   DEFAULT_SOLVER,
   DEFAULT_STOP_MULTIPLIER,
   elementLimitProblem,
@@ -27,6 +28,7 @@ import {
   type SimulationSpec,
   type SimulationView,
   specBonds,
+  type Topology,
   systemUnit,
   withCadSelections,
 } from "@clearfea/spec";
@@ -125,6 +127,22 @@ import {
 } from "./setup/spec";
 import { modelInfo } from "./setup/modelInfo";
 import { SavedSelectionPanel, SavedSelectionsPanel } from "./geometry/SelectionPanels";
+import { type Highlight, MappingReportPanel, PreparationPanel, PreparationsPanel } from "./geometry/PreparationPanels";
+import {
+  historyRows,
+  MESH_OF_ANOTHER_PREPARATION,
+  onAnotherPreparation,
+  openReports,
+  outdatedNote,
+  preparationItem,
+  preparationName,
+  preparationOf,
+  showsPreparations,
+} from "./geometry/preparations";
+import { useMappingReports, usePreparations } from "./geometry/usePreparations";
+import { listMappingReports } from "./api/mappings";
+import { makeCurrent, namePreparation } from "./api/preparations";
+import { meshPreparation } from "./api/meshes";
 import { selectionToSave } from "./geometry/selections";
 import { useMaterials } from "./setup/useMaterials";
 import { useMesh } from "./setup/useMesh";
@@ -187,6 +205,8 @@ const NODE_NAMES: Readonly<Record<string, string>> = {
   small: "Small features",
   healing: "Healing options",
   reimport: "Re-import with options",
+  preparations: "Preparations",
+  mapping: "Mapping report",
 };
 
 /** The group a material, support or load belongs to, or null when the id names none. */
@@ -572,6 +592,9 @@ export type Visiting = {
  */
 type Opening = { projectId: string; simulationId: string; runId: string; tour?: boolean };
 
+/** A mapping report to read (SPEC 3.8 rule 6, M20.10b): which simulation's, and which. */
+type Review = { simulationId: string; reportId: string };
+
 /**
  * One project's workbench: the header and ribbon across the top (UI redesign, ADR-094), tree on
  * the left, viewer in the centre, settings on the right, status bar along the bottom. The ribbon
@@ -778,6 +801,47 @@ function Workbench({
     readOnly,
   );
   const { setup } = simulation;
+  // The shown geometry's preparations and the open simulation's mapping reports (SPEC 3.8, 13.1;
+  // M20.10b), read again after a preparation is made, named or made current, and after a report
+  // is accepted or kept. An example's reader lists none.
+  const [preparationsRead, setPreparationsRead] = useState(0);
+  const [reportsRead, setReportsRead] = useState(0);
+  const preparationList = usePreparations(
+    readOnly || geometry === null || geometry.id !== shownGeometryId || geometry.status !== "ready" ? null : geometry.id,
+    preparationsRead,
+    signedOut,
+  );
+  const { preparations } = preparationList;
+  const reports = useMappingReports(readOnly || setup.kind !== "open" ? null : setup.id, reportsRead, signedOut);
+  const firstPreparationId = preparations.find((p) => p.number === 1)?.id ?? null;
+  const simulationPreparationId = setup.kind === "open" ? (setup.preparationId ?? null) : null;
+  // The reports still open from the preparation the simulation is on: its Geometry node is outdated
+  // until the user accepts or keeps them (SPEC 3.4 rule 6).
+  const stillOpen = useMemo(
+    () => openReports(reports, setup.kind === "open" ? { preparationId: simulationPreparationId } : null),
+    [reports, setup.kind, simulationPreparationId],
+  );
+  const outdatedWhy = outdatedNote(stillOpen, preparations);
+  // The reports a new preparation opened, read one after another, and the one being read now.
+  const [reviewQueue, setReviewQueue] = useState<readonly Review[]>([]);
+  const [reviewing, setReviewing] = useState<Review | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [preparationProblem, setPreparationProblem] = useState<string>();
+  // The preparation a shown run's mesh was made from, whose tags its results carry.
+  const [runPreparation, setRunPreparation] = useState<{ meshId: string; preparationId: string | null } | null>(null);
+  // The report the dialog reads: the one asked for, else the open simulation's newest still open.
+  const newestOpen = stillOpen[0];
+  const review: Review | null =
+    reviewing ?? (setup.kind === "open" && newestOpen !== undefined ? { simulationId: setup.id, reportId: newestOpen.id } : null);
+  const reviewSummary =
+    review !== null && setup.kind === "open" && setup.id === review.simulationId ? (reports.find((r) => r.id === review.reportId) ?? null) : null;
+  /**
+   * The preparation the viewer draws, as the viewer is given it: the one named, whether or not the
+   * list of preparations has been read (the server serves a first preparation's files from the
+   * geometry's own), so a simulation is never drawn on another preparation's faces; null where
+   * none is named, the geometry's own files.
+   */
+  const drawnOf = (id: string | null | undefined): string | null => id ?? null;
   // Moving to another node, or to another workspace, stores the panel's changes (SPEC 13.1, M19.12b).
   const commitSetup = simulation.commit;
   const place = `${picked} ${workspace}`;
@@ -802,9 +866,20 @@ function Workbench({
   // The items whose L2 or L3 settings are not their defaults, badged in Simple mode (SPEC 0.6).
   const advancedNow = useMemo(() => (spec === null ? new Map<string, readonly string[]>() : advancedChanges(spec)), [spec]);
   const meshes = useMesh(setup.kind === "open" ? setup.id : null, signedOut);
+  // A mesh made on another preparation than the simulation's is not its mesh: a run refuses it
+  // (M20.4b), so it is left out and its named mesh carries the outdated mark (M20.10b).
+  const { ownMeshes, staleMeshes } = useMemo(() => {
+    const own = new Map<string, MeshView>();
+    const stale = new Set<string>();
+    for (const [named, made] of meshes.meshes) {
+      if (onAnotherPreparation(made.preparationId, simulationPreparationId, firstPreparationId)) stale.add(named);
+      else own.set(named, made);
+    }
+    return { ownMeshes: own as ReadonlyMap<string, MeshView>, staleMeshes: stale as ReadonlySet<string> };
+  }, [meshes.meshes, simulationPreparationId, firstPreparationId]);
   // The named mesh runs use (M15.2, ADR-135) and its latest mesh.
   const chosenId = spec === null ? null : chosenMeshId(spec);
-  const mesh = chosenId === null ? null : (meshes.meshes.get(chosenId) ?? null);
+  const mesh = chosenId === null ? null : (ownMeshes.get(chosenId) ?? null);
   // The mesh whose quality warnings the user has acknowledged for a run (M20.9a, SPEC 4.11); a new
   // mesh asks again.
   const [acknowledgedMesh, setAcknowledgedMesh] = useState<string | null>(null);
@@ -948,8 +1023,25 @@ function Workbench({
     () => (setup.kind === "open" ? bodyLabels : geometryTopology === null ? new Map<number, string>() : labelBodies(geometryTopology)),
     [setup.kind, bodyLabels, geometryTopology],
   );
-  // An error of the geometry check stops a new simulation on it (SPEC 3.2).
-  const newSimulationBlock = simulationBlock(geometryTopology);
+  // An error of the geometry check stops a new simulation on it (SPEC 3.2). A new simulation is set
+  // up on the first preparation, so the check read is the import's own, also while the open
+  // simulation is on a later preparation (M20.10b).
+  const onLaterPreparation =
+    simulationPreparationId !== null && firstPreparationId !== null && simulationPreparationId !== firstPreparationId;
+  const [importedTopology, setImportedTopology] = useState<{ id: string; topology: Topology } | null>(null);
+  useEffect(() => {
+    if (!onLaterPreparation || geometryId === undefined) return;
+    let current = true;
+    void fetchTopology(geometryId).then((read) => {
+      if (current && read.kind === "ok") setImportedTopology({ id: geometryId, topology: read.value });
+    });
+    return () => {
+      current = false;
+    };
+  }, [onLaterPreparation, geometryId]);
+  const newSimulationBlock = simulationBlock(
+    onLaterPreparation ? (importedTopology !== null && importedTopology.id === geometryId ? importedTopology.topology : null) : geometryTopology,
+  );
   // Each face's box, for a body's box in its panel (M20.10e).
   const faceBoxes = useMemo(
     () => (setup.kind === "open" ? new Map(setup.topology.faces.map((face) => [face.tag, face.bbox] as const)) : new Map<number, readonly number[]>()),
@@ -973,7 +1065,10 @@ function Workbench({
     for (const named of namedMeshes(setup.spec)) {
       const settings = result.get(named.id);
       if (settings === undefined) continue;
-      const s = meshStatus(settings, meshView(setup.spec, named), meshes.meshes.get(named.id) ?? null);
+      const s =
+        staleMeshes.has(named.id) && settings.mark === "complete"
+          ? { mark: "incomplete" as const, notes: [MESH_OF_ANOTHER_PREPARATION] }
+          : meshStatus(settings, meshView(setup.spec, named), ownMeshes.get(named.id) ?? null);
       result.set(named.id, s);
       if (named.id === chosen) {
         result.set("mesh", s);
@@ -984,7 +1079,7 @@ function Workbench({
     result.set("runs", runStatus(runs.latest));
     result.set("report", reportStatus(run));
     return result;
-  }, [setup, meshes.meshes, runs.latest, run]);
+  }, [setup, ownMeshes, staleMeshes, runs.latest, run]);
 
   /**
    * What stops the setup from being run now, in plain language (M1.12, ADR-034): the pre-run
@@ -1000,7 +1095,9 @@ function Workbench({
     if (simulation.save.kind === "invalid") blockers.push({ message: NOT_STORABLE, item: null });
     // Without a mesh size the pre-run list already asks for one.
     if (setup.spec.mesh.size !== null) {
-      if (mesh === null || mesh.status === "failed") {
+      if (chosenId !== null && staleMeshes.has(chosenId)) {
+        blockers.push({ message: MESH_OF_ANOTHER_PREPARATION, item: "mesh" });
+      } else if (mesh === null || mesh.status === "failed") {
         blockers.push({ message: "There is no mesh. Generate it under Mesh.", item: "mesh" });
       } else if (!meshIsCurrent(setup.spec, mesh)) {
         blockers.push({
@@ -1187,8 +1284,185 @@ function Workbench({
     setEdgeSelection(new Set(target.edges));
   }
 
+  /** Takes the list a write about preparations answered with, or says why it was not made. */
+  function tookPreparations(answer: Awaited<ReturnType<typeof makeCurrent>>): boolean {
+    if (answer.kind === "signedOut") signedOut(answer.problem);
+    setPreparationProblem(answer.kind === "ok" ? undefined : answer.problem);
+    preparationList.take(answer);
+    return answer.kind === "ok";
+  }
+
+  /** Makes a preparation of the shown geometry its current one (SPEC 3.8 rule 8). */
+  async function makePreparationCurrent(id: string) {
+    if (geometry === null || readOnly) return;
+    setPreparing(true);
+    tookPreparations(await makeCurrent(geometry.id, id));
+    setPreparing(false);
+  }
+
+  /** Names a preparation, or calls it by its number and last step again for null (ADR-210 reading 2). */
+  async function renamePreparation(id: string, name: string | null) {
+    if (geometry === null || readOnly) return;
+    setPreparing(true);
+    tookPreparations(await namePreparation(geometry.id, id, name));
+    setPreparing(false);
+  }
+
+  /** Opens a mapping report in its dialog, with its simulation open (SPEC 3.8 rule 6). */
+  function openReview(next: Review) {
+    setReviewing(next);
+    if (setup.kind === "open" && setup.id === next.simulationId) openItem("mapping");
+    else pickSimulation(next.simulationId, "mapping");
+  }
+
+  /** After a report is accepted or kept: the next one a new preparation opened, else the simulation's Geometry node. */
+  function nextReview() {
+    const [next, ...rest] = reviewQueue;
+    setReviewQueue(rest);
+    if (next !== undefined) return openReview(next);
+    setReviewing(null);
+    openItem(setup.kind === "open" ? "bodies" : "geometry");
+  }
+
+  /**
+   * A new preparation was made (SPEC 3.8 rule 6): the tree lists it, and the mapping report of each
+   * simulation it touches opens, the open simulation's first, one after another.
+   */
+  async function preparationMade(id: string) {
+    setPreparationsRead((n) => n + 1);
+    setReportsRead((n) => n + 1);
+    if (geometry === null) return;
+    const touched = simulationList.filter((s) => s.geometryId === geometry.id);
+    const found = await Promise.all(
+      touched.map(async (s): Promise<Review[]> => {
+        const read = await listMappingReports(s.id);
+        if (read.kind === "signedOut") signedOut(read.problem);
+        return read.kind !== "ok"
+          ? []
+          : read.value.reports.filter((r) => r.status === "open" && r.toPreparationId === id).map((r) => ({ simulationId: s.id, reportId: r.id }));
+      }),
+    );
+    const queue = found.flat().sort((a, b) => Number(b.simulationId === openSimulationId) - Number(a.simulationId === openSimulationId));
+    const [first, ...rest] = queue;
+    if (first === undefined) return;
+    setReviewQueue(rest);
+    openReview(first);
+  }
+
+  /** The history of the shown geometry's preparations (SPEC 3.8 rule 8, 13.3 Preparations). */
+  function preparationsPanel(): ReactNode {
+    if (geometry === null || geometry.status !== "ready") {
+      return (
+        <section className="setup-panel" aria-label="Preparations">
+          <h2 className="pane-title">Preparations</h2>
+          <p className="field-hint">Upload a STEP file and confirm its length unit first: its first preparation is the model as imported.</p>
+        </section>
+      );
+    }
+    if (readOnly) {
+      // An example is set up on its model as imported, and its reader lists no preparation.
+      return (
+        <section className="setup-panel" aria-label="Preparations">
+          <h2 className="pane-title">Preparations</h2>
+          <p className="field-hint">This example is set up on its model as imported. Copy it to your projects to prepare it further.</p>
+        </section>
+      );
+    }
+    return (
+      <PreparationsPanel
+        geometryName={geometry.name}
+        rows={historyRows(preparations, simulationList.filter((s) => s.geometryId === geometry.id))}
+        busy={preparing}
+        problem={preparationProblem}
+        readOnly={readOnly}
+        onOpen={(id) => openItem(preparationItem(id))}
+        onMakeCurrent={(id) => void makePreparationCurrent(id)}
+      />
+    );
+  }
+
+  /** One preparation, opened from its row under the geometry: its name, its steps, going back to it. */
+  function preparationPanel(id: string): ReactNode {
+    if (geometry === null) return null;
+    const row = historyRows(preparations, simulationList.filter((s) => s.geometryId === geometry.id)).find((r) => r.id === id);
+    if (row === undefined) return null;
+    const toIt = stillOpen.find((r) => r.toPreparationId === id);
+    const open = setup.kind === "open" ? simulationList.find((s) => s.id === setup.id) : undefined;
+    return (
+      <PreparationPanel
+        key={id}
+        row={row}
+        busy={preparing}
+        problem={preparationProblem}
+        readOnly={readOnly}
+        review={
+          toIt === undefined || open === undefined
+            ? null
+            : { simulation: open.name, onOpen: () => openReview({ simulationId: open.id, reportId: toIt.id }) }
+        }
+        onRename={(name) => void renamePreparation(id, name)}
+        onMakeCurrent={() => void makePreparationCurrent(id)}
+        onHistory={() => openItem("preparations")}
+      />
+    );
+  }
+
+  /** The mapping report of the open simulation (SPEC 3.4 rule 3, 3.8 rule 6), as a dialog beside the viewer. */
+  function mappingPanel(): ReactNode {
+    const open = setup.kind === "open" ? simulationList.find((s) => s.id === setup.id) : undefined;
+    if (geometry === null || setup.kind !== "open" || open === undefined || reviewSummary === null) {
+      return (
+        <section className="setup-panel" aria-label="Mapping report">
+          <h2 className="pane-title">Mapping report</h2>
+          <p className="field-hint">
+            {setup.kind === "open" && review !== null
+              ? "Reading the report…"
+              : "No mapping report is open: a simulation's report opens when a new preparation of its geometry is made."}
+          </p>
+        </section>
+      );
+    }
+    const nameOf = (id: string, otherwise: string) => {
+      const found = preparations.find((p) => p.id === id);
+      return found === undefined ? otherwise : preparationName(found);
+    };
+    return (
+      <MappingReportPanel
+        key={reviewSummary.id}
+        simulationId={open.id}
+        simulationName={open.name}
+        spec={setup.spec}
+        geometryId={geometry.id}
+        summary={reviewSummary}
+        fromName={nameOf(reviewSummary.fromPreparationId, "the preparation it is set up on")}
+        toName={nameOf(reviewSummary.toPreparationId, "the new preparation")}
+        onHighlight={(target: Highlight) => {
+          setSelection(new Set(target.faces));
+          setEdgeSelection(new Set(target.edges));
+        }}
+        onAccepted={(answer) => {
+          putSimulation(answer.simulation);
+          void simulation.moved(answer.simulation);
+          setReportsRead((n) => n + 1);
+          setPreparationsRead((n) => n + 1);
+          nextReview();
+        }}
+        onKept={() => {
+          setReportsRead((n) => n + 1);
+          setPreparationsRead((n) => n + 1);
+          nextReview();
+        }}
+        // The report stays open (the mark with it); the next simulation's, if any, opens.
+        onLater={nextReview}
+        onSignedOut={signedOut}
+      />
+    );
+  }
+
   /** The panels of the geometry shown: Check geometry, Small features and the healing (M20.10a). */
   function geometryPanel(item: string): ReactNode {
+    if (item === "preparations") return preparationsPanel();
+    if (item === "mapping") return mappingPanel();
     if (item === "healing") {
       return (
         <HealingOptionsPanel
@@ -1248,6 +1522,8 @@ function Workbench({
         preset={reimportPreset}
         onShow={showTarget}
         onSignedOut={signedOut}
+        onMade={(id) => void preparationMade(id)}
+        onCurrentChange={() => setPreparationsRead((n) => n + 1)}
       />
     );
   }
@@ -1262,6 +1538,8 @@ function Workbench({
 
   function settings() {
     if (GEOMETRY_PANELS.includes(selected)) return geometryPanel(selected);
+    const preparationShown = preparationOf(selected);
+    if (preparationShown !== null) return preparationPanel(preparationShown);
     if (selected === "simulations") {
       return (
         <SimulationsPanel
@@ -1301,7 +1579,7 @@ function Workbench({
             name: m.name,
             chosen: m.id === chosenId,
             status: statuses.get(m.id),
-            mesh: meshes.meshes.get(m.id) ?? null,
+            mesh: ownMeshes.get(m.id) ?? null,
           }))}
           onOpen={select}
           onAdd={() => {
@@ -1314,7 +1592,7 @@ function Workbench({
     }
     const named = namedMeshOf(spec, selected);
     if (named !== undefined) {
-      const shown = meshes.meshes.get(named.id) ?? null;
+      const shown = ownMeshes.get(named.id) ?? null;
       const many = namedMeshes(spec).length > 1;
       return (
         <MeshPanel
@@ -1504,15 +1782,28 @@ function Workbench({
       );
     }
     if (selected === "bodies") {
+      // The Geometry node is outdated while a newer preparation's report is open (SPEC 3.4 rule 6):
+      // the user acts on it from here.
+      const outdatedReview = newestOpen !== undefined && setup.kind === "open" ? { simulationId: setup.id, reportId: newestOpen.id } : null;
       return (
-        <BodiesPanel
-          spec={spec}
-          labels={bodyLabels}
-          topology={setup.kind === "open" ? setup.topology.bodies : []}
-          status={status}
-          onChange={change}
-          onOpen={select}
-        />
+        <>
+          {outdatedWhy !== null && outdatedReview !== null && !readOnly && (
+            <div className="preparation-review preparation-review-top" role="status">
+              <p className="field-hint">{outdatedWhy}</p>
+              <button type="button" onClick={() => openReview(outdatedReview)}>
+                Open the mapping report
+              </button>
+            </div>
+          )}
+          <BodiesPanel
+            spec={spec}
+            labels={bodyLabels}
+            topology={setup.kind === "open" ? setup.topology.bodies : []}
+            status={status}
+            onChange={change}
+            onOpen={select}
+          />
+        </>
       );
     }
     const bodyTag = bodyOf(selected);
@@ -1743,7 +2034,7 @@ function Workbench({
   shownWorkspace.current = workspace;
   const meshesSeen = useRef<Map<string, string> | null>(null);
   const meshesLoaded = meshes.state.kind === "loaded";
-  const madeMeshes = meshes.meshes;
+  const madeMeshes = ownMeshes;
   const meshCount = spec === null ? 0 : namedMeshes(spec).length;
   const meshNames = useRef<(id: string) => string>(() => "The mesh");
   meshNames.current = (id) => {
@@ -1893,6 +2184,44 @@ function Workbench({
     setSettingsShown(true);
   }
 
+  // The preparation whose tags what the viewer draws carries (SPEC 3.8; M20.10b): the new one
+  // while its mapping report is read, a preparation opened from the tree, a run's mesh's for its
+  // results, a mesh's own, else the simulation's. Its first preparation is the geometry's own files.
+  const runMeshId = readOnly ? null : (run?.meshId ?? null);
+  useEffect(() => {
+    if (runMeshId === null) return;
+    let current = true;
+    void meshPreparation(runMeshId).then((read) => {
+      if (current && read.kind === "ok") setRunPreparation({ meshId: runMeshId, preparationId: read.value });
+    });
+    return () => {
+      current = false;
+    };
+  }, [runMeshId]);
+  const shownMesh = spec !== null && namedMeshOf(spec, selected) !== undefined ? (ownMeshes.get(selected) ?? null) : null;
+  const drawnPreparation = drawnOf(
+    selected === "mapping" && reviewSummary !== null
+      ? reviewSummary.toPreparationId
+      : (preparationOf(selected) ??
+          (workspace === "results" && run?.status === "succeeded"
+            ? runPreparation?.meshId === runMeshId
+              ? runPreparation?.preparationId
+              : simulationPreparationId
+            : shownMesh !== null
+              ? (shownMesh.preparationId ?? simulationPreparationId)
+              : simulationPreparationId)),
+  );
+  // Face tags belong to one preparation, so another preparation drawn starts with no selection.
+  const drawnBefore = useRef(drawnPreparation);
+  useEffect(() => {
+    if (drawnBefore.current === drawnPreparation) return;
+    drawnBefore.current = drawnPreparation;
+    setSelection(new Set());
+    setEdgeSelection(new Set());
+    setBodySelection(new Set());
+    setVertexSelection(new Set());
+  }, [drawnPreparation]);
+
   if (project.state.kind === "unavailable") {
     return (
       <div className="signin-page">
@@ -1913,6 +2242,16 @@ function Workbench({
   const controlStatus: ItemStatus =
     blockersNow.length === 0 ? { mark: "complete", notes: [] } : { mark: "incomplete", notes: blockersNow.map((b) => b.message) };
   const treeStatuses = new Map(statuses).set("control", controlStatus);
+  // The preparations under the shown geometry once it has more than its first (SPEC 13.1), and the
+  // rows with the "outdated" mark (SPEC 13.6): the simulation's Geometry node while a newer
+  // preparation's report is open, and a mesh made on another preparation.
+  const treePreparations = showsPreparations(preparations)
+    ? [...preparations].sort((a, b) => a.number - b.number).map((p) => ({ item: preparationItem(p.id), label: preparationName(p), current: p.current }))
+    : [];
+  const outdatedRows = new Map<string, string>([
+    ...(outdatedWhy === null ? [] : [["bodies", outdatedWhy] as const]),
+    ...[...staleMeshes].map((id) => [id, MESH_OF_ANOTHER_PREPARATION] as const),
+  ]);
   const itemPanel = settings();
   // An item that is gone (for example after the setup was reloaded) shows the geometry instead.
   const showGeometry = itemPanel === null;
@@ -2087,12 +2426,14 @@ function Workbench({
         startProblem={simulation.startProblem}
         findAsked={findAsked}
         warned={warnedRows(messages, chosenId)}
+        preparations={treePreparations}
+        outdated={outdatedRows}
       />
       <Viewer
         geometry={geometry}
         mesh={
           !showsResults && !showGeometry && spec !== null && namedMeshOf(spec, selected) !== undefined
-            ? (meshes.meshes.get(selected) ?? null)
+            ? (ownMeshes.get(selected) ?? null)
             : null
         }
         result={showsResults ? { run, ...shownChoice, units: resultUnits } : null}
@@ -2118,6 +2459,7 @@ function Workbench({
         preview={showGeometry ? (stepPreview?.mesh ?? null) : null}
         fullScreen={{ on: viewerFull, onToggle: () => setViewerFull((was) => !was) }}
         bodies={viewerBodies}
+        preparationId={drawnPreparation}
       />
       {offer !== null && (
         <div className="workspace-offer" role="status">
