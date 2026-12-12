@@ -256,14 +256,19 @@ export function bodyRows(topology: Topology, rows: readonly CheckRowView[]): Bod
  * Why a new simulation cannot be set up on this model, or null when it can (SPEC 3.2: an error
  * blocks Create simulation until it is fixed). Only an invalid shape and an open sheet block.
  */
-export function simulationBlock(topology: { check?: Topology["check"] } | null): string | null {
+export function simulationBlock(
+  topology: { check?: Topology["check"] } | null,
+  inCheckPanel = false,
+): string | null {
   if (topology?.check === undefined || !topology.check.blocked) return null;
   const blocking = topology.check.checks.filter((row) => row.blocks).map((row) => CHECK_NAMES[row.check].toLowerCase());
-  return `The geometry check found ${blocking.length === 1 ? "an error" : "errors"} (${blocking.join(
-    ", ",
-  )}), which ${blocking.length === 1 ? "stops" : "stop"} a simulation on this geometry. Open Check geometry to see ${
-    blocking.length === 1 ? "it" : "them"
-  } and what can be done.`;
+  const one = blocking.length === 1;
+  const found = `The geometry check found ${one ? "an error" : "errors"} (${blocking.join(", ")}), which ${
+    one ? "stops" : "stop"
+  } a simulation on this geometry.`;
+  return inCheckPanel
+    ? `${found} The ${one ? "row" : "rows"} below ${one ? "shows" : "show"} where and what can be done.`
+    : `${found} Open Check geometry to see ${one ? "it" : "them"} and what can be done.`;
 }
 
 /** The small features' kinds, as SPEC 4.5 calls them. */

@@ -214,6 +214,9 @@ describe("the block on a new simulation (SPEC 3.2)", () => {
     expect(simulationBlock(one)).toMatch(/^The geometry check found an error \(invalid shape\), which stops a simulation/);
     const two = topology({ check: report({ invalid_shape: [item("Body 2.", { bodies: [2] })], open_sheet: [item("2 faces belong to no solid.")] }) });
     expect(simulationBlock(two)).toMatch(/found errors \(invalid shape, open sheet or free edges\), which stop a simulation/);
+    expect(simulationBlock(one)).toMatch(/Open Check geometry to see it and what can be done\.$/);
+    expect(simulationBlock(one, true)).toMatch(/The row below shows where and what can be done\.$/);
+    expect(simulationBlock(two, true)).toMatch(/The rows below show where and what can be done\.$/);
   });
 
   it("marks the geometry with an error in the tree, and only a ready one", () => {

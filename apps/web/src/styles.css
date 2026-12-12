@@ -2287,6 +2287,13 @@ fieldset.field {
   font-weight: 600;
 }
 
+.tree-note > button:disabled {
+  background: transparent;
+  border-color: var(--border-strong);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
 /* The viewer: a gradient behind a transparent canvas, the controls floating on glass cards. */
 .pane-viewer {
   grid-area: viewer;

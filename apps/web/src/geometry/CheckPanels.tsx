@@ -93,7 +93,7 @@ export function GeometryCheckPanel({
       </section>
     );
   }
-  const block = simulationBlock(topology);
+  const block = simulationBlock(topology, true);
   const counts = { error: 0, warning: 0, info: 0 };
   for (const row of rows) counts[row.severity] += row.kind === "tolerance" ? 0 : row.count;
   const bodies = bodyRows(topology, rows);
@@ -535,7 +535,9 @@ export function ReimportPanel({
         surfaces={topology.healing === undefined ? null : surfaces}
         legend="Healing options"
       />
-      <p className="field-hint">The import took: {healingText(imported)}.</p>
+      <p className="field-hint">
+        {healingOn(imported) ? `The import used: ${healingText(imported)}.` : "The import used no healing options."}
+      </p>
       <div className="field-actions">
         <button type="button" disabled={busy || running} onClick={() => void ask(true)}>
           Preview
@@ -559,6 +561,7 @@ export function ReimportPanel({
         <Outcome
           result={result}
           preview={asked.preview}
+          imported={{ bodies: topology.bodies.length, faces: topology.faces.length, edges: topology.edges?.length ?? 0 }}
           // A step's removed entities carry the tags of the file as read; they are the viewer's
           // only when the import itself took no healing.
           onShow={healingOn(imported) ? null : onShow}
@@ -583,7 +586,18 @@ export function ReimportPanel({
   );
 }
 
-function Outcome({ result, preview, onShow }: { result: PrepareResult; preview: boolean; onShow: ((target: Target) => void) | null }) {
+function Outcome({
+  result,
+  preview,
+  imported,
+  onShow,
+}: {
+  result: PrepareResult;
+  preview: boolean;
+  /** The model as imported, counted when the step itself gives no counts from before it. */
+  imported: { bodies: number; faces: number; edges: number };
+  onShow: ((target: Target) => void) | null;
+}) {
   const step = result.steps[0];
   const removed = step?.removed;
   const target = removed === undefined ? null : { bodies: removed.bodies, faces: removed.faces, edges: removed.edges };
@@ -597,7 +611,7 @@ function Outcome({ result, preview, onShow }: { result: PrepareResult; preview: 
       )}
       <dl className="geometry-facts">
         <dt>Before</dt>
-        <dd>{step?.before ? countsText(step.before) : "not known"}</dd>
+        <dd>{countsText(step?.before ?? imported)}</dd>
         <dt>After</dt>
         <dd>{countsText(result)}</dd>
       </dl>
@@ -642,7 +656,7 @@ function MadePreparation({
           Its check:{" "}
           {found.length === 0
             ? "nothing found."
-            : found.map((row) => `${row.name.toLowerCase()} ${row.count}`).join(", ")}
+            : `${found.map((row) => `${row.name.toLowerCase()} ${row.count}`).join(", ")}.`}
           {block !== null && " An error is still there."}
         </p>
       )}
