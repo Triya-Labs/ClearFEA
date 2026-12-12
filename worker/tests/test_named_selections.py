@@ -3,8 +3,8 @@
 
 The engine reads a body whose part is named ``NS_<x>`` and a face the file names ``NS_<x>`` into its
 report's ``cad_named_selections``; the adapter carries them into topology.json's
-``namedSelections`` for the workbench to make saved selections of. A recipe's preparation has
-none: its tags are the prepared model's, not the file's.
+``namedSelections`` for the workbench to make saved selections of. A recipe's preparation lists
+none: its model file is a BREP, which holds no names.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
+from clearfea_worker.prep import preparing
 from clearfea_worker.prep.finish import named_selections
 from clearfea_worker.prep.importing import import_geometry
 from clearfea_worker.spec.geometry_schema import Topology
@@ -69,3 +70,11 @@ def test_an_import_through_the_engine_writes_them(tmp_path: Path) -> None:
     # The part's own name keeps its prefix; the saved selection drops it.
     assert "NS_" in (body.get("name") or "")
     Topology.model_validate(document)
+
+
+def test_a_recipe_s_preparation_lists_none(tmp_path: Path) -> None:
+    preparing.prepare_geometry(
+        NAMED_ASSEMBLY, tmp_path, None, {"version": 1, "steps": []}, preview=False
+    )
+    document = json.loads((tmp_path / "topology.json").read_text())
+    assert document["namedSelections"] == []

@@ -249,8 +249,9 @@ def finish(job_dir: Path) -> dict[str, Any]:
         # The engine's report of a prepared model numbers it as the model's own tags.
         topo.check = checks.check_report(report, facts, topo.healing, own_tags=bool(prepared))
         topo.small_features = checks.small_features(report)
-        # A recipe's model file holds no names: its preparation lists none (ADR-231).
-        topo.named_selections = None if prepared else named_selections(report, topo)
+        # A recipe's model file (BREP) holds no names, so the engine reads none there and its
+        # preparation lists none; a setup takes them from the import's (ADR-231).
+        topo.named_selections = named_selections(report, topo)
         blocking = [row.check for row in topo.check.checks if row.blocks]
         emit(
             "log",
