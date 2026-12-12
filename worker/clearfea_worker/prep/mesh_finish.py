@@ -17,7 +17,8 @@ every node and element, and:
   mesh with an inverted element is no longer refused here but kept with the verdict FAIL, which
   refuses every run on it, and with the elements that failed;
 - ``mesh.bin`` (volume mesh version 3, its face and edge maps and the interfaces between bodies)
-  and ``display.bin`` are written by ClearFEA's own code (`meshing/`), with the quality summary.
+  and ``display.bin`` are written by ClearFEA's own code (`meshing/`), with the quality summary;
+  ``quality.bin`` holds each element's metrics and gate rows (`quality.element_file`, M20.9c).
 
 Events go to stdout as JSON lines (`child.py`); a failure is an ``error`` event with
 ``category``, ``cause`` and ``message``.
@@ -55,7 +56,7 @@ from . import repairing, sweeping
 from .child import emit
 from .curving import RECORD, empty_record
 from .mesh_engine import MESH_INPUT
-from .quality import gate, measure, metric_table, node_faults
+from .quality import element_file, gate, measure, metric_table, node_faults
 
 #: The engine's mesh file, the one file of its output ClearFEA reads.
 ENGINE_MESH = "mesh.msh"
@@ -232,6 +233,8 @@ def finish(job_dir: Path) -> dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
     write_volume_mesh(out_dir / "mesh.bin", mesh)
     triangles = write_display(out_dir / "display.bin", patches)
+    # Each element's metrics and gate rows, for the browser's quality views (M20.9c, ADR-245).
+    (out_dir / "quality.bin").write_bytes(element_file(measured))
     result = MeshResult(
         order=order,
         nodes=mesh.node_count,

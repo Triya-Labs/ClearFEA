@@ -55,12 +55,12 @@ export type AnalysisType = "linear_static" | "steady_thermal" | "thermal_stress"
  */
 export type BondStatus = "detected" | "accepted" | "removed";
 /**
- * What a saved selection holds: bodies, faces or edges of the preparation, by their topology.json tags (M20.10d, ADR-231).
+ * What a saved selection holds: bodies, faces or edges of the preparation, by their topology.json tags (M20.10d, ADR-231); or elements of one mesh, by their index in its mesh.bin (M20.9c, ADR-245), which scope nothing.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "SelectionEntity".
  */
-export type SelectionEntity = "bodies" | "faces" | "edges";
+export type SelectionEntity = "bodies" | "faces" | "edges" | "elements";
 /**
  * Identifier of a material, support or load, chosen by the client and unique within the spec.
  *
@@ -488,7 +488,7 @@ export interface MaterialResponse {
   material: IsotropicMaterial;
 }
 /**
- * A named set of bodies, faces or edges of the simulation's preparation (SPEC 3.3, M20.10d, ADR-231). origin: manual when the user made it, imported when it came from an NS_ name in the CAD file (SPEC 3.1). Items scoped by it (their selection) hold its tags, which the API writes again from it whenever the setup is saved; the deck reads the items' own tags, never the selection.
+ * A named set of bodies, faces or edges of the simulation's preparation (SPEC 3.3, M20.10d, ADR-231), or of elements of one of its meshes (SPEC 4.4, M20.9c, ADR-245). origin: manual when the user made it, imported when it came from an NS_ name in the CAD file (SPEC 3.1). Items scoped by it (their selection) hold its tags, which the API writes again from it whenever the setup is saved; the deck reads the items' own tags, never the selection.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "SavedSelection".
@@ -499,6 +499,10 @@ export interface SavedSelection {
   entity: SelectionEntity;
   tags: number[];
   origin: "manual" | "imported";
+  /**
+   * For a selection of elements: the mesh whose elements, by their index in its mesh.bin, the tags are (M20.9c, ADR-245). Absent for bodies, faces and edges. Once the simulation's meshes no longer include it, the selection still names its elements but shows none.
+   */
+  mesh?: string;
 }
 /**
  * All displacement components of the nodes of its faces and edges held at zero. An edge holds the nodes along it (a line support, ADR-105).
@@ -2735,7 +2739,7 @@ export const validateMaterialLibrary = validator<MaterialLibrary>(schema, "Mater
 export const validateMaterialsResponse = validator<MaterialsResponse>(schema, "MaterialsResponse");
 export const validateSaveMaterialRequest = validator<SaveMaterialRequest>(schema, "SaveMaterialRequest");
 export const validateMaterialResponse = validator<MaterialResponse>(schema, "MaterialResponse");
-export const SelectionEntityValues = ["bodies", "faces", "edges"] as const satisfies readonly SelectionEntity[];
+export const SelectionEntityValues = ["bodies", "faces", "edges", "elements"] as const satisfies readonly SelectionEntity[];
 export const validateSelectionEntity = validator<SelectionEntity>(schema, "SelectionEntity");
 export const validateSavedSelection = validator<SavedSelection>(schema, "SavedSelection");
 export const validateSelectionRef = validator<SelectionRef>(schema, "SelectionRef");

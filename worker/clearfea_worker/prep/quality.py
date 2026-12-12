@@ -25,6 +25,7 @@ and is not used. Everything after `measure` is pure.
 
 from __future__ import annotations
 
+import struct
 from dataclasses import dataclass
 from types import ModuleType
 from typing import Any
@@ -48,6 +49,10 @@ NODE_TOLERANCE = 1e-9
 #: Bins of each metric's histogram (SPEC 4.4) and the worst elements kept per metric (4.11).
 BINS = 10
 WORST = 25
+
+#: The per-element file (``quality.bin``, packages/spec/mesh-quality.md, M20.9c, ADR-245).
+ELEMENT_FILE_MAGIC = b"CFMQ"
+ELEMENT_FILE_VERSION = 1
 
 #: Gmsh element types of volume elements and the shape each is.
 SHAPES = {4: "tetrahedron", 11: "tetrahedron", 5: "hexahedron", 17: "hexahedron"}
@@ -347,3 +352,27 @@ def metric_table(measured: Measured) -> list[dict[str, Any]]:
                 }
             )
     return table
+
+
+def element_file(measured: Measured) -> bytes:
+    """Each element's metrics and gate rows as ``quality.bin`` (packages/spec/mesh-quality.md;
+    M20.9c, ADR-245), so the browser can colour, isolate and select elements by what the gate
+    measured here, never by a second measure of its own. Element ``e`` is element ``e`` of
+    ``mesh.bin``. A metric is written under its code, its place in `METRICS`; a rule under its
+    bit, its place in `RULES` (only rows counted in elements ever set one). Values are float32,
+    NaN where the metric is not defined for the element's shape or could not be measured."""
+    _, masks = element_status(measured)
+    count = measured.count
+    rules = np.zeros(count, dtype="<u2")
+    for bit, (rule, _, unit, _) in enumerate(RULES):
+        if unit == "elements":
+            rules[np.asarray(masks[rule], dtype=bool)] |= np.uint16(1 << bit)
+    names = list(METRICS)
+    parts = [
+        struct.pack("<4sIII", ELEMENT_FILE_MAGIC, ELEMENT_FILE_VERSION, count, len(names)),
+        np.arange(len(names), dtype="<u4").tobytes(),
+        rules.tobytes(),
+        bytes((-2 * count) % 4),
+    ]
+    parts += [np.asarray(measured.values[name], dtype="<f4").tobytes() for name in names]
+    return b"".join(parts)

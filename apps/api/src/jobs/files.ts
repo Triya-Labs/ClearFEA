@@ -23,6 +23,11 @@ export interface JobFile {
   name: string;
   direction: Transfer["direction"];
   key: string;
+  /**
+   * An upload a job may leave out and still succeed: a worker from before the file was offered
+   * does not write it (quality.bin, M20.9c, ADR-245).
+   */
+  optional?: true;
 }
 
 /** A record of the job's space read as if its files were its own, for one the space no longer holds. */
@@ -110,6 +115,8 @@ export async function jobFiles(db: D1Database, job: Job): Promise<JobFile[]> {
       ...model,
       { name: "mesh.bin", direction: "upload", key: mesh("mesh.bin") },
       { name: "display.bin", direction: "upload", key: mesh("display.bin") },
+      // Each element's quality (M20.9c, ADR-245); a worker from before uploads none.
+      { name: "quality.bin", direction: "upload", key: mesh("quality.bin"), optional: true },
     ];
   }
   const meshId = job.params?.meshId;

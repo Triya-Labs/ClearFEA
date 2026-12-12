@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Saved selections (SPEC 3.3, 3.1, 2.1; M20.10d, ADR-231): named sets of bodies, faces or edges of
 // the simulation's preparation, made by the user (manual) or from the CAD file's NS_ names
-// (imported), and used as the scope of supports, loads and local mesh sizes.
+// (imported), and used as the scope of supports, loads and local mesh sizes. A selection of
+// elements (SPEC 4.4, M20.9c, ADR-245) names one mesh's elements and scopes nothing: no item takes
+// elements.
 //
 // An item scoped by a saved selection names it (its `selection`) and holds the selection's tags in
 // its own faces, edges or bodies, whichever the selection holds: the deck, the mesh job and every
@@ -16,6 +18,7 @@ export const selectionNouns: Readonly<Record<SelectionEntity, { label: string; o
   bodies: { label: "Bodies", one: "body", many: "bodies" },
   faces: { label: "Faces", one: "face", many: "faces" },
   edges: { label: "Edges", one: "edge", many: "edges" },
+  elements: { label: "Elements", one: "element", many: "elements" },
 };
 
 /** An item that can be scoped by a saved selection. */
@@ -224,6 +227,13 @@ export function selectionProblems(spec: SimulationSpec, topology?: SelectionTopo
     const repeated = [...new Set(selection.tags.filter((tag, k) => selection.tags.indexOf(tag) !== k))];
     if (repeated.length > 0) {
       problems.push({ item: selection.id, message: `Saved selection "${selection.name}" lists ${noun.one} ${listed(repeated)} more than once.` });
+    }
+    // Elements (M20.9c, ADR-245) are their mesh's, by index: the preparation has none to check.
+    if (selection.entity === "elements") {
+      if (selection.mesh === undefined) {
+        problems.push({ item: selection.id, message: `Saved selection "${selection.name}" holds elements but names no mesh. Delete it and make it again.` });
+      }
+      continue;
     }
     const have = known?.[selection.entity];
     if (known !== undefined && have === null) {

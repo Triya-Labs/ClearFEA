@@ -225,6 +225,7 @@ async function ownedRecords(ownerId: string, marker: string, spaceId = ownerId):
   await env.FILES.put(`${prefix}/geometries/${ids.geometryId}/display.bin`, `${marker} display`);
   await env.FILES.put(`${prefix}/meshes/${ids.meshId}/mesh.bin`, `${marker} mesh`);
   await env.FILES.put(`${prefix}/meshes/${ids.meshId}/display.bin`, `${marker} mesh display`);
+  await env.FILES.put(`${prefix}/meshes/${ids.meshId}/quality.bin`, `${marker} mesh quality`);
   for (const name of RUN_FILES) await env.FILES.put(`${prefix}/runs/${ids.runId}/${name}`, `${marker} ${name}`);
   for (const name of ["topology.json", "display.bin", "model.brep", "mapping-0.json"]) {
     await env.FILES.put(`${prefix}/geometries/${ids.geometryId}/preparations/${ids.prepareJobId}/${name}`, `${marker} prepared ${name}`);
@@ -591,6 +592,8 @@ const ROUTES: Record<string, Route> = {
 
   "GET /api/meshes/:id": { area: "owned", owned: (i) => ({ path: `/api/meshes/${i.meshId}` }) },
   "GET /api/meshes/:id/display": { area: "owned", owned: (i) => ({ path: `/api/meshes/${i.meshId}/display` }) },
+  "GET /api/meshes/:id/volume": { area: "owned", owned: (i) => ({ path: `/api/meshes/${i.meshId}/volume` }) },
+  "GET /api/meshes/:id/quality": { area: "owned", owned: (i) => ({ path: `/api/meshes/${i.meshId}/quality` }) },
 
   "GET /api/runs/:id": { area: "owned", owned: (i) => ({ path: r(i) }) },
   "POST /api/runs/:id/cancel": { area: "owned", owned: (i) => ({ path: `/api/runs/${i.solvingRunId}/cancel` }) },

@@ -575,7 +575,9 @@ def mesh_preparation(
         without = _mesh(alone, reference, size_text, OFF, on_event, stopped)
         result = _never_worse(result, without, out_dir, alone / "files", on_event)
         shutil.rmtree(alone, ignore_errors=True)
-    return MeshOutput(result, out_dir / "mesh.bin", out_dir / "display.bin")
+    return MeshOutput(
+        result, out_dir / "mesh.bin", out_dir / "display.bin", out_dir / "quality.bin"
+    )
 
 
 def _gate(result: MeshResult) -> dict[str, Any]:
@@ -613,7 +615,7 @@ def _never_worse(
             "without repair.",
         ]
         text = f"Repair not kept: {why}; the mesh without repair is delivered"
-        for name in ("mesh.bin", "display.bin"):
+        for name in ("mesh.bin", "display.bin", "quality.bin"):
             shutil.copyfile(without_dir / name, out_dir / name)
         chosen = without
     on_event({"event": "log", "level": "info", "text": text})

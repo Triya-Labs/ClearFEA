@@ -224,11 +224,15 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
   // assignment. An item scoped by one takes the selection's new tags for what the selection holds,
   // and is not reported on its own, so that one click answers both.
   const ENTITY = { bodies: "body", faces: "face", edges: "edge" } as const;
+  // A selection of elements (M20.9c, ADR-245) names its own mesh's elements: it goes as it is.
   const selections = spec.selections?.map(
-    (selection): SavedSelection => ({
-      ...selection,
-      tags: many("selection", selection.id, selection.name, null, ENTITY[selection.entity], selection.tags),
-    }),
+    (selection): SavedSelection =>
+      selection.entity === "elements"
+        ? selection
+        : {
+            ...selection,
+            tags: many("selection", selection.id, selection.name, null, ENTITY[selection.entity], selection.tags),
+          },
   );
   const movedSelections = new Map((selections ?? []).map((s) => [s.id, s]));
   /** The new tags of what a saved selection scopes in the item, or null where the item is picked in the viewer. */
