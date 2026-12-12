@@ -1330,6 +1330,10 @@ export interface CreateSimulationRequest {
   geometryId: string;
   name: ItemName;
   spec?: SimulationSpec;
+  /**
+   * The preparation of the geometry to set the simulation up on, whose tags a spec given here names (SPEC 3.8; M20.22, ADR-243): the workbench sends the geometry's current one. Absent, the first preparation, the model as imported, as before.
+   */
+  preparationId?: string;
 }
 /**
  * Body of PATCH /api/simulations/{id} (M15.1): a new name for the simulation, as the workbench tree shows it.

@@ -39,8 +39,8 @@
       "maxLength": 64
     },
     "PrepStepKind": {
-      "description": "The ten kinds of version 1: the geometry-changing steps of SPEC 3.8 rule 2 and the plane face split and scale of 3.3 (ADR-210 reading 6). Mesh settings are never recipe steps.",
-      "enum": ["heal", "split", "imprint", "share_topology", "defeature", "merge_faces", "collapse_edges", "suppress_body", "face_split", "scale"]
+      "description": "The eleven kinds of version 1: the geometry-changing steps of SPEC 3.8 rule 2 and the plane face split and scale of 3.3 (ADR-210 reading 6), and leaving the file's loose faces out (3.2, ADR-243). Mesh settings are never recipe steps.",
+      "enum": ["heal", "split", "imprint", "share_topology", "defeature", "merge_faces", "collapse_edges", "suppress_body", "face_split", "scale", "leave_loose_faces"]
     },
     "HealStep": {
       "description": "The healing options of SPEC 3.1 (ADR-218), applied as the file is read. At most one, and first: the recipe of a geometry's first preparation is one heal step with the options its import took, or no step when it took none.",
@@ -174,6 +174,16 @@
         "factor": { "type": "number", "exclusiveMinimum": 0 }
       }
     },
+    "LeaveLooseFacesStep": {
+      "description": "Leave the file's loose faces out (SPEC 3.2, ADR-243): the faces of the file that belong to no solid, which the model as imported already lacks, are left out by the user's choice, so the geometry check's open sheet no longer blocks on them. The model is unchanged; a body whose own shell is open still blocks. At most one; it names no target, since the faces it leaves out are in no body of the model.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind"],
+      "properties": {
+        "id": { "$ref": "#/$defs/StepId" },
+        "kind": { "const": "leave_loose_faces" }
+      }
+    },
     "PrepStep": {
       "oneOf": [
         { "$ref": "#/$defs/HealStep" },
@@ -185,7 +195,8 @@
         { "$ref": "#/$defs/CollapseEdgesStep" },
         { "$ref": "#/$defs/SuppressBodyStep" },
         { "$ref": "#/$defs/FaceSplitStep" },
-        { "$ref": "#/$defs/ScaleStep" }
+        { "$ref": "#/$defs/ScaleStep" },
+        { "$ref": "#/$defs/LeaveLooseFacesStep" }
       ]
     },
     "PrepRecipe": {
@@ -303,7 +314,7 @@
       }
     },
     "PrepStepOutcome": {
-      "description": "What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another.",
+      "description": "What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change).",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "kind", "status", "message", "before", "after", "removed", "volumeBefore", "volumeAfter"],
@@ -317,7 +328,8 @@
         "removed": { "$ref": "#/$defs/PrepRemoved" },
         "volumeBefore": { "type": ["number", "null"] },
         "volumeAfter": { "type": ["number", "null"] },
-        "interfaces": { "type": "integer", "minimum": 0 }
+        "interfaces": { "type": "integer", "minimum": 0 },
+        "leftOut": { "type": "integer", "minimum": 0 }
       }
     },
     "PrepareResult": {

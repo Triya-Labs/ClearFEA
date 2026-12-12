@@ -79,10 +79,12 @@ export function healingText(options: HealingOptions): string {
 
 /**
  * An action a check row offers (SPEC 3.2's last column). `heal` opens Re-import with options with
- * these options turned on, `reupload` the upload, and an action that cannot be taken says why.
+ * these options turned on, `leaveLoose` the panel that leaves the file's loose faces out (M20.22),
+ * `reupload` the upload, and an action that cannot be taken says why.
  */
 export type CheckAction =
   | { kind: "heal"; label: string; options: Partial<HealingOptions> }
+  | { kind: "leaveLoose"; label: string }
   | { kind: "reupload"; label: string }
   | { kind: "unavailable"; label: string; reason: string };
 
@@ -92,14 +94,24 @@ export function surfacesOnly(topology: Pick<Topology, "healing">): boolean {
 }
 
 const REUPLOAD: CheckAction = { kind: "reupload", label: "Upload again" };
+const LEAVE_LOOSE: CheckAction = { kind: "leaveLoose", label: "Leave the loose faces out" };
+
+/**
+ * Whether an open sheet's findings include faces of the file in no solid: the finding that names
+ * nothing in the model, since those faces are not in it (a body whose own shell is open is named).
+ */
+export function hasLooseFaces(items: readonly Pick<CheckItem, "bodies" | "faces" | "edges">[]): boolean {
+  return items.some((item) => !showable(targetOf(item)));
+}
 
 /**
  * The actions of a row with findings. A row with none offers nothing: there is nothing to fix.
  * Sew and close is offered only where the file was made only of surfaces, since sewing never
- * acts on a file that has solids (SPEC 3.1); a loose surface beside a solid is fixed in the CAD
- * system and uploaded again.
+ * acts on a file that has solids (SPEC 3.1). Faces of the file in no solid (`loose`) can be left
+ * out, carrying on with the solids alone (M20.22, ADR-243), or fixed in the CAD system and
+ * uploaded again.
  */
-export function actionsOf(kind: CheckKind, topology: Pick<Topology, "healing">): CheckAction[] {
+export function actionsOf(kind: CheckKind, topology: Pick<Topology, "healing">, loose = false): CheckAction[] {
   switch (kind) {
     case "invalid_shape":
       return [
@@ -107,16 +119,17 @@ export function actionsOf(kind: CheckKind, topology: Pick<Topology, "healing">):
         REUPLOAD,
       ];
     case "open_sheet":
-      return surfacesOnly(topology)
-        ? [{ kind: "heal", label: "Sew and close", options: { sewFaces: true, makeSolids: true } }, REUPLOAD]
-        : [
-            {
+      return [
+        ...(loose ? [LEAVE_LOOSE] : []),
+        surfacesOnly(topology)
+          ? { kind: "heal", label: "Sew and close", options: { sewFaces: true, makeSolids: true } }
+          : {
               kind: "unavailable",
               label: "Sew and close",
               reason: "Sewing acts only on a file made only of surfaces, and this file also has solids.",
             },
-            REUPLOAD,
-          ];
+        REUPLOAD,
+      ];
     case "small_edges":
       return [{ kind: "heal", label: "Drop small edges", options: { fixSmallEdges: true } }];
     case "small_faces":
@@ -183,28 +196,36 @@ export interface CheckRowView {
   actions: CheckAction[];
 }
 
-/** The check report of a geometry, or null for one imported before the check existed. */
-export function checkRows(topology: Topology): CheckRowView[] | null {
+/**
+ * The check report of a geometry, or null for one imported before the check existed.
+ * `leftOutBy` names the geometry's current preparation when it leaves the file's loose faces
+ * out and this report is the model as imported (M20.22, ADR-243): the open sheet's loose faces
+ * are then a note, not a finding, and stop no simulation; a body's own open shell still does.
+ */
+export function checkRows(topology: Topology, leftOutBy: string | null = null): CheckRowView[] | null {
   if (topology.check === undefined) return null;
   const poles = poleEdges(topology);
   return topology.check.checks.map((row) => {
     const isPole = (item: CheckItem) =>
       row.check === "small_edges" && item.edges.length > 0 && item.edges.every((edge) => poles.has(edge));
-    const items = row.items.filter((item) => !isPole(item)).map((item) => ({ ...item, target: targetOf(item) }));
+    const shown = row.items.filter((item) => !isPole(item)).map((item) => ({ ...item, target: targetOf(item) }));
+    const settled = row.check === "open_sheet" && leftOutBy !== null && hasLooseFaces(shown);
+    const items = settled ? shown.filter((item) => showable(item.target)) : shown;
+    const loose = shown.length - items.length;
     return {
       kind: row.check,
       name: CHECK_NAMES[row.check],
       severity: row.severity,
       status: row.status,
       count: items.length,
-      blocks: row.blocks,
+      blocks: row.blocks && items.length > 0,
       threshold: row.threshold,
       value: row.value,
       quantity: CHECK_THRESHOLD[row.check],
-      note: row.note,
+      note: settled ? `${loose === 1 ? "The file's loose face is" : "The file's loose faces are"} left out by ${leftOutBy}, the current preparation.` : row.note,
       items,
-      poles: row.items.length - items.length,
-      actions: items.length > 0 ? actionsOf(row.check, topology) : [],
+      poles: row.items.length - shown.length,
+      actions: items.length > 0 ? actionsOf(row.check, topology, row.check === "open_sheet" && hasLooseFaces(items)) : [],
     };
   });
 }
@@ -250,6 +271,17 @@ export function bodyRows(topology: Topology, rows: readonly CheckRowView[]): Bod
     }
     return { tag: body.tag, checks, findings, worst, blocks };
   });
+}
+
+/**
+ * Why the check of the preparation new simulations are set up on stops a simulation, said inside
+ * Check geometry while its rows check another preparation (M20.22), or null.
+ */
+export function currentBlock(topology: { check?: Topology["check"] } | null): string | null {
+  if (topology?.check === undefined || !topology.check.blocked) return null;
+  const blocking = topology.check.checks.filter((row) => row.blocks).map((row) => CHECK_NAMES[row.check].toLowerCase());
+  const one = blocking.length === 1;
+  return `Its check found ${one ? "an error" : "errors"} (${blocking.join(", ")}), which ${one ? "stops" : "stop"} a simulation.`;
 }
 
 /**

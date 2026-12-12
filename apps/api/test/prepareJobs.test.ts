@@ -372,6 +372,9 @@ function prepareResult(preview: boolean, bodies = 2, faces = 12): PrepareResult 
   };
 }
 
+/** The step that leaves the file's loose faces out (M20.22, ADR-243). */
+const LEAVE_LOOSE_STEP = { id: "leave-loose-faces-1", kind: "leave_loose_faces" };
+
 /** What the worker uploads for an applied recipe, by file. */
 const PREPARED: Record<string, string> = { "topology.json": '{"prepared":true}', "display.bin": "prepared display", "model.brep": "DBRep_DrawableShape" };
 
@@ -518,6 +521,35 @@ describe("prepare jobs and the preparations history, through the API", () => {
     expect(await unit.text()).toContain("has been prepared");
   });
 
+  it("sets a new simulation up on the preparation of its geometry it names, or on the first without one (M20.22, ADR-243)", async () => {
+    const geometryId = await ready();
+    const second = await applied(geometryId, { version: 1, steps: [LEAVE_LOOSE_STEP] }, 1);
+    const listed = await history(geometryId);
+    const made = listed.preparations.find((p) => p.id === second);
+    expect(made?.recipe).toEqual({ version: 1, steps: [LEAVE_LOOSE_STEP] });
+    // The worker's topology of the preparation: the model as imported, its loose faces left out.
+    await env.FILES.put(`owners/${aliceId}/geometries/${geometryId}/preparations/${made?.jobId}/topology.json`, topology(importResult(1, 6), null));
+    const create = (body: Record<string, unknown>, cookie = alice) =>
+      call("POST", "/api/simulations", { json: { geometryId, name: "Static", ...body }, cookie });
+    const on = await json<{ simulation: { id: string; preparationId: string | null; spec: { bodies: unknown[] } } }>(await create({ preparationId: second }), 201);
+    expect(on.simulation.preparationId).toBe(second);
+    expect(on.simulation.spec.bodies).toHaveLength(1);
+    const stored = await env.DB.prepare("SELECT preparation_id FROM simulations WHERE id = ?").bind(on.simulation.id).first();
+    expect(stored).toEqual({ preparation_id: second });
+    const plain = await json<{ simulation: { preparationId: string | null } }>(await create({}), 201);
+    expect(plain.simulation.preparationId).toBe(listed.preparations[0]?.id);
+
+    // Another geometry's preparation, a missing one, and another user naming this one: nothing is made.
+    const before = await env.DB.prepare("SELECT COUNT(*) AS n FROM simulations").first<{ n: number }>();
+    const other = await ready();
+    const othersFirst = (await history(other)).preparations[0]?.id;
+    expect((await json<{ error: string }>(await create({ preparationId: othersFirst }), 400)).error).toContain("no preparation with that id");
+    expect((await create({ preparationId: "nobody" })).status).toBe(400);
+    expect((await create({ preparationId: second }, bob)).status).toBe(404);
+    expect((await create({ preparationId: 7 })).status).toBe(400);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM simulations").first<{ n: number }>()).toEqual(before);
+  });
+
   it("makes any preparation current again, the first by naming none, and moves no simulation", async () => {
     const geometryId = await ready();
     const simulation = await json<{ simulation: { id: string } }>(await call("POST", "/api/simulations", { json: { geometryId, name: "Static" }, cookie: alice }), 201);
@@ -589,6 +621,8 @@ describe("prepare jobs and the preparations history, through the API", () => {
       [{ version: 1, steps: [{ ...step, normal: [0, 0, 0] }] }, /normal/],
       [{ version: 1, steps: [{ ...step, keep: "left" }] }, /Step 1/],
       [{ version: 1, steps: Array.from({ length: 101 }, (_, i) => ({ ...step, id: `s${i}` })) }, /100/],
+      [{ version: 1, steps: [LEAVE_LOOSE_STEP, { ...LEAVE_LOOSE_STEP, id: "again" }] }, /left out once \(Step 2 is a second\)/],
+      [{ version: 1, steps: [{ ...LEAVE_LOOSE_STEP, faces: [] }] }, /^Step 1 \(leave_loose_faces\): .*faces/],
     ];
     for (const [recipe, message] of cases) {
       const response = await preview(geometryId, recipe);

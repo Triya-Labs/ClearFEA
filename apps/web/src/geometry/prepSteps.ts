@@ -73,6 +73,14 @@ export function recipeWith(base: Pick<PreparationView, "recipe">, step: NewStep)
 
 const dot = (a: readonly number[], b: readonly number[]) => (a[0] ?? 0) * (b[0] ?? 0) + (a[1] ?? 0) * (b[1] ?? 0) + (a[2] ?? 0) * (b[2] ?? 0);
 
+/** The step that leaves the file's loose faces out (SPEC 3.2, M20.22, ADR-243): it names no target. */
+export const LEAVE_LOOSE_FACES: NewStep = { kind: "leave_loose_faces" };
+
+/** Whether a preparation's recipe already leaves the file's loose faces out. */
+export function leavesLooseFaces(preparation: Pick<PreparationView, "recipe">): boolean {
+  return stepsOf(preparation).some((step) => step.kind === "leave_loose_faces");
+}
+
 /** The normal at unit length, or null for a zero or non-finite one. */
 export function unitNormal(normal: readonly number[]): Vector | null {
   if (normal.length !== 3 || !normal.every(Number.isFinite)) return null;

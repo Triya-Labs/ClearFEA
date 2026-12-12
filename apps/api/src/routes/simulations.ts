@@ -201,7 +201,17 @@ simulations.post("/", async (c) => {
   if (request.spec !== undefined && request.spec.geometryId !== geometry.id) {
     return c.json({ error: "The spec's geometryId must be the geometry the simulation is created on." }, 400);
   }
-  const read = await topologyOf(c.env, geometry);
+  // The preparation asked for (M20.22, ADR-243): one of this geometry's, as the user may read it;
+  // absent, the first preparation, whose topology is the geometry's own.
+  let preparation: (PreparationFiles & { id: string }) | null = null;
+  if (request.preparationId !== undefined) {
+    const asked = await getPreparation(c.env.DB, c.var.userId, request.preparationId);
+    if (asked === null || asked.geometryId !== geometry.id) {
+      return c.json({ error: "The geometry has no preparation with that id. Choose one of its preparations and try again." }, 400);
+    }
+    preparation = { id: asked.id, folder: asked.folder, filesAt: asked.filesAt };
+  }
+  const read = await topologyOf(c.env, geometry, preparation);
   if ("error" in read) return c.json({ error: read.error }, 500);
   // Items scoped by a saved selection hold its tags (M20.10d, ADR-231).
   const spec = withSelections(request.spec ?? emptySimulationSpec(geometry.id, read.topology));
@@ -210,8 +220,10 @@ simulations.post("/", async (c) => {
   const created = await createSimulation(c.env.DB, c.var.userId, {
     id: crypto.randomUUID(),
     name: request.name,
-    // Set up on the first preparation, whose topology is the geometry's (SPEC 3.4 rule 1, M20.3d).
+    // Set up on the preparation asked for, else the first, whose topology is the geometry's
+    // (SPEC 3.4 rule 1, M20.3d; M20.22).
     spec: withFingerprints(spec, read.topology),
+    preparationId: preparation?.id,
   });
   if (created === null) {
     return c.json({ error: "The geometry's unit was changed meanwhile. Confirm it and try again." }, 409);

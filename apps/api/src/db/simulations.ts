@@ -65,26 +65,29 @@ const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
 /**
  * Creates a simulation on one of the user's geometries, in the geometry's project, set up on the
- * geometry's first preparation (SPEC 3.8 rule 1, ADR-211). The insert happens only while the
- * geometry is ready, in the same statement, so a unit change cannot slip in between the
- * check and the insert; returns null if the geometry is not (or no longer) ready. The same batch
+ * geometry's first preparation (SPEC 3.8 rule 1, ADR-211), or on the preparation of that geometry
+ * named by `preparationId` (M20.22, ADR-243), which must be in the same space. The insert happens
+ * only while the geometry is ready, in the same statement, so a unit change cannot slip in between
+ * the check and the insert; returns null if the geometry is not (or no longer) ready. The same batch
  * first brings the first preparation in step with the import result, so a geometry that code from
  * before migration 0050 imported gets its first one here.
  */
 export async function createSimulation(
   db: D1Database,
   userId: string,
-  simulation: { id: string; name: string; spec: SimulationSpec },
+  simulation: { id: string; name: string; spec: SimulationSpec; preparationId?: string },
 ): Promise<Simulation | null> {
   const { spec } = simulation;
   const space = scope(userId, "write");
+  // The first preparation, or the one named: either way of this geometry and in its space.
+  const which = simulation.preparationId === undefined ? "p.number = 1" : "p.id = ?";
   const results = await db.batch([
     ...firstPreparationStatements(db, spec.geometryId, space),
     db
       .prepare(
         `INSERT INTO simulations (id, owner_id, space_id, geometry_id, project_id, preparation_id, name, analysis_type, spec_version, spec)
          SELECT ?, ?, ?, g.id, g.project_id, p.id, ?, ?, ?, ? FROM geometries g
-           JOIN preparations p ON p.geometry_id = g.id AND p.space_id = g.space_id AND p.number = 1
+           JOIN preparations p ON p.geometry_id = g.id AND p.space_id = g.space_id AND ${which}
           WHERE g.id = ? AND g.space_id = ? AND g.status = 'ready'`,
       )
       .bind(
@@ -95,6 +98,7 @@ export async function createSimulation(
         spec.analysis,
         spec.version,
         JSON.stringify(spec),
+        ...(simulation.preparationId === undefined ? [] : [simulation.preparationId]),
         spec.geometryId,
         space,
       ),

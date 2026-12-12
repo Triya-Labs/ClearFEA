@@ -23,7 +23,7 @@ export type RecipeVector = [number, number, number];
  */
 export type StepId = string;
 /**
- * The ten kinds of version 1: the geometry-changing steps of SPEC 3.8 rule 2 and the plane face split and scale of 3.3 (ADR-210 reading 6). Mesh settings are never recipe steps.
+ * The eleven kinds of version 1: the geometry-changing steps of SPEC 3.8 rule 2 and the plane face split and scale of 3.3 (ADR-210 reading 6), and leaving the file's loose faces out (3.2, ADR-243). Mesh settings are never recipe steps.
  *
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
  * via the `definition` "PrepStepKind".
@@ -38,7 +38,8 @@ export type PrepStepKind =
   | "collapse_edges"
   | "suppress_body"
   | "face_split"
-  | "scale";
+  | "scale"
+  | "leave_loose_faces";
 /**
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
  * via the `definition` "PrepStep".
@@ -53,7 +54,8 @@ export type PrepStep =
   | CollapseEdgesStep
   | SuppressBodyStep
   | FaceSplitStep
-  | ScaleStep;
+  | ScaleStep
+  | LeaveLooseFacesStep;
 /**
  * SPEC 3.4 rule 3: matched, the entity is found in the new preparation (as one entity, or as the pieces it was cut into, or as the one it was merged into); ambiguous, more than one entity fits and the user chooses; unmatched, none fits.
  *
@@ -234,6 +236,16 @@ export interface ScaleStep {
   factor: number;
 }
 /**
+ * Leave the file's loose faces out (SPEC 3.2, ADR-243): the faces of the file that belong to no solid, which the model as imported already lacks, are left out by the user's choice, so the geometry check's open sheet no longer blocks on them. The model is unchanged; a body whose own shell is open still blocks. At most one; it names no target, since the faces it leaves out are in no body of the model.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "LeaveLooseFacesStep".
+ */
+export interface LeaveLooseFacesStep {
+  id: StepId;
+  kind: "leave_loose_faces";
+}
+/**
  * A prep recipe, version 1: its steps, applied in order to the file as uploaded.
  *
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
@@ -338,7 +350,7 @@ export interface PrepRemoved {
   edges: number[];
 }
 /**
- * What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another.
+ * What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change).
  *
  * This interface was referenced by `PrepRecipes`'s JSON-Schema
  * via the `definition` "PrepStepOutcome".
@@ -354,6 +366,7 @@ export interface PrepStepOutcome {
   volumeBefore: number | null;
   volumeAfter: number | null;
   interfaces?: number;
+  leftOut?: number;
 }
 /**
  * Result summary of a prepare job: the model the recipe makes (its counts, size and box; the display mesh's triangles when it was stored, not in a preview) and each step's outcome. A preview's counts are the counts of the preparation the same recipe makes.
@@ -442,7 +455,7 @@ export const validateRecipeVector = validator<RecipeVector>(schema, "RecipeVecto
 export const validateRecipeFingerprint = validator<RecipeFingerprint>(schema, "RecipeFingerprint");
 export const validateRecipeTarget = validator<RecipeTarget>(schema, "RecipeTarget");
 export const validateStepId = validator<StepId>(schema, "StepId");
-export const PrepStepKindValues = ["heal", "split", "imprint", "share_topology", "defeature", "merge_faces", "collapse_edges", "suppress_body", "face_split", "scale"] as const satisfies readonly PrepStepKind[];
+export const PrepStepKindValues = ["heal", "split", "imprint", "share_topology", "defeature", "merge_faces", "collapse_edges", "suppress_body", "face_split", "scale", "leave_loose_faces"] as const satisfies readonly PrepStepKind[];
 export const validatePrepStepKind = validator<PrepStepKind>(schema, "PrepStepKind");
 export const validateHealStep = validator<HealStep>(schema, "HealStep");
 export const validateSplitStep = validator<SplitStep>(schema, "SplitStep");
@@ -454,6 +467,7 @@ export const validateCollapseEdgesStep = validator<CollapseEdgesStep>(schema, "C
 export const validateSuppressBodyStep = validator<SuppressBodyStep>(schema, "SuppressBodyStep");
 export const validateFaceSplitStep = validator<FaceSplitStep>(schema, "FaceSplitStep");
 export const validateScaleStep = validator<ScaleStep>(schema, "ScaleStep");
+export const validateLeaveLooseFacesStep = validator<LeaveLooseFacesStep>(schema, "LeaveLooseFacesStep");
 export const validatePrepStep = validator<PrepStep>(schema, "PrepStep");
 export const validatePrepRecipe = validator<PrepRecipe>(schema, "PrepRecipe");
 export const validatePrepareParams = validator<PrepareParams>(schema, "PrepareParams");

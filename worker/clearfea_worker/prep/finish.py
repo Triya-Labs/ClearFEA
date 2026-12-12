@@ -229,6 +229,7 @@ def finish(job_dir: Path) -> dict[str, Any]:
                 Path(prepared["facts_path"]),
                 float(prepared["facts_scale"]),
                 changed=bool(prepared["changed"]),
+                loose_left_out=bool(prepared.get("loose_left_out")),
             )
             topo.healing = Healing(
                 options=options,
