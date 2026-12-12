@@ -892,7 +892,7 @@ export interface SimulationListResponse {
   simulations: SimulationView[];
 }
 /**
- * Parameters of a mesh job (ADR-028). The worker re-imports the geometry's STEP file with scaling, checks it against topology.json, and meshes it with tetrahedra no larger than size.
+ * Parameters of a mesh job (ADR-028, ADR-223). The worker reads the preparation's model (the geometry's STEP file with scaling, or a recipe's model.brep), checks it against the preparation's topology.json, and meshes it through the engine with tetrahedra no larger than size.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "MeshParams".
@@ -902,6 +902,14 @@ export interface MeshParams {
    * The geometry whose model.step and topology.json the job reads.
    */
   geometryId: string;
+  /**
+   * The preparation of the geometry the mesh is made from (M20.4b, ADR-223); left out by an API from before it.
+   */
+  preparationId?: string;
+  /**
+   * Where a preparation a recipe made keeps its own files, below its geometry's (M20.3c, ADR-224): the job then reads that preparation's model.brep and topology.json, not the geometry's files. Left out for a geometry's first preparation, whose files are the geometry's own.
+   */
+  preparationFolder?: string;
   /**
    * Geometry.OCCScaling of the geometry's topology.json; the re-import must use the same.
    */

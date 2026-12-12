@@ -43,9 +43,21 @@ export function jobFiles(job: Job): JobFile[] {
   if (job.type === "mesh" && target !== null && typeof geometryId === "string") {
     const geometry = (name: GeometryFile) => geometryKey(job.spaceId, geometryId, name);
     const mesh = (name: MeshFile) => meshKey(job.spaceId, target, name);
+    // A preparation a recipe made is meshed from its own model.brep and topology.json (M20.4b,
+    // ADR-223); a first preparation from its geometry's STEP file and topology.json.
+    const folder = job.params?.preparationFolder;
+    const model: JobFile[] =
+      typeof folder === "string"
+        ? [
+            { name: "model.brep", direction: "download", key: preparationKey(job.spaceId, geometryId, folder, "model.brep") },
+            { name: "topology.json", direction: "download", key: preparationKey(job.spaceId, geometryId, folder, "topology.json") },
+          ]
+        : [
+            { name: "model.step", direction: "download", key: geometry("model.step") },
+            { name: "topology.json", direction: "download", key: geometry("topology.json") },
+          ];
     return [
-      { name: "model.step", direction: "download", key: geometry("model.step") },
-      { name: "topology.json", direction: "download", key: geometry("topology.json") },
+      ...model,
       { name: "mesh.bin", direction: "upload", key: mesh("mesh.bin") },
       { name: "display.bin", direction: "upload", key: mesh("display.bin") },
     ];

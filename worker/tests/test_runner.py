@@ -22,11 +22,12 @@ from clearfea_worker.jobs import (
     LOG_STREAM_CHARS,
     JobContext,
 )
-from clearfea_worker.meshing.volume import VolumeMesh, write_volume_mesh
+from clearfea_worker.meshing.volume import VolumeMesh, read_volume_mesh, write_volume_mesh
+from clearfea_worker.prep.preparing import prepare_geometry
 from clearfea_worker.results import read_fields, write_viewer_files
 from clearfea_worker.runner import run_forever, run_job, run_once
 from clearfea_worker.solver import SolverRun
-from clearfea_worker.spec.geometry_schema import ImportResult
+from clearfea_worker.spec.geometry_schema import ImportResult, Topology
 from clearfea_worker.spec.simulation_schema import MeshResult, SolveResult
 
 from .deck_meshes import two_tets
@@ -480,6 +481,87 @@ def test_runs_a_mesh_job_through_its_transfer_urls(tmp_path: Path) -> None:
         assert result.elements > 100
         assert api.uploads[("j1", "mesh.bin")][:4] == b"CFVM"
         assert api.uploads[("j1", "display.bin")][:4] == b"CFDM"
+
+
+def split_block(tmp_path: Path) -> tuple[bytes, bytes]:
+    """The block with a hole, split through its centre by a recipe (M20.3b): the preparation's
+    model.brep and topology.json, as the API stores them in the preparation's folder."""
+    step = block_with_hole(tmp_path / "block.step")
+    import_geometry(step, tmp_path / "import", None)
+    topology = Topology.model_validate_json((tmp_path / "import" / "topology.json").read_bytes())
+    body = topology.bodies[0]
+    assert body.fingerprint is not None
+    target = {"centre": body.fingerprint.centre, "size": body.fingerprint.size, "type": "solid"}
+    recipe = {
+        "version": 1,
+        "steps": [
+            {
+                "id": "split-1",
+                "kind": "split",
+                "body": {"tag": body.tag, "fingerprint": target},
+                "point": list(body.fingerprint.centre),
+                "normal": [1.0, 0.0, 0.0],
+                "keep": "both",
+            }
+        ],
+    }
+    made = prepare_geometry(step, tmp_path / "prepared", None, recipe)
+    assert made.model_path is not None and made.topology_path is not None
+    return made.model_path.read_bytes(), made.topology_path.read_bytes()
+
+
+def test_a_mesh_job_on_a_recipes_preparation_meshes_its_brep(tmp_path: Path) -> None:
+    """The API offers a recipe's preparation as its own model.brep and topology.json (M20.4b,
+    ADR-223): the job meshes the split block's two bodies, not the STEP file's one."""
+    brep, topology = split_block(tmp_path)
+    params = {
+        **mesh_params({"value": 8, "unit": "mm"}),
+        "preparationId": "p2",
+        "preparationFolder": "preparations/j0",
+    }
+    with FakeApi() as api:
+        api.enqueue(
+            "j1",
+            "mesh",
+            params=params,
+            downloads={"model.brep": brep, "topology.json": topology},
+            uploads=("mesh.bin", "display.bin"),
+        )
+        settings = settings_for(api)
+        assert run_once(client_for(settings), settings, HANDLERS) is True
+        job = api.jobs["j1"]
+        assert job["status"] == "succeeded", job.get("outcome")
+        mesh_path = tmp_path / "mesh.bin"
+        mesh_path.write_bytes(api.uploads[("j1", "mesh.bin")])
+        assert len(read_volume_mesh(mesh_path).bodies) == 2
+
+
+def test_a_mesh_job_naming_a_recipes_preparation_without_its_brep_is_a_platform_fault(
+    tmp_path: Path,
+) -> None:
+    step, topology = imported_block(tmp_path)
+    params = {
+        **mesh_params({"value": 8, "unit": "mm"}),
+        "preparationId": "p2",
+        "preparationFolder": "preparations/j0",
+    }
+    with FakeApi() as api:
+        api.enqueue(
+            "j1",
+            "mesh",
+            params=params,
+            downloads={"model.step": step, "topology.json": topology},
+            uploads=("mesh.bin", "display.bin"),
+        )
+        settings = settings_for(api)
+        run_once(client_for(settings), settings, HANDLERS)
+        outcome = api.jobs["j1"]["outcome"]
+        assert (outcome["failureCategory"], outcome["failureCause"]) == (
+            "platform_fault",
+            "bad_params",
+        )
+        assert "offers no model.brep" in outcome["failureMessage"]
+        assert api.uploads == {}
 
 
 def test_a_mesh_size_that_is_far_too_small_is_the_users_fault(tmp_path: Path) -> None:

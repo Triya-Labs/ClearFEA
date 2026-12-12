@@ -420,8 +420,9 @@ export function sameMeshSettings(
 /**
  * Bumped when the mesher changes what the same settings produce, so older meshes stop being reused.
  * 2: mesh.bin keeps the segments along each edge, which supports on edges need (ADR-105).
+ * 3: meshes are made by the meshing engine through the adapter (M20.4b, ADR-223).
  */
-export const MESH_SETTINGS_VERSION = 2;
+export const MESH_SETTINGS_VERSION = 3;
 
 /**
  * The text the mesh-settings hash is taken of (M2.10, ADR-047): everything that decides a mesh,

@@ -1,30 +1,28 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The mesh job's work: re-import, check face identity, mesh, map faces (ADR-023, ADR-028).
+"""The mesh job's own parts: the checks before meshing and ClearFEA's files of a mesh (ADR-023,
+ADR-028; M20.4b, ADR-223).
 
-The geometry is imported exactly as its import job did (``import_options`` with the same
-scaling), and every face (and since M2.8 every edge) is compared with topology.json before
-anything is meshed, so the tags a simulation refers to are the ones that get meshed. Gmsh
-then fills each body with tetrahedra no larger than the global size, smaller near local
-sizes on faces, edges and bodies (M2.8, ADR-045), and every surface triangle is matched to
-the tetrahedron face with the same corner nodes, which gives the face-to-element map in
-mesh.bin (packages/spec/volume-mesh.md). Since version 3 of that file (M20.4a, ADR-212) each
-body is a block of tetrahedra, and the faces where two bodies touch (topology.json's bonds) are
-listed with the side whose mesh is finer. The mesh display file uses the display mesh format.
+Since M20.4b the engine meshes, behind the adapter (`prep/meshing.py`): this module keeps what
+ClearFEA decides and writes itself. Before anything runs, the sizes are checked against the
+preparation's topology (`check_local`, `check_size`); the model read for meshing is compared
+with `topology.json` (`topology_mismatch`), so the tags a simulation refers to are the ones that
+get meshed. From the engine's mesh, every surface triangle is matched to the tetrahedron face
+with the same corner nodes, which gives the face-to-element map in mesh.bin
+(packages/spec/volume-mesh.md); since version 3 of that file (M20.4a, ADR-212) each body is a
+block of tetrahedra, and the faces where two bodies touch (topology.json's bonds) are listed
+with the side whose mesh is finer. The mesh display file uses the display mesh format.
 """
 
-import logging
 import math
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 
-from ..geometry.display import FacePatch, write_display
-from ..geometry.importer import gmsh_session, import_options, software, topology
+from ..geometry.display import FacePatch
 from ..spec.geometry_schema import Topology
 from ..spec.jobs_schema import FailureCategory
 from ..spec.simulation_schema import MeshQuality, MeshResult
-from ..spec.simulation_schema import Software as MeshSoftware
 from ..units import from_si
 from .volume import (
     NODES_PER_ELEMENT,
@@ -32,10 +30,7 @@ from .volume import (
     Interface,
     VolumeMesh,
     finer_face,
-    write_volume_mesh,
 )
-
-log = logging.getLogger(__name__)
 
 #: Re-imports of the same file with the same versions agree exactly (ADR-023); this is
 #: the M1.1 spike's tolerance, relative to the face area and to the model size.
@@ -53,10 +48,6 @@ ELEMENTS_PER_SIZE_CUBED = 6.0
 #: is the local size plus GROWTH * d, up to the global size, so neighbouring elements differ
 #: by about 20 percent (ADR-045).
 GROWTH = 0.2
-
-#: Distance field samples per face or edge direction: about two per local element over the
-#: entity's extent, within these bounds (Gmsh's default is 20).
-SAMPLING_MIN, SAMPLING_MAX = 20, 400
 
 #: Gmsh element types: tetrahedra and the triangles on their faces, by element order.
 _TETRAHEDRON = {1: 4, 2: 11}
@@ -257,64 +248,6 @@ def check_size(
     )
 
 
-def mesh_options(gmsh: ModuleType, size: float, order: int) -> None:
-    """The global size: no sizes from CAD points or curvature, so the size means what it says."""
-    gmsh.option.setNumber("Mesh.MeshSizeMax", size)
-    gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 0)
-    gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
-    gmsh.option.setNumber("Mesh.ElementOrder", order)
-    # Mid-edge nodes of second-order elements lie on the curved CAD faces.
-    gmsh.option.setNumber("Mesh.SecondOrderLinear", 0)
-
-
-def _sampling(gmsh: ModuleType, dim: int, tags: tuple[int, ...], size: float) -> int:
-    extent = 0.0
-    for tag in tags:
-        box = gmsh.model.getBoundingBox(dim, tag)
-        extent = max(extent, math.dist(box[:3], box[3:]))
-    return min(max(math.ceil(2 * extent / size) + 1, SAMPLING_MIN), SAMPLING_MAX)
-
-
-def local_size_fields(gmsh: ModuleType, size: float, local: tuple[LocalSize, ...]) -> None:
-    """Local sizes as Gmsh background fields, the smallest winning (ADR-045).
-
-    A face or edge gets a Distance field and a Threshold on it: the local size on the entity,
-    growing by GROWTH per unit of distance up to the global size. A body gets a Constant
-    field of its size inside it and on its boundary. Without local sizes no field is set, so
-    meshes made with only a global size are the ones M1.6 made.
-    """
-    if not any(item.tags for item in local):
-        return
-    field = gmsh.model.mesh.field
-    fields = []
-    for item in local:
-        tags = list(item.tags)
-        if not tags:
-            continue
-        if item.scope == "bodies":
-            f = field.add("Constant")
-            field.setNumbers(f, "VolumesList", tags)
-            field.setNumber(f, "VIn", item.size)
-            field.setNumber(f, "VOut", size)
-            field.setNumber(f, "IncludeBoundary", 1)
-            fields.append(f)
-            continue
-        dim = 2 if item.scope == "faces" else 1
-        distance = field.add("Distance")
-        field.setNumbers(distance, "SurfacesList" if dim == 2 else "CurvesList", tags)
-        field.setNumber(distance, "Sampling", _sampling(gmsh, dim, item.tags, item.size))
-        threshold = field.add("Threshold")
-        field.setNumber(threshold, "InField", distance)
-        field.setNumber(threshold, "SizeMin", item.size)
-        field.setNumber(threshold, "SizeMax", size)
-        field.setNumber(threshold, "DistMin", 0)
-        field.setNumber(threshold, "DistMax", (size - item.size) / GROWTH)
-        fields.append(threshold)
-    smallest = field.add("Min")
-    field.setNumbers(smallest, "FieldsList", fields)
-    field.setAsBackgroundMesh(smallest)
-
-
 def quality(gmsh: ModuleType) -> MeshQuality:
     """The mesh's quality summary: element shape (gamma) and the smallest scaled Jacobian."""
     shapes: list[float] = []
@@ -439,85 +372,26 @@ def mesh_geometry(
     unit: str,
     order: int,
     local: tuple[LocalSize, ...] = (),
+    model: Path | None = None,
 ) -> MeshOutput:
-    """Meshes ``step`` with a global ``size`` and ``local`` sizes in metres; writes mesh.bin
-    and display.bin.
+    """Meshes the geometry of ``step`` with a global ``size`` and ``local`` sizes in metres
+    through the engine (`prep/meshing.py`); writes mesh.bin and display.bin.
 
-    ``unit`` is the unit the user entered the size in, used only in messages. Raises
-    MeshFailure when the mesh cannot be made.
+    ``reference`` is the preparation's topology.json; ``model`` a prepare job's model.brep, when
+    the preparation is one a recipe made (the STEP file is then not read). ``unit`` is the unit the
+    user entered the size in, used only in messages. Raises MeshFailure when the mesh cannot be
+    made, and the adapter's own exceptions when ClearFEA is at fault.
     """
-    check_local(reference, size, unit, local)
-    check_size(reference, size, unit, local)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    with gmsh_session() as gmsh:
-        import_options(gmsh, scaling)
+    from ..prep.meshing import mesh_preparation
 
-        def read() -> None:
-            gmsh.model.occ.importShapes(str(step))
-            gmsh.model.occ.synchronize()
-
-        read()
-        if reference.healing is not None:
-            # The import healed the model with the options the user chose (M20.2b): heal this
-            # copy the same way, so that it is the model topology.json describes.
-            from ..prep.healing import heal_like_the_import
-
-            def reimport() -> None:
-                gmsh.clear()
-                read()
-
-            heal_like_the_import(gmsh, reference.healing.options, reimport)
-        mismatch = topology_mismatch(reference, topology(gmsh, reference.unit, scaling))
-        if mismatch:
-            raise MeshFailure(
-                "platform_fault",
-                "topology_mismatch",
-                f"Faces {mismatch} differ from topology.json after re-import.",
-            )
-        mesh_options(gmsh, size, order)
-        local_size_fields(gmsh, size, local)
-        try:
-            gmsh.model.mesh.generate(3)
-        except Exception as error:
-            log.info("Gmsh could not mesh %s: %s", step, error)
-            raise MeshFailure(
-                "user_fault",
-                "mesher_failed",
-                f"Gmsh could not mesh the part with a mesh size of {_length(size, unit)}. "
-                "Try a smaller mesh size; if that fails too, the geometry may have faces "
-                "that are broken or very small, which you can repair in your CAD system.",
-            ) from None
-        inverted = _inverted(gmsh)
-        if inverted:
-            raise MeshFailure(
-                "user_fault",
-                "inverted_elements",
-                f"The mesh has {inverted} distorted elements that the solver cannot use. "
-                f"Try a smaller mesh size than {_length(size, unit)}.",
-            )
-        elements = len(gmsh.model.mesh.getElementsByType(_TETRAHEDRON[order])[0])
-        if elements > MAX_ELEMENTS:
-            raise MeshFailure(
-                "user_fault",
-                "mesh_too_large",
-                f"The mesh has {elements:,} elements, more than the {MAX_ELEMENTS:,} ClearFEA "
-                "can mesh. Make the mesh sizes larger.",
-            )
-        summary = quality(gmsh)
-        mesh, patches = _volume_mesh(gmsh, order)
-        mesh = replace(mesh, interfaces=interfaces(mesh, reference))
-        versions = software(gmsh)
-    mesh_path = out_dir / "mesh.bin"
-    write_volume_mesh(mesh_path, mesh)
-    display_path = out_dir / "display.bin"
-    triangles = write_display(display_path, patches)
-    result = MeshResult(
+    return mesh_preparation(
+        model or step,
+        reference,
+        out_dir,
+        prepared=model is not None,
+        scaling=scaling,
+        size=size,
+        unit=unit,
         order=order,
-        nodes=mesh.node_count,
-        elements=mesh.element_count,
-        surface_triangles=triangles,
-        edges=len(mesh.edges),
-        quality=summary,
-        software=MeshSoftware(gmsh=versions.gmsh, occt=versions.occt),
+        local=local,
     )
-    return MeshOutput(result, mesh_path, display_path)

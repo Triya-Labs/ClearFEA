@@ -506,18 +506,20 @@ export async function copyExample(
         ]
       : []),
     // A ready mesh made by no job of the user's: the copy's mesh, reused by a later mesh request of
-    // the same settings on the copy's geometry as any mesh of theirs would be.
+    // the same settings on the copy's preparation as any mesh of theirs would be.
     db
       .prepare(
-        `INSERT INTO meshes (id, owner_id, space_id, geometry_id, size, element_order, local_sizes, status, node_count,
-                             element_count, quality, settings_hash, edge_count, job_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, NULL)`,
+        `INSERT INTO meshes (id, owner_id, space_id, geometry_id, preparation_id, size, element_order, local_sizes, status,
+                             node_count, element_count, quality, settings_hash, edge_count, job_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, NULL)`,
       )
       .bind(
         ids.mesh,
         userId,
         space,
         ids.geometry,
+        // The copy of the preparation the example's mesh was made from (ADR-223).
+        preparationIds.get(mesh.preparationId ?? "") ?? null,
         JSON.stringify(mesh.size),
         mesh.order,
         JSON.stringify(mesh.local),

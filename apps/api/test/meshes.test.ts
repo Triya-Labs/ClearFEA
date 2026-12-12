@@ -489,11 +489,111 @@ describe("reusing a mesh by its settings hash (M2.10)", () => {
   it("never finds another user's mesh", async () => {
     const id = await simulation();
     await requestMesh(id);
-    const hash = await env.DB.prepare("SELECT settings_hash AS h FROM meshes").first<{ h: string }>();
+    const hash = await env.DB.prepare("SELECT settings_hash AS h, preparation_id AS p FROM meshes").first<{ h: string; p: string }>();
     expect(hash?.h).toMatch(/^[0-9a-f]{64}$/);
     const bobRow = await env.DB.prepare("SELECT id FROM users WHERE login = 'bob'").first<{ id: string }>();
-    expect(await findReusableMesh(env.DB, bobRow?.id ?? "", hash?.h ?? "")).toBeNull();
-    expect(await findReusableMesh(env.DB, aliceId, hash?.h ?? "")).not.toBeNull();
+    expect(await findReusableMesh(env.DB, bobRow?.id ?? "", hash?.p ?? "", hash?.h ?? "")).toBeNull();
+    expect(await findReusableMesh(env.DB, aliceId, hash?.p ?? "", hash?.h ?? "")).not.toBeNull();
+  });
+});
+
+describe("a mesh belongs to a preparation (M20.4b, ADR-223)", () => {
+  /** A second preparation of the simulation's geometry, made by hand as a prepare job's result will be. */
+  async function secondPreparation(simulationId: string, folder: string | null = null): Promise<string> {
+    const id = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO preparations (id, owner_id, space_id, geometry_id, number, recipe, folder)
+       SELECT ?, owner_id, space_id, geometry_id, 2, '{"version":1,"steps":[]}', ? FROM simulations WHERE id = ?`,
+    )
+      .bind(id, folder, simulationId)
+      .run();
+    return id;
+  }
+  const preparationOf = async (table: "meshes" | "simulations", id: string) =>
+    (await env.DB.prepare(`SELECT preparation_id AS p FROM ${table} WHERE id = ?`).bind(id).first<{ p: string | null }>())?.p;
+  const moveTo = (simulationId: string, preparationId: string) =>
+    env.DB.prepare("UPDATE simulations SET preparation_id = ? WHERE id = ?").bind(preparationId, simulationId).run();
+
+  it("is made from the simulation's preparation", async () => {
+    const id = await simulation({ value: 4, unit: "mm" });
+    const made = await meshOf(await requestMesh(id));
+    const preparation = await preparationOf("simulations", id);
+    expect(preparation).toEqual(expect.any(String));
+    expect(await preparationOf("meshes", made.id)).toBe(preparation);
+    // A first preparation's job names it and reads the geometry's own files.
+    const job = await claim();
+    expect(job.params).toMatchObject({ preparationId: preparation });
+    expect(job.params).not.toHaveProperty("preparationFolder");
+    expect(job.transfers.map((t) => t.name).slice(0, 2)).toEqual(["model.step", "topology.json"]);
+  });
+
+  it("is reused only on the same preparation, and is out of date for a run on another", async () => {
+    const id = await simulation({ value: 4, unit: "mm" });
+    const imported = await preparationOf("simulations", id);
+    const first = await meshOf(await requestMesh(id));
+    await runMesh();
+    expect((await call("GET", `/api/simulations/${id}/estimate`, { cookie: alice })).status).toBe(200);
+
+    // The simulation is set up on another preparation of the same geometry: its mesh no longer runs.
+    const prepared = await secondPreparation(id);
+    await moveTo(id, prepared);
+    const estimate = await call("GET", `/api/simulations/${id}/estimate`, { cookie: alice });
+    expect(estimate.status).toBe(409);
+    expect(await estimate.json()).toEqual({
+      error: "The model was prepared again after the mesh was made. Generate the mesh again, then run.",
+    });
+
+    // The same settings on the other preparation make another mesh, with a job of its own.
+    const again = await requestMesh(id);
+    expect(again.status).toBe(201);
+    const second = await meshOf(again);
+    expect(second.id).not.toBe(first.id);
+    expect(await preparationOf("meshes", second.id)).toBe(prepared);
+    await runMesh();
+    expect(await count("jobs")).toBe(2);
+
+    // Back on the model as imported, its own mesh is reused.
+    await moveTo(id, imported ?? "");
+    const back = await requestMesh(id);
+    expect(back.status).toBe(200);
+    expect((await meshOf(back)).id).toBe(first.id);
+    expect(await count("jobs")).toBe(2);
+  });
+
+  it("is made from a recipe's preparation's own model.brep and topology.json (M20.3c's folder)", async () => {
+    const id = await simulation({ value: 4, unit: "mm" });
+    const folder = "preparations/prepare-job-1";
+    const prepared = await secondPreparation(id, folder);
+    const row = await env.DB.prepare("SELECT geometry_id AS g FROM simulations WHERE id = ?").bind(id).first<{ g: string }>();
+    const geometryId = row?.g ?? "";
+    const own = { ...TOPOLOGY, bodies: [...TOPOLOGY.bodies, { tag: 2, volume: 1e-4, faces: [] }] };
+    await env.FILES.put(`owners/${aliceId}/geometries/${geometryId}/${folder}/topology.json`, JSON.stringify(own));
+    await env.FILES.put(`owners/${aliceId}/geometries/${geometryId}/${folder}/model.brep`, "DBRep_DrawableShape");
+    await moveTo(id, prepared);
+
+    await meshOf(await requestMesh(id));
+    const job = await claim();
+    expect(job.params).toMatchObject({ geometryId, preparationId: prepared, preparationFolder: folder });
+    expect(job.transfers.map((t) => `${t.direction} ${t.name}`)).toEqual([
+      "download model.brep",
+      "download topology.json",
+      "upload mesh.bin",
+      "upload display.bin",
+    ]);
+    const topology = await call("GET", transferPath(job, "topology.json", "download"), { token: TOKEN });
+    expect(await topology.json()).toEqual(own);
+    const model = await call("GET", transferPath(job, "model.brep", "download"), { token: TOKEN });
+    expect(await model.text()).toBe("DBRep_DrawableShape");
+  });
+
+  it("is never reused for a simulation that earlier code made without a preparation", async () => {
+    const id = await simulation({ value: 4, unit: "mm" });
+    await meshOf(await requestMesh(id));
+    await runMesh();
+    await env.DB.prepare("UPDATE simulations SET preparation_id = NULL WHERE id = ?").bind(id).run();
+    const again = await requestMesh(id);
+    expect(again.status).toBe(201);
+    expect(await preparationOf("meshes", (await meshOf(again)).id)).toBeNull();
   });
 });
 
