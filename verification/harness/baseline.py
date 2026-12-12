@@ -223,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--summary", type=Path, help="append the table and findings here")
     parser.add_argument("--write", action="store_true", help="write these sections as the baseline")
     parser.add_argument("--run", default="", help="with --write: the address of the run")
-    args = parser.parse_args(argv)
+    args = parser.parse_intermixed_args(argv)  # folders before and after --light
 
     baseline = json.loads(args.baseline.read_text()) if args.baseline.exists() else {}
     light = None

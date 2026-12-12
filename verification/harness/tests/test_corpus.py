@@ -298,3 +298,5 @@ def test_a_pass_stopped_part_way_is_worse_and_never_written(tmp_path):
     )
     assert "stopped after 0 of 55 files" in baseline.stopped(baseline.load(light), "light")
     assert baseline.main(args) == 1
+    # The folders may stand on both sides of --light, as the documents write the command.
+    assert baseline.main(["--light", str(light), str(full), "--baseline", str(file)]) == 1
