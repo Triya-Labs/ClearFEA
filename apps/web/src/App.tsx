@@ -7,6 +7,7 @@ import {
   supportEdges,
   type ExampleCopyResponse,
   type GeometryView,
+  type HealingOptions,
   type IsotropicMaterial,
   type ProjectJob,
   type LocalMeshScope,
@@ -35,6 +36,9 @@ import { fetchSession, signOut } from "./api/session";
 import { UsagePage } from "./billing/UsagePage";
 import { ProfilePage } from "./profile/ProfilePage";
 import { GeometryPanel } from "./geometry/GeometryPanel";
+import { GeometryCheckPanel, HealingOptionsPanel, ReimportPanel, SmallFeaturesPanel } from "./geometry/CheckPanels";
+import { facesOf as targetFaces, issuesOf, NO_HEALING, simulationBlock, type Target } from "./geometry/check";
+import { fetchTopology } from "./api/geometries";
 import type { StepPreview } from "./geometry/stepPreview";
 import { type FirstRun, HomePage } from "./home/HomePage";
 import { VisitorHome } from "./home/VisitorHome";
@@ -46,7 +50,7 @@ import { advancedChanges, DEFAULT_MODE, ModeContext, modeOf } from "./commands/m
 import { choiceOf } from "./commands/search";
 import { type SelectionFilter, takesOf } from "./commands/selection";
 import type { RegistryEntry, WorkbenchContext, Workspace } from "./commands/types";
-import { placeOf, workspaceEntry, workspaceMarks, workspaceOfKey } from "./commands/workspaces";
+import { GEOMETRY_PANELS, placeOf, workspaceEntry, workspaceMarks, workspaceOfKey } from "./commands/workspaces";
 import { AppHeader, WorkspaceSwitcher } from "./layout/AppHeader";
 import { CommandSearch, CommandSearchButton } from "./layout/CommandSearch";
 import { Dock, type DockTab, MessagePop, usePoppedMessages } from "./layout/Dock";
@@ -61,7 +65,7 @@ import { useResultCommands } from "./layout/ResultRibbon";
 import { type Reveal, Ribbon } from "./layout/Ribbon";
 import { useToast } from "./ui/Toasts";
 import { SettingsPanel } from "./layout/SettingsPanel";
-import { geometryMarks, SimulationTree } from "./layout/SimulationTree";
+import { geometryStatusOf, SimulationTree } from "./layout/SimulationTree";
 import { engineText, selectionText, StatusBar } from "./layout/StatusBar";
 import { type Theme, useTheme } from "./layout/theme";
 import { type ResultPanel, Viewer, type ViewerBodies, type ViewerCapture, type ViewerTools } from "./layout/Viewer";
@@ -170,6 +174,10 @@ const NODE_NAMES: Readonly<Record<string, string>> = {
   geometry: "Geometry",
   coordinates: "Coordinate systems",
   mesh: "Mesh",
+  check: "Check geometry",
+  small: "Small features",
+  healing: "Healing options",
+  reimport: "Re-import with options",
 };
 
 /** The group a material, support or load belongs to, or null when the id names none. */
@@ -662,6 +670,10 @@ function Workbench({
   const [findAsked, setFindAsked] = useState(0);
   const [dockOpen, setDockOpen] = useState(false);
   const [dockTab, setDockTab] = useState<DockTab>("messages");
+  // The healing options the next upload takes (SPEC 3.1, M20.10a), and those a check row's action
+  // turns on in Re-import with options.
+  const [uploadHealing, setUploadHealing] = useState<HealingOptions>(NO_HEALING);
+  const [reimportPreset, setReimportPreset] = useState<Partial<HealingOptions>>({});
   const [resultChoice, setResultChoice] = useState<ResultChoice>({
     quantity: "vonMises",
     deformation: "auto",
@@ -915,6 +927,15 @@ function Workbench({
     () => (setup.kind === "open" ? labelBodies(setup.topology, setup.spec.bodies) : new Map<number, string>()),
     [setup],
   );
+  // The model as imported of the geometry shown, which the geometry check reads (M20.10a), and
+  // what its bodies are called before a setup names them.
+  const geometryTopology = setup.kind === "open" || setup.kind === "absent" ? setup.topology : null;
+  const checkLabels = useMemo(
+    () => (setup.kind === "open" ? bodyLabels : geometryTopology === null ? new Map<number, string>() : labelBodies(geometryTopology)),
+    [setup.kind, bodyLabels, geometryTopology],
+  );
+  // An error of the geometry check stops a new simulation on it (SPEC 3.2).
+  const newSimulationBlock = simulationBlock(geometryTopology);
   // Each face's box, for a body's box in its panel (M20.10e).
   const faceBoxes = useMemo(
     () => (setup.kind === "open" ? new Map(setup.topology.faces.map((face) => [face.tag, face.bbox] as const)) : new Map<number, readonly number[]>()),
@@ -1090,11 +1111,93 @@ function Workbench({
 
   async function start() {
     if (readOnly) return setPrompt("edit");
+    if (newSimulationBlock !== null) return;
     const created = await simulation.start();
     if (created !== null) opened(created);
   }
 
+  /** Shows what a finding of the geometry check names (M20.10a): its faces, its bodies' faces and its edges. */
+  function showTarget(target: Target) {
+    if (geometryTopology === null) return;
+    setSelection(new Set(targetFaces(target, geometryTopology)));
+    setEdgeSelection(new Set(target.edges));
+  }
+
+  /** The panels of the geometry shown: Check geometry, Small features and the healing (M20.10a). */
+  function geometryPanel(item: string): ReactNode {
+    if (item === "healing") {
+      return (
+        <HealingOptionsPanel
+          topology={geometryTopology}
+          next={uploadHealing}
+          onNextChange={setUploadHealing}
+          onUpload={() => (readOnly ? setPrompt("edit") : openItem("geometry"))}
+          onReimport={
+            geometryTopology === null || readOnly
+              ? null
+              : () => {
+                  setReimportPreset({});
+                  openItem("reimport");
+                }
+          }
+        />
+      );
+    }
+    if (geometryTopology === null || geometry === null) {
+      return (
+        <section className="setup-panel" aria-label="Geometry not ready">
+          <h2 className="pane-title">{NODE_NAMES[item] ?? "Geometry"}</h2>
+          <p className="field-hint">Upload a STEP file and confirm its length unit first: the checks are made on the imported model.</p>
+        </section>
+      );
+    }
+    if (item === "check") {
+      return (
+        <GeometryCheckPanel
+          topology={geometryTopology}
+          labels={checkLabels}
+          onShow={showTarget}
+          onAction={(action) => {
+            if (action.kind === "unavailable") return;
+            if (readOnly) return setPrompt("edit");
+            if (action.kind === "reupload") return openItem("geometry");
+            setReimportPreset(action.options);
+            openItem("reimport");
+          }}
+        />
+      );
+    }
+    if (item === "small") return <SmallFeaturesPanel topology={geometryTopology} onShow={showTarget} />;
+    if (readOnly) {
+      return (
+        <section className="setup-panel" aria-label="Re-import with options">
+          <h2 className="pane-title">Re-import with options</h2>
+          <p className="field-hint">Copy this example to your projects to import it again with other healing options.</p>
+        </section>
+      );
+    }
+    return (
+      <ReimportPanel
+        key={geometry.id}
+        geometryId={geometry.id}
+        topology={geometryTopology}
+        preset={reimportPreset}
+        onShow={showTarget}
+        onSignedOut={signedOut}
+      />
+    );
+  }
+
+  /** Why a new simulation on a geometry of the project cannot be set up, or null (SPEC 3.2). */
+  async function blockOf(id: string): Promise<string | null> {
+    if (id === geometry?.id) return newSimulationBlock;
+    if (readOnly) return null;
+    const read = await fetchTopology(id);
+    return read.kind === "ok" ? simulationBlock(read.value) : null;
+  }
+
   function settings() {
+    if (GEOMETRY_PANELS.includes(selected)) return geometryPanel(selected);
     if (selected === "simulations") {
       return (
         <SimulationsPanel
@@ -1102,6 +1205,7 @@ function Workbench({
           simulations={simulationList}
           geometries={geometries}
           shownGeometryId={shownGeometryId ?? null}
+          blockOf={blockOf}
           onOpen={(id) => pickSimulation(id)}
           onCreated={(created) => {
             opened(created);
@@ -1721,7 +1825,7 @@ function Workbench({
   const marks = workspaceMarks(
     treeStatuses,
     spec,
-    geometry === null ? null : { mark: geometryMarks[geometry.status], notes: geometry.status === "failed" && geometry.problem ? [geometry.problem] : [] },
+    geometry === null ? null : geometryStatusOf(geometry, newSimulationBlock),
   );
   const triad = spec === null ? null : shownTriad(spec, selected);
   // What the open panel takes from the viewer, which decides the selection filters that apply.
@@ -1874,6 +1978,7 @@ function Workbench({
         selected={showGeometry ? "geometry" : selected}
         onSelect={select}
         onStart={start}
+        startBlock={newSimulationBlock}
         starting={simulation.starting}
         startProblem={simulation.startProblem}
         findAsked={findAsked}
@@ -1956,6 +2061,8 @@ function Workbench({
             }}
             refresh={geometryRefresh}
             onPreview={setStepPreview}
+            healing={uploadHealing}
+            onHealingOptions={() => openItem("healing")}
             onReadOnly={readOnly ? () => setPrompt("edit") : undefined}
           />
           {showGeometry && !readOnly && <TestJobs onSignedOut={signedOut} />}
@@ -1970,6 +2077,12 @@ function Workbench({
         messages={messages}
         onGoTo={goTo}
         log={run === null ? null : { title: `${runName(run)} solver log`, text: runs.log }}
+        issues={issuesOf(geometryTopology)}
+        onShowIssue={showTarget}
+        onOpenCheck={() => {
+          select("check");
+          setSettingsShown(true);
+        }}
       />
       {!(dockOpen && dockTab === "messages") && (
         <MessagePop

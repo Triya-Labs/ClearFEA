@@ -2,17 +2,19 @@
 // The bottom dock (SPEC 13.1, M19.2c, ADR-180): Messages and Log, under the viewer, folded to its
 // tabs until it is opened. Messages lists what the pre-run checks and the project's jobs report
 // (`messages.ts`), with a count per kind, a filter per kind and "Go to object", which opens the
-// tree node a message names. Log is the solver log of the run open. Statistics, Quality and
-// Issues join it with the tasks that build them (M20.9, M20.10).
+// tree node a message names. Log is the solver log of the run open. Issues (M20.10a) lists what
+// the geometry check found in the geometry shown, each shown in the viewer by a click. Statistics
+// and Quality join it with the tasks that build them (M20.9).
 //
 // A message a job brings pops over the status bar for 5 s and then stays as the status bar's
 // count (`usePoppedMessages`, `MessagePop`).
 
 import { ChevronDown, ChevronUp, CircleX, Info, TriangleAlert, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Issue, Target } from "../geometry/check";
 import { type Counts, countsOf, type Message, newMessages, SEVERITIES, type Severity, severityName } from "./messages";
 
-export type DockTab = "messages" | "log";
+export type DockTab = "messages" | "issues" | "log";
 
 /** How long a new message stays up before it folds into the status bar's count. */
 export const POP_MS = 5000;
@@ -35,6 +37,9 @@ export function Dock({
   messages,
   onGoTo,
   log,
+  issues = [],
+  onShowIssue = () => {},
+  onOpenCheck = () => {},
 }: {
   open: boolean;
   tab: DockTab;
@@ -44,8 +49,15 @@ export function Dock({
   onGoTo: (message: Message) => void;
   /** The open run's log, or null when no run is open. */
   log: DockLog;
+  /** What the geometry check found in the geometry shown (M20.10a). */
+  issues?: readonly Issue[];
+  /** Shows an issue's bodies, faces and edges in the viewer. */
+  onShowIssue?: (target: Target) => void;
+  /** Opens Check geometry, with the actions. */
+  onOpenCheck?: () => void;
 }) {
   const counts = countsOf(messages);
+  const issueCounts = countsOf(issues);
   const tabButton = (id: DockTab, label: ReactNode, name: string) => (
     <button
       type="button"
@@ -82,6 +94,21 @@ export function Dock({
             </>,
             `Messages, ${messages.length}`,
           )}
+          {tabButton(
+            "issues",
+            <>
+              <span>Issues</span>
+              {SEVERITIES.map((s) =>
+                issueCounts[s] > 0 ? (
+                  <span key={s} className={`dock-count dock-count-${s}`}>
+                    <SeverityIcon severity={s} size={13} />
+                    {issueCounts[s]}
+                  </span>
+                ) : null,
+              )}
+            </>,
+            `Issues, ${issues.length}`,
+          )}
           {tabButton("log", <span>Log</span>, "Log")}
         </div>
         <button
@@ -96,6 +123,7 @@ export function Dock({
         </button>
       </div>
       {open && tab === "messages" && <MessagesPane messages={messages} counts={counts} onGoTo={onGoTo} />}
+      {open && tab === "issues" && <IssuesPane issues={issues} onShow={onShowIssue} onOpenCheck={onOpenCheck} />}
       {open && tab === "log" && <LogPane log={log} />}
     </section>
   );
@@ -157,6 +185,61 @@ function MessagesPane({ messages, counts, onGoTo }: { messages: readonly Message
                 <td>
                   <button type="button" className="link-button" title={`Open ${m.object}`} onClick={() => onGoTo(m)}>
                     Go to object
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function IssuesPane({
+  issues,
+  onShow,
+  onOpenCheck,
+}: {
+  issues: readonly Issue[];
+  onShow: (target: Target) => void;
+  onOpenCheck: () => void;
+}) {
+  return (
+    <div className="dock-panel" id="dock-panel-issues" role="tabpanel" aria-labelledby="dock-tab-issues">
+      {issues.length === 0 ? (
+        <p className="dock-empty">No issues. What the geometry check finds in the geometry shown is listed here.</p>
+      ) : (
+        <table className="dock-messages" aria-label="Issues">
+          <thead>
+            <tr>
+              <th scope="col">
+                <span className="visually-hidden">Kind</span>
+              </th>
+              <th scope="col">Issue</th>
+              <th scope="col">Check</th>
+              <th scope="col">
+                <span className="visually-hidden">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {issues.map((issue) => (
+              <tr key={issue.id} className={`dock-message dock-message-${issue.severity}`}>
+                <td>
+                  <SeverityIcon severity={issue.severity} />
+                  <span className="visually-hidden">{severityName(issue.severity)}</span>
+                </td>
+                <td>{issue.text}</td>
+                <td className="dock-source">{issue.checkName}</td>
+                <td>
+                  {issue.target.bodies.length + issue.target.faces.length + issue.target.edges.length > 0 && (
+                    <button type="button" className="link-button" onClick={() => onShow(issue.target)}>
+                      Show
+                    </button>
+                  )}{" "}
+                  <button type="button" className="link-button" onClick={onOpenCheck}>
+                    Check geometry
                   </button>
                 </td>
               </tr>
