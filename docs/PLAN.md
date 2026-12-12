@@ -756,7 +756,7 @@ For every task of this milestone:
   - Implements: SPEC 3.3 (split body by plane, keep one or both sides; imprint, automatic on import with its tolerance, reporting the interfaces found; suppress, left out of mesh and solve), 3.8 rule 4 (a preview with before and after counts), 13.3 (Geometry / Prepare). Each applied step makes a new preparation through M20.3c's routes.
   - Exit: unit tests for each panel's preview and apply; a suppressed body shows the suppressed mark and is in no mesh and no run; `make e2e` green.
   - Waits for: M20.10b.
-- [ ] M20.10d **Saved selections.**
+- [x] M20.10d **Saved selections.** Done 2026-12-12 (ADR-231).
   - Changes: `packages/spec/schemas/simulation.schema.json` (saved selections; bottleneck: the shared schemas), `apps/web/src/commands/`, a saved-selections panel, `apps/web/src/setup/fields.tsx` (scoping by a saved selection), `apps/web/src/viewer/expand.ts`.
   - Implements: SPEC 3.3 (saved selections panel: name, type, count, area or length, Manual or Imported; used as scoping everywhere), 3.1 (`NS_` tags become saved selections), 13.3 (Geometry / Selections: Saved selection, From CAD names), 13.10 (N), 2.1 (the Saved selections node). Also "same fillet radius" for expand selection, on the radius per face of M20.2a (ADR-173 item 3), and the Invert button shown only in Advanced mode, as its entry's level says.
   - Exit: unit tests for each column, for a load scoped by a saved selection, for `NS_` names, for same fillet radius on a filleted block, and for Invert in Simple mode; `make e2e` green.

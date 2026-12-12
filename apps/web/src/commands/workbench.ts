@@ -341,6 +341,36 @@ const geometryPanel = (
     run: ({ onOpen }) => onOpen(item),
   });
 
+// Saved selections (M20.10d, ADR-231): Saved selection saves what the viewer has selected, and N
+// does the same; From CAD names makes one of each NS_ name of the CAD file. Both need the setup,
+// which holds the saved selections.
+const savedSelection = command({
+  id: "geometry.selection",
+  name: "Saved selection",
+  tooltip: "Save the faces, edges or bodies selected in the viewer under a name, to scope supports, loads and mesh sizes with",
+  icon: BookmarkPlus,
+  level: 1,
+  workspace: "prepare",
+  tab: "Geometry",
+  group: "Selections",
+  shortcut: "N",
+  state: ({ open, selected }) => ({ disabled: !open, active: selected === "selections" }),
+  run: ({ onSaveSelection }) => onSaveSelection(),
+});
+
+const cadNames = command({
+  id: "geometry.cadnames",
+  name: "From CAD names",
+  tooltip: "A saved selection of each name the CAD file gives as NS_<name> to bodies or faces",
+  icon: Tags,
+  level: 1,
+  workspace: "prepare",
+  tab: "Geometry",
+  group: "Selections",
+  state: ({ open }) => ({ disabled: !open }),
+  run: ({ onCadSelections }) => onCadSelections(),
+});
+
 const checkGeometry = geometryPanel(
   "geometry.check",
   "check",
@@ -593,8 +623,8 @@ const PREPARE: readonly WorkbenchCommand[] = [
   planned(GEOMETRY_PREPARE, { id: "geometry.midsurface", name: "Mid-surface", icon: Layers3, block: "Code_Aster block" }),
   planned(GEOMETRY_PREPARE, { id: "geometry.fasteners", name: "Fasteners", icon: Wrench, block: "nonlinear block" }),
   planned(GEOMETRY_PREPARE, { id: "geometry.replace", name: "Replace geometry", icon: Replace, block: "templates block" }),
-  notYet(GEOMETRY_SELECTIONS, { id: "geometry.selection", name: "Saved selection", icon: BookmarkPlus }),
-  notYet(GEOMETRY_SELECTIONS, { id: "geometry.cadnames", name: "From CAD names", icon: Tags }),
+  savedSelection,
+  cadNames,
   planned(GEOMETRY_SELECTIONS, { id: "geometry.criteria", name: "Criteria selection", icon: ListFilter, block: "Phase 1" }),
   door({
     id: "geometry.coordinates",

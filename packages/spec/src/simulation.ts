@@ -20,8 +20,10 @@ import type {
   SimulationSpec,
   Support,
 } from "./generated/simulation";
+import type { Topology } from "./generated/geometry";
 import { systemAxes } from "./coordinates";
 import { lengthPoint, type MeshSizingSet, meshSizingSet, PRESET_SETTINGS } from "./meshSizing";
+import { savedSelections, selectionProblems, withCadSelections } from "./selections";
 import { unitsTable } from "./units";
 
 /**
@@ -40,6 +42,8 @@ export interface TopologyTags {
    * area (m²) and largest gap (m) where known. Absent for geometries imported before M4.2.
    */
   bonds?: readonly TopologyBondTags[];
+  /** The CAD file's NS_ names (SPEC 3.1; M20.10d, ADR-231), which a new setup starts with as saved selections. */
+  namedSelections?: Topology["namedSelections"];
 }
 
 /** A candidate bond as topology.json lists it (M4.2): two faces, smaller tag first, and their bodies. */
@@ -512,7 +516,7 @@ export function hasTemperatureChange(spec: SimulationSpec): boolean {
 
 /** A new, empty spec for a geometry: every body and every candidate bond listed, nothing else set. */
 export function emptySimulationSpec(geometryId: string, topology: TopologyTags): SimulationSpec {
-  return {
+  const spec: SimulationSpec = {
     version: 1,
     analysis: "linear_static",
     geometryId,
@@ -527,6 +531,8 @@ export function emptySimulationSpec(geometryId: string, topology: TopologyTags):
       ? {}
       : { bonds: topology.bonds.map((b) => ({ faces: [b.faces[0], b.faces[1]], status: "detected" as const })) }),
   };
+  // The CAD file's NS_ names become saved selections (SPEC 3.1; M20.10d, ADR-231).
+  return withCadSelections(spec, topology).spec;
 }
 
 /** Each quantity kind a spec field uses, as a message names it ("not a length unit"). */
@@ -691,6 +697,7 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
     ...(spec.coordinateSystems ?? []).map((c) => ({ id: c.id, label: `coordinate system "${c.name}"` })),
     ...(spec.meshes === undefined ? [] : namedMeshes(spec).map((m) => ({ id: m.id, label: `mesh "${m.name}"` }))),
     ...namedMeshes(spec).flatMap((m) => (m.local ?? []).map((l) => ({ id: l.id, label: `local mesh size "${l.name}"` }))),
+    ...savedSelections(spec).map((s) => ({ id: s.id, label: `saved selection "${s.name}"` })),
   ];
   for (const entry of items) {
     if (ids.has(entry.id)) add(entry.id, `The id "${entry.id}" of ${entry.label} is used by another item; ids must be unique.`);
@@ -837,6 +844,8 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
     }
   }
   for (const mesh of namedMeshes(spec)) sizingSetProblems(mesh, add);
+  // Saved selections and the items they scope (M20.10d, ADR-231).
+  for (const problem of selectionProblems(spec, topology)) add(problem.item, problem.message);
 
   const bondKeys = new Set<string>();
   for (const bond of spec.bonds ?? []) {

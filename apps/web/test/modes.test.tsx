@@ -88,6 +88,8 @@ describe("the help menu in Simple and Advanced modes", () => {
     onAddSupport: nothing,
     onAddLoad: nothing,
     onAddLocal: nothing,
+    onSaveSelection: nothing,
+    onCadSelections: nothing,
     generate: { run: nothing, disabled: null },
     solve: { run: nothing, disabled: null },
     cancel: null,

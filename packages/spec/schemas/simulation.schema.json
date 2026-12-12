@@ -220,6 +220,27 @@
       "required": ["material"],
       "properties": { "material": { "$ref": "#/$defs/IsotropicMaterial" } }
     },
+    "SelectionEntity": {
+      "description": "What a saved selection holds: bodies, faces or edges of the preparation, by their topology.json tags (M20.10d, ADR-231).",
+      "enum": ["bodies", "faces", "edges"]
+    },
+    "SavedSelection": {
+      "description": "A named set of bodies, faces or edges of the simulation's preparation (SPEC 3.3, M20.10d, ADR-231). origin: manual when the user made it, imported when it came from an NS_ name in the CAD file (SPEC 3.1). Items scoped by it (their selection) hold its tags, which the API writes again from it whenever the setup is saved; the deck reads the items' own tags, never the selection.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "entity", "tags", "origin"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ItemId" },
+        "name": { "$ref": "#/$defs/ItemName" },
+        "entity": { "$ref": "#/$defs/SelectionEntity" },
+        "tags": { "type": "array", "items": { "type": "integer" }, "uniqueItems": true },
+        "origin": { "enum": ["manual", "imported"] }
+      }
+    },
+    "SelectionRef": {
+      "description": "The id of the saved selection that scopes the item (SPEC 7, \"Scoping method: Saved selection\"; M20.10d, ADR-231): the item's faces, edges or bodies, whichever the selection holds, are the selection's tags. Absent when the item is scoped by picking in the viewer, and in specs saved before M20.10d.",
+      "$ref": "#/$defs/ItemId"
+    },
     "FixedSupport": {
       "description": "All displacement components of the nodes of its faces and edges held at zero. An edge holds the nodes along it (a line support, ADR-105).",
       "type": "object",
@@ -229,6 +250,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "fixed" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "edges": { "$ref": "#/$defs/EdgeTags" }
       }
@@ -246,6 +268,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "displacement" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "edges": { "$ref": "#/$defs/EdgeTags" },
         "x": { "$ref": "#/$defs/DisplacementComponent" },
@@ -263,6 +286,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "frictionless" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" }
       }
     },
@@ -275,6 +299,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "elastic" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "stiffness": {
           "description": "Foundation stiffness, the pressure per unit of normal displacement, a foundationStiffness quantity greater than zero.",
@@ -299,6 +324,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "pressure" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "magnitude": {
           "description": "A pressure quantity; null until entered.",
@@ -315,6 +341,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "force" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "x": { "$ref": "#/$defs/OptionalQuantity" },
         "y": { "$ref": "#/$defs/OptionalQuantity" },
@@ -358,6 +385,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "fixed_temperature" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "temperature": { "$ref": "#/$defs/OptionalQuantity" }
       }
@@ -371,6 +399,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "heat_flux" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "flux": { "$ref": "#/$defs/OptionalQuantity" }
       }
@@ -384,6 +413,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "convection" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "coefficient": { "$ref": "#/$defs/OptionalQuantity" },
         "ambientTemperature": { "$ref": "#/$defs/OptionalQuantity" }
@@ -398,6 +428,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "radiation" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "emissivity": {
           "oneOf": [{ "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, { "type": "null" }]
@@ -414,6 +445,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "heat_generation" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
         "bodies": { "type": "array", "items": { "type": "integer" }, "uniqueItems": true },
         "power": { "$ref": "#/$defs/OptionalQuantity" }
       }
@@ -498,6 +530,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "remote" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "point": { "description": "The reference point the force and moment act at.", "$ref": "#/$defs/AxisPoint" },
         "force": { "description": "The force at the reference point.", "$ref": "#/$defs/Components" },
@@ -514,6 +547,7 @@
         "id": { "$ref": "#/$defs/ItemId" },
         "type": { "const": "hydrostatic" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
         "faces": { "$ref": "#/$defs/FaceTags" },
         "fluidDensity": { "description": "The fluid's density, a density quantity.", "$ref": "#/$defs/OptionalQuantity" },
         "gravity": {
@@ -558,6 +592,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/ItemId" },
         "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
         "scope": { "$ref": "#/$defs/LocalMeshScope" },
         "tags": { "description": "Face, edge or body tags, as scope says; empty until picked, and always empty for vertices.", "type": "array", "items": { "type": "integer" } },
         "points": {
@@ -744,6 +779,11 @@
           "description": "Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json. Absent in specs saved before M4.2, where every candidate counts as detected.",
           "type": "array",
           "items": { "$ref": "#/$defs/Bond" }
+        },
+        "selections": {
+          "description": "The saved selections (SPEC 3.3, 2.1; M20.10d, ADR-231), in the order the tree lists them. Absent in specs saved before M20.10d, which means none.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/SavedSelection" }
         },
         "fingerprints": {
           "description": "The fingerprint of every body, face and edge the setup names, beside its tag (SPEC 3.4 rule 1; M20.3d, ADR-228), taken from the topology of the simulation's preparation whenever the setup is saved. Absent in specs saved before M20.3d: such a setup's references get their fingerprints from its preparation's topology when they are read, and it opens unchanged. Tags stay the references within a preparation; the fingerprints are what a reference is when the model changes.",
@@ -1677,13 +1717,13 @@
       }
     },
     "MappingItem": {
-      "description": "One reference of the setup in a mapping report (SPEC 3.4 rule 3, 3.8 rule 6; M20.3d, ADR-228): a body, face, edge or vertex an assignment names in the preparation the simulation is on, and where it is in the new one. key: the item's own name in the report, which a choice gives back. kind: what names it: body (a body's material, name and colour), bond (a reviewed candidate bond, by its two faces), support, load, localSize, divisions or gap (mesh controls of the mesh meshId). itemId and name: the assignment's own, a body's tag and name for kind body. tag: the entity in the preparation mapped from, null for a vertex of a local size, which is a point in space and is kept where it is (by position; meshing says if the model has no vertex there). status: matched (tags: where it is now, one entity or the pieces it was cut into), ambiguous (candidates: the entities that fit; the user chooses one or leaves it out), unmatched (it is left out and its assignment misses it). by: how it was matched. note: why a matched item changes the setup more than its tags (a body joined to others of other materials loses its material).",
+      "description": "One reference of the setup in a mapping report (SPEC 3.4 rule 3, 3.8 rule 6; M20.3d, ADR-228): a body, face, edge or vertex an assignment names in the preparation the simulation is on, and where it is in the new one. key: the item's own name in the report, which a choice gives back. kind: what names it: body (a body's material, name and colour), bond (a reviewed candidate bond, by its two faces), support, load, localSize, divisions or gap (mesh controls of the mesh meshId), or selection (a saved selection, M20.10d; an item scoped by a saved selection follows it and is not listed on its own). itemId and name: the assignment's own, a body's tag and name for kind body. tag: the entity in the preparation mapped from, null for a vertex of a local size, which is a point in space and is kept where it is (by position; meshing says if the model has no vertex there). status: matched (tags: where it is now, one entity or the pieces it was cut into), ambiguous (candidates: the entities that fit; the user chooses one or leaves it out), unmatched (it is left out and its assignment misses it). by: how it was matched. note: why a matched item changes the setup more than its tags (a body joined to others of other materials loses its material).",
       "type": "object",
       "additionalProperties": false,
       "required": ["key", "kind", "itemId", "name", "meshId", "entity", "tag", "status", "by", "tags", "candidates"],
       "properties": {
         "key": { "type": "string" },
-        "kind": { "enum": ["body", "bond", "support", "load", "localSize", "divisions", "gap"] },
+        "kind": { "enum": ["body", "bond", "support", "load", "localSize", "divisions", "gap", "selection"] },
         "itemId": { "type": "string" },
         "name": { "type": "string" },
         "meshId": { "type": ["string", "null"] },

@@ -1650,6 +1650,8 @@ describe("expand selection (M19.11c)", () => {
       centroid: [0.02, 0.015, 0.01],
       bbox: [0, 0, 0, 0.04, 0.03, 0.02],
       bodies: [1],
+      // Each fillet's radius, as the import through the engine records it (M20.2a, M20.10d).
+      ...(face.radius !== undefined && { radius: face.radius }),
     })),
     edges: [{ tag: 1, length: 0.03, bbox: [0.005, 0, 0, 0.035, 0, 0], faces: [1, 3], points: [0.005, 0, 0, 0.035, 0, 0] }],
   };
@@ -1721,6 +1723,34 @@ describe("expand selection (M19.11c)", () => {
     expect(panel().textContent).toContain("Adds to the 4 faces selected.");
   });
 
+  it("adds the fillets of the same radius from the panel and the right click's menu (M20.10d)", async () => {
+    serve(routes);
+    render(<Block />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    // A flat face has no radius to compare with: the panel says so and adds nothing.
+    act(() => view?.events.onPick(3));
+    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Same fillet radius" }));
+    expect(panel().textContent).toContain("No face selected has a radius");
+    expect(sortedSelection(view)).toEqual([3]);
+    // From the 5 mm fillet at (40, 0): the other two of 5 mm, not the 8 mm one.
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    act(() => view?.events.onPick(7));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Same fillet radius" }));
+    expect(sortedSelection(view)).toEqual([7, 9, 10]);
+    expect(panel().textContent).toContain("Added 2 faces.");
+    fireEvent.click(within(panel()).getByRole("button", { name: "Same fillet radius" }));
+    expect(panel().textContent).toContain("No face to add: no other face shown has the radius of a face selected.");
+    // The 8 mm fillet from the right click's menu: nothing else has its radius.
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    act(() => view?.events.onPick(8));
+    act(() => view?.events.onMenu?.({ x: 40, y: 50, under: [8] }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Expand to fillets of the same radius" }));
+    expect(sortedSelection(view)).toEqual([8]);
+    expect(panel().textContent).toContain("No face to add");
+  });
+
   it("follows the angle limit typed, and refuses one that is not an angle from 0 to 90°", async () => {
     serve(routes);
     render(<Block />);
@@ -1774,16 +1804,30 @@ describe("expand selection (M19.11c)", () => {
     expect(screen.queryByRole("region", { name: "Expand selection" })).toBeNull();
   });
 
-  it("is not offered in Simple mode, being an L2 command", async () => {
+  it("is not offered in Simple mode, being an L2 command, and nor is Invert (M20.10d)", async () => {
     serve(routes);
     render(<Block mode="simple" />);
     await screen.findByText(/Click a face/);
     const view = scene.instances[0];
     act(() => view?.events.onPick(3));
-    expect(screen.getByRole("button", { name: "Invert" })).toBeTruthy();
+    // SPEC 3.3 marks "Invert; Select other" L2: Simple mode shows L1 commands only (SPEC 0.6).
+    expect(screen.queryByRole("button", { name: "Invert" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Expand" })).toBeNull();
     act(() => view?.events.onMenu?.({ x: 40, y: 50, under: [3] }));
     expect(screen.queryByRole("menuitem", { name: "Expand to tangent faces" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Invert selection" })).toBeNull();
+    expect(screen.getByRole("menuitemcheckbox", { name: /Face 3/ })).toBeTruthy();
+  });
+
+  it("offers Invert in Advanced mode, on the selection bar and the right click's menu (M20.10d)", async () => {
+    serve(routes);
+    render(<Block mode="advanced" />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    act(() => view?.events.onPick(3));
+    expect(screen.getByRole("button", { name: "Invert" })).toBeTruthy();
+    act(() => view?.events.onMenu?.({ x: 40, y: 50, under: [3] }));
+    expect(screen.getByRole("menuitem", { name: "Invert selection" })).toBeTruthy();
   });
 
   it("reads where faces meet from the geometry's own display mesh while an analysis mesh is drawn", async () => {

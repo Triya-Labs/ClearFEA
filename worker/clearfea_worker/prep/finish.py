@@ -32,7 +32,14 @@ from typing import Any
 from ..geometry.bonds import bond_tolerance, detect_bonds
 from ..geometry.display import write_display
 from ..geometry.importer import tessellate, topology
-from ..spec.geometry_schema import Healing, HealingOptions, Kernel, Topology, UnitReading
+from ..spec.geometry_schema import (
+    Healing,
+    HealingOptions,
+    Kernel,
+    Topology,
+    TopologyNamedSelection,
+    UnitReading,
+)
 from . import handover, kernel_facts
 from . import report as checks
 from .child import emit
@@ -43,7 +50,15 @@ ENGINE_REPORT = "topology.json"
 #: ClearFEA's part of the job folder, written by the adapter before the children run.
 CLEARFEA_INPUT = "clearfea.json"
 #: Fields of topology.json that the schema leaves out rather than null.
-_LEFT_OUT_WHEN_NONE = ("name", "radius", "fingerprint", "kernel", "bonds", "bondTolerance")
+_LEFT_OUT_WHEN_NONE = (
+    "name",
+    "radius",
+    "fingerprint",
+    "kernel",
+    "bonds",
+    "bondTolerance",
+    "namedSelections",
+)
 
 
 class Failure(Exception):
@@ -83,6 +98,31 @@ def face_radius(gmsh: ModuleType, tag: int, kind: str) -> float | None:
     else:
         curvature = max(curvatures)
     return 1.0 / curvature if curvature > 0 else None
+
+
+def named_selections(report: dict[str, Any], topo: Topology) -> list[TopologyNamedSelection]:
+    """The CAD file's NS_ names (SPEC 3.1; M20.10d, ADR-231), as the engine read them.
+
+    The engine groups each body whose part is named ``NS_<x>``, and each face the file names
+    ``NS_<x>``, under ``<x>`` (its ``cad_named_selections``, dimension 3 or 2), before it gives
+    repeated part names their suffixes. Its tags are the model's own, which the hand-over check has
+    just verified; a tag the topology lacks is left out, and a name left with no tag is dropped.
+    """
+    known = {3: {b.tag for b in topo.bodies}, 2: {f.tag for f in topo.faces}}
+    out: list[TopologyNamedSelection] = []
+    for row in report.get("cad_named_selections") or []:
+        dim = int(row.get("dim", 3))
+        name = str(row.get("name") or "").strip()
+        if dim not in known or not name:
+            continue
+        tags = sorted({int(t) for t in row.get("tags") or [] if int(t) in known[dim]})
+        if tags:
+            out.append(
+                TopologyNamedSelection(
+                    name=name, entity="bodies" if dim == 3 else "faces", tags=tags
+                )
+            )
+    return out
 
 
 def _dropped_nones(value: Any) -> Any:
@@ -209,6 +249,9 @@ def finish(job_dir: Path) -> dict[str, Any]:
         # The engine's report of a prepared model numbers it as the model's own tags.
         topo.check = checks.check_report(report, facts, topo.healing, own_tags=bool(prepared))
         topo.small_features = checks.small_features(report)
+        # A recipe's model file (BREP) holds no names, so the engine reads none there and its
+        # preparation lists none; a setup takes them from the import's (ADR-231).
+        topo.named_selections = named_selections(report, topo)
         blocking = [row.check for row in topo.check.checks if row.blocks]
         emit(
             "log",

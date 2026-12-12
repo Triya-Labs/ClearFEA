@@ -22,11 +22,13 @@ import {
   specRunKind,
   specSolver,
   type InterfaceMode,
+  type SavedSelection,
   type SessionUser,
   type SimulationSpec,
   type SimulationView,
   specBonds,
   systemUnit,
+  withCadSelections,
 } from "@clearfea/spec";
 import { Copy, Lock, LogIn, X } from "lucide-react";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -95,6 +97,7 @@ import {
   addLocalSize,
   addMaterial,
   addNamedMesh,
+  addSelection,
   addSupport,
   bodyOf,
   chooseMesh,
@@ -112,6 +115,7 @@ import {
   meshView,
   namedMeshOf,
   renameNamedMesh,
+  selectionOf,
   updateNamedMesh,
   reportStatus,
   runStatus,
@@ -120,6 +124,8 @@ import {
   treeName,
 } from "./setup/spec";
 import { modelInfo } from "./setup/modelInfo";
+import { SavedSelectionPanel, SavedSelectionsPanel } from "./geometry/SelectionPanels";
+import { selectionToSave } from "./geometry/selections";
 import { useMaterials } from "./setup/useMaterials";
 import { useMesh } from "./setup/useMesh";
 import { useRun } from "./setup/useRun";
@@ -175,6 +181,7 @@ const EXAMPLE_VIEW = "Example";
 const NODE_NAMES: Readonly<Record<string, string>> = {
   geometry: "Geometry",
   coordinates: "Coordinate systems",
+  selections: "Saved selections",
   mesh: "Mesh",
   check: "Check geometry",
   small: "Small features",
@@ -1041,6 +1048,11 @@ function Workbench({
       setSelection(new Set(setup.topology.bodies.find((b) => b.tag === body)?.faces ?? []));
       return;
     }
+    const saved = selectionOf(spec, id);
+    if (saved !== undefined) {
+      showSaved(saved);
+      return;
+    }
     const local = localSizeOf(spec, id);
     if (local?.scope === "edges") setEdgeSelection(new Set(local.tags));
     // A support on edges shows its edges, and picks edges when it holds no faces (ADR-105).
@@ -1062,6 +1074,8 @@ function Workbench({
     if (spec !== null) {
       const group = groupOf(spec, selected);
       if (group !== null && groupOf(next, selected) === null) openItem(group, next);
+      // A deleted saved selection gives way to the list (M20.10d).
+      if (selectionOf(spec, selected) !== undefined && selectionOf(next, selected) === undefined) openItem("selections", next);
       if (localSizeOf(spec, selected) !== undefined && localSizeOf(next, selected) === undefined) {
         openItem(localSizeMesh(spec, selected)?.id ?? "mesh", next);
       }
@@ -1093,6 +1107,46 @@ function Workbench({
     const item = localSizeOf(added.spec, added.id);
     if (item?.scope === "bodies") setSelection(new Set(bodyFaces(item)));
     else if (item?.scope === "edges") setEdgeSelection(new Set(item.tags));
+  }
+
+  /** What Saved selection (N) would save of the viewer's selection (M20.10d). */
+  const toSave = selectionToSave(filter, { faces: selection, edges: edgeSelection, bodies: bodySelection, vertices: vertexSelection });
+
+  /**
+   * Saved selection (N, M20.10d): saves the viewer's selection under a new name and opens it; with
+   * nothing selected that a saved selection can hold, opens Saved selections, which says how.
+   */
+  function saveSelection() {
+    if (readOnly) return setPrompt("edit");
+    if (spec === null) return;
+    if (toSave === null) {
+      openItem("selections");
+      setSettingsShown(true);
+      return;
+    }
+    const added = addSelection(spec, toSave.entity, toSave.tags);
+    edit(added.spec);
+    openItem(added.id, added.spec);
+    setSettingsShown(true);
+  }
+
+  /** From CAD names (M20.10d): the CAD file's NS_ names the setup has not yet, as saved selections. */
+  function addCadSelections() {
+    if (readOnly) return setPrompt("edit");
+    if (spec === null || setup.kind !== "open") return;
+    const { spec: next, added } = withCadSelections(spec, setup.topology);
+    if (added.length > 0) edit(next);
+    openItem("selections", next);
+    setSettingsShown(true);
+  }
+
+  /** Shows what a saved selection holds as the viewer's selection, with the filter that picks it. */
+  function showSaved(saved: SavedSelection) {
+    const tags = new Set(saved.tags);
+    if (saved.entity === "faces") setSelection(tags);
+    else if (saved.entity === "edges") setEdgeSelection(tags);
+    else setBodySelection(tags);
+    setFilter(saved.entity);
   }
 
   /** Adds a copy of a library or saved material (M2.9). */
@@ -1419,6 +1473,35 @@ function Workbench({
     const coordinateSystem = (spec.coordinateSystems ?? []).find((c) => c.id === selected);
     if (coordinateSystem) {
       return <CoordinateSystemPanel key={selected} spec={spec} system={coordinateSystem} status={status} onChange={change} />;
+    }
+    if (selected === "selections" && setup.kind === "open") {
+      return (
+        <SavedSelectionsPanel
+          spec={spec}
+          topology={setup.topology}
+          status={status}
+          toSave={toSave}
+          onSave={saveSelection}
+          onFromCad={addCadSelections}
+          onOpen={select}
+        />
+      );
+    }
+    const saved = selectionOf(spec, selected);
+    if (saved !== undefined && setup.kind === "open") {
+      return (
+        <SavedSelectionPanel
+          key={selected}
+          spec={spec}
+          selection={saved}
+          topology={setup.topology}
+          status={status}
+          picked={saved.entity === "faces" ? selection : saved.entity === "edges" ? edgeSelection : bodySelection}
+          onChange={change}
+          onShow={() => showSaved(saved)}
+          onOpen={select}
+        />
+      );
     }
     if (selected === "bodies") {
       return (
@@ -1865,6 +1948,8 @@ function Workbench({
     onAddSupport: (type) => add("supports", type),
     onAddLoad: (type) => add("loads", type),
     onAddLocal: addLocal,
+    onSaveSelection: saveSelection,
+    onCadSelections: addCadSelections,
     generate: {
       run: () => {
         if (readOnly) return setPrompt("generate");

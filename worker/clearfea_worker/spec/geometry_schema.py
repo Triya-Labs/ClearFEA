@@ -143,6 +143,20 @@ class TopologyEdge(BaseModel):
     """
 
 
+class TopologyNamedSelection(BaseModel):
+    """
+    An NS_ name of the CAD file (SPEC 3.1; M20.10d, ADR-231): the name after NS_, and the bodies or the faces that carry it. A face name that a body name also has is called "<x> (faces)".
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    name: Annotated[str, Field(min_length=1)]
+    entity: Literal["bodies", "faces"]
+    tags: Annotated[list[int], Field(min_length=1)]
+
+
 class TopologyBond(BaseModel):
     """
     Two faces of different bodies that touch over an area (M4.2): a candidate bond, which M4.3 ties unless the user removes it. Found by the import job within the topology's bondTolerance.
@@ -609,4 +623,10 @@ class Topology(BaseModel):
     small_features: Annotated[list[SmallFeature] | None, Field(alias="smallFeatures")] = None
     """
     Absent for geometries imported before M20.2b.
+    """
+    named_selections: Annotated[
+        list[TopologyNamedSelection] | None, Field(alias="namedSelections")
+    ] = None
+    """
+    The NS_ names of the CAD file (SPEC 3.1; M20.10d, ADR-231), as the engine reads them: each body whose part is named NS_<x>, and each face the file names NS_<x>, grouped under <x>. Absent for geometries imported before M20.10d and for a recipe's preparation, whose model file holds no names; empty when the file has none.
     """

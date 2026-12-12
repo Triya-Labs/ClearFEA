@@ -7,6 +7,13 @@
 import {
   specSolver,
   type AnalysisType,
+  nextSelectionId,
+  type SavedSelection,
+  savedSelections,
+  type SelectionEntity,
+  selectionNouns,
+  withoutSelection,
+  withSelections,
   type BondStatus,
   type Axes,
   type CoordinateSystem,
@@ -95,6 +102,7 @@ export type Group = "materials" | "supports" | "loads";
 export type TreeNodeId =
   | "analysis"
   | "bodies"
+  | "selections"
   | "bonds"
   | "meshes"
   | "materials"
@@ -108,6 +116,7 @@ export type TreeNodeId =
 export const TREE_NAMES: Readonly<Record<TreeNodeId, string>> = {
   analysis: "Analysis settings",
   bodies: "Geometry",
+  selections: "Saved selections",
   bonds: "Connections",
   meshes: "Mesh",
   materials: "Materials",
@@ -122,6 +131,7 @@ export const TREE_NAMES: Readonly<Record<TreeNodeId, string>> = {
 export const TREE_ORDER: readonly TreeNodeId[] = [
   "analysis",
   "bodies",
+  "selections",
   "bonds",
   "meshes",
   "materials",
@@ -142,17 +152,18 @@ export interface TreeNode {
 }
 
 /**
- * The open simulation's fixed nodes in SPEC 2.1's order: Analysis settings, Geometry,
- * Connections, Mesh, Materials, Supports, Loads, Solver, Runs, then Report. The tree shows only the
+ * The open simulation's fixed nodes in SPEC 2.1's order: Analysis settings, Geometry, Saved
+ * selections (M20.10d), Connections, Mesh, Materials, Supports, Loads, Solver, Runs, then Report. The tree shows only the
  * nodes the analysis type uses (2.1): Connections with more than one body; no Supports in a
  * steady-state thermal analysis and no Loads in a modal one, unless items are left to delete; a
- * steady-state thermal analysis calls its loads Thermal conditions. Saved selections, Output
- * requests and preparations join with the tasks that build them (M20.10, M21.9, M20.3).
+ * steady-state thermal analysis calls its loads Thermal conditions. Output requests and
+ * preparations join with the tasks that build them (M21.9, M20.10b).
  */
 export function treeNodes(spec: SimulationSpec): TreeNode[] {
   const shown: Record<TreeNodeId, boolean> = {
     analysis: true,
     bodies: true,
+    selections: true,
     bonds: spec.bodies.length > 1,
     meshes: true,
     materials: true,
@@ -379,6 +390,14 @@ export function setupStatus(
     return s;
   });
   result.set("coordinates", worst([status([], []), ...systems]));
+
+  // Saved selections (M20.10d, ADR-231): each needs what it holds. The group is complete without any.
+  const selections = savedSelections(spec).map((s) => {
+    const item = status(errorsOf(s.id), s.tags.length === 0 ? [`Pick the ${selectionNouns[s.entity].many} it holds.`] : []);
+    result.set(s.id, item);
+    return item;
+  });
+  result.set("selections", worst([status([], []), ...selections]));
 
   const supports = spec.supports.map((s) => {
     const missing: string[] = [];
@@ -882,6 +901,65 @@ export function removeItem(spec: SimulationSpec, id: string): SimulationSpec {
 }
 
 /**
+ * Saves a selection of the viewer as a new saved selection (SPEC 3.3; M20.10d, ADR-231): manual,
+ * named "Selection N" after the first number no other saved selection's name has.
+ */
+export function addSelection(
+  spec: SimulationSpec,
+  entity: SelectionEntity,
+  tags: Iterable<number>,
+): { spec: SimulationSpec; id: string } {
+  const names = new Set(savedSelections(spec).map((s) => s.name));
+  let n = 1;
+  while (names.has(`Selection ${n}`)) n += 1;
+  const selection: SavedSelection = {
+    id: nextSelectionId(spec),
+    name: `Selection ${n}`,
+    entity,
+    tags: [...new Set(tags)].sort((a, b) => a - b),
+    origin: "manual",
+  };
+  return { id: selection.id, spec: { ...spec, selections: [...savedSelections(spec), selection] } };
+}
+
+/**
+ * Replaces a saved selection with its changed copy, and writes its tags into every item it scopes,
+ * so a load scoped by it follows at once.
+ */
+export function updateSelection(spec: SimulationSpec, selection: SavedSelection): SimulationSpec {
+  const tags = [...new Set(selection.tags)].sort((a, b) => a - b);
+  return withSelections({
+    ...spec,
+    selections: savedSelections(spec).map((s) => (s.id === selection.id ? { ...selection, tags } : s)),
+  });
+}
+
+/** Deletes a saved selection: the items it scoped keep its tags and are picked in the viewer from then on. */
+export function deleteSelection(spec: SimulationSpec, id: string): SimulationSpec {
+  return withoutSelection(spec, id);
+}
+
+/** The saved selection with this id, or undefined. */
+export function selectionOf(spec: SimulationSpec, id: string): SavedSelection | undefined {
+  return savedSelections(spec).find((s) => s.id === id);
+}
+
+/**
+ * Scopes an item by a saved selection, or by picking in the viewer again (null): the item takes the
+ * selection's tags at once; scoped by picking again, it keeps the tags it has.
+ */
+export function scopeItem<T extends Support | Load | LocalMeshSize>(spec: SimulationSpec, item: T, selection: string | null): T {
+  const { selection: _, ...rest } = item as T & { selection?: string };
+  const next = (selection === null ? rest : { ...rest, selection }) as T;
+  if (selection === null) return next;
+  const chosen = savedSelections(spec).find((s) => s.id === selection);
+  if (chosen === undefined) return next;
+  const tags = [...chosen.tags].sort((a, b) => a - b);
+  if ("scope" in next) return { ...next, tags };
+  return { ...next, [chosen.entity]: tags };
+}
+
+/**
  * The faces of a support, load or local mesh size on faces, or null when the id names none of
  * them or a load without faces.
  */
@@ -996,9 +1074,20 @@ export function sameSpec(run: SimulationSpec, current: SimulationSpec): boolean 
   // not make the run's setup a different one.
   // Nor are the fingerprints of the entities it names (ADR-228): a saved setup carries them and a
   // run's frozen setup never does.
-  const uncoloured = ({ fingerprints: _fingerprints, ...spec }: SimulationSpec): SimulationSpec => ({
+  // Nor are the saved selections and which of them scopes an item (ADR-231): the items hold the
+  // selections' tags, which are what is solved.
+  const unscoped = <T,>(item: T): T => {
+    const { selection: _selection, ...rest } = item as T & { selection?: string };
+    return rest as T;
+  };
+  const unmeshed = <M extends MeshSettings>(mesh: M): M => (mesh.local === undefined ? mesh : { ...mesh, local: mesh.local.map(unscoped) });
+  const uncoloured = ({ fingerprints: _fingerprints, selections: _selections, ...spec }: SimulationSpec): SimulationSpec => ({
     ...spec,
     bodies: spec.bodies.map(({ colour: _colour, ...body }) => body),
+    supports: spec.supports.map(unscoped),
+    loads: spec.loads.map(unscoped),
+    mesh: unmeshed(spec.mesh),
+    ...(spec.meshes !== undefined && { meshes: spec.meshes.map(unmeshed) as SimulationSpec["meshes"] }),
   });
   return (
     canonical({ ...uncoloured(run), solver: run.solver ?? "spooles" }) ===

@@ -130,7 +130,7 @@ What you change in a panel is shown at once everywhere (the tree's marks, the vi
 
 **Box select.** **B**, or **Box** beside the filter, makes a left drag draw a box: from left to right it takes what lies wholly inside, from right to left what it touches, and only what can be seen. Shift and Ctrl add and remove as for a click.
 
-**The right click.** A right click on the model opens a menu: **Invert selection**, and **Select other**, which lists what lies under the pointer from front to back so that a face behind another can be picked. In Advanced mode, **Expand** (on the menu and on the selection bar) adds to the faces selected the tangent faces, across edges that bend by no more than an angle you set (20° by default), or every shown face of the same area.
+**The right click.** A right click on the model opens a menu: **Select other**, which lists what lies under the pointer from front to back so that a face behind another can be picked, and, in Advanced mode, **Invert selection**. In Advanced mode too, **Expand** (on the menu and on the selection bar) adds to the faces selected the tangent faces, across edges that bend by no more than an angle you set (20° by default), every shown face of the same area, or every shown fillet of the same radius as a fillet selected (cylinders, spheres and tori whose radius is within a thousandth of it).
 
 ![Faces selected, and the menu of a right click](images/guide/10-selection.jpg)
 
@@ -159,6 +159,16 @@ Each body's row also gives its volume and, once its material has a density, its 
 **Measure** on the Geometry tab's Inspect group reads what is selected. One face gives its area, and a cylinder's radius; one edge its length, and a curved edge's radius; one vertex its place. Two entities give the least distance between them, with its x, y and z parts and an orange line between the two nearest points, and the angle between two flat faces, two straight edges or one of each. Distances are measured on the faceted model the viewer draws, so on curved faces they can be off by a few hundredths of a millimetre.
 
 **Mass properties** gives the volume, mass, centre of mass and moments of inertia (about the centre, along the global axes) of all bodies together or of one body chosen in the panel. Mass and moments need a density on the body's material; without one the panel gives the volume and centre of volume and says which body has none.
+
+### Saved selections
+
+A saved selection is a named set of bodies, faces or edges, kept with the simulation. **Saved selections** in the tree, just below Geometry, lists them with how many entities each holds, their area, length or volume, and its type: **Manual** for one you saved, **Imported** for one the CAD file named.
+
+**Save one.** Select faces, edges or bodies in the viewer, then press **N**, or choose **Saved selection** on the Geometry tab, or **Save** in the Saved selections panel. It is called Selection 1, 2 and so on; open it from the tree to rename it (**F2**), to replace what it holds with what is selected (**Use the selected**), or to show it in the viewer. Vertices are not kept in saved selections.
+
+**From the CAD file.** A body or face whose name in the STEP file begins with `NS_` becomes a saved selection of the same name without the prefix, `NS_fixed` giving **fixed**, when a simulation is set up on the geometry. **From CAD names** on the Geometry tab, or in the panel, adds those the simulation does not have yet. A changed imported selection changes this simulation only; the file is not touched.
+
+**Scoping by one.** A support, a load or a local mesh size has a choice above its faces, edges or bodies: **Picked in the viewer**, or one of the saved selections of that kind. Scoped by a saved selection, the item always holds what the selection holds: change the selection and every item it scopes follows. The selection's panel lists the items it scopes. Deleting a saved selection leaves those items on the entities they hold at that moment, picked in the viewer.
 
 ### Coordinate systems
 
@@ -308,6 +318,7 @@ Every value has its own unit list, so you can enter a pressure in MPa next to a 
 | G, X | Generate the mesh; section view |
 | Ctrl+B, Ctrl+F, Ctrl+E, Ctrl+P (or 1 to 4) | The Body, Face, Edge and Vertex filters |
 | Ctrl+A, B, I | Select all shown; box select; selection information |
+| N | Save the selection as a saved selection |
 | A, F7 | Fit the model |
 | Number pad 0 to 9 | Isometric, front, back, left, right, top and bottom views |
 | H, F9, Ctrl+F9, Shift+F9 | Hide the selection; hide its bodies; isolate them; show every body |

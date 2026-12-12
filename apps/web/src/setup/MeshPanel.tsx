@@ -19,9 +19,9 @@ import {
 import { levelShown, ORDER_LEVEL, useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import { Notes } from "./ItemPanels";
-import { BodiesField, FacesField, QuantityField, TagsField, TextField } from "./fields";
+import { BodiesField, FacesField, QuantityField, scopingOf, TagsField, TextField } from "./fields";
 import { WithHelp } from "./help";
-import { type ItemStatus, meshIsCurrent, removeItem, updateLocalSize } from "./spec";
+import { type ItemStatus, meshIsCurrent, removeItem, scopeItem, updateLocalSize } from "./spec";
 
 /** One named mesh as the Mesh panel lists it. */
 export type MeshListing = {
@@ -335,21 +335,26 @@ export function LocalSizePanel({
 }) {
   const set = (changes: Partial<LocalMeshSize>) => onChange(updateLocalSize(spec, { ...item, ...changes }));
   const scope = localScopes[item.scope];
+  // The faces, edges or bodies from a saved selection (M20.10d, ADR-231).
+  const scoping =
+    item.scope === "vertices"
+      ? undefined
+      : scopingOf(spec, item.scope, item, (id) => onChange(updateLocalSize(spec, scopeItem(spec, item, id))));
   return (
     <section className="setup-panel" aria-label="Local mesh size">
       <h2 className="pane-title">Local size on {scope.many}</h2>
       <Notes status={status} />
       <TextField help="mesh" label="Name" rename value={item.name} onChange={(name) => set({ name })} />
-      {item.scope === "faces" && <FacesField faces={item.tags} selection={selection} onChange={(tags) => set({ tags })} />}
+      {item.scope === "faces" && <FacesField faces={item.tags} selection={selection} onChange={(tags) => set({ tags })} scoping={scoping} />}
       {item.scope === "edges" &&
         (edgesAvailable ? (
-          <TagsField tags={item.tags} selection={edgeSelection} onChange={(tags) => set({ tags })} noun={scope} />
+          <TagsField tags={item.tags} selection={edgeSelection} onChange={(tags) => set({ tags })} noun={scope} scoping={scoping} />
         ) : (
           <p className="form-problem">
             This geometry was imported before edges could be picked. Upload the STEP file again to size its edges.
           </p>
         ))}
-      {item.scope === "bodies" && <BodiesField bodies={spec.bodies} tags={item.tags} onChange={(tags) => set({ tags })} />}
+      {item.scope === "bodies" && <BodiesField bodies={spec.bodies} tags={item.tags} onChange={(tags) => set({ tags })} scoping={scoping} />}
       <QuantityField
         help="mesh"
         label="Size"

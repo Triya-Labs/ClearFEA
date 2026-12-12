@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Expand selection (M19.11c, ADR-201) on a filleted block whose faces are counted by hand
-// (filletedBlock.ts): the tangent chain round its sides and fillets, its limit, and the faces of
-// the same area.
+// (filletedBlock.ts): the tangent chain round its sides and fillets, its limit, the faces of the
+// same area, and (M20.10d) the fillets of the same radius.
 import { describe, expect, it } from "vitest";
 import {
   bendsOf,
   DEFAULT_TANGENT_LIMIT,
   type ExpandFace,
+  SAME_RADIUS_TOLERANCE,
   sameArea,
+  sameRadius,
   tangentChain,
   tangentLimitOf,
 } from "../src/viewer/expand";
@@ -119,6 +121,40 @@ describe("faces of the same area", () => {
       [3, { tag: 3, area: 1.0011, bodies: [2] }],
     ]);
     expect(sorted(sameArea([1], faces))).toEqual([1, 2]);
+  });
+});
+
+describe("fillets of the same radius (M20.10d)", () => {
+  it("takes the three fillets of radius 5 mm from one of them, and not the one of 8 mm", () => {
+    expect(sorted(sameRadius([7], FACES) ?? [])).toEqual([7, 9, 10]);
+    expect(sorted(sameRadius([9], FACES) ?? [])).toEqual([7, 9, 10]);
+  });
+
+  it("takes the 8 mm fillet alone, since no other face has its radius", () => {
+    expect(sorted(sameRadius([8], FACES) ?? [])).toEqual([8]);
+  });
+
+  it("matches each face selected that has a radius, and keeps the flat faces selected as they are", () => {
+    expect(sorted(sameRadius([3, 8, 10], FACES) ?? [])).toEqual([3, 7, 8, 9, 10]);
+  });
+
+  it("finds nothing to compare with when no face selected has a radius", () => {
+    expect(sameRadius([1, 3], FACES)).toBeNull();
+    // A geometry imported before the engine records no radius at all.
+    const before = new Map([...FACES].map(([tag, { radius: _, ...face }]) => [tag, face]));
+    expect(sameRadius([7], before)).toBeNull();
+  });
+
+  it("leaves out hidden faces, and counts radii within a thousandth of each other as the same", () => {
+    expect(sorted(sameRadius([7], FACES, (tag) => tag !== 9) ?? [])).toEqual([7, 10]);
+    const r = 5e-3;
+    const close = new Map<number, ExpandFace>([
+      [1, { tag: 1, area: 1, bodies: [1], radius: r }],
+      [2, { tag: 2, area: 1, bodies: [2], radius: r * (1 + 0.9 * SAME_RADIUS_TOLERANCE) }],
+      [3, { tag: 3, area: 1, bodies: [3], radius: r * (1 + 1.1 * SAME_RADIUS_TOLERANCE) }],
+    ]);
+    // On any body, as same area is.
+    expect(sorted(sameRadius([1], close) ?? [])).toEqual([1, 2]);
   });
 });
 

@@ -145,6 +145,9 @@ export function filterInForce(chosen: SelectionFilter, apply: readonly Selection
  */
 export function takesOf(spec: SimulationSpec | null, item: string | null): SelectionFilter[] | null {
   if (spec === null || item === null) return null;
+  // A saved selection takes what it holds (M20.10d).
+  const saved = (spec.selections ?? []).find((s) => s.id === item);
+  if (saved !== undefined) return [saved.entity];
   const local = localSizeOf(spec, item);
   if (local !== undefined) return [local.scope === "edges" ? "edges" : "faces"];
   const support = spec.supports.find((s) => s.id === item);

@@ -297,3 +297,35 @@ describe("simulation isolation", () => {
     expect(one.ok && one.value.simulations.map((s) => s.name)).toEqual(["A"]);
   });
 });
+
+describe("saved selections (M20.10d, ADR-231)", () => {
+  it("starts a simulation with the CAD file's NS_ names as imported saved selections", async () => {
+    const named: Topology = { ...TOPOLOGY, namedSelections: [{ name: "fixed", entity: "faces", tags: [3, 1] }] };
+    const geometryId = await geometryRow(aliceId, "ready", named);
+    const simulation = await created({ geometryId, name: "Static 1" });
+    expect(simulation.spec.selections).toEqual([{ id: "selection-1", name: "fixed", entity: "faces", tags: [1, 3], origin: "imported" }]);
+  });
+
+  it("writes a saved selection's faces into the load it scopes on every save, and refuses a selection the setup lacks", async () => {
+    const geometryId = await geometryRow(aliceId);
+    const simulation = await created({ geometryId, name: "Static 1" });
+    const spec = specFor(geometryId);
+    const load = first(spec.loads);
+    const scoped = {
+      ...spec,
+      selections: [{ id: "selection-1", name: "Ends", entity: "faces", tags: [3, 2], origin: "manual" }],
+      loads: [{ ...load, selection: "selection-1", faces: [1] }, ...spec.loads.slice(1)],
+    };
+    const response = await call("PUT", `/api/simulations/${simulation.id}/spec`, { json: scoped, cookie: alice });
+    expect(response.status).toBe(200);
+    const saved = await call("GET", `/api/simulations/${simulation.id}`, { cookie: alice });
+    const checked = validateSimulationResponse(await saved.json());
+    if (!checked.ok) throw new Error(checked.errors.join(" "));
+    expect(first(checked.value.simulation.spec.loads)).toMatchObject({ selection: "selection-1", faces: [2, 3] });
+
+    const missing = { ...scoped, selections: [] };
+    const refused = await call("PUT", `/api/simulations/${simulation.id}/spec`, { json: missing, cookie: alice });
+    expect(refused.status).toBe(400);
+    expect(await errorOf(refused)).toMatch(/scoped by saved selection "selection-1", which the setup does not have/);
+  });
+});
