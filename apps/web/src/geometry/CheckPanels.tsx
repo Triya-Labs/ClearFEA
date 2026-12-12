@@ -70,7 +70,7 @@ export function GeometryCheckPanel({
    * geometry's current one, M20.22), with why its own check stops a simulation and whether it
    * leaves the file's loose faces out, or null.
    */
-  current?: { name: string; block: string | null; leavesLoose: boolean } | null;
+  current?: { name: string; shown: string; block: string | null; leavesLoose: boolean } | null;
   /** What each body is called. */
   labels: ReadonlyMap<number, string>;
   /** Shows a finding's bodies, faces and edges in the viewer. */
@@ -101,8 +101,8 @@ export function GeometryCheckPanel({
       {current !== null && (
         <p className={current.block === null ? "field-hint" : "form-problem"} role="status" data-current-check="">
           {current.block === null
-            ? `New simulations are set up on ${current.name}, the current preparation, whose check finds no error: a simulation can be set up on it. The rows below check the model as imported.`
-            : `New simulations are set up on ${current.name}, the current preparation. ${current.block}`}
+            ? `New simulations are set up on ${current.name}, the current preparation, whose check finds no error: a simulation can be set up on it. The rows below check ${current.shown}.`
+            : `New simulations are set up on ${current.name}, the current preparation. ${current.block} The rows below check ${current.shown}.`}
         </p>
       )}
       {current !== null ? null : block !== null ? (

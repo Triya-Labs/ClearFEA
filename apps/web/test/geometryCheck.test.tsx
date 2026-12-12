@@ -362,7 +362,7 @@ describe("the check panel", () => {
     const onAction = vi.fn();
     const blocked = topology({ check: report({ open_sheet: [item("1 face of the file belongs to no solid.")] }) });
     const { unmount } = render(
-      <GeometryCheckPanel topology={blocked} labels={new Map()} current={{ name: "Preparation 2 · Split", block: null, leavesLoose: false }} onShow={() => {}} onAction={onAction} />,
+      <GeometryCheckPanel topology={blocked} labels={new Map()} current={{ name: "Preparation 2 · Split", shown: "Preparation 1 · As imported", block: null, leavesLoose: false }} onShow={() => {}} onAction={onAction} />,
     );
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("status").textContent).toMatch(/New simulations are set up on Preparation 2 · Split, the current preparation, whose check finds no error/);
@@ -377,7 +377,7 @@ describe("the check panel", () => {
   });
 
   it("turns the loose faces of the model as imported into a note once the current preparation leaves them out (M20.22)", () => {
-    const current = { name: "Preparation 2 · Leave loose faces out", block: null, leavesLoose: true };
+    const current = { name: "Preparation 2 · Leave loose faces out", shown: "Preparation 1 · As imported", block: null, leavesLoose: true };
     const loose = topology({ check: report({ open_sheet: [item("1 face of the file belongs to no solid.")] }) });
     const { unmount } = render(<GeometryCheckPanel topology={loose} labels={new Map()} current={current} onShow={() => {}} onAction={() => {}} />);
     const row = document.querySelector('[data-check="open_sheet"]') as HTMLElement;

@@ -274,6 +274,17 @@ export function bodyRows(topology: Topology, rows: readonly CheckRowView[]): Bod
 }
 
 /**
+ * Why the check of the preparation new simulations are set up on stops a simulation, said inside
+ * Check geometry while its rows check another preparation (M20.22), or null.
+ */
+export function currentBlock(topology: { check?: Topology["check"] } | null): string | null {
+  if (topology?.check === undefined || !topology.check.blocked) return null;
+  const blocking = topology.check.checks.filter((row) => row.blocks).map((row) => CHECK_NAMES[row.check].toLowerCase());
+  const one = blocking.length === 1;
+  return `Its check found ${one ? "an error" : "errors"} (${blocking.join(", ")}), which ${one ? "stops" : "stop"} a simulation.`;
+}
+
+/**
  * Why a new simulation cannot be set up on this model, or null when it can (SPEC 3.2: an error
  * blocks Create simulation until it is fixed). Only an invalid shape and an open sheet block.
  */
