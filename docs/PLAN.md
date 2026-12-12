@@ -733,7 +733,7 @@ For every task of this milestone:
   - Implements: SPEC 4.3 (the gate table), 4.11 (metrics, curving, gate), 10.5 row 11, 12.2 (the mesh section's verdict). A mesh's verdict is PASS, WARN or FAIL, about the mesh and never the design; FAIL refuses a run with the rows that failed; WARN asks for an acknowledgement that the run records.
   - Exit: unit tests per metric against hand-built elements; a run on a FAIL mesh refused by the API, not only the browser; the report's mesh section names the verdict and the warned rows; no verdict word about the design anywhere (`apps/web/test/words.test.ts`).
   - Waits for: M20.4b.
-- [ ] M20.9b **Automatic repair.** Group A. Physics-critical (`prep/`).
+- [x] M20.9b **Automatic repair.** Done 2026-12-12 (ADR-236). Group A. Physics-critical (`prep/`).
   - Changes: `worker/clearfea_worker/prep/`, `packages/spec/schemas/simulation.schema.json` (Repair, Automatic or Off, and the contract's target at L3), `worker/clearfea_worker/report/content.py`, `verification/`.
   - Implements: SPEC 4.11 (repair, never worse, scope, record), 4.2 (Repair), 12.2 (the preparation and repair notes of the mesh section). What ran, on how many elements, with what result, is in the mesh summary, the run record and the report.
   - Exit: the repair cases of 19.5: the never-worse rule on the benchmark parts; with repair Off the mesh is that of the step before, exactly.

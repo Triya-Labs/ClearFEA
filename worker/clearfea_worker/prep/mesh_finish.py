@@ -42,9 +42,16 @@ from ..meshing.mesher import (
 )
 from ..meshing.volume import ElementType, VolumeMesh, write_volume_mesh
 from ..spec.geometry_schema import Topology
-from ..spec.simulation_schema import MeshBody, MeshCurving, MeshGate, MeshMetric, MeshResult
+from ..spec.simulation_schema import (
+    MeshBody,
+    MeshCurving,
+    MeshGate,
+    MeshMetric,
+    MeshRepairRecord,
+    MeshResult,
+)
 from ..spec.simulation_schema import Software as MeshSoftware
-from . import sweeping
+from . import repairing, sweeping
 from .child import emit
 from .curving import RECORD, empty_record
 from .mesh_engine import MESH_INPUT
@@ -67,11 +74,13 @@ def _union(boxes: list[list[float]]) -> list[float]:
     ]
 
 
-def mesh_mismatches(mesh: VolumeMesh, reference: Topology) -> list[str]:
+def mesh_mismatches(mesh: VolumeMesh, reference: Topology, moved: float = 0.0) -> list[str]:
     """Where the mesh does not hold the preparation's entities as ``reference`` describes them,
-    in words; empty when the hand-over is right. Pure."""
+    in words; empty when the hand-over is right. ``moved``: the farthest automatic repair moved a
+    node (M20.9b, at most what SPEC 4.11 allows), by which a node may lie outside its entity's
+    box. Pure."""
     problems: list[str] = []
-    pad = BOX_TOLERANCE * reference.size
+    pad = max(BOX_TOLERANCE * reference.size, moved * (1 + 1e-9))
 
     def point(n: int) -> tuple[float, float, float]:
         p = mesh.positions
@@ -151,6 +160,15 @@ def gate_line(graded: dict[str, Any]) -> str:
     )
 
 
+def repair_line(entry: dict[str, Any]) -> str:
+    """The job log's line for automatic repair (M20.9b)."""
+    return (
+        f"Automatic repair (SPEC 4.11): {entry['outcome'].replace('_', ' ')}; "
+        f"{entry.get('before', 0):,} of {entry.get('tetrahedra', 0):,} linear tetrahedra at or "
+        f"below the target before, {entry.get('after', 0):,} after"
+    )
+
+
 def finish(job_dir: Path) -> dict[str, Any]:
     ours = json.loads((job_dir / MESH_INPUT).read_text())
     engine_input = json.loads((job_dir / "input.json").read_text())
@@ -161,7 +179,9 @@ def finish(job_dir: Path) -> dict[str, Any]:
         emit("progress", progress=0, phase="handover", message="Reading the engine's mesh")
         gmsh.open(str(Path(engine_input["out_dir"]) / ENGINE_MESH))
         mesh, patches = _volume_mesh(gmsh, order)
-        problems = mesh_mismatches(mesh, reference)
+        # Automatic repair may move a node off its entity, as far as SPEC 4.11 allows (M20.9b).
+        repaired = repairing.read_record(job_dir) or repairing.record(None, 0)
+        problems = mesh_mismatches(mesh, reference, float(repaired.get("largestNodeMove") or 0.0))
         if problems:
             raise MeshFailure(
                 "platform_fault",
@@ -197,9 +217,12 @@ def finish(job_dir: Path) -> dict[str, Any]:
             "gate": MeshGate.model_validate(graded),
             "metrics": [MeshMetric.model_validate(m) for m in metric_table(measured)],
             "curving": MeshCurving.model_validate(curved(job_dir)) if order == 2 else None,
+            "repair": MeshRepairRecord.model_validate(repaired),
         }
     )
     emit("log", level="info", text=gate_line(graded))
+    if repaired["outcome"] != "off":
+        emit("log", level="info", text=repair_line(repaired))
     # Each body's elements and method, with the reason a body that asked for hexahedra did not
     # get them (SPEC 4.5, 4.10; M20.8a).
     bodies = sweeping.body_rows(mesh, sweeping.read_record(job_dir))

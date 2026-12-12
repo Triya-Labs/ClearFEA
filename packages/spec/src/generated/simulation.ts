@@ -161,6 +161,13 @@ export type BodyMethod = "tetrahedra" | "swept";
  */
 export type HexIntegration = "reduced" | "full";
 /**
+ * Automatic repair of a mesh (SPEC 4.2, 4.11; M20.9b): automatic, the default, repairs the linear tetrahedra at or below the repair's target before the quadratic step and keeps a repair only when the finished mesh is never worse by the quality gate; off delivers the mesh as the mesher made it.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshRepairMode".
+ */
+export type MeshRepairMode = "automatic" | "off";
+/**
  * CalculiX's equation solver for a run (ADR-063). pastix, the default, and spooles are direct solvers, verified to the 0.1 percent checks. iterative_cholesky and iterative_scaling need far less memory but stop at CalculiX 2.21's fixed relative residual of 1e-4, which left verification results up to about 0.5 percent off.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -217,6 +224,14 @@ export type MeshMetricName =
   | "min_angle"
   | "max_angle"
   | "shape_factor";
+/**
+ * What automatic repair came to (M20.9b). off: repair was off. no_tetrahedra: the mesh has no tetrahedra to repair. nothing_to_repair: no element was at or below the target; the mesh is the one made without repair. repaired: every such element was repaired. improved: some were, the rest are left (after says how many). unchanged: no repair step was kept. not_kept: the repair changed the linear mesh, but the finished mesh would have been worse by the quality gate than the one made without repair, which is delivered (without gives its gate).
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshRepairOutcome".
+ */
+export type MeshRepairOutcome =
+  "off" | "no_tetrahedra" | "nothing_to_repair" | "repaired" | "improved" | "unchanged" | "not_kept";
 /**
  * meshing: the mesh job is queued or running. ready: the mesh and its display file exist. failed: problem says why.
  *
@@ -1020,6 +1035,23 @@ export interface BodyMeshMethod {
   target?: number | null;
 }
 /**
+ * The repair setting of a mesh (SPEC 4.2, M20.9b): its mode, and the contract's target at L3. An element is a target of the repair when its straight-sided SICN is at or below targetSicn (0.01, the default, is the near-flat element that fails once it is curved; a target may be stricter, never looser) or, with targetEdgeRatio, its longest over shortest edge is above it.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshRepair".
+ */
+export interface MeshRepair {
+  mode: MeshRepairMode;
+  /**
+   * Absent means 0.01.
+   */
+  targetSicn?: number;
+  /**
+   * Absent means none: the edge ratio is not a target.
+   */
+  targetEdgeRatio?: number;
+}
+/**
  * The settings of one mesh. Since M15.2 (ADR-115) a simulation can have several named meshes; their settings carry the mesh's id and name, which specs saved before have not.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -1069,6 +1101,7 @@ export interface MeshSettings {
    * The integration scheme of hexahedra (M20.8a). It changes the solver input, not the mesh, so a mesh is not made again for it. Absent means reduced.
    */
   integration?: "reduced" | "full";
+  repair?: MeshRepair1;
 }
 /**
  * The sizing set (M20.4c). Absent in specs saved before it: size is then a custom global maximum and the rest is sized as before M20.4c. With it, size may be null, and fineness gives the maximum.
@@ -1107,6 +1140,20 @@ export interface MeshSizing1 {
    * Absent means automatic.
    */
   algorithm?: "automatic" | "delaunay" | "frontal" | "hxt";
+}
+/**
+ * Automatic repair (M20.9b, SPEC 4.2). Absent means off: a setup saved without it meshes as before M20.9b; a setup gets Automatic, SPEC 4.2's default, where the Mesh tab shows the setting (ADR-236 item 1).
+ */
+export interface MeshRepair1 {
+  mode: MeshRepairMode;
+  /**
+   * Absent means 0.01.
+   */
+  targetSicn?: number;
+  /**
+   * Absent means none: the edge ratio is not a target.
+   */
+  targetEdgeRatio?: number;
 }
 /**
  * Version 1: one linear static analysis of the bodies of one geometry, isotropic materials, fixed supports, prescribed displacements and frictionless supports (M2.2), elastic supports (M2.6), pressures, forces, gravity and a centrifugal load (M2.3), a uniform temperature change (M2.7), or one steady-state thermal analysis with thermal conductivities and fixed temperatures (M5.1), heat fluxes, convection, radiation and heat generation (M5.2), or one thermal stress analysis with its stress-free temperature (M5.4), or one modal analysis with its number of modes (M6.1), material properties against temperature (M5.5), and the mesh settings: a global size, the element order and local sizes (M2.8), the review of the bonds between touching bodies (M4.2), the equation solver (ADR-063), and local Cartesian coordinate systems for the directions of forces, remote loads, gravity and prescribed displacements (M16.1). Item types joining an array do not change version (ADR-026 item 1); version changes whenever the meaning or shape of existing data does; older stored specs are upgraded by code, never reinterpreted.
@@ -1205,6 +1252,7 @@ export interface MeshSettings1 {
    * The integration scheme of hexahedra (M20.8a). It changes the solver input, not the mesh, so a mesh is not made again for it. Absent means reduced.
    */
   integration?: "reduced" | "full";
+  repair?: MeshRepair1;
 }
 /**
  * The fingerprint of every body, face and edge the setup names, beside its tag (SPEC 3.4 rule 1; M20.3d, ADR-228), taken from the topology of the simulation's preparation whenever the setup is saved. Absent in specs saved before M20.3d: such a setup's references get their fingerprints from its preparation's topology when they are read, and it opens unchanged. Tags stay the references within a preparation; the fingerprints are what a reference is when the model changes.
@@ -1355,6 +1403,7 @@ export interface MeshParams {
    * Elements through the thickness of a swept body, at least (M20.8a); present whenever a body may be swept.
    */
   throughThickness?: number;
+  repair?: MeshRepairParams;
 }
 /**
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -1471,6 +1520,25 @@ export interface BodyMethodParams {
   target?: number;
 }
 /**
+ * Automatic repair and its target (M20.9b); left out when repair is off, so a mesh without repair is asked for exactly as before M20.9b.
+ */
+export interface MeshRepairParams {
+  mode: "automatic";
+  targetSicn?: number;
+  targetEdgeRatio?: number;
+}
+/**
+ * Automatic repair as a mesh is made with it (M20.9b): mode automatic, and the target when it is not the default.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshRepairParams".
+ */
+export interface MeshRepairParams1 {
+  mode: "automatic";
+  targetSicn?: number;
+  targetEdgeRatio?: number;
+}
+/**
  * Quality summary of a mesh (M2.8, ADR-045). shape is Gmsh's gamma, the inscribed to circumscribed sphere radius ratio scaled so a regular tetrahedron is 1 and a flat one 0; a hexahedron, which has no gamma, is measured by Gmsh's signed inverse condition number (SICN), 1 for a cube (M20.8a). jacobianMin is the smallest scaled Jacobian of any element, 1 for an undistorted one; curved second-order elements fall below 1.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -1500,6 +1568,7 @@ export interface MeshQuality {
    * Each body's elements and method (M20.8a), with the reason a body that asked for hexahedra got tetrahedra; absent for meshes made before M20.8a, which are tetrahedra throughout.
    */
   bodies?: MeshBody[];
+  repair?: MeshRepairRecord;
 }
 /**
  * SPEC 4.3's quality gate (M20.9a, ADR-232); absent for meshes made before it, which were not graded.
@@ -1616,6 +1685,78 @@ export interface MeshBodySweep {
   straightened: number;
 }
 /**
+ * What automatic repair did (SPEC 4.11's record; M20.9b); absent for meshes made before it.
+ */
+export interface MeshRepairRecord {
+  mode: MeshRepairMode;
+  outcome: MeshRepairOutcome;
+  target?: MeshRepairTarget;
+  tetrahedra?: number;
+  before?: number;
+  after?: number;
+  operators?: MeshRepairOperator[];
+  largestNodeMove?: number;
+  volumeChangePercent?: number;
+  lockedFaces?: number;
+  without?: MeshRepairGate;
+  notes: string[];
+}
+/**
+ * The repair contract's target as a mesh was repaired to it (M20.9b): an element is a target when its straight-sided SICN is at or below minSicn or, with maxEdgeRatio, its longest over shortest edge is above it (absent: the edge ratio was not a target).
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshRepairTarget".
+ */
+export interface MeshRepairTarget {
+  minSicn: number;
+  maxEdgeRatio?: number;
+}
+/**
+ * One repair operator of SPEC 4.11, in the order tried: collapse (a short boundary edge), snap (a node onto the opposite edge), peel (a flat element off a face), patch_remesh (a patch re-meshed with its surface frozen), finer_remesh (one re-mesh with a finer size around what is left). elements: the elements it worked on; before and after: the targets among them; steps: the single steps kept; kept: whether its result was kept.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshRepairOperator".
+ */
+export interface MeshRepairOperator {
+  name: "collapse" | "snap" | "peel" | "patch_remesh" | "finer_remesh";
+  elements: number;
+  before: number;
+  after: number;
+  steps: number;
+  kept: boolean;
+}
+/**
+ * The quality gate's counts of a finished mesh, for the never-worse rule (M20.9b).
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshRepairGate".
+ */
+export interface MeshRepairGate {
+  verdict: MeshVerdict;
+  failedElements: number;
+  warnedElements: number;
+}
+/**
+ * SPEC 4.11's record of automatic repair (M20.9b): what ran, on how many elements, with what result. target: the contract's target; tetrahedra: the linear tetrahedra checked; before and after: those at or below the target before and after the repair; largestNodeMove: the farthest a node moved, in m (at most a fifth of the local element size and 0.5 percent of the body's diagonal); volumeChangePercent: the change of the tetrahedra's volume; lockedFaces: faces between bodies held as they are; without: the gate of the mesh made without repair, when the two were compared; notes: what was not done and why.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "MeshRepairRecord".
+ */
+export interface MeshRepairRecord1 {
+  mode: MeshRepairMode;
+  outcome: MeshRepairOutcome;
+  target?: MeshRepairTarget;
+  tetrahedra?: number;
+  before?: number;
+  after?: number;
+  operators?: MeshRepairOperator[];
+  largestNodeMove?: number;
+  volumeChangePercent?: number;
+  lockedFaces?: number;
+  without?: MeshRepairGate;
+  notes: string[];
+}
+/**
  * SPEC 4.3's gate on a mesh (M20.9a): the verdict, the elements that failed or only warned, and every row in the table's order.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -1723,6 +1864,7 @@ export interface MeshView {
    * Present when a body may have been swept (M20.8a).
    */
   throughThickness?: number;
+  repair?: MeshRepairParams2;
 }
 /**
  * MeshSizing as a mesh is made with it (M20.4c): every setting written out, the defaults included, and minSize, curvatureAngle and growth present only when the custom preset sets them.
@@ -1737,6 +1879,14 @@ export interface MeshSizingParams1 {
   proximity: boolean;
   cellsAcross: number;
   algorithm: MeshAlgorithm;
+}
+/**
+ * Present when the mesh was made with automatic repair (M20.9b); absent for repair off, and for a mesh made before M20.9b, which had none.
+ */
+export interface MeshRepairParams2 {
+  mode: "automatic";
+  targetSicn?: number;
+  targetEdgeRatio?: number;
 }
 /**
  * Answer to POST /api/simulations/{id}/mesh (HTTP 201 for a new mesh, 200 when a mesh with the same settings hash is reused, ADR-047) and GET /api/meshes/{id}.
@@ -2057,6 +2207,7 @@ export interface RunMesh {
    * True when the run was started on a mesh whose verdict is warn, after its user acknowledged the warned rows (M20.9a). Absent otherwise.
    */
   warningsAcknowledged?: true;
+  repair?: MeshRepairRecord2;
 }
 /**
  * MeshSizing as a mesh is made with it (M20.4c): every setting written out, the defaults included, and minSize, curvatureAngle and growth present only when the custom preset sets them.
@@ -2071,6 +2222,23 @@ export interface MeshSizingParams2 {
   proximity: boolean;
   cellsAcross: number;
   algorithm: MeshAlgorithm;
+}
+/**
+ * What automatic repair did to the mesh (M20.9b), as its quality summary records it; absent for a mesh made before it.
+ */
+export interface MeshRepairRecord2 {
+  mode: MeshRepairMode;
+  outcome: MeshRepairOutcome;
+  target?: MeshRepairTarget;
+  tetrahedra?: number;
+  before?: number;
+  after?: number;
+  operators?: MeshRepairOperator[];
+  largestNodeMove?: number;
+  volumeChangePercent?: number;
+  lockedFaces?: number;
+  without?: MeshRepairGate;
+  notes: string[];
 }
 /**
  * Where a run was solved (SPEC 15.4, ADR-169): its slot class (as built, the lane: a run is solved in the solve lane, ADR-165 item 2) and the host whose worker took it, null while it waits and for runs from before workers reported one.
@@ -2609,6 +2777,9 @@ export const validateBodyMethod = validator<BodyMethod>(schema, "BodyMethod");
 export const validateBodyMeshMethod = validator<BodyMeshMethod>(schema, "BodyMeshMethod");
 export const HexIntegrationValues = ["reduced", "full"] as const satisfies readonly HexIntegration[];
 export const validateHexIntegration = validator<HexIntegration>(schema, "HexIntegration");
+export const MeshRepairModeValues = ["automatic", "off"] as const satisfies readonly MeshRepairMode[];
+export const validateMeshRepairMode = validator<MeshRepairMode>(schema, "MeshRepairMode");
+export const validateMeshRepair = validator<MeshRepair>(schema, "MeshRepair");
 export const validateMeshSettings = validator<MeshSettings>(schema, "MeshSettings");
 export const SolverValues = ["pastix", "spooles", "iterative_cholesky", "iterative_scaling"] as const satisfies readonly Solver[];
 export const validateSolver = validator<Solver>(schema, "Solver");
@@ -2624,6 +2795,7 @@ export const validateSimulationListResponse = validator<SimulationListResponse>(
 export const ElementOrderValues = [1, 2] as const satisfies readonly ElementOrder[];
 export const validateElementOrder = validator<ElementOrder>(schema, "ElementOrder");
 export const validateMeshParams = validator<MeshParams>(schema, "MeshParams");
+export const validateMeshRepairParams = validator<MeshRepairParams>(schema, "MeshRepairParams");
 export const validateLengthPoint = validator<LengthPoint>(schema, "LengthPoint");
 export const validateMeshSizingParams = validator<MeshSizingParams>(schema, "MeshSizingParams");
 export const validateEdgeDivisionParams = validator<EdgeDivisionParams>(schema, "EdgeDivisionParams");
@@ -2632,6 +2804,12 @@ export const validateGapParams = validator<GapParams>(schema, "GapParams");
 export const validateBodyMethodParams = validator<BodyMethodParams>(schema, "BodyMethodParams");
 export const validateLocalSizeParams = validator<LocalSizeParams>(schema, "LocalSizeParams");
 export const validateMeshQuality = validator<MeshQuality>(schema, "MeshQuality");
+export const MeshRepairOutcomeValues = ["off", "no_tetrahedra", "nothing_to_repair", "repaired", "improved", "unchanged", "not_kept"] as const satisfies readonly MeshRepairOutcome[];
+export const validateMeshRepairOutcome = validator<MeshRepairOutcome>(schema, "MeshRepairOutcome");
+export const validateMeshRepairOperator = validator<MeshRepairOperator>(schema, "MeshRepairOperator");
+export const validateMeshRepairGate = validator<MeshRepairGate>(schema, "MeshRepairGate");
+export const validateMeshRepairTarget = validator<MeshRepairTarget>(schema, "MeshRepairTarget");
+export const validateMeshRepairRecord = validator<MeshRepairRecord>(schema, "MeshRepairRecord");
 export const MeshVerdictValues = ["pass", "warn", "fail"] as const satisfies readonly MeshVerdict[];
 export const validateMeshVerdict = validator<MeshVerdict>(schema, "MeshVerdict");
 export const MeshGateRuleIdValues = ["jacobian_fail", "volume_fail", "duplicate_nodes", "free_nodes", "jacobian_warn", "aspect_warn", "aspect_hard", "min_angle_warn", "max_angle_warn", "shape_factor_warn", "skewness_warn"] as const satisfies readonly MeshGateRuleId[];

@@ -11,6 +11,7 @@ import type {
   GapParams,
   LengthPoint,
   MeshRegionParams,
+  MeshRepairParams,
   MeshSettings,
   MeshSizing,
   MeshSizingParams,
@@ -47,6 +48,8 @@ export interface MeshSizingSet {
   method?: "automatic";
   bodyMethods?: BodyMethodParams[];
   throughThickness?: number;
+  /** Automatic repair (M20.9b): present unless repair is off, as meshRepairSet writes it. */
+  repair?: MeshRepairParams;
 }
 
 /** MeshSizing written out as a mesh is made with it: defaults filled, unset settings left out. */
@@ -103,7 +106,26 @@ export function meshSizingSet(mesh: MeshSettings): MeshSizingSet {
     return [{ faces: [Math.min(a, b), Math.max(a, b)], cellsAcross: g.cellsAcross }];
   });
   if (gaps.length > 0) set.gaps = gaps;
-  return { ...set, ...meshMethodSet(mesh) };
+  return { ...set, ...meshMethodSet(mesh), ...meshRepairSet(mesh) };
+}
+
+/**
+ * The repair a mesh made with these settings gets (SPEC 4.2, 4.11; M20.9b, ADR-236): automatic
+ * when the setting says so, with the contract's target only where it was entered. Off, and a
+ * setup without the setting, give nothing, so such a mesh is asked for, compared and hashed
+ * exactly as a mesh was before M20.9b, and is that mesh. A setup gets Automatic, SPEC 4.2's
+ * default, where the Mesh tab shows the setting (ADR-236 item 1).
+ */
+export function meshRepairSet(mesh: MeshSettings): Pick<MeshSizingSet, "repair"> {
+  const repair = mesh.repair;
+  if (repair?.mode !== "automatic") return {};
+  return {
+    repair: {
+      mode: "automatic",
+      ...(repair?.targetSicn == null ? {} : { targetSicn: repair.targetSicn }),
+      ...(repair?.targetEdgeRatio == null ? {} : { targetEdgeRatio: repair.targetEdgeRatio }),
+    },
+  };
 }
 
 /**

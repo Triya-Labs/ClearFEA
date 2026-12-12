@@ -2,6 +2,7 @@
 """The report's content and its Word layout (M7.3, ADR-077)."""
 
 import copy
+import json
 import re
 import struct
 import zlib
@@ -12,6 +13,7 @@ import pytest
 from docx import Document
 
 from clearfea_worker.report.content import (
+    PREP_STEP_NAMES,
     Figure,
     Paragraph,
     Table,
@@ -29,6 +31,8 @@ from clearfea_worker.report.labels import (
 )
 from clearfea_worker.spec.geometry_schema import Topology
 from clearfea_worker.spec.report_schema import ReportJobParams
+
+SPEC_SCHEMAS = Path(__file__).resolve().parents[2] / "packages" / "spec" / "schemas"
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -712,3 +716,113 @@ def test_a_mesh_that_asked_for_no_hexahedra_reads_as_before() -> None:
     assert "Mesh method by body" not in text
     assert "Hexahedra written as" not in text
     assert "Smallest element shape (gamma)" in text
+
+
+def repaired(outcome: str = "improved", **changes: Any) -> dict[str, Any]:  # M20.9b, ADR-236
+    params = gated("warn")
+    record: dict[str, Any] = {
+        "mode": "automatic",
+        "outcome": outcome,
+        "target": {"minSicn": 0.01},
+        "tetrahedra": 6204,
+        "before": 83,
+        "after": 9,
+        "operators": [
+            {
+                "name": "collapse",
+                "elements": 241,
+                "before": 89,
+                "after": 15,
+                "steps": 24,
+                "kept": True,
+            },
+            {
+                "name": "finer_remesh",
+                "elements": 9,
+                "before": 9,
+                "after": 9,
+                "steps": 0,
+                "kept": False,
+            },
+        ],
+        "largestNodeMove": 4e-6,
+        "volumeChangePercent": 2.3e-6,
+        "lockedFaces": 2,
+        "without": {"verdict": "warn", "failedElements": 0, "warnedElements": 83},
+        "notes": ["74 of 83 element(s) at or below the target were repaired; 9 are left."],
+    }
+    record.update(changes)
+    params["meshQuality"]["repair"] = record
+    params["run"]["mesh"]["repair"] = record
+    return params
+
+
+def test_the_mesh_section_says_what_automatic_repair_did() -> None:
+    text = texts(build(repaired()))
+    assert "Automatic repair | 83 elements at or below the target; 74 repaired, 9 left" in text
+    assert (
+        "on the patches around the tetrahedra it targets (straight-sided SICN at or below 0.01)"
+        in text
+    )
+    assert "Faces between bodies and bonded faces are not moved (2 faces here)." in text
+    assert "Of 6,204 linear tetrahedra, 83 were targets before the repair and 9 after it." in text
+    assert "The largest move of a node is 0.004 mm" in text
+    assert (
+        "The mesh made without repair has 0 elements outside the limits that block a run and 83"
+        in text
+    )
+    assert "Operator | Elements worked on | Targets before | Targets after | Kept" in text
+    assert "Collapse a short boundary edge | 241 | 89 | 15 | Yes" in text
+    assert "Re-mesh with a finer local size | 9 | 9 | 9 | No" in text
+    assert "Repair notes: 74 of 83 element(s) at or below the target were repaired" in text
+    nothing = texts(build(repaired("nothing_to_repair", before=0, after=0, operators=[])))
+    assert (
+        "Automatic repair | On; no element at or below the target, so the mesh is the one made "
+        "without repair" in nothing
+    )
+    kept = texts(build(repaired("not_kept")))
+    assert "the repair was not kept, since the finished mesh would have been worse" in kept
+    # The mesh is the one made without repair: nothing said of the repaired mesh reads as this
+    # mesh's (second reading of M20.9b).
+    assert "83 were targets; the repaired mesh, which had 9 left, was set aside, so no node" in kept
+    assert "The largest move of a node" not in kept
+    assert "The mesh made without repair has" not in kept
+    assert "Kept in the repaired mesh" in kept
+    for params in (repaired(), repaired("not_kept"), repaired("unchanged")):
+        for word in ("PASS", "FAIL", "WARN"):
+            assert re.search(rf"\b{word}\b", texts(build(params))) is None
+
+
+def test_repair_off_and_a_mesh_from_before_say_so_or_nothing() -> None:
+    off = texts(build(repaired("off", mode="off")))
+    assert "Automatic repair | Off" in off
+    assert "Repair notes" not in off and "Collapse a short boundary edge" not in off
+    before = texts(build(gated("warn")))
+    assert "Automatic repair" not in before
+
+
+def test_the_mesh_section_names_the_preparation_the_mesh_was_made_from() -> None:
+    first = texts(build(static_params(preparation={"number": 1, "name": None, "steps": []})))
+    assert "Preparation | Preparation 1 · As imported" in first
+    assert (
+        "The mesh is made from Preparation 1 · As imported: the model as the import read it"
+        in first
+    )
+    later = static_params(
+        preparation={"number": 3, "name": None, "steps": ["heal", "defeature", "split"]}
+    )
+    text = texts(build(later))
+    assert "Preparation | Preparation 3 · Split by plane" in text
+    assert "applied in order: 1. Heal, 2. Defeature, 3. Split by plane." in text
+    named = texts(
+        build(
+            static_params(preparation={"number": 2, "name": "No fillets", "steps": ["defeature"]})
+        )
+    )
+    assert "Preparation | No fillets" in named
+    assert "Preparation |" not in texts(build(static_params()))
+
+
+def test_every_kind_of_prep_step_has_a_name_in_the_report() -> None:
+    schema = json.loads((SPEC_SCHEMAS / "prep-recipe.schema.json").read_text())
+    assert set(PREP_STEP_NAMES) == set(schema["$defs"]["PrepStepKind"]["enum"])

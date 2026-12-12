@@ -14,6 +14,7 @@ import type {
   RunCopiedFrom,
   FailureCategory,
   JobStatus,
+  MeshRepairRecord,
   MeshSizingParams,
   MeshVerdict,
   RunUsage,
@@ -158,6 +159,8 @@ interface RunRow {
   mesh_elements: number | null;
   /** The verdict of the mesh's quality gate (M20.9a); null for a mesh made before it. */
   mesh_verdict: MeshVerdict | null;
+  /** What automatic repair did to the mesh, JSON (M20.9b); null for a mesh made before it. */
+  mesh_repair?: string | null;
   /** 1 when the run's user acknowledged the mesh's quality warnings (migration 0058). */
   mesh_warnings_acknowledged?: number | null;
   created_at: string;
@@ -195,6 +198,7 @@ function toRun(row: RunRow): Run {
       nodeCount: row.mesh_nodes,
       elementCount: row.mesh_elements,
       ...(row.mesh_verdict === null ? {} : { verdict: row.mesh_verdict }),
+      ...(row.mesh_repair == null ? {} : { repair: JSON.parse(row.mesh_repair) as MeshRepairRecord }),
       ...(row.mesh_warnings_acknowledged === 1 ? { warningsAcknowledged: true as const } : {}),
     },
     software: { ...UNKNOWN_SOFTWARE, ...(row.software === null ? {} : JSON.parse(row.software)) },
@@ -291,6 +295,7 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                        meshes.size AS mesh_size, meshes.sizing_set AS mesh_sizing_set, meshes.element_order AS mesh_order,
                        meshes.node_count AS mesh_nodes, meshes.element_count AS mesh_elements,
                        json_extract(meshes.quality, '$.gate.verdict') AS mesh_verdict,
+                       json_extract(meshes.quality, '$.repair') AS mesh_repair,
                        (SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = runs.simulation_id AND r2.space_id = runs.space_id
                            AND (r2.created_at < runs.created_at OR (r2.created_at = runs.created_at AND r2.rowid <= runs.rowid)))
                          AS run_number,
