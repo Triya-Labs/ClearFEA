@@ -58,8 +58,8 @@ const CATALOGUE: readonly (readonly [
   ["geometry.midsurface", "prepare", "Geometry", "Prepare", "Mid-surface", 1, null, "Code_Aster block", "greyed"],
   ["geometry.fasteners", "prepare", "Geometry", "Prepare", "Fasteners", 1, null, "nonlinear block", "greyed"],
   ["geometry.replace", "prepare", "Geometry", "Prepare", "Replace geometry", 1, null, "templates block", "greyed"],
-  ["geometry.selection", "prepare", "Geometry", "Selections", "Saved selection", 1, null, null, "greyed"],
-  ["geometry.cadnames", "prepare", "Geometry", "Selections", "From CAD names", 1, null, null, "greyed"],
+  ["geometry.selection", "prepare", "Geometry", "Selections", "Saved selection", 1, null, null, "built"],
+  ["geometry.cadnames", "prepare", "Geometry", "Selections", "From CAD names", 1, null, null, "built"],
   ["geometry.criteria", "prepare", "Geometry", "Selections", "Criteria selection", 1, null, "Phase 1", "greyed"],
   ["geometry.coordinates", "prepare", "Geometry", "Reference", "Coordinate system", 1, null, null, "built"],
   ["mesh.settings", "prepare", "Mesh", "Mesh", "Settings", 1, null, null, "built"],
@@ -416,6 +416,8 @@ describe("the command registry in the four workspaces", () => {
     "geometry.small", // M20.10a
     "geometry.heal", // M20.10a
     "geometry.reimport", // M20.10a
+    "geometry.selection", // M20.10d
+    "geometry.cadnames", // M20.10d
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {
@@ -477,6 +479,8 @@ function spied() {
     onAddSupport: vi.fn(),
     onAddLoad: vi.fn(),
     onAddLocal: vi.fn(),
+    onSaveSelection: vi.fn(),
+    onCadSelections: vi.fn(),
     generate: vi.fn(),
     solve: vi.fn(),
     cancel: vi.fn(),
@@ -494,6 +498,8 @@ function spied() {
     onAddSupport: calls.onAddSupport,
     onAddLoad: calls.onAddLoad,
     onAddLocal: calls.onAddLocal,
+    onSaveSelection: calls.onSaveSelection,
+    onCadSelections: calls.onCadSelections,
     generate: { run: calls.generate, disabled: null },
     solve: { run: calls.solve, disabled: null },
     cancel: calls.cancel,
@@ -573,6 +579,38 @@ describe("the rest of the catalogue (M19.2b)", () => {
       view.unmount();
     }
     expect(found.sort()).toEqual([...Object.keys(DOORS), ...RUN_DOORS].sort());
+  });
+});
+
+describe("the Geometry tab's Selections group (M20.10d)", () => {
+  it("saves the viewer's selection from Saved selection and adds the CAD file's NS_ names from From CAD names", () => {
+    const { calls, shown } = spied();
+    const view = render(<Shell workspace="prepare" shown={shown} result={null} />);
+    const ribbon = within(view.container).getByRole("toolbar", { name: "Ribbon" });
+    fireEvent.click(within(ribbon).getByRole("tab", { name: "Geometry" }));
+    const save = drawnOf(ribbon, "geometry.selection") as HTMLButtonElement;
+    const cad = drawnOf(ribbon, "geometry.cadnames") as HTMLButtonElement;
+    expect(save.disabled || save.getAttribute("aria-disabled") === "true").toBe(false);
+    fireEvent.click(save);
+    expect(calls.onSaveSelection).toHaveBeenCalledTimes(1);
+    fireEvent.click(cad);
+    expect(calls.onCadSelections).toHaveBeenCalledTimes(1);
+    expect(command("geometry.selection").shortcut).toBe("N");
+    view.unmount();
+  });
+
+  it("offers neither before the setup starts, since the setup holds the saved selections", () => {
+    const { calls, shown } = spied();
+    const view = render(<Shell workspace="prepare" shown={{ ...shown, open: false }} result={null} />);
+    const ribbon = within(view.container).getByRole("toolbar", { name: "Ribbon" });
+    fireEvent.click(within(ribbon).getByRole("tab", { name: "Geometry" }));
+    for (const id of ["geometry.selection", "geometry.cadnames"]) {
+      const element = drawnOf(ribbon, id) as HTMLButtonElement;
+      fireEvent.click(element);
+    }
+    expect(calls.onSaveSelection).not.toHaveBeenCalled();
+    expect(calls.onCadSelections).not.toHaveBeenCalled();
+    view.unmount();
   });
 });
 

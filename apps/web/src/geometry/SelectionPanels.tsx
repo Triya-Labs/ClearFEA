@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The saved selections panels (SPEC 3.3, 3.1, 2.1, 13.3; M20.10d, ADR-231): the Saved selections
+// node lists every saved selection with what it holds, its total area, length or volume and
+// whether it was made by hand or came from the CAD file's NS_ names; one selection's panel renames
+// it, takes the viewer's selection in place of what it holds, shows it in the viewer, says what is
+// scoped by it and deletes it. Saved selection (N) saves what the viewer has selected; From CAD
+// names adds the file's NS_ names that the setup has not yet.
+
+import { type SavedSelection, type SimulationSpec, selectionNouns, selectionUsers, type Topology } from "@clearfea/spec";
+import { Bookmark, BookmarkPlus, Eye, Tags } from "lucide-react";
+import { TextField } from "../setup/fields";
+import { Notes } from "../setup/ItemPanels";
+import { deleteSelection, type ItemStatus, updateSelection } from "../setup/spec";
+import { type SizeUnits, useSizeUnits } from "../units/sizes";
+import { type SelectionSize, selectionSize, tagList } from "./selections";
+
+/** What a saved selection is called by where it came from (SPEC 3.3: "Type statistic Manual/Imported"). */
+export const ORIGIN_NAMES: Readonly<Record<SavedSelection["origin"], string>> = { manual: "Manual", imported: "Imported" };
+
+/** What a selection holds, in words: "3 faces", "1 body". */
+export function heldText(selection: Pick<SavedSelection, "entity">, count: number): string {
+  const noun = selectionNouns[selection.entity];
+  return `${count} ${count === 1 ? noun.one : noun.many}`;
+}
+
+/** The total size in the project's units, or a dash when there is none. */
+export function sizeText(size: SelectionSize, units: SizeUnits): string {
+  if (size.total === null) return "–";
+  return size.kind === "area" ? units.area(size.total) : size.kind === "length" ? units.length(size.total) : units.volume(size.total);
+}
+
+/** What the CAD file's NS_ names give, for From CAD names. */
+export function cadNamesText(topology: Pick<Topology, "namedSelections">, spec: SimulationSpec): string {
+  const named = topology.namedSelections;
+  if (named === undefined) {
+    return "This geometry was imported before NS_ names were read. Upload the STEP file again to read them.";
+  }
+  if (named.length === 0) return "The CAD file names no body or face NS_<name>, so it gives no saved selection.";
+  const have = new Set((spec.selections ?? []).filter((s) => s.origin === "imported").map((s) => `${s.entity}:${s.name}`));
+  const left = named.filter((n) => !have.has(`${n.entity}:${n.name}`)).length;
+  const names = `The CAD file names ${named.length === 1 ? "one selection" : `${named.length} selections`} with NS_`;
+  return left === 0 ? `${names}; each is a saved selection already.` : `${names}; ${left === named.length ? "none is" : `${left} ${left === 1 ? "is" : "are"} not`} a saved selection yet.`;
+}
+
+export function SavedSelectionsPanel({
+  spec,
+  topology,
+  status,
+  toSave,
+  onSave,
+  onFromCad,
+  onOpen,
+}: {
+  spec: SimulationSpec;
+  topology: Topology;
+  status: ItemStatus | undefined;
+  /** What Save would save: the viewer's selection, or null when nothing a selection can hold is selected. */
+  toSave: { entity: SavedSelection["entity"]; tags: readonly number[] } | null;
+  onSave: () => void;
+  onFromCad: () => void;
+  onOpen: (id: string) => void;
+}) {
+  const units = useSizeUnits();
+  const selections = spec.selections ?? [];
+  const named = topology.namedSelections ?? [];
+  const have = new Set(selections.filter((s) => s.origin === "imported").map((s) => `${s.entity}:${s.name}`));
+  const fromCad = named.some((n) => !have.has(`${n.entity}:${n.name}`));
+  return (
+    <section className="setup-panel" aria-label="Saved selections">
+      <h2 className="pane-title">Saved selections</h2>
+      <Notes status={status} />
+      <p className="field-hint">
+        A saved selection names a set of faces, edges or bodies. Pick it as the scope of a support, a load or a local mesh
+        size, and they follow it: change what it holds and they change with it.
+      </p>
+      {selections.length === 0 ? (
+        <p className="field-hint">No saved selections yet. Select faces, edges or bodies in the viewer, then save them.</p>
+      ) : (
+        <table className="setup-bodies-table setup-selections-table">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Holds</th>
+              <th scope="col">Area, length or volume</th>
+              <th scope="col">Type</th>
+            </tr>
+          </thead>
+          <tbody>
+            {selections.map((selection) => {
+              const size = selectionSize(selection, topology);
+              return (
+                <tr key={selection.id}>
+                  <th scope="row">
+                    <button type="button" className="link-button" onClick={() => onOpen(selection.id)}>
+                      {selection.name}
+                    </button>
+                  </th>
+                  <td>{heldText(selection, size.count)}</td>
+                  <td className="setup-bodies-number">{sizeText(size, units)}</td>
+                  <td>{ORIGIN_NAMES[selection.origin]}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <div className="field-actions">
+        <button type="button" disabled={toSave === null} onClick={onSave} aria-keyshortcuts="N" title="Save what is selected in the viewer (N)">
+          <BookmarkPlus size={14} aria-hidden="true" />
+          {toSave === null ? "Save the selection" : `Save the ${heldText(toSave, toSave.tags.length)} selected`}
+        </button>
+        <button type="button" disabled={!fromCad} onClick={onFromCad} title="A saved selection of each body and face the CAD file names NS_<name>">
+          <Tags size={14} aria-hidden="true" />
+          From CAD names
+        </button>
+      </div>
+      <p className="field-hint">{cadNamesText(topology, spec)}</p>
+    </section>
+  );
+}
+
+export function SavedSelectionPanel({
+  spec,
+  selection,
+  topology,
+  status,
+  picked,
+  onChange,
+  onShow,
+  onOpen,
+}: {
+  spec: SimulationSpec;
+  selection: SavedSelection;
+  topology: Topology;
+  status: ItemStatus | undefined;
+  /** The viewer's selection of what this selection holds. */
+  picked: ReadonlySet<number>;
+  onChange: (spec: SimulationSpec) => void;
+  /** Selects what it holds in the viewer. */
+  onShow: () => void;
+  onOpen: (id: string) => void;
+}) {
+  const units = useSizeUnits();
+  const noun = selectionNouns[selection.entity];
+  const size = selectionSize(selection, topology);
+  const users = selectionUsers(spec, selection.id);
+  const chosen = [...picked].sort((a, b) => a - b);
+  const same = chosen.length === selection.tags.length && chosen.every((tag) => selection.tags.includes(tag));
+  const set = (changes: Partial<SavedSelection>) => onChange(updateSelection(spec, { ...selection, ...changes }));
+  return (
+    <section className="setup-panel" aria-label="Saved selection">
+      <h2 className="pane-title">
+        <Bookmark size={15} aria-hidden="true" /> Saved selection
+      </h2>
+      <Notes status={status} />
+      <TextField help="selections" label="Name" rename value={selection.name} onChange={(name) => set({ name })} />
+      <dl className="setup-axes setup-selection-readout" aria-label="What it holds">
+        <div>
+          <dt>Holds</dt>
+          <dd>{heldText(selection, size.count)}</dd>
+        </div>
+        <div>
+          <dt>{size.kind === "area" ? "Area" : size.kind === "length" ? "Length" : "Volume"}</dt>
+          <dd>{sizeText(size, units)}</dd>
+        </div>
+        <div>
+          <dt>Type</dt>
+          <dd>{ORIGIN_NAMES[selection.origin]}</dd>
+        </div>
+      </dl>
+      <p className={selection.tags.length === 0 ? "field-hint" : undefined}>
+        {selection.tags.length === 0
+          ? `None yet. Click ${noun.many} in the viewer, then use them here.`
+          : `${noun.label} ${tagList(selection.tags)}`}
+      </p>
+      {selection.origin === "imported" && (
+        <p className="field-hint">Made from the name NS_{selection.name} in the CAD file. Changing it here changes this setup only.</p>
+      )}
+      <div className="field-actions">
+        <button type="button" disabled={chosen.length === 0 || same} onClick={() => set({ tags: chosen })}>
+          {chosen.length < 2 ? `Use the selected ${noun.one}` : `Use the ${chosen.length} selected ${noun.many}`}
+        </button>
+        <button type="button" disabled={selection.tags.length === 0} onClick={onShow}>
+          <Eye size={14} aria-hidden="true" />
+          Show in the viewer
+        </button>
+      </div>
+      {users.length > 0 ? (
+        <p className="field-hint">
+          Scopes{" "}
+          {users.map((user, k) => (
+            <span key={user.id}>
+              {k > 0 && (k === users.length - 1 ? " and " : ", ")}
+              <button type="button" className="link-button" onClick={() => onOpen(user.id)}>
+                {user.name}
+              </button>
+            </span>
+          ))}
+          . Deleting it leaves them on the {noun.many} they hold now.
+        </p>
+      ) : (
+        <p className="field-hint">Nothing is scoped by it yet: pick it as the scope of a support, a load or a local mesh size.</p>
+      )}
+      <button type="button" className="setup-remove" onClick={() => onChange(deleteSelection(spec, selection.id))}>
+        Delete saved selection
+      </button>
+    </section>
+  );
+}

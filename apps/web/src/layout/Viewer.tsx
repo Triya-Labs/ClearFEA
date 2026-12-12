@@ -25,11 +25,12 @@
 // panel takes; Ctrl+A selects all that is shown of the filter and I lists what is selected.
 // Box select (M19.11b, ADR-200), on the toolbar or `b`, makes a left drag draw a box: left to
 // right takes what is wholly inside, right to left what it touches; Shift adds, Ctrl removes, as
-// they do for a click. A right click offers Invert selection and Select other, which lists what
-// lies under the pointer front to back, so a face behind another can be picked.
+// they do for a click. A right click offers Invert selection (in Advanced mode only, an L2 command
+// of SPEC 3.3; M20.10d) and Select other, which lists what lies under the pointer front to back,
+// so a face behind another can be picked.
 // Expand selection (M19.11c, ADR-201), on the selection bar and the right click's menu in
-// Advanced mode, adds to the faces selected the tangent faces, within an angle limit, or the faces
-// of the same area.
+// Advanced mode, adds to the faces selected the tangent faces, within an angle limit, the faces
+// of the same area, or (M20.10d) the faces of the same fillet radius.
 // The viewer's own keys (M19.11d, ADR-202; commands/view.ts): `a`, F7 or a double click on the
 // background fit the model, the number pad's keys give the view cube's views, `h` hides what is
 // selected, F9, Ctrl+F9 and Shift+F9 hide, isolate and show bodies, F8 and Shift+F8 hide and show
@@ -60,6 +61,7 @@ import {
   Boxes,
   Check,
   Crosshair,
+  CircleDot,
   Equal,
   Expand,
   Eye,
@@ -108,7 +110,9 @@ import {
   bendsOf,
   DEFAULT_TANGENT_LIMIT,
   SAME_AREA_TOLERANCE,
+  SAME_RADIUS_TOLERANCE,
   sameArea,
+  sameRadius,
   TANGENT_LIMIT_RANGE,
   tangentChain,
   tangentLimitOf,
@@ -1321,12 +1325,13 @@ type ExpandOutcome = { kind: "added"; count: number; how: ExpandHow } | { kind: 
 type ViewerPanel = "bodies" | "views" | "style" | "information" | "expand" | "measure" | "mass";
 
 /** The two ways to expand a face selection (SPEC 3.3; M19.11c, ADR-201). */
-export type ExpandHow = "tangent" | "area";
+export type ExpandHow = "tangent" | "area" | "radius";
 
 /**
  * Expand selection (SPEC 3.3, L2; M19.11c, ADR-201): add to the faces selected the faces they
  * meet smoothly, bending by no more than the angle limit, and those that meet them in turn; or
- * every face shown of the same area as a face selected.
+ * every face shown of the same area as a face selected; or (M20.10d) every face shown of the same
+ * fillet radius as a face selected.
  */
 function ExpandPanel({
   count,
@@ -1395,6 +1400,15 @@ function ExpandPanel({
           <Equal size={14} aria-hidden="true" />
           Same area
         </button>
+        <button
+          type="button"
+          disabled={none || busy}
+          title={`Add every face shown whose radius is that of a selected fillet, cylinder or sphere, within ${SAME_RADIUS_TOLERANCE * 100} %`}
+          onClick={() => onExpand("radius")}
+        >
+          <CircleDot size={14} aria-hidden="true" />
+          Same fillet radius
+        </button>
       </div>
       <span className="viewer-hint" aria-live="polite">
         {none
@@ -1408,7 +1422,9 @@ function ExpandPanel({
                 : outcome.count === 0
                   ? outcome.how === "tangent"
                     ? "No face to add: no face shown meets the selection within the angle limit."
-                    : "No face to add: no other face shown has the area of a face selected."
+                    : outcome.how === "radius"
+                      ? "No face to add: no other face shown has the radius of a face selected."
+                      : "No face to add: no other face shown has the area of a face selected."
                   : `Added ${outcome.count === 1 ? "1 face" : `${outcome.count} faces`}.`}
       </span>
     </section>
@@ -1442,7 +1458,8 @@ function SelectionMenu({
   filter: SelectionFilter;
   selected: ReadonlySet<number>;
   describe: (tag: number) => string;
-  onInvert: () => void;
+  /** Inverts the selection; absent in Simple mode, Invert being an L2 command (SPEC 3.3, M20.10d). */
+  onInvert?: (() => void) | undefined;
   /** Expands the selection; absent where expand does not apply. */
   onExpand?: ((how: ExpandHow) => void) | undefined;
   onPick: (tag: number) => void;
@@ -1481,10 +1498,12 @@ function SelectionMenu({
   else style.top = menu.y;
   return (
     <div className="viewer-menu" role="menu" aria-label="Selection" ref={box} style={style} onKeyDown={onKey} onPointerLeave={() => onHover(null)}>
-      <button type="button" role="menuitem" className="menu-item" onClick={onInvert}>
-        <ArrowRightLeft size={14} aria-hidden="true" />
-        Invert selection
-      </button>
+      {onInvert !== undefined && (
+        <button type="button" role="menuitem" className="menu-item" onClick={onInvert}>
+          <ArrowRightLeft size={14} aria-hidden="true" />
+          Invert selection
+        </button>
+      )}
       {onExpand !== undefined && (
         <>
           <button type="button" role="menuitem" className="menu-item" onClick={() => onExpand("tangent")}>
@@ -1494,6 +1513,10 @@ function SelectionMenu({
           <button type="button" role="menuitem" className="menu-item" onClick={() => onExpand("area")}>
             <Equal size={14} aria-hidden="true" />
             Expand to faces of the same area
+          </button>
+          <button type="button" role="menuitem" className="menu-item" onClick={() => onExpand("radius")}>
+            <CircleDot size={14} aria-hidden="true" />
+            Expand to fillets of the same radius
           </button>
         </>
       )}
@@ -2557,6 +2580,22 @@ export function Viewer({
       finish(sameArea(selected, model.faces, shown));
       return;
     }
+    if (how === "radius") {
+      const found = sameRadius(selected, model.faces, shown);
+      if (found === null) {
+        setExpanded({
+          outcome: {
+            kind: "problem",
+            problem:
+              "No face selected has a radius: select a fillet, cylinder or sphere. A geometry imported before radii were recorded has none; upload it again.",
+          },
+          selection: latest.current.selections.faces.tags,
+        });
+        return;
+      }
+      finish(found);
+      return;
+    }
     const limit = tangentLimitOf(limitText);
     if (limit === null) {
       setPanel("expand");
@@ -2566,7 +2605,11 @@ export function Viewer({
     void bendsNow().then((bends) => finish(bends === null ? null : tangentChain(selected, bends, limit, model.faces, shown)));
   };
 
-  /** Invert (M19.11b): everything shown of the filter in force that is not selected. */
+  /**
+   * Invert (M19.11b): everything shown of the filter in force that is not selected. An L2 command
+   * of SPEC 3.3 (its row "Invert; Select other"), so offered in Advanced mode only (M20.10d).
+   */
+  const invertShown = levelShown(interfaceMode, 2);
   const invert = useCallback(() => {
     const now = latest.current;
     if (now.inForce === null) return;
@@ -3075,10 +3118,14 @@ export function Viewer({
               filter={inForce}
               selected={selections[inForce].tags}
               describe={describe}
-              onInvert={() => {
-                setMenu(null);
-                invert();
-              }}
+              onInvert={
+                invertShown
+                  ? () => {
+                      setMenu(null);
+                      invert();
+                    }
+                  : undefined
+              }
               onExpand={
                 expandable && selection.size > 0
                   ? (how) => {
@@ -3138,17 +3185,19 @@ export function Viewer({
                       <button
                         type="button"
                         aria-pressed={panel === "expand"}
-                        title="Add the tangent faces, or the faces of the same area, to the selection"
+                        title="Add the tangent faces, or the faces of the same area or fillet radius, to the selection"
                         onClick={() => toggle("expand")}
                       >
                         <Spline size={14} aria-hidden="true" />
                         Expand
                       </button>
                     )}
-                    <button type="button" title={`Select every ${picking.one} shown that is not selected, and only those`} onClick={invert}>
-                      <ArrowRightLeft size={14} aria-hidden="true" />
-                      Invert
-                    </button>
+                    {invertShown && (
+                      <button type="button" title={`Select every ${picking.one} shown that is not selected, and only those`} onClick={invert}>
+                        <ArrowRightLeft size={14} aria-hidden="true" />
+                        Invert
+                      </button>
+                    )}
                     <button type="button" onClick={clear}>
                       Clear
                     </button>

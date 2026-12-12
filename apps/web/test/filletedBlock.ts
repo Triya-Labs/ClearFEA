@@ -120,22 +120,25 @@ export function meshOf(patches: readonly Patch[], flipped: readonly number[] = [
 const capArea = 1200 - (1 - Math.PI / 4) * (3 * 25 + 64);
 const quarter = (radius: number) => (Math.PI / 2) * radius * H;
 
-/** The block's faces as topology.json lists them: area in m², one body. */
+/**
+ * The block's faces as topology.json lists them: area in m², one body, and each fillet's radius in
+ * metres, as the import through the engine records a cylinder's (M20.2a; read by M20.10d).
+ */
 export const FILLETED_BLOCK_FACES: ReadonlyMap<number, ExpandFace> = new Map(
   (
     [
-      [1, capArea],
-      [2, capArea],
-      [3, 600],
-      [4, 340],
-      [5, 540],
-      [6, 400],
-      [7, quarter(5)],
-      [8, quarter(8)],
-      [9, quarter(5)],
-      [10, quarter(5)],
+      [1, capArea, null],
+      [2, capArea, null],
+      [3, 600, null],
+      [4, 340, null],
+      [5, 540, null],
+      [6, 400, null],
+      [7, quarter(5), 5],
+      [8, quarter(8), 8],
+      [9, quarter(5), 5],
+      [10, quarter(5), 5],
     ] as const
-  ).map(([tag, mm2]) => [tag, { tag, area: mm2 * MM * MM, bodies: [1] }]),
+  ).map(([tag, mm2, radius]) => [tag, { tag, area: mm2 * MM * MM, bodies: [1], ...(radius !== null && { radius: radius * MM }) }]),
 );
 
 /** A display mesh as the bytes of display.bin (packages/spec/display-mesh.md), to serve it. */

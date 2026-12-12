@@ -78,6 +78,7 @@ describe("the tree's order and names (SPEC 2.1, M19.15)", () => {
     expect(drawn(setup("linear_static"))).toEqual([
       "Analysis settings",
       "Geometry",
+      "Saved selections",
       "Mesh",
       "Materials",
       "Supports",
@@ -92,6 +93,7 @@ describe("the tree's order and names (SPEC 2.1, M19.15)", () => {
     expect(drawn(setup("linear_static", twoBodies))).toEqual([
       "Analysis settings",
       "Geometry",
+      "Saved selections",
       "Connections",
       "Mesh",
       "Materials",
@@ -107,6 +109,7 @@ describe("the tree's order and names (SPEC 2.1, M19.15)", () => {
     expect(drawn(bare("steady_thermal"))).toEqual([
       "Analysis settings",
       "Geometry",
+      "Saved selections",
       "Mesh",
       "Materials",
       "Thermal conditions",
@@ -120,6 +123,7 @@ describe("the tree's order and names (SPEC 2.1, M19.15)", () => {
     expect(drawn(setup("steady_thermal"))).toEqual([
       "Analysis settings",
       "Geometry",
+      "Saved selections",
       "Mesh",
       "Materials",
       "Supports",
@@ -134,6 +138,7 @@ describe("the tree's order and names (SPEC 2.1, M19.15)", () => {
     expect(drawn(bare("thermal_stress"))).toEqual([
       "Analysis settings",
       "Geometry",
+      "Saved selections",
       "Mesh",
       "Materials",
       "Supports",
@@ -145,11 +150,12 @@ describe("the tree's order and names (SPEC 2.1, M19.15)", () => {
   });
 
   it("draws a modal analysis without Loads, unless loads are left to delete", () => {
-    expect(drawn(bare("modal"))).toEqual(["Analysis settings", "Geometry", "Mesh", "Materials", "Supports", "Solver", "Runs", "Report"]);
+    expect(drawn(bare("modal"))).toEqual(["Analysis settings", "Geometry", "Saved selections", "Mesh", "Materials", "Supports", "Solver", "Runs", "Report"]);
     cleanup();
     expect(drawn(setup("modal"))).toEqual([
       "Analysis settings",
       "Geometry",
+      "Saved selections",
       "Mesh",
       "Materials",
       "Supports",
@@ -194,15 +200,15 @@ describe("the tree's order and names (SPEC 2.1, M19.15)", () => {
   it("opens each node's panel by the id it opened with before", () => {
     const opened: string[] = [];
     drawn(setup("linear_static", twoBodies), (id) => opened.push(id));
-    for (const name of ["Analysis settings", "Geometry", "Connections", "Mesh", "Materials", "Supports", "Loads", "Solver", "Runs", "Report"]) {
+    for (const name of ["Analysis settings", "Geometry", "Saved selections", "Connections", "Mesh", "Materials", "Supports", "Loads", "Solver", "Runs", "Report"]) {
       fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name},`) }));
     }
-    expect(opened).toEqual(["analysis", "bodies", "bonds", "meshes", "materials", "supports", "loads", "control", "runs", "report"]);
+    expect(opened).toEqual(["analysis", "bodies", "selections", "bonds", "meshes", "materials", "supports", "loads", "control", "runs", "report"]);
   });
 
   it("gives every fixed node a mark, as before", () => {
     drawn(setup("linear_static", twoBodies));
-    for (const name of ["Analysis settings", "Geometry", "Connections", "Mesh", "Materials", "Supports", "Loads", "Solver", "Runs", "Report"]) {
+    for (const name of ["Analysis settings", "Geometry", "Saved selections", "Connections", "Mesh", "Materials", "Supports", "Loads", "Solver", "Runs", "Report"]) {
       expect(screen.getByRole("button", { name: new RegExp(`^${name},`) }).getAttribute("aria-label")).toMatch(
         /, (complete|incomplete|has a problem)$/,
       );
@@ -215,6 +221,7 @@ describe("treeNodes and treeName (M19.15)", () => {
     expect(TREE_ORDER.map((id) => TREE_NAMES[id])).toEqual([
       "Analysis settings",
       "Geometry",
+      "Saved selections",
       "Connections",
       "Mesh",
       "Materials",

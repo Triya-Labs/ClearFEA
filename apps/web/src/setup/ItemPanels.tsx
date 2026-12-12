@@ -30,7 +30,7 @@ import { Anchor, Layers, Zap } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { levelShown, loadLevel, supportLevel, useMode } from "../commands/modes";
 import type { QuantityKind } from "../units/system";
-import { AxesField, BodiesField, FacesField, NumberField, QuantityField, TagsField, TextField } from "./fields";
+import { AxesField, BodiesField, FacesField, NumberField, QuantityField, scopingOf, TagsField, TextField } from "./fields";
 import { type HelpTopic, WithHelp } from "./help";
 import { PropertyTableField } from "./PropertyTableField";
 import { EmptyState } from "../ui/EmptyState";
@@ -43,6 +43,7 @@ import {
   removeItem,
   type SupportType,
   setAnalysis,
+  scopeItem,
   updateLoad,
   updateSupport,
 } from "./spec";
@@ -536,6 +537,9 @@ export function SupportPanel({
   onChange: (spec: SimulationSpec) => void;
 }) {
   const set = (changes: Partial<Support>) => onChange(updateSupport(spec, { ...support, ...changes } as Support));
+  // Faces or edges from a saved selection (M20.10d, ADR-231).
+  const scoping = (entity: "faces" | "edges") =>
+    scopingOf(spec, entity, support, (id) => onChange(updateSupport(spec, scopeItem(spec, support, id))));
   const title = supportKinds[support.type];
   const takesEdges = support.type === "fixed" || support.type === "displacement";
   return (
@@ -563,7 +567,7 @@ export function SupportPanel({
           </fieldset>
         </WithHelp>
       )}
-      <FacesField faces={support.faces} selection={selection} onChange={(faces) => set({ faces })} />
+      <FacesField faces={support.faces} selection={selection} onChange={(faces) => set({ faces })} scoping={scoping("faces")} />
       {takesEdges &&
         (edgesAvailable ? (
           <TagsField
@@ -571,6 +575,7 @@ export function SupportPanel({
             selection={edgeSelection}
             onChange={(edges) => set({ edges } as Partial<Support>)}
             noun={{ label: "Edges", one: "edge", many: "edges" }}
+            scoping={scoping("edges")}
           />
         ) : (
           <p className="field-hint">
@@ -775,6 +780,9 @@ export function LoadPanel({
   onChange: (spec: SimulationSpec) => void;
 }) {
   const set = (changes: Partial<Load>) => onChange(updateLoad(spec, { ...load, ...changes } as Load));
+  // Faces or bodies from a saved selection (M20.10d, ADR-231).
+  const scoping = (entity: "faces" | "bodies") =>
+    scopingOf(spec, entity, "selection" in load ? load : {}, (id) => onChange(updateLoad(spec, scopeItem(spec, load, id))));
   const title = loadKinds[load.type];
   return (
     <section className="setup-panel" aria-label={title}>
@@ -783,10 +791,10 @@ export function LoadPanel({
       <TextField help="load" label="Name" rename value={load.name} onChange={(name) => set({ name })} />
       <p className="field-hint">{loadHints[load.type]}</p>
       {loadHasFaces(load) && (
-        <FacesField faces={load.faces} selection={selection} onChange={(faces) => set({ faces })} />
+        <FacesField faces={load.faces} selection={selection} onChange={(faces) => set({ faces })} scoping={scoping("faces")} />
       )}
       {load.type === "heat_generation" && (
-        <BodiesField bodies={spec.bodies} tags={load.bodies} onChange={(bodies) => set({ bodies })} />
+        <BodiesField bodies={spec.bodies} tags={load.bodies} onChange={(bodies) => set({ bodies })} scoping={scoping("bodies")} />
       )}
       {load.type === "pressure" && <PressureFields load={load} set={set} />}
       {(load.type === "force" || load.type === "gravity") && (

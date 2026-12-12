@@ -33,8 +33,8 @@ workspace Prepare
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
       command "Replace geometry" | tooltip "Replace geometry. Planned: templates block." | icon lucide-replace | greyed | tag "planned"
     group "Selections" (named "Selections commands")
-      command "Saved selection" | tooltip "Saved selection. Not available yet." | icon lucide-bookmark-plus | greyed
-      command "From CAD names" | tooltip "From CAD names. Not available yet." | icon lucide-tags | greyed
+      command "Saved selection" | tooltip "Save the faces, edges or bodies selected in the viewer under a name, to scope supports, loads and mesh sizes with (N)" | icon lucide-bookmark-plus | disabled
+      command "From CAD names" | tooltip "A saved selection of each name the CAD file gives as NS_<name> to bodies or faces" | icon lucide-tags | disabled
       command "Criteria selection" | tooltip "Criteria selection. Planned: Phase 1." | icon lucide-list-filter | greyed | tag "planned"
     group "Reference" (named "Reference commands")
       command "Coordinate system" | tooltip "Start the setup first." | icon lucide-axis3d lucide-axis-3d | disabled
@@ -261,8 +261,8 @@ workspace Prepare
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
       command "Replace geometry" | tooltip "Replace geometry. Planned: templates block." | icon lucide-replace | greyed | tag "planned"
     group "Selections" (named "Selections commands")
-      command "Saved selection" | tooltip "Saved selection. Not available yet." | icon lucide-bookmark-plus | greyed
-      command "From CAD names" | tooltip "From CAD names. Not available yet." | icon lucide-tags | greyed
+      command "Saved selection" | tooltip "Save the faces, edges or bodies selected in the viewer under a name, to scope supports, loads and mesh sizes with (N)" | icon lucide-bookmark-plus
+      command "From CAD names" | tooltip "A saved selection of each name the CAD file gives as NS_<name> to bodies or faces" | icon lucide-tags
       command "Criteria selection" | tooltip "Criteria selection. Planned: Phase 1." | icon lucide-list-filter | greyed | tag "planned"
     group "Reference" (named "Reference commands")
       command "Coordinate system" | tooltip "Local coordinate systems for the directions of loads, supports and results" | icon lucide-axis3d lucide-axis-3d
@@ -511,8 +511,8 @@ workspace Prepare
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
       command "Replace geometry" | tooltip "Replace geometry. Planned: templates block." | icon lucide-replace | greyed | tag "planned"
     group "Selections" (named "Selections commands")
-      command "Saved selection" | tooltip "Saved selection. Not available yet." | icon lucide-bookmark-plus | greyed
-      command "From CAD names" | tooltip "From CAD names. Not available yet." | icon lucide-tags | greyed
+      command "Saved selection" | tooltip "Save the faces, edges or bodies selected in the viewer under a name, to scope supports, loads and mesh sizes with (N)" | icon lucide-bookmark-plus
+      command "From CAD names" | tooltip "A saved selection of each name the CAD file gives as NS_<name> to bodies or faces" | icon lucide-tags
       command "Criteria selection" | tooltip "Criteria selection. Planned: Phase 1." | icon lucide-list-filter | greyed | tag "planned"
     group "Reference" (named "Reference commands")
       command "Coordinate system" | tooltip "Local coordinate systems for the directions of loads, supports and results" | icon lucide-axis3d lucide-axis-3d
@@ -761,8 +761,8 @@ workspace Prepare
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
       command "Replace geometry" | tooltip "Replace geometry. Planned: templates block." | icon lucide-replace | greyed | tag "planned"
     group "Selections" (named "Selections commands")
-      command "Saved selection" | tooltip "Saved selection. Not available yet." | icon lucide-bookmark-plus | greyed
-      command "From CAD names" | tooltip "From CAD names. Not available yet." | icon lucide-tags | greyed
+      command "Saved selection" | tooltip "Save the faces, edges or bodies selected in the viewer under a name, to scope supports, loads and mesh sizes with (N)" | icon lucide-bookmark-plus
+      command "From CAD names" | tooltip "A saved selection of each name the CAD file gives as NS_<name> to bodies or faces" | icon lucide-tags
       command "Criteria selection" | tooltip "Criteria selection. Planned: Phase 1." | icon lucide-list-filter | greyed | tag "planned"
     group "Reference" (named "Reference commands")
       command "Coordinate system" | tooltip "Local coordinate systems for the directions of loads, supports and results" | icon lucide-axis3d lucide-axis-3d
@@ -995,8 +995,8 @@ workspace Prepare
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
       command "Replace geometry" | tooltip "Replace geometry. Planned: templates block." | icon lucide-replace | greyed | tag "planned"
     group "Selections" (named "Selections commands")
-      command "Saved selection" | tooltip "Saved selection. Not available yet." | icon lucide-bookmark-plus | greyed
-      command "From CAD names" | tooltip "From CAD names. Not available yet." | icon lucide-tags | greyed
+      command "Saved selection" | tooltip "Save the faces, edges or bodies selected in the viewer under a name, to scope supports, loads and mesh sizes with (N)" | icon lucide-bookmark-plus
+      command "From CAD names" | tooltip "A saved selection of each name the CAD file gives as NS_<name> to bodies or faces" | icon lucide-tags
       command "Criteria selection" | tooltip "Criteria selection. Planned: Phase 1." | icon lucide-list-filter | greyed | tag "planned"
     group "Reference" (named "Reference commands")
       command "Coordinate system" | tooltip "Local coordinate systems for the directions of loads, supports and results" | icon lucide-axis3d lucide-axis-3d
@@ -1251,8 +1251,8 @@ workspace Prepare
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
       command "Replace geometry" | tooltip "Replace geometry. Planned: templates block." | icon lucide-replace | greyed | tag "planned"
     group "Selections" (named "Selections commands")
-      command "Saved selection" | tooltip "Saved selection. Not available yet." | icon lucide-bookmark-plus | greyed
-      command "From CAD names" | tooltip "From CAD names. Not available yet." | icon lucide-tags | greyed
+      command "Saved selection" | tooltip "Save the faces, edges or bodies selected in the viewer under a name, to scope supports, loads and mesh sizes with (N)" | icon lucide-bookmark-plus
+      command "From CAD names" | tooltip "A saved selection of each name the CAD file gives as NS_<name> to bodies or faces" | icon lucide-tags
       command "Criteria selection" | tooltip "Criteria selection. Planned: Phase 1." | icon lucide-list-filter | greyed | tag "planned"
     group "Reference" (named "Reference commands")
       command "Coordinate system" | tooltip "Local coordinate systems for the directions of loads, supports and results" | icon lucide-axis3d lucide-axis-3d

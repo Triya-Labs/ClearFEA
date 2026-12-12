@@ -30,7 +30,7 @@ export interface SpecReferences {
   edges: number[];
 }
 
-/** Every body, face and edge tag the setup names, in any assignment, bond or mesh control. */
+/** Every body, face and edge tag the setup names, in any assignment, bond, mesh control or saved selection. */
 export function specReferences(spec: SimulationSpec): SpecReferences {
   const bodies = new Set<number>(spec.bodies.map((b) => b.tag));
   const faces = new Set<number>();
@@ -44,6 +44,11 @@ export function specReferences(spec: SimulationSpec): SpecReferences {
     if ("bodies" in load) for (const tag of load.bodies) bodies.add(tag);
   }
   for (const bond of spec.bonds ?? []) for (const tag of bond.faces) faces.add(tag);
+  // Saved selections (M20.10d, ADR-231) are re-mapped as assignments are.
+  for (const selection of spec.selections ?? []) {
+    const into = selection.entity === "faces" ? faces : selection.entity === "edges" ? edges : bodies;
+    for (const tag of selection.tags) into.add(tag);
+  }
   for (const mesh of namedMeshes(spec)) {
     for (const local of mesh.local ?? []) {
       const into = local.scope === "faces" ? faces : local.scope === "edges" ? edges : local.scope === "bodies" ? bodies : null;

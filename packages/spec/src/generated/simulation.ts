@@ -55,6 +55,20 @@ export type AnalysisType = "linear_static" | "steady_thermal" | "thermal_stress"
  */
 export type BondStatus = "detected" | "accepted" | "removed";
 /**
+ * What a saved selection holds: bodies, faces or edges of the preparation, by their topology.json tags (M20.10d, ADR-231).
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "SelectionEntity".
+ */
+export type SelectionEntity = "bodies" | "faces" | "edges";
+/**
+ * Identifier of a material, support or load, chosen by the client and unique within the spec.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "SelectionRef".
+ */
+export type SelectionRef = string;
+/**
  * One component of a prescribed displacement, along a global axis or an axis of the support's coordinate system: a length quantity (zero holds it, any other value moves the faces by that much), "free" when the component is not prescribed, or null until the user has chosen.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -395,6 +409,19 @@ export interface MaterialResponse {
   material: IsotropicMaterial;
 }
 /**
+ * A named set of bodies, faces or edges of the simulation's preparation (SPEC 3.3, M20.10d, ADR-231). origin: manual when the user made it, imported when it came from an NS_ name in the CAD file (SPEC 3.1). Items scoped by it (their selection) hold its tags, which the API writes again from it whenever the setup is saved; the deck reads the items' own tags, never the selection.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "SavedSelection".
+ */
+export interface SavedSelection {
+  id: ItemId;
+  name: ItemName;
+  entity: SelectionEntity;
+  tags: number[];
+  origin: "manual" | "imported";
+}
+/**
  * All displacement components of the nodes of its faces and edges held at zero. An edge holds the nodes along it (a line support, ADR-105).
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -404,6 +431,7 @@ export interface FixedSupport {
   id: ItemId;
   type: "fixed";
   name: ItemName;
+  selection?: SelectionRef;
   faces: FaceTags;
   edges?: EdgeTags;
 }
@@ -417,6 +445,7 @@ export interface PrescribedDisplacement {
   id: ItemId;
   type: "displacement";
   name: ItemName;
+  selection?: SelectionRef;
   faces: FaceTags;
   edges?: EdgeTags;
   x: DisplacementComponent;
@@ -434,6 +463,7 @@ export interface FrictionlessSupport {
   id: ItemId;
   type: "frictionless";
   name: ItemName;
+  selection?: SelectionRef;
   faces: FaceTags;
 }
 /**
@@ -446,6 +476,7 @@ export interface ElasticSupport {
   id: ItemId;
   type: "elastic";
   name: ItemName;
+  selection?: SelectionRef;
   faces: FaceTags;
   /**
    * A Quantity, or null until the user has entered it.
@@ -462,6 +493,7 @@ export interface PressureLoad {
   id: ItemId;
   type: "pressure";
   name: ItemName;
+  selection?: SelectionRef;
   faces: FaceTags;
   /**
    * A pressure quantity; null until entered.
@@ -478,6 +510,7 @@ export interface ForceLoad {
   id: ItemId;
   type: "force";
   name: ItemName;
+  selection?: SelectionRef;
   faces: FaceTags;
   x: OptionalQuantity;
   y: OptionalQuantity;
@@ -521,6 +554,7 @@ export interface FixedTemperatureLoad {
   id: ItemId;
   type: "fixed_temperature";
   name: ItemName;
+  selection?: SelectionRef;
   faces: FaceTags;
   temperature: OptionalQuantity;
 }
@@ -534,6 +568,7 @@ export interface HeatFluxLoad {
   id: ItemId;
   type: "heat_flux";
   name: ItemName;
+  selection?: SelectionRef;
   faces: FaceTags;
   flux: OptionalQuantity;
 }
@@ -547,6 +582,7 @@ export interface ConvectionLoad {
   id: ItemId;
   type: "convection";
   name: ItemName;
+  selection?: SelectionRef;
   faces: FaceTags;
   coefficient: OptionalQuantity;
   ambientTemperature: OptionalQuantity;
@@ -561,6 +597,7 @@ export interface RadiationLoad {
   id: ItemId;
   type: "radiation";
   name: ItemName;
+  selection?: SelectionRef;
   faces: FaceTags;
   emissivity: number | null;
   ambientTemperature: OptionalQuantity;
@@ -575,6 +612,7 @@ export interface HeatGenerationLoad {
   id: ItemId;
   type: "heat_generation";
   name: ItemName;
+  selection?: SelectionRef;
   bodies: number[];
   power: OptionalQuantity;
 }
@@ -692,6 +730,7 @@ export interface RemoteLoad {
   id: ItemId;
   type: "remote";
   name: ItemName;
+  selection?: SelectionRef;
   faces: FaceTags;
   point: AxisPoint3;
   force: Components1;
@@ -732,6 +771,7 @@ export interface HydrostaticLoad {
   id: ItemId;
   type: "hydrostatic";
   name: ItemName;
+  selection?: SelectionRef;
   faces: FaceTags;
   /**
    * A Quantity, or null until the user has entered it.
@@ -765,6 +805,7 @@ export interface AxisPoint4 {
 export interface LocalMeshSize {
   id: ItemId;
   name: ItemName;
+  selection?: SelectionRef;
   scope: LocalMeshScope;
   /**
    * Face, edge or body tags, as scope says; empty until picked, and always empty for vertices.
@@ -1008,6 +1049,10 @@ export interface SimulationSpec {
    * Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json. Absent in specs saved before M4.2, where every candidate counts as detected.
    */
   bonds?: Bond[];
+  /**
+   * The saved selections (SPEC 3.3, 2.1; M20.10d, ADR-231), in the order the tree lists them. Absent in specs saved before M20.10d, which means none.
+   */
+  selections?: SavedSelection[];
   fingerprints?: SpecFingerprints;
 }
 /**
@@ -1975,6 +2020,10 @@ export interface SimulationSpec1 {
    * Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json. Absent in specs saved before M4.2, where every candidate counts as detected.
    */
   bonds?: Bond[];
+  /**
+   * The saved selections (SPEC 3.3, 2.1; M20.10d, ADR-231), in the order the tree lists them. Absent in specs saved before M20.10d, which means none.
+   */
+  selections?: SavedSelection[];
   fingerprints?: SpecFingerprints;
 }
 /**
@@ -2082,14 +2131,14 @@ export interface RunLogResponse {
   more: boolean;
 }
 /**
- * One reference of the setup in a mapping report (SPEC 3.4 rule 3, 3.8 rule 6; M20.3d, ADR-228): a body, face, edge or vertex an assignment names in the preparation the simulation is on, and where it is in the new one. key: the item's own name in the report, which a choice gives back. kind: what names it: body (a body's material, name and colour), bond (a reviewed candidate bond, by its two faces), support, load, localSize, divisions or gap (mesh controls of the mesh meshId). itemId and name: the assignment's own, a body's tag and name for kind body. tag: the entity in the preparation mapped from, null for a vertex of a local size, which is a point in space and is kept where it is (by position; meshing says if the model has no vertex there). status: matched (tags: where it is now, one entity or the pieces it was cut into), ambiguous (candidates: the entities that fit; the user chooses one or leaves it out), unmatched (it is left out and its assignment misses it). by: how it was matched. note: why a matched item changes the setup more than its tags (a body joined to others of other materials loses its material).
+ * One reference of the setup in a mapping report (SPEC 3.4 rule 3, 3.8 rule 6; M20.3d, ADR-228): a body, face, edge or vertex an assignment names in the preparation the simulation is on, and where it is in the new one. key: the item's own name in the report, which a choice gives back. kind: what names it: body (a body's material, name and colour), bond (a reviewed candidate bond, by its two faces), support, load, localSize, divisions or gap (mesh controls of the mesh meshId), or selection (a saved selection, M20.10d; an item scoped by a saved selection follows it and is not listed on its own). itemId and name: the assignment's own, a body's tag and name for kind body. tag: the entity in the preparation mapped from, null for a vertex of a local size, which is a point in space and is kept where it is (by position; meshing says if the model has no vertex there). status: matched (tags: where it is now, one entity or the pieces it was cut into), ambiguous (candidates: the entities that fit; the user chooses one or leaves it out), unmatched (it is left out and its assignment misses it). by: how it was matched. note: why a matched item changes the setup more than its tags (a body joined to others of other materials loses its material).
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "MappingItem".
  */
 export interface MappingItem {
   key: string;
-  kind: "body" | "bond" | "support" | "load" | "localSize" | "divisions" | "gap";
+  kind: "body" | "bond" | "support" | "load" | "localSize" | "divisions" | "gap" | "selection";
   itemId: string;
   name: string;
   meshId: string | null;
@@ -2197,6 +2246,10 @@ export const validateMaterialLibrary = validator<MaterialLibrary>(schema, "Mater
 export const validateMaterialsResponse = validator<MaterialsResponse>(schema, "MaterialsResponse");
 export const validateSaveMaterialRequest = validator<SaveMaterialRequest>(schema, "SaveMaterialRequest");
 export const validateMaterialResponse = validator<MaterialResponse>(schema, "MaterialResponse");
+export const SelectionEntityValues = ["bodies", "faces", "edges"] as const satisfies readonly SelectionEntity[];
+export const validateSelectionEntity = validator<SelectionEntity>(schema, "SelectionEntity");
+export const validateSavedSelection = validator<SavedSelection>(schema, "SavedSelection");
+export const validateSelectionRef = validator<SelectionRef>(schema, "SelectionRef");
 export const validateFixedSupport = validator<FixedSupport>(schema, "FixedSupport");
 export const validateDisplacementComponent = validator<DisplacementComponent>(schema, "DisplacementComponent");
 export const validatePrescribedDisplacement = validator<PrescribedDisplacement>(schema, "PrescribedDisplacement");

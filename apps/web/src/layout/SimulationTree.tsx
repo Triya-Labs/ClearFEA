@@ -3,7 +3,7 @@
 // geometries, then its simulations. Since M19.15 (ADR-187) the open simulation unfolds in the order
 // and under the names of SPEC 2.1: Analysis settings, Geometry with its bodies (M4.1) and coordinate
 // systems (M16.1; not for a steady-state thermal analysis, which has no directions, unless it still
-// lists some), Connections (the bonds between bodies, M4.2, with more than one body), Mesh with the
+// lists some), Saved selections (M20.10d), Connections (the bonds between bodies, M4.2, with more than one body), Mesh with the
 // named meshes (M1.6, many since M15.2) and their local sizes (M2.8), Materials, Supports and Loads
 // with their items, Solver (the simulation control), Runs (M1.8, many since M15.3) and the report
 // (M7.1). A steady-state thermal analysis has no supports, unless the setup still lists some to
@@ -34,6 +34,7 @@ import {
   Activity,
   Anchor,
   Axis3d,
+  Bookmark,
   Box,
   Boxes,
   FileBox,
@@ -98,6 +99,7 @@ const FindText = createContext("");
 const NODE_ICONS: Record<TreeNodeId, LucideIcon> = {
   analysis: Activity,
   bodies: Boxes,
+  selections: Bookmark,
   bonds: Link2,
   meshes: Grid3x3,
   materials: Layers,
@@ -529,6 +531,16 @@ function OpenSimulation({
               </li>
             )}
           </ul>
+        );
+      case "selections":
+        return (
+          (spec.selections ?? []).length > 0 && (
+            <ul className="tree">
+              {(spec.selections ?? []).map((s) => (
+                <li key={s.id}>{row(s.id, s.name, Bookmark, 1)}</li>
+              ))}
+            </ul>
+          )
         );
       case "meshes":
         return (

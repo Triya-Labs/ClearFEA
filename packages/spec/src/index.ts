@@ -135,3 +135,23 @@ export {
   specReferences,
   withFingerprints,
 } from "./fingerprints";
+export {
+  cadSelections,
+  itemTags,
+  type NamedSelectionTopology,
+  nextSelectionId,
+  savedSelections,
+  type ScopedItem,
+  scopedItems,
+  scopesOf,
+  scopingOf,
+  selectionFits,
+  selectionIdOf,
+  selectionNouns,
+  selectionProblems,
+  type SelectionTopology,
+  selectionUsers,
+  withCadSelections,
+  withoutSelection,
+  withSelections,
+} from "./selections";

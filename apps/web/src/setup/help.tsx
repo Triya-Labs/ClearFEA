@@ -17,6 +17,7 @@ export const HELP_TOPICS = {
   load: "loads",
   scope: "9-model-supports-and-loads",
   coordinates: "coordinate-systems",
+  selections: "saved-selections",
   mesh: "7-prepare-mesh",
   solver: "11-solve",
   report: "13-report",

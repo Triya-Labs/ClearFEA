@@ -106,6 +106,8 @@ export function placeOf(item: string, spec: SimulationSpec | null, runHasResults
   if (item === "geometry" || item === "bodies" || bodyOf(item) !== null || item === "coordinates") return at("prepare", "Geometry");
   // The geometry's own panels (M20.10a).
   if (GEOMETRY_PANELS.includes(item)) return at("prepare", "Geometry");
+  // Saved selections (M20.10d): Geometry / Selections.
+  if (item === "selections") return at("prepare", "Geometry");
   if (item === "meshes" || item === "mesh") return at("prepare", "Mesh");
   if (item === "analysis") return at("model", "Analysis");
   if (item === "bonds") return at("model", "Connections");
@@ -117,6 +119,7 @@ export function placeOf(item: string, spec: SimulationSpec | null, runHasResults
   if (item === "report") return at("results", "Report");
   if (spec === null) return null;
   if ((spec.coordinateSystems ?? []).some((system) => system.id === item)) return at("prepare", "Geometry");
+  if ((spec.selections ?? []).some((selection) => selection.id === item)) return at("prepare", "Geometry");
   if (namedMeshOf(spec, item) !== undefined || localSizeOf(spec, item) !== undefined) return at("prepare", "Mesh");
   if (spec.materials.some((material) => material.id === item)) return at("model", "Materials");
   if (spec.supports.some((support) => support.id === item)) return at("model", "Supports");

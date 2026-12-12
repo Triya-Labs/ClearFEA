@@ -285,6 +285,20 @@ export interface Fingerprint3 {
   neighbours: number[];
 }
 /**
+ * An NS_ name of the CAD file (SPEC 3.1; M20.10d, ADR-231): the name after NS_, and the bodies or the faces that carry it. A face name that a body name also has is called "<x> (faces)".
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "TopologyNamedSelection".
+ */
+export interface TopologyNamedSelection {
+  name: string;
+  entity: "bodies" | "faces";
+  /**
+   * @minItems 1
+   */
+  tags: [number, ...number[]];
+}
+/**
  * Two faces of different bodies that touch over an area (M4.2): a candidate bond, which M4.3 ties unless the user removes it. Found by the import job within the topology's bondTolerance.
  *
  * This interface was referenced by `Geometry`'s JSON-Schema
@@ -527,6 +541,10 @@ export interface Topology {
    * Absent for geometries imported before M20.2b.
    */
   smallFeatures?: SmallFeature[];
+  /**
+   * The NS_ names of the CAD file (SPEC 3.1; M20.10d, ADR-231), as the engine reads them: each body whose part is named NS_<x>, and each face the file names NS_<x>, grouped under <x>. Absent for geometries imported before M20.10d and for a recipe's preparation, whose model file holds no names; empty when the file has none.
+   */
+  namedSelections?: TopologyNamedSelection[];
 }
 /**
  * Absent for geometries imported before M20.2b.
@@ -660,6 +678,7 @@ export const validateFingerprint = validator<Fingerprint>(schema, "Fingerprint")
 export const validateTopologyBody = validator<TopologyBody>(schema, "TopologyBody");
 export const validateTopologyFace = validator<TopologyFace>(schema, "TopologyFace");
 export const validateTopologyEdge = validator<TopologyEdge>(schema, "TopologyEdge");
+export const validateTopologyNamedSelection = validator<TopologyNamedSelection>(schema, "TopologyNamedSelection");
 export const validateTopologyBond = validator<TopologyBond>(schema, "TopologyBond");
 export const SweepClassValues = ["one_to_one", "stacked", "revolve", "blocks", "none"] as const satisfies readonly SweepClass[];
 export const validateSweepClass = validator<SweepClass>(schema, "SweepClass");

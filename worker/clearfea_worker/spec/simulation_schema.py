@@ -174,6 +174,34 @@ class MaterialReference(BaseModel):
     links: list[str]
 
 
+type SelectionEntity = Literal["bodies", "faces", "edges"]
+"""
+What a saved selection holds: bodies, faces or edges of the preparation, by their topology.json tags (M20.10d, ADR-231).
+"""
+
+
+class SavedSelection(BaseModel):
+    """
+    A named set of bodies, faces or edges of the simulation's preparation (SPEC 3.3, M20.10d, ADR-231). origin: manual when the user made it, imported when it came from an NS_ name in the CAD file (SPEC 3.1). Items scoped by it (their selection) hold its tags, which the API writes again from it whenever the setup is saved; the deck reads the items' own tags, never the selection.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    name: ItemName
+    entity: SelectionEntity
+    tags: list[int]
+    origin: Literal["manual", "imported"]
+
+
+type SelectionRef = ItemId
+"""
+The id of the saved selection that scopes the item (SPEC 7, "Scoping method: Saved selection"; M20.10d, ADR-231): the item's faces, edges or bodies, whichever the selection holds, are the selection's tags. Absent when the item is scoped by picking in the viewer, and in specs saved before M20.10d.
+"""
+
+
 class FixedSupport(BaseModel):
     """
     All displacement components of the nodes of its faces and edges held at zero. An edge holds the nodes along it (a line support, ADR-105).
@@ -186,6 +214,7 @@ class FixedSupport(BaseModel):
     id: ItemId
     type: Literal["fixed"]
     name: ItemName
+    selection: SelectionRef | None = None
     faces: FaceTags
     edges: EdgeTags | None = None
 
@@ -208,6 +237,7 @@ class FrictionlessSupport(BaseModel):
     id: ItemId
     type: Literal["frictionless"]
     name: ItemName
+    selection: SelectionRef | None = None
     faces: FaceTags
 
 
@@ -223,6 +253,7 @@ class ElasticSupport(BaseModel):
     id: ItemId
     type: Literal["elastic"]
     name: ItemName
+    selection: SelectionRef | None = None
     faces: FaceTags
     stiffness: OptionalQuantity
     """
@@ -242,6 +273,7 @@ class PressureLoad(BaseModel):
     id: ItemId
     type: Literal["pressure"]
     name: ItemName
+    selection: SelectionRef | None = None
     faces: FaceTags
     magnitude: Quantity | None
     """
@@ -276,6 +308,7 @@ class FixedTemperatureLoad(BaseModel):
     id: ItemId
     type: Literal["fixed_temperature"]
     name: ItemName
+    selection: SelectionRef | None = None
     faces: FaceTags
     temperature: OptionalQuantity
 
@@ -292,6 +325,7 @@ class HeatFluxLoad(BaseModel):
     id: ItemId
     type: Literal["heat_flux"]
     name: ItemName
+    selection: SelectionRef | None = None
     faces: FaceTags
     flux: OptionalQuantity
 
@@ -308,6 +342,7 @@ class ConvectionLoad(BaseModel):
     id: ItemId
     type: Literal["convection"]
     name: ItemName
+    selection: SelectionRef | None = None
     faces: FaceTags
     coefficient: OptionalQuantity
     ambient_temperature: Annotated[OptionalQuantity, Field(alias="ambientTemperature")]
@@ -328,6 +363,7 @@ class RadiationLoad(BaseModel):
     id: ItemId
     type: Literal["radiation"]
     name: ItemName
+    selection: SelectionRef | None = None
     faces: FaceTags
     emissivity: Emissivity | None
     ambient_temperature: Annotated[OptionalQuantity, Field(alias="ambientTemperature")]
@@ -345,6 +381,7 @@ class HeatGenerationLoad(BaseModel):
     id: ItemId
     type: Literal["heat_generation"]
     name: ItemName
+    selection: SelectionRef | None = None
     bodies: list[int]
     power: OptionalQuantity
 
@@ -461,6 +498,7 @@ class RemoteLoad(BaseModel):
     id: ItemId
     type: Literal["remote"]
     name: ItemName
+    selection: SelectionRef | None = None
     faces: FaceTags
     point: AxisPoint
     """
@@ -489,6 +527,7 @@ class HydrostaticLoad(BaseModel):
     id: ItemId
     type: Literal["hydrostatic"]
     name: ItemName
+    selection: SelectionRef | None = None
     faces: FaceTags
     fluid_density: Annotated[OptionalQuantity, Field(alias="fluidDensity")]
     """
@@ -527,6 +566,7 @@ class LocalMeshSize(BaseModel):
     )
     id: ItemId
     name: ItemName
+    selection: SelectionRef | None = None
     scope: LocalMeshScope
     tags: list[int]
     """
@@ -1633,7 +1673,7 @@ class RunLogResponse(BaseModel):
 
 class MappingItem(BaseModel):
     """
-    One reference of the setup in a mapping report (SPEC 3.4 rule 3, 3.8 rule 6; M20.3d, ADR-228): a body, face, edge or vertex an assignment names in the preparation the simulation is on, and where it is in the new one. key: the item's own name in the report, which a choice gives back. kind: what names it: body (a body's material, name and colour), bond (a reviewed candidate bond, by its two faces), support, load, localSize, divisions or gap (mesh controls of the mesh meshId). itemId and name: the assignment's own, a body's tag and name for kind body. tag: the entity in the preparation mapped from, null for a vertex of a local size, which is a point in space and is kept where it is (by position; meshing says if the model has no vertex there). status: matched (tags: where it is now, one entity or the pieces it was cut into), ambiguous (candidates: the entities that fit; the user chooses one or leaves it out), unmatched (it is left out and its assignment misses it). by: how it was matched. note: why a matched item changes the setup more than its tags (a body joined to others of other materials loses its material).
+    One reference of the setup in a mapping report (SPEC 3.4 rule 3, 3.8 rule 6; M20.3d, ADR-228): a body, face, edge or vertex an assignment names in the preparation the simulation is on, and where it is in the new one. key: the item's own name in the report, which a choice gives back. kind: what names it: body (a body's material, name and colour), bond (a reviewed candidate bond, by its two faces), support, load, localSize, divisions or gap (mesh controls of the mesh meshId), or selection (a saved selection, M20.10d; an item scoped by a saved selection follows it and is not listed on its own). itemId and name: the assignment's own, a body's tag and name for kind body. tag: the entity in the preparation mapped from, null for a vertex of a local size, which is a point in space and is kept where it is (by position; meshing says if the model has no vertex there). status: matched (tags: where it is now, one entity or the pieces it was cut into), ambiguous (candidates: the entities that fit; the user chooses one or leaves it out), unmatched (it is left out and its assignment misses it). by: how it was matched. note: why a matched item changes the setup more than its tags (a body joined to others of other materials loses its material).
     """
 
     model_config = ConfigDict(
@@ -1641,7 +1681,7 @@ class MappingItem(BaseModel):
         populate_by_name=True,
     )
     key: str
-    kind: Literal["body", "bond", "support", "load", "localSize", "divisions", "gap"]
+    kind: Literal["body", "bond", "support", "load", "localSize", "divisions", "gap", "selection"]
     item_id: Annotated[str, Field(alias="itemId")]
     name: str
     mesh_id: Annotated[str | None, Field(alias="meshId")]
@@ -1868,6 +1908,7 @@ class PrescribedDisplacement(BaseModel):
     id: ItemId
     type: Literal["displacement"]
     name: ItemName
+    selection: SelectionRef | None = None
     faces: FaceTags
     edges: EdgeTags | None = None
     x: DisplacementComponent
@@ -1891,6 +1932,7 @@ class ForceLoad(BaseModel):
     id: ItemId
     type: Literal["force"]
     name: ItemName
+    selection: SelectionRef | None = None
     faces: FaceTags
     x: OptionalQuantity
     y: OptionalQuantity
@@ -2021,6 +2063,10 @@ class SimulationSpec(BaseModel):
     bonds: list[Bond] | None = None
     """
     Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json. Absent in specs saved before M4.2, where every candidate counts as detected.
+    """
+    selections: list[SavedSelection] | None = None
+    """
+    The saved selections (SPEC 3.3, 2.1; M20.10d, ADR-231), in the order the tree lists them. Absent in specs saved before M20.10d, which means none.
     """
     fingerprints: SpecFingerprints | None = None
     """
