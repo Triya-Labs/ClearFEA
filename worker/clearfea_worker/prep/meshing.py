@@ -62,7 +62,7 @@ from ..spec.simulation_schema import MeshResult
 from ..units import from_si
 from . import allow, child, importing, repairing
 from .finish import document
-from .mesh_engine import MESH_INPUT, MISMATCH, REFUSED
+from .mesh_engine import MESH_INPUT, MISMATCH, PROXIMITY, REFUSED
 from .preparing import prepared_healing
 from .repairing import OFF, Repair
 from .report import NO_HEALING, options_on
@@ -94,6 +94,9 @@ ENGINE = "clearfea_worker.prep.mesh_engine"
 FINISH = "clearfea_worker.prep.mesh_finish"
 #: The engine's per-body cap of tetrahedra, at the ceiling it allows (its part_cap module).
 ENGINE_TETS_PER_BODY = 1_000_000
+#: How many times a mesh job meshes again without the narrow gaps of the bodies over the limit
+#: (M20.25, ADR-248): the engine names the bodies it checked, which may not be all of them.
+NARROW_GAP_TRIES = 3
 #: How long the repair's re-mesh with a finer size may run before it is given up (SPEC 4.11:
 #: every operator under a time budget); the job is then meshed again without that operator.
 REMESH_BUDGET_S = 300.0
@@ -261,7 +264,9 @@ def body_sizes(local: tuple[LocalSize, ...]) -> list[dict[str, Any]]:
     ]
 
 
-def _engine_failure(outcome: child.Outcome, reference: Topology, size_text: str) -> Exception:
+def _engine_failure(
+    outcome: child.Outcome, reference: Topology, size_text: str, job_dir: Path | None = None
+) -> Exception:
     error = outcome.error or {}
     text = str(error.get("error") or "")
     if error.get("category") in ("user_fault", "platform_fault"):
@@ -282,12 +287,13 @@ def _engine_failure(outcome: child.Outcome, reference: Topology, size_text: str)
         rows = error["part_cap"]
         worst = max(rows, key=lambda row: float(row.get("estimate") or row.get("count") or 0))
         name = worst.get("name") or worst.get("label") or "one body"
-        return MeshFailure(
-            "user_fault",
-            "mesh_too_large",
+        head = (
             f"With a mesh size of {size_text}, {name} would get more than the "
-            f"{ENGINE_TETS_PER_BODY:,} elements ClearFEA meshes in one body. Make the mesh "
-            "sizes larger.",
+            f"{ENGINE_TETS_PER_BODY:,} elements ClearFEA meshes in one body."
+        )
+        advice = narrow_gaps(job_dir, reference, worst.get("body"))
+        return MeshFailure(
+            "user_fault", "mesh_too_large", f"{head} {advice or 'Make the mesh sizes larger.'}"
         )
     if not text:
         return importing.PlatformFault(
@@ -313,6 +319,77 @@ def _engine_failure(outcome: child.Outcome, reference: Topology, size_text: str)
         "if that fails too, the geometry may have faces that are broken or very small, which "
         "you can repair in your CAD system.",
     )
+
+
+def over_limit_by_narrow_gaps(
+    outcome: child.Outcome, job_dir: Path, reference: Topology
+) -> list[int]:
+    """The bodies the engine refused over the per-body limit that have a gap narrower than the
+    minimum size still sized by proximity capture (M20.25, ADR-248), for the mesh job to mesh
+    again without those gaps; empty for any other outcome."""
+    rows = (outcome.error or {}).get("part_cap") or []
+    try:
+        ours = json.loads((job_dir / MESH_INPUT).read_text())
+        pairs = json.loads((job_dir / PROXIMITY).read_text())
+    except (OSError, ValueError):
+        return []
+    floor = ours.get("proximityFloor")
+    if not rows or floor is None:
+        return []
+    done = set(ours.get("narrowGapsLeftOut", []))
+    bodies_of = {f.tag: set(f.bodies) for f in reference.faces}
+    narrow = {
+        body
+        for p in pairs
+        if p.get("kept") and float(p["gap"]) < float(floor) * (1 - 1e-9)
+        for face in p["faces"]
+        for body in bodies_of.get(int(face), set())
+    }
+    over = {int(r["body"]) for r in rows if isinstance(r.get("body"), int | float)}
+    return sorted((over & narrow) - done)
+
+
+def gap_words(
+    pairs: list[dict[str, Any]], reference: Topology, body: Any, unit: str, cells: int | None
+) -> str | None:
+    """What a refusal over the per-body limit says when proximity capture sized narrow gaps of
+    ``body`` (``pairs``: `mesh_engine.PROXIMITY`'s rows), or None when it sized none (M20.25,
+    ADR-248). Pure.
+
+    Proximity capture sizes the whole of both faces of a narrow gap; on the parts the corpus tier
+    refused as too large it alone made the count, and a coarser fineness changed it little, so the
+    words name it and how to mesh without it instead of asking for larger sizes."""
+    try:
+        tag = int(body)
+    except (TypeError, ValueError):
+        return None
+    faces = {f.tag for f in reference.faces if tag in f.bodies}
+    mine = [p for p in pairs if p.get("kept", True) and set(p["faces"]) & faces]
+    if not mine:
+        return None
+    sized = sorted({t for p in mine for t in p["faces"]} & faces)
+    narrowest = min(float(p["gap"]) for p in mine)
+    across = "one element" if not cells or cells == 1 else f"{cells} elements"
+    where = "its narrow gap" if len(mine) == 1 else f"each of its {len(mine)} narrow gaps"
+    return (
+        f"Proximity capture is the likely cause: to put {across} across {where} (the "
+        f"narrowest {_length(narrowest, unit)}), it sizes the whole of the {len(sized)} faces on "
+        "either side, and a coarser fineness changes that little. Turn Proximity capture off in "
+        "the mesh's Settings (Advanced mode), or thicken or remove the thin walls in your CAD "
+        "system."
+    )
+
+
+def narrow_gaps(job_dir: Path | None, reference: Topology, body: Any) -> str | None:
+    """`gap_words` for the job in ``job_dir``, from the gaps its engine child wrote."""
+    if job_dir is None:
+        return None
+    try:
+        pairs = json.loads((job_dir / PROXIMITY).read_text())
+        ours = json.loads((job_dir / MESH_INPUT).read_text())
+    except (OSError, ValueError):
+        return None
+    return gap_words(pairs, reference, body, str(ours.get("unit") or "m"), ours.get("cellsAcross"))
 
 
 def sharp_tip(text: str, reference: Topology) -> int | None:
@@ -436,8 +513,13 @@ def write_job(
         "order": order,
         "sizeText": size_text or _length(sizes.max_size, unit),
         "out_dir": str(out_dir),
+        "unit": unit,
+        "cellsAcross": sizes.cells_across,
         "bodySizes": body_sizes(local),
     }
+    # Proximity capture leaves out the gaps narrower than the minimum size (M20.25, ADR-248).
+    if sizes.cells_across is not None and sizes.min_size is not None:
+        ours["proximityFloor"] = sizes.min_size
     # ClearFEA's own fields of the sizing set (M20.4c), written only when used.
     vertices = [
         {"points": [list(p) for p in item.points], "size": item.size}
@@ -633,8 +715,30 @@ def _mesh(
 ) -> MeshResult:
     """The two children of a mesh job written into ``job_dir``, and the mesh's result."""
     outcome = _engine(job_dir, repair, on_event, stopped)
+    for _ in range(NARROW_GAP_TRIES):
+        if outcome.succeeded or not (
+            bodies := over_limit_by_narrow_gaps(outcome, job_dir, reference)
+        ):
+            break
+        # SPEC 4.1's minimum cannot put an element across these gaps, and it spread over their
+        # whole faces is what passed the limit (M20.25, ADR-248): the same job without them.
+        ours = json.loads((job_dir / MESH_INPUT).read_text())
+        ours["narrowGapsLeftOut"] = sorted({*ours.get("narrowGapsLeftOut", []), *bodies})
+        (job_dir / MESH_INPUT).write_text(json.dumps(ours), encoding="utf-8")
+        shutil.rmtree(job_dir / "out", ignore_errors=True)
+        on_event(
+            {
+                "event": "log",
+                "level": "info",
+                "text": f"{'Body' if len(bodies) == 1 else 'Bodies'} "
+                f"{', '.join(map(str, bodies))} would pass the limit of "
+                f"{ENGINE_TETS_PER_BODY:,} elements with the minimum size on the faces around "
+                "gaps narrower than it: meshing again without those gaps",
+            }
+        )
+        outcome = _engine(job_dir, repair, on_event, stopped)
     if not outcome.succeeded:
-        raise _engine_failure(outcome, reference, size_text)
+        raise _engine_failure(outcome, reference, size_text, job_dir)
     # The engine's own solver deck is written by its worker and never read (SPEC 4.9): the deck
     # is the deck generator's alone.
     (job_dir / "out" / "mesh.inp").unlink(missing_ok=True)

@@ -42,6 +42,12 @@ entities against curvature, proximity and the grading of sizes around them, thro
 callback, since Gmsh applies curvature to every face alike. Each of these lowers the minimum size
 Gmsh meshes with to its own size, so no local size is held up by the global minimum.
 
+Proximity capture leaves out, on a body the engine refused over the per-body limit, the gaps
+narrower than the minimum size (`narrow_gaps_left_out`, M20.25, ADR-248): the engine sizes the
+whole of both faces of a narrow pair, so a gap the minimum cannot put an element across (a sliver,
+a knife edge, a step of a few micrometres) set the minimum size on two large faces. Every gap found
+is written to ``proximity.json``, for the mesh job's next try and the refusal's words.
+
 Quadratic tetrahedra are curved onto the model by the engine and then held to SPEC 4.11's
 curving rule (`curving.py`, M20.9a) in the place of the engine's own straightening.
 
@@ -74,6 +80,8 @@ from .child import emit
 
 #: ClearFEA's part of the mesh job folder, written by the adapter (`meshing.py`).
 MESH_INPUT = "clearfea-mesh.json"
+#: Every narrow gap proximity capture found, kept or not (`narrow_gaps_left_out`, M20.25).
+PROXIMITY = "proximity.json"
 #: The start of the engine's error text when its read of the model differs from topology.json.
 MISMATCH = "PreparationMismatch"
 #: The start of the engine's error text when a control of the sizing set cannot be set on the
@@ -197,6 +205,47 @@ def no_point_sizes(apply: Any) -> Any:
         return sizes
 
     return apply_global
+
+
+def narrow_gaps_left_out(
+    find: Any, floor: float, faces_of: dict[int, set[int]], job_dir: Path
+) -> Any:
+    """``find`` (the engine's find_proximity), without the gaps narrower than ``floor`` (the
+    minimum size, in metres) on the faces of the bodies the job names, and every gap it found
+    written to ``proximity.json`` with whether it was kept (M20.25, ADR-248).
+
+    The engine sizes both whole faces of a pair at the gap over the cells across, held at the
+    minimum. A gap narrower than the minimum cannot get one element across it; on a body whose
+    narrow spot is small against its faces (a sliver, a knife edge, a step of a few micrometres)
+    the minimum spread over two large faces passed the per-body limit. ``faces_of`` holds the
+    faces of the bodies whose such gaps are left out: the mesh job names them only after the
+    engine refused them over the limit (`meshing._mesh`), so a body whose faces are narrow
+    throughout (a needle) keeps proximity's sizes as before."""
+
+    def find_proximity(*args: Any, **kwargs: Any) -> list[tuple[int, int, float]]:
+        pairs = find(*args, **kwargs)
+        left = {
+            i
+            for i, (a, b, gap) in enumerate(pairs)
+            if gap < floor * (1 - 1e-9) and (faces_of.get(int(a)) or faces_of.get(int(b)))
+        }
+        if left:
+            narrowest = min(pairs[i][2] for i in left)
+            emit(
+                "log",
+                level="info",
+                text=f"Proximity: {len(left)} gap(s) narrower than the minimum size of "
+                f"{floor:.4g} left out on the bodies over the limit (the narrowest "
+                f"{narrowest:.4g}); {len(pairs) - len(left)} kept",
+            )
+        record = [
+            {"faces": [int(a), int(b)], "gap": float(gap), "kept": i not in left}
+            for i, (a, b, gap) in enumerate(pairs)
+        ]
+        (job_dir / PROXIMITY).write_text(json.dumps(record), encoding="utf-8")
+        return [pair for i, pair in enumerate(pairs) if i not in left]
+
+    return find_proximity
 
 
 #: Points a local size's Distance field samples per direction of a face or edge: about two per
@@ -550,6 +599,12 @@ def main(argv: list[str]) -> int:
     if ours.get("hard"):
         build = held_hard(build, ours["hard"], ours.get("regions", []), ours.get("divided"))
     mesh_worker.build_fields = build
+    if ours.get("proximityFloor") is not None:
+        left_out = set(ours.get("narrowGapsLeftOut", []))
+        faces_of = {f.tag: set(f.bodies) & left_out for f in reference.faces}
+        mesh_worker.find_proximity = narrow_gaps_left_out(
+            mesh_worker.find_proximity, float(ours["proximityFloor"]), faces_of, job_dir
+        )
     mesh_worker.apply_global = no_point_sizes(mesh_worker.apply_global)
     # SPEC 4.11's curving rule in place of the engine's straightening (M20.9a).
     from mesh0_mesher.worker import high_order
