@@ -43,6 +43,7 @@ import type {
   GeometryStatus,
   GeometryView,
   MeshView,
+  MeshQuality,
   ResultComponents,
   ResultFrame,
   RunView,
@@ -122,6 +123,10 @@ import { type DisplayStyle, type Marker, ModelView, type Overlay, type RegionDra
 import { elementValues, faceNeighbours, thresholdSurface } from "../viewer/threshold";
 import { AxisTriad, type CameraSubscribe, TRIAD_COLOURS, VIEW_DIRECTIONS, ViewCube } from "../viewer/ViewCube";
 import { type Vertex, verticesOf } from "../viewer/vertices";
+import { elementSphere, elementsSphere } from "../viewer/meshElements";
+import { type QualityView, qualityDrawing } from "../viewer/qualityView";
+import type { MeshFiles } from "../viewer/useMeshFiles";
+import { ViewerQualityPanel } from "./MeshQualityPanels";
 import {
   type ResultField,
   autoScale,
@@ -713,6 +718,18 @@ export type ViewerTools = {
   mass: () => void;
   /** Shows only these bodies (a body's panel's Isolate, M20.10e). */
   isolate: (bodies: readonly number[]) => void;
+};
+
+/**
+ * The mesh's quality view (SPEC 4.4, 4.11, 13.3; M20.9c, ADR-245): its state, which the workbench
+ * keeps, the mesh's files it is drawn from and the mesh's summary. Drawn only over that mesh.
+ */
+export type ViewerQuality = {
+  meshId: string;
+  view: QualityView;
+  files: MeshFiles | null;
+  summary: MeshQuality | null;
+  onChange: (next: QualityView | null) => void;
 };
 
 /** What the setup says of each body (M20.10e, ADR-222): its name, colour and density. */
@@ -1803,6 +1820,7 @@ export function Viewer({
   preparationId = null,
   splitPlane = null,
   region = null,
+  quality = null,
 }: {
   /** The geometry to draw; a shared run's page passes what it knows of it (M8.7). */
   geometry: Pick<GeometryView, "id" | "status" | "scaling"> | null;
@@ -1868,6 +1886,8 @@ export function Viewer({
   splitPlane?: Plane | null;
   /** A mesh's sphere or box of influence (M20.10f), in metres, drawn while its panel is open; null for none. */
   region?: RegionDrawn | null;
+  /** The mesh's quality view (M20.9c), drawn over the mesh shown; null while it is off. */
+  quality?: ViewerQuality | null;
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const view = useRef<ModelView | null>(null);
@@ -2364,14 +2384,65 @@ export function Viewer({
     () => (cutSetting === null || surfaceBox === null || model?.results ? null : planeOf(cutSetting, surfaceBox)),
     [cutSetting, surfaceBox, model],
   );
+  // The mesh's quality view (M20.9c): whole elements coloured one by one over the mesh shown, on
+  // the near side of the cut plane, which then draws no cap.
+  const qualityShown = quality !== null && analysis !== null && quality.meshId === analysis.id && model !== null && !model.results;
+  const qualityFiles = qualityShown && quality.files?.kind === "ready" ? quality.files : null;
+  const qualityNeighbours = useMemo(() => (qualityFiles === null ? null : faceNeighbours(qualityFiles.mesh)), [qualityFiles]);
+  const qualityView = qualityShown ? quality.view : null;
+  const qualitySummary = quality?.summary ?? null;
+  // The plane placed across the mesh's own box, as the results' cut is.
+  const qualityBox = useMemo(() => (qualityFiles === null ? null : boxOf(qualityFiles.mesh)), [qualityFiles]);
+  const qualityPlane = useMemo(
+    () => (cutSetting === null || qualityBox === null ? null : planeOf(cutSetting, qualityBox)),
+    [cutSetting, qualityBox],
+  );
+  const drawing = useMemo(
+    () =>
+      qualityFiles === null || qualityNeighbours === null || qualityView === null
+        ? null
+        : qualityDrawing(qualityFiles.mesh, qualityFiles.quality, qualityNeighbours, qualitySummary, qualityView, {
+            plane: qualityPlane,
+            hiddenBodies,
+          }),
+    [qualityFiles, qualityNeighbours, qualityView, qualitySummary, qualityPlane, hiddenBodies],
+  );
+  const capped = drawing === null;
+  const modelPlane = capped ? surfacePlane : qualityPlane;
   useEffect(() => {
     if (!model || model.results) return;
     view.current?.setCut(
-      surfacePlane === null
+      modelPlane === null
         ? null
-        : { plane: surfacePlane, positions: new Float32Array(0), indices: new Uint32Array(0), coordinates: new Float32Array(0) },
+        : {
+            plane: modelPlane,
+            positions: new Float32Array(0),
+            indices: new Uint32Array(0),
+            coordinates: new Float32Array(0),
+            cap: capped,
+          },
     );
-  }, [model, surfacePlane]);
+  }, [model, modelPlane, capped]);
+  useEffect(() => {
+    if (!model || model.results) return;
+    view.current?.setOverlays(drawing?.overlay ? [drawing.overlay] : []);
+  }, [model, drawing]);
+  // A worst element located (SPEC 4.11): the camera points at it, from where it looks now.
+  const located = qualityView?.locate ?? null;
+  useEffect(() => {
+    if (located === null || qualityFiles === null) return;
+    if (located.element >= qualityFiles.mesh.elementCount) return;
+    const { centre, radius } = elementSphere(qualityFiles.mesh, located.element);
+    view.current?.lookAt(centre, radius);
+  }, [located, qualityFiles]);
+  // Elements isolated (SPEC 4.4): the camera frames them, from where it looks now, since a few
+  // elements of a large mesh are otherwise too small to find.
+  const isolated = qualityView?.show ?? null;
+  useEffect(() => {
+    if (isolated === null || qualityFiles === null) return;
+    const sphere = elementsSphere(qualityFiles.mesh, isolated.elements);
+    if (sphere !== null) view.current?.lookAt(sphere.centre, sphere.radius);
+  }, [isolated, qualityFiles]);
   useEffect(() => {
     view.current?.setDisplayStyle(style);
   }, [style]);
@@ -3143,7 +3214,9 @@ export function Viewer({
                     : sectionWhere(surfaceBox, surfacePlane, lengthUnit)
                 }
                 status={
-                  !legend
+                  drawing !== null
+                    ? "Shows whole elements on the near side of the plane."
+                    : !legend
                     ? "Faces inside can be picked through the cut. Results show their values on it."
                     : volume?.problem
                       ? volume.problem
@@ -3153,6 +3226,18 @@ export function Viewer({
                           ? "The plane misses the model. Move it with the slider."
                           : `Cuts ${count(section.elementsCut)} elements.`
                 }
+              />
+            )}
+            {qualityShown && qualityView !== null && (
+              <ViewerQualityPanel
+                view={qualityView}
+                summary={qualitySummary}
+                files={quality.files}
+                legend={drawing?.legend ?? null}
+                drawn={qualityFiles === null ? null : (drawing?.drawn ?? 0)}
+                lengthUnit={lengthUnit}
+                onChange={quality.onChange}
+                onClose={() => quality.onChange(null)}
               />
             )}
           </div>

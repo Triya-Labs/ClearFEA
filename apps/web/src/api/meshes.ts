@@ -66,3 +66,13 @@ export async function meshPreparation(meshId: string): Promise<ApiResult<string 
   const result = await apiRequest("GET", `/api/meshes/${encodeURIComponent(meshId)}`, validateMeshResponse);
   return result.kind === "ok" ? { kind: "ok", value: result.value.mesh.preparationId ?? null } : result;
 }
+
+/** The mesh itself (packages/spec/volume-mesh.md), unparsed, for the quality views (M20.9c). */
+export function fetchMeshVolume(meshId: string): Promise<ApiResult<ArrayBuffer>> {
+  return apiBinary(`/api/meshes/${encodeURIComponent(meshId)}/volume`);
+}
+
+/** Each element's quality (packages/spec/mesh-quality.md), unparsed (M20.9c). */
+export function fetchMeshQuality(meshId: string): Promise<ApiResult<ArrayBuffer>> {
+  return apiBinary(`/api/meshes/${encodeURIComponent(meshId)}/quality`);
+}

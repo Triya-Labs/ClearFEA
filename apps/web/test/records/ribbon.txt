@@ -61,11 +61,11 @@ workspace Prepare
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
     group "Quality" (named "Quality commands")
-      command "Quality report" | tooltip "Quality report. Not available yet." | icon lucide-clipboard-check | greyed
-      command "Worst elements" | tooltip "Worst elements. Not available yet." | icon lucide-triangle-alert | greyed
-      command "Colour by quality" | tooltip "Colour by quality. Not available yet." | icon lucide-palette | greyed
-      command "Section cut" | tooltip "Section cut. Not available yet." | icon lucide-slice | greyed
-      command "Repair" | tooltip "Repair. Not available yet." | icon lucide-hammer | greyed
+      command "Quality report" | tooltip "The mesh's quality limits, every metric with its histogram, and its statistics, in the dock" | icon lucide-clipboard-check
+      command "Worst elements" | tooltip "The 25 worst elements of a metric, each located in the viewer" | icon lucide-triangle-alert
+      command "Colour by quality" | tooltip "Colour each element by the quality limits or by one metric" | icon lucide-palette | pressed false
+      command "Section cut" | tooltip "Cut the mesh with a plane and see the whole elements on the near side" | icon lucide-slice
+      command "Repair" | tooltip "Start the setup first." | icon lucide-hammer | disabled
     group "Export" (named "Export commands")
       command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
   tab Tools
@@ -289,11 +289,11 @@ workspace Prepare
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
     group "Quality" (named "Quality commands")
-      command "Quality report" | tooltip "Quality report. Not available yet." | icon lucide-clipboard-check | greyed
-      command "Worst elements" | tooltip "Worst elements. Not available yet." | icon lucide-triangle-alert | greyed
-      command "Colour by quality" | tooltip "Colour by quality. Not available yet." | icon lucide-palette | greyed
-      command "Section cut" | tooltip "Section cut. Not available yet." | icon lucide-slice | greyed
-      command "Repair" | tooltip "Repair. Not available yet." | icon lucide-hammer | greyed
+      command "Quality report" | tooltip "The mesh's quality limits, every metric with its histogram, and its statistics, in the dock" | icon lucide-clipboard-check
+      command "Worst elements" | tooltip "The 25 worst elements of a metric, each located in the viewer" | icon lucide-triangle-alert
+      command "Colour by quality" | tooltip "Colour each element by the quality limits or by one metric" | icon lucide-palette | pressed false
+      command "Section cut" | tooltip "Cut the mesh with a plane and see the whole elements on the near side" | icon lucide-slice
+      command "Repair" | tooltip "Automatic repair of sliver tetrahedra, set in the mesh's settings" | icon lucide-hammer
     group "Export" (named "Export commands")
       command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
   tab Tools
@@ -539,11 +539,11 @@ workspace Prepare
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
     group "Quality" (named "Quality commands")
-      command "Quality report" | tooltip "Quality report. Not available yet." | icon lucide-clipboard-check | greyed
-      command "Worst elements" | tooltip "Worst elements. Not available yet." | icon lucide-triangle-alert | greyed
-      command "Colour by quality" | tooltip "Colour by quality. Not available yet." | icon lucide-palette | greyed
-      command "Section cut" | tooltip "Section cut. Not available yet." | icon lucide-slice | greyed
-      command "Repair" | tooltip "Repair. Not available yet." | icon lucide-hammer | greyed
+      command "Quality report" | tooltip "The mesh's quality limits, every metric with its histogram, and its statistics, in the dock" | icon lucide-clipboard-check
+      command "Worst elements" | tooltip "The 25 worst elements of a metric, each located in the viewer" | icon lucide-triangle-alert
+      command "Colour by quality" | tooltip "Colour each element by the quality limits or by one metric" | icon lucide-palette | pressed false
+      command "Section cut" | tooltip "Cut the mesh with a plane and see the whole elements on the near side" | icon lucide-slice
+      command "Repair" | tooltip "Automatic repair of sliver tetrahedra, set in the mesh's settings" | icon lucide-hammer
     group "Export" (named "Export commands")
       command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
   tab Tools
@@ -789,11 +789,11 @@ workspace Prepare
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
     group "Quality" (named "Quality commands")
-      command "Quality report" | tooltip "Quality report. Not available yet." | icon lucide-clipboard-check | greyed
-      command "Worst elements" | tooltip "Worst elements. Not available yet." | icon lucide-triangle-alert | greyed
-      command "Colour by quality" | tooltip "Colour by quality. Not available yet." | icon lucide-palette | greyed
-      command "Section cut" | tooltip "Section cut. Not available yet." | icon lucide-slice | greyed
-      command "Repair" | tooltip "Repair. Not available yet." | icon lucide-hammer | greyed
+      command "Quality report" | tooltip "The mesh's quality limits, every metric with its histogram, and its statistics, in the dock" | icon lucide-clipboard-check
+      command "Worst elements" | tooltip "The 25 worst elements of a metric, each located in the viewer" | icon lucide-triangle-alert
+      command "Colour by quality" | tooltip "Colour each element by the quality limits or by one metric" | icon lucide-palette | pressed false
+      command "Section cut" | tooltip "Cut the mesh with a plane and see the whole elements on the near side" | icon lucide-slice
+      command "Repair" | tooltip "Automatic repair of sliver tetrahedra, set in the mesh's settings" | icon lucide-hammer
     group "Export" (named "Export commands")
       command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
   tab Tools
@@ -1023,11 +1023,11 @@ workspace Prepare
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
     group "Quality" (named "Quality commands")
-      command "Quality report" | tooltip "Quality report. Not available yet." | icon lucide-clipboard-check | greyed
-      command "Worst elements" | tooltip "Worst elements. Not available yet." | icon lucide-triangle-alert | greyed
-      command "Colour by quality" | tooltip "Colour by quality. Not available yet." | icon lucide-palette | greyed
-      command "Section cut" | tooltip "Section cut. Not available yet." | icon lucide-slice | greyed
-      command "Repair" | tooltip "Repair. Not available yet." | icon lucide-hammer | greyed
+      command "Quality report" | tooltip "The mesh's quality limits, every metric with its histogram, and its statistics, in the dock" | icon lucide-clipboard-check
+      command "Worst elements" | tooltip "The 25 worst elements of a metric, each located in the viewer" | icon lucide-triangle-alert
+      command "Colour by quality" | tooltip "Colour each element by the quality limits or by one metric" | icon lucide-palette | pressed false
+      command "Section cut" | tooltip "Cut the mesh with a plane and see the whole elements on the near side" | icon lucide-slice
+      command "Repair" | tooltip "Automatic repair of sliver tetrahedra, set in the mesh's settings" | icon lucide-hammer
     group "Export" (named "Export commands")
       command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
   tab Tools
@@ -1279,11 +1279,11 @@ workspace Prepare
       command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
       command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
     group "Quality" (named "Quality commands")
-      command "Quality report" | tooltip "Quality report. Not available yet." | icon lucide-clipboard-check | greyed
-      command "Worst elements" | tooltip "Worst elements. Not available yet." | icon lucide-triangle-alert | greyed
-      command "Colour by quality" | tooltip "Colour by quality. Not available yet." | icon lucide-palette | greyed
-      command "Section cut" | tooltip "Section cut. Not available yet." | icon lucide-slice | greyed
-      command "Repair" | tooltip "Repair. Not available yet." | icon lucide-hammer | greyed
+      command "Quality report" | tooltip "The mesh's quality limits, every metric with its histogram, and its statistics, in the dock" | icon lucide-clipboard-check
+      command "Worst elements" | tooltip "The 25 worst elements of a metric, each located in the viewer" | icon lucide-triangle-alert
+      command "Colour by quality" | tooltip "Colour each element by the quality limits or by one metric" | icon lucide-palette | pressed false
+      command "Section cut" | tooltip "Cut the mesh with a plane and see the whole elements on the near side" | icon lucide-slice
+      command "Repair" | tooltip "Automatic repair of sliver tetrahedra, set in the mesh's settings" | icon lucide-hammer
     group "Export" (named "Export commands")
       command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
   tab Tools

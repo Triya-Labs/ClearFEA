@@ -148,7 +148,8 @@ export function takesOf(spec: SimulationSpec | null, item: string | null): Selec
   if (spec === null || item === null) return null;
   // A saved selection takes what it holds (M20.10d).
   const saved = (spec.selections ?? []).find((s) => s.id === item);
-  if (saved !== undefined) return [saved.entity];
+  // One of a mesh's elements (M20.9c) takes nothing from the viewer: it is made from the quality views.
+  if (saved !== undefined) return saved.entity === "elements" ? [] : [saved.entity];
   const local = localSizeOf(spec, item);
   if (local !== undefined) return [local.scope === "edges" ? "edges" : local.scope === "vertices" ? "vertices" : "faces"];
   // The Size and Method groups' other items (M20.10f): divisions take edges, a gap and a sweep's

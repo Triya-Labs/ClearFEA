@@ -150,8 +150,16 @@ describe("creating a simulation", () => {
       materials: [],
       supports: [],
       loads: [],
-      // Fineness 5, Mechanical and the Automatic method (SPEC 4.1; M20.10f, ADR-237).
-      mesh: { size: null, order: 2, local: [], sizing: { preset: "mechanical", fineness: 5 }, method: "automatic" },
+      // Fineness 5, Mechanical and the Automatic method (SPEC 4.1; M20.10f, ADR-237), with
+      // Automatic repair now that the Mesh tab shows it (M20.9c, ADR-245).
+      mesh: {
+        size: null,
+        order: 2,
+        local: [],
+        sizing: { preset: "mechanical", fineness: 5 },
+        method: "automatic",
+        repair: { mode: "automatic" },
+      },
       solver: "pastix",
     };
     // Stored with the fingerprints of the tags it names, from the geometry's topology (M20.3d).

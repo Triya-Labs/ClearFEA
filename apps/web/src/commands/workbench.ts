@@ -507,6 +507,73 @@ const meshGenerate = command({
   run: ({ generate }) => generate.run(),
 });
 
+/** The Quality group's views need a ready mesh with its quality summary (M20.9c). */
+const qualityState = ({ quality }: WorkbenchContext): CommandState =>
+  quality.unavailable === null ? {} : { disabled: true, tooltip: quality.unavailable };
+
+/** Scrolls the mesh panel's Repair field into view, once it is drawn. */
+export function showRepairField(): void {
+  if (typeof window === "undefined") return;
+  window.requestAnimationFrame(() => document.querySelector('[data-testid="mesh-repair"]')?.scrollIntoView?.({ block: "nearest" }));
+}
+
+/** The Mesh tab's Quality group (SPEC 4.4, 4.11, 13.3; M20.9c, ADR-245). */
+const meshQuality: WorkbenchCommand[] = [
+  command({
+    id: "mesh.quality.report",
+    name: "Quality report",
+    tooltip: "The mesh's quality limits, every metric with its histogram, and its statistics, in the dock",
+    icon: ClipboardCheck,
+    level: 1,
+    ...at("prepare", "Mesh", "Quality"),
+    state: qualityState,
+    run: ({ quality }) => quality.report(),
+  }),
+  command({
+    id: "mesh.quality.worst",
+    name: "Worst elements",
+    tooltip: "The 25 worst elements of a metric, each located in the viewer",
+    icon: TriangleAlert,
+    level: 1,
+    ...at("prepare", "Mesh", "Quality"),
+    state: qualityState,
+    run: ({ quality }) => quality.worst(),
+  }),
+  command({
+    id: "mesh.quality.colour",
+    name: "Colour by quality",
+    tooltip: "Colour each element by the quality limits or by one metric",
+    icon: Palette,
+    level: 1,
+    ...at("prepare", "Mesh", "Quality"),
+    state: (context) => ({ ...qualityState(context), pressed: context.quality.coloured }),
+    run: ({ quality }) => quality.colour(),
+  }),
+  command({
+    id: "mesh.quality.section",
+    name: "Section cut",
+    tooltip: "Cut the mesh with a plane and see the whole elements on the near side",
+    icon: Slice,
+    level: 1,
+    ...at("prepare", "Mesh", "Quality"),
+    state: qualityState,
+    run: ({ quality }) => quality.section(),
+  }),
+  command({
+    id: "mesh.quality.repair",
+    name: "Repair",
+    tooltip: "Automatic repair of sliver tetrahedra, set in the mesh's settings",
+    icon: Hammer,
+    level: 2,
+    ...at("prepare", "Mesh", "Quality"),
+    state: afterSetup,
+    run: ({ onOpen }) => {
+      onOpen("mesh");
+      showRepairField();
+    },
+  }),
+];
+
 const meshSizes: WorkbenchCommand[] = [
   command({
     id: "mesh.size.bodies",
@@ -717,7 +784,6 @@ const GEOMETRY_PREPARE = at("prepare", "Geometry", "Prepare");
 const GEOMETRY_SELECTIONS = at("prepare", "Geometry", "Selections");
 const MESH_MESH = at("prepare", "Mesh", "Mesh");
 const MESH_METHOD = at("prepare", "Mesh", "Method");
-const MESH_QUALITY = at("prepare", "Mesh", "Quality");
 const MESH_EXPORT = at("prepare", "Mesh", "Export");
 
 /** The commands of Prepare, in the order of SPEC 13.3. */
@@ -769,11 +835,7 @@ const PREPARE: readonly WorkbenchCommand[] = [
   notYet(MESH_METHOD, { id: "mesh.blocks", name: "Blocks", icon: Blocks, level: 2, cut: 1 }),
   planned(MESH_METHOD, { id: "mesh.inflation", name: "Inflation layers", icon: Rows3, block: "Phase 1" }),
   planned(MESH_METHOD, { id: "mesh.shell", name: "Shell mesh", icon: Shell, block: "Code_Aster block" }),
-  notYet(MESH_QUALITY, { id: "mesh.quality.report", name: "Quality report", icon: ClipboardCheck }),
-  notYet(MESH_QUALITY, { id: "mesh.quality.worst", name: "Worst elements", icon: TriangleAlert }),
-  notYet(MESH_QUALITY, { id: "mesh.quality.colour", name: "Colour by quality", icon: Palette }),
-  notYet(MESH_QUALITY, { id: "mesh.quality.section", name: "Section cut", icon: Slice }),
-  notYet(MESH_QUALITY, { id: "mesh.quality.repair", name: "Repair", icon: Hammer, level: 2 }),
+  ...meshQuality,
   notYet(MESH_EXPORT, { id: "mesh.export", name: "Mesh file", full: "Mesh file (MSH, VTK, UNV, BDF)", icon: Download, level: 2 }),
 ];
 
