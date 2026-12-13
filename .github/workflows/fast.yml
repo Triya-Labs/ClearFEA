@@ -92,7 +92,9 @@ jobs:
 
   # The check that main requires is named "make test". This job carries the name and passes only
   # when both halves passed. It runs whatever became of them: a job skipped because one it needs
-  # failed would count as a passed check.
+  # failed would count as a passed check. So a run that a newer push replaced leaves this job
+  # failed on the older commit: the check refusing a cancelled run, not a failing test.
+  # worker/tests/test_fast_tier.py holds the three jobs to this shape.
   test:
     name: make test
     needs: [typescript, python]

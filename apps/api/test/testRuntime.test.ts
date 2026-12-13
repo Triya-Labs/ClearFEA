@@ -11,11 +11,18 @@ const SOURCES = {
 };
 const CONFIG = import.meta.glob("../vitest.config.ts", { query: "?raw", import: "default", eager: true })["../vitest.config.ts"] ?? "";
 
-/** The module paths a source file imports for their values: `import type` lines are left out. */
+/** The module paths a source file imports for their values: `import type` lines are left out.
+ * A path is read wherever `from "path"` ends a statement, whatever stands between the statement's
+ * first word and it (names over several lines, a comment with a quote or a semicolon in it); the
+ * statement is the last `import` or `export` that begins a line before it. */
 function valueImports(text: string): string[] {
   const found: string[] = [];
-  for (const match of text.matchAll(/^\s*(?:import|export)\s+(?!type\b)[^"';]*?from\s+["']([^"']+)["']/gm)) found.push(match[1] ?? "");
-  for (const match of text.matchAll(/^\s*import\s+["']([^"']+)["']/gm)) found.push(match[1] ?? "");
+  const starts = [...text.matchAll(/^[ \t]*(?:import|export)\b[ \t]*(type\b(?![ \t]*(?:,|from\b)))?/gm)];
+  for (const match of text.matchAll(/\bfrom\s*["']([^"'\n]+)["']/g)) {
+    const start = starts.filter((candidate) => candidate.index < match.index).at(-1);
+    if (start && start[1] === undefined) found.push(match[1] ?? "");
+  }
+  for (const match of text.matchAll(/^\s*import\s*["']([^"']+)["']/gm)) found.push(match[1] ?? "");
   for (const match of text.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) found.push(match[1] ?? "");
   return found;
 }
@@ -28,8 +35,10 @@ it("reads value imports and leaves type imports out", () => {
     'export { x } from "better-auth/cookies";',
     'const late = await import("better-auth/plugins");',
     'import "better-auth/node";',
+    "import {\n  bearer, // the server's own; kept\n} from \"better-auth/oauth2\";",
+    'import type {\n  A,\n} from "better-auth/types";',
   ].join("\n");
-  expect(valueImports(text)).toEqual(["better-auth", "better-auth/api", "better-auth/cookies", "better-auth/node", "better-auth/plugins"]);
+  expect(valueImports(text).sort()).toEqual(["better-auth", "better-auth/api", "better-auth/cookies", "better-auth/node", "better-auth/oauth2", "better-auth/plugins"]);
 });
 
 it("bundles ahead every path of Better Auth that the API and its tests import", () => {
