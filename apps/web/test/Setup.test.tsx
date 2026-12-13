@@ -2444,6 +2444,33 @@ describe("run", () => {
     expect(settings().queryByRole("note", { name: "Stresses near bonded faces" })).toBeNull();
   });
 
+  it("notes in the results that a bond's coarser face followed by the setup's choice, when the run's result says so (M20.27)", async () => {
+    const chosen: SimulationSpec = { ...supported, bonds: [{ faces: [3, 7], status: "accepted", slave: 3 }] };
+    const counts = { faces: [3, 7] as [number, number], slave: 3, nodes: 40, tied: 40, held: 0, shared: 0, unmatched: 0 };
+    const withBonds = (finer: number | undefined): Record<string, Route> => {
+      const finished = finishedRun(false, chosen);
+      const listed = (finished["GET /api/simulations/s1/runs"] as Reply).json as { runs: RunView[] };
+      const only = listed.runs[0] as RunView;
+      const bonds = [finer === undefined ? counts : { ...counts, finer }];
+      return { ...finished, "GET /api/simulations/s1/runs": { status: 200, json: { runs: [{ ...only, result: { ...only.result, bonds } }] } } };
+    };
+    // The mesh was finer on face 7, and face 3 followed: both notes on bonds, the standing one first.
+    serve(routes([simulation(supported)], withBonds(7)));
+    const first = render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    const note = await settings().findByRole("note", { name: "A bond tied with its coarser face following" });
+    expect(note.textContent).toContain("the far end moved 0.4% to 8.5% too far");
+    expect(settings().getByRole("note", { name: "Stresses near bonded faces" })).toBeTruthy();
+    expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
+    first.unmount();
+    // The two faces were meshed alike, so the result names no finer face: the standing note only.
+    serve(routes([simulation(supported)], withBonds(undefined)));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    await settings().findByRole("note", { name: "Stresses near bonded faces" });
+    expect(settings().queryByRole("note", { name: "A bond tied with its coarser face following" })).toBeNull();
+  });
+
   it("shows the run record with its versions and links to view and download the deck and log", async () => {
     // The run was solved before the support was renamed: its record says the setup differs.
     const before: SimulationSpec = { ...supported, supports: supported.supports.map((s) => ({ ...s, name: "Old base" })) };

@@ -230,14 +230,15 @@ export function unmatchedWarning(nodes: BondNodes, faceName: (tag: number) => st
 /**
  * The Warning for a bond whose coarser face followed in the run because the setup chose it (SPEC
  * 7.1 UX item 3: the slave is the finer face, and a conflict is explained in the panel; M20.27,
- * ADR-255), or null: the bond was left to the rule, the chosen face was the rule's own, or the
- * setup no longer names that face, so the next run is not the one warned of.
+ * ADR-255), or null: the bond was left to the rule, the chosen face was the finer one, the two
+ * faces were meshed alike (the run then names no finer face), or the setup no longer names that
+ * face, so the next run is not the one warned of.
  */
 export function coarserWarning(nodes: BondNodes, row: Pick<BondRow, "slave">, faceName: (tag: number) => string): string | null {
   if (nodes.finer === undefined || nodes.finer === nodes.slave || row.slave !== nodes.slave) return null;
   return (
     `${faceName(nodes.slave)} followed by your choice, though the mesh was finer on ${faceName(nodes.finer)}, which the automatic rule would have made follow. ` +
-    "With the coarser face following, the stresses and the heat flow at the bond and near it are less accurate. " +
+    "With the coarser face following, the bond is softer than it should be and carries less heat: displacements beyond the bond, the heat through it and the stresses near it are less accurate. " +
     `Press Automatic to give the side back to the rule, or refine the mesh on ${faceName(nodes.slave)} with a Face size on the Mesh tab and run again.`
   );
 }

@@ -218,7 +218,7 @@ describe("the review list's facts", () => {
     const name = (tag: number) => `face ${tag}`;
     const against = nodes([5, 7], 7, { finer: 5 });
     expect(coarserWarning(against, { slave: 7 }, name)).toBe(
-      "face 7 followed by your choice, though the mesh was finer on face 5, which the automatic rule would have made follow. With the coarser face following, the stresses and the heat flow at the bond and near it are less accurate. Press Automatic to give the side back to the rule, or refine the mesh on face 7 with a Face size on the Mesh tab and run again.",
+      "face 7 followed by your choice, though the mesh was finer on face 5, which the automatic rule would have made follow. With the coarser face following, the bond is softer than it should be and carries less heat: displacements beyond the bond, the heat through it and the stresses near it are less accurate. Press Automatic to give the side back to the rule, or refine the mesh on face 7 with a Face size on the Mesh tab and run again.",
     );
     // The chosen face was the rule's own; the bond was left to the rule; the setup has moved on.
     expect(coarserWarning(nodes([5, 7], 5, { finer: 5 }), { slave: 5 }, name)).toBeNull();
@@ -490,7 +490,7 @@ describe("Swap sides (SPEC 7.1 UX items 2 and 3; M20.27, ADR-255)", () => {
     const against: RunBonds = { run: run([]), nodes: new Map([["2-4", nodes([2, 4], 4)], ["5-7", nodes([5, 7], 7, { finer: 5 })]]) };
     const { view } = panel({ spec: chosen, lastRun: against });
     expect(row("Lug to Cap").getByRole("note", { name: "Warning for the side of the bond Lug to Cap" }).textContent).toBe(
-      "Warning: In Run 3, face 7 of Cap followed by your choice, though the mesh was finer on face 5 of Lug, which the automatic rule would have made follow. With the coarser face following, the stresses and the heat flow at the bond and near it are less accurate. Press Automatic to give the side back to the rule, or refine the mesh on face 7 of Cap with a Face size on the Mesh tab and run again.",
+      "Warning: In Run 3, face 7 of Cap followed by your choice, though the mesh was finer on face 5 of Lug, which the automatic rule would have made follow. With the coarser face following, the bond is softer than it should be and carries less heat: displacements beyond the bond, the heat through it and the stresses near it are less accurate. Press Automatic to give the side back to the rule, or refine the mesh on face 7 of Cap with a Face size on the Mesh tab and run again.",
     );
     expect(row("Lug to Cap").getByRole("note", { name: /^Warning for the side/ }).closest("li")?.className).toBe("bond bond-accepted bond-warned");
     expect(row("Base to Lug").queryByRole("note", { name: /^Warning/ })).toBeNull();

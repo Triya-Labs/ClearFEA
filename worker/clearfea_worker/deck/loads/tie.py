@@ -46,7 +46,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ...meshing.volume import VolumeMesh, finer_face
+from ...meshing.volume import VolumeMesh, finer_face, finer_mesh
 from ...spec.simulation_schema import Bond, SimulationSpec
 from ...units import UnitError, to_si
 from ..common import DeckError
@@ -121,6 +121,10 @@ class Tie:
     chosen: bool = False
     #: The face the finer-side rule names for the pair (``finer_side``), whichever follows.
     finer: int | None = None
+    #: For a bond whose side the setup chose: the face whose mesh is finer by the rule's own
+    #: margin (``finer_mesh``), or None where the two faces are meshed alike and the rule names
+    #: its face by area or tag. The coarser face followed only where this is the master.
+    finer_by_mesh: int | None = None
 
 
 def detection_tolerance(spec: SimulationSpec) -> float:
@@ -465,6 +469,7 @@ def ties(
             tied += 1
             dependent.add(s)
             masters.update(patch.nodes)
+        chosen = chosen_slave(bond) is not None
         out.append(
             Tie(
                 (bond.faces[0], bond.faces[1]),
@@ -478,8 +483,9 @@ def ties(
                 held,
                 off,
                 shared,
-                chosen_slave(bond) is not None,
+                chosen,
                 finer_side(mesh, bond.faces[0], bond.faces[1]),
+                finer_mesh(mesh, bond.faces[0], bond.faces[1]) if chosen else None,
             )
         )
     return out

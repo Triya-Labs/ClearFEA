@@ -388,7 +388,7 @@ export interface BondNodes {
   shared: number;
   unmatched: number;
   /**
-   * The face of the bond the finer-side rule names on the run's mesh (ADR-219), given only when the setup chose the bond's slave (Bond.slave, M20.27, ADR-255): where it is not the slave, the coarser face followed by the user's choice, which the bonds panel warns of. Absent for a bond left to the rule and for runs solved before M20.27.
+   * The face of the bond whose mesh is finer on the run's mesh by the finer-side rule's margin (its mean element face under three quarters of the other's, ADR-219), given only when the setup chose the bond's slave (Bond.slave, M20.27, ADR-255) and the two meshes differ by that margin: where it is not the slave, the coarser face followed by the user's choice, which the bonds panel and the report say. Absent for a bond left to the rule, for one whose two faces are meshed alike (the rule then names a face by its area or tag, and either side is as accurate), and for runs solved before M20.27.
    */
   finer?: number;
 }

@@ -110,6 +110,7 @@ export {
 } from "./estimator";
 export {
   checkReportNotes,
+  coarserFaceFollowed,
   type FilledStatement,
   frozenRunSolver,
   hasTiedBonds,

@@ -249,6 +249,28 @@ describe("a run's report", () => {
     expect((await claimReport()).params).not.toHaveProperty("preparation");
   });
 
+  it("carries the note on a bond whose coarser face followed by the setup's choice, read from the run's result (M20.27)", async () => {
+    const noteIds = async (): Promise<string[]> => {
+      expect((await call("POST", `/api/runs/${runId}/report`, { cookie: alice })).status).toBe(202);
+      const job = await claimReport();
+      const checked = validateReportJobParams(job.params);
+      if (!checked.ok) throw new Error(checked.errors.join(" "));
+      await complete(job.id, { status: "failed", failureCategory: "platform_fault", failureCause: "internal_error" });
+      return checked.value.notes.map((n) => n.id);
+    };
+    const tied = { faces: [3, 9], nodes: 8, tied: 8, held: 0, shared: 0, unmatched: 0, slave: 3 };
+    const store = (bond: Record<string, unknown>) =>
+      env.DB.prepare("UPDATE runs SET spec = json_set(spec, '$.bonds', json(?)), result = json_set(result, '$.bonds', json(?)) WHERE id = ?")
+        .bind(JSON.stringify([{ faces: [3, 9], status: "accepted", slave: 3 }]), JSON.stringify([bond]), runId)
+        .run();
+    // Face 3 followed by choice and the result names face 9 as the finer: both notes on bonds.
+    await store({ ...tied, finer: 9 });
+    expect(await noteIds()).toEqual(["tiedInterfaces", "coarserFaceFollowed"]);
+    // The two faces were meshed alike, so the result names no finer face: the standing note only.
+    await store(tied);
+    expect(await noteIds()).toEqual(["tiedInterfaces"]);
+  });
+
   it("prints the saved options, unit system and branding, without figures of sections left out", async () => {
     await figureRow("support", "s1", 0);
     await figureRow("view", "v1", 1);

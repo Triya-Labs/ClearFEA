@@ -7,6 +7,7 @@ import type { RunSoftware } from "../src/generated/simulation";
 import { emptySimulationSpec } from "../src/simulation";
 import {
   checkReportNotes,
+  coarserFaceFollowed,
   frozenRunSolver,
   hasTiedBonds,
   NOT_RECORDED,
@@ -142,6 +143,26 @@ describe("the notes a run carries", () => {
     expect(hasTiedBonds(bonded("detected"))).toBe(true);
     expect(hasTiedBonds(bonded("accepted"))).toBe(true);
     expect(runReportNotes(bonded("accepted")).map((n) => n.id)).toEqual(["tiedInterfaces"]);
+  });
+
+  it("include the coarser-face note when the result names a finer face that did not follow (M20.27)", () => {
+    const nodes = { faces: [3, 9] as [number, number], nodes: 8, tied: 8, held: 0, shared: 0, unmatched: 0 };
+    const chosen = { ...bonded("accepted"), bonds: [{ faces: [3, 9] as [number, number], status: "accepted" as const, slave: 3 }] };
+    // The coarser face 3 followed by choice: the result names face 9 as the finer.
+    const against = { bonds: [{ ...nodes, slave: 3, finer: 9 }] };
+    expect(coarserFaceFollowed(against)).toBe(true);
+    expect(runReportNotes(chosen, against).map((n) => n.id)).toEqual(["tiedInterfaces", "coarserFaceFollowed"]);
+    // The chosen face was the finer one, the two faces were meshed alike (no finer face named), the
+    // bond was left to the rule, or the run has no result yet: only the standing note on bonds.
+    for (const result of [{ bonds: [{ ...nodes, slave: 3, finer: 3 }] }, { bonds: [{ ...nodes, slave: 3 }] }, { bonds: [] }, {}, null]) {
+      expect(coarserFaceFollowed(result)).toBe(false);
+      expect(runReportNotes(chosen, result).map((n) => n.id)).toEqual(["tiedInterfaces"]);
+    }
+    expect(runReportNotes(chosen).map((n) => n.id)).toEqual(["tiedInterfaces"]);
+    const note = reportNotes.notes.find((n) => n.id === "coarserFaceFollowed");
+    expect(note?.text).toMatch(/far end moved 0\.4% to 8\.5% too far/);
+    expect(note?.text).toMatch(/0\.2% to 3\.0% too little heat/);
+    expect(note?.text).toMatch(/reactions still balanced the loads/);
   });
 
   it("leave it out when every bond is removed or the run froze no bond list", () => {

@@ -37,6 +37,7 @@ from clearfea_worker.meshing.volume import (
     VolumeMesh,
     corner_area,
     finer_face,
+    finer_mesh,
 )
 from clearfea_worker.spec.simulation_schema import Bond, SimulationSpec
 
@@ -479,7 +480,8 @@ def test_naming_the_face_the_rule_picks_changes_no_equation(
     mesh = hex_bonded_to_tet_cube(divisions)
     (auto,) = ties(spec(), mesh, {})
     (named,) = ties(swapped(auto.slave), mesh, {})
-    assert named == replace(auto, chosen=True)
+    # Both meshes are finer on the rule's face by its margin, which a chosen side records.
+    assert named == replace(auto, chosen=True, finer_by_mesh=auto.slave)
     assert named.equations == auto.equations
 
 
@@ -572,6 +574,8 @@ def test_the_run_reports_the_chosen_side() -> None:
     # The log names a choice that goes against the finer-side rule, and only that.
     [note] = chosen_side_notes(reported)
     assert "face 2 follows face 11 by the setup's choice. The mesh is finer on face 11" in note
+    # It begins as the log's line for unmatched nodes does.
+    assert note.startswith("[ClearFEA] Warning: bond of faces 2 and 11: ")
     mesh = hex_bonded_to_tet_cube()
     assert chosen_side_notes(ties(swapped(11), mesh, {})) == []
     assert chosen_side_notes(ties(spec(), mesh, {})) == []
@@ -580,6 +584,73 @@ def test_the_run_reports_the_chosen_side() -> None:
     [automatic] = bond_nodes(ties(spec(), mesh, {}))
     assert automatic.finer is None
     assert "finer" not in automatic.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+
+def _two_blocks(first: tuple[int, int, int], second: tuple[int, int, int]) -> VolumeMesh:
+    """Two blocks of 20-node hexahedra end to end, each with nodes of its own: body 1 from the
+    origin with ``first`` divisions, body 2 beyond x = 20 mm with ``second``; face 2 of the first
+    touches face 11 of the second (the second's faces are tagged 10 more)."""
+    a = hex_block(first)
+    b = hex_block(second, place=lambda x: (x[0] + 0.02, x[1], x[2]))
+    faces = {tag: list(pairs) for tag, pairs in a.faces.items()}
+    for tag, pairs in b.faces.items():
+        faces[10 + tag] = [(a.element_count + e, local) for e, local in pairs]
+    return VolumeMesh(
+        2,
+        [*a.positions, *b.positions],
+        [*a.elements, *(n + a.node_count for n in b.elements)],
+        {1: (0, a.element_count), 2: (a.element_count, b.element_count)},
+        faces,
+        types={1: C3D20.code, 2: C3D20.code},
+    )
+
+
+@pytest.mark.parametrize("second", [(2, 1, 1), (2, 1, 2), (1, 2, 2)])
+def test_the_finer_mesh_is_named_only_where_the_rule_picked_by_the_mesh(
+    second: tuple[int, int, int],
+) -> None:
+    """``finer_mesh`` is ``finer_face`` without its two tie-breaks (second read of M20.27): the
+    same face where one mean element face is under three quarters of the other's, and no face
+    where the rule falls back on the faces' areas or tags."""
+    mesh = _two_blocks((2, 1, 1), second)
+    by_mesh = finer_mesh(mesh, 2, 11)
+    # One quadrilateral against one (alike), against two (50 mm2 against 100 mm2, under three
+    # quarters, so finer) and against four.
+    assert by_mesh == {(2, 1, 1): None, (2, 1, 2): 11, (1, 2, 2): 11}[second]
+    assert by_mesh in (None, finer_face(mesh, 2, 11))
+    assert finer_mesh(mesh, 11, 2) == by_mesh
+    assert finer_mesh(mesh, 2, 99) is None
+
+
+def test_a_side_chosen_between_faces_meshed_alike_is_not_called_the_coarser() -> None:
+    """Second read of M20.27. Two bodies meshed with the same element size are the usual
+    assembly, and there the finer-side rule names a face by its area or its tag, not by its mesh.
+    A side chosen against that pick is no coarser face following: on meshes that match node for
+    node both ways give the same answer. So the run's log has no line for it and the result names
+    no finer face, which is what the panel's Warning and the report's note are raised by."""
+    from clearfea_worker.jobs import bond_nodes, chosen_side_notes
+
+    mesh = _two_blocks((2, 1, 1), (2, 1, 1))
+    (auto,) = ties(spec(), mesh, {})
+    assert (auto.slave, auto.finer, auto.finer_by_mesh) == (11, 11, None)  # by the larger tag
+    (tie,) = ties(swapped(2), mesh, {})
+    assert (tie.slave, tie.chosen, tie.finer, tie.finer_by_mesh) == (2, True, 11, None)
+    assert (tie.nodes, tie.tied) == (auto.nodes, auto.tied) == (8, 8)
+    assert chosen_side_notes([tie]) == []
+    [nodes] = bond_nodes([tie])
+    assert nodes.finer is None
+    assert "finer" not in nodes.model_dump(mode="json", by_alias=True, exclude_none=True)
+    # Where the mesh is finer on the other face, both still say so.
+    finer = _two_blocks((2, 1, 1), (1, 2, 2))
+    (against,) = ties(swapped(2), finer, {})
+    assert (against.finer, against.finer_by_mesh) == (11, 11)
+    [note] = chosen_side_notes([against])
+    assert "The mesh is finer on face 11" in note
+    assert "softer than it should be and carries less heat" in note
+    assert "displacements beyond the bond" in note
+    assert bond_nodes([against])[0].finer == 11
+    (with_it,) = ties(swapped(11), finer, {})
+    assert chosen_side_notes([with_it]) == [] and bond_nodes([with_it])[0].finer == 11
 
 
 # --- Decks -------------------------------------------------------------------------------

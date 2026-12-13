@@ -32,9 +32,9 @@ class ReportStatement(BaseModel):
     """
 
 
-type ReportNoteCondition = Literal["tiedBonds"]
+type ReportNoteCondition = Literal["tiedBonds", "coarserFaceFollowed"]
 """
-When a run's report carries the note. tiedBonds: the run's frozen setup ties at least one bond (a bond the user has not removed, ADR-059, ADR-060).
+When a run's report carries the note. tiedBonds: the run's frozen setup ties at least one bond (a bond the user has not removed, ADR-059, ADR-060). coarserFaceFollowed: the run's result names a bond whose finer face is not the face that followed, so the coarser face followed by the setup's choice (BondNodes.finer, M20.27, ADR-255).
 """
 
 

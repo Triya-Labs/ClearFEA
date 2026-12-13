@@ -553,20 +553,36 @@ def chosen(work: Path, solve: Solve, row: Row) -> None:
         force = result.reactions[0].force
         worst = max(abs(fields.stress[6 * n] - S) for n in far) / S
         before = max(abs(automatic.stress[6 * n] - S) for n in far) / S
+
+        def stretch(solution: object, points: list[Point] = points) -> float:
+            """The far end's mean displacement over S L / E, less one: what the bond adds to
+            the bar's elongation, a result far from the joint (second read of M20.27)."""
+            end = [
+                solution.displacement[3 * n]  # type: ignore[attr-defined]
+                for n, x in enumerate(points)
+                if abs(x[0] - BL) < 1e-9
+            ]
+            return sum(end) / len(end) / (S * BL / E) - 1
+
+        longer, longer_before = stretch(fields), stretch(automatic)
         row(
             f"chosen side, {name}: the coarser face {coarser} follows by choice",
             f"face {tie.slave} follows, {tie.tied} of {tie.nodes} nodes tied (the rule names "
-            f"face {tie.finer}); force ratio {ratio:.1e}; end reaction {force[0]:.6g} N; "
-            f"sigma_xx away from the joint worst {worst:.1e} of S (the rule's side: {before:.1e})",
-            f"face {coarser}, all tied, chosen; < 1e-3; {-S * BW * BW:.6g} N; "
-            "stress reported, < 1e-1",
+            f"face {tie.finer}, the finer by its mesh: face {tie.finer_by_mesh}); "
+            f"force ratio {ratio:.1e}; end reaction {force[0]:.6g} N; "
+            f"sigma_xx away from the joint worst {worst:.1e} of S (the rule's side: {before:.1e}); "
+            f"elongation {longer:+.1e} of S L / E (the rule's side: {longer_before:+.1e})",
+            f"face {coarser}, all tied, chosen, the other face finer; < 1e-3; "
+            f"{-S * BW * BW:.6g} N; stress and elongation reported, < 1e-1",
             tie.slave == coarser
             and tie.chosen
             and tie.finer == rule.slave
+            and tie.finer_by_mesh == rule.slave
             and tie.tied == tie.nodes
             and ratio < 1e-3
             and abs(force[0] + S * BW * BW) < 1e-3 * S * BW * BW
-            and worst < 1e-1,
+            and worst < 1e-1
+            and abs(longer) < 1e-1,
         )
 
         want = K * BW * BW * 100.0 / BL
