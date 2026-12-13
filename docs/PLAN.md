@@ -796,7 +796,7 @@ For every task of this milestone:
   - Implements: SPEC 13.3 (Mesh / Export: MSH, VTK, UNV and BDF, L2). A mesh file is not solver input, so the deck rule is untouched.
   - Exit: each format written for a mixed mesh and read back by a reader written for the test; `make e2e` green.
   - Waits for: M20.8a.
-- [ ] M20.15 **A browser test: split, hex mesh, run** (new). Interface lane.
+- [x] M20.15 **A browser test: split, hex mesh, run** (new). Done 2026-12-13 (ADR-251). Interface lane.
   - Changes: `apps/web/e2e/` (E-16).
   - Implements: SPEC 19.5 (browser row: "split and defeature, hex mesh, run"). A plate is split by a plane, one half suppressed, meshed with one-to-one hexahedra and run; the defeature step joins the test with M20.10i.
   - Exit: `make e2e` green with E-16.

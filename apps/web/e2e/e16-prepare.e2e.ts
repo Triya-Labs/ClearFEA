@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// E-16 (docs/VERIFICATION.md): Prepare's split, hex mesh and run, through the UI (SPEC 19.5's
+// browser row "split and defeature, hex mesh, run"; M20.15). The model is E-01's 40 × 20 × 10 mm
+// plate (e2e/block.py). With a simulation open, the plate is split by the plane x = 20 mm, keeping
+// both sides; the simulation's mapping report opens and is accepted, which moves it onto the new
+// preparation. The half at x < 20 mm is picked in the viewer and suppressed, and the report is
+// accepted again. On the half that is left, a fixed support holds the x = 40 mm end and 1 MPa
+// presses its 20 × 20 mm top face. The new simulation's Automatic method sweeps the half with
+// 20-node hexahedra, which the Sweepable bodies panel and the solver input say; the run's reaction
+// is the pressure on the half's top alone, 400 N.
+//
+// Nothing here waits on a time that depends on the machine's speed: every wait is for a state the
+// screen reaches, with a generous upper bound.
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { newProject, readyToRun, saveWithEnter } from "./home";
+
+// A step that cannot be done fails at once, not at the end of the test's ten minutes.
+test.use({ actionTimeout: 30_000 });
+
+const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
+const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
+
+type Tagged = { tag: number; bbox: number[] };
+
+/** The newest geometry's id: this test's own, since it uploads last as its user. */
+async function newestGeometry(page: Page): Promise<string> {
+  const list = await page.request.get("/api/geometries");
+  expect(list.ok()).toBe(true);
+  const { geometries } = (await list.json()) as { geometries: { id: string }[] };
+  const newest = geometries[0];
+  if (!newest) throw new Error("The API lists no geometry.");
+  return newest.id;
+}
+
+/** The current preparation of the newest geometry: the one the last step made. */
+async function currentPreparation(page: Page, geometryId: string): Promise<string> {
+  const reply = await page.request.get(`/api/geometries/${geometryId}/preparations`);
+  expect(reply.ok()).toBe(true);
+  const { currentPreparationId } = (await reply.json()) as { currentPreparationId: string | null };
+  if (!currentPreparationId) throw new Error("The geometry has no current preparation.");
+  return currentPreparationId;
+}
+
+/** The tag of the one face of a preparation whose box is the given one, in metres. */
+async function faceWithBox(page: Page, geometryId: string, preparationId: string, lo: number[], hi: number[]): Promise<number> {
+  const reply = await page.request.get(`/api/geometries/${geometryId}/preparations/${preparationId}/topology`);
+  expect(reply.ok()).toBe(true);
+  const faces = ((await reply.json()) as { faces: Tagged[] }).faces;
+  const close = (a: number | undefined, b: number) => a !== undefined && Math.abs(a - b) < 1e-6;
+  const matches = faces.filter((f) => lo.every((v, i) => close(f.bbox[i], v)) && hi.every((v, i) => close(f.bbox[3 + i], v)));
+  expect(matches, `one face with box ${lo} to ${hi}`).toHaveLength(1);
+  return (matches[0] as Tagged).tag;
+}
+
+/**
+ * Clicks a face in the viewer, the way a user does: moves the pointer over the model until the
+ * viewer names the face under the pointer, then clicks there.
+ */
+async function clickFace(page: Page, tag: number): Promise<void> {
+  const canvas = page.locator(".viewer-canvas canvas");
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("The viewer has no canvas.");
+  const hover = page.locator(".viewer-hover");
+  const steps = 24;
+  for (let i = 1; i < steps; i++) {
+    for (let j = 1; j < steps; j++) {
+      const x = box.x + (box.width * i) / steps;
+      const y = box.y + (box.height * j) / steps;
+      await page.mouse.move(x, y);
+      if ((await hover.textContent())?.startsWith(`Face ${tag},`)) {
+        await page.mouse.click(x, y);
+        return;
+      }
+    }
+  }
+  throw new Error(`Face ${tag} was not found under the pointer anywhere on the viewer.`);
+}
+
+/** A preparation's row of the tree, by its number and last step. */
+function preparationRow(page: Page, name: string): Locator {
+  return page.getByRole("navigation", { name: "Simulation tree" }).getByRole("button", { name: new RegExp(`^${name}`) });
+}
+
+function treeRow(page: Page, label: string): Locator {
+  return page.getByRole("navigation", { name: "Simulation tree" }).getByRole("button", { name: new RegExp(`^${label},`) });
+}
+
+/** A command of the Prepare group, on the Geometry tab of the Prepare workspace's ribbon. */
+async function prepareCommand(page: Page, name: string): Promise<void> {
+  await page
+    .getByRole("banner")
+    .getByRole("tablist", { name: "Workspaces", exact: true })
+    .getByRole("tab", { name: /^Prepare(,|$)/ })
+    .click();
+  const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
+  await ribbon.getByRole("tab", { name: "Geometry", exact: true }).click();
+  await ribbon.getByRole("button", { name, exact: true }).click();
+}
+
+/**
+ * The simulation's mapping report, which opens in place of the step's panel once the step is applied
+ * (SPEC 3.8 rule 6, M20.10b): it says where each reference of the setup goes, and accepting it moves
+ * the simulation onto the new preparation. `shot` names the screenshot taken before accepting.
+ */
+async function acceptReport(page: Page, counts: string, says: readonly string[], shot: string): Promise<void> {
+  const report = page.getByRole("dialog", { name: "Mapping report" });
+  // Applying is a prepare job through the worker; the generous limit is for a slow machine.
+  await expect(report).toBeVisible({ timeout: 180_000 });
+  await expect(report.getByRole("status")).toHaveText(counts);
+  for (const words of says) await expect(report).toContainText(words);
+  await page.screenshot({ path: `${OUT}/${shot}` });
+  await report.getByRole("button", { name: "Accept and move the simulation" }).click();
+  await expect(report).toBeHidden({ timeout: 30_000 });
+}
+
+test("E-16: split a plate, suppress a half, sweep it with hexahedra and run", async ({ page }) => {
+  expect(MODEL, "CLEARFEA_E2E_MODEL names the STEP file; run the test with `make e2e`").not.toBe("");
+  // Three prepare jobs, a mesh and a run, each through the worker.
+  test.setTimeout(10 * 60_000);
+
+  await test.step("sign in, upload the plate and start the setup", async () => {
+    await page.goto("/app?sign-in");
+    await page.getByLabel("Login").fill("bob");
+    await page.getByLabel("Password").fill("bob-local");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await newProject(page, "E-16 split, hex mesh, run");
+    const geometry = page.getByRole("region", { name: "Geometry", exact: true });
+    await geometry.locator('input[type="file"]').setInputFiles({
+      name: basename(MODEL),
+      mimeType: "application/step",
+      buffer: readFileSync(MODEL),
+    });
+    await expect(geometry.getByText("The file says its length unit is")).toBeVisible({ timeout: 120_000 });
+    await geometry.getByRole("button", { name: "Confirm unit" }).click();
+    await expect(geometry.getByText("40 × 20 × 10 mm")).toBeVisible();
+    await page.getByRole("button", { name: "Start setup" }).click();
+    await expect(treeRow(page, "Materials")).toBeVisible();
+  });
+
+  const geometryId = await newestGeometry(page);
+
+  await test.step("split the plate by the plane x = 20 mm, keeping both sides", async () => {
+    await prepareCommand(page, "Split by plane");
+    const split = page.getByRole("region", { name: "Split by plane", exact: true });
+    // The plate is the only body, and the plane goes through its centre, at right angles to x.
+    await expect(split.getByLabel("Body", { exact: true })).not.toHaveValue("");
+    await expect(split.getByLabel("x", { exact: true })).toHaveValue("20");
+    await expect(split.getByLabel("Normal", { exact: true })).toHaveValue("x");
+    await expect(split.getByLabel("Keep", { exact: true })).toHaveValue("both");
+
+    await split.getByRole("button", { name: "Preview", exact: true }).click();
+    const preview = split.getByRole("region", { name: "Preview", exact: true });
+    await expect(preview).toBeVisible({ timeout: 120_000 });
+    await expect(preview).toContainText(/Before\s*1 body, 6 faces/);
+    await expect(preview).toContainText(/After\s*2 bodies,/);
+    await page.screenshot({ path: `${OUT}/e16-split-preview.png` });
+
+    await split.getByRole("button", { name: "Apply", exact: true }).click();
+    // The setup names the plate's one body (its material assignment), which is now both halves.
+    await acceptReport(page, "0 ambiguous, 0 unmatched, 1 matched", ["Body 1 · was body 1", "now bodies 1, 2, cut into pieces."], "e16-split-report.png");
+    await expect(preparationRow(page, "Preparation 2 · Split by plane")).toContainText("current");
+  });
+
+  await test.step("pick the half at x < 20 mm in the viewer and suppress it", async () => {
+    const split = await currentPreparation(page, geometryId);
+    // The half's top face: its x = 0 end looks away from the viewer's starting camera.
+    const halfTop = await faceWithBox(page, geometryId, split, [0, 0, 0.01], [0.02, 0.02, 0.01]);
+    await prepareCommand(page, "Suppress body");
+    const suppress = page.getByRole("region", { name: "Suppress body", exact: true });
+    await clickFace(page, halfTop);
+    await suppress.getByRole("button", { name: "Use the selected body" }).click();
+    await expect(suppress.getByRole("checkbox", { checked: true })).toHaveCount(1);
+    await expect(suppress.getByRole("checkbox")).toHaveCount(2);
+
+    await suppress.getByRole("button", { name: "Preview", exact: true }).click();
+    const preview = suppress.getByRole("region", { name: "Preview", exact: true });
+    await expect(preview).toContainText(/After\s*1 body, 6 faces/, { timeout: 120_000 });
+    await suppress.getByRole("button", { name: "Apply", exact: true }).click();
+    // The half picked was the split's body 1, which leaves the model; the kept half, body 2, is
+    // the new preparation's only body.
+    await acceptReport(
+      page,
+      "0 ambiguous, 1 unmatched, 1 matched",
+      ["Body 1 · was body 1Left out: not found in the new preparation.", "Body 2 · was body 2", "now body 1, by its position and size."],
+      "e16-suppress-report.png",
+    );
+    await expect(preparationRow(page, "Preparation 3 · Suppress body")).toContainText("current");
+    // Under Geometry, the kept half and, struck through, the half suppressed (M20.10c).
+    const tree = page.getByRole("navigation", { name: "Simulation tree" });
+    await expect(tree.getByRole("button", { name: /^Body 1, suppressed/ })).toBeVisible();
+    await expect(tree.getByRole("button", { name: /^Body \d+, (complete|incomplete)/ })).toHaveCount(1);
+    await page.screenshot({ path: `${OUT}/e16-suppressed.png` });
+  });
+
+  const kept = await currentPreparation(page, geometryId);
+  const end = await faceWithBox(page, geometryId, kept, [0.04, 0, 0], [0.04, 0.02, 0.01]);
+  const top = await faceWithBox(page, geometryId, kept, [0.02, 0, 0.01], [0.04, 0.02, 0.01]);
+
+  await test.step("material, a fixed support at x = 40 mm and 1 MPa on the half's top", async () => {
+    await treeRow(page, "Materials").click();
+    await page.getByRole("button", { name: "Add an empty material" }).click();
+    const material = page.getByRole("region", { name: "Material", exact: true });
+    await material.getByLabel("Young's modulus", { exact: true }).fill("200");
+    await material.getByLabel("Young's modulus unit").selectOption("GPa");
+    await material.getByLabel("Poisson's ratio").fill("0.3");
+    await saveWithEnter(page);
+
+    await treeRow(page, "Supports").click();
+    await page.getByRole("button", { name: "Add a fixed support" }).click();
+    await clickFace(page, end);
+    const support = page.getByRole("region", { name: "Fixed support", exact: true });
+    await support.getByRole("button", { name: "Use the selected face" }).click();
+    await saveWithEnter(page);
+
+    await treeRow(page, "Loads").click();
+    await page.getByRole("button", { name: "Add a pressure" }).click();
+    await page.getByRole("region", { name: "Selected faces", exact: true }).getByRole("button", { name: "Clear" }).click();
+    await clickFace(page, top);
+    const pressure = page.getByRole("region", { name: "Pressure", exact: true });
+    await pressure.getByRole("button", { name: "Use the selected face" }).click();
+    await pressure.getByLabel("Magnitude", { exact: true }).fill("1");
+    await pressure.getByLabel("Magnitude unit").selectOption("MPa");
+    await saveWithEnter(page);
+  });
+
+  await test.step("the Automatic method sweeps the half with 20-node hexahedra", async () => {
+    await treeRow(page, "Mesh 1").click();
+    const mesh = page.getByRole("region", { name: "Mesh", exact: true });
+    // A new simulation's method is Automatic (M20.10f): a body that sweeps gets hexahedra.
+    await expect(mesh.getByLabel("Method", { exact: true })).toHaveValue("automatic");
+    await mesh.getByLabel("Global size", { exact: true }).fill("5");
+    await mesh.getByLabel("Global size unit").selectOption("mm");
+    await saveWithEnter(page);
+    await mesh.getByRole("button", { name: "Generate mesh" }).click();
+    await expect(page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/)).toBeVisible({ timeout: 180_000 });
+
+    await mesh.getByRole("button", { name: "Show sweepable bodies" }).click();
+    const bodies = page.getByRole("table", { name: "Bodies and their sweep classes" }).getByRole("row");
+    // The header and the one body left.
+    await expect(bodies).toHaveCount(2);
+    await expect(bodies.nth(1)).toContainText("One-to-one");
+    await expect(bodies.nth(1)).toContainText(/[\d,]+ hexahedra/);
+    await page.screenshot({ path: `${OUT}/e16-hexahedra.png` });
+  });
+
+  await test.step("run: the deck holds hexahedra, and the reaction is the half's 400 N", async () => {
+    await treeRow(page, "Solver").click();
+    const solver = page.getByRole("region", { name: "Solver", exact: true });
+    const run = await readyToRun(solver);
+    await run.click();
+    const results = page.getByRole("complementary", { name: "Settings" }).getByRole("region", { name: "Run", exact: true }).getByLabel("Run results");
+    await expect(results).toContainText("Largest von Mises stress", { timeout: 300_000 });
+    // 1 MPa on the kept half's 20 × 20 mm top is 400 N down; the end pushes back up. The whole
+    // plate's top would give 800 N.
+    await expect(results).toContainText(/Reaction, Fixed support 1\s*\(.*, .*, 400(\.0+)?\) N/);
+    await expect(results).toContainText(/Out of balance.*force [\d.e-]+ % of/);
+    await page.getByRole("button", { name: "Go to Results", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Legend", exact: true })).toContainText("Von Mises stress (MPa)", { timeout: 60_000 });
+    await page.screenshot({ path: `${OUT}/e16-results.png` });
+
+    // The solver input the run stored: 20-node hexahedra, and no tetrahedra.
+    const record = page.getByLabel("Run record");
+    const href = await record.getByRole("link", { name: "View deck.inp" }).getAttribute("href");
+    expect(href).not.toBeNull();
+    const deck = await (await page.request.get(href as string)).text();
+    expect(deck).toMatch(/\*ELEMENT,\s*TYPE=C3D20R/i);
+    expect(deck).not.toMatch(/TYPE=C3D10/i);
+  });
+});
