@@ -312,6 +312,7 @@ def sides(
     body: int,
     points: Sequence[tuple[float, Sequence[float]]],
     tolerance: float,
+    face: int | None = None,
 ) -> tuple[float, float]:
     """The largest gap and the largest overlap of ``points`` (each with its distance to a face of
     ``body``) against ``body``: a point inside the body's solid lies that deep in it (a
@@ -321,15 +322,28 @@ def sides(
     on_face = ON_FACE_FRACTION * tolerance
     off = sorted((p for p in points if p[0] > on_face), key=lambda p: -p[0])
     gap = overlap = 0.0
-    for distance, point in off[:SIDE_SAMPLES]:
-        if gap > 0 and overlap > 0:
+    classified = 0
+    for distance, point in off:
+        if (gap > 0 and overlap > 0) or classified == SIDE_SAMPLES:
             break
+        # Only points over the other face itself: a point past its edge is measured to the
+        # surface the face lies on, not to the face, and stands outside the other body whether
+        # the faces stand apart or cross (a false gap beside every penetration; second read).
+        if face is not None and not _over(gmsh, face, point):
+            continue
+        classified += 1
         inside = gmsh.model.isInside(3, body, [float(c) for c in point]) > 0
         if inside and overlap == 0:
             overlap = distance
         elif not inside and gap == 0:
             gap = distance
     return gap, overlap
+
+
+def _over(gmsh: ModuleType, face: int, point: Sequence[float]) -> bool:
+    """True when ``point``'s closest point on the surface of ``face`` lies on the face itself."""
+    closest, _ = gmsh.model.getClosestPoint(2, face, [float(c) for c in point])
+    return gmsh.model.isInside(2, face, [float(c) for c in closest]) > 0
 
 
 def detect_bonds(
@@ -359,8 +373,8 @@ def detect_bonds(
             continue
         # Each face's points against the other face's body: a point of one face inside the
         # other body is a penetration, one outside a gap.
-        gap_ab, overlap_ab = sides(gmsh, fb.bodies[0], points_ab, tolerance)
-        gap_ba, overlap_ba = sides(gmsh, fa.bodies[0], points_ba, tolerance)
+        gap_ab, overlap_ab = sides(gmsh, fb.bodies[0], points_ab, tolerance, b)
+        gap_ba, overlap_ba = sides(gmsh, fa.bodies[0], points_ba, tolerance, a)
         bonds.append(
             TopologyBond(
                 faces=[a, b],

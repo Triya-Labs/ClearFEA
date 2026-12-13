@@ -69,6 +69,17 @@ def _write(path: Path, build: str) -> Path:
             # Re-detect (M20.13a): the lug reaches 0.05 mm into the base, a penetration.
             occ.addBox(0, 0, 0, 50, 20, 20)
             occ.addBox(49.95, 0, 0, 30, 20, 20)
+        elif build == "block_into_plate_edge":
+            # Second read of M20.13a: an 80 x 80 mm block reaching 0.05 mm into a 100 x 100 mm
+            # plate and overhanging two of its sides: a penetration, with the block's face past
+            # the plate's edge.
+            occ.addBox(0, 0, 0, 100, 100, 20)
+            occ.addBox(60, 60, 19.95, 80, 80, 30)
+        elif build == "pin_pressed_in":
+            # Second read of M20.13a: a 20 mm pin in a 19.9 mm hole, longer than the hole.
+            occ.addCylinder(0, 0, -10, 0, 0, 40, 10)
+            hole = occ.addCylinder(0, 0, -1, 0, 0, 22, 9.95)
+            occ.cut([(3, occ.addBox(-30, -30, 0, 60, 60, 20))], [(3, hole)])
         elif build == "small_block_with_gap":
             # A 20 x 20 mm block 0.05 mm above a 100 x 100 mm plate: its nodes over the plate's
             # face and the plate's around it, for the nodes a bond leaves unmatched (M20.13a).

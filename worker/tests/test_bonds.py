@@ -230,3 +230,15 @@ def test_a_penetration_is_an_overlap_not_a_gap(tmp_path: Path) -> None:
     bond = topo.bonds[0]
     assert bond.overlap == pytest.approx(0.05 * MM, rel=1e-3)
     assert bond.gap == 0
+
+
+@pytest.mark.parametrize("build", ["block_into_plate_edge", "pin_pressed_in"])
+def test_a_penetration_past_the_other_face_s_edge_is_no_gap(tmp_path: Path, build: str) -> None:
+    """Second read of M20.13a: a face's points past the edge of the other face are measured to
+    the surface that face lies on and stand outside the other body, so a pure penetration read
+    as a gap as large as itself. Only points over the other face are classified."""
+    topo = detect(tmp_path, bond_model(tmp_path / f"{build}.step", build))
+    assert topo.bonds is not None and len(topo.bonds) == 1
+    bond = topo.bonds[0]
+    assert bond.overlap == pytest.approx(0.05 * MM, rel=1e-2)
+    assert bond.gap == 0

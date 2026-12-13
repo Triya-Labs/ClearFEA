@@ -407,3 +407,14 @@ def test_the_deck_reports_each_bond_s_nodes_with_the_unmatched_ones() -> None:
     assert (unmatched.tied, unmatched.unmatched) == (0, 6)
     with pytest.raises(DeckError, match="No support holds body 2"):
         generate_deck(bonded_spec(), _lifted(2, 0.002))
+
+
+def test_a_detection_tolerance_far_wider_than_the_elements_does_not_hang_the_deck() -> None:
+    """Second read of M20.13a: the grid's cells grow with the reach, so a tolerance thousands of
+    elements wide bins each master face into a few cells (3 m here hung the generator before)."""
+    import time
+
+    started = time.monotonic()
+    [tie] = ties(_detected(3000), _lifted(2, 0.002), {})
+    assert (tie.tied, tie.off) == (tie.nodes, 0)
+    assert time.monotonic() - started < 5

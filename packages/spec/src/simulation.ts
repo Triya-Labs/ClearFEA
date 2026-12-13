@@ -45,6 +45,8 @@ export interface TopologyTags {
   bonds?: readonly TopologyBondTags[];
   /** The CAD file's NS_ names (SPEC 3.1; M20.10d, ADR-231), which a new setup starts with as saved selections. */
   namedSelections?: Topology["namedSelections"];
+  /** The diagonal of the model's box in metres (topology.json), which bounds the bonds' detection tolerance. */
+  size?: number;
 }
 
 /** A candidate bond as topology.json lists it (M4.2): two faces, smaller tag first, and their bodies. */
@@ -961,6 +963,11 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
   }
 
   if (topology !== undefined) {
+    // The detection tolerance stays under 1 % of the model's size, as Re-detect asks it (M20.13a).
+    const tolerance = spec.bondDetection === undefined ? null : lengthMetres(spec.bondDetection.tolerance);
+    if (tolerance !== null && topology.size !== undefined && tolerance >= 0.01 * topology.size) {
+      add("bonds", "The bonds' detection tolerance must be under 1% of the model's size (the diagonal of its box). Re-detect the bonds with a smaller one.");
+    }
     // Bonds (M4.2): the spec reviews exactly the geometry's candidates; no bond can be made by hand.
     // After Re-detect (M20.13a) the candidates are the ones it found, which the setup lists: each
     // joins faces of two different bodies of the preparation.

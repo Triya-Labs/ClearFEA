@@ -2362,4 +2362,74 @@ describe("first-order elements and bonds (M20.13a, SPEC 4.1, 7.1, 10.5 row 10; A
     expect(notRedetect.status).toBe(409);
     expect(await notRedetect.json()).toEqual({ error: "That job prepared the geometry and did not re-detect its bonds. Use Re-detect's own job." });
   });
+
+  it("keeps Re-detect's bonds and tolerance as Re-detect wrote them: a setup cannot set its own (second read)", async () => {
+    const id = await simulation(fixture.mesh.size, BONDED);
+    const read = validateSimulationResponse(await (await call("GET", `/api/simulations/${id}`, { cookie: alice })).json());
+    if (!read.ok) throw new Error(read.errors.join(" "));
+    const preparation = await env.DB.prepare("SELECT preparation_id AS id FROM simulations WHERE id = ?").bind(id).first<{ id: string }>();
+    const stored = read.value.simulation.spec;
+    // A tolerance and a pair Re-detect never found, written by hand: refused.
+    const forged = {
+      ...stored,
+      bonds: [{ faces: [1, 3], status: "detected" }],
+      bondDetection: { tolerance: { value: 5000, unit: "mm" }, preparationId: preparation?.id, redetected: true },
+    };
+    expect((await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: forged })).status).toBe(400);
+    const small = { ...forged, bondDetection: { ...forged.bondDetection, tolerance: { value: 0.5, unit: "mm" } } };
+    expect((await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: small })).status).toBe(400);
+    // A new setup with them: refused.
+    const made = await call("POST", "/api/simulations", { cookie: alice, json: { geometryId: stored.geometryId, name: "forged", spec: forged } });
+    expect(made.status).toBe(400);
+    // After a real Re-detect, the setup saves with a pair's review changed, and not with a pair added.
+    const asked = await call("POST", `/api/simulations/${id}/bonds/detect`, { cookie: alice, json: { tolerance: { value: 0.8, unit: "mm" } } });
+    expect(asked.status).toBe(201);
+    const job = await claim("prepare");
+    const found = { faces: [2, 3], bodies: [1, 2], area: 0.001, gap: 5e-4, overlap: 0 };
+    const result = { preview: true, scaling: 0.5, bodies: 2, faces: 3, edges: 0, size: 0.113, bbox: [0, 0, 0, 0.1, 0.05, 0.02], steps: [], bondTolerance: 0.0008, bonds: [found] };
+    await complete(job.id, { status: "succeeded", result });
+    const written = validateSimulationResponse(await (await call("PUT", `/api/simulations/${id}/bonds/detection`, { cookie: alice, json: { jobId: job.id } })).json());
+    if (!written.ok) throw new Error(written.errors.join(" "));
+    const redetected = written.value.simulation.spec;
+    const reviewed = { ...redetected, bonds: (redetected.bonds ?? []).map((b) => ({ ...b, status: "accepted" as const })) };
+    const ok = await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: reviewed });
+    expect(ok.status, await ok.clone().text()).toBe(200);
+    const added = { ...reviewed, bonds: [...(reviewed.bonds ?? []), { faces: [1, 3], status: "detected" as const }] };
+    expect((await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: added })).status).toBe(400);
+    const wider = { ...reviewed, bondDetection: { ...reviewed.bondDetection, tolerance: { value: 50, unit: "mm" } } };
+    expect((await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: wider })).status).toBe(400);
+  });
+
+  it("refuses a Re-detect whose pairs name faces of other bodies, or an older worker's answer without bonds (second read)", async () => {
+    const id = await simulation(fixture.mesh.size, BONDED);
+    const result = { preview: true, scaling: 0.5, bodies: 2, faces: 3, edges: 0, size: 0.113, bbox: [0, 0, 0, 0.1, 0.05, 0.02], steps: [], bondTolerance: 0.0008 };
+    for (const answer of [{ ...result, bonds: [{ faces: [2, 3], bodies: [2, 1], area: 0.001, gap: 5e-4, overlap: 0 }] }, result]) {
+      await call("POST", `/api/simulations/${id}/bonds/detect`, { cookie: alice, json: { tolerance: { value: 0.8, unit: "mm" } } });
+      const job = await claim("prepare");
+      await complete(job.id, { status: "succeeded", result: answer });
+      const written = await call("PUT", `/api/simulations/${id}/bonds/detection`, { cookie: alice, json: { jobId: job.id } });
+      expect(written.status, await written.clone().text()).toBe(409);
+    }
+  });
+
+  it("gives a copied project's re-detected setup the copy of its preparation, so it still saves (second read)", async () => {
+    const id = await simulation(fixture.mesh.size, BONDED);
+    await call("POST", `/api/simulations/${id}/bonds/detect`, { cookie: alice, json: { tolerance: { value: 0.8, unit: "mm" } } });
+    const job = await claim("prepare");
+    const found = { faces: [2, 3], bodies: [1, 2], area: 0.001, gap: 5e-4, overlap: 0 };
+    const result = { preview: true, scaling: 0.5, bodies: 2, faces: 3, edges: 0, size: 0.113, bbox: [0, 0, 0, 0.1, 0.05, 0.02], steps: [], bondTolerance: 0.0008, bonds: [found] };
+    await complete(job.id, { status: "succeeded", result });
+    expect((await call("PUT", `/api/simulations/${id}/bonds/detection`, { cookie: alice, json: { jobId: job.id } })).status).toBe(200);
+    const project = await env.DB.prepare("SELECT project_id AS id FROM simulations WHERE id = ?").bind(id).first<{ id: string }>();
+    const copied = await call("POST", `/api/projects/${project?.id}/duplicate`, { cookie: alice, json: { name: "Copy" } });
+    expect(copied.status, await copied.clone().text()).toBe(201);
+    const copy = await env.DB.prepare("SELECT id, preparation_id AS preparation FROM simulations WHERE id != ? ORDER BY created_at DESC LIMIT 1")
+      .bind(id)
+      .first<{ id: string; preparation: string }>();
+    const read = validateSimulationResponse(await (await call("GET", `/api/simulations/${copy?.id}`, { cookie: alice })).json());
+    if (!read.ok) throw new Error(read.errors.join(" "));
+    expect(read.value.simulation.spec.bondDetection?.preparationId).toBe(copy?.preparation);
+    const saved = await call("PUT", `/api/simulations/${copy?.id}/spec`, { cookie: alice, json: read.value.simulation.spec });
+    expect(saved.status, await saved.clone().text()).toBe(200);
+  });
 });

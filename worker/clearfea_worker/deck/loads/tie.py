@@ -262,7 +262,10 @@ class _Grid:
 
     def __init__(self, patches: Sequence[_Patch], reach: float = 0.0) -> None:
         self.patches = patches
-        self.cell = max(p.longest for p in patches)
+        # A cell at least as wide as the reach, so a face's grown box spans at most three cells
+        # each way whatever the tolerance (a reach of many cells binned each face into millions
+        # of them and hung the generator: second read of M20.13a).
+        self.cell = max(max(p.longest for p in patches), reach)
         self.bins: dict[tuple[int, int, int], list[int]] = {}
         for k, patch in enumerate(patches):
             grow = max(TIE_TOLERANCE * patch.longest, reach)

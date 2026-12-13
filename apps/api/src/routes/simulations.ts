@@ -197,6 +197,39 @@ function bondDetectionOf(simulation: Simulation, topology: Topology): Pick<Simul
   };
 }
 
+/**
+ * True when ``spec`` holds the stored setup's Re-detect result unchanged (M20.13a): the same
+ * bondDetection and the same pairs in the same order with the same area, gap and overlap; only
+ * each pair's review may differ.
+ */
+function sameDetection(spec: SimulationSpec, stored: SimulationSpec): boolean {
+  const [asked, kept] = [spec.bondDetection, stored.bondDetection];
+  if (asked === undefined || kept === undefined) return false;
+  if (
+    asked.tolerance.value !== kept.tolerance.value ||
+    asked.tolerance.unit !== kept.tolerance.unit ||
+    asked.preparationId !== kept.preparationId ||
+    asked.redetected !== kept.redetected
+  ) {
+    return false;
+  }
+  const [mine, theirs] = [spec.bonds ?? [], stored.bonds ?? []];
+  return (
+    mine.length === theirs.length &&
+    mine.every((b, i) => {
+      const s = theirs[i];
+      return (
+        s !== undefined &&
+        b.faces[0] === s.faces[0] &&
+        b.faces[1] === s.faces[1] &&
+        b.area === s.area &&
+        b.gap === s.gap &&
+        b.overlap === s.overlap
+      );
+    })
+  );
+}
+
 /** Problems with a spec for this geometry, joined into one message; null when there are none. */
 function specProblem(spec: SimulationSpec, topology: Topology): string | null {
   const problems = checkSimulationSpec(spec, topology);
@@ -243,6 +276,10 @@ simulations.post("/", async (c) => {
   const spec = withSelections(request.spec ?? emptySimulationSpec(geometry.id, read.topology));
   const problem = specProblem(spec, read.topology);
   if (problem !== null) return c.json({ error: problem }, 400);
+  // Only Re-detect writes found bonds (M20.13a): a new setup takes its preparation's own.
+  if (spec.bondDetection !== undefined) {
+    return c.json({ error: "A new setup takes its preparation's bonds: leave bondDetection out, and Re-detect the bonds once it is made." }, 400);
+  }
   const created = await createSimulation(c.env.DB, c.var.userId, {
     id: crypto.randomUUID(),
     name: request.name,
@@ -302,14 +339,15 @@ simulations.put("/:id/spec", refusesInTrash("simulation"), async (c) => {
   if ("error" in read) return c.json({ error: read.error }, 500);
   const problem = specProblem(spec, read.topology);
   if (problem !== null) return c.json({ error: problem }, 400);
-  // Bonds found by Re-detect name the preparation they were found on (M20.13a): only Re-detect
-  // writes them, and a setup keeps them while it stays on that preparation.
+  // Bonds found by Re-detect (M20.13a): only Re-detect writes them and their tolerance. A saved
+  // setup keeps them exactly as stored, the review of each pair excepted, so no tolerance and no
+  // pair reaches a run that Re-detect did not find (second read of M20.13a).
   const detection = spec.bondDetection;
-  if (detection !== undefined && (!detection.redetected || detection.preparationId !== simulation.preparationId)) {
+  if (detection !== undefined && !sameDetection(spec, simulation.spec)) {
     return c.json(
       {
         error:
-          "The setup's bonds were found on another preparation than the one the simulation is on. Re-detect the bonds under Bonds, or leave bondDetection out to use the preparation's own.",
+          "The setup's bonds and their detection tolerance are written by Re-detect only. Re-detect the bonds under Bonds, or leave bondDetection out to use the preparation's own.",
       },
       400,
     );
@@ -412,14 +450,22 @@ simulations.put("/:id/bonds/detection", refusesInTrash("simulation"), async (c) 
     return c.json({ error: "The Re-detect job has not succeeded. Wait for it to finish, or re-detect again." }, 409);
   }
   const result = validatePrepareResult(job.result);
-  if (!result.ok || result.value.bonds === undefined) throw new Error("A succeeded Re-detect job has no bonds.");
+  if (!result.ok) throw new Error("A succeeded Re-detect job's result does not read.");
+  // A worker from before M20.13a runs a Re-detect as a plain preview and answers no bonds.
+  if (result.value.bonds === undefined) {
+    return c.json({ error: "The Re-detect job found no bonds: the solver host ran it on an older worker. Re-detect again." }, 409);
+  }
   const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
   if (geometry === null) throw new Error("A simulation's geometry disappeared.");
   const read = await simulationTopology(c.env, c.var.userId, simulation, geometry);
   if ("error" in read) return c.json({ error: read.error }, 500);
   const recipe = await preparationRecipe(c.env, c.var.userId, simulation, geometry);
   const counts = result.value.bodies === read.topology.bodies.length && result.value.faces === read.topology.faces.length;
-  if (simulation.preparationId === null || !counts || JSON.stringify(recipe) !== JSON.stringify(job.params?.recipe)) {
+  // Each pair's faces on the bodies the preparation's topology puts them on: a cheap guard against
+  // faces numbered otherwise with the same counts (second read of M20.13a).
+  const bodyOf = new Map(read.topology.faces.map((f) => [f.tag, f.bodies?.[0]]));
+  const sameFaces = result.value.bonds.every((b) => b.faces.every((face, i) => bodyOf.get(face) === b.bodies[i]));
+  if (simulation.preparationId === null || !counts || !sameFaces || JSON.stringify(recipe) !== JSON.stringify(job.params?.recipe)) {
     return c.json(
       { error: "The simulation has moved to another preparation since the bonds were found. Re-detect them again." },
       409,
