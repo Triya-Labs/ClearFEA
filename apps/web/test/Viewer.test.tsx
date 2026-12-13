@@ -2,7 +2,7 @@
 import { facetNote, momentNote } from "../src/layout/InspectPanels";
 import { type SizeUnits, short } from "../src/units/sizes";
 import { emptySimulationSpec, type GeometryView, type RunView, type ViewLegend } from "@clearfea/spec";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -1526,7 +1526,9 @@ describe("selection filter (M19.11a)", () => {
     render(<Picking takes={["edges"]} />);
     await screen.findByText(/Click an edge/);
     expect(pressed()).toEqual(["Edge"]);
-    expect(scene.instances[0]?.edges.at(-1)).toEqual([5, 6, 8]);
+    // The edges are drawn by an effect of the render that shows the text, which a busy machine can
+    // run a task later (M20.24).
+    await waitFor(() => expect(scene.instances[0]?.edges.at(-1)).toEqual([5, 6, 8]));
   });
 
   it("offers bodies and faces alone on a geometry imported before its edges were kept", async () => {
@@ -2158,6 +2160,10 @@ describe("Measure, Mass properties and the body list (M20.10e)", () => {
     await screen.findByText(/Click a face/);
     const view = scene.instances[0];
     if (view === undefined) throw new Error("No scene.");
+    // The text shows with the render that holds the model, but that render's effects (the bodies'
+    // colours among them) can run a task later on a busy machine (M20.24): a test reads the scene
+    // only once they have.
+    await waitFor(() => expect(view.faceColours).not.toHaveLength(0));
     return { view, tools };
   };
   const measured = () => screen.getByRole("region", { name: "Measure" });

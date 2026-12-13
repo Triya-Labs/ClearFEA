@@ -54,6 +54,12 @@ export interface StepPanelProps {
   labels: ReadonlyMap<number, string>;
   /** The bodies selected in the viewer, or holding a selected face. */
   picked: readonly number[];
+  /**
+   * What the viewer shows when it is not the model the step is added to (no simulation open, the
+   * current preparation not the first; M20.10g, M20.24): the bodies are then chosen by name, and
+   * `picked` is empty.
+   */
+  elsewhere?: string | null;
   onShow: (target: Target) => void;
   onSignedOut: (problem: string) => void;
   onMade: (preparationId: string) => void;
@@ -151,10 +157,20 @@ function recipeOf(base: PreparationView | null, step: NewStep | null): PrepRecip
   return base === null || step === null ? null : recipeWith(base, step);
 }
 
-/** Says which preparation the step is added to. */
-function OnPreparation({ base }: { base: PreparationView | null }) {
+/**
+ * Says which preparation the step is added to: the model the viewer shows, or, with no simulation
+ * open, the current preparation while the viewer shows another (then `choose` says what is chosen
+ * here by name).
+ */
+function OnPreparation({ base, elsewhere = null, choose }: { base: PreparationView | null; elsewhere?: string | null; choose?: string }) {
   if (base === null) return null;
-  return <p className="field-hint">Added to {preparationName(base)}, the model the viewer shows.</p>;
+  if (elsewhere === null) return <p className="field-hint">Added to {preparationName(base)}, the model the viewer shows.</p>;
+  return (
+    <p className="field-hint">
+      Added to {preparationName(base)}, the current preparation, which new simulations are set up on. The viewer shows {elsewhere}
+      {choose === undefined ? "." : `, so choose ${choose} here by name.`}
+    </p>
+  );
 }
 
 /** Tick boxes for the model's bodies, with a button that takes the bodies selected in the viewer. */
@@ -215,7 +231,7 @@ type NormalChoice = "x" | "y" | "z" | "custom";
 
 /** Split body by plane (SPEC 3.3): position and normal, keep one or both sides. */
 export function SplitPanel({ onPlane, ...props }: StepPanelProps & { onPlane: (plane: { normal: Vector; offset: number } | null) => void }) {
-  const { topology, base, labels, picked } = props;
+  const { topology, base, labels, picked, elsewhere = null } = props;
   const unit = useSystemUnit("length");
   const id = useId();
   const label = labelOf(labels);
@@ -258,7 +274,7 @@ export function SplitPanel({ onPlane, ...props }: StepPanelProps & { onPlane: (p
         Cuts a body in two along a plane, for example at a plane of symmetry, and keeps both sides or one. Each side becomes a body
         with its own faces; two sides kept touch at the cut and are bonded.
       </p>
-      <OnPreparation base={base} />
+      <OnPreparation base={base} elsewhere={elsewhere} choose="the body" />
       {!canPrepare(topology) ? (
         <p className="field-hint">{NO_FINGERPRINTS}</p>
       ) : (
@@ -339,7 +355,13 @@ export function SplitPanel({ onPlane, ...props }: StepPanelProps & { onPlane: (p
           </WithHelp>
         </>
       )}
-      <StepActions props={props} recipe={recipeOf(base, step)} problem={canPrepare(topology) ? problem : null} doing="the split" />
+      <StepActions
+        props={props}
+        recipe={recipeOf(base, step)}
+        problem={canPrepare(topology) ? problem : null}
+        doing="the split"
+        showRemoved={elsewhere === null}
+      />
     </section>
   );
 }
@@ -350,7 +372,7 @@ export function SplitPanel({ onPlane, ...props }: StepPanelProps & { onPlane: (p
  * body at 0.1 mm (L1 is automatic); Advanced mode chooses the bodies and the tolerance (L2).
  */
 export function ImprintPanel(props: StepPanelProps) {
-  const { topology, base, labels, picked } = props;
+  const { topology, base, labels, picked, elsewhere = null } = props;
   const unit = useSystemUnit("length");
   const units = useSizeUnits();
   const advanced = useMode() === "advanced";
@@ -369,7 +391,7 @@ export function ImprintPanel(props: StepPanelProps) {
         can then be put on exactly the shared part. The bodies keep their own faces and stay bonded; the preview says how many
         interfaces it found.
       </p>
-      <OnPreparation base={base} />
+      <OnPreparation base={base} elsewhere={elsewhere} choose={advanced ? "the bodies" : undefined} />
       {canPrepare(topology) &&
         (advanced ? (
           <>
@@ -396,7 +418,13 @@ export function ImprintPanel(props: StepPanelProps) {
           <p className="field-hint">Every body is imprinted on the bodies it touches, within {units.length(IMPRINT_TOLERANCE)}.</p>
         ))}
       {!canPrepare(topology) && <p className="field-hint">{NO_FINGERPRINTS}</p>}
-      <StepActions props={props} recipe={recipeOf(base, step)} problem={canPrepare(topology) ? problem : null} doing="the imprint" />
+      <StepActions
+        props={props}
+        recipe={recipeOf(base, step)}
+        problem={canPrepare(topology) ? problem : null}
+        doing="the imprint"
+        showRemoved={elsewhere === null}
+      />
     </section>
   );
 }
@@ -411,18 +439,12 @@ export function ImprintPanel(props: StepPanelProps) {
  */
 export function SharePanel({
   swept = new Map(),
-  elsewhere = null,
   ...props
 }: StepPanelProps & {
   /** The bodies the open simulation's mesh sets to be swept, each with that mesh's name. */
   swept?: ReadonlyMap<number, string>;
-  /**
-   * What the viewer shows when it is not the model the step is added to (no simulation open, the
-   * current preparation not the first): its bodies are then chosen here by name, not picked.
-   */
-  elsewhere?: string | null;
 }) {
-  const { topology, base, labels, picked } = props;
+  const { topology, base, labels, picked, elsewhere = null } = props;
   const label = labelOf(labels);
   const initial = useMemo(() => [...new Set(picked.filter((tag) => topology.bodies.some((b) => b.tag === tag)))].sort((a, b) => a - b), [picked, topology]);
   const [groups, setGroups] = useState<number[][]>(() => [initial]);
@@ -441,15 +463,7 @@ export function SharePanel({
         common nodes, so no bond is needed there. The bodies must meet exactly, face on face; bodies in no group, and bodies of two
         different groups, stay bonded.
       </p>
-      {base !== null &&
-        (elsewhere === null ? (
-          <OnPreparation base={base} />
-        ) : (
-          <p className="field-hint">
-            Added to {preparationName(base)}, the current preparation, which new simulations are set up on. The viewer shows {elsewhere}, so
-            choose the bodies here by name.
-          </p>
-        ))}
+      <OnPreparation base={base} elsewhere={elsewhere} choose="the bodies" />
       {canPrepare(topology) ? (
         <>
           {already.length > 0 && (
@@ -517,7 +531,7 @@ export function SharePanel({
 
 /** Suppress body (SPEC 3.3): bodies taken out of the model, so no mesh, bond or run holds them. */
 export function SuppressPanel(props: StepPanelProps) {
-  const { topology, base, labels, picked } = props;
+  const { topology, base, labels, picked, elsewhere = null } = props;
   const initial = useMemo(() => picked.filter((tag) => topology.bodies.some((b) => b.tag === tag)).sort((a, b) => a - b), [picked, topology]);
   const [bodies, setBodies] = useState<number[]>(initial);
   const problem = suppressProblem(bodies, topology);
@@ -529,13 +543,19 @@ export function SuppressPanel(props: StepPanelProps) {
         Leaves bodies out of the model, so they are in no mesh and no run, for example a bolt or a cover that carries no load. They
         stay listed under Geometry, struck through, and each can be brought back.
       </p>
-      <OnPreparation base={base} />
+      <OnPreparation base={base} elsewhere={elsewhere} choose="the bodies" />
       {canPrepare(topology) ? (
         <BodiesChoice topology={topology} labels={labels} picked={picked} value={bodies} onChange={setBodies} legend="Bodies to suppress" />
       ) : (
         <p className="field-hint">{NO_FINGERPRINTS}</p>
       )}
-      <StepActions props={props} recipe={recipeOf(base, step)} problem={canPrepare(topology) ? problem : null} doing="the suppression" />
+      <StepActions
+        props={props}
+        recipe={recipeOf(base, step)}
+        problem={canPrepare(topology) ? problem : null}
+        doing="the suppression"
+        showRemoved={elsewhere === null}
+      />
     </section>
   );
 }

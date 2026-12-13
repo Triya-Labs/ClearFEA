@@ -1611,8 +1611,10 @@ function Workbench({
   }
 
   /**
-   * A Prepare step's panel (M20.10c): Split by plane, Imprint, Share topology (M20.10g) or Suppress
-   * body, added to the preparation the viewer draws. An example is read only.
+   * A Prepare step's panel (M20.10c): Split by plane, Imprint, Share topology (M20.10g), Suppress
+   * body or Leave loose faces out (M20.22), added to the open simulation's preparation, the one the
+   * viewer draws, or with no simulation open to the current preparation (M20.24). An example is
+   * read only.
    */
   function stepPanel(item: "split" | "imprint" | "share" | "suppress" | "loose", geometryId: string, shownTopology: Topology): ReactNode {
     if (readOnly) {
@@ -1623,14 +1625,13 @@ function Workbench({
         </section>
       );
     }
-    // Leave loose faces out names no target, so it need not build on the model the viewer shows:
-    // with no simulation open it builds on the current preparation, the one a new simulation is set
-    // up on, so the steps already made there are kept (M20.22). Share topology does the same
-    // (M20.10g), naming its bodies from that preparation's own topology, chosen by name while the
-    // viewer shows another model.
-    const onCurrent = setup.kind !== "open" && (item === "loose" || item === "share");
+    // With no simulation open a step builds on the current preparation, the one a new simulation is
+    // set up on, so the steps already made there are kept (M20.22 for Leave loose faces out, M20.10g
+    // for Share topology, M20.24 for the others). While the viewer shows another model (the first
+    // preparation), the step names its bodies from that preparation's own topology, chosen by name.
+    const onCurrent = setup.kind !== "open";
     const base = onCurrent ? (newPreparation ?? stepBase) : stepBase;
-    const elsewhere = item === "share" && onCurrent && newElsewhere;
+    const elsewhere = onCurrent && newElsewhere;
     // While the current preparation's own topology is read, the panel waits for it.
     const topology = elsewhere ? (newOnTopology ?? shownTopology) : shownTopology;
     const ready = !elsewhere || newOnTopology !== null;
@@ -1639,12 +1640,14 @@ function Workbench({
     const picked = elsewhere
       ? []
       : [...new Set([...bodySelection, ...topology.faces.filter((f) => selection.has(f.tag)).flatMap((f) => f.bodies)])].sort((a, b) => a - b);
+    const shown = shownPreparation === null ? "the model as imported" : preparationName(shownPreparation);
     const props: StepPanelProps = {
       geometryId,
       topology,
       base: ready ? base : null,
       labels: elsewhere ? labelBodies(topology) : checkLabels,
       picked,
+      elsewhere: elsewhere ? shown : null,
       onShow: showTarget,
       onSignedOut: signedOut,
       onMade: (id) => void preparationMade(id),
@@ -1657,8 +1660,7 @@ function Workbench({
     if (item === "share") {
       // The open simulation's meshes, on the same preparation, say which bodies are set to be swept.
       const swept = setup.kind === "open" ? sweptBodies(setup.spec) : new Map<number, string>();
-      const shown = shownPreparation === null ? "the model as imported" : preparationName(shownPreparation);
-      return <SharePanel key={key} {...props} swept={swept} elsewhere={elsewhere ? shown : null} />;
+      return <SharePanel key={key} {...props} swept={swept} />;
     }
     if (item === "loose") return <LeaveLooseFacesPanel key={key} {...props} />;
     return <SuppressPanel key={key} {...props} />;

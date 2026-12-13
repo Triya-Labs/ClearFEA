@@ -411,6 +411,23 @@ Going back for good, with no return, needs every record that points elsewhere re
 
 Going back to a release from before setups were carried across preparations (M20.3d, ADR-228) needs one more step, since that code refuses a saved setup that carries fingerprints and so could neither save nor copy any setup saved since: Cloudflare → **D1** → `clearfea` → **Console**, and run the first statement of `apps/api/scripts/0056-mapping-reports-undo.sql` (`UPDATE simulations SET spec = json_remove(…)`). Run the whole script only to take the migration out as well.
 
+**Going back past a release that writes what an older one cannot read** (M20.24). The browser code checks every record it reads against its own schemas and refuses one that carries a field or a value it does not know (`packages/spec/src/validate.ts`; the schemas close their objects). A saved setup, a geometry's `topology.json`, a preparation's recipe and a mesh's quality record are stored as written and handed to the browser as they are, so records written by a newer release can carry what an older release refuses. Nothing is changed or deleted by this, and deploying the newer release again shows those records as before; but while the older release runs, the project or panel that reads one of them shows an error instead. The releases since `v0.10.0` that do this, each with the records an older release then cannot read:
+
+| Going back to before | Commit | Records an older release cannot read |
+| --- | --- | --- |
+| Import through the engine (M20.2a, ADR-215) | `abab441` | Every geometry imported since: its topology carries fingerprints, face radii and the engine's version |
+| The geometry check (M20.2b, ADR-218) | `13811ee` | Every geometry imported since: its topology carries the check, the healing and each body's sweep class |
+| Body names and colours (M20.10e, ADR-222) | `c96abb4` | A setup that names or colours a body |
+| The sizing set (M20.4c, ADR-226) | `5b5bff6` | A setup with a sizing set, edge divisions, a region, a gap refinement, or a local size that is hard, soft or on vertices; every setup started since M20.10f (`5b4d973`), which starts with a sizing set |
+| Saved selections (M20.10d, ADR-231) | `87d39db` | Every geometry imported since (its topology lists the file's NS_ names, empty when it has none), and a setup with a saved selection |
+| The mesh quality gate (M20.9a, ADR-232) | `830cbf5` | Every mesh made since: its quality carries the gate's verdict and metrics |
+| The mesh method per body (M20.8a, ADR-234) | `1c64fa5` | Every mesh made since (its quality lists each body's elements and method), every setup started since M20.10f (`5b4d973`), which starts on the Automatic method, and a setup with a method per body |
+| Automatic mesh repair (M20.9b, ADR-236) | `d8bc421` | Every mesh made since (its quality records the repair, Off included), every setup started since M20.9c (`b928206`), which starts with Automatic repair, and a setup that sets repair |
+| Leave loose faces out (M20.22, ADR-243) | `4f7215c` | A preparation that leaves the loose faces out (a step kind the older recipe does not have) |
+| Selections of mesh elements (M20.9c, ADR-245) | `b928206` | A setup with a saved selection of mesh elements |
+
+So go back past one of these only for as long as it takes to deploy a fixed release. Going back for good would need each such record changed by hand to the older shape first; no script does that for these. The setups that carry fingerprints (M20.3d, above) are the one case with a script.
+
 ### 7.3 Machine sizes
 
 On the solver host every run goes into the solve lane; the standard size is that lane (6 vCPU, 17 GB), whose element limits and estimates were measured on a host of the size in 4.1 (ADR-132). The large machine (8 vCPU, 32 GB) exists only for the parked AWS launcher and is off. The dashboard's **Settings** tab → **Machine sizes** shows what runs may choose.
