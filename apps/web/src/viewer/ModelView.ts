@@ -370,6 +370,8 @@ export class ModelView {
   private measureLine: Group | null = null;
   /** Each face's own colour, its body's (M20.10e); a face not listed is drawn grey. */
   private faceColours = new Map<number, Color>();
+  /** Selected faces drawn in a colour of their own in place of the selection's (M20.13b). */
+  private selectedColours = new Map<number, Color>();
   /** Whether this is the interactive viewer rather than a report figure's scene. */
   private readonly interactive: boolean;
   private style: DisplayStyle = "shadedEdges";
@@ -1029,10 +1031,13 @@ export class ModelView {
 
   /**
    * Colours faces by their body's colour (M20.10e, ADR-222): face tag to "#rrggbb"; a face not
-   * listed keeps the viewer's grey. Picking and hovering still colour over it.
+   * listed keeps the viewer's grey. Picking and hovering still colour over it. A selected face
+   * listed in `selected` is drawn in that colour in place of the selection's blue: the face of a
+   * shown bond that follows the other, pink (SPEC 7.1 UX item 2, M20.13b).
    */
-  setFaceColours(colours: ReadonlyMap<number, string>): void {
+  setFaceColours(colours: ReadonlyMap<number, string>, selected: ReadonlyMap<number, string> = new Map()): void {
     this.faceColours = new Map([...colours].map(([tag, colour]) => [tag, new Color(colour)]));
+    this.selectedColours = new Map([...selected].map(([tag, colour]) => [tag, new Color(colour)]));
     this.paintAll();
     this.requestRender();
   }
@@ -1542,7 +1547,8 @@ export class ModelView {
     }
     const selected = this.selected.has(tag);
     if (tag === this.hovered) return selected ? COLOURS.selectedHover : COLOURS.hover;
-    return selected ? COLOURS.selected : (this.faceColours.get(tag) ?? COLOURS.face);
+    if (selected) return this.selectedColours.get(tag) ?? COLOURS.selected;
+    return this.faceColours.get(tag) ?? COLOURS.face;
   }
 
   private paintAll(): void {

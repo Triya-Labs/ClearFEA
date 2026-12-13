@@ -275,7 +275,13 @@ ClearFEA checks, without solving, that every body has a material, that the model
 
 ## 10. Model: connections
 
-Touching faces of different bodies are found at import and tied together. **Connections** in the tree (the Connections tab's **Bonds**) lists them; **Show the bond** selects its two faces, and you can accept or remove each one. Every body must be held, by a support or through a bond to a held body, or the run is refused. Stresses within a few millimetres of a bonded face can be off by up to about 13 percent; the results say so.
+Touching faces of different bodies are found at import, within 0.1 mm, and tied together. **Connections** in the tree (the Connections tab's **Bonds**) says how many interfaces were found and lists one row per pair: the two bodies, the two faces, the area they share and how far apart they are (touching, a gap, or a penetration where they cross). Click a pair's name to select its two faces: one is drawn blue, the other pink, and after a run the pink one is the face whose nodes followed the other. Accept each pair, remove one where the parts should not be joined (it stays listed, untied, and can be restored), or tick several and accept or remove them together; **Select all** ticks every one.
+
+Bodies that should be joined but are not listed may be farther apart than the tolerance, which happens with small gaps left in the CAD model. **Re-detect** at the bottom of the panel (also on the Connections tab) finds the pairs again; in Advanced mode you choose the detection tolerance, which must stay under 1 percent of the model's size. A pair found again keeps your review, a new one is added for you to review, and one no longer found leaves the list. The preparation and its faces do not change, and the run ties each pair within the tolerance it was found at.
+
+After a run each row says which face followed and how many of its nodes were tied. Nodes that found no point of the other face within the tolerance are counted as unmatched and shown as a **Warning** on the row, in Messages, and as the orange outline of Connections in the tree. Where the two faces only partly overlap this is expected; otherwise re-detect with a wider tolerance or close the gap in the CAD model. A face that followed in two bonds is warned of as well.
+
+Every body must be held, by a support or through a bond to a held body, or the run is refused. Stresses within a few millimetres of a bonded face can be off by up to about 13 percent; the results say so.
 
 ## 11. Solve
 

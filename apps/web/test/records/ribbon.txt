@@ -103,7 +103,7 @@ workspace Model
   tab Connections
     group "Bonds" (named "Bonds commands")
       command "Bonds" | tooltip "Start the setup first." | icon lucide-link2 lucide-link-2 | disabled
-      command "Re-detect" | tooltip "Re-detect. Not available yet." | icon lucide-scan-line | greyed
+      command "Re-detect" | tooltip "Start the setup first." | icon lucide-scan-line | disabled
       command "Swap sides" | tooltip "Swap sides. Not available yet." | icon lucide-repeat | greyed
     group "Contact" (named "Contact commands")
       command "Contact pair" | tooltip "Contact pair. Planned: first nonlinear slice." | icon lucide-handshake | greyed | tag "planned"
@@ -330,7 +330,7 @@ workspace Model
   tab Connections
     group "Bonds" (named "Bonds commands")
       command "Bonds" | tooltip "Bonds join two or more bodies" | icon lucide-link2 lucide-link-2 | disabled
-      command "Re-detect" | tooltip "Re-detect. Not available yet." | icon lucide-scan-line | greyed
+      command "Re-detect" | tooltip "Bonds join two or more bodies" | icon lucide-scan-line | disabled
       command "Swap sides" | tooltip "Swap sides. Not available yet." | icon lucide-repeat | greyed
     group "Contact" (named "Contact commands")
       command "Contact pair" | tooltip "Contact pair. Planned: first nonlinear slice." | icon lucide-handshake | greyed | tag "planned"
@@ -580,7 +580,7 @@ workspace Model
   tab Connections
     group "Bonds" (named "Bonds commands")
       command "Bonds" | tooltip "Where the bodies touch and are tied" | icon lucide-link2 lucide-link-2 | current
-      command "Re-detect" | tooltip "Re-detect. Not available yet." | icon lucide-scan-line | greyed
+      command "Re-detect" | tooltip "Find the bonds again, at a tolerance you choose in Advanced mode" | icon lucide-scan-line
       command "Swap sides" | tooltip "Swap sides. Not available yet." | icon lucide-repeat | greyed
     group "Contact" (named "Contact commands")
       command "Contact pair" | tooltip "Contact pair. Planned: first nonlinear slice." | icon lucide-handshake | greyed | tag "planned"
@@ -830,7 +830,7 @@ workspace Model
   tab Connections
     group "Bonds" (named "Bonds commands")
       command "Bonds" | tooltip "Bonds join two or more bodies" | icon lucide-link2 lucide-link-2 | disabled
-      command "Re-detect" | tooltip "Re-detect. Not available yet." | icon lucide-scan-line | greyed
+      command "Re-detect" | tooltip "Bonds join two or more bodies" | icon lucide-scan-line | disabled
       command "Swap sides" | tooltip "Swap sides. Not available yet." | icon lucide-repeat | greyed
     group "Contact" (named "Contact commands")
       command "Contact pair" | tooltip "Contact pair. Planned: first nonlinear slice." | icon lucide-handshake | greyed | tag "planned"
@@ -1064,7 +1064,7 @@ workspace Model
   tab Connections
     group "Bonds" (named "Bonds commands")
       command "Bonds" | tooltip "Bonds join two or more bodies" | icon lucide-link2 lucide-link-2 | disabled
-      command "Re-detect" | tooltip "Re-detect. Not available yet." | icon lucide-scan-line | greyed
+      command "Re-detect" | tooltip "Bonds join two or more bodies" | icon lucide-scan-line | disabled
       command "Swap sides" | tooltip "Swap sides. Not available yet." | icon lucide-repeat | greyed
     group "Contact" (named "Contact commands")
       command "Contact pair" | tooltip "Contact pair. Planned: first nonlinear slice." | icon lucide-handshake | greyed | tag "planned"
@@ -1320,7 +1320,7 @@ workspace Model
   tab Connections
     group "Bonds" (named "Bonds commands")
       command "Bonds" | tooltip "Bonds join two or more bodies" | icon lucide-link2 lucide-link-2 | disabled
-      command "Re-detect" | tooltip "Re-detect. Not available yet." | icon lucide-scan-line | greyed
+      command "Re-detect" | tooltip "Bonds join two or more bodies" | icon lucide-scan-line | disabled
       command "Swap sides" | tooltip "Swap sides. Not available yet." | icon lucide-repeat | greyed
     group "Contact" (named "Contact commands")
       command "Contact pair" | tooltip "Contact pair. Planned: first nonlinear slice." | icon lucide-handshake | greyed | tag "planned"

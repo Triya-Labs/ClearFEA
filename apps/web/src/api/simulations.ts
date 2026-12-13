@@ -3,8 +3,11 @@
 
 import {
   type InterfaceMode,
+  type PrepareJobResponse,
+  type Quantity,
   type SimulationSpec,
   type SimulationView,
+  validatePrepareJobResponse,
   validateSimulationListResponse,
   validateSimulationResponse,
 } from "@clearfea/spec";
@@ -71,5 +74,21 @@ export async function saveSimulationSpec(
 export async function saveSimulationMode(id: string, mode: InterfaceMode | null): Promise<ApiResult<SimulationView>> {
   const path = `/api/simulations/${encodeURIComponent(id)}/mode`;
   const result = await apiRequest("PUT", path, validateSimulationResponse, { mode });
+  return result.kind === "ok" ? { kind: "ok", value: result.value.simulation } : result;
+}
+
+/**
+ * Re-detect (SPEC 7.1, M20.13a, ADR-249): queues the prepare job that finds the bonds of the
+ * simulation's preparation again within `tolerance`. Nothing changes until `applyBondDetection`.
+ */
+export function detectBonds(id: string, tolerance: Quantity): Promise<ApiResult<PrepareJobResponse>> {
+  const path = `/api/simulations/${encodeURIComponent(id)}/bonds/detect`;
+  return apiRequest("POST", path, validatePrepareJobResponse, { tolerance });
+}
+
+/** Writes the bonds a succeeded Re-detect job found into the setup; answers the simulation as stored. */
+export async function applyBondDetection(id: string, jobId: string): Promise<ApiResult<SimulationView>> {
+  const path = `/api/simulations/${encodeURIComponent(id)}/bonds/detection`;
+  const result = await apiRequest("PUT", path, validateSimulationResponse, { jobId });
   return result.kind === "ok" ? { kind: "ok", value: result.value.simulation } : result;
 }

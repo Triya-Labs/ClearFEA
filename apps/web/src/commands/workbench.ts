@@ -718,6 +718,24 @@ const bonds = command({
   run: ({ onOpen }) => onOpen("bonds"),
 });
 
+/** Re-detect (SPEC 7.1, 13.3; M20.13b): the Connections panel, whose last group finds the bonds again. */
+const redetect = command({
+  id: "connections.redetect",
+  name: "Re-detect",
+  tooltip: "Find the bonds again, at a tolerance you choose in Advanced mode",
+  icon: ScanLine,
+  level: 1,
+  workspace: "model",
+  tab: "Connections",
+  group: "Bonds",
+  state: (context) => ({
+    ...(context.multiBody ? {} : { disabled: true, tooltip: "Bonds join two or more bodies" }),
+    ...opens("bonds")(context),
+    active: false,
+  }),
+  run: ({ onOpen }) => onOpen("bonds"),
+});
+
 const analysisType = command({
   id: "analysis.type",
   name: "Analysis type",
@@ -877,7 +895,7 @@ const MODEL: readonly WorkbenchCommand[] = [
   planned(MATERIALS, { id: "materials.plasticity", name: "Plasticity", icon: TrendingUp, block: "first nonlinear slice" }),
   planned(MATERIALS, { id: "materials.orthotropic", name: "Orthotropic", icon: Grid2x2, block: "Phase 1" }),
   bonds,
-  notYet(BONDS, { id: "connections.redetect", name: "Re-detect", icon: ScanLine }),
+  redetect,
   notYet(BONDS, { id: "connections.swap", name: "Swap sides", icon: Repeat, level: 2 }),
   planned(CONTACT, { id: "connections.contact", name: "Contact pair", icon: Handshake, block: "first nonlinear slice" }),
   planned(CONTACT, { id: "connections.find", name: "Find contacts", icon: Search, block: "first nonlinear slice" }),
