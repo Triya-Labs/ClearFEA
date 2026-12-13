@@ -253,6 +253,25 @@ def finer_face(mesh: VolumeMesh, a: int, b: int) -> int:
     return max(a, b)
 
 
+def finer_mesh(mesh: VolumeMesh, a: int, b: int) -> int | None:
+    """The one of two touching faces whose mesh is finer by ``finer_face``'s own margin: its
+    mean element face is under three quarters of the other's. None when the two means are within
+    a quarter of each other, where ``finer_face`` names a face by its area or its tag and not by
+    its mesh, and when either face has no element faces. What a run says of a bond whose side the
+    setup chose (M20.27): the coarser face followed only where this names the other one."""
+    start = _element_start(mesh)
+    areas_a = [_corner_area(mesh, start, e, local) for e, local in mesh.faces.get(a, [])]
+    areas_b = [_corner_area(mesh, start, e, local) for e, local in mesh.faces.get(b, [])]
+    if not areas_a or not areas_b:
+        return None
+    mean_a, mean_b = sum(areas_a) / len(areas_a), sum(areas_b) / len(areas_b)
+    if mean_a < 0.75 * mean_b:
+        return a
+    if mean_b < 0.75 * mean_a:
+        return b
+    return None
+
+
 def _little(values: array) -> bytes:
     if sys.byteorder == "big":
         values = array(values.typecode, values)

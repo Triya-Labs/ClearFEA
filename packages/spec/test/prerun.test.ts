@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import fixture from "../fixtures/simulation-v1.json";
 import {
   bondCandidates,
+  chosenTwice,
   emptySimulationSpec,
   firstOrderProblem,
+  followsTwiceMessages,
   gateRows,
   lengthQuantity,
   type MeshGateRule,
@@ -13,6 +15,7 @@ import {
   preRunProblems,
   redetectedBonds,
   type SimulationSpec,
+  simulationSpecProblems,
   unheldBodies,
   validateSimulationSpec,
 } from "../src";
@@ -469,6 +472,117 @@ describe("bodies no support holds (M4.4)", () => {
   function assemblyMessages(s: SimulationSpec): string[] {
     return preRunProblems(s, assembly).map((p) => p.message);
   }
+});
+
+describe("a face set to follow in two bonds (SPEC 7.1 UX item 3; M20.27, ADR-255)", () => {
+  // A plate (faces 1-2) with two lugs on its top face 2: lug A (faces 3-4), lug B (faces 5-6).
+  const assembly = {
+    bodies: [{ tag: 1, name: "Plate" }, { tag: 2, name: "Lug A" }, { tag: 3 }],
+    faces: [
+      { tag: 1, bodies: [1] },
+      { tag: 2, bodies: [1] },
+      { tag: 3, bodies: [2] },
+      { tag: 4, bodies: [2] },
+      { tag: 5, bodies: [3] },
+      { tag: 6, bodies: [3] },
+    ],
+    bonds: [
+      { faces: [2, 3] as [number, number], bodies: [1, 2] as [number, number] },
+      { faces: [2, 5] as [number, number], bodies: [1, 3] as [number, number] },
+    ],
+  };
+
+  type Side = { status?: "detected" | "accepted" | "removed"; slave?: number };
+
+  function platedSpec(first: Side, second: Side, analysis: SimulationSpec["analysis"] = "linear_static"): SimulationSpec {
+    const s = spec();
+    const [material] = s.materials;
+    const [support] = s.supports;
+    const [load] = s.loads;
+    if (!material || !support || !load) throw new Error("incomplete fixture");
+    return {
+      ...s,
+      analysis,
+      bodies: [1, 2, 3].map((tag) => ({ tag, material: material.id })),
+      supports: [{ ...support, faces: [1] }],
+      loads: [{ ...load, faces: [4] }] as SimulationSpec["loads"],
+      bonds: [
+        { faces: [2, 3], status: "accepted", ...first },
+        { faces: [2, 5], status: "accepted", ...second },
+      ],
+    };
+  }
+
+  const error = {
+    item: "bonds",
+    message:
+      'Face 2 of body "Plate" is set to follow the other face in 2 bonds (faces 2 and 3, faces 2 and 5). A face may follow one face only, since each of its nodes can be tied once. Under Connections, leave it following in one of these bonds: swap the sides of the others, set them back to Automatic, or remove them.',
+  };
+
+  it("is an Error that stops the run when the user chose both sides", () => {
+    const s = platedSpec({ slave: 2 }, { slave: 2 });
+    expect([...chosenTwice(s, assembly)].map(([face, bonds]) => [face, bonds.map((b) => b.faces)])).toEqual([[2, [[2, 3], [2, 5]]]]);
+    expect(followsTwiceMessages(s, assembly)).toEqual([error.message]);
+    expect(preRunProblems(s, assembly)).toEqual([error]);
+    // The setup itself may be saved with it: the Error is the run's.
+    expect(simulationSpecProblems(s, assembly)).toEqual([]);
+    // Without the topology the face goes by its tag alone.
+    expect(followsTwiceMessages(s)).toEqual([error.message.replace('Face 2 of body "Plate"', "Face 2")]);
+  });
+
+  it("is no Error once one of the two is swapped, set back to Automatic or removed", () => {
+    for (const second of [{ slave: 5 }, {}, { slave: 2, status: "removed" as const }]) {
+      const s = platedSpec({ slave: 2 }, second);
+      expect(chosenTwice(s, assembly).size).toBe(0);
+      // (A removed bond leaves its lug unheld, which is the bodies' own message.)
+      expect(preRunProblems(s, assembly).filter((p) => p.item === "bonds")).toEqual([]);
+    }
+    expect(preRunProblems(platedSpec({ slave: 2 }, { slave: 5 }), assembly)).toEqual([]);
+  });
+
+  it("leaves the finer-side rule's own pick to the run: no side chosen, no Error", () => {
+    expect(preRunProblems(platedSpec({}, {}), assembly)).toEqual([]);
+    // A spec saved before M4.2 has no bond list at all.
+    const { bonds: _none, ...older } = platedSpec({}, {});
+    expect(chosenTwice(older, assembly).size).toBe(0);
+  });
+
+  it("stops a modal run too, where bonds tie as they do in a static one", () => {
+    const s = platedSpec({ slave: 2 }, { slave: 2 }, "modal");
+    expect(preRunProblems(s, assembly)).toContainEqual(error);
+  });
+
+  it("refuses a setup whose bond names a face that is not of the pair", () => {
+    const s = platedSpec({ slave: 4 }, {});
+    expect(simulationSpecProblems(s, assembly)).toEqual([
+      {
+        item: "bonds",
+        message:
+          "The bond between faces 2 and 3 names face 4 as the face that follows, which is neither of its faces. Swap the bond's sides again under Connections.",
+      },
+    ]);
+    // Such a bond is no side chosen for face 4, so it is not counted as following twice.
+    expect(chosenTwice(platedSpec({ slave: 4 }, { slave: 4 }), assembly).size).toBe(0);
+  });
+
+  it("keeps a pair's chosen side through Re-detect, as it keeps its review", () => {
+    const s = platedSpec({ slave: 3 }, { status: "removed", slave: 2 });
+    const found = redetectedBonds(
+      s,
+      assembly,
+      [
+        { faces: [3, 2], area: 1e-4, gap: 0, overlap: 0 },
+        { faces: [2, 5], area: 1e-4, gap: 0, overlap: 0 },
+        { faces: [4, 6], area: 2e-4, gap: 3e-4, overlap: 0 },
+      ],
+      { tolerance: { value: 0.5, unit: "mm" }, preparationId: "p1" },
+    );
+    expect(found.bonds).toEqual([
+      { faces: [2, 3], status: "accepted", area: 1e-4, gap: 0, overlap: 0, slave: 3 },
+      { faces: [2, 5], status: "removed", area: 1e-4, gap: 0, overlap: 0, slave: 2 },
+      { faces: [4, 6], status: "detected", area: 2e-4, gap: 3e-4, overlap: 0 },
+    ]);
+  });
 });
 
 describe("pre-run validation of a steady-state thermal analysis (M5.1)", () => {

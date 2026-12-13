@@ -338,6 +338,20 @@ _Dofs = list[tuple[int, str | None]]
 _Group = tuple[list[int], str | None, _Dofs]
 
 
+def _chosen_side(tie: Tie) -> list[str]:
+    """The comment of a bond whose slave face the setup names (M20.27): that it follows by the
+    setup's choice, and which face the finer-side rule would have picked. Nothing for a bond
+    the rule decided, whose comment is as it was."""
+    if not tie.chosen:
+        return []
+    rule = (
+        "which the finer-side rule names too"
+        if tie.finer == tie.slave
+        else f"the finer-side rule names face {tie.finer}"
+    )
+    return [f"** face {tie.slave} follows by the setup's choice; {rule}"]
+
+
 def _constraint_groups(held: dict[int, Hold], skip: set[int]) -> list[_Group]:
     """Held nodes not in ``skip`` grouped by identical deck text: (nodes, transform, dofs)."""
     groups: dict[tuple[object, ...], _Group] = {}
@@ -605,6 +619,7 @@ def _heat_parts(
             f"** {tie.held} at a fixed temperature, {tie.off} off face {tie.master}, "
             f"{tie.shared} tied by another bond"
         )
+        out.extend(_chosen_side(tie))
         if tie.equations:
             out.append("*EQUATION")
             for equation in tie.equations:
@@ -1038,6 +1053,7 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
             f"** {tie.held} held by supports, {tie.off} off face {tie.master}, "
             f"{tie.shared} tied by another bond"
         )
+        out.extend(_chosen_side(tie))
         if tie.equations:
             out.append("*EQUATION")
             for equation in tie.equations:

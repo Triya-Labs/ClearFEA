@@ -86,7 +86,7 @@ async function reportParams(db: D1Database, userId: string, run: Run): Promise<R
       height: f.height,
     })),
     statements: runReportStatements(run),
-    notes: runReportNotes(run.spec).map((n) => ({ id: n.id, title: n.title, text: n.text })),
+    notes: runReportNotes(run.spec, run.result).map((n) => ({ id: n.id, title: n.title, text: n.text })),
     ...(preparation === null ? {} : { preparation }),
   };
 }

@@ -2,6 +2,7 @@
 export * from "./generated";
 export {
   firstOrderProblem,
+  followsTwiceMessages,
   gateRows,
   meshGateProblem,
   movesByDisplacement,
@@ -55,6 +56,7 @@ export {
   solvesTemperature,
   specBonds,
   bondCandidates,
+  chosenTwice,
   lengthMetres,
   lengthQuantity,
   redetectedBonds,
@@ -108,6 +110,7 @@ export {
 } from "./estimator";
 export {
   checkReportNotes,
+  coarserFaceFollowed,
   type FilledStatement,
   frozenRunSolver,
   hasTiedBonds,

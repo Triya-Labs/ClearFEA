@@ -20,6 +20,7 @@ import {
   bodyLabels,
   bondKey,
   displacementAxes,
+  followsTwiceMessages,
   hasBodyLoad,
   hasProperty,
   faceHeatConflicts,
@@ -369,11 +370,12 @@ export function setupStatus(
   result.set("bodies", status(errorsOf("bodies"), [...bodiesMissing, ...bodyMessages]));
   // Bonds (M4.2): incomplete while a detected bond awaits review. Detected bonds are tied all the
   // same, so this is a reminder, not something a run waits for.
+  // A face the user set to follow in two bonds is an Error that stops the run (SPEC 7.1 UX item 3, M20.27).
   const unreviewed = specBonds(spec, topology).filter((b) => b.status === "detected").length;
   result.set(
     "bonds",
     status(
-      errorsOf("bonds"),
+      [...errorsOf("bonds"), ...followsTwiceMessages(spec, topology)],
       unreviewed === 0
         ? []
         : [`Review ${unreviewed === 1 ? "the detected bond" : `${unreviewed} detected bonds`}: accept or remove each. Bonds not removed are tied.`],
@@ -881,6 +883,28 @@ export function setBondStatus(
   return {
     ...spec,
     bonds: specBonds(spec, topology).map((b) => (which.has(bondKey(b.faces)) ? { ...b, status } : b)),
+  };
+}
+
+/**
+ * Sets which face follows in bonds (Swap sides, SPEC 7.1 UX item 2; M20.27, ADR-255): every bond
+ * whose key (bondKey) is in `sides` names that face as its slave, or, for null, names none again
+ * and is left to the finer-side rule. A face that is not one of the bond's two changes nothing. A
+ * spec saved before M4.2 gets its own bond list first.
+ */
+export function setBondSides(
+  spec: SimulationSpec,
+  topology: TopologyTags | undefined,
+  sides: ReadonlyMap<string, number | null>,
+): SimulationSpec {
+  return {
+    ...spec,
+    bonds: specBonds(spec, topology).map((b) => {
+      const side = sides.get(bondKey(b.faces));
+      if (side === undefined || (side !== null && !b.faces.includes(side))) return b;
+      const { slave: _before, ...rest } = b;
+      return side === null ? rest : { ...rest, slave: side };
+    }),
   };
 }
 

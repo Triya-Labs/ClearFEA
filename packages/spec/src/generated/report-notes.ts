@@ -6,12 +6,12 @@ import schema from "../../schemas/report-notes.schema.json";
 import { validator } from "../validate";
 
 /**
- * When a run's report carries the note. tiedBonds: the run's frozen setup ties at least one bond (a bond the user has not removed, ADR-059, ADR-060).
+ * When a run's report carries the note. tiedBonds: the run's frozen setup ties at least one bond (a bond the user has not removed, ADR-059, ADR-060). coarserFaceFollowed: the run's result names a bond whose finer face is not the face that followed, so the coarser face followed by the setup's choice (BondNodes.finer, M20.27, ADR-255).
  *
  * This interface was referenced by `ReportNotes`'s JSON-Schema
  * via the `definition` "ReportNoteCondition".
  */
-export type ReportNoteCondition = "tiedBonds";
+export type ReportNoteCondition = "tiedBonds" | "coarserFaceFollowed";
 
 /**
  * Shape of packages/spec/report-notes.json: the standing statements every run's report prints and the notes it prints when its setup calls for them (PLAN M4.5, M7.5; ADR-062, ADR-073). Each is plain text, written once here and read by the web app and the report. Numbers only: no statement or note may state a verdict (CLAUDE.md).
@@ -82,6 +82,6 @@ export interface ReportNote {
 
 export const validateReportNotes = validator<ReportNotes>(schema);
 export const validateReportStatement = validator<ReportStatement>(schema, "ReportStatement");
-export const ReportNoteConditionValues = ["tiedBonds"] as const satisfies readonly ReportNoteCondition[];
+export const ReportNoteConditionValues = ["tiedBonds", "coarserFaceFollowed"] as const satisfies readonly ReportNoteCondition[];
 export const validateReportNoteCondition = validator<ReportNoteCondition>(schema, "ReportNoteCondition");
 export const validateReportNote = validator<ReportNote>(schema, "ReportNote");

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from clearfea_worker.deck import generate_deck
+from clearfea_worker.deck import DeckError, generate_deck
 from clearfea_worker.deck.constraints import FREE, holds, node_frames
 from clearfea_worker.deck.elements import Cells
 from clearfea_worker.deck.faces import quad_nodes
@@ -23,6 +23,8 @@ from clearfea_worker.deck.loads.tie import (
     _patches,
     _slave_and_master,
     body_groups,
+    chosen_slave,
+    chosen_slaves,
     closest_point,
     finer_side,
     tie_forces,
@@ -35,6 +37,7 @@ from clearfea_worker.meshing.volume import (
     VolumeMesh,
     corner_area,
     finer_face,
+    finer_mesh,
 )
 from clearfea_worker.spec.simulation_schema import Bond, SimulationSpec
 
@@ -424,6 +427,232 @@ def test_temperature_ties_follow_the_same_faces(divisions: tuple[int, int, int])
     assert sum(heat.values()) == pytest.approx(2.0 * tie.tied, abs=1e-12)
 
 
+# --- A chosen side (M20.27) ----------------------------------------------------------------
+
+
+def swapped(slave: int, **changes: object) -> SimulationSpec:
+    """spec() whose bond names ``slave`` as the face that follows (Swap sides, M20.27)."""
+    return spec(bonds=[{"faces": [2, 11], "status": "accepted", "slave": slave}], **changes)
+
+
+@pytest.mark.parametrize(
+    ("divisions", "rule", "nodes"),
+    # One 10 mm quadrilateral against two triangles: the rule has the cube's face 11 follow, a
+    # swap the block's face 2 with its 8 nodes. Four 5 mm quadrilaterals: the rule has the
+    # block's face 2 follow, a swap the cube's face 11 with its 9 nodes.
+    [((2, 1, 1), 11, 8), ((2, 2, 2), 2, 9)],
+)
+def test_a_swapped_pair_ties_the_other_face_s_nodes(
+    divisions: tuple[int, int, int], rule: int, nodes: int
+) -> None:
+    """SPEC 7.1 UX items 2 and 3, M20.27: the face the setup names follows, whatever the finer
+    side is; every one of its nodes is tied to the other face by a partition of unity, and the
+    equations hold any field both faces can show, as the rule's own do."""
+    mesh = hex_bonded_to_tet_cube(divisions)
+    (auto,) = ties(spec(), mesh, {})
+    assert (auto.slave, auto.chosen, auto.finer) == (rule, False, rule)
+    other = 2 if rule == 11 else 11
+    (tie,) = ties(swapped(other), mesh, {})
+    assert (tie.slave, tie.master, tie.chosen, tie.finer) == (other, rule, True, rule)
+    assert (tie.slave_body, tie.master_body) == ((1, 2) if other == 2 else (2, 1))
+    assert (tie.nodes, tie.tied, tie.held, tie.off, tie.shared) == (nodes, nodes, 0, 0, 0)
+    block = _hex_nodes(mesh, 1)
+    cube = set(range(mesh.node_count)) - block
+    slave_nodes, master_nodes = (block, cube) if other == 2 else (cube, block)
+    face_nodes = {n for patch in _patches(mesh, other) for n in patch.nodes}
+    assert {equation[0].node for equation in tie.equations} == face_nodes
+    for equation in tie.equations:
+        assert equation[0].coefficient == 1.0 and equation[0].node in slave_nodes
+        assert all(t.node in master_nodes for t in equation[1:])
+        assert math.isclose(sum(t.coefficient for t in equation[1:]), -1.0, abs_tol=1e-12)
+    # No node of the automatic side's equations is dependent any more.
+    assert not {e[0].node for e in tie.equations} & {e[0].node for e in auto.equations}
+    for quadratic in (False, True):
+        residuals = _residuals(mesh, [tie], seed=11, quadratic=quadratic)
+        assert residuals and max(abs(r) for r in residuals) < 1e-9
+    assert body_groups(mesh, [tie]) == [[1, 2]]
+
+
+@pytest.mark.parametrize("divisions", [(2, 1, 1), (2, 2, 2)])
+def test_naming_the_face_the_rule_picks_changes_no_equation(
+    divisions: tuple[int, int, int],
+) -> None:
+    mesh = hex_bonded_to_tet_cube(divisions)
+    (auto,) = ties(spec(), mesh, {})
+    (named,) = ties(swapped(auto.slave), mesh, {})
+    # Both meshes are finer on the rule's face by its margin, which a chosen side records.
+    assert named == replace(auto, chosen=True, finer_by_mesh=auto.slave)
+    assert named.equations == auto.equations
+
+
+def test_a_setup_that_names_no_side_ties_as_before() -> None:
+    """Every setup saved before M20.27 and every pair the user has not swapped: the slave is
+    read from the mesh's table of interfaces, or measured, exactly as before."""
+    mesh = hex_bonded_to_tet_cube()
+    bond = Bond.model_validate({"faces": [2, 11], "status": "detected"})
+    assert bond.slave is None and chosen_slave(bond) is None
+    assert _slave_and_master(mesh, bond)[:2] == (11, 2)
+    listed = replace(mesh, interfaces=(Interface((2, 11), 2),))
+    assert _slave_and_master(listed, bond)[:2] == (2, 11)
+    # The chosen face wins over the table too.
+    named = Bond.model_validate({"faces": [2, 11], "status": "detected", "slave": 11})
+    assert _slave_and_master(listed, named)[:2] == (11, 2)
+
+
+def test_temperature_ties_follow_the_chosen_side() -> None:
+    mesh = hex_bonded_to_tet_cube((2, 2, 2))
+    bonds = [{"faces": [2, 11], "status": "accepted", "slave": 11}]
+    (auto,) = ties(heat_spec(), mesh, {}, temperature=set())
+    (tie,) = ties(heat_spec(bonds=bonds), mesh, {}, temperature=set())
+    assert (auto.slave, tie.slave, tie.master, tie.chosen) == (2, 11, 2, True)
+    assert (tie.nodes, tie.tied) == (9, 9) and len(tie.equations) == 9
+    for equation in tie.equations:
+        assert equation[0].direction == TEMPERATURE
+        assert math.isclose(sum(t.coefficient for t in equation[1:]), -1.0, abs_tol=1e-12)
+
+
+def test_a_chosen_face_that_is_not_of_the_pair_is_refused() -> None:
+    with pytest.raises(DeckError, match="names face 12 as the face that follows"):
+        ties(swapped(12), hex_bonded_to_tet_cube(), {})
+
+
+def test_a_face_named_as_the_slave_of_two_bonds_is_refused() -> None:
+    """SPEC 7.1 UX item 3: a face used as slave twice is an error. The API refuses the setup
+    before a job (prerun.ts); the deck refuses it too, before it looks at the mesh. A removed
+    bond is not tied, so its side does not count, and neither does a pair left to the rule."""
+
+    def bond(faces: list[int], slave: int | None, status: str = "accepted") -> Bond:
+        data = {"faces": faces, "status": status, **({} if slave is None else {"slave": slave})}
+        return Bond.model_validate(data)
+
+    twice = [bond([2, 11], 2), bond([2, 12], 2)]
+    with pytest.raises(DeckError, match="Face 2 is set to follow the other face in two bonds"):
+        chosen_slaves(twice)
+    assert set(chosen_slaves([bond([2, 11], 2), bond([2, 12], 12)])) == {2, 12}
+    assert set(chosen_slaves([bond([2, 11], 2), bond([2, 12], None)])) == {2}
+    mesh = hex_bonded_to_tet_cube()
+    both = [
+        {"faces": [2, 11], "status": "accepted", "slave": 2},
+        {"faces": [2, 12], "status": "detected", "slave": 2},
+    ]
+    with pytest.raises(DeckError, match=r"faces 2 and 11, and faces 2 and 12\)"):
+        generate_deck(spec(bonds=both), mesh)
+    both[1]["status"] = "removed"
+    assert "face 2 (body 1) follows face 11 (body 2)" in generate_deck(spec(bonds=both), mesh)
+
+
+def test_a_swapped_deck_says_whose_choice_the_side_is() -> None:
+    mesh = hex_bonded_to_tet_cube()
+    auto = generate_deck(spec(), mesh)
+    assert "by the setup's choice" not in auto
+    text = generate_deck(swapped(2), mesh)
+    assert "face 2 (body 1) follows face 11 (body 2); 8 of 8 nodes tied" in text
+    assert "** face 2 follows by the setup's choice; the finer-side rule names face 11" in text
+    assert all(len(x) <= 132 for x in text.splitlines())
+    # Naming the rule's own face writes the automatic deck, with the one comment more.
+    named = generate_deck(swapped(11), mesh)
+    comment = "** face 11 follows by the setup's choice; which the finer-side rule names too"
+    assert comment in named
+    assert [x for x in named.splitlines() if x != comment] == auto.splitlines()
+    heat = generate_deck(
+        heat_spec(bonds=[{"faces": [2, 11], "status": "accepted", "slave": 2}]), mesh
+    )
+    assert "** Heat bond of faces 2 and 11: face 2 (body 1) follows face 11 (body 2)" in heat
+    assert "** face 2 follows by the setup's choice; the finer-side rule names face 11" in heat
+
+
+def test_the_run_reports_the_chosen_side() -> None:
+    from clearfea_worker.jobs import bond_nodes, chosen_side_notes
+
+    reported: list[Tie] = []
+    generate_deck(swapped(2), hex_bonded_to_tet_cube(), ties_out=reported)
+    [nodes] = bond_nodes(reported)
+    assert (nodes.faces, nodes.slave, nodes.nodes, nodes.tied) == ([2, 11], 2, 8, 8)
+    # The result names the face the rule would have made follow, for the panel's Warning; a bond
+    # left to the rule records what it did before M20.27, with no such field.
+    assert nodes.finer == 11
+    # The log names a choice that goes against the finer-side rule, and only that.
+    [note] = chosen_side_notes(reported)
+    assert "face 2 follows face 11 by the setup's choice. The mesh is finer on face 11" in note
+    # It begins as the log's line for unmatched nodes does.
+    assert note.startswith("[ClearFEA] Warning: bond of faces 2 and 11: ")
+    mesh = hex_bonded_to_tet_cube()
+    assert chosen_side_notes(ties(swapped(11), mesh, {})) == []
+    assert chosen_side_notes(ties(spec(), mesh, {})) == []
+    [with_the_rule] = bond_nodes(ties(swapped(11), mesh, {}))
+    assert (with_the_rule.slave, with_the_rule.finer) == (11, 11)
+    [automatic] = bond_nodes(ties(spec(), mesh, {}))
+    assert automatic.finer is None
+    assert "finer" not in automatic.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+
+def _two_blocks(first: tuple[int, int, int], second: tuple[int, int, int]) -> VolumeMesh:
+    """Two blocks of 20-node hexahedra end to end, each with nodes of its own: body 1 from the
+    origin with ``first`` divisions, body 2 beyond x = 20 mm with ``second``; face 2 of the first
+    touches face 11 of the second (the second's faces are tagged 10 more)."""
+    a = hex_block(first)
+    b = hex_block(second, place=lambda x: (x[0] + 0.02, x[1], x[2]))
+    faces = {tag: list(pairs) for tag, pairs in a.faces.items()}
+    for tag, pairs in b.faces.items():
+        faces[10 + tag] = [(a.element_count + e, local) for e, local in pairs]
+    return VolumeMesh(
+        2,
+        [*a.positions, *b.positions],
+        [*a.elements, *(n + a.node_count for n in b.elements)],
+        {1: (0, a.element_count), 2: (a.element_count, b.element_count)},
+        faces,
+        types={1: C3D20.code, 2: C3D20.code},
+    )
+
+
+@pytest.mark.parametrize("second", [(2, 1, 1), (2, 1, 2), (1, 2, 2)])
+def test_the_finer_mesh_is_named_only_where_the_rule_picked_by_the_mesh(
+    second: tuple[int, int, int],
+) -> None:
+    """``finer_mesh`` is ``finer_face`` without its two tie-breaks (second read of M20.27): the
+    same face where one mean element face is under three quarters of the other's, and no face
+    where the rule falls back on the faces' areas or tags."""
+    mesh = _two_blocks((2, 1, 1), second)
+    by_mesh = finer_mesh(mesh, 2, 11)
+    # One quadrilateral against one (alike), against two (50 mm2 against 100 mm2, under three
+    # quarters, so finer) and against four.
+    assert by_mesh == {(2, 1, 1): None, (2, 1, 2): 11, (1, 2, 2): 11}[second]
+    assert by_mesh in (None, finer_face(mesh, 2, 11))
+    assert finer_mesh(mesh, 11, 2) == by_mesh
+    assert finer_mesh(mesh, 2, 99) is None
+
+
+def test_a_side_chosen_between_faces_meshed_alike_is_not_called_the_coarser() -> None:
+    """Second read of M20.27. Two bodies meshed with the same element size are the usual
+    assembly, and there the finer-side rule names a face by its area or its tag, not by its mesh.
+    A side chosen against that pick is no coarser face following: on meshes that match node for
+    node both ways give the same answer. So the run's log has no line for it and the result names
+    no finer face, which is what the panel's Warning and the report's note are raised by."""
+    from clearfea_worker.jobs import bond_nodes, chosen_side_notes
+
+    mesh = _two_blocks((2, 1, 1), (2, 1, 1))
+    (auto,) = ties(spec(), mesh, {})
+    assert (auto.slave, auto.finer, auto.finer_by_mesh) == (11, 11, None)  # by the larger tag
+    (tie,) = ties(swapped(2), mesh, {})
+    assert (tie.slave, tie.chosen, tie.finer, tie.finer_by_mesh) == (2, True, 11, None)
+    assert (tie.nodes, tie.tied) == (auto.nodes, auto.tied) == (8, 8)
+    assert chosen_side_notes([tie]) == []
+    [nodes] = bond_nodes([tie])
+    assert nodes.finer is None
+    assert "finer" not in nodes.model_dump(mode="json", by_alias=True, exclude_none=True)
+    # Where the mesh is finer on the other face, both still say so.
+    finer = _two_blocks((2, 1, 1), (1, 2, 2))
+    (against,) = ties(swapped(2), finer, {})
+    assert (against.finer, against.finer_by_mesh) == (11, 11)
+    [note] = chosen_side_notes([against])
+    assert "The mesh is finer on face 11" in note
+    assert "softer than it should be and carries less heat" in note
+    assert "displacements beyond the bond" in note
+    assert bond_nodes([against])[0].finer == 11
+    (with_it,) = ties(swapped(11), finer, {})
+    assert chosen_side_notes([with_it]) == [] and bond_nodes([with_it])[0].finer == 11
+
+
 # --- Decks -------------------------------------------------------------------------------
 
 
@@ -444,6 +673,8 @@ BOND_SNAPSHOTS = {
         lambda: hex_bonded_to_tet_cube(tets_first=True),
     ),
     "hex-heat-bonded-c3d20r-c3d10": (heat_spec, lambda: hex_bonded_to_tet_cube((2, 2, 2))),
+    # M20.27: the block's face follows by the setup's choice, where the rule has the cube's.
+    "hex-bonded-swapped-c3d20r-c3d10": (lambda: swapped(2), lambda: hex_bonded_to_tet_cube()),
 }
 
 

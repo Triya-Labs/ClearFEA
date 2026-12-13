@@ -736,6 +736,27 @@ const redetect = command({
   run: ({ onOpen }) => onOpen("bonds"),
 });
 
+/**
+ * Swap sides (SPEC 7.1 UX item 2, 13.3; M20.27, ADR-255): the Connections panel, whose rows swap
+ * which face of a pair follows the other, one pair or the ticked ones; L2.
+ */
+const swapSides = command({
+  id: "connections.swap",
+  name: "Swap sides",
+  tooltip: "Choose which face of a bond follows the other, in the list of bonds",
+  icon: Repeat,
+  level: 2,
+  workspace: "model",
+  tab: "Connections",
+  group: "Bonds",
+  state: (context) => ({
+    ...(context.multiBody ? {} : { disabled: true, tooltip: "Bonds join two or more bodies" }),
+    ...opens("bonds")(context),
+    active: false,
+  }),
+  run: ({ onOpen }) => onOpen("bonds"),
+});
+
 const analysisType = command({
   id: "analysis.type",
   name: "Analysis type",
@@ -869,7 +890,6 @@ const PREPARE: readonly WorkbenchCommand[] = [
 ];
 
 const MATERIALS = at("model", "Materials", "Materials");
-const BONDS = at("model", "Connections", "Bonds");
 const CONTACT = at("model", "Connections", "Contact");
 const SUPPORTS = at("model", "Supports", "Structural");
 const LOADS_STRUCTURAL = at("model", "Loads", "Structural");
@@ -896,7 +916,7 @@ const MODEL: readonly WorkbenchCommand[] = [
   planned(MATERIALS, { id: "materials.orthotropic", name: "Orthotropic", icon: Grid2x2, block: "Phase 1" }),
   bonds,
   redetect,
-  notYet(BONDS, { id: "connections.swap", name: "Swap sides", icon: Repeat, level: 2 }),
+  swapSides,
   planned(CONTACT, { id: "connections.contact", name: "Contact pair", icon: Handshake, block: "first nonlinear slice" }),
   planned(CONTACT, { id: "connections.find", name: "Find contacts", icon: Search, block: "first nonlinear slice" }),
   planned(CONTACT, { id: "connections.bolt", name: "Bolt pretension", icon: Nut, block: "rest of nonlinear" }),

@@ -576,7 +576,9 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
 
 def bond_nodes(tied: list["Tie"]) -> list["BondNodes"]:
     """How each bond's nodes were tied (SPEC 7.1, M20.13a): the run's result lists them, and the
-    unmatched ones are a Warning."""
+    unmatched ones are a Warning. A bond whose side the setup chose (M20.27, ADR-255) also names
+    the face whose mesh is finer by the rule's margin, where the two meshes differ by it; a bond
+    left to the rule, or one whose faces are meshed alike, names nothing more."""
     from .spec.simulation_schema import BondNodes as Nodes
 
     return [
@@ -588,8 +590,27 @@ def bond_nodes(tied: list["Tie"]) -> list["BondNodes"]:
             held=tie.held,
             shared=tie.shared,
             unmatched=tie.off,
+            finer=tie.finer_by_mesh if tie.chosen else None,
         )
         for tie in tied
+    ]
+
+
+def chosen_side_notes(tied: list["Tie"]) -> list[str]:
+    """A line of the run's log for each bond whose slave face the setup names though the mesh
+    is finer on the other face (SPEC 7.1 UX item 3: the slave is the finer face; M20.27,
+    ADR-255): the user swapped the pair, the deck follows the choice, and the log says what it
+    costs. Nothing for a bond left to the rule, one whose chosen face is the finer, or one whose
+    two faces are meshed alike, where the rule names a face by area or tag and either side gives
+    the same accuracy."""
+    return [
+        f"[ClearFEA] Warning: bond of faces {tie.bond[0]} and {tie.bond[1]}: face {tie.slave} "
+        f"follows face {tie.master} by the setup's choice. The mesh is finer on face "
+        f"{tie.master}, which the automatic rule would have made follow. With the coarser face "
+        "following, the bond is softer than it should be and carries less heat: displacements "
+        "beyond the bond, the heat through it and the stresses near it are less accurate.\n"
+        for tie in tied
+        if tie.chosen and tie.finer_by_mesh == tie.master
     ]
 
 
@@ -632,6 +653,8 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         # M20.8a).
         raise JobFailure("platform_fault", "unsupported_elements", str(error)) from None
     bonds = bond_nodes(tied)
+    for note in chosen_side_notes(tied):
+        context.log(note)
     for bond in bonds:
         if bond.unmatched:
             # SPEC 7.1: the count of unmatched slave nodes, reported as a Warning (M20.13a).

@@ -18,8 +18,12 @@ its element faces are then 8-node quadrilaterals, the closest point is found on 
 quadrilateral's own shape and the weights are its serendipity shape functions (deck/faces.py),
 beside the triangles of tetrahedra. A swept hexahedral body joins a tetrahedral one through this
 same mechanism. The slave side is the one the mesh file's table of interfaces names finer
-(``finer_side``); a node's place in the flat element list is found by its body's block
-(deck.elements.Cells), whatever the bodies before it hold.
+(``finer_side``), unless the setup names the pair's slave face itself (``Bond.slave``: the user
+swapped the pair's sides, SPEC 7.1 UX items 2 and 3, M20.27, ADR-255), which is then tied to the
+other face whatever the two meshes are; a face the setup names as the slave of two bonds is
+refused (``chosen_slaves``; the API refuses it before the job). A node's place in the flat
+element list is found by its body's block (deck.elements.Cells), whatever the bodies before it
+hold.
 
 A slave node's equations are written in its own deck directions (deck.constraints.Frame), one
 for every direction no support holds; a master node's terms are in its own directions too, so
@@ -42,7 +46,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ...meshing.volume import VolumeMesh, finer_face
+from ...meshing.volume import VolumeMesh, finer_face, finer_mesh
 from ...spec.simulation_schema import Bond, SimulationSpec
 from ...units import UnitError, to_si
 from ..common import DeckError
@@ -112,6 +116,15 @@ class Tie:
     #: Slave nodes left untied because they, or the master nodes they would follow, are tied
     #: by another bond already (where three bodies meet).
     shared: int
+    #: True when the setup named the slave face (``Bond.slave``, M20.27); False when the
+    #: finer-side rule picked it.
+    chosen: bool = False
+    #: The face the finer-side rule names for the pair (``finer_side``), whichever follows.
+    finer: int | None = None
+    #: For a bond whose side the setup chose: the face whose mesh is finer by the rule's own
+    #: margin (``finer_mesh``), or None where the two faces are meshed alike and the rule names
+    #: its face by area or tag. The coarser face followed only where this is the master.
+    finer_by_mesh: int | None = None
 
 
 def detection_tolerance(spec: SimulationSpec) -> float:
@@ -134,6 +147,45 @@ def tied_bonds(spec: SimulationSpec) -> list[Bond]:
     """The bonds the deck ties: every bond of the spec that the user has not removed. A spec
     without a bond list has none; the API writes the list into every run's spec."""
     return [b for b in spec.bonds or [] if b.status != "removed"]
+
+
+def chosen_slave(bond: Bond) -> int | None:
+    """The face the setup names as the bond's slave (``Bond.slave``: the user swapped the pair's
+    sides, M20.27), or None for a bond that leaves it to the finer-side rule, as every bond
+    saved before M20.27 does. DeckError when it is neither of the bond's faces."""
+    if bond.slave is None:
+        return None
+    if bond.slave not in bond.faces:
+        raise DeckError(
+            f"The bond between faces {bond.faces[0]} and {bond.faces[1]} names face {bond.slave} "
+            "as the face that follows, which is neither of its faces. Swap the bond's sides "
+            "again under Connections."
+        )
+    return bond.slave
+
+
+def chosen_slaves(bonds: Sequence[Bond]) -> dict[int, Bond]:
+    """Each face the setup names as a slave, with its bond. DeckError when one face is named
+    by two bonds (SPEC 7.1 UX item 3: a face used as slave twice is an error): a node can follow
+    one face only, so where the two other faces meet the second bond would tie nothing. The
+    API's pre-run check refuses such a setup before a job; this is the deck's own refusal. A
+    face the finer-side rule makes follow twice is not refused: the rule is the mesh's, the
+    second bond leaves the nodes the first tied (``Tie.shared``) and the run reports it."""
+    out: dict[int, Bond] = {}
+    for bond in bonds:
+        slave = chosen_slave(bond)
+        if slave is None:
+            continue
+        first = out.get(slave)
+        if first is not None:
+            raise DeckError(
+                f"Face {slave} is set to follow the other face in two bonds (faces "
+                f"{first.faces[0]} and {first.faces[1]}, and faces {bond.faces[0]} and "
+                f"{bond.faces[1]}). A face may follow one face only: under Connections, swap "
+                "the sides of one of the two bonds, set it back to automatic, or remove it."
+            )
+        out[slave] = bond
+    return out
 
 
 def _body_of_face(mesh: VolumeMesh, tag: int) -> int:
@@ -304,13 +356,17 @@ def _slave_and_master(
     mesh: VolumeMesh, bond: Bond, cells: Cells | None = None
 ) -> tuple[int, int, list[_Patch], list[_Patch]]:
     """The bond's slave face and master face with their element faces. The slave is the face
-    with the finer mesh (the smaller mean element face); when the two are within a quarter of
-    each other, the face with the smaller area, then the larger tag (``finer_side``). Either
-    face may be a tetrahedral body's triangles or a hexahedral body's quadrilaterals (M20.6a)."""
+    the setup names (``chosen_slave``, M20.27), else the face with the finer mesh (the smaller
+    mean element face); when the two are within a quarter of each other, the face with the
+    smaller area, then the larger tag (``finer_side``). Either face may be a tetrahedral body's
+    triangles or a hexahedral body's quadrilaterals (M20.6a)."""
     cells = cells or Cells(mesh)
     a, b = bond.faces
     pa, pb = _patches(mesh, a, cells), _patches(mesh, b, cells)
-    return (a, b, pa, pb) if finer_side(mesh, a, b) == a else (b, a, pb, pa)
+    slave = chosen_slave(bond)
+    if slave is None:
+        slave = finer_side(mesh, a, b)
+    return (a, b, pa, pb) if slave == a else (b, a, pb, pa)
 
 
 def ties(
@@ -324,9 +380,11 @@ def ties(
     deck directions (deck.constraints.node_frames). With ``temperature``, the nodes fixed
     temperatures hold, the ties are of the temperature instead (M5.6) and ``frames`` is not
     used. A slave node is tied within a tenth of its master element face's edge, or within the
-    setup's detection tolerance where that is more (M20.13a). DeckError when a bond does not fit
-    the mesh."""
+    setup's detection tolerance where that is more (M20.13a). The slave of a bond is the face the
+    setup names, else the finer side (M20.27). DeckError when a bond does not fit the mesh, or
+    when the setup names one face as the slave of two bonds."""
     reach = detection_tolerance(spec)
+    chosen_slaves(tied_bonds(spec))
     out: list[Tie] = []
     dependent: set[int] = set()
     masters: set[int] = set()
@@ -411,6 +469,7 @@ def ties(
             tied += 1
             dependent.add(s)
             masters.update(patch.nodes)
+        chosen = chosen_slave(bond) is not None
         out.append(
             Tie(
                 (bond.faces[0], bond.faces[1]),
@@ -424,6 +483,9 @@ def ties(
                 held,
                 off,
                 shared,
+                chosen,
+                finer_side(mesh, bond.faces[0], bond.faces[1]),
+                finer_mesh(mesh, bond.faces[0], bond.faces[1]) if chosen else None,
             )
         )
     return out

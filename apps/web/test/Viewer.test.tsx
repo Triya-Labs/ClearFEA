@@ -2086,7 +2086,9 @@ describe("hide, isolate, show all and the views (M19.11d)", () => {
     expect(view?.hiddenFaces.at(-1)).toEqual([7]);
     rerender(<Drawn id="g1" meshed />);
     await screen.findByText(/^Mesh: /);
-    expect(view?.hiddenFaces.at(-1)).toEqual([7]);
+    // The mesh's faces reach the scene in an effect, which may run a task after the line above
+    // is drawn (the cause M20.24 found in other tests): wait for it, as the next step does.
+    await vi.waitFor(() => expect(view?.hiddenFaces.at(-1)).toEqual([7]));
     rerender(<Drawn id="g2" meshed={false} />);
     await vi.waitFor(() => expect(view?.hiddenFaces.at(-1)).toEqual([]));
   });
