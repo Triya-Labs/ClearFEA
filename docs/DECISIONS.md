@@ -4099,3 +4099,15 @@ On an ordinary runner the TypeScript half is about 4 minutes and the Python half
 | Every committed STEP file (77: examples, cases, corpus) imported with `main`'s code and with the branch's | `topology.json`, `display.bin` and, where one is written, `model.brep` equal byte for byte on all 73 that import; the four that are refused (an open shell, three files that are no STEP) are refused the same |
 | The 59 pilot models that are not large assemblies, imported both ways | 56 equal byte for byte. fc_duct_rect_circular_bend imports (2 bodies, 14 faces). odri_foot_structure and so101_motor_holder_base differ in `topology.json` only, in the boxes of 7 and 4 torus faces and in nothing else |
 | The three through the tier's harness | fc_duct_rect_circular_bend 126,509 elements, WARN (38 warned); odri_foot_structure 187,420 elements, WARN (427 warned); so101_motor_holder_base 65,873 elements with the verdict of its baseline row (82 failed, 165 warned), unchanged |
+
+The phase-end run of the branch, started by hand (run 49165730696, at the first commit, 6619269; the commits after it change words, a comment and tests, and bring in `main`'s M20.18a, which touches no file the tier runs):
+
+| Job | Result |
+| --- | --- |
+| `make verify`, full tier | green: 476 of 476 checks passed, 39 cases |
+| `make e2e` | green: 16 passed, 12 skipped, as the last green run before the change |
+| Corpus tier, the committed corpus | green: 49 of 55 meshed, no row changed from the baseline |
+| Corpus tier, the pilot models through the adapter | **54 of 62 meshed, from 52** (57 imported, from 56). Two rows better and none worse: fc_duct_rect_circular_bend (import ok, 2 bodies, 14 faces, 126,509 elements, WARN) and odri_foot_structure (mesh ok, 187,420 elements, WARN), the counts of the session. The job is red for that, as a better row is until it is recorded |
+| Corpus tier, the pilot models through the engine alone | green: the figure is 48 of 62, as recorded |
+
+The baseline is written again from that one run, every section (`python -m harness.baseline … --write --run`), and holds against the run's own results with no row changed. The eight pilot rows left are, by cause: three faults at the import's hand-over (so101_wrist_roll_pitch, fc_duct_square_round_transition, so101_assembly), one more with round-off (odri_biped_6dof), one import over its time limit (krc_actuator), and three refusals as `mesher_failed` (so_4040_base_mount, chess_bishop, fc_duct_extended_rect_bend). The run that confirms the written baseline is the pull request's own, started by the commit that writes it.
