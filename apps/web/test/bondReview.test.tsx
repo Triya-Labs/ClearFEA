@@ -277,7 +277,7 @@ describe("the review list (SPEC 7.1 UX item 2)", () => {
     expect(onShow).toHaveBeenLastCalledWith([5, 7]);
     const shown = list().getByRole("listitem", { name: "Lug to Cap" });
     expect(shown.getAttribute("aria-current")).toBe("true");
-    expect(within(shown).getByText(/Blue: face 5 of Lug\./).textContent).toBe("Blue: face 5 of Lug. Pink: face 7 of Cap.");
+    expect(within(shown).getByText(/Blue: face 5 of Lug\./).textContent).toBe("Blue: face 5 of Lug. Pink: face 7 of Cap. The two faces lie on each other: hide one of the bodies to see the other's face.");
     fireEvent.click(screen.getByRole("button", { name: "Show every tied bond" }));
     expect(onShow).toHaveBeenLastCalledWith([2, 4, 5, 7, 3, 5]);
   });
@@ -340,7 +340,7 @@ describe("the review list (SPEC 7.1 UX item 2)", () => {
     expect(within(first as HTMLElement).queryByRole("note")).toBeNull();
     // The shown pair's pink face is the one that followed.
     expect(row("Lug to Cap").getByText(/Blue:/).textContent).toBe(
-      "Blue: face 7 of Cap. Pink: face 5 of Lug, whose nodes followed the blue face in the last run.",
+      "Blue: face 7 of Cap. Pink: face 5 of Lug, whose nodes followed the blue face in the last run. The two faces lie on each other: hide one of the bodies to see the other's face.",
     );
     expect(screen.getByRole("note", { name: "Warning for face 5 of Lug" }).textContent).toBe(
       "Warning: In Run 3, face 5 of Lug followed the other face in 2 bonds (Lug to Cap, Base to Lug). A node can follow one face only, so where those faces meet its nodes were tied by the first bond alone. Check the counts above; remove one of the bonds if the bodies should not all be joined there.",

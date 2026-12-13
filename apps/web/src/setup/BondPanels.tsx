@@ -173,7 +173,8 @@ export function BondsPanel({
                     Blue: {faceName(blue)}.{" "}
                     <span className="bond-swatch bond-swatch-pink" aria-hidden="true" />
                     Pink: {faceName(pink)}
-                    {nodes !== undefined ? ", whose nodes followed the blue face in the last run." : "."}
+                    {nodes !== undefined ? ", whose nodes followed the blue face in the last run." : "."} The two faces lie on
+                    each other: hide one of the bodies to see the other's face.
                   </span>
                 )}
                 {nodes !== undefined && lastRun !== null && (
