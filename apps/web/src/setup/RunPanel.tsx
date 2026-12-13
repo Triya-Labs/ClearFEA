@@ -1163,7 +1163,7 @@ export function RunResults({
       {thermalStress && (
         <ThermalFigures result={result} spec={run.spec} units={units} label="Thermal results" />
       )}
-      {runReportNotes(run.spec).map((note) => (
+      {runReportNotes(run.spec, result).map((note) => (
           <p key={note.id} className="field-hint" role="note" aria-label={note.title}>
             <strong>{note.title}.</strong> {note.text}
           </p>

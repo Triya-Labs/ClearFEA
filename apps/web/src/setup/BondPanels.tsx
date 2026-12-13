@@ -7,9 +7,12 @@
 // beside the blue one. After a run the list says which face followed, how many nodes were tied and
 // warns of unmatched nodes and of a face that followed in two bonds. Re-detect finds the pairs
 // again at a tolerance of the user's (Advanced mode) or at the one they were found at.
+// Since M20.27 (ADR-255) Swap sides (Advanced mode; one pair or the ticked ones) names the face
+// that follows, where the finer-side rule decides otherwise, and Automatic gives a pair back to
+// the rule; a face set to follow in two bonds is an Error on both rows, which stops the run.
 
 import { type BondStatus, lengthQuantity, type Quantity, type SimulationSpec, specBonds, type Topology } from "@clearfea/spec";
-import { Check, CircleDot, TriangleAlert, X } from "lucide-react";
+import { Check, CircleDot, CircleX, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import { useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
@@ -19,18 +22,23 @@ import { useSystemUnit } from "../units/system";
 import {
   type BondRow,
   bondRows,
+  bondSide,
   bondSummary,
   detectionTolerance,
+  coarserWarning,
   followingTwice,
+  pinkFace,
   type RunBonds,
+  rowsFollowingTwice,
   separationText,
+  swappedFace,
   toleranceProblem,
   unmatchedWarning,
 } from "./bonds";
 import { QuantityField } from "./fields";
 import { WithHelp } from "./help";
 import { Notes } from "./ItemPanels";
-import { type ItemStatus, setBondStatus } from "./spec";
+import { type ItemStatus, setBondSides, setBondStatus } from "./spec";
 import type { Redetect } from "./useRedetect";
 import { runName } from "./RunsPanel";
 
@@ -46,9 +54,9 @@ const statusMarks: Record<BondStatus, typeof Check> = {
   removed: X,
 };
 
-/** The face of a pair drawn pink when the pair is shown: the one that followed in the last run, else its second. */
-export function pinkFace(row: Pick<BondRow, "key" | "faces">, run: RunBonds | null): number {
-  return run?.nodes.get(row.key)?.slave ?? row.faces[1];
+/** "Face 7 of Lug", to start a sentence with a face's name. */
+function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** "Base to Lug", from the pair's bodies. */
@@ -93,6 +101,11 @@ export function BondsPanel({
   const detected = rows.filter((r) => r.status === "detected").map((r) => r.key);
   const tied = rows.filter((r) => r.status !== "removed").flatMap((r) => r.faces);
   const review = (which: readonly string[], next: BondStatus) => onChange(setBondStatus(spec, topology, which, next));
+  // Swap sides (M20.27): the other face than the pink one follows, by the user's choice; null gives the pair back to the rule.
+  const swap = (which: readonly BondRow[]) => onChange(setBondSides(spec, topology, new Map(which.map((r) => [r.key, swappedFace(r, lastRun)]))));
+  const automatic = (row: BondRow) => onChange(setBondSides(spec, topology, new Map([[row.key, null]])));
+  const twiceChosen = rowsFollowingTwice(spec, topology);
+  const chosenTied = rows.filter((r) => ticked.has(r.key) && r.status !== "removed");
   const tolerance = detectionTolerance(spec, topology);
   const redetected = spec.bondDetection?.redetected === true;
   const twice = lastRun === null ? new Map<number, string[]>() : followingTwice(lastRun.nodes);
@@ -110,6 +123,10 @@ export function BondsPanel({
   } else {
     intro =
       "Faces of different bodies that touch are bonded: the solver ties the nodes of one face to the other. Accept each bond, or remove it where the parts should not be joined. Show a bond to select its faces in the viewer. Bodies that should be joined but are not listed may be farther apart than the tolerance: Re-detect them with a wider one.";
+    if (advanced) {
+      intro +=
+        " The face with the finer mesh follows the other, which is the more accurate way round; Swap sides makes the other face follow instead, for example the face of the more flexible body.";
+    }
   }
 
   return (
@@ -136,10 +153,22 @@ export function BondsPanel({
             ].join(", ");
             const nodes = lastRun?.nodes.get(row.key);
             const warning = nodes === undefined ? null : unmatchedWarning(nodes, faceName);
-            const Mark = warning !== null ? TriangleAlert : statusMarks[row.status];
+            // The coarser face followed in the last run because the setup still says so (M20.27).
+            const coarser = nodes === undefined ? null : coarserWarning(nodes, row, faceName);
+            // A face the user set to follow here and in another tied bond: the run's Error (SPEC 7.1 UX item 3).
+            const twiceFace = twiceChosen.get(row.key);
+            const others = [...twiceChosen].filter(([key, face]) => face === twiceFace && key !== row.key).map(([key]) => nameOfKey.get(key) ?? key);
+            const Mark = twiceFace !== undefined ? CircleX : warning !== null || coarser !== null ? TriangleAlert : statusMarks[row.status];
             const pink = pinkFace(row, lastRun);
             const blue = row.faces[0] === pink ? row.faces[1] : row.faces[0];
-            const classes = ["bond", `bond-${row.status}`, ...(warning !== null ? ["bond-warned"] : [])].join(" ");
+            const side = bondSide(row, lastRun);
+            const isTied = row.status !== "removed";
+            const classes = [
+              "bond",
+              `bond-${row.status}`,
+              ...(warning !== null || coarser !== null ? ["bond-warned"] : []),
+              ...(twiceFace !== undefined ? ["bond-failed"] : []),
+            ].join(" ");
             return (
               <li key={row.key} className={classes} aria-label={name} aria-current={isShown ? "true" : undefined}>
                 <span className="bond-head">
@@ -173,8 +202,21 @@ export function BondsPanel({
                     Blue: {faceName(blue)}.{" "}
                     <span className="bond-swatch bond-swatch-pink" aria-hidden="true" />
                     Pink: {faceName(pink)}
-                    {nodes !== undefined ? ", whose nodes followed the blue face in the last run." : "."} The two faces lie on
-                    each other: hide one of the bodies to see the other's face.
+                    {side?.by === "choice"
+                      ? ", whose nodes follow the blue face by your choice."
+                      : side?.by === "run"
+                        ? ", whose nodes followed the blue face in the last run."
+                        : "."}{" "}
+                    The two faces lie on each other: hide one of the bodies to see the other's face.
+                  </span>
+                )}
+                {isTied && (side?.by === "choice" || advanced) && (
+                  <span className="field-hint bond-side" role="note" aria-label={`Side of the bond ${name}`}>
+                    {side?.by === "choice"
+                      ? `${capital(faceName(side.face))} follows ${faceName(side.face === row.faces[0] ? row.faces[1] : row.faces[0])}, by your choice.`
+                      : side?.by === "run" && lastRun !== null
+                        ? `Automatic: the face with the finer mesh follows. In ${runName(lastRun.run)} that was ${faceName(side.face)}.`
+                        : "Automatic: the face with the finer mesh follows, which the run decides on its mesh."}
                   </span>
                 )}
                 {nodes !== undefined && lastRun !== null && (
@@ -191,6 +233,18 @@ export function BondsPanel({
                     <strong>Warning:</strong> {warning}
                   </p>
                 )}
+                {coarser !== null && lastRun !== null && (
+                  <p className="bond-warning" role="note" aria-label={`Warning for the side of the bond ${name}`}>
+                    <strong>Warning:</strong> In {runName(lastRun.run)}, {coarser}
+                  </p>
+                )}
+                {twiceFace !== undefined && (
+                  <p className="bond-error" role="note" aria-label={`Error for the bond ${name}`}>
+                    <strong>Error:</strong> {capital(faceName(twiceFace))} is set to follow here and in {others.join(", ")}. A face
+                    may follow one face only, since each of its nodes can be tied once, so the run will not start. Swap the sides
+                    of one of these bonds, set it back to Automatic, or remove it.
+                  </p>
+                )}
                 <span className="bond-actions">
                   {row.status === "detected" && (
                     <button type="button" aria-label={`Accept the bond ${name}`} onClick={() => review([row.key], "accepted")}>
@@ -204,6 +258,20 @@ export function BondsPanel({
                   ) : (
                     <button type="button" aria-label={`Restore the bond ${name}`} onClick={() => review([row.key], "accepted")}>
                       Restore
+                    </button>
+                  )}
+                  {isTied && advanced && (
+                    <button type="button" aria-label={`Swap the sides of the bond ${name}`} onClick={() => swap([row])}>
+                      Swap sides
+                    </button>
+                  )}
+                  {isTied && row.slave !== null && (
+                    <button
+                      type="button"
+                      aria-label={`Let the finer mesh choose the side of the bond ${name}`}
+                      onClick={() => automatic(row)}
+                    >
+                      Automatic
                     </button>
                   )}
                 </span>
@@ -241,6 +309,11 @@ export function BondsPanel({
               <button type="button" onClick={() => review(chosen, "removed")}>
                 Remove {chosen.length} selected
               </button>
+              {advanced && (
+                <button type="button" disabled={chosenTied.length === 0} onClick={() => swap(chosenTied)}>
+                  Swap sides of {chosenTied.length} selected
+                </button>
+              )}
             </>
           )}
           {chosen.length === 0 && detected.length > 1 && (

@@ -80,8 +80,8 @@ import { type Theme, useTheme } from "./layout/theme";
 import { type ResultPanel, Viewer, type ViewerBodies, type ViewerCapture, type ViewerTools } from "./layout/Viewer";
 import { SignIn } from "./session/SignIn";
 import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
-import { BondsPanel, pinkFace } from "./setup/BondPanels";
-import { bondRows, followingTwice, lastRunBonds, unmatchedWarning } from "./setup/bonds";
+import { BondsPanel } from "./setup/BondPanels";
+import { bondRows, coarserWarning, followingTwice, lastRunBonds, pinkFace, unmatchedWarning } from "./setup/bonds";
 import { bodiesWithoutProximity, thinWallWarning } from "./setup/thinWalls";
 import { useRedetect } from "./setup/useRedetect";
 import { CoordinateSystemPanel, CoordinateSystemsPanel } from "./setup/CoordinatePanels";
@@ -2532,11 +2532,17 @@ function Workbench({
     const bodyOf = new Map(setup.topology.faces.map((f) => [f.tag, f.bodies?.[0]]));
     const label = (body: number | undefined) => (body === undefined ? "?" : (bodyLabels.get(body) ?? `Body ${body}`));
     const faceName = (tag: number) => `face ${tag} of ${label(bodyOf.get(tag))}`;
-    const names = new Map(bondRows(spec, setup.topology).map((r) => [r.key, `${label(r.bodies?.[0])} to ${label(r.bodies?.[1])}`]));
+    const rows = bondRows(spec, setup.topology);
+    const names = new Map(rows.map((r) => [r.key, `${label(r.bodies?.[0])} to ${label(r.bodies?.[1])}`]));
+    const rowOf = new Map(rows.map((r) => [r.key, r]));
     const out: { id: string; text: string; item: string }[] = [];
     for (const [key, nodes] of bondRun.nodes) {
       const warning = unmatchedWarning(nodes, faceName);
       if (warning !== null && names.has(key)) out.push({ id: `${bondRun.run.id}:${key}`, text: `Bond ${names.get(key)}: ${warning}`, item: "bonds" });
+      // The coarser face followed because the setup still chooses it (M20.27, ADR-255).
+      const row = rowOf.get(key);
+      const coarser = row === undefined || row.status === "removed" ? null : coarserWarning(nodes, row, faceName);
+      if (coarser !== null) out.push({ id: `${bondRun.run.id}:side:${key}`, text: `Bond ${names.get(key)}: ${coarser}`, item: "bonds" });
     }
     for (const [face, keys] of followingTwice(bondRun.nodes)) {
       out.push({

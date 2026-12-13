@@ -49,14 +49,32 @@ export function hasTiedBonds(spec: SimulationSpec): boolean {
   return (spec.bonds ?? []).some((bond) => bondIsTied(bond.status));
 }
 
-/** Whether a run with this frozen setup meets each condition a note can have. */
-const CONDITIONS: Record<ReportNoteCondition, (spec: SimulationSpec) => boolean> = {
-  tiedBonds: hasTiedBonds,
+/**
+ * True when a run's result names a bond whose coarser face followed by the setup's choice (M20.27,
+ * ADR-255): the result gives a bond's finer face only where the setup chose its side and the two
+ * meshes differ by the finer-side rule's margin, so a finer face that did not follow says it.
+ */
+export function coarserFaceFollowed(result: Pick<SolveResult, "bonds"> | null | undefined): boolean {
+  return (result?.bonds ?? []).some((bond) => bond.finer !== undefined && bond.finer !== bond.slave);
+}
+
+/** Whether a run with this frozen setup and this result meets each condition a note can have. */
+const CONDITIONS: Record<ReportNoteCondition, (spec: SimulationSpec, result: Pick<SolveResult, "bonds"> | null) => boolean> = {
+  tiedBonds: (spec) => hasTiedBonds(spec),
+  coarserFaceFollowed: (_spec, result) => coarserFaceFollowed(result),
 };
 
-/** The notes a run with this frozen setup carries, in the order a report prints them. */
-export function runReportNotes(spec: SimulationSpec, notes: ReportNotes = reportNotes): ReportNote[] {
-  return notes.notes.filter((note) => CONDITIONS[note.appliesWhen](spec));
+/**
+ * The notes a run with this frozen setup carries, in the order a report prints them. Its result,
+ * where it has one, adds the notes that depend on what the run did (a bond's coarser face
+ * following by choice, M20.27).
+ */
+export function runReportNotes(
+  spec: SimulationSpec,
+  result: Pick<SolveResult, "bonds"> | null = null,
+  notes: ReportNotes = reportNotes,
+): ReportNote[] {
+  return notes.notes.filter((note) => CONDITIONS[note.appliesWhen](spec, result));
 }
 
 /**

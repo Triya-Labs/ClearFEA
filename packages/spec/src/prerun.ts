@@ -16,6 +16,7 @@ import {
   bodyLabels,
   bondCandidates,
   bondKey,
+  chosenTwice,
   displacementAxes,
   faceHeatConflicts,
   hasBodyLoad,
@@ -69,6 +70,25 @@ function removedBondBodies(spec: SimulationSpec, topology: TopologyTags): Set<nu
       .filter((b) => b.status === "removed")
       .flatMap((b) => candidates.get(bondKey(b.faces)) ?? []),
   );
+}
+
+/**
+ * One message for each face the setup names as the face that follows in two tied bonds or more
+ * (chosenTwice; SPEC 7.1 UX item 3, M20.27, ADR-255): an Error that stops the run, said in the
+ * Connections panel. A node can follow one face only, so the second bond would tie nothing where
+ * the two other faces meet; the user chose both sides and can change either.
+ */
+export function followsTwiceMessages(spec: SimulationSpec, topology?: TopologyTags): string[] {
+  const bodyOf = new Map((topology?.faces ?? []).map((f) => [f.tag, f.bodies?.[0]]));
+  const labels = topology ? bodyLabels(topology, spec.bodies) : new Map<number, string>();
+  const name = (face: number) => {
+    const body = bodyOf.get(face);
+    return body === undefined ? `Face ${face}` : `Face ${face} of body ${bodyName(body, labels)}`;
+  };
+  return [...chosenTwice(spec, topology)].map(([face, bonds]) => {
+    const pairs = bonds.map((b) => `faces ${b.faces.join(" and ")}`).join(", ");
+    return `${name(face)} is set to follow the other face in ${bonds.length} bonds (${pairs}). A face may follow one face only, since each of its nodes can be tied once. Under Connections, leave it following in one of these bonds: swap the sides of the others, set them back to Automatic, or remove them.`;
+  });
 }
 
 /**
@@ -349,6 +369,9 @@ export function preRunProblems(spec: SimulationSpec, topology?: TopologyTags): S
     ];
     for (const what of missing) add(system.id, `Coordinate system "${system.name}" has no value for ${what}. Enter it.`);
   }
+  // A face the user set to follow in two bonds (SPEC 7.1 UX item 3, M20.27), in every analysis:
+  // bonds tie displacements and temperatures alike.
+  for (const message of followsTwiceMessages(spec, topology)) add("bonds", message);
   const firstOrder = firstOrderProblem(spec);
   if (firstOrder !== null) add("mesh", firstOrder);
   if (isModal(spec)) {

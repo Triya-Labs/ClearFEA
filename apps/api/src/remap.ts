@@ -342,7 +342,10 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
 
   // Bonds: the new preparation's candidates, each with the review of the bond it came from. A bond
   // the user reviewed is an item; a candidate no reviewed bond became is detected, so it is tied
-  // and the setup asks for its review.
+  // and the setup asks for its review. A side the user chose (Bond.slave, M20.27) goes with it: the
+  // candidate's face that the chosen face became follows, unless the bonds that became one
+  // candidate disagree, which leaves it to the finer-side rule again; a bond with a chosen side is
+  // an item too.
   let bonds: Bond[] | undefined;
   if (spec.bonds !== undefined) {
     const image = (tag: number) => {
@@ -351,6 +354,8 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
     };
     const candidates = topology.bonds ?? [];
     const review = new Map<string, BondStatus[]>();
+    // For each candidate, the face each bond it came from has follow: null where that bond leaves it to the rule.
+    const sides = new Map<string, (number | null)[]>();
     for (const bond of spec.bonds) {
       const [a, b] = bond.faces;
       if (a === undefined || b === undefined) continue;
@@ -358,12 +363,17 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
       const became = candidates.filter(
         (c) => (onA.has(c.faces[0]) && onB.has(c.faces[1])) || (onB.has(c.faces[0]) && onA.has(c.faces[1])),
       );
+      const onSlave = bond.slave === a ? onA : bond.slave === b ? onB : null;
       for (const c of became) {
         const key = bondKey(c.faces);
         review.set(key, [...(review.get(key) ?? []), bond.status]);
+        const follows = onSlave === null ? null : (c.faces.find((face) => onSlave.has(face)) ?? null);
+        sides.set(key, [...(sides.get(key) ?? []), follows]);
       }
-      if (bond.status === "detected") continue;
+      if (bond.status === "detected" && onSlave === null) continue;
       const tags = unique(became.flatMap((c) => [c.faces[0], c.faces[1]]));
+      const follows = unique(became.flatMap((c) => c.faces.filter((face) => onSlave?.has(face) === true)));
+      const side = follows.length === 0 ? "" : `, ${follows.length === 1 ? "face" : "faces"} ${follows.join(", ")} following by your choice,`;
       items.push({
         key: `bond:${bondKey(bond.faces)}`,
         kind: "bond",
@@ -376,13 +386,15 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
         by: became.length > 0 ? "fingerprint" : null,
         tags,
         candidates: [],
-        ...(became.length > 0 && { note: `Kept as ${bond.status} on ${became.length === 1 ? "the bond" : `${became.length} bonds`} between faces ${tags.join(", ")}.` }),
+        ...(became.length > 0 && { note: `Kept as ${bond.status}${side} on ${became.length === 1 ? "the bond" : `${became.length} bonds`} between faces ${tags.join(", ")}.` }),
       });
     }
     bonds = candidates.map((c) => {
       const statuses = unique(review.get(bondKey(c.faces)) ?? []);
       const status: BondStatus = statuses.length === 1 && statuses[0] !== undefined ? statuses[0] : "detected";
-      return { faces: [c.faces[0], c.faces[1]], status };
+      const chosen = unique(sides.get(bondKey(c.faces)) ?? []);
+      const slave = chosen.length === 1 && chosen[0] !== null ? chosen[0] : undefined;
+      return { faces: [c.faces[0], c.faces[1]], status, ...(slave !== undefined && { slave }) };
     });
   }
 

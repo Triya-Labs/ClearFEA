@@ -28,6 +28,13 @@
       "title": "Stresses near bonded faces",
       "text": "The bodies of this model are meshed separately and joined at their bonded faces by tie constraints: each node of one face follows the other face, whose mesh does not match it. Displacements and forces, and in a thermal analysis temperatures and heat, are carried across each bond, but stresses within one or two elements of a bonded face are less accurate than elsewhere in the model. In a test of a bar in uniform tension made of two blocks bonded end to end, with 5 mm elements on one side and 3 mm on the other, the stress at the bonded nodes was 13% below to 12% above the exact value with 10-node elements, and 7% below to 4.5% above with 4-node elements; from 8 mm away it was within 0.1% and 0.6%. Read stresses at a bonded face with this in mind. Away from the bonds, the verification cases with bonded bodies (V-11, V-12, and V-27 for heat) match their references within the same tolerances as single-body cases.",
       "source": "DECISIONS.md ADR-060 item 9 (two-block bar, nu = 0.3, 5 mm against 3 mm elements); docs/VERIFICATION.md V-11, V-12"
+    },
+    {
+      "id": "coarserFaceFollowed",
+      "appliesWhen": "coarserFaceFollowed",
+      "title": "A bond tied with its coarser face following",
+      "text": "In at least one bond of this run the setup named the face that follows, and the mesh was finer on the other face, which the automatic rule would have made follow; the run's log names each such bond. With the coarser face following, fewer nodes hold the two meshes together, so the bond is softer than the parts it joins and carries less heat, and the figures of the note on stresses near bonded faces, which are for the finer face following, do not describe it. In a test of a bar in uniform tension made of two blocks bonded end to end, with the coarser face following, the far end moved 0.4% to 8.5% too far and 0.2% to 3.0% too little heat crossed the bond, depending on the elements on each side, and the stress 12 mm and more from the bond was 2% to 14% off, while the reactions still balanced the loads; with both meshes twice as fine these differences were half as large. Displacements beyond such a bond, the heat through it and the stresses near it are less accurate than elsewhere in the model.",
+      "source": "DECISIONS.md ADR-255 item 3 and its second reading (the bar of worker/spikes/hex_check/bonds.py, `chosen`, with tetrahedra, hexahedra and both on the two sides)"
     }
   ]
 }
