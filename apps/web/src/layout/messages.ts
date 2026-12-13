@@ -51,12 +51,16 @@ export const JOB_SOURCES: Record<JobType, string> = {
   report: "Report",
 };
 
+/** The source of a message the checks before a run make. */
+const PRE_RUN_CHECK = "Pre-run check";
+
 /** The messages of the pre-run checks and of the project's jobs, errors first. */
 export function messagesOf({
   blockers,
   statuses,
   jobs,
   objectOf,
+  meshWarnings = [],
   runWarnings = [],
 }: {
   /** What stops the open setup from being run now. */
@@ -67,6 +71,8 @@ export function messagesOf({
   jobs: readonly ProjectJob[];
   /** A tree node's name. */
   objectOf: (item: string) => string;
+  /** Warnings about the mesh the next run would use, which stop nothing; each names the tree node it concerns (M20.29). */
+  meshWarnings?: readonly { id: string; text: string; item: string }[];
   /** Warnings the last run reported about the setup, each with the tree node it concerns (M20.13b). */
   runWarnings?: readonly { id: string; text: string; item: string }[];
 }): Message[] {
@@ -77,7 +83,7 @@ export function messagesOf({
         id: `check:${blocker.item}:${blocker.message}`,
         severity: statuses.get(blocker.item)?.mark === "error" ? "error" : "warning",
         text: blocker.message,
-        source: "Pre-run check",
+        source: PRE_RUN_CHECK,
         target: { kind: "item", item: blocker.item },
         object: objectOf(blocker.item),
       },
@@ -100,6 +106,16 @@ export function messagesOf({
         return [];
     }
   });
+  const fromMesh = meshWarnings.map(
+    (w): Message => ({
+      id: `mesh:${w.id}`,
+      severity: "warning",
+      text: w.text,
+      source: PRE_RUN_CHECK,
+      target: { kind: "item", item: w.item },
+      object: objectOf(w.item),
+    }),
+  );
   const fromRun = runWarnings.map(
     (w): Message => ({
       id: `run:${w.id}`,
@@ -111,7 +127,7 @@ export function messagesOf({
     }),
   );
   const order = (m: Message) => SEVERITIES.indexOf(m.severity);
-  return [...fromJobs, ...checks, ...fromRun].sort((a, b) => order(a) - order(b));
+  return [...fromJobs, ...checks, ...fromMesh, ...fromRun].sort((a, b) => order(a) - order(b));
 }
 
 /**

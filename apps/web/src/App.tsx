@@ -82,6 +82,7 @@ import { SignIn } from "./session/SignIn";
 import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
 import { BondsPanel, pinkFace } from "./setup/BondPanels";
 import { bondRows, followingTwice, lastRunBonds, unmatchedWarning } from "./setup/bonds";
+import { bodiesWithoutProximity, thinWallWarning } from "./setup/thinWalls";
 import { useRedetect } from "./setup/useRedetect";
 import { CoordinateSystemPanel, CoordinateSystemsPanel } from "./setup/CoordinatePanels";
 import { AnalysisPanel, GroupPanel, LoadPanel, MaterialPanel, SupportPanel } from "./setup/ItemPanels";
@@ -1998,6 +1999,7 @@ function Workbench({
                 }
               : null
           }
+          warnings={meshRunWarnings()}
           onOpen={select}
           estimate={estimate}
           beforeGenerate={settingsEstimate(namedMeshOf(spec, chosenMeshId(spec)))}
@@ -2546,12 +2548,24 @@ function Workbench({
     return out;
   }
 
+  /**
+   * Warnings about the mesh the next run would use, which stop nothing (M20.29, ADR-254): its
+   * bodies meshed without proximity capture (M20.25), whose thin walls may have one element across.
+   * Only for the mesh a run would be made on now: ready, and made with the settings as they are.
+   */
+  function meshRunWarnings(): { id: string; text: string; item: string }[] {
+    if (setup.kind !== "open" || mesh === null || mesh.status !== "ready" || !meshIsCurrent(setup.spec, mesh)) return [];
+    const thin = thinWallWarning(bodiesWithoutProximity(mesh.quality).map((tag) => bodyLabels.get(tag) ?? `Body ${tag}`));
+    return thin === null ? [] : [{ id: `${mesh.id}:proximity`, text: thin, item: "mesh" }];
+  }
+
   // The Messages pane (SPEC 13.1): what the pre-run checks and the project's jobs report.
   const messages = messagesOf({
     blockers: setup.kind === "open" ? runBlockers() : [],
     statuses,
     jobs: projectJobs.jobs ?? [],
     objectOf: objectName,
+    meshWarnings: meshRunWarnings(),
     runWarnings: bondWarnings(),
   });
   const pop = usePoppedMessages(messages, projectJobs.jobs !== null);
