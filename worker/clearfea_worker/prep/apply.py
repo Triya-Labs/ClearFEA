@@ -22,6 +22,13 @@ step's options), and then each step is applied in order:
   already lacks, are left out by the user's choice; the model is unchanged, and the step fails
   when the file has no such face. The check of the preparation then blocks on them no more.
 
+Before the steps, a geometry imported since M20.26 has its touching bodies imprinted (SPEC 3.3,
+7.1; ADR-253): `imprint_base` cuts the bodies as read by each other within the import's detection
+tolerance, as the imprint step does, and keeps the cut only where it changes no body. The import
+runs this child with a recipe of no steps to make its own model, and every later reading of the
+file (a prepare job, the mesh job of a first preparation) repeats it, so the model the steps act
+on is the model as imported.
+
 After every step the model is written as a BREP file and read again by the engine's own route,
 which numbers its entities in order and verifies the hand-over: the model a step acts on is
 always the model the steps before it make as a preparation, with that preparation's tags. So a
@@ -38,10 +45,12 @@ import json
 import math
 import sys
 import traceback
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from ..geometry.bonds import ON_FACE_FRACTION, bond_tolerance
+from ..geometry.importer import _bbox as bounding_box
 from ..geometry.importer import body_name, topology
 from ..spec.geometry_schema import UnitReading
 from ..spec.prep_recipe_schema import (
@@ -72,8 +81,18 @@ IMPRINT_TOLERANCE_LIMIT = 0.01
 #: An imprint leaves every body's volume as it was, to this fraction: bodies that touch are only
 #: cut. A body whose volume changes more had a gap the tolerance closed (ADR-221).
 IMPRINT_VOLUME_RTOL = 1e-6
+#: The import's own imprint (M20.26, ADR-253) holds no body to that: the kernel's volume of a
+#: curved body differs by more between one cut and another that moves nothing (2.3e-5 of it on
+#: the nozzle of acceptance case A cut by a plane), so the rule refuses assemblies that meet
+#: exactly. A gap is found there by measuring (`_moved`); a volume that changes by this much is a
+#: cut gone wrong.
+IMPORT_VOLUME_RTOL = 1e-3
 #: The Gmsh option that sets the fuzzy value of OpenCASCADE's boolean operations.
 BOOLEAN_TOLERANCE = "Geometry.ToleranceBoolean"
+#: The preparation's model before any step, where the reading of the file imprinted it (M20.26).
+BASE_MODEL = "base.brep"
+#: Points tried in each direction of a face's parameters to find one on the face (`_point_on`).
+FACE_SAMPLES = 7
 
 
 class StepFailed(Exception):
@@ -459,6 +478,291 @@ def share(
 APPLY = {"split": split, "imprint": imprint, "suppress_body": suppress, "share_topology": share}
 
 
+# ---- the import's own imprint (M20.26, ADR-253) --------------------------------------------------
+
+
+class _NotCut(Exception):
+    """The bodies cannot be cut by each other without changing one; ``why`` is ImportImprint's
+    ``leftFor``."""
+
+    def __init__(self, why: str) -> None:
+        super().__init__(why)
+        self.why = why
+
+
+def _entities(gmsh: Any) -> list[tuple[int, int]]:
+    return [(int(d), int(t)) for d, t in gmsh.model.getEntities()]
+
+
+def _faces(gmsh: Any, body: int) -> int:
+    """How many faces bound a body."""
+    faces = gmsh.model.getBoundary([(3, body)], combined=False, oriented=False, recursive=False)
+    return len({abs(t) for _, t in faces})
+
+
+def _cut_copies(
+    gmsh: Any, bodies: Sequence[int], fuzzy: float, asked: float
+) -> tuple[list[int], int]:
+    """Copies of ``bodies`` cut by each other with the boolean tolerance ``fuzzy`` (OpenCASCADE's
+    general fuse, as the imprint step runs it), the bodies themselves left as they are. Returns
+    each body's cut copy, in order, and the number of faces two of them share. Raises _NotCut
+    where the cut is not an imprint: a body that overlaps another, a face two copies share that
+    does not lie on both bodies as read (a gap closed by moving a face; ``asked`` is the
+    detection tolerance its measure is a fraction of), a volume that changed."""
+    occ = gmsh.model.occ
+    volumes = [float(occ.getMass(3, t)) for t in bodies]
+    # Copied one at a time, since a copy of several keeps what they share.
+    copies = [occ.copy([(3, t)])[0][1] for t in bodies]
+    tolerance = gmsh.option.getNumber(BOOLEAN_TOLERANCE)
+    gmsh.option.setNumber(BOOLEAN_TOLERANCE, float(fuzzy))
+    try:
+        _, mapped = occ.fragment([(3, copies[0])], [(3, t) for t in copies[1:]])
+        occ.synchronize()
+    except Exception:
+        raise _NotCut("failed") from None
+    finally:
+        gmsh.option.setNumber(BOOLEAN_TOLERANCE, tolerance)
+    images = []
+    for pieces in mapped[: len(copies)]:
+        solids = [t for d, t in pieces if d == 3]
+        if len(solids) != 1:
+            raise _NotCut("overlap")
+        images.append(int(solids[0]))
+    if len(set(images)) != len(images):
+        raise _NotCut("overlap")
+    shared = _shared_faces(gmsh, images)
+    if _moved(gmsh, shared, dict(zip(images, bodies, strict=True)), asked):
+        raise _NotCut("gap")
+    for before, image in zip(volumes, images, strict=True):
+        after = float(occ.getMass(3, image))
+        change = abs(after - before) / before if before > 0 else abs(after)
+        if change > IMPORT_VOLUME_RTOL:
+            raise _NotCut("failed")
+    return images, len(shared)
+
+
+def _grid_points(gmsh: Any, face: int, samples: int) -> Iterator[list[float]]:
+    """Points of the face itself, not of a hole in it or of the surface beyond its edges: those
+    of a grid over its parameters that lie on it, from the middle outwards."""
+    lo, hi = gmsh.model.getParametrizationBounds(2, face)
+    steps = [(k + 0.5) / samples for k in range(samples)]
+    # The middle of a plain face is on it.
+    steps.sort(key=lambda f: abs(f - 0.5))
+    for fu in steps:
+        for fv in steps:
+            uv = [
+                float(lo[0]) + fu * (float(hi[0]) - float(lo[0])),
+                float(lo[1]) + fv * (float(hi[1]) - float(lo[1])),
+            ]
+            point = [float(c) for c in gmsh.model.getValue(2, face, uv)]
+            if gmsh.model.isInside(2, face, point) > 0:
+                yield point
+
+
+def _edge_points(gmsh: Any, face: int) -> list[list[float]]:
+    """The middle of each edge of the face."""
+    points = []
+    for _, edge in gmsh.model.getBoundary([(2, face)], combined=False, oriented=False):
+        lo, hi = gmsh.model.getParametrizationBounds(1, abs(int(edge)))
+        middle = [0.5 * (float(lo[0]) + float(hi[0]))]
+        points.append([float(c) for c in gmsh.model.getValue(1, abs(int(edge)), middle)])
+    return points
+
+
+def _boxed_faces(gmsh: Any, body: int) -> list[tuple[int, list[float]]]:
+    """A body's faces, each with its bounding box."""
+    boundary = gmsh.model.getBoundary([(3, body)], combined=False, oriented=False)
+    faces = sorted({abs(int(t)) for _, t in boundary})
+    return [(face, [float(c) for c in gmsh.model.getBoundingBox(2, face)]) for face in faces]
+
+
+def _off(
+    gmsh: Any,
+    faces: Sequence[tuple[int, Sequence[float]]],
+    point: Sequence[float],
+    reach: float,
+    trimmed: bool,
+) -> float:
+    """How far ``point`` lies from the nearest of a body's ``faces``: infinite where none of them
+    has it within ``reach`` of its box. With ``trimmed`` only a face whose own closest point lies
+    on the face itself counts, not one on the surface beyond its edges."""
+    best = math.inf
+    for face, box in faces:
+        if any(point[k] < box[k] - reach or point[k] > box[k + 3] + reach for k in range(3)):
+            continue
+        closest = [float(c) for c in gmsh.model.getClosestPoint(2, face, list(point))[0]]
+        distance = math.dist(point, closest)
+        if distance < best and (not trimmed or gmsh.model.isInside(2, face, closest) > 0):
+            best = distance
+    return best
+
+
+def _moved(
+    gmsh: Any, shared: Mapping[int, Sequence[int]], as_read: Mapping[int, int], asked: float
+) -> bool:
+    """True when a face that two cut copies share does not lie on both bodies as read: the
+    boolean tolerance joined faces that stand apart, by moving one of them onto the other.
+
+    ``shared`` is each shared face with the two copies it bounds, ``as_read`` each copy's body as
+    read, which is still in the model. Points over the shared face (a grid over its parameters;
+    for a face too narrow for any, the middles of its edges) are measured to the faces of each
+    body as read, and are on it within ON_FACE_FRACTION of the detection tolerance ``asked``,
+    the measure by which a bond's faces touch without a gap (`geometry/bonds.py`)."""
+    on_face = ON_FACE_FRACTION * asked
+    boxed: dict[int, list[tuple[int, list[float]]]] = {}
+    for face, owners in shared.items():
+        points = list(_grid_points(gmsh, face, FACE_SAMPLES))
+        points = points or list(_grid_points(gmsh, face, 3 * FACE_SAMPLES))
+        trimmed = bool(points)
+        points = points or _edge_points(gmsh, face)
+        for owner in owners:
+            body = as_read[owner]
+            if body not in boxed:
+                boxed[body] = _boxed_faces(gmsh, body)
+            if any(_off(gmsh, boxed[body], p, asked, trimmed) > on_face for p in points):
+                return True
+    return False
+
+
+def _point_on(gmsh: Any, face: int) -> list[float] | None:
+    """A point of the face itself: the first of a grid over its parameters that lies on it."""
+    return next(_grid_points(gmsh, face, FACE_SAMPLES), None)
+
+
+def _face_row(gmsh: Any, face: int) -> dict[str, Any]:
+    return {
+        "type": str(gmsh.model.getType(2, face)),
+        "size": float(gmsh.model.occ.getMass(2, face)),
+        "centre": [float(c) for c in gmsh.model.occ.getCenterOfMass(2, face)],
+    }
+
+
+def _pieces_of(
+    gmsh: Any, faces: Sequence[int], body: int, piece_body: int, diagonal: float
+) -> dict[int, list[dict[str, Any]]]:
+    """For each of ``faces`` (faces of ``body`` as read), the faces of its cut copy ``piece_body``
+    that lie on it, as rows to find them by once the model is read again: a face the cut left
+    whole is one piece, a face it cut is every part of it."""
+    wanted = set(faces)
+    found: dict[int, list[dict[str, Any]]] = {face: [] for face in faces}
+    olds = {face: _face_row(gmsh, face) for face in faces}
+    boundary = gmsh.model.getBoundary([(3, piece_body)], combined=False, oriented=False)
+    for _, tag in boundary:
+        piece = abs(int(tag))
+        row = _face_row(gmsh, piece)
+        whole = next((f for f in wanted if _same(olds[f], row, diagonal)), None)
+        if whole is not None:
+            found[whole].append(row)
+            continue
+        point = _point_on(gmsh, piece)
+        if point is None:
+            continue
+        for face in wanted:
+            if olds[face]["type"] != row["type"]:
+                continue
+            closest, _ = gmsh.model.getClosestPoint(2, face, point)
+            if math.dist(point, [float(c) for c in closest]) > RTOL * diagonal:
+                continue
+            if gmsh.model.isInside(2, face, [float(c) for c in closest]) > 0:
+                found[face].append(row)
+                break
+    return found
+
+
+def imprint_base(
+    gmsh: Any, asked: float, diagonal: float, named_faces: Mapping[int, Sequence[int]]
+) -> tuple[dict[str, Any], dict[int, int], dict[int, list[dict[str, Any]]]]:
+    """Imprints the bodies of the model as read on each other (SPEC 3.3 "automatic on import",
+    7.1 item 1; M20.26, ADR-253), and returns the record (ImportImprint), each new body's body as
+    read, and, for the faces of ``named_faces`` (body as read -> its faces the file names), the
+    rows of the faces they became.
+
+    The bodies are cut by each other within ``asked``, the import's detection tolerance; where
+    that would join faces that stand apart (a gap inside the tolerance closed by moving a face,
+    `_moved`) they are cut
+    with no tolerance instead, so bodies that meet exactly are still imprinted and the others stay
+    as the file has them, bonded across their gap. Bodies that overlap are left as the file has
+    them. The cut is tried on copies, so a model that is not imprinted is the model as read,
+    entity for entity: where the cut gives no body a face more (bodies apart, or
+    meeting over whole faces of both), the copies are dropped and nothing is renumbered.
+    The same where the cut gives no body a face more: bodies that meet along an edge only, whose
+    edges the cut would divide, share no face and are left as read.
+    """
+    record: dict[str, Any] = {"tolerance": asked, "status": "none", "interfaces": 0}
+    bodies = [int(t) for _, t in gmsh.model.getEntities(3)]
+    if len(bodies) < 2:
+        return record, {}, {}
+    occ = gmsh.model.occ
+    as_read = _entities(gmsh)
+
+    def drop() -> None:
+        """Takes away everything the cut made. Raises when the model is not as read again."""
+        made = [(3, t) for _, t in gmsh.model.getEntities(3) if t not in bodies]
+        if made:
+            occ.remove(made, recursive=True)
+        occ.synchronize()
+        if _entities(gmsh) != as_read:
+            raise RuntimeError("the model was not as read again after an imprint was undone")
+
+    why: str | None = None
+    for fuzzy in dict.fromkeys((asked, 0.0)):
+        try:
+            images, interfaces = _cut_copies(gmsh, bodies, fuzzy, asked)
+        except _NotCut as not_cut:
+            # The exact cut's reason where both fail: bodies a little into each other read as a
+            # gap closed at the tolerance, and as the overlap they are with none.
+            why = not_cut.why
+            occ.synchronize()
+            drop()
+            continue
+        faces = [_faces(gmsh, t) for t in bodies]
+        copies = separate(gmsh, images)
+        if [_faces(gmsh, t) for t in copies] == faces:
+            drop()
+            if why is not None:
+                # Bodies the tolerance would have joined do not meet exactly: left as they are.
+                break
+            return {**record, "interfaces": interfaces}, {}, {}
+        pieces: dict[int, list[dict[str, Any]]] = {}
+        for body, copy in zip(bodies, copies, strict=True):
+            if named_faces.get(body):
+                pieces.update(_pieces_of(gmsh, named_faces[body], body, copy, diagonal))
+        occ.remove([(3, t) for t in bodies], recursive=True)
+        occ.synchronize()
+        record = {**record, "status": "imprinted", "interfaces": interfaces, "cutAt": fuzzy}
+        return record, dict(zip(copies, bodies, strict=True)), pieces
+    return {**record, "status": "left", "leftFor": why or "failed"}, {}, {}
+
+
+def imprint_words(record: Mapping[str, Any], bodies: int) -> str:
+    """The import's log line about its imprint."""
+    tolerance = f"{float(record['tolerance']) * 1e3:g} mm"
+    n = int(record["interfaces"])
+    found = f"{n} interface{'' if n == 1 else 's'} found within {tolerance}"
+    if record["status"] == "imprinted":
+        exact = "" if record.get("cutAt") else ", where the bodies meet exactly"
+        return (
+            f"Imprint: {found}{exact}; the part two bodies share is now a face of its own on each"
+        )
+    if record["status"] == "none":
+        if bodies < 2:
+            return "Imprint: one body, nothing to imprint"
+        if n:
+            return f"Imprint: {found}, each a whole face of both bodies; no face was cut"
+        return "Imprint: no bodies meet over a part of a face; no face was cut"
+    why = {
+        "overlap": "bodies overlap",
+        "gap": f"cutting bodies that lie within {tolerance} of each other would close the gap "
+        "between them and move a face",
+        "failed": "the cut failed",
+        "invalid": "the cut model did not pass the validity check",
+    }[str(record.get("leftFor") or "failed")]
+    return (
+        f"Imprint: the bodies are left as the file has them ({why}); touching faces are "
+        "still bonded"
+    )
+
+
 # ---- the child ---------------------------------------------------------------------------------
 
 
@@ -483,17 +787,104 @@ def _bodies_at(gmsh: Any) -> dict[int, tuple[float, list[float]]]:
     }
 
 
-def _base_names(gmsh: Any, notes: Mapping[str, Any], rows: Mapping[str, Any]) -> dict[int, str]:
+def _base_names(
+    gmsh: Any, notes: Mapping[str, Any], rows: Mapping[str, Any]
+) -> tuple[dict[int, str], list[dict[str, Any]]]:
     """The names the STEP file gives the bodies, found again on the model as the import finds
-    them (by volume and centre); "" for a body the file does not name."""
-    from mesh0_mesher.worker.geometry_worker import apply_kernel_labels
+    them (by volume and centre), "" for a body the file does not name; and the file's NS_ names
+    as the engine's report of the import lists them (its ``cad_named_selections``)."""
+    from mesh0_mesher.worker.geometry_worker import apply_kernel_labels, cad_named_selections
 
     bodies = [{**b, "name": ""} for b in rows["bodies"]]
     faces = [dict(f) for f in rows["faces"]]
     labels = (notes.get("kernel") or {}).get("labels")
     if labels:
         apply_kernel_labels(bodies, faces, labels, _diagonal(gmsh))
-    return {int(b["tag"]): str(b.get("name") or "") for b in bodies}
+    return (
+        {int(b["tag"]): str(b.get("name") or "") for b in bodies},
+        cad_named_selections(bodies, faces),
+    )
+
+
+def _read_again(
+    gmsh: Any,
+    brep: Path,
+    origin: Mapping[int, int],
+    names: Mapping[int, str],
+    healing: Mapping[str, Any],
+    diagonal: float,
+) -> tuple[dict[str, Any], dict[int, str], dict[int, int | None]]:
+    """Writes the model as a BREP file and reads it again by the engine's own route, as a
+    preparation is read: its rows, each body's name, and the body each came from. ``origin``
+    gives a body of the model as it stands the body it was made from, where a step made it."""
+    from mesh0_mesher.worker.geometry_worker import gmsh_rows
+
+    at = _bodies_at(gmsh)
+    named = {tag: names.get(origin.get(tag, tag), "") for tag in at}
+    gmsh.write(str(brep))
+    gmsh.clear()
+    rows = gmsh_rows(_read(gmsh, brep, healing))
+    after: dict[int, str] = {}
+    came_from: dict[int, int | None] = {}
+    for body in rows["bodies"]:
+        tag = int(body["tag"])
+        twin = next(
+            (
+                t
+                for t, (size, centre) in at.items()
+                if abs(size - float(body["volume"])) <= RTOL * max(abs(size), 1e-300)
+                and math.dist(centre, body["centroid"]) <= RTOL * diagonal
+            ),
+            None,
+        )
+        after[tag] = named.get(twin, "") if twin is not None else ""
+        came_from[tag] = origin.get(twin, twin) if twin is not None else None
+    return rows, after, came_from
+
+
+def _named_faces(
+    selections: Sequence[Mapping[str, Any]], rows: Mapping[str, Any]
+) -> dict[int, list[int]]:
+    """The faces the file's NS_ names name, by the body each belongs to."""
+    named = {int(t) for s in selections if int(s.get("dim", 3)) == 2 for t in s["tags"]}
+    by_body: dict[int, list[int]] = {}
+    for body in rows["bodies"]:
+        own = sorted(named & {int(t) for t in body.get("face_tags") or []})
+        if own:
+            by_body[int(body["tag"])] = own
+    return by_body
+
+
+def moved_selections(
+    selections: Sequence[Mapping[str, Any]],
+    before: Mapping[str, Any],
+    after: Mapping[str, Any],
+    came_from: Mapping[int, int | None],
+    pieces: Mapping[int, Sequence[Mapping[str, Any]]],
+    diagonal: float,
+) -> list[dict[str, Any]]:
+    """The file's NS_ names on the imprinted model: a body by the body it came from, a face by
+    the faces it became (``pieces``, found again by size and place among its body's faces)."""
+    body_of = {int(t): int(b["tag"]) for b in before["bodies"] for t in b.get("face_tags") or []}
+    new = found_rows(after)
+    out = []
+    for selection in selections:
+        dim = int(selection.get("dim", 3))
+        tags: set[int] = set()
+        for tag in (int(t) for t in selection["tags"]):
+            if dim == 3:
+                tags.update(t for t, old in came_from.items() if old == tag)
+                continue
+            owners = {t for t, old in came_from.items() if old == body_of.get(tag)}
+            for piece in pieces.get(tag, ()):
+                tags.update(
+                    int(row["tag"])
+                    for row in new["faces"]
+                    if owners & set(row["bodies"]) and _same(piece, row, diagonal)
+                )
+        if tags:
+            out.append({"name": selection["name"], "dim": dim, "tags": sorted(tags)})
+    return out
 
 
 def final_names(names: Mapping[int, str]) -> dict[int, str | None]:
@@ -566,9 +957,52 @@ def apply(job_dir: Path) -> dict[str, Any]:
             else counts(rows),
             "after": counts(rows),
         }
-        names = _base_names(gmsh, notes, rows)
+        names, selections = _base_names(gmsh, notes, rows)
         facts_scale = float(notes.get("scale", 1.0))
         prepared_healing = document["prepared_healing"]
+
+        # The reading's own imprint of touching bodies (M20.26, ADR-253), before any step.
+        imprinted: dict[str, Any] | None = None
+        ask = document.get("imprint")
+        if ask is not None:
+            emit("progress", progress=5, phase="imprint", message="Imprinting touching bodies")
+            box = bounding_box(gmsh, -1, -1)
+            asked = (
+                float(ask["tolerance"])
+                if ask.get("tolerance") is not None
+                else bond_tolerance(math.dist(box[:3], box[3:]))
+            )
+            diagonal = _diagonal(gmsh)
+            try:
+                imprinted, origin, pieces = imprint_base(
+                    gmsh, asked, diagonal, _named_faces(selections, rows)
+                )
+            except Exception as error:
+                # Never the import's failure: the model is read again and stays as the file has it.
+                emit(
+                    "log",
+                    level="warning",
+                    text=f"The bodies could not be imprinted ({type(error).__name__}: {error}); "
+                    "the model stays as the file has it",
+                )
+                gmsh.clear()
+                notes = _read(gmsh, Path(document["source_path"]), document["healing"])
+                rows = gmsh_rows(notes)
+                imprinted = {
+                    "tolerance": asked,
+                    "status": "left",
+                    "interfaces": 0,
+                    "leftFor": "failed",
+                }
+            if imprinted["status"] == "imprinted":
+                as_read = rows
+                rows, names, came_from = _read_again(
+                    gmsh, work / BASE_MODEL, origin, names, prepared_healing, diagonal
+                )
+                selections = moved_selections(
+                    selections, as_read, rows, came_from, pieces, diagonal
+                )
+            emit("log", level="info", text=imprint_words(imprinted, len(rows["bodies"])))
 
         outcomes: list[dict[str, Any]] = []
         failed: StepFailed | None = None
@@ -618,29 +1052,10 @@ def apply(job_dir: Path) -> dict[str, Any]:
                 failed = error
                 outcomes.append(_outcome(step, "failed", message=error.message, **start))
                 continue
-            at = _bodies_at(gmsh)
-            named = {tag: names.get(origin.get(tag, tag), "") for tag in at}
             # The model as the preparation of the steps so far: written and read again.
-            brep = work / f"step-{index + 1}.brep"
-            gmsh.write(str(brep))
-            gmsh.clear()
-            notes = _read(gmsh, brep, prepared_healing)
-            rows = gmsh_rows(notes)
-            names = {}
-            came_from: dict[int, int | None] = {}
-            for body in rows["bodies"]:
-                tag = int(body["tag"])
-                twin = next(
-                    (
-                        t
-                        for t, (size, centre) in at.items()
-                        if abs(size - float(body["volume"])) <= RTOL * max(abs(size), 1e-300)
-                        and math.dist(centre, body["centroid"]) <= RTOL * diagonal
-                    ),
-                    None,
-                )
-                names[tag] = named.get(twin, "") if twin is not None else ""
-                came_from[tag] = origin.get(twin, twin) if twin is not None else None
+            rows, names, came_from = _read_again(
+                gmsh, work / f"step-{index + 1}.brep", origin, names, prepared_healing, diagonal
+            )
             outcomes.append(
                 _outcome(
                     step,
@@ -684,6 +1099,12 @@ def apply(job_dir: Path) -> dict[str, Any]:
         "rows": rows,
         # Leaving loose faces out changes nothing in the model (ADR-243).
         "changed": any(not isinstance(s, LeaveLooseFacesStep) for s in steps),
+        # What the reading did about touching bodies (M20.26): None where it was not asked.
+        "imprint": imprinted,
+        # The file's NS_ names on the model before the steps, where the reading imprinted it.
+        "named_selections": selections
+        if imprinted is not None and imprinted["status"] == "imprinted"
+        else None,
     }
     (job_dir / APPLIED).write_text(json.dumps(record), encoding="utf-8")
     return {"steps": len(outcomes), **summary}

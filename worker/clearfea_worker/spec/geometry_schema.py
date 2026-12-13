@@ -402,6 +402,36 @@ class Software(BaseModel):
     """
 
 
+class ImportImprint(BaseModel):
+    """
+    What the reading of the file did about bodies that touch (SPEC 3.3, 7.1; M20.26, ADR-253). The bodies are cut by each other within the detection tolerance, so the part two bodies share is a face of its own on each. imprinted: the model's faces are the cut ones. none: there was nothing to cut (one body, bodies apart, or bodies that meet over whole faces of both), and the model is as the file has it. left: the bodies could not be cut without changing them (leftFor: they overlap, cutting would close a gap between them, the cut failed, or the cut model did not pass the validity check), and the model is as the file has it. A prepare job and the mesh job of a first preparation read the file the same way again.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    tolerance: Annotated[float, Field(gt=0.0)]
+    """
+    Metres: the tolerance asked, the model's default detection tolerance (bondTolerance).
+    """
+    status: Literal["imprinted", "none", "left"]
+    interfaces: Annotated[int, Field(ge=0)]
+    """
+    Pairs of bodies' parts that the cut found lying on each other, each a face of both until every body is given its own faces again; 0 when left.
+    """
+    cut_at: Annotated[float | None, Field(alias="cutAt", ge=0.0)] = None
+    """
+    Metres, when imprinted: the tolerance the bodies were cut at, the one asked, or 0 where only bodies that meet exactly could be cut without changing a body.
+    """
+    left_for: Annotated[
+        Literal["overlap", "gap", "failed", "invalid"] | None, Field(alias="leftFor")
+    ] = None
+    """
+    When left: why.
+    """
+
+
 class ImportParams(BaseModel):
     """
     Parameters of an import job. confirmedUnit is null on the first import, which reads the file as it is. healing is absent when every healing option is off.
@@ -633,4 +663,8 @@ class Topology(BaseModel):
     ] = None
     """
     The NS_ names of the CAD file (SPEC 3.1; M20.10d, ADR-231), as the engine reads them: each body whose part is named NS_<x>, and each face the file names NS_<x>, grouped under <x>. Absent for geometries imported before M20.10d and for a recipe's preparation, whose model file holds no names; empty when the file has none.
+    """
+    imprint: ImportImprint | None = None
+    """
+    Absent for geometries imported before M20.26, whose bodies are as the file has them and are read so again by every later job.
     """

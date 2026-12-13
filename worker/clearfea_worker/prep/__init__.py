@@ -18,6 +18,14 @@ How an import runs (`importing.import_geometry`):
    a mismatch fails the job as a platform fault), and writes `topology.json` with each entity's
    fingerprint (`fingerprint.py`) and `display.bin` from the engine's tessellation.
 
+4. Since M20.26 (ADR-253), where the file holds two bodies or more, the import first tries an
+   imprint between steps 2 and 3: the prepare job's children (below) read the file again and cut
+   the bodies that touch by each other (`apply.imprint_base`). Where that gives a body a face
+   more (two bodies meet over a part of a face, exactly), the import's files are written from
+   the imprinted model and `topology.json` records it (`imprint`); otherwise step 3 runs on the
+   file as read, as before. The mesh job of the first preparation and every prepare job of the
+   geometry read the file with the same imprint again.
+
 How a prepare job runs (`preparing.prepare_geometry`, M20.3b, ADR-221): the recipe is read and
 checked (`recipe.py`), ClearFEA's child `apply.py` reads the STEP file as the import does, applies
 the steps and writes `model.brep`, the engine's geometry worker reports on that model, its report

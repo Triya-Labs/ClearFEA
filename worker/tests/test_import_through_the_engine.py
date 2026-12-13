@@ -9,6 +9,11 @@ face and the faces of each edge, Gmsh's type, size within 1e-9 of itself, and ce
 bounding box within 1e-9 of the model's diagonal. The bonds found between touching bodies are
 compared too: the same face pairs, with their areas.
 
+Since M20.26 (ADR-253) the import imprints bodies that meet over a part of a face, which Gmsh's
+own import does not: the three models it cuts (``IMPRINTED``) are compared as read, with the
+imprint off, and their imprinted import is held to what the imprint may change, by a test of its
+own. Every other case and example is compared as it is imported.
+
 The 53 models are imported side by side, four at a time (each import is two child processes),
 in about a minute: ``make corpus`` runs them all (``CLEARFEA_IMPORT_ALL=1``). ``make test`` runs the
 nine of ``FAST`` only, to keep the fast tier under its five minutes: one or more bodies, bonds,
@@ -53,6 +58,9 @@ FAST = {
     "example heat-sink",
     "example plate-with-hole",
 }
+#: The models whose import cuts a face (M20.26, ADR-253): bodies that meet over a part of a face.
+#: Every other assembly among the 53 meets over whole faces of both bodies, or not at all.
+IMPRINTED = {"A-nozzle-on-shell", "example bonded-assembly", "example saddle-vessel"}
 #: SPEC 3.6: the hand-over tolerance, and ADR-023's re-import tolerance.
 SAME = 1e-9
 #: The unit reading is not compared; only the geometry is.
@@ -71,6 +79,8 @@ class Compared:
     before: Topology
     after: Topology
     counts: tuple[int, int, int]
+    #: The import as it is made, where it imprinted the model: ``after`` is then the file as read.
+    imprinted: Topology | None = None
 
 
 def models(folder: Path) -> list[Model]:
@@ -107,19 +117,26 @@ def compared(tmp_path_factory: pytest.TempPathFactory) -> list[Compared]:
     folder = tmp_path_factory.mktemp("models")
     every = models(folder)
 
-    def through_the_engine(model: Model) -> tuple[Model, float, Topology]:
+    def through_the_engine(model: Model) -> tuple[Model, float, Topology, Topology | None]:
         out = folder / "imports" / model.name.replace(" ", "-")
         result = import_geometry(model.step, out, None).result
-        document = json.loads((out / "topology.json").read_text())
-        return model, result.scaling, Topology.model_validate(document)
+        after = Topology.model_validate(json.loads((out / "topology.json").read_text()))
+        assert after.imprint is not None, model.name
+        if after.imprint.status != "imprinted":
+            return model, result.scaling, after, None
+        # The file as read, for the comparison with Gmsh's own import.
+        plain = folder / "as-read" / model.name.replace(" ", "-")
+        import_geometry(model.step, plain, None, imprint=False)
+        as_read = Topology.model_validate(json.loads((plain / "topology.json").read_text()))
+        return model, result.scaling, as_read, after
 
     with ThreadPoolExecutor(4) as pool:
         imported = list(pool.map(through_the_engine, every))
     out = []
-    for model, scaling, after in imported:
+    for model, scaling, after, imprinted in imported:
         reference = before(model.step, scaling)
         counts = (len(after.bodies), len(after.faces), len(after.edges or []))
-        out.append(Compared(model.name, reference, after, counts))
+        out.append(Compared(model.name, reference, after, counts, imprinted))
     return out
 
 
@@ -225,3 +242,46 @@ def test_the_same_bonds_as_before(compared: list[Compared]) -> None:
         if pairs_after:
             bonded.append(c.name)
     assert "V-11-bonded-blocks" in bonded and "example bonded-assembly" in bonded
+
+
+def test_only_the_assemblies_that_meet_over_a_part_of_a_face_are_imprinted(
+    compared: list[Compared],
+) -> None:
+    """M20.26 (ADR-253): the import cuts a face only where two bodies meet over a part of it. Of
+    the cases and examples that is acceptance case A (a nozzle through a shell and its pad), the
+    bonded assembly (a post on a wider plate) and the saddle vessel (a shell on a saddle). Each
+    gains the shared parts as faces of their own, keeps every body's volume and all of its
+    surface, and is bonded between the same bodies, each bond now joining two faces of its own
+    area."""
+    assert {c.name for c in compared if c.imprinted is not None} == {
+        name for name in IMPRINTED if ALL or name in FAST
+    }
+    for c in compared:
+        if c.imprinted is None:
+            # Not cut: nothing of the import but the record itself says the imprint ran.
+            assert c.after.imprint is not None and c.after.imprint.status == "none", c.name
+            assert c.after.imprint.cut_at is None and c.after.imprint.left_for is None
+            continue
+        as_read, cut = c.after, c.imprinted
+        assert as_read.imprint is None and cut.imprint is not None
+        assert cut.imprint.tolerance == cut.bond_tolerance
+        assert [b.tag for b in cut.bodies] == [b.tag for b in as_read.bodies], c.name
+        for x, y in zip(as_read.bodies, cut.bodies, strict=True):
+            # The kernel's volume of a curved body is good to about 1e-5 of it (ADR-253).
+            assert y.volume == pytest.approx(x.volume, rel=1e-4), (c.name, x.tag)
+        assert len(cut.faces) > len(as_read.faces), c.name
+        assert sum(f.area for f in cut.faces) == pytest.approx(
+            sum(f.area for f in as_read.faces), rel=1e-6
+        )
+        assert all(len(f.bodies) == 1 for f in cut.faces), c.name
+        # The same bodies are bonded, over the same area in all (sampled before on the display
+        # tessellation of whole faces, now the area of the faces the bond joins).
+        was, now = as_read.bonds or [], cut.bonds or []
+        assert {tuple(b.bodies) for b in now} == {tuple(b.bodies) for b in was}, c.name
+        assert len(now) == cut.imprint.interfaces, c.name
+        assert sum(b.area for b in now) == pytest.approx(sum(b.area for b in was), rel=0.05)
+        faces = {f.tag: f for f in cut.faces}
+        for bond in now:
+            assert bond.gap <= 1e-9 and bond.overlap == 0, (c.name, bond.faces)
+            for tag in bond.faces:
+                assert faces[tag].area == pytest.approx(bond.area, rel=0.01), (c.name, tag)

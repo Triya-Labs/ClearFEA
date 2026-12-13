@@ -25,6 +25,7 @@ from ..spec.geometry_schema import HealingOptions, ImportResult, UnitReading
 from ..units import to_si
 from . import allow, child
 from .finish import CLEARFEA_INPUT
+from .recipe import first_recipe
 from .report import NO_HEALING, options_on
 
 #: The engine's geometry worker, started as `python -m` in a child process (SPEC 4.9 item 1).
@@ -227,6 +228,76 @@ def run_finish(job_dir: Path, on_event: Events = _quiet, stopped=lambda: False) 
     return outcome.result
 
 
+#: The folder, in the import's job folder, of the children that imprint an assembly (M20.26).
+IMPRINT_FOLDER = "imprint"
+#: An import's record of an imprint that was not tried or did not finish (ImportImprint; the
+#: tolerance is the second child's to give).
+NOTHING_TO_IMPRINT = {"status": "none", "interfaces": 0}
+IMPRINT_FAILED = {"status": "left", "interfaces": 0, "leftFor": "failed"}
+
+
+def _imprinted(
+    source: Path,
+    out_dir: Path,
+    confirmed_unit: str | None,
+    options: HealingOptions,
+    job_dir: Path,
+    as_read: dict[str, Any],
+    on_event: Events,
+    stopped: Callable[[], bool],
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Imprints the touching bodies of an assembly (SPEC 3.3 "automatic on import", 7.1 item 1;
+    M20.26, ADR-253): the file is read again and its bodies cut by each other within the
+    detection tolerance (`apply.imprint_base`), and where that cut a face the import's files are
+    written from the imprinted model, as a preparation's are from its recipe's (`preparing.py`,
+    with a recipe of no steps). Returns what was done (ImportImprint, without its tolerance where
+    the children did not get that far) and the second child's summary, or None where the model
+    stays as the file has it and the import goes on as before.
+
+    An import never fails for its imprint: whatever goes wrong here leaves the model as read.
+    """
+    # Here, not at the top: preparing.py is built on this module.
+    from . import preparing
+
+    try:
+        made = preparing.prepare_geometry(
+            source,
+            out_dir,
+            confirmed_unit,
+            first_recipe(options).model_dump(mode="json", by_alias=True),
+            on_event=on_event,
+            stopped=stopped,
+            job_dir=job_dir,
+            imprint=preparing.Imprint(),
+            as_read=as_read,
+        )
+    except child.Stopped:
+        raise
+    except (ImportFailure, PlatformFault, preparing.PrepareFailure, allow.Refused) as error:
+        on_event(
+            {
+                "event": "log",
+                "level": "warning",
+                "text": "The bodies could not be imprinted "
+                f"({getattr(error, 'message', error)}); the model stays as the file has it",
+            }
+        )
+        return dict(IMPRINT_FAILED), None
+    if made.summary is None:
+        if (made.imprint or {}).get("leftFor") == "invalid":
+            on_event(
+                {
+                    "event": "log",
+                    "level": "warning",
+                    "text": "Imprint: the imprinted model did not pass the validity check the "
+                    "file as read passes; the model stays as the file has it",
+                }
+            )
+        return made.imprint or dict(IMPRINT_FAILED), None
+    assert made.imprint is not None
+    return made.imprint, made.summary
+
+
 def import_geometry(
     step: Path,
     out_dir: Path,
@@ -236,6 +307,7 @@ def import_geometry(
     stopped: Callable[[], bool] = lambda: False,
     job_dir: Path | None = None,
     options: HealingOptions | None = None,
+    imprint: bool = True,
 ) -> ImportOutput:
     """Imports ``step`` through the engine; writes topology.json and display.bin into ``out_dir``.
 
@@ -245,6 +317,10 @@ def import_geometry(
     ``stopped`` answers True while a child runs. ``on_event`` receives every event of both
     children. The engine's job folder is ``job_dir`` (``out_dir / "engine"`` by default).
     ``options`` are the healing options of SPEC 3.1, every one off when None.
+
+    The bodies of an assembly that touch are imprinted on each other (M20.26, `_imprinted`),
+    unless ``imprint`` is False, which reads the file as an import before M20.26 did and writes
+    no record of an imprint (for the tests of what such a geometry still does).
     """
     options = options or NO_HEALING
     detection, scaling, unit = _read_unit(step, confirmed_unit)
@@ -261,11 +337,34 @@ def import_geometry(
         ),
         encoding="utf-8",
     )
+    clearfea_input = (job_dir / CLEARFEA_INPUT).read_text(encoding="utf-8")
     result = run_engine(job_dir, on_event, stopped)
     stats = result.get("stats") or {}
     if not stats.get("bodies"):
         raise no_solids(options, faces=int(stats.get("faces") or 0))
-    summary = run_finish(job_dir, on_event, stopped)
+    summary = None
+    if imprint:
+        record = dict(NOTHING_TO_IMPRINT)
+        if int(stats["bodies"]) >= 2:
+            as_read = json.loads((job_dir / "out" / "topology.json").read_text())
+            record, summary = _imprinted(
+                job_dir / "model.step",
+                out_dir,
+                confirmed_unit,
+                options,
+                job_dir / IMPRINT_FOLDER,
+                as_read,
+                on_event,
+                stopped,
+            )
+        if summary is None:
+            (job_dir / CLEARFEA_INPUT).write_text(
+                json.dumps({**json.loads(clearfea_input), "imprint": record}), encoding="utf-8"
+            )
+    if summary is None:
+        # A model left as the file has it: nothing of a cut model stays among its files.
+        (out_dir / "model.brep").unlink(missing_ok=True)
+        summary = run_finish(job_dir, on_event, stopped)
     size = float(summary["size"])
     if not math.isfinite(size) or size <= 0:
         raise PlatformFault("adapter_error", f"The imported model has no size ({size}).")

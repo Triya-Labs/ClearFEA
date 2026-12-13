@@ -462,10 +462,23 @@ describe("prepare jobs and the preparations history, through the API", () => {
     const row = await env.DB.prepare("SELECT type, target_id, params, machine_size FROM jobs WHERE id = ?").bind(queued.job.id).first<Row>();
     expect(row).toEqual({ type: "prepare", target_id: geometryId, params: JSON.stringify({ confirmedUnit: "mm", recipe: SPLIT, preview: true }), machine_size: null });
 
-    const job = await finishPrepare({ status: "succeeded", result: prepareResult(true) });
+    const job = await claim("prepare");
     expect(job.id).toBe(queued.job.id);
     expect(job.params).toEqual({ confirmedUnit: "mm", recipe: SPLIT, preview: true });
-    expect(job.transfers.map((t) => [t.name, t.direction])).toEqual([["model.step", "download"]]);
+    // The file, and the import's own topology.json, which says how the import read it (M20.26).
+    expect(job.transfers.map((t) => [t.name, t.direction])).toEqual([
+      ["model.step", "download"],
+      ["import.json", "download"],
+    ]);
+    const imported = new URL(job.transfers.find((t) => t.name === "import.json")?.url ?? "");
+    const read = await json<{ faces: unknown[] }>(await call("GET", imported.pathname + imported.search, { token: TOKEN }));
+    expect(read.faces).toHaveLength(6);
+    await json(
+      await call("POST", `/internal/jobs/${job.id}/complete`, {
+        json: { workerId: "w1", metering: { billableMs: 4200 }, status: "succeeded", result: prepareResult(true) },
+        token: TOKEN,
+      }),
+    );
 
     const done = answer(await json(await call("GET", `/api/geometries/${geometryId}/prepare-jobs/${job.id}`, { cookie: alice })));
     expect(done).toMatchObject({ preview: true, preparationId: null, result: prepareResult(true), job: { status: "succeeded" } });
@@ -487,6 +500,7 @@ describe("prepare jobs and the preparations history, through the API", () => {
     expect(job.params).toMatchObject({ sources: [{ preparationId: before.preparations[0]?.id, folder: null }] });
     expect(job.transfers.map((t) => [t.name, t.direction])).toEqual([
       ["model.step", "download"],
+      ["import.json", "download"],
       ["source-0.json", "download"],
       ["topology.json", "upload"],
       ["display.bin", "upload"],
