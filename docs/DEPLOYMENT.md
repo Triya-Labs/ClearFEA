@@ -425,7 +425,8 @@ Going back to a release from before setups were carried across preparations (M20
 | Automatic mesh repair (M20.9b, ADR-236) | `d8bc421` | Every mesh made since (its quality records the repair, Off included), every setup started since M20.9c (`b928206`), which starts with Automatic repair, and a setup that sets repair |
 | Leave loose faces out (M20.22, ADR-243) | `4f7215c` | A preparation that leaves the loose faces out (a step kind the older recipe does not have) |
 | Selections of mesh elements (M20.9c, ADR-245) | `b928206` | A setup with a saved selection of mesh elements |
-| Bond detection rules (M20.13a, ADR-249) | this release | Every geometry imported since whose bodies touch (its bonds carry `overlap`), every run made since (its setup carries the detection tolerance; a run with bonds, its result's counts per bond), and a setup whose bonds were found again |
+| Bond detection rules (M20.13a, ADR-249) | `97be318` | Every geometry imported since whose bodies touch (its bonds carry `overlap`), every run made since (its setup carries the detection tolerance; a run with bonds, its result's counts per bond), and a setup whose bonds were found again |
+| Proximity capture left out on a body over the limit (M20.25, ADR-248) | this release | A mesh made since on which proximity capture left gaps out or was off on a body (its quality's body rows carry `proximity`) |
 
 So go back past one of these only for as long as it takes to deploy a fixed release. Going back for good would need each such record changed by hand to the older shape first; no script does that for these. The setups that carry fingerprints (M20.3d, above) are the one case with a script.
 
