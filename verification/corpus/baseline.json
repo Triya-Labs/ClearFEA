@@ -1,6 +1,6 @@
 {
  "comment": "The engine corpus tier's baseline (SPEC 19.5, ADR-210 reading 4, ADR-241), written by `python -m harness.baseline --write` from the phase-end run named in `run`. A change that makes a row better is recorded by writing it again from a run that shows it.",
- "run": "https://github.com/Triya-Labs/ClearFEA/actions/runs/49015377675",
+ "run": "https://github.com/Triya-Labs/ClearFEA/actions/runs/49035722905",
  "rules": [
   "an import, preparation or mesh that was ok and no longer is, or that fails for another cause",
   "a body, face or edge count at import that changed",
@@ -23,8 +23,8 @@
    "mesh": "ok",
    "elements": 31716,
    "verdict": "pass",
-   "seconds": 7.7,
-   "light": "yes, 10 s"
+   "seconds": 9.5,
+   "light": "yes, 12 s"
   },
   "A/A02_cylinder_r25_h100.step": {
    "part": "A02",
@@ -36,8 +36,8 @@
    "mesh": "ok",
    "elements": 17699,
    "verdict": "pass",
-   "seconds": 7.2,
-   "light": "yes, 9 s"
+   "seconds": 8.7,
+   "light": "yes, 11 s"
   },
   "A/A03_sphere_r50.step": {
    "part": "A03",
@@ -49,8 +49,8 @@
    "mesh": "ok",
    "elements": 16814,
    "verdict": "pass",
-   "seconds": 6.9,
-   "light": "yes, 9 s"
+   "seconds": 8.8,
+   "light": "yes, 11 s"
   },
   "A/A04_tube_ri20_ro25_l200.step": {
    "part": "A04",
@@ -62,8 +62,8 @@
    "mesh": "ok",
    "elements": 8180,
    "verdict": "pass",
-   "seconds": 7.4,
-   "light": "yes, 9 s"
+   "seconds": 8.9,
+   "light": "yes, 11 s"
   },
   "A/A05_torus_R60_r10.step": {
    "part": "A05",
@@ -75,8 +75,8 @@
    "mesh": "ok",
    "elements": 2151,
    "verdict": "pass",
-   "seconds": 7.3,
-   "light": "yes, 9 s"
+   "seconds": 8.9,
+   "light": "yes, 11 s"
   },
   "A/A06_cantilever_200x20x20.step": {
    "part": "A06",
@@ -88,8 +88,8 @@
    "mesh": "ok",
    "elements": 2051,
    "verdict": "pass",
-   "seconds": 6.5,
-   "light": "yes, 8 s"
+   "seconds": 7.9,
+   "light": "yes, 10 s"
   },
   "B/B01_thin_plate_1mm_slot.step": {
    "part": "B01",
@@ -101,8 +101,8 @@
    "mesh": "ok",
    "elements": 68304,
    "verdict": "warn",
-   "seconds": 12.2,
-   "light": "yes, 14 s"
+   "seconds": 14.6,
+   "light": "yes, 17 s"
   },
   "B/B02_shelled_box_1p5.step": {
    "part": "B02",
@@ -114,8 +114,8 @@
    "mesh": "ok",
    "elements": 49559,
    "verdict": "warn",
-   "seconds": 10.3,
-   "light": "yes, 13 s"
+   "seconds": 12.3,
+   "light": "yes, 14 s"
   },
   "B/B03_block_tiny_fillet_chamfer.step": {
    "part": "B03",
@@ -127,8 +127,8 @@
    "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 24.7,
-   "light": "yes, 28 s"
+   "seconds": 31.1,
+   "light": "yes, 33 s"
   },
   "B/B04_plate_pinhole_sliver.step": {
    "part": "B04",
@@ -140,8 +140,8 @@
    "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 36.0,
-   "light": "yes, 38 s"
+   "seconds": 43.0,
+   "light": "yes, 46 s"
   },
   "B/B05_selection_fixture.step": {
    "part": "B05",
@@ -153,8 +153,8 @@
    "mesh": "ok",
    "elements": 26006,
    "verdict": "pass",
-   "seconds": 10.2,
-   "light": "yes, 12 s"
+   "seconds": 11.6,
+   "light": "yes, 14 s"
   },
   "C/C01_stack_touching.step": {
    "part": "C01",
@@ -166,8 +166,8 @@
    "mesh": "ok",
    "elements": 24978,
    "verdict": "pass",
-   "seconds": 8.4,
-   "light": "yes, 10 s"
+   "seconds": 9.7,
+   "light": "yes, 12 s"
   },
   "C/C02_overlap_2mm.step": {
    "part": "C02",
@@ -179,8 +179,8 @@
    "mesh": "ok",
    "elements": 25114,
    "verdict": "pass",
-   "seconds": 8.0,
-   "light": "yes, 10 s"
+   "seconds": 9.8,
+   "light": "yes, 12 s"
   },
   "C/C03_gaps_0p05_and_0p5.step": {
    "part": "C03",
@@ -192,8 +192,8 @@
    "mesh": "ok",
    "elements": 14089,
    "verdict": "pass",
-   "seconds": 7.3,
-   "light": "yes, 9 s"
+   "seconds": 8.9,
+   "light": "yes, 11 s"
   },
   "C/C04_groups_tie_3body.step": {
    "part": "C04",
@@ -205,8 +205,8 @@
    "mesh": "ok",
    "elements": 8507,
    "verdict": "pass",
-   "seconds": 7.3,
-   "light": "yes, 9 s"
+   "seconds": 8.9,
+   "light": "yes, 11 s"
   },
   "C/C05_pin_in_hole_clearance.step": {
    "part": "C05",
@@ -218,8 +218,8 @@
    "mesh": "ok",
    "elements": 8732,
    "verdict": "pass",
-   "seconds": 7.1,
-   "light": "yes, 9 s"
+   "seconds": 8.6,
+   "light": "yes, 11 s"
   },
   "D/D01_bar_format_parity.step": {
    "part": "D01",
@@ -231,8 +231,8 @@
    "mesh": "ok",
    "elements": 3842,
    "verdict": "pass",
-   "seconds": 6.6,
-   "light": "yes, 9 s"
+   "seconds": 8.0,
+   "light": "yes, 10 s"
   },
   "D/D02_cube_in_inches.step": {
    "part": "D02",
@@ -244,8 +244,8 @@
    "mesh": "ok",
    "elements": 31826,
    "verdict": "pass",
-   "seconds": 7.8,
-   "light": "yes, 10 s"
+   "seconds": 9.4,
+   "light": "yes, 12 s"
   },
   "D/D03_cube_in_metres.step": {
    "part": "D03",
@@ -257,8 +257,8 @@
    "mesh": "ok",
    "elements": 31716,
    "verdict": "pass",
-   "seconds": 7.8,
-   "light": "yes, 10 s"
+   "seconds": 9.4,
+   "light": "yes, 11 s"
   },
   "D/D04_open_shell_box.step": {
    "part": "D04",
@@ -270,7 +270,7 @@
    "mesh": null,
    "elements": null,
    "verdict": null,
-   "seconds": 1.0,
+   "seconds": 1.2,
    "light": "yes, 2 s"
   },
   "E/E01_bracket_hole_moved.v1.step": {
@@ -283,8 +283,8 @@
    "mesh": "ok",
    "elements": 5665,
    "verdict": "pass",
-   "seconds": 7.2,
-   "light": "yes, 9 s"
+   "seconds": 8.8,
+   "light": "yes, 10 s"
   },
   "E/E01_bracket_hole_moved.v2.step": {
    "part": "E01",
@@ -296,8 +296,8 @@
    "mesh": "ok",
    "elements": 5666,
    "verdict": "pass",
-   "seconds": 7.1,
-   "light": "yes, 9 s"
+   "seconds": 8.6,
+   "light": "yes, 10 s"
   },
   "E/E02_assembly_reordered.v1.step": {
    "part": "E02",
@@ -309,8 +309,8 @@
    "mesh": "ok",
    "elements": 5516,
    "verdict": "pass",
-   "seconds": 6.8,
-   "light": "yes, 9 s"
+   "seconds": 8.3,
+   "light": "yes, 10 s"
   },
   "E/E02_assembly_reordered.v2.step": {
    "part": "E02",
@@ -322,8 +322,8 @@
    "mesh": "ok",
    "elements": 5481,
    "verdict": "pass",
-   "seconds": 6.9,
-   "light": "yes, 9 s"
+   "seconds": 8.3,
+   "light": "yes, 10 s"
   },
   "E/E03_bracket_mm_vs_in.v1.step": {
    "part": "E03",
@@ -335,8 +335,8 @@
    "mesh": "ok",
    "elements": 5753,
    "verdict": "pass",
-   "seconds": 6.9,
-   "light": "yes, 9 s"
+   "seconds": 8.5,
+   "light": "yes, 10 s"
   },
   "E/E03_bracket_mm_vs_in.v2.step": {
    "part": "E03",
@@ -348,8 +348,8 @@
    "mesh": "ok",
    "elements": 5657,
    "verdict": "pass",
-   "seconds": 6.9,
-   "light": "yes, 9 s"
+   "seconds": 8.3,
+   "light": "yes, 10 s"
   },
   "E/E04_block_fillet_added.v1.step": {
    "part": "E04",
@@ -361,7 +361,7 @@
    "mesh": "ok",
    "elements": 19150,
    "verdict": "pass",
-   "seconds": 7.5,
+   "seconds": 8.9,
    "light": "yes, 10 s"
   },
   "E/E04_block_fillet_added.v2.step": {
@@ -374,7 +374,7 @@
    "mesh": "ok",
    "elements": 18595,
    "verdict": "pass",
-   "seconds": 7.5,
+   "seconds": 9.0,
    "light": "yes, 10 s"
   },
   "F/F01_self_intersecting.step": {
@@ -387,8 +387,8 @@
    "mesh": "refused: mesher_failed",
    "elements": null,
    "verdict": null,
-   "seconds": 6.6,
-   "light": "yes, 8 s"
+   "seconds": 7.9,
+   "light": "yes, 9 s"
   },
   "F/F02_edge_contact_nonmanifold.step": {
    "part": "F02",
@@ -400,8 +400,8 @@
    "mesh": "ok",
    "elements": 12713,
    "verdict": "pass",
-   "seconds": 7.5,
-   "light": "yes, 9 s"
+   "seconds": 8.8,
+   "light": "yes, 10 s"
   },
   "F/F03_perforated_block_100.step": {
    "part": "F03",
@@ -413,8 +413,8 @@
    "mesh": "ok",
    "elements": 809553,
    "verdict": "warn",
-   "seconds": 155.0,
-   "light": "yes, 156 s"
+   "seconds": 189.7,
+   "light": "yes, 172 s"
   },
   "F/F04_needle_1000_to_1.step": {
    "part": "F04",
@@ -426,7 +426,7 @@
    "mesh": "ok",
    "elements": 12096,
    "verdict": "pass",
-   "seconds": 7.7,
+   "seconds": 9.5,
    "light": "yes, 10 s"
   },
   "F/F05_corrupt_inputs.zero.step": {
@@ -452,7 +452,7 @@
    "mesh": null,
    "elements": null,
    "verdict": null,
-   "seconds": 0.9,
+   "seconds": 1.1,
    "light": "yes, 2 s"
   },
   "F/F05_corrupt_inputs.png.step": {
@@ -478,8 +478,8 @@
    "mesh": "ok",
    "elements": 2979,
    "verdict": "fail",
-   "seconds": 6.7,
-   "light": "yes, 9 s"
+   "seconds": 8.3,
+   "light": "yes, 10 s"
   },
   "G/G03_block_strip_faces.step": {
    "part": "G03",
@@ -491,8 +491,8 @@
    "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 22.6,
-   "light": "yes, 24 s"
+   "seconds": 27.2,
+   "light": "yes, 27 s"
   },
   "G/G01_instanced_assembly.step": {
    "part": "G01",
@@ -504,8 +504,8 @@
    "mesh": "ok",
    "elements": 62522,
    "verdict": "warn",
-   "seconds": 24.7,
-   "light": "yes, 30 s"
+   "seconds": 27.7,
+   "light": "yes, 32 s"
   },
   "G/G02_block_defeature_fixture.step": {
    "part": "G02",
@@ -517,8 +517,8 @@
    "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 34.7,
-   "light": "yes, 36 s"
+   "seconds": 42.8,
+   "light": "yes, 42 s"
   },
   "H/H01_stepped_shaft.step": {
    "part": "H01",
@@ -530,8 +530,8 @@
    "mesh": "ok",
    "elements": 5101,
    "verdict": "pass",
-   "seconds": 6.8,
-   "light": "yes, 9 s"
+   "seconds": 8.3,
+   "light": "yes, 10 s"
   },
   "H/H02_flange_hub_bolt_holes.step": {
    "part": "H02",
@@ -543,8 +543,8 @@
    "mesh": "ok",
    "elements": 12309,
    "verdict": "warn",
-   "seconds": 8.2,
-   "light": "yes, 10 s"
+   "seconds": 9.7,
+   "light": "yes, 12 s"
   },
   "H/H03_l_bracket_holes_both_legs.step": {
    "part": "H03",
@@ -556,8 +556,8 @@
    "mesh": "ok",
    "elements": 8084,
    "verdict": "pass",
-   "seconds": 7.2,
-   "light": "yes, 9 s"
+   "seconds": 8.7,
+   "light": "yes, 10 s"
   },
   "H/H04_t_bracket.step": {
    "part": "H04",
@@ -569,8 +569,8 @@
    "mesh": "ok",
    "elements": 7590,
    "verdict": "pass",
-   "seconds": 7.2,
-   "light": "yes, 9 s"
+   "seconds": 8.7,
+   "light": "yes, 11 s"
   },
   "H/H05_ribbed_plate.step": {
    "part": "H05",
@@ -582,8 +582,8 @@
    "mesh": "ok",
    "elements": 5226,
    "verdict": "warn",
-   "seconds": 7.2,
-   "light": "yes, 9 s"
+   "seconds": 8.6,
+   "light": "yes, 10 s"
   },
   "H/H06_tapered_ring.step": {
    "part": "H06",
@@ -595,8 +595,8 @@
    "mesh": "ok",
    "elements": 9314,
    "verdict": "pass",
-   "seconds": 6.8,
-   "light": "yes, 9 s"
+   "seconds": 8.2,
+   "light": "yes, 10 s"
   },
   "H/H07_plate_side_boss.step": {
    "part": "H07",
@@ -608,8 +608,8 @@
    "mesh": "ok",
    "elements": 51534,
    "verdict": "pass",
-   "seconds": 9.9,
-   "light": "yes, 12 s"
+   "seconds": 11.9,
+   "light": "yes, 14 s"
   },
   "I/I01_block_knife_edge.step": {
    "part": "I01",
@@ -621,8 +621,8 @@
    "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 24.5,
-   "light": "yes, 27 s"
+   "seconds": 29.5,
+   "light": "yes, 31 s"
   },
   "I/I02_overlapping_faces.step": {
    "part": "I02",
@@ -634,8 +634,8 @@
    "mesh": "refused: mesher_failed",
    "elements": null,
    "verdict": null,
-   "seconds": 6.1,
-   "light": "yes, 8 s"
+   "seconds": 7.6,
+   "light": "yes, 10 s"
   },
   "J/J01_enclosure_lip_holes.step": {
    "part": "J01",
@@ -647,8 +647,8 @@
    "mesh": "ok",
    "elements": 94180,
    "verdict": "warn",
-   "seconds": 15.0,
-   "light": "yes, 17 s"
+   "seconds": 18.4,
+   "light": "yes, 19 s"
   },
   "J/J02_ribbed_bracket_holes.step": {
    "part": "J02",
@@ -660,8 +660,8 @@
    "mesh": "ok",
    "elements": 12599,
    "verdict": "warn",
-   "seconds": 8.3,
-   "light": "yes, 10 s"
+   "seconds": 9.7,
+   "light": "yes, 11 s"
   },
   "J/J03_tube_end_plate.step": {
    "part": "J03",
@@ -673,8 +673,8 @@
    "mesh": "ok",
    "elements": 123781,
    "verdict": "warn",
-   "seconds": 20.0,
-   "light": "yes, 22 s"
+   "seconds": 24.4,
+   "light": "yes, 24 s"
   },
   "J/J07_bolted_flange_pair.step": {
    "part": "J07",
@@ -686,8 +686,8 @@
    "mesh": "ok",
    "elements": 98060,
    "verdict": "warn",
-   "seconds": 43.5,
-   "light": "yes, 50 s"
+   "seconds": 48.6,
+   "light": "yes, 52 s"
   },
   "J/J04_stepped_tapered_plate.step": {
    "part": "J04",
@@ -699,8 +699,8 @@
    "mesh": "ok",
    "elements": 190817,
    "verdict": "pass",
-   "seconds": 21.8,
-   "light": "yes, 23 s"
+   "seconds": 26.4,
+   "light": "yes, 26 s"
   },
   "J/J05_hopper_collar.step": {
    "part": "J05",
@@ -712,8 +712,8 @@
    "mesh": "ok",
    "elements": 53524,
    "verdict": "warn",
-   "seconds": 11.6,
-   "light": "yes, 13 s"
+   "seconds": 13.2,
+   "light": "yes, 14 s"
   },
   "J/J06_plate_frame_boss.step": {
    "part": "J06",
@@ -725,8 +725,8 @@
    "mesh": "ok",
    "elements": 10846,
    "verdict": "warn",
-   "seconds": 7.8,
-   "light": "yes, 9 s"
+   "seconds": 9.1,
+   "light": "yes, 10 s"
   }
  },
  "pilot": {
@@ -737,10 +737,10 @@
    "faces": 739,
    "edges": 2091,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
+   "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 120.9
+   "seconds": 351.3
   },
   "krc_actuator.step": {
    "part": "krc_actuator",
@@ -764,7 +764,7 @@
    "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 99.4
+   "seconds": 128.0
   },
   "knight.step": {
    "part": "knight",
@@ -773,10 +773,10 @@
    "faces": 28,
    "edges": 62,
    "preparation": "ok",
-   "mesh": "fault: handover_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 67.5
+   "mesh": "ok",
+   "elements": 94085,
+   "verdict": "fail",
+   "seconds": 75.4
   },
   "foxtrot_abstract_pca.step": {
    "part": "foxtrot_abstract_pca",
@@ -788,7 +788,7 @@
    "mesh": "ok",
    "elements": 51273,
    "verdict": "warn",
-   "seconds": 12.2
+   "seconds": 12.5
   },
   "foxtrot_cube_hole.step": {
    "part": "foxtrot_cube_hole",
@@ -797,10 +797,10 @@
    "faces": 7,
    "edges": 15,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 6.0
+   "mesh": "ok",
+   "elements": 21669,
+   "verdict": "pass",
+   "seconds": 9.0
   },
   "heatsink_w50_l100.step": {
    "part": "heatsink_w50_l100",
@@ -812,7 +812,7 @@
    "mesh": "ok",
    "elements": 70244,
    "verdict": "warn",
-   "seconds": 19.6
+   "seconds": 20.3
   },
   "gt2_pulley_20t.step": {
    "part": "gt2_pulley_20t",
@@ -824,7 +824,7 @@
    "mesh": "ok",
    "elements": 16336,
    "verdict": "warn",
-   "seconds": 9.9
+   "seconds": 10.5
   },
   "chess_bishop.step": {
    "part": "chess_bishop",
@@ -833,10 +833,10 @@
    "faces": 28,
    "edges": 65,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
+   "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 42.5
+   "seconds": 117.8
   },
   "chess_king.step": {
    "part": "chess_king",
@@ -845,10 +845,10 @@
    "faces": 33,
    "edges": 63,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 24.0
+   "mesh": "ok",
+   "elements": 88015,
+   "verdict": "fail",
+   "seconds": 40.9
   },
   "chess_pawn.step": {
    "part": "chess_pawn",
@@ -860,7 +860,7 @@
    "mesh": "ok",
    "elements": 69246,
    "verdict": "fail",
-   "seconds": 38.0
+   "seconds": 43.2
   },
   "chess_rook.step": {
    "part": "chess_rook",
@@ -869,10 +869,10 @@
    "faces": 41,
    "edges": 111,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 16.2
+   "mesh": "ok",
+   "elements": 37437,
+   "verdict": "fail",
+   "seconds": 25.2
   },
   "foxtrot_cuboid.step": {
    "part": "foxtrot_cuboid",
@@ -884,7 +884,7 @@
    "mesh": "ok",
    "elements": 18822,
    "verdict": "pass",
-   "seconds": 8.0
+   "seconds": 8.6
   },
   "so101_base.step": {
    "part": "so101_base",
@@ -893,10 +893,10 @@
    "faces": 572,
    "edges": 1736,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
+   "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 42.3
+   "seconds": 290.7
   },
   "so101_base_motor_holder.step": {
    "part": "so101_base_motor_holder",
@@ -905,10 +905,10 @@
    "faces": 173,
    "edges": 407,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 41.7
+   "mesh": "ok",
+   "elements": 736119,
+   "verdict": "fail",
+   "seconds": 140.0
   },
   "so101_moving_jaw.step": {
    "part": "so101_moving_jaw",
@@ -917,10 +917,10 @@
    "faces": 189,
    "edges": 501,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 58.6
+   "mesh": "ok",
+   "elements": 285566,
+   "verdict": "fail",
+   "seconds": 186.9
   },
   "so101_wrist_roll_follower.step": {
    "part": "so101_wrist_roll_follower",
@@ -929,10 +929,10 @@
    "faces": 237,
    "edges": 655,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 85.0
+   "mesh": "ok",
+   "elements": 372721,
+   "verdict": "fail",
+   "seconds": 247.2
   },
   "so101_handle.step": {
    "part": "so101_handle",
@@ -941,10 +941,10 @@
    "faces": 34,
    "edges": 84,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 45.9
+   "mesh": "ok",
+   "elements": 49050,
+   "verdict": "warn",
+   "seconds": 69.6
   },
   "so101_trigger.step": {
    "part": "so101_trigger",
@@ -953,10 +953,10 @@
    "faces": 83,
    "edges": 199,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 20.5
+   "mesh": "ok",
+   "elements": 52092,
+   "verdict": "fail",
+   "seconds": 49.8
   },
   "so101_wrist_roll_leader.step": {
    "part": "so101_wrist_roll_leader",
@@ -965,10 +965,10 @@
    "faces": 178,
    "edges": 487,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 20.8
+   "mesh": "ok",
+   "elements": 261544,
+   "verdict": "warn",
+   "seconds": 61.8
   },
   "so101_motor_holder_base.step": {
    "part": "so101_motor_holder_base",
@@ -977,10 +977,10 @@
    "faces": 204,
    "edges": 556,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
+   "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 27.6
+   "seconds": 98.5
   },
   "so101_motor_holder_wrist.step": {
    "part": "so101_motor_holder_wrist",
@@ -989,10 +989,10 @@
    "faces": 182,
    "edges": 512,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 33.0
+   "mesh": "ok",
+   "elements": 902488,
+   "verdict": "fail",
+   "seconds": 153.8
   },
   "so101_rotation_pitch.step": {
    "part": "so101_rotation_pitch",
@@ -1004,7 +1004,7 @@
    "mesh": "ok",
    "elements": 331848,
    "verdict": "fail",
-   "seconds": 72.4
+   "seconds": 78.1
   },
   "so101_assembly.step": {
    "part": "so101_assembly",
@@ -1016,7 +1016,7 @@
    "mesh": null,
    "elements": null,
    "verdict": null,
-   "seconds": 35.8
+   "seconds": 38.7
   },
   "so101_seeed_plate.step": {
    "part": "so101_seeed_plate",
@@ -1028,7 +1028,7 @@
    "mesh": "ok",
    "elements": 32744,
    "verdict": "warn",
-   "seconds": 13.7
+   "seconds": 15.1
   },
   "so101_under_arm.step": {
    "part": "so101_under_arm",
@@ -1037,10 +1037,10 @@
    "faces": 295,
    "edges": 798,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 54.1
+   "mesh": "ok",
+   "elements": 262424,
+   "verdict": "fail",
+   "seconds": 104.0
   },
   "so101_upper_arm.step": {
    "part": "so101_upper_arm",
@@ -1049,10 +1049,10 @@
    "faces": 326,
    "edges": 916,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 27.9
+   "mesh": "ok",
+   "elements": 531772,
+   "verdict": "fail",
+   "seconds": 115.8
   },
   "so101_waveshare_plate.step": {
    "part": "so101_waveshare_plate",
@@ -1064,7 +1064,7 @@
    "mesh": "ok",
    "elements": 9599,
    "verdict": "warn",
-   "seconds": 10.6
+   "seconds": 11.4
   },
   "so101_wrist_roll_pitch.step": {
    "part": "so101_wrist_roll_pitch",
@@ -1076,7 +1076,7 @@
    "mesh": null,
    "elements": null,
    "verdict": null,
-   "seconds": 2.6
+   "seconds": 2.9
   },
   "so_4040_base_mount.step": {
    "part": "so_4040_base_mount",
@@ -1085,10 +1085,10 @@
    "faces": 178,
    "edges": 387,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
+   "mesh": "refused: mesher_failed",
    "elements": null,
    "verdict": null,
-   "seconds": 42.4
+   "seconds": 61.0
   },
   "so_camera_wrist_mount.step": {
    "part": "so_camera_wrist_mount",
@@ -1100,7 +1100,7 @@
    "mesh": "ok",
    "elements": 74543,
    "verdict": "warn",
-   "seconds": 24.5
+   "seconds": 26.0
   },
   "so_d405_holder.step": {
    "part": "so_d405_holder",
@@ -1109,10 +1109,10 @@
    "faces": 286,
    "edges": 801,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 67.2
+   "mesh": "ok",
+   "elements": 503485,
+   "verdict": "warn",
+   "seconds": 210.2
   },
   "so_plug_camera_mount.step": {
    "part": "so_plug_camera_mount",
@@ -1121,38 +1121,38 @@
    "faces": 125,
    "edges": 313,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 43.9
+   "mesh": "ok",
+   "elements": 701354,
+   "verdict": "fail",
+   "seconds": 134.7
   },
   "odri_pulley_center.step": {
    "part": "odri_pulley_center",
-   "import": "refused: unit_unreadable",
-   "bodies": null,
-   "faces": null,
-   "edges": null,
-   "preparation": null,
-   "mesh": null,
-   "elements": null,
-   "verdict": null,
-   "seconds": 0.0
+   "import": "ok",
+   "bodies": 1,
+   "faces": 76,
+   "edges": 208,
+   "preparation": "ok",
+   "mesh": "ok",
+   "elements": 100819,
+   "verdict": "warn",
+   "seconds": 29.4
   },
   "odri_pulley_motor.step": {
    "part": "odri_pulley_motor",
-   "import": "refused: unit_unreadable",
-   "bodies": null,
-   "faces": null,
-   "edges": null,
-   "preparation": null,
-   "mesh": null,
-   "elements": null,
-   "verdict": null,
-   "seconds": 0.0
+   "import": "ok",
+   "bodies": 1,
+   "faces": 65,
+   "edges": 187,
+   "preparation": "ok",
+   "mesh": "ok",
+   "elements": 26357,
+   "verdict": "warn",
+   "seconds": 15.4
   },
   "odri_biped_6dof.step": {
    "part": "odri_biped_6dof",
-   "import": "refused: unit_unreadable",
+   "import": "fault: handover_mismatch",
    "bodies": null,
    "faces": null,
    "edges": null,
@@ -1160,43 +1160,43 @@
    "mesh": null,
    "elements": null,
    "verdict": null,
-   "seconds": 3.9
+   "seconds": 80.4
   },
   "odri_foot_structure.step": {
    "part": "odri_foot_structure",
-   "import": "refused: unit_unreadable",
-   "bodies": null,
-   "faces": null,
-   "edges": null,
-   "preparation": null,
-   "mesh": null,
+   "import": "ok",
+   "bodies": 1,
+   "faces": 237,
+   "edges": 627,
+   "preparation": "ok",
+   "mesh": "fault: handover_mismatch",
    "elements": null,
    "verdict": null,
-   "seconds": 0.1
+   "seconds": 78.2
   },
   "odri_lower_leg_base.step": {
    "part": "odri_lower_leg_base",
-   "import": "refused: unit_unreadable",
-   "bodies": null,
-   "faces": null,
-   "edges": null,
-   "preparation": null,
-   "mesh": null,
-   "elements": null,
-   "verdict": null,
-   "seconds": 0.1
+   "import": "ok",
+   "bodies": 1,
+   "faces": 329,
+   "edges": 830,
+   "preparation": "ok",
+   "mesh": "ok",
+   "elements": 264416,
+   "verdict": "fail",
+   "seconds": 194.0
   },
   "odri_lower_leg_fork.step": {
    "part": "odri_lower_leg_fork",
-   "import": "refused: unit_unreadable",
-   "bodies": null,
-   "faces": null,
-   "edges": null,
-   "preparation": null,
-   "mesh": null,
-   "elements": null,
-   "verdict": null,
-   "seconds": 0.1
+   "import": "ok",
+   "bodies": 1,
+   "faces": 118,
+   "edges": 313,
+   "preparation": "ok",
+   "mesh": "ok",
+   "elements": 34229,
+   "verdict": "fail",
+   "seconds": 39.1
   },
   "fc_duct_circular_reduction.step": {
    "part": "fc_duct_circular_reduction",
@@ -1208,7 +1208,7 @@
    "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 201.3
+   "seconds": 199.2
   },
   "fc_duct_circular_bend_reduction.step": {
    "part": "fc_duct_circular_bend_reduction",
@@ -1220,7 +1220,7 @@
    "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 177.6
+   "seconds": 172.9
   },
   "fc_duct_chamfered_rect_bend.step": {
    "part": "fc_duct_chamfered_rect_bend",
@@ -1232,7 +1232,7 @@
    "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 97.2
+   "seconds": 95.8
   },
   "fc_duct_extended_rect_bend.step": {
    "part": "fc_duct_extended_rect_bend",
@@ -1241,10 +1241,10 @@
    "faces": 76,
    "edges": 182,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
+   "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 13.9
+   "seconds": 155.0
   },
   "fc_duct_radius_elbow_transition.step": {
    "part": "fc_duct_radius_elbow_transition",
@@ -1256,7 +1256,7 @@
    "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 205.0
+   "seconds": 223.7
   },
   "fc_duct_rect_reduction.step": {
    "part": "fc_duct_rect_reduction",
@@ -1268,7 +1268,7 @@
    "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 106.3
+   "seconds": 110.1
   },
   "fc_duct_rect_circular_bend.step": {
    "part": "fc_duct_rect_circular_bend",
@@ -1280,7 +1280,7 @@
    "mesh": null,
    "elements": null,
    "verdict": null,
-   "seconds": 1.0
+   "seconds": 1.2
   },
   "fc_duct_square_round_transition.step": {
    "part": "fc_duct_square_round_transition",
@@ -1292,7 +1292,7 @@
    "mesh": null,
    "elements": null,
    "verdict": null,
-   "seconds": 2.0
+   "seconds": 2.3
   },
   "fc_flange_dn15_fig130.step": {
    "part": "fc_flange_dn15_fig130",
@@ -1301,10 +1301,10 @@
    "faces": 10,
    "edges": 30,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 7.5
+   "mesh": "ok",
+   "elements": 10237,
+   "verdict": "warn",
+   "seconds": 11.3
   },
   "fc_flange_dn15_stamped.step": {
    "part": "fc_flange_dn15_stamped",
@@ -1316,7 +1316,7 @@
    "mesh": "ok",
    "elements": 190977,
    "verdict": "warn",
-   "seconds": 67.7
+   "seconds": 74.5
   },
   "fc_pvc_elbow_32.step": {
    "part": "fc_pvc_elbow_32",
@@ -1328,7 +1328,7 @@
    "mesh": "ok",
    "elements": 144464,
    "verdict": "warn",
-   "seconds": 57.9
+   "seconds": 63.0
   },
   "fc_pvc_tee_32.step": {
    "part": "fc_pvc_tee_32",
@@ -1337,10 +1337,10 @@
    "faces": 25,
    "edges": 49,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 7.7
+   "mesh": "ok",
+   "elements": 88229,
+   "verdict": "warn",
+   "seconds": 23.0
   },
   "fc_water_tank_500l_flat.step": {
    "part": "fc_water_tank_500l_flat",
@@ -1352,7 +1352,7 @@
    "mesh": "ok",
    "elements": 17879,
    "verdict": "warn",
-   "seconds": 9.7
+   "seconds": 11.0
   },
   "fc_water_tank_500l.step": {
    "part": "fc_water_tank_500l",
@@ -1364,7 +1364,7 @@
    "mesh": "ok",
    "elements": 244957,
    "verdict": "warn",
-   "seconds": 32.1
+   "seconds": 36.5
   },
   "fc_racor.step": {
    "part": "fc_racor",
@@ -1373,10 +1373,10 @@
    "faces": 37,
    "edges": 85,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 27.3
+   "mesh": "ok",
+   "elements": 566629,
+   "verdict": "warn",
+   "seconds": 95.3
   },
   "fc_corner_bracket_2020.step": {
    "part": "fc_corner_bracket_2020",
@@ -1388,7 +1388,7 @@
    "mesh": "ok",
    "elements": 13779,
    "verdict": "pass",
-   "seconds": 11.2
+   "seconds": 12.2
   },
   "fc_kfl08.step": {
    "part": "fc_kfl08",
@@ -1397,10 +1397,10 @@
    "faces": 324,
    "edges": 729,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 340.3
+   "mesh": "ok",
+   "elements": 803547,
+   "verdict": "warn",
+   "seconds": 563.5
   },
   "fc_kp08.step": {
    "part": "fc_kp08",
@@ -1409,10 +1409,10 @@
    "faces": 332,
    "edges": 767,
    "preparation": "ok",
-   "mesh": "fault: topology_mismatch",
-   "elements": null,
-   "verdict": null,
-   "seconds": 279.4
+   "mesh": "ok",
+   "elements": 567552,
+   "verdict": "warn",
+   "seconds": 463.6
   },
   "fc_shf08.step": {
    "part": "fc_shf08",
@@ -1424,7 +1424,7 @@
    "mesh": "ok",
    "elements": 36103,
    "verdict": "warn",
-   "seconds": 13.0
+   "seconds": 13.9
   },
   "fc_sk08.step": {
    "part": "fc_sk08",
@@ -1436,7 +1436,7 @@
    "mesh": "ok",
    "elements": 107794,
    "verdict": "warn",
-   "seconds": 18.8
+   "seconds": 19.4
   },
   "fc_blower_50.step": {
    "part": "fc_blower_50",
@@ -1448,7 +1448,7 @@
    "mesh": "ok",
    "elements": 379510,
    "verdict": "warn",
-   "seconds": 85.1
+   "seconds": 94.0
   },
   "fc_fan_40.step": {
    "part": "fc_fan_40",
@@ -1460,7 +1460,7 @@
    "mesh": "refused: mesh_too_large",
    "elements": null,
    "verdict": null,
-   "seconds": 271.3
+   "seconds": 325.4
   },
   "fc_fan_50.step": {
    "part": "fc_fan_50",
@@ -1472,41 +1472,41 @@
    "mesh": "ok",
    "elements": 396681,
    "verdict": "warn",
-   "seconds": 99.0
+   "seconds": 108.5
   }
  },
  "pilot_engine": {
   "figure": {
-   "solvable": 47,
+   "solvable": 48,
    "models": 62,
    "imported": 62,
-   "meshed": 47,
-   "deck_valid": 47,
+   "meshed": 49,
+   "deck_valid": 48,
    "verdicts": {
-    "pass": 10,
+    "pass": 11,
     "warn": 37,
-    "fail": 0
+    "fail": 1
    },
    "by_category": {
     "bolted_assembly": "0 of 3",
     "bracket": "9 of 9",
     "casting": "3 of 5",
     "general": "22 of 26",
-    "impeller": "3 of 4",
+    "impeller": "4 of 4",
     "pressure": "6 of 7",
     "sheet_metal": "4 of 8"
    }
   },
   "models": {
    "impeller_gmn50": {
-    "solvable": false,
-    "verdict": null,
-    "why": "mesh: no result (exit code -11): Warning : Boolean fragments skipped - too few arguments"
+    "solvable": true,
+    "verdict": "warn",
+    "why": ""
    },
    "krc_actuator": {
     "solvable": false,
     "verdict": null,
-    "why": "mesh: Body '\u30dc\u30fc\u30c9 (4)' (volume 171) estimated at 1,611,520 tetrahedra (2,336,704 nodes) exceeds the per-part element cap of 500,000 tetrahedra (725,000 nodes). Its smal"
+    "why": "mesh: Body '\u30dc\u30fc\u30c9 (4)' (volume 171) estimated at 1,611,459 tetrahedra (2,336,615 nodes) exceeds the per-part element cap of 500,000 tetrahedra (725,000 nodes). Its smal"
    },
    "chess_clock": {
     "solvable": true,
@@ -1576,7 +1576,7 @@
    "so101_moving_jaw": {
     "solvable": false,
     "verdict": null,
-    "why": "mesh: no result (exit code -11): Warning : Boolean fragments skipped - too few arguments"
+    "why": "mesh: Volume meshing failed: PLC Error:  A segment and a facet intersect at point"
    },
    "so101_wrist_roll_follower": {
     "solvable": true,
@@ -1596,7 +1596,7 @@
    "so101_wrist_roll_leader": {
     "solvable": false,
     "verdict": null,
-    "why": "mesh: Volume meshing failed: PLC Error:  A segment and a facet intersect at point"
+    "why": "mesh: no result (exit code -11): Warning : Boolean fragments skipped - too few arguments"
    },
    "so101_motor_holder_base": {
     "solvable": true,
@@ -1635,7 +1635,7 @@
    },
    "so101_waveshare_plate": {
     "solvable": true,
-    "verdict": "warn",
+    "verdict": "pass",
     "why": ""
    },
    "so101_wrist_roll_pitch": {
@@ -1701,7 +1701,7 @@
    "fc_duct_circular_bend_reduction": {
     "solvable": false,
     "verdict": null,
-    "why": "mesh: Volume meshing failed: Invalid boundary mesh (overlapping facets) on surface 1 surface 2"
+    "why": "mesh: no result (exit code -11): exit code -11"
    },
    "fc_duct_chamfered_rect_bend": {
     "solvable": true,
@@ -1716,7 +1716,7 @@
    "fc_duct_radius_elbow_transition": {
     "solvable": false,
     "verdict": null,
-    "why": "mesh: Volume meshing failed: PLC Error:  A segment and a facet intersect at point"
+    "why": "mesh: no result (exit code -11): Warning : Fragments - BOPAlgo_AlertTooSmallEdge BOPAlgo_AlertTooSmallEdge BOPAlgo_AlertTooSmallEdge BOPAlgo_AlertTooSmallEdge BOPAlgo"
    },
    "fc_duct_rect_reduction": {
     "solvable": true,
@@ -1731,7 +1731,7 @@
    "fc_duct_square_round_transition": {
     "solvable": false,
     "verdict": null,
-    "why": "mesh: no result (exit code -11): exit code -11"
+    "why": "mesh: Volume meshing failed: PLC Error:  A segment and a facet intersect at point"
    },
    "fc_flange_dn15_fig130": {
     "solvable": true,
@@ -1780,8 +1780,8 @@
    },
    "fc_kp08": {
     "solvable": false,
-    "verdict": null,
-    "why": "mesh: no result (exit code -11): Warning : 160 elements remain invalid in surface 49"
+    "verdict": "fail",
+    "why": "deck: coincident_nodes, coincident_nodes_vs_summary"
    },
    "fc_shf08": {
     "solvable": true,

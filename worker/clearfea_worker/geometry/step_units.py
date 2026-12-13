@@ -106,17 +106,17 @@ def _length_unit(ref: int, inst: dict[int, str], depth: int = 0) -> LengthUnit |
     rhs = inst.get(ref, "")
     if "LENGTH_UNIT" not in rhs or depth > 4:
         return None
-    si = re.search(r"SI_UNIT\(\s*(\$|\.(\w+)\.)\s*,\s*\.METRE\.\s*\)", rhs)
+    si = re.search(r"SI_UNIT\s*\(\s*(\$|\.(\w+)\.)\s*,\s*\.METRE\.\s*\)", rhs)
     if si:
         prefix = si.group(2)
         declared = f"SI_UNIT({si.group(1)},.METRE.)"
         return LengthUnit(_SI_PREFIX_SYMBOL.get(prefix), declared)
-    conv = re.search(r"CONVERSION_BASED_UNIT\(\s*'([^']*)'\s*,\s*#(\d+)\s*\)", rhs)
+    conv = re.search(r"CONVERSION_BASED_UNIT\s*\(\s*'([^']*)'\s*,\s*#(\d+)\s*\)", rhs)
     if conv:
         name = conv.group(1)
         factor = None
         measure = inst.get(int(conv.group(2)), "")
-        m = re.search(r"LENGTH_MEASURE\(\s*([-+0-9.Ee]+)\s*\)\s*,\s*#(\d+)", measure)
+        m = re.search(r"LENGTH_MEASURE\s*\(\s*([-+0-9.Ee]+)\s*\)\s*,\s*#(\d+)", measure)
         if m:
             base = _length_unit(int(m.group(2)), inst, depth + 1)
             if base and base.symbol:
