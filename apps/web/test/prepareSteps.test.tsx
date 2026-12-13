@@ -25,6 +25,7 @@ import {
   splitProblem,
   splitStep,
   suppressedBodies,
+  suppressedLabel,
   suppressedItem,
   suppressedOf,
   type SuppressedBody,
@@ -219,6 +220,17 @@ describe("Suppress body (SPEC 3.3: left out of mesh and solve)", () => {
     for (const item of ["split", "imprint", "suppress"]) expect(placeOf(item, null, false)).toEqual({ workspace: "prepare", tab: "Geometry" });
   });
 
+  it("names a suppressed body with the preparation it was suppressed from, apart from the kept body numbered afresh (M20.28)", () => {
+    // E-16: the plate split into bodies 1 and 2 (Preparation 2), body 1 suppressed; the kept half is
+    // body 1 of Preparation 3, so the struck row says where its own number is from.
+    const split = preparation("p2", 2, { version: 1, steps: [{ id: "split-1", kind: "split", body: PLATE_TARGET, point: [0.02, 0, 0], normal: [1, 0, 0], keep: "both" }] });
+    expect(suppressedLabel("Body 1", split)).toBe("Body 1 of Preparation 2");
+    expect(suppressedLabel("Lug", { ...split, name: "  Halves " })).toBe("Lug of Halves");
+    expect(suppressedLabel("Body 1", { ...split, name: "  " })).toBe("Body 1 of Preparation 2");
+    // The preparation is not listed: its name alone.
+    expect(suppressedLabel("Body 1", null)).toBe("Body 1");
+  });
+
   it("brings a body back with a recipe that keeps it, dropping a step that suppressed nothing else", () => {
     const both = preparation("p3", 3, {
       version: 1,
@@ -353,7 +365,13 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     const made = await screen.findByRole("region", { name: "New preparation" });
     await within(made).findByText("Preparation 2 · Split by plane");
-    expect(props.onMade).toHaveBeenCalledWith("p2");
+    // What the step did goes with its preparation, for the mapping report that opens in its place (M20.28).
+    expect(props.onMade).toHaveBeenCalledWith("p2", {
+      preparationId: "p2",
+      result: expect.objectContaining({ bodies: 3, faces: 18, edges: 36 }),
+      imported: { bodies: 2, faces: 12, edges: 0 },
+      before: expect.objectContaining({ id: "p1", number: 1 }),
+    });
     expect(within(made).getByRole("button", { name: "Go back to Preparation 1 · As imported" })).toBeTruthy();
   });
 
@@ -429,7 +447,7 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
     expect(requests.find((r) => r.key === "POST /api/geometries/g1/preparations")?.body).toEqual({
       recipe: { version: 1, steps: [{ id: "leave-loose-faces-1", kind: "leave_loose_faces" }] },
     });
-    expect(props.onMade).toHaveBeenCalledWith("p2");
+    expect(props.onMade).toHaveBeenCalledWith("p2", expect.objectContaining({ preparationId: "p2" }));
     expect(screen.getByText(/New simulations are set up on the current preparation/)).toBeTruthy();
   });
 

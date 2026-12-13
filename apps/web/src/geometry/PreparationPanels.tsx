@@ -12,13 +12,14 @@
 //   simulation, Keep where it is leaves it, and Decide later leaves the report open, so the
 //   Geometry node keeps its "outdated" mark.
 
-import type { AcceptMappingResponse, MappingItem, MappingReportView, SimulationSpec, Topology } from "@clearfea/spec";
+import type { AcceptMappingResponse, MappingItem, MappingReportView, PrepareResult, SimulationSpec, Topology } from "@clearfea/spec";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { acceptMappingReport, keepMappingReport, readMappingReport } from "../api/mappings";
 import { fetchPreparationTopology } from "../api/preparations";
 import type { ApiResult } from "../api/request";
 import { useOwnSettings } from "../layout/SettingsPanel";
 import { utc } from "../setup/RunPanel";
+import { StepOutcome } from "./PrepareJob";
 import {
   acceptChoices,
   type Choices,
@@ -39,6 +40,19 @@ import {
 export interface Highlight {
   faces: number[];
   edges: number[];
+}
+
+/** The step whose apply opened a mapping report, as the report shows it (M20.28). */
+export interface AppliedInReport {
+  result: PrepareResult | null;
+  /** The model before the step, counted (StepOutcome's `imported`). */
+  imported: { bodies: number; faces: number; edges: number };
+  /** The name of the preparation current before the apply; null when there is none to go back to. */
+  before: string | null;
+  /** Makes that preparation current again. */
+  onGoBack: () => Promise<ApiResult<unknown>>;
+  /** It is current and the report kept: the workbench moves on. */
+  onWentBack: () => void;
 }
 
 function useProblem(onSignedOut: (problem: string) => void) {
@@ -266,6 +280,7 @@ export function MappingReportPanel({
   onKept,
   onLater,
   onSignedOut,
+  applied = null,
 }: {
   simulationId: string;
   simulationName: string;
@@ -280,6 +295,11 @@ export function MappingReportPanel({
   onKept: () => void;
   onLater: () => void;
   onSignedOut: (problem: string) => void;
+  /**
+   * The step whose apply opened this report (M20.28): its outcome is shown on top, and Go back makes
+   * the preparation current before it current again and keeps the simulation where it is.
+   */
+  applied?: AppliedInReport | null;
 }) {
   const [report, setReport] = useState<MappingReportView | null>(null);
   const [topology, setTopology] = useState<Topology | null>(null);
@@ -340,6 +360,25 @@ export function MappingReportPanel({
     if (answer !== null) onKept();
   }
 
+  // Going back: the earlier preparation is made current first, so a refusal changes nothing; then
+  // the report is kept, which leaves the simulation where it is.
+  const [backProblem, setBackProblem] = useState<string>();
+  async function goBack() {
+    if (report === null || applied === null || applied.before === null) return;
+    setBusy(true);
+    const current = await applied.onGoBack();
+    if (current.kind !== "ok") {
+      if (current.kind === "signedOut") onSignedOut(current.problem);
+      setBackProblem(current.problem);
+      setBusy(false);
+      return;
+    }
+    setBackProblem(undefined);
+    const answer = check(await keepMappingReport(simulationId, report.id));
+    setBusy(false);
+    if (answer !== null) applied.onWentBack();
+  }
+
   const row = (item: MappingItem) => {
     const { what, was } = itemTitle(item);
     const scopes = selectionScopes(spec, item);
@@ -382,6 +421,32 @@ export function MappingReportPanel({
   return (
     <section className="setup-panel mapping-report" role="dialog" aria-modal="false" aria-label="Mapping report">
       <h2 className="pane-title">Mapping report</h2>
+      {applied !== null && (
+        <div className="mapping-applied">
+          {applied.result !== null && (
+            // The step's removed entities carry the tags of the model before it, not of the new
+            // preparation the viewer shows while the report is read: no Show here.
+            <StepOutcome result={applied.result} preview={false} imported={applied.imported} onShow={null} />
+          )}
+          {applied.before !== null && report?.status === "open" && (
+            <>
+              <p className="field-hint">
+                Go back makes {applied.before} current again and keeps {simulationName} on {fromName}.
+              </p>
+              <div className="field-actions">
+                <button type="button" disabled={busy} onClick={() => void goBack()}>
+                  Go back to {applied.before}
+                </button>
+              </div>
+              {backProblem && (
+                <p className="form-problem" role="alert">
+                  {backProblem}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
       <p className="field-hint">
         {simulationName} is set up on {fromName}. {toName} is newer: this is where each of its references would go there. Nothing
         moves until you accept. The viewer shows {toName}; Show marks an item on it.

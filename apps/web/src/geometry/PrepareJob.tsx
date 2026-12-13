@@ -17,22 +17,43 @@ export const FINISHED: readonly JobView["status"][] = ["succeeded", "failed", "c
 
 const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
-export function countsText(c: { bodies: number; faces: number; edges: number }): string {
+type Counts = { bodies: number; faces: number; edges: number };
+
+export function countsText(c: Counts): string {
   return `${plural(c.bodies, "body", "bodies")}, ${plural(c.faces, "face")}, ${plural(c.edges, "edge")}`;
+}
+
+/**
+ * What an applied step did, handed on with its new preparation (M20.28): the mapping report that
+ * opens in the step's place shows it at its top, with the way back (SPEC 3.2: every fix shows its
+ * before and after counts and is undoable).
+ */
+export interface AppliedStep {
+  /** The preparation the step made. */
+  preparationId: string;
+  /** The job's result, checked against its schema; null when it could not be read. */
+  result: PrepareResult | null;
+  /** The model before the step, counted, for a step that gives no counts from before it. */
+  imported: Counts;
+  /** The preparation current before the apply, to go back to; null when none was listed. */
+  before: PreparationView | null;
 }
 
 /**
  * Runs a panel's prepare jobs on one geometry: `ask` queues a preview or an apply of a recipe and
  * the job is followed until it finishes. Before an apply the current preparation is noted, to go
  * back to (SPEC 3.2: every fix is undoable); once applied, the new preparation and its own
- * topology are read and `onMade` is told, which opens the mapping reports (M20.10b).
+ * topology are read and `onMade` is told, with what the step did, which opens the mapping reports
+ * (M20.10b) and shows the step at the top of the first (M20.28).
  */
 export function usePrepareJob(
   geometryId: string,
-  { onSignedOut, onMade, onCurrentChange }: {
+  { onSignedOut, onMade, onCurrentChange, imported }: {
     onSignedOut: (problem: string) => void;
-    onMade?: (preparationId: string) => void;
+    onMade?: (preparationId: string, applied: AppliedStep) => void;
     onCurrentChange?: () => void;
+    /** The model the step is added to, counted (StepOutcome's `imported`). */
+    imported: Counts;
   },
 ) {
   const [asked, setAsked] = useState<{ jobId: string; preview: boolean } | null>(null);
@@ -69,6 +90,9 @@ export function usePrepareJob(
 
   const madeRef = useRef(onMade);
   madeRef.current = onMade;
+  // What the step did, as it stands when its preparation has been read.
+  const appliedRef = useRef<Omit<AppliedStep, "preparationId">>({ result: null, imported, before: null });
+  appliedRef.current = { result: answer === null ? null : prepareResultOf(answer), imported, before };
   // Once an applied recipe has made its preparation, read its number and its own check.
   const madeId = answer !== null && !answer.preview ? answer.preparationId : null;
   useEffect(() => {
@@ -79,7 +103,7 @@ export function usePrepareJob(
       const listed = checkRef.current(list);
       const read = checkRef.current(own);
       setMade({ preparation: listed?.preparations.find((p) => p.id === madeId) ?? null, topology: read });
-      madeRef.current?.(madeId);
+      madeRef.current?.(madeId, { preparationId: madeId, ...appliedRef.current });
     });
     return () => {
       current = false;

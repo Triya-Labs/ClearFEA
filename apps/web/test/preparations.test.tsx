@@ -355,6 +355,72 @@ describe("the mapping report (SPEC 3.4 rule 3, 3.8 rule 6)", () => {
     expect(requests.find((r) => r.key.endsWith("/keep"))?.body).toEqual({});
   });
 
+  it("shows the step whose apply opened it on top, and goes back to the preparation before (M20.28)", async () => {
+    const requests = stubReport();
+    const onGoBack = vi.fn(async () => ({ kind: "ok", value: {} }) as const);
+    const onWentBack = vi.fn();
+    const onKept = vi.fn();
+    const step = {
+      id: "split-1",
+      kind: "split" as const,
+      status: "applied" as const,
+      before: { bodies: 1, faces: 6, edges: 12 },
+      after: { bodies: 2, faces: 11, edges: 20 },
+      removed: { bodies: [1], faces: [1, 2], edges: [] },
+    };
+    const result = { preview: false, bodies: 2, faces: 11, edges: 20, size: 0.05, bbox: [0, 0, 0, 0.04, 0.02, 0.01], scaling: 1, displayTriangles: 40, steps: [step] };
+    dialog({
+      onKept,
+      applied: { result: result as never, imported: { bodies: 1, faces: 6, edges: 12 }, before: "Preparation 1 · As imported", onGoBack, onWentBack },
+    });
+    const box = await screen.findByRole("dialog", { name: "Mapping report" });
+    await within(box).findByText("1 ambiguous, 1 unmatched, 1 matched");
+    // The step's own counts, before the report's items; what it took away has no Show, since its
+    // tags are the model's before it and the viewer shows the new preparation.
+    const outcome = within(box).getByRole("region", { name: "Applied" });
+    expect(outcome.textContent).toMatch(/Before1 body, 6 faces, 12 edgesAfter2 bodies, 11 faces, 20 edges/);
+    expect(outcome.textContent).toMatch(/Took away or replaced: 1 body, 2 faces, 0 edges\./);
+    expect(within(outcome).queryByRole("button", { name: "Show" })).toBeNull();
+    expect(box.textContent).toMatch(/Go back makes Preparation 1 · As imported current again and keeps Bracket on Preparation 1 · As imported\./);
+
+    fireEvent.click(within(box).getByRole("button", { name: "Go back to Preparation 1 · As imported" }));
+    await vi.waitFor(() => expect(onWentBack).toHaveBeenCalled());
+    // Made current first, then the report kept: the simulation stays where it is.
+    expect(onGoBack).toHaveBeenCalledTimes(1);
+    expect(requests.find((r) => r.key.endsWith("/keep"))?.body).toEqual({});
+    expect(onKept).not.toHaveBeenCalled();
+  });
+
+  it("keeps the report open when the preparation before cannot be made current again (M20.28)", async () => {
+    const requests = stubReport();
+    const onWentBack = vi.fn();
+    dialog({
+      applied: {
+        result: null,
+        imported: { bodies: 1, faces: 6, edges: 12 },
+        before: "Preparation 1 · As imported",
+        onGoBack: async () => ({ kind: "error", problem: "That preparation is not of this geometry." }) as const,
+        onWentBack,
+      },
+    });
+    const box = await screen.findByRole("dialog", { name: "Mapping report" });
+    await within(box).findByText("1 ambiguous, 1 unmatched, 1 matched");
+    expect(within(box).queryByRole("region", { name: "Applied" })).toBeNull();
+    fireEvent.click(within(box).getByRole("button", { name: "Go back to Preparation 1 · As imported" }));
+    expect((await within(box).findByRole("alert")).textContent).toBe("That preparation is not of this geometry.");
+    expect(onWentBack).not.toHaveBeenCalled();
+    expect(requests.some((r) => r.key.startsWith("POST"))).toBe(false);
+  });
+
+  it("shows no step and no way back when no step opened it", async () => {
+    stubReport();
+    dialog();
+    const box = await screen.findByRole("dialog", { name: "Mapping report" });
+    await within(box).findByText("1 ambiguous, 1 unmatched, 1 matched");
+    expect(within(box).queryByRole("region", { name: "Applied" })).toBeNull();
+    expect(within(box).queryByRole("button", { name: /^Go back/ })).toBeNull();
+  });
+
   it("says what a saved selection scopes, which follows it", async () => {
     const scoped = {
       ...spec,

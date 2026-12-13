@@ -328,7 +328,7 @@ describe("the Share topology panel (SPEC 3.8 rule 4: preview with before and aft
     fireEvent.click(button("Apply"));
     const made = await screen.findByRole("region", { name: "New preparation" });
     await within(made).findByText("Preparation 2 · Share topology");
-    expect(props.onMade).toHaveBeenCalledWith("p2");
+    expect(props.onMade).toHaveBeenCalledWith("p2", expect.objectContaining({ preparationId: "p2" }));
     expect(within(made).getByRole("button", { name: "Go back to Preparation 1 · As imported" })).toBeTruthy();
   });
 
