@@ -32,7 +32,7 @@ jobs:
     name: make test-ts
     runs-on: ubuntu-24.04
     # A stop for a hung job, not the tier's budget (ADR-230, ADR-257). On 2026-12-13 this half took
-    # about 4 minutes and the Python half about 6; if either nears 15, shorten it, do not raise this.
+    # 4 to 5 minutes and the Python half 5 to 6; if either nears 15, shorten it, do not raise this.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
