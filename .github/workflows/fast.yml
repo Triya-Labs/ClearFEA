@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Fast tier: generated-code drift check, lint, type checks, unit and snapshot tests (`make test`).
 # Runs on every pull request, on every push to main, and from deploy.yml on the release tag's commit before every deploy; keep it under five minutes. The contributor licence agreement is checked by the hosted CLA assistant app (ADR-147).
+# `make test` is two halves that share nothing but the checkout, `make test-ts` and `make test-py`
+# (M20.31, ADR-257). Each runs here on a machine of its own, side by side, and the job named
+# "make test", the check that main requires, passes only when both did.
 name: Fast tier
 
 on:
@@ -25,13 +28,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: make test
+  typescript:
+    name: make test-ts
     runs-on: ubuntu-24.04
-    # A stop for a hung job, not the tier's budget (ADR-230). By 2026-12-13 the job took 12.5 to 18
-    # minutes and one run was cut at 20 with nothing failing; since M20.31 (ADR-257) the Python
-    # tests run on every processor of the runner and the job takes about half that, so the limit
-    # stays where it was. If the job nears 15 minutes again, shorten it; do not raise this.
+    # A stop for a hung job, not the tier's budget (ADR-230, ADR-257). On 2026-12-13 this half took
+    # about 4 minutes and the Python half about 6; if either nears 15, shorten it, do not raise this.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,6 +62,19 @@ jobs:
         with:
           node-version: "22"
           cache: pnpm
+      - run: make install-ts
+      - run: make test-ts
+
+  python:
+    name: make test-py
+    runs-on: ubuntu-24.04
+    # As above: a stop for a hung job.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
         with:
           version: "0.11.32"
@@ -73,6 +87,27 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libgl1 libglu1-mesa libgomp1 libxrender1 libxcursor1 libxft2 libxinerama1
-      - run: make install
-      - run: make test
+      - run: make install-py
+      - run: make test-py
 
+  # The check that main requires is named "make test". This job carries the name and passes only
+  # when both halves passed. It runs whatever became of them: a job skipped because one it needs
+  # failed would count as a passed check.
+  test:
+    name: make test
+    needs: [typescript, python]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Both halves passed
+        env:
+          TYPESCRIPT: ${{ needs.typescript.result }}
+          PYTHON: ${{ needs.python.result }}
+        run: |
+          echo "make test-ts: $TYPESCRIPT"
+          echo "make test-py: $PYTHON"
+          if [ "$TYPESCRIPT" != "success" ] || [ "$PYTHON" != "success" ]; then
+            echo "::error::make test did not pass: make test-ts $TYPESCRIPT, make test-py $PYTHON."
+            exit 1
+          fi
