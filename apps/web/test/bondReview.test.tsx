@@ -3,26 +3,33 @@
 // faces, area, gap or penetration, review mark, what the last run tied), each action (show, accept,
 // remove, restore, the ticked ones together, Re-detect), the last run's Warnings (unmatched nodes, a
 // face that followed in two bonds), the blue and pink faces of a shown pair, and Re-detect's job
-// followed and written into the setup.
+// followed and written into the setup. Since M20.27 (ADR-255): which face a row says follows, Swap
+// sides for one pair and for the ticked ones, Automatic, and the Error of a face set to follow twice.
 
 import type { Bond, BondNodes, PrepareJobResponse, RunView, SimulationSpec, SimulationView, Topology, TopologyFace } from "@clearfea/spec";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ModeContext } from "../src/commands/modes";
-import { BondsPanel, pinkFace } from "../src/setup/BondPanels";
+import { BondsPanel } from "../src/setup/BondPanels";
 import {
   bondRows,
+  bondSide,
   bondSummary,
   detectionTolerance,
   followingTwice,
   lastRunBonds,
+  pinkFace,
   type RunBonds,
   redetectChanges,
   redetectText,
+  rowsFollowingTwice,
   separationText,
+  swappedFace,
   toleranceProblem,
   unmatchedWarning,
+  coarserWarning,
 } from "../src/setup/bonds";
+import { setBondSides, setupStatus } from "../src/setup/spec";
 import { type Redetect, useRedetect } from "../src/setup/useRedetect";
 
 afterEach(() => {
@@ -146,7 +153,7 @@ describe("the review list's facts", () => {
       bonds: [{ faces: [6, 9], status: "detected", area: 3e-4, gap: 4e-4, overlap: 0 }],
     });
     expect(bondRows(own, topology())).toEqual([
-      { key: "6-9", faces: [6, 9], bodies: [2, 3], status: "detected", area: 3e-4, gap: 4e-4, overlap: 0 },
+      { key: "6-9", faces: [6, 9], bodies: [2, 3], status: "detected", area: 3e-4, gap: 4e-4, overlap: 0, slave: null },
     ]);
     expect(detectionTolerance(own, topology())).toBeCloseTo(0.0005, 12);
     expect(detectionTolerance(spec(), topology())).toBe(0.0001);
@@ -207,6 +214,19 @@ describe("the review list's facts", () => {
     );
   });
 
+  it("warns when the coarser face followed by the setup's choice, while the setup still chooses it (M20.27)", () => {
+    const name = (tag: number) => `face ${tag}`;
+    const against = nodes([5, 7], 7, { finer: 5 });
+    expect(coarserWarning(against, { slave: 7 }, name)).toBe(
+      "face 7 followed by your choice, though the mesh was finer on face 5, which the automatic rule would have made follow. With the coarser face following, the stresses and the heat flow at the bond and near it are less accurate. Press Automatic to give the side back to the rule, or refine the mesh on face 7 with a Face size on the Mesh tab and run again.",
+    );
+    // The chosen face was the rule's own; the bond was left to the rule; the setup has moved on.
+    expect(coarserWarning(nodes([5, 7], 5, { finer: 5 }), { slave: 5 }, name)).toBeNull();
+    expect(coarserWarning(nodes([5, 7], 5), { slave: null }, name)).toBeNull();
+    expect(coarserWarning(against, { slave: null }, name)).toBeNull();
+    expect(coarserWarning(against, { slave: 5 }, name)).toBeNull();
+  });
+
   it("says what a Re-detect changed", () => {
     const before: Bond[] = [{ faces: [2, 4], status: "accepted" }, { faces: [5, 7], status: "detected" }];
     const after: Bond[] = [{ faces: [2, 4], status: "accepted" }, { faces: [6, 9], status: "detected" }, { faces: [3, 5], status: "detected" }];
@@ -218,10 +238,72 @@ describe("the review list's facts", () => {
   });
 
   it("draws the face that followed pink, or the pair's second face before a run", () => {
-    const row = { key: "2-4", faces: [2, 4] as [number, number] };
+    const row = { key: "2-4", faces: [2, 4] as [number, number], slave: null };
     expect(pinkFace(row, null)).toBe(4);
     const counted: RunBonds = { run: run([]), nodes: new Map([["2-4", nodes([2, 4], 2)]]) };
     expect(pinkFace(row, counted)).toBe(2);
+  });
+
+  it("says which face follows: the user's choice, else the last run's, else nobody knows yet (M20.27)", () => {
+    const row = { key: "2-4", faces: [2, 4] as [number, number], slave: null as number | null };
+    const counted: RunBonds = { run: run([]), nodes: new Map([["2-4", nodes([2, 4], 2)]]) };
+    expect(bondSide(row, null)).toBeNull();
+    expect(bondSide(row, counted)).toEqual({ face: 2, by: "run" });
+    // The choice wins over what the rule picked in the last run, and is the pink face.
+    expect(bondSide({ ...row, slave: 4 }, counted)).toEqual({ face: 4, by: "choice" });
+    expect(pinkFace({ ...row, slave: 4 }, counted)).toBe(4);
+    expect(pinkFace({ ...row, slave: 2 }, null)).toBe(2);
+    // A face that is not of the pair is no choice.
+    expect(bondSide({ ...row, slave: 9 }, null)).toBeNull();
+  });
+
+  it("swaps to the other face than the pink one (M20.27)", () => {
+    const row = { key: "2-4", faces: [2, 4] as [number, number], slave: null as number | null };
+    const counted: RunBonds = { run: run([]), nodes: new Map([["2-4", nodes([2, 4], 2)]]) };
+    // Before a run of a pair left to the rule: the pair's first face, named on the row afterwards.
+    expect(swappedFace(row, null)).toBe(2);
+    // After a run: the other face than the one the rule picked.
+    expect(swappedFace(row, counted)).toBe(4);
+    // A chosen pair: the other face, whatever the last run did.
+    expect(swappedFace({ ...row, slave: 4 }, counted)).toBe(2);
+    expect(swappedFace({ ...row, slave: 2 }, null)).toBe(4);
+  });
+
+  it("writes a pair's chosen face into the setup, and takes it out again for Automatic (M20.27)", () => {
+    const before = spec({ bonds: [{ faces: [2, 4], status: "accepted" }, { faces: [5, 7], status: "detected", area: 1e-4, gap: 0, overlap: 0 }] });
+    const swapped = setBondSides(before, topology(), new Map([["5-7", 7]]));
+    expect(swapped.bonds).toEqual([{ faces: [2, 4], status: "accepted" }, { faces: [5, 7], status: "detected", area: 1e-4, gap: 0, overlap: 0, slave: 7 }]);
+    expect(setBondSides(swapped, topology(), new Map([["5-7", null]])).bonds).toEqual(before.bonds);
+    // A face of another pair changes nothing; a setup saved before M4.2 gets its list first.
+    expect(setBondSides(before, topology(), new Map([["5-7", 2]])).bonds).toEqual(before.bonds);
+    expect(setBondSides(spec(), topology(), new Map([["2-4", 2]])).bonds).toEqual([
+      { faces: [2, 4], status: "detected", slave: 2 },
+      { faces: [5, 7], status: "detected" },
+      { faces: [3, 5], status: "detected" },
+    ]);
+  });
+
+  it("finds the rows whose chosen face follows in another tied bond too, the Error before a run (M20.27)", () => {
+    const twice = spec({
+      bonds: [
+        { faces: [2, 4], status: "accepted", slave: 4 },
+        { faces: [5, 7], status: "detected", slave: 5 },
+        { faces: [3, 5], status: "accepted", slave: 5 },
+      ],
+    });
+    expect([...rowsFollowingTwice(twice, topology())]).toEqual([["5-7", 5], ["3-5", 5]]);
+    const status = setupStatus(twice, topology()).get("bonds");
+    expect(status?.mark).toBe("error");
+    expect(status?.notes[0]).toBe(
+      'Face 5 of body "Lug" is set to follow the other face in 2 bonds (faces 5 and 7, faces 3 and 5). A face may follow one face only, since each of its nodes can be tied once. Under Connections, leave it following in one of these bonds: swap the sides of the others, set them back to Automatic, or remove them.',
+    );
+    // Removed, swapped or left to the rule: no Error.
+    const thirds: Bond[] = [{ faces: [3, 5], status: "removed", slave: 5 }, { faces: [3, 5], status: "accepted", slave: 3 }, { faces: [3, 5], status: "accepted" }];
+    for (const third of thirds) {
+      const fixed = spec({ bonds: [...(twice.bonds ?? []).slice(0, 2), third] });
+      expect(rowsFollowingTwice(fixed, topology()).size).toBe(0);
+      expect(setupStatus(fixed, topology()).get("bonds")?.mark).not.toBe("error");
+    }
   });
 });
 
@@ -337,7 +419,7 @@ describe("the review list (SPEC 7.1 UX item 2)", () => {
     const warning = row("Lug to Cap").getByRole("note", { name: "Warning for the bond Lug to Cap" });
     expect(warning.textContent).toMatch(/^Warning: 12 of 80 nodes of face 5 of Lug found no point of face 7 of Cap within the tolerance/);
     expect(list().getByRole("listitem", { name: "Lug to Cap" }).className).toBe("bond bond-detected bond-warned");
-    expect(within(first as HTMLElement).queryByRole("note")).toBeNull();
+    expect(within(first as HTMLElement).queryByRole("note", { name: /^Warning/ })).toBeNull();
     // The shown pair's pink face is the one that followed.
     expect(row("Lug to Cap").getByText(/Blue:/).textContent).toBe(
       "Blue: face 7 of Cap. Pink: face 5 of Lug, whose nodes followed the blue face in the last run. The two faces lie on each other: hide one of the bodies to see the other's face.",
@@ -357,6 +439,124 @@ describe("the review list (SPEC 7.1 UX item 2)", () => {
     expect(screen.getByText(/imported before bonds were detected\. Upload the STEP file again, or Re-detect below/)).toBeTruthy();
     expect(screen.queryByRole("status", { name: "Interfaces" })).toBeNull();
     expect(screen.getByRole("group", { name: "Re-detect" })).toBeTruthy();
+  });
+});
+
+describe("Swap sides (SPEC 7.1 UX items 2 and 3; M20.27, ADR-255)", () => {
+  const side = (name: string) => row(name).getByRole("note", { name: `Side of the bond ${name}` }).textContent;
+  const counted: RunBonds = { run: run([]), nodes: new Map([["2-4", nodes([2, 4], 4)], ["5-7", nodes([5, 7], 5)]]) };
+
+  it("says the finer mesh decides while no side is chosen, and which face that was in the last run", () => {
+    const { view } = panel();
+    expect(side("Lug to Cap")).toBe("Automatic: the face with the finer mesh follows, which the run decides on its mesh.");
+    view.unmount();
+    panel({ lastRun: counted });
+    expect(side("Lug to Cap")).toBe("Automatic: the face with the finer mesh follows. In Run 3 that was face 5 of Lug.");
+  });
+
+  it("swaps one pair: the other face than the pink one follows, by the user's choice", () => {
+    // Before a run the pink face is the pair's second, so the first follows after a swap.
+    const first = panel();
+    fireEvent.click(row("Lug to Cap").getByRole("button", { name: "Swap the sides of the bond Lug to Cap" }));
+    expect(bondsOf(first.onChange)).toEqual([
+      { faces: [2, 4], status: "accepted" },
+      { faces: [5, 7], status: "detected", slave: 5 },
+      { faces: [3, 5], status: "detected" },
+    ]);
+    first.view.unmount();
+    // After a run in which face 5 followed, face 7 does.
+    const second = panel({ lastRun: counted });
+    fireEvent.click(row("Lug to Cap").getByRole("button", { name: "Swap the sides of the bond Lug to Cap" }));
+    expect(bondsOf(second.onChange)?.[1]).toEqual({ faces: [5, 7], status: "detected", slave: 7 });
+  });
+
+  it("names a chosen side on its row, swaps it back and gives it back to the rule with Automatic", () => {
+    const chosen = spec({ bonds: [{ faces: [2, 4], status: "accepted" }, { faces: [5, 7], status: "accepted", slave: 7 }] });
+    // The last run had face 5 follow; the row says what the setup says now.
+    const { onChange } = panel({ spec: chosen, lastRun: counted, selection: new Set([5, 7]) });
+    expect(side("Lug to Cap")).toBe("Face 7 of Cap follows face 5 of Lug, by your choice.");
+    expect(row("Lug to Cap").getByText(/Blue: face 5 of Lug\./).textContent).toContain("Pink: face 7 of Cap, whose nodes follow the blue face by your choice.");
+    expect(row("Lug to Cap").getByText(/^Run 3: face 5 of Lug followed/)).toBeTruthy();
+    // A pair nobody swapped has no Automatic button.
+    expect(row("Base to Lug").queryByRole("button", { name: /^Let the finer mesh choose/ })).toBeNull();
+    fireEvent.click(row("Lug to Cap").getByRole("button", { name: "Swap the sides of the bond Lug to Cap" }));
+    expect(bondsOf(onChange)?.[1]).toEqual({ faces: [5, 7], status: "accepted", slave: 5 });
+    fireEvent.click(row("Lug to Cap").getByRole("button", { name: "Let the finer mesh choose the side of the bond Lug to Cap" }));
+    expect(bondsOf(onChange)?.[1]).toEqual({ faces: [5, 7], status: "accepted" });
+  });
+
+  it("warns on the row when the last run tied the coarser face by the user's choice", () => {
+    const chosen = spec({ bonds: [{ faces: [2, 4], status: "accepted" }, { faces: [5, 7], status: "accepted", slave: 7 }] });
+    const against: RunBonds = { run: run([]), nodes: new Map([["2-4", nodes([2, 4], 4)], ["5-7", nodes([5, 7], 7, { finer: 5 })]]) };
+    const { view } = panel({ spec: chosen, lastRun: against });
+    expect(row("Lug to Cap").getByRole("note", { name: "Warning for the side of the bond Lug to Cap" }).textContent).toBe(
+      "Warning: In Run 3, face 7 of Cap followed by your choice, though the mesh was finer on face 5 of Lug, which the automatic rule would have made follow. With the coarser face following, the stresses and the heat flow at the bond and near it are less accurate. Press Automatic to give the side back to the rule, or refine the mesh on face 7 of Cap with a Face size on the Mesh tab and run again.",
+    );
+    expect(row("Lug to Cap").getByRole("note", { name: /^Warning for the side/ }).closest("li")?.className).toBe("bond bond-accepted bond-warned");
+    expect(row("Base to Lug").queryByRole("note", { name: /^Warning/ })).toBeNull();
+    view.unmount();
+    // Given back to the rule, the next run is not the one warned of.
+    panel({ spec: spec({ bonds: [{ faces: [2, 4], status: "accepted" }, { faces: [5, 7], status: "accepted" }] }), lastRun: against });
+    expect(screen.queryByRole("note", { name: /^Warning for the side/ })).toBeNull();
+  });
+
+  it("swaps the ticked pairs together, leaving removed ones as they are (bulk edit)", () => {
+    const mixed = spec({ bonds: [{ faces: [2, 4], status: "accepted" }, { faces: [5, 7], status: "detected", slave: 5 }, { faces: [3, 5], status: "removed" }] });
+    const { onChange } = panel({ spec: mixed });
+    const bulk = () => within(screen.getByRole("group", { name: "Bulk edit" }));
+    expect(bulk().queryByRole("button", { name: /^Swap sides of/ })).toBeNull();
+    fireEvent.click(bulk().getByRole("checkbox", { name: "Select all" }));
+    fireEvent.click(bulk().getByRole("button", { name: "Swap sides of 2 selected" }));
+    expect(bondsOf(onChange)).toEqual([
+      { faces: [2, 4], status: "accepted", slave: 2 },
+      { faces: [5, 7], status: "detected", slave: 7 },
+      { faces: [3, 5], status: "removed" },
+    ]);
+    // A removed pair is not tied: it has no side to swap, alone or ticked.
+    const [, , third] = list().getAllByRole("listitem") as HTMLElement[];
+    expect(within(third as HTMLElement).queryByRole("button", { name: /^Swap the sides/ })).toBeNull();
+    fireEvent.click(bulk().getByRole("checkbox", { name: "Select all" }));
+    fireEvent.click(within(third as HTMLElement).getByRole("checkbox"));
+    expect((bulk().getByRole("button", { name: "Swap sides of 0 selected" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("keeps Swap sides to Advanced mode; Simple mode still names a chosen side and can undo it", () => {
+    const chosen = spec({ bonds: [{ faces: [2, 4], status: "accepted" }, { faces: [5, 7], status: "accepted", slave: 7 }] });
+    const { onChange } = panel({ spec: chosen }, "simple");
+    expect(screen.queryByRole("button", { name: /^Swap/ })).toBeNull();
+    expect(row("Base to Lug").queryByRole("note", { name: "Side of the bond Base to Lug" })).toBeNull();
+    expect(side("Lug to Cap")).toBe("Face 7 of Cap follows face 5 of Lug, by your choice.");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+    expect(screen.queryByRole("button", { name: /^Swap sides of/ })).toBeNull();
+    fireEvent.click(row("Lug to Cap").getByRole("button", { name: "Let the finer mesh choose the side of the bond Lug to Cap" }));
+    expect(bondsOf(onChange)?.[1]).toEqual({ faces: [5, 7], status: "accepted" });
+  });
+
+  it("marks both rows of a face set to follow twice with the Error, and says how to clear it", () => {
+    const twice = spec({
+      bonds: [
+        { faces: [2, 4], status: "accepted" },
+        { faces: [5, 7], status: "accepted", slave: 5 },
+        { faces: [3, 5], status: "detected", slave: 5 },
+      ],
+    });
+    const { view } = panel({ spec: twice, status: setupStatus(twice, topology()).get("bonds") });
+    const [first, second, third] = list().getAllByRole("listitem") as HTMLElement[];
+    expect((first as HTMLElement).className).toBe("bond bond-accepted");
+    expect((second as HTMLElement).className).toBe("bond bond-accepted bond-failed");
+    expect((third as HTMLElement).className).toBe("bond bond-detected bond-failed");
+    expect(within(second as HTMLElement).getByRole("note", { name: "Error for the bond Lug to Cap" }).textContent).toBe(
+      "Error: Face 5 of Lug is set to follow here and in Base to Lug. A face may follow one face only, since each of its nodes can be tied once, so the run will not start. Swap the sides of one of these bonds, set it back to Automatic, or remove it.",
+    );
+    expect(within(third as HTMLElement).getByRole("note", { name: "Error for the bond Base to Lug" }).textContent).toContain("is set to follow here and in Lug to Cap.");
+    // The panel's own notes carry the pre-run check's words, which the Run panel lists too.
+    expect(within(screen.getByRole("list", { name: "What this item needs" })).getByText(/^Face 5 of body "Lug" is set to follow the other face in 2 bonds/)).toBeTruthy();
+    view.unmount();
+    // Swapped, the Error is gone.
+    const fixed = spec({ bonds: [...(twice.bonds ?? []).slice(0, 2), { faces: [3, 5], status: "detected", slave: 3 }] });
+    panel({ spec: fixed, status: setupStatus(fixed, topology()).get("bonds") });
+    expect(screen.queryByRole("note", { name: /^Error for the bond/ })).toBeNull();
+    expect(list().getAllByRole("listitem").some((item) => item.className.includes("bond-failed"))).toBe(false);
   });
 });
 

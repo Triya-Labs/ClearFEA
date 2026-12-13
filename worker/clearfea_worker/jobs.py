@@ -546,7 +546,9 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
 
 def bond_nodes(tied: list["Tie"]) -> list["BondNodes"]:
     """How each bond's nodes were tied (SPEC 7.1, M20.13a): the run's result lists them, and the
-    unmatched ones are a Warning."""
+    unmatched ones are a Warning. A bond whose side the setup chose (M20.27, ADR-255) also names
+    the face the finer-side rule would have made follow; a bond left to the rule names nothing
+    more, so its record is what it was."""
     from .spec.simulation_schema import BondNodes as Nodes
 
     return [
@@ -558,8 +560,24 @@ def bond_nodes(tied: list["Tie"]) -> list["BondNodes"]:
             held=tie.held,
             shared=tie.shared,
             unmatched=tie.off,
+            finer=tie.finer if tie.chosen else None,
         )
         for tie in tied
+    ]
+
+
+def chosen_side_notes(tied: list["Tie"]) -> list[str]:
+    """A line of the run's log for each bond whose slave face the setup names against the
+    finer-side rule (SPEC 7.1 UX item 3: the slave is the finer face; M20.27, ADR-255): the user
+    swapped the pair, the deck follows the choice, and the log says what the rule would have
+    picked. Nothing for a bond left to the rule, or one whose chosen face the rule names too."""
+    return [
+        f"[ClearFEA] Bond of faces {tie.bond[0]} and {tie.bond[1]}: face {tie.slave} follows "
+        f"face {tie.master} by the setup's choice. The mesh is finer on face {tie.master}, which "
+        "the automatic rule would have made follow; results near the bond are less accurate "
+        "when the coarser face follows.\n"
+        for tie in tied
+        if tie.chosen and tie.finer != tie.slave
     ]
 
 
@@ -602,6 +620,8 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         # M20.8a).
         raise JobFailure("platform_fault", "unsupported_elements", str(error)) from None
     bonds = bond_nodes(tied)
+    for note in chosen_side_notes(tied):
+        context.log(note)
     for bond in bonds:
         if bond.unmatched:
             # SPEC 7.1: the count of unmatched slave nodes, reported as a Warning (M20.13a).

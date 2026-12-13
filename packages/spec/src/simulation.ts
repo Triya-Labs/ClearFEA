@@ -116,12 +116,37 @@ export function redetectedBonds(
   found: readonly { faces: readonly number[]; area: number; gap: number; overlap: number }[],
   detection: Omit<BondDetection, "redetected">,
 ): Pick<SimulationSpec, "bonds" | "bondDetection"> {
-  const reviewed = new Map(specBonds(spec, topology).map((b) => [bondKey(b.faces), b.status]));
+  const reviewed = new Map(specBonds(spec, topology).map((b) => [bondKey(b.faces), b]));
   const bonds: Bond[] = found.map((f) => {
     const [a, b] = [...f.faces].sort((x, y) => x - y) as [number, number];
-    return { faces: [a, b], status: reviewed.get(bondKey(f.faces)) ?? "detected", area: f.area, gap: f.gap, overlap: f.overlap };
+    const before = reviewed.get(bondKey(f.faces));
+    return {
+      faces: [a, b],
+      status: before?.status ?? "detected",
+      area: f.area,
+      gap: f.gap,
+      overlap: f.overlap,
+      // A pair found again keeps the side the user chose for it (M20.27), as it keeps its review.
+      ...(before?.slave !== undefined && { slave: before.slave }),
+    };
   });
   return { bonds, bondDetection: { ...detection, redetected: true } };
+}
+
+/**
+ * The faces the setup names as the face that follows (Bond.slave: the user swapped the pair's
+ * sides, M20.27, ADR-255) in more than one tied bond, each with those bonds in the setup's order
+ * (SPEC 7.1 UX item 3: a face used as slave twice is an Error). A removed bond is not tied and
+ * does not count; neither does a pair left to the finer-side rule, whose side only the mesh
+ * decides: when the rule makes a face follow twice the run goes on and reports it (ADR-250 item 5).
+ */
+export function chosenTwice(spec: SimulationSpec, topology?: TopologyTags): Map<number, Bond[]> {
+  const by = new Map<number, Bond[]>();
+  for (const bond of specBonds(spec, topology)) {
+    if (bond.slave === undefined || !bondIsTied(bond.status) || !bond.faces.includes(bond.slave)) continue;
+    by.set(bond.slave, [...(by.get(bond.slave) ?? []), bond]);
+  }
+  return new Map([...by].filter(([, bonds]) => bonds.length > 1));
 }
 
 /** True when a bond with this review is tied in the solver deck: every bond the user has not removed. */
@@ -960,6 +985,13 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
     const key = bondKey(bond.faces);
     if (bondKeys.has(key)) add("bonds", `The bond between faces ${bond.faces.join(" and ")} is listed more than once.`);
     bondKeys.add(key);
+    // The face that follows, where the user chose it (M20.27), is one of the pair's two.
+    if (bond.slave !== undefined && !bond.faces.includes(bond.slave)) {
+      add(
+        "bonds",
+        `The bond between faces ${bond.faces.join(" and ")} names face ${bond.slave} as the face that follows, which is neither of its faces. Swap the bond's sides again under Connections.`,
+      );
+    }
   }
 
   if (topology !== undefined) {

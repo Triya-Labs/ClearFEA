@@ -327,7 +327,7 @@ export interface BodyAssignment {
   colour?: string;
 }
 /**
- * A candidate bond of the geometry (topology.json bonds, M4.2) and what the user decided about it. A bond is identified by its two faces.
+ * A candidate bond of the geometry (topology.json bonds, M4.2) and what the user decided about it: its review and, once swapped, which face follows (M20.27). A bond is identified by its two faces.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "Bond".
@@ -353,6 +353,10 @@ export interface Bond {
    * Largest depth, in metres, at which a point of one face lies inside the other face's body over that area (a penetration), as Re-detect found it (M20.13a, SPEC 7.1). 0 where the faces do not cross.
    */
   overlap?: number;
+  /**
+   * The face of the pair whose nodes follow the other face (the slave of SPEC 7.1), as the user chose it with Swap sides (M20.27, ADR-255): one of faces. The deck ties this face's nodes to the other face, whatever the two meshes are. Absent, as in every setup saved before M20.27 and every pair the user has not swapped: the deck picks the face with the finer mesh (ADR-219).
+   */
+  slave?: number;
 }
 /**
  * How the bonds of a setup were found (SPEC 7.1, M20.13a, ADR-249): the detection tolerance, a length quantity greater than zero, and the preparation they were found on. redetected: true when the user found them again with Re-detect, so bonds lists exactly the candidates found then, each with its area, gap and overlap; false when they are the preparation's own candidates (topology.json, found at its bondTolerance). Absent in a setup whose bonds follow its preparation; a run's frozen spec always has it (runs made before M20.13a excepted). The deck ties a slave node within the tolerance of its master face, never less than a tenth of the master element's edge.
@@ -383,6 +387,10 @@ export interface BondNodes {
   held: number;
   shared: number;
   unmatched: number;
+  /**
+   * The face of the bond the finer-side rule names on the run's mesh (ADR-219), given only when the setup chose the bond's slave (Bond.slave, M20.27, ADR-255): where it is not the slave, the coarser face followed by the user's choice, which the bonds panel warns of. Absent for a bond left to the rule and for runs solved before M20.27.
+   */
+  finer?: number;
 }
 /**
  * Body of POST /api/simulations/{id}/bonds/detect (SPEC 7.1 Re-detect, M20.13a): the detection tolerance, a length quantity greater than zero and under 1 % of the model's size. Answered with the prepare job that finds the bonds on the simulation's preparation (JobStatusResponse, 202); PUT /api/simulations/{id}/bonds/detection with its id writes them into the setup.

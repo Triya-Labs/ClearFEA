@@ -475,4 +475,116 @@ def heat(work: Path, solve: Solve, row: Row) -> None:
         )
 
 
-CHECKS = (bar, cylinder, heat)
+# --- A side the setup chose (M20.27, ADR-255) ----------------------------------------------
+
+
+def chosen(work: Path, solve: Solve, row: Row) -> None:
+    """The bar again with the bond's side named by the setup (Swap sides), on the two meshes
+    whose sides differ in fineness. Naming the face the finer-side rule picks changes no
+    equation, so the solution is the automatic bond's. Naming the coarser face ties that
+    face's nodes instead: the run still balances, since a tie of either side passes the load
+    on, but fewer nodes hold the two meshes together and the fields are disturbed farther
+    from the joint than SPEC 19.5's row allows the rule's side. The rows hold what must hold
+    whichever face follows (the chosen face tied, balance, the end reaction, the heat that
+    goes in coming out) and print the loss of accuracy beside the rule's own, which is why
+    the run's log and the bonds panel warn of such a choice."""
+
+    def fixed(lid: str, faces: list[int], kelvin: float) -> dict:
+        return {
+            "id": lid,
+            "type": "fixed_temperature",
+            "name": lid,
+            "faces": faces,
+            "temperature": q(kelvin, "K"),
+        }
+
+    def bond(slave: int | None) -> dict:
+        side = {} if slave is None else {"slave": slave}
+        return {"faces": [2, 11], "status": "detected"} | side
+
+    def static(slave: int | None) -> SimulationSpec:
+        return spec(
+            [plane("end", [1]), plane("floor", [3, 13]), plane("wall", [5, 15])],
+            [pressure("pull", [12], -S)],
+            (2, 11),
+            bonds=[bond(slave)],
+        )
+
+    def thermal(slave: int | None) -> SimulationSpec:
+        return spec(
+            [],
+            [fixed("hot", [1], 400.0), fixed("cold", [12], 300.0)],
+            (2, 11),
+            analysis="steady_thermal",
+            bonds=[bond(slave)],
+        )
+
+    meshes = bar_meshes()
+    for name in ("tetrahedra finer", "hexahedra finer"):
+        mesh = meshes[name]
+        points = node_points(mesh)
+        label = name.replace(" ", "-")
+        (rule,) = ties(static(None), mesh, {})
+        coarser = rule.master
+        far = [n for n in range(len(points)) if abs(points[n][0] - BL / 2) > AWAY]
+
+        def solved(model: SimulationSpec, tag: str, mesh: VolumeMesh = mesh, label: str = label):
+            base = solve(generate_deck(model, mesh), work, f"bonds-chosen-{label}-{tag}")
+            return read_results(
+                model, mesh, base.with_suffix(".frd"), base.with_suffix(".dat"), "2.21"
+            )
+
+        automatic, _ = solved(static(None), "automatic")
+        same, _ = solved(static(rule.slave), "rule")
+        moved = max(
+            abs(a - b) for a, b in zip(automatic.displacement, same.displacement, strict=True)
+        ) / (S * BL / E)
+        row(
+            f"chosen side, {name}: naming the face the rule picks (face {rule.slave})",
+            f"displacements differ from the automatic bond's by {moved:.1e} of S L / E",
+            "0",
+            moved == 0.0,
+        )
+
+        model = static(coarser)
+        (tie,) = ties(model, mesh, {})
+        fields, result = solved(model, "coarser")
+        ratio = result.balance.force_ratio if result.balance else math.inf
+        force = result.reactions[0].force
+        worst = max(abs(fields.stress[6 * n] - S) for n in far) / S
+        before = max(abs(automatic.stress[6 * n] - S) for n in far) / S
+        row(
+            f"chosen side, {name}: the coarser face {coarser} follows by choice",
+            f"face {tie.slave} follows, {tie.tied} of {tie.nodes} nodes tied (the rule names "
+            f"face {tie.finer}); force ratio {ratio:.1e}; end reaction {force[0]:.6g} N; "
+            f"sigma_xx away from the joint worst {worst:.1e} of S (the rule's side: {before:.1e})",
+            f"face {coarser}, all tied, chosen; < 1e-3; {-S * BW * BW:.6g} N; "
+            "stress reported, < 1e-1",
+            tie.slave == coarser
+            and tie.chosen
+            and tie.finer == rule.slave
+            and tie.tied == tie.nodes
+            and ratio < 1e-3
+            and abs(force[0] + S * BW * BW) < 1e-3 * S * BW * BW
+            and worst < 1e-1,
+        )
+
+        want = K * BW * BW * 100.0 / BL
+        flows = {}
+        for tag, slave in (("automatic", None), ("coarser", coarser)):
+            _, heat_result = solved(thermal(slave), f"heat-{tag}")
+            flow = {f.load_id: f.heat for f in heat_result.heat_flows or []}
+            balance = heat_result.heat_balance.ratio if heat_result.heat_balance else math.inf
+            flows[tag] = (flow.get("hot", 0.0), flow.get("cold", 0.0), balance)
+        hot, cold, balance = flows["coarser"]
+        row(
+            f"chosen side, {name}: heat through the bond, the coarser face {coarser} following",
+            f"in {hot:.6g} W, out {cold:.6g} W, balance {balance:.1e}; "
+            f"{abs(hot - want) / want:.1e} off {want:.6g} W "
+            f"(the rule's side: {abs(flows['automatic'][0] - want) / want:.1e})",
+            "in = -out, balance < 1e-6; flow reported, within 5e-2",
+            abs(hot + cold) < 1e-6 * want and balance < 1e-6 and abs(hot - want) < 5e-2 * want,
+        )
+
+
+CHECKS = (bar, cylinder, heat, chosen)

@@ -559,6 +559,42 @@ describe("mapping reports, through the API", () => {
     expect([...byFaces.values()].sort()).toEqual(["detected", "removed"]);
   });
 
+  it("carries the side the user chose for a bond to the bond its faces became (M20.27)", async () => {
+    const geometryId = await imported(BLOCKS.import);
+    const [bond] = BLOCKS.import.bonds ?? [];
+    if (bond === undefined) throw new Error("The blocks touch.");
+    const [follows] = bond.faces;
+    const spec = {
+      ...(fixture as unknown as SimulationSpec),
+      geometryId,
+      bodies: [
+        { tag: 1, material: "steel" },
+        { tag: 2, material: "steel" },
+      ],
+      supports: [],
+      loads: [],
+      // Not reviewed, but swapped: the chosen side makes it an item of the report all the same.
+      bonds: [{ faces: bond.faces, status: "detected", slave: follows }],
+    } as SimulationSpec;
+    const sim = await simulation(geometryId, spec);
+    await prepared(geometryId, BLOCKS.split, mappingOf(BLOCKS));
+    const [open] = await reports(sim.id);
+    const read = await report(sim.id, open?.id ?? "");
+    const image = BLOCKS["split-mapping"].faces.find((r) => r.tag === follows)?.tags ?? [];
+    expect(image).toHaveLength(1);
+    const swapped = item(read.items, `bond:${bond.faces[0]}-${bond.faces[1]}`);
+    expect(swapped).toMatchObject({ kind: "bond", status: "matched" });
+    expect(swapped.note).toContain(`Kept as detected, face ${image[0]} following by your choice, on the bond between faces`);
+    const moved = checked<AcceptMappingResponse>(validateAcceptMappingResponse, await json(await accept(sim.id, read.id, { basis: read.basis, choices: [] })));
+    const sides = (moved.simulation.spec.bonds ?? []).map((b) => b.slave);
+    // The bond the swapped one became keeps its side, on the new preparation's own tag; the
+    // contact the split made is left to the finer-side rule.
+    expect(sides.filter((side) => side !== undefined)).toEqual(image);
+    expect(sides).toHaveLength(2);
+    const kept = moved.simulation.spec.bonds?.find((b) => b.slave !== undefined);
+    expect(kept?.faces).toContain(image[0]);
+  });
+
   it("reads a duplicated project's preparations where their original stored them (M20.3e): a save, a recipe's sources, a report and a share link", async () => {
     // A project of its own, so its copy holds this geometry and simulation alone.
     const project = await json<{ project: { id: string } }>(await call("POST", "/api/projects", { json: { name: "Copied plate", folderId: null }, cookie: alice }), 201);

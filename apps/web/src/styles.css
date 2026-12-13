@@ -745,6 +745,23 @@ input[type="range"] {
   font-size: var(--text-sm);
 }
 
+/* A face set to follow in two bonds (SPEC 7.1 UX item 3, M20.27): the Error that stops the run. */
+.bond-failed .bond-mark {
+  color: var(--error);
+}
+
+.bond-error {
+  margin: 4px 0;
+  padding: 4px 6px;
+  border-left: 3px solid var(--error);
+  background: color-mix(in srgb, var(--error) 8%, transparent);
+  font-size: var(--text-sm);
+}
+
+.bond-actions {
+  flex-wrap: wrap;
+}
+
 /* The colours a shown bond's faces are drawn in. */
 .bond-swatch {
   display: inline-block;

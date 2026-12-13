@@ -98,7 +98,7 @@ detected: found by bond detection and not yet reviewed; it is tied. accepted: th
 
 class Bond(BaseModel):
     """
-    A candidate bond of the geometry (topology.json bonds, M4.2) and what the user decided about it. A bond is identified by its two faces.
+    A candidate bond of the geometry (topology.json bonds, M4.2) and what the user decided about it: its review and, once swapped, which face follows (M20.27). A bond is identified by its two faces.
     """
 
     model_config = ConfigDict(
@@ -121,6 +121,10 @@ class Bond(BaseModel):
     overlap: Annotated[float | None, Field(ge=0.0)] = None
     """
     Largest depth, in metres, at which a point of one face lies inside the other face's body over that area (a penetration), as Re-detect found it (M20.13a, SPEC 7.1). 0 where the faces do not cross.
+    """
+    slave: int | None = None
+    """
+    The face of the pair whose nodes follow the other face (the slave of SPEC 7.1), as the user chose it with Swap sides (M20.27, ADR-255): one of faces. The deck ties this face's nodes to the other face, whatever the two meshes are. Absent, as in every setup saved before M20.27 and every pair the user has not swapped: the deck picks the face with the finer mesh (ADR-219).
     """
 
 
@@ -154,6 +158,10 @@ class BondNodes(BaseModel):
     held: Annotated[int, Field(ge=0)]
     shared: Annotated[int, Field(ge=0)]
     unmatched: Annotated[int, Field(ge=0)]
+    finer: int | None = None
+    """
+    The face of the bond the finer-side rule names on the run's mesh (ADR-219), given only when the setup chose the bond's slave (Bond.slave, M20.27, ADR-255): where it is not the slave, the coarser face followed by the user's choice, which the bonds panel warns of. Absent for a bond left to the rule and for runs solved before M20.27.
+    """
 
 
 class DetectBondsRequest(BaseModel):

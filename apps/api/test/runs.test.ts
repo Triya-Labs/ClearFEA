@@ -2400,6 +2400,123 @@ describe("first-order elements and bonds (M20.13a, SPEC 4.1, 7.1, 10.5 row 10; A
     expect((await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: wider })).status).toBe(400);
   });
 
+  // Swap sides (SPEC 7.1 UX items 2 and 3; M20.27, ADR-255): a bond may name the face that follows.
+  const TWO_BONDS: Topology = {
+    ...BONDED,
+    bonds: [
+      { faces: [1, 3], bodies: [1, 2], area: 0.001, gap: 0, overlap: 0 },
+      { faces: [2, 3], bodies: [1, 2], area: 0.001, gap: 0, overlap: 0 },
+    ],
+  };
+
+  async function storedSpec(id: string): Promise<SimulationSpec> {
+    const read = validateSimulationResponse(await (await call("GET", `/api/simulations/${id}`, { cookie: alice })).json());
+    if (!read.ok) throw new Error(read.errors.join(" "));
+    return read.value.simulation.spec;
+  }
+
+  it("saves the face a swapped bond names and freezes it into the run's spec; a bond left alone names none", async () => {
+    const id = await simulation(fixture.mesh.size, BONDED);
+    const stored = await storedSpec(id);
+    const swapped = { ...stored, bonds: [{ faces: [2, 3], status: "detected", slave: 2 }] };
+    const saved = await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: swapped });
+    expect(saved.status, await saved.clone().text()).toBe(200);
+    expect((await storedSpec(id)).bonds).toEqual([{ faces: [2, 3], status: "detected", slave: 2 }]);
+    await requestMesh(id);
+    await runMesh();
+    const started = await startRun(id);
+    expect(started.status, await started.clone().text()).toBe(201);
+    const job = await claim("solve");
+    expect((job.params as { spec: SimulationSpec }).spec.bonds).toEqual([{ faces: [2, 3], status: "detected", slave: 2 }]);
+    const made = await runOf(started);
+    expect(made.spec.bonds).toEqual([{ faces: [2, 3], status: "detected", slave: 2 }]);
+    await upload(job, RUN_FILES);
+    // The worker's count of a bond tied by choice names the face the finer-side rule would have picked.
+    const bonds = [{ faces: [2, 3], slave: 2, nodes: 40, tied: 40, held: 0, shared: 0, unmatched: 0, finer: 3 }];
+    await complete(job.id, { status: "succeeded", result: { ...SOLVED, bonds } });
+    expect((await readRun(made.id)).result?.bonds).toEqual(bonds);
+    // A setup that names no side sends the worker exactly the bond it sent before M20.27.
+    const plain = await simulation(fixture.mesh.size, BONDED);
+    await requestMesh(plain);
+    await runMesh();
+    expect((await startRun(plain)).status).toBe(201);
+    const next = await claim("solve");
+    expect((next.params as { spec: SimulationSpec }).spec.bonds).toEqual([{ faces: [2, 3], status: "detected" }]);
+  });
+
+  it("refuses a setup whose bond names a face that is not one of its two", async () => {
+    const id = await simulation(fixture.mesh.size, BONDED);
+    const stored = await storedSpec(id);
+    const wrong = { ...stored, bonds: [{ faces: [2, 3], status: "detected", slave: 1 }] };
+    const saved = await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: wrong });
+    expect(saved.status).toBe(400);
+    expect(((await saved.json()) as { error: string }).error).toContain("names face 1 as the face that follows, which is neither of its faces");
+  });
+
+  it("refuses a run whose setup has one face follow in two bonds, before a job or a run exists", async () => {
+    const id = await simulation(fixture.mesh.size, TWO_BONDS);
+    const stored = await storedSpec(id);
+    const twice = {
+      ...stored,
+      bonds: [
+        { faces: [1, 3], status: "accepted", slave: 3 },
+        { faces: [2, 3], status: "detected", slave: 3 },
+      ],
+    };
+    // The setup is saved as the user left it: the Error is the run's, said in the panel.
+    expect((await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: twice })).status).toBe(200);
+    await requestMesh(id);
+    await runMesh();
+    const refused = await startRun(id);
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as { error: string }).error).toBe(
+      "The setup is not ready to run. Face 3 of body 2 is set to follow the other face in 2 bonds (faces 1 and 3, faces 2 and 3). A face may follow one face only, since each of its nodes can be tied once. Under Connections, leave it following in one of these bonds: swap the sides of the others, set them back to Automatic, or remove them.",
+    );
+    expect(await solveJobs()).toBe(0);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM runs").first<{ n: number }>())?.n).toBe(0);
+    // Swapping one of the two lets the run start.
+    const fixed = { ...twice, bonds: [twice.bonds[0], { ...twice.bonds[1], slave: 2 }] };
+    expect((await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: fixed })).status).toBe(200);
+    // (The mesh is the setup's still: bonds are no part of the mesh request.)
+    const started = await startRun(id);
+    expect(started.status, await started.clone().text()).toBe(201);
+    expect(await solveJobs()).toBe(1);
+    // Both sides left to the finer-side rule start too: which face follows is the mesh's then.
+    const automatic = await simulation(fixture.mesh.size, TWO_BONDS);
+    await requestMesh(automatic);
+    await runMesh();
+    const job = await claim("solve");
+    await upload(job, RUN_FILES);
+    await complete(job.id, { status: "succeeded", result: SOLVED });
+    expect((await startRun(automatic)).status).toBe(201);
+  });
+
+  it("lets a setup change a pair's side after Re-detect, as it may its review, and Re-detect again keeps it", async () => {
+    const id = await simulation(fixture.mesh.size, BONDED);
+    const found = { faces: [2, 3], bodies: [1, 2], area: 0.001, gap: 5e-4, overlap: 0 };
+    const result = { preview: true, scaling: 0.5, bodies: 2, faces: 3, edges: 0, size: 0.113, bbox: [0, 0, 0, 0.1, 0.05, 0.02], steps: [], bondTolerance: 0.0008, bonds: [found] };
+    const redetect = async () => {
+      const asked = await call("POST", `/api/simulations/${id}/bonds/detect`, { cookie: alice, json: { tolerance: { value: 0.8, unit: "mm" } } });
+      expect(asked.status).toBe(201);
+      const job = await claim("prepare");
+      await complete(job.id, { status: "succeeded", result });
+      const written = await call("PUT", `/api/simulations/${id}/bonds/detection`, { cookie: alice, json: { jobId: job.id } });
+      expect(written.status, await written.clone().text()).toBe(200);
+    };
+    await redetect();
+    const redetected = await storedSpec(id);
+    const swapped = { ...redetected, bonds: (redetected.bonds ?? []).map((b) => ({ ...b, slave: 2 })) };
+    const saved = await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: swapped });
+    expect(saved.status, await saved.clone().text()).toBe(200);
+    expect((await storedSpec(id)).bonds).toEqual([{ faces: [2, 3], status: "detected", area: 0.001, gap: 5e-4, overlap: 0, slave: 2 }]);
+    await redetect();
+    expect((await storedSpec(id)).bonds).toEqual([{ faces: [2, 3], status: "detected", area: 0.001, gap: 5e-4, overlap: 0, slave: 2 }]);
+    // Back to Automatic: the field leaves the stored pair.
+    const automatic = { ...redetected };
+    expect((await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: automatic })).status).toBe(200);
+    expect((await storedSpec(id)).bonds).toEqual(redetected.bonds);
+  });
+
   it("refuses a Re-detect whose pairs name faces of other bodies, or an older worker's answer without bonds (second read)", async () => {
     const id = await simulation(fixture.mesh.size, BONDED);
     const result = { preview: true, scaling: 0.5, bodies: 2, faces: 3, edges: 0, size: 0.113, bbox: [0, 0, 0, 0.1, 0.05, 0.02], steps: [], bondTolerance: 0.0008 };

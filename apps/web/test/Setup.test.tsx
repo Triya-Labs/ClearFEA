@@ -758,6 +758,183 @@ describe("setup tree", () => {
     expect(bond().getByText("Faces 3 and 7, 500 mm², a gap of 0.3 mm. Accepted, tied.")).toBeTruthy();
   });
 
+  it("swaps a bond's sides, saves the chosen face and stops the run while one face follows twice (M20.27)", async () => {
+    // A base plate (face 3) with a lug (face 7) and a cap (face 9) on it: two bonds on face 3.
+    const assembly = {
+      ...topology,
+      bodies: [
+        { tag: 1, name: "Base plate", faces: [3], volume: 0.0001 },
+        { tag: 2, name: "Lug", faces: [7], volume: 0.0001 },
+        { tag: 3, name: "Cap", faces: [9], volume: 0.0001 },
+      ],
+      faces: [
+        ...topology.faces.map((face) => ({ ...face, bodies: [face.tag === 3 ? 1 : 2] })),
+        { ...(topology.faces[0] as (typeof topology.faces)[number]), tag: 9, bodies: [3] },
+      ],
+      bondTolerance: 0.0001,
+      bonds: [
+        { faces: [3, 7], bodies: [1, 2], area: 0.0004, gap: 0, overlap: 0 },
+        { faces: [3, 9], bodies: [1, 3], area: 0.0002, gap: 0, overlap: 0 },
+      ],
+    };
+    const spec: SimulationSpec = {
+      ...emptySpec,
+      bodies: [1, 2, 3].map((tag) => ({ tag, material: null })),
+      bonds: [
+        { faces: [3, 7], status: "accepted" },
+        { faces: [3, 9], status: "accepted" },
+      ],
+    };
+    const { sent, route } = saves();
+    serve(
+      routes([simulation(spec)], {
+        "GET /api/geometries?projectId=p1": { status: 200, json: { geometries: [geometry({ bodyCount: 3 })] } },
+        "GET /api/geometries/g1/topology": { status: 200, json: assembly },
+        "PUT /api/simulations/s1/spec": route,
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Connections, complete" }));
+    const bond = (name: string) => within(settings().getByRole("listitem", { name }));
+    expect(bond("Base plate to Lug").getByRole("note", { name: "Side of the bond Base plate to Lug" }).textContent).toBe(
+      "Automatic: the face with the finer mesh follows, which the run decides on its mesh.",
+    );
+
+    // One swap: the plate's face follows the lug's, by the user's choice, and the setup stores it.
+    fireEvent.click(bond("Base plate to Lug").getByRole("button", { name: "Swap the sides of the bond Base plate to Lug" }));
+    expect(bond("Base plate to Lug").getByRole("note", { name: "Side of the bond Base plate to Lug" }).textContent).toBe(
+      "Face 3 of Base plate follows face 7 of Lug, by your choice.",
+    );
+    pressEnter();
+    await waitFor(() =>
+      expect(sent.at(-1)?.bonds).toEqual([
+        { faces: [3, 7], status: "accepted", slave: 3 },
+        { faces: [3, 9], status: "accepted" },
+      ]),
+    );
+    expect(tree().getByRole("button", { name: "Connections, complete" })).toBeTruthy();
+
+    // The same face set to follow in the second bond too: the Error, on both rows and on Connections.
+    fireEvent.click(bond("Base plate to Cap").getByRole("button", { name: "Swap the sides of the bond Base plate to Cap" }));
+    expect(tree().getByRole("button", { name: "Connections, has a problem" })).toBeTruthy();
+    expect(bond("Base plate to Cap").getByRole("note", { name: "Error for the bond Base plate to Cap" }).textContent).toMatch(
+      /^Error: Face 3 of Base plate is set to follow here and in Base plate to Lug\./,
+    );
+    expect(bond("Base plate to Lug").getByRole("note", { name: "Error for the bond Base plate to Lug" })).toBeTruthy();
+    expect(within(settings().getByRole("list", { name: "What this item needs" })).getByText(/^Face 3 of body "Base plate" is set to follow the other face in 2 bonds \(faces 3 and 7, faces 3 and 9\)/)).toBeTruthy();
+    // The setup is stored as the user left it; the run is what waits.
+    pressEnter();
+    await waitFor(() => expect(sent.at(-1)?.bonds?.map((b) => b.slave)).toEqual([3, 3]));
+
+    // Back to Automatic on one of the two clears it.
+    fireEvent.click(bond("Base plate to Cap").getByRole("button", { name: "Let the finer mesh choose the side of the bond Base plate to Cap" }));
+    expect(tree().getByRole("button", { name: "Connections, complete" })).toBeTruthy();
+    expect(settings().queryByRole("note", { name: /^Error for the bond/ })).toBeNull();
+    pressEnter();
+    await waitFor(() =>
+      expect(sent.at(-1)?.bonds).toEqual([
+        { faces: [3, 7], status: "accepted", slave: 3 },
+        { faces: [3, 9], status: "accepted" },
+      ]),
+    );
+  });
+
+  it("warns on the row and in Messages when a run tied the coarser face by the user's choice (M20.27)", async () => {
+    const assembly = {
+      ...topology,
+      bodies: [
+        { tag: 1, name: "Base plate", faces: [3], volume: 0.0001 },
+        { tag: 2, name: "Lug", faces: [7], volume: 0.0001 },
+      ],
+      faces: topology.faces.map((face) => ({ ...face, bodies: [face.tag === 3 ? 1 : 2] })),
+      bondTolerance: 0.0001,
+      bonds: [{ faces: [3, 7], bodies: [1, 2], area: 0.0004, gap: 0, overlap: 0 }],
+    };
+    const spec: SimulationSpec = {
+      ...emptySpec,
+      bodies: [
+        { tag: 1, material: null },
+        { tag: 2, material: null },
+      ],
+      bonds: [{ faces: [3, 7], status: "accepted", slave: 3 }],
+    };
+    // The run tied face 3 as the setup says; its mesh was finer on face 7, which the result names.
+    const against = run({
+      status: "succeeded",
+      stage: null,
+      spec: { ...supported, solver: "pastix", bondDetection: { tolerance: { value: 0.1, unit: "mm" }, preparationId: "prep-2", redetected: false } },
+      result: { nodes: 7108, software: { calculix: "2.21" }, bonds: [{ faces: [3, 7], slave: 3, nodes: 40, tied: 40, held: 0, shared: 0, unmatched: 0, finer: 7 }] },
+      finishedAt: "2026-10-15T12:05:00.000Z",
+    });
+    serve(
+      routes([{ ...simulation(spec), preparationId: "prep-2" }], {
+        "GET /api/geometries?projectId=p1": { status: 200, json: { geometries: [geometry({ bodyCount: 2 })] } },
+        "GET /api/geometries/g1/topology": { status: 200, json: assembly },
+        "GET /api/geometries/g1/preparations/prep-2/topology": { status: 200, json: assembly },
+        "GET /api/geometries/g1/preparations/prep-2/display": { status: 200, bytes: display },
+        "GET /api/geometries/g1/preparations": { status: 200, json: { preparations: [], currentPreparationId: "prep-2" } },
+        "GET /api/simulations/s1/mappings": { status: 200, json: { reports: [] } },
+        "GET /api/simulations/s1/runs": { status: 200, json: { runs: [against] } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Connections, / }));
+    const bond = () => within(settings().getByRole("listitem", { name: "Base plate to Lug" }));
+    expect((await bond().findByRole("note", { name: "Warning for the side of the bond Base plate to Lug" })).textContent).toMatch(
+      /^Warning: In Run 1, face 3 of Base plate followed by your choice, though the mesh was finer on face 7 of Lug, which the automatic rule would have made follow\./,
+    );
+    const status = within(screen.getByRole("contentinfo", { name: "Status" }));
+    await waitFor(() => expect(status.getByRole("button", { name: /^Messages: / }).getAttribute("aria-label")).toMatch(/1 warning|warnings/));
+    expect(tree().getByRole("button", { name: /^Connections, / }).classList.contains("tree-row-warned")).toBe(true);
+    fireEvent.click(status.getByRole("button", { name: /^Messages: / }));
+    const dock = within(screen.getByRole("region", { name: "Dock" }));
+    expect(dock.getByText(/^Bond Base plate to Lug: face 3 of Base plate followed by your choice, though the mesh was finer on face 7 of Lug/)).toBeTruthy();
+  });
+
+  it("lists a face set to follow twice among what stops the run (M20.27)", async () => {
+    const assembly = {
+      ...topology,
+      bodies: [
+        { tag: 1, name: "Base plate", faces: [3], volume: 0.0001 },
+        { tag: 2, name: "Lug", faces: [7], volume: 0.0001 },
+        { tag: 3, name: "Cap", faces: [9], volume: 0.0001 },
+      ],
+      faces: [
+        ...topology.faces.map((face) => ({ ...face, bodies: [face.tag === 3 ? 1 : 2] })),
+        { ...(topology.faces[0] as (typeof topology.faces)[number]), tag: 9, bodies: [3] },
+      ],
+      bondTolerance: 0.0001,
+      bonds: [
+        { faces: [3, 7], bodies: [1, 2], area: 0.0004, gap: 0, overlap: 0 },
+        { faces: [3, 9], bodies: [1, 3], area: 0.0002, gap: 0, overlap: 0 },
+      ],
+    };
+    const twice: SimulationSpec = {
+      ...supported,
+      bodies: [1, 2, 3].map((tag) => ({ tag, material: supported.bodies[0]?.material ?? null })),
+      bonds: [
+        { faces: [3, 7], status: "accepted", slave: 3 },
+        { faces: [3, 9], status: "accepted", slave: 3 },
+      ],
+    };
+    serve(
+      routes([simulation(twice)], {
+        "GET /api/geometries?projectId=p1": { status: 200, json: { geometries: [geometry({ bodyCount: 3 })] } },
+        "GET /api/geometries/g1/topology": { status: 200, json: assembly },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const list = within(await settings().findByLabelText("Before running"));
+    const message =
+      'Face 3 of body "Base plate" is set to follow the other face in 2 bonds (faces 3 and 7, faces 3 and 9). A face may follow one face only, since each of its nodes can be tied once. Under Connections, leave it following in one of these bonds: swap the sides of the others, set them back to Automatic, or remove them.';
+    expect(list.getAllByRole("listitem").map((item) => item.textContent)).toContain(message);
+    expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
+    // The message is the door to the list where it is cleared.
+    fireEvent.click(list.getByRole("button", { name: message }));
+    expect(settings().getByRole("region", { name: "Connections" })).toBeTruthy();
+  });
+
   it("has no Connections item for a single body, and says when a geometry predates bond detection", async () => {
     serve(routes([simulation()]));
     render(<App />);

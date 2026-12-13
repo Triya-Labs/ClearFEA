@@ -3,7 +3,9 @@
 // bodies, area and gap or penetration, as the preparation's import or the setup's Re-detect found
 // them (M20.13a, ADR-249); what the last run tied of each bond, which side followed and how many
 // of its nodes stayed unmatched; the face that followed in two bonds; the summary the Connections
-// node shows; and what a Re-detect changed in the list.
+// node shows; and what a Re-detect changed in the list. Since M20.27 (ADR-255) a pair may name the
+// face that follows (Swap sides): which face a row says follows, what a swap makes of it, and the
+// rows whose chosen face follows in another bond too, which is an Error before the run.
 
 import {
   type Bond,
@@ -11,6 +13,7 @@ import {
   type BondStatus,
   bondIsTied,
   bondKey,
+  chosenTwice,
   lengthMetres,
   type RunView,
   type SimulationSpec,
@@ -33,6 +36,8 @@ export type BondRow = {
   gap: number | null;
   /** Largest penetration; null when the pair was found before penetrations were measured. */
   overlap: number | null;
+  /** The face the user chose to follow the other (Swap sides, M20.27); null while the finer-side rule decides. */
+  slave: number | null;
 };
 
 /**
@@ -57,6 +62,7 @@ export function bondRows(spec: SimulationSpec, topology: Topology): BondRow[] {
         area: bond.area ?? null,
         gap: bond.gap ?? null,
         overlap: bond.overlap ?? null,
+        slave: bond.slave ?? null,
       };
     }
     const candidate = candidates.get(key);
@@ -74,6 +80,7 @@ export function bondRows(spec: SimulationSpec, topology: Topology): BondRow[] {
       area: candidate?.area ?? null,
       gap: candidate?.gap ?? null,
       overlap: candidate?.overlap ?? null,
+      slave: bond.slave ?? null,
     };
   });
 }
@@ -168,6 +175,42 @@ export function followingFace(row: Pick<BondRow, "key">, run: RunBonds | null): 
 }
 
 /**
+ * Which face of a pair follows the other, as far as it is known before the next run (SPEC 7.1 UX
+ * items 2 and 3; M20.27, ADR-255): the face the user chose ("choice"), else the one the finer-side
+ * rule picked in the last run on this preparation ("run"), else null: the rule decides on the mesh
+ * when the run starts, and nothing says yet which face that will be.
+ */
+export function bondSide(row: Pick<BondRow, "key" | "faces" | "slave">, run: RunBonds | null): { face: number; by: "choice" | "run" } | null {
+  if (row.slave !== null && row.faces.includes(row.slave)) return { face: row.slave, by: "choice" };
+  const followed = followingFace(row, run);
+  return followed !== null && row.faces.includes(followed) ? { face: followed, by: "run" } : null;
+}
+
+/** The face of a pair drawn pink when the pair is shown: the one that follows (bondSide), else its second. */
+export function pinkFace(row: Pick<BondRow, "key" | "faces" | "slave">, run: RunBonds | null): number {
+  return bondSide(row, run)?.face ?? row.faces[1];
+}
+
+/**
+ * The face Swap sides makes follow: the other one than the pair's pink face, so the two colours
+ * change places. Before a first run of a pair left to the rule that is the pair's first face, and
+ * the row then names it as the user's choice.
+ */
+export function swappedFace(row: Pick<BondRow, "key" | "faces" | "slave">, run: RunBonds | null): number {
+  return row.faces[0] === pinkFace(row, run) ? row.faces[1] : row.faces[0];
+}
+
+/**
+ * The rows whose chosen face follows in another tied bond too, by bondKey, each with that face
+ * (SPEC 7.1 UX item 3: a face used as slave twice is an Error; the pre-run check refuses the run).
+ */
+export function rowsFollowingTwice(spec: SimulationSpec, topology: Topology): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [face, bonds] of chosenTwice(spec, topology)) for (const bond of bonds) out.set(bondKey(bond.faces), face);
+  return out;
+}
+
+/**
  * The Warning for a bond whose nodes stayed unmatched in the run (SPEC 7.1 "Deck": the count of
  * unmatched slave nodes, reported as a Warning with highlight), or null when every node was tied.
  * Where the faces only partly overlap the nodes past the other face's edge have nothing to follow,
@@ -181,6 +224,21 @@ export function unmatchedWarning(nodes: BondNodes, faceName: (tag: number) => st
     `${of} of ${faceName(nodes.slave)} found no point of ${faceName(master ?? nodes.slave)} within the tolerance and were not tied. ` +
     "Where the two faces only partly overlap this is expected: the nodes past the other face's edge have nothing to follow. " +
     "Otherwise the faces are farther apart than the tolerance there: Re-detect with a wider tolerance, or close the gap in the CAD model."
+  );
+}
+
+/**
+ * The Warning for a bond whose coarser face followed in the run because the setup chose it (SPEC
+ * 7.1 UX item 3: the slave is the finer face, and a conflict is explained in the panel; M20.27,
+ * ADR-255), or null: the bond was left to the rule, the chosen face was the rule's own, or the
+ * setup no longer names that face, so the next run is not the one warned of.
+ */
+export function coarserWarning(nodes: BondNodes, row: Pick<BondRow, "slave">, faceName: (tag: number) => string): string | null {
+  if (nodes.finer === undefined || nodes.finer === nodes.slave || row.slave !== nodes.slave) return null;
+  return (
+    `${faceName(nodes.slave)} followed by your choice, though the mesh was finer on ${faceName(nodes.finer)}, which the automatic rule would have made follow. ` +
+    "With the coarser face following, the stresses and the heat flow at the bond and near it are less accurate. " +
+    `Press Automatic to give the side back to the rule, or refine the mesh on ${faceName(nodes.slave)} with a Face size on the Mesh tab and run again.`
   );
 }
 
