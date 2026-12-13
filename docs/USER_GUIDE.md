@@ -207,7 +207,7 @@ A force, a remote force and moment, gravity and a prescribed displacement are gi
 
 ### Mesh settings
 
-A new simulation's mesh needs nothing set: **Fineness** (1 very coarse, 10 very fine, 5 to start) gives the largest element as a share of the model's diagonal, about 3 percent at 5, and the panel says what that is on your model. The **Preset** sets how fast elements grow and how closely they follow curves: **Mechanical** for static, thermal and modal runs, **Nonlinear** finer and more even, **Custom** when you set one of its values by hand. The **Element order**, under Advanced, is second order (10-node tetrahedra, or 20-node hexahedra where a body is swept) by default, which is what stresses need; first order is for large models where stresses matter less.
+A new simulation's mesh needs nothing set: **Fineness** (1 very coarse, 10 very fine, 5 to start) gives the largest element as a share of the model's diagonal, about 3 percent at 5, and the panel says what that is on your model. The **Preset** sets how fast elements grow and how closely they follow curves: **Mechanical** for static, thermal and modal runs, **Nonlinear** finer and more even, **Custom** when you set one of its values by hand. The **Element order**, under Advanced, is second order (10-node tetrahedra, or 20-node hexahedra where a body is swept) by default, which is what stresses need. First order (4-node tetrahedra) is far too stiff for stresses and displacements, so a static, modal or thermal stress run on it is refused; it is for a steady-state thermal run only.
 
 In Advanced mode the panel's Advanced part also holds the **Global size** (the largest element, entered; empty, fineness gives it), the **Minimum size**, **Curvature capture** with its angle, the **Growth**, **Proximity capture** with the elements across a gap, the **Volume algorithm**, the **Elements through the thickness** of a swept body and the **Integration of hexahedra**. Proximity capture fills every narrow gap of a body with elements across it; on a thin part it can triple the element count, so turn it off or use Gap refinement on the gaps that matter. A mesh made before fineness existed keeps its global size alone, and **Use fineness and presets** moves it over. The tutorial enters a **Global size** of **5 mm**.
 
@@ -275,7 +275,13 @@ ClearFEA checks, without solving, that every body has a material, that the model
 
 ## 10. Model: connections
 
-Touching faces of different bodies are found at import and tied together. **Connections** in the tree (the Connections tab's **Bonds**) lists them; **Show the bond** selects its two faces, and you can accept or remove each one. Every body must be held, by a support or through a bond to a held body, or the run is refused. Stresses within a few millimetres of a bonded face can be off by up to about 13 percent; the results say so.
+Touching faces of different bodies are found at import, within 0.1 mm, and tied together. **Connections** in the tree (the Connections tab's **Bonds**) says how many interfaces were found and lists one row per pair: the two bodies, the two faces, the area they share and how far apart they are (touching, a gap, or a penetration where they cross). Click a pair's name to select its two faces: one is drawn blue, the other pink, and after a run the pink one is the face whose nodes followed the other. Accept each pair, remove one where the parts should not be joined (it stays listed, untied, and can be restored), or tick several and accept or remove them together; **Select all** ticks every one.
+
+Bodies that should be joined but are not listed may be farther apart than the tolerance, which happens with small gaps left in the CAD model. **Re-detect** at the bottom of the panel (also on the Connections tab) finds the pairs again; in Advanced mode you choose the detection tolerance, which must stay under 1 percent of the model's size. A pair found again keeps your review, a new one is added for you to review, and one no longer found leaves the list. The preparation and its faces do not change, and the run ties each pair within the tolerance it was found at.
+
+After a run each row says which face followed and how many of its nodes were tied. Nodes that found no point of the other face within the tolerance are counted as unmatched and shown as a **Warning** on the row, in Messages, and as the orange outline of Connections in the tree. Where the two faces only partly overlap this is expected; otherwise re-detect with a wider tolerance or close the gap in the CAD model. A face that followed in two bonds is warned of as well.
+
+Every body must be held, by a support or through a bond to a held body, or the run is refused. Stresses within a few millimetres of a bonded face can be off by up to about 13 percent; the results say so.
 
 ## 11. Solve
 
@@ -401,7 +407,8 @@ Every value has its own unit list, so you can enter a pressure in MPa next to a 
 | **Run** is greyed out | The Solver panel and **Messages** list why, for example a body without a material, a model that is not held, or a mesh older than the setup. Each line names the item to fix. |
 | A panel says "Not saved" | A value is marked as wrong. Correct it and press Enter, or press Esc to go back to the saved values. |
 | A key does nothing | The focus is in a field or a dialog is open. Click the viewer or the panel's title and press it again. |
-| "The mesh has … elements, more than … can solve" | Make the mesh coarser, use first-order elements, or pick a solver with a higher limit, as the message says. |
+| "The mesh has … elements, more than … can solve" | Make the mesh coarser, use first-order elements for a steady-state thermal run, or pick a solver with a higher limit, as the message says. |
+| "Linear (first-order) elements are too stiff for a structural analysis" | Set the element order to Second order under Mesh and generate the mesh again. |
 | The run failed | The run says why and whose fault it was. A model that is not held (a singular matrix) or a mesh that fails on the geometry counts its solver time; a fault in ClearFEA does not. Open the run's **View solver.log** for CalculiX's own messages. |
 | The run was stopped at its stop limit | Raise the stop limit and run again, or make the mesh coarser. |
 | A face is hard to click | Zoom in and turn the model until the face looks towards you, use **Select other** on a right click, or hide what is in front with **H**. |

@@ -2,12 +2,16 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../fixtures/simulation-v1.json";
 import {
+  bondCandidates,
   emptySimulationSpec,
+  firstOrderProblem,
   gateRows,
+  lengthQuantity,
   type MeshGateRule,
   type MeshQuality,
   meshGateProblem,
   preRunProblems,
+  redetectedBonds,
   type SimulationSpec,
   unheldBodies,
   validateSimulationSpec,
@@ -382,6 +386,54 @@ describe("bodies no support holds (M4.4)", () => {
     ]);
     // A support on the pad holds the nozzle through their bond.
     expect(unheldBodies(assemblySpec(["removed", "accepted"], [1, 5, 7]), assembly)).toEqual([]);
+  });
+
+  it("joins bodies through the bonds Re-detect found, which the preparation does not list (M20.13a)", () => {
+    // Body 4 is bonded to the shell only by a pair Re-detect found at a wider tolerance.
+    const s = assemblySpec(["accepted", "accepted"]);
+    const found = redetectedBonds(
+      s,
+      assembly,
+      [
+        { faces: [3, 2], area: 1e-4, gap: 0, overlap: 0 },
+        { faces: [4, 5], area: 1e-4, gap: 0, overlap: 0 },
+        { faces: [1, 7], area: 2e-4, gap: 3e-4, overlap: 0 },
+      ],
+      { tolerance: { value: 0.5, unit: "mm" }, preparationId: "p1" },
+    );
+    expect(found.bonds).toEqual([
+      { faces: [2, 3], status: "accepted", area: 1e-4, gap: 0, overlap: 0 },
+      { faces: [4, 5], status: "accepted", area: 1e-4, gap: 0, overlap: 0 },
+      { faces: [1, 7], status: "detected", area: 2e-4, gap: 3e-4, overlap: 0 },
+    ]);
+    expect(found.bondDetection).toEqual({ tolerance: { value: 0.5, unit: "mm" }, preparationId: "p1", redetected: true });
+    const redetected = { ...s, ...found };
+    expect(bondCandidates(redetected, assembly).get("1-7")).toEqual([1, 4]);
+    expect(unheldBodies(redetected, assembly)).toEqual([]);
+    expect(preRunProblems(redetected, assembly)).toEqual([]);
+    // Without Re-detect the pair is no candidate of the preparation, and joins nothing.
+    const listed = { ...s, bonds: found.bonds };
+    expect(unheldBodies(listed, assembly)).toEqual([[4]]);
+  });
+
+  it("drops a pair Re-detect no longer finds", () => {
+    const s = assemblySpec(["accepted", "removed"]);
+    const found = redetectedBonds(s, assembly, [{ faces: [4, 5], area: 1e-4, gap: 0, overlap: 2e-5 }], {
+      tolerance: { value: 0.05, unit: "mm" },
+      preparationId: "p1",
+    });
+    expect(found.bonds).toEqual([{ faces: [4, 5], status: "removed", area: 1e-4, gap: 0, overlap: 2e-5 }]);
+  });
+
+  it("refuses a detection tolerance that is not a length greater than zero", () => {
+    const s = assemblySpec(["accepted", "accepted"], [1, 7]);
+    const at = (tolerance: { value: number; unit: string }) =>
+      preRunProblems({ ...s, bondDetection: { tolerance, preparationId: "p1", redetected: false } }, assembly);
+    expect(at({ value: 0.1, unit: "mm" })).toEqual([]);
+    expect(at({ value: 0, unit: "mm" })).toEqual([
+      { item: "bonds", message: "The bonds' detection tolerance must be greater than zero; it is 0 mm." },
+    ]);
+    expect(at({ value: 1, unit: "MPa" })[0]?.message).toMatch(/not a length unit/);
   });
 
   it("counts a bond still to be reviewed as tied", () => {
@@ -946,5 +998,41 @@ describe("the mesh's quality gate before a run (M20.9a, ADR-232)", () => {
     expect(gateRows(quality("fail"), "fail").map((r) => r.id)).toEqual(["jacobian_fail", "free_nodes"]);
     expect(gateRows(quality("warn"), "warn").map((r) => r.id)).toEqual(["skewness_warn"]);
     expect(gateRows(null, "warn")).toEqual([]);
+  });
+});
+
+describe("first-order elements (SPEC 4.1, 5, 10.5 row 10; M20.13a)", () => {
+  const linear = (analysis: SimulationSpec["analysis"]): SimulationSpec => {
+    const s = spec();
+    return { ...s, analysis, mesh: { ...s.mesh, order: 1 } };
+  };
+
+  it("blocks them for every structural analysis", () => {
+    for (const analysis of ["linear_static", "modal", "thermal_stress"] as const) {
+      expect(firstOrderProblem(linear(analysis))).toMatch(/^Linear \(first-order\) elements are too stiff/);
+      expect(preRunProblems(linear(analysis), topology)).toContainEqual({ item: "mesh", message: firstOrderProblem(linear(analysis)) });
+    }
+    expect(preRunProblems(linear("linear_static"), topology)).toEqual([
+      {
+        item: "mesh",
+        message:
+          "Linear (first-order) elements are too stiff for a structural analysis: CalculiX's own manual says four-node tetrahedra are too stiff and to use ten-node ones instead. Set the element order to Second order under Mesh and generate the mesh again. Linear elements are allowed for a steady-state thermal analysis only.",
+      },
+    ]);
+  });
+
+  it("allows them for a steady-state thermal analysis, and quadratic ones for everything", () => {
+    expect(firstOrderProblem(linear("steady_thermal"))).toBeNull();
+    for (const analysis of ["linear_static", "modal", "thermal_stress", "steady_thermal"] as const) {
+      expect(firstOrderProblem({ ...linear(analysis), mesh: { ...spec().mesh, order: 2 } })).toBeNull();
+    }
+  });
+});
+
+describe("lengths as quantities", () => {
+  it("writes metres in millimetres to twelve digits, by the units table", () => {
+    expect(lengthQuantity(1e-4)).toEqual({ value: 0.1, unit: "mm" });
+    expect(lengthQuantity(0.0008)).toEqual({ value: 0.8, unit: "mm" });
+    expect(lengthQuantity(0.0254, "in")).toEqual({ value: 1, unit: "in" });
   });
 });

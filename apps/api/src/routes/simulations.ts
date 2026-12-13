@@ -63,6 +63,15 @@ import {
   validateTopology,
   withFingerprints,
   withSelections,
+  firstOrderProblem,
+  lengthMetres,
+  lengthQuantity,
+  type PrepareJobResponse,
+  type PrepRecipe,
+  redetectedBonds,
+  validateApplyBondDetectionRequest,
+  validateDetectBondsRequest,
+  validatePrepareResult,
 } from "@clearfea/spec";
 import { Hono } from "hono";
 import { estimateRun, runSize, simulatedMachine } from "../billing/estimate";
@@ -83,6 +92,10 @@ import { machineRefusal } from "../launcher";
 import { listMachineSizes, machineSizeExists, switchedSizesOnly } from "../db/machines";
 import { createRun, listRuns } from "../db/runs";
 import { getPreparation } from "../db/preparations";
+import { createJob, getJob } from "../db/jobs";
+import { VERIFICATION_USER_ID } from "../session/verification";
+import { importHealing, jobAnswer, notPreparable } from "./preparations";
+import { withImportHealing } from "../jobs/recipe";
 import {
   createSimulation,
   getSimulation,
@@ -171,6 +184,52 @@ async function simulationTopology(env: Env, userId: string, simulation: Simulati
   return topologyOf(env, geometry, await preparationOf(env.DB, userId, simulation));
 }
 
+/**
+ * How a run's bonds were found (M20.13a): the setup's Re-detect, or the preparation's own
+ * detection at its topology's tolerance. Empty for a simulation on no preparation or a topology
+ * without a tolerance (imported before M4.2), whose deck ties within the element's edge only.
+ */
+function bondDetectionOf(simulation: Simulation, topology: Topology): Pick<SimulationSpec, "bondDetection"> {
+  if (simulation.spec.bondDetection !== undefined) return { bondDetection: simulation.spec.bondDetection };
+  if (simulation.preparationId === null || topology.bondTolerance === undefined) return {};
+  return {
+    bondDetection: { tolerance: lengthQuantity(topology.bondTolerance), preparationId: simulation.preparationId, redetected: false },
+  };
+}
+
+/**
+ * True when ``spec`` holds the stored setup's Re-detect result unchanged (M20.13a): the same
+ * bondDetection and the same pairs in the same order with the same area, gap and overlap; only
+ * each pair's review may differ.
+ */
+function sameDetection(spec: SimulationSpec, stored: SimulationSpec): boolean {
+  const [asked, kept] = [spec.bondDetection, stored.bondDetection];
+  if (asked === undefined || kept === undefined) return false;
+  if (
+    asked.tolerance.value !== kept.tolerance.value ||
+    asked.tolerance.unit !== kept.tolerance.unit ||
+    asked.preparationId !== kept.preparationId ||
+    asked.redetected !== kept.redetected
+  ) {
+    return false;
+  }
+  const [mine, theirs] = [spec.bonds ?? [], stored.bonds ?? []];
+  return (
+    mine.length === theirs.length &&
+    mine.every((b, i) => {
+      const s = theirs[i];
+      return (
+        s !== undefined &&
+        b.faces[0] === s.faces[0] &&
+        b.faces[1] === s.faces[1] &&
+        b.area === s.area &&
+        b.gap === s.gap &&
+        b.overlap === s.overlap
+      );
+    })
+  );
+}
+
 /** Problems with a spec for this geometry, joined into one message; null when there are none. */
 function specProblem(spec: SimulationSpec, topology: Topology): string | null {
   const problems = checkSimulationSpec(spec, topology);
@@ -217,6 +276,10 @@ simulations.post("/", async (c) => {
   const spec = withSelections(request.spec ?? emptySimulationSpec(geometry.id, read.topology));
   const problem = specProblem(spec, read.topology);
   if (problem !== null) return c.json({ error: problem }, 400);
+  // Only Re-detect writes found bonds (M20.13a): a new setup takes its preparation's own.
+  if (spec.bondDetection !== undefined) {
+    return c.json({ error: "A new setup takes its preparation's bonds: leave bondDetection out, and Re-detect the bonds once it is made." }, 400);
+  }
   const created = await createSimulation(c.env.DB, c.var.userId, {
     id: crypto.randomUUID(),
     name: request.name,
@@ -276,7 +339,145 @@ simulations.put("/:id/spec", refusesInTrash("simulation"), async (c) => {
   if ("error" in read) return c.json({ error: read.error }, 500);
   const problem = specProblem(spec, read.topology);
   if (problem !== null) return c.json({ error: problem }, 400);
+  // Bonds found by Re-detect (M20.13a): only Re-detect writes them and their tolerance. A saved
+  // setup keeps them exactly as stored, the review of each pair excepted, so no tolerance and no
+  // pair reaches a run that Re-detect did not find (second read of M20.13a).
+  const detection = spec.bondDetection;
+  if (detection !== undefined && !sameDetection(spec, simulation.spec)) {
+    return c.json(
+      {
+        error:
+          "The setup's bonds and their detection tolerance are written by Re-detect only. Re-detect the bonds under Bonds, or leave bondDetection out to use the preparation's own.",
+      },
+      400,
+    );
+  }
   // Every assignment is stored with its tag and its fingerprint (SPEC 3.4 rule 1, M20.3d).
+  const saved = await saveSpec(c.env.DB, c.var.userId, simulation.id, withFingerprints(spec, read.topology));
+  if (saved === null) return c.json({ error: NOT_FOUND }, 404);
+  return c.json({ simulation: view(saved) } satisfies SimulationResponse);
+});
+
+/**
+ * The recipe of the preparation a simulation is on, as a prepare job is given it: a recipe's own,
+ * or for a first preparation the import's (its healing options, SPEC 3.8 rule 1).
+ */
+async function preparationRecipe(env: Env, userId: string, simulation: Simulation, geometry: Geometry): Promise<PrepRecipe> {
+  const preparation = simulation.preparationId === null ? null : await getPreparation(env.DB, userId, simulation.preparationId);
+  const recipe = (preparation?.recipe ?? null) as PrepRecipe | null;
+  return recipe ?? withImportHealing({ version: 1, steps: [] }, await importHealing(env.FILES, geometry));
+}
+
+/**
+ * Re-detect (SPEC 7.1 item 2, M20.13a, ADR-249): finds the bonds of the simulation's preparation
+ * again at the detection tolerance asked, by a preview of the preparation's recipe (a prepare job
+ * in the light lane, which draws no solver time and stores nothing). The tolerance is a length
+ * greater than zero and under 1 % of the model's size, as the worker checks it too. Answered with
+ * the job (PrepareJobResponse, 201), followed at /api/geometries/:id/prepare-jobs/:jobId; PUT
+ * /bonds/detection with its id writes the bonds it found into the setup.
+ */
+simulations.post("/:id/bonds/detect", launchesMachines, refusesInTrash("simulation"), async (c) => {
+  const body = await readBody(c.req.raw, validateDetectBondsRequest, "DetectBondsRequest", "simulation.schema.json");
+  if ("error" in body) return c.json({ error: body.error }, 400);
+  const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
+  if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
+  const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
+  if (geometry === null) throw new Error("A simulation's geometry disappeared.");
+  const why = notPreparable(geometry);
+  if (why !== null) return c.json({ error: why }, 409);
+  if (simulation.preparationId === null) {
+    return c.json({ error: "The simulation is not on a preparation yet. Try again in a minute." }, 409);
+  }
+  const read = await simulationTopology(c.env, c.var.userId, simulation, geometry);
+  if ("error" in read) return c.json({ error: read.error }, 500);
+  const asked = body.value.tolerance;
+  const metres = lengthMetres(asked);
+  if (metres === null) {
+    return c.json({ error: `The detection tolerance is given in "${asked.unit}", which is not a length unit. Use mm, for example.` }, 400);
+  }
+  if (!(metres > 0)) return c.json({ error: "The detection tolerance must be greater than zero." }, 400);
+  if (metres >= 0.01 * read.topology.size) {
+    return c.json(
+      {
+        error:
+          "The detection tolerance is too large for this model: it must be under 1% of the model's size (the diagonal of its box), or faces of the bodies' own features would be taken for bonds. Lower it.",
+      },
+      400,
+    );
+  }
+  const full = await queueRefusal(
+    seamOf(c).ext,
+    c.env,
+    { userId: c.var.userId, type: "prepare", geometrySha256: geometry.sha256 },
+    requestMeta(c.req.raw),
+  );
+  if (full !== null) return refused(c, full);
+  const job = await createJob(c.env.DB, c.var.userId, "prepare", geometry.id, {
+    confirmedUnit: geometry.confirmedUnit,
+    recipe: await preparationRecipe(c.env, c.var.userId, simulation, geometry),
+    preview: true,
+    bondTolerance: metres,
+  });
+  return c.json((await jobAnswer(c.env, c.var.userId, job)) satisfies PrepareJobResponse, 201);
+});
+
+/**
+ * Writes the bonds a succeeded Re-detect job found into the setup (M20.13a): exactly the pairs
+ * found, a pair found again keeping its review (redetectedBonds), with the tolerance and the
+ * preparation they were found on. Refused when the job is not a Re-detect of this simulation's
+ * preparation as it is now: another geometry's, not finished, or a recipe or counts that differ.
+ */
+simulations.put("/:id/bonds/detection", refusesInTrash("simulation"), async (c) => {
+  const body = await readBody(
+    c.req.raw,
+    validateApplyBondDetectionRequest,
+    "ApplyBondDetectionRequest",
+    "simulation.schema.json",
+  );
+  if ("error" in body) return c.json({ error: body.error }, 400);
+  const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
+  if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
+  const job = await getJob(c.env.DB, c.var.userId, body.value.jobId);
+  const tolerance = job?.params?.bondTolerance;
+  if (job === null || job.type !== "prepare" || job.targetId !== simulation.geometryId) {
+    return c.json({ error: "This simulation's geometry has no Re-detect job with that id." }, 404);
+  }
+  // A preparation's own job of the same geometry: the user's, but it found no bonds to take.
+  if (typeof tolerance !== "number") {
+    return c.json({ error: "That job prepared the geometry and did not re-detect its bonds. Use Re-detect's own job." }, 409);
+  }
+  if (job.status !== "succeeded") {
+    return c.json({ error: "The Re-detect job has not succeeded. Wait for it to finish, or re-detect again." }, 409);
+  }
+  const result = validatePrepareResult(job.result);
+  if (!result.ok) throw new Error("A succeeded Re-detect job's result does not read.");
+  // A worker from before M20.13a runs a Re-detect as a plain preview and answers no bonds.
+  if (result.value.bonds === undefined) {
+    return c.json({ error: "The Re-detect job found no bonds: the solver host ran it on an older worker. Re-detect again." }, 409);
+  }
+  const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
+  if (geometry === null) throw new Error("A simulation's geometry disappeared.");
+  const read = await simulationTopology(c.env, c.var.userId, simulation, geometry);
+  if ("error" in read) return c.json({ error: read.error }, 500);
+  const recipe = await preparationRecipe(c.env, c.var.userId, simulation, geometry);
+  const counts = result.value.bodies === read.topology.bodies.length && result.value.faces === read.topology.faces.length;
+  // Each pair's faces on the bodies the preparation's topology puts them on: a cheap guard against
+  // faces numbered otherwise with the same counts (second read of M20.13a).
+  const bodyOf = new Map(read.topology.faces.map((f) => [f.tag, f.bodies?.[0]]));
+  const sameFaces = result.value.bonds.every((b) => b.faces.every((face, i) => bodyOf.get(face) === b.bodies[i]));
+  if (simulation.preparationId === null || !counts || !sameFaces || JSON.stringify(recipe) !== JSON.stringify(job.params?.recipe)) {
+    return c.json(
+      { error: "The simulation has moved to another preparation since the bonds were found. Re-detect them again." },
+      409,
+    );
+  }
+  const found = redetectedBonds(simulation.spec, read.topology, result.value.bonds, {
+    tolerance: lengthQuantity(tolerance),
+    preparationId: simulation.preparationId,
+  });
+  const spec = { ...simulation.spec, ...found };
+  const problem = specProblem(spec, read.topology);
+  if (problem !== null) return c.json({ error: problem }, 400);
   const saved = await saveSpec(c.env.DB, c.var.userId, simulation.id, withFingerprints(spec, read.topology));
   if (saved === null) return c.json({ error: NOT_FOUND }, 404);
   return c.json({ simulation: view(saved) } satisfies SimulationResponse);
@@ -517,7 +718,11 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   if (geometry === null) throw new Error("A simulation's geometry disappeared.");
   const read = await simulationTopology(c.env, c.var.userId, simulation, geometry);
   if ("error" in read) return c.json({ error: read.error }, 500);
-  const problems = preRunProblems(simulation.spec, read.topology);
+  // First-order elements are blocked for a structural run (SPEC 4.1, 5, 10.5 row 10; M20.13a);
+  // the verification account alone still solves V-26 on them through the harness (ADR-172).
+  const harness = c.var.userId === VERIFICATION_USER_ID;
+  const firstOrder = harness ? firstOrderProblem(simulation.spec) : null;
+  const problems = preRunProblems(simulation.spec, read.topology).filter((p) => firstOrder === null || p.message !== firstOrder);
   if (problems.length > 0) {
     const list = problems.map((p) => p.message).join(" ");
     return c.json({ error: `The setup is not ready to run. ${list}` }, 409);
@@ -530,6 +735,9 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   const acknowledged = request.acknowledgeMeshWarnings === true;
   const gateProblem = meshGateProblem(mesh.quality, acknowledged);
   if (gateProblem !== null) return c.json({ error: gateProblem }, 409);
+  // The mesh's own order, should it differ from the setup's (a backstop to the pre-run check).
+  const linear = harness ? null : firstOrderProblem({ analysis: simulation.spec.analysis, mesh: { ...simulation.spec.mesh, order: mesh.order } });
+  if (linear !== null) return c.json({ error: linear }, 409);
   const solver = specSolver(simulation.spec);
   if (mesh.elementCount === null) throw new Error("A ready mesh has no element count.");
   const kind = specRunKind(simulation.spec);
@@ -575,7 +783,13 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
     // The run's frozen spec always names its solver, so a later default cannot change what a
     // run says it was solved with (ADR-063).
     // It keeps the mesh it used and leaves the other named meshes out (M15.2).
-    spec: { ...runSpec(simulation.spec), solver, bonds: specBonds(simulation.spec, read.topology) },
+    // It names how its bonds were found (M20.13a): Re-detect's tolerance, or the preparation's.
+    spec: {
+      ...runSpec(simulation.spec),
+      solver,
+      bonds: specBonds(simulation.spec, read.topology),
+      ...bondDetectionOf(simulation, read.topology),
+    },
     machine: simulatedMachine(size),
     estimate,
     stopLimit: { multiplier, seconds: stopLimitSeconds(estimate.seconds, multiplier) },

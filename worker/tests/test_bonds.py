@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from clearfea_worker.geometry.bonds import (
-    BOND_TOLERANCE_FRACTION,
+    DEFAULT_TOLERANCE,
+    bond_tolerance,
     boxes_meet,
     candidate_pairs,
     clipped_area,
@@ -35,7 +36,8 @@ def face(topo: Topology, tag: int) -> TopologyFace:
 
 def test_two_blocks_touching_face_to_face_are_one_bond(tmp_path: Path) -> None:
     topo = detect(tmp_path, two_blocks(tmp_path / "pair.step"))
-    assert topo.bond_tolerance == pytest.approx(topo.size * BOND_TOLERANCE_FRACTION)
+    # SPEC 7.1's default detection tolerance, 0.1 mm (M20.13a).
+    assert topo.bond_tolerance == pytest.approx(0.1 * MM)
     assert topo.bonds is not None and len(topo.bonds) == 1
     bond = topo.bonds[0]
     assert bond.bodies == [1, 2]
@@ -45,6 +47,7 @@ def test_two_blocks_touching_face_to_face_are_one_bond(tmp_path: Path) -> None:
     assert a.centroid[0] == pytest.approx(50 * MM) and b.centroid[0] == pytest.approx(50 * MM)
     assert bond.area == pytest.approx(400 * MM**2, rel=1e-6)
     assert bond.gap <= 1e-9
+    assert bond.overlap == 0
 
 
 def test_a_block_overhanging_a_plate_bonds_over_the_overlap_only(tmp_path: Path) -> None:
@@ -190,3 +193,52 @@ def test_clipped_area_is_the_exact_common_part_of_two_triangles() -> None:
     assert clipped_area(right, left) == pytest.approx(0.5 * 1 * 1 + 1 * 1, rel=1e-12)
     # Apart: nothing.
     assert clipped_area(right, [(3.0, 3.0), (4.0, 3.0), (3.0, 4.0)]) == 0.0
+
+
+def test_the_default_tolerance_is_a_tenth_of_a_millimetre_less_on_small_models() -> None:
+    assert DEFAULT_TOLERANCE == pytest.approx(0.1 * MM)
+    assert bond_tolerance(300 * MM) == pytest.approx(0.1 * MM)
+    assert bond_tolerance(3.0) == pytest.approx(0.1 * MM)
+    # Under 20 mm across, half a percent of the diagonal: 0.05 mm on a 10 mm part.
+    assert bond_tolerance(10 * MM) == pytest.approx(0.05 * MM)
+
+
+@pytest.mark.parametrize(
+    ("tolerance", "size", "refused"),
+    [
+        (0.1 * MM, 85 * MM, False),
+        (0.8 * MM, 85 * MM, False),
+        (0.86 * MM, 85 * MM, True),
+        (0.0, 85 * MM, True),
+        (-1e-5, 85 * MM, True),
+        (math.inf, 85 * MM, True),
+    ],
+)
+def test_a_detection_tolerance_is_refused_at_a_percent_of_the_model(
+    tolerance: float, size: float, refused: bool
+) -> None:
+    from clearfea_worker.geometry.bonds import tolerance_problem
+
+    assert (tolerance_problem(tolerance, size) is not None) is refused
+
+
+def test_a_penetration_is_an_overlap_not_a_gap(tmp_path: Path) -> None:
+    """The lug reaches 0.05 mm into the base: one bond over the 20 x 20 mm faces, whose points lie
+    inside the other body (M20.13a, SPEC 7.1's gap or penetration per pair)."""
+    topo = detect(tmp_path, bond_model(tmp_path / "over.step", "blocks_overlapping"))
+    assert topo.bonds is not None and len(topo.bonds) == 1
+    bond = topo.bonds[0]
+    assert bond.overlap == pytest.approx(0.05 * MM, rel=1e-3)
+    assert bond.gap == 0
+
+
+@pytest.mark.parametrize("build", ["block_into_plate_edge", "pin_pressed_in"])
+def test_a_penetration_past_the_other_face_s_edge_is_no_gap(tmp_path: Path, build: str) -> None:
+    """Second read of M20.13a: a face's points past the edge of the other face are measured to
+    the surface that face lies on and stand outside the other body, so a pure penetration read
+    as a gap as large as itself. Only points over the other face are classified."""
+    topo = detect(tmp_path, bond_model(tmp_path / f"{build}.step", build))
+    assert topo.bonds is not None and len(topo.bonds) == 1
+    bond = topo.bonds[0]
+    assert bond.overlap == pytest.approx(0.05 * MM, rel=1e-2)
+    assert bond.gap == 0

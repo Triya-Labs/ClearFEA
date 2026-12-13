@@ -407,28 +407,20 @@ class PrepStepOutcome(BaseModel):
     left_out: Annotated[int | None, Field(alias="leftOut", ge=0)] = None
 
 
-class PrepareResult(BaseModel):
+class FoundBond(BaseModel):
     """
-    Result summary of a prepare job: the model the recipe makes (its counts, size and box; the display mesh's triangles when it was stored, not in a preview) and each step's outcome. A preview's counts are the counts of the preparation the same recipe makes.
+    A candidate bond Re-detect found (M20.13a): its two faces (smaller tag first), their bodies, the area in square metres over which they lie within the tolerance, and the largest gap and overlap over it in metres. topology.json's TopologyBond, repeated for the job's answer.
     """
 
     model_config = ConfigDict(
         extra="forbid",
         populate_by_name=True,
     )
-    preview: bool
-    scaling: Annotated[float, Field(gt=0.0)]
-    bodies: Annotated[int, Field(ge=0)]
-    faces: Annotated[int, Field(ge=0)]
-    edges: Annotated[int, Field(ge=0)]
-    size: float
-    bbox: Annotated[list[float], Field(max_length=6, min_length=6)]
-    display_triangles: Annotated[int | None, Field(alias="displayTriangles", ge=1)] = None
-    steps: list[PrepStepOutcome]
-    mappings: list[MappingSummary] | None = None
-    """
-    For an applied recipe given sources (M20.3d): the mapping from each, counted, in the order of the sources.
-    """
+    faces: Annotated[list[int], Field(max_length=2, min_length=2)]
+    bodies: Annotated[list[int], Field(max_length=2, min_length=2)]
+    area: Annotated[float, Field(ge=0.0)]
+    gap: Annotated[float, Field(ge=0.0)]
+    overlap: Annotated[float, Field(ge=0.0)]
 
 
 class PrepareRequest(BaseModel):
@@ -518,7 +510,43 @@ class PrepareParams(BaseModel):
     confirmed_unit: Annotated[ConfirmedUnit | None, Field(alias="confirmedUnit")]
     recipe: PrepRecipe
     preview: bool
+    bond_tolerance: Annotated[float | None, Field(alias="bondTolerance", gt=0.0)] = None
+    """
+    Metres: Re-detect (SPEC 7.1, M20.13a). The preview runs the whole recipe as an applied one would, finds the bonds of the preparation it makes at this detection tolerance and answers them (PrepareResult bonds); nothing is stored. Only with preview.
+    """
     sources: Annotated[list[PrepareSource] | None, Field(max_length=100)] = None
     """
     For an applied recipe (M20.3d, ADR-228): the geometry's preparations the new one is mapped from, the ones its simulations are set up on when the job is queued. The job reads the topology of the nth as source-n.json and writes its mapping to the new preparation as mapping-n.json. Absent for a preview and in jobs queued before M20.3d, which map nothing.
+    """
+
+
+class PrepareResult(BaseModel):
+    """
+    Result summary of a prepare job: the model the recipe makes (its counts, size and box; the display mesh's triangles when it was stored, not in a preview) and each step's outcome. A preview's counts are the counts of the preparation the same recipe makes.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    preview: bool
+    scaling: Annotated[float, Field(gt=0.0)]
+    bodies: Annotated[int, Field(ge=0)]
+    faces: Annotated[int, Field(ge=0)]
+    edges: Annotated[int, Field(ge=0)]
+    size: float
+    bbox: Annotated[list[float], Field(max_length=6, min_length=6)]
+    display_triangles: Annotated[int | None, Field(alias="displayTriangles", ge=1)] = None
+    steps: list[PrepStepOutcome]
+    mappings: list[MappingSummary] | None = None
+    """
+    For an applied recipe given sources (M20.3d): the mapping from each, counted, in the order of the sources.
+    """
+    bond_tolerance: Annotated[float | None, Field(alias="bondTolerance", gt=0.0)] = None
+    """
+    For Re-detect (M20.13a): the detection tolerance asked, in metres.
+    """
+    bonds: list[FoundBond] | None = None
+    """
+    For Re-detect (M20.13a): the candidate bonds of the preparation found at bondTolerance, as topology.json's bonds (geometry.schema.json TopologyBond), sorted by face tags.
     """

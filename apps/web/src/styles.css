@@ -710,6 +710,95 @@ input[type="range"] {
   margin-top: 2px;
 }
 
+/* The review list of SPEC 7.1 (M20.13b): a row's tick, review mark and name on one line. */
+.bond-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bond-mark {
+  flex: none;
+  color: var(--muted);
+}
+
+.bond-accepted .bond-mark {
+  color: var(--accent);
+}
+
+.bond-warned .bond-mark {
+  color: var(--warn);
+}
+
+.bond-summary {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+/* A Warning of the last run about a bond: the orange of SPEC 13.6. */
+.bond-warning {
+  margin: 4px 0;
+  padding: 4px 6px;
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  font-size: var(--text-sm);
+}
+
+/* The colours a shown bond's faces are drawn in. */
+.bond-swatch {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 3px;
+  border-radius: 2px;
+  vertical-align: -0.05em;
+}
+
+.bond-swatch-blue {
+  background: #1c7ed6;
+}
+
+.bond-swatch-pink {
+  background: #e64980;
+}
+
+.bond-bulk,
+.bond-redetect {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.bond-bulk {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.bond-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bond-redetect {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.bond-redetect legend {
+  float: left;
+  padding: 0;
+  font-weight: 600;
+}
+
+.bond-redetect legend + * {
+  clear: left;
+}
+
 .field-actions-column {
   flex-direction: column;
   align-items: flex-start;

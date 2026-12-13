@@ -395,7 +395,7 @@ Your site runs a **release tag**, not the newest `main` (ADR-146, ADR-171). Noth
 3. **Actions** → **Deploy your own** → **Run workflow**, keep **Use workflow from** on `main`, type the tag, **Run workflow**. It checks the tag is on `main`, runs the tests on that commit, then the worker image if needed, the database changes, the site and the API.
 4. About 5 minutes after the image (more when it is built) the site runs the release; its health check (`/api/health`) reports the tag's commit. Your engineers see it on their next page load.
 
-If the tests fail, nothing is deployed and the site keeps the previous release. When a release changes the worker, the deploy first stores a new worker image in R2 (its **Worker image** job, up to about 40 minutes when nothing is cached) and the host takes it between jobs (4.3). If the `production` environment has a rule that limits which branches may deploy (**Settings** → **Environments** → `production` → **Deployment branches and tags**), keep `main` on it.
+If the tests fail, nothing is deployed and the site keeps the previous release. When a release changes the worker, the deploy first stores a new worker image in R2 (its **Worker image** job, up to about 40 minutes when nothing is cached) and the host takes it between jobs (4.3). A release whose API sends the worker something an older worker does not read leaves a few minutes in which runs fail: from the deploy of the API until the host loads the new image, and for a job already running. Runs that fail so count no solver time; start them again once the site's health check reports the new commit. The release with the bonds' detection tolerance in every run (M20.13a, ADR-249) is one: during that window every run fails. Rolling back the image alone, with the API left on that release, brings the same failure back. If the `production` environment has a rule that limits which branches may deploy (**Settings** → **Environments** → `production` → **Deployment branches and tags**), keep `main` on it.
 
 ### 7.2 Undo a bad deploy
 
@@ -425,6 +425,7 @@ Going back to a release from before setups were carried across preparations (M20
 | Automatic mesh repair (M20.9b, ADR-236) | `d8bc421` | Every mesh made since (its quality records the repair, Off included), every setup started since M20.9c (`b928206`), which starts with Automatic repair, and a setup that sets repair |
 | Leave loose faces out (M20.22, ADR-243) | `4f7215c` | A preparation that leaves the loose faces out (a step kind the older recipe does not have) |
 | Selections of mesh elements (M20.9c, ADR-245) | `b928206` | A setup with a saved selection of mesh elements |
+| Bond detection rules (M20.13a, ADR-249) | this release | Every geometry imported since whose bodies touch (its bonds carry `overlap`), every run made since (its setup carries the detection tolerance; a run with bonds, its result's counts per bond), and a setup whose bonds were found again |
 
 So go back past one of these only for as long as it takes to deploy a fixed release. Going back for good would need each such record changed by hand to the older shape first; no script does that for these. The setups that carry fingerprints (M20.3d, above) are the one case with a script.
 

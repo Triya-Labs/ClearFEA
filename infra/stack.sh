@@ -78,7 +78,8 @@ stack_start() {
     die "Raising the daily run limit failed; see $out/api.log."
 
   # A verification token of this run's own, so the examples loader can sign in as the system account
-  # (ADR-174 item 5). The harness of `make verify` signs in as alice whatever the API's token.
+  # (ADR-174 item 5). The harness of `make verify` signs in with it as the verification account
+  # (ADR-249); `make e2e`'s browser tests sign in as alice and bob.
   verify_token=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
 
   say "Starting the API on :$port and the $runner container (logs in $out)."

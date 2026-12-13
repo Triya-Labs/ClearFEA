@@ -76,7 +76,7 @@ async function listAnswer(db: D1Database, userId: string, geometryId: string): P
 }
 
 /** The answer about one prepare job: its state, and once it ends, its result or what stopped it. */
-async function jobAnswer(env: SessionEnv["Bindings"], userId: string, job: Job): Promise<PrepareJobResponse> {
+export async function jobAnswer(env: SessionEnv["Bindings"], userId: string, job: Job): Promise<PrepareJobResponse> {
   const wait = await jobWait(env, userId, job.id);
   const problem = prepareProblem(job);
   return {
@@ -93,7 +93,7 @@ async function jobAnswer(env: SessionEnv["Bindings"], userId: string, job: Job):
  * them; null when it took none or was imported before they were recorded. Read from the file, so
  * a copy of a geometry, which names no import job, carries its original's.
  */
-async function importHealing(files: R2Bucket, geometry: Geometry): Promise<HealingOptions | null> {
+export async function importHealing(files: R2Bucket, geometry: Geometry): Promise<HealingOptions | null> {
   const object = await files.get(geometryFileKey(geometry, "topology.json"));
   if (object === null) return null;
   // Only the options are read and checked: a large model's topology is megabytes of faces.
@@ -103,7 +103,7 @@ async function importHealing(files: R2Bucket, geometry: Geometry): Promise<Heali
 }
 
 /** Why a geometry cannot be prepared now, or null when it can. */
-function notPreparable(geometry: Geometry): string | null {
+export function notPreparable(geometry: Geometry): string | null {
   if (geometry.status === "importing") return "The file is still being imported. Prepare it when the import has finished.";
   if (geometry.status === "failed") return "The import failed, so there is no geometry to prepare. Upload the file again.";
   if (geometry.status !== "ready" || geometry.confirmedUnit === null) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export * from "./generated";
 export {
+  firstOrderProblem,
   gateRows,
   meshGateProblem,
   movesByDisplacement,
@@ -53,6 +54,10 @@ export {
   solvesStress,
   solvesTemperature,
   specBonds,
+  bondCandidates,
+  lengthMetres,
+  lengthQuantity,
+  redetectedBonds,
   unheldBodies,
   unreachedBodies,
   supportKinds,

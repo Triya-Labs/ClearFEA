@@ -238,7 +238,7 @@ Cases that cannot be shown to a user as they are, which the loader does not hold
 
 | Case | Reason |
 | --- | --- |
-| none | V-26 is held as it is; it joins this list, with its reason, when M20.13's mesh check blocks its first-order mesh for users (ADR-172) |
+| V-26 | It runs on first-order (four-node) tetrahedra, which a user's structural run may not use since M20.13a (ADR-249); the harness keeps its mesh to show them (ADR-172), signed in as the verification account, which alone may run them |
 
 ## Engine corpus tier
 

@@ -113,8 +113,12 @@ describe("the element limit", () => {
     const limit = maxElements("pastix", 2);
     const problem = elementLimitProblem("pastix", 2, limit + 1);
     expect(problem).toContain(`more than the ${limit.toLocaleString("en-US")} PaStiX can solve on a 17 GB machine`);
-    expect(problem).toContain("use 4-node elements");
+    // A structural run may not use 4-node elements (M20.13a), so only a thermal one is told to.
+    expect(problem).not.toContain("4-node");
     expect(problem).toContain(`SPOOLES (up to ${maxElements("spooles", 2).toLocaleString("en-US")})`);
+    const thermal = { ...STATIC_RUN, analysis: "steady_thermal" as const };
+    const thermalLimit = maxElements("pastix", 2, thermal);
+    expect(elementLimitProblem("pastix", 2, thermalLimit + 1, thermal)).toContain("use 4-node elements");
   });
 
   it("offers no solver when none takes the mesh", () => {
