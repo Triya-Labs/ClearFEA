@@ -260,7 +260,7 @@ def test_only_the_assemblies_that_meet_over_a_part_of_a_face_are_imprinted(
         if c.imprinted is None:
             # Not cut: nothing of the import but the record itself says the imprint ran.
             assert c.after.imprint is not None and c.after.imprint.status == "none", c.name
-            assert c.after.imprint.cut_at is None and c.after.imprint.left_for is None
+            assert c.after.imprint.left_for is None
             continue
         as_read, cut = c.after, c.imprinted
         assert as_read.imprint is None and cut.imprint is not None

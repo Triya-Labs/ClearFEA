@@ -89,11 +89,30 @@ def blocks_edge_to_edge(o: Any) -> None:
     o.addBox(50, 0, 20, 30, 10, 20)
 
 
+def cylinder_on_a_plate(o: Any) -> None:
+    # A cylinder lying on a plate: they meet along a line, over no part of a face.
+    o.addBox(0, 0, 0, 100, 100, 10)
+    o.addCylinder(20, 50, 15, 60, 0, 0, 5)
+
+
 def both_kinds(o: Any) -> None:
     # On one plate, a block that sits exactly on it and a block 0.05 mm above it.
     o.addBox(0, 0, 0, 100, 100, 10)
     o.addBox(10, 10, 10, 20, 20, 10)
     o.addBox(60, 60, 10.05, 20, 20, 10)
+
+
+def block_past_the_edge(o: Any) -> None:
+    # A block that sits exactly on a plate and stands 0.05 mm past the plate's edge at x = 100 mm:
+    # the faces meet exactly, and two edges lie within the tolerance of each other.
+    o.addBox(0, 0, 0, 100, 100, 20)
+    o.addBox(60, 30, 20, 40.05, 40, 30)
+
+
+def block_short_of_the_edge(o: Any) -> None:
+    # The same block ending 0.05 mm inside the plate's edge.
+    o.addBox(0, 0, 0, 100, 100, 20)
+    o.addBox(60, 30, 20, 39.95, 40, 30)
 
 
 MODELS: dict[str, Callable[[Any], None]] = {
@@ -102,9 +121,12 @@ MODELS: dict[str, Callable[[Any], None]] = {
     "one-block": one_block,
     "blocks-apart": blocks_apart,
     "blocks-edge-to-edge": blocks_edge_to_edge,
+    "cylinder-on-a-plate": cylinder_on_a_plate,
     "block-over-gap": block_over_gap,
     "block-into-plate": block_into_plate,
     "both-kinds": both_kinds,
+    "block-past-the-edge": block_past_the_edge,
+    "block-short-of-the-edge": block_short_of_the_edge,
 }
 
 
@@ -195,7 +217,6 @@ def test_bodies_touching_on_part_of_a_face_import_with_the_shared_part_a_face_of
         "tolerance": pytest.approx(0.1 * MM),
         "status": "imprinted",
         "interfaces": 1,
-        "cutAt": pytest.approx(0.1 * MM),
     }
     assert now["bondTolerance"] == model.record["tolerance"]
     # The plate's top and the block's bottom are each two faces now: the 40 x 40 mm they share
@@ -248,7 +269,7 @@ def test_a_body_that_touches_nothing_over_a_face_imports_as_before_face_for_face
     for body in (1, 2):
         kept = [m for m in measures(faces_of(model.filed, body)) if m[2][2] != 20.0]
         assert [m for m in measures(faces_of(model.now, body)) if m[2][2] != 20.0] == kept
-    assert "Imprint: 1 interface found within 0.1 mm" in "\n".join(model.log)
+    assert "Imprint: 1 interface found where the bodies meet exactly" in "\n".join(model.log)
 
 
 # ---- as before ----------------------------------------------------------------------------------
@@ -261,14 +282,18 @@ def test_a_body_that_touches_nothing_over_a_face_imports_as_before_face_for_face
         ("one-block", 0, 0),
         ("blocks-apart", 0, 0),
         ("blocks-edge-to-edge", 0, 0),
+        # Second reading: the cut divided the cylinder's side along the line it lies on, and the
+        # import was recorded as imprinted with no interface.
+        ("cylinder-on-a-plate", 0, 0),
     ],
 )
 def test_where_no_face_is_cut_the_import_is_the_import_of_before(
     imported: dict[str, Imported], name: str, interfaces: int, bonds: int
 ) -> None:
     """Bodies meeting over whole faces of both, a single body, bodies apart, bodies meeting along
-    an edge only: the model is the file as read, entity for entity, and the display file is the
-    same to the byte. That is every verification case and ten of the twelve examples."""
+    an edge or a line only: the model is the file as read, entity for entity, and the display
+    file is the same to the byte. That is every verification case and ten of the twelve
+    examples."""
     model = imported[name]
     assert model.record == {
         "tolerance": pytest.approx(bond_tolerance(model.now["size"])),
@@ -327,7 +352,6 @@ def test_an_assembly_with_a_gap_is_imprinted_where_its_bodies_meet_exactly(
         "tolerance": pytest.approx(0.1 * MM),
         "status": "imprinted",
         "interfaces": 1,
-        "cutAt": 0,
     }
     assert "where the bodies meet exactly" in "\n".join(model.log)
     # The plate's top is cut under the block that sits on it, and not under the one above it.
@@ -452,7 +476,7 @@ def test_a_reading_that_does_not_repeat_the_import_s_imprint_is_a_platform_fault
     assert made.imprint is not None and made.imprint["status"] == "none"
     # The mesh job's reading of a first preparation is held to the same.
     reference = Topology.model_validate(
-        {**model.now, "imprint": {**model.record, "status": "imprinted", "cutAt": 0.1 * MM}}
+        {**model.now, "imprint": {**model.record, "status": "imprinted"}}
     )
     with pytest.raises(importing.PlatformFault) as fault:
         meshing.imprinted_model(
@@ -505,6 +529,49 @@ def test_a_geometry_imported_before_meshes_from_its_file_as_before(
     mesh = read_volume_mesh(out.mesh_path)
     assert sorted(mesh.faces) == list(range(1, 19))
     assert not (folder / "mesh-filed" / "engine" / meshing.IMPORTED_FOLDER).exists()
+
+
+# ---- nothing is moved ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "shared"),
+    [("block-past-the-edge", 40 * 40), ("block-short-of-the-edge", 39.95 * 40)],
+)
+def test_an_edge_within_the_tolerance_of_another_body_s_edge_is_not_moved_onto_it(
+    imported: dict[str, Imported], name: str, shared: float
+) -> None:
+    # Second reading of M20.26: cut at the tolerance, the plate's face under the block ended at
+    # the block's side, 0.05 mm past the plate's own edge or short of it. The plate was 2 mm2 and
+    # 2.4e-5 of its volume larger or smaller, its mesh reached x = 100.05 mm, and the bond's area
+    # was the block's whole underside. `_moved` measures the faces two bodies share, not their
+    # edges, and passed it.
+    model = imported[name]
+    now, filed = model.now, model.filed
+    assert model.record["status"] == "imprinted"
+    # No body gained or lost material or surface, and none reaches further than the file has it.
+    assert [b["volume"] for b in now["bodies"]] == pytest.approx(
+        [b["volume"] for b in filed["bodies"]], rel=1e-12
+    )
+    for body in (1, 2):
+        was, is_now = faces_of(filed, body), faces_of(now, body)
+        assert sum(f["area"] for f in is_now) == pytest.approx(
+            sum(f["area"] for f in was), rel=1e-12
+        )
+        for k in range(3):
+            assert min(f["bbox"][k] for f in is_now) == pytest.approx(
+                min(f["bbox"][k] for f in was), abs=1e-9
+            )
+            assert max(f["bbox"][k + 3] for f in is_now) == pytest.approx(
+                max(f["bbox"][k + 3] for f in was), abs=1e-9
+            )
+    # The plate's top is still 100 x 100 mm, and the bond joins what the two bodies share.
+    top = [f for f in faces_of(now, 1) if f["centroid"][2] == pytest.approx(20 * MM, abs=1e-12)]
+    assert sum(f["area"] for f in top) == pytest.approx(10000 * MM2, rel=1e-12)
+    (bond,) = now["bonds"]
+    assert bond["area"] == pytest.approx(shared * MM2, rel=1e-9)
+    areas = {f["tag"]: f["area"] for f in now["faces"]}
+    assert [areas[t] for t in bond["faces"]] == pytest.approx([shared * MM2] * 2, rel=1e-9)
 
 
 # ---- the job ------------------------------------------------------------------------------------
@@ -642,5 +709,7 @@ def test_the_words_of_the_import_s_log_line() -> None:
     assert "no face was cut" in apply.imprint_words(record, 2)
     whole = apply.imprint_words({**record, "interfaces": 2}, 3)
     assert "2 interfaces found within 0.1 mm, each a whole face of both bodies" in whole
+    cut = apply.imprint_words({**record, "status": "imprinted", "interfaces": 2}, 3)
+    assert "2 interfaces found where the bodies meet exactly" in cut
     failed = apply.imprint_words({**record, "status": "left", "leftFor": "failed"}, 2)
     assert "the cut failed" in failed and "still bonded" in failed

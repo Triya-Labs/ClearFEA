@@ -583,20 +583,16 @@ export interface ImportImprint {
   tolerance: number;
   status: "imprinted" | "none" | "left";
   /**
-   * Pairs of bodies' parts that the cut found lying on each other, each a face of both until every body is given its own faces again; 0 when left.
+   * Pairs of bodies' parts found lying on each other: when imprinted, by the cut, each a face of both until every body is given its own faces again; when none, within the tolerance, each a whole face of both bodies; 0 when left.
    */
   interfaces: number;
-  /**
-   * Metres, when imprinted: the tolerance the bodies were cut at, the one asked, or 0 where only bodies that meet exactly could be cut without changing a body.
-   */
-  cutAt?: number;
   /**
    * When left: why.
    */
   leftFor?: "overlap" | "gap" | "failed" | "invalid";
 }
 /**
- * What the reading of the file did about bodies that touch (SPEC 3.3, 7.1; M20.26, ADR-253). The bodies are cut by each other within the detection tolerance, so the part two bodies share is a face of its own on each. imprinted: the model's faces are the cut ones. none: there was nothing to cut (one body, bodies apart, or bodies that meet over whole faces of both), and the model is as the file has it. left: the bodies could not be cut without changing them (leftFor: they overlap, cutting would close a gap between them, the cut failed, or the cut model did not pass the validity check), and the model is as the file has it. A prepare job and the mesh job of a first preparation read the file the same way again.
+ * What the reading of the file did about bodies that touch (SPEC 3.3, 7.1; M20.26, ADR-253). The bodies are cut by each other where they meet exactly, with no tolerance, so the part two bodies share is a face of its own on each and no body is moved; the detection tolerance only says what lies near. imprinted: the model's faces are the cut ones. none: there was nothing to cut (one body, bodies apart, bodies that meet along an edge or a line only, or bodies that meet over whole faces of both), and the model is as the file has it. left: the bodies could not be cut without changing them (leftFor: they overlap, cutting would close a gap between them, the cut failed, or the cut model did not pass the validity check), and the model is as the file has it. A prepare job and the mesh job of a first preparation read the file the same way again.
  *
  * This interface was referenced by `Geometry`'s JSON-Schema
  * via the `definition` "ImportImprint".
@@ -608,13 +604,9 @@ export interface ImportImprint1 {
   tolerance: number;
   status: "imprinted" | "none" | "left";
   /**
-   * Pairs of bodies' parts that the cut found lying on each other, each a face of both until every body is given its own faces again; 0 when left.
+   * Pairs of bodies' parts found lying on each other: when imprinted, by the cut, each a face of both until every body is given its own faces again; when none, within the tolerance, each a whole face of both bodies; 0 when left.
    */
   interfaces: number;
-  /**
-   * Metres, when imprinted: the tolerance the bodies were cut at, the one asked, or 0 where only bodies that meet exactly could be cut without changing a body.
-   */
-  cutAt?: number;
   /**
    * When left: why.
    */

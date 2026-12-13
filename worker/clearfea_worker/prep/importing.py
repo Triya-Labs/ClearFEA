@@ -273,7 +273,7 @@ def _imprinted(
         )
     except child.Stopped:
         raise
-    except (ImportFailure, PlatformFault, preparing.PrepareFailure, allow.Refused) as error:
+    except Exception as error:  # noqa: BLE001 - an import never fails for its imprint
         on_event(
             {
                 "event": "log",
@@ -294,7 +294,8 @@ def _imprinted(
                 }
             )
         return made.imprint or dict(IMPRINT_FAILED), None
-    assert made.imprint is not None
+    if made.imprint is None:
+        return dict(IMPRINT_FAILED), None
     return made.imprint, made.summary
 
 

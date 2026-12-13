@@ -677,16 +677,17 @@ def imprint_base(
     read, and, for the faces of ``named_faces`` (body as read -> its faces the file names), the
     rows of the faces they became.
 
-    The bodies are cut by each other within ``asked``, the import's detection tolerance; where
-    that would join faces that stand apart (a gap inside the tolerance closed by moving a face,
-    `_moved`) they are cut
-    with no tolerance instead, so bodies that meet exactly are still imprinted and the others stay
-    as the file has them, bonded across their gap. Bodies that overlap are left as the file has
-    them. The cut is tried on copies, so a model that is not imprinted is the model as read,
-    entity for entity: where the cut gives no body a face more (bodies apart, or
-    meeting over whole faces of both), the copies are dropped and nothing is renumbered.
-    The same where the cut gives no body a face more: bodies that meet along an edge only, whose
-    edges the cut would divide, share no face and are left as read.
+    The bodies are cut by each other with no tolerance, which joins what coincides and nothing
+    else, so the bodies that meet exactly are imprinted and no body is moved: bodies that stand a
+    gap apart inside ``asked``, the import's detection tolerance, stay as the file has them,
+    bonded across their gap. A second cut, at ``asked``, is only looked at and always dropped: it
+    says what lies within the tolerance (the count of interfaces of a model where nothing is cut,
+    and ``gap`` as the reason where bodies within it do not meet exactly). Bodies that overlap
+    are left as the file has them. Every cut is tried on copies, so a model that is not imprinted
+    is the model as read, entity for entity: where the cut gives no body a face more (bodies
+    apart, or meeting over whole faces of both) or the bodies share no face (they meet along an
+    edge or a line only, which the cut would divide), the copies are dropped and nothing is
+    renumbered.
     """
     record: dict[str, Any] = {"tolerance": asked, "status": "none", "interfaces": 0}
     bodies = [int(t) for _, t in gmsh.model.getEntities(3)]
@@ -704,45 +705,59 @@ def imprint_base(
         if _entities(gmsh) != as_read:
             raise RuntimeError("the model was not as read again after an imprint was undone")
 
+    # What lies within the tolerance: looked at, never kept. A cut made at the tolerance also
+    # joins an edge or a corner of one body to another body's that lies within it, and moves it
+    # there (a block whose side stands 0.05 mm inside a plate's edge: the plate's face under it
+    # ends at the block's side, and the plate is that much smaller); `_moved` measures the faces
+    # two bodies share, not their edges. So the model is only ever cut with no tolerance, which
+    # joins what coincides and nothing else (second reading of M20.26).
     why: str | None = None
-    for fuzzy in dict.fromkeys((asked, 0.0)):
-        try:
-            images, interfaces = _cut_copies(gmsh, bodies, fuzzy, asked)
-        except _NotCut as not_cut:
-            # The exact cut's reason where both fail: bodies a little into each other read as a
-            # gap closed at the tolerance, and as the overlap they are with none.
-            why = not_cut.why
-            occ.synchronize()
-            drop()
-            continue
-        faces = [_faces(gmsh, t) for t in bodies]
-        copies = separate(gmsh, images)
-        if [_faces(gmsh, t) for t in copies] == faces:
-            drop()
-            if why is not None:
-                # Bodies the tolerance would have joined do not meet exactly: left as they are.
-                break
-            return {**record, "interfaces": interfaces}, {}, {}
-        pieces: dict[int, list[dict[str, Any]]] = {}
-        for body, copy in zip(bodies, copies, strict=True):
-            if named_faces.get(body):
-                pieces.update(_pieces_of(gmsh, named_faces[body], body, copy, diagonal))
-        occ.remove([(3, t) for t in bodies], recursive=True)
+    near = 0
+    try:
+        _, near = _cut_copies(gmsh, bodies, asked, asked)
+    except _NotCut as not_cut:
+        # Kept unless the exact cut has a reason of its own: bodies a little into each other
+        # read as a gap closed at the tolerance, and as the overlap they are with none.
+        why = not_cut.why
+    occ.synchronize()
+    drop()
+    try:
+        images, interfaces = _cut_copies(gmsh, bodies, 0.0, asked)
+    except _NotCut as not_cut:
         occ.synchronize()
-        record = {**record, "status": "imprinted", "interfaces": interfaces, "cutAt": fuzzy}
-        return record, dict(zip(copies, bodies, strict=True)), pieces
-    return {**record, "status": "left", "leftFor": why or "failed"}, {}, {}
+        drop()
+        return {**record, "status": "left", "leftFor": not_cut.why}, {}, {}
+    faces = [_faces(gmsh, t) for t in bodies]
+    copies = separate(gmsh, images)
+    # Kept only where two bodies share a part of a face and one of them gains a face by it. With
+    # no face shared, a face the cut divided was divided along a line the bodies meet on (a
+    # cylinder lying on a plate, a block standing on an edge): nothing to bond, left as read.
+    if interfaces == 0 or [_faces(gmsh, t) for t in copies] == faces:
+        drop()
+        if why is not None:
+            # Bodies the tolerance would have joined do not meet exactly: left as they are.
+            return {**record, "status": "left", "leftFor": why}, {}, {}
+        return {**record, "interfaces": near}, {}, {}
+    pieces: dict[int, list[dict[str, Any]]] = {}
+    for body, copy in zip(bodies, copies, strict=True):
+        if named_faces.get(body):
+            pieces.update(_pieces_of(gmsh, named_faces[body], body, copy, diagonal))
+    occ.remove([(3, t) for t in bodies], recursive=True)
+    occ.synchronize()
+    record = {**record, "status": "imprinted", "interfaces": interfaces}
+    return record, dict(zip(copies, bodies, strict=True)), pieces
 
 
 def imprint_words(record: Mapping[str, Any], bodies: int) -> str:
     """The import's log line about its imprint."""
     tolerance = f"{float(record['tolerance']) * 1e3:g} mm"
     n = int(record["interfaces"])
-    found = f"{n} interface{'' if n == 1 else 's'} found within {tolerance}"
+    count = f"{n} interface{'' if n == 1 else 's'} found"
+    found = f"{count} within {tolerance}"
     if record["status"] == "imprinted":
-        exact = "" if record.get("cutAt") else ", where the bodies meet exactly"
         return (
-            f"Imprint: {found}{exact}; the part two bodies share is now a face of its own on each"
+            f"Imprint: {count} where the bodies meet exactly; the part two bodies share is now "
+            "a face of its own on each"
         )
     if record["status"] == "none":
         if bodies < 2:

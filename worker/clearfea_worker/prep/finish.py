@@ -63,7 +63,6 @@ _LEFT_OUT_WHEN_NONE = (
     "bondTolerance",
     "namedSelections",
     "imprint",
-    "cutAt",
     "leftFor",
 )
 
