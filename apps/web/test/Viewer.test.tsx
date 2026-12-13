@@ -2329,13 +2329,24 @@ describe("the mesh's quality view (M20.9c)", () => {
     );
   }
 
+  /** The elements drawn. The viewer sends them to the scene in an effect of the render that writes
+   * the panel's line, and React may run that effect a task after the page changes: a test that
+   * read the scene right after the line found nothing drawn yet when the machine stalled for a
+   * millisecond in between (M20.31, as ADR-247 item 2). So wait for the drawing itself. */
+  async function drawn(): Promise<Overlay> {
+    return vi.waitFor(() => {
+      const overlay = scene.instances[0]?.overlays.at(-1)?.[0];
+      if (overlay?.whole !== true) throw new Error("The viewer has not drawn the elements yet.");
+      return overlay;
+    });
+  }
+
   it("draws every element by the quality limits, whole and in the gate's colours, over the mesh", async () => {
     serve(routes);
     render(<Quality view={QUALITY_VIEW} />);
     const panel = await screen.findByRole("region", { name: "Mesh quality view" });
     await vi.waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("Shows 48 elements."));
-    const overlay = scene.instances[0]?.overlays.at(-1)?.[0];
-    expect(overlay?.whole).toBe(true);
+    const overlay = await drawn();
     expect(overlay?.palette).toEqual(GATE_PALETTE);
     // The cube's outside: element 5 is red on its faces there, element 6 orange.
     expect(new Set(overlay?.coordinates)).toEqual(new Set([0, 0.5, 1]));
@@ -2348,7 +2359,7 @@ describe("the mesh's quality view (M20.9c)", () => {
     render(<Quality view={{ ...QUALITY_VIEW, show: { label: "Failed elements", elements: [5] } }} onChange={onChange} />);
     const panel = await screen.findByRole("region", { name: "Mesh quality view" });
     await vi.waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("Failed elements: shows 1 of 1 element."));
-    expect(new Set(scene.instances[0]?.overlays.at(-1)?.[0]?.coordinates)).toEqual(new Set([1]));
+    expect(new Set((await drawn()).coordinates)).toEqual(new Set([1]));
     // The view frames the element shown, which is far smaller than the cube.
     const { centre, radius } = elementSphere(volume, 5);
     await vi.waitFor(() => expect(scene.looks.at(-1)).toEqual([...centre, expect.closeTo(radius * Math.sqrt(3), 6)]));
@@ -2367,8 +2378,8 @@ describe("the mesh's quality view (M20.9c)", () => {
     act(() => tools.current?.cut());
     // The plane across x at the middle: the elements whose middles lie on the near side.
     await vi.waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("Shows 24 elements."));
-    const cut = scene.instances[0]?.cuts.at(-1);
-    expect(cut?.cap).toBe(false);
+    // The plane is sent by an effect of the render that wrote the line above, as the elements are.
+    await vi.waitFor(() => expect(scene.instances[0]?.cuts.at(-1)?.cap).toBe(false));
     expect(screen.getByRole("region", { name: "Cut plane" }).textContent).toContain("Shows whole elements on the near side of the plane.");
     scene.looks.length = 0;
     rerender(<Quality view={{ ...QUALITY_VIEW, locate: { element: 0, n: 1 } }} tools={tools} />);
