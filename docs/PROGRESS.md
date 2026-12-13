@@ -183,7 +183,7 @@ Full wording of each task, what it changes, its exit test and what it waits for 
 - [x] M20.23 Real parts failing at the mesh's checks and at the unit line (added 2026-12-12; group A; physics-critical). Done 2026-12-12 (ADR-244)
 - [x] M20.25 Parts too large to mesh at the default fineness (added 2026-12-13; group A; physics-critical). Done 2026-12-13 (ADR-248)
 - [x] M20.18a Generated part families: the generator, the judge, and the shapes of one body (added 2026-12-12, ADR-239; infra lane; after M20.1b). Done 2026-12-13 (ADR-258)
-- [ ] M20.18b Generated part families: bodies together, sweeps, preparation steps, repair and damaged files (added 2026-12-12, ADR-239; infra lane)
+- [x] M20.18b Generated part families: bodies together, sweeps, preparation steps, repair and damaged files (added 2026-12-12, ADR-239; infra lane). Done 2026-12-13 (ADR-260)
 - [ ] M20.19 Openly licensed CAD files from outside the project (added 2026-12-12, ADR-239; infra lane; fetched, never committed)
 - [ ] M20.20 The families and the outside files in the phase-end run (added 2026-12-12, ADR-239; names `phase-end.yml`; sensitive)
 - [ ] M20.12 The acceptance case with a swept shell, and the step's exit (group A; readings 4 and 13)

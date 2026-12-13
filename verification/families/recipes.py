@@ -12,6 +12,7 @@ Lengths are in the file's own unit, millimetres unless the sweep is about units.
 import math
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -639,8 +640,20 @@ def _with(part: Part, **changes: Any) -> Part:
 
 
 def all_parts() -> list[Part]:
-    """Every part of every family of one body, in a fixed order."""
+    """Every part of every family, in a fixed order: the families of one body (M20.18a), then
+    bodies together, sweeps, preparation steps, repair and damaged files (M20.18b)."""
+    # Here, not at the top: those modules are built on this one.
+    from .damaged import damaged
+    from .prepared import prepared
+    from .repaired import repaired
+    from .swept import sweeps
+    from .together import together
+
     parts = [*_wall(), *_small(), *_sharp(), *_curved(), *_units()]
+    later = [*together(), *sweeps(), *prepared(), *repaired(), *damaged()]
+    # A part of the later families is also held to what the import's check blocks on:
+    # nothing, unless the part says what.
+    parts += [replace(p, blocked=p.blocked or ()) for p in later]
     ids = [p.id for p in parts]
     assert len(ids) == len(set(ids)), "two parts with one id"
     return parts
