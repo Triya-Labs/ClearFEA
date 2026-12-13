@@ -71,7 +71,8 @@ export function SavedSelectionsPanel({
       <Notes status={status} />
       <p className="field-hint">
         A saved selection names a set of faces, edges or bodies. Pick it as the scope of a support, a load or a local mesh
-        size, and they follow it: change what it holds and they change with it.
+        size, and they follow it: change what it holds and they change with it. The mesh's Quality tab saves elements of
+        a mesh the same way, to show them again.
       </p>
       {selections.length === 0 ? (
         <p className="field-hint">No saved selections yet. Select faces, edges or bodies in the viewer, then save them.</p>
@@ -128,6 +129,7 @@ export function SavedSelectionPanel({
   onChange,
   onShow,
   onOpen,
+  meshName = null,
 }: {
   spec: SimulationSpec;
   selection: SavedSelection;
@@ -139,8 +141,11 @@ export function SavedSelectionPanel({
   /** Selects what it holds in the viewer. */
   onShow: () => void;
   onOpen: (id: string) => void;
+  /** For a selection of elements (M20.9c): the name of its mesh, or null once the simulation's meshes no longer include it. */
+  meshName?: string | null;
 }) {
   const units = useSizeUnits();
+  const elements = selection.entity === "elements";
   const noun = selectionNouns[selection.entity];
   const size = selectionSize(selection, topology);
   const users = selectionUsers(spec, selection.id);
@@ -159,10 +164,17 @@ export function SavedSelectionPanel({
           <dt>Holds</dt>
           <dd>{heldText(selection, size.count)}</dd>
         </div>
-        <div>
-          <dt>{size.kind === "area" ? "Area" : size.kind === "length" ? "Length" : "Volume"}</dt>
-          <dd>{sizeText(size, units)}</dd>
-        </div>
+        {elements ? (
+          <div>
+            <dt>Mesh</dt>
+            <dd>{meshName ?? "Not a mesh of this simulation now"}</dd>
+          </div>
+        ) : (
+          <div>
+            <dt>{size.kind === "area" ? "Area" : size.kind === "length" ? "Length" : "Volume"}</dt>
+            <dd>{sizeText(size, units)}</dd>
+          </div>
+        )}
         <div>
           <dt>Type</dt>
           <dd>{ORIGIN_NAMES[selection.origin]}</dd>
@@ -170,17 +182,27 @@ export function SavedSelectionPanel({
       </dl>
       <p className={selection.tags.length === 0 ? "field-hint" : undefined}>
         {selection.tags.length === 0
-          ? `None yet. Click ${noun.many} in the viewer, then use them here.`
-          : `${noun.label} ${tagList(selection.tags)}`}
+          ? elements
+            ? "None."
+            : `None yet. Click ${noun.many} in the viewer, then use them here.`
+          : `${noun.label} ${tagList(elements ? selection.tags.map((e) => e + 1) : selection.tags)}`}
       </p>
+      {elements && (
+        <p className="field-hint">
+          Elements of one mesh, by their numbers in it, made from the mesh's Quality tab. They scope nothing. A mesh made
+          again has elements of its own: make the selection again from it.
+        </p>
+      )}
       {selection.origin === "imported" && (
         <p className="field-hint">Made from the name NS_{selection.name} in the CAD file. Changing it here changes this setup only.</p>
       )}
       <div className="field-actions">
-        <button type="button" disabled={chosen.length === 0 || same} onClick={() => set({ tags: chosen })}>
-          {chosen.length < 2 ? `Use the selected ${noun.one}` : `Use the ${chosen.length} selected ${noun.many}`}
-        </button>
-        <button type="button" className="with-icon" disabled={selection.tags.length === 0} onClick={onShow}>
+        {!elements && (
+          <button type="button" disabled={chosen.length === 0 || same} onClick={() => set({ tags: chosen })}>
+            {chosen.length < 2 ? `Use the selected ${noun.one}` : `Use the ${chosen.length} selected ${noun.many}`}
+          </button>
+        )}
+        <button type="button" className="with-icon" disabled={selection.tags.length === 0 || (elements && meshName === null)} onClick={onShow}>
           <Eye size={14} aria-hidden="true" />
           Show in the viewer
         </button>
@@ -198,7 +220,7 @@ export function SavedSelectionPanel({
           ))}
           . Deleting it leaves them on the {noun.many} they hold now.
         </p>
-      ) : (
+      ) : elements ? null : (
         <p className="field-hint">Nothing is scoped by it yet: pick it as the scope of a support, a load or a local mesh size.</p>
       )}
       <button type="button" className="setup-remove" onClick={() => onChange(deleteSelection(spec, selection.id))}>

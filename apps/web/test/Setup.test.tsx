@@ -3865,7 +3865,7 @@ describe("the layout of SPEC 13.1 (M19.2c)", () => {
     expect(status().getByRole("button", { name: /^Messages: / })).toBeTruthy();
     // The run's record gives the engine versions.
     await waitFor(() => expect(status().getByTestId("status-engines").textContent).toBe("CalculiX 2.21 · Gmsh 4.15.2"));
-    expect(dock().getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Messages", "Issues", "Log"]);
+    expect(dock().getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Messages", "Log", "Statistics", "Quality", "Issues"]);
     expect(dock().queryByRole("tabpanel")).toBeNull();
   });
 

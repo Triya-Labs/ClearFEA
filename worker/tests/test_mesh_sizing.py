@@ -252,8 +252,9 @@ def test_the_mesh_job_reads_the_sizing_set_from_its_parameters() -> None:
         )
 
 
+@pytest.mark.parametrize("offered", [False, True])
 def test_a_mesh_sized_by_fineness_writes_its_messages_in_the_confirmed_unit(
-    block: Any, tmp_path: Path
+    block: Any, tmp_path: Path, offered: bool
 ) -> None:
     """No size was entered, so no unit came with one: the job takes the unit the file was
     confirmed in, read from the scaling, and meshes (M20.10f: it passed the topology's unit
@@ -305,13 +306,17 @@ def test_a_mesh_sized_by_fineness_writes_its_messages_in_the_confirmed_unit(
             transfer("topology.json", "download"),
             transfer("mesh.bin", "upload"),
             transfer("display.bin", "upload"),
+            # Each element's quality (M20.9c) is uploaded only where the API offers it: an API
+            # from before does not, and the mesh is whole without it.
+            *([transfer("quality.bin", "upload")] if offered else []),
         ],
     )
     workdir = tmp_path / "job"
     workdir.mkdir()
     files = Files(job=cast(ClaimedJob, job), client=cast(ApiClient, Client()), workdir=workdir)
     result = run_mesh(cast(ClaimedJob, job), JobContext(files=files))
-    assert result["elements"] > 0 and set(uploaded) == {"mesh.bin", "display.bin"}
+    expected = {"mesh.bin", "display.bin"} | ({"quality.bin"} if offered else set())
+    assert result["elements"] > 0 and set(uploaded) == expected
 
 
 # ---- a mesh made with each control --------------------------------------------------------------

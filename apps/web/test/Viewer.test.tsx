@@ -25,6 +25,10 @@ import { boxMesh } from "./volumeBox";
 import { displayBytes, FILLETED_BLOCK_FACES, filletedBlockMesh } from "./filletedBlock";
 import { boxesOf, boxPatches, meshOfPatches } from "./massModels";
 import { ModeContext } from "../src/commands/modes";
+import { GATE_PALETTE } from "../src/viewer/meshQuality";
+import { QUALITY_VIEW, type QualityView } from "../src/viewer/qualityView";
+import { elementSphere } from "../src/viewer/meshElements";
+import { parseVolumeMesh } from "../src/viewer/section";
 
 // jsdom has no WebGL, so the three.js scene is replaced by a stand-in that records what the
 // viewer asks of it and lets a test play the part of the mouse.
@@ -71,7 +75,7 @@ type Recorded = {
   disposed: boolean;
 };
 
-const scene = vi.hoisted(() => ({ instances: [] as Recorded[], failToStart: false }));
+const scene = vi.hoisted(() => ({ instances: [] as Recorded[], failToStart: false, looks: [] as number[][] }));
 
 vi.mock("../src/viewer/ModelView", () => ({
   ModelView: class {
@@ -159,6 +163,9 @@ vi.mock("../src/viewer/ModelView", () => ({
     }
     fitView() {
       this.record.fits += 1;
+    }
+    lookAt(centre: readonly number[], radius: number) {
+      scene.looks.push([...centre, radius]);
     }
     setDisplayStyle(style: string) {
       this.record.styles.push(style);
@@ -2270,5 +2277,111 @@ describe("what the facets of curved faces do to Measure and Mass properties (ADR
       "They are worked out on the drawn surface, scaled to the exact volume: its curved faces are drawn in facets turning up to 20°, so the moments can come out up to about 2.01% low, and a product of inertia that symmetry makes 0 can show a small value.",
     );
     expect(momentNote(0)).toBe("Every face is flat, so they are worked out exactly from the drawn surface.");
+  });
+});
+
+describe("the mesh's quality view (M20.9c)", () => {
+  const routes = {
+    "/api/geometries/g1/display": { status: 200, bytes: display },
+    "/api/geometries/g1/topology": { status: 200, json: topology },
+    "/api/meshes/m1/display": { status: 200, bytes: display },
+  };
+  const ready = {
+    id: "m1",
+    geometryId: "g1",
+    size: { value: 5, unit: "mm" },
+    order: 2,
+    local: [],
+    status: "ready",
+    problem: null,
+    nodeCount: 125,
+    elementCount: 48,
+    quality: null,
+    edgesKept: true,
+    createdAt: "2026-10-15T12:00:00.000Z",
+  } as const;
+  // A cube of 48 tetrahedra, element 5 outside a limit that blocks a run and element 6 outside a warning limit.
+  const volume = parseVolumeMesh(boxMesh(2, 2, true));
+  const rows = new Uint16Array(48);
+  rows[5] = 1;
+  rows[6] = 1 << 4;
+  const quality = { count: 48, rows, values: new Map([["jacobian" as const, new Float32Array(48).fill(1)]]) };
+
+  function Quality({ view, onChange = () => {}, tools }: { view: QualityView; onChange?: (next: QualityView | null) => void; tools?: { current: ViewerTools | null } }) {
+    return (
+      <Viewer
+        geometry={geometry()}
+        mesh={{ ...ready, local: [] }}
+        selection={new Set()}
+        onSelectionChange={() => {}}
+        onSignedOut={() => {}}
+        tools={tools}
+        quality={{ meshId: "m1", view, files: { kind: "ready", mesh: volume, quality }, summary: null, onChange }}
+      />
+    );
+  }
+
+  it("draws every element by the quality limits, whole and in the gate's colours, over the mesh", async () => {
+    serve(routes);
+    render(<Quality view={QUALITY_VIEW} />);
+    const panel = await screen.findByRole("region", { name: "Mesh quality view" });
+    await vi.waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("Shows 48 elements."));
+    const overlay = scene.instances[0]?.overlays.at(-1)?.[0];
+    expect(overlay?.whole).toBe(true);
+    expect(overlay?.palette).toEqual(GATE_PALETTE);
+    // The cube's outside: element 5 is red on its faces there, element 6 orange.
+    expect(new Set(overlay?.coordinates)).toEqual(new Set([0, 0.5, 1]));
+    expect(within(panel).getByRole("list", { name: "Colours" }).textContent).toContain("Outside a limit that blocks a run");
+  });
+
+  it("shows a view's elements only, and every element again from the panel", async () => {
+    serve(routes);
+    const onChange = vi.fn();
+    render(<Quality view={{ ...QUALITY_VIEW, show: { label: "Failed elements", elements: [5] } }} onChange={onChange} />);
+    const panel = await screen.findByRole("region", { name: "Mesh quality view" });
+    await vi.waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("Failed elements: shows 1 of 1 element."));
+    expect(new Set(scene.instances[0]?.overlays.at(-1)?.[0]?.coordinates)).toEqual(new Set([1]));
+    // The view frames the element shown, which is far smaller than the cube.
+    const { centre, radius } = elementSphere(volume, 5);
+    await vi.waitFor(() => expect(scene.looks.at(-1)).toEqual([...centre, expect.closeTo(radius * Math.sqrt(3), 6)]));
+    fireEvent.click(within(panel).getByRole("button", { name: "Show every element" }));
+    expect(onChange).toHaveBeenCalledWith({ ...QUALITY_VIEW, show: null });
+    fireEvent.click(within(panel).getByRole("button", { name: "Close the mesh quality view" }));
+    expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("cuts the mesh into whole elements with no cap, and points the view at an element located", async () => {
+    serve(routes);
+    const tools: { current: ViewerTools | null } = { current: null };
+    const { rerender } = render(<Quality view={QUALITY_VIEW} tools={tools} />);
+    const panel = await screen.findByRole("region", { name: "Mesh quality view" });
+    await vi.waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("Shows 48 elements."));
+    act(() => tools.current?.cut());
+    // The plane across x at the middle: the elements whose middles lie on the near side.
+    await vi.waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("Shows 24 elements."));
+    const cut = scene.instances[0]?.cuts.at(-1);
+    expect(cut?.cap).toBe(false);
+    expect(screen.getByRole("region", { name: "Cut plane" }).textContent).toContain("Shows whole elements on the near side of the plane.");
+    scene.looks.length = 0;
+    rerender(<Quality view={{ ...QUALITY_VIEW, locate: { element: 0, n: 1 } }} tools={tools} />);
+    await vi.waitFor(() => expect(scene.looks).toHaveLength(1));
+    expect(scene.looks[0]?.[3]).toBeGreaterThan(0);
+  });
+
+  it("is not drawn over another mesh, nor while the quality view is off", async () => {
+    serve(routes);
+    render(
+      <Viewer
+        geometry={geometry()}
+        mesh={{ ...ready, local: [] }}
+        selection={new Set()}
+        onSelectionChange={() => {}}
+        onSignedOut={() => {}}
+        quality={{ meshId: "m2", view: QUALITY_VIEW, files: { kind: "ready", mesh: volume, quality }, summary: null, onChange: () => {} }}
+      />,
+    );
+    await vi.waitFor(() => expect(scene.instances[0]?.meshes.length).toBeGreaterThan(0));
+    expect(screen.queryByRole("region", { name: "Mesh quality view" })).toBeNull();
+    expect(scene.instances[0]?.overlays.every((drawn) => drawn.length === 0)).toBe(true);
   });
 });

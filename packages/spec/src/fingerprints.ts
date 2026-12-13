@@ -45,7 +45,9 @@ export function specReferences(spec: SimulationSpec): SpecReferences {
   }
   for (const bond of spec.bonds ?? []) for (const tag of bond.faces) faces.add(tag);
   // Saved selections (M20.10d, ADR-231) are re-mapped as assignments are.
+  // A selection of elements (M20.9c) names its mesh's elements, which no preparation re-maps.
   for (const selection of spec.selections ?? []) {
+    if (selection.entity === "elements") continue;
     const into = selection.entity === "faces" ? faces : selection.entity === "edges" ? edges : bodies;
     for (const tag of selection.tags) into.add(tag);
   }

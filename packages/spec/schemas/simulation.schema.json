@@ -221,11 +221,11 @@
       "properties": { "material": { "$ref": "#/$defs/IsotropicMaterial" } }
     },
     "SelectionEntity": {
-      "description": "What a saved selection holds: bodies, faces or edges of the preparation, by their topology.json tags (M20.10d, ADR-231).",
-      "enum": ["bodies", "faces", "edges"]
+      "description": "What a saved selection holds: bodies, faces or edges of the preparation, by their topology.json tags (M20.10d, ADR-231); or elements of one mesh, by their index in its mesh.bin (M20.9c, ADR-245), which scope nothing.",
+      "enum": ["bodies", "faces", "edges", "elements"]
     },
     "SavedSelection": {
-      "description": "A named set of bodies, faces or edges of the simulation's preparation (SPEC 3.3, M20.10d, ADR-231). origin: manual when the user made it, imported when it came from an NS_ name in the CAD file (SPEC 3.1). Items scoped by it (their selection) hold its tags, which the API writes again from it whenever the setup is saved; the deck reads the items' own tags, never the selection.",
+      "description": "A named set of bodies, faces or edges of the simulation's preparation (SPEC 3.3, M20.10d, ADR-231), or of elements of one of its meshes (SPEC 4.4, M20.9c, ADR-245). origin: manual when the user made it, imported when it came from an NS_ name in the CAD file (SPEC 3.1). Items scoped by it (their selection) hold its tags, which the API writes again from it whenever the setup is saved; the deck reads the items' own tags, never the selection.",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "name", "entity", "tags", "origin"],
@@ -234,7 +234,12 @@
         "name": { "$ref": "#/$defs/ItemName" },
         "entity": { "$ref": "#/$defs/SelectionEntity" },
         "tags": { "type": "array", "items": { "type": "integer" }, "uniqueItems": true },
-        "origin": { "enum": ["manual", "imported"] }
+        "origin": { "enum": ["manual", "imported"] },
+        "mesh": {
+          "description": "For a selection of elements: the mesh whose elements, by their index in its mesh.bin, the tags are (M20.9c, ADR-245). Absent for bodies, faces and edges. Once the simulation's meshes no longer include it, the selection still names its elements but shows none.",
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "SelectionRef": {

@@ -28,6 +28,7 @@ import {
   chosenMeshId,
   type GeometryStatus,
   type GeometryView,
+  type MeshQuality,
   type RunView,
   isThermal,
   namedMeshes,
@@ -84,6 +85,8 @@ import {
 import type { Setup } from "../setup/useSimulation";
 import { LOAD_ICONS, SUPPORT_ICONS } from "./Ribbon";
 import { Loading } from "../ui/Loading";
+import { gateWords } from "../viewer/meshQuality";
+import { QualityBadge } from "./MeshQualityPanels";
 
 /** How a mark is read out, after the name of what carries it. */
 export const markLabels: Record<Mark, string> = {
@@ -164,6 +167,7 @@ function Row({
   advanced,
   warned = false,
   outdated,
+  grade,
 }: {
   id: string;
   label: string;
@@ -181,6 +185,8 @@ function Row({
   warned?: boolean;
   /** Why the row is outdated (SPEC 13.6, M20.10b): circular arrows with a warning after its mark. */
   outdated?: string;
+  /** A mesh's quality (SPEC 4.4, M20.9c): the green, yellow or red badge of its grade. */
+  grade?: MeshQuality | null;
 }) {
   const mark = status === null ? null : (status?.mark ?? "incomplete");
   const changed = advanced !== undefined && advanced.length > 0;
@@ -191,7 +197,11 @@ function Row({
     ...(status?.notes ?? []).filter((note) => note !== outdated),
     ...(changed ? [`Advanced settings changed: ${advanced.join(" ")}`] : []),
   ];
-  const descriptions = [...(warned ? [WARNED_LABEL] : []), ...(outdated === undefined ? [] : [OUTDATED_DESCRIPTION])];
+  const descriptions = [
+    ...(warned ? [WARNED_LABEL] : []),
+    ...(outdated === undefined ? [] : [OUTDATED_DESCRIPTION]),
+    ...(grade == null ? [] : [gateWords(grade.gate).text]),
+  ];
   return (
     <button
       type="button"
@@ -214,6 +224,7 @@ function Row({
       <Icon className="tree-icon" size={15} strokeWidth={1.8} aria-hidden="true" />
       <span className="tree-label">{label}</span>
       {badge !== undefined && <span className="tree-badge">{badge}</span>}
+      {grade != null && <QualityBadge quality={grade} />}
       {changed && <SlidersHorizontal className="tree-advanced" size={12} strokeWidth={2} aria-hidden="true" />}
       {mark !== null && <span className={`mark mark-${mark}`} aria-hidden="true" />}
       {outdated !== undefined && <RefreshCw className="tree-outdated" size={12} strokeWidth={2.2} aria-hidden="true" />}
@@ -278,6 +289,7 @@ export function SimulationTree({
   preparations = [],
   suppressed = [],
   findAsked = 0,
+  grades,
 }: {
   /** The open project's name, the tree's title; null while it loads. */
   projectName: string | null;
@@ -327,6 +339,8 @@ export function SimulationTree({
   suppressed?: readonly { item: string; label: string }[];
   /** Counts the presses of F3: each one opens the find field and gives it the keys (M19.12a). */
   findAsked?: number;
+  /** Each named mesh's latest ready mesh's quality, whose grade its row's badge shows (M20.9c). */
+  grades?: ReadonlyMap<string, MeshQuality>;
 }) {
   const open = setup.kind === "open" ? setup : null;
   const nav = useRef<HTMLElement>(null);
@@ -389,6 +403,7 @@ export function SimulationTree({
       advanced={advanced?.get(id)}
       warned={warned?.has(id)}
       outdated={outdated?.get(id)}
+      grade={grades?.get(id)}
     />
   );
   const geometryStatus = (listed: GeometryView): ItemStatus =>

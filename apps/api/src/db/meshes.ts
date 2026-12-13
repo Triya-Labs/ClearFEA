@@ -97,8 +97,9 @@ function toMesh(row: MeshRow): Mesh {
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
-/** The files of a mesh in R2. */
-export type MeshFile = "mesh.bin" | "display.bin";
+/** The files of a mesh in R2; quality.bin, each element's quality (M20.9c, ADR-245), only for a
+ * mesh made since. */
+export type MeshFile = "mesh.bin" | "display.bin" | "quality.bin";
 
 /**
  * Where a mesh job stores a mesh's file: under the mesh's space (ADR-174 item 6). A mesh's files

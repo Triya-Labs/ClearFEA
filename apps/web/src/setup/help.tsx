@@ -23,6 +23,7 @@ export const HELP_TOPICS = {
   meshSettings: "mesh-settings",
   meshSize: "mesh-sizes",
   meshMethod: "mesh-method",
+  meshQuality: "mesh-quality",
   solver: "11-solve",
   estimate: "the-estimate-card",
   report: "13-report",

@@ -510,6 +510,10 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     context.set_stage("uploading")
     files.upload("mesh.bin", output.mesh_path)
     files.upload("display.bin", output.display_path)
+    # Each element's quality (M20.9c, ADR-245), only where the API takes it: an API from before
+    # offers no URL for it, and the mesh is whole without it.
+    if output.quality_path is not None and files.offers("quality.bin", "upload"):
+        files.upload("quality.bin", output.quality_path)
     return mesh_result_json(output.result)
 
 

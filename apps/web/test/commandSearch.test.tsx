@@ -41,6 +41,7 @@ function workbench(over: Partial<WorkbenchContext> = {}): WorkbenchContext {
     tools: { current: null },
     onKeyboardMap: vi.fn(),
     onModelInfo: vi.fn(),
+    quality: { unavailable: null, coloured: false, report: vi.fn(), worst: vi.fn(), colour: vi.fn(), section: vi.fn() },
     ...over,
   };
 }

@@ -4920,3 +4920,201 @@ details > summary {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* The Mesh tab's Quality group (M20.9c, ADR-245): the grade's badge, the dock's Quality and
+   Statistics tabs, and the viewer's Mesh quality panel. */
+.quality-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.quality-badge-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.quality-badge-clear .quality-badge-dot {
+  background: #2f9e44;
+}
+
+.quality-badge-warned .quality-badge-dot {
+  background: #f59f00;
+}
+
+.quality-badge-failed .quality-badge-dot {
+  background: #e03131;
+}
+
+.dock-tab .quality-badge {
+  margin-left: 6px;
+}
+
+.tree-row .quality-badge {
+  margin-left: 4px;
+}
+
+/* A line of words that wraps beside its badge, so the badge stays with the first word. */
+.mesh-grade {
+  margin: 8px 0 0;
+}
+
+.mesh-grade .quality-badge {
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+
+.dock-quality-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.dock-quality-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+
+.dock-quality-actions button {
+  font-size: var(--text-sm);
+  padding: 2px 9px;
+}
+
+.dock-quality-row-fail td:first-child {
+  color: #e03131;
+}
+
+.dock-quality-row-warn td:first-child {
+  color: #e8590c;
+}
+
+.dock-quality-metrics td,
+.dock-quality-metrics th {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dock-quality-histograms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 10px;
+}
+
+.dock-quality-histograms > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-basis: 100%;
+}
+
+.dock-histogram {
+  min-width: 280px;
+}
+
+.mesh-histogram-bin {
+  display: grid;
+  grid-template-columns: 70px 1fr 52px;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.mesh-histogram-bin:hover:not(:disabled) .mesh-histogram-bar {
+  background: #f76707;
+}
+
+.dock-statistics .geometry-facts {
+  max-width: 560px;
+}
+
+.viewer-quality-colour {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.viewer-quality-keys li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.viewer-quality-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  border: 1px solid rgb(0 0 0 / 25%);
+}
+
+.viewer-quality-scale {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.viewer-quality-ramp {
+  display: block;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.viewer-quality-ends {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-quality-worst {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.viewer-quality-worst-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.viewer-quality-worst ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.viewer-quality-worst li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-quality-worst [aria-current="true"] {
+  font-weight: 700;
+}
+
+/* The limit's words read on one line where the dock is wide enough. */
+.dock-quality-rows td:first-child,
+.dock-quality-rows th:first-child {
+  min-width: 22em;
+}

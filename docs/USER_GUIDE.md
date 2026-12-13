@@ -218,6 +218,22 @@ In Advanced mode **Method per body** gives the bodies selected **Tetrahedra** or
 
 A mesh is reused while its settings and the geometry stay the same, so running again does not mesh again. **Add mesh** in the Mesh panel makes "Mesh 2" with the same size and order, to try a finer or coarser mesh beside the first; one mesh is marked "used by runs", and **Use this mesh for runs** in another's panel moves the mark.
 
+### Mesh quality
+
+Every mesh is graded on the quality limits: an element outside a limit that blocks a run (an inverted or flat element) stops the run, and an element outside a warning limit (a sliver, a large aspect ratio, a sharp angle) asks you to acknowledge it before the run starts. The badge on the mesh's row of the tree, on the dock's **Quality** tab and in the Mesh panel is green when no element is outside a limit, yellow when some are outside a warning limit and red when a run is blocked.
+
+**Repair**, in the Mesh panel, is **Automatic** for a new simulation: after meshing it repairs sliver tetrahedra in the patches around them only, and when it changes the mesh the mesh is also made without repair and the repaired one is kept only if it is no worse. Meshing then takes two to three times as long. **Off** keeps the mesh as the mesher makes it. A simulation made before this setting was shown has repair Off until you change it. In Advanced mode with all settings shown, the repair's target (the SICN at or below which an element is repaired, and an edge ratio above which it is) can be set.
+
+The Mesh tab's **Quality** group works on the mesh shown, or the one runs use:
+
+- **Quality report** opens the dock's **Quality** tab: each limit with how many elements are outside it (**Show** draws them), and in Advanced mode every metric per element shape with its smallest, largest, mean, spread, tail and share outside the limits, and a histogram whose bars draw their elements when clicked. **Isolate failed elements**, **Isolate warned elements** and **Isolate failed element bodies** show them in the viewer, and **Create saved selection of failed elements** (or warned) saves them under Saved selections to show again later; a mesh made again has elements of its own. The dock's **Statistics** tab has the node and element counts, the elements by type, the degrees of freedom, each body's method and what curving and repair did.
+- **Colour by quality** colours each element by the limits (grey within every limit, orange outside a warning limit, red outside one that blocks a run) or, from the **Mesh quality** panel in the viewer, by one metric, red the worse end.
+- **Worst elements** shows the 25 worst elements of a metric and points the view at the worst; click another in the panel's list to go to it.
+- **Section cut** cuts the mesh with a plane and shows whole elements on the near side, to see the elements inside.
+- **Repair** (Advanced) opens the Mesh panel at the Repair setting.
+
+A mesh made before each element's quality was kept shows its summary but cannot be coloured: change a setting and generate it again.
+
 ## 8. Model: analysis and materials
 
 ### Analysis type
