@@ -704,34 +704,47 @@ def imprint_base(
         if _entities(gmsh) != as_read:
             raise RuntimeError("the model was not as read again after an imprint was undone")
 
+    # What lies within the tolerance: looked at, never kept. A cut made at the tolerance also
+    # joins an edge or a corner of one body to another body's that lies within it, and moves it
+    # there (a block whose side stands 0.05 mm inside a plate's edge: the plate's face under it
+    # ends at the block's side, and the plate is that much smaller); `_moved` measures the faces
+    # two bodies share, not their edges. So the model is only ever cut with no tolerance, which
+    # joins what coincides and nothing else (second reading of M20.26).
     why: str | None = None
-    for fuzzy in dict.fromkeys((asked, 0.0)):
-        try:
-            images, interfaces = _cut_copies(gmsh, bodies, fuzzy, asked)
-        except _NotCut as not_cut:
-            # The exact cut's reason where both fail: bodies a little into each other read as a
-            # gap closed at the tolerance, and as the overlap they are with none.
-            why = not_cut.why
-            occ.synchronize()
-            drop()
-            continue
-        faces = [_faces(gmsh, t) for t in bodies]
-        copies = separate(gmsh, images)
-        if [_faces(gmsh, t) for t in copies] == faces:
-            drop()
-            if why is not None:
-                # Bodies the tolerance would have joined do not meet exactly: left as they are.
-                break
-            return {**record, "interfaces": interfaces}, {}, {}
-        pieces: dict[int, list[dict[str, Any]]] = {}
-        for body, copy in zip(bodies, copies, strict=True):
-            if named_faces.get(body):
-                pieces.update(_pieces_of(gmsh, named_faces[body], body, copy, diagonal))
-        occ.remove([(3, t) for t in bodies], recursive=True)
+    near = 0
+    try:
+        _, near = _cut_copies(gmsh, bodies, asked, asked)
+    except _NotCut as not_cut:
+        # Kept unless the exact cut has a reason of its own: bodies a little into each other
+        # read as a gap closed at the tolerance, and as the overlap they are with none.
+        why = not_cut.why
+    occ.synchronize()
+    drop()
+    try:
+        images, interfaces = _cut_copies(gmsh, bodies, 0.0, asked)
+    except _NotCut as not_cut:
         occ.synchronize()
-        record = {**record, "status": "imprinted", "interfaces": interfaces, "cutAt": fuzzy}
-        return record, dict(zip(copies, bodies, strict=True)), pieces
-    return {**record, "status": "left", "leftFor": why or "failed"}, {}, {}
+        drop()
+        return {**record, "status": "left", "leftFor": not_cut.why}, {}, {}
+    faces = [_faces(gmsh, t) for t in bodies]
+    copies = separate(gmsh, images)
+    # Kept only where two bodies share a part of a face and one of them gains a face by it. With
+    # no face shared, a face the cut divided was divided along a line the bodies meet on (a
+    # cylinder lying on a plate, a block standing on an edge): nothing to bond, left as read.
+    if interfaces == 0 or [_faces(gmsh, t) for t in copies] == faces:
+        drop()
+        if why is not None:
+            # Bodies the tolerance would have joined do not meet exactly: left as they are.
+            return {**record, "status": "left", "leftFor": why}, {}, {}
+        return {**record, "interfaces": near}, {}, {}
+    pieces: dict[int, list[dict[str, Any]]] = {}
+    for body, copy in zip(bodies, copies, strict=True):
+        if named_faces.get(body):
+            pieces.update(_pieces_of(gmsh, named_faces[body], body, copy, diagonal))
+    occ.remove([(3, t) for t in bodies], recursive=True)
+    occ.synchronize()
+    record = {**record, "status": "imprinted", "interfaces": interfaces, "cutAt": 0.0}
+    return record, dict(zip(copies, bodies, strict=True)), pieces
 
 
 def imprint_words(record: Mapping[str, Any], bodies: int) -> str:
