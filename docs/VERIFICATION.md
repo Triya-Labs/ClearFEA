@@ -12,6 +12,7 @@ CalculiX is well tested. ClearFEA adds layers where errors can enter: unit conve
 | Nightly | Locally with `make verify` and `make e2e`; not scheduled in CI (ADR-037) | All verification cases on coarse meshes, all browser end-to-end tests | Under 45 minutes |
 | Phase end | In CI when a milestone tag such as `m1-complete` is pushed, by hand from the Actions tab, and on pull requests that change the workflow or its scripts (`.github/workflows/phase-end.yml`, ADR-037) | All verification cases on the full tier and all browser end-to-end tests | Under an hour |
 | Engine corpus | In the phase-end run (three jobs, M20.1b, ADR-241); locally with `make corpus` (no Docker) and `make pilot` (hours) | SPEC 19.5's engine corpus tier, held to `verification/corpus/baseline.json`: the engine's own unit tests (`worker/tests/mesh0/`, with CalculiX in CI), all thirty-nine verification cases, both acceptance models and the twelve examples imported through the adapter and compared with Gmsh's own import entity by entity (ADR-215; `make test` compares nine of them), the corpus's own checks, every STEP file of its part corpus (`verification/corpus/`) through the adapter's import, prepare and mesh jobs, again inside the light lane's limits, and the 62 pilot models, fetched at run time, through the adapter and through the engine alone with its own deck and CalculiX (the pilot figure). See "Engine corpus tier" below | The corpus job about an hour; each pilot job a few hours on GitHub |
+| Generated part families | Locally with `make families` (no Docker, no CalculiX; `FAMILIES_SET=quick`, `standard` or `full`); not in CI yet (M20.20 puts the standard set into the phase-end run) | SPEC 19.5's tier widened by ADR-239 (M20.18a, ADR-258): parts generated from recipes at run time, each family taking one shape along one difficulty well past what a user should bring, each part with its truth (counts, volume, centre) and its expected outcome, through ClearFEA's import and mesh jobs and judged. See "Generated part families" and "Known limits of import and meshing" below. `make test` runs the generator's and the judge's own tests and meshes nothing | Quick (68 parts) about a quarter of an hour, standard (196) about three quarters of an hour (34 minutes with four parts side by side), on four processors |
 | Repair cases | Locally with `cd verification && uv run --project ../worker --locked python -m harness.repair` (no Docker; `--all` for every corpus part, `--file PATH` for any STEP file) | SPEC 19.5's repair row (M20.9b, ADR-236): each benchmark part of the corpus (G03, I01, A06, C04) imported through the adapter and meshed twice through the mesh job's own path, repair Off and Automatic; a row holds when the repaired mesh is never worse by SPEC 4.11's rule and a mesh repair did not change is byte for byte the mesh with repair Off. Prints each Off mesh's SHA-256 to compare with the step before. `make test` runs the same rule on G03, I01 and A06 (`worker/tests/test_mesh_repair.py`) | A minute for the four; about twenty for `--all` |
 | Full | Before a milestone closes (the phase-end run), and after any Gmsh or CalculiX version change (`VERIFY_TIER=full`) | All verification cases on fine meshes with tight tolerances, large-model benchmarks | As long as it takes |
 
@@ -277,6 +278,65 @@ Each job ends `ok`, `refused: <cause>` (the file or the setup is the reason), `f
 A row that is better fails too, listed under "Better than the baseline", until the baseline is written again: a fixed part left unrecorded could fall back to its old failure unseen. Only the engine-alone figure (threaded) may rise without failing; the rise is listed under the notes. A change that makes a row better, or one that changes a row on purpose (a new default, a new part), writes the baseline again, in its own pull request, from a phase-end run that shows it: download the run's three `corpus-tier-*` artefacts, then `cd verification && uv run --project ../worker --locked python -m harness.baseline <corpus> --light <corpus-light> <pilot adapter> <pilot engine> --write --run <the run's address>`, and say in the pull request which rows changed and why. A row is never written better than a run showed it.
 
 `make corpus` runs the committed corpus and holds it to the same file locally (no light lane: it needs systemd's cgroups); `make pilot` fetches the pilot models into `PILOT_MODELS` and runs both pilot halves. The table of the run that recorded the baseline is `verification/corpus/baseline.md`.
+
+## Generated part families
+
+The corpus holds each difficulty at one or two values. The families (ADR-239; M20.18a, ADR-258) take one shape along one difficulty, from easy to well past what a user should bring, so that a run shows where the workbench stops and what it does there. The recipes and the generator are `verification/families/` (its README lists every sweep); the run and the judge are `verification/harness/families.py`. No generated file is committed: the same recipes write the same files, byte for byte, and `make families` checks that first by writing the set twice.
+
+The families of one body (M20.18b adds bodies together, sweeps, preparation steps, repair and damaged files):
+
+| Family | What is taken to its end |
+| --- | --- |
+| `wall` | The wall of a plate, a shelled box, a tube and a rib, from a tenth of the part to a ten-thousandth |
+| `small` | A hole, a fillet, a chamfer, a step and a pin, from a tenth of the part's diagonal to a millionth, on a part of 10 mm and on one of 1 m; a block with every edge filleted |
+| `sharp` | A cone's point (half angle 80° to 2°), a cone cut off ever nearer its point, a ridge of 170° to 1°, a blind hole with a drill's point, a countersink |
+| `curved` | Spheres, whole and cut; tori from a ring to a spindle; a vase turned from a spline, ending in a pole; a twisted loft |
+| `units` | One part from 1 mm to 50 m; in each length unit; with the unit line written in the ways exporters write it; with a unit confirmed at import that is not the file's |
+
+Three sets, each holding the one before: **quick** (68 parts: both ends and the middle of every sweep), **standard** (196: every second step) and **full** (346: every step, by hand).
+
+**The truth.** Every part carries the counts of its bodies, faces and edges, its volume and its centre, in metres, as the import must report them. The volume and centre are closed-form for every sweep but one (the vase, whose truth is OpenCASCADE's at generation and says so). Before a file is written the generator holds the truth to OpenCASCADE's measure of the part as built, and then to the written file read back; a part its own writer cannot read back is a fault of the recipe and stops the generator.
+
+**The run.** Each part goes through what a user's file goes through, by the adapter's own functions as the corpus tier calls them: the import job's two children and their hand-over check, with the unit the file declares or the one the part says is confirmed, then the mesh job's two children on the first preparation at a new simulation's defaults (fineness 5, quadratic tetrahedra, repair Off), with both independent reads, the hand-over check and SPEC 4.3's gate. The import is stopped after 120 s and the mesh after 300 s; a part over its budget is a `time limit` row, never a hang. The preparation job is not run here (the corpus tier runs it), and, as there, the worker's job handlers are not gone through.
+
+**The judge.** A row is *as expected* when all of these hold:
+
+- the import reports the truth's counts of bodies, faces and edges exactly;
+- the volume at import is within 1e-6 of the truth, and the centre within 1e-6 of the part's size;
+- the volume of the mesh, which the harness integrates itself from `mesh.bin` (straight and curved 10-node tetrahedra), is within the family's tolerance: 1e-6 for a part of flat faces, 5e-3 for one with curved faces at fineness 5;
+- the part ends as its expectation says: *meshed* (a verdict of PASS or WARN), *refused* by the named job for the named cause, or a *known limit* doing exactly what its row below records.
+
+A known limit that does better than its row is listed as "better than its limit" and one that does anything else as "NOT as expected". Every row not as expected is triaged, in a pull request, by ADR-239 item 5: a fault (a fix task, by a planning pull request), an outcome to make honest (a fix task that turns a hang or a wrong failure into a refusal naming its cause), or a known limit (a row below with the threshold the family measured, and the expectation in the recipes). The run itself fixes nothing and its exit status says only that it ran: holding the rows to a recorded baseline comes with the phase-end job (M20.20).
+
+`results.md` and `results.json` are written after every part into `FAMILIES_OUT`: the table of every part, "Where each sweep stops" (a line per sweep, step by step) and the totals. `python -m harness.families --rows DIR` judges an earlier run's rows again against the recipes as they are now, for the parts whose files have not changed, without running a job.
+
+## Known limits of import and meshing
+
+What the families of generated parts measured (M20.18a, ADR-258: the full set of 346 parts on 2026-12-13, on a machine of four processors, four parts side by side). A threshold is given as the two steps it lies between. Each row not as expected was triaged by ADR-239 item 5; this section holds the known limits, with the name the recipes give each (`verification/families/recipes.py`), and, below them, where else the families stop today, which is not accepted as a limit.
+
+**Known limits.** Beyond what the workbench promises, and what the part does there is right as it stands: a refusal in seconds that names its cause.
+
+| Limit | Beyond it | What the part does | Measured |
+| --- | --- | --- | --- |
+| **Sharp tips** | A solid cone closing in a point with a half angle under 40°; a blind hole ending in a point of under 60° (a drill's 118° and a spot drill's 90° are far from it) | The mesh job refuses it as `sharp_tip`, naming the face and what to do (cut the tip off flat or round it; ADR-229). Some such tips mesh | Cones of 80° to 50° mesh, 30° meshes, 20°, 10° and 7° are refused (after 4 to 7 s of meshing; their imports take 9, 46 and 104 s). Hole points of 170° to 82° mesh, 45° and 20° are refused, 30° meshes. A countersink meshes at every angle, 170° to 20°, and a ridge at every angle, 170° to 1° |
+| **Very small parts** | A part of about 0.15 mm overall | The mesh job refuses it as `mesher_failed` in 2 s | The block with a hole meshes at every size from 1 mm to 50 m; the same block at 0.1 mm across (written in metres, confirmed as millimetres) is refused. Not measured between |
+
+**Where the families stop today, not accepted as limits.** Each is a fault or an outcome to be made honest, named in `docs/PROGRESS.md` (M20.18a's handoff) for a planning pull request; its parts keep the expectation of what they should do and show as not as expected until a task fixes them or records a limit here.
+
+| Shape | Meshes down to | Then |
+| --- | --- | --- |
+| A wall, as a share of the part's 100 mm | A plate at 0.32 % (421,739 elements, 2 to 4 minutes), a shelled box and a tube at 0.56 % (650,000 and 723,000 elements) | The plate's mesh does not end in 300 s (it should be refused as too large in seconds). The box gets about 11,500 coarse elements, every one warned, after 3 to 5 minutes. The tube gets about 7,900 coarse elements whose volume is 1.1 % off at 0.32 %, 16 % at 0.18 % and 29 % at 0.1 %, with a verdict of WARN, and under that is refused as `mesher_failed` after 4 minutes. A rib on a block meshes at every thickness, to 0.01 % |
+| A through hole, its diameter as a share of the part's diagonal | 0.56 % | 0.22 % and 0.08 %: a mesh with 14 to 288 elements that fail the gate (FAIL), or `mesher_failed`. 0.03 %: the import takes two minutes. Under that the import does not end in 120 s |
+| A fillet on one edge, its radius as a share of the diagonal | 0.22 % | From 0.08 % down, 1 to 52 elements fail the gate at most steps |
+| Every edge of a 100 mm block filleted | A radius of 2.2 mm (838,054 elements) | At 0.84 mm and under the import does not end in 120 s |
+| A cone cut off flat near its point | A flat of 0.08 % of the base's radius | From 0.03 % down, 3 to 5 elements fail the gate; at a millionth the import fails as a fault of ClearFEA |
+| A solid cone's point | | At 40° and at 15° one element fails the gate; at 5° and under the import does not end in 120 s |
+| A hole's point | | At 60° one element fails the gate |
+| A torus | A ring radius of 1.01 times the tube's | The horn torus (1.0) does not import in 120 s. A spindle (0.8, 0.5) meshes, and the import counts 4 edges where OpenCASCADE has 6 (edges of no length at the two tips) |
+| A solid turned from a spline | | None meshes: the mesh job stops as a fault of ClearFEA (`topology_mismatch`), and the import counts 2 edges where OpenCASCADE has 3 |
+| A pin, its diameter as a share of the diagonal | Three millionths on a part of 1 m, seven millionths on one of 10 mm | Under that the import or the mesh job stops as a fault of ClearFEA (`handover_mismatch`, `topology_mismatch`) |
+
+A chamfer and a step mesh at every size, down to a millionth of the diagonal; a sphere meshes whole and cut anywhere, from nearly whole to a dish a hundred-thousandth of its radius deep; a twisted loft meshes at every twist to 179°. Every length unit and every way of writing the unit line that the families hold is read, and the one the units table has no unit for is refused as `unit_unreadable`.
 
 ## Benchmarks
 
