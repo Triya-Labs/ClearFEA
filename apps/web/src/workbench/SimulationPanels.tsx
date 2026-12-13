@@ -185,7 +185,14 @@ export function SimulationPanel({
   const [name, setName] = useState(simulation.name);
   const [busy, setBusy] = useState(false);
   const { problem, check } = useProblem(onSignedOut);
-  useEffect(() => setName(simulation.name), [simulation.name]);
+  // A name stored elsewhere (this panel's rename, or a reload) replaces the field's text in the
+  // render that shows it. An effect would do it a render late, and a key typed in between would be
+  // lost to it: the effect's older name would land after the typed one.
+  const [storedName, setStoredName] = useState(simulation.name);
+  if (storedName !== simulation.name) {
+    setStoredName(simulation.name);
+    setName(simulation.name);
+  }
   // The panel's contract (M19.12b): Enter renames (the form's own), Esc puts the name back, and
   // moving to another node renames with the name typed.
   const unsaved = name.trim() !== "" && name.trim() !== simulation.name;

@@ -4769,6 +4769,68 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     expect(leave.getByText(/^Added to/).textContent).toBe("Added to Preparation 2 · Suppress body.");
   });
 
+  it("builds Split by plane, Imprint and Suppress body on the current preparation while no simulation is open, keeping its steps (M20.24)", async () => {
+    // The viewer shows the model as imported (one body, before fingerprints); the current
+    // preparation 2 has suppressed a third body and has two left, which the steps name.
+    const prep = (id: string, number: number, current: boolean, recipe: unknown) => ({
+      id, geometryId: "g1", number, recipe, jobId: `j-${id}`, current, bodyCount: 2, faceCount: 4, size: 0.15,
+      bbox: [0, 0, 0, 0.14, 0.05, 0.01], createdAt: "2026-12-12T10:00:00.000Z",
+    });
+    const print = (x: number) => ({ centre: [x, 0.025, 0.005], size: 1e-5, type: "solid", neighbours: [] });
+    const suppress = { id: "suppress-body-1", kind: "suppress_body", bodies: [{ tag: 3, fingerprint: print(0.12) }] };
+    const list = {
+      preparations: [prep("prep-1", 1, false, null), prep("prep-2", 2, true, { version: 1, steps: [suppress] })],
+      currentPreparationId: "prep-2",
+    };
+    const current = {
+      ...checked(false),
+      bodies: [
+        { tag: 1, name: "Plate", faces: [3], volume: 1e-5, fingerprint: print(0.02) },
+        { tag: 2, name: "Lug", faces: [7], volume: 1e-5, fingerprint: print(0.07) },
+      ],
+      faces: checked(false).faces.map((face) => ({ ...face, bodies: [face.tag === 3 ? 1 : 2] })),
+    };
+    const applied: unknown[] = [];
+    serve(
+      routes([], {
+        "GET /api/geometries/g1/topology": { status: 200, json: checked(false) },
+        "GET /api/geometries/g1/preparations": { status: 200, json: list },
+        "GET /api/geometries/g1/preparations/prep-2/topology": { status: 200, json: current },
+        "GET /api/geometries/g1": { status: 200, json: { geometry: geometry({ unitLocked: true }) } },
+        "POST /api/geometries/g1/preparations": (init) => {
+          applied.push(JSON.parse(String(init?.body)));
+          return { status: 503, json: { error: "Not in this test." } };
+        },
+      }),
+    );
+    render(<App />);
+    await screen.findByRole("button", { name: "Start setup" });
+    const onCurrent = /^Added to Preparation 2 · Suppress body, the current preparation, which new simulations are set up on\. The viewer shows Preparation 1 · As imported/;
+
+    fireEvent.click(ribbon().getByRole("button", { name: "Split by plane" }));
+    const split = within(await screen.findByRole("region", { name: "Split by plane" }));
+    await vi.waitFor(() => expect(split.getByText(onCurrent).textContent).toMatch(/, so choose the body here by name\.$/));
+    expect(within(split.getByLabelText("Body")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a body", "Plate", "Lug"]);
+
+    fireEvent.click(ribbon().getByRole("button", { name: "Imprint" }));
+    const imprint = within(await screen.findByRole("region", { name: "Imprint" }));
+    await vi.waitFor(() => expect(imprint.getByText(onCurrent)).toBeTruthy());
+
+    fireEvent.click(ribbon().getByRole("button", { name: "Suppress body" }));
+    const hide = within(await screen.findByRole("region", { name: "Suppress body" }));
+    await vi.waitFor(() => expect(hide.getByText(onCurrent).textContent).toMatch(/, so choose the bodies here by name\.$/));
+    // Nothing picked in the viewer is taken: its tags are another model's.
+    expect((hide.getByRole("button", { name: "Use the selected body" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(hide.getByRole("checkbox", { name: "Lug" }));
+    fireEvent.click(hide.getByRole("button", { name: "Apply" }));
+    // The step already made is kept, and the new one is added after it.
+    await vi.waitFor(() => expect(applied).toHaveLength(1));
+    const steps = (applied[0] as { recipe: { steps: { kind: string; bodies: { fingerprint: unknown }[] }[] } }).recipe.steps;
+    expect(steps.map((step) => step.kind)).toEqual(["suppress_body", "suppress_body"]);
+    expect(steps[0]).toEqual(suppress);
+    expect(steps[1]?.bodies.map((b) => b.fingerprint)).toEqual([expect.objectContaining({ centre: [0.07, 0.025, 0.005] })]);
+  });
+
   it("lists the small features and lets a clean geometry start its setup", async () => {
     serve(routes([], { "GET /api/geometries/g1/topology": { status: 200, json: checked(false) } }));
     render(<App />);

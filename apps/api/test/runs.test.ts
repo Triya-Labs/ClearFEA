@@ -1580,29 +1580,45 @@ describe("the admin's reclassify of a failure (M19.13a, SPEC 10.7, 16.2, ADR-189
     expect(await actions()).toEqual([]);
   });
 
-  it("refuses a fault in ClearFEA, a success, a stopped or cancelled run and an unknown job, writing nothing", async () => {
+  // Each refusal builds its own runs, and a run is a mesh and a solve job end to end: in one test
+  // these took about five seconds on a busy runner, past the test limit (M20.24), so the refusals
+  // are tested apart.
+  async function refusedWritingNothing(jobIds: string[]): Promise<void> {
+    for (const jobId of jobIds) expect((await reclassify(jobId, { reason: REASON })).status, jobId).toBe(409);
+    expect((await listLedger(env.DB, aliceId)).filter((e) => e.kind === "return")).toEqual([]);
+    expect(await actions()).toEqual([]);
+  }
+
+  it("refuses a fault in ClearFEA and a success, writing nothing", async () => {
     const platform = await ended({ status: "failed", failureCategory: "platform_fault", failureCause: "solver_error" });
     const succeeded = await ended({ status: "succeeded", result: SOLVED });
-    // A run its owner cancelled while the solver had it, and one stopped at its limit: both counted their time.
+    await refusedWritingNothing([platform.jobId, succeeded.jobId]);
+    expect((await readRun(platform.run.id)).failure).toEqual({ category: "platform_fault", cause: "solver_error" });
+  });
+
+  it("refuses a run its owner cancelled while the solver had it, which counted its time, writing nothing", async () => {
     const cancelledRun = await runOf(await startRun(await meshed()));
     const cancelledJob = await claim("solve");
     await cancel(cancelledRun.id);
     expect(await beat(cancelledJob.id)).toEqual({ action: "cancel" });
     await complete(cancelledJob.id, { status: "stopped" });
+    expect((await readRun(cancelledRun.id)).status).toBe("cancelled");
+    await refusedWritingNothing([cancelledJob.id]);
+  });
+
+  it("refuses a run stopped at its limit, which counted its time, writing nothing", async () => {
     const stoppedRun = await runOf(await startRun(await meshed(), alice, { stopMultiplier: 0.5 }));
     const stoppedJob = await claim("solve");
     await claimedAgo(stoppedJob.id, 31);
     expect(await beat(stoppedJob.id)).toEqual({ action: "stop" });
     await complete(stoppedJob.id, { status: "stopped" });
-    expect((await readRun(cancelledRun.id)).status).toBe("cancelled");
     expect((await readRun(stoppedRun.id)).status).toBe("stopped");
-    for (const jobId of [platform.jobId, succeeded.jobId, cancelledJob.id, stoppedJob.id]) {
-      expect((await reclassify(jobId, { reason: REASON })).status, jobId).toBe(409);
-    }
+    await refusedWritingNothing([stoppedJob.id]);
+  });
+
+  it("answers an unknown job with 404, writing nothing", async () => {
     expect((await reclassify("no-such-job", { reason: REASON })).status).toBe(404);
-    expect((await listLedger(env.DB, aliceId)).filter((e) => e.kind === "return")).toEqual([]);
-    expect(await actions()).toEqual([]);
-    expect((await readRun(platform.run.id)).failure).toEqual({ category: "platform_fault", cause: "solver_error" });
+    await refusedWritingNothing([]);
   });
 
   it("is the admin's alone: anyone else gets the same 404 as an unknown address", async () => {
