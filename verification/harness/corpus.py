@@ -185,8 +185,14 @@ def run_adapter(row: Row, path: Path, work: Path, limit_s: float) -> Row:
 
     t0 = time.monotonic()
     try:
+        # As the prepare job reads the file: with the imprint its import made (M20.26).
         preparing.prepare_geometry(
-            path, folder / "prepare", None, FIRST_RECIPE, stopped=_timed(limit_s)
+            path,
+            folder / "prepare",
+            None,
+            FIRST_RECIPE,
+            stopped=_timed(limit_s),
+            imprint=preparing.imprint_of(Topology.model_validate_json(topology.read_bytes())),
         )
         counts = list(_counts(folder / "prepare" / "topology.json"))
         row.prepared_counts = counts

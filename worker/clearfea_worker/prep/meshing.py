@@ -46,6 +46,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from ..geometry.importer import ImportFailure
 from ..geometry.step_units import StepFormatError, detect_length_unit
 from ..meshing.mesher import (
     ELEMENTS_PER_SIZE_CUBED,
@@ -63,7 +64,7 @@ from ..units import from_si
 from . import allow, child, importing, repairing
 from .finish import document
 from .mesh_engine import MESH_INPUT, MISMATCH, PROXIMITY, REFUSED
-from .preparing import prepared_healing
+from .preparing import PrepareFailure, imported_model, prepared_healing
 from .repairing import OFF, Repair
 from .report import NO_HEALING, options_on
 from .sizing import (
@@ -88,6 +89,9 @@ from .sweeping import (
     swept_but_shared,
 )
 
+#: The folder, in the mesh job's folder, where a first preparation whose import imprinted it has
+#: its model made again (M20.26).
+IMPORTED_FOLDER = "imported"
 #: ClearFEA's child that checks the model and runs the engine's mesh worker on it.
 ENGINE = "clearfea_worker.prep.mesh_engine"
 #: ClearFEA's child that checks the engine's mesh and writes ClearFEA's files.
@@ -719,6 +723,39 @@ def write_job(
     return engine_input
 
 
+def imprinted_model(
+    step: Path,
+    reference: Topology,
+    job_dir: Path,
+    scaling: float,
+    on_event: Events,
+    stopped: Callable[[], bool],
+) -> Path:
+    """The BREP model of a first preparation whose import imprinted it, from the STEP file."""
+    assert reference.imprint is not None
+    try:
+        detection = detect_length_unit(step.read_text(encoding="utf-8", errors="replace"))
+    except StepFormatError:
+        raise MeshFailure(
+            "platform_fault", "not_step", "The geometry's stored file is not a STEP file."
+        ) from None
+    options = reference.healing.options if reference.healing is not None else NO_HEALING
+    try:
+        return imported_model(
+            step,
+            job_dir / IMPORTED_FOLDER,
+            (detection, scaling, reference.unit),
+            options,
+            reference.imprint.tolerance,
+            on_event=on_event,
+            stopped=stopped,
+        )
+    except PrepareFailure as failure:
+        raise importing.PlatformFault(failure.cause, failure.message) from None
+    except ImportFailure as failure:
+        raise importing.PlatformFault(failure.cause, failure.message) from None
+
+
 def mesh_preparation(
     model: Path,
     reference: Topology,
@@ -769,6 +806,12 @@ def mesh_preparation(
         zone_elements(reference, sizes.max_size, unit, regions, gaps),
     )
     job_dir = job_dir or out_dir / "engine"
+    if not prepared and reference.imprint is not None and reference.imprint.status == "imprinted":
+        # A first preparation whose import imprinted its touching bodies (M20.26, ADR-253): its
+        # model is the file read and imprinted as the import did it, made again here and then
+        # checked against topology.json as any preparation's model is.
+        model = imprinted_model(model, reference, job_dir, scaling, on_event, stopped)
+        prepared = True
     job = {
         "prepared": prepared,
         "scaling": scaling,

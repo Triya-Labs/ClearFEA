@@ -198,7 +198,16 @@ def test_small_fillets_give_a_small_display_mesh(
 
 
 def _pin_bond(topology: Topology) -> float:
-    (bond,) = topology.bonds or []
+    """The area of the bond between the plate's hole and the pin's side inside it. The import
+    imprints the two (M20.26, ADR-253), so the pin's side is three faces: the one inside the
+    plate, between z = 0 and 10 mm, and one on each side of it."""
+    faces = {f.tag: f for f in topology.faces}
+    inside = [
+        b
+        for b in topology.bonds or []
+        if all(abs(faces[t].centroid[2] - 5 * MM) < 1e-9 for t in b.faces)
+    ]
+    (bond,) = inside
     return bond.area
 
 
@@ -208,12 +217,19 @@ def test_a_thin_pin_in_a_large_plate_imports_with_its_bond(
     # The pin's side inside the 10 mm plate: 2 pi r t.
     _, _, wide = imported["pin_03"]
     assert _pin_bond(wide) == pytest.approx(2 * math.pi * 0.3 * MM * 10 * MM, rel=0.01)
+    assert len(wide.bonds or []) == 1
     # A 0.2 mm pin: Gmsh's surface mesher ran for more than 12 minutes with a floor of 1/1500 of
     # the diagonal (and took 188 s before M20.16); about 20 s now. Its bond is found, with about
     # a third of its area: ADR-229 states the limit.
     _, _, thin = imported["pin_01"]
     assert SECONDS["pin_01"] < 120
     assert 0 < _pin_bond(thin) < 2 * math.pi * 0.1 * MM * 10 * MM
+    # A pin this far under the display floor is drawn so coarsely that its two sides outside the
+    # plate also read as touching the hole, with a few percent of the hole's area each: two
+    # candidate bonds more than the one before M20.26, when the pin's side was one face (ADR-253
+    # states it with ADR-229's limit).
+    assert len(thin.bonds or []) <= 3
+    assert sum(b.area for b in thin.bonds or []) < 2 * math.pi * 0.1 * MM * 10 * MM
 
 
 # ---- the rules ----------------------------------------------------------------------------------

@@ -43,6 +43,11 @@ def _job(tmp_path: Path, step: Path, params: dict[str, Any]) -> dict[str, Any]:
         def upload(self, name: str, path: Path) -> None:
             uploaded.append(name)
 
+        def offers(self, name: str, direction: str = "download") -> bool:
+            # No import.json: a geometry whose import imprinted nothing (this one's bodies are
+            # apart), or an API from before M20.26.
+            return False
+
     class Job:
         pass
 

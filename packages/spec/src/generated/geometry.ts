@@ -549,6 +549,7 @@ export interface Topology {
    * The NS_ names of the CAD file (SPEC 3.1; M20.10d, ADR-231), as the engine reads them: each body whose part is named NS_<x>, and each face the file names NS_<x>, grouped under <x>. Absent for geometries imported before M20.10d and for a recipe's preparation, whose model file holds no names; empty when the file has none.
    */
   namedSelections?: TopologyNamedSelection[];
+  imprint?: ImportImprint;
 }
 /**
  * Absent for geometries imported before M20.2b.
@@ -571,6 +572,45 @@ export interface CheckReport1 {
    * @maxItems 8
    */
   checks: [CheckRow, CheckRow, CheckRow, CheckRow, CheckRow, CheckRow, CheckRow, CheckRow];
+}
+/**
+ * Absent for geometries imported before M20.26, whose bodies are as the file has them and are read so again by every later job.
+ */
+export interface ImportImprint {
+  /**
+   * Metres: the tolerance asked, the model's default detection tolerance (bondTolerance).
+   */
+  tolerance: number;
+  status: "imprinted" | "none" | "left";
+  /**
+   * Pairs of bodies' parts found lying on each other: when imprinted, by the cut, each a face of both until every body is given its own faces again; when none, within the tolerance, each a whole face of both bodies; 0 when left.
+   */
+  interfaces: number;
+  /**
+   * When left: why.
+   */
+  leftFor?: "overlap" | "gap" | "failed" | "invalid";
+}
+/**
+ * What the reading of the file did about bodies that touch (SPEC 3.3, 7.1; M20.26, ADR-253). The bodies are cut by each other where they meet exactly, with no tolerance, so the part two bodies share is a face of its own on each and no body is moved; the detection tolerance only says what lies near. imprinted: the model's faces are the cut ones. none: there was nothing to cut (one body, bodies apart, bodies that meet along an edge or a line only, or bodies that meet over whole faces of both), and the model is as the file has it. left: the bodies could not be cut without changing them (leftFor: they overlap, cutting would close a gap between them, the cut failed, or the cut model did not pass the validity check), and the model is as the file has it. A prepare job and the mesh job of a first preparation read the file the same way again.
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "ImportImprint".
+ */
+export interface ImportImprint1 {
+  /**
+   * Metres: the tolerance asked, the model's default detection tolerance (bondTolerance).
+   */
+  tolerance: number;
+  status: "imprinted" | "none" | "left";
+  /**
+   * Pairs of bodies' parts found lying on each other: when imprinted, by the cut, each a face of both until every body is given its own faces again; when none, within the tolerance, each a whole face of both bodies; 0 when left.
+   */
+  interfaces: number;
+  /**
+   * When left: why.
+   */
+  leftFor?: "overlap" | "gap" | "failed" | "invalid";
 }
 /**
  * Parameters of an import job. confirmedUnit is null on the first import, which reads the file as it is. healing is absent when every healing option is off.
@@ -698,6 +738,7 @@ export const validateCheckRow = validator<CheckRow>(schema, "CheckRow");
 export const validateCheckReport = validator<CheckReport>(schema, "CheckReport");
 export const validateSmallFeature = validator<SmallFeature>(schema, "SmallFeature");
 export const validateTopology = validator<Topology>(schema, "Topology");
+export const validateImportImprint = validator<ImportImprint>(schema, "ImportImprint");
 export const validateImportParams = validator<ImportParams>(schema, "ImportParams");
 export const validateImportResult = validator<ImportResult>(schema, "ImportResult");
 export const GeometryStatusValues = ["importing", "needs_unit", "unconfirmed", "ready", "failed"] as const satisfies readonly GeometryStatus[];

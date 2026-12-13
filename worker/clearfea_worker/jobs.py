@@ -17,6 +17,7 @@ from .spec.jobs_schema import FailureCategory
 if TYPE_CHECKING:
     from .api import ApiClient
     from .deck.loads.tie import Tie
+    from .prep.preparing import Imprint
     from .spec.prep_recipe_schema import PrepareSource
     from .spec.simulation_schema import BondNodes
 
@@ -232,6 +233,7 @@ def run_prepare(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     files = context.require_files()
     context.set_stage("downloading")
     step = files.download("model.step")
+    imprint = imported_imprint(files)
     context.set_stage("preparing")
     try:
         output = prepare_geometry(
@@ -243,6 +245,7 @@ def run_prepare(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
             on_event=engine_events(context),
             stopped=context.cancelled.is_set,
             bond_tolerance=params.bond_tolerance,
+            imprint=imprint,
         )
     except PrepareFailure as failure:
         raise JobFailure(failure.category, failure.cause, failure.message) from None
@@ -286,6 +289,26 @@ def run_prepare(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         files.upload("display.bin", output.display_path)
         files.upload("model.brep", output.model_path)
     return result
+
+
+def imported_imprint(files: Files) -> "Imprint | None":
+    """The imprint a prepare job repeats (SPEC 3.3, 7.1; M20.26, ADR-253): the one the geometry's
+    import made, read from its topology.json. None for a geometry whose import imprinted nothing
+    (one imported before M20.26 among them), whose file is read as it was then, and where the API
+    does not offer the file (an API from before M20.26, which no imprinting worker runs beside
+    for long: `docs/DEPLOYMENT.md` 7.1)."""
+    from .prep.preparing import imprint_of
+    from .spec.geometry_schema import Topology
+
+    if not files.offers(IMPORTED_TOPOLOGY):
+        return None
+    try:
+        imported = Topology.model_validate_json(files.download(IMPORTED_TOPOLOGY).read_bytes())
+    except ValidationError as error:
+        raise JobFailure(
+            "platform_fault", "bad_topology", f"The geometry's topology.json: {error}"
+        ) from None
+    return imprint_of(imported)
 
 
 def map_from_sources(
@@ -332,6 +355,7 @@ ENGINE_STAGES = {
     "check": "checking",
     "bonds": "finding bonds",
     "prepare": "preparing",
+    "imprint": "imprinting",
 }
 
 
@@ -339,9 +363,15 @@ ENGINE_STAGES = {
 #: checks, runs; any other phase of the engine's is meshing.
 MESH_STAGES = {
     "import": "reading the model",
+    # A first preparation whose import imprinted it is read with that imprint again (M20.26).
+    "imprint": "reading the model",
+    "prepare": "reading the model",
     "check": "checking the model",
     "handover": "checking the mesh",
 }
+#: The topology.json of the geometry's import, which a prepare job reads when the API offers it
+#: (M20.26): it says whether the import imprinted touching bodies, to read the file so again.
+IMPORTED_TOPOLOGY = "import.json"
 #: The prepared model a mesh job reads when the API offers it (M20.3b, M20.4b).
 PREPARED_MODEL = "model.brep"
 

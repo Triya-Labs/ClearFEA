@@ -16,7 +16,10 @@ is verified against it (`handover.py`), and then:
 A prepare job (M20.3b, ADR-221) runs the same child on its prepared model (``model.brep``):
 ``clearfea.json`` then carries ``prepared``, the body names and healing record of the child that
 applied the recipe, and the STEP file whose own facts (tolerance, loose faces, validation
-properties) the check reports.
+properties) the check reports. An import whose reading imprinted touching bodies (M20.26,
+ADR-253) is finished the same way, on the imprinted model, with the file's NS_ names on the
+faces they became; ``imprint`` in ``clearfea.json`` is what the reading did, written into
+``topology.json`` for every later reading of the file to repeat.
 
 Events go to stdout as JSON lines, as the engine's workers write them (`child.py`). A failure is
 an ``error`` event with ``category``, ``cause`` and ``message``.
@@ -35,6 +38,7 @@ from ..geometry.importer import tessellate, topology
 from ..spec.geometry_schema import (
     Healing,
     HealingOptions,
+    ImportImprint,
     Kernel,
     Topology,
     TopologyNamedSelection,
@@ -58,6 +62,8 @@ _LEFT_OUT_WHEN_NONE = (
     "bonds",
     "bondTolerance",
     "namedSelections",
+    "imprint",
+    "leftFor",
 )
 
 
@@ -251,8 +257,12 @@ def finish(job_dir: Path) -> dict[str, Any]:
         topo.check = checks.check_report(report, facts, topo.healing, own_tags=bool(prepared))
         topo.small_features = checks.small_features(report)
         # A recipe's model file (BREP) holds no names, so the engine reads none there and its
-        # preparation lists none; a setup takes them from the import's (ADR-231).
-        topo.named_selections = named_selections(report, topo)
+        # preparation lists none; a setup takes them from the import's (ADR-231). An import that
+        # imprinted its model has them from the child that did (M20.26).
+        kept = (prepared or {}).get("named_selections")
+        topo.named_selections = named_selections(
+            report if kept is None else {"cad_named_selections": kept}, topo
+        )
         blocking = [row.check for row in topo.check.checks if row.blocks]
         emit(
             "log",
@@ -282,6 +292,13 @@ def finish(job_dir: Path) -> dict[str, Any]:
         # SPEC 7.1's detection tolerance: the default, or the one Re-detect asks (M20.13a).
         asked = ours.get("bond_tolerance")
         topo.bond_tolerance = float(asked) if asked is not None else bond_tolerance(topo.size)
+        # What the reading did about touching bodies (M20.26): absent where it was not asked (a
+        # geometry imported before, read as it was then).
+        imprint = ours.get("imprint")
+        if imprint is not None:
+            topo.imprint = ImportImprint.model_validate(
+                {"tolerance": bond_tolerance(topo.size), **imprint}
+            )
         topo.bonds = detect_bonds(gmsh, topo.faces, ordered, topo.bond_tolerance)
     finally:
         gmsh.finalize()
