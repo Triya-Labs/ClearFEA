@@ -218,6 +218,11 @@
         "confirmedUnit": { "oneOf": [{ "type": "string", "minLength": 1, "maxLength": 20 }, { "type": "null" }] },
         "recipe": { "$ref": "#/$defs/PrepRecipe" },
         "preview": { "type": "boolean" },
+        "bondTolerance": {
+          "description": "Metres: Re-detect (SPEC 7.1, M20.13a). The preview runs the whole recipe as an applied one would, finds the bonds of the preparation it makes at this detection tolerance and answers them (PrepareResult bonds); nothing is stored. Only with preview.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
         "sources": {
           "description": "For an applied recipe (M20.3d, ADR-228): the geometry's preparations the new one is mapped from, the ones its simulations are set up on when the job is queued. The job reads the topology of the nth as source-n.json and writes its mapping to the new preparation as mapping-n.json. Absent for a preview and in jobs queued before M20.3d, which map nothing.",
           "type": "array",
@@ -351,7 +356,26 @@
           "description": "For an applied recipe given sources (M20.3d): the mapping from each, counted, in the order of the sources.",
           "type": "array",
           "items": { "$ref": "#/$defs/MappingSummary" }
+        },
+        "bondTolerance": { "description": "For Re-detect (M20.13a): the detection tolerance asked, in metres.", "type": "number", "exclusiveMinimum": 0 },
+        "bonds": {
+          "description": "For Re-detect (M20.13a): the candidate bonds of the preparation found at bondTolerance, as topology.json's bonds (geometry.schema.json TopologyBond), sorted by face tags.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/FoundBond" }
         }
+      }
+    },
+    "FoundBond": {
+      "description": "A candidate bond Re-detect found (M20.13a): its two faces (smaller tag first), their bodies, the area in square metres over which they lie within the tolerance, and the largest gap and overlap over it in metres. topology.json's TopologyBond, repeated for the job's answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["faces", "bodies", "area", "gap", "overlap"],
+      "properties": {
+        "faces": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+        "bodies": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+        "area": { "type": "number", "minimum": 0 },
+        "gap": { "type": "number", "minimum": 0 },
+        "overlap": { "type": "number", "minimum": 0 }
       }
     },
     "PrepareRequest": {

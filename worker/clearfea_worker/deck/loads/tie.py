@@ -44,6 +44,7 @@ from dataclasses import dataclass
 
 from ...meshing.volume import VolumeMesh, finer_face
 from ...spec.simulation_schema import Bond, SimulationSpec
+from ...units import UnitError, to_si
 from ..common import DeckError
 from ..constraints import FREE, Frame
 from ..elements import Cells
@@ -52,9 +53,12 @@ from ..linalg import Vector, dot
 from .force import _triangle_nodes, _triangle_shape
 
 #: A slave node is tied when it lies within this fraction of the longest edge of the master
-#: element face closest to it. Bonded faces touch within 1e-4 of the model size (ADR-059);
-#: the rest allows for a first-order element face's chord across a curved face (h^2 / 8R, a
-#: twelfth of the edge when the edge is two thirds of the radius).
+#: element face closest to it, or within the setup's detection tolerance when that is more
+#: (``detection_tolerance``, SPEC 7.1, M20.13a): the faces of a bond lie within that tolerance
+#: of each other, and a tenth of the edge allows for a first-order element face's chord across
+#: a curved face (h^2 / 8R, a twelfth of the edge when the edge is two thirds of the radius).
+#: A slave node farther than both is unmatched: CalculiX's *TIE lists such nodes in
+#: WarnNodeMissMasterIntersect.nam, and the run reports their count (Tie.off).
 TIE_TOLERANCE = 0.1
 
 #: Coefficients smaller than this are rounding (a shape function at a node of the face) and
@@ -102,11 +106,28 @@ class Tie:
     #: Slave nodes held in every direction by supports (by a fixed temperature, for a
     #: temperature tie), so nothing is left to tie.
     held: int
-    #: Slave nodes farther from the master face than the tolerance (an overhang).
+    #: Slave nodes farther from the master face than the tolerance (an overhang, or a gap wider
+    #: than the detection tolerance): unmatched, reported with the run (M20.13a).
     off: int
     #: Slave nodes left untied because they, or the master nodes they would follow, are tied
     #: by another bond already (where three bodies meet).
     shared: int
+
+
+def detection_tolerance(spec: SimulationSpec) -> float:
+    """The setup's detection tolerance in metres (BondDetection, M20.13a), or 0 for a setup
+    without one (a run made before M20.13a, a test's spec), whose nodes are tied within a tenth
+    of the master element's edge only, exactly as before."""
+    found = spec.bond_detection
+    if found is None:
+        return 0.0
+    try:
+        tolerance = to_si(found.tolerance.value, found.tolerance.unit, "length")
+    except UnitError as error:
+        raise DeckError(f"The bonds' detection tolerance: {error}") from None
+    if not math.isfinite(tolerance) or tolerance <= 0:
+        raise DeckError("The bonds' detection tolerance must be greater than zero.")
+    return tolerance
 
 
 def tied_bonds(spec: SimulationSpec) -> list[Bond]:
@@ -236,14 +257,18 @@ def closest_point(order: int, patch: _Patch, q: Vector) -> tuple[float, float, f
 
 
 class _Grid:
-    """Element faces binned by their boxes, grown by the tie tolerance, on a uniform grid."""
+    """Element faces binned by their boxes, grown by the tie tolerance (``reach`` where that is
+    more: the detection tolerance), on a uniform grid."""
 
-    def __init__(self, patches: Sequence[_Patch]) -> None:
+    def __init__(self, patches: Sequence[_Patch], reach: float = 0.0) -> None:
         self.patches = patches
-        self.cell = max(p.longest for p in patches)
+        # A cell at least as wide as the reach, so a face's grown box spans at most three cells
+        # each way whatever the tolerance (a reach of many cells binned each face into millions
+        # of them and hung the generator: second read of M20.13a).
+        self.cell = max(max(p.longest for p in patches), reach)
         self.bins: dict[tuple[int, int, int], list[int]] = {}
         for k, patch in enumerate(patches):
-            grow = TIE_TOLERANCE * patch.longest
+            grow = max(TIE_TOLERANCE * patch.longest, reach)
             lo = [min(x[i] for x in patch.points) - grow for i in range(3)]
             hi = [max(x[i] for x in patch.points) + grow for i in range(3)]
             a, b = self._key(lo), self._key(hi)
@@ -298,7 +323,10 @@ def ties(
     """The ties of every bond not removed, in spec order. ``frames`` holds each held node's
     deck directions (deck.constraints.node_frames). With ``temperature``, the nodes fixed
     temperatures hold, the ties are of the temperature instead (M5.6) and ``frames`` is not
-    used. DeckError when a bond does not fit the mesh."""
+    used. A slave node is tied within a tenth of its master element face's edge, or within the
+    setup's detection tolerance where that is more (M20.13a). DeckError when a bond does not fit
+    the mesh."""
+    reach = detection_tolerance(spec)
     out: list[Tie] = []
     dependent: set[int] = set()
     masters: set[int] = set()
@@ -329,7 +357,7 @@ def ties(
                 "faces and nodes in the mesh (share topology): no bond is written between bodies "
                 "of one group. Remove the bond under Bonds, or mesh the simulation again."
             )
-        grid = _Grid(master_patches)
+        grid = _Grid(master_patches, reach)
         nodes = sorted({n for patch in slave_patches for n in patch.nodes})
         equations: list[Equation] = []
         tied = held = off = shared = 0
@@ -351,7 +379,8 @@ def ties(
                 l1, l2, distance = closest_point(mesh.order, master_patches[k], q)
                 if best is None or (distance, k) < (best[0], best[1]):
                     best = (distance, k, l1, l2)
-            if best is None or best[0] > TIE_TOLERANCE * master_patches[best[1]].longest:
+            limit = max(TIE_TOLERANCE * master_patches[best[1]].longest, reach) if best else 0
+            if best is None or best[0] > limit:
                 off += 1
                 continue
             _, k, l1, l2 = best

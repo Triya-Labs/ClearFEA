@@ -128,12 +128,14 @@ def _result(
 
 
 def document(result: PrepareResult) -> dict[str, Any]:
-    """The job's result as the schema holds it: the display's triangles, a step's interfaces and
-    its count of loose faces left out (ADR-243) are left out where there are none, the other
+    """The job's result as the schema holds it: the display's triangles, Re-detect's bonds
+    (M20.13a), a step's interfaces and its count of loose faces left out (ADR-243) are left out
+    where there are none, the other
     empty values are null."""
     data = result.model_dump(mode="json", by_alias=True)
-    if data.get("displayTriangles") is None:
-        data.pop("displayTriangles", None)
+    for optional in ("displayTriangles", "bondTolerance", "bonds"):
+        if data.get(optional) is None:
+            data.pop(optional, None)
     for step in data["steps"]:
         for optional in ("interfaces", "leftOut"):
             if step.get(optional) is None:
@@ -151,6 +153,7 @@ def prepare_geometry(
     on_event: Events = _quiet,
     stopped: Callable[[], bool] = lambda: False,
     job_dir: Path | None = None,
+    bond_tolerance: float | None = None,
 ) -> PrepareOutput:
     """Applies the recipe ``recipe_data`` to the geometry's STEP file ``step``.
 
@@ -160,6 +163,11 @@ def prepare_geometry(
     applied (not in a preview, whose answer says so step by step), ImportFailure when the file
     cannot be read, importing.PlatformFault when ClearFEA is at fault (a hand-over that does not
     verify among them), and child.Stopped when ``stopped`` answers True while a child runs.
+
+    ``bond_tolerance`` (metres) is Re-detect's (SPEC 7.1, M20.13a): the bonds are found at it
+    instead of the default. A preview given one runs the whole recipe as an applied one, since the
+    bonds are found on the finished model, and writes its files into ``out_dir`` for the caller to
+    read; its answer is still a preview's.
     """
     try:
         recipe = read_recipe(recipe_data)
@@ -183,7 +191,7 @@ def prepare_geometry(
                 "prepared_healing": prepared_healing(),
                 "recipe": recipe.model_dump(mode="json", by_alias=True),
                 "engine_recipe": ENGINE_RECIPE,
-                "preview": preview,
+                "preview": preview and bond_tolerance is None,
                 "unit": unit.model_dump(mode="json", by_alias=True),
                 "scaling": scaling,
             }
@@ -191,7 +199,7 @@ def prepare_geometry(
         encoding="utf-8",
     )
     run_apply(job_dir, on_event, stopped)
-    if preview:
+    if preview and bond_tolerance is None:
         applied = json.loads((job_dir / APPLIED).read_text())
         return PrepareOutput(_result(applied, True, scaling, None), None, None, None)
 
@@ -233,6 +241,7 @@ def prepare_geometry(
                     "changed": applied["changed"],
                     "loose_left_out": leaves_loose_faces(recipe),
                 },
+                "bond_tolerance": bond_tolerance,
             }
         ),
         encoding="utf-8",
@@ -244,7 +253,7 @@ def prepare_geometry(
     model = out_dir / MODEL
     shutil.copyfile(job_dir / MODEL, model)
     return PrepareOutput(
-        _result(applied, False, scaling, int(summary["triangles"])),
+        _result(applied, preview, scaling, None if preview else int(summary["triangles"])),
         out_dir / "topology.json",
         out_dir / "display.bin",
         model,

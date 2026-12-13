@@ -554,6 +554,16 @@ const ROUTES: Record<string, Route> = {
     owned: (i) => ({ path: `${s(i)}/spec`, json: { ...mine.spec, geometryId: i.geometryId } }),
   },
   "PUT /api/simulations/:id/mode": { area: "owned", owned: (i) => ({ path: `${s(i)}/mode`, json: { mode: "simple" } }) },
+  // M20.13a: a re-detect queues a prepare job; taking its bonds names one (alice's own
+  // preparation job, which re-detected nothing: 409).
+  "POST /api/simulations/:id/bonds/detect": {
+    area: "owned",
+    owned: (i) => ({ path: `${s(i)}/bonds/detect`, json: { tolerance: { value: 0.2, unit: "mm" } } }),
+  },
+  "PUT /api/simulations/:id/bonds/detection": {
+    area: "owned",
+    owned: (i) => ({ path: `${s(i)}/bonds/detection`, json: { jobId: i.prepareJobId } }),
+  },
   "GET /api/simulations/:id/mesh": { area: "owned", owned: (i) => ({ path: `${s(i)}/mesh` }) },
   "POST /api/simulations/:id/mesh": { area: "owned", owned: (i) => ({ path: `${s(i)}/mesh` }) },
   "GET /api/simulations/:id/meshes": { area: "owned", owned: (i) => ({ path: `${s(i)}/meshes` }) },

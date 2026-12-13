@@ -77,8 +77,51 @@
       "required": ["faces", "status"],
       "properties": {
         "faces": { "description": "The two face tags of a candidate bond, smaller first.", "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
-        "status": { "$ref": "#/$defs/BondStatus" }
+        "status": { "$ref": "#/$defs/BondStatus" },
+        "area": { "description": "Square metres over which the faces lie within the detection tolerance, as Re-detect found it (M20.13a). Absent for a bond of the preparation's own candidates, whose topology.json holds it.", "type": "number", "minimum": 0 },
+        "gap": { "description": "Largest distance, in metres, at which a point of one face stands off the other face's body over that area, as Re-detect found it (M20.13a, SPEC 7.1). 0 where the faces touch.", "type": "number", "minimum": 0 },
+        "overlap": { "description": "Largest depth, in metres, at which a point of one face lies inside the other face's body over that area (a penetration), as Re-detect found it (M20.13a, SPEC 7.1). 0 where the faces do not cross.", "type": "number", "minimum": 0 }
       }
+    },
+    "BondDetection": {
+      "description": "How the bonds of a setup were found (SPEC 7.1, M20.13a, ADR-249): the detection tolerance, a length quantity greater than zero, and the preparation they were found on. redetected: true when the user found them again with Re-detect, so bonds lists exactly the candidates found then, each with its area, gap and overlap; false when they are the preparation's own candidates (topology.json, found at its bondTolerance). Absent in a setup whose bonds follow its preparation; a run's frozen spec always has it (runs made before M20.13a excepted). The deck ties a slave node within the tolerance of its master face, never less than a tenth of the master element's edge.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tolerance", "preparationId", "redetected"],
+      "properties": {
+        "tolerance": { "$ref": "#/$defs/Quantity" },
+        "preparationId": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "redetected": { "type": "boolean" }
+      }
+    },
+    "BondNodes": {
+      "description": "How the nodes of one bond were tied in a run (SPEC 7.1, M20.13a): the bond's faces, the slave face whose nodes follow the other, its node count, the nodes tied, those held in every direction by supports (or at a fixed temperature, for a thermal run) with nothing left to tie, those left untied because another bond ties them already where three bodies meet, and the unmatched ones: farther from the master face than the detection tolerance (CalculiX's WarnNodeMissMasterIntersect), shown as a Warning.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["faces", "slave", "nodes", "tied", "held", "shared", "unmatched"],
+      "properties": {
+        "faces": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+        "slave": { "type": "integer" },
+        "nodes": { "type": "integer", "minimum": 0 },
+        "tied": { "type": "integer", "minimum": 0 },
+        "held": { "type": "integer", "minimum": 0 },
+        "shared": { "type": "integer", "minimum": 0 },
+        "unmatched": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "DetectBondsRequest": {
+      "description": "Body of POST /api/simulations/{id}/bonds/detect (SPEC 7.1 Re-detect, M20.13a): the detection tolerance, a length quantity greater than zero and under 1 % of the model's size. Answered with the prepare job that finds the bonds on the simulation's preparation (JobStatusResponse, 202); PUT /api/simulations/{id}/bonds/detection with its id writes them into the setup.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tolerance"],
+      "properties": { "tolerance": { "$ref": "#/$defs/Quantity" } }
+    },
+    "ApplyBondDetectionRequest": {
+      "description": "Body of PUT /api/simulations/{id}/bonds/detection (M20.13a): the succeeded Re-detect job whose bonds become the setup's. The review of a pair found again is kept; a pair found for the first time is detected; a pair no longer found leaves the list. Answered with the SimulationResponse.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jobId"],
+      "properties": { "jobId": { "type": "string", "minLength": 1, "maxLength": 100 } }
     },
     "IsotropicMaterial": {
       "description": "A linear elastic isotropic material. The spec holds its own copy of the values, so a run made from it never changes when a library material does.",
@@ -865,10 +908,11 @@
           "items": { "$ref": "#/$defs/CoordinateSystem" }
         },
         "bonds": {
-          "description": "Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json. Absent in specs saved before M4.2, where every candidate counts as detected.",
+          "description": "Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json, or, after Re-detect, the candidates found then (bondDetection). Absent in specs saved before M4.2, where every candidate counts as detected.",
           "type": "array",
           "items": { "$ref": "#/$defs/Bond" }
         },
+        "bondDetection": { "$ref": "#/$defs/BondDetection" },
         "selections": {
           "description": "The saved selections (SPEC 3.3, 2.1; M20.10d, ADR-231), in the order the tree lists them. Absent in specs saved before M20.10d, which means none.",
           "type": "array",
@@ -971,7 +1015,7 @@
       "properties": { "simulations": { "type": "array", "items": { "$ref": "#/$defs/SimulationView" } } }
     },
     "ElementOrder": {
-      "description": "1: four-node tetrahedra (CalculiX C3D4). 2: ten-node tetrahedra with curved edges on curved faces (C3D10), the default (ADR-028, ADR-045).",
+      "description": "1: four-node tetrahedra (CalculiX C3D4), allowed for a steady-state thermal analysis only: a structural run on them is refused before it is queued (SPEC 4.1, 5, 10.5 row 10; M20.13a). 2: ten-node tetrahedra with curved edges on curved faces (C3D10), the default (ADR-028, ADR-045).",
       "enum": [1, 2]
     },
     "MeshParams": {
@@ -1626,6 +1670,7 @@
           "items": { "type": "number" }
         },
         "reactions": { "description": "One entry per support, in spec order.", "type": "array", "items": { "$ref": "#/$defs/SupportReaction" } },
+        "bonds": { "description": "How each tied bond's nodes were tied, in the order of the spec's bonds (M20.13a); for a thermal stress run, the static step's ties. Absent for runs solved before M20.13a and for a setup without bonds.", "type": "array", "items": { "$ref": "#/$defs/BondNodes" } },
         "loads": { "description": "One entry per load, in spec order. Absent for runs solved before M3.2.", "type": "array", "items": { "$ref": "#/$defs/LoadTotal" } },
         "balance": { "description": "Absent for runs solved before M3.2.", "$ref": "#/$defs/BalanceCheck" },
         "safetyFactor": {

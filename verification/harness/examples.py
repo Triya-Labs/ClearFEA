@@ -56,9 +56,15 @@ LIMITS = {"name": 200, "expected": 200, "found": 300, "error": 200, "tolerance":
 #: A report still being made (report.schema.json, RunReport.status).
 REPORT_BUSY = {"queued", "making"}
 #: Verification cases that cannot be shown to a user as they are, each with the reason; the loader
-#: does not hold them in the system space and lists them with the reason (M19.6d). None today:
-#: V-26 joins when the mesh check of M20.13 blocks its first-order mesh (ADR-172).
-HELD_BACK: dict[str, str] = {}
+#: does not hold them in the system space and lists them with the reason (M19.6d). V-26 keeps its
+#: first-order mesh through the harness only (ADR-172), which the API refuses to run for a user
+#: since M20.13a (ADR-249).
+HELD_BACK: dict[str, str] = {
+    "V-26": (
+        "runs on a first-order mesh, which a structural run may not use; "
+        "the harness keeps it to show how stiff linear tetrahedra are"
+    ),
+}
 
 
 @dataclass(frozen=True)

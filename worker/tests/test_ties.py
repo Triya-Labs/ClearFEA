@@ -341,3 +341,80 @@ def test_tie_heat_passes_a_slave_nodes_heat_to_its_master_nodes() -> None:
     assert [heat[n] for n in (0, 1, 2)] == pytest.approx([0.7, 0.2, 0.1], abs=1e-12)
     total = tie_heat([tie], {4: 1.5, 5: -2.0, 6: 4.0})
     assert sum(total.values()) == pytest.approx(3.5, abs=1e-12)
+
+
+def _lifted(order: int, gap: float) -> VolumeMesh:
+    """The bonded pair with body 2 lifted ``gap`` metres off body 1: a bond with a gap."""
+    mesh = bonded_tets(order)
+    from clearfea_worker.deck.elements import Cells
+
+    nodes = Cells(mesh).body_nodes(2)
+    positions = list(mesh.positions)
+    for n in nodes:
+        positions[3 * n + 2] += gap
+    return VolumeMesh(mesh.order, positions, list(mesh.elements), mesh.bodies, mesh.faces)
+
+
+def _detected(tolerance_mm: float, **changes: object) -> SimulationSpec:
+    found = {
+        "tolerance": {"value": tolerance_mm, "unit": "mm"},
+        "preparationId": "p1",
+        "redetected": False,
+    }
+    return bonded_spec(bondDetection=found, **changes)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_a_gap_wider_than_a_tenth_of_the_edge_is_tied_within_the_detection_tolerance(
+    order: int,
+) -> None:
+    """SPEC 7.1, M20.13a: a slave node is tied within the setup's detection tolerance of its
+    master face. Face 3 stands 2 mm off face 1, whose element edge is 14 mm: a tenth of it is
+    1.4 mm, so without a tolerance every node of face 3 is unmatched; with 3 mm every one is
+    tied, and the equations still hold any linear field."""
+    mesh = _lifted(order, 0.002)
+    [alone] = ties(bonded_spec(), mesh, {})
+    assert (alone.tied, alone.off) == (0, alone.nodes)
+    [within] = ties(_detected(3), mesh, {})
+    assert (within.tied, within.off) == (within.nodes, 0)
+    [closer] = ties(_detected(1), mesh, {})
+    assert (closer.tied, closer.off) == (0, closer.nodes)
+
+
+def test_a_setup_without_a_detection_tolerance_ties_as_before() -> None:
+    mesh = bonded_tets(2)
+    assert ties(bonded_spec(), mesh, {}) == ties(_detected(0.1), mesh, {})
+
+
+@pytest.mark.parametrize("tolerance", [0, -1])
+def test_a_detection_tolerance_of_zero_or_less_is_refused(tolerance: float) -> None:
+    with pytest.raises(DeckError, match="greater than zero"):
+        ties(_detected(tolerance), bonded_tets(2), {})
+
+
+def test_the_deck_reports_each_bond_s_nodes_with_the_unmatched_ones() -> None:
+    """generate_deck hands back the ties it wrote, which the solve job reports (M20.13a): each
+    bond's faces, slave face, node count and the unmatched nodes. A bond none of whose nodes are
+    tied joins nothing, so the deck refuses the free body it leaves."""
+    from clearfea_worker.jobs import bond_nodes
+
+    reported: list[Tie] = []
+    generate_deck(_detected(3), _lifted(2, 0.002), ties_out=reported)
+    [nodes] = bond_nodes(reported)
+    assert nodes.faces == [1, 3] and nodes.slave == 3
+    assert (nodes.nodes, nodes.tied, nodes.unmatched, nodes.held, nodes.shared) == (6, 6, 0, 0, 0)
+    [unmatched] = bond_nodes(ties(bonded_spec(), _lifted(2, 0.002), {}))
+    assert (unmatched.tied, unmatched.unmatched) == (0, 6)
+    with pytest.raises(DeckError, match="No support holds body 2"):
+        generate_deck(bonded_spec(), _lifted(2, 0.002))
+
+
+def test_a_detection_tolerance_far_wider_than_the_elements_does_not_hang_the_deck() -> None:
+    """Second read of M20.13a: the grid's cells grow with the reach, so a tolerance thousands of
+    elements wide bins each master face into a few cells (3 m here hung the generator before)."""
+    import time
+
+    started = time.monotonic()
+    [tie] = ties(_detected(3000), _lifted(2, 0.002), {})
+    assert (tie.tied, tie.off) == (tie.nodes, 0)
+    assert time.monotonic() - started < 5

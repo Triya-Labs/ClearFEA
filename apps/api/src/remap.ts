@@ -386,8 +386,11 @@ export function remap(spec: SimulationSpec, mapping: PreparationMapping, topolog
     });
   }
 
+  // Bonds Re-detect found (M20.13a) name the old preparation's faces: the setup takes the new
+  // preparation's candidates, at its own tolerance, and is re-detected again if the user wants.
+  const { bondDetection: _found, ...kept } = spec;
   const moved: SimulationSpec = {
-    ...spec,
+    ...kept,
     bodies,
     supports,
     loads,

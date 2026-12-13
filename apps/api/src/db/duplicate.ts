@@ -198,8 +198,15 @@ async function planProject(
     const geometryId = geometryIds.get(simulation.geometry_id);
     if (geometryId === undefined) throw new Error(`Simulation ${simulation.id} is outside its geometry's project.`);
     simulationIds.set(simulation.id, id);
-    // The spec names its geometry, whose face and body tags the copy keeps.
-    const spec = { ...(JSON.parse(simulation.spec) as Record<string, unknown>), geometryId };
+    // The spec names its geometry, whose face and body tags the copy keeps, and bonds Re-detect
+    // found name the copy of their preparation (M20.13a).
+    const original = JSON.parse(simulation.spec) as Record<string, unknown> & { bondDetection?: { preparationId: string } };
+    const found = original.bondDetection;
+    const spec = {
+      ...original,
+      geometryId,
+      ...(found !== undefined && { bondDetection: { ...found, preparationId: preparationIds.get(found.preparationId) ?? found.preparationId } }),
+    };
     plan.statements.push(
       db
         .prepare(

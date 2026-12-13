@@ -7,6 +7,7 @@
 import type {
   AnalysisType,
   Bond,
+  BondDetection,
   BondStatus,
   ElementOrder,
   ExpansionTable,
@@ -44,6 +45,8 @@ export interface TopologyTags {
   bonds?: readonly TopologyBondTags[];
   /** The CAD file's NS_ names (SPEC 3.1; M20.10d, ADR-231), which a new setup starts with as saved selections. */
   namedSelections?: Topology["namedSelections"];
+  /** The diagonal of the model's box in metres (topology.json), which bounds the bonds' detection tolerance. */
+  size?: number;
 }
 
 /** A candidate bond as topology.json lists it (M4.2): two faces, smaller tag first, and their bodies. */
@@ -52,6 +55,8 @@ export interface TopologyBondTags {
   bodies: readonly [number, number];
   area?: number;
   gap?: number;
+  /** The largest penetration (m) where one face lies inside the other's body (M20.13a). */
+  overlap?: number;
 }
 
 /** The text a bond is told apart by: its two faces, smaller first ("6-11"). */
@@ -66,6 +71,57 @@ export function bondKey(faces: readonly number[]): string {
 export function specBonds(spec: SimulationSpec, topology?: TopologyTags): Bond[] {
   if (spec.bonds !== undefined) return spec.bonds;
   return (topology?.bonds ?? []).map((b) => ({ faces: [b.faces[0], b.faces[1]], status: "detected" }));
+}
+
+/**
+ * The bodies each candidate bond joins, by bondKey: the preparation's candidates (topology.json),
+ * or, after Re-detect (SPEC 7.1, M20.13a), the setup's own list, each bond on the bodies of its two
+ * faces. A pair neither lists is no candidate and joins nothing.
+ */
+export function bondCandidates(spec: SimulationSpec, topology: TopologyTags | undefined): Map<string, readonly number[]> {
+  if (spec.bondDetection?.redetected !== true) {
+    return new Map((topology?.bonds ?? []).map((b) => [bondKey(b.faces), b.bodies]));
+  }
+  const bodyOf = new Map((topology?.faces ?? []).map((f) => [f.tag, f.bodies?.[0]]));
+  const out = new Map<string, readonly number[]>();
+  for (const bond of spec.bonds ?? []) {
+    const [a, b] = [bodyOf.get(bond.faces[0]), bodyOf.get(bond.faces[1])];
+    if (a !== undefined && b !== undefined) out.set(bondKey(bond.faces), [a, b]);
+  }
+  return out;
+}
+
+/** A length quantity in metres by the units table, or null when its unit is not a length's. */
+export function lengthMetres(quantity: Quantity): number | null {
+  const unit = unitsTable.kinds.length?.units[quantity.unit];
+  return unit === undefined ? null : quantity.value * unit.factor;
+}
+
+/** A length in metres as a quantity in ``unit`` of the units table (millimetres unless named), to twelve digits. */
+export function lengthQuantity(metres: number, unit = "mm"): Quantity {
+  const factor = unitsTable.kinds.length?.units[unit]?.factor;
+  if (factor === undefined) throw new Error(`No length unit ${unit}`);
+  return { value: Number((metres / factor).toPrecision(12)), unit };
+}
+
+/**
+ * The setup's bonds after Re-detect (SPEC 7.1 item 2, M20.13a): exactly the candidates found, in the
+ * order found, each with its area, gap and overlap. A pair found again keeps its review; a pair found
+ * for the first time is detected; a pair no longer found leaves the list. ``detection`` says the
+ * tolerance and the preparation they were found on.
+ */
+export function redetectedBonds(
+  spec: SimulationSpec,
+  topology: TopologyTags | undefined,
+  found: readonly { faces: readonly number[]; area: number; gap: number; overlap: number }[],
+  detection: Omit<BondDetection, "redetected">,
+): Pick<SimulationSpec, "bonds" | "bondDetection"> {
+  const reviewed = new Map(specBonds(spec, topology).map((b) => [bondKey(b.faces), b.status]));
+  const bonds: Bond[] = found.map((f) => {
+    const [a, b] = [...f.faces].sort((x, y) => x - y) as [number, number];
+    return { faces: [a, b], status: reviewed.get(bondKey(f.faces)) ?? "detected", area: f.area, gap: f.gap, overlap: f.overlap };
+  });
+  return { bonds, bondDetection: { ...detection, redetected: true } };
 }
 
 /** True when a bond with this review is tied in the solver deck: every bond the user has not removed. */
@@ -124,7 +180,7 @@ export function unreachedBodies(spec: SimulationSpec, topology: TopologyTags | u
     const [a, b] = [root(first), root(second)];
     if (a !== b && parent.has(a) && parent.has(b)) parent.set(Math.max(a, b), Math.min(a, b));
   };
-  const candidates = new Map((topology.bonds ?? []).map((b) => [bondKey(b.faces), b.bodies]));
+  const candidates = bondCandidates(spec, topology);
   for (const bond of specBonds(spec, topology)) {
     const [first, second] = candidates.get(bondKey(bond.faces)) ?? [];
     if (!bondIsTied(bond.status) || first === undefined || second === undefined) continue;
@@ -751,6 +807,11 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
     ids.add(entry.id);
   }
 
+  // The bonds' detection tolerance (SPEC 7.1, M20.13a): a length greater than zero.
+  if (spec.bondDetection !== undefined) {
+    add("bonds", unitProblem(spec.bondDetection.tolerance, "length", "The bonds' detection tolerance", true));
+  }
+
   const materialIds = new Set(spec.materials.map((m) => m.id));
   const bodyTags = new Set<number>();
   for (const body of spec.bodies) {
@@ -902,8 +963,25 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
   }
 
   if (topology !== undefined) {
+    // The detection tolerance stays under 1 % of the model's size, as Re-detect asks it (M20.13a).
+    const tolerance = spec.bondDetection === undefined ? null : lengthMetres(spec.bondDetection.tolerance);
+    if (tolerance !== null && topology.size !== undefined && tolerance >= 0.01 * topology.size) {
+      add("bonds", "The bonds' detection tolerance must be under 1% of the model's size (the diagonal of its box). Re-detect the bonds with a smaller one.");
+    }
     // Bonds (M4.2): the spec reviews exactly the geometry's candidates; no bond can be made by hand.
-    if (spec.bonds !== undefined) {
+    // After Re-detect (M20.13a) the candidates are the ones it found, which the setup lists: each
+    // joins faces of two different bodies of the preparation.
+    if (spec.bonds !== undefined && spec.bondDetection?.redetected === true) {
+      const bodyOf = new Map(topology.faces.map((f) => [f.tag, f.bodies?.[0]]));
+      for (const bond of spec.bonds) {
+        const [a, b] = bond.faces.map((f) => bodyOf.get(f));
+        if (!bodyOf.has(bond.faces[0]) || !bodyOf.has(bond.faces[1])) {
+          add("bonds", `The bond between faces ${bond.faces.join(" and ")} names a face the geometry does not have. Re-detect the bonds.`);
+        } else if (a !== undefined && a === b) {
+          add("bonds", `The bond between faces ${bond.faces.join(" and ")} joins body ${a} to itself. Re-detect the bonds.`);
+        }
+      }
+    } else if (spec.bonds !== undefined) {
       if (topology.bonds === undefined) {
         if (spec.bonds.length > 0) {
           add("bonds", "The setup lists bonds, but this geometry was imported before bonds were detected. Upload the STEP file again.");
