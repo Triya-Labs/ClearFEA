@@ -786,7 +786,7 @@ For every task of this milestone:
   - Implements: SPEC 4.6, as reading 11 reads it before lanes exist: before Generate and before Run, the node and element range, the degrees of freedom, the memory band, the time band and the solver time expected; after a run, estimate against actual, both stored for the estimator (17.8). The lane line and the refusal over the standard lane arrive with M23.2.
   - Exit: unit tests for the card before Generate, before Run and after a run, against estimates worked by hand from the estimator's file; `make e2e` green.
   - Waits for: M20.4c.
-- [ ] M20.10g **Share topology.**
+- [x] M20.10g **Share topology.** Done 2026-12-13 (ADR-246).
   - Changes: `apps/web/src/commands/`, a panel in `apps/web/src/geometry/`.
   - Implements: SPEC 3.3 (share topology, per group, L2), 13.3 (Geometry / Prepare: Share topology).
   - Exit: unit tests for the panel and for the refusal of a group with a swept body; `make e2e` green.

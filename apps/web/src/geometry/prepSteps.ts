@@ -8,12 +8,13 @@
 //   preparation's topology, in metres;
 // - Split by plane: a body, a plane through a point with a normal, and the side or sides kept;
 //   Imprint: the bodies (every body when none is named) and the tolerance, 0.1 mm unless the user
-//   sets another (3.3); Suppress body: the bodies taken out of the model;
+//   sets another (3.3); Suppress body: the bodies taken out of the model; Share topology (M20.10g):
+//   groups of bodies meshed with common nodes on the faces where they meet (3.3, 7.1);
 // - each is checked before it is queued, with the worker's own refusals said first in words;
 // - a preparation's suppressed bodies, read from its recipe for the tree's suppressed rows (13.6),
 //   and the recipe that brings one back.
 
-import type { PreparationView, PrepRecipe, PrepStep, RecipeTarget, Topology, TopologyBody } from "@clearfea/spec";
+import { namedMeshes, type PreparationView, type PrepRecipe, type PrepStep, type RecipeTarget, type SimulationSpec, type Topology, type TopologyBody } from "@clearfea/spec";
 
 export type Vector = [number, number, number];
 
@@ -151,6 +152,8 @@ export function splitProblem(choice: SplitChoice, topology: Pick<Topology, "bodi
   if (choice.body === null) return "Choose the body to split.";
   const body = topology.bodies.find((b) => b.tag === choice.body);
   if (body === undefined) return "Choose the body to split: the one chosen is not in this preparation.";
+  const sharing = sharesFace(topology, [body.tag]);
+  if (sharing !== null) return sharedRefusal(sharing, "A split", label);
   if (!filled(choice.point)) return "Enter the plane's position: x, y and z.";
   if (!filled(choice.normal)) return "Enter the plane's normal: x, y and z.";
   if (unitNormal(choice.normal) === null) return "Enter a normal that is not zero, for example 1, 0, 0 for a plane at right angles to x.";
@@ -171,10 +174,17 @@ export function splitStep(choice: SplitChoice, topology: Pick<Topology, "bodies"
 }
 
 /** Why the imprint cannot be queued, or null. `bodies` are the bodies chosen, none for every body; tolerance in metres. */
-export function imprintProblem(bodies: readonly number[], tolerance: number | null, topology: Pick<Topology, "bodies" | "size">): string | null {
+export function imprintProblem(
+  bodies: readonly number[],
+  tolerance: number | null,
+  topology: Pick<Topology, "bodies" | "size" | "faces">,
+  label: (tag: number) => string = (tag) => `Body ${tag}`,
+): string | null {
   if (!canPrepare(topology)) return NO_FINGERPRINTS;
   if (topology.bodies.length < 2) return "Imprint needs two bodies or more that touch; this model has one.";
   if (bodies.length === 1) return "Choose two bodies or more, or none to imprint every body on the bodies it touches.";
+  const sharing = sharesFace(topology, bodies.length === 0 ? topology.bodies.map((b) => b.tag) : bodies);
+  if (sharing !== null) return sharedRefusal(sharing, "An imprint", label);
   if (tolerance === null || !(tolerance > 0)) return "Enter a tolerance greater than 0, for example 0.1 mm.";
   if (tolerance >= IMPRINT_TOLERANCE_LIMIT * topology.size) {
     return "The tolerance is too large: it must be under 1 % of the model's size, or it merges the bodies' own features. Close a gap between bodies in the CAD model instead.";
@@ -183,7 +193,11 @@ export function imprintProblem(bodies: readonly number[], tolerance: number | nu
 }
 
 /** The imprint step, or null while imprintProblem has a problem with it. */
-export function imprintStep(bodies: readonly number[], tolerance: number | null, topology: Pick<Topology, "bodies" | "size">): NewStep | null {
+export function imprintStep(
+  bodies: readonly number[],
+  tolerance: number | null,
+  topology: Pick<Topology, "bodies" | "size" | "faces">,
+): NewStep | null {
   if (imprintProblem(bodies, tolerance, topology) !== null || tolerance === null) return null;
   const targets = topology.bodies.filter((b) => bodies.includes(b.tag)).map(bodyTarget);
   if (targets.some((t) => t === null)) return null;
@@ -204,6 +218,176 @@ export function suppressStep(bodies: readonly number[], topology: Pick<Topology,
   const targets = topology.bodies.filter((b) => bodies.includes(b.tag)).map(bodyTarget);
   if (targets.some((t) => t === null)) return null;
   return { kind: "suppress_body", bodies: targets as [RecipeTarget, ...RecipeTarget[]] };
+}
+
+// --- Share topology (SPEC 3.3, 7.1; M20.10g, ADR-246) --------------------------------------------
+
+/**
+ * Each body that shares a face with another body (a face of two bodies, which an earlier
+ * share-topology step makes), with the bodies it shares faces with, as the worker's `sharing` reads
+ * the topology.
+ */
+export function sharingBodies(topology: Pick<Topology, "faces">): Map<number, number[]> {
+  const out = new Map<number, Set<number>>();
+  for (const face of topology.faces) {
+    const owners = [...new Set(face.bodies)];
+    if (owners.length < 2) continue;
+    for (const body of owners) {
+      const others = out.get(body) ?? new Set<number>();
+      for (const other of owners) if (other !== body) others.add(other);
+      out.set(body, others);
+    }
+  }
+  return new Map([...out].sort(([a], [b]) => a - b).map(([body, others]) => [body, [...others].sort((a, b) => a - b)]));
+}
+
+/** The first of the bodies that shares a face with another body, with that body; null when none does. */
+export function sharesFace(topology: Pick<Topology, "faces">, bodies: readonly number[]): { body: number; other: number } | null {
+  const sharing = sharingBodies(topology);
+  for (const body of [...bodies].sort((a, b) => a - b)) {
+    const other = sharing.get(body)?.[0];
+    if (other !== undefined) return { body, other };
+  }
+  return null;
+}
+
+/**
+ * The worker's refusal of a split or an imprint after a share step (ADR-238 item 1), said before
+ * the job is queued: it would give the body faces of its own again, so the group would silently be
+ * bonded instead of sharing the face.
+ */
+function sharedRefusal(sharing: { body: number; other: number }, what: string, label: (tag: number) => string): string {
+  return `${label(sharing.body)} shares a face with ${label(sharing.other)} (share topology, an earlier step). ${what} would give it faces of its own again, so the two would be bonded instead of sharing the face. Go back to the preparation before the share-topology step and put this step first.`;
+}
+
+/**
+ * The groups of bodies that already share faces in this model, each joined through faces of two
+ * bodies, bodies in order and groups by their first body.
+ */
+export function sharedGroups(topology: Pick<Topology, "faces">): number[][] {
+  const sharing = sharingBodies(topology);
+  const seen = new Set<number>();
+  const groups: number[][] = [];
+  for (const start of sharing.keys()) {
+    if (seen.has(start)) continue;
+    const group: number[] = [];
+    const queue = [start];
+    seen.add(start);
+    while (queue.length > 0) {
+      const body = queue.shift() as number;
+      group.push(body);
+      for (const other of sharing.get(body) ?? []) {
+        if (!seen.has(other)) {
+          seen.add(other);
+          queue.push(other);
+        }
+      }
+    }
+    groups.push(group.sort((a, b) => a - b));
+  }
+  return groups;
+}
+
+/**
+ * The bodies a setup asks to be swept with hexahedra, each with the mesh that asks it, as the mesh
+ * job reads a method set (`Methods.asked`): the mesh's own method, then each body's item, a later
+ * item over an earlier one. A mesh of linear elements gives every body tetrahedra, so it asks none
+ * (ADR-210 reading 1).
+ */
+export function sweptBodies(spec: Pick<SimulationSpec, "mesh" | "meshes">): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const mesh of namedMeshes(spec)) {
+    if (mesh.order === 1) continue;
+    const asked = new Map<number, string>();
+    for (const item of mesh.bodyMethods ?? []) for (const tag of item.tags) asked.set(tag, item.method);
+    for (const [tag, method] of asked) if (method === "swept" && !out.has(tag)) out.set(tag, mesh.name);
+  }
+  return out;
+}
+
+/**
+ * Why the groups cannot be shared, or null, said before a job is queued as the worker would refuse
+ * them (ADR-238 items 1 and 4): a group of fewer than two bodies; a body in two groups; a body the
+ * open simulation's mesh sets to be swept, since a body that shares faces is meshed with
+ * tetrahedra; a body that touches no other body of its group, read from the candidate bonds and the
+ * faces already shared (when the model lists no bonds, the worker alone decides).
+ */
+export function shareProblem(
+  groups: readonly (readonly number[])[],
+  topology: Pick<Topology, "bodies" | "faces" | "bonds">,
+  label: (tag: number) => string,
+  swept: ReadonlyMap<number, string> = new Map(),
+): string | null {
+  if (!canPrepare(topology)) return NO_FINGERPRINTS;
+  if (topology.bodies.length < 2) return "Share topology needs two bodies or more that touch; this model has one.";
+  const known = new Set(topology.bodies.map((b) => b.tag));
+  const owner = new Map<number, number>();
+  for (const [index, group] of groups.entries()) {
+    const number = index + 1;
+    const bodies = group.filter((tag) => known.has(tag));
+    if (bodies.length < 2) return groups.length === 1 ? "Choose two bodies or more that touch." : `Choose two bodies or more for group ${number}.`;
+    for (const tag of bodies) {
+      const was = owner.get(tag);
+      if (was !== undefined) return `${label(tag)} is in groups ${was} and ${number}: a body shares faces with one group only. Untick it in one of them.`;
+      owner.set(tag, number);
+    }
+  }
+  for (const [tag] of [...owner].sort(([a], [b]) => a - b)) {
+    const mesh = swept.get(tag);
+    if (mesh !== undefined) {
+      return `${label(tag)} is set to be swept with hexahedra in ${mesh}, but a body that shares faces is meshed with tetrahedra: hexahedra and tetrahedra cannot share nodes. Set its method to Automatic or Tetrahedra on the Mesh tab, or leave it out of the group.`;
+    }
+  }
+  if (topology.bonds === undefined) return null;
+  // Bodies that touch: a candidate bond between them, or a face they already share.
+  const touching = new Map<number, Set<number>>();
+  const join = (a: number, b: number) => {
+    if (a === b) return;
+    touching.set(a, (touching.get(a) ?? new Set()).add(b));
+    touching.set(b, (touching.get(b) ?? new Set()).add(a));
+  };
+  for (const bond of topology.bonds) join(bond.bodies[0], bond.bodies[1]);
+  for (const [body, others] of sharingBodies(topology)) for (const other of others) join(body, other);
+  for (const [index, group] of groups.entries()) {
+    const bodies = [...new Set(group.filter((tag) => known.has(tag)))].sort((a, b) => a - b);
+    const inside = new Set(bodies);
+    const joined = new Set([bodies[0] as number]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const body of [...joined]) {
+        for (const other of touching.get(body) ?? []) {
+          if (inside.has(other) && !joined.has(other)) {
+            joined.add(other);
+            grew = true;
+          }
+        }
+      }
+    }
+    const apart = bodies.find((tag) => !joined.has(tag));
+    if (apart !== undefined) {
+      const which = groups.length === 1 ? "the group" : `group ${index + 1}`;
+      return `${label(apart)} touches no other body of ${which}, so there is no face for it to share. Leave it out of the group, or put it in a group with a body it touches.`;
+    }
+  }
+  return null;
+}
+
+/** The share-topology step of the groups, each group's bodies in order, or null while shareProblem has a problem with them. */
+export function shareStep(
+  groups: readonly (readonly number[])[],
+  topology: Pick<Topology, "bodies" | "faces" | "bonds">,
+  swept: ReadonlyMap<number, string> = new Map(),
+): NewStep | null {
+  if (shareProblem(groups, topology, String, swept) !== null) return null;
+  const targets = groups.map((group) =>
+    [...new Set(group)].sort((a, b) => a - b).map((tag) => {
+      const body = topology.bodies.find((b) => b.tag === tag);
+      return body === undefined ? null : bodyTarget(body);
+    }),
+  );
+  if (targets.some((group) => group.some((t) => t === null))) return null;
+  type Group = [RecipeTarget, RecipeTarget, ...RecipeTarget[]];
+  return { kind: "share_topology", groups: targets as [Group, ...Group[]] };
 }
 
 // --- Suppressed bodies (SPEC 3.3 "suppress", 13.6 the suppressed mark) ---------------------------

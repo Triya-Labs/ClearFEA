@@ -49,7 +49,7 @@ const CATALOGUE: readonly (readonly [
   ["geometry.reimport", "prepare", "Geometry", "Heal", "Re-import with options", 2, null, null, "built"],
   ["geometry.split", "prepare", "Geometry", "Prepare", "Split by plane", 1, null, null, "built"],
   ["geometry.imprint", "prepare", "Geometry", "Prepare", "Imprint", 1, null, null, "built"],
-  ["geometry.share", "prepare", "Geometry", "Prepare", "Share topology", 2, null, null, "greyed"],
+  ["geometry.share", "prepare", "Geometry", "Prepare", "Share topology", 2, null, null, "built"],
   ["geometry.suppress", "prepare", "Geometry", "Prepare", "Suppress body", 1, null, null, "built"],
   ["geometry.defeature", "prepare", "Geometry", "Prepare", "Defeature", 2, 2, null, "greyed"],
   ["geometry.merge", "prepare", "Geometry", "Prepare", "Merge faces", 2, 2, null, "greyed"],
@@ -436,6 +436,7 @@ describe("the command registry in the four workspaces", () => {
     "mesh.quality.section", // M20.9c
     "mesh.quality.repair", // M20.9c
     "mesh.estimate", // M20.11
+    "geometry.share", // M20.10g
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {

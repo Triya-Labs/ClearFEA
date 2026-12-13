@@ -186,6 +186,17 @@ The Geometry tab's Prepare group changes the model a simulation is set up on. Ea
 
 **Suppress body** leaves bodies out of the model, so they are in no mesh and no run: tick them, or select them in the viewer and use them. A suppressed body stays listed under Geometry, struck through and marked suppressed, and needs no material. Open its row to **Apply** its return: a new preparation with the same steps and the body kept, which comes back with no material.
 
+### Share topology
+
+**Share topology** (Advanced mode) makes a group of touching bodies one part. Where two bodies of a group meet, the step cuts them by each other so that they have one face between them; the mesh puts common nodes on it, and no bond is written inside the group. Bodies in no group, and bodies of two different groups, stay bonded as before. Tick the bodies of the group, or select them in the viewer and **Use the selected bodies**; **Add a group** makes another, cut on its own. **Preview** says how many shared faces the step makes, and **Apply** makes it a new preparation, as every step does. With no simulation open the step is added to the current preparation, the one new simulations are set up on; when the viewer shows another model, choose the bodies by name.
+
+The bodies of a group must meet exactly, face on face. A group of one body, a body in two groups and a body that touches no other body of its group are refused before anything runs; bodies that overlap, or lie on each other with a gap too small to see, are refused by the step itself: make them meet exactly in your CAD system, or leave one of them out of the group, where it stays bonded. What changes for a group:
+
+- Its bodies are meshed with tetrahedra, since hexahedra and tetrahedra cannot share nodes. A mesh on **Automatic** gives them tetrahedra and says why; a body that the open simulation's mesh sets to be swept is refused in the panel: set its method to Automatic or Tetrahedra first, or leave it out of the group.
+- A shared face is inside the part: a load, support or thermal condition on it, and a bond between two bodies of the group, are refused at the run.
+- Where bodies of two materials meet at a shared face, the stresses drawn there are averaged across both materials; bonded bodies keep each side's own.
+- A split or an imprint of a body that shares faces is refused after the share step: go back to the preparation before it and put the split or imprint first.
+
 ### Coordinate systems
 
 A force, a remote force and moment, gravity and a prescribed displacement are given along the global x, y and z axes unless you pick other axes. **Coordinate system** on the Geometry tab adds one: enter its x direction and any direction in its x-y plane, both in global axes (for example x along 1, 1, 0 for 45° between global x and y); the panel shows the three axes it gives and the viewer draws them as red, green and blue arrows. Then set **Axes** on the item to that system. A system an item uses cannot be deleted until the item's axes are changed. Results can be read in a system too (see [Results](#12-results)).

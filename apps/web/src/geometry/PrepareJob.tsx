@@ -195,6 +195,12 @@ export function StepOutcome({
             <dd>{step.interfaces}</dd>
           </>
         )}
+        {step?.kind === "share_topology" && step.interfaces !== undefined && (
+          <>
+            <dt>Shared faces</dt>
+            <dd>{step.interfaces}</dd>
+          </>
+        )}
         {volumeChanged && (
           <>
             <dt>Volume</dt>

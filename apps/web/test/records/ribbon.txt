@@ -23,7 +23,7 @@ workspace Prepare
     group "Prepare" (named "Prepare commands")
       command "Split by plane" | tooltip "Cut a body in two along a plane, for example at a plane of symmetry, keeping both sides or one" | icon lucide-square-split-horizontal
       command "Imprint" | tooltip "Split the faces where bodies touch, so the part they share is a face of its own on each" | icon lucide-stamp
-      command "Share topology" | tooltip "Share topology. Not available yet." | icon lucide-workflow | greyed
+      command "Share topology" | tooltip "Make touching bodies one part: where bodies of a group meet they share one face, meshed with common nodes instead of bonded" | icon lucide-workflow
       command "Suppress body" | tooltip "Leave bodies out of the model, so no mesh or run holds them" | icon lucide-eye-off
       command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
       command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
@@ -251,7 +251,7 @@ workspace Prepare
     group "Prepare" (named "Prepare commands")
       command "Split by plane" | tooltip "Cut a body in two along a plane, for example at a plane of symmetry, keeping both sides or one" | icon lucide-square-split-horizontal
       command "Imprint" | tooltip "Split the faces where bodies touch, so the part they share is a face of its own on each" | icon lucide-stamp
-      command "Share topology" | tooltip "Share topology. Not available yet." | icon lucide-workflow | greyed
+      command "Share topology" | tooltip "Make touching bodies one part: where bodies of a group meet they share one face, meshed with common nodes instead of bonded" | icon lucide-workflow
       command "Suppress body" | tooltip "Leave bodies out of the model, so no mesh or run holds them" | icon lucide-eye-off
       command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
       command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
@@ -501,7 +501,7 @@ workspace Prepare
     group "Prepare" (named "Prepare commands")
       command "Split by plane" | tooltip "Cut a body in two along a plane, for example at a plane of symmetry, keeping both sides or one" | icon lucide-square-split-horizontal
       command "Imprint" | tooltip "Split the faces where bodies touch, so the part they share is a face of its own on each" | icon lucide-stamp
-      command "Share topology" | tooltip "Share topology. Not available yet." | icon lucide-workflow | greyed
+      command "Share topology" | tooltip "Make touching bodies one part: where bodies of a group meet they share one face, meshed with common nodes instead of bonded" | icon lucide-workflow
       command "Suppress body" | tooltip "Leave bodies out of the model, so no mesh or run holds them" | icon lucide-eye-off
       command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
       command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
@@ -751,7 +751,7 @@ workspace Prepare
     group "Prepare" (named "Prepare commands")
       command "Split by plane" | tooltip "Cut a body in two along a plane, for example at a plane of symmetry, keeping both sides or one" | icon lucide-square-split-horizontal
       command "Imprint" | tooltip "Split the faces where bodies touch, so the part they share is a face of its own on each" | icon lucide-stamp
-      command "Share topology" | tooltip "Share topology. Not available yet." | icon lucide-workflow | greyed
+      command "Share topology" | tooltip "Make touching bodies one part: where bodies of a group meet they share one face, meshed with common nodes instead of bonded" | icon lucide-workflow
       command "Suppress body" | tooltip "Leave bodies out of the model, so no mesh or run holds them" | icon lucide-eye-off
       command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
       command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
@@ -985,7 +985,7 @@ workspace Prepare
     group "Prepare" (named "Prepare commands")
       command "Split by plane" | tooltip "Cut a body in two along a plane, for example at a plane of symmetry, keeping both sides or one" | icon lucide-square-split-horizontal
       command "Imprint" | tooltip "Split the faces where bodies touch, so the part they share is a face of its own on each" | icon lucide-stamp
-      command "Share topology" | tooltip "Share topology. Not available yet." | icon lucide-workflow | greyed
+      command "Share topology" | tooltip "Make touching bodies one part: where bodies of a group meet they share one face, meshed with common nodes instead of bonded" | icon lucide-workflow
       command "Suppress body" | tooltip "Leave bodies out of the model, so no mesh or run holds them" | icon lucide-eye-off
       command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
       command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
@@ -1241,7 +1241,7 @@ workspace Prepare
     group "Prepare" (named "Prepare commands")
       command "Split by plane" | tooltip "Cut a body in two along a plane, for example at a plane of symmetry, keeping both sides or one" | icon lucide-square-split-horizontal
       command "Imprint" | tooltip "Split the faces where bodies touch, so the part they share is a face of its own on each" | icon lucide-stamp
-      command "Share topology" | tooltip "Share topology. Not available yet." | icon lucide-workflow | greyed
+      command "Share topology" | tooltip "Make touching bodies one part: where bodies of a group meet they share one face, meshed with common nodes instead of bonded" | icon lucide-workflow
       command "Suppress body" | tooltip "Leave bodies out of the model, so no mesh or run holds them" | icon lucide-eye-off
       command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
       command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed

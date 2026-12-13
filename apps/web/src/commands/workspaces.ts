@@ -111,6 +111,8 @@ export const GEOMETRY_PANELS: readonly string[] = [
   "mapping",
   "split",
   "imprint",
+  // Share topology (M20.10g).
+  "share",
   "suppress",
   // Leave loose faces out, opened from Check geometry's open sheet (M20.22).
   "loose",
