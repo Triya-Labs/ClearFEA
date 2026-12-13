@@ -28,9 +28,10 @@ jobs:
   test:
     name: make test
     runs-on: ubuntu-24.04
-    # A stop for a hung job, not the tier's budget (ADR-230). On 2026-12-12 the job took 7.5 to 10
-    # minutes, about 11 on a slow runner, and a limit of 10 cut runs with nothing failing; 20 leaves
-    # room for that spread and for the tests still to come in M20.
+    # A stop for a hung job, not the tier's budget (ADR-230). By 2026-12-13 the job took 12.5 to 18
+    # minutes and one run was cut at 20 with nothing failing; since M20.31 (ADR-257) the Python
+    # tests run on every processor of the runner and the job takes about half that, so the limit
+    # stays where it was. If the job nears 15 minutes again, shorten it; do not raise this.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

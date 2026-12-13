@@ -41,13 +41,19 @@ test-ts:
 	pnpm run typecheck
 	pnpm run test
 
+# The Python tests run on every processor of the machine (pytest-xdist; M20.31, ADR-257): the
+# worker's file by file, since a file's tests share the models its fixtures import and mesh once,
+# the harness's test by test. Every test runs, as in one process. PYTEST_WORKERS=0 runs them in
+# one process, to step through a test or read its output as it comes; a number sets the count.
+PYTEST_WORKERS ?= auto
+
 test-py:
 	uv run --directory worker --locked ruff check .
 	uv run --directory worker --locked ruff format --check .
-	uv run --directory worker --locked pytest
+	uv run --directory worker --locked pytest -n $(PYTEST_WORKERS) --dist loadfile --durations=15
 	cd verification && uv run --project ../worker --locked ruff check .
 	cd verification && uv run --project ../worker --locked ruff format --check .
-	cd verification && uv run --project ../worker --locked pytest -q harness/tests
+	cd verification && uv run --project ../worker --locked pytest -q -n $(PYTEST_WORKERS) harness/tests
 
 lint:
 	pnpm run lint
