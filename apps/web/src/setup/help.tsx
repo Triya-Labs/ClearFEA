@@ -19,6 +19,7 @@ export const HELP_TOPICS = {
   coordinates: "coordinate-systems",
   selections: "saved-selections",
   prepare: "split-imprint-and-suppress",
+  share: "share-topology",
   mesh: "7-prepare-mesh",
   meshSettings: "mesh-settings",
   meshSize: "mesh-sizes",

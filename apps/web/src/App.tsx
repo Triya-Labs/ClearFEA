@@ -153,8 +153,8 @@ import {
   showsPreparations,
 } from "./geometry/preparations";
 import { useMappingReports, usePreparations, useSuppressedLabels } from "./geometry/usePreparations";
-import { ImprintPanel, LeaveLooseFacesPanel, SplitPanel, type StepPanelProps, SuppressedBodyPanel, SuppressPanel } from "./geometry/StepPanels";
-import { leavesLooseFaces, suppressedBodies, suppressedOf } from "./geometry/prepSteps";
+import { ImprintPanel, LeaveLooseFacesPanel, SharePanel, SplitPanel, type StepPanelProps, SuppressedBodyPanel, SuppressPanel } from "./geometry/StepPanels";
+import { leavesLooseFaces, suppressedBodies, suppressedOf, sweptBodies } from "./geometry/prepSteps";
 import type { Plane } from "./viewer/section";
 import { listMappingReports } from "./api/mappings";
 import { fetchPreparationTopology, listPreparations, makeCurrent, namePreparation } from "./api/preparations";
@@ -232,6 +232,7 @@ const NODE_NAMES: Readonly<Record<string, string>> = {
   mapping: "Mapping report",
   split: "Split by plane",
   imprint: "Imprint",
+  share: "Share topology",
   suppress: "Suppress body",
   loose: "Leave loose faces out",
 };
@@ -1610,10 +1611,10 @@ function Workbench({
   }
 
   /**
-   * A Prepare step's panel (M20.10c): Split by plane, Imprint or Suppress body, added to the
-   * preparation the viewer draws. An example is read only.
+   * A Prepare step's panel (M20.10c): Split by plane, Imprint, Share topology (M20.10g) or Suppress
+   * body, added to the preparation the viewer draws. An example is read only.
    */
-  function stepPanel(item: "split" | "imprint" | "suppress" | "loose", geometryId: string, topology: Topology): ReactNode {
+  function stepPanel(item: "split" | "imprint" | "share" | "suppress" | "loose", geometryId: string, shownTopology: Topology): ReactNode {
     if (readOnly) {
       return (
         <section className="setup-panel" aria-label={NODE_NAMES[item]}>
@@ -1622,19 +1623,27 @@ function Workbench({
         </section>
       );
     }
-    // The bodies selected in the viewer, and the bodies of the faces selected.
-    const picked = [
-      ...new Set([...bodySelection, ...topology.faces.filter((f) => selection.has(f.tag)).flatMap((f) => f.bodies)]),
-    ].sort((a, b) => a - b);
     // Leave loose faces out names no target, so it need not build on the model the viewer shows:
     // with no simulation open it builds on the current preparation, the one a new simulation is set
-    // up on, so the steps already made there are kept (M20.22).
-    const base = item === "loose" && setup.kind !== "open" ? (newPreparation ?? stepBase) : stepBase;
+    // up on, so the steps already made there are kept (M20.22). Share topology does the same
+    // (M20.10g), naming its bodies from that preparation's own topology, chosen by name while the
+    // viewer shows another model.
+    const onCurrent = setup.kind !== "open" && (item === "loose" || item === "share");
+    const base = onCurrent ? (newPreparation ?? stepBase) : stepBase;
+    const elsewhere = item === "share" && onCurrent && newElsewhere;
+    // While the current preparation's own topology is read, the panel waits for it.
+    const topology = elsewhere ? (newOnTopology ?? shownTopology) : shownTopology;
+    const ready = !elsewhere || newOnTopology !== null;
+    // The bodies selected in the viewer, and the bodies of the faces selected: only where the
+    // viewer shows the model the step is added to.
+    const picked = elsewhere
+      ? []
+      : [...new Set([...bodySelection, ...topology.faces.filter((f) => selection.has(f.tag)).flatMap((f) => f.bodies)])].sort((a, b) => a - b);
     const props: StepPanelProps = {
       geometryId,
       topology,
-      base,
-      labels: checkLabels,
+      base: ready ? base : null,
+      labels: elsewhere ? labelBodies(topology) : checkLabels,
       picked,
       onShow: showTarget,
       onSignedOut: signedOut,
@@ -1642,9 +1651,15 @@ function Workbench({
       onCurrentChange: () => setPreparationsRead((n) => n + 1),
     };
     // Each panel starts afresh on another preparation, whose tags it names.
-    const key = `${geometryId}:${base?.id ?? "none"}`;
+    const key = `${geometryId}:${base?.id ?? "none"}:${ready ? "read" : "reading"}`;
     if (item === "split") return <SplitPanel key={key} {...props} onPlane={setSplitPlane} />;
     if (item === "imprint") return <ImprintPanel key={key} {...props} />;
+    if (item === "share") {
+      // The open simulation's meshes, on the same preparation, say which bodies are set to be swept.
+      const swept = setup.kind === "open" ? sweptBodies(setup.spec) : new Map<number, string>();
+      const shown = shownPreparation === null ? "the model as imported" : preparationName(shownPreparation);
+      return <SharePanel key={key} {...props} swept={swept} elsewhere={elsewhere ? shown : null} />;
+    }
     if (item === "loose") return <LeaveLooseFacesPanel key={key} {...props} />;
     return <SuppressPanel key={key} {...props} />;
   }
@@ -1718,7 +1733,9 @@ function Workbench({
       );
     }
     if (item === "small") return <SmallFeaturesPanel topology={geometryTopology} onShow={showTarget} />;
-    if (item === "split" || item === "imprint" || item === "suppress" || item === "loose") return stepPanel(item, geometry.id, geometryTopology);
+    if (item === "split" || item === "imprint" || item === "share" || item === "suppress" || item === "loose") {
+      return stepPanel(item, geometry.id, geometryTopology);
+    }
     if (readOnly) {
       return (
         <section className="setup-panel" aria-label="Re-import with options">

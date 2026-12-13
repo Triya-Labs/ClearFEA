@@ -429,6 +429,17 @@ const imprint = geometryPanel(
   "Prepare",
   1,
 );
+// Share topology (M20.10g, SPEC 3.3, 7.1): groups of touching bodies meshed with common nodes on
+// the faces where they meet, instead of bonded; L2.
+const share = geometryPanel(
+  "geometry.share",
+  "share",
+  "Share topology",
+  "Make touching bodies one part: where bodies of a group meet they share one face, meshed with common nodes instead of bonded",
+  Workflow,
+  "Prepare",
+  2,
+);
 const suppress = geometryPanel(
   "geometry.suppress",
   "suppress",
@@ -801,7 +812,7 @@ const PREPARE: readonly WorkbenchCommand[] = [
   reimport,
   split,
   imprint,
-  notYet(GEOMETRY_PREPARE, { id: "geometry.share", name: "Share topology", icon: Workflow, level: 2 }),
+  share,
   suppress,
   notYet(GEOMETRY_PREPARE, { id: "geometry.defeature", name: "Defeature", icon: Eraser, level: 2, cut: 2 }),
   notYet(GEOMETRY_PREPARE, { id: "geometry.merge", name: "Merge faces", icon: Combine, level: 2, cut: 2 }),

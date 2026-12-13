@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Prepare group's steps (M20.10c; SPEC 3.3, 3.8 rules 2 to 4, 13.3 Geometry / Prepare): Split
-// by plane, Imprint and Suppress body, and a suppressed body's own panel. Each panel builds one
+// by plane, Imprint, Share topology (M20.10g) and Suppress body, and a suppressed body's own panel. Each panel builds one
 // step on the preparation the open simulation is on (what the viewer draws), previews it with its
 // before and after counts and what it would take away, and applies it as a new preparation, which
 // opens the mapping report of every simulation it touches (M20.10b) and can be undone by going back.
 
 import type { PreparationView, PrepRecipe, Quantity, Topology } from "@clearfea/spec";
-import { useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import { NumberField, QuantityField } from "../setup/fields";
-import { WithHelp } from "../setup/help";
+import { type HelpTopic, WithHelp } from "../setup/help";
 import { SUPPRESSED_NOTE } from "../setup/spec";
 import { fromSi, toSi } from "../units/convert";
 import { useSizeUnits } from "../units/sizes";
@@ -31,6 +31,9 @@ import {
   recipeWith,
   recipeWithout,
   type SplitChoice,
+  shareProblem,
+  shareStep,
+  sharedGroups,
   type SuppressedBody,
   splitProblem,
   splitStep,
@@ -163,6 +166,8 @@ function BodiesChoice({
   onChange,
   legend,
   hint,
+  help = "prepare",
+  children,
 }: {
   topology: Topology;
   labels: ReadonlyMap<number, string>;
@@ -171,12 +176,15 @@ function BodiesChoice({
   onChange: (tags: number[]) => void;
   legend: string;
   hint?: string;
+  help?: HelpTopic;
+  /** More actions beside the selection's. */
+  children?: ReactNode;
 }) {
   const label = labelOf(labels);
   const usable = picked.filter((tag) => topology.bodies.some((b) => b.tag === tag));
   const same = usable.length === value.length && usable.every((tag) => value.includes(tag));
   return (
-    <WithHelp topic="prepare" label={legend}>
+    <WithHelp topic={help} label={legend}>
       <fieldset className="field">
         <legend>{legend}</legend>
         {hint !== undefined && <span className="field-hint">{hint}</span>}
@@ -196,6 +204,7 @@ function BodiesChoice({
           <button type="button" disabled={usable.length === 0 || same} onClick={() => onChange([...usable].sort((a, b) => a - b))}>
             {usable.length < 2 ? "Use the selected body" : `Use the ${usable.length} selected bodies`}
           </button>
+          {children}
         </div>
       </fieldset>
     </WithHelp>
@@ -350,7 +359,7 @@ export function ImprintPanel(props: StepPanelProps) {
   // Simple mode always imprints every body at the default tolerance.
   const chosen = advanced ? bodies : [];
   const metres = advanced ? (tolerance === null ? null : toSi(tolerance.value, tolerance.unit, "length")) : IMPRINT_TOLERANCE;
-  const problem = imprintProblem(chosen, metres, topology);
+  const problem = imprintProblem(chosen, metres, topology, labelOf(labels));
   const step = imprintStep(chosen, metres, topology);
   return (
     <section className="setup-panel" aria-label="Imprint">
@@ -388,6 +397,120 @@ export function ImprintPanel(props: StepPanelProps) {
         ))}
       {!canPrepare(topology) && <p className="field-hint">{NO_FINGERPRINTS}</p>}
       <StepActions props={props} recipe={recipeOf(base, step)} problem={canPrepare(topology) ? problem : null} doing="the imprint" />
+    </section>
+  );
+}
+
+/**
+ * Share topology (SPEC 3.3, 7.1; M20.10g, ADR-246): groups of bodies made one part. Where two bodies
+ * of a group meet exactly they get one face between them, which the mesh meshes once with common
+ * nodes, so no bond is written inside the group; bodies in no group stay bonded. Advanced mode only
+ * (L2). Refused before a job is queued, as the worker would refuse it: a group of one body, a body
+ * in two groups, a body the open simulation's mesh sets to be swept (a body that shares faces is
+ * meshed with tetrahedra, ADR-238 item 4), a body that touches no other body of its group.
+ */
+export function SharePanel({
+  swept = new Map(),
+  elsewhere = null,
+  ...props
+}: StepPanelProps & {
+  /** The bodies the open simulation's mesh sets to be swept, each with that mesh's name. */
+  swept?: ReadonlyMap<number, string>;
+  /**
+   * What the viewer shows when it is not the model the step is added to (no simulation open, the
+   * current preparation not the first): its bodies are then chosen here by name, not picked.
+   */
+  elsewhere?: string | null;
+}) {
+  const { topology, base, labels, picked } = props;
+  const label = labelOf(labels);
+  const initial = useMemo(() => [...new Set(picked.filter((tag) => topology.bodies.some((b) => b.tag === tag)))].sort((a, b) => a - b), [picked, topology]);
+  const [groups, setGroups] = useState<number[][]>(() => [initial]);
+  const already = sharedGroups(topology);
+  const problem = shareProblem(groups, topology, label, swept);
+  const step = shareStep(groups, topology, swept);
+  const names = (tags: readonly number[]) => {
+    const words = tags.map(label);
+    return words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+  };
+  return (
+    <section className="setup-panel" aria-label="Share topology">
+      <h2 className="pane-title">Share topology</h2>
+      <p className="field-hint">
+        Makes a group of touching bodies one part. Where two bodies of a group meet, they get one face between them, meshed once with
+        common nodes, so no bond is needed there. The bodies must meet exactly, face on face; bodies in no group, and bodies of two
+        different groups, stay bonded.
+      </p>
+      {base !== null &&
+        (elsewhere === null ? (
+          <OnPreparation base={base} />
+        ) : (
+          <p className="field-hint">
+            Added to {preparationName(base)}, the current preparation, which new simulations are set up on. The viewer shows {elsewhere}, so
+            choose the bodies here by name.
+          </p>
+        ))}
+      {canPrepare(topology) ? (
+        <>
+          {already.length > 0 && (
+            <p className="field-hint">
+              Already sharing faces in this preparation: {already.map(names).join("; ")}. A group that names one of them joins it.
+            </p>
+          )}
+          {groups.map((group, index) => (
+            <BodiesChoice
+              // biome-ignore lint/suspicious/noArrayIndexKey: a group is its place in the list; removing one renumbers the rest
+              key={index}
+              topology={topology}
+              labels={labels}
+              picked={elsewhere === null ? picked : []}
+              value={group}
+              onChange={(tags) => setGroups((was) => was.map((g, k) => (k === index ? tags : g)))}
+              legend={groups.length === 1 ? "Bodies of the group" : `Group ${index + 1}`}
+              hint={index === 0 ? "Two bodies or more that touch. Each group is cut on its own, so two groups never share a face." : undefined}
+              help="share"
+            >
+              {groups.length > 1 && (
+                <button type="button" onClick={() => setGroups((was) => was.filter((_, k) => k !== index))}>
+                  Remove group {index + 1}
+                </button>
+              )}
+            </BodiesChoice>
+          ))}
+          <div className="field-actions">
+            <button type="button" onClick={() => setGroups((was) => [...was, []])}>
+              Add a group
+            </button>
+          </div>
+          <details className="field">
+            <summary>What changes for a group</summary>
+            <ul className="field-hint">
+              <li>
+                Its bodies are meshed with tetrahedra. Automatic gives them tetrahedra and says why; a body set to be swept with hexahedra is
+                refused, since hexahedra and tetrahedra cannot share nodes.
+              </li>
+              <li>
+                A shared face is inside the part: a load, support or thermal condition on it, and a bond between two bodies of the group, are
+                refused at the run.
+              </li>
+              <li>
+                Where bodies of two materials meet at a shared face, the stresses drawn there are averaged across both materials; bonded bodies
+                keep each side's own.
+              </li>
+              <li>A split or an imprint of a body that shares faces is refused after this step: put it before.</li>
+            </ul>
+          </details>
+        </>
+      ) : (
+        <p className="field-hint">{NO_FINGERPRINTS}</p>
+      )}
+      <StepActions
+        props={props}
+        recipe={recipeOf(base, step)}
+        problem={canPrepare(topology) ? problem : null}
+        doing="the shared topology"
+        showRemoved={elsewhere === null}
+      />
     </section>
   );
 }
