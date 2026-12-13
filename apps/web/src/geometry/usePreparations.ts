@@ -10,7 +10,7 @@ import { listMappingReports } from "../api/mappings";
 import { bodyLabels } from "@clearfea/spec";
 import { fetchPreparationTopology, listPreparations } from "../api/preparations";
 import type { ApiResult } from "../api/request";
-import type { SuppressedBody } from "./prepSteps";
+import { type SuppressedBody, suppressedLabel } from "./prepSteps";
 
 const NONE: readonly PreparationView[] = [];
 const NO_REPORTS: readonly MappingReportView[] = [];
@@ -63,13 +63,14 @@ export function useMappingReports(simulationId: string | null, refresh: number, 
 }
 
 /**
- * What each suppressed body is called (M20.10c): its name in the preparation it was suppressed
- * from, whose topology is read once for each such preparation; "Body <tag>" until it is read, or
- * when that preparation is not listed.
+ * What each suppressed body is called (M20.10c, M20.28): its name in the preparation it was
+ * suppressed from, whose topology is read once for each such preparation, with that preparation
+ * beside it (`suppressedLabel`); "Body <tag>" until it is read, or when that preparation is not listed.
  */
 export function useSuppressedLabels(
   geometryId: string | null,
   bodies: readonly SuppressedBody[],
+  preparations: readonly PreparationView[],
   onSignedOut: (problem: string) => void,
 ): ReadonlyMap<string, string> {
   const sources = [...new Set(bodies.flatMap((b) => (b.from === null ? [] : [b.from])))].sort();
@@ -94,6 +95,9 @@ export function useSuppressedLabels(
   }, [geometryId, sourcesKey, onSignedOut]);
   const known = read !== null && read.geometryId === geometryId ? read.labels : null;
   return new Map(
-    bodies.map((b) => [b.item, (b.from === null ? undefined : known?.get(b.from)?.get(b.tag)) ?? `Body ${b.tag}`] as const),
+    bodies.map((b) => {
+      const name = (b.from === null ? undefined : known?.get(b.from)?.get(b.tag)) ?? `Body ${b.tag}`;
+      return [b.item, suppressedLabel(name, preparations.find((p) => p.id === b.from) ?? null)] as const;
+    }),
   );
 }

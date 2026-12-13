@@ -102,12 +102,22 @@ async function prepareCommand(page: Page, name: string): Promise<void> {
 /**
  * The simulation's mapping report, which opens in place of the step's panel once the step is applied
  * (SPEC 3.8 rule 6, M20.10b): it says where each reference of the setup goes, and accepting it moves
- * the simulation onto the new preparation. `shot` names the screenshot taken before accepting.
+ * the simulation onto the new preparation. On top it shows what the step did and the way back to the
+ * preparation before (M20.28): `applied` is the step's counts, `back` that preparation's name.
+ * `shot` names the screenshot taken before accepting.
  */
-async function acceptReport(page: Page, counts: string, says: readonly string[], shot: string): Promise<void> {
+async function acceptReport(
+  page: Page,
+  counts: string,
+  says: readonly string[],
+  applied: { counts: RegExp; back: string },
+  shot: string,
+): Promise<void> {
   const report = page.getByRole("dialog", { name: "Mapping report" });
   // Applying is a prepare job through the worker; the generous limit is for a slow machine.
   await expect(report).toBeVisible({ timeout: 180_000 });
+  await expect(report.getByRole("region", { name: "Applied" })).toContainText(applied.counts);
+  await expect(report.getByRole("button", { name: `Go back to ${applied.back}`, exact: true })).toBeVisible();
   await expect(report.getByRole("status")).toHaveText(counts);
   for (const words of says) await expect(report).toContainText(words);
   await page.screenshot({ path: `${OUT}/${shot}` });
@@ -159,7 +169,13 @@ test("E-16: split a plate, suppress a half, sweep it with hexahedra and run", as
 
     await split.getByRole("button", { name: "Apply", exact: true }).click();
     // The setup names the plate's one body (its material assignment), which is now both halves.
-    await acceptReport(page, "0 ambiguous, 0 unmatched, 1 matched", ["Body 1 · was body 1", "now bodies 1, 2, cut into pieces."], "e16-split-report.png");
+    await acceptReport(
+      page,
+      "0 ambiguous, 0 unmatched, 1 matched",
+      ["Body 1 · was body 1", "now bodies 1, 2, cut into pieces."],
+      { counts: /Before\s*1 body, 6 faces, 12 edges\s*After\s*2 bodies,/, back: "Preparation 1 · As imported" },
+      "e16-split-report.png",
+    );
     await expect(preparationRow(page, "Preparation 2 · Split by plane")).toContainText("current");
   });
 
@@ -184,12 +200,15 @@ test("E-16: split a plate, suppress a half, sweep it with hexahedra and run", as
       page,
       "0 ambiguous, 1 unmatched, 1 matched",
       ["Body 1 · was body 1Left out: not found in the new preparation.", "Body 2 · was body 2", "now body 1, by its position and size."],
+      { counts: /Before\s*2 bodies,.*After\s*1 body, 6 faces/, back: "Preparation 2 · Split by plane" },
       "e16-suppress-report.png",
     );
     await expect(preparationRow(page, "Preparation 3 · Suppress body")).toContainText("current");
-    // Under Geometry, the kept half and, struck through, the half suppressed (M20.10c).
+    // Under Geometry, the kept half and, struck through, the half suppressed (M20.10c), named with
+    // the preparation it was suppressed from, since the kept half is body 1 of its own (M20.28).
     const tree = page.getByRole("navigation", { name: "Simulation tree" });
-    await expect(tree.getByRole("button", { name: /^Body 1, suppressed/ })).toBeVisible();
+    await expect(tree.getByRole("button", { name: /^Body 1 of Preparation 2, suppressed/ })).toBeVisible();
+    await expect(tree.getByRole("button", { name: /^Body 1, (complete|incomplete)/ })).toBeVisible();
     await expect(tree.getByRole("button", { name: /^Body \d+, (complete|incomplete)/ })).toHaveCount(1);
     await page.screenshot({ path: `${OUT}/e16-suppressed.png` });
   });

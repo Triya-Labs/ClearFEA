@@ -16,7 +16,7 @@ import { fromSi, toSi } from "../units/convert";
 import { useSizeUnits } from "../units/sizes";
 import { useSystemUnit } from "../units/system";
 import type { Target } from "./check";
-import { MadePreparation, StepOutcome, usePrepareJob } from "./PrepareJob";
+import { type AppliedStep, MadePreparation, StepOutcome, usePrepareJob } from "./PrepareJob";
 import {
   AXIS_NORMALS,
   canPrepare,
@@ -62,7 +62,8 @@ export interface StepPanelProps {
   elsewhere?: string | null;
   onShow: (target: Target) => void;
   onSignedOut: (problem: string) => void;
-  onMade: (preparationId: string) => void;
+  /** An applied step made this preparation: the workbench lists it and opens its mapping reports, the step's outcome on top (M20.28). */
+  onMade: (preparationId: string, applied: AppliedStep) => void;
   onCurrentChange: () => void;
 }
 
@@ -90,7 +91,8 @@ function StepActions({
   showRemoved?: boolean;
 }) {
   const { geometryId, topology, base, onShow, onSignedOut, onMade, onCurrentChange } = props;
-  const job = usePrepareJob(geometryId, { onSignedOut, onMade, onCurrentChange });
+  const imported = { bodies: topology.bodies.length, faces: topology.faces.length, edges: topology.edges?.length ?? 0 };
+  const job = usePrepareJob(geometryId, { onSignedOut, onMade, onCurrentChange, imported });
   const { asked, result, running, busy } = job;
   // A changed choice makes an earlier preview stale.
   const recipeKey = recipe === null ? null : JSON.stringify(recipe);
@@ -127,7 +129,7 @@ function StepActions({
         <StepOutcome
           result={result}
           preview={asked.preview}
-          imported={{ bodies: topology.bodies.length, faces: topology.faces.length, edges: topology.edges?.length ?? 0 }}
+          imported={imported}
           // The step's removed entities carry the tags of the model before it: the preparation the
           // viewer draws, since the step is added last to its recipe.
           onShow={showRemoved ? onShow : null}

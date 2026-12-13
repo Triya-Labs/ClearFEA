@@ -156,6 +156,7 @@ import {
 } from "./geometry/preparations";
 import { useMappingReports, usePreparations, useSuppressedLabels } from "./geometry/usePreparations";
 import { ImprintPanel, LeaveLooseFacesPanel, SharePanel, SplitPanel, type StepPanelProps, SuppressedBodyPanel, SuppressPanel } from "./geometry/StepPanels";
+import type { AppliedStep } from "./geometry/PrepareJob";
 import { leavesLooseFaces, suppressedBodies, suppressedOf, sweptBodies } from "./geometry/prepSteps";
 import type { Plane } from "./viewer/section";
 import { listMappingReports } from "./api/mappings";
@@ -870,10 +871,12 @@ function Workbench({
     () => (stepBase === null || setup.kind !== "open" ? [] : suppressedBodies(stepBase, preparations)),
     [stepBase, preparations, setup.kind],
   );
-  const suppressedLabels = useSuppressedLabels(readOnly ? null : (geometry?.id ?? null), suppressed, signedOut);
+  const suppressedLabels = useSuppressedLabels(readOnly ? null : (geometry?.id ?? null), suppressed, preparations, signedOut);
   // The reports a new preparation opened, read one after another, and the one being read now.
   const [reviewQueue, setReviewQueue] = useState<readonly Review[]>([]);
   const [reviewing, setReviewing] = useState<Review | null>(null);
+  // The step whose apply opened the reports, shown at the top of the open simulation's (M20.28).
+  const [applied, setApplied] = useState<AppliedStep | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [preparationProblem, setPreparationProblem] = useState<string>();
   // The preparation a shown run's mesh was made from, whose tags its results carry.
@@ -1495,7 +1498,8 @@ function Workbench({
    * A new preparation was made (SPEC 3.8 rule 6): the tree lists it, and the mapping report of each
    * simulation it touches opens, the open simulation's first, one after another.
    */
-  async function preparationMade(id: string) {
+  async function preparationMade(id: string, step?: AppliedStep) {
+    setApplied(step ?? null);
     setPreparationsRead((n) => n + 1);
     setReportsRead((n) => n + 1);
     if (geometry === null) return;
@@ -1593,9 +1597,38 @@ function Workbench({
       const found = preparations.find((p) => p.id === id);
       return found === undefined ? otherwise : preparationName(found);
     };
+    // The step that made the report's preparation, while its report is the first read after it.
+    const step = applied !== null && applied.preparationId === reviewSummary.toPreparationId ? applied : null;
+    const before = step?.before ?? null;
+    const geometryId = geometry.id;
     return (
       <MappingReportPanel
         key={reviewSummary.id}
+        applied={
+          step === null
+            ? null
+            : {
+                result: step.result,
+                imported: step.imported,
+                before: before === null ? null : preparationName(preparations.find((p) => p.id === before.id) ?? before),
+                onGoBack: async () => {
+                  const answer = before === null ? null : await makeCurrent(geometryId, before.id);
+                  if (answer === null) return { kind: "error", problem: "There is no preparation to go back to." } as const;
+                  tookPreparations(answer);
+                  return answer;
+                },
+                onWentBack: () => {
+                  setApplied(null);
+                  setReportsRead((n) => n + 1);
+                  setPreparationsRead((n) => n + 1);
+                  // The step is undone: the other simulations' reports to its preparation stay open,
+                  // with their marks, and are not read one after another.
+                  setReviewQueue([]);
+                  setReviewing(null);
+                  openItem("bodies");
+                },
+              }
+        }
         simulationId={open.id}
         simulationName={open.name}
         spec={setup.spec}
@@ -1608,6 +1641,7 @@ function Workbench({
           setEdgeSelection(new Set(target.edges));
         }}
         onAccepted={(answer) => {
+          setApplied(null);
           putSimulation(answer.simulation);
           void simulation.moved(answer.simulation);
           setReportsRead((n) => n + 1);
@@ -1615,12 +1649,16 @@ function Workbench({
           nextReview();
         }}
         onKept={() => {
+          setApplied(null);
           setReportsRead((n) => n + 1);
           setPreparationsRead((n) => n + 1);
           nextReview();
         }}
         // The report stays open (the mark with it); the next simulation's, if any, opens.
-        onLater={nextReview}
+        onLater={() => {
+          setApplied(null);
+          nextReview();
+        }}
         onSignedOut={signedOut}
       />
     );
@@ -1666,7 +1704,7 @@ function Workbench({
       elsewhere: elsewhere ? shown : null,
       onShow: showTarget,
       onSignedOut: signedOut,
-      onMade: (id) => void preparationMade(id),
+      onMade: (id, step) => void preparationMade(id, step),
       onCurrentChange: () => setPreparationsRead((n) => n + 1),
     };
     // Each panel starts afresh on another preparation, whose tags it names.
@@ -1696,7 +1734,7 @@ function Workbench({
         topology={geometryTopology}
         onShow={showTarget}
         onSignedOut={signedOut}
-        onMade={(id) => void preparationMade(id)}
+        onMade={(id, step) => void preparationMade(id, step)}
         onCurrentChange={() => setPreparationsRead((n) => n + 1)}
       />
     );
@@ -1770,7 +1808,7 @@ function Workbench({
         preset={reimportPreset}
         onShow={showTarget}
         onSignedOut={signedOut}
-        onMade={(id) => void preparationMade(id)}
+        onMade={(id, step) => void preparationMade(id, step)}
         onCurrentChange={() => setPreparationsRead((n) => n + 1)}
       />
     );
