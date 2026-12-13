@@ -210,6 +210,39 @@ function MeshWarningsBox({ warnings }: { warnings: MeshWarnings }) {
   );
 }
 
+/** A Warning about the next run that does not stop it, with the tree item it concerns (M20.29, ADR-254). */
+export interface RunWarning {
+  id: string;
+  text: string;
+  item: string;
+}
+
+/**
+ * The Warnings above the Run button that stop nothing (M20.29, ADR-254): each in words, with what
+ * the user can do and a way to the tree item it concerns. No box to tick, and the Run button does
+ * not wait for them.
+ */
+function RunWarnings({ warnings, onOpen }: { warnings: readonly RunWarning[]; onOpen: (item: string) => void }) {
+  return (
+    <section className="run-warnings" aria-label="Warnings">
+      <p className="field-hint">
+        {warnings.length === 1 ? "A warning" : "Warnings"} about the mesh this run would use. {warnings.length === 1 ? "It does" : "They do"} not
+        stop the run:
+      </p>
+      <ul className="setup-notes setup-notes-incomplete">
+        {warnings.map((warning) => (
+          <li key={warning.id}>
+            {warning.text}{" "}
+            <button type="button" className="link-button" onClick={() => onOpen(warning.item)}>
+              Open the mesh
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** The list beside the Run button of what still stops the setup from being run. */
 function Blockers({ blockers, onOpen }: { blockers: readonly RunBlocker[]; onOpen: (item: string) => void }) {
   return (
@@ -1151,6 +1184,7 @@ export function SimulationControlPanel({
   solving,
   blockers,
   meshWarnings = null,
+  warnings = [],
   onOpen,
   estimate,
   beforeGenerate = null,
@@ -1174,6 +1208,8 @@ export function SimulationControlPanel({
   blockers: readonly RunBlocker[];
   /** The warned rows of the mesh's quality gate and their acknowledgement; null when it does not warn (M20.9a). */
   meshWarnings?: MeshWarnings | null;
+  /** Warnings about the mesh the run would use that do not stop it (M20.29). */
+  warnings?: readonly RunWarning[];
   /** Opens a tree item, from a line of the blocker list. */
   onOpen: (item: string) => void;
   /** The estimate for the mesh runs use. */
@@ -1221,6 +1257,7 @@ export function SimulationControlPanel({
         </details>
       )}
       {meshWarnings !== null && <MeshWarningsBox warnings={meshWarnings} />}
+      {warnings.length > 0 && <RunWarnings warnings={warnings} onOpen={onOpen} />}
       <button
         type="button"
         onClick={() => factor !== null && onRun(factor)}

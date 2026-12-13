@@ -1832,6 +1832,120 @@ describe("run", () => {
     expect(settings().queryByRole("region", { name: "Mesh quality warnings" })).toBeNull();
   });
 
+  // Bodies meshed without proximity capture (M20.29, ADR-254; M20.25's record on the body): the
+  // user is told above the Run button and in Messages, in both modes, and nothing waits for it.
+  function withProximity(code: "proximity_off" | "narrow_gaps_left_out"): MeshView["quality"] {
+    return {
+      shapeMin: 0.2,
+      shapeMean: 0.7,
+      shapeHistogram: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      jacobianMin: 0.9,
+      gate: { verdict: "pass", failedElements: 0, warnedElements: 0, rules: [] },
+      bodies: [{ tag: 1, element: "C3D10", elements: 4000, proximity: { code, text: "Proximity capture off: sized across the whole faces around its 12 narrow gaps." } }],
+    };
+  }
+  const THIN_WALLS =
+    "To keep the mesh under its limit of elements, Body 1 was meshed without proximity capture, the setting that puts elements across thin walls " +
+    "and narrow gaps. Its thin walls may have only one element across them, and with one element across a wall the results there can be well off, " +
+    "most of all where the wall bends. To refine a wall, add a Face size on its faces on the Mesh tab (half the wall's thickness gives about two " +
+    "elements across) and generate the mesh again. The Statistics tab at the bottom of the screen gives the reason for each body.";
+
+  for (const mode of ["advanced", "simple"] as const) {
+    it(`warns of bodies meshed without proximity capture above Run and in Messages, and runs without a tick, in ${mode} mode (M20.29)`, async () => {
+      const fetchMock = serve(
+        routes([simulation(supported)], {
+          "GET /api/profile": {
+            status: 200,
+            json: {
+              profile: {
+                id: "a",
+                login: "alice",
+                name: "Alice",
+                email: null,
+                picture: null,
+                defaultUnitSystem: "metric-mm",
+                titleBlock: { preparedBy: "", checkedBy: "", approvedBy: "" },
+                firstRunSeenAt: "2026-10-14T12:00:00.000Z",
+                signIn: "password",
+                createdAt: "2026-10-14T12:00:00.000Z",
+                interfaceMode: mode,
+              },
+            },
+          },
+          "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality: withProximity("proximity_off") }) }] } },
+          "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+          "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+        }),
+      );
+      render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+      const radio = within(settings().getByRole("group", { name: "Interface mode" })).getByRole("radio", { name: mode === "simple" ? "Simple" : "Advanced" });
+      await waitFor(() => expect((radio as HTMLInputElement).checked).toBe(true));
+      const warnings = within(await settings().findByRole("region", { name: "Warnings" }));
+      expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual([`${THIN_WALLS} Open the mesh`]);
+      // It is not the quality gate's: no box to tick, nothing stops the run.
+      expect(settings().queryByRole("region", { name: "Mesh quality warnings" })).toBeNull();
+      expect(settings().queryByRole("checkbox")).toBeNull();
+      expect(settings().queryByLabelText("Before running")).toBeNull();
+      // In Messages as a Warning of the pre-run checks, and the mesh's row carries the orange outline.
+      const status = within(screen.getByRole("contentinfo", { name: "Status" }));
+      await waitFor(() => expect(status.getByRole("button", { name: /^Messages: / }).getAttribute("aria-label")).toBe("Messages: 1 warning"));
+      expect(tree().getByRole("button", { name: /^Mesh 1, / }).classList.contains("tree-row-warned")).toBe(true);
+      fireEvent.click(status.getByRole("button", { name: /^Messages: / }));
+      const row = within(within(screen.getByRole("region", { name: "Dock" })).getByRole("table", { name: "Messages" })).getAllByRole("row")[1] as HTMLElement;
+      expect(row.textContent).toBe(`Warnings${THIN_WALLS}Pre-run checkGo to object`);
+      // Run starts at once, and asks the API with no acknowledgement.
+      const button = settings().getByRole("button", { name: "Run" });
+      expect(button).toHaveProperty("disabled", false);
+      fireEvent.click(button);
+      expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
+      const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3 });
+    });
+  }
+
+  it("opens the mesh from the Warning (M20.29)", async () => {
+    serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality: withProximity("proximity_off") }) }] } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    fireEvent.click(within(await settings().findByRole("region", { name: "Warnings" })).getByRole("button", { name: "Open the mesh" }));
+    expect(await settings().findByRole("button", { name: "Generate mesh again" })).toBeTruthy();
+  });
+
+  it("does not warn for a body that only lost its narrowest gaps, or for a mesh the settings have moved on from (M20.29)", async () => {
+    serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality: withProximity("narrow_gaps_left_out") }) }] } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    expect(await settings().findByRole("button", { name: "Run" })).toHaveProperty("disabled", false);
+    expect(settings().queryByRole("region", { name: "Warnings" })).toBeNull();
+    cleanup();
+
+    // A mesh made at another size is not the one a run would use: the run is stopped until the
+    // mesh is made again, and the old mesh's Warning is not shown.
+    serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": {
+          status: 200,
+          json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ size: { value: 9, unit: "mm" }, quality: withProximity("proximity_off") }) }] },
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    expect(within(await settings().findByLabelText("Before running")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "The mesh settings changed after the mesh was made. Generate the mesh again.",
+    ]);
+    expect(settings().queryByRole("region", { name: "Warnings" })).toBeNull();
+  });
+
   it("runs with the stop limit the user sets, and refuses one out of range (M8.3)", async () => {
     const slow: RunEstimate = { ...ESTIMATE, seconds: 112 };
     const fetchMock = serve(
