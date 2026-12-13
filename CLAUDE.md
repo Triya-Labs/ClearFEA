@@ -122,6 +122,13 @@ make corpus      the engine corpus tier (M20.1a, ADR-213; M20.1b, ADR-241): the 
 make pilot       the tier's 62 pilot models, fetched by pinned hash into PILOT_MODELS (never committed),
                  through the adapter and through the engine alone with its own deck and CalculiX (the
                  pilot figure), held to the baseline; hours, needs ccx (the phase-end run does it)
+make families    the families of generated parts (M20.18a, ADR-258): the parts of FAMILIES_SET (quick, 68
+                 parts: both ends and the middle of every sweep; standard, 196; full, 346, by hand only)
+                 written twice and compared byte for byte, then written into FAMILIES_OUT (never
+                 committed) and each through ClearFEA's own import and mesh jobs, stopped at 120 s and
+                 300 s, and judged against its truth and its expected outcome; results.md/results.json in
+                 FAMILIES_OUT (FAMILIES_JOBS parts side by side, default 3; no Docker, no ccx; about a
+                 quarter of an hour for quick, three quarters of an hour for standard on four processors)
 make lint        lint only (Biome for TypeScript, ruff for Python)
 make format      format Python code with ruff
 make spec        regenerate TypeScript types and Pydantic models from packages/spec/schemas

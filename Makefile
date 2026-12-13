@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Single entry point for ClearFEA.
 
-.PHONY: help dev install install-ts install-py spec spec-check test test-ts test-py lint format clean worker-image verify e2e kill-check corpus pilot
+.PHONY: help dev install install-ts install-py spec spec-check test test-ts test-py lint format clean worker-image verify e2e kill-check corpus pilot families
 
 help:
 	@echo "make install   install TypeScript (pnpm) and Python (uv) dependencies"
@@ -13,6 +13,7 @@ help:
 	@echo "make kill-check  kill a solve container from outside and check its job is re-queued and finishes"
 	@echo "make corpus    the corpus tier: the engine's tests and the corpus through the adapter, held to its baseline (CORPUS_OUT=dir)"
 	@echo "make pilot     the corpus tier's pilot models, fetched, through the adapter and the engine alone (hours)"
+	@echo "make families  generated part families through the import and mesh jobs, judged (FAMILIES_SET=quick|standard|full, FAMILIES_OUT=dir, FAMILIES_JOBS=n)"
 	@echo "make lint      lint only"
 	@echo "make format    format Python code"
 	@echo "make clean     remove installed dependencies and caches"
@@ -127,3 +128,19 @@ pilot:
 comma := ,
 worker-image:
 	docker build $(if $(BUILD_CA),--secret id=extra_ca$(comma)src=$(BUILD_CA)) --build-arg CLEARFEA_COMMIT=$$(git describe --always --dirty) --build-context spec=packages/spec -t clearfea-worker worker
+
+# The families of generated parts (M20.18a, ADR-239): the parts of FAMILIES_SET (quick, 68
+# parts: both ends and the middle of every sweep; standard, 196; full, every step, 346, by
+# hand only) are written twice and compared, byte for byte, then written into FAMILIES_OUT
+# (default: a temporary folder it names; never commit them) and each goes through ClearFEA's own
+# import job and mesh job, stopped at 120 s and 300 s, and is judged against its truth and its
+# expected outcome. FAMILIES_JOBS parts run side by side. No Docker and no CalculiX.
+FAMILIES_SET ?= quick
+FAMILIES_JOBS ?= 3
+
+families:
+	@out=$$(realpath -m "$${FAMILIES_OUT:-$$(mktemp -d -t clearfea-families-XXXXXX)}"); \
+	(cd verification && uv run --project ../worker --locked python -m families \
+	  --set $(FAMILIES_SET) --check) || exit 1; \
+	cd verification && uv run --project ../worker --locked python -m harness.families \
+	  --set $(FAMILIES_SET) --jobs $(FAMILIES_JOBS) --out "$$out"
