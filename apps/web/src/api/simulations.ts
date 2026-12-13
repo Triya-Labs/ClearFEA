@@ -36,9 +36,17 @@ export async function renameSimulation(id: string, name: string): Promise<ApiRes
   return result.kind === "ok" ? { kind: "ok", value: result.value.simulation } : result;
 }
 
-/** Creates a simulation with an empty spec. From then on the geometry's unit is locked. */
-export async function createSimulation(geometryId: string, name: string): Promise<ApiResult<SimulationView>> {
-  const result = await apiRequest("POST", "/api/simulations", validateSimulationResponse, { geometryId, name });
+/**
+ * Creates a simulation with an empty spec. From then on the geometry's unit is locked. It is set up
+ * on `preparationId`, a preparation of the geometry (M20.22, ADR-243), or on its first without one.
+ */
+export async function createSimulation(
+  geometryId: string,
+  name: string,
+  preparationId?: string,
+): Promise<ApiResult<SimulationView>> {
+  const body = preparationId === undefined ? { geometryId, name } : { geometryId, name, preparationId };
+  const result = await apiRequest("POST", "/api/simulations", validateSimulationResponse, body);
   return result.kind === "ok" ? { kind: "ok", value: result.value.simulation } : result;
 }
 

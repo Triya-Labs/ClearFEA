@@ -173,7 +173,7 @@ def refused(data: Any) -> str:
     return error.value.message
 
 
-def test_version_one_holds_the_ten_kinds() -> None:
+def test_version_one_holds_the_eleven_kinds() -> None:
     assert KINDS == (
         "heal",
         "split",
@@ -185,8 +185,11 @@ def test_version_one_holds_the_ten_kinds() -> None:
         "suppress_body",
         "face_split",
         "scale",
+        "leave_loose_faces",
     )
-    assert AVAILABLE == frozenset({"heal", "split", "imprint", "share_topology", "suppress_body"})
+    assert AVAILABLE == frozenset(
+        {"heal", "split", "imprint", "share_topology", "suppress_body", "leave_loose_faces"}
+    )
 
 
 def test_a_recipe_of_every_available_kind_is_read() -> None:
@@ -685,6 +688,38 @@ def test_a_prepare_job_without_sources_leaves_mappings_out(
     result = jobs.HANDLERS["prepare"](Job(), context)  # type: ignore[arg-type]
     assert "mappings" not in result and result["preview"] is preview
     assert result["steps"][0]["status"] == "applied"
+
+
+def _nullable(schema: dict[str, Any]) -> bool:
+    kinds = schema.get("type")
+    if kinds == "null" or (isinstance(kinds, list) and "null" in kinds):
+        return True
+    return any(_nullable(choice) for choice in schema.get("oneOf", schema.get("anyOf", [])))
+
+
+def test_every_prepare_result_holds_null_only_where_the_schema_allows_it(
+    prepared: dict[str, dict[str, Any]],
+) -> None:
+    """The API fails a job whose result does not meet the schema (invalid_result), and the worker's
+    model gives every optional field a null: an optional field the schema holds no null for must
+    be left out of the job's result (mappings until M20.10c; a step's count of loose faces left
+    out, which failed every recipe on M20.22's own verification run before it was left out)."""
+    schema = json.loads(
+        (Path(__file__).parents[2] / "packages/spec/schemas/prep-recipe.schema.json").read_text()
+    )["$defs"]
+    shapes = {"result": schema["PrepareResult"]["properties"]}
+    shapes["step"] = schema["PrepStepOutcome"]["properties"]
+    for name, made in prepared.items():
+        if "result" not in made:
+            continue
+        result = made["result"]
+        # The job sets mappings itself, or leaves them out (the test above).
+        values = [("result", k, v) for k, v in result.items() if k != "mappings"]
+        values += [("step", key, value) for step in result["steps"] for key, value in step.items()]
+        for shape, key, value in values:
+            assert key in shapes[shape], (name, key)
+            if value is None:
+                assert _nullable(shapes[shape][key]), (name, shape, key)
 
 
 def test_bad_prepare_parameters_fail_as_the_platform_s(tmp_path: Path) -> None:

@@ -1185,6 +1185,7 @@ PREP_STEP_NAMES = {
     "suppress_body": "Suppress body",
     "face_split": "Split faces",
     "scale": "Scale",
+    "leave_loose_faces": "Leave loose faces out",
 }
 
 

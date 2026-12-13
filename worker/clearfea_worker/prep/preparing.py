@@ -33,7 +33,14 @@ from ..spec.prep_recipe_schema import PrepareResult
 from . import allow, child, handover, importing
 from .apply import APPLIED, APPLY_INPUT, MODEL
 from .finish import CLEARFEA_INPUT
-from .recipe import RecipeRefused, check_available, heal_options, read_recipe, to_engine
+from .recipe import (
+    RecipeRefused,
+    check_available,
+    heal_options,
+    leaves_loose_faces,
+    read_recipe,
+    to_engine,
+)
 
 #: ClearFEA's child that applies a recipe's steps.
 APPLY = "clearfea_worker.prep.apply"
@@ -121,14 +128,16 @@ def _result(
 
 
 def document(result: PrepareResult) -> dict[str, Any]:
-    """The job's result as the schema holds it: the display's triangles and a step's interfaces
-    are left out where there are none, the other empty values are null."""
+    """The job's result as the schema holds it: the display's triangles, a step's interfaces and
+    its count of loose faces left out (ADR-243) are left out where there are none, the other
+    empty values are null."""
     data = result.model_dump(mode="json", by_alias=True)
     if data.get("displayTriangles") is None:
         data.pop("displayTriangles", None)
     for step in data["steps"]:
-        if step.get("interfaces") is None:
-            step.pop("interfaces", None)
+        for optional in ("interfaces", "leftOut"):
+            if step.get(optional) is None:
+                step.pop(optional, None)
     return data
 
 
@@ -222,6 +231,7 @@ def prepare_geometry(
                     "facts_path": str(source),
                     "facts_scale": applied["facts_scale"],
                     "changed": applied["changed"],
+                    "loose_left_out": leaves_loose_faces(recipe),
                 },
             }
         ),

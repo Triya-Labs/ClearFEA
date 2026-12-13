@@ -179,12 +179,16 @@ export function useSimulation(
     };
   }, [flush]);
 
-  /** Creates a simulation on the geometry and opens it; returns it, or null when it was refused. */
+  /**
+   * Creates a simulation on the geometry and opens it; returns it, or null when it was refused.
+   * `on`: a preparation of the geometry other than the first to set it up on, with its topology
+   * (the geometry's current one, M20.22); without it, the first, whose topology the geometry's is.
+   */
   const start = useCallback(
-    async (name = NEW_SIMULATION_NAME): Promise<SimulationView | null> => {
+    async (name = NEW_SIMULATION_NAME, on?: { preparationId: string; topology: Topology }): Promise<SimulationView | null> => {
       if (id === null || setup.kind !== "absent") return null;
       setStarting(true);
-      const result = await createSimulation(id, name);
+      const result = await createSimulation(id, name, on?.preparationId);
       setStarting(false);
       const problem = failed(result);
       if (problem !== null || result.kind !== "ok") {
@@ -192,7 +196,7 @@ export function useSimulation(
         return null;
       }
       setStartProblem(undefined);
-      opened(result.value, setup.topology);
+      opened(result.value, on?.topology ?? setup.topology);
       return result.value;
     },
     [id, setup, failed, opened],

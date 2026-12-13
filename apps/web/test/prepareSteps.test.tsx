@@ -31,7 +31,7 @@ import {
   suppressProblem,
   suppressStep,
 } from "../src/geometry/prepSteps";
-import { ImprintPanel, SplitPanel, SuppressedBodyPanel, SuppressPanel } from "../src/geometry/StepPanels";
+import { ImprintPanel, LeaveLooseFacesPanel, SplitPanel, SuppressedBodyPanel, SuppressPanel } from "../src/geometry/StepPanels";
 import { SimulationTree } from "../src/layout/SimulationTree";
 import { SUPPRESSED_NOTE } from "../src/setup/spec";
 
@@ -410,6 +410,35 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
     expect(requests.find((r) => r.key === "POST /api/geometries/g1/preparations")?.body).toEqual({
       recipe: { version: 1, steps: [{ id: "suppress-body-1", kind: "suppress_body", bodies: [BLOCK_TARGET] }] },
     });
+  });
+
+  it("Leave loose faces out: previews the faces it leaves out, the model unchanged, and applies a new preparation (M20.22)", async () => {
+    const step = { id: "leave-loose-faces-1", kind: "leave_loose_faces", removed: { bodies: [], faces: [], edges: [] }, leftOut: 3 };
+    const after = { bodies: 2, faces: 12, edges: 24 };
+    const requests = stubRoutes(job(true, outcome(true, step, after)), job(false, outcome(false, step, after), "p2"));
+    const props = panelProps();
+    render(<LeaveLooseFacesPanel {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    const previewed = await screen.findByRole("region", { name: "Preview" });
+    expect(previewed.textContent).toMatch(/Before2 bodies, 12 faces, 24 edgesAfter2 bodies, 12 faces, 24 edges/);
+    expect(previewed.textContent).toMatch(/Loose faces left out3 faces of the file in no solid/);
+    // Nothing of the model goes, so nothing is offered to show.
+    expect(within(previewed).queryByRole("button", { name: "Show" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await screen.findByText("Preparation 2 · Leave loose faces out");
+    expect(requests.find((r) => r.key === "POST /api/geometries/g1/preparations")?.body).toEqual({
+      recipe: { version: 1, steps: [{ id: "leave-loose-faces-1", kind: "leave_loose_faces" }] },
+    });
+    expect(props.onMade).toHaveBeenCalledWith("p2");
+    expect(screen.getByText(/New simulations are set up on the current preparation/)).toBeTruthy();
+  });
+
+  it("Leave loose faces out: offers nothing more on a preparation that already leaves them out", () => {
+    stubRoutes(null, null);
+    const base = preparation("p2", 2, { version: 1, steps: [{ id: "leave-loose-faces-1", kind: "leave_loose_faces" }] }, true);
+    render(<LeaveLooseFacesPanel {...panelProps({ base })} />);
+    expect(screen.getByText("This preparation already leaves the loose faces out.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("a suppressed body's panel brings it back as a new preparation without its step", async () => {

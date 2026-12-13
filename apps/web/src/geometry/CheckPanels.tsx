@@ -60,10 +60,17 @@ function findingsText(row: CheckRowView): string {
 export function GeometryCheckPanel({
   topology,
   labels,
+  current = null,
   onShow,
   onAction,
 }: {
   topology: Topology;
+  /**
+   * The preparation new simulations are set up on, when it is not the model shown here (the
+   * geometry's current one, M20.22), with why its own check stops a simulation and whether it
+   * leaves the file's loose faces out, or null.
+   */
+  current?: { name: string; shown: string; block: string | null; leavesLoose: boolean } | null;
   /** What each body is called. */
   labels: ReadonlyMap<number, string>;
   /** Shows a finding's bodies, faces and edges in the viewer. */
@@ -73,7 +80,7 @@ export function GeometryCheckPanel({
 }) {
   const units = useSizeUnits();
   const advanced = useMode() === "advanced";
-  const rows = checkRows(topology);
+  const rows = checkRows(topology, current?.leavesLoose ? current.name : null);
   if (rows === null) {
     return (
       <section className="setup-panel geometry-check" aria-label="Check geometry">
@@ -91,7 +98,14 @@ export function GeometryCheckPanel({
   return (
     <section className="setup-panel geometry-check" aria-label="Check geometry">
       <h2 className="pane-title">Check geometry</h2>
-      {block !== null ? (
+      {current !== null && (
+        <p className={current.block === null ? "field-hint" : "form-problem"} role="status" data-current-check="">
+          {current.block === null
+            ? `New simulations are set up on ${current.name}, the current preparation, whose check finds no error: a simulation can be set up on it. The rows below check ${current.shown}.`
+            : `New simulations are set up on ${current.name}, the current preparation. ${current.block} The rows below check ${current.shown}.`}
+        </p>
+      )}
+      {current !== null ? null : block !== null ? (
         <p className="form-problem" role="alert">
           {block}
         </p>
@@ -176,7 +190,7 @@ function CheckRowLine({
         <td>{value ?? findingsText(row)}</td>
         {advanced && <td className="check-threshold">{quantityText(row.threshold, row.quantity, units)}</td>}
       </tr>
-      {(found || row.actions.length > 0 || (advanced && (row.note !== null || row.poles > 0))) && (
+      {(found || row.actions.length > 0 || ((advanced || row.kind === "open_sheet") && row.note !== null) || (advanced && row.poles > 0)) && (
         <tr className="check-detail" data-check-detail={row.kind}>
           <td />
           <td colSpan={advanced ? 3 : 2}>
@@ -201,7 +215,7 @@ function CheckRowLine({
                 out: there is nothing to fix there.
               </p>
             )}
-            {advanced && row.note !== null && <p className="field-hint">{row.note}</p>}
+            {(advanced || row.kind === "open_sheet") && row.note !== null && <p className="field-hint">{row.note}</p>}
             {row.actions.length > 0 && (
               <div className="check-actions">
                 {row.actions.map((action) => (

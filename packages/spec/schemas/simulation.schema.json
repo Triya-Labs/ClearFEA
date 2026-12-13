@@ -937,7 +937,11 @@
       "properties": {
         "geometryId": { "type": "string" },
         "name": { "$ref": "#/$defs/ItemName" },
-        "spec": { "$ref": "#/$defs/SimulationSpec" }
+        "spec": { "$ref": "#/$defs/SimulationSpec" },
+        "preparationId": {
+          "description": "The preparation of the geometry to set the simulation up on, whose tags a spec given here names (SPEC 3.8; M20.22, ADR-243): the workbench sends the geometry's current one. Absent, the first preparation, the model as imported, as before.",
+          "type": "string"
+        }
       }
     },
     "SimulationChange": {

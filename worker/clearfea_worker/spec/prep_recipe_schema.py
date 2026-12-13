@@ -65,9 +65,10 @@ type PrepStepKind = Literal[
     "suppress_body",
     "face_split",
     "scale",
+    "leave_loose_faces",
 ]
 """
-The ten kinds of version 1: the geometry-changing steps of SPEC 3.8 rule 2 and the plane face split and scale of 3.3 (ADR-210 reading 6). Mesh settings are never recipe steps.
+The eleven kinds of version 1: the geometry-changing steps of SPEC 3.8 rule 2 and the plane face split and scale of 3.3 (ADR-210 reading 6), and leaving the file's loose faces out (3.2, ADR-243). Mesh settings are never recipe steps.
 """
 
 
@@ -234,6 +235,19 @@ class ScaleStep(BaseModel):
     factor: Annotated[float, Field(gt=0.0)]
 
 
+class LeaveLooseFacesStep(BaseModel):
+    """
+    Leave the file's loose faces out (SPEC 3.2, ADR-243): the faces of the file that belong to no solid, which the model as imported already lacks, are left out by the user's choice, so the geometry check's open sheet no longer blocks on them. The model is unchanged; a body whose own shell is open still blocks. At most one; it names no target, since the faces it leaves out are in no body of the model.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: StepId
+    kind: Literal["leave_loose_faces"]
+
+
 type PrepStep = (
     HealStep
     | SplitStep
@@ -245,6 +259,7 @@ type PrepStep = (
     | SuppressBodyStep
     | FaceSplitStep
     | ScaleStep
+    | LeaveLooseFacesStep
 )
 
 
@@ -372,7 +387,7 @@ class PrepRemoved(BaseModel):
 
 class PrepStepOutcome(BaseModel):
     """
-    What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another.
+    What a step did, or would do in a preview. status: applied; failed, with the reason in message (a prepare job that is not a preview fails on it); not_reached, after a step that failed. before and after count the model's bodies, faces and edges; volume is the model's total in cubic metres. interfaces: for an imprint, the faces of one body made to match a face of another. leftOut: for leave loose faces, the faces of the file in no solid that it leaves out (the model's own counts do not change).
     """
 
     model_config = ConfigDict(
@@ -389,6 +404,7 @@ class PrepStepOutcome(BaseModel):
     volume_before: Annotated[float | None, Field(alias="volumeBefore")]
     volume_after: Annotated[float | None, Field(alias="volumeAfter")]
     interfaces: Annotated[int | None, Field(ge=0)] = None
+    left_out: Annotated[int | None, Field(alias="leftOut", ge=0)] = None
 
 
 class PrepareResult(BaseModel):

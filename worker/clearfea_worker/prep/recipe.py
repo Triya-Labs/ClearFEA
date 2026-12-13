@@ -8,9 +8,11 @@ step anywhere but first. A recipe is never half-understood. It also finds a step
 model by their fingerprints (the tag is a hint) and translates the recipe into the engine's own
 (``mesh0.prep-recipe`` version 1, SPEC 3.8's last paragraph), for the steps the engine has.
 
-Version 1 holds the ten kinds of ADR-210 reading 6 from the start. Heal, split, imprint and
-suppress body are applied since M20.3b; a kind whose work has not arrived is refused as "not
-available yet" (`check_available`), so the version never changes for it. The engine's kinds that
+Version 1 holds the ten kinds of ADR-210 reading 6 from the start, and an eleventh since M20.22
+(ADR-243): leave loose faces, which leaves the file's faces in no solid out by the user's choice
+and names no target. Heal, split, imprint and suppress body are applied since M20.3b; a kind
+whose work has not arrived is refused as "not available yet" (`check_available`), so the version
+never changes for it. The engine's kinds that
 SPEC 4.12 holds back are refused with the block they arrive with.
 
 Pure: no Gmsh, no engine import.
@@ -31,6 +33,7 @@ from ..spec.prep_recipe_schema import (
     FaceSplitStep,
     HealStep,
     ImprintStep,
+    LeaveLooseFacesStep,
     MergeFacesStep,
     PrepRecipe,
     RecipeTarget,
@@ -55,14 +58,15 @@ STEP_MODELS: dict[str, type[BaseModel]] = {
     "suppress_body": SuppressBodyStep,
     "face_split": FaceSplitStep,
     "scale": ScaleStep,
+    "leave_loose_faces": LeaveLooseFacesStep,
 }
 KINDS: tuple[str, ...] = tuple(STEP_MODELS)
 
 #: The kinds a prepare job applies (M20.3b; share topology since M20.6b). The others are refused
 #: as not available yet, until the task that brings each one: defeature, merge faces and collapse
-#: edges (M20.10i), face split and scale (M20.14).
+#: edges (M20.10i), face split and scale (M20.14). Leave loose faces since M20.22 (ADR-243).
 AVAILABLE: frozenset[str] = frozenset(
-    {"heal", "split", "imprint", "share_topology", "suppress_body"}
+    {"heal", "split", "imprint", "share_topology", "suppress_body", "leave_loose_faces"}
 )
 
 #: How a kind reads in a message.
@@ -77,6 +81,7 @@ WORDS = {
     "suppress_body": "suppress body",
     "face_split": "face split by plane",
     "scale": "scale",
+    "leave_loose_faces": "leave loose faces out",
 }
 
 #: A target's fingerprint finds an entity whose centre is within this fraction of the model's
@@ -213,6 +218,12 @@ def read_recipe(data: Any) -> PrepRecipe:
             "A heal step comes first, once: the healing options apply as the file is read "
             f"({_where(heals[-1])} is a heal step)."
         )
+    loose = [i for i, s in enumerate(read) if isinstance(s, LeaveLooseFacesStep)]
+    if len(loose) > 1:
+        raise RecipeRefused(
+            "Leave loose faces out is one step: the file's loose faces are left out once "
+            f"({_where(loose[-1])} is a second)."
+        )
     try:
         return PrepRecipe.model_validate({"version": VERSION, "steps": read})
     except ValidationError as error:  # every step was read above; kept as a last check
@@ -227,6 +238,11 @@ def check_available(recipe: PrepRecipe) -> None:
                 f"{_where(index, step.kind)}: {WORDS[step.kind]} is not available in the "
                 "workbench yet."
             )
+
+
+def leaves_loose_faces(recipe: PrepRecipe) -> bool:
+    """Whether the recipe leaves the file's loose faces out (ADR-243)."""
+    return any(isinstance(s, LeaveLooseFacesStep) for s in recipe.steps)
 
 
 def heal_options(recipe: PrepRecipe) -> HealingOptions:
@@ -318,8 +334,9 @@ def _signature(target: RecipeTarget, kind: str) -> dict[str, Any]:
 
 def to_engine(recipe: PrepRecipe) -> dict[str, Any]:
     """The engine's recipe (``mesh0.prep-recipe`` version 1, in metres) for the steps it has a
-    kind for. Heal is the engine's import settings, not a step of its recipe; imprint and suppress
-    body are the workbench's own steps (ADR-210 reading 5) and have no engine kind."""
+    kind for. Heal is the engine's import settings, not a step of its recipe; imprint, suppress
+    body and leave loose faces are the workbench's own steps (ADR-210 reading 5, ADR-243) and have
+    no engine kind."""
     steps: list[dict[str, Any]] = []
     for step in recipe.steps:
         if isinstance(step, SplitStep):

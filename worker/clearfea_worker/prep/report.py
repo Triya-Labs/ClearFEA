@@ -97,6 +97,9 @@ class KernelFacts:
     #: Whether a recipe's steps changed the model after the file was read (M20.3b): the
     #: properties the file declares then describe the file, not the model.
     changed: bool = False
+    #: Whether a prepare job's recipe leaves the file's loose faces out (M20.22, ADR-243): the
+    #: open sheet then notes them and blocks on them no more.
+    loose_left_out: bool = False
 
 
 def options_on(options: HealingOptions) -> bool:
@@ -318,25 +321,42 @@ def _invalid_shape(report: Row, model: Model) -> CheckRow:
     return _row("invalid_shape", items, status="partial" if skipped else "checked", note=note)
 
 
-def _left_out(facts: KernelFacts, healing: Healing) -> int:
+def left_out(loose_faces: int, bodies_before: int, faces_before: int, faces_after: int) -> int:
     """Faces of the file in no solid of the model as imported. A file of surfaces only that sewing
     closed into solids used its faces; those sewing did not take are left out, as are the loose
-    faces of a file that has solids."""
-    if healing.before.bodies == 0:
-        return max(0, healing.before.faces - healing.after.faces)
-    return facts.loose_faces
+    faces of a file that has solids (``loose_faces``, the kernel's count). ``*_before`` count the
+    file as the kernel read it, ``faces_after`` the model as healed."""
+    if bodies_before == 0:
+        return max(0, faces_before - faces_after)
+    return loose_faces
+
+
+def _left_out(facts: KernelFacts, healing: Healing) -> int:
+    return left_out(
+        facts.loose_faces, healing.before.bodies, healing.before.faces, healing.after.faces
+    )
 
 
 def _open_sheet(report: Row, facts: KernelFacts, healing: Healing, model: Model) -> CheckRow:
     items = []
+    note = None
     n = _left_out(facts, healing)
-    if n:
+    if n and facts.loose_left_out:
+        # The recipe's step leaves them out by the user's choice (ADR-243): they block nothing.
+        one = n == 1
+        note = (
+            f"{_plural(n, 'face')} of the file {'belongs' if one else 'belong'} to no solid and "
+            f"{'is' if one else 'are'} left out of the model, as the step Leave loose faces out "
+            "chose."
+        )
+    elif n:
         items.append(
             _item(
                 f"{_plural(n, 'face')} of the file {'belongs' if n == 1 else 'belong'} to no "
-                "solid: an open sheet, left out of the model as imported. Close it into a solid in "
-                "your CAD system, or upload the surfaces alone with sewing and making solids "
-                "among the healing options.",
+                "solid: an open sheet, left out of the model as imported. Leave the loose faces "
+                "out to carry on with the solids alone, close the sheet into a solid in your CAD "
+                "system, or upload the surfaces alone with sewing and making solids among the "
+                "healing options.",
             )
         )
     check = (report.get("kernel") or {}).get("check") or {}
@@ -353,7 +373,7 @@ def _open_sheet(report: Row, facts: KernelFacts, healing: Healing, model: Model)
                     bodies=body,
                 )
             )
-    return _row("open_sheet", items)
+    return _row("open_sheet", items, note=note)
 
 
 def _small(report: Row, kinds: tuple[str, ...]) -> list[Row]:
