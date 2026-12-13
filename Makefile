@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Single entry point for ClearFEA.
 
-.PHONY: help dev install spec spec-check test test-ts test-py lint format clean worker-image verify e2e kill-check corpus pilot
+.PHONY: help dev install install-ts install-py spec spec-check test test-ts test-py lint format clean worker-image verify e2e kill-check corpus pilot
 
 help:
 	@echo "make install   install TypeScript (pnpm) and Python (uv) dependencies"
@@ -18,8 +18,12 @@ help:
 	@echo "make clean     remove installed dependencies and caches"
 	@echo "make worker-image  build the worker Docker image (BUILD_CA=file for a proxy CA)"
 
-install:
+install: install-ts install-py
+
+install-ts:
 	pnpm install --frozen-lockfile
+
+install-py:
 	uv sync --directory worker --locked
 
 # BUILD_CA: CA bundle for building the worker image behind a TLS-intercepting proxy (ADR-012).
@@ -34,20 +38,32 @@ spec-check:
 	pnpm --filter @clearfea/spec generate:check
 	packages/spec/scripts/generate-python.sh --check
 
-test: spec-check test-ts test-py
+# The fast tier is two halves that share nothing but the checkout (M20.31, ADR-257): the
+# TypeScript half needs only `make install-ts`, the Python half only `make install-py` and Gmsh's
+# system libraries. `make test` runs one after the other; CI runs each on a machine of its own
+# (.github/workflows/fast.yml), so a check belongs in one of these two targets and nowhere else.
+test: test-ts test-py
 
 test-ts:
+	pnpm --filter @clearfea/spec generate:check
 	pnpm run lint
 	pnpm run typecheck
 	pnpm run test
 
+# The Python tests run on every processor of the machine (pytest-xdist): the worker's file by
+# file, since a file's tests share the models its fixtures import and mesh once, the harness's
+# test by test. Every test runs, as in one process. PYTEST_WORKERS=0 runs them in one process, to
+# step through a test or read its output as it comes; a number sets the count.
+PYTEST_WORKERS ?= auto
+
 test-py:
+	packages/spec/scripts/generate-python.sh --check
 	uv run --directory worker --locked ruff check .
 	uv run --directory worker --locked ruff format --check .
-	uv run --directory worker --locked pytest
+	uv run --directory worker --locked pytest -n $(PYTEST_WORKERS) --dist loadfile --durations=15
 	cd verification && uv run --project ../worker --locked ruff check .
 	cd verification && uv run --project ../worker --locked ruff format --check .
-	cd verification && uv run --project ../worker --locked pytest -q harness/tests
+	cd verification && uv run --project ../worker --locked pytest -q -n $(PYTEST_WORKERS) harness/tests
 
 lint:
 	pnpm run lint
