@@ -16,7 +16,9 @@ from .spec.jobs_schema import FailureCategory
 
 if TYPE_CHECKING:
     from .api import ApiClient
+    from .deck.loads.tie import Tie
     from .spec.prep_recipe_schema import PrepareSource
+    from .spec.simulation_schema import BondNodes
 
 
 class JobFailure(Exception):
@@ -205,11 +207,13 @@ def _without_nulls(value: Any) -> Any:
 def run_prepare(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     """Applies a prep recipe to a geometry (SPEC 3.8 rules 2 to 5; M20.3b, ADR-221): the new
     preparation's topology.json, display.bin and model.brep, or, for a preview, only the answer."""
+    from .geometry.bonds import tolerance_problem
     from .geometry.importer import ImportFailure
     from .prep import allow, child
     from .prep.importing import PlatformFault
     from .prep.preparing import PrepareFailure, document, prepare_geometry
-    from .spec.prep_recipe_schema import PrepareParams
+    from .spec.geometry_schema import Topology
+    from .spec.prep_recipe_schema import FoundBond, PrepareParams
 
     params_in = dict(job.params or {})
     recipe = params_in.get("recipe")
@@ -221,6 +225,10 @@ def run_prepare(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         )
     except ValidationError as error:
         raise JobFailure("platform_fault", "bad_params", f"Prepare parameters: {error}") from None
+    if params.bond_tolerance is not None and not params.preview:
+        raise JobFailure(
+            "platform_fault", "bad_params", "A detection tolerance is for a preview only."
+        )
     files = context.require_files()
     context.set_stage("downloading")
     step = files.download("model.step")
@@ -234,6 +242,7 @@ def run_prepare(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
             preview=params.preview,
             on_event=engine_events(context),
             stopped=context.cancelled.is_set,
+            bond_tolerance=params.bond_tolerance,
         )
     except PrepareFailure as failure:
         raise JobFailure(failure.category, failure.cause, failure.message) from None
@@ -245,6 +254,24 @@ def run_prepare(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         raise JobFailure("platform_fault", "held_back", refused.message) from None
     except child.Stopped:
         raise JobStopped() from None
+    if params.bond_tolerance is not None:
+        # Re-detect (SPEC 7.1, M20.13a): the bonds of the preparation the recipe makes, found at
+        # the asked tolerance. Nothing is uploaded: the API writes them into the setup.
+        assert output.topology_path is not None
+        found = Topology.model_validate_json(output.topology_path.read_text())
+        problem = tolerance_problem(params.bond_tolerance, found.size)
+        if problem is not None:
+            raise JobFailure("user_fault", "bad_tolerance", problem)
+        output.result.bond_tolerance = found.bond_tolerance
+        output.result.bonds = [
+            FoundBond.model_validate(
+                {**bond.model_dump(by_alias=True), "overlap": bond.overlap or 0.0}
+            )
+            for bond in found.bonds or []
+        ]
+        result = document(output.result)
+        result.pop("mappings", None)
+        return result
     result = document(output.result)
     # The schema has no null for mappings: a preview, and a recipe applied without sources, have
     # none, so the field is left out (the API refuses a result that holds null there).
@@ -517,6 +544,25 @@ def run_mesh(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     return mesh_result_json(output.result)
 
 
+def bond_nodes(tied: list["Tie"]) -> list["BondNodes"]:
+    """How each bond's nodes were tied (SPEC 7.1, M20.13a): the run's result lists them, and the
+    unmatched ones are a Warning."""
+    from .spec.simulation_schema import BondNodes as Nodes
+
+    return [
+        Nodes(
+            faces=[tie.bond[0], tie.bond[1]],
+            slave=tie.slave,
+            nodes=tie.nodes,
+            tied=tie.tied,
+            held=tie.held,
+            shared=tie.shared,
+            unmatched=tie.off,
+        )
+        for tie in tied
+    ]
+
+
 def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     """Solves a run: deck from the frozen spec and the mesh, CalculiX, results (M1.8), and the
     viewer's surface and field files (M1.9) and the fields at every node for cut planes (M3.4)."""
@@ -544,8 +590,9 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         raise JobFailure("platform_fault", "bad_mesh", f"mesh.bin: {error}") from None
     context.check_stopped()
     context.set_stage("writing input")
+    tied: list[Tie] = []
     try:
-        deck_text = generate_deck(params.spec, mesh)
+        deck_text = generate_deck(params.spec, mesh, ties_out=tied)
     except DeckError as error:
         raise JobFailure("user_fault", "setup_invalid", str(error)) from None
     except UnsupportedElements as error:
@@ -554,6 +601,15 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
         # anything runs, as no fault of the user's (the mesh job writes 20-node hexahedra only,
         # M20.8a).
         raise JobFailure("platform_fault", "unsupported_elements", str(error)) from None
+    bonds = bond_nodes(tied)
+    for bond in bonds:
+        if bond.unmatched:
+            # SPEC 7.1: the count of unmatched slave nodes, reported as a Warning (M20.13a).
+            context.log(
+                f"[ClearFEA] Warning: bond of faces {bond.faces[0]} and {bond.faces[1]}: "
+                f"{bond.unmatched} of the {bond.nodes} nodes of face {bond.slave} are farther "
+                "from the other face than the detection tolerance and are not tied.\n"
+            )
     work = files.workdir / "solve"
     work.mkdir()
     deck = work / "job.inp"
@@ -644,6 +700,8 @@ def run_solve(job: ClaimedJob, context: JobContext) -> dict[str, Any]:
     files.upload("fields.bin", viewer.fields_path)
     files.upload("nodes.bin", viewer.nodes_path)
     result.solver = solver
+    if bonds:
+        result.bonds = bonds
     # Optional parts of the summary (the safety factor) are left out when absent, not null.
     return result.model_dump(mode="json", by_alias=True, exclude_none=True)
 

@@ -266,6 +266,10 @@ export interface PrepareParams {
   recipe: PrepRecipe;
   preview: boolean;
   /**
+   * Metres: Re-detect (SPEC 7.1, M20.13a). The preview runs the whole recipe as an applied one would, finds the bonds of the preparation it makes at this detection tolerance and answers them (PrepareResult bonds); nothing is stored. Only with preview.
+   */
+  bondTolerance?: number;
+  /**
    * For an applied recipe (M20.3d, ADR-228): the geometry's preparations the new one is mapped from, the ones its simulations are set up on when the job is queued. The job reads the topology of the nth as source-n.json and writes its mapping to the new preparation as mapping-n.json. Absent for a preview and in jobs queued before M20.3d, which map nothing.
    *
    * @maxItems 100
@@ -392,6 +396,35 @@ export interface PrepareResult {
    * For an applied recipe given sources (M20.3d): the mapping from each, counted, in the order of the sources.
    */
   mappings?: MappingSummary[];
+  /**
+   * For Re-detect (M20.13a): the detection tolerance asked, in metres.
+   */
+  bondTolerance?: number;
+  /**
+   * For Re-detect (M20.13a): the candidate bonds of the preparation found at bondTolerance, as topology.json's bonds (geometry.schema.json TopologyBond), sorted by face tags.
+   */
+  bonds?: FoundBond[];
+}
+/**
+ * A candidate bond Re-detect found (M20.13a): its two faces (smaller tag first), their bodies, the area in square metres over which they lie within the tolerance, and the largest gap and overlap over it in metres. topology.json's TopologyBond, repeated for the job's answer.
+ *
+ * This interface was referenced by `PrepRecipes`'s JSON-Schema
+ * via the `definition` "FoundBond".
+ */
+export interface FoundBond {
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  faces: [number, number];
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  bodies: [number, number];
+  area: number;
+  gap: number;
+  overlap: number;
 }
 /**
  * Body of POST /api/geometries/{id}/preparations (apply) and /preparations/preview (M20.3c): the whole recipe of the new preparation, applied to the geometry's file as uploaded. Without a heal step it takes the geometry's import's healing options as its first step, so a file healed at import is healed the same way.
@@ -484,6 +517,7 @@ export const validatePrepCounts = validator<PrepCounts>(schema, "PrepCounts");
 export const validatePrepRemoved = validator<PrepRemoved>(schema, "PrepRemoved");
 export const validatePrepStepOutcome = validator<PrepStepOutcome>(schema, "PrepStepOutcome");
 export const validatePrepareResult = validator<PrepareResult>(schema, "PrepareResult");
+export const validateFoundBond = validator<FoundBond>(schema, "FoundBond");
 export const validatePrepareRequest = validator<PrepareRequest>(schema, "PrepareRequest");
 export const validateMakeCurrentRequest = validator<MakeCurrentRequest>(schema, "MakeCurrentRequest");
 export const validateNamePreparationRequest = validator<NamePreparationRequest>(schema, "NamePreparationRequest");

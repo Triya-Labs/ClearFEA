@@ -11,6 +11,11 @@ not on the chord) are all within the tolerance of the other face's surface, and 
 part that the other face's triangles cover, clipped exactly in its plane (ADR-215). Both faces
 are measured and the larger area kept. Faces that meet only along an edge, a line or at a point
 have no triangle wholly within the tolerance and are not bonds.
+
+The tolerance is SPEC 7.1's detection tolerance, 0.1 mm unless the user re-detects with another
+(M20.13a, ADR-249). Each pair says how its faces lie: the largest gap where one face stands off
+the other's body, and the largest overlap where it lies inside it (a penetration), each measured
+at the points of the area found, classified by the other body's own solid.
 """
 
 import math
@@ -20,18 +25,43 @@ from types import ModuleType
 from ..spec.geometry_schema import TopologyBond, TopologyFace
 from .display import FacePatch
 
-#: The bond tolerance as a fraction of the model's bounding box diagonal: 0.03 mm on a 300 mm
-#: model, well above the 1e-7 m to which CAD systems place mated faces, well below any
-#: clearance modelled on purpose.
-BOND_TOLERANCE_FRACTION = 1e-4
+#: SPEC 7.1's detection tolerance, in metres: 0.1 mm, SpaceClaim's and Ansys's default, well
+#: above the 1e-7 m to which CAD systems place mated faces (M20.13a, ADR-249). Before M20.13a it
+#: was 1e-4 of the model's diagonal (0.03 mm on a 300 mm model).
+DEFAULT_TOLERANCE = 1e-4
+#: A model under 20 mm across gets this fraction of its diagonal instead, so the default stays
+#: well under TOLERANCE_LIMIT on the smallest parts.
+SMALL_MODEL_FRACTION = 0.005
+#: A detection tolerance from this fraction of the model's diagonal on is refused: it would take
+#: faces of the bodies' own features for bonds. The same limit as an imprint's tolerance.
+TOLERANCE_LIMIT = 0.01
+#: A point of a face this close to the other face, as a fraction of the tolerance, is on it: it
+#: counts as neither a gap nor an overlap.
+ON_FACE_FRACTION = 1e-3
+#: Points classified inside or outside the other body per pair, the farthest first.
+SIDE_SAMPLES = 64
 #: A pair touching over less than this fraction of the smaller face is a line or point contact
 #: (a cylinder lying on a plane), not a bond.
 MIN_AREA_FRACTION = 0.01
 
 
 def bond_tolerance(size: float) -> float:
-    """The bond tolerance in metres for a model whose bounding box diagonal is ``size``."""
-    return size * BOND_TOLERANCE_FRACTION
+    """The default detection tolerance in metres for a model whose bounding box diagonal is
+    ``size``: 0.1 mm, less on a model under 20 mm across."""
+    return min(DEFAULT_TOLERANCE, size * SMALL_MODEL_FRACTION)
+
+
+def tolerance_problem(tolerance: float, size: float) -> str | None:
+    """Why a detection tolerance (metres) cannot be used on a model ``size`` across, or None."""
+    if not math.isfinite(tolerance) or tolerance <= 0:
+        return "The detection tolerance must be greater than zero."
+    if tolerance >= TOLERANCE_LIMIT * size:
+        return (
+            f"The detection tolerance is too large for this model: it must be under "
+            f"{TOLERANCE_LIMIT:.0%} of the model's size (the diagonal of its box), or faces of "
+            "the bodies' own features would be taken for bonds. Lower it."
+        )
+    return None
 
 
 def boxes_meet(a: Sequence[float], b: Sequence[float], tolerance: float) -> bool:
@@ -196,8 +226,9 @@ def _contact(
     other_patch: FacePatch,
     area: float,
     tolerance: float,
-) -> tuple[float, float]:
-    """Area of ``face`` within ``tolerance`` of ``other`` and the largest distance over it.
+) -> tuple[float, float, list[tuple[float, list[float]]]]:
+    """Area of ``face`` within ``tolerance`` of ``other``, the largest distance over it, and the
+    points that distance was measured at (each with its distance to ``other``).
 
     A triangle of the face takes part when its three vertices (which lie on the face) and its
     centroid (moved onto the face) are all within the tolerance of the other face's surface;
@@ -212,7 +243,7 @@ def _contact(
     areas = triangle_areas(patch)
     total = sum(areas)
     if total <= 0 or not other_patch.triangles:
-        return 0.0, 0.0
+        return 0.0, 0.0, []
     near, _ = _distances(gmsh, other, [float(c) for c in patch.positions])
     chord = [float(c) for c in triangle_centroids(patch)]
     on_face, _ = gmsh.model.getClosestPoint(2, face, chord)
@@ -232,6 +263,8 @@ def _contact(
     mine = _corners(patch)
     touching = 0.0
     gap = 0.0
+    points: dict[int, tuple[float, list[float]]] = {}
+    positions = [float(c) for c in patch.positions]
     for k, weight in enumerate(areas):
         worst = max(*(near[t[3 * k + j]] for j in range(3)), middle[k])
         if worst > tolerance or weight <= 0:
@@ -266,8 +299,37 @@ def _contact(
         if covered > 0:
             touching += min(covered, weight)
             gap = max(gap, worst)
+            for j in range(3):
+                v = t[3 * k + j]
+                points[v] = (near[v], positions[3 * v : 3 * v + 3])
+            points[-1 - k] = (middle[k], on_face[3 * k : 3 * k + 3])
     # Scale from the flat triangles to the face's own area.
-    return touching * area / total, gap
+    return touching * area / total, gap, list(points.values())
+
+
+def sides(
+    gmsh: ModuleType,
+    body: int,
+    points: Sequence[tuple[float, Sequence[float]]],
+    tolerance: float,
+) -> tuple[float, float]:
+    """The largest gap and the largest overlap of ``points`` (each with its distance to a face of
+    ``body``) against ``body``: a point inside the body's solid lies that deep in it (a
+    penetration), one outside stands that far off. Points within ON_FACE_FRACTION of the tolerance
+    are on the face; of the others the SIDE_SAMPLES farthest are classified, which is where the
+    largest of each lies unless the faces both cross and stand apart over many points."""
+    on_face = ON_FACE_FRACTION * tolerance
+    off = sorted((p for p in points if p[0] > on_face), key=lambda p: -p[0])
+    gap = overlap = 0.0
+    for distance, point in off[:SIDE_SAMPLES]:
+        if gap > 0 and overlap > 0:
+            break
+        inside = gmsh.model.isInside(3, body, [float(c) for c in point]) > 0
+        if inside and overlap == 0:
+            overlap = distance
+        elif not inside and gap == 0:
+            gap = distance
+    return gap, overlap
 
 
 def detect_bonds(
@@ -288,19 +350,24 @@ def detect_bonds(
         if gmsh.model.occ.getDistance(2, a, 2, b)[0] > tolerance:
             continue
         fa, fb = by_tag[a], by_tag[b]
-        area_ab, gap_ab = _contact(gmsh, a, b, patch[a], patch[b], fa.area, tolerance)
-        area_ba, gap_ba = _contact(gmsh, b, a, patch[b], patch[a], fb.area, tolerance)
+        area_ab, _, points_ab = _contact(gmsh, a, b, patch[a], patch[b], fa.area, tolerance)
+        area_ba, _, points_ba = _contact(gmsh, b, a, patch[b], patch[a], fb.area, tolerance)
         # The larger sample, never more than the smaller face (chords make a curved face's
         # triangles a little smaller than the face).
         area = min(max(area_ab, area_ba), fa.area, fb.area)
         if area <= 0 or area < MIN_AREA_FRACTION * min(fa.area, fb.area):
             continue
+        # Each face's points against the other face's body: a point of one face inside the
+        # other body is a penetration, one outside a gap.
+        gap_ab, overlap_ab = sides(gmsh, fb.bodies[0], points_ab, tolerance)
+        gap_ba, overlap_ba = sides(gmsh, fa.bodies[0], points_ba, tolerance)
         bonds.append(
             TopologyBond(
                 faces=[a, b],
                 bodies=[fa.bodies[0], fb.bodies[0]],
                 area=area,
                 gap=max(gap_ab, gap_ba),
+                overlap=max(overlap_ab, overlap_ba),
             )
         )
     return bonds

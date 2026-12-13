@@ -279,7 +279,9 @@ def finish(job_dir: Path) -> dict[str, Any]:
             phase="bonds",
             message="Finding touching faces of different bodies",
         )
-        topo.bond_tolerance = bond_tolerance(topo.size)
+        # SPEC 7.1's detection tolerance: the default, or the one Re-detect asks (M20.13a).
+        asked = ours.get("bond_tolerance")
+        topo.bond_tolerance = float(asked) if asked is not None else bond_tolerance(topo.size)
         topo.bonds = detect_bonds(gmsh, topo.faces, ordered, topo.bond_tolerance)
     finally:
         gmsh.finalize()

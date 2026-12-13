@@ -85,7 +85,7 @@ from .loads.heat import (
     radiations,
 )
 from .loads.thermal import expansions, stress_free_temperature, temperature_change
-from .loads.tie import Equation, body_groups, ties
+from .loads.tie import Equation, Tie, body_groups, ties
 from .materials import Property, Table, expansion_reference, poisson, positive, rows, table
 
 #: Version of the deck layout below. Bump it when the text for the same inputs changes.
@@ -468,6 +468,8 @@ class _Parts:
     comments: list[str] = field(default_factory=list)
     prelude: list[str] = field(default_factory=list)
     step: list[str] = field(default_factory=list)
+    #: The step's bonds as tied (loads/tie.py), for the run's report of unmatched nodes (M20.13a).
+    ties: list[Tie] = field(default_factory=list)
 
 
 def _deck(
@@ -567,6 +569,7 @@ def _heat_parts(
         )
 
     parts = _Parts()
+    parts.ties = heat_ties
     out = parts.sets
     for j, item in enumerate(held):
         load, entered = item.load, item.load.temperature
@@ -756,6 +759,7 @@ def generate_deck(
     *,
     solver: str | None = None,
     full_integration_bodies: Collection[int] | None = None,
+    ties_out: list[Tie] | None = None,
 ) -> str:
     """CalculiX input for the analysis of ``spec`` on ``mesh``: linear static, steady-state
     thermal (M5.1), thermal stress (M5.4): a heat transfer step, then a static step on the
@@ -773,7 +777,24 @@ def generate_deck(
     loads CalculiX integrates on an 8-node face with the element's own rule as it does a
     pressure, and bonds since M20.6a (ADR-219); an 8-node hexahedron (none at launch, ADR-210
     reading 1) raises UnsupportedElements.
+
+    ``ties_out``, when given, receives the bonds as tied (M20.13a): the static or frequency step's
+    ties, or the heat transfer step's in a steady-state thermal analysis, whose unmatched nodes
+    the run reports.
     """
+    parts = _step_parts(spec, mesh, solver, full_integration_bodies)
+    if ties_out is not None:
+        ties_out.extend(parts[3][-1].ties)
+    return _deck(*parts)
+
+
+def _step_parts(
+    spec: SimulationSpec,
+    mesh: VolumeMesh,
+    solver: str | None,
+    full_integration_bodies: Collection[int] | None,
+) -> tuple[SimulationSpec, VolumeMesh, list[tuple[int, int, str]], list[_Parts], Collection[int]]:
+    """generate_deck's arguments for ``_deck``: the bodies and each step's parts, in order."""
     check_element_types(mesh)
     full = (
         full_integration(spec)
@@ -786,7 +807,7 @@ def generate_deck(
         raise DeckError(f"Unknown equation solver '{solver}'.")
     if spec.analysis == "steady_thermal":
         bodies = _materials(spec, mesh)
-        return _deck(spec, mesh, bodies, [_heat_parts(spec, mesh, bodies, solver)], full)
+        return spec, mesh, bodies, [_heat_parts(spec, mesh, bodies, solver)], full
     if spec.analysis == "thermal_stress":
         # The static step's thermal strain is the expansion times the solved temperature minus
         # every node's initial temperature, so the nodes start at the stress-free temperature
@@ -796,7 +817,7 @@ def generate_deck(
         static = _static_parts(spec, mesh, solver)
         bodies = _materials(spec, mesh)
         heat = _heat_parts(spec, mesh, bodies, solver, initial=reference)
-        return _deck(spec, mesh, bodies, [heat, static], full)
+        return spec, mesh, bodies, [heat, static], full
     if spec.analysis == "modal":
         # CalculiX refuses its iterative solvers on a frequency step (ADR-070), and its PaStiX
         # interface corrupts memory there and stops on about one run in three (ADR-072).
@@ -812,11 +833,11 @@ def generate_deck(
                 "the equation solver."
             )
         modal = _static_parts(spec, mesh, solver)
-        return _deck(spec, mesh, _materials(spec, mesh), [modal], full)
+        return spec, mesh, _materials(spec, mesh), [modal], full
     if spec.analysis != "linear_static":
         raise DeckError(f"Analysis type '{spec.analysis}' is not supported.")
     static = _static_parts(spec, mesh, solver)
-    return _deck(spec, mesh, _materials(spec, mesh), [static], full)
+    return spec, mesh, _materials(spec, mesh), [static], full
 
 
 def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts:
@@ -900,6 +921,7 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
     normals = {} if fixed_only else frictionless_normals(spec, mesh)
 
     parts = _Parts()
+    parts.ties = tie_list
     out = parts.sets
     support_sets = support_set_names(spec)
     fixed_nodes: set[int] = set()

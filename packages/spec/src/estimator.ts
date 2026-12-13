@@ -239,8 +239,11 @@ export function elementLimitProblem(
     .filter((other) => maxElements(other, order, kind, estimator) >= elements)
     .map((other) => `${SOLVER_LABELS[other]} (up to ${count(maxElements(other, order, kind, estimator))})`);
   const otherOrder: ElementOrder = order === 2 ? 1 : 2;
+  // 4-node elements only for a steady-state thermal run: a structural one refuses them (M20.13a).
   const switchOrder =
-    order === 2 && maxElements(solver, otherOrder, kind, estimator) > limit ? ", use 4-node elements" : "";
+    order === 2 && kind.analysis === "steady_thermal" && maxElements(solver, otherOrder, kind, estimator) > limit
+      ? ", use 4-node elements"
+      : "";
   const choose = larger.length > 0 ? `, or choose a solver that takes it: ${larger.join(", ")}` : "";
   const modal = kind.analysis === "modal" ? ` in a modal analysis of up to ${MAX_MODES} modes` : "";
   return (

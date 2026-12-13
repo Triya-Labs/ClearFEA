@@ -324,9 +324,13 @@ export interface TopologyBond {
    */
   area: number;
   /**
-   * Largest distance between the faces over that area, in metres; at most bondTolerance.
+   * Largest distance between the faces over that area, in metres; at most bondTolerance. Since M20.13a only where a point of one face stands off the other face's body; before, wherever.
    */
   gap: number;
+  /**
+   * Largest depth, in metres, at which a point of one face lies inside the other face's body over that area: a penetration (SPEC 7.1, M20.13a). 0 where the faces do not cross; absent in topologies written before M20.13a.
+   */
+  overlap?: number;
 }
 /**
  * A body's sweep class, the engine's geometric verdict on the body as imported (SPEC 4.10, M20.2b). Whether a source face meshes well enough is the mesh job's second verdict.
@@ -524,7 +528,7 @@ export interface Topology {
   bodies: TopologyBody[];
   faces: TopologyFace[];
   /**
-   * Metres: faces of different bodies closer than this over an area are candidate bonds (M4.2). Absent for geometries imported before M4.2.
+   * Metres: faces of different bodies closer than this over an area are candidate bonds (M4.2). SPEC 7.1's detection tolerance: 0.1 mm, or half a percent of the model's size when that is less, since M20.13a (1e-4 of the size before). Absent for geometries imported before M4.2.
    */
   bondTolerance?: number;
   /**

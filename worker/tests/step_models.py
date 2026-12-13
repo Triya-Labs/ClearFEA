@@ -65,6 +65,15 @@ def _write(path: Path, build: str) -> Path:
             # Two 20 x 20 mm faces 0.5 mm apart: a clearance, not a bond.
             occ.addBox(0, 0, 0, 50, 20, 20)
             occ.addBox(50.5, 0, 0, 30, 20, 20)
+        elif build == "blocks_overlapping":
+            # Re-detect (M20.13a): the lug reaches 0.05 mm into the base, a penetration.
+            occ.addBox(0, 0, 0, 50, 20, 20)
+            occ.addBox(49.95, 0, 0, 30, 20, 20)
+        elif build == "small_block_with_gap":
+            # A 20 x 20 mm block 0.05 mm above a 100 x 100 mm plate: its nodes over the plate's
+            # face and the plate's around it, for the nodes a bond leaves unmatched (M20.13a).
+            occ.addBox(0, 0, 0, 100, 100, 10)
+            occ.addBox(40, 40, 10.05, 20, 20, 10)
         elif build == "pin_in_hole":
             # A 20 mm pin, 40 mm long, through a 20 mm hole in a 60 x 60 x 20 mm block.
             block = occ.addBox(-30, -30, 0, 60, 60, 20)
@@ -169,7 +178,8 @@ def two_blocks(path: Path, names: tuple[str, str, str] | None = None) -> Path:
 def bond_model(path: Path, build: str) -> Path:
     """A multi-body model for bond detection (M4.2): ``block_on_plate``, ``blocks_with_gap``,
     ``pin_in_hole``, ``pad_on_shell``, ``cylinder_on_plate``, ``lap_joint_5``, ``lap_joint_10``,
-    ``rings`` or ``pad_over_disc`` (the last four M20.2a's)."""
+    ``rings`` or ``pad_over_disc`` (M20.2a's), ``blocks_overlapping`` or
+    ``small_block_with_gap`` (M20.13a's)."""
     return _write(path, build)
 
 

@@ -14,6 +14,7 @@ import {
   analysisKinds,
   analysisLoads,
   bodyLabels,
+  bondCandidates,
   bondKey,
   displacementAxes,
   faceHeatConflicts,
@@ -62,7 +63,7 @@ function bodyName(tag: number, labels: Map<number, string>): string {
 
 /** The bodies a bond the user removed would join. */
 function removedBondBodies(spec: SimulationSpec, topology: TopologyTags): Set<number> {
-  const candidates = new Map((topology.bonds ?? []).map((b) => [bondKey(b.faces), b.bodies]));
+  const candidates = bondCandidates(spec, topology);
   return new Set(
     specBonds(spec, topology)
       .filter((b) => b.status === "removed")
@@ -279,6 +280,23 @@ function modalProblems(spec: SimulationSpec, add: (item: string, message: string
 }
 
 /**
+ * SPEC 4.1, 5 and 10.5 row 10 (M20.13a, ADR-249): first-order elements (C3D4) are blocked for a
+ * structural run, a linear static, modal or thermal stress analysis, and allowed for a pure
+ * steady-state thermal one. Null when the setup may run on its element order. The verification
+ * harness alone still runs first-order meshes (V-26, ADR-172); the API decides that. The pre-run
+ * list gives it under the item "mesh".
+ */
+export function firstOrderProblem(spec: Pick<SimulationSpec, "analysis" | "mesh">): string | null {
+  if (spec.mesh.order !== 1 || isThermal(spec)) return null;
+  return (
+    "Linear (first-order) elements are too stiff for a structural analysis: CalculiX's own manual " +
+    "says four-node tetrahedra are too stiff and to use ten-node ones instead. Set the element " +
+    "order to Second order under Mesh and generate the mesh again. Linear elements are allowed " +
+    "for a steady-state thermal analysis only."
+  );
+}
+
+/**
  * What stops the setup from being run, in the order of the setup tree, each with the item it
  * belongs to (as in SpecProblem); an empty list when the setup can be run. Problems that make
  * the spec wrong (checkSimulationSpec) come first, then what is still missing.
@@ -331,6 +349,8 @@ export function preRunProblems(spec: SimulationSpec, topology?: TopologyTags): S
     ];
     for (const what of missing) add(system.id, `Coordinate system "${system.name}" has no value for ${what}. Enter it.`);
   }
+  const firstOrder = firstOrderProblem(spec);
+  if (firstOrder !== null) add("mesh", firstOrder);
   if (isModal(spec)) {
     modalProblems(spec, add);
     meshProblems(spec, add);

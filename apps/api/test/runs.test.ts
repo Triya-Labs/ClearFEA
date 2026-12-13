@@ -28,7 +28,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { listLedger, usedSince } from "../src/billing/ledger";
 import { app } from "../src/index";
 import { OPEN } from "./seam";
-import { getJob, LOG_CHUNKS_PER_READ } from "../src/db/jobs";
+import { createJob, getJob, LOG_CHUNKS_PER_READ } from "../src/db/jobs";
 import { REASON_WANTED } from "../src/routes/admin";
 import { MAX_ATTEMPTS, sweepLostJobs } from "../src/jobs/outcome";
 import { userProject } from "../src/db/projects";
@@ -165,7 +165,7 @@ async function requestMesh(simulationId: string): Promise<void> {
 
 const WORKER: WorkerSoftware = { clearfea: "0.0.0+d9d394b", deckFormat: 1, calculix: "2.21", gmsh: "4.15.2" };
 
-async function claim(type: "mesh" | "solve", software: WorkerSoftware | null = WORKER): Promise<ClaimResponse["job"]> {
+async function claim(type: "mesh" | "solve" | "prepare", software: WorkerSoftware | null = WORKER): Promise<ClaimResponse["job"]> {
   const response = await call("POST", "/internal/jobs/claim", {
     json: { workerId: "w1", jobTypes: [type], ...(software === null ? {} : { software }) },
     token: TOKEN,
@@ -287,9 +287,21 @@ describe("starting a run", () => {
     expect((await changed.json()) as { error: string }).toMatchObject({
       error: expect.stringContaining("mesh settings changed"),
     });
-    // Back to the size the mesh was made with, but first order: still another mesh (M2.8).
-    const order = { ...view.value.simulation.spec, mesh: { ...view.value.simulation.spec.mesh, order: 1 } };
-    expect((await call("PUT", `/api/simulations/${id}/spec`, { json: order, cookie: alice })).status).toBe(200);
+    // Back to the size the mesh was made with, but first order: still another mesh (M2.8). A
+    // steady-state thermal analysis, the one first-order elements are allowed for (M20.13a).
+    const order = {
+      ...view.value.simulation.spec,
+      analysis: "steady_thermal" as const,
+      supports: [],
+      loads: [
+        { id: "t-1", type: "fixed_temperature" as const, name: "Hot", faces: [1], temperature: { value: 100, unit: "°C" } },
+        { id: "t-2", type: "fixed_temperature" as const, name: "Cold", faces: [2], temperature: { value: 20, unit: "°C" } },
+      ],
+      materials: view.value.simulation.spec.materials.map((m) => ({ ...m, thermalConductivity: { value: 50, unit: "W/(m·K)" } })),
+      mesh: { ...view.value.simulation.spec.mesh, order: 1 as const },
+    };
+    const saved = await call("PUT", `/api/simulations/${id}/spec`, { json: order, cookie: alice });
+    expect(saved.status, await saved.clone().text()).toBe(200);
     const reordered = await startRun(id);
     expect(reordered.status).toBe(409);
     expect((await reordered.json()) as { error: string }).toMatchObject({
@@ -2141,5 +2153,213 @@ describe("the mesh's quality gate (M20.9a, ADR-232)", () => {
     await env.DB.prepare("UPDATE runs SET status = 'succeeded'").run();
     const again = await call("POST", `/api/runs/${run.id}/rerun`, { cookie: alice });
     expect(again.status).toBe(409);
+  });
+});
+
+describe("first-order elements and bonds (M20.13a, SPEC 4.1, 7.1, 10.5 row 10; ADR-249)", () => {
+  const LINEAR: MeshResult = { ...RESULT, order: 1 };
+
+  async function solveJobs(): Promise<number> {
+    return (await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE type = 'solve'").first<{ n: number }>())?.n ?? -1;
+  }
+
+  async function linearSimulation(): Promise<string> {
+    const id = await simulation({ value: 5, unit: "mm" });
+    const read = validateSimulationResponse(await (await call("GET", `/api/simulations/${id}`, { cookie: alice })).json());
+    if (!read.ok) throw new Error(read.errors.join(" "));
+    const spec = { ...read.value.simulation.spec, mesh: { size: { value: 5, unit: "mm" }, order: 1 as const } };
+    expect((await call("PUT", `/api/simulations/${id}/spec`, { json: spec, cookie: alice })).status).toBe(200);
+    await requestMesh(id);
+    await runMesh(LINEAR);
+    return id;
+  }
+
+  it("refuses a structural run on a first-order mesh before it is queued", async () => {
+    const id = await linearSimulation();
+    const response = await startRun(id);
+    expect(response.status).toBe(409);
+    expect(((await response.json()) as { error: string }).error).toBe(
+      "The setup is not ready to run. Linear (first-order) elements are too stiff for a structural analysis: CalculiX's own manual says four-node tetrahedra are too stiff and to use ten-node ones instead. Set the element order to Second order under Mesh and generate the mesh again. Linear elements are allowed for a steady-state thermal analysis only.",
+    );
+    expect(await solveJobs()).toBe(0);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM runs").first<{ n: number }>())?.n).toBe(0);
+  });
+
+  it("refuses a rerun of a structural run on a first-order mesh, as one from before M20.13a", async () => {
+    const id = await meshed();
+    const started = await startRun(id);
+    expect(started.status).toBe(201);
+    const job = await claim("solve");
+    await upload(job, RUN_FILES);
+    await complete(job.id, { status: "succeeded", result: SOLVED });
+    // The run's mesh, as one made before the block, is first order.
+    await env.DB.prepare("UPDATE meshes SET element_order = 1").run();
+    const again = await call("POST", `/api/runs/${(await runOf(started)).id}/rerun`, { cookie: alice });
+    expect(again.status).toBe(409);
+    expect(((await again.json()) as { error: string }).error).toMatch(/^Linear \(first-order\) elements are too stiff/);
+    expect(await solveJobs()).toBe(1);
+  });
+
+  it("lets the verification account's harness run a first-order mesh (V-26, ADR-172)", async () => {
+    const TOKEN_OF_RUN = "test-verify-token-0123456789abcdef0123456789abcdef";
+    const config = { ...env, VERIFY_TOKEN: TOKEN_OF_RUN };
+    const as = (method: string, path: string, json?: unknown, cookie?: string) =>
+      Promise.resolve(
+        app.fetch(
+          new Request(`http://localhost${path}`, {
+            method,
+            headers: {
+              ...(json === undefined ? {} : { "Content-Type": "application/json" }),
+              ...(cookie === undefined ? { Authorization: `Bearer ${TOKEN_OF_RUN}` } : { Cookie: cookie }),
+            },
+            body: json === undefined ? undefined : JSON.stringify(json),
+          }),
+          config,
+        ),
+      );
+    const signedIn = await as("POST", "/api/session/verification");
+    expect(signedIn.status).toBe(200);
+    const cookie = (signedIn.headers.getSetCookie().find((c) => c.startsWith("clearfea_verification=")) ?? "").split(";")[0] ?? "";
+    const verificationId = (await env.DB.prepare("SELECT id FROM users WHERE login = 'verification'").first<{ id: string }>())?.id ?? "";
+    const { id: projectId } = await userProject(env.DB, verificationId);
+    const geometryId = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO geometries (id, owner_id, project_id, name, size_bytes, status, detected_unit, reading_factor,
+         confirmed_unit, scaling, body_count, face_count)
+       VALUES (?, ?, ?, 'bar.step', 100, 'ready', 'mm', 0.001, 'mm', 0.5, 1, 3)`,
+    )
+      .bind(geometryId, verificationId, projectId)
+      .run();
+    await repairSpaces(env.DB);
+    await env.FILES.put(`owners/${verificationId}/geometries/${geometryId}/topology.json`, JSON.stringify(TOPOLOGY));
+    const spec = { ...(JSON.parse(JSON.stringify(fixture)) as SimulationSpec), geometryId, mesh: { size: { value: 5, unit: "mm" }, order: 1 } };
+    const made = await as("POST", "/api/simulations", { geometryId, name: "V-26", spec }, cookie);
+    expect(made.status, await made.clone().text()).toBe(201);
+    const { simulation: created } = (await made.json()) as { simulation: { id: string } };
+    expect((await as("POST", `/api/simulations/${created.id}/mesh`, undefined, cookie)).status).toBe(201);
+    await runMesh(LINEAR);
+    const started = await as("POST", `/api/simulations/${created.id}/runs`, undefined, cookie);
+    expect(started.status, await started.clone().text()).toBe(201);
+    expect(await solveJobs()).toBe(1);
+  });
+
+  const BONDED: Topology = {
+    ...TOPOLOGY,
+    bodies: [
+      { tag: 1, volume: 5e-5, faces: [1, 2] },
+      { tag: 2, volume: 5e-5, faces: [3] },
+    ],
+    faces: TOPOLOGY.faces.map((f) => ({ ...f, bodies: [f.tag === 3 ? 2 : 1] })),
+    bondTolerance: 1e-4,
+    bonds: [{ faces: [2, 3], bodies: [1, 2], area: 0.001, gap: 5e-5, overlap: 0 }],
+  };
+
+  it("names the detection tolerance in the run's spec and reads each bond's unmatched nodes back from the run", async () => {
+    const id = await simulation(fixture.mesh.size, BONDED);
+    await requestMesh(id);
+    await runMesh();
+    const started = await startRun(id);
+    expect(started.status, await started.clone().text()).toBe(201);
+    const job = await claim("solve");
+    const preparation = await env.DB.prepare("SELECT preparation_id AS id FROM simulations WHERE id = ?").bind(id).first<{ id: string }>();
+    expect(job.params).toMatchObject({
+      spec: {
+        bonds: [{ faces: [2, 3], status: "detected" }],
+        bondDetection: { tolerance: { value: 0.1, unit: "mm" }, preparationId: preparation?.id, redetected: false },
+      },
+    });
+    await upload(job, RUN_FILES);
+    // The bond has a gap of 0.05 mm; 12 of its 40 slave nodes stand past the master face's edge.
+    const bonds = [{ faces: [2, 3], slave: 3, nodes: 40, tied: 28, held: 0, shared: 0, unmatched: 12 }];
+    await complete(job.id, { status: "succeeded", result: { ...SOLVED, bonds } });
+    const run = await readRun((await runOf(started)).id);
+    expect(run.status).toBe("succeeded");
+    expect(run.result?.bonds).toEqual(bonds);
+  });
+
+  async function prepareJobs(): Promise<number> {
+    return (await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE type = 'prepare'").first<{ n: number }>())?.n ?? -1;
+  }
+
+  it("re-detects the bonds at a wider tolerance and writes the pair it finds into the setup", async () => {
+    const id = await simulation(fixture.mesh.size, { ...BONDED, bonds: [] });
+    const asked = await call("POST", `/api/simulations/${id}/bonds/detect`, { cookie: alice, json: { tolerance: { value: 0.8, unit: "mm" } } });
+    expect(asked.status, await asked.clone().text()).toBe(201);
+    const { job: queued } = (await asked.json()) as { job: { id: string } };
+    const job = await claim("prepare");
+    expect(job.id).toBe(queued.id);
+    expect(job.params).toEqual({ confirmedUnit: "mm", recipe: { version: 1, steps: [] }, preview: true, bondTolerance: 0.0008 });
+    // Not yet finished: nothing to write.
+    const early = await call("PUT", `/api/simulations/${id}/bonds/detection`, { cookie: alice, json: { jobId: job.id } });
+    expect(early.status).toBe(409);
+    const found = { faces: [2, 3], bodies: [1, 2], area: 0.001, gap: 5e-4, overlap: 0 };
+    const result = {
+      preview: true,
+      scaling: 0.5,
+      bodies: 2,
+      faces: 3,
+      edges: 0,
+      size: 0.113,
+      bbox: [0, 0, 0, 0.1, 0.05, 0.02],
+      steps: [],
+      bondTolerance: 0.0008,
+      bonds: [found],
+    };
+    await complete(job.id, { status: "succeeded", result });
+    const written = await call("PUT", `/api/simulations/${id}/bonds/detection`, { cookie: alice, json: { jobId: job.id } });
+    expect(written.status, await written.clone().text()).toBe(200);
+    const view = validateSimulationResponse(await written.json());
+    if (!view.ok) throw new Error(view.errors.join(" "));
+    const preparation = await env.DB.prepare("SELECT preparation_id AS id FROM simulations WHERE id = ?").bind(id).first<{ id: string }>();
+    expect(view.value.simulation.spec.bonds).toEqual([{ faces: [2, 3], status: "detected", area: 0.001, gap: 5e-4, overlap: 0 }]);
+    expect(view.value.simulation.spec.bondDetection).toEqual({
+      tolerance: { value: 0.8, unit: "mm" },
+      preparationId: preparation?.id,
+      redetected: true,
+    });
+    // The run ties the pair Re-detect found, at its tolerance.
+    await requestMesh(id);
+    await runMesh();
+    expect((await startRun(id)).status).toBe(201);
+    const solve = await claim("solve");
+    expect(solve.params).toMatchObject({
+      spec: { bonds: [{ faces: [2, 3], status: "detected" }], bondDetection: { tolerance: { value: 0.8, unit: "mm" }, redetected: true } },
+    });
+    // A saved setup keeps them; one that names another preparation is refused.
+    const spec = view.value.simulation.spec;
+    expect((await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: spec })).status).toBe(200);
+    const elsewhere = { ...spec, bondDetection: { ...spec.bondDetection, preparationId: "another" } };
+    expect((await call("PUT", `/api/simulations/${id}/spec`, { cookie: alice, json: elsewhere })).status).toBe(400);
+  });
+
+  it("refuses a tolerance that is not a length, is zero, or reaches 1 % of the model, and queues nothing", async () => {
+    const id = await simulation(fixture.mesh.size, BONDED);
+    for (const tolerance of [
+      { value: 1, unit: "MPa" },
+      { value: 0, unit: "mm" },
+      { value: 1.2, unit: "mm" },
+    ]) {
+      const response = await call("POST", `/api/simulations/${id}/bonds/detect`, { cookie: alice, json: { tolerance } });
+      expect(response.status).toBe(400);
+    }
+    expect(await prepareJobs()).toBe(0);
+    expect((await call("POST", `/api/simulations/${id}/bonds/detect`, { cookie: bob, json: { tolerance: { value: 0.5, unit: "mm" } } })).status).toBe(404);
+  });
+
+  it("refuses to write a Re-detect job of another geometry, another user's or one that is not a Re-detect", async () => {
+    const id = await simulation(fixture.mesh.size, BONDED);
+    const other = await simulation(fixture.mesh.size, BONDED);
+    const asked = await call("POST", `/api/simulations/${other}/bonds/detect`, { cookie: alice, json: { tolerance: { value: 0.5, unit: "mm" } } });
+    const { job } = (await asked.json()) as { job: { id: string } };
+    expect((await call("PUT", `/api/simulations/${id}/bonds/detection`, { cookie: alice, json: { jobId: job.id } })).status).toBe(404);
+    expect((await call("PUT", `/api/simulations/${other}/bonds/detection`, { cookie: bob, json: { jobId: job.id } })).status).toBe(404);
+    expect((await call("PUT", `/api/simulations/${other}/bonds/detection`, { cookie: alice, json: { jobId: "nope" } })).status).toBe(404);
+    // A prepare job of the same geometry that re-detected nothing (a preparation's own) is hers,
+    // and refused as such.
+    const geometryId = (await getJob(env.DB, aliceId, job.id))?.targetId ?? null;
+    const prepared = await createJob(env.DB, aliceId, "prepare", geometryId, { confirmedUnit: "mm", recipe: { version: 1, steps: [] }, preview: false });
+    const notRedetect = await call("PUT", `/api/simulations/${other}/bonds/detection`, { cookie: alice, json: { jobId: prepared.id } });
+    expect(notRedetect.status).toBe(409);
+    expect(await notRedetect.json()).toEqual({ error: "That job prepared the geometry and did not re-detect its bonds. Use Re-detect's own job." });
   });
 });

@@ -110,6 +110,74 @@ class Bond(BaseModel):
     The two face tags of a candidate bond, smaller first.
     """
     status: BondStatus
+    area: Annotated[float | None, Field(ge=0.0)] = None
+    """
+    Square metres over which the faces lie within the detection tolerance, as Re-detect found it (M20.13a). Absent for a bond of the preparation's own candidates, whose topology.json holds it.
+    """
+    gap: Annotated[float | None, Field(ge=0.0)] = None
+    """
+    Largest distance, in metres, at which a point of one face stands off the other face's body over that area, as Re-detect found it (M20.13a, SPEC 7.1). 0 where the faces touch.
+    """
+    overlap: Annotated[float | None, Field(ge=0.0)] = None
+    """
+    Largest depth, in metres, at which a point of one face lies inside the other face's body over that area (a penetration), as Re-detect found it (M20.13a, SPEC 7.1). 0 where the faces do not cross.
+    """
+
+
+class BondDetection(BaseModel):
+    """
+    How the bonds of a setup were found (SPEC 7.1, M20.13a, ADR-249): the detection tolerance, a length quantity greater than zero, and the preparation they were found on. redetected: true when the user found them again with Re-detect, so bonds lists exactly the candidates found then, each with its area, gap and overlap; false when they are the preparation's own candidates (topology.json, found at its bondTolerance). Absent in a setup whose bonds follow its preparation; a run's frozen spec always has it (runs made before M20.13a excepted). The deck ties a slave node within the tolerance of its master face, never less than a tenth of the master element's edge.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    tolerance: Quantity
+    preparation_id: Annotated[str, Field(alias="preparationId", max_length=100, min_length=1)]
+    redetected: bool
+
+
+class BondNodes(BaseModel):
+    """
+    How the nodes of one bond were tied in a run (SPEC 7.1, M20.13a): the bond's faces, the slave face whose nodes follow the other, its node count, the nodes tied, those held in every direction by supports (or at a fixed temperature, for a thermal run) with nothing left to tie, those left untied because another bond ties them already where three bodies meet, and the unmatched ones: farther from the master face than the detection tolerance (CalculiX's WarnNodeMissMasterIntersect), shown as a Warning.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    faces: Annotated[list[int], Field(max_length=2, min_length=2)]
+    slave: int
+    nodes: Annotated[int, Field(ge=0)]
+    tied: Annotated[int, Field(ge=0)]
+    held: Annotated[int, Field(ge=0)]
+    shared: Annotated[int, Field(ge=0)]
+    unmatched: Annotated[int, Field(ge=0)]
+
+
+class DetectBondsRequest(BaseModel):
+    """
+    Body of POST /api/simulations/{id}/bonds/detect (SPEC 7.1 Re-detect, M20.13a): the detection tolerance, a length quantity greater than zero and under 1 % of the model's size. Answered with the prepare job that finds the bonds on the simulation's preparation (JobStatusResponse, 202); PUT /api/simulations/{id}/bonds/detection with its id writes them into the setup.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    tolerance: Quantity
+
+
+class ApplyBondDetectionRequest(BaseModel):
+    """
+    Body of PUT /api/simulations/{id}/bonds/detection (M20.13a): the succeeded Re-detect job whose bonds become the setup's. The review of a pair found again is kept; a pair found for the first time is detected; a pair no longer found leaves the list. Answered with the SimulationResponse.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    job_id: Annotated[str, Field(alias="jobId", max_length=100, min_length=1)]
 
 
 type PoissonsRatio = Annotated[float, Field(gt=-1.0, lt=0.5)]
@@ -860,7 +928,7 @@ class SimulationChange(BaseModel):
 
 type ElementOrder = Literal[1, 2]
 """
-1: four-node tetrahedra (CalculiX C3D4). 2: ten-node tetrahedra with curved edges on curved faces (C3D10), the default (ADR-028, ADR-045).
+1: four-node tetrahedra (CalculiX C3D4), allowed for a steady-state thermal analysis only: a structural run on them is refused before it is queued (SPEC 4.1, 5, 10.5 row 10; M20.13a). 2: ten-node tetrahedra with curved edges on curved faces (C3D10), the default (ADR-028, ADR-045).
 """
 
 
@@ -1499,6 +1567,10 @@ class SolveResult(BaseModel):
     reactions: list[SupportReaction] | None = None
     """
     One entry per support, in spec order.
+    """
+    bonds: list[BondNodes] | None = None
+    """
+    How each tied bond's nodes were tied, in the order of the spec's bonds (M20.13a); for a thermal stress run, the static step's ties. Absent for runs solved before M20.13a and for a setup without bonds.
     """
     loads: list[LoadTotal] | None = None
     """
@@ -2235,8 +2307,9 @@ class SimulationSpec(BaseModel):
     """
     bonds: list[Bond] | None = None
     """
-    Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json. Absent in specs saved before M4.2, where every candidate counts as detected.
+    Every candidate bond of the geometry with the user's review of it (M4.2), in the order of topology.json, or, after Re-detect, the candidates found then (bondDetection). Absent in specs saved before M4.2, where every candidate counts as detected.
     """
+    bond_detection: Annotated[BondDetection | None, Field(alias="bondDetection")] = None
     selections: list[SavedSelection] | None = None
     """
     The saved selections (SPEC 3.3, 2.1; M20.10d, ADR-231), in the order the tree lists them. Absent in specs saved before M20.10d, which means none.

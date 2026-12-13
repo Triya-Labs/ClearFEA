@@ -34,9 +34,11 @@ mkdir -p "$out"
 stack_start
 
 say "Running the $tier tier."
+# The harness signs in as the verification account with this run's token (ADR-249): V-26 keeps its
+# first-order mesh, which the API refuses to run for anyone else.
 # shellcheck disable=SC2086 # CASES is a space-separated list of case ids
-(cd verification && uv run --project ../worker --locked python -m harness \
-  --api "http://127.0.0.1:$port" --tier "$tier" --out "$out" ${CASES:-})
+(cd verification && CLEARFEA_VERIFY_TOKEN="$verify_token" uv run --project ../worker --locked \
+  python -m harness --api "http://127.0.0.1:$port" --tier "$tier" --out "$out" ${CASES:-})
 
 if [ "$load" = 1 ]; then
   # shellcheck disable=SC2086 # CASES is a space-separated list of case ids

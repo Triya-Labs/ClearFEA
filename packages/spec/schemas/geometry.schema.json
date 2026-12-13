@@ -128,7 +128,8 @@
         "faces": { "description": "The two face tags, smaller first.", "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
         "bodies": { "description": "The body of each face, in the order of faces.", "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
         "area": { "description": "Square metres over which the faces lie within the tolerance of each other.", "type": "number" },
-        "gap": { "description": "Largest distance between the faces over that area, in metres; at most bondTolerance.", "type": "number" }
+        "gap": { "description": "Largest distance between the faces over that area, in metres; at most bondTolerance. Since M20.13a only where a point of one face stands off the other face's body; before, wherever.", "type": "number" },
+        "overlap": { "description": "Largest depth, in metres, at which a point of one face lies inside the other face's body over that area: a penetration (SPEC 7.1, M20.13a). 0 where the faces do not cross; absent in topologies written before M20.13a.", "type": "number", "minimum": 0 }
       }
     },
     "SweepClass": {
@@ -287,7 +288,7 @@
         "bodies": { "type": "array", "items": { "$ref": "#/$defs/TopologyBody" } },
         "faces": { "type": "array", "items": { "$ref": "#/$defs/TopologyFace" } },
         "bondTolerance": {
-          "description": "Metres: faces of different bodies closer than this over an area are candidate bonds (M4.2). Absent for geometries imported before M4.2.",
+          "description": "Metres: faces of different bodies closer than this over an area are candidate bonds (M4.2). SPEC 7.1's detection tolerance: 0.1 mm, or half a percent of the model's size when that is less, since M20.13a (1e-4 of the size before). Absent for geometries imported before M4.2.",
           "type": "number",
           "exclusiveMinimum": 0
         },

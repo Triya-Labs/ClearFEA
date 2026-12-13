@@ -9,6 +9,7 @@ import {
   DEFAULT_STOP_MULTIPLIER,
   elementLimitProblem,
   meshGateProblem,
+  firstOrderProblem,
   fallbackSolver,
   type RunLogResponse,
   type RunProgress,
@@ -21,6 +22,7 @@ import {
   validatePinRunRequest,
 } from "@clearfea/spec";
 import { type Context, Hono } from "hono";
+import { VERIFICATION_USER_ID } from "../session/verification";
 import { estimateRun, runSize, simulatedMachine } from "../billing/estimate";
 import { readBody } from "../body";
 import { readJobLog } from "../db/jobs";
@@ -379,6 +381,11 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
   const acknowledged = run.mesh.warningsAcknowledged === true;
   const gateProblem = meshGateProblem(mesh.quality, acknowledged);
   if (gateProblem !== null) return c.json({ error: gateProblem }, 409);
+  // First-order elements stay blocked for a structural rerun (SPEC 4.1, 10.5 row 10; M20.13a),
+  // a run from before M20.13a included; the verification account's harness alone runs them.
+  const linear =
+    c.var.userId === VERIFICATION_USER_ID ? null : firstOrderProblem({ analysis: run.spec.analysis, mesh: { ...run.spec.mesh, order: mesh.order } });
+  if (linear !== null) return c.json({ error: linear }, 409);
   const solver = specSolver(run.spec);
   const kind = specRunKind(run.spec);
   const cannot = runSolverProblem(solver, kind) ?? elementLimitProblem(solver, mesh.order, mesh.elementCount, kind);
