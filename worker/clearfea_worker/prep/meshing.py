@@ -584,7 +584,12 @@ def failed_place(text: str, reference: Topology, unit: str) -> str | None:
         if len(faces) == 1:
             return f"the surface mesh of face {faces[0]} overlaps itself"
         names = f"{', '.join(str(n) for n in faces[:-1])} and {faces[-1]}"
-        return f"the surface meshes of faces {names} overlap where they meet"
+        # Two faces that share an edge overlap where they meet (a knife edge, a fold); two that
+        # share none are the two sides of a thin wall, whose surface meshes cross each other.
+        meet = len(faces) == 2 and any(set(faces) <= set(e.faces) for e in reference.edges or [])
+        if meet:
+            return f"the surface meshes of faces {names} overlap where they meet"
+        return f"the surface meshes of faces {names} cross each other"
     if found := _FLAT_ELEMENTS.search(text):
         count, body = int(found.group(1)), int(found.group(2))
         try:

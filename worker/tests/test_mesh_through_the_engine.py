@@ -736,7 +736,11 @@ def test_a_refusal_names_where_the_mesher_stopped(
     overlap, and the body and the point where elements came out flat. The cause stays
     ``mesher_failed``; words that name no place of this model keep the refusal as it was."""
     _, topology = imported
-    one, two = (f.tag for f in topology.faces[:2])
+    # Two faces that share an edge, and two that share none.
+    pairs = {(a, b) for e in topology.edges or [] for a in e.faces for b in e.faces if a < b}
+    one, two = min(pairs)
+    tags = sorted(f.tag for f in topology.faces)
+    far = next((a, b) for a in tags for b in tags if a < b and (a, b) not in pairs)
     body = topology.bodies[0].tag
     plain = meshing._engine_failure(
         child.Outcome(returncode=2, error={"event": "error", "error": "PLC error"}),
@@ -755,6 +759,8 @@ def test_a_refusal_names_where_the_mesher_stopped(
     both = refusal(f"{overlap} surface {two} surface {one}")
     assert f"the surface meshes of faces {one} and {two} overlap where they meet" in both
     assert "mesh size of 10 mm" in both and "CAD system" in both
+    apart = refusal(f"{overlap} surface {far[0]} surface {far[1]}")
+    assert f"the surface meshes of faces {far[0]} and {far[1]} cross each other" in apart
     assert f"the surface mesh of face {one} overlaps itself" in refusal(f"{overlap} surface {one}")
     flat = refusal(
         f"2 tetrahedra have zero volume (degenerate flat element 206114 in volume {body} at "

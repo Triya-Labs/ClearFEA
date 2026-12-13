@@ -89,10 +89,12 @@ def to_gmsh(shape: Any, verify: tuple[str, ...] = ("body", "face", "edge", "vert
         for d, t in out:
             if d == dim:
                 seen.setdefault(int(t), None)
-        # gmsh binds the entities container by container (the solids, then the shells outside any solid, ...), which
-        # is the kernel-index order of shapes.subshapes, and gives each the next free tag; it *returns* them in the
-        # order a plain exploration of the shape meets them. The two differ when a shell outside any solid comes
-        # before a solid in the file, so the binding order is read from the tags, not from the order returned.
+        # gmsh binds the entities of the solids first, then the pieces outside any solid, and gives each the next free
+        # tag; it *returns* them in the order a plain exploration of the shape meets them. The two differ when a piece
+        # outside any solid comes before a solid in the file, so the binding order is read from the tags, not from the
+        # order returned. For the solids, and for one kind of loose piece beside them, that is the kernel-index order
+        # of shapes.subshapes; where the kernel and gmsh order loose pieces of two kinds differently (a loose shell and
+        # a loose face, a loose wire and a loose edge), the comparison below still refuses the hand-over.
         tags[kind] = sorted(seen)
         if len(tags[kind]) != len(subs[kind]):
             raise HandoffError(f"Kernel to gmsh hand-off: the kernel shape has {len(subs[kind])} "

@@ -78,6 +78,54 @@ def test_a_loose_face_before_the_solid_imports_as_one_after_it(tmp_path: Path) -
         )
 
 
+def _block_and_curve(path: Path, piece: str, *, piece_first: bool) -> Path:
+    """The same block and a loose line, a wire of two lines or a point beside it (what a CAD system
+    writes for a sketch or a reference point left in the part), in the order asked for."""
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepBuilderAPI import (
+        BRepBuilderAPI_MakeEdge,
+        BRepBuilderAPI_MakeVertex,
+        BRepBuilderAPI_MakeWire,
+    )
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+    from OCP.TopoDS import TopoDS_Compound
+
+    a, b, c = gp_Pnt(200, 0, 0), gp_Pnt(210, 5, 0), gp_Pnt(220, 0, 7)
+    loose = {
+        "edge": lambda: BRepBuilderAPI_MakeEdge(a, b).Edge(),
+        "wire": lambda: BRepBuilderAPI_MakeWire(
+            BRepBuilderAPI_MakeEdge(a, b).Edge(), BRepBuilderAPI_MakeEdge(b, c).Edge()
+        ).Wire(),
+        "vertex": lambda: BRepBuilderAPI_MakeVertex(a).Vertex(),
+    }[piece]()
+    block = BRepPrimAPI_MakeBox(50.0, 20.0, 20.0).Shape()
+    builder, compound = BRep_Builder(), TopoDS_Compound()
+    builder.MakeCompound(compound)
+    for shape in (loose, block) if piece_first else (block, loose):
+        builder.Add(compound, shape)
+    return _step(compound, path)
+
+
+@pytest.mark.parametrize("piece", ["edge", "wire", "vertex"])
+def test_a_loose_curve_or_point_before_the_solid_imports_as_one_after_it(
+    tmp_path: Path, piece: str
+) -> None:
+    """The same order fault with a loose curve: on the code before M20.32 a line or a wire before
+    the solid stopped the import as a fault in ClearFEA (a point did not)."""
+    first = _imported(
+        _block_and_curve(tmp_path / "first.step", piece, piece_first=True), tmp_path / "a"
+    )
+    after = _imported(
+        _block_and_curve(tmp_path / "after.step", piece, piece_first=False), tmp_path / "b"
+    )
+    for kind in ("bodies", "faces", "edges"):
+        assert len(first[kind]) == len(after[kind]) == {"bodies": 1, "faces": 6, "edges": 12}[kind]
+    assert [(e["tag"], e["bbox"]) for e in first["faces"]] == [
+        (e["tag"], e["bbox"]) for e in after["faces"]
+    ]
+
+
 # ---- the box of a torus face ---------------------------------------------------------------------
 
 
