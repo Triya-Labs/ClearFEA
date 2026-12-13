@@ -80,11 +80,11 @@ const CATALOGUE: readonly (readonly [
   ["mesh.blocks", "prepare", "Mesh", "Method", "Blocks", 2, 1, null, "greyed"],
   ["mesh.inflation", "prepare", "Mesh", "Method", "Inflation layers", 1, null, "Phase 1", "greyed"],
   ["mesh.shell", "prepare", "Mesh", "Method", "Shell mesh", 1, null, "Code_Aster block", "greyed"],
-  ["mesh.quality.report", "prepare", "Mesh", "Quality", "Quality report", 1, null, null, "greyed"],
-  ["mesh.quality.worst", "prepare", "Mesh", "Quality", "Worst elements", 1, null, null, "greyed"],
-  ["mesh.quality.colour", "prepare", "Mesh", "Quality", "Colour by quality", 1, null, null, "greyed"],
-  ["mesh.quality.section", "prepare", "Mesh", "Quality", "Section cut", 1, null, null, "greyed"],
-  ["mesh.quality.repair", "prepare", "Mesh", "Quality", "Repair", 2, null, null, "greyed"],
+  ["mesh.quality.report", "prepare", "Mesh", "Quality", "Quality report", 1, null, null, "built"],
+  ["mesh.quality.worst", "prepare", "Mesh", "Quality", "Worst elements", 1, null, null, "built"],
+  ["mesh.quality.colour", "prepare", "Mesh", "Quality", "Colour by quality", 1, null, null, "built"],
+  ["mesh.quality.section", "prepare", "Mesh", "Quality", "Section cut", 1, null, null, "built"],
+  ["mesh.quality.repair", "prepare", "Mesh", "Quality", "Repair", 2, null, null, "built"],
   ["mesh.export", "prepare", "Mesh", "Export", "Mesh file", 2, null, null, "greyed"],
   ["materials.new", "model", "Materials", "Materials", "New material", 1, null, null, "built"],
   ["materials.library", "model", "Materials", "Materials", "Library", 1, null, null, "built"],
@@ -430,6 +430,11 @@ describe("the command registry in the four workspaces", () => {
     "mesh.method", // M20.10f
     "mesh.sweepable", // M20.10f
     "mesh.source", // M20.10f
+    "mesh.quality.report", // M20.9c
+    "mesh.quality.worst", // M20.9c
+    "mesh.quality.colour", // M20.9c
+    "mesh.quality.section", // M20.9c
+    "mesh.quality.repair", // M20.9c
     "mesh.estimate", // M20.11
   ];
 

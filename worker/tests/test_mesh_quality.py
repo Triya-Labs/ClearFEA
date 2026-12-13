@@ -26,7 +26,10 @@ The elements:
 """
 
 import math
+import os
+import struct
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -40,9 +43,11 @@ from clearfea_worker.prep.quality import (
     BINS,
     JACOBIAN_FAIL,
     JACOBIAN_WARN,
+    METRICS,
     RULES,
     WORST,
     Measured,
+    element_file,
     gate,
     measure,
     metric_table,
@@ -283,6 +288,71 @@ def test_hand_built_elements_through_the_gate(gmsh: Any) -> None:
     assert counts(graded)["jacobian_fail"] == 1 and counts(graded)["volume_fail"] == 1
     assert counts(graded)["max_angle_warn"] == 1 and counts(graded)["skewness_warn"] == 1
     assert (graded["verdict"], graded["failedElements"], graded["warnedElements"]) == ("fail", 1, 1)
+
+
+# ---- each element's file (quality.bin, M20.9c, ADR-245) ----------------------------------------
+
+#: The fixture the browser's reader is held to (apps/web/test/meshQuality.test.ts).
+QUALITY_FIXTURE = (
+    Path(__file__).parents[2] / "packages" / "spec" / "fixtures" / "mesh-quality-v1.bin"
+)
+
+
+def four_elements() -> Measured:
+    """A clear tetrahedron, one warned on its aspect ratio (both rows), one failed on its
+    Jacobian ratio that also warns on its skewness, and a hexahedron warned on its largest angle,
+    which has no skewness or shape factor."""
+    nan = math.nan
+    return measured_with(
+        aspect=[1.5, 31.0, 2.0, 1.2],
+        jacobian=[1.0, 0.9, 0.01, 0.8],
+        skewness=[0.1, 0.2, 0.95, nan],
+        shape_factor=[0.9, 0.5, 0.01, nan],
+        max_angle=[80.0, 120.0, 150.0, 165.0],
+        shape=["tetrahedron", "tetrahedron", "tetrahedron", "hexahedron"],
+    )
+
+
+def test_each_element_file_holds_its_metrics_and_rows() -> None:
+    data = element_file(four_elements())
+    magic, version, count, metrics = struct.unpack_from("<4sIII", data)
+    assert (magic, version, count, metrics) == (b"CFMQ", 1, 4, len(METRICS))
+    codes = struct.unpack_from(f"<{metrics}I", data, 16)
+    assert codes == tuple(range(len(METRICS)))
+    at = 16 + 4 * metrics
+    rules = struct.unpack_from("<4H", data, at)
+    bit = {r[0]: 1 << k for k, r in enumerate(RULES)}
+    assert rules == (
+        0,
+        bit["aspect_warn"] | bit["aspect_hard"],
+        bit["jacobian_fail"] | bit["skewness_warn"],
+        bit["max_angle_warn"],
+    )
+    at += 8  # four rows of two bytes: no padding needed
+    values = {}
+    for k, name in enumerate(METRICS):
+        values[name] = struct.unpack_from("<4f", data, at + 16 * k)
+    assert len(data) == at + 16 * len(METRICS)
+    assert values["aspect"] == (1.5, 31.0, 2.0, pytest.approx(1.2))
+    assert values["jacobian"][2] == pytest.approx(0.01)
+    assert math.isnan(values["skewness"][3]) and math.isnan(values["shape_factor"][3])
+    # The rows written are the gate's own: their counts are the gate's counts.
+    graded = gate(four_elements(), 0, 0)
+    for row in graded["rules"]:
+        assert row["count"] == sum(1 for r in rules if r & bit[row["id"]]), row["id"]
+
+
+def test_rows_are_padded_to_four_bytes() -> None:
+    data = element_file(measured_with(aspect=[1.0, 2.0, 3.0]))
+    # 16 + 11 codes x 4 + 3 rows x 2 + 2 padding, then 11 metrics x 3 values x 4.
+    assert len(data) == 16 + 44 + 6 + 2 + 11 * 3 * 4
+
+
+def test_the_committed_fixture_is_what_the_writer_writes() -> None:
+    data = element_file(four_elements())
+    if os.environ.get("CLEARFEA_WRITE_FIXTURES") == "1":
+        QUALITY_FIXTURE.write_bytes(data)
+    assert QUALITY_FIXTURE.read_bytes() == data
 
 
 # ---- nodes ---------------------------------------------------------------------------------------

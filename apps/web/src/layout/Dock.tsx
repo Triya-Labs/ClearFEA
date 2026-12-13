@@ -4,17 +4,20 @@
 // (`messages.ts`), with a count per kind, a filter per kind and "Go to object", which opens the
 // tree node a message names. Log is the solver log of the run open. Issues (M20.10a) lists what
 // the geometry check found in the geometry shown, each shown in the viewer by a click. Statistics
-// and Quality join it with the tasks that build them (M20.9).
+// and Quality (M20.9c) are the mesh's: its counts, and its quality report with the badge of its
+// grade on the tab. The tabs are in SPEC 13.1's order.
 //
 // A message a job brings pops over the status bar for 5 s and then stays as the status bar's
 // count (`usePoppedMessages`, `MessagePop`).
 
 import { ChevronDown, ChevronUp, CircleX, Info, TriangleAlert, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { MeshQuality } from "@clearfea/spec";
 import type { Issue, Target } from "../geometry/check";
+import { QualityBadge } from "./MeshQualityPanels";
 import { type Counts, countsOf, type Message, newMessages, SEVERITIES, type Severity, severityName } from "./messages";
 
-export type DockTab = "messages" | "issues" | "log";
+export type DockTab = "messages" | "log" | "statistics" | "quality" | "issues";
 
 /** How long a new message stays up before it folds into the status bar's count. */
 export const POP_MS = 5000;
@@ -40,6 +43,9 @@ export function Dock({
   issues = [],
   onShowIssue = () => {},
   onOpenCheck = () => {},
+  quality = null,
+  statistics = null,
+  qualityBadge = null,
 }: {
   open: boolean;
   tab: DockTab;
@@ -55,6 +61,10 @@ export function Dock({
   onShowIssue?: (target: Target) => void;
   /** Opens Check geometry, with the actions. */
   onOpenCheck?: () => void;
+  /** The mesh's Quality and Statistics tabs (M20.9c), and the grade the Quality tab's badge shows. */
+  quality?: ReactNode;
+  statistics?: ReactNode;
+  qualityBadge?: MeshQuality | null;
 }) {
   const counts = countsOf(messages);
   const issueCounts = countsOf(issues);
@@ -94,6 +104,16 @@ export function Dock({
             </>,
             `Messages, ${messages.length}`,
           )}
+          {tabButton("log", <span>Log</span>, "Log")}
+          {tabButton("statistics", <span>Statistics</span>, "Statistics")}
+          {tabButton(
+            "quality",
+            <>
+              <span>Quality</span>
+              {qualityBadge !== null && <QualityBadge quality={qualityBadge} />}
+            </>,
+            "Quality",
+          )}
           {tabButton(
             "issues",
             <>
@@ -109,7 +129,6 @@ export function Dock({
             </>,
             `Issues, ${issues.length}`,
           )}
-          {tabButton("log", <span>Log</span>, "Log")}
         </div>
         <button
           type="button"
@@ -125,6 +144,8 @@ export function Dock({
       {open && tab === "messages" && <MessagesPane messages={messages} counts={counts} onGoTo={onGoTo} />}
       {open && tab === "issues" && <IssuesPane issues={issues} onShow={onShowIssue} onOpenCheck={onOpenCheck} />}
       {open && tab === "log" && <LogPane log={log} />}
+      {open && tab === "statistics" && statistics}
+      {open && tab === "quality" && quality}
     </section>
   );
 }

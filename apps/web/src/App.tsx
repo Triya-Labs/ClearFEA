@@ -3,7 +3,9 @@ import {
   bodyLabels as labelBodies,
   bondIsTied,
   chosenMeshId,
+  isThermal,
   namedMeshes,
+  savedSelections,
   supportEdges,
   type ExampleCopyResponse,
   type GeometryView,
@@ -12,6 +14,7 @@ import {
   type ProjectJob,
   type LocalMeshScope,
   type MeshSettings,
+  type MeshQuality,
   type MeshView,
   DEFAULT_SOLVER,
   DEFAULT_STOP_MULTIPLIER,
@@ -108,6 +111,7 @@ import {
   addLocalSize,
   addMaterial,
   addNamedMesh,
+  addElementSelection,
   addSelection,
   addSupport,
   bodyOf,
@@ -188,6 +192,10 @@ import { ProjectPage } from "./project/ProjectPage";
 import { examplePath } from "./visit/address";
 import type { RegionDrawn } from "./viewer/ModelView";
 import { verticesOf } from "./viewer/vertices";
+import { firstWorstMetric, METRICS, worstElements } from "./viewer/meshQuality";
+import { QUALITY_VIEW, type QualityColour, type QualityView, type ShownElements } from "./viewer/qualityView";
+import { OWNER_MESH_FILES, useMeshFiles } from "./viewer/useMeshFiles";
+import { type QualityActions, QualityPane, StatisticsPane } from "./layout/MeshQualityPanels";
 
 type SessionState =
   | { kind: "checking" }
@@ -721,6 +729,8 @@ function Workbench({
   const [findAsked, setFindAsked] = useState(0);
   const [dockOpen, setDockOpen] = useState(false);
   const [dockTab, setDockTab] = useState<DockTab>("messages");
+  // The mesh's quality view in the viewer (M20.9c, ADR-245), null while it is off.
+  const [qualityView, setQualityView] = useState<QualityView | null>(null);
   // The healing options the next upload takes (SPEC 3.1, M20.10a), and those a check row's action
   // turns on in Re-import with options.
   const [uploadHealing, setUploadHealing] = useState<HealingOptions>(NO_HEALING);
@@ -1202,7 +1212,8 @@ function Workbench({
     }
     const saved = selectionOf(spec, id);
     if (saved !== undefined) {
-      showSaved(saved);
+      // Elements are shown over their mesh, from the panel (M20.9c).
+      if (saved.entity !== "elements") showSaved(saved);
       return;
     }
     const local = localSizeOf(spec, id);
@@ -1364,6 +1375,14 @@ function Workbench({
 
   /** Shows what a saved selection holds as the viewer's selection, with the filter that picks it. */
   function showSaved(saved: SavedSelection) {
+    // A mesh's elements (M20.9c) are shown by the mesh's quality view, over that mesh.
+    if (saved.entity === "elements") {
+      const named = spec === null ? undefined : namedMeshes(spec).find((m) => ownMeshes.get(m.id)?.id === saved.mesh);
+      if (named === undefined) return;
+      select(named.id);
+      setQualityView((was) => ({ ...(was ?? QUALITY_VIEW), show: { label: saved.name, elements: saved.tags }, locate: null }));
+      return;
+    }
     const tags = new Set(saved.tags);
     if (saved.entity === "faces") setSelection(tags);
     else if (saved.entity === "edges") setEdgeSelection(tags);
@@ -1826,6 +1845,10 @@ function Workbench({
           modelSize={setup.kind === "open" ? setup.topology.size : null}
           onShowSweepable={() => select("sweepable")}
           estimate={settingsEstimate(meshView(spec, named).mesh)}
+          onQualityReport={() => {
+            setDockTab("quality");
+            setDockOpen(true);
+          }}
         />
       );
     }
@@ -2028,6 +2051,9 @@ function Workbench({
           onChange={change}
           onShow={() => showSaved(saved)}
           onOpen={select}
+          meshName={
+            saved.entity === "elements" ? (namedMeshes(spec).find((m) => ownMeshes.get(m.id)?.id === saved.mesh)?.name ?? null) : null
+          }
         />
       );
     }
@@ -2450,6 +2476,70 @@ function Workbench({
     };
   }, [runMeshId]);
   const shownMesh = spec !== null && namedMeshOf(spec, selected) !== undefined ? (ownMeshes.get(selected) ?? null) : null;
+  // The Mesh tab's Quality group (SPEC 4.4, 4.11, 13.3; M20.9c, ADR-245) reports on the mesh shown,
+  // else on the one runs use; its views and the dock read the mesh's own files while they are open.
+  const qualityMesh = shownMesh?.status === "ready" ? shownMesh : mesh?.status === "ready" ? mesh : null;
+  const qualityNamed =
+    spec === null || qualityMesh === null ? undefined : namedMeshes(spec).find((m) => ownMeshes.get(m.id)?.id === qualityMesh.id);
+  const qualityMeshName = qualityNamed?.name ?? "The mesh";
+  const qualityFiles = useMeshFiles(
+    qualityMesh?.id ?? null,
+    qualityView !== null || (dockOpen && dockTab === "quality"),
+    signedOut,
+    readOnly ? null : OWNER_MESH_FILES,
+  );
+  // Each named mesh's grade, the badge on its row of the tree (SPEC 4.4).
+  const meshGrades = useMemo(() => {
+    const out = new Map<string, MeshQuality>();
+    for (const [named, made] of ownMeshes) if (made.status === "ready" && made.quality !== null) out.set(named, made.quality);
+    return out;
+  }, [ownMeshes]);
+  // A view's elements and the element located belong to the mesh they were taken from.
+  const [qualityOf, setQualityOf] = useState(qualityMesh?.id ?? null);
+  if (qualityOf !== (qualityMesh?.id ?? null)) {
+    setQualityOf(qualityMesh?.id ?? null);
+    setQualityView((was) => (was === null ? null : { ...was, show: null, locate: null }));
+  }
+  /** Turns the quality view on over the mesh it reports on, changed as given. */
+  function showQuality(changes: Partial<QualityView>) {
+    if (qualityNamed !== undefined && shownMesh?.id !== qualityMesh?.id) select(qualityNamed.id);
+    setQualityView((was) => ({ ...(was ?? QUALITY_VIEW), ...changes }));
+  }
+  /** Worst elements (SPEC 4.11): a metric's 25 worst shown, coloured by it, the worst located. */
+  function showWorst(metric = firstWorstMetric(qualityMesh?.quality)) {
+    const worst = worstElements(qualityMesh?.quality, metric);
+    showQuality({
+      colour: metric,
+      show: worst.length === 0 ? null : { label: `Worst ${worst.length} by ${METRICS[metric].label.toLowerCase()}`, elements: worst.map((w) => w.element) },
+      locate: worst[0] === undefined ? null : { element: worst[0].element, n: Date.now() },
+    });
+  }
+  const qualityUnavailable =
+    spec === null
+      ? "Start a simulation, then generate its mesh"
+      : qualityMesh === null
+        ? "Generate the mesh first"
+        : qualityMesh.quality?.metrics === undefined
+          ? "This mesh was made before each metric was kept. Generate it again to see its quality."
+          : null;
+  const qualityActions: QualityActions = {
+    onShow: (shown: ShownElements, colour?: QualityColour) => showQuality({ show: shown, locate: null, ...(colour === undefined ? {} : { colour }) }),
+    onIsolateBodies: (bodies) => {
+      showQuality({ show: null, locate: null, colour: "gate" });
+      viewerTools.current?.isolate(bodies);
+    },
+    onSave: readOnly
+      ? undefined
+      : (shown) => {
+          if (spec === null || qualityMesh === null) return "";
+          const added = addElementSelection(spec, shown.label, shown.elements, qualityMesh.id);
+          edit(added.spec);
+          const name = savedSelections(added.spec).find((x) => x.id === added.id)?.name ?? shown.label;
+          return `Saved ${shown.elements.length.toLocaleString("en-US")} elements as "${name}" under Saved selections.`;
+        },
+    onColour: () => showQuality({ colour: "gate", show: null, locate: null }),
+    onWorst: showWorst,
+  };
   const drawnPreparation = drawnOf(
     selected === "mapping" && reviewSummary !== null
       ? reviewSummary.toPreparationId
@@ -2541,6 +2631,20 @@ function Workbench({
     onAddMeshControl: addMeshControl,
     onSaveSelection: saveSelection,
     onCadSelections: addCadSelections,
+    quality: {
+      unavailable: qualityUnavailable,
+      coloured: qualityView !== null,
+      report: () => {
+        setDockTab("quality");
+        setDockOpen(true);
+      },
+      worst: () => showWorst(),
+      colour: () => (qualityView === null ? showQuality({ colour: "gate", show: null, locate: null }) : setQualityView(null)),
+      section: () => {
+        if (qualityView === null) showQuality({ colour: "gate", show: null, locate: null });
+        viewerTools.current?.cut();
+      },
+    },
     generate: {
       run: () => {
         if (readOnly) return setPrompt("generate");
@@ -2681,6 +2785,7 @@ function Workbench({
         preparations={treePreparations}
         suppressed={suppressed.map((b) => ({ item: b.item, label: suppressedLabels.get(b.item) ?? `Body ${b.tag}` }))}
         outdated={outdatedRows}
+        grades={meshGrades}
       />
       <Viewer
         geometry={geometry}
@@ -2715,6 +2820,11 @@ function Workbench({
         preparationId={drawnPreparation}
         splitPlane={selected === "split" && !showGeometry ? splitPlane : null}
         region={spec !== null && controlOf(spec, selected)?.kind === "region" && !showGeometry ? regionDrawn : null}
+        quality={
+          qualityView !== null && qualityMesh !== null
+            ? { meshId: qualityMesh.id, view: qualityView, files: qualityFiles, summary: qualityMesh.quality, onChange: setQualityView }
+            : null
+        }
       />
       {offer !== null && (
         <div className="workspace-offer" role="status">
@@ -2784,6 +2894,16 @@ function Workbench({
           select("check");
           setSettingsShown(true);
         }}
+        quality={<QualityPane meshName={qualityMeshName} mesh={qualityMesh} files={qualityFiles} actions={qualityActions} />}
+        statistics={
+          <StatisticsPane
+            meshName={qualityMeshName}
+            mesh={qualityMesh}
+            thermal={spec !== null && isThermal(spec)}
+            bodyLabels={bodyLabels}
+          />
+        }
+        qualityBadge={qualityMesh?.quality ?? null}
       />
       {!(dockOpen && dockTab === "messages") && (
         <MessagePop

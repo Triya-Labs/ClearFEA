@@ -9,8 +9,11 @@ import type { SelectionFilter } from "../commands/selection";
 /** The size a saved selection's readout gives: the total area, length or volume of what it holds. */
 export type SizeKind = "area" | "length" | "volume";
 
-/** The kind of size of each entity. */
-export const SIZE_OF: Readonly<Record<SelectionEntity, SizeKind>> = { faces: "area", edges: "length", bodies: "volume" };
+/** The entities of the preparation a saved selection may hold: all but a mesh's elements (M20.9c). */
+export type ModelEntity = Exclude<SelectionEntity, "elements">;
+
+/** The kind of size of each entity of the preparation. */
+export const SIZE_OF: Readonly<Record<ModelEntity, SizeKind>> = { faces: "area", edges: "length", bodies: "volume" };
 
 /** A saved selection's readout: how many of its tags the topology has, and their total size in SI units. */
 export interface SelectionSize {
@@ -24,6 +27,9 @@ export interface SelectionSize {
 
 /** The readout of a saved selection against the topology of the preparation it is on. */
 export function selectionSize(selection: Pick<SavedSelection, "entity" | "tags">, topology: Pick<Topology, "bodies" | "faces" | "edges">): SelectionSize {
+  // A mesh's elements (M20.9c) are counted; their sizes are not the topology's.
+  if (selection.entity === "elements") return { count: new Set(selection.tags).size, kind: "volume", total: null, missing: [] };
+  const entity = selection.entity;
   const sizes = new Map<number, number>(
     selection.entity === "faces"
       ? topology.faces.map((f) => [f.tag, f.area])
@@ -35,14 +41,14 @@ export function selectionSize(selection: Pick<SavedSelection, "entity" | "tags">
   const found = tags.filter((tag) => sizes.has(tag));
   return {
     count: found.length,
-    kind: SIZE_OF[selection.entity],
+    kind: SIZE_OF[entity],
     total: found.length === 0 ? null : found.reduce((sum, tag) => sum + (sizes.get(tag) ?? 0), 0),
     missing: tags.filter((tag) => !sizes.has(tag)).sort((a, b) => a - b),
   };
 }
 
 /** The entity a selection filter picks, as a saved selection holds it; null for vertices, which no saved selection holds. */
-export function entityOfFilter(filter: SelectionFilter): SelectionEntity | null {
+export function entityOfFilter(filter: SelectionFilter): ModelEntity | null {
   return filter === "vertices" ? null : filter;
 }
 
@@ -54,9 +60,9 @@ export function entityOfFilter(filter: SelectionFilter): SelectionEntity | null 
 export function selectionToSave(
   filter: SelectionFilter,
   picked: Readonly<Record<SelectionFilter, ReadonlySet<number>>>,
-): { entity: SelectionEntity; tags: number[] } | null {
+): { entity: ModelEntity; tags: number[] } | null {
   const chosen = entityOfFilter(filter);
-  const order: SelectionEntity[] = [...(chosen === null ? [] : [chosen]), "faces", "edges", "bodies"];
+  const order: ModelEntity[] = [...(chosen === null ? [] : [chosen]), "faces", "edges", "bodies"];
   for (const entity of order) {
     const tags = picked[entity];
     if (tags.size > 0) return { entity, tags: [...tags].sort((a, b) => a - b) };

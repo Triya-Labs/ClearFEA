@@ -19,11 +19,14 @@ import {
   type MeshView,
   type SimulationSpec,
 } from "@clearfea/spec";
+import { useId } from "react";
 import { levelShown, ORDER_LEVEL, useMode } from "../commands/modes";
+import { QualityBadge } from "../layout/MeshQualityPanels";
+import { gateWords } from "../viewer/meshQuality";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import { GenerateEstimate } from "./EstimateCard";
 import { Notes } from "./ItemPanels";
-import { BodiesField, FacesField, QuantityField, scopingOf, TagsField, TextField } from "./fields";
+import { BodiesField, FacesField, NumberField, QuantityField, scopingOf, TagsField, TextField } from "./fields";
 import { WithHelp } from "./help";
 import { AdvancedMethod, AdvancedSizing, MethodField, SizingFields } from "./MeshSettingsFields";
 import { hasGlobalSize, withSizing } from "./meshControls";
@@ -141,6 +144,73 @@ function Quality({ quality }: { quality: MeshQuality }) {
   );
 }
 
+/** Automatic repair's setting (SPEC 4.2, 4.11; M20.9b, shown since M20.9c): Automatic or Off, its target at L3. */
+export function RepairField({
+  repair,
+  onChange,
+}: {
+  repair: MeshSettings["repair"];
+  onChange: (repair: MeshSettings["repair"]) => void;
+}) {
+  const id = useId();
+  const targets = levelShown(useMode(), 3);
+  // Absent means Off (ADR-236 item 1): a setup saved before the setting keeps its meshes.
+  const mode = repair?.mode ?? "off";
+  return (
+    <div data-testid="mesh-repair">
+      <WithHelp topic="meshQuality" label="Repair">
+        <div className="field">
+          <label htmlFor={`${id}-repair`}>Repair</label>
+          <select
+            id={`${id}-repair`}
+            value={mode}
+            onChange={(event) =>
+              onChange(event.target.value === "automatic" ? { ...repair, mode: "automatic" } : { mode: "off" })
+            }
+          >
+            <option value="automatic">Automatic</option>
+            <option value="off">Off</option>
+          </select>
+          <span className="field-hint">
+            {mode === "automatic"
+              ? "Repairs sliver tetrahedra after meshing, in the patches around them only. When repair changes the mesh, the mesh is also made without it and the repaired one is kept only if it is no worse, so meshing takes two to three times as long."
+              : "The mesh is kept as the mesher makes it. Sliver tetrahedra stay, and the quality limits count them."}
+          </span>
+        </div>
+      </WithHelp>
+      {targets && mode === "automatic" && (
+        <>
+          <NumberField
+            help="meshQuality"
+            label="Repair elements with SICN up to"
+            value={repair?.targetSicn ?? null}
+            placeholder="0.01"
+            range={{ above: 0, below: 1 }}
+            within={{ min: 0.01, max: 1 }}
+            hint="An element is repaired when its straight-sided SICN is at or below this. Empty means 0.01."
+            onChange={(value) => {
+              const { targetSicn: _, ...rest } = repair ?? { mode: "automatic" as const };
+              onChange(value === null ? rest : { ...rest, targetSicn: value });
+            }}
+          />
+          <NumberField
+            help="meshQuality"
+            label="Repair elements with an edge ratio above"
+            value={repair?.targetEdgeRatio ?? null}
+            placeholder="None"
+            range={{ above: 1, below: 30, orEqual: true }}
+            hint="Longest over shortest edge. Empty: the edge ratio is not a reason to repair."
+            onChange={(value) => {
+              const { targetEdgeRatio: _, ...rest } = repair ?? { mode: "automatic" as const };
+              onChange(value === null ? rest : { ...rest, targetEdgeRatio: value });
+            }}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 export function MeshPanel({
   spec,
   status,
@@ -157,6 +227,7 @@ export function MeshPanel({
   modelSize = null,
   onShowSweepable,
   estimate = null,
+  onQualityReport,
 }: {
   /** The spec as this mesh's panel sees it: the mesh shown as spec.mesh. */
   spec: SimulationSpec;
@@ -185,6 +256,8 @@ export function MeshPanel({
   onShowSweepable?: () => void;
   /** The estimate card for these settings (SPEC 4.6, M20.11); null while they give no size. */
   estimate?: BeforeGenerate | null;
+  /** Opens the dock's Quality tab on this mesh (M20.9c). */
+  onQualityReport?: () => void;
 }) {
   const size = spec.mesh.size;
   const order = spec.mesh.order ?? 2;
@@ -313,6 +386,7 @@ export function MeshPanel({
         )}
         {advanced && <AdvancedMethod mesh={spec.mesh} onChange={setMesh} />}
       </details>
+      <RepairField repair={spec.mesh.repair} onChange={(repair) => setMesh({ repair })} />
       {estimate !== null && (
         <GenerateEstimate
           estimate={estimate}
@@ -361,6 +435,19 @@ export function MeshPanel({
                 <dt>Local sizes</dt>
                 <dd>{mesh.local.length === 0 ? "None" : mesh.local.map((l) => `${l.size.value} ${l.size.unit}`).join(", ")}</dd>
               </dl>
+              {mesh.quality !== null && (
+                <p className={`mesh-grade mesh-grade-${gateWords(mesh.quality.gate).level}`}>
+                  <QualityBadge quality={mesh.quality} /> {gateWords(mesh.quality.gate).text}
+                  {onQualityReport !== undefined && (
+                    <>
+                      {" "}
+                      <button type="button" className="link-button" onClick={onQualityReport}>
+                        Quality report
+                      </button>
+                    </>
+                  )}
+                </p>
+              )}
               {mesh.quality !== null && <Quality quality={mesh.quality} />}
             </>
           )}

@@ -927,6 +927,30 @@ export function addSelection(
 }
 
 /**
+ * Adds a saved selection of a mesh's elements (SPEC 4.4, M20.9c, ADR-245), by their index in the
+ * mesh's mesh.bin, under the name given, numbered when the setup has that name already.
+ */
+export function addElementSelection(
+  spec: SimulationSpec,
+  name: string,
+  elements: Iterable<number>,
+  meshId: string,
+): { spec: SimulationSpec; id: string } {
+  const names = new Set(savedSelections(spec).map((s) => s.name));
+  let unique = name;
+  for (let n = 2; names.has(unique); n++) unique = `${name} ${n}`;
+  const selection: SavedSelection = {
+    id: nextSelectionId(spec),
+    name: unique,
+    entity: "elements",
+    tags: [...new Set(elements)].sort((a, b) => a - b),
+    origin: "manual",
+    mesh: meshId,
+  };
+  return { id: selection.id, spec: { ...spec, selections: [...savedSelections(spec), selection] } };
+}
+
+/**
  * Replaces a saved selection with its changed copy, and writes its tags into every item it scopes,
  * so a load scoped by it follows at once.
  */

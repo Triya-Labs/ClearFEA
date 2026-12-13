@@ -297,7 +297,7 @@ async function checkedCompletion(
       failureMessage: null,
     });
     if (!check(result, job).ok) return fault("invalid_result");
-    const uploads = (await jobFiles(env.DB, job)).filter((f) => f.direction === "upload");
+    const uploads = (await jobFiles(env.DB, job)).filter((f) => f.direction === "upload" && f.optional !== true);
     const stored = await Promise.all(uploads.map((f) => env.FILES.head(f.key)));
     if (stored.some((object) => object === null)) return fault("outputs_missing");
   }

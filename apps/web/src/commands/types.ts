@@ -141,6 +141,18 @@ export type WorkbenchContext = {
   onKeyboardMap: () => void;
   /** Opens Model info (M19.12d). */
   onModelInfo: () => void;
+  /**
+   * The Mesh tab's Quality group (M20.9c): why its views cannot be used now (null when they can),
+   * whether the elements are coloured by quality, and what each command does.
+   */
+  quality: {
+    unavailable: string | null;
+    coloured: boolean;
+    report: () => void;
+    worst: () => void;
+    colour: () => void;
+    section: () => void;
+  };
 };
 
 /** What the commands of a finished run's results read and call: the run shown and its view. */

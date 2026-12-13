@@ -146,6 +146,15 @@ export type Overlay = {
   indices: Uint32Array;
   coordinates: Float32Array;
   swing?: Float32Array;
+  /**
+   * Colours of its own, from coordinate 0 to 1 in equal steps, in place of the result bands: the
+   * mesh's quality views (M20.9c) colour elements by the gate's rows.
+   */
+  palette?: readonly string[];
+  /** Lines drawn over it, as pairs of x, y, z: the element edges of the mesh's quality views. */
+  lines?: Float32Array;
+  /** True: the cut plane does not clip it, so the mesh's section cut shows whole elements (M20.9c). */
+  whole?: boolean;
 };
 
 /** How the interactive viewer draws the model (UI redesign): shaded with its outlines or element
@@ -250,6 +259,8 @@ export type Cut = {
   coordinates: Float32Array;
   /** While the model swings (M6.2): how far each section vertex moves, as for setSwing. */
   swing?: Float32Array;
+  /** False draws no cap over the opening: the mesh's section cut (M20.9c) shows whole elements there. */
+  cap?: boolean;
 };
 
 
@@ -330,6 +341,9 @@ export class ModelView {
   private section: Mesh<BufferGeometry, MeshStandardMaterial> | null = null;
   /** Iso-surfaces and threshold surfaces drawn inside the model (M17.3). */
   private overlays: Mesh<BufferGeometry, MeshStandardMaterial>[] = [];
+  /** The overlays' own lines and colours (M20.9c), cleared with them. */
+  private overlayLines: LineSegments[] = [];
+  private overlayPalettes: DataTexture[] = [];
   private plane: Plane | null = null;
   /** Faces not drawn (M3.6); kept across setMesh, since every model of a geometry uses its tags. */
   private hiddenFaces: ReadonlySet<number> = new Set();
@@ -496,6 +510,25 @@ export class ModelView {
     this.controls.target.copy(sphere.center);
     this.controls.minDistance = radius / 50;
     this.controls.maxDistance = distance * 20;
+    this.controls.update();
+    this.requestRender();
+  }
+
+  /**
+   * Points the camera at a sphere (centre and radius in metres), keeping the direction it looks
+   * from: the mesh's quality views locate one element this way (SPEC 4.11, M20.9c).
+   */
+  lookAt(centre: readonly [number, number, number], radius: number): void {
+    const from = this.camera.position.clone().sub(this.controls.target);
+    if (from.lengthSq() === 0) from.set(...ISOMETRIC);
+    const fov = (this.camera.fov * Math.PI) / 180;
+    const distance = (Math.max(radius, 1e-6) / Math.sin(fov / 2)) * 4;
+    const target = new Vector3(...centre);
+    this.camera.position.copy(target).addScaledVector(from.normalize(), distance);
+    this.camera.near = Math.min(this.camera.near, distance / 100);
+    this.camera.updateProjectionMatrix();
+    this.controls.target.copy(target);
+    this.controls.minDistance = Math.min(this.controls.minDistance, distance / 10);
     this.controls.update();
     this.requestRender();
   }
@@ -732,6 +765,15 @@ export class ModelView {
     this.clearOverlays();
     this.bands ??= bandTexture(this.bandColours);
     this.overlays = overlays.map((overlay) => {
+      if (overlay.lines !== undefined && overlay.lines.length > 0) {
+        const lines = new BufferGeometry();
+        lines.setAttribute("position", new BufferAttribute(overlay.lines, 3));
+        const drawn = new LineSegments(lines, new LineBasicMaterial({ color: COLOURS.elementEdge }));
+        this.overlayLines.push(drawn);
+        this.scene.add(drawn);
+      }
+      const palette = overlay.palette === undefined ? null : bandTexture(overlay.palette);
+      if (palette !== null) this.overlayPalettes.push(palette);
       const geometry = new BufferGeometry();
       geometry.setAttribute("position", new BufferAttribute(overlay.positions, 3));
       geometry.setAttribute("reference", new BufferAttribute(overlay.reference, 3));
@@ -741,7 +783,7 @@ export class ModelView {
       geometry.computeVertexNormals();
       geometry.computeBoundingSphere();
       const material = new MeshStandardMaterial({
-        map: this.bands,
+        map: palette ?? this.bands,
         roughness: 0.75,
         metalness: 0.05,
         side: DoubleSide,
@@ -749,7 +791,7 @@ export class ModelView {
         polygonOffsetFactor: 1,
         polygonOffsetUnits: 1,
       });
-      const mesh = new Mesh(geometry, this.clipped(material, false, true));
+      const mesh = new Mesh(geometry, this.clipped(material, false, true, overlay.whole !== true));
       this.scene.add(mesh);
       return mesh;
     });
@@ -794,7 +836,7 @@ export class ModelView {
       };
       this.section = new Mesh(geometry, material);
       this.scene.add(this.section);
-      if (this.interactive) this.drawCap(cut.plane);
+      if (this.interactive && cut.cap !== false) this.drawCap(cut.plane);
     }
     this.requestRender();
   }
@@ -1152,7 +1194,7 @@ export class ModelView {
    * in the geometry's `reference` attribute, and with `hiding` what its `shown` attribute marks
    * 0 (a hidden face's vertices).
    */
-  private clipped<T extends Material>(material: T, hiding = false, swinging = false): T {
+  private clipped<T extends Material>(material: T, hiding = false, swinging = false, cutting = true): T {
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.clip);
       // With `swinging`, the geometry has a swing attribute that setSwing animates (M6.2).
@@ -1168,7 +1210,7 @@ export class ModelView {
         )
         .replace(
           "void main() {",
-          `void main() {\nif (cutOn > 0.5 && dot(cutNormal, vReference) > cutOffset) discard;${hiding ? "\nif (vShown < 0.5) discard;" : ""}`,
+          `void main() {${cutting ? "\nif (cutOn > 0.5 && dot(cutNormal, vReference) > cutOffset) discard;" : ""}${hiding ? "\nif (vShown < 0.5) discard;" : ""}`,
         );
     };
     return material;
@@ -1253,6 +1295,14 @@ export class ModelView {
       overlay.material.dispose();
     }
     this.overlays = [];
+    for (const lines of this.overlayLines) {
+      this.scene.remove(lines);
+      lines.geometry.dispose();
+      (lines.material as Material).dispose();
+    }
+    this.overlayLines = [];
+    for (const palette of this.overlayPalettes) palette.dispose();
+    this.overlayPalettes = [];
   }
 
   private clearSection(): void {

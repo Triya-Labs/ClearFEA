@@ -204,10 +204,14 @@ async function complete(jobId: string, body: Record<string, unknown>): Promise<v
   expect(done.status).toBe(200);
 }
 
-/** Plays the worker: claims the mesh job, uploads both outputs, reports success. */
-async function runMesh(result: MeshResult = RESULT): Promise<ClaimResponse["job"]> {
+/** Plays the worker: claims the mesh job, uploads its outputs, reports success. A worker from
+ * before M20.9c uploads no quality.bin. */
+async function runMesh(
+  result: MeshResult = RESULT,
+  names: readonly string[] = ["mesh.bin", "display.bin", "quality.bin"],
+): Promise<ClaimResponse["job"]> {
   const job = await claim();
-  for (const name of ["mesh.bin", "display.bin"]) {
+  for (const name of names) {
     const put = await call("PUT", transferPath(job, name, "upload"), { raw: `${name} content`, token: TOKEN });
     expect(put.status).toBe(200);
   }
@@ -253,6 +257,7 @@ describe("requesting a mesh", () => {
       "download topology.json",
       "upload mesh.bin",
       "upload display.bin",
+      "upload quality.bin",
     ]);
     const topology = await call("GET", transferPath(job, "topology.json", "download"), { token: TOKEN });
     expect(await topology.json()).toEqual(TOPOLOGY);
@@ -579,6 +584,7 @@ describe("a mesh belongs to a preparation (M20.4b, ADR-223)", () => {
       "download topology.json",
       "upload mesh.bin",
       "upload display.bin",
+      "upload quality.bin",
     ]);
     const topology = await call("GET", transferPath(job, "topology.json", "download"), { token: TOKEN });
     expect(await topology.json()).toEqual(own);
@@ -615,6 +621,34 @@ describe("a mesh belongs to a preparation (M20.4b, ADR-223)", () => {
 });
 
 describe("reading a mesh", () => {
+  it("serves the mesh itself and each element's quality (M20.9c)", async () => {
+    const id = await simulation();
+    const mesh = await meshOf(await requestMesh(id));
+    for (const part of ["volume", "quality"]) {
+      expect((await call("GET", `/api/meshes/${mesh.id}/${part}`, { cookie: alice })).status, part).toBe(409);
+    }
+    await runMesh();
+    const volume = await call("GET", `/api/meshes/${mesh.id}/volume`, { cookie: alice });
+    expect(volume.status).toBe(200);
+    expect(await volume.text()).toBe("mesh.bin content");
+    const quality = await call("GET", `/api/meshes/${mesh.id}/quality`, { cookie: alice });
+    expect(quality.status).toBe(200);
+    expect(await quality.text()).toBe("quality.bin content");
+    for (const part of ["volume", "quality"]) {
+      expect((await call("GET", `/api/meshes/${mesh.id}/${part}`, { cookie: bob })).status, part).toBe(404);
+    }
+  });
+
+  it("says to generate the mesh again when it was made before each element's quality was kept", async () => {
+    const id = await simulation();
+    const mesh = await meshOf(await requestMesh(id));
+    await runMesh(RESULT, ["mesh.bin", "display.bin"]);
+    const quality = await call("GET", `/api/meshes/${mesh.id}/quality`, { cookie: alice });
+    expect(quality.status).toBe(404);
+    expect(((await quality.json()) as { error: string }).error).toContain("generate the mesh again");
+    expect((await call("GET", `/api/meshes/${mesh.id}/volume`, { cookie: alice })).status).toBe(200);
+  });
+
   it("answers another user's mesh like a missing one", async () => {
     const id = await simulation();
     const mesh = await meshOf(await requestMesh(id));

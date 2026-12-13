@@ -101,6 +101,8 @@ class MeshOutput:
     result: MeshResult
     mesh_path: Path
     display_path: Path
+    #: Each element's metrics and gate rows (M20.9c); None where no file was written.
+    quality_path: Path | None = None
 
 
 def topology_mismatch(reference: Topology, current: Topology) -> list[int]:

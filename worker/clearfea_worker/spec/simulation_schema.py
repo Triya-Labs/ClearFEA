@@ -174,15 +174,15 @@ class MaterialReference(BaseModel):
     links: list[str]
 
 
-type SelectionEntity = Literal["bodies", "faces", "edges"]
+type SelectionEntity = Literal["bodies", "faces", "edges", "elements"]
 """
-What a saved selection holds: bodies, faces or edges of the preparation, by their topology.json tags (M20.10d, ADR-231).
+What a saved selection holds: bodies, faces or edges of the preparation, by their topology.json tags (M20.10d, ADR-231); or elements of one mesh, by their index in its mesh.bin (M20.9c, ADR-245), which scope nothing.
 """
 
 
 class SavedSelection(BaseModel):
     """
-    A named set of bodies, faces or edges of the simulation's preparation (SPEC 3.3, M20.10d, ADR-231). origin: manual when the user made it, imported when it came from an NS_ name in the CAD file (SPEC 3.1). Items scoped by it (their selection) hold its tags, which the API writes again from it whenever the setup is saved; the deck reads the items' own tags, never the selection.
+    A named set of bodies, faces or edges of the simulation's preparation (SPEC 3.3, M20.10d, ADR-231), or of elements of one of its meshes (SPEC 4.4, M20.9c, ADR-245). origin: manual when the user made it, imported when it came from an NS_ name in the CAD file (SPEC 3.1). Items scoped by it (their selection) hold its tags, which the API writes again from it whenever the setup is saved; the deck reads the items' own tags, never the selection.
     """
 
     model_config = ConfigDict(
@@ -194,6 +194,10 @@ class SavedSelection(BaseModel):
     entity: SelectionEntity
     tags: list[int]
     origin: Literal["manual", "imported"]
+    mesh: Annotated[str | None, Field(min_length=1)] = None
+    """
+    For a selection of elements: the mesh whose elements, by their index in its mesh.bin, the tags are (M20.9c, ADR-245). Absent for bodies, faces and edges. Once the simulation's meshes no longer include it, the selection still names its elements but shows none.
+    """
 
 
 type SelectionRef = ItemId

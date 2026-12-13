@@ -294,6 +294,10 @@ def test_a_benchmark_part_repaired_is_never_worse(g03: tuple[Topology, Path]) ->
     )
     text = "\n".join(str(e.get("text", "")) for e in events if e.get("event") == "log")
     assert "Repair kept" in text
+    # Each element's quality is the delivered mesh's (M20.9c): its elements, as many.
+    for made, folder in ((off, "off"), (auto, "auto")):
+        quality = (root / folder / "quality.bin").read_bytes()
+        assert int.from_bytes(quality[8:12], "little") == made.result.elements
     # What the job reports has no nulls in the record, which the schema does not take (the API
     # refuses such a result as invalid).
     for made in (off, auto):

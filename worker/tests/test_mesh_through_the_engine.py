@@ -271,7 +271,16 @@ def test_the_model_is_checked_twice_before_the_engine_meshes_it(
     assert "Model verified against the preparation before meshing: 1 bodies, 7 faces" in text
     assert "Mesh hand-over verified: 1 bodies, 7 faces" in text
     assert output.result.elements > 100
-    assert {p.name for p in (tmp_path / "out").iterdir()} == {"engine", "mesh.bin", "display.bin"}
+    assert {p.name for p in (tmp_path / "out").iterdir()} == {
+        "engine",
+        "mesh.bin",
+        "display.bin",
+        "quality.bin",
+    }
+    # Each element's quality, element by element as mesh.bin holds them (M20.9c).
+    quality = (tmp_path / "out" / "quality.bin").read_bytes()
+    assert quality[:4] == b"CFMQ"
+    assert int.from_bytes(quality[8:12], "little") == output.result.elements
     # The engine's own solver deck is never on the path to a run (SPEC 4.9).
     assert not list((tmp_path / "out").rglob("*.inp"))
 
