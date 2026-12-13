@@ -60,9 +60,14 @@ from .quality import element_file, gate, measure, metric_table, node_faults
 
 #: The engine's mesh file, the one file of its output ClearFEA reads.
 ENGINE_MESH = "mesh.msh"
-#: How far outside an entity's box one of its nodes may lie, relative to the model's size. The
-#: boxes are OpenCASCADE's, which already enclose the entity; this only absorbs rounding.
-BOX_TOLERANCE = 1e-6
+#: How far outside an entity's box one of its nodes may lie, relative to the model's size
+#: (ADR-244). The boxes are OpenCASCADE's, and on a real file they do not always enclose the
+#: entity's mesh: a vertex may lie off the end of its curve within the vertex's tolerance, and the
+#: mesh puts the edge's end node on the vertex (on the pilot models up to 3.4e-5 of the size outside
+#: the curve's box); and the box OpenCASCADE gives a face of a general surface is approximate (on
+#: chess_king one such face's box missed nodes of the face by up to 3.8e-4). 1e-3 holds both with
+#: room; a node of another entity, or one moved off its entity, lies farther out than that.
+BOX_TOLERANCE = 1e-3
 
 
 def _inside(point: tuple[float, float, float], box: list[float], pad: float) -> bool:
@@ -98,8 +103,12 @@ def mesh_mismatches(mesh: VolumeMesh, reference: Topology, moved: float = 0.0) -
         problems.append(f"faces {sorted(mesh.faces)} where the preparation has {sorted(faces)}")
     if reference.edges is not None:
         edges = {e.tag: e for e in reference.edges}
-        if set(mesh.edges) != set(edges):
-            problems.append(f"edges {sorted(mesh.edges)} where the preparation has {sorted(edges)}")
+        # An edge of no length (a degenerate edge of a surface, at a pole or an apex) is left out
+        # of topology.json (`geometry.importer.edges`), while the engine's mesh keeps it as an
+        # entity without nodes (ADR-244). It holds nothing of the mesh, so it is left out here too.
+        meshed = {t for t, nodes in mesh.edges.items() if t in edges or nodes}
+        if meshed != set(edges):
+            problems.append(f"edges {sorted(meshed)} where the preparation has {sorted(edges)}")
         for tag, nodes in sorted(mesh.edges.items()):
             if tag in edges:
                 if not nodes:

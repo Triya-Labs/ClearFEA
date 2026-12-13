@@ -5,18 +5,22 @@ Usage: ``python -m clearfea_worker.prep.mesh_engine <job_dir>``, once the adapte
 has written the engine's ``input.json`` and ClearFEA's ``clearfea-mesh.json`` into the job folder.
 
 SPEC 3.8 rule 5: the mesh job loads the preparation's model and verifies it against the stored
-topology before meshing. Two reads are checked against the preparation's ``topology.json`` with
-the comparison the mesh job has always used (`meshing.mesher.topology_mismatch`: the same tags,
-and every face, edge and body where it was, within 1e-9):
+topology before meshing. Two reads are checked against the preparation's ``topology.json``:
 
 1. *An independent read* by Gmsh's own OpenCASCADE import, not the engine's kernel, as the mesh
-   job read the file before the engine: the prepared model's BREP file, or the STEP file at the
-   import's scale. A first preparation that the import healed is skipped here (Gmsh alone cannot
-   heal as the engine healed), and the log says so; the second check still holds it.
+   job read the file before the engine: the prepared model's BREP file, compared as the mesh job
+   has always compared (`meshing.mesher.topology_mismatch`: the same tags, and every face, edge
+   and body where it was, within 1e-9), or the STEP file at the import's scale, compared on each
+   body's solid (`solid_mismatch`, ADR-244): Gmsh's OpenCASCADE and the engine's translate a STEP
+   file each with its own reader, and on real files place its edges differently. A first
+   preparation that the import healed is skipped here (Gmsh alone cannot heal as the engine
+   healed), and the log says so; the second check still holds it.
 2. *The engine's own read*, the model the engine then meshes: the engine's ``load_geometry`` is
    called as the engine calls it, and ClearFEA's topology of the model it loaded is compared
-   with ``topology.json`` before the engine goes on to mesh it. A geometry imported before the
-   engine whose model the engine reads otherwise fails here, as ADR-210 reading 7 says.
+   with ``topology.json`` by `topology_mismatch`, within 1e-9, before the engine goes on to mesh
+   it. This is the check that the model meshed is the one prepared, tag by tag. A geometry
+   imported before the engine whose model the engine reads otherwise fails here, as ADR-210
+   reading 7 says.
 
 A local size on bodies keeps the meaning it has always had in ClearFEA (ADR-045): that size
 inside the bodies and on their own faces, and nothing outside them. The engine's body control
@@ -87,13 +91,75 @@ class SizingRefused(Exception):
     """A control of the sizing set does not fit the model; the message says what to change."""
 
 
-def independent_read(model: Path, scaling: float, reference: Topology) -> list[int]:
-    """Faces whose identity differs between topology.json and Gmsh's own read of ``model``."""
+#: The independent read of a STEP file is compared on each body's solid, within these fractions
+#: (ADR-244). Gmsh's OpenCASCADE (7.8.1) and the engine's kernel (8.0.1) each translate the file
+#: with their own STEP reader and shape processing, so a real file comes out of the two as the same
+#: solid with the same faces per body but not the same edges: edges split or merged, a shared edge
+#: whose 3D curve disagrees with its curves on the faces placed differently, tolerances (and so
+#: boxes) widened differently. On the 25 pilot models where they disagreed, each body's volume
+#: agreed within 1.3e-4, its surface area within 2.1e-5 and its surface's centroid within 3.6e-6
+#: of the model's size. Another file, another scale, a body or a feature lost changes the count of
+#: faces or moves these by far more; a small feature the engine reads otherwise may not (ADR-244).
+SOLID_VOLUME_TOLERANCE = 1e-3
+#: Of the body's surface area (ADR-244).
+SOLID_AREA_TOLERANCE = 1e-3
+#: Of the model's size: the area-weighted centroid of the body's faces (ADR-244).
+SOLID_CENTROID_TOLERANCE = 1e-4
+
+
+def _solids(topology: Topology) -> dict[int, tuple[float, float, tuple[float, ...]]]:
+    """Each body's volume, surface area and the area-weighted centroid of its faces. A face split
+    in two, or two faces merged into one, leaves all three as they were."""
+    faces = {f.tag: f for f in topology.faces}
+    solids = {}
+    for body in topology.bodies:
+        own = [faces[t] for t in body.faces if t in faces]
+        area = sum(f.area for f in own)
+        centroid = tuple(
+            sum(f.area * f.centroid[k] for f in own) / area if area > 0 else 0.0 for k in range(3)
+        )
+        solids[body.tag] = (body.volume, area, centroid)
+    return solids
+
+
+def solid_mismatch(reference: Topology, current: Topology) -> list[int]:
+    """Tags of bodies whose solid differs between topology.json and another reader's read of the
+    same STEP file: another number of faces, or a volume, area or centroid outside what
+    ``SOLID_*_TOLERANCE`` say, which is what two STEP translators of one file must agree on
+    (ADR-244). Which faces and edges the model has, and their tags, are held by the
+    engine's own read (`checked`), at 1e-9, against the same topology.json."""
+    ref, cur = _solids(reference), _solids(current)
+    # How many faces each body has: on all 25 pilot models the two translators gave every body
+    # the same faces in number and tag (only edges were cut otherwise), while a feature one reader
+    # loses or adds (a small boss, a hole) changes the count and may stay inside the fractions.
+    ref_faces = {b.tag: len(b.faces) for b in reference.bodies}
+    cur_faces = {b.tag: len(b.faces) for b in current.bodies}
+    wrong = set(ref) ^ set(cur)
+    for tag in set(ref) & set(cur):
+        (v0, a0, c0), (v1, a1, c1) = ref[tag], cur[tag]
+        if (
+            ref_faces[tag] != cur_faces[tag]
+            or abs(v0 - v1) > SOLID_VOLUME_TOLERANCE * abs(v0)
+            or abs(a0 - a1) > SOLID_AREA_TOLERANCE * a0
+            or math.dist(c0, c1) > SOLID_CENTROID_TOLERANCE * reference.size
+        ):
+            wrong.add(tag)
+    return sorted(wrong)
+
+
+def independent_read(model: Path, scaling: float, reference: Topology) -> tuple[str, list[int]]:
+    """What differs between topology.json and Gmsh's own read of ``model``: ("faces", tags) for a
+    prepared model's BREP file, which both readers take as it is written, compared face by face
+    and edge by edge within 1e-9 as before; ("bodies", tags) for a STEP file, which each reader
+    translates with its own OpenCASCADE, compared on the solids (`solid_mismatch`, ADR-244)."""
     with gmsh_session() as gmsh:
         import_options(gmsh, scaling)
         gmsh.model.occ.importShapes(str(model))
         gmsh.model.occ.synchronize()
-        return topology_mismatch(reference, topology(gmsh, reference.unit, scaling))
+        current = topology(gmsh, reference.unit, scaling)
+    if model.suffix.lower() in (".step", ".stp"):
+        return "bodies", solid_mismatch(reference, current)
+    return "faces", topology_mismatch(reference, current)
 
 
 def checked(load: Any, reference: Topology, scaling: float) -> Any:
@@ -449,13 +515,14 @@ def main(argv: list[str]) -> int:
     try:
         if ours["independent"]:
             emit("progress", progress=0, phase="check", message="Reading the model for its check")
-            wrong = independent_read(
+            kind, wrong = independent_read(
                 Path(engine_input["source_path"]), float(ours["independentScaling"]), reference
             )
             if wrong:
+                what = "Faces" if kind == "faces" else "The solids of bodies"
                 emit(
                     "error",
-                    error=f"Faces {wrong} differ from topology.json when Gmsh reads the model.",
+                    error=f"{what} {wrong} differ from topology.json when Gmsh reads the model.",
                     category="platform_fault",
                     cause="topology_mismatch",
                 )

@@ -21,7 +21,7 @@ from clearfea_worker.prep import allow, child, importing, mesh_engine, meshing, 
 from clearfea_worker.prep.mesh_finish import mesh_mismatches
 from clearfea_worker.spec.geometry_schema import Topology
 
-from .step_models import block_with_hole, long_bar, two_blocks, wall
+from .step_models import block_with_hole, block_with_hole_of, long_bar, two_blocks, wall
 from .test_geometry_check import SEW, _write, surface_box
 
 MM = 1e-3
@@ -431,6 +431,221 @@ def test_a_mesh_that_does_not_hold_the_preparation_is_named_where_it_differs(
     assert mesh_mismatches(empty_face, topology) == ["face 3 has no surface elements"]
     assert "nodes of edge 1 lie outside it" in mesh_mismatches(moved_node(mesh), topology)[0]
     assert mesh_mismatches(mesh, other_body) == ["face 4 lies on elements of bodies [1]"]
+
+
+def test_the_hand_over_allows_what_real_files_do_and_nothing_more(
+    imported: tuple[Path, Topology], tmp_path: Path
+) -> None:
+    """ADR-244: an edge of no length, which topology.json leaves out, may stand in the engine's
+    mesh without nodes; a node may lie outside its entity's box by up to BOX_TOLERANCE of the
+    model's size, where a vertex lies off its curve's end or a general surface's box is short."""
+    from clearfea_worker.prep.mesh_finish import BOX_TOLERANCE
+
+    step, topology = imported
+    made = mesh_geometry(step, topology, tmp_path, scaling=1.0, size=10 * MM, unit="mm", order=1)
+    mesh = read_volume_mesh(made.mesh_path)
+    spare = max(mesh.edges) + 1
+    degenerate = replace(mesh, edges={**mesh.edges, spare: []})
+    assert mesh_mismatches(degenerate, topology) == []
+    extra = replace(mesh, edges={**mesh.edges, spare: list(mesh.edges[1][:2])})
+    assert mesh_mismatches(extra, topology)[0].startswith("edges [1, 2")
+    assert str(spare) in mesh_mismatches(extra, topology)[0]
+    emptied = replace(mesh, edges={**mesh.edges, 1: []})
+    assert mesh_mismatches(emptied, topology) == ["edge 1 has no segments"]
+
+    edge = next(e for e in topology.edges or [] if e.tag == 1)
+    end = mesh.edges[1][0]
+
+    def off_its_vertex(fraction: float) -> VolumeMesh:
+        """The edge's end node moved outward along x, past its box by ``fraction`` of the size."""
+        positions = list(mesh.positions)
+        x = positions[3 * end]
+        beyond = edge.bbox[3] if abs(x - edge.bbox[3]) < abs(x - edge.bbox[0]) else edge.bbox[0]
+        outward = 1.0 if beyond == edge.bbox[3] else -1.0
+        positions[3 * end] = beyond + outward * fraction * topology.size
+        return replace(mesh, positions=positions)
+
+    assert BOX_TOLERANCE == 1e-3
+    assert not any("edge 1" in p for p in mesh_mismatches(off_its_vertex(0.5e-3), topology))
+    assert "nodes of edge 1 lie outside it" in mesh_mismatches(off_its_vertex(2e-3), topology)[0]
+
+
+# ---- the independent read of a STEP file, on the solids (M20.23, ADR-244) ---------------------
+
+
+def with_face_split(topology: Topology, tag: int) -> Topology:
+    """``topology`` with face ``tag`` cut in two halves: the same volume, area and centroid, but a
+    face more, which the two translators never gave a body on the pilot models."""
+    face = next(f for f in topology.faces if f.tag == tag)
+    new = max(f.tag for f in topology.faces) + 1
+    half = face.area / 2
+    faces = [f for f in topology.faces if f.tag != tag] + [
+        face.model_copy(update={"area": half}),
+        face.model_copy(update={"tag": new, "area": half}),
+    ]
+    bodies = [
+        b.model_copy(update={"faces": [*b.faces, new]}) if tag in b.faces else b
+        for b in topology.bodies
+    ]
+    return topology.model_copy(update={"faces": faces, "bodies": bodies})
+
+
+def with_face_nudged(topology: Topology, tag: int) -> Topology:
+    """``topology`` with face ``tag`` larger by half of SOLID_AREA_TOLERANCE of its body's area,
+    as one STEP translator may place a shared edge otherwise than another: the solid is within
+    its fractions, the face is not within 1e-9."""
+    body = next(b for b in topology.bodies if tag in b.faces)
+    nudge = (
+        0.5
+        * mesh_engine.SOLID_AREA_TOLERANCE
+        * sum(f.area for f in topology.faces if f.tag in body.faces)
+    )
+    return topology.model_copy(
+        update={
+            "faces": [
+                f.model_copy(update={"area": f.area + nudge}) if f.tag == tag else f
+                for f in topology.faces
+            ]
+        }
+    )
+
+
+def test_two_reads_of_one_solid_agree_however_its_faces_are_placed_but_not_counted(
+    imported: tuple[Path, Topology],
+) -> None:
+    """A face whose area differs within the solid's fractions passes; a face more or fewer is
+    refused: the pilot models' two reads never differed in faces per body, a feature lost does."""
+    _, topology = imported
+    assert mesh_engine.solid_mismatch(topology, topology) == []
+    nudged = with_face_nudged(topology, 7)
+    assert mesh_engine.solid_mismatch(topology, nudged) == []
+    # Face by face, the same change is a different model.
+    assert meshing_mismatch(topology, nudged) != []
+    body = next(b for b in topology.bodies if 7 in b.faces)
+    assert mesh_engine.solid_mismatch(topology, with_face_split(topology, 7)) == [body.tag]
+
+
+def meshing_mismatch(reference: Topology, current: Topology) -> list[int]:
+    from clearfea_worker.meshing.mesher import topology_mismatch
+
+    return topology_mismatch(reference, current)
+
+
+@pytest.mark.parametrize(
+    ("change", "inside"),
+    [
+        ({"volume": 1 + 0.9e-3}, True),
+        ({"volume": 1 + 1.1e-3}, False),
+        ({"area": 1 + 0.9e-3}, True),
+        ({"area": 1 + 1.1e-3}, False),
+        ({"centroid": 0.9e-4}, True),
+        ({"centroid": 1.1e-4}, False),
+    ],
+)
+def test_a_solid_is_held_within_its_stated_fractions(
+    imported: tuple[Path, Topology], change: dict[str, float], inside: bool
+) -> None:
+    """SOLID_VOLUME_TOLERANCE, SOLID_AREA_TOLERANCE (of the body's own) and
+    SOLID_CENTROID_TOLERANCE (of the model's size), each on its own."""
+    _, topology = imported
+    current = topology
+    if "volume" in change:
+        current = current.model_copy(
+            update={
+                "bodies": [
+                    b.model_copy(update={"volume": b.volume * change["volume"]})
+                    for b in topology.bodies
+                ]
+            }
+        )
+    else:
+        factor = change.get("area", 1.0)
+        shift = change.get("centroid", 0.0) * topology.size
+        current = current.model_copy(
+            update={
+                "faces": [
+                    f.model_copy(
+                        update={
+                            "area": f.area * factor,
+                            "centroid": [f.centroid[0] + shift, *f.centroid[1:]],
+                        }
+                    )
+                    for f in topology.faces
+                ]
+            }
+        )
+    assert (mesh_engine.solid_mismatch(topology, current) == []) is inside
+    lost = topology.model_copy(update={"bodies": []})
+    assert mesh_engine.solid_mismatch(topology, lost) == [topology.bodies[0].tag]
+
+
+def test_a_different_body_in_the_step_file_is_refused_by_the_independent_read(
+    imported: tuple[Path, Topology], tmp_path: Path
+) -> None:
+    """The geometry's STEP file replaced by a block whose hole is 22 mm across, not 20 mm: 1.4 %
+    more volume taken out. Gmsh's own read refuses it before the engine reads it."""
+    _, topology = imported
+    other = block_with_hole_of(tmp_path / "other.step", 11)
+    sink: list[dict[str, Any]] = []
+    with pytest.raises(MeshFailure) as failure:
+        meshing.mesh_preparation(
+            other,
+            topology,
+            tmp_path / "out",
+            scaling=1.0,
+            size=10 * MM,
+            unit="mm",
+            order=1,
+            on_event=events_of(sink),
+        )
+    assert (failure.value.category, failure.value.cause) == ("platform_fault", "topology_mismatch")
+    assert failure.value.message.startswith("The solids of bodies [1] differ from topology.json")
+
+
+def test_a_difference_the_solids_keep_is_refused_by_the_engine_s_own_read(
+    imported: tuple[Path, Topology], tmp_path: Path
+) -> None:
+    """What the independent read of a STEP file no longer sees (ADR-244): a hole 20.1 mm across
+    in place of 20 mm takes out 6.7e-4 more of the volume, and the wall it adds is nearly the area
+    the two ends lose, so the solid is within its fractions. The engine's own read, face by face
+    at 1e-9 against topology.json, still refuses it before anything is meshed."""
+    step, topology = imported
+    other = block_with_hole_of(tmp_path / "other.step", 10.05)
+    importing.import_geometry(other, tmp_path / "import", None)
+    read = Topology.model_validate_json((tmp_path / "import" / "topology.json").read_bytes())
+    assert mesh_engine.solid_mismatch(topology, read) == []
+    with pytest.raises(MeshFailure) as failure:
+        meshing.mesh_preparation(
+            other, topology, tmp_path / "out", scaling=1.0, size=10 * MM, unit="mm", order=1
+        )
+    assert (failure.value.category, failure.value.cause) == ("platform_fault", "topology_mismatch")
+    assert "The model read for meshing differs" in failure.value.message
+    assert not (tmp_path / "out" / "engine" / "out" / "mesh.msh").exists()
+
+
+def test_a_prepared_model_s_brep_file_is_still_compared_face_by_face(
+    imported: tuple[Path, Topology], tmp_path: Path
+) -> None:
+    """Both readers take a BREP file as written, so its read is compared as before, every face
+    and edge within 1e-9; a STEP file's read is compared on its solids."""
+    step, topology = imported
+    kind, wrong = mesh_engine.independent_read(step, 1.0, with_face_nudged(topology, 7))
+    assert (kind, wrong) == ("bodies", [])
+    import gmsh
+
+    brep = tmp_path / "model.brep"
+    gmsh.initialize(readConfigFiles=False, interruptible=False)
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.option.setString("Geometry.OCCTargetUnit", "M")
+        gmsh.model.occ.importShapes(str(step))
+        gmsh.model.occ.synchronize()
+        gmsh.write(str(brep))
+    finally:
+        gmsh.finalize()
+    assert mesh_engine.independent_read(brep, 1.0, topology) == ("faces", [])
+    kind, wrong = mesh_engine.independent_read(brep, 1.0, with_face_nudged(topology, 7))
+    assert kind == "faces" and wrong
 
 
 def test_a_prepared_model_is_meshed_from_its_brep_file(
