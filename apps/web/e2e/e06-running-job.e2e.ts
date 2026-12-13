@@ -3,15 +3,18 @@
 // elapsed time against the estimate and its live log; cancelling it stops the solver, the run
 // says it was cancelled and the solver time it used (M18.4), and the Usage page lists the run.
 // Then (M8.3) the same simulation runs again with its stop limit set to a quarter of the
-// estimate, at or a little over the 30 s floor (33 s with the VPS estimator of M12.6): about half
-// the time the run takes in the worker container. The limit is read from the hint rather than
-// written here, so a refit of the estimator does not break the test. The run is stopped there,
-// says so, and its time counts.
+// estimate, at or a little over the 30 s floor (33 s with the VPS estimator of M12.6). The limit
+// is read from the hint rather than written here, so a refit of the estimator does not break the
+// test. Once that run is solving the test holds CalculiX where it is (M20.30, ADR-256), as a
+// solver that hangs is, the case the stop limit is for: the run is then still solving at its limit
+// however fast the machine is. It is stopped there, says so, and its time counts.
 //
 // The model is E-01's 40 × 20 × 10 mm block (e2e/block.py), fixed at its x = 40 mm end and
 // pressed on its top face, meshed at 1 mm with ten-node elements (about 56,000 nodes) and solved
-// with SPOOLES, which takes CalculiX about two minutes: long enough to cancel well before the
-// end. The test signs in as the second seeded user, as E-03 and E-04 do, after them.
+// with SPOOLES, which takes CalculiX from a quarter of a minute on a recent machine to two minutes
+// on the solver host: long enough to watch and cancel before the end. The test signs in as the
+// second seeded user, as E-03 and E-04 do, after them.
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
@@ -19,6 +22,8 @@ import { newProject, saveWithEnter, userMenu } from "./home";
 
 const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
+/** The name `make e2e` gives its worker or compute manager: `project` in infra/e2e.sh. */
+const STACK = "clearfea-e2e";
 
 type Face = { tag: number; bbox: number[] };
 
@@ -59,6 +64,40 @@ async function clickFace(page: Page, tag: number): Promise<void> {
     }
   }
   throw new Error(`Face ${tag} was not found under the pointer anywhere on the viewer.`);
+}
+
+/** Sends SIGSTOP to every process named ccx in the container it runs in, and says "held" for each. */
+const HOLD = `for p in /proc/[0-9]*; do
+  if [ "$(cat "$p/comm" 2>/dev/null)" = ccx ]; then kill -STOP "\${p#/proc/}" && echo held; fi
+done`;
+
+/**
+ * Holds the solver where it is, as a solver that hangs is (M20.30, ADR-256): CalculiX is sent
+ * SIGSTOP in the container of this test stack that runs it, the worker's own or, under the compute
+ * manager, the job's. The worker goes on sending heartbeats and the API goes on counting the run's
+ * time, so the run reaches its stop limit whatever the machine's speed; the worker then ends the
+ * held solver as it ends any other (SIGTERM, and SIGKILL five seconds later). Answers how many
+ * solver processes are held; holding one twice does nothing more.
+ */
+function holdSolver(): number {
+  const docker = (...args: string[]) => execFileSync("docker", args, { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
+  const containers = new Set(
+    [`label=com.docker.compose.project=${STACK}`, `label=clearfea.manager.host=${STACK}`].flatMap((label) =>
+      docker("ps", "--quiet", "--filter", label).split("\n").filter(Boolean),
+    ),
+  );
+  if (containers.size === 0) {
+    throw new Error(`No container of ${STACK} is running: E-06 holds the solver in the worker that \`make e2e\` starts.`);
+  }
+  let held = 0;
+  for (const container of containers) {
+    try {
+      held += docker("exec", container, "sh", "-c", HOLD).split("\n").filter((line) => line === "held").length;
+    } catch {
+      // A job's own container may end between the list and the command.
+    }
+  }
+  return held;
 }
 
 /** Opens a row of the simulation tree by its label. */
@@ -209,7 +248,7 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
       /^The run is stopped if it is still solving after \d+ s, and the time it used counts as solver time used\.$/,
     );
     stopSeconds = Number((await hint.textContent())?.match(/after (\d+) s/)?.[1]);
-    // At the floor or a quarter of the estimate, and well short of the run's two minutes.
+    // At the floor or a quarter of the estimate.
     expect(stopSeconds).toBeGreaterThanOrEqual(30);
     expect(stopSeconds).toBeLessThanOrEqual(45);
     await page.screenshot({ path: `${OUT}/e06-stop-limit.png` });
@@ -218,6 +257,15 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
     await expect(job.getByRole("status", { name: "Run stage" })).toHaveText("Solver: solving…", { timeout: 120_000 });
     await expect(job.getByTestId("run-stop-limit")).toHaveText(`${stopSeconds} s (0.25 × the estimate)`);
     await page.screenshot({ path: `${OUT}/e06-running-limit.png` });
+  });
+
+  await test.step("hold the solver, as one that hangs", async () => {
+    // The stage is shown a moment before CalculiX starts, so ask until there is one to hold. On a
+    // machine fast enough to finish the solve before this, there is none and the test says so.
+    await expect
+      .poll(holdSolver, { message: "CalculiX is held while the run is still solving", timeout: 15_000 })
+      .toBeGreaterThan(0);
+    await expect(job.getByRole("status", { name: "Run stage" })).toHaveText("Solver: solving…");
   });
 
   await test.step("the run is stopped at its limit and its time counts", async () => {
