@@ -446,6 +446,7 @@ class _Builder:
         if preparation is not None:
             blocks.append(Paragraph(_preparation_notes(preparation)))
         blocks += self.mesh_methods(bodies, hex_name)
+        blocks += self.proximity_blocks(bodies)
         blocks += self.repair_blocks(repair)
         blocks += self.gate_blocks(quality)
         local = self.spec.mesh.local or []
@@ -522,6 +523,19 @@ class _Builder:
                 [2, 3, 2, 4],
             )
         ]
+
+    def proximity_blocks(self, bodies: list[MeshBody]) -> list[Block]:
+        """What proximity capture left out on a body to keep it under the per-body limit of
+        elements (M20.25, ADR-248), in the mesh section: nothing falls back silently. Nothing for
+        a mesh whose bodies proximity capture sized as set."""
+        rows = [
+            [self.body_labels.get(b.tag, f"Body {b.tag}"), b.proximity.text]
+            for b in sorted(bodies, key=lambda b: b.tag)
+            if b.proximity is not None
+        ]
+        if not rows:
+            return []
+        return [Table("Proximity capture by body", ["Body", "What was left out"], rows, [1, 4])]
 
     def repair_blocks(self, repair: MeshRepairRecord | None) -> list[Block]:
         """SPEC 4.11's record of automatic repair in the mesh section (12.2, M20.9b): what ran, on

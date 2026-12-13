@@ -8,7 +8,11 @@ corpus too large to mesh at fineness 5. When the engine refuses a body over the 
 the mesh job meshes again without that body's gaps narrower than the minimum
 (`meshing.over_limit_by_narrow_gaps`, `mesh_engine.narrow_gaps_left_out`); a body narrow
 throughout (a needle) is never over the limit and keeps them. A part still over the limit is
-refused with words that name proximity capture (`meshing.gap_words`).
+refused with words that name proximity capture (`meshing.gap_words`). A body still over the
+limit has thin walls that proximity fills throughout: the job meshes it again with proximity
+capture off (`meshing.over_limit_with_proximity`), then on the bodies beside one whose own gaps
+are no longer sized (`meshing.neighbours_with_proximity`), and the mesh summary says so on each
+body (`MeshBody.proximity`, `meshing.proximity_records`). The maintainer chose this on 2026-12-13.
 """
 
 import json
@@ -21,7 +25,7 @@ from clearfea_worker.prep import child, importing, mesh_engine, meshing
 from clearfea_worker.prep.sizing import Sizing
 from clearfea_worker.spec.geometry_schema import Topology
 
-from .step_models import block_with_hole
+from .step_models import block_with_hole, l_section, two_blocks
 
 MM = 1e-3
 CORPUS = Path(__file__).resolve().parents[2] / "verification" / "corpus"
@@ -74,6 +78,23 @@ def test_a_gap_of_exactly_the_minimum_is_kept(tmp_path: Path) -> None:
         lambda *a, **k: [(1, 2, 1.0 * MM)], 1.0 * MM, {1: {1}, 2: {1}}, tmp_path
     )
     assert wrapped() == [(1, 2, 1.0 * MM)]
+
+
+def test_proximity_off_leaves_out_every_gap_of_the_bodies_named(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pairs = [(1, 2, 0.5 * MM), (3, 4, 2.0 * MM), (5, 6, 2.0 * MM)]
+    # Faces 1 to 4 are on body 1, on which proximity is off; 5 and 6 are on another body.
+    off = {1: {1}, 2: {1}, 3: {1}, 4: {1}}
+    wrapped = mesh_engine.narrow_gaps_left_out(lambda *a, **k: pairs, 1.0 * MM, {}, tmp_path, off)
+    assert wrapped() == [(5, 6, 2.0 * MM)]
+    written = json.loads((tmp_path / mesh_engine.PROXIMITY).read_text())
+    assert [(p["kept"], p.get("off", False)) for p in written] == [
+        (False, True),
+        (False, True),
+        (True, False),
+    ]
+    assert "off on the bodies still over the limit, 2 gap(s) left out" in capsys.readouterr().out
 
 
 # ---- what the job hands its child ---------------------------------------------------------------
@@ -207,6 +228,116 @@ def test_the_bodies_meshed_again_are_those_over_the_limit_with_a_narrow_gap(
     assert meshing.over_limit_by_narrow_gaps(plain, job, topology) == []
 
 
+def test_a_body_still_over_the_limit_gets_proximity_off(block: Any, tmp_path: Path) -> None:
+    _, topology = block
+    body = topology.bodies[0].tag
+    faces = sorted(f.tag for f in topology.faces)
+    job = tmp_path / "job"
+    job.mkdir()
+    over = child.Outcome(
+        returncode=2, error={"event": "error", "error": "over", "part_cap": [{"body": body}]}
+    )
+
+    def write(ours: dict[str, Any], pairs: list[dict[str, Any]]) -> None:
+        (job / mesh_engine.MESH_INPUT).write_text(json.dumps(ours))
+        (job / mesh_engine.PROXIMITY).write_text(json.dumps(pairs))
+
+    wide = {"faces": [faces[0], faces[1]], "gap": 2.0 * MM, "kept": True}
+    floor = {"proximityFloor": 0.1 * MM}
+    write(floor, [wide])
+    assert meshing.over_limit_by_narrow_gaps(over, job, topology) == []
+    assert meshing.over_limit_with_proximity(over, job, topology) == [body]
+    # Already off, no gap still sized, or proximity off for the whole mesh: nothing to do.
+    write({**floor, "proximityOff": [body]}, [wide])
+    assert meshing.over_limit_with_proximity(over, job, topology) == []
+    write(floor, [{**wide, "kept": False}])
+    assert meshing.over_limit_with_proximity(over, job, topology) == []
+    write({}, [wide])
+    assert meshing.over_limit_with_proximity(over, job, topology) == []
+
+
+@pytest.fixture(scope="module")
+def blocks(tmp_path_factory: pytest.TempPathFactory) -> Topology:
+    root = tmp_path_factory.mktemp("blocks")
+    step = two_blocks(root / "blocks.step")
+    importing.import_geometry(step, root / "import", None)
+    return Topology.model_validate_json((root / "import" / "topology.json").read_bytes())
+
+
+def test_the_bodies_beside_one_still_over_the_limit_get_proximity_off(
+    blocks: Topology, tmp_path: Path
+) -> None:
+    """A body over the limit whose own gaps proximity no longer sizes (a duct's insulation sheet,
+    with proximity off on it) is filled by the sizes of the body it touches (the duct's own thin
+    wall): proximity goes off on that body too."""
+    first, second = (b.tag for b in blocks.bodies)
+    face = next(f.tag for f in blocks.faces if f.bodies == [second])
+    other = next(f.tag for f in blocks.faces if f.bodies == [second] and f.tag != face)
+    job = tmp_path / "job"
+    job.mkdir()
+    kept = {"faces": [face, other], "gap": 2.0 * MM, "kept": True}
+    off = {"faces": [face, other], "gap": 2.0 * MM, "kept": False, "off": True}
+    floor = {"proximityFloor": 0.1 * MM}
+
+    def outcome(body: int) -> child.Outcome:
+        error = {"event": "error", "error": "over", "part_cap": [{"body": body}]}
+        return child.Outcome(returncode=2, error=error)
+
+    def write(ours: dict[str, Any], pairs: list[dict[str, Any]]) -> None:
+        (job / mesh_engine.MESH_INPUT).write_text(json.dumps(ours))
+        (job / mesh_engine.PROXIMITY).write_text(json.dumps(pairs))
+
+    write({**floor, "proximityOff": [first]}, [kept])
+    assert meshing.over_limit_with_proximity(outcome(first), job, blocks) == []
+    assert meshing.neighbours_with_proximity(outcome(first), job, blocks) == {second: first}
+    # The refused body's own gaps still sized: item 3 first, not its neighbours.
+    write(floor, [{**kept, "faces": [face, face]}, kept])
+    assert meshing.neighbours_with_proximity(outcome(second), job, blocks) == {}
+    # Nothing still sized beside it, or proximity off for the mesh.
+    write({**floor, "proximityOff": [first, second]}, [off])
+    assert meshing.neighbours_with_proximity(outcome(first), job, blocks) == {}
+    write({}, [kept])
+    assert meshing.neighbours_with_proximity(outcome(first), job, blocks) == {}
+    # The summary names the body it was turned off for.
+    ours = {**floor, "unit": "mm", "cellsAcross": 1, "proximityOff": [second]}
+    ours["proximityOffBeside"] = {str(second): first}
+    record = meshing.proximity_records(ours, [off], blocks)[second]
+    name = next(b.name or f"body {b.tag}" for b in blocks.bodies if b.tag == first)
+    assert record["code"] == "proximity_off"
+    assert (
+        f"(the narrowest 2 mm) reach into {name}, which would have passed the limit"
+        in (record["text"])
+    )
+
+
+def test_the_mesh_summary_says_what_proximity_left_out_on_each_body(block: Any) -> None:
+    _, topology = block
+    body = topology.bodies[0].tag
+    faces = sorted(f.tag for f in topology.faces)
+    ours = {"unit": "mm", "cellsAcross": 1, "proximityFloor": 0.1 * MM}
+    narrow = {"faces": [faces[0], faces[1]], "gap": 0.01 * MM, "kept": False}
+    off = {"faces": [faces[0], faces[2]], "gap": 2.0 * MM, "kept": False, "off": True}
+    kept = {"faces": [faces[1], faces[2]], "gap": 2.5 * MM, "kept": True}
+    assert meshing.proximity_records(ours, [narrow, kept], topology) == {}
+    left = meshing.proximity_records(
+        {**ours, "narrowGapsLeftOut": [body]}, [narrow, kept], topology
+    )
+    assert left[body]["code"] == "narrow_gaps_left_out"
+    assert left[body]["text"] == (
+        "Proximity capture left out 1 narrow gap narrower than the minimum size of 0.1 mm (the "
+        "narrowest 0.01 mm): sized at the minimum across their whole faces, this body would have "
+        "passed the limit of 1,000,000 elements."
+    )
+    both = {**ours, "narrowGapsLeftOut": [body], "proximityOff": [body]}
+    record = meshing.proximity_records(both, [narrow, off, kept], topology)[body]
+    assert record["code"] == "proximity_off"
+    assert record["text"].startswith(
+        "Proximity capture off: sized across the whole faces around its 1 narrow gap (the "
+        "narrowest 2 mm), this body would have passed the limit of 1,000,000 elements. Its thin "
+        "walls may not have 1 element across them"
+    )
+
+
 # ---- corpus parts -------------------------------------------------------------------------------
 
 
@@ -242,6 +373,9 @@ def test_a_knife_edge_meshes_at_fineness_5(tmp_path: Path) -> None:
     assert any("1 gap(s) narrower than the minimum size" in line for line in lines)
     written = json.loads((tmp_path / "mesh" / "engine" / mesh_engine.PROXIMITY).read_text())
     assert [p["kept"] for p in written] == [False]
+    bodies = output.result.quality.bodies
+    assert bodies is not None and bodies[0].proximity is not None
+    assert bodies[0].proximity.code == "narrow_gaps_left_out"
 
 
 def test_a_needle_keeps_its_gaps_sized(tmp_path: Path) -> None:
@@ -253,3 +387,25 @@ def test_a_needle_keeps_its_gaps_sized(tmp_path: Path) -> None:
     assert not any("left out" in line or "meshing again" in line for line in logged(sink))
     written = json.loads((tmp_path / "mesh" / "engine" / mesh_engine.PROXIMITY).read_text())
     assert written and all(p["kept"] for p in written)
+
+
+def test_thin_walls_over_the_limit_mesh_with_proximity_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The L section's 2 mm flange is wider than the minimum size: proximity sizes its two faces
+    at 2 mm (12,461 elements; 6,504 with proximity off). With the per-body limit set between the
+    two, the job leaves no narrow gap out and meshes again with proximity off on the body, which
+    the mesh summary names."""
+    monkeypatch.setattr(meshing, "ENGINE_TETS_PER_BODY", 9_000)
+    step = l_section(tmp_path / "l.step")
+    sink: list[dict[str, Any]] = []
+    output = corpus_mesh(step, tmp_path, sink)
+    assert output.result.elements < 9_000
+    lines = logged(sink)
+    assert not any("meshing again without those gaps" in line for line in lines)
+    assert any("meshing again with proximity capture off on it" in line for line in lines)
+    bodies = output.result.quality.bodies
+    assert bodies is not None and bodies[0].proximity is not None
+    assert bodies[0].proximity.code == "proximity_off"
+    assert "(the narrowest 2 mm)" in bodies[0].proximity.text
+    assert "limit of 9,000 elements" in bodies[0].proximity.text

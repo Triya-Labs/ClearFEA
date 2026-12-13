@@ -208,7 +208,11 @@ def no_point_sizes(apply: Any) -> Any:
 
 
 def narrow_gaps_left_out(
-    find: Any, floor: float, faces_of: dict[int, set[int]], job_dir: Path
+    find: Any,
+    floor: float,
+    faces_of: dict[int, set[int]],
+    job_dir: Path,
+    off_faces: dict[int, set[int]] | None = None,
 ) -> Any:
     """``find`` (the engine's find_proximity), without the gaps narrower than ``floor`` (the
     minimum size, in metres) on the faces of the bodies the job names, and every gap it found
@@ -220,14 +224,22 @@ def narrow_gaps_left_out(
     the minimum spread over two large faces passed the per-body limit. ``faces_of`` holds the
     faces of the bodies whose such gaps are left out: the mesh job names them only after the
     engine refused them over the limit (`meshing._mesh`), so a body whose faces are narrow
-    throughout (a needle) keeps proximity's sizes as before."""
+    throughout (a needle) keeps proximity's sizes as before. ``off_faces`` holds the faces of the
+    bodies on which proximity capture is off altogether: the bodies still over the limit with
+    those gaps left out, whose thin walls the minimum spread over whole faces fills."""
+    off_faces = off_faces or {}
 
     def find_proximity(*args: Any, **kwargs: Any) -> list[tuple[int, int, float]]:
         pairs = find(*args, **kwargs)
+        off = {
+            i for i, (a, b, _) in enumerate(pairs) if off_faces.get(int(a)) or off_faces.get(int(b))
+        }
         left = {
             i
             for i, (a, b, gap) in enumerate(pairs)
-            if gap < floor * (1 - 1e-9) and (faces_of.get(int(a)) or faces_of.get(int(b)))
+            if i not in off
+            and gap < floor * (1 - 1e-9)
+            and (faces_of.get(int(a)) or faces_of.get(int(b)))
         }
         if left:
             narrowest = min(pairs[i][2] for i in left)
@@ -236,14 +248,26 @@ def narrow_gaps_left_out(
                 level="info",
                 text=f"Proximity: {len(left)} gap(s) narrower than the minimum size of "
                 f"{floor:.4g} left out on the bodies over the limit (the narrowest "
-                f"{narrowest:.4g}); {len(pairs) - len(left)} kept",
+                f"{narrowest:.4g}); {len(pairs) - len(left) - len(off)} kept",
+            )
+        if off:
+            emit(
+                "log",
+                level="info",
+                text=f"Proximity: off on the bodies still over the limit, {len(off)} gap(s) "
+                "left out",
             )
         record = [
-            {"faces": [int(a), int(b)], "gap": float(gap), "kept": i not in left}
+            {
+                "faces": [int(a), int(b)],
+                "gap": float(gap),
+                "kept": i not in left and i not in off,
+                **({"off": True} if i in off else {}),
+            }
             for i, (a, b, gap) in enumerate(pairs)
         ]
         (job_dir / PROXIMITY).write_text(json.dumps(record), encoding="utf-8")
-        return [pair for i, pair in enumerate(pairs) if i not in left]
+        return [pair for i, pair in enumerate(pairs) if i not in left and i not in off]
 
     return find_proximity
 
@@ -601,9 +625,15 @@ def main(argv: list[str]) -> int:
     mesh_worker.build_fields = build
     if ours.get("proximityFloor") is not None:
         left_out = set(ours.get("narrowGapsLeftOut", []))
+        off = set(ours.get("proximityOff", []))
         faces_of = {f.tag: set(f.bodies) & left_out for f in reference.faces}
+        off_faces = {f.tag: set(f.bodies) & off for f in reference.faces}
         mesh_worker.find_proximity = narrow_gaps_left_out(
-            mesh_worker.find_proximity, float(ours["proximityFloor"]), faces_of, job_dir
+            mesh_worker.find_proximity,
+            float(ours["proximityFloor"]),
+            faces_of,
+            job_dir,
+            off_faces,
         )
     mesh_worker.apply_global = no_point_sizes(mesh_worker.apply_global)
     # SPEC 4.11's curving rule in place of the engine's straightening (M20.9a).

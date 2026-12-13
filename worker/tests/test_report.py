@@ -826,3 +826,28 @@ def test_the_mesh_section_names_the_preparation_the_mesh_was_made_from() -> None
 def test_every_kind_of_prep_step_has_a_name_in_the_report() -> None:
     schema = json.loads((SPEC_SCHEMAS / "prep-recipe.schema.json").read_text())
     assert set(PREP_STEP_NAMES) == set(schema["$defs"]["PrepStepKind"]["enum"])
+
+
+def test_the_mesh_section_says_what_proximity_capture_left_out_on_a_body() -> None:
+    """M20.25 (ADR-248): a body meshed again without proximity's sizes, so as to stay under the
+    per-body limit, is named with the words of its mesh summary; nothing falls back silently."""
+    params = static_params()
+    words = (
+        "Proximity capture off: sized across the whole faces around its 3 narrow gaps (the "
+        "narrowest 2 mm), this body would have passed the limit of 1,000,000 elements."
+    )
+    params["meshQuality"] = {
+        **params["meshQuality"],
+        "bodies": [
+            {
+                "tag": 1,
+                "element": "C3D10",
+                "elements": 900,
+                "proximity": {"code": "proximity_off", "text": words},
+            }
+        ],
+    }
+    text = texts(build(params))
+    assert "Proximity capture by body\nBody | What was left out" in text
+    assert f"| {words}" in text
+    assert "Proximity capture by body" not in texts(build(static_params()))

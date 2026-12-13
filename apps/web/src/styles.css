@@ -5039,6 +5039,10 @@ details > summary {
   max-width: 560px;
 }
 
+.dock-statistics-note {
+  margin: 0 0 4px;
+}
+
 .viewer-quality-colour {
   display: flex;
   align-items: center;
