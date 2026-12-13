@@ -428,6 +428,7 @@ Going back to a release from before setups were carried across preparations (M20
 | Bond detection rules (M20.13a, ADR-249) | `97be318` | Every geometry imported since whose bodies touch (its bonds carry `overlap`), every run made since (its setup carries the detection tolerance; a run with bonds, its result's counts per bond), and a setup whose bonds were found again |
 | Proximity capture left out on a body over the limit (M20.25, ADR-248) | `2c403e0` | A mesh made since on which proximity capture left gaps out or was off on a body (its quality's body rows carry `proximity`) |
 | Swap sides for bonds (M20.27, ADR-255) | this release | A setup in which a bond names the face that follows (`slave`), every run of such a setup, and a run whose result names the finer face of such a bond |
+| Imprint at import (M20.26, ADR-253) | this release | Every geometry imported since: its topology carries what the import did about touching bodies (`imprint`). The older API also refuses the setups and mapping reports of such a geometry, and the older worker its meshes |
 
 So go back past one of these only for as long as it takes to deploy a fixed release. Going back for good would need each such record changed by hand to the older shape first; no script does that for these. The setups that carry fingerprints (M20.3d, above) are the one case with a script.
 

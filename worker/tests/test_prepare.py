@@ -386,7 +386,9 @@ def prepared(folder: Path, steps: dict[str, Path]) -> dict[str, dict[str, Any]]:
 
     def imported(model: str) -> tuple[str, dict[str, Any]]:
         out = folder / "imported" / model
-        importing.import_geometry(steps[model], out, None)
+        # As a geometry imported before M20.26 (ADR-253), whose file every recipe here is
+        # applied to as filed: the import's own imprint has its tests in test_import_imprint.py.
+        importing.import_geometry(steps[model], out, None, imprint=False)
         return f"import:{model}", {
             "topology": json.loads((out / "topology.json").read_text()),
             "files": {n: (out / n).read_bytes() for n in ("topology.json", "display.bin")},
@@ -652,6 +654,9 @@ def test_the_prepare_job_uploads_the_preparation_s_files(
         def upload(self, name: str, path: Path) -> None:
             uploaded[name] = path.read_bytes()
 
+        def offers(self, name: str, direction: str = "download") -> bool:
+            return False
+
     class Job:
         params = {"confirmedUnit": None, "recipe": recipe(split()), "preview": False}
 
@@ -679,6 +684,9 @@ def test_a_prepare_job_without_sources_leaves_mappings_out(
 
         def upload(self, name: str, path: Path) -> None:
             pass
+
+        def offers(self, name: str, direction: str = "download") -> bool:
+            return False
 
     class Job:
         params = {"confirmedUnit": None, "recipe": recipe(split()), "preview": preview}
@@ -747,7 +755,11 @@ def test_the_first_preparation_s_recipe_gives_the_model_as_imported_with_its_hea
         make_solids=True,
     )
     imported, made = folder / "imported" / "healed", folder / "applied" / "healed"
-    importing.import_geometry(steps["block-on-plate"], imported, None, options=options)
+    # The first preparation of a geometry imported before M20.26; one whose import imprinted it
+    # is held to the same rule in test_import_imprint.py.
+    importing.import_geometry(
+        steps["block-on-plate"], imported, None, options=options, imprint=False
+    )
     data = first_recipe(options).model_dump(mode="json", by_alias=True)
     preparing.prepare_geometry(steps["block-on-plate"], made, None, data, preview=False)
     first = json.loads((imported / "topology.json").read_text())

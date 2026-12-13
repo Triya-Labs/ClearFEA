@@ -88,11 +88,18 @@ def _lens(r1: float, r2: float, d: float) -> float:
 
 def test_two_partly_overlapping_rings_bond_over_their_common_area(tmp_path: Path) -> None:
     topo = detect(tmp_path, bond_model(tmp_path / "rings.step", "rings"))
-    assert topo.bonds is not None and len(topo.bonds) == 1
     # Rings of radii 50 and 30 mm, centres 40 mm apart: outer with outer, less each outer with
-    # the other's hole, plus the holes' common part. Within the display tessellation's chords.
+    # the other's hole, plus the holes' common part. That is two patches, one on each side of
+    # the line of centres, and since the import imprints touching bodies (M20.26, ADR-253) each
+    # patch is a face of its own on both rings: two bonds, where the rings' two whole faces were
+    # one. Their areas are the faces' own, no longer sampled on the display tessellation.
+    assert topo.bonds is not None and len(topo.bonds) == 2
     common = _lens(50, 50, 40) - 2 * _lens(50, 30, 40) + _lens(30, 30, 40)
-    assert topo.bonds[0].area == pytest.approx(common * MM**2, rel=0.01)
+    assert sum(b.area for b in topo.bonds) == pytest.approx(common * MM**2, rel=1e-6)
+    for bond in topo.bonds:
+        assert bond.area == pytest.approx(common / 2 * MM**2, rel=1e-6)
+        for tag in bond.faces:
+            assert face(topo, tag).area == pytest.approx(bond.area, rel=1e-6)
 
 
 def test_a_pad_over_a_discs_edge_bonds_over_the_disc_only(tmp_path: Path) -> None:
@@ -136,8 +143,14 @@ def test_a_pad_on_a_curved_shell_bonds_on_both_sides_of_the_seam(tmp_path: Path)
     # The pad's inner face, radius 200 mm, 100 mm tall, spanning 2 asin(60/200).
     whole = 200 * 2 * math.asin(60 / 200) * 100 * MM**2
     assert sum(b.area for b in topo.bonds) == pytest.approx(whole, rel=0.01)
+    # Since the import imprints touching bodies (M20.26, ADR-253) the shell's part under each
+    # half of the pad is a face of its own (before, both bonds named the shell's one face): each
+    # bond joins two faces of its own area.
     shell = {b.faces[0] for b in topo.bonds}
-    assert len(shell) == 1 and face(topo, shell.pop()).type == "cylinder"
+    assert len(shell) == 2 and all(face(topo, tag).type == "cylinder" for tag in shell)
+    for bond in topo.bonds:
+        for tag in bond.faces:
+            assert face(topo, tag).area == pytest.approx(bond.area, rel=1e-6)
 
 
 def test_a_single_body_has_no_bonds(tmp_path: Path) -> None:

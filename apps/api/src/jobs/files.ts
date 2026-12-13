@@ -30,6 +30,9 @@ export interface JobFile {
   optional?: true;
 }
 
+/** The name a prepare job reads its geometry's import topology under (the worker's `IMPORTED_TOPOLOGY`). */
+export const IMPORTED_TOPOLOGY = "import.json";
+
 /** A record of the job's space read as if its files were its own, for one the space no longer holds. */
 function own(spaceId: string, id: string) {
   return { id, spaceId, stepKey: null, filesAt: null };
@@ -51,7 +54,14 @@ export async function jobFiles(db: D1Database, job: Job): Promise<JobFile[]> {
     // its own below the geometry's (M20.3c, ADR-224), a preview's nowhere.
     const { geometry: geometryRecord } = await filesOfJobRecords(db, job.spaceId, { geometryId: target });
     const step = { name: "model.step", direction: "download", key: geometryFileKey(geometryRecord ?? own(job.spaceId, target), "model.step") } as const;
-    if (job.params?.preview !== false) return [step];
+    // The import's own topology.json (M20.26, ADR-253): it says whether the import imprinted the
+    // bodies that touch, so that the job reads the file the same way before it applies its steps.
+    const imported = {
+      name: IMPORTED_TOPOLOGY,
+      direction: "download",
+      key: geometryFileKey(geometryRecord ?? own(job.spaceId, target), "topology.json"),
+    } as const;
+    if (job.params?.preview !== false) return [step, imported];
     const folder = preparationFolder(job.id);
     const files: PreparationFile[] = ["topology.json", "display.bin", "model.brep"];
     // The preparations it maps from (M20.3d, ADR-228): each one's topology in, its mapping out.
@@ -81,6 +91,7 @@ export async function jobFiles(db: D1Database, job: Job): Promise<JobFile[]> {
     ]);
     return [
       step,
+      imported,
       ...mapping.filter((file) => file.direction === "download"),
       ...files.map((name) => ({ name, direction: "upload", key: preparationKey(job.spaceId, target, folder, name) }) as const),
       ...mapping.filter((file) => file.direction === "upload"),
