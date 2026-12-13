@@ -87,10 +87,10 @@
   },
   "fixes": {
     "geometry_kernel/handoff.py": {
-      "task": "M20.16",
-      "record": "ADR-229",
-      "digest": "a9a3f9b4fd2d485f4aeb12a32abe5d7d58a3321f07bad07e2aac56ec9487866e",
-      "why": "A pole edge the kernel calls degenerated (the apex of a sharp cone) that Gmsh measures as round-off of about 1.5e-12 of the model's diagonal is taken as no extent when that length is within the hand-over's centre tolerance; the import of a sharp cone stopped there."
+      "task": "M20.16, M20.32",
+      "record": "ADR-229, ADR-259",
+      "digest": "cb6572bcaa981f4a9986a2096498e8a4e1815721a91006e8bef2ca5365013c7a",
+      "why": "A pole edge the kernel calls degenerated (the apex of a sharp cone) that Gmsh measures as round-off of about 1.5e-12 of the model's diagonal is taken as no extent when that length is within the hand-over's centre tolerance; the import of a sharp cone stopped there. M20.32: Gmsh gives the entities of a shape their tags container by container (the solids first, then the shells in no solid), which is the order the kernel numbers them in, but returns them in the order a plain walk of the shape meets them; the hand-over paired the kernel's entities with the order returned, so a file with a loose shell before a solid was refused as a mismatch. The pairing now reads the order from the tags."
     }
   }
 }

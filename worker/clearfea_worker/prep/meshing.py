@@ -118,6 +118,13 @@ IMPORTED_BEFORE = (
 )
 #: Gmsh's words when the volume mesher cannot recover a face's triangles, and the face's tag.
 _BOUNDARY_FAILED = re.compile(r"Invalid boundary mesh \(overlapping facets\) on surface (\d+)")
+#: The engine's words for the same failure with every surface it names, and for elements that came
+#: out flat (`failed_place`).
+_BOUNDARY_FACES = re.compile(r"Invalid boundary mesh \(overlapping facets\) on((?: surface \d+)+)")
+_FLAT_ELEMENTS = re.compile(
+    r"(\d+) tetrahedr(?:on has|a have) zero volume \(degenerate flat element \d+ in volume (\d+) "
+    r"at \(([^()]+)\)\)"
+)
 #: The engine's errors that are faults in code, never in a geometry or its settings.
 _CODE_ERRORS = (
     "AssertionError",
@@ -316,6 +323,16 @@ def _engine_failure(
             "closes. The mesher cannot fill a solid cone up to a sharp tip, and another mesh "
             "size does not help. Cut the tip off flat or round it in your CAD system (a tenth "
             "of a millimetre is enough), then upload the file again.",
+        )
+    if place := failed_place(text, reference, _job_unit(job_dir)):
+        # The same refusal, with where the mesher stopped (M20.32, ADR-259).
+        return MeshFailure(
+            "user_fault",
+            "mesher_failed",
+            f"The part could not be meshed with a mesh size of {size_text}: {place}. Try a "
+            "smaller mesh size; if that fails too, the geometry there may be broken or very "
+            "small (a sliver face, a knife edge or a fold), which you can repair in your CAD "
+            "system.",
         )
     return MeshFailure(
         "user_fault",
@@ -542,6 +559,44 @@ def _with_proximity(
     ]
     quality = result.quality.model_copy(update={"bodies": bodies})
     return result.model_copy(update={"quality": quality})
+
+
+def _job_unit(job_dir: Path | None) -> str:
+    """The unit the job's messages are written in, from what the mesh job gave its engine child."""
+    if job_dir is None:
+        return "m"
+    try:
+        ours = json.loads((job_dir / MESH_INPUT).read_text())
+    except (OSError, ValueError):
+        return "m"
+    return str(ours.get("unit") or "m")
+
+
+def failed_place(text: str, reference: Topology, unit: str) -> str | None:
+    """Where the mesher stopped, in words for the refusal, when the engine's error names the place
+    (M20.32, ADR-259): the faces whose surface meshes overlap, or the body and the point where
+    elements came out flat. None when it names no place of this model. Pure."""
+    if found := _BOUNDARY_FACES.search(text):
+        known = {f.tag for f in reference.faces}
+        faces = sorted({int(n) for n in re.findall(r"\d+", found.group(1))})
+        if not faces or not set(faces) <= known:
+            return None
+        if len(faces) == 1:
+            return f"the surface mesh of face {faces[0]} overlaps itself"
+        names = f"{', '.join(str(n) for n in faces[:-1])} and {faces[-1]}"
+        return f"the surface meshes of faces {names} overlap where they meet"
+    if found := _FLAT_ELEMENTS.search(text):
+        count, body = int(found.group(1)), int(found.group(2))
+        try:
+            point = [float(v) for v in found.group(3).split(",")]
+        except ValueError:
+            return None
+        if len(point) != 3 or body not in {b.tag for b in reference.bodies}:
+            return None
+        x, y, z = (f"{from_si(v, unit, 'length'):.4g}" for v in point)
+        what = "1 element comes" if count == 1 else f"{count} elements come"
+        return f"{what} out flat, with no volume, in body {body} near ({x}, {y}, {z}) {unit}"
+    return None
 
 
 def sharp_tip(text: str, reference: Topology) -> int | None:
