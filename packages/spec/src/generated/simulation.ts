@@ -1735,6 +1735,13 @@ export interface MeshBody {
    */
   chosen?: true;
   sweep?: MeshBodySweep;
+  /**
+   * What proximity capture left out on this body so that it stays under the per-body limit of elements (M20.25, ADR-248): narrow_gaps_left_out, the gaps narrower than the minimum size; proximity_off, proximity capture off on the body (thin walls). In words, with a code for programs; absent when proximity capture sized the body as set, and for meshes made before M20.25.
+   */
+  proximity?: {
+    code: "narrow_gaps_left_out" | "proximity_off";
+    text: string;
+  };
 }
 /**
  * How a swept body was built (SPEC 4.10; M20.8a): its two end faces, the layers between them, the quad mesh of its source face (the rung of the source ladder that made it, its quads, and its smallest and median corner scaled Jacobian, which must reach 0.35 and 0.85), its volume against the CAD body's (relative), and its quadratic hexahedra given straight edges because they would be invalid curved.

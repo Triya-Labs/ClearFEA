@@ -173,6 +173,24 @@ describe("the dock's Statistics tab (SPEC 4.4)", () => {
     expect(screen.getByText("30 (1 × nodes, thermal)")).toBeTruthy();
   });
 
+  it("says what proximity capture left out on a body to keep it under the limit (M20.25)", () => {
+    const text = "Proximity capture off: sized across the whole faces around its 12 narrow gaps (the narrowest 2 mm), this body would have passed the limit of 1,000,000 elements.";
+    const quality = MESH.quality;
+    if (quality == null) throw new Error("MESH has a quality summary");
+    const mesh = {
+      ...MESH,
+      quality: { ...quality, bodies: [{ tag: 1, element: "C3D10", elements: 3, proximity: { code: "proximity_off", text } }] },
+    } as MeshView;
+    render(<StatisticsPane meshName="Mesh 1" mesh={mesh} thermal={false} bodyLabels={new Map([[1, "Duct"]])} />);
+    const facts = screen.getByLabelText("Statistics of Mesh 1");
+    const last = [...facts.querySelectorAll("dt")].at(-1);
+    expect([last?.textContent, last?.nextElementSibling?.textContent]).toEqual(["Proximity capture", `Duct: ${text}`]);
+    cleanup();
+    // A mesh whose bodies proximity sized as set says nothing of it.
+    render(<StatisticsPane meshName="Mesh 1" mesh={MESH} thermal={false} bodyLabels={new Map()} />);
+    expect(screen.queryByText("Proximity capture")).toBeNull();
+  });
+
   it("says in words what repair did, whatever its outcome", () => {
     expect(repairWords(undefined)).toMatch(/before automatic repair/);
     expect(repairWords({ mode: "off", outcome: "off", notes: [] })).toBe("Off: the mesh was not repaired.");

@@ -483,6 +483,8 @@ export function StatisticsPane({
   else byType.set(mesh.order === 2 ? "C3D10" : "C3D4", mesh.elementCount);
   const dof = mesh.nodeCount * (thermal ? 1 : 3);
   const curving = summary?.curving;
+  // What proximity capture left out to keep a body under the per-body limit (M20.25, ADR-248).
+  const narrowed = (bodies ?? []).filter((b) => b.proximity !== undefined);
   return (
     <div className="dock-panel dock-statistics" id="dock-panel-statistics" role="tabpanel" aria-labelledby="dock-tab-statistics">
       <dl className="geometry-facts" aria-label={`Statistics of ${meshName}`}>
@@ -512,6 +514,18 @@ export function StatisticsPane({
         )}
         <dt>Automatic repair</dt>
         <dd>{repairWords(summary?.repair)}</dd>
+        {narrowed.length > 0 && (
+          <>
+            <dt>Proximity capture</dt>
+            <dd>
+              {narrowed.map((b) => (
+                <p key={b.tag} className="dock-statistics-note">
+                  {bodyLabels.get(b.tag) ?? `Body ${b.tag}`}: {b.proximity?.text}
+                </p>
+              ))}
+            </dd>
+          </>
+        )}
       </dl>
       {bodies !== undefined && bodies.length > 0 && (
         <table className="dock-messages" aria-label="Bodies">

@@ -62,7 +62,7 @@ from ..spec.simulation_schema import MeshResult
 from ..units import from_si
 from . import allow, child, importing, repairing
 from .finish import document
-from .mesh_engine import MESH_INPUT, MISMATCH, REFUSED
+from .mesh_engine import MESH_INPUT, MISMATCH, PROXIMITY, REFUSED
 from .preparing import prepared_healing
 from .repairing import OFF, Repair
 from .report import NO_HEALING, options_on
@@ -94,6 +94,10 @@ ENGINE = "clearfea_worker.prep.mesh_engine"
 FINISH = "clearfea_worker.prep.mesh_finish"
 #: The engine's per-body cap of tetrahedra, at the ceiling it allows (its part_cap module).
 ENGINE_TETS_PER_BODY = 1_000_000
+#: How many times a mesh job meshes again without the narrow gaps, or without proximity capture,
+#: on the bodies over the limit (M20.25, ADR-248): the engine names the bodies it checked, which
+#: may not be all of them, and a body may need both steps.
+PROXIMITY_TRIES = 6
 #: How long the repair's re-mesh with a finer size may run before it is given up (SPEC 4.11:
 #: every operator under a time budget); the job is then meshed again without that operator.
 REMESH_BUDGET_S = 300.0
@@ -261,7 +265,9 @@ def body_sizes(local: tuple[LocalSize, ...]) -> list[dict[str, Any]]:
     ]
 
 
-def _engine_failure(outcome: child.Outcome, reference: Topology, size_text: str) -> Exception:
+def _engine_failure(
+    outcome: child.Outcome, reference: Topology, size_text: str, job_dir: Path | None = None
+) -> Exception:
     error = outcome.error or {}
     text = str(error.get("error") or "")
     if error.get("category") in ("user_fault", "platform_fault"):
@@ -282,12 +288,13 @@ def _engine_failure(outcome: child.Outcome, reference: Topology, size_text: str)
         rows = error["part_cap"]
         worst = max(rows, key=lambda row: float(row.get("estimate") or row.get("count") or 0))
         name = worst.get("name") or worst.get("label") or "one body"
-        return MeshFailure(
-            "user_fault",
-            "mesh_too_large",
+        head = (
             f"With a mesh size of {size_text}, {name} would get more than the "
-            f"{ENGINE_TETS_PER_BODY:,} elements ClearFEA meshes in one body. Make the mesh "
-            "sizes larger.",
+            f"{ENGINE_TETS_PER_BODY:,} elements ClearFEA meshes in one body."
+        )
+        advice = narrow_gaps(job_dir, reference, worst.get("body"))
+        return MeshFailure(
+            "user_fault", "mesh_too_large", f"{head} {advice or 'Make the mesh sizes larger.'}"
         )
     if not text:
         return importing.PlatformFault(
@@ -313,6 +320,224 @@ def _engine_failure(outcome: child.Outcome, reference: Topology, size_text: str)
         "if that fails too, the geometry may have faces that are broken or very small, which "
         "you can repair in your CAD system.",
     )
+
+
+def over_limit_by_narrow_gaps(
+    outcome: child.Outcome, job_dir: Path, reference: Topology
+) -> list[int]:
+    """The bodies the engine refused over the per-body limit that have a gap narrower than the
+    minimum size still sized by proximity capture (M20.25, ADR-248), for the mesh job to mesh
+    again without those gaps; empty for any other outcome."""
+    return _over_limit(outcome, job_dir, reference, narrow_only=True)
+
+
+def over_limit_with_proximity(
+    outcome: child.Outcome, job_dir: Path, reference: Topology
+) -> list[int]:
+    """The bodies the engine refused over the per-body limit that still have a gap sized by
+    proximity capture, once their gaps narrower than the minimum are left out (M20.25, ADR-248):
+    thin walls, whose faces the minimum or a size near it fills throughout. The mesh job meshes
+    them again with proximity capture off and says so in the mesh's summary; empty for any other
+    outcome."""
+    return _over_limit(outcome, job_dir, reference, narrow_only=False)
+
+
+def neighbours_with_proximity(
+    outcome: child.Outcome, job_dir: Path, reference: Topology
+) -> dict[int, int]:
+    """The bodies whose gaps proximity capture still sizes, beside a body the engine refused over
+    the per-body limit that proximity no longer sizes (off on it, or never on its own gaps), each
+    with that body (M20.25, ADR-248). Proximity's fields are Distance fields from whole faces, so
+    a thin wall's fine faces fill the body around it too: a duct's insulation, whose sheet
+    touches the duct's own thin wall, stays over the limit with proximity off on it alone. A
+    neighbour is a body whose box meets the refused body's box; empty for any other outcome."""
+    rows = (outcome.error or {}).get("part_cap") or []
+    try:
+        ours = json.loads((job_dir / MESH_INPUT).read_text())
+        pairs = json.loads((job_dir / PROXIMITY).read_text())
+    except (OSError, ValueError):
+        return {}
+    if not rows or ours.get("proximityFloor") is None:
+        return {}
+    bodies_of = {f.tag: set(f.bodies) for f in reference.faces}
+    sized = {
+        body
+        for p in pairs
+        if p.get("kept")
+        for face in p["faces"]
+        for body in bodies_of.get(int(face), set())
+    }
+    over = {int(r["body"]) for r in rows if isinstance(r.get("body"), int | float)} - sized
+    pad = 1e-6 * reference.size
+    boxes: dict[int, list[float]] = {}
+    for f in reference.faces:
+        for body in f.bodies:
+            box = boxes.setdefault(body, [*f.bbox])
+            boxes[body] = [*map(min, box[:3], f.bbox[:3]), *map(max, box[3:], f.bbox[3:])]
+
+    def meets(a: int, b: int) -> bool:
+        if a not in boxes or b not in boxes:
+            return False
+        x, y = boxes[a], boxes[b]
+        return all(x[i] <= y[i + 3] + pad and y[i] <= x[i + 3] + pad for i in range(3))
+
+    return {
+        body: refused
+        for refused in sorted(over)
+        for body in sorted(sized - over)
+        if body != refused and meets(body, refused)
+    }
+
+
+def _over_limit(
+    outcome: child.Outcome, job_dir: Path, reference: Topology, *, narrow_only: bool
+) -> list[int]:
+    rows = (outcome.error or {}).get("part_cap") or []
+    try:
+        ours = json.loads((job_dir / MESH_INPUT).read_text())
+        pairs = json.loads((job_dir / PROXIMITY).read_text())
+    except (OSError, ValueError):
+        return []
+    floor = ours.get("proximityFloor")
+    if not rows or floor is None:
+        return []
+    done = set(ours.get("narrowGapsLeftOut" if narrow_only else "proximityOff", []))
+    bodies_of = {f.tag: set(f.bodies) for f in reference.faces}
+    sized = {
+        body
+        for p in pairs
+        if p.get("kept") and (not narrow_only or float(p["gap"]) < float(floor) * (1 - 1e-9))
+        for face in p["faces"]
+        for body in bodies_of.get(int(face), set())
+    }
+    over = {int(r["body"]) for r in rows if isinstance(r.get("body"), int | float)}
+    return sorted((over & sized) - done)
+
+
+def gap_words(
+    pairs: list[dict[str, Any]], reference: Topology, body: Any, unit: str, cells: int | None
+) -> str | None:
+    """What a refusal over the per-body limit says when proximity capture sized narrow gaps of
+    ``body`` (``pairs``: `mesh_engine.PROXIMITY`'s rows), or None when it sized none (M20.25,
+    ADR-248). Pure.
+
+    Proximity capture sizes the whole of both faces of a narrow gap; on the parts the corpus tier
+    refused as too large it alone made the count, and a coarser fineness changed it little, so the
+    words name it and how to mesh without it instead of asking for larger sizes."""
+    try:
+        tag = int(body)
+    except (TypeError, ValueError):
+        return None
+    faces = {f.tag for f in reference.faces if tag in f.bodies}
+    mine = [p for p in pairs if p.get("kept", True) and set(p["faces"]) & faces]
+    if not mine:
+        return None
+    sized = sorted({t for p in mine for t in p["faces"]} & faces)
+    narrowest = min(float(p["gap"]) for p in mine)
+    across = "one element" if not cells or cells == 1 else f"{cells} elements"
+    where = "its narrow gap" if len(mine) == 1 else f"each of its {len(mine)} narrow gaps"
+    return (
+        f"Proximity capture is the likely cause: to put {across} across {where} (the "
+        f"narrowest {_length(narrowest, unit)}), it sizes the whole of the {len(sized)} faces on "
+        "either side, and a coarser fineness changes that little. Turn Proximity capture off in "
+        "the mesh's Settings (Advanced mode), or thicken or remove the thin walls in your CAD "
+        "system."
+    )
+
+
+def narrow_gaps(job_dir: Path | None, reference: Topology, body: Any) -> str | None:
+    """`gap_words` for the job in ``job_dir``, from the gaps its engine child wrote."""
+    if job_dir is None:
+        return None
+    try:
+        pairs = json.loads((job_dir / PROXIMITY).read_text())
+        ours = json.loads((job_dir / MESH_INPUT).read_text())
+    except (OSError, ValueError):
+        return None
+    return gap_words(pairs, reference, body, str(ours.get("unit") or "m"), ours.get("cellsAcross"))
+
+
+def proximity_records(
+    ours: dict[str, Any], pairs: list[dict[str, Any]], reference: Topology
+) -> dict[int, dict[str, str]]:
+    """What proximity capture left out on each body the mesh job meshed again for the per-body
+    limit (M20.25, ADR-248), as the mesh summary's ``MeshBody.proximity``: the gaps narrower than
+    the minimum, or proximity capture off altogether. Nothing falls back silently. Pure."""
+    unit = str(ours.get("unit") or "m")
+    floor = ours.get("proximityFloor")
+    limit = f"{ENGINE_TETS_PER_BODY:,}"
+    off = set(ours.get("proximityOff", []))
+    beside: dict[str, int] = ours.get("proximityOffBeside", {})
+    names = {b.tag: b.name or f"body {b.tag}" for b in reference.bodies}
+    narrow = set(ours.get("narrowGapsLeftOut", [])) - off
+    out: dict[int, dict[str, str]] = {}
+    for body in sorted(off | narrow):
+        faces = {f.tag for f in reference.faces if body in f.bodies}
+        mine = [p for p in pairs if not p.get("kept", True) and set(p["faces"]) & faces]
+        if body in off:
+            mine = [p for p in mine if p.get("off")]
+        if not mine:
+            continue
+        n = len(mine)
+        gaps = f"{n} narrow gap{'s' if n != 1 else ''}"
+        narrowest = _length(min(float(p["gap"]) for p in mine), unit)
+        if body in off:
+            cells = ours.get("cellsAcross")
+            refused = beside.get(str(body))
+            across = (
+                f"{cells} element{'s' if cells != 1 else ''}" if cells is not None else "elements"
+            )
+            why = (
+                f"sized across the whole faces around its {gaps} (the narrowest {narrowest}), "
+                f"this body would have passed the limit of {limit} elements"
+                if refused is None
+                else f"the sizes across the whole faces around its {gaps} (the narrowest "
+                f"{narrowest}) reach into {names.get(int(refused), f'body {refused}')}, which "
+                f"would have passed the limit of {limit} elements with them"
+            )
+            out[body] = {
+                "code": "proximity_off",
+                "text": f"Proximity capture off: {why}. Its thin walls may not have {across} "
+                "across them; set a local size on their faces to refine them.",
+            }
+        else:
+            minimum = "" if floor is None else f" of {_length(float(floor), unit)}"
+            out[body] = {
+                "code": "narrow_gaps_left_out",
+                "text": f"Proximity capture left out {gaps} narrower than the minimum "
+                f"size{minimum} (the narrowest {narrowest}): sized at the minimum across their "
+                f"whole faces, this body would have passed the limit of {limit} elements.",
+            }
+    return out
+
+
+def _with_proximity(
+    result: MeshResult, job_dir: Path, reference: Topology, on_event: Events
+) -> MeshResult:
+    """``result`` with `proximity_records` on its bodies and a line in the job's log for each."""
+    try:
+        ours = json.loads((job_dir / MESH_INPUT).read_text())
+        pairs = json.loads((job_dir / PROXIMITY).read_text())
+    except (OSError, ValueError):
+        return result
+    records = proximity_records(ours, pairs, reference)
+    if not records or result.quality.bodies is None:
+        return result
+    for body, record in records.items():
+        on_event({"event": "log", "level": "warning", "text": f"Body {body}: {record['text']}"})
+    bodies = [
+        b
+        if b.tag not in records
+        else type(b).model_validate(
+            {
+                **b.model_dump(mode="json", by_alias=True, exclude_none=True),
+                "proximity": records[b.tag],
+            }
+        )
+        for b in result.quality.bodies
+    ]
+    quality = result.quality.model_copy(update={"bodies": bodies})
+    return result.model_copy(update={"quality": quality})
 
 
 def sharp_tip(text: str, reference: Topology) -> int | None:
@@ -436,8 +661,13 @@ def write_job(
         "order": order,
         "sizeText": size_text or _length(sizes.max_size, unit),
         "out_dir": str(out_dir),
+        "unit": unit,
+        "cellsAcross": sizes.cells_across,
         "bodySizes": body_sizes(local),
     }
+    # Proximity capture leaves out the gaps narrower than the minimum size (M20.25, ADR-248).
+    if sizes.cells_across is not None and sizes.min_size is not None:
+        ours["proximityFloor"] = sizes.min_size
     # ClearFEA's own fields of the sizing set (M20.4c), written only when used.
     vertices = [
         {"points": [list(p) for p in item.points], "size": item.size}
@@ -633,8 +863,61 @@ def _mesh(
 ) -> MeshResult:
     """The two children of a mesh job written into ``job_dir``, and the mesh's result."""
     outcome = _engine(job_dir, repair, on_event, stopped)
+    for _ in range(PROXIMITY_TRIES):
+        if outcome.succeeded:
+            break
+        beside: dict[int, int] = {}
+        # SPEC 4.1's minimum cannot put an element across a gap narrower than it, and it spread
+        # over the gap's whole faces is what passed the limit (M20.25, ADR-248): the same job
+        # without those gaps. A body still over the limit then has thin walls that proximity
+        # fills throughout: the same job with proximity capture off on it, said in the summary;
+        # then on the bodies beside one whose own gaps are no longer sized.
+        if bodies := over_limit_by_narrow_gaps(outcome, job_dir, reference):
+            key = "narrowGapsLeftOut"
+            text = (
+                "would pass the limit of {limit} elements with the minimum size on the faces "
+                "around gaps narrower than it: meshing again without those gaps"
+            )
+        elif bodies := over_limit_with_proximity(outcome, job_dir, reference):
+            key = "proximityOff"
+            text = (
+                "would pass the limit of {limit} elements with proximity capture's sizes on "
+                "the faces around its narrow gaps: meshing again with proximity capture off on "
+                "{them}"
+            )
+        elif beside := neighbours_with_proximity(outcome, job_dir, reference):
+            key = "proximityOff"
+            bodies = sorted(beside)
+            refused = sorted(set(beside.values()))
+            text = (
+                f"beside {'body' if len(refused) == 1 else 'bodies'} "
+                f"{', '.join(map(str, refused))}, which would pass the limit of {{limit}} "
+                "elements with proximity capture's sizes reaching into it: meshing again with "
+                "proximity capture off on {them}"
+            )
+        else:
+            break
+        ours = json.loads((job_dir / MESH_INPUT).read_text())
+        ours[key] = sorted({*ours.get(key, []), *bodies})
+        if beside:
+            ours["proximityOffBeside"] = {
+                **ours.get("proximityOffBeside", {}),
+                **{str(b): r for b, r in beside.items()},
+            }
+        (job_dir / MESH_INPUT).write_text(json.dumps(ours), encoding="utf-8")
+        shutil.rmtree(job_dir / "out", ignore_errors=True)
+        one = len(bodies) == 1
+        on_event(
+            {
+                "event": "log",
+                "level": "info",
+                "text": f"{'Body' if one else 'Bodies'} {', '.join(map(str, bodies))} "
+                + text.format(limit=f"{ENGINE_TETS_PER_BODY:,}", them="it" if one else "them"),
+            }
+        )
+        outcome = _engine(job_dir, repair, on_event, stopped)
     if not outcome.succeeded:
-        raise _engine_failure(outcome, reference, size_text)
+        raise _engine_failure(outcome, reference, size_text, job_dir)
     # The engine's own solver deck is written by its worker and never read (SPEC 4.9): the deck
     # is the deck generator's alone.
     (job_dir / "out" / "mesh.inp").unlink(missing_ok=True)
@@ -642,7 +925,8 @@ def _mesh(
     if not outcome.succeeded:
         raise _finish_failure(outcome)
     assert outcome.result is not None
-    return MeshResult.model_validate(outcome.result["mesh"])
+    result = MeshResult.model_validate(outcome.result["mesh"])
+    return _with_proximity(result, job_dir, reference, on_event)
 
 
 def _engine(

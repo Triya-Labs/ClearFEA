@@ -1260,6 +1260,19 @@ class Reason(BaseModel):
     text: str
 
 
+class Proximity(BaseModel):
+    """
+    What proximity capture left out on this body so that it stays under the per-body limit of elements (M20.25, ADR-248): narrow_gaps_left_out, the gaps narrower than the minimum size; proximity_off, proximity capture off on the body (thin walls). In words, with a code for programs; absent when proximity capture sized the body as set, and for meshes made before M20.25.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    code: Literal["narrow_gaps_left_out", "proximity_off"]
+    text: str
+
+
 class MeshBody(BaseModel):
     """
     How one body was meshed (SPEC 4.5, 4.10; M20.8a): its element type and count, and, for a body that asked for hexahedra (the mesh's automatic method or its own swept method) and got tetrahedra, why, in words, with a code for programs. Nothing falls back silently.
@@ -1284,6 +1297,10 @@ class MeshBody(BaseModel):
     True when tetrahedra were chosen for the body, not a fallback.
     """
     sweep: MeshBodySweep | None = None
+    proximity: Proximity | None = None
+    """
+    What proximity capture left out on this body so that it stays under the per-body limit of elements (M20.25, ADR-248): narrow_gaps_left_out, the gaps narrower than the minimum size; proximity_off, proximity capture off on the body (thin walls). In words, with a code for programs; absent when proximity capture sized the body as set, and for meshes made before M20.25.
+    """
 
 
 class Software(BaseModel):

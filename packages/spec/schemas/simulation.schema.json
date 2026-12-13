@@ -1398,7 +1398,17 @@
           "description": "True when tetrahedra were chosen for the body, not a fallback.",
           "const": true
         },
-        "sweep": { "$ref": "#/$defs/MeshBodySweep" }
+        "sweep": { "$ref": "#/$defs/MeshBodySweep" },
+        "proximity": {
+          "description": "What proximity capture left out on this body so that it stays under the per-body limit of elements (M20.25, ADR-248): narrow_gaps_left_out, the gaps narrower than the minimum size; proximity_off, proximity capture off on the body (thin walls). In words, with a code for programs; absent when proximity capture sized the body as set, and for meshes made before M20.25.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "text"],
+          "properties": {
+            "code": { "enum": ["narrow_gaps_left_out", "proximity_off"] },
+            "text": { "type": "string" }
+          }
+        }
       }
     },
     "MeshResult": {
