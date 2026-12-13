@@ -2,7 +2,7 @@
 """The families of generated parts through ClearFEA's own jobs (SPEC 19.5; M20.18a, ADR-239).
 
     cd verification && uv run --project ../worker --locked python -m harness.families \
-        [--set quick|standard|full] [--out DIR] [--jobs N] [wall small-pin-10mm ...]
+        [--set quick|standard|full] [--out DIR] [--jobs N] [--rows DIR] [wall small-pin-10mm ...]
 
 The parts of the set are written by the generator (`python -m families`, into --out/parts) and
 each goes through the import job and the mesh job as a user's file does (SPEC 4.9): the
@@ -23,6 +23,10 @@ The machine judges every row against the part's truth and its expected outcome:
   the tolerance the part states;
 - the part did what it is expected to: meshed with a verdict no worse than WARN; refused by
   the named job with the named cause; or, for a known limit, what the limit says or better.
+
+With --rows DIR no job runs: the rows of the run in DIR are judged again against the recipes as
+they are now, for a part whose file is still the file that ran (a changed expectation, read
+without the hours).
 
 It prints the table and writes it as `results.md` and, with every figure, `results.json` to
 --out (default: a new temporary folder, named on exit). Exit status 0 whatever the rows say, as
@@ -67,6 +71,7 @@ class Row:
     sweep: str
     step: str
     expected: str
+    sha256: str = ""
     imported: Stage = field(default_factory=Stage)
     bodies: int | None = None
     faces: int | None = None
@@ -177,6 +182,7 @@ def run_part(
         sweep=record["sweep"],
         step=record["step"],
         expected=expected_text(record["expect"]),
+        sha256=record["sha256"],
     )
     path = parts / record["file"]
     folder = work / record["id"]
@@ -265,6 +271,7 @@ def judge(record: dict[str, Any], row: Row) -> Row:
     truth, expect = record["truth"], record["expect"]
     off: list[str] = []
     row.reasons = []
+    row.expected = expected_text(expect)
     if row.imported.ok and truth is not None:
         counts = [row.bodies, row.faces, row.edges]
         said = [truth["bodies"], truth["faces"], truth["edges"]]
@@ -409,6 +416,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--jobs", type=int, default=1, help="parts run side by side")
     parser.add_argument("--import-limit", type=float, default=IMPORT_LIMIT_S)
     parser.add_argument("--mesh-limit", type=float, default=MESH_LIMIT_S)
+    parser.add_argument(
+        "--rows", type=Path, help="judge an earlier run's rows again (its folder); runs no job"
+    )
     args = parser.parse_args(argv)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from families import generate
@@ -428,12 +438,13 @@ def main(argv: list[str] | None = None) -> int:
 
     rows: dict[str, Row] = {}
     started = time.monotonic()
+    earlier = json.loads((args.rows / "results.json").read_text()) if args.rows else None
 
     def write(finished: bool) -> str:
         """The results so far, written after every part, so a run that is stopped still
         leaves what it did and says so."""
         done = [rows[r["id"]] for r in records if r["id"] in rows]
-        wall = time.monotonic() - started
+        wall = earlier["wall_s"] if earlier else time.monotonic() - started
         text = f"# Generated part families, the {args.name} set\n\n{totals(done, wall)}\n\n"
         text += f"## Where each sweep stops\n\n{by_sweep(done)}\n\n"
         text += f"## Every part\n\n{table(done)}\n"
@@ -447,15 +458,29 @@ def main(argv: list[str] | None = None) -> int:
             "finished": finished,
             "parts": len(records),
             "summary": totals(done, wall),
-            "import_limit_s": args.import_limit,
-            "mesh_limit_s": args.mesh_limit,
-            "jobs": args.jobs,
-            "cpus": os.cpu_count(),
+            "import_limit_s": earlier["import_limit_s"] if earlier else args.import_limit,
+            "mesh_limit_s": earlier["mesh_limit_s"] if earlier else args.mesh_limit,
+            "jobs": earlier["jobs"] if earlier else args.jobs,
+            "cpus": earlier["cpus"] if earlier else os.cpu_count(),
             "wall_s": round(wall, 1),
             "rows": [asdict(r) for r in done],
         }
         (out / "results.json").write_text(json.dumps(document, indent=1) + "\n")
         return text
+
+    if earlier is not None:
+        # The rows of an earlier run, judged again against the recipes as they are now: an
+        # expected outcome that changed is read without running a job. A part whose file is
+        # no longer the one that ran has no row here.
+        ran = {r["id"]: r for r in earlier["rows"]}
+        same = [r for r in records if ran.get(r["id"], {}).get("sha256") == r["sha256"]]
+        for record in same:
+            rows[record["id"]] = judge(record, row_from(ran[record["id"]]))
+        text = write(finished=len(same) == len(records))
+        print(text)
+        print(f"{len(same)} of {len(records)} parts judged again from {args.rows}")
+        print(f"Results in {out}")
+        return 0
 
     def one(record: dict[str, Any]) -> Row:
         row = run_part(record, parts, Path(work), args.import_limit, args.mesh_limit)

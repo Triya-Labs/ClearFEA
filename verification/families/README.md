@@ -36,7 +36,7 @@ Every part carries its truth in `truth.json`, in metres, as the import must repo
 
 The volume and the centre are closed-form, from the corpus's `massprops.py` (prisms of rectangles, polygons, discs and fillet spandrels, cylinders, cone frusta, spheres, tori) and from four forms written in `recipes.py`: the spherical cap, the box with every edge rounded (Steiner's formula), the spindle torus (Pappus, on the part of the tube's disc beyond the axis) and the twisted loft (the section at each height is a square whose area is a quadratic of the height, so Simpson's rule is exact). One sweep has no closed form, the vase turned from a spline: its volume and centre are OpenCASCADE's at generation, and its truth says so (`"source": "OpenCASCADE at generation"`).
 
-Before a file is written the generator holds the recipe's truth to OpenCASCADE's own measure of the part as built: the counts exactly, the volume within 1e-7, the centre within 1e-7 of the part's size. A difference stops the generator and is never taken into the truth.
+The generator holds the recipe's truth to OpenCASCADE twice: to its measure of the part as built, before the file is written, and to its measure of the written file read back (in millimetres, OpenCASCADE's own unit: read in metres, a feature under its fixed tolerance of 1e-7 is lost). Each time the counts must be exact, the volume within 1e-7 and the centre within 1e-7 of the part's size. A difference stops the generator and is never taken into the truth: a part whose own writer cannot read it back is a fault of its recipe, not a test of the workbench. (That is why the spindle tori are turned in two half turns and joined: a profile turned once through a whole turn across the axis is written as a solid that reads back with another volume.)
 
 ## The same files every time
 
@@ -46,13 +46,15 @@ A file "in inches" is built with its numbers in inches and its length unit entit
 
 ## Expected outcome
 
-Each part says what it must do (`expect` in `truth.json`):
+Each part says what it should do (`expect` in `truth.json`), not what it does today:
 
-- **meshed**: it imports and meshes with a verdict no worse than WARN;
-- **refused**: the import or the mesh refuses it with a named cause (`unit_unreadable`, `sharp_tip`);
-- **known limit**: the part is beyond what the workbench promises. The expectation says what the part does today and names its row of `docs/VERIFICATION.md`, "Known limits of import and meshing".
+- **meshed**: it imports and meshes with a verdict no worse than WARN. Every part is expected to, unless a line below says otherwise;
+- **refused**: the import or the mesh refuses it with a named cause: the unit line with a prefix the units table has no unit for (`unit_unreadable`), and a plate thinner than a 300th of its length, which would get more elements than one body may have (`mesh_too_large`);
+- **known limit**: the part is beyond what the workbench promises, and what it does there is right as it stands. The expectation says what that is and names its row of `docs/VERIFICATION.md`, "Known limits of import and meshing"; the part meets it by doing that, or by meshing well ("better than its limit"). Two are recorded: *Sharp tips* (a solid cone under 40° of half angle and a hole's point under 60° may be refused as `sharp_tip`) and *Very small parts* (the block of 0.1 mm is refused as `mesher_failed`).
 
-A part that does not do what it must is triaged by ADR-239 item 5, in a pull request: a fault (a fix task), an outcome made honest (a fix task that makes it a refusal naming its cause before the time is spent), or a known limit (its row, with the threshold the family measured, and its expectation here). Changing an expectation is a change to the recipes and is explained in its pull request, as a deck snapshot is.
+The thresholds are constants of `recipes.py` (`SHARP_CONE`, `SHARP_POINT`, `THIN_PLATE`), set from M20.18a's runs (ADR-258).
+
+A part that does not do what it should is triaged by ADR-239 item 5, in a pull request: a fault (a fix task), an outcome to make honest (a fix task that makes it a refusal naming its cause before the time is spent), or a known limit (its row, with the threshold the family measured, and its expectation here). Until then it keeps its expectation and shows as not as expected: a hang or a wrong mesh is never written down as expected. Changing an expectation is a change to the recipes and is explained in its pull request, as a deck snapshot is; `python -m harness.families --rows DIR` then judges an earlier run again without running it.
 
 ## Adding a family or a sweep
 

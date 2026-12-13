@@ -9,6 +9,7 @@ No import job and no mesh here: `make families` runs them.
 import json
 import struct
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -146,6 +147,31 @@ def test_the_expected_outcomes_that_are_not_a_mesh_name_their_job_and_cause():
             assert part.expect.shows and part.expect.limit, part.id
         if part.expect.outcome == "refused":
             assert part.expect.stage in ("import", "mesh") and part.expect.cause, part.id
+
+
+def test_a_part_past_a_measured_threshold_expects_its_limit_or_its_refusal():
+    expect = {p.id: p.expect.text for p in recipes.all_parts()}
+    sharp = "known limit (mesh refused: sharp_tip)"
+    assert (expect["sharp-cone-40"], expect["sharp-cone-30"]) == ("meshed", sharp)
+    assert (expect["sharp-drill-point-60"], expect["sharp-drill-point-45"]) == ("meshed", sharp)
+    assert {expect[f"sharp-countersink-{a}"] for a in (170, 20)} == {"meshed"}
+    too_large = "mesh refused: mesh_too_large"
+    assert (expect["wall-plate-0.00316"], expect["wall-plate-0.00178"]) == ("meshed", too_large)
+    assert {expect[f"wall-{w}-0.0001"] for w in ("shelled-box", "tube", "rib")} == {"meshed"}
+    small = "known limit (mesh refused: mesher_failed)"
+    assert (expect["units-confirmed-m-as-mm"], expect["units-confirmed-mm-as-m"]) == (
+        small,
+        "meshed",
+    )
+
+
+def test_every_known_limit_is_a_row_of_the_verification_document():
+    text = (Path(__file__).resolve().parents[3] / "docs" / "VERIFICATION.md").read_text()
+    section = text.split("## Known limits of import and meshing", 1)[1].split("\n## ", 1)[0]
+    limits = [line for line in section.splitlines() if line.startswith("| **")]
+    rows = {line.split("|")[1].strip().strip("*") for line in limits}
+    named = {p.expect.limit for p in recipes.all_parts() if p.expect.outcome == "known limit"}
+    assert named and named <= rows
 
 
 # ---- the unit lines ------------------------------------------------------------------------------

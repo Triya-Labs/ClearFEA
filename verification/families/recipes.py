@@ -36,13 +36,6 @@ import massprops as mp  # noqa: E402
 PI = math.pi
 Builder = Callable[[Any], Built]
 
-# ---- known limits ---------------------------------------------------------------------------
-# The rows of docs/VERIFICATION.md, "Known limits of import and meshing", with the threshold
-# each family measured (M20.18a's runs). A part past its family's threshold is expected to do
-# what the limit says, and no better is asked of it.
-
-TOO_LARGE = "mesh refused: mesh_too_large"
-
 
 def closed(m: mp.MP, faces: int, edges: int) -> Built:
     x, y, z = m.centroid
@@ -449,8 +442,23 @@ Expecting = Callable[[int], Expect]
 GOOD = Expect()
 
 
-def always(expect: Expect) -> Expecting:
-    return lambda index: expect
+def where(values: list[float], rule: Callable[[float], Expect]) -> Expecting:
+    """The expectation of each step of a ladder, from its value."""
+    return lambda index: rule(values[index])
+
+
+#: Sharper than this a tip is beyond what the mesher promises: the mesh job may refuse it with
+#: its cause (ADR-229), which is what such a part must do, or better (docs/VERIFICATION.md,
+#: "Known limits of import and meshing", row "Sharp tips").
+SHARP_TIP = limit("mesh refused: sharp_tip", "Sharp tips")
+#: A solid cone's half angle and a hole's point angle, degrees, below which the limit holds.
+SHARP_CONE = 40.0
+SHARP_POINT = 60.0
+#: A plate thinner than this share of its length would get more elements than one body may
+#: have at the default sizes (421,739 at a 316th), so its mesh must be refused as too large.
+THIN_PLATE = 0.003
+#: A part this small overall is refused by the mesh job (row "Very small parts").
+VERY_SMALL = limit("mesh refused: mesher_failed", "Very small parts")
 
 
 def sweep(
@@ -531,10 +539,13 @@ def _wall() -> list[Part]:
         ("tube", tube, CURVED),
         ("rib", rib, FLAT),
     ]
+    too_large = refused("mesh", "mesh_too_large")
+    thin = where(WALLS, lambda w: GOOD if w >= THIN_PLATE else too_large)
     out: list[Part] = []
     for name, make, tolerance in recipes:
         steps = [(label(w), make(w * WALL)) for w in WALLS]
-        out += sweep("wall", name, steps, tolerance=tolerance)
+        expect = thin if name == "plate" else None
+        out += sweep("wall", name, steps, tolerance=tolerance, expect=expect)
     return out
 
 
@@ -563,12 +574,13 @@ def _small() -> list[Part]:
 
 
 def _sharp() -> list[Part]:
-    sharp_tip = always(refused("mesh", "sharp_tip"))
+    cones = where(HALF_ANGLES, lambda a: GOOD if a >= SHARP_CONE else SHARP_TIP)
+    points = where(POINTS, lambda a: GOOD if a >= SHARP_POINT else SHARP_TIP)
     return [
-        *sweep("sharp", "cone", over(HALF_ANGLES, cone), tolerance=CURVED, expect=sharp_tip),
+        *sweep("sharp", "cone", over(HALF_ANGLES, cone), tolerance=CURVED, expect=cones),
         *sweep("sharp", "truncated-cone", over(FEATURES, truncated_cone), tolerance=CURVED),
         *sweep("sharp", "wedge", over(RIDGES, wedge), tolerance=FLAT),
-        *sweep("sharp", "drill-point", over(POINTS, drill_point), tolerance=CURVED),
+        *sweep("sharp", "drill-point", over(POINTS, drill_point), tolerance=CURVED, expect=points),
         *sweep("sharp", "countersink", over(POINTS, countersink), tolerance=CURVED),
     ]
 
@@ -614,7 +626,9 @@ def _units() -> list[Part]:
     quick = ("mm-as-m", "m-as-mm")
     confirmed = sweep("units", "confirmed", pairs, tolerance=CURVED, quick=quick)
     for part, (written, said) in zip(confirmed, CONFIRMED, strict=True):
-        out.append(_with(part, unit_line=written, confirmed=said))
+        # 100 mm written in metres and confirmed as millimetres is a part of 0.1 mm.
+        expect = VERY_SMALL if (written, said) == ("m", "mm") else part.expect
+        out.append(_with(part, unit_line=written, confirmed=said, expect=expect))
     return out
 
 
@@ -637,4 +651,4 @@ def parts_of(name: str) -> list[Part]:
     return [p for p in all_parts() if name in p.sets]
 
 
-__all__ = ["TOO_LARGE", "all_parts", "limit", "parts_of"]
+__all__ = ["all_parts", "parts_of"]

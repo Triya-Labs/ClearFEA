@@ -129,8 +129,8 @@ comma := ,
 worker-image:
 	docker build $(if $(BUILD_CA),--secret id=extra_ca$(comma)src=$(BUILD_CA)) --build-arg CLEARFEA_COMMIT=$$(git describe --always --dirty) --build-context spec=packages/spec -t clearfea-worker worker
 
-# The families of generated parts (M20.18a, ADR-239): the parts of FAMILIES_SET (quick, about
-# 70 parts: both ends and the middle of every sweep; standard, about 200; full, every step, by
+# The families of generated parts (M20.18a, ADR-239): the parts of FAMILIES_SET (quick, 68
+# parts: both ends and the middle of every sweep; standard, 196; full, every step, 346, by
 # hand only) are written twice and compared, byte for byte, then written into FAMILIES_OUT
 # (default: a temporary folder it names; never commit them) and each goes through ClearFEA's own
 # import job and mesh job, stopped at 120 s and 300 s, and is judged against its truth and its
