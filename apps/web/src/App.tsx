@@ -80,7 +80,9 @@ import { type Theme, useTheme } from "./layout/theme";
 import { type ResultPanel, Viewer, type ViewerBodies, type ViewerCapture, type ViewerTools } from "./layout/Viewer";
 import { SignIn } from "./session/SignIn";
 import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
-import { BondsPanel } from "./setup/BondPanels";
+import { BondsPanel, pinkFace } from "./setup/BondPanels";
+import { bondRows, followingTwice, lastRunBonds, unmatchedWarning } from "./setup/bonds";
+import { useRedetect } from "./setup/useRedetect";
 import { CoordinateSystemPanel, CoordinateSystemsPanel } from "./setup/CoordinatePanels";
 import { AnalysisPanel, GroupPanel, LoadPanel, MaterialPanel, SupportPanel } from "./setup/ItemPanels";
 import { MaterialChooser } from "./setup/MaterialLibrary";
@@ -214,6 +216,10 @@ const NOT_STORABLE = "Changes are not saved: put right what the header says, or 
 
 /** The saved view an example opens with, as its loader names it (ADR-181). */
 const EXAMPLE_VIEW = "Example";
+
+/** The face of a shown bond that follows the other (SPEC 7.1 UX item 2: blue and pink). */
+const BOND_PINK = "#e64980";
+const NO_FACE_COLOURS: ReadonlyMap<number, string> = new Map();
 
 /**
  * The names of the nodes a message's "Go to object" may name that are not fixed nodes of the open
@@ -943,6 +949,16 @@ function Workbench({
     signedOut,
   );
   const { run } = runs;
+  // What the last finished run on the open simulation's preparation tied of each bond (M20.13b).
+  const bondRun = setup.kind === "open" ? lastRunBonds(runs.runs, setup.preparationId ?? null) : null;
+  const redetect = useRedetect({
+    simulationId: setup.kind === "open" ? setup.id : "",
+    geometryId: geometry?.id ?? "",
+    preparationId: setup.kind === "open" ? (setup.preparationId ?? null) : null,
+    onSignedOut: signedOut,
+    store: simulation.commit,
+    onApplied: (view) => simulation.moved(view),
+  });
   /** The estimate card before Generate for mesh settings, on the simulation's preparation (M20.11). */
   const settingsEstimate = (settings: MeshSettings | undefined): BeforeGenerate | null =>
     setup.kind === "open" && spec !== null && settings !== undefined
@@ -2020,6 +2036,8 @@ function Workbench({
           labels={bodyLabels}
           status={status}
           selection={selection}
+          lastRun={bondRun}
+          redetect={readOnly ? null : redetect}
           onChange={change}
           onShow={(faces) => setSelection(new Set(faces))}
         />
@@ -2460,12 +2478,43 @@ function Workbench({
     return treeName(item, spec) ?? NODE_NAMES[item] ?? item;
   }
 
+  // A shown bond (its two faces the selection) draws the face that follows pink (SPEC 7.1 UX item 2).
+  const shownBond =
+    selected === "bonds" && setup.kind === "open" && spec !== null && selection.size === 2
+      ? bondRows(spec, setup.topology).find((r) => r.faces.every((f) => selection.has(f)))
+      : undefined;
+  const pink = shownBond === undefined ? null : pinkFace(shownBond, bondRun);
+  const shownBondColours = useMemo(() => (pink === null ? NO_FACE_COLOURS : new Map([[pink, BOND_PINK]])), [pink]);
+
+  /** The last run's Warnings about the bonds (SPEC 7.1, M20.13b): unmatched nodes, a face that followed twice. */
+  function bondWarnings(): { id: string; text: string; item: string }[] {
+    if (setup.kind !== "open" || spec === null || bondRun === null) return [];
+    const bodyOf = new Map(setup.topology.faces.map((f) => [f.tag, f.bodies?.[0]]));
+    const label = (body: number | undefined) => (body === undefined ? "?" : (bodyLabels.get(body) ?? `Body ${body}`));
+    const faceName = (tag: number) => `face ${tag} of ${label(bodyOf.get(tag))}`;
+    const names = new Map(bondRows(spec, setup.topology).map((r) => [r.key, `${label(r.bodies?.[0])} to ${label(r.bodies?.[1])}`]));
+    const out: { id: string; text: string; item: string }[] = [];
+    for (const [key, nodes] of bondRun.nodes) {
+      const warning = unmatchedWarning(nodes, faceName);
+      if (warning !== null && names.has(key)) out.push({ id: `${bondRun.run.id}:${key}`, text: `Bond ${names.get(key)}: ${warning}`, item: "bonds" });
+    }
+    for (const [face, keys] of followingTwice(bondRun.nodes)) {
+      out.push({
+        id: `${bondRun.run.id}:twice:${face}`,
+        text: `Face ${face} of ${label(bodyOf.get(face))} followed the other face in ${keys.length} bonds (${keys.map((k) => names.get(k) ?? k).join(", ")}): where those faces meet, its nodes were tied by the first bond alone.`,
+        item: "bonds",
+      });
+    }
+    return out;
+  }
+
   // The Messages pane (SPEC 13.1): what the pre-run checks and the project's jobs report.
   const messages = messagesOf({
     blockers: setup.kind === "open" ? runBlockers() : [],
     statuses,
     jobs: projectJobs.jobs ?? [],
     objectOf: objectName,
+    runWarnings: bondWarnings(),
   });
   const pop = usePoppedMessages(messages, projectJobs.jobs !== null);
 
@@ -2836,6 +2885,7 @@ function Workbench({
         preview={showGeometry ? (stepPreview?.mesh ?? null) : null}
         fullScreen={{ on: viewerFull, onToggle: () => setViewerFull((was) => !was) }}
         bodies={viewerBodies}
+        selectedColours={shownBondColours}
         preparationId={drawnPreparation}
         splitPlane={selected === "split" && !showGeometry ? splitPlane : null}
         region={spec !== null && controlOf(spec, selected)?.kind === "region" && !showGeometry ? regionDrawn : null}

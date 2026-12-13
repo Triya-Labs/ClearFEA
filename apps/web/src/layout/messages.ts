@@ -9,6 +9,10 @@
 // - The project's jobs of the last day, as the job strip lists them: one that failed is an
 //   error, one stopped at its limit a warning, one cancelled an info message.
 //
+// - The last run's Warnings about the bonds (SPEC 7.1, M20.13b): a bond whose nodes stayed
+//   unmatched, a face that followed in two bonds. Each points at Connections, whose row then
+//   carries the orange outline.
+//
 // Only a job's message is new news: it pops for 5 s (the Dock). A pre-run message follows the
 // user's own edits and is shown in the pane and counted, without popping.
 //
@@ -53,6 +57,7 @@ export function messagesOf({
   statuses,
   jobs,
   objectOf,
+  runWarnings = [],
 }: {
   /** What stops the open setup from being run now. */
   blockers: readonly RunBlocker[];
@@ -62,6 +67,8 @@ export function messagesOf({
   jobs: readonly ProjectJob[];
   /** A tree node's name. */
   objectOf: (item: string) => string;
+  /** Warnings the last run reported about the setup, each with the tree node it concerns (M20.13b). */
+  runWarnings?: readonly { id: string; text: string; item: string }[];
 }): Message[] {
   const checks = blockers.flatMap((blocker): Message[] => {
     if (blocker.item === null) return [];
@@ -93,8 +100,18 @@ export function messagesOf({
         return [];
     }
   });
+  const fromRun = runWarnings.map(
+    (w): Message => ({
+      id: `run:${w.id}`,
+      severity: "warning",
+      text: w.text,
+      source: JOB_SOURCES.solve,
+      target: { kind: "item", item: w.item },
+      object: objectOf(w.item),
+    }),
+  );
   const order = (m: Message) => SEVERITIES.indexOf(m.severity);
-  return [...fromJobs, ...checks].sort((a, b) => order(a) - order(b));
+  return [...fromJobs, ...checks, ...fromRun].sort((a, b) => order(a) - order(b));
 }
 
 /**

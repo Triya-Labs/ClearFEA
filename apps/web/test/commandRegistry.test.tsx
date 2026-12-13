@@ -92,7 +92,7 @@ const CATALOGUE: readonly (readonly [
   ["materials.plasticity", "model", "Materials", "Materials", "Plasticity", 1, null, "first nonlinear slice", "greyed"],
   ["materials.orthotropic", "model", "Materials", "Materials", "Orthotropic", 1, null, "Phase 1", "greyed"],
   ["connections.bonds", "model", "Connections", "Bonds", "Bonds", 1, null, null, "built"],
-  ["connections.redetect", "model", "Connections", "Bonds", "Re-detect", 1, null, null, "greyed"],
+  ["connections.redetect", "model", "Connections", "Bonds", "Re-detect", 1, null, null, "built"],
   ["connections.swap", "model", "Connections", "Bonds", "Swap sides", 2, null, null, "greyed"],
   ["connections.contact", "model", "Connections", "Contact", "Contact pair", 1, null, "first nonlinear slice", "greyed"],
   ["connections.find", "model", "Connections", "Contact", "Find contacts", 1, null, "first nonlinear slice", "greyed"],
@@ -437,6 +437,7 @@ describe("the command registry in the four workspaces", () => {
     "mesh.quality.repair", // M20.9c
     "mesh.estimate", // M20.11
     "geometry.share", // M20.10g
+    "connections.redetect", // M20.13b
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {

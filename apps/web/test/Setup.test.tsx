@@ -42,6 +42,8 @@ const scene = vi.hoisted(() => ({
   modes: [] as string[],
   bodySelections: [] as number[][],
   vertices: [] as (number[] | null)[],
+  // Each setFaceColours call's selected faces drawn in a colour of their own (M20.13b).
+  selectedColours: [] as [number, string][][],
   // Each setArrows call (M16.1): the directions drawn.
   arrows: [] as number[][][],
   // Each setHiddenFaces call (M19.11d): the faces hidden.
@@ -77,7 +79,9 @@ vi.mock("../src/viewer/ModelView", () => ({
     }
     setVertexSelection() {}
     setMeasureLine() {}
-    setFaceColours() {}
+    setFaceColours(_colours: unknown, selected: ReadonlyMap<number, string> = new Map()) {
+      scene.selectedColours.push([...selected]);
+    }
     setBoxSelect() {}
     cancelBox() {
       return false;
@@ -629,9 +633,9 @@ describe("setup tree", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Connections, incomplete" }));
     // Opening Bonds selects the faces of every tied bond.
     expect(scene.selections.at(-1)).toEqual([3, 7]);
-    expect(settings().getByText(/touch within 0.01 mm are bonded/)).toBeTruthy();
+    expect(settings().getByRole("status", { name: "Interfaces" }).textContent).toBe("1 interface found within 0.01 mm, bonded; 1 to review.");
     const bond = () => within(settings().getByRole("listitem", { name: "Base plate to Lug" }));
-    expect(bond().getByText("Faces 3 and 7, 400 mm². Detected, tied.")).toBeTruthy();
+    expect(bond().getByText("Faces 3 and 7, 400 mm², touching. Detected, tied.")).toBeTruthy();
 
     fireEvent.click(settings().getByRole("button", { name: "Accept the bond Base plate to Lug" }));
     expect(tree().getByRole("button", { name: "Connections, complete" })).toBeTruthy();
@@ -639,7 +643,7 @@ describe("setup tree", () => {
     await waitFor(() => expect(sent.at(-1)?.bonds).toEqual([{ faces: [3, 7], status: "accepted" }]));
 
     fireEvent.click(settings().getByRole("button", { name: "Remove the bond Base plate to Lug" }));
-    expect(bond().getByText("Faces 3 and 7, 400 mm². Removed, not tied.")).toBeTruthy();
+    expect(bond().getByText("Faces 3 and 7, 400 mm², touching. Removed, not tied.")).toBeTruthy();
     pressEnter();
     await waitFor(() => expect(sent.at(-1)?.bonds).toEqual([{ faces: [3, 7], status: "removed" }]));
     expect(settings().getByRole("button", { name: "Show every tied bond" })).toHaveProperty("disabled", true);
@@ -654,6 +658,104 @@ describe("setup tree", () => {
     fireEvent.click(tree().getByRole("button", { name: "Connections, complete" }));
     fireEvent.click(settings().getByRole("button", { name: "Show the bond Base plate to Lug, faces 3 and 7" }));
     expect(scene.selections.at(-1)).toEqual([3, 7]);
+  });
+
+  it("re-detects the bonds, draws a shown bond's following face pink and warns of a run's unmatched nodes (M20.13b)", async () => {
+    // Two bodies on preparation prep-2, their faces 3 and 7 found touching within 0.1 mm.
+    const assembly = {
+      ...topology,
+      bodies: [
+        { tag: 1, name: "Base plate", faces: [3], volume: 0.0001 },
+        { tag: 2, name: "Lug", faces: [7], volume: 0.0001 },
+      ],
+      faces: topology.faces.map((face) => ({ ...face, bodies: [face.tag === 3 ? 1 : 2] })),
+      bondTolerance: 0.0001,
+      bonds: [{ faces: [3, 7], bodies: [1, 2], area: 0.0004, gap: 0, overlap: 0 }],
+    };
+    const spec: SimulationSpec = {
+      ...emptySpec,
+      bodies: [
+        { tag: 1, material: null },
+        { tag: 2, material: null },
+      ],
+      bonds: [{ faces: [3, 7], status: "accepted" }],
+    };
+    const counted = run({
+      status: "succeeded",
+      stage: null,
+      spec: { ...supported, solver: "pastix", bondDetection: { tolerance: { value: 0.1, unit: "mm" }, preparationId: "prep-2", redetected: false } },
+      result: { nodes: 7108, software: { calculix: "2.21" }, bonds: [{ faces: [3, 7], slave: 7, nodes: 80, tied: 68, held: 0, shared: 0, unmatched: 12 }] },
+      finishedAt: "2026-10-15T12:05:00.000Z",
+    });
+    const redetected: SimulationSpec = {
+      ...spec,
+      bondDetection: { tolerance: { value: 0.5, unit: "mm" }, preparationId: "prep-2", redetected: true },
+      bonds: [{ faces: [3, 7], status: "accepted", area: 0.0005, gap: 0.0003, overlap: 0 }],
+    };
+    const job = (status: string) => ({
+      job: { id: "j9", type: "prepare", targetId: "g1", status, stage: null, failureCategory: null, failureCause: null, failureMessage: null, createdAt: "2026-10-15T12:00:00.000Z", claimedAt: null, finishedAt: null },
+      preview: true,
+      preparationId: null,
+      result: null,
+    });
+    const asked: unknown[] = [];
+    serve(
+      routes([{ ...simulation(spec), preparationId: "prep-2" }], {
+        "GET /api/geometries?projectId=p1": { status: 200, json: { geometries: [geometry({ bodyCount: 2 })] } },
+        "GET /api/geometries/g1/topology": { status: 200, json: assembly },
+        "GET /api/geometries/g1/preparations/prep-2/topology": { status: 200, json: assembly },
+        "GET /api/geometries/g1/preparations/prep-2/display": { status: 200, bytes: display },
+        "GET /api/geometries/g1/preparations": { status: 200, json: { preparations: [], currentPreparationId: "prep-2" } },
+        "GET /api/simulations/s1/mappings": { status: 200, json: { reports: [] } },
+        "GET /api/simulations/s1/runs": { status: 200, json: { runs: [counted] } },
+        "POST /api/simulations/s1/bonds/detect": (init) => {
+          asked.push(JSON.parse(String(init?.body)));
+          return { status: 201, json: job("queued") };
+        },
+        "GET /api/geometries/g1/prepare-jobs/j9": { status: 200, json: job("succeeded") },
+        "PUT /api/simulations/s1/bonds/detection": (init) => {
+          asked.push(JSON.parse(String(init?.body)));
+          return { status: 200, json: { simulation: { ...simulation(redetected), preparationId: "prep-2" } } };
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Connections, / }));
+    const bond = () => within(settings().getByRole("listitem", { name: "Base plate to Lug" }));
+    // The run's Warning, on the row, in the Messages pane, and as the orange outline of Connections.
+    expect((await bond().findByRole("note", { name: "Warning for the bond Base plate to Lug" })).textContent).toMatch(
+      /^Warning: 12 of 80 nodes of face 7 of Lug found no point of face 3 of Base plate within the tolerance/,
+    );
+    expect(bond().getByText(/^Run 1:/).textContent).toBe("Run 1: face 7 of Lug followed; 68 of 80 nodes tied, 12 unmatched.");
+    const status = within(screen.getByRole("contentinfo", { name: "Status" }));
+    await waitFor(() => expect(status.getByRole("button", { name: /^Messages: / }).getAttribute("aria-label")).toMatch(/1 warning|warnings/));
+    const connections = tree().getByRole("button", { name: /^Connections, / });
+    expect(connections.classList.contains("tree-row-warned")).toBe(true);
+    fireEvent.click(status.getByRole("button", { name: /^Messages: / }));
+    const dock = within(screen.getByRole("region", { name: "Dock" }));
+    expect(dock.getByText(/^Bond Base plate to Lug: 12 of 80 nodes of face 7 of Lug/)).toBeTruthy();
+
+    // Showing the bond draws face 7, which followed in the run, pink beside the selection's blue.
+    fireEvent.click(bond().getByRole("button", { name: "Show the bond Base plate to Lug, faces 3 and 7" }));
+    expect(scene.selections.at(-1)).toEqual([3, 7]);
+    await waitFor(() => expect(scene.selectedColours.at(-1)).toEqual([[7, "#e64980"]]));
+    fireEvent.click(tree().getByRole("button", { name: /^Base plate/ }));
+    await waitFor(() => expect(scene.selectedColours.at(-1)).toEqual([]));
+    fireEvent.click(tree().getByRole("button", { name: /^Connections, / }));
+
+    // Re-detect at 0.5 mm: the job is queued with the tolerance, followed, and its pairs written.
+    const group = within(settings().getByRole("group", { name: "Re-detect" }));
+    fireEvent.change(group.getByLabelText("Detection tolerance"), { target: { value: "0.5" } });
+    fireEvent.click(group.getByRole("button", { name: "Re-detect" }));
+    await waitFor(() => expect(asked[0]).toEqual({ tolerance: { value: 0.5, unit: "mm" } }), { timeout: 5000 });
+    await waitFor(() => expect(asked[1]).toEqual({ jobId: "j9" }), { timeout: 5000 });
+    await waitFor(() =>
+      expect(settings().getByRole("status", { name: "Re-detect found" }).textContent).toBe(
+        "Re-detect within 0.5 mm found 1 pair: 1 found before, its review kept.",
+      ),
+    );
+    expect(settings().getByRole("status", { name: "Interfaces" }).textContent).toBe("1 interface found within 0.5 mm by Re-detect, bonded.");
+    expect(bond().getByText("Faces 3 and 7, 500 mm², a gap of 0.3 mm. Accepted, tied.")).toBeTruthy();
   });
 
   it("has no Connections item for a single body, and says when a geometry predates bond detection", async () => {

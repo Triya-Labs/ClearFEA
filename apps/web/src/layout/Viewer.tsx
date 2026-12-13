@@ -1817,6 +1817,7 @@ export function Viewer({
   tools,
   fullScreen,
   bodies = null,
+  selectedColours = NO_COLOURS,
   preparationId = null,
   splitPlane = null,
   region = null,
@@ -1875,6 +1876,11 @@ export function Viewer({
   fullScreen?: { on: boolean; onToggle: () => void };
   /** The setup's names, colours and densities of the bodies (M20.10e); null without a setup. */
   bodies?: ViewerBodies | null;
+  /**
+   * Selected faces drawn in a colour of their own in place of the selection's blue: the face of a
+   * shown bond that follows the other, pink (SPEC 7.1 UX item 2, M20.13b). Face tag to "#rrggbb".
+   */
+  selectedColours?: ReadonlyMap<number, string>;
   /**
    * The preparation of the geometry whose tags what is drawn carries (SPEC 3.8, M20.10b): the open
    * simulation's, a mesh's or a run's mesh's, or the new one while a mapping report is read; its
@@ -2063,8 +2069,8 @@ export function Viewer({
       const colour = colours.get(face.bodies[0] ?? -1);
       if (colour !== undefined) byFace.set(face.tag, colour);
     }
-    view.current?.setFaceColours(byFace);
-  }, [model, colours]);
+    view.current?.setFaceColours(byFace, selectedColours);
+  }, [model, colours, selectedColours]);
   // Hidden bodies the model has; a saved view may name bodies of nothing else.
   const hiddenFaces = useMemo(() => {
     if (model === null) return new Set<number>();
