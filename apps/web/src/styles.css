@@ -603,7 +603,8 @@ input[type="range"] {
   color: var(--error);
 }
 
-.run-blockers {
+.run-blockers,
+.run-warnings {
   display: flex;
   flex-direction: column;
   gap: 4px;
