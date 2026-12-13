@@ -12,7 +12,7 @@ import type { HealingOptions, Topology } from "@clearfea/spec";
 import { useEffect, useState } from "react";
 import { useMode } from "../commands/modes";
 import { MachineStartNote } from "../jobs/MachineStartNote";
-import { countsText, MadePreparation, StepOutcome, usePrepareJob } from "./PrepareJob";
+import { type AppliedStep, countsText, MadePreparation, StepOutcome, usePrepareJob } from "./PrepareJob";
 import { SeverityIcon } from "../layout/Dock";
 import { short, type SizeUnits, useSizeUnits } from "../units/sizes";
 import {
@@ -432,7 +432,7 @@ export function ReimportPanel({
   onShow: (target: Target) => void;
   onSignedOut: (problem: string) => void;
   /** An applied heal made this preparation (M20.10b): the workbench lists it and opens its mapping reports. */
-  onMade?: (preparationId: string) => void;
+  onMade?: (preparationId: string, applied: AppliedStep) => void;
   /** Going back made another preparation current (M20.10b): the tree and the history read it again. */
   onCurrentChange?: () => void;
 }) {
@@ -444,7 +444,8 @@ export function ReimportPanel({
   useEffect(() => {
     setOptions(withPreset(JSON.parse(importedKey) as HealingOptions, JSON.parse(presetKey) as Partial<HealingOptions>));
   }, [presetKey, importedKey]);
-  const job = usePrepareJob(geometryId, { onSignedOut, onMade, onCurrentChange });
+  const counted = { bodies: topology.bodies.length, faces: topology.faces.length, edges: topology.edges?.length ?? 0 };
+  const job = usePrepareJob(geometryId, { onSignedOut, onMade, onCurrentChange, imported: counted });
   const { asked, result, running, busy } = job;
   const surfaces = surfacesOnly(topology);
   return (
@@ -486,7 +487,7 @@ export function ReimportPanel({
         <StepOutcome
           result={result}
           preview={asked.preview}
-          imported={{ bodies: topology.bodies.length, faces: topology.faces.length, edges: topology.edges?.length ?? 0 }}
+          imported={counted}
           // A step's removed entities carry the tags of the file as read; they are the viewer's
           // only when the import itself took no healing.
           onShow={healingOn(imported) ? null : onShow}

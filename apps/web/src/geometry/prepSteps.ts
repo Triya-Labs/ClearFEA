@@ -454,6 +454,19 @@ export function suppressedBodies(preparation: Pick<PreparationView, "recipe">, p
 }
 
 /**
+ * What a suppressed body is called in the tree and on its panel (M20.28): its name in the
+ * preparation it was suppressed from, with that preparation beside it, "Body 1 of Preparation 2".
+ * A body's number is of its own preparation (SPEC 3.8 rule 5), so the bodies a suppression keeps
+ * are numbered afresh and one of them may carry the number the suppressed body had there; naming
+ * the preparation keeps the two rows apart. A preparation its user named is named by that name.
+ */
+export function suppressedLabel(name: string, from: Pick<PreparationView, "number" | "name"> | null): string {
+  if (from === null) return name;
+  const own = from.name?.trim() ?? "";
+  return `${name} of ${own === "" ? `Preparation ${from.number}` : own}`;
+}
+
+/**
  * The preparation's recipe with one suppressed body brought back: taken out of its step, and the
  * step left out when it suppressed nothing else. Applied, it makes a new preparation (3.8: a
  * preparation never changes).
