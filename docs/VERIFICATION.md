@@ -12,7 +12,7 @@ CalculiX is well tested. ClearFEA adds layers where errors can enter: unit conve
 | Nightly | Locally with `make verify` and `make e2e`; not scheduled in CI (ADR-037) | All verification cases on coarse meshes, all browser end-to-end tests | Under 45 minutes |
 | Phase end | In CI when a milestone tag such as `m1-complete` is pushed, by hand from the Actions tab, and on pull requests that change the workflow or its scripts (`.github/workflows/phase-end.yml`, ADR-037) | All verification cases on the full tier and all browser end-to-end tests | Under an hour |
 | Engine corpus | In the phase-end run (three jobs, M20.1b, ADR-241); locally with `make corpus` (no Docker) and `make pilot` (hours) | SPEC 19.5's engine corpus tier, held to `verification/corpus/baseline.json`: the engine's own unit tests (`worker/tests/mesh0/`, with CalculiX in CI), all thirty-nine verification cases, both acceptance models and the twelve examples imported through the adapter and compared with Gmsh's own import entity by entity (ADR-215; `make test` compares nine of them), the corpus's own checks, every STEP file of its part corpus (`verification/corpus/`) through the adapter's import, prepare and mesh jobs, again inside the light lane's limits, and the 62 pilot models, fetched at run time, through the adapter and through the engine alone with its own deck and CalculiX (the pilot figure). See "Engine corpus tier" below | The corpus job about an hour; each pilot job a few hours on GitHub |
-| Generated part families | Locally with `make families` (no Docker, no CalculiX; `FAMILIES_SET=quick`, `standard` or `full`); not in CI yet (M20.20 puts the standard set into the phase-end run) | SPEC 19.5's tier widened by ADR-239 (M20.18a, ADR-258; M20.18b, ADR-260): parts generated from recipes at run time, each family taking one shape along one difficulty well past what a user should bring, each part with its truth (counts, volume, centre, and for the later families the bonds between bodies, the sweep class, the model after its preparation steps) and its expected outcome, through ClearFEA's import, prepare and mesh jobs and judged. See "Generated part families" and "Known limits of import and meshing" below. `make test` runs the generator's and the judge's own tests and meshes nothing | Quick (128 parts) a quarter of an hour, standard (351) 39 minutes, with four parts side by side on four processors |
+| Generated part families | Locally with `make families` (no Docker, no CalculiX; `FAMILIES_SET=quick`, `standard` or `full`); in the phase-end run the standard set, beside the files from outside the project, each in a job of its own and held to its baseline (M20.20, ADR-263; "The baselines of the families and the outside files" below) | SPEC 19.5's tier widened by ADR-239 (M20.18a, ADR-258; M20.18b, ADR-260): parts generated from recipes at run time, each family taking one shape along one difficulty well past what a user should bring, each part with its truth (counts, volume, centre, and for the later families the bonds between bodies, the sweep class, the model after its preparation steps) and its expected outcome, through ClearFEA's import, prepare and mesh jobs and judged. See "Generated part families" and "Known limits of import and meshing" below. `make test` runs the generator's and the judge's own tests and meshes nothing | Quick (128 parts) a quarter of an hour, standard (351) 39 minutes, with four parts side by side on four processors |
 | Repair cases | Locally with `cd verification && uv run --project ../worker --locked python -m harness.repair` (no Docker; `--all` for every corpus part, `--file PATH` for any STEP file) | SPEC 19.5's repair row (M20.9b, ADR-236): each benchmark part of the corpus (G03, I01, A06, C04) imported through the adapter and meshed twice through the mesh job's own path, repair Off and Automatic; a row holds when the repaired mesh is never worse by SPEC 4.11's rule and a mesh repair did not change is byte for byte the mesh with repair Off. Prints each Off mesh's SHA-256 to compare with the step before. `make test` runs the same rule on G03, I01 and A06 (`worker/tests/test_mesh_repair.py`) | A minute for the four; about twenty for `--all` |
 | Full | Before a milestone closes (the phase-end run), and after any Gmsh or CalculiX version change (`VERIFY_TIER=full`) | All verification cases on fine meshes with tight tolerances, large-model benchmarks | As long as it takes |
 
@@ -244,7 +244,7 @@ Cases that cannot be shown to a user as they are, which the loader does not hold
 
 ## Engine corpus tier
 
-SPEC 19.5's engine corpus tier (M20.1a, ADR-213; M20.1b, ADR-241; ADR-210 readings 3 and 4). It runs in the phase-end run as three jobs side by side and is held to one baseline file; a job fails on a row worse than its baseline.
+SPEC 19.5's engine corpus tier (M20.1a, ADR-213; M20.1b, ADR-241; ADR-210 readings 3 and 4). It runs in the phase-end run as three jobs side by side and is held to one baseline file; a job fails on a row worse than its baseline. Two more jobs of the same run hold the generated families and the files from outside the project, each to a baseline of its own with rules of its own ("The baselines of the families and the outside files", below).
 
 | Job | What it runs | Where the models come from |
 | --- | --- | --- |
@@ -314,7 +314,7 @@ Three sets, each holding the one before: **quick** (128 parts: both ends and the
 
 Every later family has a part that must mesh and one that must be refused. In `steps` and `damaged` the refusals are a job's (`step_failed`; `open_sheet`, `step_unreadable`). In the other three no part should be refused by a job, and the refusal is of the family's own kind (ADR-260): the import leaves bodies that lie apart or cross as they are, with the reason; a body that does not sweep keeps tetrahedra, with the reason; repair leaves a mesh with nothing to repair as it is.
 
-A known limit that does better than its row is listed as "better than its limit" and one that does anything else as "NOT as expected". Every row not as expected is triaged, in a pull request, by ADR-239 item 5: a fault (a fix task, by a planning pull request), an outcome to make honest (a fix task that turns a hang or a wrong failure into a refusal naming its cause), or a known limit (a row below with the threshold the family measured, and the expectation in the recipes). The run itself fixes nothing and its exit status says only that it ran: holding the rows to a recorded baseline comes with the phase-end job (M20.20).
+A known limit that does better than its row is listed as "better than its limit" and one that does anything else as "NOT as expected". Every row not as expected is triaged, in a pull request, by ADR-239 item 5: a fault (a fix task, by a planning pull request), an outcome to make honest (a fix task that turns a hang or a wrong failure into a refusal naming its cause), or a known limit (a row below with the threshold the family measured, and the expectation in the recipes). The run itself fixes nothing and its exit status says only that it ran: the phase-end job holds the rows of the standard set to a recorded baseline ("The baselines of the families and the outside files" below).
 
 `results.md` and `results.json` are written after every part into `FAMILIES_OUT`: the table of every part, "Where each sweep stops" (a line per sweep, step by step) and the totals. `python -m harness.families --rows DIR` judges an earlier run's rows again against the recipes as they are now, for the parts whose files have not changed, without running a job.
 
@@ -337,7 +337,61 @@ The families have a right answer for every part, and every one of their files is
 
 A row is *as expected* when the file imports as OpenCASCADE reads it and meshes with a verdict of PASS or WARN, with nothing in the import's check that blocks the model. It *says why* when it ends in a refusal with its cause, in a mesh the quality gate fails, or behind a blocking row of the check: no fault by the rule, and still triaged, since whether the cause fits the file is not something the machine can say. Anything else is *NOT as expected*. A file in which OpenCASCADE itself reads no solid, or on which its reader stops, has no truth and is held to its end alone.
 
-**The record.** `verification/external/outcomes.json` keeps each file's outcome (source, path, SHA-256, what it did, the counts at import, the elements, the verdict, the time), with the same as a table in `outcomes.md`; the files themselves are never kept. It is the record of M20.19's run; the phase-end job (M20.20) holds a run to it. What the run found is under "Known limits of import and meshing" below.
+**The record.** `verification/external/outcomes.json` keeps each file's outcome (source, path, SHA-256, what it did, the counts at import, the elements, the verdict, the time), with the same as a table in `outcomes.md`; the files themselves are never kept. Since M20.20 it is the outside files' baseline, written from a phase-end run, and the phase-end job holds every run to it ("The baselines of the families and the outside files" below). What M20.19's run found is under "Known limits of import and meshing" below.
+
+## The baselines of the families and the outside files
+
+The phase-end run holds the standard set of the generated families and every file from outside the project to a baseline (ADR-239 item 4; M20.20, ADR-263), in two jobs side by side, since one after the other they pass an hour:
+
+| Job | What it runs | Held to |
+| --- | --- | --- |
+| corpus tier (generated families) | The generator writes the standard set twice and compares the files byte for byte; then the 351 parts through `python -m harness.families --set standard`, as many side by side as the runner has processors | `verification/families/baseline.json` |
+| corpus tier (files from outside) | `python -m external` fetches both sources by their pinned versions and checks every SHA-256 (a file that is not the file listed stops the job); then the 233 files through `python -m harness.families --external` | `verification/external/outcomes.json` |
+
+Each job ends with `python -m harness.robustness <the run's folder>`, which puts its findings and the run's tables on the run's summary page, and uploads the run's `results.json`, `results.md` and, for the outside files, `outcomes.json` and the attribution `SOURCES.md` as the artefact `corpus-tier-families` or `corpus-tier-outside`. No CAD file leaves the runner. On GitHub's runner of four processors the families' job takes 42 to 43 minutes, and 49 on a slower runner of the same kind, and the outside files' 28 to 29 (three runs on 2026-12-14), inside the 60 minutes each is stopped at; a session of four processors takes 39 and 26.
+
+**What a baseline keeps.** One row for every part, failures included: a part that fails today is a row that must not get worse, not a row left out. A row holds the SHA-256 of the part's file, what the part is expected to do, what it did and how the judge above judged that, what each job ended with (the import, the preparation steps, the mesh and, in the repair family, the second mesh), the rows of the import's check that block the model, the counts of bodies, faces and edges at import, the elements, the verdict and each job's time. The files are written one part to a line, so a row written again is one changed line; `baseline.md` and `outcomes.md` beside them are the same rows as tables, written from the rows alone with every write. The head of each file names the phase-end run it was written from, the time limits and the rules.
+
+**What fails a run.** A row worse than its baseline row:
+
+- a part that met its expectation and no longer does: any step down from *as expected* (or a known limit that meshed well) to *says why* or a *known limit*, and from there to *NOT as expected*;
+- a part judged as before that ends another way: a refusal or a fault whose cause changed, a job that was `ok` and no longer is;
+- a row of the import's check that blocks the model and did not before (six parts of the `small` family with features under a micron are blocked on `invalid_shape` today and still meshed by the harness: their rows say so, and a seventh would fail);
+- a count of bodies, faces or edges at import that changed;
+- a part that takes more than twice its baseline time plus 30 s (a part of a second or two doubles with nothing wrong);
+- a known limit that gets worse: one that did better than its limit and is back at it, or one that no longer does what its row of the known limits says;
+- a part that is not in the baseline, a baseline part that a whole run no longer has, or a part whose file is not the file the baseline ran (its recipe or the list changed);
+- a run that stopped part way, one that left no results at all (a job that failed at its setup), or one with other time limits than the baseline's.
+
+A row that is **better** than its baseline fails too, listed under "Better than the baseline", until its row is written again, as in the corpus tier (ADR-241): a part that was fixed and not recorded could fall back to its old failure without a finding. One kind of better row never fails, by ADR-239 item 4 ("a known limit fails only when it gets worse"): a known limit that does better than its limit is listed, and is held from the day its row is written again.
+
+**What is listed and not held.**
+
+- *A part on either side of a time limit.* The limits are on the clock, and a part that ends near one ends past it when the machine is busier: and GitHub's runners are not one machine. Of this task's three runs on them, one took 1.4 times another's time job for job (the median; 1.7 at most), and its families' job 49 minutes: five meshes that the other run ended in 263 to 292 s passed their 300 s in it, and one of 210 s took 273 s. So a part whose job ended at its time limit in the run or in the baseline, and within a third of that limit in the other (80 s of the import's 120, 200 s of the mesh's 300), is listed with both ends, and only what its import left before the later job's clock started is still held: its counts of bodies, faces and edges, and the rows of the check that block the model. A part that was well inside its limit and now passes it fails, and one that was at its limit and now ends well inside it is better.
+- *A verdict that moved between PASS and WARN*: both meet the expectation, and FAIL does not.
+- *An element count more than 10 % from its baseline*: the time rule holds what it costs.
+
+**Writing rows again.** A change that makes parts better, or changes parts on purpose (a recipe, an expected outcome, a default that every mesh takes), writes those rows again in the same pull request and says there which rows changed and why. A row is never edited by hand and never written better than a run showed it. Three ways, cheapest first:
+
+1. *A few rows, from a run in a session* (minutes; no Docker, no CalculiX). Run the families, sweeps, parts or files the change touches, look at the findings, then write them. Only the rows that ran are written; every other row stays as it is, and a new part is added after them.
+
+   ```
+   cd verification
+   uv run --project ../worker --locked python -m harness.families --set standard --jobs 4 --out DIR damaged units-unit-line
+   uv run --project ../worker --locked python -m harness.robustness DIR
+   uv run --project ../worker --locked python -m harness.robustness DIR --write
+   ```
+
+   For files from outside: `python -m external`, then `python -m harness.families --external external/files --jobs 4 --out DIR nist-ctc nist-ftc-07` and the same two commands. `--write` prints each row that changed against the baseline as it was, for the pull request, and under a second heading each row it wrote that a run would only list (a part that changed sides of a time limit, a verdict that moved, an element count more than 10 % away): say those in the pull request too, since from then on they are the rows a run is held to. Not from a session: a part whose import takes more than about a minute there, or whose mesh more than about 150 s. GitHub's runner takes about 1.2 times a session's time and a slow one 1.3 times that again on large jobs, so such a row can pass its limit on the runner while lying outside the band, a red run with nothing wrong; write it from a phase-end run (way 3). And never the whole set from a session: way 3 is the one that replaces every row.
+2. *An expected outcome alone* (seconds). Where only `recipes.py` changed what a part should do, and its file is the same file: download the artefact `corpus-tier-families` of the last phase-end run (it unzips with its tables under `rows/`), `python -m harness.families --set standard --rows <the artefact>/rows --out DIR` judges its rows again without running a job, and `python -m harness.robustness DIR --write` writes them.
+3. *Every row, from a phase-end run* (the two jobs, under an hour each). Where a change moves many rows, or the rows of a session and of GitHub's runner disagree: on the Actions tab start **Phase end** on the branch with "Jobs to run" set to "the families and the outside files", which runs these two jobs alone; download both artefacts and write them with the run's address:
+
+   ```
+   cd verification
+   uv run --project ../worker --locked python -m harness.robustness <families artefact>/rows <outside artefact>/rows --write --run <the run's address>
+   ```
+
+   Each artefact unzips with its tables under `rows/` (the outside files' also holds `files/SOURCES.md`), and `rows` is the folder to give. A whole run replaces every row and the address in the file's head; a milestone still closes on a run of everything.
 
 ## Known limits of import and meshing
 
