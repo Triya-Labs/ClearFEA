@@ -53,6 +53,28 @@ The machine judges every row against the part's truth and its expected outcome:
 - the part did what it is expected to: meshed with a verdict no worse than WARN; refused by
   the named job with the named cause; or, for a known limit, what the limit says or better.
 
+With --external DIR the run is of the files from outside the project (M20.19, ADR-239 item 6),
+fetched into DIR by `python -m external`, in place of a set of generated parts: every file
+`verification/external/sources.json` lists, or those whose id starts with a word given (`nist`,
+`mfcad`, `nist-ctc-01`). Each goes through the same import and mesh, at a new simulation's
+defaults. An outside file has no truth in closed form, so it is held to what holds for any
+file:
+
+- it ends imported, or refused with a named cause, inside its budget: a stop "as a fault in
+  ClearFEA", an error and a time limit are not as expected;
+- the bodies, the volume and the centre at import, and each body's volume, are those of
+  OpenCASCADE's own read of the file (`external.measure`), by the same tolerances; the faces
+  and edges OpenCASCADE counts are shown beside the import's where they differ, and not held;
+- it is meshed with a verdict, or the mesh job refuses it with a named cause, inside its
+  budget, and the mesh's volume is OpenCASCADE's within 5e-3.
+
+A file that imports as OpenCASCADE reads it and meshes with a verdict no worse than WARN, with
+nothing in the import's check that blocks the model, is *as expected*. One that ends in a
+refusal with its cause, in a mesh the gate fails, or behind a blocking row of the check *says
+why*: no fault by this rule, and a row to triage, since whether the cause fits the file is not
+something a machine can say. The run also writes `outcomes.json`, the record of each file's
+outcome that is committed as `verification/external/outcomes.json`; the files never are.
+
 With --rows DIR no job runs: the rows of the run in DIR are judged again against the recipes as
 they are now, for a part whose file is still the file that ran (a changed expectation, read
 without the hours).
@@ -90,7 +112,12 @@ AS_EXPECTED = "as expected"
 KNOWN_LIMIT = "known limit"
 BETTER = "better than its limit"
 NOT = "NOT as expected"
-JUDGEMENTS = (AS_EXPECTED, KNOWN_LIMIT, BETTER, NOT)
+#: A file from outside the project that ended in a refusal with its cause, in a mesh the gate
+#: fails or behind a blocking row of the import's check.
+SAYS_WHY = "says why"
+JUDGEMENTS = (AS_EXPECTED, KNOWN_LIMIT, BETTER, SAYS_WHY, NOT)
+#: The expected outcome of a file from outside the project: what holds for any file.
+ANY_FILE = "any file"
 #: What a part with no limit must do.
 MESHED_WELL = ("meshed, pass", "meshed, warn")
 
@@ -142,6 +169,9 @@ class Row:
     #: both meshes as `harness.repair` records them, and whether SPEC 4.11's rule holds.
     repaired: dict[str, Any] | None = None
     #: Filled by the judge.
+    #: For a file from outside the project whose counts at import are not those of
+    #: OpenCASCADE's own read: the bodies, faces and edges OpenCASCADE counts.
+    read_counts: list[int] | None = None
     volume_error: float | None = None
     centre_error: float | None = None
     mesh_volume_error: float | None = None
@@ -603,6 +633,8 @@ def expected_text(expect: dict[str, Any]) -> str:
         return f"{expect['stage']} refused: {expect['cause']}"
     if expect["outcome"] == "known limit":
         return f"known limit: {expect['shows']}"
+    if expect["outcome"] == ANY_FILE:
+        return "as any file: a mesh, or a refusal with its cause"
     return "meshed"
 
 
@@ -787,10 +819,17 @@ def judge(record: dict[str, Any], row: Row) -> Row:
     off: list[str] = []
     row.reasons = []
     row.expected = expected_text(expect)
+    outside = expect["outcome"] == ANY_FILE
     if row.imported.ok and truth is not None:
         counts = [row.bodies, row.faces, row.edges]
         said = [truth["bodies"], truth["faces"], truth["edges"]]
-        if counts != said:
+        if outside:
+            # OpenCASCADE's read is held for the bodies; its faces and edges are shown.
+            if row.bodies != truth["bodies"]:
+                off.append("bodies differ")
+                row.reasons.append(f"{row.bodies} bodies, OpenCASCADE reads {truth['bodies']}")
+            row.read_counts = said if counts != said else None
+        elif counts != said:
             off.append("counts differ")
             row.reasons.append(f"bodies, faces, edges {counts}, the truth {said}")
         if row.volume is not None:
@@ -830,6 +869,8 @@ def judge(record: dict[str, Any], row: Row) -> Row:
         _methods(row, run, truth, found, off)
         _repair(row, off)
     row.did = "; ".join([summary(row), *off])
+    if outside:
+        return _any_file(record, row, off)
     if expect["outcome"] == "meshed":
         want = "meshed, pass or warn"
         met = row.did in MESHED_WELL
@@ -856,10 +897,49 @@ def judge(record: dict[str, Any], row: Row) -> Row:
     return row
 
 
+def _honest(stage: Stage | None) -> bool:
+    """Whether a job that did not make its result refused with a named cause."""
+    return stage is not None and stage.outcome.startswith("refused: ")
+
+
+def _any_file(record: dict[str, Any], row: Row, off: list[str]) -> Row:
+    """The judgement of a file from outside the project (ADR-239 item 6): as expected when it
+    imports as OpenCASCADE reads it and meshes well; *says why* when it ends in a refusal
+    with its cause, a mesh the gate fails or a blocking row of the import's check; not as
+    expected on a fault, an error, a time limit or a difference from OpenCASCADE's read."""
+    truth = record["truth"]
+    stages = (row.meshed, row.prepared, row.imported)
+    message = next((s.message for s in stages if s is not None and s.message), "")
+    if row.blocked:
+        row.did += f"; the import's check blocks: {', '.join(row.blocked)}"
+    if truth is None:
+        row.reasons.append(f"nothing to hold the import to: {record.get('no_truth', '')}")
+    if off:
+        row.judged = NOT
+    elif not row.imported.ok:
+        row.judged = SAYS_WHY if _honest(row.imported) else NOT
+        if truth is not None:
+            bodies = truth["bodies"]
+            row.reasons.append(f"OpenCASCADE reads {bodies} bod{'y' if bodies == 1 else 'ies'}")
+    elif row.meshed is None or not row.meshed.ok:
+        row.judged = SAYS_WHY if _honest(row.meshed) else NOT
+    elif row.verdict == "fail" or row.blocked:
+        row.judged = SAYS_WHY
+    else:
+        row.judged = AS_EXPECTED
+    if row.judged == NOT:
+        row.reasons.insert(0, "expected: a mesh, or a refusal that names its cause")
+    if row.judged != AS_EXPECTED and message:
+        row.reasons.append(message)
+    return row
+
+
 def found_text(row: Row) -> str:
     """What the later families look at, in a few words: the bonds, each body's method, the
     preparation's counts, what repair did."""
     parts = []
+    if row.read_counts:
+        parts.append(f"OpenCASCADE counts {' / '.join(map(str, row.read_counts))}")
     if row.blocked:
         parts.append(f"the import's check blocks: {', '.join(row.blocked)}")
     if row.bonds is not None and (row.bodies or 0) > 1:
@@ -902,7 +982,9 @@ def table(rows: list[Row]) -> str:
     for r in rows:
         counts = f"{r.bodies} / {r.faces} / {r.edges}" if r.bodies is not None else ""
         verdict = r.verdict and f"{r.verdict} ({r.failed_elements} / {r.warned_elements})"
-        judged = r.judged if r.judged != NOT else f"**{NOT}**: {'; '.join(r.reasons)}"
+        judged = r.judged if r.judged != NOT else f"**{NOT}**"
+        if r.judged in (NOT, SAYS_WHY):
+            judged += f": {'; '.join(r.reasons)}"
         cells = [r.id, r.expected, r.did, counts, _error(r.volume_error)]
         cells += [f"{r.elements:,}" if r.elements else "", verdict, _error(r.mesh_volume_error)]
         cells += [found_text(r), _seconds(r.imported), _seconds(r.prepared), _seconds(r.meshed)]
@@ -935,6 +1017,74 @@ def by_sweep(rows: list[Row]) -> str:
             cells.append(f"{span}: {did}")
         lines.append(f"| {family} | {sweep} | {'<br>'.join(cells).replace('|', '/')} |")
     return "\n".join(lines)
+
+
+def by_source(rows: list[Row]) -> str:
+    """The files from outside the project by source and group: how many import, mesh and
+    pass the quality limits, and how each group was judged."""
+    groups: dict[tuple[str, str], list[Row]] = {}
+    for r in rows:
+        groups.setdefault((r.family, r.sweep), []).append(r)
+    columns = ["Source", "Group", "Files", "Imported", "Meshed", "pass / warn / fail"]
+    columns += [AS_EXPECTED, SAYS_WHY, NOT]
+    lines = ["| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
+    for (family, sweep), members in [*groups.items(), (("all", ""), rows)]:
+        verdicts = [sum(r.verdict == v for r in members) for v in ("pass", "warn", "fail")]
+        cells = [family, sweep, len(members), sum(r.imported.ok for r in members)]
+        cells += [sum(bool(r.meshed and r.meshed.ok) for r in members)]
+        cells += [" / ".join(map(str, verdicts))]
+        cells += [sum(r.judged == j for r in members) for j in (AS_EXPECTED, SAYS_WHY, NOT)]
+        lines.append("| " + " | ".join(map(str, cells)) + " |")
+    return "\n".join(lines)
+
+
+def by_outcome(rows: list[Row]) -> str:
+    """What the files did, each outcome once with the files that ended so: the list a triage
+    by cause starts from."""
+    ends: dict[tuple[str, str, str], list[str]] = {}
+    for r in rows:
+        ends.setdefault((r.judged, r.family, r.did), []).append(r.id)
+    lines = ["| Judged | Source | What the file did | Files | Which |", "|---|---|---|---|---|"]
+    order = {judged: n for n, judged in enumerate((NOT, SAYS_WHY, AS_EXPECTED))}
+    for (judged, family, did), ids in sorted(
+        ends.items(), key=lambda item: (order.get(item[0][0], 9), item[0][1], -len(item[1]))
+    ):
+        which = ", ".join(ids[:6]) + (f" and {len(ids) - 6} more" if len(ids) > 6 else "")
+        mark = f"**{judged}**" if judged == NOT else judged
+        lines.append(f"| {mark} | {family} | {did.replace('|', '/')} | {len(ids)} | {which} |")
+    return "\n".join(lines)
+
+
+def outcomes(records: list[dict[str, Any]], rows: dict[str, Row]) -> list[dict[str, Any]]:
+    """The record of each outside file's outcome (ADR-239 item 6): its source, path and
+    SHA-256, what it did, its counts, its verdict and its time. This is what is committed;
+    the file never is."""
+    out = []
+    for record in records:
+        row = rows.get(record["id"])
+        if row is None:
+            continue
+        out.append(
+            {
+                "id": row.id,
+                "source": record["family"],
+                "path": record["path"],
+                "sha256": record["sha256"],
+                "outcome": row.did,
+                "judged": row.judged,
+                "import": row.imported.outcome,
+                "mesh": row.meshed.outcome if row.meshed is not None else None,
+                "bodies": row.bodies,
+                "faces": row.faces,
+                "edges": row.edges,
+                "elements": row.elements,
+                "verdict": row.verdict or None,
+                "failed_elements": row.failed_elements,
+                "warned_elements": row.warned_elements,
+                "seconds": row.seconds,
+            }
+        )
+    return out
 
 
 def totals(rows: list[Row], wall_s: float | None = None) -> str:
@@ -982,22 +1132,44 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--rows", type=Path, help="judge an earlier run's rows again (its folder); runs no job"
     )
+    parser.add_argument(
+        "--external",
+        type=Path,
+        help="run the files from outside the project that `python -m external` fetched here",
+    )
     args = parser.parse_args(argv)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from families import generate
 
-    try:
-        chosen = generate.select(args.name, args.only)
-    except ValueError as err:
-        parser.error(str(err))
-    if not chosen:
-        print("No part matches.", file=sys.stderr)
-        return 2
     out = (args.out or Path(tempfile.mkdtemp(prefix="clearfea-families-"))).resolve()
-    parts = out / "parts"
-    shutil.rmtree(parts, ignore_errors=True)
-    records = generate.generate(chosen, parts)["parts"]
-    print(f"{len(records)} parts of the {args.name} set written to {parts}", flush=True)
+    out.mkdir(parents=True, exist_ok=True)
+    outside = args.external is not None
+    if outside:
+        from external import fetch, measure
+
+        parts = args.external.resolve()
+        try:
+            records = measure.records(parts, args.only)
+        except fetch.CheckFailed as failed:
+            print(failed, file=sys.stderr)
+            return 1
+        if not records:
+            print("No file matches.", file=sys.stderr)
+            return 2
+        args.name = "outside"
+        print(f"{len(records)} files from outside the project in {parts}", flush=True)
+    else:
+        try:
+            chosen = generate.select(args.name, args.only)
+        except ValueError as err:
+            parser.error(str(err))
+        if not chosen:
+            print("No part matches.", file=sys.stderr)
+            return 2
+        parts = out / "parts"
+        shutil.rmtree(parts, ignore_errors=True)
+        records = generate.generate(chosen, parts)["parts"]
+        print(f"{len(records)} parts of the {args.name} set written to {parts}", flush=True)
 
     rows: dict[str, Row] = {}
     started = time.monotonic()
@@ -1008,14 +1180,22 @@ def main(argv: list[str] | None = None) -> int:
         leaves what it did and says so."""
         done = [rows[r["id"]] for r in records if r["id"] in rows]
         wall = earlier["wall_s"] if earlier else time.monotonic() - started
-        text = f"# Generated part families, the {args.name} set\n\n{totals(done, wall)}\n\n"
-        text += f"## Where each sweep stops\n\n{by_sweep(done)}\n\n"
-        text += f"## Every part\n\n{table(done)}\n"
+        if outside:
+            text = f"# Files from outside the project\n\n{totals(done, wall)}\n\n"
+            text += f"## By source\n\n{by_source(done)}\n\n"
+            text += f"## What the files did\n\n{by_outcome(done)}\n\n"
+            text += f"## Every file\n\n{table(done)}\n"
+            record = {"version": 1, "files": outcomes(records, rows)}
+            (out / "outcomes.json").write_text(json.dumps(record, indent=1) + "\n")
+        else:
+            text = f"# Generated part families, the {args.name} set\n\n{totals(done, wall)}\n\n"
+            text += f"## Where each sweep stops\n\n{by_sweep(done)}\n\n"
+            text += f"## Every part\n\n{table(done)}\n"
         if not finished:
             text += f"\nStopped after {len(done)} of {len(records)} parts.\n"
         (out / "results.md").write_text(text)
         document = {
-            "kind": "families",
+            "kind": "external" if outside else "families",
             "set": args.name,
             "narrowed": bool(args.only),
             "finished": finished,
