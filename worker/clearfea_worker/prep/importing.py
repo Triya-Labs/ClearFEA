@@ -108,15 +108,6 @@ def _read_unit(step: Path, confirmed_unit: str | None) -> tuple[Detection, float
             "section. Export the part from your CAD system as STEP (.step or .stp).",
         ) from None
     scaling = scaling_for(detection, confirmed_unit)
-    # A REGRESSION MADE ON PURPOSE (M20.20's exit test), taken out by the next commit.
-    if detection.unit is not None and detection.unit.symbol == "in":
-        raise ImportFailure(
-            "unit_unreadable", "A regression made on purpose: a file in inches is refused."
-        )
-    if detection.unit is not None and detection.unit.symbol == "cm":
-        import time
-
-        time.sleep(60)
     unit = UnitReading(
         declared=detection.declared,
         detected_unit=detection.unit.symbol if detection.unit else None,
