@@ -81,8 +81,9 @@ without the hours).
 
 It prints the table and writes it as `results.md` and, with every figure, `results.json` to
 --out (default: a new temporary folder, named on exit). Exit status 0 whatever the rows say, as
-`harness.corpus`: rows not as expected are triaged (ADR-239 item 5), and the phase-end run
-holds the rows to a baseline from M20.20 on.
+`harness.corpus`: rows not as expected are triaged (ADR-239 item 5), and
+`python -m harness.robustness` holds a run's rows to their baseline, as the phase-end run does
+(M20.20, ADR-263).
 """
 
 import argparse

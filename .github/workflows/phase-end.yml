@@ -3,7 +3,9 @@
 # tests (`make e2e`) through a fresh API and worker container, as run locally (ADR-037), and the
 # engine corpus tier (SPEC 19.5, ADR-241): the engine's unit tests, the committed corpus and the
 # pilot models through the adapter, the pilot figure with the engine alone, each held to
-# verification/corpus/baseline.json.
+# verification/corpus/baseline.json; and, as ADR-239 widens the tier (ADR-263), the standard set
+# of the generated part families and the files from outside the project, each held to its own
+# baseline (verification/families/baseline.json, verification/external/outcomes.json).
 # Runs when a milestone tag such as `m1-complete` is pushed to main, by hand from the Actions tab,
 # and on pull requests that change this file or the scripts it runs. A milestone closes only when
 # this run is green on its tag (docs/VERIFICATION.md).
@@ -20,6 +22,13 @@ on:
         type: choice
         options: [full, coarse]
         default: full
+      only:
+        # A milestone closes on a run of everything. The second choice is for recording or
+        # checking the baselines of the families and the outside files without the other jobs.
+        description: Jobs to run
+        type: choice
+        options: [everything, the families and the outside files]
+        default: everything
   pull_request:
     paths:
       - .github/workflows/phase-end.yml
@@ -29,6 +38,8 @@ on:
       - verification/harness/corpus.py
       - verification/harness/pilot.py
       - verification/harness/baseline.py
+      - verification/harness/families.py
+      - verification/harness/robustness.py
       - verification/corpus/pilot.json
       - verification/corpus/baseline.json
 
@@ -49,6 +60,7 @@ env:
 jobs:
   verify:
     name: make verify
+    if: ${{ inputs.only != 'the families and the outside files' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -95,6 +107,7 @@ jobs:
 
   e2e:
     name: make e2e
+    if: ${{ inputs.only != 'the families and the outside files' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -140,6 +153,7 @@ jobs:
   # swap: the job containers' limits, manager/config.py), held to the baseline.
   corpus:
     name: corpus tier (committed corpus)
+    if: ${{ inputs.only != 'the families and the outside files' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -208,6 +222,7 @@ jobs:
   # engine's own pilot runs gave an import or a mesh.
   pilot:
     name: corpus tier (pilot models, ${{ matrix.through }})
+    if: ${{ inputs.only != 'the families and the outside files' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 330
     strategy:
@@ -260,4 +275,77 @@ jobs:
           path: |
             ${{ runner.temp }}/pilot/results.*
             ${{ runner.temp }}/models/SOURCES.md
+          if-no-files-found: warn
+
+  # The engine corpus tier as ADR-239 widens it (M20.20, ADR-263): the standard set of the
+  # generated part families (written here by the generator, never committed) and the files from
+  # outside the project (fetched here by their pinned sources and hashes, never committed), each
+  # through ClearFEA's own import, prepare and mesh functions with the import stopped at 120 s
+  # and the mesh at 300 s, as many side by side as the runner has processors, then held to its
+  # baseline. Two jobs side by side, since one after the other they pass an hour.
+  robustness:
+    name: corpus tier (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - what: families
+            name: generated families
+          - what: outside
+            name: files from outside
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.11.32"
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: worker/uv.lock
+      - name: Gmsh system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 libglu1-mesa libgomp1 libxrender1 libxcursor1 libxft2 libxinerama1
+      - run: uv sync --directory worker --locked
+      - name: The generator writes the standard set the same twice
+        if: matrix.what == 'families'
+        working-directory: verification
+        run: uv run --project ../worker --locked python -m families --set standard --check
+      - name: The standard set of the generated families
+        if: matrix.what == 'families'
+        working-directory: verification
+        run: |
+          uv run --project ../worker --locked python -m harness.families \
+            --set standard --jobs "$(nproc)" --out "$RUNNER_TEMP/rows"
+      # Each archive and file against its SHA-256, and the repository's licence text at its
+      # commit; a file that is not the file listed stops the job, and nothing is put in its place.
+      - name: Fetch the files from outside the project
+        if: matrix.what == 'outside'
+        working-directory: verification
+        run: uv run --project ../worker --locked python -m external --out "$RUNNER_TEMP/files"
+      - name: The files from outside the project
+        if: matrix.what == 'outside'
+        working-directory: verification
+        run: |
+          uv run --project ../worker --locked python -m harness.families \
+            --external "$RUNNER_TEMP/files" --jobs "$(nproc)" --out "$RUNNER_TEMP/rows"
+      - name: Held to the baseline
+        if: ${{ !cancelled() }}
+        working-directory: verification
+        run: |
+          uv run --project ../worker --locked python -m harness.robustness \
+            "$RUNNER_TEMP/rows" --summary "$GITHUB_STEP_SUMMARY"
+      # The tables and the attribution only: no CAD file leaves the runner.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: corpus-tier-${{ matrix.what }}
+          path: |
+            ${{ runner.temp }}/rows/results.*
+            ${{ runner.temp }}/rows/outcomes.json
+            ${{ runner.temp }}/files/SOURCES.md
           if-no-files-found: warn

@@ -9,7 +9,7 @@ SPEC 19.5's engine corpus tier, widened by ADR-239 item 6 (M20.19, ADR-261): ope
 | `sources.json` | For each source its address, the version pinned (the archive's SHA-256, or the repository's commit), its licence as the source states it with the link, and every file taken with its path at the source, its SHA-256 and its size |
 | `fetch.py` | `python -m external`: downloads the files, checks every hash, writes the attribution beside them |
 | `measure.py` | OpenCASCADE's own read of a file, which the import is held to; a file's record for the run |
-| `outcomes.json`, `outcomes.md` | The record of each file's outcome in the run of M20.19: source, path, SHA-256, what it did, its counts, its verdict, its time. The phase-end job (M20.20) holds a run to it |
+| `outcomes.json`, `outcomes.md` | The record of each file's outcome: source, path, SHA-256, what it did, what each job ended with, its counts, its verdict, its times. It is the outside files' baseline (M20.20, ADR-263): written by `python -m harness.robustness --write` from a phase-end run, one file to a line, and held by the phase-end job, which fails when a file does worse (`docs/VERIFICATION.md`, "The baselines of the families and the outside files") |
 | `files/` | Where the files go by default. Ignored by git |
 
 ```

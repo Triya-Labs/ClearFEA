@@ -2,7 +2,7 @@
 
 SPEC 19.5's engine corpus tier, widened by ADR-239: families of parts generated from a few recipes, each taking one shape along one difficulty well past what a user should bring, with a right answer known for every part. The corpus beside it (`verification/corpus/`) holds each difficulty at one or two values; a family finds where the workbench stops.
 
-This folder holds the recipes and the generator. Nothing it writes is committed. The run that puts the parts through ClearFEA's import, prepare and mesh jobs and judges them is `verification/harness/families.py`; `docs/VERIFICATION.md`, "Generated part families", says how a row is judged and lists the known limits the families measured.
+This folder holds the recipes, the generator and the baseline of the standard set (`baseline.json`, with the same as tables in `baseline.md`; M20.20, ADR-263): what every part did in the phase-end run it was written from, one part to a line, which the phase-end job holds every run to. No part the generator writes is committed. The run that puts the parts through ClearFEA's import, prepare and mesh jobs and judges them is `verification/harness/families.py`; `docs/VERIFICATION.md`, "Generated part families", says how a row is judged and lists the known limits the families measured.
 
 ```
 make families                                   the quick set (128 parts): written twice and compared, then run and judged
@@ -91,3 +91,18 @@ A part that does not do what it should is triaged by ADR-239 item 5, in a pull r
 ## Adding a family or a sweep
 
 Write the recipe in `recipes.py`, or in the module of its family (a function that builds the part in the open Gmsh model, in the file's unit, and returns its `Built`: volume, centre and counts, and, for a later family, its bodies and the truth of its kind), add its sweep to its family's function, and give each step its expected outcome. Use a sweep of 13 steps where the difficulty is a ladder, so that the three sets nest. A new family is added to `all_parts()` in `recipes.py`; what its parts need run beyond the import and the mesh at a new simulation's defaults is a field of `Part` (`automatic`, `probe`, `prepare`, `repair`, `damage`) that `harness/families.py` reads from the part's record (`run`).
+
+## The baseline
+
+`baseline.json` is the record of the standard set: for each part its file's SHA-256, what it is expected to do, what it did and how that was judged, what each job ended with, what the import's check blocks on, the counts at import, the elements, the verdict and each job's time. A part that fails today is a row of it, to be held where it is, not a row left out. The phase-end run's job "corpus tier (generated families)" runs the set and fails when a part does worse than its row, or better without its row being written again; `docs/VERIFICATION.md`, "The baselines of the families and the outside files", has the rules.
+
+A change that makes parts better, or changes a part on purpose (its recipe, its expected outcome), writes those parts' rows again in the same pull request, from a run of them:
+
+```
+cd verification
+uv run --project ../worker --locked python -m harness.families --set standard --jobs 4 --out DIR damaged units-unit-line    the sweeps or parts the change touches
+uv run --project ../worker --locked python -m harness.robustness DIR             what is worse and what is better than the baseline
+uv run --project ../worker --locked python -m harness.robustness DIR --write     those rows, and no other, into baseline.json and baseline.md
+```
+
+`--write` prints each row that changed against the baseline as it was; the pull request says which rows changed and why. A row is never edited by hand and never written better than a run showed it.
