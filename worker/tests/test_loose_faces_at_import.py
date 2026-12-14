@@ -192,19 +192,23 @@ def test_sheets_are_a_note_and_block_nothing() -> None:
 
 
 @pytest.mark.parametrize(
-    ("kind", "why"),
+    ("kind", "what", "why"),
     [
-        ("open_solid", "A solid the file declares came out with its shell open"),
-        ("closed_shell", "A shell of them closes a volume"),
-        ("", None),
+        ("open_solid", "an open sheet", "A solid the file declares came out with its shell open"),
+        ("closed_shell", "surfaces", "A shell of them closes a volume"),
+        ("", "an open sheet", None),
     ],
 )
-def test_faces_that_may_be_a_body_still_block_and_say_why(kind: str, why: str | None) -> None:
+def test_faces_that_may_be_a_body_still_block_and_say_why(
+    kind: str, what: str, why: str | None
+) -> None:
     checks, sheet = _rows(report.KernelFacts(tolerance=1e-10, loose_faces=3, loose_kind=kind))
     assert (sheet.count, sheet.blocks, checks.blocked) == (1, True, True)
     (item,) = sheet.items
-    assert item.text.startswith("3 faces of the file belong to no solid: an open sheet")
+    assert item.text.startswith(f"3 faces of the file belong to no solid: {what}, left out")
     assert "Leave the loose faces out" in item.text
+    # A closed shell is named as the shell it is, never as an open sheet.
+    assert ("sheet" in item.text) == (kind != "closed_shell")
     if why is None:
         assert "without your word" not in item.text
     else:

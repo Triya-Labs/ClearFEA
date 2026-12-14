@@ -391,14 +391,18 @@ def _open_sheet(report: Row, facts: KernelFacts, healing: Healing, model: Model)
         # sewing did not take, in a file of surfaces only, are not among them.
         note = left_out_at_import(n)
     elif n:
+        # A closed shell is no open sheet: the words name it as what it is (ADR-268).
+        closed = facts.loose_kind == "closed_shell"
         items.append(
             _item(
                 f"{_plural(n, 'face')} of the file {'belongs' if n == 1 else 'belong'} to no "
-                "solid: an open sheet, left out of the model as imported."
+                f"solid: {'surfaces' if closed else 'an open sheet'}, left out of the model as "
+                "imported."
                 + LOOSE_KEPT.get(facts.loose_kind, "")
-                + " Leave the loose faces out to carry on with the solids alone, close the sheet "
-                "into a solid in your CAD system, or upload the surfaces alone with sewing and "
-                "making solids among the healing options.",
+                + " Leave the loose faces out to carry on with the solids alone, "
+                + ("make the shell a solid" if closed else "close the sheet into a solid")
+                + " in your CAD system, or upload the surfaces alone with sewing and making "
+                "solids among the healing options.",
             )
         )
     check = (report.get("kernel") or {}).get("check") or {}
