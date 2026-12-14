@@ -939,9 +939,13 @@ def main(job_dir: str) -> None:
                 topo["sweep"] = sweep_failed(topo["bodies"], e)
                 topo["thin_wall"] = walls_failed(topo["bodies"], e)
                 topo["fasteners"] = fastener_report.not_analysed("error", f"{type(e).__name__}: {e}")
-        ipc.progress(55, "tessellate", "Tessellating for display")
+        # ClearFEA (M20.34, ADR-264): a caller that draws the model itself and reads no tess.m0b asks for none with
+        # "display": false; nothing else of the job reads the display mesh, and the report is the same without it
+        display = bool(inp.get("display", True))
+        if display:
+            ipc.progress(55, "tessellate", "Tessellating for display")
         fb = inp.get("stage_fallback") or {}
-        single = fb.get("stage") == "display_tessellation"
+        single = display and fb.get("stage") == "display_tessellation"
         if single:
             # the first attempt crashed in gmsh's parallel 2D meshing (jobs.py relaunched the job)
             gmsh.option.setNumber("General.NumThreads", 1)
@@ -950,11 +954,14 @@ def main(job_dir: str) -> None:
         # every CAD model on more than one thread announces the stage (PR-D7; before, only models above the display
         # budget): a crash of gmsh's parallel surface meshing that the narrow-face pass of _generate_display_mesh did
         # not prevent costs one relaunch on one thread instead of the import
-        announced = notes.get("source_kind") != "mesh" and not single and int(inp.get("threads", 2)) > 1
+        announced = display and notes.get("source_kind") != "mesh" and not single and int(inp.get("threads", 2)) > 1
         if announced:
             ipc.emit("stage", stage="display_tessellation", fallback="single_thread", budget_s=None)
-        with stages("tessellate", "Tessellating for display"):
-            buffers, meta = tessellate(topo["diagonal"], topo["warnings"], mesh_source=notes.get("source_kind") == "mesh")
+        if display:
+            with stages("tessellate", "Tessellating for display"):
+                buffers, meta = tessellate(topo["diagonal"], topo["warnings"], mesh_source=notes.get("source_kind") == "mesh")
+        else:
+            buffers, meta = {"positions": np.zeros((0, 3), dtype=np.float32)}, {"triangles": 0}
         if announced:
             ipc.emit("stage", stage=None, fallback=None, budget_s=None)
         if notes.get("large_assembly") and len(buffers["positions"]):
@@ -974,7 +981,8 @@ def main(job_dir: str) -> None:
             log_walls(topo["thin_wall"], stages)
             topo["fasteners"] = sweep_job.fasteners
             fastener_timings(topo["fasteners"], sweep_job.fastener_seconds, stages)
-        (out_dir / "tess.m0b").write_bytes(pack(buffers, meta))
+        if display:
+            (out_dir / "tess.m0b").write_bytes(pack(buffers, meta))
         (out_dir / "topology.json").write_text(json.dumps(topo))
         ipc.progress(100, "done", "Geometry ready")
         ipc.result(stats=topo["stats"], units=topo["units"], seconds=round(time.time() - t0, 3), triangles=meta["triangles"],

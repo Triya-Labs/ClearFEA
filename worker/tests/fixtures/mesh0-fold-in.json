@@ -91,6 +91,12 @@
       "record": "ADR-229, ADR-259",
       "digest": "e5afde905aa3be69492cc7976f88a2ea3ac49a7816e40c6d6e06a372007c0b50",
       "why": "A pole edge the kernel calls degenerated (the apex of a sharp cone) that Gmsh measures as round-off of about 1.5e-12 of the model's diagonal is taken as no extent when that length is within the hand-over's centre tolerance; the import of a sharp cone stopped there. M20.32: Gmsh gives the entities of a shape their tags the solids first, then the pieces in no solid, as the kernel numbers the solids and one kind of loose piece beside them, but returns them in the order a plain walk of the shape meets them; the hand-over paired the kernel's entities with the order returned, so a file with a loose shell, face, wire or line before a solid was refused as a mismatch, and a loose copy of a solid's skin before the solid was paired with the wrong owner. The pairing now reads the order from the tags. Loose pieces of two kinds that the kernel and Gmsh order differently are still refused by the comparison."
+    },
+    "worker/geometry_worker.py": {
+      "task": "M20.34",
+      "record": "ADR-264",
+      "digest": "f20a5a6816ba6f28324a042dcd35f35431a7d4ef5bf430e76705d4f8c93a34fb",
+      "why": "The geometry job always made the engine's own display mesh (tess.m0b), which ClearFEA has never read: it draws the model itself, in its own child. Making it was most of an import's time on a part with small rounds, and on a hole far narrower than the part, a solid cone of 5 degrees or less and a horn torus it did not end, so the import never finished. The job now takes \"display\" in input.json: false leaves the display mesh and its file out; absent or true is the job as it was, line for line. Nothing else of the job reads the display mesh when large-assembly mode is off, which the adapter's allow-list holds, so topology.json is the same with and without it."
     }
   }
 }
