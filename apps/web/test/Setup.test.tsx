@@ -5182,7 +5182,7 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     render(<App />);
     const start = (await screen.findByRole("button", { name: "Start setup" })) as HTMLButtonElement;
     // The model as imported blocks; the current preparation, once read, does not.
-    await vi.waitFor(() => expect(start.disabled).toBe(false));
+    await waitFor(() => expect(start.disabled).toBe(false));
     fireEvent.click(ribbon().getByRole("button", { name: "Check geometry" }));
     const panel = within(await screen.findByRole("region", { name: "Check geometry" }));
     expect(panel.getByRole("status").textContent).toMatch(/set up on Preparation 2 · Leave loose faces out, the current preparation/);
@@ -5190,7 +5190,7 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     expect(panel.getByText(/loose faces? (is|are) left out by Preparation 2 · Leave loose faces out, the current preparation/)).toBeTruthy();
     expect(panel.queryByRole("button", { name: "Leave the loose faces out" })).toBeNull();
     fireEvent.click(tree().getByRole("button", { name: "Start setup" }));
-    await vi.waitFor(() => expect(created).toEqual([{ geometryId: "g1", name: "Static structural", preparationId: "prep-2" }]));
+    await waitFor(() => expect(created).toEqual([{ geometryId: "g1", name: "Static structural", preparationId: "prep-2" }]));
   });
 
   it("builds Leave loose faces out on the current preparation while no simulation is open, and names the rows it checks (M20.22)", async () => {
@@ -5223,7 +5223,7 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     await screen.findByRole("button", { name: "Start setup" });
     fireEvent.click(ribbon().getByRole("button", { name: "Check geometry" }));
     const panel = within(await screen.findByRole("region", { name: "Check geometry" }));
-    await vi.waitFor(() => expect(panel.getByRole("status").textContent).toMatch(/set up on Preparation 2/));
+    await waitFor(() => expect(panel.getByRole("status").textContent).toMatch(/set up on Preparation 2/));
     expect(panel.getByRole("status").textContent).toBe(
       "New simulations are set up on Preparation 2 · Suppress body, the current preparation. Its check found an error (open sheet or free edges), which stops a simulation. The rows below check Preparation 1 · As imported.",
     );
@@ -5273,22 +5273,22 @@ describe("the geometry check in the workbench (M20.10a)", () => {
 
     fireEvent.click(ribbon().getByRole("button", { name: "Split by plane" }));
     const split = within(await screen.findByRole("region", { name: "Split by plane" }));
-    await vi.waitFor(() => expect(split.getByText(onCurrent).textContent).toMatch(/, so choose the body here by name\.$/));
+    await waitFor(() => expect(split.getByText(onCurrent).textContent).toMatch(/, so choose the body here by name\.$/));
     expect(within(split.getByLabelText("Body")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a body", "Plate", "Lug"]);
 
     fireEvent.click(ribbon().getByRole("button", { name: "Imprint" }));
     const imprint = within(await screen.findByRole("region", { name: "Imprint" }));
-    await vi.waitFor(() => expect(imprint.getByText(onCurrent)).toBeTruthy());
+    await waitFor(() => expect(imprint.getByText(onCurrent)).toBeTruthy());
 
     fireEvent.click(ribbon().getByRole("button", { name: "Suppress body" }));
     const hide = within(await screen.findByRole("region", { name: "Suppress body" }));
-    await vi.waitFor(() => expect(hide.getByText(onCurrent).textContent).toMatch(/, so choose the bodies here by name\.$/));
+    await waitFor(() => expect(hide.getByText(onCurrent).textContent).toMatch(/, so choose the bodies here by name\.$/));
     // Nothing picked in the viewer is taken: its tags are another model's.
     expect((hide.getByRole("button", { name: "Use the selected body" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(hide.getByRole("checkbox", { name: "Lug" }));
     fireEvent.click(hide.getByRole("button", { name: "Apply" }));
     // The step already made is kept, and the new one is added after it.
-    await vi.waitFor(() => expect(applied).toHaveLength(1));
+    await waitFor(() => expect(applied).toHaveLength(1));
     const steps = (applied[0] as { recipe: { steps: { kind: string; bodies: { fingerprint: unknown }[] }[] } }).recipe.steps;
     expect(steps.map((step) => step.kind)).toEqual(["suppress_body", "suppress_body"]);
     expect(steps[0]).toEqual(suppress);
@@ -5325,13 +5325,13 @@ describe("preparations in the workbench (M20.10b)", () => {
     // The list never answers: the viewer must not fall back on the import's faces meanwhile.
     const fetchMock = serve(prep2(() => new Promise<Reply>(() => {})));
     render(<App />);
-    await vi.waitFor(() => expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/display")).toBe(true));
+    await waitFor(() => expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/display")).toBe(true));
     expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/topology")).toBe(true);
   });
 
   it("draws a simulation's own preparation when the list of preparations cannot be read", async () => {
     const fetchMock = serve(prep2({ status: 500, json: { error: "The database is not answering." } }));
     render(<App />);
-    await vi.waitFor(() => expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/display")).toBe(true));
+    await waitFor(() => expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/display")).toBe(true));
   });
 });
