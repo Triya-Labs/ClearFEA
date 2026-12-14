@@ -287,3 +287,32 @@ def test_a_face_lost_or_added_is_refused(monkeypatch: pytest.MonkeyPatch, change
     _with_kernel_order(monkeypatch, washer, "face", order)
     with _gmsh(), pytest.raises(handoff.HandoffError, match="faces but gmsh imported"):
         handoff.to_gmsh(washer)
+
+
+@pytest.mark.parametrize("dim", [1, 2, 3])
+def test_a_measure_of_the_other_sign_is_refused(dim: int) -> None:
+    # a body one reader holds inside out has a negative volume: the same size the other way round
+    # is not the same entity (second reading of M20.37)
+    for size in (1e-6, 1.0, 8.0):
+        assert not handoff._within_reach(dim, -size, size, 1e-9)
+        assert not handoff._within_reach(dim, size, -size, 1e-9)
+
+
+def test_a_face_a_millionth_of_the_model_across_hands_over() -> None:
+    # a block of 1 m with a pin of 1.5 micrometres on it (the generated part small-pin-1m-1e-06):
+    # the pin's end is under the "no extent" line of a pole edge (1e-12 of the diagonal squared),
+    # and Gmsh measures it as the kernel does (second reading of M20.37)
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+
+    block = BRepPrimAPI_MakeBox(1.0, 1.0, 1.0).Shape()
+    axis = gp_Ax2(gp_Pnt(0.5, 0.5, 1.0), gp_Dir(0.0, 0.0, 1.0))
+    pin = BRepPrimAPI_MakeCylinder(axis, 0.75e-6, 1.5e-6).Shape()
+    part = BRepAlgoAPI_Fuse(block, pin).Shape()
+    diagonal = _diagonal(part)
+    ends = [a for a in _kernel_sizes(part, "face") if a < 1e-12 * diagonal**2]
+    assert ends, "the pin's end is under the line"
+    with _gmsh():
+        out = handoff.to_gmsh(part)
+    assert out["max_error"]["size"] <= RTOL

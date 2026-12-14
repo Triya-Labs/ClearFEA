@@ -28,10 +28,12 @@ class HandoffError(RuntimeError):
 
 
 def _gmsh_measure(gmsh: Any, dim: int, tag: int, zero: float) -> tuple[float, list[float]]:
-    """(size, centre) of a gmsh entity. zero: sizes at or below it mean "no extent" (a vertex, a pole edge), whose
-    centre is the middle of the bounding box (OpenCASCADE pads the box by the entity's tolerance on every side)."""
+    """(size, centre) of a gmsh entity. zero: lengths at or below it mean "no extent" (a vertex, a pole edge), whose
+    centre is the middle of the bounding box (OpenCASCADE pads the box by the entity's tolerance on every side). A face
+    or a body is measured whatever its size, as the kernel measures it (M20.37): a face a millionth of the model across
+    is below `zero` and was compared as no area against the kernel's area."""
     mass = float(gmsh.model.occ.getMass(dim, tag)) if dim else 0.0
-    if mass <= zero:
+    if mass <= (zero if dim <= 1 else 0.0):
         bb = gmsh.model.occ.getBoundingBox(dim, tag)
         return 0.0, [(bb[0] + bb[3]) / 2, (bb[1] + bb[4]) / 2, (bb[2] + bb[5]) / 2]
     return mass, [float(v) for v in gmsh.model.occ.getCenterOfMass(dim, tag)]
@@ -53,9 +55,9 @@ def _within_reach(dim: int, a: float, b: float, reach: float) -> bool:
     differ: a length by reach, an area by 2 reach sqrt(A), a volume by 3 reach V^(2/3). The two OpenCASCADE builds of a
     hand-off integrate the same curve or surface a little differently, by a few units in the last place of the model's
     coordinates; for an entity much smaller than the model that is more than rtol of its own size (an edge of 86 nm
-    differed by 1.9e-9 of itself, one of 0.46 nm by 4.4e-8), never more than this. False for NaN."""
-    a, b = abs(a), abs(b)
-    big = max(a, b)
+    differed by 1.9e-9 of itself, one of 0.46 nm by 4.4e-8), never more than this. False for NaN. Signs count:
+    a negative volume (a body one reader holds inside out) does not agree with the other reader's positive one."""
+    big = max(abs(a), abs(b))
     if dim == 1:
         allowed = reach
     elif dim == 2:
