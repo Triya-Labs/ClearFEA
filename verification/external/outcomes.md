@@ -2,26 +2,27 @@
 
 Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, on a machine of 4 processors, 4 parts side by side (`python -m harness.families --external DIR`), the import stopped at 120 s and the mesh at 300 s. Rows written again since, one by one, are as their own pull requests ran them. `outcomes.json` beside this file holds the same rows for the machine, and `python -m harness.robustness` holds a run to them (`docs/VERIFICATION.md`, "The baselines of the families and the outside files"). The files themselves are never committed: `python -m external` fetches them by the list `sources.json`.
 
-233 parts: 226 imported, 222 meshed (verdicts: pass 170, warn 51, fail 1); 219 as expected, 5 says why, 9 NOT as expected; 6562 s in the jobs
+233 parts: 227 imported, 222 meshed (verdicts: pass 170, warn 51, fail 1); 217 as expected, 7 says why, 9 NOT as expected; 6636 s in the jobs
 
 ## By source
 
 | Source | Group | Parts | Imported | Meshed | pass / warn / fail | as expected | says why | NOT as expected |
 |---|---|---|---|---|---|---|---|---|
 | nist | nist-ap203-geometry | 11 | 9 | 7 | 1 / 6 / 0 | 7 | 1 | 3 |
-| nist | nist-ap203-pmi | 5 | 4 | 3 | 0 / 3 / 0 | 3 | 0 | 2 |
-| nist | nist-ap242 | 16 | 13 | 12 | 0 / 11 / 1 | 9 | 4 | 3 |
+| nist | nist-ap203-pmi | 5 | 5 | 3 | 0 / 3 / 0 | 3 | 0 | 2 |
+| nist | nist-ap242 | 16 | 13 | 12 | 0 / 11 / 1 | 7 | 6 | 3 |
 | nist | nist-ap242-faceted | 1 | 0 | 0 | 0 / 0 / 0 | 0 | 0 | 1 |
 | mfcad | mfcad | 200 | 200 | 200 | 169 / 31 / 0 | 200 | 0 | 0 |
-| all |  | 233 | 226 | 222 | 170 / 51 / 1 | 219 | 5 | 9 |
+| all |  | 233 | 227 | 222 | 170 / 51 / 1 | 217 | 7 | 9 |
 
 ## What is held as it is today
 
 | Judged | Of | What the part did | Parts | Which |
 |---|---|---|---|---|
-| **NOT as expected** | nist | import fault: handover_mismatch | 6 | nist-ctc-05-asme1-rd, nist-ctc-02-asme1-ap203, nist-ctc-04-asme1-ap242-e1, nist-ftc-07-asme1-ap242-e2, nist-ftc-08-asme1-ap242-e1-tg, nist-stc-07-asme1-ap242-e3 |
+| **NOT as expected** | nist | import fault: handover_mismatch | 5 | nist-ctc-05-asme1-rd, nist-ctc-04-asme1-ap242-e1, nist-ftc-07-asme1-ap242-e2, nist-ftc-08-asme1-ap242-e1-tg, nist-stc-07-asme1-ap242-e3 |
 | **NOT as expected** | nist | mesh time limit; the import's check blocks: open_sheet | 3 | nist-ctc-02-asme1-rc, nist-ctc-04-asme1-rd, nist-ctc-04-asme1-ap203 |
-| says why | nist | meshed, warn; the import's check blocks: open_sheet | 2 | nist-ctc-02-asme1-ap242-e2, nist-ftc-10-asme1-ap242-e2 |
+| **NOT as expected** | nist | mesh fault: topology_mismatch | 1 | nist-ctc-02-asme1-ap203 |
+| says why | nist | meshed, warn; the import's check blocks: open_sheet | 4 | nist-ctc-02-asme1-ap242-e2, nist-ftc-09-asme1-ap242-e1, nist-ftc-10-asme1-ap242-e2, nist-stc-08-asme1-ap242-e3 |
 | says why | nist | import refused: unit_unreadable | 1 | nist-ftc-07-asme1-rd |
 | says why | nist | mesh refused: mesher_failed | 1 | nist-ftc-11-asme1-ap242-e2 |
 | says why | nist | meshed, fail | 1 | nist-stc-10-asme1-ap242-e2 |
@@ -42,7 +43,7 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, o
 | nist-ftc-10-asme1-rb | as any file | meshed, warn | 1 / 214 / 501 | 480,562 | warn (0 / 24) |  | 44.6 |  | 99.5 |  | as expected |
 | nist-ftc-11-asme1-rb | as any file | meshed, pass | 1 / 6 / 12 | 17,305 | pass (0 / 0) |  | 6.6 |  | 4.0 |  | as expected |
 | nist-ctc-01-asme1-ap203 | as any file | meshed, warn | 1 / 139 / 388 | 238,823 | warn (0 / 27) |  | 10.2 |  | 39.5 |  | as expected |
-| nist-ctc-02-asme1-ap203 | as any file | import fault: handover_mismatch |  |  |  |  | 3.9 |  |  |  | **NOT as expected** |
+| nist-ctc-02-asme1-ap203 | as any file | mesh fault: topology_mismatch | 1 / 487 / 1213 |  |  |  | 47.2 |  | 2.2 |  | **NOT as expected** |
 | nist-ctc-03-asme1-ap203 | as any file | meshed, warn | 1 / 139 / 410 | 550,852 | warn (0 / 224) |  | 16.9 |  | 120.8 |  | as expected |
 | nist-ctc-04-asme1-ap203 | as any file | mesh time limit; the import's check blocks: open_sheet | 1 / 405 / 1022 |  |  | open_sheet | 75.4 |  | 300.3 |  | **NOT as expected** |
 | nist-ctc-05-asme1-ap203 | as any file | meshed, warn | 1 / 156 / 398 | 214,103 | warn (0 / 123) |  | 16.4 |  | 36.5 |  | as expected |
@@ -55,12 +56,12 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, o
 | nist-ftc-07-asme1-ap242-e2 | as any file | import fault: handover_mismatch |  |  |  |  | 2.3 |  |  |  | **NOT as expected** |
 | nist-ftc-08-asme1-ap242-e1-tg | as any file | import fault: handover_mismatch |  |  |  |  | 1.8 |  |  |  | **NOT as expected** |
 | nist-ftc-08-asme1-ap242-e2 | as any file | meshed, warn | 1 / 247 / 660 | 476,080 | warn (0 / 41) |  | 57.0 |  | 98.2 |  | as expected |
-| nist-ftc-09-asme1-ap242-e1 | as any file | meshed, warn | 1 / 158 / 454 | 297,736 | warn (0 / 6) |  | 13.2 |  | 64.1 |  | as expected |
+| nist-ftc-09-asme1-ap242-e1 | as any file | meshed, warn; the import's check blocks: open_sheet | 1 / 158 / 454 | 297,736 | warn (0 / 6) | open_sheet | 15.3 |  | 57.2 |  | says why |
 | nist-ftc-10-asme1-ap242-e2 | as any file | meshed, warn; the import's check blocks: open_sheet | 1 / 264 / 815 | 483,668 | warn (0 / 17) | open_sheet | 52.6 |  | 207.8 |  | says why |
 | nist-ftc-11-asme1-ap242-e2 | as any file | mesh refused: mesher_failed | 1 / 42 / 112 |  |  |  | 76.2 |  | 19.0 |  | says why |
 | nist-stc-06-asme1-ap242-e3 | as any file | meshed, warn | 1 / 144 / 370 | 827,096 | warn (0 / 20) |  | 23.9 |  | 160.7 |  | as expected |
 | nist-stc-07-asme1-ap242-e3 | as any file | import fault: handover_mismatch |  |  |  |  | 2.3 |  |  |  | **NOT as expected** |
-| nist-stc-08-asme1-ap242-e3 | as any file | meshed, warn | 1 / 270 / 725 | 477,505 | warn (0 / 38) |  | 15.1 |  | 105.1 |  | as expected |
+| nist-stc-08-asme1-ap242-e3 | as any file | meshed, warn; the import's check blocks: open_sheet | 1 / 270 / 725 | 477,505 | warn (0 / 38) | open_sheet | 55.9 |  | 97.8 |  | says why |
 | nist-stc-09-asme1-ap242-e3 | as any file | meshed, warn | 1 / 125 / 392 | 294,878 | warn (0 / 3) |  | 15.0 |  | 58.2 |  | as expected |
 | nist-stc-10-asme1-ap242-e2 | as any file | meshed, fail | 1 / 256 / 633 | 612,336 | fail (315 / 149) |  | 51.2 |  | 129.0 |  | says why |
 | mfcad-0-0-0-11-14-23 | as any file | meshed, pass | 1 / 19 / 48 | 28,708 | pass (0 / 0) |  | 3.3 |  | 4.3 |  | as expected |
