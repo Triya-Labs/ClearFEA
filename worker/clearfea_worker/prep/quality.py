@@ -19,7 +19,8 @@ so element ``e`` here is element ``e`` there. ClearFEA adds three of its own:
 The gate is SPEC 4.3's table exactly, written here and nowhere else (`gate`): FAIL rows block a
 run, WARN rows warn, and the verdict describes the mesh, never the design. Whether a run on a
 WARN mesh waits for its user's acknowledgement is the API's rule on the counts written here
-(more than a share of the mesh's elements warned: M20.35, ADR-265), not this module's.
+(more than a share of the mesh's elements warned: M20.35, ADR-265; or of one body's, counted by
+`warned_by_body`: M20.36, ADR-266), not this module's.
 The engine's own gate differs from the table (a near-degenerate SICN fail line, a share of
 warned elements below which a mesh still passes, coincident nodes counted across bonded bodies)
 and is not used. Everything after `measure` is pure.
@@ -304,6 +305,19 @@ def gate(measured: Measured, duplicate: int, free: int) -> dict[str, Any]:
         "warnedElements": int((status == 1).sum()),
         "rules": rows,
     }
+
+
+def warned_by_body(measured: Measured) -> dict[int, int]:
+    """Each body's warned elements, counted as `gate` counts the mesh's (on a warn row and on no
+    fail row), keyed by the body's tag; a body with none is 0 (M20.36, ADR-266). The counts add
+    up to the gate's ``warnedElements``."""
+    status, _ = element_status(measured)
+    tags = np.asarray(measured.bodies, dtype=np.int64)
+    counts = {int(tag): 0 for tag in np.unique(tags)}
+    warned, per = np.unique(tags[status == 1], return_counts=True)
+    for tag, count in zip(warned, per, strict=True):
+        counts[int(tag)] = int(count)
+    return counts
 
 
 def _histogram(values: np.ndarray, low: float, high: float) -> list[int]:

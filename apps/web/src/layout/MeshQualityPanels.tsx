@@ -195,8 +195,11 @@ export function QualityPane({
   mesh,
   files,
   actions,
+  bodyLabels,
 }: {
   meshName: string;
+  /** The bodies' names (bodyLabels), for the words of a body whose warnings hold a run (M20.36). */
+  bodyLabels?: ReadonlyMap<number, string>;
   /** The mesh whose quality is shown, or null when there is no ready mesh. */
   mesh: MeshView | null;
   files: MeshFiles | null;
@@ -220,7 +223,7 @@ export function QualityPane({
       </div>
     );
   }
-  const words = gateWords(summary.gate, mesh.elementCount);
+  const words = gateWords(summary.gate, { elementCount: mesh.elementCount, bodies: summary.bodies, labels: bodyLabels });
   const gate = summary.gate;
   const failed = ready === null ? null : gateElements(ready.quality, "failed");
   const warned = ready === null ? null : gateElements(ready.quality, "warned");

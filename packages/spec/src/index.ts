@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export * from "./generated";
 export {
+  BODIES_NOT_COUNTED_WORDS,
   firstOrderProblem,
   followsTwiceMessages,
   gateRows,
+  heldBodiesSentence,
+  type MeshWarningsHeld,
   meshGateProblem,
+  meshWarningsHeld,
   meshWarningsNeedAcknowledgement,
   movesByDisplacement,
   preRunProblems,
   thermalBodyMessages,
   unheldBodyMessages,
+  WARNED_BODY_SHARE_ACKNOWLEDGED,
+  WARNED_BODY_SHARE_WORDS,
   WARNED_SHARE_ACKNOWLEDGED,
   WARNED_SHARE_WORDS,
+  type WarnedBody,
+  warnedBodies,
+  warnedBodyName,
+  warnedBodyPercent,
   warnedSharePercent,
   wrongAnalysisMessage,
 } from "./prerun";

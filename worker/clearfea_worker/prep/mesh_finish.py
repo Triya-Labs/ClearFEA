@@ -15,7 +15,8 @@ every node and element, and:
 - a mesh with more elements than ClearFEA meshes is refused, as before;
 - every element is measured and the mesh graded by SPEC 4.3's gate (`quality.py`, M20.9a): a
   mesh with an inverted element is no longer refused here but kept with the verdict FAIL, which
-  refuses every run on it, and with the elements that failed;
+  refuses every run on it, and with the elements that failed; each body's row in the summary
+  carries its own warned elements (M20.36, ADR-266);
 - ``mesh.bin`` (volume mesh version 3, its face and edge maps and the interfaces between bodies)
   and ``display.bin`` are written by ClearFEA's own code (`meshing/`), with the quality summary;
   ``quality.bin`` holds each element's metrics and gate rows (`quality.element_file`, M20.9c).
@@ -56,7 +57,7 @@ from . import repairing, sweeping
 from .child import emit
 from .curving import RECORD, empty_record
 from .mesh_engine import MESH_INPUT
-from .quality import element_file, gate, measure, metric_table, node_faults
+from .quality import element_file, gate, measure, metric_table, node_faults, warned_by_body
 
 #: The engine's mesh file, the one file of its output ClearFEA reads.
 ENGINE_MESH = "mesh.msh"
@@ -234,8 +235,13 @@ def finish(job_dir: Path) -> dict[str, Any]:
     if repaired["outcome"] != "off":
         emit("log", level="info", text=repair_line(repaired))
     # Each body's elements and method, with the reason a body that asked for hexahedra did not
-    # get them (SPEC 4.5, 4.10; M20.8a).
-    bodies = sweeping.body_rows(mesh, sweeping.read_record(job_dir))
+    # get them (SPEC 4.5, 4.10; M20.8a), and its warned elements (M20.36, ADR-266), which a run
+    # holds to a share of the body as it holds the mesh's to a share of the mesh.
+    warned = warned_by_body(measured)
+    bodies = [
+        {**row, "warnedElements": warned.get(row["tag"], 0)}
+        for row in sweeping.body_rows(mesh, sweeping.read_record(job_dir))
+    ]
     summary = summary.model_copy(update={"bodies": [MeshBody.model_validate(b) for b in bodies]})
     if line := sweeping.summary_line(bodies):
         emit("log", level="info", text=line)

@@ -12,6 +12,7 @@ import {
   type MeshGateRule,
   type MeshQuality,
   meshGateProblem,
+  meshWarningsHeld,
   meshWarningsNeedAcknowledgement,
   preRunProblems,
   redetectedBonds,
@@ -19,8 +20,11 @@ import {
   simulationSpecProblems,
   unheldBodies,
   validateSimulationSpec,
+  WARNED_BODY_SHARE_ACKNOWLEDGED,
+  WARNED_BODY_SHARE_WORDS,
   WARNED_SHARE_ACKNOWLEDGED,
   WARNED_SHARE_WORDS,
+  warnedBodies,
   warnedSharePercent,
 } from "../src";
 
@@ -1065,7 +1069,7 @@ describe("pre-run validation of a modal analysis (M6.1)", () => {
   });
 });
 
-describe("the mesh's quality gate before a run (M20.9a, ADR-232; M20.35, ADR-265)", () => {
+describe("the mesh's quality gate before a run (M20.9a, ADR-232; M20.35, ADR-265; M20.36, ADR-266)", () => {
   const rules: MeshGateRule[] = [
     { id: "jacobian_fail", level: "fail", unit: "elements", label: "Jacobian ratio 0 or less, or below 0.025", count: 3 },
     { id: "free_nodes", level: "fail", unit: "nodes", label: "Free nodes (used by no element)", count: 1 },
@@ -1084,6 +1088,23 @@ describe("the mesh's quality gate before a run (M20.9a, ADR-232; M20.35, ADR-265
       shapeHistogram: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
       jacobianMin: 0.9,
       gate: { verdict, failedElements: verdict === "fail" ? 3 : 0, warnedElements: 1200, rules: counted },
+      // One body, counted as a mesh made since M20.36 counts it.
+      bodies: [{ tag: 1, element: "C3D10", elements: 600_000, warnedElements: 1200 }],
+    };
+  }
+  /**
+   * A warned mesh of several bodies: each body's elements and warned elements (null: not counted),
+   * and the mesh's warned elements where the bodies do not count them.
+   */
+  function assembly(bodies: readonly [number, number | null][], total?: number): MeshQuality {
+    const base = quality("warn");
+    const gate = base.gate;
+    if (gate === undefined) throw new Error("A warned mesh has a gate.");
+    const warned = total ?? bodies.reduce((sum, [, w]) => sum + (w ?? 0), 0);
+    return {
+      ...base,
+      gate: { ...gate, warnedElements: warned, rules: gate.rules.map((r) => (r.level === "warn" && r.count > 0 ? { ...r, count: warned } : r)) },
+      bodies: bodies.map(([elements, w], i) => ({ tag: i + 1, element: "C3D10" as const, elements, ...(w === null ? {} : { warnedElements: w }) })),
     };
   }
 
@@ -1167,6 +1188,91 @@ describe("the mesh's quality gate before a run (M20.9a, ADR-232; M20.35, ADR-265
     expect(meshWarningsNeedAcknowledgement(before, null)).toBe(false);
     expect(meshGateProblem(null, null, false)).toBeNull();
     expect(meshGateProblem(undefined, undefined, false)).toBeNull();
+  });
+
+  // The share of one body (M20.36, ADR-266): a thin pad warned through and through under the mesh's share.
+  it("holds a mesh under the share when one body has more than 5 percent of its own elements warned, and names it", () => {
+    expect(WARNED_BODY_SHARE_ACKNOWLEDGED).toBe(0.05);
+    expect(WARNED_BODY_SHARE_WORDS).toBe("5 %");
+    const pad = assembly([
+      [24_179, 0],
+      [42, 42],
+    ]);
+    expect(meshWarningsHeld(pad, 24_221)).toEqual({ mesh: false, bodies: [{ tag: 2, warned: 42, elements: 42 }], bodiesUnknown: false });
+    expect(meshWarningsNeedAcknowledgement(pad, 24_221)).toBe(true);
+    expect(meshGateProblem(pad, 24_221, false, new Map([[2, "Pad"]]))).toBe(
+      "The mesh's quality gate warns about 42 of its 24,221 elements, 0.17 % (Skewness above 0.9: 42 elements). " +
+        'Body "Pad" has 42 of its 42 elements outside a warning limit (100 %), more than 5 % of the body. ' +
+        "Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+    );
+    // Without names, by tag.
+    expect(meshGateProblem(pad, 24_221, false)).toContain("Body 2 has 42 of its 42 elements outside a warning limit (100 %)");
+    expect(meshGateProblem(pad, 24_221, true)).toBeNull();
+  });
+
+  it("does not hold a body exactly at 5 percent of its elements, and holds one element above it", () => {
+    const at = assembly([
+      [99_000, 0],
+      [1_000, 50],
+    ]);
+    expect(meshWarningsHeld(at, 100_000)).toBeNull();
+    expect(meshGateProblem(at, 100_000, false)).toBeNull();
+    const above = assembly([
+      [99_000, 0],
+      [1_000, 51],
+    ]);
+    expect(meshWarningsHeld(above, 100_000)?.bodies).toEqual([{ tag: 2, warned: 51, elements: 1_000 }]);
+    // A body of fewer than 20 elements is held from its first warned element.
+    expect(meshWarningsNeedAcknowledgement(assembly([[99_981, 0], [19, 1]]), 100_000)).toBe(true);
+    expect(meshWarningsNeedAcknowledgement(assembly([[99_980, 0], [20, 1]]), 100_000)).toBe(false);
+  });
+
+  it("says why when both the mesh and its bodies hold a run, the bodies with the largest share first and the rest counted", () => {
+    const many = assembly([
+      [10_000, 30],
+      [100, 10],
+      [200, 200],
+      [50, 5],
+      [400, 40],
+    ]);
+    const held = meshWarningsHeld(many, 10_750);
+    expect(held?.mesh).toBe(true);
+    expect(held?.bodies.map((b) => b.tag)).toEqual([3, 2, 4, 5]);
+    expect(meshGateProblem(many, 10_750, false)).toBe(
+      "The mesh's quality gate warns about 285 of its 10,750 elements, 2.7 %, which is more than 0.2 % (Skewness above 0.9: 285 elements). " +
+        "Body 3 (200 of its 200 elements, 100 %), body 2 (10 of its 100 elements, 10 %), body 4 (5 of its 50 elements, 10 %) and 1 more body " +
+        "each have more than 5 % of their elements outside a warning limit. " +
+        "Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+    );
+  });
+
+  it("holds a mesh of several bodies made before each body's warned elements were counted, and says why", () => {
+    const before = assembly(
+      [
+        [17_801, null],
+        [125, null],
+      ],
+      21,
+    );
+    expect(warnedBodies(before)).toBeNull();
+    expect(meshWarningsHeld(before, 17_926)).toEqual({ mesh: false, bodies: [], bodiesUnknown: true });
+    expect(meshGateProblem(before, 17_926, false)).toBe(
+      "The mesh's quality gate warns about 21 of its 17,926 elements, 0.12 % (Skewness above 0.9: 21 elements). " +
+        "The mesh was made before ClearFEA counted warned elements body by body, and whether one of its bodies has more than 5 % " +
+        "of its elements warned cannot be told until the mesh is generated again. Acknowledge the warnings to run on this mesh, or generate the mesh again.",
+    );
+    // So is a mesh with a gate and no list of bodies (made between M20.9a and M20.8a), and one whose
+    // body's count is not a number.
+    const { bodies: _, ...unlisted } = quality("warn");
+    expect(meshWarningsHeld(unlisted, 45_000_000)).toEqual({ mesh: false, bodies: [], bodiesUnknown: true });
+    const damaged = { ...assembly([[1_000, 0], [1_000, 0]]) };
+    damaged.bodies = damaged.bodies?.map((b) => (b.tag === 2 ? { ...b, warnedElements: Number.NaN } : b));
+    expect(meshWarningsHeld(damaged, 2_000)?.bodiesUnknown).toBe(true);
+    // A mesh of one body made before the counts is its body: the share of the mesh decides.
+    const one = { ...quality("warn"), bodies: [{ tag: 1, element: "C3D10" as const, elements: 600_000 }] };
+    expect(warnedBodies(one)).toEqual([{ tag: 1, warned: 1200, elements: 600_000 }]);
+    expect(meshWarningsHeld(one, 600_000)).toBeNull();
+    expect(meshWarningsHeld(one, 45_000)).toEqual({ mesh: true, bodies: [], bodiesUnknown: false });
   });
 
   it("lists the rows of one level that counted something", () => {

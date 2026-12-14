@@ -1944,13 +1944,19 @@ describe("run", () => {
   // The mesh's quality gate (M20.9a, SPEC 4.3, 4.11, 10.5 row 11): a mesh with more than 0.2 percent
   // of its elements warned runs once its warnings are acknowledged, and the run asks the API with
   // the acknowledgement; one at or below the share runs without (M20.35, ADR-265); a failed one
-  // never. The mesh of these tests has 4,000 elements, so the share is 8 of them.
-  function gated(verdict: "warn" | "fail", warned = 10): MeshView["quality"] {
+  // never. The mesh of these tests has 4,000 elements, so the share is 8 of them. Its one body
+  // counts the same warned elements, as the mesh job writes since M20.36 (ADR-266).
+  function gated(
+    verdict: "warn" | "fail",
+    warned = 10,
+    bodies: NonNullable<MeshView["quality"]>["bodies"] = [{ tag: 1, element: "C3D10", elements: 4000, warnedElements: warned }],
+  ): MeshView["quality"] {
     return {
       shapeMin: 0.2,
       shapeMean: 0.7,
       shapeHistogram: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
       jacobianMin: 0.9,
+      bodies,
       gate: {
         verdict,
         failedElements: verdict === "fail" ? 2 : 0,
@@ -2036,6 +2042,118 @@ describe("run", () => {
       expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3 });
     });
   }
+
+  // One body warned through and through while the mesh is under its share (M20.36, ADR-266): a thin
+  // pad of 100 elements with 8 warned on a block of 3,900 with none is 0.2 % of the mesh and 8 % of
+  // the pad, so the run waits for the tick and the words name the pad.
+  const padded: NonNullable<MeshView["quality"]>["bodies"] = [
+    { tag: 1, element: "C3D10", elements: 3900, warnedElements: 0 },
+    { tag: 2, element: "C3D10", elements: 100, warnedElements: 8 },
+  ];
+
+  it("holds a run on a mesh under the share when one body has more than 5 percent of its elements warned (M20.36)", async () => {
+    const fetchMock = serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality: gated("warn", 8, padded) }) }] } },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
+    expect(warnings.getByText("The mesh's quality gate warns about 8 of its 4,000 elements (0.2 %):")).toBeTruthy();
+    expect(
+      warnings.getByText(
+        "Body 2 has 8 of its 100 elements outside a warning limit (8 %), more than 5 % of the body, so the run waits for you to tick this box.",
+      ),
+    ).toBeTruthy();
+    const button = settings().getByRole("button", { name: "Run" });
+    expect(button).toHaveProperty("disabled", true);
+    expect(within(settings().getByLabelText("Before running")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "The mesh's quality gate warns about 8 of its 4,000 elements, 0.2 % (Skewness above 0.9 (tetrahedra): 8 elements). Body 2 has 8 of its 100 elements outside a warning limit (8 %), more than 5 % of the body. Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+    ]);
+    fireEvent.click(warnings.getByRole("checkbox", { name: "I have read these warnings and run on this mesh anyway. The run records it." }));
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    fireEvent.click(button);
+    expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
+    const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3, acknowledgeMeshWarnings: true });
+  });
+
+  it("runs without a tick on an assembly whose bodies are each at 5 percent or less, and names the body with the most (M20.36)", async () => {
+    const fetchMock = serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": {
+          status: 200,
+          json: {
+            meshes: [
+              {
+                meshId: "mesh-1",
+                mesh: mesh({
+                  quality: gated("warn", 6, [
+                    { tag: 1, element: "C3D10", elements: 3900, warnedElements: 1 },
+                    { tag: 2, element: "C3D10", elements: 100, warnedElements: 5 },
+                  ]),
+                }),
+              },
+            ],
+          },
+        },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
+    expect(
+      warnings.getByText(
+        "That is not more than 0.2 % of the mesh, and no body has more than 5 % of its elements warned (the most, body 2: 5 of its 100, 5 %), so the run does not wait for a tick. The run's report counts these elements, and the Quality tab shows where they are.",
+      ),
+    ).toBeTruthy();
+    expect(settings().queryByRole("checkbox")).toBeNull();
+    expect(settings().queryByLabelText("Before running")).toBeNull();
+    const button = settings().getByRole("button", { name: "Run" });
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    fireEvent.click(button);
+    expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
+    const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3 });
+  });
+
+  it("holds a run on an assembly meshed before bodies were counted, and says why (M20.36)", async () => {
+    serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": {
+          status: 200,
+          json: {
+            meshes: [
+              {
+                meshId: "mesh-1",
+                mesh: mesh({
+                  quality: gated("warn", 2, [
+                    { tag: 1, element: "C3D10", elements: 3900 },
+                    { tag: 2, element: "C3D10", elements: 100 },
+                  ]),
+                }),
+              },
+            ],
+          },
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
+    expect(
+      warnings.getByText(
+        "The mesh was made before ClearFEA counted warned elements body by body, and whether one of its bodies has more than 5 % of its elements warned cannot be told until the mesh is generated again, so the run waits for you to tick this box.",
+      ),
+    ).toBeTruthy();
+    expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
+    expect(warnings.getByRole("checkbox")).toBeTruthy();
+  });
 
   it("never runs on a failed mesh, and names the rows that failed (M20.9a)", async () => {
     serve(
