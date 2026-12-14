@@ -100,7 +100,7 @@ A change that makes parts better, or changes a part on purpose (its recipe, its 
 
 ```
 cd verification
-uv run --project ../worker --locked python -m harness.families --set standard --jobs 4 --out DIR damaged units-line    the sweeps or parts the change touches
+uv run --project ../worker --locked python -m harness.families --set standard --jobs 4 --out DIR damaged units-unit-line    the sweeps or parts the change touches
 uv run --project ../worker --locked python -m harness.robustness DIR             what is worse and what is better than the baseline
 uv run --project ../worker --locked python -m harness.robustness DIR --write     those rows, and no other, into baseline.json and baseline.md
 ```

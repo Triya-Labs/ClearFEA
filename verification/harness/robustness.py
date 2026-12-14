@@ -25,7 +25,7 @@ finished run of the baseline's set replaces the file, with the run's address. A 
 (some families, sweeps, parts or files) or a smaller set replaces only the rows it ran and
 leaves the others, so that a change which makes a few parts better records those few:
 
-    python -m harness.families --set standard --jobs 4 --out DIR damaged units-line
+    python -m harness.families --set standard --jobs 4 --out DIR damaged units-unit-line
     python -m harness.robustness DIR --write
 
 It prints what changed against the baseline as it was, for the pull request to say. A row is

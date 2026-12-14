@@ -189,7 +189,7 @@ Full wording of each task, what it changes, its exit test and what it waits for 
 - [x] M20.18a Generated part families: the generator, the judge, and the shapes of one body (added 2026-12-12, ADR-239; infra lane; after M20.1b). Done 2026-12-13 (ADR-258)
 - [x] M20.18b Generated part families: bodies together, sweeps, preparation steps, repair and damaged files (added 2026-12-12, ADR-239; infra lane). Done 2026-12-13 (ADR-260)
 - [x] M20.19 Openly licensed CAD files from outside the project (added 2026-12-12, ADR-239; infra lane; fetched, never committed). Done 2026-12-14 (ADR-261)
-- [ ] M20.20 The families and the outside files in the phase-end run (added 2026-12-12, ADR-239; names `phase-end.yml`; sensitive)
+- [x] M20.20 The families and the outside files in the phase-end run (added 2026-12-12, ADR-239; names `phase-end.yml`; sensitive). Done 2026-12-14 (ADR-263)
 - [ ] M20.12 The acceptance case with a swept shell, and the step's exit (group A; readings 4 and 13)
 - [ ] M20.10i Defeature, Merge faces and Collapse edges (cut 2; physics-critical)
 - [ ] M20.8b Stacked and revolved sweeps (cut 1; physics-critical)

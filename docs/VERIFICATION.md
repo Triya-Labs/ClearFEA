@@ -244,7 +244,7 @@ Cases that cannot be shown to a user as they are, which the loader does not hold
 
 ## Engine corpus tier
 
-SPEC 19.5's engine corpus tier (M20.1a, ADR-213; M20.1b, ADR-241; ADR-210 readings 3 and 4). It runs in the phase-end run as three jobs side by side and is held to one baseline file; a job fails on a row worse than its baseline.
+SPEC 19.5's engine corpus tier (M20.1a, ADR-213; M20.1b, ADR-241; ADR-210 readings 3 and 4). It runs in the phase-end run as three jobs side by side and is held to one baseline file; a job fails on a row worse than its baseline. Two more jobs of the same run hold the generated families and the files from outside the project, each to a baseline of its own with rules of its own ("The baselines of the families and the outside files", below).
 
 | Job | What it runs | Where the models come from |
 | --- | --- | --- |
@@ -377,7 +377,7 @@ A row that is **better** than its baseline fails too, listed under "Better than 
 
    ```
    cd verification
-   uv run --project ../worker --locked python -m harness.families --set standard --jobs 4 --out DIR damaged units-line
+   uv run --project ../worker --locked python -m harness.families --set standard --jobs 4 --out DIR damaged units-unit-line
    uv run --project ../worker --locked python -m harness.robustness DIR
    uv run --project ../worker --locked python -m harness.robustness DIR --write
    ```
