@@ -2,7 +2,7 @@
 
 Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, on a machine of 4 processors, 4 parts side by side (`python -m harness.families --set standard`), the import stopped at 120 s and the mesh at 300 s. Rows written again since, one by one, are as their own pull requests ran them. `baseline.json` beside this file holds the same rows for the machine, and `python -m harness.robustness` holds a run to them (`docs/VERIFICATION.md`, "The baselines of the families and the outside files").
 
-351 parts: 333 imported, 295 meshed (verdicts: pass 189, warn 93, fail 13); 292 as expected, 7 known limit, 52 NOT as expected; 9963 s in the jobs
+351 parts: 333 imported, 295 meshed (verdicts: pass 189, warn 93, fail 13); 292 as expected, 7 known limit, 52 NOT as expected; 10111 s in the jobs
 
 ## By sweep
 
@@ -72,8 +72,8 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, o
 | **NOT as expected** | sharp | mesh fault: topology_mismatch | 1 | sharp-truncated-cone-1e-06 |
 | **NOT as expected** | small | meshed, fail | 9 | small-hole-10mm-0.00215, small-hole-1m-0.00215, small-fillet-10mm-0.000316, small-fillet-10mm-4.64e-05, small-fillet-10mm-1e-06, small-fillet-1m-0.000316 and 3 more |
 | **NOT as expected** | small | mesh refused: mesh_too_large | 5 | small-fillets-0.00215, small-fillets-0.000316, small-fillets-4.64e-05, small-fillets-6.81e-06, small-fillets-1e-06 |
-| **NOT as expected** | small | mesh time limit | 4 | small-hole-10mm-4.64e-05, small-hole-1m-4.64e-05, small-hole-1m-6.81e-06, small-hole-1m-1e-06 |
-| **NOT as expected** | small | mesh refused: mesher_failed | 3 | small-hole-10mm-0.000316, small-hole-10mm-6.81e-06, small-hole-10mm-1e-06 |
+| **NOT as expected** | small | mesh time limit | 5 | small-hole-10mm-0.000316, small-hole-10mm-4.64e-05, small-hole-1m-4.64e-05, small-hole-1m-6.81e-06, small-hole-1m-1e-06 |
+| **NOT as expected** | small | mesh refused: mesher_failed | 2 | small-hole-10mm-6.81e-06, small-hole-10mm-1e-06 |
 | **NOT as expected** | small | mesh fault: topology_mismatch | 1 | small-pin-10mm-1e-06 |
 | **NOT as expected** | sweeps | meshed, warn; not swept | 4 | sweeps-with-holes-34.2, sweeps-with-holes-82.7, sweeps-with-holes-200, sweeps-star-34.2 |
 | **NOT as expected** | sweeps | meshed, pass; fewer elements through the thickness than asked | 2 | sweeps-nearly-thin-flange, sweeps-in-metres-thin-flange |
@@ -120,14 +120,14 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, o
 | small-hole-10mm-0.1 | meshed | meshed, pass | 1 / 7 / 15 | 25,219 | pass (0 / 0) |  | 3.2 |  | 4.1 |  | as expected |
 | small-hole-10mm-0.0147 | meshed | meshed, pass | 1 / 7 / 15 | 73,346 | pass (0 / 0) |  | 4.2 |  | 8.5 |  | as expected |
 | small-hole-10mm-0.00215 | meshed | meshed, fail | 1 / 7 / 15 | 126,763 | fail (28 / 31) |  | 4.4 |  | 13.4 |  | **NOT as expected** |
-| small-hole-10mm-0.000316 | meshed | mesh refused: mesher_failed | 1 / 7 / 15 |  |  |  | 3.3 |  | 212.3 |  | **NOT as expected** |
+| small-hole-10mm-0.000316 | meshed | mesh time limit | 1 / 7 / 15 |  |  |  | 3.3 |  | 300.3 |  | **NOT as expected** |
 | small-hole-10mm-4.64e-05 | meshed | mesh time limit | 1 / 7 / 15 |  |  |  | 3.4 |  | 300.1 |  | **NOT as expected** |
 | small-hole-10mm-6.81e-06 | meshed | mesh refused: mesher_failed | 1 / 7 / 15 |  |  | invalid_shape | 3.2 |  | 7.2 |  | **NOT as expected** |
 | small-hole-10mm-1e-06 | meshed | mesh refused: mesher_failed | 1 / 7 / 15 |  |  | invalid_shape | 3.0 |  | 5.3 |  | **NOT as expected** |
 | small-hole-1m-0.1 | meshed | meshed, pass | 1 / 7 / 15 | 25,077 | pass (0 / 0) |  | 3.1 |  | 3.7 |  | as expected |
 | small-hole-1m-0.0147 | meshed | meshed, warn | 1 / 7 / 15 | 78,706 | warn (0 / 1) |  | 3.9 |  | 8.8 |  | as expected |
 | small-hole-1m-0.00215 | meshed | meshed, fail | 1 / 7 / 15 | 123,771 | fail (14 / 23) |  | 4.4 |  | 13.2 |  | **NOT as expected** |
-| small-hole-1m-0.000316 | meshed | meshed, warn | 1 / 7 / 15 | 939,640 | warn (0 / 7070) |  | 2.4 |  | 189.6 |  | as expected |
+| small-hole-1m-0.000316 | meshed | meshed, warn | 1 / 7 / 15 | 939,640 | warn (0 / 7070) |  | 4.0 |  | 248.0 |  | as expected |
 | small-hole-1m-4.64e-05 | meshed | mesh time limit | 1 / 7 / 15 |  |  |  | 2.5 |  | 300.1 |  | **NOT as expected** |
 | small-hole-1m-6.81e-06 | meshed | mesh time limit | 1 / 7 / 15 |  |  |  | 2.5 |  | 300.2 |  | **NOT as expected** |
 | small-hole-1m-1e-06 | meshed | mesh time limit | 1 / 7 / 15 |  |  |  | 2.7 |  | 300.1 |  | **NOT as expected** |
