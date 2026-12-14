@@ -6,7 +6,7 @@
 import type { ProjectJob, SessionUser } from "@clearfea/spec";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type Message, countsOf, countText, messagesOf, newMessages, severityName } from "../src/layout/messages";
+import { type Message, countsOf, countText, messagesOf, newMessages, severityName, warnedRows } from "../src/layout/messages";
 import { MessagePop, POP_MS, usePoppedMessages } from "../src/layout/Dock";
 import { initials, UserMenu } from "../src/layout/HeaderMenus";
 import { Menu } from "../src/layout/Menu";
@@ -58,6 +58,23 @@ describe("the Messages pane's list (SPEC 13.1)", () => {
       { severity: "error", text: "Base holds a face that is gone.", source: "Pre-run check", object: "Base", target: { kind: "item", item: "fixed-1" } },
       { severity: "warning", text: "There is no material.", source: "Pre-run check", object: "Materials", target: { kind: "item", item: "materials" } },
     ]);
+  });
+
+  it("takes the geometry check's note on faces left out as info that points at Check geometry (M20.38)", () => {
+    const note = "1 face of the file belongs to no solid: open surface beside the solids, left out of the model at import.";
+    const messages = messagesOf({
+      blockers: [{ message: "There is no material.", item: "materials" }],
+      statuses: new Map(),
+      jobs: [],
+      objectOf: (item) => (item === "check" ? "Check geometry" : objectOf(item)),
+      geometryNotes: [{ id: "g1:first:loose", text: note, item: "check" }],
+    });
+    expect(messages.map(({ id, severity, text, source, object, target }) => ({ id, severity, text, source, object, target }))).toEqual([
+      { id: "check:materials:There is no material.", severity: "warning", text: "There is no material.", source: "Pre-run check", object: "Materials", target: { kind: "item", item: "materials" } },
+      { id: "geometry:g1:first:loose", severity: "info", text: note, source: "Geometry check", object: "Check geometry", target: { kind: "item", item: "check" } },
+    ]);
+    // A note is no warning: no tree row is outlined for it.
+    expect([...warnedRows(messages, null)]).toEqual(["materials"]);
   });
 
   it("takes the jobs that failed, stopped at their limit or were cancelled, and no other", () => {

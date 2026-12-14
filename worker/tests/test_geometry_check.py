@@ -4,10 +4,10 @@
 Models written for these tests, imported through the engine side by side (four at a time, each
 import two child processes): the five sweep classes of SPEC 4.10 on a plate, a stepped shaft, a
 ring, an L-bracket with and without holes in both legs, and a body that cannot be swept with its
-reason and faces; one model for each check of SPEC 3.2 with its severity; an invalid shape and an
-open sheet that block; and the healing options, which close a file of surfaces into a solid that
-the mesh job then meshes. Two models of the engine's corpus, which this project's generator
-writes (ADR-213), are the invalid shapes.
+reason and faces; one model for each check of SPEC 3.2 with its severity; an invalid shape that
+blocks, and a loose face beside a solid, left out with a note (M20.38); and the healing options,
+which close a file of surfaces into a solid that the mesh job then meshes. Two models of the
+engine's corpus, which this project's generator writes (ADR-213), are the invalid shapes.
 
 The check report's own rules (severities, what blocks, the faces left out, the validation
 properties) are tested on reports written by hand, without the engine.
@@ -303,14 +303,16 @@ def test_a_self_intersecting_body_is_an_invalid_shape_and_blocks(
     assert topology["check"]["blocked"] is True
 
 
-def test_a_face_that_belongs_to_no_solid_is_an_open_sheet_and_blocks(
+def test_a_face_that_belongs_to_no_solid_is_left_out_at_import_with_a_note(
     imported: dict[str, dict[str, Any]],
 ) -> None:
+    """An open surface beside a solid read whole is no body of the file: the open sheet's row
+    notes it and blocks nothing (M20.38, ADR-268; before it, it blocked, ADR-218 item 7)."""
     topology = imported["block-and-sheet"]
     sheet_row = row(topology, "open_sheet")
-    assert (sheet_row["severity"], sheet_row["count"], sheet_row["blocks"]) == ("error", 1, True)
-    assert "1 face of the file belongs to no solid" in sheet_row["items"][0]["text"]
-    assert topology["check"]["blocked"] is True
+    assert (sheet_row["severity"], sheet_row["count"], sheet_row["blocks"]) == ("error", 0, False)
+    assert sheet_row["note"].startswith("1 face of the file belongs to no solid: open surface")
+    assert topology["check"]["blocked"] is False
     # The engine leaves the sheet out: the counts before and after say so.
     assert topology["healing"]["before"]["faces"] == 7
     assert topology["healing"]["after"]["faces"] == 6

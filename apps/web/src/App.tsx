@@ -48,7 +48,7 @@ import { UsagePage } from "./billing/UsagePage";
 import { ProfilePage } from "./profile/ProfilePage";
 import { GeometryPanel } from "./geometry/GeometryPanel";
 import { GeometryCheckPanel, HealingOptionsPanel, ReimportPanel, SmallFeaturesPanel } from "./geometry/CheckPanels";
-import { facesOf as targetFaces, issuesOf, NO_HEALING, currentBlock, simulationBlock, type Target } from "./geometry/check";
+import { checkRows, facesOf as targetFaces, issuesOf, leftOutNote, NO_HEALING, currentBlock, simulationBlock, type Target } from "./geometry/check";
 import { fetchTopology } from "./api/geometries";
 import type { StepPreview } from "./geometry/stepPreview";
 import { type FirstRun, HomePage } from "./home/HomePage";
@@ -2577,7 +2577,15 @@ function Workbench({
     return thin === null ? [] : [{ id: `${mesh.id}:proximity`, text: thin, item: "mesh" }];
   }
 
-  // The Messages pane (SPEC 13.1): what the pre-run checks and the project's jobs report.
+  /** The geometry check's note on faces of the file the model leaves out (M20.38, ADR-268). */
+  function geometryNotes(): { id: string; text: string; item: string }[] {
+    if (geometryTopology === null || geometryId === undefined) return [];
+    const note = leftOutNote(checkRows(geometryTopology, checkCurrent?.leavesLoose ? checkCurrent.name : null));
+    return note === null ? [] : [{ id: `${geometryId}:${shownPreparationId ?? "first"}:loose`, text: note, item: "check" }];
+  }
+
+  // The Messages pane (SPEC 13.1): what the pre-run checks, the project's jobs and the geometry
+  // check report.
   const messages = messagesOf({
     blockers: setup.kind === "open" ? runBlockers() : [],
     statuses,
@@ -2585,6 +2593,7 @@ function Workbench({
     objectOf: objectName,
     meshWarnings: meshRunWarnings(),
     runWarnings: bondWarnings(),
+    geometryNotes: geometryNotes(),
   });
   const pop = usePoppedMessages(messages, projectJobs.jobs !== null);
 

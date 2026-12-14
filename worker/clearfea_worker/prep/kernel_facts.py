@@ -28,6 +28,11 @@ row holds it, so a shell outside every solid that holds a face counts as a solid
 shells also come from a file's surface models, so only the shells beyond those the file's
 surface models declare (`step_entities.declared_sheets`) are counted so: a loose sheet beside
 the solids does not stand in for a solid that was not read.
+
+Faces in no solid (M20.38, ADR-268) are told apart on every reading (`loose_kind`): open
+surfaces beside solids that were all read whole, which the check notes as left out at import,
+from faces that may be a body of the file (a solid whose shell came out open, a shell that
+closes a volume), which still block until the user leaves them out (ADR-243).
 """
 
 import math
@@ -114,11 +119,10 @@ def _failed_solids(reader: Any) -> int:
     return unread
 
 
-def _solids_read(shape: Any, sheets: int = 0) -> int:
-    """How many different solids the kernel handed over: the solids of the shape, one placed
-    several times counted once, and the shells outside every solid that hold a face (a solid
-    whose shell came out open), less the ``sheets`` the file's own surface models declare,
-    which come back as such shells too."""
+def _loose_shells(shape: Any) -> tuple[int, list[Any]]:
+    """The different solids of the shape, one placed several times counted once, and its shells
+    outside every solid that hold a face (a solid whose shell came out open, or a sheet of the
+    file's surface models)."""
     from OCP.TopLoc import TopLoc_Location
 
     from mesh0_mesher.geometry_kernel import _ocp as K
@@ -127,27 +131,74 @@ def _solids_read(shape: Any, sheets: int = 0) -> int:
     nowhere = TopLoc_Location()
     different = K.shape_map()
     in_solids = K.shape_map()
-    loose = K.shape_map()
     for solid in shapes.subshapes(shape, "body"):
         different.Add(solid.Located(nowhere))
         for shell in shapes.subshapes(solid, "shell"):
             in_solids.Add(shell)
-    for shell in shapes.subshapes(shape, "shell"):
-        if not in_solids.Contains(shell) and shapes.subshapes(shell, "face"):
-            loose.Add(shell.Located(nowhere))
-    return int(different.Extent()) + max(0, int(loose.Extent()) - sheets)
+    loose = [
+        shell
+        for shell in shapes.subshapes(shape, "shell")
+        if not in_solids.Contains(shell) and shapes.subshapes(shell, "face")
+    ]
+    return int(different.Extent()), loose
 
 
-def unread_solids(path: Path, shape: Any, reader: Any) -> tuple[int, int]:
+def _solids_read(shape: Any, sheets: int = 0) -> int:
+    """How many different solids the kernel handed over: the solids of the shape, one placed
+    several times counted once, and the shells outside every solid that hold a face (a solid
+    whose shell came out open), less the ``sheets`` the file's own surface models declare,
+    which come back as such shells too."""
+    from OCP.TopLoc import TopLoc_Location
+
+    from mesh0_mesher.geometry_kernel import _ocp as K
+
+    nowhere = TopLoc_Location()
+    solids, shells = _loose_shells(shape)
+    loose = K.shape_map()
+    for shell in shells:
+        loose.Add(shell.Located(nowhere))
+    return solids + max(0, int(loose.Extent()) - sheets)
+
+
+def _text(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def unread_solids(path: Path, shape: Any, reader: Any, text: str | None = None) -> tuple[int, int]:
     """The solids the STEP file at ``path`` declares, and how many of them the kernel did not
     read into ``shape``: the larger of the failures its reader recorded on solids and of what
-    the count is short by."""
+    the count is short by. ``text``: the file's text, where it has been read already."""
     from ..geometry.step_entities import declared_sheets, declared_solids
 
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = _text(path) if text is None else text
     declared = declared_solids(text)
     short = max(0, declared - _solids_read(shape, declared_sheets(text)))
     return declared, max(_failed_solids(reader), short)
+
+
+def loose_kind(shape: Any, text: str) -> str:
+    """What the faces of the file in no solid are (M20.38, ADR-268), for a file that has some:
+
+    - ``"open_solid"``: fewer different solids were read whole than the file's text declares, so
+      a solid came out with its shell open and its faces are among them (OpenCASCADE hands such
+      a solid over as a shell in no solid). They may be a body of the file.
+    - ``"closed_shell"``: a shell of them encloses a volume, as a solid's would: it may be a body
+      the file wrote as surfaces.
+    - ``"sheets"``: neither; open surfaces beside the solids, such as the construction and
+      annotation surfaces exporters write as surface models. The import leaves them out.
+    """
+    from mesh0_mesher.geometry_kernel import _ocp as K
+
+    from ..geometry.step_entities import declared_solids
+
+    solids, shells = _loose_shells(shape)
+    if solids < declared_solids(text):
+        return "open_solid"
+    for shell in shells:
+        closed = K.BRepCheck_Shell(K.as_shell(shell)).Closed(False)
+        if K.enum_name(closed) == "BRepCheck_NoError":
+            return "closed_shell"
+    return "sheets"
 
 
 def _read_step(path: Path) -> tuple[Any, Any]:
@@ -296,7 +347,9 @@ def read(
     to the model's metres. ``changed``: a prepare job's recipe changed the model after the file
     was read (M20.3b), so the validation properties are not compared with it. ``loose_left_out``:
     its recipe leaves the file's loose faces out (M20.22, ADR-243). ``whole``: an import's
-    reading, which also counts the solids the file declares and those not read (M20.33)."""
+    reading, which also counts the solids the file declares and those not read (M20.33). Faces
+    in no solid are told apart on every reading (``loose_kind``, M20.38), so that a preparation
+    leaves out at import what its geometry's import did."""
     from mesh0_mesher.geometry_kernel import shapes
 
     validation = None
@@ -313,14 +366,19 @@ def read(
         validation = tuple(findings) if compared else None
     else:
         shape, reader = _read_step(path)
-    solids, unread = unread_solids(path, shape, reader) if whole else (0, 0)
+    loose = _loose_faces(shape)
+    # The file's text is read once, where it is needed: an import counts its solids (M20.33), and
+    # faces in no solid are told apart by it (M20.38).
+    text = _text(path) if whole or loose else ""
+    solids, unread = unread_solids(path, shape, reader, text) if whole else (0, 0)
     return KernelFacts(
         tolerance=_tolerance(shape) * scale,
-        loose_faces=_loose_faces(shape),
+        loose_faces=loose,
         solids_declared=solids,
         solids_unread=unread,
         validation=validation,
         validation_compared=compared,
         changed=changed,
         loose_left_out=loose_left_out,
+        loose_kind=loose_kind(shape, text) if loose else "",
     )

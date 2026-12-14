@@ -732,4 +732,7 @@ def test_an_open_shell_beside_a_whole_body_blocks_on_the_open_sheet(
     assert topology["check"]["blocked"]
     assert rows["open_sheet"]["blocks"] and rows["open_sheet"]["count"] == 1
     assert "5 faces of the file belong to no solid" in rows["open_sheet"]["items"][0]["text"]
+    # They may be the first block, so they are not left out at import (M20.38, ADR-268).
+    words = rows["open_sheet"]["items"][0]["text"]
+    assert "A solid the file declares came out with its shell open" in words
     assert not rows["invalid_shape"]["blocks"]

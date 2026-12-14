@@ -65,7 +65,9 @@ def test_a_loose_face_before_the_solid_imports_as_one_after_it(tmp_path: Path) -
             "edges": 12,
         }
         sheet = {row["check"]: row for row in topology["check"]["checks"]}["open_sheet"]
-        assert topology["check"]["blocked"] and sheet["blocks"] and sheet["count"] == 1
+        # Left out at import with a note (M20.38, ADR-268): an open surface beside the solid.
+        assert not topology["check"]["blocked"] and not sheet["blocks"] and sheet["count"] == 0
+        assert sheet["note"].startswith("1 face of the file belongs to no solid: open surface")
     assert first["bodies"][0]["volume"] == pytest.approx(50 * 20 * 20 * MM**3, rel=1e-9)
     # The solid's faces and edges, one for one: the loose face's place in the file changes nothing.
     for kind in ("faces", "edges"):

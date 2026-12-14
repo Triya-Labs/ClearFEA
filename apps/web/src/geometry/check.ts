@@ -230,6 +230,17 @@ export function checkRows(topology: Topology, leftOutBy: string | null = null): 
   });
 }
 
+/**
+ * The open sheet's note on the file's faces in no solid that the model leaves out, where the row
+ * finds nothing to block on: left out at import, as open surfaces beside solids read whole
+ * (M20.38, ADR-268), or by the step Leave loose faces out (M20.22, ADR-243). Null otherwise.
+ * Check geometry and the Messages pane both say it.
+ */
+export function leftOutNote(rows: readonly CheckRowView[] | null): string | null {
+  const sheet = rows?.find((row) => row.kind === "open_sheet");
+  return sheet !== undefined && sheet.count === 0 && sheet.note !== null ? sheet.note : null;
+}
+
 /** One row per body (SPEC 3.2): its worst finding and the checks that name it. */
 export interface BodyRowView {
   tag: number;
