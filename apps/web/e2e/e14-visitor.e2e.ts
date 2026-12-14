@@ -114,7 +114,7 @@ test("E-14: a visitor opens the tutorial example read-only from the start page, 
     await treeRow(page, "Solver").click();
     await expect(switcherTab(page, "Solve")).toHaveAttribute("aria-selected", "true");
     const control = page.getByRole("region", { name: "Solver", exact: true });
-    // The tutorial plate's mesh warns (M20.9a): its warnings are acknowledged before Run.
+    // The tutorial plate's mesh warns about a few elements, too few for Run to wait for a tick (M20.35).
     await (await readyToRun(control)).click();
     await expect(prompt).toBeVisible();
     await expect(prompt).toContainText("Running this model needs a copy of it of your own.");

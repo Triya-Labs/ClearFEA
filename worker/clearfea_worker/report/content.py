@@ -621,7 +621,8 @@ class _Builder:
     def gate_verdict(self, quality: MeshQuality | None) -> str:
         """What the mesh's quality limits found (M20.9a), said of the mesh and never of the
         design, without a verdict word (CLAUDE.md), and the acknowledgement of warned elements
-        that the run records."""
+        where the run records one: a run is asked for it only when more than a small share of
+        the mesh's elements is warned (M20.35, ADR-265)."""
         gate = None if quality is None else quality.gate
         if gate is None:
             return "Not checked: the mesh was made before the quality limits were checked"
@@ -1233,7 +1234,10 @@ def _preparation_notes(preparation: ReportPreparation) -> str:
 
 #: The quality metrics of a mesh as the report names them (M20.9a); the volume is left out.
 # What being outside a quality limit means for a run (SPEC 4.3), in place of the levels' names.
-GATE_LEVELS = {"fail": "Blocks a run", "warn": "Needs acknowledgement"}
+# An element outside a warning limit stops nothing; a run asks its user to acknowledge the warned
+# elements only when they are more than a small share of the mesh (M20.35, ADR-265), and the
+# report's row "Mesh quality limits" says when a run did.
+GATE_LEVELS = {"fail": "Blocks a run", "warn": "Warning only"}
 
 METRIC_NAMES = {
     "jacobian": "Jacobian ratio",

@@ -207,8 +207,10 @@ def swept_row(expected: list[int], mesh: dict[str, Any]) -> Row:
 
 def run_request(mesh: dict[str, Any]) -> dict[str, Any]:
     """The body of a run on ``mesh``: a mesh whose quality gate warns (M20.9a, SPEC 4.11) is run
-    with its warnings acknowledged, as a user who has read them would; one that fails is refused
-    by the API, and the case fails with the API's words."""
+    with its warnings acknowledged, as a user who has read them would; the API asks for that, and
+    records it, only when more than a share of the mesh's elements is warned (M20.35, ADR-265),
+    and takes it unrecorded otherwise. A mesh that fails is refused by the API, and the case
+    fails with the API's words."""
     gate = (mesh.get("quality") or {}).get("gate") or {}
     return {"acknowledgeMeshWarnings": True} if gate.get("verdict") == "warn" else {}
 

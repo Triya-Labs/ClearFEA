@@ -1941,28 +1941,36 @@ describe("run", () => {
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3 });
   });
 
-  // The mesh's quality gate (M20.9a, SPEC 4.3, 4.11, 10.5 row 11): a warned mesh runs once its
-  // warnings are acknowledged, and the run asks the API with the acknowledgement; a failed one never.
-  function gated(verdict: "warn" | "fail"): MeshView["quality"] {
+  // The mesh's quality gate (M20.9a, SPEC 4.3, 4.11, 10.5 row 11): a mesh with more than 0.2 percent
+  // of its elements warned runs once its warnings are acknowledged, and the run asks the API with
+  // the acknowledgement; one at or below the share runs without (M20.35, ADR-265); a failed one
+  // never. The mesh of these tests has 4,000 elements, so the share is 8 of them. Its one body
+  // counts the same warned elements, as the mesh job writes since M20.36 (ADR-266).
+  function gated(
+    verdict: "warn" | "fail",
+    warned = 10,
+    bodies: NonNullable<MeshView["quality"]>["bodies"] = [{ tag: 1, element: "C3D10", elements: 4000, warnedElements: warned }],
+  ): MeshView["quality"] {
     return {
       shapeMin: 0.2,
       shapeMean: 0.7,
       shapeHistogram: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
       jacobianMin: 0.9,
+      bodies,
       gate: {
         verdict,
         failedElements: verdict === "fail" ? 2 : 0,
-        warnedElements: 3,
+        warnedElements: warned,
         rules: [
           { id: "jacobian_fail", level: "fail", unit: "elements", label: "Jacobian ratio 0 or less, or below 0.025", count: verdict === "fail" ? 2 : 0 },
-          { id: "skewness_warn", level: "warn", unit: "elements", label: "Skewness above 0.9 (tetrahedra)", count: 3 },
+          { id: "skewness_warn", level: "warn", unit: "elements", label: "Skewness above 0.9 (tetrahedra)", count: warned },
           { id: "aspect_warn", level: "warn", unit: "elements", label: "Aspect ratio above 10", count: 0 },
         ],
       },
     };
   }
 
-  it("runs on a warned mesh once its warnings are acknowledged (M20.9a)", async () => {
+  it("runs on a mesh with more than 0.2 percent of its elements warned once its warnings are acknowledged (M20.9a, M20.35)", async () => {
     const fetchMock = serve(
       routes([simulation(supported)], {
         "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality: gated("warn") }) }] } },
@@ -1973,11 +1981,13 @@ describe("run", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
-    expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Skewness above 0.9 (tetrahedra): 3 elements"]);
+    expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Skewness above 0.9 (tetrahedra): 10 elements"]);
+    expect(warnings.getByText("The mesh's quality gate warns about 10 of its 4,000 elements (0.25 %):")).toBeTruthy();
+    expect(warnings.getByText("That is more than 0.2 % of the mesh, so the run waits for you to tick this box.")).toBeTruthy();
     const button = settings().getByRole("button", { name: "Run" });
     expect(button).toHaveProperty("disabled", true);
     expect(within(settings().getByLabelText("Before running")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "The mesh's quality gate warns (Skewness above 0.9 (tetrahedra): 3 elements). Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+      "The mesh's quality gate warns about 10 of its 4,000 elements, 0.25 %, which is more than 0.2 % (Skewness above 0.9 (tetrahedra): 10 elements). Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
     ]);
     const box = warnings.getByRole("checkbox", { name: "I have read these warnings and run on this mesh anyway. The run records it." });
     fireEvent.click(box);
@@ -1991,6 +2001,158 @@ describe("run", () => {
     expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
     const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3, acknowledgeMeshWarnings: true });
+  });
+
+  for (const [warned, share] of [
+    [8, "0.2 %"],
+    [1, "0.025 %"],
+  ] as const) {
+    it(`runs without a tick on a mesh with ${warned} of 4,000 elements warned, and still lists them above Run (M20.35)`, async () => {
+      const fetchMock = serve(
+        routes([simulation(supported)], {
+          "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality: gated("warn", warned) }) }] } },
+          "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+          "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+        }),
+      );
+      render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+      // The warned rows are still above the Run button, with the share of the mesh they are.
+      const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
+      const elements = warned === 1 ? "element" : "elements";
+      expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual([`Skewness above 0.9 (tetrahedra): ${warned} ${elements}`]);
+      expect(warnings.getByText(`The mesh's quality gate warns about ${warned} of its 4,000 elements (${share}):`)).toBeTruthy();
+      expect(
+        warnings.getByText(
+          "That is not more than 0.2 % of the mesh, so the run does not wait for a tick. The run's report counts these elements, and the Quality tab shows where they are.",
+        ),
+      ).toBeTruthy();
+      // No box, nothing before running, no message, and the mesh's row is not framed: its badge says it.
+      expect(settings().queryByRole("checkbox")).toBeNull();
+      expect(settings().queryByLabelText("Before running")).toBeNull();
+      const status = within(screen.getByRole("contentinfo", { name: "Status" }));
+      expect(status.getByRole("button", { name: /^Messages/ }).getAttribute("aria-label")).not.toMatch(/warning/);
+      expect(tree().getByRole("button", { name: /^Mesh 1, / }).classList.contains("tree-row-warned")).toBe(false);
+      // Run starts at once, and asks the API with no acknowledgement.
+      const button = settings().getByRole("button", { name: "Run" });
+      await waitFor(() => expect(button).toHaveProperty("disabled", false));
+      fireEvent.click(button);
+      expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
+      const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3 });
+    });
+  }
+
+  // One body warned through and through while the mesh is under its share (M20.36, ADR-266): a thin
+  // pad of 100 elements with 8 warned on a block of 3,900 with none is 0.2 % of the mesh and 8 % of
+  // the pad, so the run waits for the tick and the words name the pad.
+  const padded: NonNullable<MeshView["quality"]>["bodies"] = [
+    { tag: 1, element: "C3D10", elements: 3900, warnedElements: 0 },
+    { tag: 2, element: "C3D10", elements: 100, warnedElements: 8 },
+  ];
+
+  it("holds a run on a mesh under the share when one body has more than 5 percent of its elements warned (M20.36)", async () => {
+    const fetchMock = serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality: gated("warn", 8, padded) }) }] } },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
+    expect(warnings.getByText("The mesh's quality gate warns about 8 of its 4,000 elements (0.2 %):")).toBeTruthy();
+    expect(
+      warnings.getByText(
+        "Body 2 has 8 of its 100 elements outside a warning limit (8 %), more than 5 % of the body, so the run waits for you to tick this box.",
+      ),
+    ).toBeTruthy();
+    const button = settings().getByRole("button", { name: "Run" });
+    expect(button).toHaveProperty("disabled", true);
+    expect(within(settings().getByLabelText("Before running")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "The mesh's quality gate warns about 8 of its 4,000 elements, 0.2 % (Skewness above 0.9 (tetrahedra): 8 elements). Body 2 has 8 of its 100 elements outside a warning limit (8 %), more than 5 % of the body. Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+    ]);
+    fireEvent.click(warnings.getByRole("checkbox", { name: "I have read these warnings and run on this mesh anyway. The run records it." }));
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    fireEvent.click(button);
+    expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
+    const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3, acknowledgeMeshWarnings: true });
+  });
+
+  it("runs without a tick on an assembly whose bodies are each at 5 percent or less, and names the body with the most (M20.36)", async () => {
+    const fetchMock = serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": {
+          status: 200,
+          json: {
+            meshes: [
+              {
+                meshId: "mesh-1",
+                mesh: mesh({
+                  quality: gated("warn", 6, [
+                    { tag: 1, element: "C3D10", elements: 3900, warnedElements: 1 },
+                    { tag: 2, element: "C3D10", elements: 100, warnedElements: 5 },
+                  ]),
+                }),
+              },
+            ],
+          },
+        },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
+    expect(
+      warnings.getByText(
+        "That is not more than 0.2 % of the mesh, and no body has more than 5 % of its elements warned (the most, body 2: 5 of its 100, 5 %), so the run does not wait for a tick. The run's report counts these elements, and the Quality tab shows where they are.",
+      ),
+    ).toBeTruthy();
+    expect(settings().queryByRole("checkbox")).toBeNull();
+    expect(settings().queryByLabelText("Before running")).toBeNull();
+    const button = settings().getByRole("button", { name: "Run" });
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    fireEvent.click(button);
+    expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
+    const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3 });
+  });
+
+  it("holds a run on an assembly meshed before bodies were counted, and says why (M20.36)", async () => {
+    serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": {
+          status: 200,
+          json: {
+            meshes: [
+              {
+                meshId: "mesh-1",
+                mesh: mesh({
+                  quality: gated("warn", 2, [
+                    { tag: 1, element: "C3D10", elements: 3900 },
+                    { tag: 2, element: "C3D10", elements: 100 },
+                  ]),
+                }),
+              },
+            ],
+          },
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
+    expect(
+      warnings.getByText(
+        "The mesh was made before ClearFEA counted warned elements body by body, and whether one of its bodies has more than 5 % of its elements warned cannot be told until the mesh is generated again, so the run waits for you to tick this box.",
+      ),
+    ).toBeTruthy();
+    expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
+    expect(warnings.getByRole("checkbox")).toBeTruthy();
   });
 
   it("never runs on a failed mesh, and names the rows that failed (M20.9a)", async () => {
@@ -5138,7 +5300,7 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     render(<App />);
     const start = (await screen.findByRole("button", { name: "Start setup" })) as HTMLButtonElement;
     // The model as imported blocks; the current preparation, once read, does not.
-    await vi.waitFor(() => expect(start.disabled).toBe(false));
+    await waitFor(() => expect(start.disabled).toBe(false));
     fireEvent.click(ribbon().getByRole("button", { name: "Check geometry" }));
     const panel = within(await screen.findByRole("region", { name: "Check geometry" }));
     expect(panel.getByRole("status").textContent).toMatch(/set up on Preparation 2 · Leave loose faces out, the current preparation/);
@@ -5146,7 +5308,7 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     expect(panel.getByText(/loose faces? (is|are) left out by Preparation 2 · Leave loose faces out, the current preparation/)).toBeTruthy();
     expect(panel.queryByRole("button", { name: "Leave the loose faces out" })).toBeNull();
     fireEvent.click(tree().getByRole("button", { name: "Start setup" }));
-    await vi.waitFor(() => expect(created).toEqual([{ geometryId: "g1", name: "Static structural", preparationId: "prep-2" }]));
+    await waitFor(() => expect(created).toEqual([{ geometryId: "g1", name: "Static structural", preparationId: "prep-2" }]));
   });
 
   it("builds Leave loose faces out on the current preparation while no simulation is open, and names the rows it checks (M20.22)", async () => {
@@ -5179,7 +5341,7 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     await screen.findByRole("button", { name: "Start setup" });
     fireEvent.click(ribbon().getByRole("button", { name: "Check geometry" }));
     const panel = within(await screen.findByRole("region", { name: "Check geometry" }));
-    await vi.waitFor(() => expect(panel.getByRole("status").textContent).toMatch(/set up on Preparation 2/));
+    await waitFor(() => expect(panel.getByRole("status").textContent).toMatch(/set up on Preparation 2/));
     expect(panel.getByRole("status").textContent).toBe(
       "New simulations are set up on Preparation 2 · Suppress body, the current preparation. Its check found an error (open sheet or free edges), which stops a simulation. The rows below check Preparation 1 · As imported.",
     );
@@ -5229,22 +5391,22 @@ describe("the geometry check in the workbench (M20.10a)", () => {
 
     fireEvent.click(ribbon().getByRole("button", { name: "Split by plane" }));
     const split = within(await screen.findByRole("region", { name: "Split by plane" }));
-    await vi.waitFor(() => expect(split.getByText(onCurrent).textContent).toMatch(/, so choose the body here by name\.$/));
+    await waitFor(() => expect(split.getByText(onCurrent).textContent).toMatch(/, so choose the body here by name\.$/));
     expect(within(split.getByLabelText("Body")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a body", "Plate", "Lug"]);
 
     fireEvent.click(ribbon().getByRole("button", { name: "Imprint" }));
     const imprint = within(await screen.findByRole("region", { name: "Imprint" }));
-    await vi.waitFor(() => expect(imprint.getByText(onCurrent)).toBeTruthy());
+    await waitFor(() => expect(imprint.getByText(onCurrent)).toBeTruthy());
 
     fireEvent.click(ribbon().getByRole("button", { name: "Suppress body" }));
     const hide = within(await screen.findByRole("region", { name: "Suppress body" }));
-    await vi.waitFor(() => expect(hide.getByText(onCurrent).textContent).toMatch(/, so choose the bodies here by name\.$/));
+    await waitFor(() => expect(hide.getByText(onCurrent).textContent).toMatch(/, so choose the bodies here by name\.$/));
     // Nothing picked in the viewer is taken: its tags are another model's.
     expect((hide.getByRole("button", { name: "Use the selected body" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(hide.getByRole("checkbox", { name: "Lug" }));
     fireEvent.click(hide.getByRole("button", { name: "Apply" }));
     // The step already made is kept, and the new one is added after it.
-    await vi.waitFor(() => expect(applied).toHaveLength(1));
+    await waitFor(() => expect(applied).toHaveLength(1));
     const steps = (applied[0] as { recipe: { steps: { kind: string; bodies: { fingerprint: unknown }[] }[] } }).recipe.steps;
     expect(steps.map((step) => step.kind)).toEqual(["suppress_body", "suppress_body"]);
     expect(steps[0]).toEqual(suppress);
@@ -5281,13 +5443,13 @@ describe("preparations in the workbench (M20.10b)", () => {
     // The list never answers: the viewer must not fall back on the import's faces meanwhile.
     const fetchMock = serve(prep2(() => new Promise<Reply>(() => {})));
     render(<App />);
-    await vi.waitFor(() => expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/display")).toBe(true));
+    await waitFor(() => expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/display")).toBe(true));
     expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/topology")).toBe(true);
   });
 
   it("draws a simulation's own preparation when the list of preparations cannot be read", async () => {
     const fetchMock = serve(prep2({ status: 500, json: { error: "The database is not answering." } }));
     render(<App />);
-    await vi.waitFor(() => expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/display")).toBe(true));
+    await waitFor(() => expect(read(fetchMock, "GET /api/geometries/g1/preparations/prep-2/display")).toBe(true));
   });
 });

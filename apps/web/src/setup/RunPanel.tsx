@@ -32,9 +32,11 @@
 
 import {
   atStopCeiling,
+  BODIES_NOT_COUNTED_WORDS,
   DEFAULT_STOP_MULTIPLIER,
   type ElementOrder,
   frozenRunSolver,
+  heldBodiesSentence,
   ITERATIVE_ACCURACY_NOTE,
   isIterative,
   limitMemoryText,
@@ -45,6 +47,13 @@ import {
   meshSizeText,
   type JobWait,
   type MeshGateRule,
+  type MeshWarningsHeld,
+  WARNED_BODY_SHARE_WORDS,
+  WARNED_SHARE_WORDS,
+  type WarnedBody,
+  warnedBodyName,
+  warnedBodyPercent,
+  warnedSharePercent,
   type RunFailure,
   type RunKind,
   type RunFileName,
@@ -179,22 +188,65 @@ export interface RunBlocker {
   item: string | null;
 }
 
-/** The warned rows of a mesh's quality gate, and whether the user has acknowledged them (M20.9a). */
+/**
+ * The warned rows of a mesh's quality gate before a run (M20.9a), how many of the mesh's elements
+ * they count, and, where the run asks for it, why and whether the user has acknowledged them
+ * (M20.35, M20.36).
+ */
 export interface MeshWarnings {
   rows: readonly MeshGateRule[];
+  /** The elements outside a warning limit, and the elements of the mesh (null when not known). */
+  warned: number;
+  elements: number | null;
+  /**
+   * Why the run waits for the acknowledgement (meshWarningsHeld: more than the share of SPEC 4.3 of
+   * the mesh, or of one body, is warned), or null when it does not.
+   */
+  held: MeshWarningsHeld | null;
+  /** Each body's warned elements where the mesh counts them (warnedBodies), for the words. */
+  bodies: readonly WarnedBody[] | null;
+  /** The bodies' names (bodyLabels). */
+  labels: ReadonlyMap<number, string>;
   acknowledged: boolean;
   onAcknowledge: (acknowledged: boolean) => void;
 }
 
 /**
- * The warnings of the mesh's quality gate above the Run button (SPEC 4.3, 4.11; M20.9a): each warned
- * row with its count, and the box that acknowledges them, which the run records. They describe the
- * mesh, never the design.
+ * Why the run waits, in words ending in what it waits for: "That is more than 0.2 % of the mesh, so
+ * the run waits for you to tick this box.", with the bodies that hold it named (M20.36).
+ */
+function heldWords(held: MeshWarningsHeld, labels: ReadonlyMap<number, string>): string {
+  const reasons = [
+    held.mesh ? `That is more than ${WARNED_SHARE_WORDS} of the mesh.` : null,
+    held.bodies.length > 0 ? heldBodiesSentence(held.bodies, labels) : null,
+    held.bodiesUnknown && !held.mesh ? BODIES_NOT_COUNTED_WORDS : null,
+  ].filter((r) => r !== null);
+  return `${reasons.join(" ").replace(/\.$/, "")}, so the run waits for you to tick this box.`;
+}
+
+/**
+ * The warnings of the mesh's quality gate above the Run button (SPEC 4.3, 4.11; M20.9a): how many of
+ * the mesh's elements are outside a warning limit and each warned row with its count. When they are
+ * more than the share a run takes without asking, of the mesh (M20.35, ADR-265) or of one body
+ * (M20.36, ADR-266), why, and the box that acknowledges them, which the run records; else a line that
+ * says the run does not wait, naming the body with the largest share where the mesh has several.
+ * They describe the mesh, never the design.
  */
 function MeshWarningsBox({ warnings }: { warnings: MeshWarnings }) {
+  const count = warnings.warned.toLocaleString("en");
+  const about =
+    warnings.elements === null
+      ? `${count} of its elements`
+      : `${count} of its ${warnings.elements.toLocaleString("en")} elements (${warnedSharePercent(warnings.warned, warnings.elements)})`;
+  const held = warnings.held;
+  const many = warnings.bodies !== null && warnings.bodies.length > 1;
+  // The body with the largest share of warned elements, said when no body holds the run.
+  const most = many
+    ? [...(warnings.bodies ?? [])].filter((b) => b.warned > 0).sort((a, b) => b.warned / b.elements - a.warned / a.elements)[0]
+    : undefined;
   return (
     <section className="run-mesh-warnings" aria-label="Mesh quality warnings">
-      <p className="field-hint">The mesh&apos;s quality gate warns about some of its elements:</p>
+      <p className="field-hint">The mesh&apos;s quality gate warns about {about}:</p>
       <ul className="setup-notes">
         {warnings.rows.map((row) => (
           <li key={row.id}>
@@ -202,10 +254,25 @@ function MeshWarningsBox({ warnings }: { warnings: MeshWarnings }) {
           </li>
         ))}
       </ul>
-      <label className="checkbox">
-        <input type="checkbox" checked={warnings.acknowledged} onChange={(e) => warnings.onAcknowledge(e.target.checked)} />
-        I have read these warnings and run on this mesh anyway. The run records it.
-      </label>
+      {held !== null ? (
+        <>
+          <p className="field-hint">{heldWords(held, warnings.labels)}</p>
+          <label className="checkbox">
+            <input type="checkbox" checked={warnings.acknowledged} onChange={(e) => warnings.onAcknowledge(e.target.checked)} />
+            I have read these warnings and run on this mesh anyway. The run records it.
+          </label>
+        </>
+      ) : (
+        <p className="field-hint">
+          That is not more than {WARNED_SHARE_WORDS} of the mesh
+          {many
+            ? `, and no body has more than ${WARNED_BODY_SHARE_WORDS} of its elements warned${
+                most === undefined ? "" : ` (the most, ${warnedBodyName(most.tag, warnings.labels)}: ${most.warned.toLocaleString("en")} of its ${most.elements.toLocaleString("en")}, ${warnedBodyPercent(most)})`
+              }`
+            : ""}
+          , so the run does not wait for a tick. The run&apos;s report counts these elements, and the Quality tab shows where they are.
+        </p>
+      )}
     </section>
   );
 }
@@ -1206,7 +1273,7 @@ export function SimulationControlPanel({
   solving: boolean;
   /** What stops the simulation from being run now; empty when it can be run. */
   blockers: readonly RunBlocker[];
-  /** The warned rows of the mesh's quality gate and their acknowledgement; null when it does not warn (M20.9a). */
+  /** The warned rows of the mesh's quality gate and, where a run asks for it, their acknowledgement; null when it does not warn (M20.9a, M20.35). */
   meshWarnings?: MeshWarnings | null;
   /** Warnings about the mesh the run would use that do not stop it (M20.29). */
   warnings?: readonly RunWarning[];

@@ -71,9 +71,10 @@ export async function saveWithEnter(page: Page): Promise<void> {
 }
 
 /**
- * The Solver panel's Run button once it can be pressed. When the mesh's quality gate warns (SPEC
- * 4.11, M20.9a, ADR-232), the panel lists the warned rows with a box that acknowledges them, and Run
- * waits for it: this ticks it, as a user who has read them does. A mesh that passes has no box.
+ * The Solver panel's Run button once it can be pressed. When the mesh's quality gate warns about
+ * more than 0.2 percent of the mesh's elements (SPEC 4.3, 4.11; M20.9a, ADR-232; M20.35, ADR-265),
+ * the panel lists the warned rows with a box that acknowledges them, and Run waits for it: this
+ * ticks it, as a user who has read them does. A mesh that passes, or warns about fewer, has no box.
  */
 export async function readyToRun(solver: Locator, timeout = 60_000): Promise<Locator> {
   const run = solver.getByRole("button", { name: /^Run( again)?$/ });

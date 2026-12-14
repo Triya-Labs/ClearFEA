@@ -233,7 +233,8 @@ describe("the mesh's quality gate grades the mesh, never the design (M20.9a)", (
   });
 
   it("says pass or fail in its messages only of the mesh", () => {
-    for (const message of [meshGateProblem(quality("fail"), false), meshGateProblem(quality("warn"), false)]) {
+    // One warned element of 100 is above the share a run takes without asking (M20.35), so both messages are written.
+    for (const message of [meshGateProblem(quality("fail"), 100, false), meshGateProblem(quality("warn"), 100, false)]) {
       expect(message).not.toBeNull();
       for (const sentence of (message ?? "").split(/(?<=\.) /)) {
         if (VERDICTS.test(sentence)) expect(sentence).toMatch(/^The mesh\b/);
@@ -242,7 +243,11 @@ describe("the mesh's quality gate grades the mesh, never the design (M20.9a)", (
     }
   });
 
-  it("finds no verdict word in the warnings beside the Run button", () => {
+  for (const [held, needed] of [
+    ["mesh", true],
+    ["body", true],
+    ["none", false],
+  ] as const) it(`finds no verdict word in the warnings beside the Run button${held === "body" ? ", held by one body" : needed ? "" : ", where the run does not wait for a tick"}`, () => {
     const { container } = render(
       createElement(SimulationControlPanel, {
         currentSpec: {
@@ -259,7 +264,27 @@ describe("the mesh's quality gate grades the mesh, never the design (M20.9a)", (
         hasRun: false,
         solving: false,
         blockers: [],
-        meshWarnings: { rows: quality("warn").gate?.rules.filter((r) => r.count > 0) ?? [], acknowledged: false, onAcknowledge: () => {} },
+        meshWarnings: {
+          rows: quality("warn").gate?.rules.filter((r) => r.count > 0) ?? [],
+          warned: held === "mesh" ? 12 : 1,
+          elements: 4000,
+          held:
+            held === "mesh"
+              ? { mesh: true, bodies: [], bodiesUnknown: false }
+              : held === "body"
+                ? { mesh: false, bodies: [{ tag: 2, warned: 1, elements: 10 }], bodiesUnknown: false }
+                : null,
+          bodies: [
+            { tag: 1, warned: held === "mesh" ? 12 : 0, elements: 3990 },
+            { tag: 2, warned: held === "body" ? 1 : 0, elements: 10 },
+          ],
+          labels: new Map([
+            [1, "Block"],
+            [2, "Pad"],
+          ]),
+          acknowledged: false,
+          onAcknowledge: () => {},
+        },
         onOpen: () => {},
         estimate: { kind: "none" },
         solver: "pastix",
@@ -270,6 +295,7 @@ describe("the mesh's quality gate grades the mesh, never the design (M20.9a)", (
       }),
     );
     expect(container.textContent).toContain("Smallest face angle below 5 degrees: 1 element");
+    expect(container.textContent).toContain(needed ? "so the run waits for you to tick this box" : "so the run does not wait for a tick");
     expect(container.textContent?.match(VERDICTS) ?? []).toEqual([]);
   });
 });

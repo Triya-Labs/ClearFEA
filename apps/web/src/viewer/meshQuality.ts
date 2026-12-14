@@ -7,6 +7,14 @@
 // here measures an element again. Pure.
 
 import type { MeshGateRuleId, MeshMetric, MeshMetricName, MeshQuality } from "@clearfea/spec";
+import {
+  BODIES_NOT_COUNTED_WORDS,
+  heldBodiesSentence,
+  meshWarningsHeld,
+  WARNED_BODY_SHARE_WORDS,
+  WARNED_SHARE_WORDS,
+  warnedSharePercent,
+} from "@clearfea/spec";
 import type { VolumeMesh } from "./section";
 import { fromSi } from "../units/convert";
 
@@ -163,7 +171,7 @@ export type MetricInfo = {
   higherBetter: boolean;
   /** "angle" in degrees, "volume" in m³ (shown in the project's unit), else none. */
   kind: "ratio" | "angle" | "volume";
-  /** Rows that block a run and rows that need acknowledgement, on this metric. */
+  /** Rows that block a run and rows of the warning limits, on this metric. */
   blocking: readonly MeshGateRuleId[];
   warning: readonly MeshGateRuleId[];
 };
@@ -186,7 +194,7 @@ export const METRICS: Readonly<Record<MeshMetricName, MetricInfo>> = {
 export type MetricRow = {
   metric: MeshMetric;
   info: MetricInfo;
-  /** Percent of the shape's elements outside a limit of this metric that needs acknowledgement, or that blocks a run; null when the metric has no such limit, or the share cannot be told. */
+  /** Percent of the shape's elements outside a warning limit of this metric, or outside one that blocks a run; null when the metric has no such limit, or the share cannot be told. */
   warned: number | null;
   failed: number | null;
 };
@@ -274,8 +282,17 @@ export function colourRange(summary: Pick<MeshQuality, "metrics">, metric: MeshM
   return [Math.min(...of.map((m) => m.range[0] ?? 0)), Math.max(...of.map((m) => m.range[1] ?? 1))];
 }
 
-/** How a whole mesh is graded, in words about the mesh (no verdict word: CLAUDE.md). */
-export function gateWords(gate: MeshQuality["gate"]): { level: "clear" | "warned" | "failed" | "unknown"; text: string } {
+/**
+ * How a whole mesh is graded, in words about the mesh (no verdict word: CLAUDE.md). With the mesh's
+ * element count and its bodies, a warned mesh's words also give the warned share and say whether a
+ * run asks for an acknowledgement, and why: more than a share of the mesh, or of one body, is warned
+ * (SPEC 4.3; M20.35, ADR-265; M20.36, ADR-266). A badge, which has no room for it, leaves it out.
+ * `labels` names the bodies (bodyLabels); without them, by tag.
+ */
+export function gateWords(
+  gate: MeshQuality["gate"],
+  mesh?: { elementCount: number | null; bodies: MeshQuality["bodies"]; labels?: ReadonlyMap<number, string> },
+): { level: "clear" | "warned" | "failed" | "unknown"; text: string } {
   if (gate === undefined) return { level: "unknown", text: "This mesh was made before mesh quality was graded. Generate it again to grade it." };
   const n = (count: number) => `${count.toLocaleString("en-US")} ${count === 1 ? "element" : "elements"}`;
   if (gate.verdict === "fail") {
@@ -283,7 +300,24 @@ export function gateWords(gate: MeshQuality["gate"]): { level: "clear" | "warned
     const parts = [gate.failedElements > 0 ? `${n(gate.failedElements)} outside the limits that block a run` : null, nodes > 0 ? `${nodes} nodes duplicate or free` : null];
     return { level: "failed", text: `${parts.filter((p) => p !== null).join(" and ")}: the mesh cannot be solved.` };
   }
-  if (gate.verdict === "warn") return { level: "warned", text: `${n(gate.warnedElements)} outside the warning limits. A run asks you to acknowledge them.` };
+  if (gate.verdict === "warn") {
+    const outside = `${n(gate.warnedElements)} outside the warning limits`;
+    const elementCount = mesh?.elementCount;
+    if (mesh === undefined || elementCount === undefined || elementCount === null || !(elementCount > 0)) return { level: "warned", text: `${outside}.` };
+    const share = `${outside}, ${warnedSharePercent(gate.warnedElements, elementCount)} of the mesh`;
+    const held = meshWarningsHeld({ gate, bodies: mesh.bodies }, elementCount);
+    if (held === null) {
+      return {
+        level: "warned",
+        text: `${share}. A run starts without asking: it asks above ${WARNED_SHARE_WORDS} of the mesh or ${WARNED_BODY_SHARE_WORDS} of one body.`,
+      };
+    }
+    const why = [
+      held.bodies.length > 0 ? heldBodiesSentence(held.bodies, mesh.labels) : null,
+      held.bodiesUnknown && !held.mesh ? BODIES_NOT_COUNTED_WORDS : null,
+    ].filter((w) => w !== null);
+    return { level: "warned", text: `${share}. ${why.map((w) => `${w} `).join("")}A run asks you to acknowledge them.` };
+  }
   return { level: "clear", text: "No element outside the mesh quality limits." };
 }
 

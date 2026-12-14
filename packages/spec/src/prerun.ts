@@ -57,7 +57,7 @@ export function movesByDisplacement(spec: SimulationSpec): boolean {
 }
 
 /** A body as messages name it after "Body": its part name in quotes, or its tag (M4.1). */
-function bodyName(tag: number, labels: Map<number, string>): string {
+function bodyName(tag: number, labels: ReadonlyMap<number, string>): string {
   const label = labels.get(tag);
   return label === undefined || label === `Body ${tag}` ? `${tag}` : `"${label}"`;
 }
@@ -528,27 +528,227 @@ export function gateRows(quality: MeshQuality | null | undefined, level: MeshGat
 }
 
 /**
- * The mesh's quality gate before a run (SPEC 4.3, 4.11 and 10.5 row 11; M20.9a, ADR-232): null when
- * the run may start on the mesh, else why not. A mesh whose verdict is fail refuses every run and
- * names the rows that failed; one whose verdict is warn refuses a run until its user acknowledges
- * the warned rows. A mesh made before the gate has no verdict and is not held by it. The verdict is
- * about the mesh, never the design. The API refuses with this text and the browser shows it beside
- * the Run button.
+ * The share of a mesh's elements outside a warning limit above which a run waits for its user's
+ * acknowledgement (SPEC 4.3; M20.35, ADR-265): 0.2 percent. At or below it the warned elements are
+ * counted and shown as before, and the run starts without the acknowledgement.
  */
-export function meshGateProblem(quality: MeshQuality | null | undefined, acknowledged: boolean): string | null {
-  const verdict = quality?.gate?.verdict;
-  if (verdict === "fail") {
+export const WARNED_SHARE_ACKNOWLEDGED = 0.002;
+/** The same share as whole elements in a thousand, which the rule compares by. */
+const WARNED_IN_A_THOUSAND = 2;
+
+/** A percentage to so many significant digits, as the messages write it: "0.012 %", "2.7 %", "100 %". */
+function percentWords(percent: number, digits: number): string {
+  return `${Number(percent.toPrecision(digits)).toString()} %`;
+}
+
+/** The share a run takes without asking, as the messages write it: "0.2 %". */
+export const WARNED_SHARE_WORDS = percentWords(WARNED_SHARE_ACKNOWLEDGED * 100, 2);
+
+/**
+ * The share of a mesh's elements that are warned, as the messages write it: a percentage to two
+ * significant digits ("0.012 %", "0.36 %", "2.7 %"), and to as many more as it takes to read above
+ * the share a run asks from when it is above it (43 of 21,000 is "0.205 %", never "0.2 %"). A share
+ * that would round to nothing is "under 0.001 %".
+ */
+export function warnedSharePercent(warned: number, elementCount: number): string {
+  if (!(elementCount > 0) || warned <= 0) return "0 %";
+  const percent = (warned / elementCount) * 100;
+  if (percent < 0.001) return "under 0.001 %";
+  const above = warned * 1000 > elementCount * WARNED_IN_A_THOUSAND;
+  for (let digits = 2; digits < 9; digits++) {
+    const words = percentWords(percent, digits);
+    if (!above || words !== WARNED_SHARE_WORDS) return words;
+  }
+  return percentWords(percent, 9);
+}
+
+/**
+ * The share of one body's elements outside a warning limit above which a run waits for its user's
+ * acknowledgement, whatever the share of the whole mesh (SPEC 4.3; M20.36, ADR-266): 5 percent.
+ * A share of the whole mesh cannot see one small body of an assembly warned through and through
+ * (a thin pad with all 42 of its elements warned is 0.17 percent of its mesh); this one does.
+ */
+export const WARNED_BODY_SHARE_ACKNOWLEDGED = 0.05;
+/** The same share as whole elements in a hundred, which the rule compares by. */
+const WARNED_BODY_IN_A_HUNDRED = 5;
+/** The body share as the messages write it: "5 %". */
+export const WARNED_BODY_SHARE_WORDS = percentWords(WARNED_BODY_SHARE_ACKNOWLEDGED * 100, 2);
+
+/** A body of a mesh with its warned elements and its elements (M20.36). */
+export interface WarnedBody {
+  tag: number;
+  warned: number;
+  elements: number;
+}
+
+/**
+ * Why a run on a WARN mesh waits for its user's acknowledgement (SPEC 4.3; M20.35, ADR-265;
+ * M20.36, ADR-266). `mesh`: more than WARNED_SHARE_ACKNOWLEDGED of the mesh's elements are warned,
+ * or the share cannot be told. `bodies`: the bodies more than WARNED_BODY_SHARE_ACKNOWLEDGED of
+ * whose own elements are warned, the largest share first. `bodiesUnknown`: the mesh has more than
+ * one body, or does not list its bodies, and does not count each body's warned elements (a mesh
+ * made before M20.36), so a body's share cannot be told.
+ */
+export interface MeshWarningsHeld {
+  mesh: boolean;
+  bodies: WarnedBody[];
+  bodiesUnknown: boolean;
+}
+
+/** A share compared in whole numbers: more than `inA` in `per` of `elements`. */
+function moreThan(warned: number, elements: number, inA: number, per: number): boolean {
+  return warned * per > elements * inA;
+}
+
+/**
+ * Each body of the mesh with its warned elements, as far as the record tells them: null when the
+ * mesh lists no bodies, or has more than one and does not count each one's warned elements. A mesh
+ * of one body counts its body's warned elements in the gate's, recorded per body or not.
+ */
+export function warnedBodies(quality: Pick<MeshQuality, "gate" | "bodies"> | null | undefined): WarnedBody[] | null {
+  const gate = quality?.gate;
+  const bodies = quality?.bodies;
+  if (gate === undefined || bodies === undefined || bodies.length === 0) return null;
+  const [only] = bodies;
+  if (bodies.length === 1 && only !== undefined) {
+    return [{ tag: only.tag, warned: only.warnedElements ?? gate.warnedElements, elements: only.elements }];
+  }
+  if (bodies.some((b) => b.warnedElements === undefined || !Number.isFinite(b.warnedElements))) return null;
+  return bodies.map((b) => ({ tag: b.tag, warned: b.warnedElements ?? 0, elements: b.elements }));
+}
+
+/**
+ * Whether, and why, a run on the mesh waits for its user's acknowledgement of the warned elements
+ * (SPEC 4.3; M20.35, ADR-265; M20.36, ADR-266): null when it does not. It waits when the mesh's
+ * verdict is warn and more than WARNED_SHARE_ACKNOWLEDGED of the mesh's elements, or more than
+ * WARNED_BODY_SHARE_ACKNOWLEDGED of one body's, are outside a warning limit. What cannot be told
+ * holds the run: a warned mesh whose element count is not known, or whose record's warned count is
+ * not a number, and one of more than one body that does not count each body's warned elements (or
+ * lists no bodies). The counts are compared in whole elements, so a mesh or a body exactly at its
+ * share is not held on any machine.
+ */
+export function meshWarningsHeld(
+  quality: Pick<MeshQuality, "gate" | "bodies"> | null | undefined,
+  elementCount: number | null | undefined,
+): MeshWarningsHeld | null {
+  const gate = quality?.gate;
+  if (gate === undefined || gate.verdict !== "warn") return null;
+  // A damaged record, whose warned count is not a number, is held as an unknown element count is.
+  const mesh =
+    !Number.isFinite(gate.warnedElements) ||
+    elementCount === null ||
+    elementCount === undefined ||
+    !(elementCount > 0) ||
+    moreThan(gate.warnedElements, elementCount, WARNED_IN_A_THOUSAND, 1000);
+  const counted = warnedBodies(quality);
+  const bodies = (counted ?? [])
+    .filter((b) => b.elements > 0 && moreThan(b.warned, b.elements, WARNED_BODY_IN_A_HUNDRED, 100))
+    .sort((a, b) => b.warned / b.elements - a.warned / a.elements || a.tag - b.tag);
+  const bodiesUnknown = counted === null;
+  return mesh || bodies.length > 0 || bodiesUnknown ? { mesh, bodies, bodiesUnknown } : null;
+}
+
+/**
+ * Whether a run on the mesh waits for its user's acknowledgement of the warned elements: by the
+ * share of the mesh or of one body (meshWarningsHeld; M20.35, ADR-265; M20.36, ADR-266).
+ */
+export function meshWarningsNeedAcknowledgement(
+  quality: Pick<MeshQuality, "gate" | "bodies"> | null | undefined,
+  elementCount: number | null | undefined,
+): boolean {
+  return meshWarningsHeld(quality, elementCount) !== null;
+}
+
+/** A body's share of warned elements as the messages write it: "100 %", "17 %", "5.1 %". */
+export function warnedBodyPercent(body: WarnedBody): string {
+  return percentWords((body.warned / body.elements) * 100, 2);
+}
+
+/**
+ * The bodies a run waits on, in one sentence (M20.36): 'Body "Pad" has 42 of its 42 elements
+ * outside a warning limit (100 %), more than 5 % of the body.', or for several, each with its
+ * count, up to `most` and the rest counted. `labels` names the bodies (bodyLabels); without them,
+ * by tag.
+ */
+export function heldBodiesSentence(bodies: readonly WarnedBody[], labels?: ReadonlyMap<number, string>, most = 3): string {
+  const name = (b: WarnedBody) => bodyName(b.tag, labels ?? new Map());
+  const count = (n: number) => n.toLocaleString("en");
+  const [first] = bodies;
+  if (bodies.length === 1 && first !== undefined) {
+    const b = first;
+    return (
+      `Body ${name(b)} has ${count(b.warned)} of its ${count(b.elements)} elements outside a warning limit ` +
+      `(${warnedBodyPercent(b)}), more than ${WARNED_BODY_SHARE_WORDS} of the body.`
+    );
+  }
+  const shown = bodies.slice(0, most).map((b) => `body ${name(b)} (${count(b.warned)} of its ${count(b.elements)} elements, ${warnedBodyPercent(b)})`);
+  const rest = bodies.length - shown.length;
+  const items = rest > 0 ? [...shown, `${rest} more ${rest === 1 ? "body" : "bodies"}`] : shown;
+  const list = `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)} each have more than ${WARNED_BODY_SHARE_WORDS} of their elements outside a warning limit.`;
+}
+
+/** A body as the words of the warned-share rule name it (M20.36): `body "Pad"`, or `body 2` unnamed. */
+export function warnedBodyName(tag: number, labels?: ReadonlyMap<number, string>): string {
+  return `body ${bodyName(tag, labels ?? new Map())}`;
+}
+
+/**
+ * Why a run waits on a mesh made before warned elements were counted body by body (M20.36): said
+ * only when nothing else holds it. Generating the mesh again counts them, so that is the way out it
+ * names; refining would not tell more.
+ */
+export const BODIES_NOT_COUNTED_WORDS =
+  "The mesh was made before ClearFEA counted warned elements body by body, and whether one of its bodies has more than " +
+  `${WARNED_BODY_SHARE_WORDS} of its elements warned cannot be told until the mesh is generated again.`;
+
+/**
+ * The mesh's quality gate before a run (SPEC 4.3, 4.11 and 10.5 row 11; M20.9a, ADR-232; M20.35,
+ * ADR-265; M20.36, ADR-266): null when the run may start on the mesh, else why not. A mesh whose
+ * verdict is fail refuses every run and names the rows that failed; one whose verdict is warn
+ * refuses a run until its user acknowledges the warned rows, when more than
+ * WARNED_SHARE_ACKNOWLEDGED of its elements, or more than WARNED_BODY_SHARE_ACKNOWLEDGED of one
+ * body's, are warned (meshWarningsHeld). A mesh made before the gate has no verdict and is not held
+ * by it. The verdict is about the mesh, never the design. The API refuses with this text and the
+ * browser shows it beside the Run button. `labels` names the bodies (bodyLabels); without them, by
+ * tag.
+ */
+export function meshGateProblem(
+  quality: MeshQuality | null | undefined,
+  elementCount: number | null | undefined,
+  acknowledged: boolean,
+  labels?: ReadonlyMap<number, string>,
+): string | null {
+  const gate = quality?.gate;
+  if (gate?.verdict === "fail") {
     const rows = gateRows(quality, "fail").map(gateRow).join("; ");
     return (
       `The mesh fails its quality gate, so it cannot be solved (${rows}). ` +
       "Refine the mesh where these are, with a smaller size there or a smaller global size, and mesh again."
     );
   }
-  if (verdict === "warn" && !acknowledged) {
+  const held = gate === undefined || acknowledged ? null : meshWarningsHeld(quality, elementCount);
+  if (gate !== undefined && held !== null) {
     const rows = gateRows(quality, "warn").map(gateRow).join("; ");
+    const known = Number.isFinite(gate.warnedElements) && elementCount !== null && elementCount !== undefined && elementCount > 0;
+    const whole = !Number.isFinite(gate.warnedElements)
+      ? "some of its elements"
+      : !known
+        ? `${gate.warnedElements.toLocaleString("en")} of its elements`
+        : `${gate.warnedElements.toLocaleString("en")} of its ${(elementCount as number).toLocaleString("en")} elements, ` +
+          `${warnedSharePercent(gate.warnedElements, elementCount as number)}` +
+          (held.mesh ? `, which is more than ${WARNED_SHARE_WORDS}` : "");
+    const why = [
+      held.bodies.length > 0 ? heldBodiesSentence(held.bodies, labels) : null,
+      held.bodiesUnknown && !held.mesh ? BODIES_NOT_COUNTED_WORDS : null,
+    ].filter((w) => w !== null);
+    // Held only because its bodies were not counted: meshing again is what counts them.
+    const uncountedOnly = !held.mesh && held.bodies.length === 0;
     return (
-      `The mesh's quality gate warns (${rows}). ` +
-      "Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again."
+      `The mesh's quality gate warns about ${whole} (${rows}). ${why.map((w) => `${w} `).join("")}` +
+      (uncountedOnly
+        ? "Acknowledge the warnings to run on this mesh, or generate the mesh again."
+        : "Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.")
     );
   }
   return null;
