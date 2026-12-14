@@ -16,7 +16,9 @@ is verified against it (`handover.py`), and then:
 A prepare job (M20.3b, ADR-221) runs the same child on its prepared model (``model.brep``):
 ``clearfea.json`` then carries ``prepared``, the body names and healing record of the child that
 applied the recipe, and the STEP file whose own facts (tolerance, loose faces, validation
-properties) the check reports. An import whose reading imprinted touching bodies (M20.26,
+properties) the check reports. An import (``import`` in ``clearfea.json``) is refused when the
+file holds a solid the kernel could not read, since the model would be missing that body with
+nothing to show for it (M20.33, ADR-262). An import whose reading imprinted touching bodies (M20.26,
 ADR-253) is finished the same way, on the imprinted model, with the file's NS_ names on the
 faces they became; ``imprint`` in ``clearfea.json`` is what the reading did, written into
 ``topology.json`` for every later reading of the file to repeat.
@@ -73,6 +75,23 @@ class Failure(Exception):
         self.category = category
         self.cause = cause
         self.message = message
+
+
+def unread_words(declared: int, unread: int) -> str:
+    """What an import says of a file that declares a solid the kernel did not read (M20.33,
+    ADR-262): how many of how many, and what to do. The model without them is never offered."""
+    if declared == 1:
+        counted = "The solid body the file declares could not be read"
+    elif unread == 1:
+        counted = f"One of the {declared} solid bodies the file declares could not be read"
+    else:
+        counted = f"{unread} of the {declared} solid bodies the file declares could not be read"
+    return (
+        f"{counted}: something it is made of is broken or is not what the file says it is, or "
+        "the file no longer says where it belongs. ClearFEA does not import a model with a body "
+        "left out. The file may have been damaged when it was saved or sent; export it again "
+        "from your CAD system, and if the same happens, check that body there."
+    )
 
 
 def _parallel(a: list[float], b: list[float]) -> float:
@@ -236,6 +255,7 @@ def finish(job_dir: Path) -> dict[str, Any]:
                 float(prepared["facts_scale"]),
                 changed=bool(prepared["changed"]),
                 loose_left_out=bool(prepared.get("loose_left_out")),
+                whole=bool(ours.get("import")),
             )
             topo.healing = Healing(
                 options=options,
@@ -244,7 +264,9 @@ def finish(job_dir: Path) -> dict[str, Any]:
             )
         else:
             facts = kernel_facts.read(
-                Path(engine_input["source_path"]), float(report["scale_applied"])
+                Path(engine_input["source_path"]),
+                float(report["scale_applied"]),
+                whole=bool(ours.get("import")),
             )
             topo.healing = checks.healing_record(
                 options,
@@ -252,6 +274,12 @@ def finish(job_dir: Path) -> dict[str, Any]:
                 checks.counts(
                     {"bodies": topo.bodies, "faces": topo.faces, "edges": topo.edges or []}
                 ),
+            )
+        if facts.solids_unread:
+            raise Failure(
+                "user_fault",
+                "step_unreadable",
+                unread_words(facts.solids_declared, facts.solids_unread),
             )
         # The engine's report of a prepared model numbers it as the model's own tags.
         topo.check = checks.check_report(report, facts, topo.healing, own_tags=bool(prepared))

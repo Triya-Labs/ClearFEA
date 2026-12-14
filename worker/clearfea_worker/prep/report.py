@@ -100,6 +100,10 @@ class KernelFacts:
     #: Whether a prepare job's recipe leaves the file's loose faces out (M20.22, ADR-243): the
     #: open sheet then notes them and blocks on them no more.
     loose_left_out: bool = False
+    #: At an import (M20.33, ADR-262): the solids the file declares, and how many of them the
+    #: kernel did not read. An import that would leave one out is refused.
+    solids_declared: int = 0
+    solids_unread: int = 0
 
 
 def options_on(options: HealingOptions) -> bool:
