@@ -41,6 +41,11 @@ from typing import Any
 
 from .report import VALIDATION_LIMIT, KernelFacts, ValidationFinding
 
+#: The gap, in the kernel's millimetres, across which faces in no solid are sewn to see whether
+#: they close a volume together (`loose_kind`): the gap the import's check looks for
+#: (`importing.ENGINE_GAP_MM`). A wider gap only keeps more of them blocking, as before M20.38.
+SEWING_MM = 0.1
+
 #: Text that a STEP file declaring validation properties holds (ISO 10303 recommended practice:
 #: PROPERTY_DEFINITION('geometric validation property', ...)).
 VALIDATION_MARK = b"validation property"
@@ -65,7 +70,7 @@ def _tolerance(shape: Any) -> float:
     return float(ShapeAnalysis_ShapeTolerance().Tolerance(shape, 1, TopAbs_SHAPE))
 
 
-def _loose_faces(shape: Any) -> int:
+def _faces_in_no_solid(shape: Any) -> list[Any]:
     from mesh0_mesher.geometry_kernel import _ocp as K
     from mesh0_mesher.geometry_kernel import shapes
 
@@ -73,7 +78,11 @@ def _loose_faces(shape: Any) -> int:
     for solid in shapes.subshapes(shape, "body"):
         for face in shapes.subshapes(solid, "face"):
             in_solids.Add(face)
-    return sum(1 for face in shapes.subshapes(shape, "face") if not in_solids.Contains(face))
+    return [face for face in shapes.subshapes(shape, "face") if not in_solids.Contains(face)]
+
+
+def _loose_faces(shape: Any) -> int:
+    return len(_faces_in_no_solid(shape))
 
 
 def _properties(shape: Any) -> tuple[float, float, tuple[float, float, float], float]:
@@ -182,22 +191,36 @@ def loose_kind(shape: Any, text: str) -> str:
     - ``"open_solid"``: fewer different solids were read whole than the file's text declares, so
       a solid came out with its shell open and its faces are among them (OpenCASCADE hands such
       a solid over as a shell in no solid). They may be a body of the file.
-    - ``"closed_shell"``: a shell of them encloses a volume, as a solid's would: it may be a body
-      the file wrote as surfaces.
+    - ``"closed_shell"``: a shell of them encloses a volume, as a solid's would, or they do once
+      sewn together (a body written as several surfaces, or as faces that share no edge): it may
+      be a body the file wrote as surfaces.
     - ``"sheets"``: neither; open surfaces beside the solids, such as the construction and
       annotation surfaces exporters write as surface models. The import leaves them out.
     """
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Sewing
+
     from mesh0_mesher.geometry_kernel import _ocp as K
+    from mesh0_mesher.geometry_kernel import shapes
 
     from ..geometry.step_entities import declared_solids
+
+    def closes(shell: Any) -> bool:
+        closed = K.BRepCheck_Shell(K.as_shell(shell)).Closed(False)
+        return K.enum_name(closed) == "BRepCheck_NoError"
 
     solids, shells = _loose_shells(shape)
     if solids < declared_solids(text):
         return "open_solid"
-    for shell in shells:
-        closed = K.BRepCheck_Shell(K.as_shell(shell)).Closed(False)
-        if K.enum_name(closed) == "BRepCheck_NoError":
-            return "closed_shell"
+    if any(closes(shell) for shell in shells):
+        return "closed_shell"
+    # The faces of one body may stand in several shells, or in one shell whose faces share no
+    # edge: sewn together, as a user's CAD system would sew them, they close a volume.
+    sewing = BRepBuilderAPI_Sewing(SEWING_MM)
+    for face in _faces_in_no_solid(shape):
+        sewing.Add(face)
+    sewing.Perform()
+    if any(closes(shell) for shell in shapes.subshapes(sewing.SewedShape(), "shell")):
+        return "closed_shell"
     return "sheets"
 
 

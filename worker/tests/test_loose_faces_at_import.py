@@ -74,6 +74,30 @@ def _closed_shell(x: float) -> Any:
     return BRepPrimAPI_MakeBox(gp_Pnt(x, 0, 0), 30.0, 30.0, 30.0).Shell()
 
 
+def _cube_faces(x: float, own_edges: bool) -> list[Any]:
+    """The six faces of a 30 mm cube; ``own_edges``: each a copy that shares no edge."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+
+    from mesh0_mesher.geometry_kernel import _ocp as K
+    from mesh0_mesher.geometry_kernel import shapes
+
+    faces = shapes.subshapes(BRepPrimAPI_MakeBox(gp_Pnt(x, 0, 0), 30.0, 30.0, 30.0).Shell(), "face")
+    return [K.as_face(BRepBuilderAPI_Copy(f).Shape()) if own_edges else f for f in faces]
+
+
+def _shell_of(faces: list[Any]) -> Any:
+    from OCP.BRep import BRep_Builder
+    from OCP.TopoDS import TopoDS_Shell
+
+    builder, shell = BRep_Builder(), TopoDS_Shell()
+    builder.MakeShell(shell)
+    for face in faces:
+        builder.Add(shell, face)
+    return shell
+
+
 def _shell_left_open(text: str) -> str:
     """The first solid's shell without its last face, which the file still holds: a solid that
     the reader hands over as an open shell in no solid."""
@@ -96,6 +120,26 @@ def files(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
         ),
         "closed": _write(folder / "block-and-closed-shell.step", [_block(), _closed_shell(100.0)]),
         "block": _write(folder / "block.step", [_block()]),
+        # A body written as surfaces that close only together: a shell per face, two halves,
+        # and one shell whose faces share no edge (the second reading of M20.38).
+        "faces-apart": _write(
+            folder / "block-and-cube-faces.step",
+            [_block()] + [_shell_of([f]) for f in _cube_faces(100.0, False)],
+        ),
+        "halves": _write(
+            folder / "block-and-cube-halves.step",
+            [
+                _block(),
+                _shell_of(_cube_faces(100.0, False)[:3]),
+                _shell_of(_cube_faces(100.0, False)[3:]),
+            ],
+        ),
+        "unshared": _write(
+            folder / "block-and-unshared-cube.step", [_block(), _shell_of(_cube_faces(100.0, True))]
+        ),
+        "five-faces": _write(
+            folder / "block-and-open-box.step", [_block(), _shell_of(_cube_faces(100.0, False)[:5])]
+        ),
     }
     two = _write(folder / "two-blocks.step", [_block(), _block(100.0)])
     opened = folder / "two-blocks-one-open.step"
@@ -134,6 +178,24 @@ def test_open_surfaces_beside_solids_read_whole_are_sheets(files: dict[str, Path
 def test_a_shell_that_closes_a_volume_may_be_a_body(files: dict[str, Path]) -> None:
     facts = _facts(files["closed"])
     assert (facts.loose_faces, facts.loose_kind) == (6, "closed_shell")
+
+
+@pytest.mark.parametrize("name", ["faces-apart", "halves", "unshared"])
+def test_surfaces_that_close_a_volume_together_may_be_a_body(
+    files: dict[str, Path], name: str
+) -> None:
+    facts = _facts(files[name])
+    assert (facts.loose_faces, facts.loose_kind) == (6, "closed_shell")
+
+
+def test_the_faces_are_sewn_across_the_gap_the_import_s_check_looks_for() -> None:
+    assert kernel_facts.SEWING_MM == importing.ENGINE_GAP_MM
+
+
+def test_a_box_open_on_one_side_is_sheets(files: dict[str, Path]) -> None:
+    # What sewing leaves open is left out with the note: a known limit (ADR-268).
+    facts = _facts(files["five-faces"])
+    assert (facts.loose_faces, facts.loose_kind) == (5, "sheets")
 
 
 def test_a_solid_whose_shell_came_out_open_may_be_a_body(files: dict[str, Path]) -> None:
@@ -195,7 +257,7 @@ def test_sheets_are_a_note_and_block_nothing() -> None:
     ("kind", "what", "why"),
     [
         ("open_solid", "an open sheet", "A solid the file declares came out with its shell open"),
-        ("closed_shell", "surfaces", "A shell of them closes a volume"),
+        ("closed_shell", "surfaces", "Sewn together, they close a volume"),
         ("", "an open sheet", None),
     ],
 )
@@ -254,7 +316,7 @@ def test_a_closed_shell_beside_a_solid_still_blocks(files: dict[str, Path], tmp_
     topology = _imported(files["closed"], tmp_path / "closed")
     sheet = _sheet_row(topology)
     assert topology["check"]["blocked"] and sheet["blocks"] and sheet["count"] == 1
-    assert "A shell of them closes a volume" in sheet["items"][0]["text"]
+    assert "Sewn together, they close a volume" in sheet["items"][0]["text"]
     assert len(topology["bodies"]) == 1
 
 

@@ -105,8 +105,9 @@ class KernelFacts:
     #: What the faces in no solid are, where there are some (M20.38, ADR-268): ``"sheets"``, open
     #: surfaces beside solids that were all read whole, which every reading of the file leaves
     #: out with a note; ``"open_solid"``, a solid the file declares came out with its shell open,
-    #: so they may be that body; ``"closed_shell"``, a shell of them closes a volume, so it may be
-    #: a body the file wrote as surfaces. The last two, and ``""`` (not known), block as before.
+    #: so they may be that body; ``"closed_shell"``, a shell of them, or all of them sewn
+    #: together, closes a volume, so they may be a body the file wrote as surfaces. The last
+    #: two, and ``""`` (not known), block as before.
     loose_kind: str = ""
     #: At an import (M20.33, ADR-262): the solids the file declares, and how many of them the
     #: kernel did not read. An import that would leave one out is refused.
@@ -356,8 +357,8 @@ LOOSE_KEPT = {
         "body, and they are not left out without your word."
     ),
     "closed_shell": (
-        " A shell of them closes a volume, so it may be a body the file wrote as surfaces, and "
-        "they are not left out without your word."
+        " Sewn together, they close a volume, so they may be a body the file wrote as surfaces, "
+        "and they are not left out without your word."
     ),
 }
 
@@ -400,7 +401,7 @@ def _open_sheet(report: Row, facts: KernelFacts, healing: Healing, model: Model)
                 "imported."
                 + LOOSE_KEPT.get(facts.loose_kind, "")
                 + " Leave the loose faces out to carry on with the solids alone, "
-                + ("make the shell a solid" if closed else "close the sheet into a solid")
+                + ("make them a solid" if closed else "close the sheet into a solid")
                 + " in your CAD system, or upload the surfaces alone with sewing and making "
                 "solids among the healing options.",
             )
