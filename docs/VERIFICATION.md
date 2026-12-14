@@ -361,13 +361,13 @@ Each job ends with `python -m harness.robustness <the run's folder>`, which puts
 - a part that takes more than twice its baseline time plus 30 s (a part of a second or two doubles with nothing wrong);
 - a known limit that gets worse: one that did better than its limit and is back at it, or one that no longer does what its row of the known limits says;
 - a part that is not in the baseline, a baseline part that a whole run no longer has, or a part whose file is not the file the baseline ran (its recipe or the list changed);
-- a run that stopped part way, or one with other time limits than the baseline's.
+- a run that stopped part way, one that left no results at all (a job that failed at its setup), or one with other time limits than the baseline's.
 
 A row that is **better** than its baseline fails too, listed under "Better than the baseline", until its row is written again, as in the corpus tier (ADR-241): a part that was fixed and not recorded could fall back to its old failure without a finding. One kind of better row never fails, by ADR-239 item 4 ("a known limit fails only when it gets worse"): a known limit that does better than its limit is listed, and is held from the day its row is written again.
 
 **What is listed and not held.**
 
-- *A part on either side of a time limit.* The limits are on the clock, and a part that ends near one ends past it when the machine is busier: and GitHub's runners are not one machine. Of this task's three runs on them, one took 1.4 times another's time job for job (the median; 1.7 at most), and its families' job 49 minutes: five meshes that the other run ended in 263 to 292 s passed their 300 s in it, and one of 210 s took 273 s. So a part whose job ended at its time limit in the run or in the baseline, and within a third of that limit in the other (80 s of the import's 120, 200 s of the mesh's 300), is listed with both ends and nothing more is held of it. A part that was well inside its limit and now passes it fails, and one that was at its limit and now ends well inside it is better.
+- *A part on either side of a time limit.* The limits are on the clock, and a part that ends near one ends past it when the machine is busier: and GitHub's runners are not one machine. Of this task's three runs on them, one took 1.4 times another's time job for job (the median; 1.7 at most), and its families' job 49 minutes: five meshes that the other run ended in 263 to 292 s passed their 300 s in it, and one of 210 s took 273 s. So a part whose job ended at its time limit in the run or in the baseline, and within a third of that limit in the other (80 s of the import's 120, 200 s of the mesh's 300), is listed with both ends, and only what its import left before the later job's clock started is still held: its counts of bodies, faces and edges, and the rows of the check that block the model. A part that was well inside its limit and now passes it fails, and one that was at its limit and now ends well inside it is better.
 - *A verdict that moved between PASS and WARN*: both meet the expectation, and FAIL does not.
 - *An element count more than 10 % from its baseline*: the time rule holds what it costs.
 
@@ -382,16 +382,16 @@ A row that is **better** than its baseline fails too, listed under "Better than 
    uv run --project ../worker --locked python -m harness.robustness DIR --write
    ```
 
-   For files from outside: `python -m external`, then `python -m harness.families --external external/files --jobs 4 --out DIR nist-ctc nist-ftc-07` and the same two commands. `--write` prints each row that changed against the baseline as it was, for the pull request.
-2. *An expected outcome alone* (seconds). Where only `recipes.py` changed what a part should do, and its file is the same file: download the artefact `corpus-tier-families` of the last phase-end run, `python -m harness.families --set standard --rows <its folder> --out DIR` judges its rows again without running a job, and `python -m harness.robustness DIR --write` writes them.
+   For files from outside: `python -m external`, then `python -m harness.families --external external/files --jobs 4 --out DIR nist-ctc nist-ftc-07` and the same two commands. `--write` prints each row that changed against the baseline as it was, for the pull request, and under a second heading each row it wrote that a run would only list (a part that changed sides of a time limit, a verdict that moved, an element count more than 10 % away): say those in the pull request too, since from then on they are the rows a run is held to. Not from a session: a part whose import takes more than about a minute there, or whose mesh more than about 150 s. GitHub's runner takes about 1.2 times a session's time and a slow one 1.3 times that again on large jobs, so such a row can pass its limit on the runner while lying outside the band, a red run with nothing wrong; write it from a phase-end run (way 3). And never the whole set from a session: way 3 is the one that replaces every row.
+2. *An expected outcome alone* (seconds). Where only `recipes.py` changed what a part should do, and its file is the same file: download the artefact `corpus-tier-families` of the last phase-end run (it unzips with its tables under `rows/`), `python -m harness.families --set standard --rows <the artefact>/rows --out DIR` judges its rows again without running a job, and `python -m harness.robustness DIR --write` writes them.
 3. *Every row, from a phase-end run* (the two jobs, under an hour each). Where a change moves many rows, or the rows of a session and of GitHub's runner disagree: on the Actions tab start **Phase end** on the branch with "Jobs to run" set to "the families and the outside files", which runs these two jobs alone; download both artefacts and write them with the run's address:
 
    ```
    cd verification
-   uv run --project ../worker --locked python -m harness.robustness <families artefact> <outside artefact> --write --run <the run's address>
+   uv run --project ../worker --locked python -m harness.robustness <families artefact>/rows <outside artefact>/rows --write --run <the run's address>
    ```
 
-   A whole run replaces every row and the address in the file's head; a milestone still closes on a run of everything.
+   Each artefact unzips with its tables under `rows/` (the outside files' also holds `files/SOURCES.md`), and `rows` is the folder to give. A whole run replaces every row and the address in the file's head; a milestone still closes on a run of everything.
 
 ## Known limits of import and meshing
 

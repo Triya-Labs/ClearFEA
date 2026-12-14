@@ -18,7 +18,9 @@ tier (ADR-241): a part that was fixed and not recorded could fall back to its ol
 without a finding. Two things are listed and never fail. A known limit that does better than
 its limit: a known limit fails only when it gets worse. And a part that ended at a time limit
 in the run or in the baseline and within a third of that limit in the other: the limits are
-on the clock, and such a part ends either way with the machine's load.
+on the clock, and such a part ends either way with the machine's load. What its import left
+before a later job's clock started, the counts and the check's blocking rows, is still held.
+A folder without a results.json that can be read is a run that left no results, and fails.
 
 With --write the rows of the runs given are written into their baseline files. A whole,
 finished run of the baseline's set replaces the file, with the run's address. A narrowed run
@@ -77,8 +79,9 @@ RULES = [
     "a run that stopped part way",
     "a part that does better than its baseline, until its row is written again from a run "
     "that shows it",
-    f"not held, listed: a part at a time limit on one side and within a third of that "
-    "limit on the other; a verdict that moved between pass and warn; an element count more "
+    "not held, listed: a part at a time limit on one side and within a third of that "
+    "limit on the other (what its import left, the counts and the check's blocking rows, is "
+    "still held); a verdict that moved between pass and warn; an element count more "
     f"than {ELEMENTS_BAND:.0%} away",
 ]
 #: How well a row did, by its judgement: lower is better. A known limit that meshes well does
@@ -166,6 +169,26 @@ def either_side(now: dict[str, Any], was: dict[str, Any], limits: dict[str, floa
     return None
 
 
+def counts_changed(now: dict[str, Any], was: dict[str, Any]) -> list[str]:
+    """A count of bodies, faces or edges that changed, where both runs imported the part."""
+    if now["import"] != "ok" or was["import"] != "ok":
+        return []
+    counts = [(n, was.get(n), now.get(n)) for n in ("bodies", "faces", "edges")]
+    changed = [f"{n} {y} (was {x})" for n, x, y in counts if x != y]
+    return [f"{now['id']}: at import " + ", ".join(changed)] if changed else []
+
+
+def at_import(now: dict[str, Any], was: dict[str, Any]) -> list[str]:
+    """What is worse in what the import left of a part whose later job is on either side of
+    its time limit: a count that changed, a row of the check that blocks and did not."""
+    worse = counts_changed(now, was)
+    newly = set(now.get("blocked") or []) - set(was.get("blocked") or [])
+    if newly and now["import"] == "ok" and was["import"] == "ok":
+        names = ", ".join(sorted(newly))
+        worse.append(f"{now['id']}: the import's check blocks the model on {names}, and did not")
+    return worse
+
+
 def _said(kept: dict[str, Any]) -> str:
     return f"{kept['outcome']} ({kept['judged']})"
 
@@ -185,7 +208,8 @@ def compare_row(
             f"{key}: {now['outcome']}, was {was['outcome']}: the {stage} is at its time limit "
             f"on one side and within a third of it on the other"
         )
-        return [], [], [note]
+        # What the import left is on no later job's clock, and is still held.
+        return at_import(now, was), [], [note]
     worse: list[str] = []
     better: list[str] = []
     notes: list[str] = []
@@ -210,11 +234,7 @@ def compare_row(
             better.append(f"{key}: the import's check no longer blocks the model on {names}")
         if now.get("verdict") != was.get("verdict"):
             notes.append(f"{key}: verdict {now.get('verdict')}, was {was.get('verdict')}")
-    if now["import"] == "ok" and was["import"] == "ok":
-        counts = [(n, was.get(n), now.get(n)) for n in ("bodies", "faces", "edges")]
-        changed = [f"{n} {y} (was {x})" for n, x, y in counts if x != y]
-        if changed:
-            worse.append(f"{key}: at import " + ", ".join(changed))
+    worse += counts_changed(now, was)
     x, y = was.get("seconds") or 0.0, now.get("seconds") or 0.0
     if y > TIME_FACTOR * x + TIME_ALLOWANCE_S:
         worse.append(f"{key}: {y:.0f} s, was {x:.0f} s")
@@ -484,6 +504,23 @@ def held(
     return worse + w, better, notes, now
 
 
+def results_of(folder: Path) -> dict[str, Any] | None:
+    """The run's ``results.json``, or None where the run left none that can be read: the job
+    did not reach its first part, or was stopped while the file was being written."""
+    try:
+        document = json.loads((folder / "results.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return document if isinstance(document, dict) and "rows" in document else None
+
+
+NO_RESULTS = (
+    "The run left no results: `results.json` is missing or cut short. The job stopped before "
+    "its first part (see the steps before this one) or while it was writing, so nothing was "
+    "held to a baseline, and that fails."
+)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="harness.robustness",
@@ -501,9 +538,16 @@ def main(argv: list[str] | None = None) -> int:
     text = ""
     failed = False
     for folder in args.results:
-        document = json.loads((folder / "results.json").read_text())
-        if document["kind"] not in ("families", "external"):
-            parser.error(f"{folder}: not a run of harness.families ({document['kind']})")
+        document = results_of(folder)
+        if document is None:
+            if args.write:
+                print(f"Not written: {folder} holds no results that can be read", file=sys.stderr)
+                return 2
+            failed = True
+            text += f"## No results in `{folder.name}`\n\n{NO_RESULTS}\n\n"
+            continue
+        if document.get("kind") not in ("families", "external"):
+            parser.error(f"{folder}: not a run of harness.families ({document.get('kind')})")
         outside = document["kind"] == "external"
         path = args.outside if outside else args.families
         baseline = load(path)
@@ -522,6 +566,10 @@ def main(argv: list[str] | None = None) -> int:
             if baseline.get("parts") and changed:
                 print("Changed against the baseline as it was:")
                 print("\n".join(f"- {x}" for x in changed))
+            if baseline.get("parts") and notes:
+                # Written too, and from now on the row the run is held to.
+                print("Written as well, though a run only lists them (say these too):")
+                print("\n".join(f"- {x}" for x in notes))
             continue
         if worse:
             verdict = f"{len(worse)} findings worse than the baseline"

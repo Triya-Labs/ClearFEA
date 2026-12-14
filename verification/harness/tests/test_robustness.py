@@ -520,3 +520,75 @@ def test_a_run_of_these_jobs_alone_is_a_choice_made_by_hand_and_never_the_defaul
     paths = triggers["pull_request"]["paths"]
     assert "verification/harness/families.py" in paths
     assert "verification/harness/robustness.py" in paths
+
+
+def test_what_the_import_left_is_held_on_either_side_of_a_later_time_limit():
+    """Second read of M20.20: the mesh's clock does not touch the import's counts."""
+    near = kept(meshed=Stage("ok", seconds=244.0), verdict="warn", did="meshed, warn")
+    other = stopped() | {"faces": 7}
+    worse, better, notes = findings(other, near)
+    assert worse == ["wall-plate-0.1: at import faces 7 (was 6)"] and better == []
+    assert "within a third of it" in notes[0]
+    blocked = stopped() | {"blocked": ["invalid_shape"]}
+    assert findings(blocked, near)[0] == [
+        "wall-plate-0.1: the import's check blocks the model on invalid_shape, and did not"
+    ]
+    # The import itself at its limit: there is nothing of it to hold.
+    slow = kept(imported=Stage("ok", seconds=100.0))
+    assert findings(stopped("import", 120.3), slow)[0] == []
+
+
+def test_a_write_says_the_rows_a_run_would_only_list(tmp_path, capsys):
+    file = tmp_path / "baseline.json"
+    args = ["--families", str(file)]
+    near = row(meshed=Stage("ok", seconds=244.0))
+    assert robustness.main([str(run(tmp_path / "a", [near])), *args, "--write"]) == 0
+    over = row(
+        meshed=Stage("time limit", seconds=300.2),
+        elements=None,
+        verdict="",
+        did="mesh time limit",
+        judged=families.NOT,
+    )
+    capsys.readouterr()
+    assert robustness.main([str(run(tmp_path / "b", [over], narrowed=True)), *args, "--write"]) == 0
+    assert "wall-plate-0.1: mesh time limit, was meshed, pass" in capsys.readouterr().out
+
+
+def test_a_run_that_left_no_results_fails_with_a_sentence(tmp_path, capsys):
+    """Second read of M20.20: a job that stopped at its setup left an empty folder, and the
+    comparison ended on a traceback. It still fails, and says why, on the summary page too."""
+    file = tmp_path / "baseline.json"
+    assert (
+        robustness.main([str(run(tmp_path / "a", [row()])), "--families", str(file), "--write"])
+        == 0
+    )
+    cut = tmp_path / "cut"
+    cut.mkdir()
+    whole = (tmp_path / "a" / "results.json").read_text()
+    (cut / "results.json").write_text(whole[: len(whole) // 2])
+    for folder in (tmp_path / "rows", tmp_path / "empty", cut):
+        if folder.name == "empty":
+            folder.mkdir()
+        summary = tmp_path / f"{folder.name}.md"
+        capsys.readouterr()
+        args = [str(folder), "--families", str(file), "--summary", str(summary)]
+        assert robustness.main(args) == 1
+        assert "The run left no results" in capsys.readouterr().out
+        assert f"## No results in `{folder.name}`" in summary.read_text()
+        # Nothing is written from it.
+        before = file.read_text()
+        assert robustness.main([str(folder), "--families", str(file), "--write"]) == 2
+        assert "holds no results" in capsys.readouterr().err
+        assert file.read_text() == before
+
+
+def test_one_job_without_results_does_not_hide_the_other(tmp_path, capsys):
+    file = tmp_path / "baseline.json"
+    good = run(tmp_path / "a", [row()])
+    assert robustness.main([str(good), "--families", str(file), "--write"]) == 0
+    capsys.readouterr()
+    assert robustness.main([str(tmp_path / "none"), str(good), "--families", str(file)]) == 1
+    out = capsys.readouterr().out
+    assert "## No results in `none`" in out
+    assert "No row is worse or better than its baseline" in out
