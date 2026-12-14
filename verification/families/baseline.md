@@ -2,7 +2,7 @@
 
 Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, on a machine of 4 processors, 4 parts side by side (`python -m harness.families --set standard`), the import stopped at 120 s and the mesh at 300 s. Rows written again since, one by one, are as their own pull requests ran them. `baseline.json` beside this file holds the same rows for the machine, and `python -m harness.robustness` holds a run to them (`docs/VERIFICATION.md`, "The baselines of the families and the outside files").
 
-351 parts: 315 imported, 294 meshed (verdicts: pass 189, warn 93, fail 12); 286 as expected, 5 known limit, 60 NOT as expected; 9739 s in the jobs
+351 parts: 313 imported, 292 meshed (verdicts: pass 189, warn 91, fail 12); 290 as expected, 5 known limit, 56 NOT as expected; 9700 s in the jobs
 
 ## By sweep
 
@@ -56,10 +56,10 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, o
 | steps | suppress | 4 | 4 | 3 | 3 / 0 / 0 | 4 | 0 | 0 |
 | repair | strip-face | 7 | 7 | 7 | 1 / 6 / 0 | 7 | 0 | 0 |
 | repair | nearly-one-plane | 7 | 7 | 7 | 7 / 0 / 0 | 7 | 0 | 0 |
-| damaged | plate | 8 | 2 | 2 | 1 / 1 / 0 | 7 | 0 | 1 |
-| damaged | holed-block | 8 | 2 | 2 | 2 / 0 / 0 | 7 | 0 | 1 |
-| damaged | two-blocks | 8 | 5 | 5 | 2 / 3 / 0 | 6 | 0 | 2 |
-| all |  | 351 | 315 | 294 | 189 / 93 / 12 | 286 | 5 | 60 |
+| damaged | plate | 8 | 2 | 2 | 1 / 1 / 0 | 8 | 0 | 0 |
+| damaged | holed-block | 8 | 2 | 2 | 2 / 0 / 0 | 8 | 0 | 0 |
+| damaged | two-blocks | 8 | 3 | 3 | 2 / 1 / 0 | 8 | 0 | 0 |
+| all |  | 351 | 313 | 292 | 189 / 91 / 12 | 290 | 5 | 56 |
 
 ## What is held as it is today
 
@@ -68,8 +68,6 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, o
 | **NOT as expected** | curved | mesh fault: topology_mismatch; counts differ | 7 | curved-revolved-spline-0, curved-revolved-spline-0.2, curved-revolved-spline-0.4, curved-revolved-spline-0.6, curved-revolved-spline-0.8, curved-revolved-spline-0.95 and 1 more |
 | **NOT as expected** | curved | import time limit | 1 | curved-torus-1 |
 | **NOT as expected** | curved | meshed, warn; counts differ | 1 | curved-torus-0.5 |
-| **NOT as expected** | damaged | import fault: engine_error | 3 | damaged-plate-edge-missing, damaged-holed-block-edge-missing, damaged-two-blocks-edge-missing |
-| **NOT as expected** | damaged | meshed, warn | 1 | damaged-two-blocks-vertex-missing |
 | **NOT as expected** | sharp | meshed, fail | 4 | sharp-cone-40, sharp-truncated-cone-0.000316, sharp-truncated-cone-4.64e-05, sharp-truncated-cone-6.81e-06 |
 | **NOT as expected** | sharp | import time limit | 2 | sharp-cone-5, sharp-cone-2 |
 | **NOT as expected** | sharp | import fault: handover_mismatch | 1 | sharp-truncated-cone-1e-06 |
@@ -417,27 +415,27 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, o
 | repair-nearly-one-plane-0.0171 | meshed | meshed, pass | 1 / 7 / 15 | 6,306 | pass (0 / 0) |  | 3.2 |  | 2.6 | 3.3 | as expected |
 | repair-nearly-one-plane-0.00414 | meshed | meshed, pass | 1 / 7 / 15 | 6,172 | pass (0 / 0) |  | 3.6 |  | 3.0 | 2.9 | as expected |
 | repair-nearly-one-plane-0.001 | meshed | meshed, pass | 1 / 7 / 15 | 6,165 | pass (0 / 0) |  | 4.2 |  | 2.7 | 2.9 | as expected |
-| damaged-plate-face-left-out | import refused: open_sheet | import refused: open_sheet |  |  |  |  | 1.8 |  |  |  | as expected |
-| damaged-plate-face-twice | meshed | meshed, warn | 1 / 6 / 12 | 13,220 | warn (0 / 1) |  | 3.1 |  | 3.2 |  | as expected |
-| damaged-plate-face-turned-over | meshed | meshed, pass | 1 / 6 / 12 | 13,150 | pass (0 / 0) |  | 3.3 |  | 3.0 |  | as expected |
-| damaged-plate-cut-short | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 2.1 |  |  |  | as expected |
-| damaged-plate-end-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 2.1 |  |  |  | as expected |
-| damaged-plate-surface-missing | import refused: open_sheet | import refused: open_sheet |  |  |  |  | 2.2 |  |  |  | as expected |
-| damaged-plate-edge-missing | import refused: step_unreadable | import fault: engine_error |  |  |  |  | 2.6 |  |  |  | **NOT as expected** |
-| damaged-plate-vertex-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 1.9 |  |  |  | as expected |
-| damaged-holed-block-face-left-out | import refused: open_sheet | import refused: open_sheet |  |  |  |  | 2.4 |  |  |  | as expected |
-| damaged-holed-block-face-twice | meshed | meshed, pass | 1 / 7 / 15 | 23,904 | pass (0 / 0) |  | 4.1 |  | 5.0 |  | as expected |
-| damaged-holed-block-face-turned-over | meshed | meshed, pass | 1 / 7 / 15 | 23,899 | pass (0 / 0) |  | 3.7 |  | 4.4 |  | as expected |
-| damaged-holed-block-cut-short | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 2.2 |  |  |  | as expected |
-| damaged-holed-block-end-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 1.8 |  |  |  | as expected |
-| damaged-holed-block-surface-missing | import refused: open_sheet | import refused: open_sheet |  |  |  |  | 2.1 |  |  |  | as expected |
-| damaged-holed-block-edge-missing | import refused: step_unreadable | import fault: engine_error |  |  |  |  | 1.7 |  |  |  | **NOT as expected** |
-| damaged-holed-block-vertex-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 1.7 |  |  |  | as expected |
-| damaged-two-blocks-face-left-out | meshed | meshed, warn | 1 / 6 / 12 | 30,688 | warn (0 / 1) | open_sheet | 3.3 |  | 5.0 |  | as expected |
-| damaged-two-blocks-face-twice | meshed | meshed, pass | 2 / 13 / 28 | 14,074 | pass (0 / 0) |  | 8.1 |  | 4.8 |  | as expected |
-| damaged-two-blocks-face-turned-over | meshed | meshed, pass | 2 / 13 / 28 | 14,022 | pass (0 / 0) |  | 7.7 |  | 4.6 |  | as expected |
-| damaged-two-blocks-cut-short | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 1.9 |  |  |  | as expected |
-| damaged-two-blocks-end-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 1.6 |  |  |  | as expected |
-| damaged-two-blocks-surface-missing | meshed | meshed, warn | 1 / 6 / 12 | 30,688 | warn (0 / 1) | open_sheet | 3.9 |  | 4.2 |  | as expected |
-| damaged-two-blocks-edge-missing | import refused: step_unreadable | import fault: engine_error |  |  |  |  | 1.7 |  |  |  | **NOT as expected** |
-| damaged-two-blocks-vertex-missing | import refused: step_unreadable | meshed, warn | 1 / 6 / 12 | 30,688 | warn (0 / 1) |  | 3.2 |  | 3.5 |  | **NOT as expected** |
+| damaged-plate-face-left-out | import refused: open_sheet | import refused: open_sheet |  |  |  |  | 2.3 |  |  |  | as expected |
+| damaged-plate-face-twice | meshed | meshed, warn | 1 / 6 / 12 | 13,220 | warn (0 / 1) |  | 4.4 |  | 3.5 |  | as expected |
+| damaged-plate-face-turned-over | meshed | meshed, pass | 1 / 6 / 12 | 13,150 | pass (0 / 0) |  | 4.3 |  | 3.2 |  | as expected |
+| damaged-plate-cut-short | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 0.0 |  |  |  | as expected |
+| damaged-plate-end-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 2.2 |  |  |  | as expected |
+| damaged-plate-surface-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 0.0 |  |  |  | as expected |
+| damaged-plate-edge-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 0.0 |  |  |  | as expected |
+| damaged-plate-vertex-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 0.0 |  |  |  | as expected |
+| damaged-holed-block-face-left-out | import refused: open_sheet | import refused: open_sheet |  |  |  |  | 1.7 |  |  |  | as expected |
+| damaged-holed-block-face-twice | meshed | meshed, pass | 1 / 7 / 15 | 23,904 | pass (0 / 0) |  | 3.7 |  | 4.4 |  | as expected |
+| damaged-holed-block-face-turned-over | meshed | meshed, pass | 1 / 7 / 15 | 23,899 | pass (0 / 0) |  | 3.1 |  | 4.5 |  | as expected |
+| damaged-holed-block-cut-short | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 0.0 |  |  |  | as expected |
+| damaged-holed-block-end-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 1.7 |  |  |  | as expected |
+| damaged-holed-block-surface-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 0.0 |  |  |  | as expected |
+| damaged-holed-block-edge-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 0.0 |  |  |  | as expected |
+| damaged-holed-block-vertex-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 0.0 |  |  |  | as expected |
+| damaged-two-blocks-face-left-out | meshed | meshed, warn | 1 / 6 / 12 | 30,688 | warn (0 / 1) | open_sheet | 4.0 |  | 4.2 |  | as expected |
+| damaged-two-blocks-face-twice | meshed | meshed, pass | 2 / 13 / 28 | 14,074 | pass (0 / 0) |  | 6.2 |  | 3.9 |  | as expected |
+| damaged-two-blocks-face-turned-over | meshed | meshed, pass | 2 / 13 / 28 | 14,022 | pass (0 / 0) |  | 6.3 |  | 3.9 |  | as expected |
+| damaged-two-blocks-cut-short | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 0.0 |  |  |  | as expected |
+| damaged-two-blocks-end-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 1.5 |  |  |  | as expected |
+| damaged-two-blocks-surface-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 0.0 |  |  |  | as expected |
+| damaged-two-blocks-edge-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 0.0 |  |  |  | as expected |
+| damaged-two-blocks-vertex-missing | import refused: step_unreadable | import refused: step_unreadable |  |  |  |  | 0.0 |  |  |  | as expected |
