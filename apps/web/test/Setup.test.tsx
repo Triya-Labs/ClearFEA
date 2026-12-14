@@ -2148,7 +2148,7 @@ describe("run", () => {
     const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
     expect(
       warnings.getByText(
-        "The mesh was made before ClearFEA counted warned elements body by body, and whether one of its bodies has more than 5 % of its elements warned cannot be told, so the run waits for you to tick this box.",
+        "The mesh was made before ClearFEA counted warned elements body by body, and whether one of its bodies has more than 5 % of its elements warned cannot be told until the mesh is generated again, so the run waits for you to tick this box.",
       ),
     ).toBeTruthy();
     expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);

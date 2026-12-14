@@ -688,18 +688,19 @@ export function heldBodiesSentence(bodies: readonly WarnedBody[], labels?: Reado
   return `${list.charAt(0).toUpperCase()}${list.slice(1)} each have more than ${WARNED_BODY_SHARE_WORDS} of their elements outside a warning limit.`;
 }
 
-/**
- * Why a run waits on a mesh made before warned elements were counted body by body (M20.36): said
- * only when nothing else holds it.
- */
 /** A body as the words of the warned-share rule name it (M20.36): `body "Pad"`, or `body 2` unnamed. */
 export function warnedBodyName(tag: number, labels?: ReadonlyMap<number, string>): string {
   return `body ${bodyName(tag, labels ?? new Map())}`;
 }
 
+/**
+ * Why a run waits on a mesh made before warned elements were counted body by body (M20.36): said
+ * only when nothing else holds it. Generating the mesh again counts them, so that is the way out it
+ * names; refining would not tell more.
+ */
 export const BODIES_NOT_COUNTED_WORDS =
   "The mesh was made before ClearFEA counted warned elements body by body, and whether one of its bodies has more than " +
-  `${WARNED_BODY_SHARE_WORDS} of its elements warned cannot be told.`;
+  `${WARNED_BODY_SHARE_WORDS} of its elements warned cannot be told until the mesh is generated again.`;
 
 /**
  * The mesh's quality gate before a run (SPEC 4.3, 4.11 and 10.5 row 11; M20.9a, ADR-232; M20.35,
@@ -741,9 +742,13 @@ export function meshGateProblem(
       held.bodies.length > 0 ? heldBodiesSentence(held.bodies, labels) : null,
       held.bodiesUnknown && !held.mesh ? BODIES_NOT_COUNTED_WORDS : null,
     ].filter((w) => w !== null);
+    // Held only because its bodies were not counted: meshing again is what counts them.
+    const uncountedOnly = !held.mesh && held.bodies.length === 0;
     return (
       `The mesh's quality gate warns about ${whole} (${rows}). ${why.map((w) => `${w} `).join("")}` +
-      "Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again."
+      (uncountedOnly
+        ? "Acknowledge the warnings to run on this mesh, or generate the mesh again."
+        : "Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.")
     );
   }
   return null;

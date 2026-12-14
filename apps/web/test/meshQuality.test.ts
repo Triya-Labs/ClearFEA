@@ -186,7 +186,7 @@ describe("each element's quality file (M20.9c)", () => {
     // A mesh of two bodies made before each body's warned elements were counted is held.
     const before = { elementCount: 24_221, bodies: assembly(2).bodies.map(({ warnedElements: _, ...b }) => b) };
     expect(gateWords(warned(2), before).text).toBe(
-      "2 elements outside the warning limits, 0.0083 % of the mesh. The mesh was made before ClearFEA counted warned elements body by body, and whether one of its bodies has more than 5 % of its elements warned cannot be told. A run asks you to acknowledge them.",
+      "2 elements outside the warning limits, 0.0083 % of the mesh. The mesh was made before ClearFEA counted warned elements body by body, and whether one of its bodies has more than 5 % of its elements warned cannot be told until the mesh is generated again. A run asks you to acknowledge them.",
     );
     expect(gateWords({ verdict: "pass", failedElements: 0, warnedElements: 0, rules: [] })).toEqual({
       level: "clear",

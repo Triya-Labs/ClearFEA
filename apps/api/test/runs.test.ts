@@ -2217,7 +2217,7 @@ describe("the mesh's quality gate (M20.9a, ADR-232; M20.35, ADR-265; M20.36, ADR
     expect(((await held.json()) as { error: string }).error).toBe(
       "The mesh's quality gate warns about 1 of its 4,000 elements, 0.025 % (Skewness above 0.9 (tetrahedra): 1 element). " +
         "The mesh was made before ClearFEA counted warned elements body by body, and whether one of its bodies has more than 5 % " +
-        "of its elements warned cannot be told. Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+        "of its elements warned cannot be told until the mesh is generated again. Acknowledge the warnings to run on this mesh, or generate the mesh again.",
     );
     const started = await startRun(id, alice, { acknowledgeMeshWarnings: true });
     expect(started.status, await started.clone().text()).toBe(201);

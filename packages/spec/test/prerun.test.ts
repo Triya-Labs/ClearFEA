@@ -1259,7 +1259,7 @@ describe("the mesh's quality gate before a run (M20.9a, ADR-232; M20.35, ADR-265
     expect(meshGateProblem(before, 17_926, false)).toBe(
       "The mesh's quality gate warns about 21 of its 17,926 elements, 0.12 % (Skewness above 0.9: 21 elements). " +
         "The mesh was made before ClearFEA counted warned elements body by body, and whether one of its bodies has more than 5 % " +
-        "of its elements warned cannot be told. Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+        "of its elements warned cannot be told until the mesh is generated again. Acknowledge the warnings to run on this mesh, or generate the mesh again.",
     );
     // So is a mesh with a gate and no list of bodies (made between M20.9a and M20.8a), and one whose
     // body's count is not a number.
