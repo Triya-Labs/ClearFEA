@@ -7,8 +7,8 @@ whose import ran past two minutes, of five shapes. Two causes, both a display me
 2. behind it ClearFEA's own display mesh did not end, or took minutes, on a curved face far
    narrower than its smallest triangle: the side of a hole narrower than a 6500th of the part,
    a solid cone of 3 degrees, a horn torus, a block's small fillets. Such a face is now drawn
-   from the kernel's own triangles (``geometry/narrow_faces.py``), and a model without one has
-   the display mesh it had.
+   from the kernel's own triangles (``geometry/narrow_faces.py``), joined to the faces beside
+   it at the same points, and a model without one has the display mesh it had.
 
 The models are written here, for the purpose, with Gmsh's OpenCASCADE kernel.
 """
@@ -16,6 +16,8 @@ The models are written here, for the purpose, with Gmsh's OpenCASCADE kernel.
 import json
 import math
 import time
+from array import array
+from collections import defaultdict
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -169,6 +171,89 @@ def _triangles(patches: list[FacePatch]) -> int:
     return sum(len(p.triangles) // 3 for p in patches)
 
 
+Corner = tuple[float, float, float]
+
+
+def _corners(patch: FacePatch) -> list[Corner]:
+    """A face's points as display.bin holds them, in single precision: the web app tells that
+    two faces share a point by its three numbers there."""
+    p = array("f", patch.positions)
+    return [(p[i], p[i + 1], p[i + 2]) for i in range(0, len(p), 3)]
+
+
+def _not_closed(patches: list[FacePatch], faces: set[int]) -> str | None:
+    """What the web app's Mass properties would find wrong with a body's drawn surface before
+    it gives moments of inertia (``integrateSurface`` in ``massProperties.ts``): None when every
+    triangle side inside a face is shared by two of its triangles running opposite ways, and
+    every side on a face's boundary is a side of exactly one other face's boundary."""
+    along: dict[tuple[Corner, Corner], int] = defaultdict(int)
+    for patch in patches:
+        if patch.tag not in faces:
+            continue
+        corners = _corners(patch)
+        own: dict[tuple[Corner, Corner], list[bool]] = defaultdict(list)
+        for i in range(0, len(patch.triangles), 3):
+            three = [corners[n] for n in patch.triangles[i : i + 3]]
+            for k in range(3):
+                a, b = three[k], three[(k + 1) % 3]
+                if a != b:
+                    own[(min(a, b), max(a, b))].append(a < b)
+        for side, ways in own.items():
+            if len(ways) == 1:
+                along[side] += 1
+            elif len(ways) != 2 or ways[0] == ways[1]:
+                return "inconsistent"
+    return None if all(count == 2 for count in along.values()) else "open"
+
+
+def _bends(patches: list[FacePatch]) -> dict[tuple[int, int], float]:
+    """For each two faces that share a triangle side, the largest angle between them along
+    it, in degrees, as the web app's Expand selection reads it (``bendsOf`` in ``expand.ts``):
+    from each face's triangle on the side, as the direction leading from the side into it."""
+    sides: dict[tuple[Corner, Corner], list[tuple[int, list[float]]]] = defaultdict(list)
+    for patch in patches:
+        corners = _corners(patch)
+        count: dict[tuple[Corner, Corner], int] = defaultdict(int)
+        away: dict[tuple[Corner, Corner], list[float]] = {}
+        for i in range(0, len(patch.triangles), 3):
+            three = [corners[n] for n in patch.triangles[i : i + 3]]
+            for k in range(3):
+                a, b, c = three[k], three[(k + 1) % 3], three[(k + 2) % 3]
+                if a == b:
+                    continue
+                side = (min(a, b), max(a, b))
+                count[side] += 1
+                d = [y - x for x, y in zip(a, b, strict=True)]
+                w = [y - x for x, y in zip(a, c, strict=True)]
+                share = sum(x * y for x, y in zip(d, w, strict=True)) / sum(x * x for x in d)
+                into = [y - share * x for x, y in zip(d, w, strict=True)]
+                length = math.sqrt(sum(x * x for x in into))
+                if length > 0:
+                    away.setdefault(side, [x / length for x in into])
+        for side, n in count.items():
+            if n == 1 and side in away:
+                sides[side].append((patch.tag, away[side]))
+    bends: dict[tuple[int, int], float] = {}
+    for meeting in sides.values():
+        for i, (one, p) in enumerate(meeting):
+            for other, q in meeting[i + 1 :]:
+                if one == other:
+                    continue
+                cos = max(-1.0, min(1.0, sum(x * y for x, y in zip(p, q, strict=True))))
+                pair = (min(one, other), max(one, other))
+                bends[pair] = max(bends.get(pair, 0.0), 180 - math.degrees(math.acos(cos)))
+    return bends
+
+
+#: The web app's default limit of the tangent chain (``DEFAULT_TANGENT_LIMIT`` in ``expand.ts``).
+TANGENT_LIMIT = 20.0
+
+
+def _tangent(patches: list[FacePatch]) -> set[tuple[int, int]]:
+    """The pairs of faces the web app's tangent chain steps between at its default limit."""
+    return {pair for pair, bend in _bends(patches).items() if bend <= TANGENT_LIMIT}
+
+
 # ---- the imports --------------------------------------------------------------------------------
 
 
@@ -195,6 +280,18 @@ def test_a_part_with_a_face_too_narrow_for_the_display_mesh_imports_in_seconds(
     assert _triangles(patches) < most_triangles
     volume = sum(b.volume for b in topology.bodies)
     assert _enclosed(patches) == pytest.approx(volume, rel=0.02)
+
+
+@pytest.mark.parametrize(
+    "name", ["thin_hole", "deburred_block", "needle", "horn_torus", "thin_pin"]
+)
+def test_a_body_with_a_narrow_face_is_drawn_closed(imported: Imported, name: str) -> None:
+    # The web app gives a body's moments of inertia only when its drawn surface is closed: the
+    # faces drawn from the kernel's triangles meet the faces beside them at the same points.
+    out, topology = imported[name]
+    patches = read_display(out / "display.bin")
+    for body in topology.bodies:
+        assert _not_closed(patches, set(body.faces)) is None
 
 
 def test_the_side_of_a_thin_hole_is_drawn_round_with_its_corners_on_the_hole(
@@ -280,6 +377,191 @@ def test_a_thin_pin_s_bond_has_its_area(imported: Imported) -> None:
     ]
     assert inside.area == pytest.approx(2 * math.pi * 0.1 * MM * 10 * MM, rel=0.02)
     assert len(bonds) == 1
+
+
+# ---- what the web app reads from the display mesh -----------------------------------------------
+
+
+def rounded_disc(o: Any) -> None:
+    # A disc of 200 mm, 20 mm thick, both rims rounded at 0.25 mm: fillets 6.4 floors wide
+    # along circles, which Gmsh draws in ten seconds with 158,000 triangles.
+    import gmsh
+
+    disc = o.addCylinder(0, 0, 0, 0, 0, 20, 100)
+    o.synchronize()
+    rims = [t for _, t in gmsh.model.getEntities(1) if gmsh.model.getType(1, t) == "Circle"]
+    o.fillet([disc], rims, [0.25])
+
+
+def boss_on_a_plate(o: Any) -> None:
+    # A boss of 100 mm on an 800 x 600 x 20 mm plate, its foot rounded at 1 mm: one fillet
+    # 7.8 floors wide round a circle, which Gmsh draws in half a second.
+    import gmsh
+
+    plate = o.addBox(0, 0, 0, 800, 600, 20)
+    boss = o.addCylinder(400, 300, 20, 0, 0, 30, 50)
+    whole, _ = o.fuse([(3, plate)], [(3, boss)])
+    o.synchronize()
+    foot = [
+        t
+        for _, t in gmsh.model.getEntities(1)
+        if gmsh.model.getType(1, t) == "Circle"
+        and abs(gmsh.model.getBoundingBox(1, t)[2] - 20) < 1e-3
+        and abs(gmsh.model.getBoundingBox(1, t)[5] - 20) < 1e-3
+    ]
+    o.fillet([whole[0][1]], foot, [1.0])
+
+
+def thin_sheet(o: Any) -> None:
+    # A sheet of 600 x 400 x 1 mm with corners rounded at 50 mm and four 10 mm holes: the
+    # corners' and the holes' walls are narrow only because the sheet is 6.9 floors thick.
+    import gmsh
+
+    sheet = o.addBox(0, 0, 0, 600, 400, 1)
+    o.synchronize()
+    upright = [
+        t
+        for _, t in gmsh.model.getEntities(1)
+        if gmsh.model.getBoundingBox(1, t)[5] - gmsh.model.getBoundingBox(1, t)[2] > 0.5
+    ]
+    o.fillet([sheet], upright, [50.0])
+    holes = [(3, o.addCylinder(x, y, -1, 0, 0, 3, 5)) for x in (100, 500) for y in (100, 300)]
+    o.cut([(3, 1)], holes)
+
+
+def _bodies(gmsh: Any) -> list[set[int]]:
+    return [
+        {abs(int(face)) for face in gmsh.model.getAdjacencies(3, body)[1]}
+        for _, body in gmsh.model.getEntities(3)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("build", "narrow", "tangent"),
+    [(rounded_disc, 2, 4), (boss_on_a_plate, 1, 2), (thin_sheet, 8, 8)],
+)
+def test_a_part_gmsh_could_draw_keeps_its_closed_surface_and_its_tangent_faces(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    build: Callable[[Any], None],
+    narrow: int,
+    tangent: int,
+) -> None:
+    # Parts that imported before, drawn by Gmsh alone, and now hold faces drawn by the kernel:
+    # the web app must read from the new display mesh what it read from the old one.
+    with _session(build, tmp_path) as (gmsh, size):
+        before = _as_before(gmsh, size)
+        bodies = _bodies(gmsh)
+    for body in bodies:
+        assert _not_closed(before, body) is None
+    assert len(_tangent(before)) == tangent
+
+    joined: list[int] = []
+    join = narrow_faces.joined_patches
+
+    def watched(gmsh: Any, tags: list[int], size: float, floor: float) -> dict[int, FacePatch]:
+        drawn = join(gmsh, tags, size, floor)
+        joined.extend(drawn)
+        return drawn
+
+    monkeypatch.setattr(importer, "joined_patches", watched)
+    with _session(build, tmp_path) as (gmsh, size):
+        patches = importer.tessellate(gmsh, size)
+        # The session is left as a mesh by Gmsh alone leaves it.
+        assert gmsh.option.getNumber("Mesh.MeshOnlyVisible") == 0
+        assert gmsh.option.getNumber("Mesh.MeshOnlyEmpty") == 0
+        assert all(gmsh.model.getVisibility(2, tag) for _, tag in gmsh.model.getEntities(2))
+    assert len(joined) == narrow
+    # Closed, so the moments of inertia are given.
+    for body in bodies:
+        assert _not_closed(patches, body) is None
+    # Every two faces the tangent chain stepped between, it still steps between.
+    assert _tangent(before) <= _tangent(patches)
+    # And with far fewer triangles where a fillet ran along a rim.
+    assert _triangles(patches) < 2 * _triangles(before)
+
+
+def test_a_fillet_s_triangles_follow_its_turn_and_its_rim(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # The kernel holds its triangles to a distance from the face, not to an angle: left as
+    # they are, the boss's foot fillet reads 27 to 47 degrees off the faces it is tangent to.
+    def bends() -> list[float]:
+        with _session(boss_on_a_plate, tmp_path) as (gmsh, size):
+            floor = size * importer.DISPLAY_MIN_SIZE_FRACTION
+            (fillet,) = narrow_faces.narrow_faces(gmsh, size, floor)
+            read = _bends(importer.tessellate(gmsh, size))
+        return sorted(bend for pair, bend in read.items() if fillet in pair)
+
+    assert all(bend < 15 for bend in bends())
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            narrow_faces, "_turned", lambda gmsh, tag, triangles, points, floor: triangles
+        )
+        assert bends()[-1] > 40
+    with monkeypatch.context() as patched:
+        patched.setattr(narrow_faces, "_held_to_edges", lambda gmsh, faces, chains, points: None)
+        assert bends()[-1] > TANGENT_LIMIT
+
+
+def hole_at_the_kernel_s_precision(o: Any) -> None:
+    # A hole 0.12 micrometres wide through a 10 mm cube: in metres its radius is under the
+    # kernel's own precision (1e-7), and the kernel answers a point "on" it anywhere near.
+    block = o.addBox(0, 0, 0, 10, 10, 10)
+    hole = o.addCylinder(5, 5, -1, 0, 0, 12, 0.59e-4)
+    o.cut([(3, block)], [(3, hole)])
+
+
+def test_the_kernel_s_triangles_are_kept_where_halving_them_would_spoil_the_face(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def drawn() -> tuple[float, str | None]:
+        with _session(hole_at_the_kernel_s_precision, tmp_path) as (gmsh, size):
+            floor = size * importer.DISPLAY_MIN_SIZE_FRACTION
+            (hole,) = narrow_faces.narrow_faces(gmsh, size, floor)
+            true = float(gmsh.model.occ.getMass(2, hole))
+            (body,) = _bodies(gmsh)
+            patches = importer.tessellate(gmsh, size)
+        (patch,) = [p for p in patches if p.tag == hole]
+        points = [tuple(patch.positions[i : i + 3]) for i in range(0, len(patch.positions), 3)]
+        triangles = [tuple(patch.triangles[i : i + 3]) for i in range(0, len(patch.triangles), 3)]
+        return narrow_faces._area(triangles, points) / true, _not_closed(patches, body)
+
+    share, wrong = drawn()
+    assert 0.99 < share < 1.01
+    assert wrong is None
+    # Without the hold on the area, the halved triangles cover the hole more than once.
+    monkeypatch.setattr(narrow_faces, "AREA_SLACK", math.inf)
+    assert drawn()[0] > 1.5
+
+
+def test_faces_that_cannot_be_joined_are_drawn_from_the_kernel_all_the_same(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def apart(*_: Any) -> Any:
+        raise narrow_faces.NotJoined("The kernel's points along edge 1 differ between its faces.")
+
+    monkeypatch.setattr(importer, "joined_patches", apart)
+    with _session(rounded_disc, tmp_path) as (gmsh, size):
+        floor = size * importer.DISPLAY_MIN_SIZE_FRACTION
+        narrow = narrow_faces.narrow_faces(gmsh, size, floor)
+        bodies = _bodies(gmsh)
+        patches = importer.tessellate(gmsh, size)
+        rims = {
+            edge: len(gmsh.model.mesh.getNodes(1, edge)[0])
+            for tag in narrow
+            for edge in narrow_faces._edges(gmsh, tag)
+            if gmsh.model.getType(1, edge) == "Circle" and gmsh.model.occ.getMass(1, edge) > 0.5
+        }
+    # Every face is drawn, in seconds' worth of triangles; nothing holds the fillets to the
+    # points of the faces beside them (the web app may find such a surface open).
+    assert all(len(p.triangles) >= 3 for p in patches)
+    assert _triangles(patches) < 20_000
+    assert len(bodies) == 1
+    # A rim between a fillet and a face Gmsh meshes is cut short by no more than about half a
+    # floor: 132 segments round 628 mm, not the 45 of the largest size.
+    assert len(rims) == 4
+    assert all(nodes >= 100 for nodes in rims.values())
 
 
 # ---- the rule -----------------------------------------------------------------------------------
@@ -374,7 +656,9 @@ def test_the_edges_of_a_narrow_face_get_the_nodes_their_other_faces_ask(tmp_path
 def test_a_face_the_kernel_gives_no_triangles_is_left_to_gmsh(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(importer, "kernel_patches", lambda gmsh, tags, floor: {})
+    monkeypatch.setattr(
+        narrow_faces, "_kernel", lambda gmsh, tags, floor: ({}, {tag: [] for tag in tags})
+    )
     with _session(_fillet(0.1), tmp_path) as (gmsh, size):
         patches = importer.tessellate(gmsh, size)
         faces = [tag for _, tag in gmsh.model.getEntities(2)]
@@ -391,6 +675,8 @@ def test_a_face_or_an_edge_that_cannot_be_measured_goes_the_way_it_went_before(
     def unmeasured(*_: Any) -> Any:
         raise RuntimeError("no measure")
 
+    # An edge that cannot be measured is not joined to either: the faces are drawn apart.
+    monkeypatch.setattr(importer, "joined_patches", unmeasured)
     with _session(_fillet(0.1), tmp_path) as (gmsh, size):
         floor = size * importer.DISPLAY_MIN_SIZE_FRACTION
         (strip,) = narrow_faces.narrow_faces(gmsh, size, floor)

@@ -32,7 +32,7 @@ from ..spec.geometry_schema import (
 )
 from ..units import default_table, to_si
 from .display import FacePatch
-from .narrow_faces import ease_edges, kernel_patches, narrow_faces
+from .narrow_faces import ease_edges, joined_patches, kernel_patches, narrow_faces
 from .step_units import Detection
 
 #: Display tessellation: elements per 2*pi of curvature, and the largest triangle edge as a
@@ -309,15 +309,17 @@ def tessellate(gmsh: ModuleType, size: float) -> list[FacePatch]:
     gmsh.option.setNumber("Mesh.MeshSizeMin", floor)
     gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
     model = gmsh.model
-    drawn = kernel_patches(gmsh, narrow_faces(gmsh, size, floor), floor)
+    drawn = _kernel_drawn(gmsh, narrow_faces(gmsh, size, floor), size, floor, largest)
     if drawn:
-        ease_edges(gmsh, set(drawn), floor, largest, DISPLAY_CURVATURE_ELEMENTS)
+        # Gmsh leaves the faces drawn by the kernel alone, and the nodes already on their edges.
         model.setVisibility([(2, tag) for tag in drawn], 0)
         gmsh.option.setNumber("Mesh.MeshOnlyVisible", 1)
+        gmsh.option.setNumber("Mesh.MeshOnlyEmpty", 1)
     try:
         model.mesh.generate(2)
     finally:
         if drawn:
+            gmsh.option.setNumber("Mesh.MeshOnlyEmpty", 0)
             gmsh.option.setNumber("Mesh.MeshOnlyVisible", 0)
             model.setVisibility([(2, tag) for tag in drawn], 1)
     tags, coords, _ = model.mesh.getNodes()
@@ -345,6 +347,26 @@ def tessellate(gmsh: ModuleType, size: float) -> list[FacePatch]:
                 triangles.append(local[node])
         patches.append(FacePatch(face, positions, triangles))
     return patches
+
+
+def _kernel_drawn(
+    gmsh: ModuleType, narrow: list[int], size: float, floor: float, largest: float
+) -> dict[int, FacePatch]:
+    """The faces ``narrow`` drawn from the kernel's triangles (`narrow_faces.py`): joined to
+    their edges, whose nodes are then in the session's mesh for Gmsh to start the other faces
+    from, or, where they cannot be joined, as the kernel gives them, with their edges eased."""
+    if not narrow:
+        return {}
+    try:
+        return joined_patches(gmsh, narrow, size, floor)
+    except Exception:
+        # The kernel's points do not make one run along each edge, or an edge cannot be
+        # measured: the faces are drawn without sharing their points with their neighbours.
+        gmsh.model.mesh.clear()
+    drawn = kernel_patches(gmsh, narrow, floor)
+    if drawn:
+        ease_edges(gmsh, set(drawn), floor, largest, DISPLAY_CURVATURE_ELEMENTS)
+    return drawn
 
 
 def import_geometry(step: Path, out_dir: Path, confirmed_unit: str | None) -> ImportOutput:
