@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from ..geometry.importer import ImportFailure, ImportOutput, scaling_for
+from ..geometry.step_entities import Missing, incomplete_words, missing_entities
 from ..geometry.step_units import Detection, StepFormatError, detect_length_unit
 from ..spec.geometry_schema import HealingOptions, ImportResult, UnitReading
 from ..units import to_si
@@ -97,7 +98,30 @@ def healing(scale_factor: float, options: HealingOptions = NO_HEALING) -> dict[s
     }
 
 
-def _read_unit(step: Path, confirmed_unit: str | None) -> tuple[Detection, float, UnitReading]:
+def incomplete(missing: list[Missing]) -> ImportFailure:
+    """The refusal of a file that names entities it does not hold (M20.33, ADR-262).
+
+    OpenCASCADE reads such a file as far as it can, and what comes back can be the model with a
+    body left out or with another shape, and a clean check: the entity that is missing may have
+    been a solid, the representation a solid stands in, a vertex without which the whole solid is
+    left out, or a placement that is then taken as the default one. What the file meant cannot be
+    known from it, so an import does not read it at all.
+    """
+    return ImportFailure(
+        "step_unreadable",
+        f"The file is incomplete. {incomplete_words(missing)} A model read from it could be a "
+        "body short or have another shape than the part, so ClearFEA does not import it. The "
+        "file may have been cut short or damaged when it was saved or sent; export it again "
+        "from your CAD system.",
+    )
+
+
+def _read_unit(
+    step: Path, confirmed_unit: str | None, *, whole: bool = False
+) -> tuple[Detection, float, UnitReading]:
+    """The file's length unit and the scaling that follows from it. ``whole`` is the import's:
+    a STEP file that names entities it does not hold is refused (`incomplete`), before its unit
+    is asked about. Later readings of a stored geometry's file read it as its import did."""
     text = step.read_text(encoding="utf-8", errors="replace")
     try:
         detection = detect_length_unit(text)
@@ -107,6 +131,10 @@ def _read_unit(step: Path, confirmed_unit: str | None) -> tuple[Detection, float
             "The file is not a STEP file: it does not start with ISO-10303-21 or has no DATA "
             "section. Export the part from your CAD system as STEP (.step or .stp).",
         ) from None
+    if whole:
+        missing = missing_entities(text)
+        if missing:
+            raise incomplete(missing)
     scaling = scaling_for(detection, confirmed_unit)
     unit = UnitReading(
         declared=detection.declared,
@@ -255,6 +283,7 @@ def _imprinted(
     stays as the file has it and the import goes on as before.
 
     An import never fails for its imprint: whatever goes wrong here leaves the model as read.
+    The one failure passed on is the file's own, a solid of it that could not be read.
     """
     # Here, not at the top: preparing.py is built on this module.
     from . import preparing
@@ -274,6 +303,10 @@ def _imprinted(
     except child.Stopped:
         raise
     except Exception as error:  # noqa: BLE001 - an import never fails for its imprint
+        if isinstance(error, ImportFailure) and error.cause == "step_unreadable":
+            # Not the imprint's failure but the file's: a solid of it could not be read
+            # (`finish.unread_words`, M20.33), and the model as read would be refused the same.
+            raise
         on_event(
             {
                 "event": "log",
@@ -322,9 +355,14 @@ def import_geometry(
     The bodies of an assembly that touch are imprinted on each other (M20.26, `_imprinted`),
     unless ``imprint`` is False, which reads the file as an import before M20.26 did and writes
     no record of an imprint (for the tests of what such a geometry still does).
+
+    A file is imported whole or not at all (M20.33, ADR-262): one that names entities it does
+    not hold is refused before anything is read from it (`incomplete`), and one of whose solids
+    the kernel could not read is refused rather than made without that body
+    (`finish.unread_words`).
     """
     options = options or NO_HEALING
-    detection, scaling, unit = _read_unit(step, confirmed_unit)
+    detection, scaling, unit = _read_unit(step, confirmed_unit, whole=True)
     job_dir = job_dir or out_dir / "engine"
     write_job(step, job_dir, out_dir, engine_scale(detection, scaling), options)
     (job_dir / CLEARFEA_INPUT).write_text(
@@ -334,6 +372,8 @@ def import_geometry(
                 "unit": unit.model_dump(mode="json", by_alias=True),
                 "scaling": scaling,
                 "healing": options.model_dump(mode="json", by_alias=True),
+                # An import holds the file to every solid it declares (M20.33).
+                "import": True,
             }
         ),
         encoding="utf-8",

@@ -1,18 +1,32 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """What the kernel reads from a STEP file that the engine's report of an import does not hold
-(SPEC 3.2; M20.2b): the model tolerance, the faces that belong to no solid, and the validation
-properties the file declares, compared with the model's own.
+(SPEC 3.2; M20.2b): the model tolerance, the faces that belong to no solid, the validation
+properties the file declares, compared with the model's own, and the solids the file holds that
+the kernel could not read (M20.33, ADR-262).
 
 Run in ClearFEA's own child of an import (`finish.py`), never in the worker's process: it loads
-OpenCASCADE through OCP. The file is read with the engine's kernel (`geometry_kernel.shapes`), as
-the engine read it; OpenCASCADE converts its coordinates to millimetres from the unit it declares,
-and ``scale`` (the engine's ``scale_applied``) takes them to metres.
+OpenCASCADE through OCP. The file is read with the engine's kernel and by its steps
+(`geometry_kernel.shapes`: the same reader, read, transfer of every root, one shape), as the
+engine read it, with the reader kept so that its record of the transfer can be read;
+OpenCASCADE converts its coordinates to millimetres from the unit it declares, and ``scale``
+(the engine's ``scale_applied``) takes them to metres.
 
-Validation properties (SPEC 3.1, "Validation-property cross-check") are read through
-OpenCASCADE's XDE reader with its property mode on, only when the file's text names a
-"validation property": a part's declared volume, surface area and centroid are compared with
-those of its own shape, in the part's own frame, so a placement never enters the comparison.
-They are compared on the shape as the file holds it, before any healing.
+Solids not read (M20.33, ADR-262): OpenCASCADE's reader translates each solid a file holds on
+its own, and one it cannot translate it leaves out and hands over the others, so a file of two
+bodies comes back as one with nothing to show for it. Two things are held against that, at an
+import (``whole``):
+
+- the reader's own record of the transfer: a failure recorded on a solid ("Entity was not
+  translated") means no shape at all was made of it (`_failed_solids`);
+- the count: the solids the file's text declares (`step_entities.declared_solids`) against the
+  different solids the kernel handed over, a solid placed several times counted once
+  (`_solids_read`). This also finds a solid the reader passed over without a failure: one whose
+  shell holds no face it could read, one the file's product structure no longer reaches.
+
+A solid that came out as an open shell is read: its faces are there and the check's open sheet
+row holds it, so a shell outside every solid that holds a face counts as a solid read. Such
+shells also come from a file's surface models, so in a file that holds sheets beside its solids
+the count can miss a solid; the reader's record does not.
 """
 
 import math
@@ -75,6 +89,79 @@ def _properties(shape: Any) -> tuple[float, float, tuple[float, float, float], f
     return volume.Mass(), area.Mass(), (centre.X(), centre.Y(), centre.Z()), diagonal
 
 
+def _failed_solids(reader: Any) -> int:
+    """How many solids of the file the reader could not translate, from its record of the
+    transfer (``reader`` is a STEPControl_Reader after its transfer).
+
+    A solid of the file is a MANIFOLD_SOLID_BREP (a BREP_WITH_VOIDS is one) or a FACETED_BREP.
+    Only the entities that carry a failure are looked at: none of 372 real and committed files
+    has one, and walking the whole record through OCP takes a minute on a large assembly.
+    """
+    from OCP.StepShape import StepShape_FacetedBrep, StepShape_ManifoldSolidBrep
+
+    kinds = (
+        StepShape_ManifoldSolidBrep.get_type_descriptor_s(),
+        StepShape_FacetedBrep.get_type_descriptor_s(),
+    )
+    failed = reader.WS().TransferReader().TransientProcess().CheckList(True)
+    unread = 0
+    while failed.More():
+        entity = failed.Value().Entity()
+        if entity is not None and any(entity.IsKind(kind) for kind in kinds):
+            unread += 1
+        failed.Next()
+    return unread
+
+
+def _solids_read(shape: Any) -> int:
+    """How many different solids the kernel handed over: the solids of the shape, one placed
+    several times counted once, and the shells outside every solid that hold a face (a solid
+    whose shell came out open)."""
+    from OCP.TopLoc import TopLoc_Location
+
+    from mesh0_mesher.geometry_kernel import _ocp as K
+    from mesh0_mesher.geometry_kernel import shapes
+
+    nowhere = TopLoc_Location()
+    different = K.shape_map()
+    in_solids = K.shape_map()
+    for solid in shapes.subshapes(shape, "body"):
+        different.Add(solid.Located(nowhere))
+        for shell in shapes.subshapes(solid, "shell"):
+            in_solids.Add(shell)
+    for shell in shapes.subshapes(shape, "shell"):
+        if not in_solids.Contains(shell) and shapes.subshapes(shell, "face"):
+            different.Add(shell.Located(nowhere))
+    return int(different.Extent())
+
+
+def unread_solids(path: Path, shape: Any, reader: Any) -> tuple[int, int]:
+    """The solids the STEP file at ``path`` declares, and how many of them the kernel did not
+    read into ``shape``: the larger of the failures its reader recorded on solids and of what
+    the count is short by."""
+    from ..geometry.step_entities import declared_solids
+
+    declared = declared_solids(path.read_text(encoding="utf-8", errors="replace"))
+    short = max(0, declared - _solids_read(shape))
+    return declared, max(_failed_solids(reader), short)
+
+
+def _read_step(path: Path) -> tuple[Any, Any]:
+    """The file's shape, read as the engine's kernel reads it (`shapes.read_step`), and the
+    reader that read it."""
+    from mesh0_mesher.geometry_kernel import _ocp as K
+    from mesh0_mesher.geometry_kernel import shapes
+
+    reader = K.STEPControl_Reader()
+    if reader.ReadFile(str(path)) != K.IFSelect_RetDone:
+        raise shapes.KernelError(shapes.NO_GEOMETRY)
+    reader.TransferRoots()
+    shape = reader.OneShape()
+    if shape is None or shape.IsNull():
+        raise shapes.KernelError(shapes.NO_GEOMETRY)
+    return shape, reader
+
+
 def _attribute(label: Any, cls: Any) -> Any:
     attribute = cls()
     if label.IsNull() or not label.IsAttribute(cls.GetID_s()):
@@ -94,9 +181,9 @@ def _name(label: Any) -> str:
 
 def _validation(
     path: Path,
-) -> tuple[Any, list[tuple[str, str, Any, Any, Any]]]:
-    """The file's shape, and for every label that declares a property: (name, quantity,
-    declared, label shape, label)."""
+) -> tuple[Any, list[tuple[str, str, Any, Any, Any]], Any]:
+    """The file's shape, for every label that declares a property: (name, quantity,
+    declared, label shape, label), and the reader that read the file."""
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.STEPCAFControl import STEPCAFControl_Reader
     from OCP.TCollection import TCollection_ExtendedString
@@ -141,7 +228,7 @@ def _validation(
         if centroid is not None:
             point = centroid.Get()
             declared.append((name, "centroid", (point.X(), point.Y(), point.Z()), own, label))
-    return shape, declared
+    return shape, declared, reader.Reader()
 
 
 def _bodies_of(part: Any, bodies: list[Any]) -> tuple[int, ...]:
@@ -194,18 +281,24 @@ def loose_faces(path: Path) -> int:
 
 
 def read(
-    path: Path, scale: float, *, changed: bool = False, loose_left_out: bool = False
+    path: Path,
+    scale: float,
+    *,
+    changed: bool = False,
+    loose_left_out: bool = False,
+    whole: bool = False,
 ) -> KernelFacts:
     """The kernel's facts of the STEP file at ``path``; ``scale`` takes the kernel's millimetres
     to the model's metres. ``changed``: a prepare job's recipe changed the model after the file
     was read (M20.3b), so the validation properties are not compared with it. ``loose_left_out``:
-    its recipe leaves the file's loose faces out (M20.22, ADR-243)."""
+    its recipe leaves the file's loose faces out (M20.22, ADR-243). ``whole``: an import's
+    reading, which also counts the solids the file declares and those not read (M20.33)."""
     from mesh0_mesher.geometry_kernel import shapes
 
     validation = None
     compared = 0
     if _declares_validation(path):
-        shape, declared = _validation(path)
+        shape, declared, reader = _validation(path)
         bodies = shapes.subshapes(shape, "body")
         findings = []
         for name, quantity, value, own, _label in declared:
@@ -215,10 +308,13 @@ def read(
                 findings.append(finding)
         validation = tuple(findings) if compared else None
     else:
-        shape = shapes.read_step(str(path))
+        shape, reader = _read_step(path)
+    solids, unread = unread_solids(path, shape, reader) if whole else (0, 0)
     return KernelFacts(
         tolerance=_tolerance(shape) * scale,
         loose_faces=_loose_faces(shape),
+        solids_declared=solids,
+        solids_unread=unread,
         validation=validation,
         validation_compared=compared,
         changed=changed,

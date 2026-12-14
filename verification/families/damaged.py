@@ -6,7 +6,8 @@ a part of flat faces, a part with a curved face and a part of two bodies: one fa
 turned over or listed twice, the file cut short, and an entity missing. The truth of each is
 the refusal and its cause, or, where the file still says without doubt which solid it means
 (a face listed twice, a face turned over), the part itself, or, where a file of two bodies
-still holds one of them whole beside an open shell, that body and the check that must block.
+still holds one of them whole beside an open shell and names nothing it does not hold (a face
+left out), that body and the check that must block.
 
 The damage is done to the text of the file as the generator wrote it, by rule (the first shell,
 its last face, the first entity of a kind), so the same recipe writes the same damaged file.
@@ -107,14 +108,17 @@ def vertex_missing(text: str) -> str:
 
 #: Each kind of damage: what it does to the file's text, and what the import must then do.
 #: A file with a face twice or turned over still says which solid it means, and the reader
-#: takes it as that solid; every other kind is refused with its cause.
+#: takes it as that solid; every other kind is refused with its cause. A file that names an
+#: entity it no longer holds (a surface, an edge or a vertex missing, a file cut short) is
+#: refused as unreadable whatever the reader could still make of it (M20.33, ADR-262): before
+#: that, a missing surface was expected to leave an open sheet.
 DAMAGE: dict[str, tuple[Callable[[str], str], Expect]] = {
     "face-left-out": (face_left_out, refused("import", "open_sheet")),
     "face-twice": (face_twice, GOOD),
     "face-turned-over": (face_turned_over, GOOD),
     "cut-short": (cut_short, refused("import", "step_unreadable")),
     "end-missing": (end_missing, refused("import", "step_unreadable")),
-    "surface-missing": (surface_missing, refused("import", "open_sheet")),
+    "surface-missing": (surface_missing, refused("import", "step_unreadable")),
     "edge-missing": (edge_missing, refused("import", "step_unreadable")),
     "vertex-missing": (vertex_missing, refused("import", "step_unreadable")),
 }
@@ -142,7 +146,6 @@ def _upper_alone() -> Built:
 #: (SPEC 3.2, an open sheet blocks until its faces are left out or the file is mended).
 REMAINS: dict[tuple[str, str], tuple[Callable[[], Built], tuple[str, ...]]] = {
     ("two-blocks", "face-left-out"): (_upper_alone, ("open_sheet",)),
-    ("two-blocks", "surface-missing"): (_upper_alone, ("open_sheet",)),
 }
 
 QUICK = {
