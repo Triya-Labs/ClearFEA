@@ -380,26 +380,28 @@ Contact detection finds every touching pair, every gap and every overlap inside 
 
 A chamfer and a step mesh at every size, down to a millionth of the diagonal; a sphere meshes whole and cut anywhere, from nearly whole to a dish a hundred-thousandth of its radius deep; a twisted loft meshes at every twist to 179°. Every length unit and every way of writing the unit line that the families hold is read, and the one the units table has no unit for is refused as `unit_unreadable`.
 
-**Files from outside the project** (M20.19, ADR-261: all 233 files on 2026-12-14 on the same machine, four side by side, in 18.5 minutes, on `main` at 109efb4; the record is `verification/external/outcomes.json`). No new limit is recorded: each row that fell short is a fault, a shortfall or an outcome to be made honest, named in `docs/PROGRESS.md` (M20.19's handoff) for a planning pull request.
+**Files from outside the project** (M20.19, ADR-261: all 233 files on 2026-12-14 on the same machine, four side by side, in 25 minutes, on `main` at 6ac04c0, which holds M20.32's two fixes; the record is `verification/external/outcomes.json`). No new limit is recorded: each row that fell short is a fault, a shortfall or an outcome to be made honest, named in `docs/PROGRESS.md` (M20.19's handoff) for a planning pull request.
 
 | Source | Files | Imported | Meshed | PASS or WARN | As expected | Says why | Not as expected |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| NIST | 33 | 15 | 13 | 12 (1 PASS, 11 WARN) | 9 | 6 | 18 |
+| NIST | 33 | 26 | 22 | 21 (1 PASS, 20 WARN) | 17 | 7 | 9 |
 | MFCAD | 200 | 200 | 200 | 200 (169 PASS, 31 WARN) | 200 | 0 | 0 |
 
-The two sources are not one figure. MFCAD's blocks of 10 mm are written by OpenCASCADE, and every one imports in 3 to 5 s with the volume of OpenCASCADE's own read to fifteen digits and meshes in 3 to 135 s (10,113 to 901,861 elements). The NIST files are what other programs write, and more than half do not get through:
+The two sources are not one figure. MFCAD's blocks of 10 mm are written by OpenCASCADE, and every one imports in 3 to 5 s with the volume of OpenCASCADE's own read to fifteen digits and meshes in 3 to 140 s (10,113 to 901,861 elements). The NIST files are what other programs write. 27 of the 33 hold points and curves of no solid beside the solid (annotation and construction geometry, up to 629 points and 310 curves), and 11 hold loose faces too. Before M20.32 (the same run on `main` at 109efb4) 16 of them stopped at import as a fault of ClearFEA, and 15 imported, 13 meshed and 18 were not as expected; its fix of the hand-over's order let 11 of the 16 through. Where the files stop today:
 
 | What the file holds | Files | What it does today |
 | --- | --- | --- |
-| Points and curves of no solid beside the solid (27 of the 33 files hold some: annotation and construction geometry, up to 629 points and 310 curves; 11 hold loose faces too) | 16 | The import stops in 2 s as a fault of ClearFEA (`handover_mismatch`): the two readers of the hand-over number the entities in different orders. The fault M20.32 found on one pilot part |
+| Faces that do not close: an edge of no length to one reader of the hand-over, of 18 and 60 micrometres to the other | 2 | The import stops as a fault of ClearFEA (`handover_mismatch`) |
+| An edge of 86 nanometres, a small face: the two readers agree to nine digits and differ by 2e-9, against the hand-over's 1e-9 (SPEC 3.6) | 2 | The import stops as a fault of ClearFEA (`handover_mismatch`) |
+| Loose faces, curves and points together beside the solid | 1 | The import stops as a fault of ClearFEA (`handover_mismatch`): the order M20.32's fix does not pair |
 | The part as triangles (AP242 tessellated geometry), with no exact solid | 1 | The import stops as a fault of ClearFEA (`handover_mismatch`) where it should be refused with its cause. OpenCASCADE's reader as Gmsh holds it stops on the file with signal 11, which is why the truth is read in a process of its own |
-| A loose face beside the solid | 3, and the next row's | Imports and meshes with WARN; the import's check blocks the model on `open_sheet` until the faces are left out (ADR-243), as designed |
-| A part of 500 faces and more, 1 m across with features of millimetres | 1 | The mesh does not end in 300 s. Alone, the mesh job builds 1,313,233 elements and refuses them as `mesh_too_large` after 366 s, where the estimate should refuse in seconds |
+| A part of 400 to 660 faces, 1 m across with features of millimetres | 3 | The mesh does not end in 300 s. Alone, the mesh job of one builds 1,313,233 elements and refuses them as `mesh_too_large` after 366 s, where the estimate should refuse in seconds. All three are also blocked by the next row |
+| A loose face beside the solid | 4, and the last row's 3 | Imports and meshes with WARN; the import's check blocks the model on `open_sheet` until the faces are left out (ADR-243), as designed |
 | Two length units: inches on an empty context, millimetres on the geometry's | 1 | Refused as `unit_unreadable`, with a confirmed unit too; OpenCASCADE reads the part at the size of its other exports |
-| A part of 256 faces | 1 | 612,000 elements, of which 315 fail the gate on the Jacobian rule (FAIL), with 3 duplicate nodes |
+| A part of 256 faces | 1 | 612,336 elements, of which 315 fail the gate on the Jacobian rule (FAIL), with 3 duplicate nodes |
 | A part of 96 mm with 58 very small edges and faces | 1 | The import takes 60 to 82 s, nearly all of it the engine's own display tessellation; the mesh job refuses it as `mesher_failed` in 17 s |
 
-Wherever a NIST file imports, its bodies are those of OpenCASCADE's own read and its volume agrees to twelve digits, in inches (12 of the 33 files) as in millimetres, and no mesh's volume is more than 0.014 % off: no file comes through wrong. Seen and not judged: the import counts 2 to 152 edges fewer than OpenCASCADE on 4 of the 15 imported files (faces never differ); 11 of the 12 meshes inside the limits are WARN, on 1 to 661 elements of hundreds of thousands; six files write the millimetre as a unit by conversion named 'MILLIMETRE', which the import reads at the right scale while its unit report says the unit "is not supported" and has the user choose it.
+Wherever a NIST file imports, its bodies are those of OpenCASCADE's own read and its volume agrees to eleven digits, in inches (12 of the 33 files) as in millimetres, and no mesh's volume is more than 0.015 % off: no file comes through wrong. Seen and not judged: the import counts 2 to 152 edges fewer than OpenCASCADE on 10 of the 26 imported files (faces never differ); 20 of the 21 meshes inside the limits are WARN, on 1 to 661 elements of 97,000 to 845,000; six files write the millimetre as a unit by conversion named 'MILLIMETRE', which the import reads at the right scale while its unit report says the unit "is not supported" and has the user choose it.
 
 ## Benchmarks
 

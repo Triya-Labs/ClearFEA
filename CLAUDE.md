@@ -137,7 +137,7 @@ make families    the families of generated parts (M20.18a, ADR-258; M20.18b, ADR
                  `verification/external/sources.json` by pinned hash into `external/files/` (ignored by
                  git; a file that is not the file listed stops it), and `python -m harness.families
                  --external external/files --jobs 4 --out DIR` puts each through the same import and
-                 mesh, held to OpenCASCADE's own read of it (233 files, 18.5 minutes with four side by
+                 mesh, held to OpenCASCADE's own read of it (233 files, 25 minutes with four side by
                  side); nothing fetched is ever committed, and `verification/external/outcomes.json` is
                  the record of each file's outcome
 make lint        lint only (Biome for TypeScript, ruff for Python)

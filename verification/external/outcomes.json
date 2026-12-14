@@ -6,54 +6,54 @@
    "source": "nist",
    "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ctc_01_asme1_rd.stp",
    "sha256": "e081d518484d5c708c6729353237f94a7d97da2b74a10d60d4c0d146d67a5855",
-   "outcome": "import fault: handover_mismatch",
-   "judged": "NOT as expected",
-   "import": "fault: handover_mismatch",
-   "mesh": null,
-   "bodies": null,
-   "faces": null,
-   "edges": null,
-   "elements": null,
-   "verdict": null,
-   "failed_elements": null,
-   "warned_elements": null,
-   "seconds": 2.4
+   "outcome": "meshed, warn",
+   "judged": "as expected",
+   "import": "ok",
+   "mesh": "ok",
+   "bodies": 1,
+   "faces": 139,
+   "edges": 388,
+   "elements": 238823,
+   "verdict": "warn",
+   "failed_elements": 0,
+   "warned_elements": 27,
+   "seconds": 44.9
   },
   {
    "id": "nist-ctc-02-asme1-rc",
    "source": "nist",
    "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ctc_02_asme1_rc.stp",
    "sha256": "e6df6d0ed68fd8a91bd3f8360c7047f2af3d61068b89050d84423fe8ddb93bcf",
-   "outcome": "import fault: handover_mismatch",
+   "outcome": "mesh time limit; the import's check blocks: open_sheet",
    "judged": "NOT as expected",
-   "import": "fault: handover_mismatch",
-   "mesh": null,
-   "bodies": null,
-   "faces": null,
-   "edges": null,
+   "import": "ok",
+   "mesh": "time limit",
+   "bodies": 1,
+   "faces": 663,
+   "edges": 1642,
    "elements": null,
    "verdict": null,
    "failed_elements": null,
    "warned_elements": null,
-   "seconds": 3.9
+   "seconds": 346.9
   },
   {
    "id": "nist-ctc-03-asme1-rc",
    "source": "nist",
    "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ctc_03_asme1_rc.stp",
    "sha256": "95a775b1acdbc34de11319cb83b4cf6c6fdd7de8cbfc4af2d0afe5d3565cfdf8",
-   "outcome": "import fault: handover_mismatch",
-   "judged": "NOT as expected",
-   "import": "fault: handover_mismatch",
-   "mesh": null,
-   "bodies": null,
-   "faces": null,
-   "edges": null,
-   "elements": null,
-   "verdict": null,
-   "failed_elements": null,
-   "warned_elements": null,
-   "seconds": 2.3
+   "outcome": "meshed, warn",
+   "judged": "as expected",
+   "import": "ok",
+   "mesh": "ok",
+   "bodies": 1,
+   "faces": 139,
+   "edges": 410,
+   "elements": 550852,
+   "verdict": "warn",
+   "failed_elements": 0,
+   "warned_elements": 224,
+   "seconds": 127.3
   },
   {
    "id": "nist-ctc-04-asme1-rd",
@@ -71,7 +71,7 @@
    "verdict": null,
    "failed_elements": null,
    "warned_elements": null,
-   "seconds": 366.7
+   "seconds": 365.8
   },
   {
    "id": "nist-ctc-05-asme1-rd",
@@ -96,18 +96,18 @@
    "source": "nist",
    "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ftc_06_asme1_rd.stp",
    "sha256": "5e30f0903f9470c14a98e70395ca005fe90bcd3fb704c381a80a69958838f169",
-   "outcome": "import fault: handover_mismatch",
-   "judged": "NOT as expected",
-   "import": "fault: handover_mismatch",
-   "mesh": null,
-   "bodies": null,
-   "faces": null,
-   "edges": null,
-   "elements": null,
-   "verdict": null,
-   "failed_elements": null,
-   "warned_elements": null,
-   "seconds": 1.8
+   "outcome": "meshed, warn",
+   "judged": "as expected",
+   "import": "ok",
+   "mesh": "ok",
+   "bodies": 1,
+   "faces": 144,
+   "edges": 379,
+   "elements": 845058,
+   "verdict": "warn",
+   "failed_elements": 0,
+   "warned_elements": 20,
+   "seconds": 183.9
   },
   {
    "id": "nist-ftc-07-asme1-rd",
@@ -143,7 +143,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 48,
-   "seconds": 140.4
+   "seconds": 146.3
   },
   {
    "id": "nist-ftc-09-asme1-rd",
@@ -161,7 +161,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 1,
-   "seconds": 67.1
+   "seconds": 63.9
   },
   {
    "id": "nist-ftc-10-asme1-rb",
@@ -179,7 +179,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 24,
-   "seconds": 135.6
+   "seconds": 125.1
   },
   {
    "id": "nist-ftc-11-asme1-rb",
@@ -197,25 +197,25 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 9.8
+   "seconds": 9.5
   },
   {
    "id": "nist-ctc-01-asme1-ap203",
    "source": "nist",
    "path": "NIST-PMI-STEP-Files/AP203 with PMI/nist_ctc_01_asme1_ap203.stp",
    "sha256": "a3058f47323c7e0e24249eeaa19939867e66b243058805f67cd1b93c41f6c806",
-   "outcome": "import fault: handover_mismatch",
-   "judged": "NOT as expected",
-   "import": "fault: handover_mismatch",
-   "mesh": null,
-   "bodies": null,
-   "faces": null,
-   "edges": null,
-   "elements": null,
-   "verdict": null,
-   "failed_elements": null,
-   "warned_elements": null,
-   "seconds": 1.7
+   "outcome": "meshed, warn",
+   "judged": "as expected",
+   "import": "ok",
+   "mesh": "ok",
+   "bodies": 1,
+   "faces": 139,
+   "edges": 388,
+   "elements": 238823,
+   "verdict": "warn",
+   "failed_elements": 0,
+   "warned_elements": 27,
+   "seconds": 41.6
   },
   {
    "id": "nist-ctc-02-asme1-ap203",
@@ -233,61 +233,61 @@
    "verdict": null,
    "failed_elements": null,
    "warned_elements": null,
-   "seconds": 2.7
+   "seconds": 3.0
   },
   {
    "id": "nist-ctc-03-asme1-ap203",
    "source": "nist",
    "path": "NIST-PMI-STEP-Files/AP203 with PMI/nist_ctc_03_asme1_ap203.stp",
    "sha256": "294444aadbe1b427013250cd07ece07d9e6b6c718ebd570622deccf5702178de",
-   "outcome": "import fault: handover_mismatch",
-   "judged": "NOT as expected",
-   "import": "fault: handover_mismatch",
-   "mesh": null,
-   "bodies": null,
-   "faces": null,
-   "edges": null,
-   "elements": null,
-   "verdict": null,
-   "failed_elements": null,
-   "warned_elements": null,
-   "seconds": 1.8
+   "outcome": "meshed, warn",
+   "judged": "as expected",
+   "import": "ok",
+   "mesh": "ok",
+   "bodies": 1,
+   "faces": 139,
+   "edges": 410,
+   "elements": 550852,
+   "verdict": "warn",
+   "failed_elements": 0,
+   "warned_elements": 224,
+   "seconds": 126.9
   },
   {
    "id": "nist-ctc-04-asme1-ap203",
    "source": "nist",
    "path": "NIST-PMI-STEP-Files/AP203 with PMI/nist_ctc_04_asme1_ap203.stp",
    "sha256": "d6d8f9b3439bb334b85b5c94edd613c02ccea2694407d9e79588991b068f1ebf",
-   "outcome": "import fault: handover_mismatch",
+   "outcome": "mesh time limit; the import's check blocks: open_sheet",
    "judged": "NOT as expected",
-   "import": "fault: handover_mismatch",
-   "mesh": null,
-   "bodies": null,
-   "faces": null,
-   "edges": null,
+   "import": "ok",
+   "mesh": "time limit",
+   "bodies": 1,
+   "faces": 405,
+   "edges": 1022,
    "elements": null,
    "verdict": null,
    "failed_elements": null,
    "warned_elements": null,
-   "seconds": 2.1
+   "seconds": 361.7
   },
   {
    "id": "nist-ctc-05-asme1-ap203",
    "source": "nist",
    "path": "NIST-PMI-STEP-Files/AP203 with PMI/nist_ctc_05_asme1_ap203.stp",
    "sha256": "9df8bf141d5e5b50856021b7c209dea93393dd5406bf0e85ccc70bb15f7d70a2",
-   "outcome": "import fault: handover_mismatch",
-   "judged": "NOT as expected",
-   "import": "fault: handover_mismatch",
-   "mesh": null,
-   "bodies": null,
-   "faces": null,
-   "edges": null,
-   "elements": null,
-   "verdict": null,
-   "failed_elements": null,
-   "warned_elements": null,
-   "seconds": 1.7
+   "outcome": "meshed, warn",
+   "judged": "as expected",
+   "import": "ok",
+   "mesh": "ok",
+   "bodies": 1,
+   "faces": 156,
+   "edges": 398,
+   "elements": 214103,
+   "verdict": "warn",
+   "failed_elements": 0,
+   "warned_elements": 123,
+   "seconds": 39.3
   },
   {
    "id": "nist-ctc-01-asme1-ap242-e1",
@@ -305,7 +305,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 20,
-   "seconds": 20.2
+   "seconds": 18.7
   },
   {
    "id": "nist-ctc-02-asme1-ap242-e2",
@@ -323,7 +323,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 661,
-   "seconds": 198.9
+   "seconds": 194.3
   },
   {
    "id": "nist-ctc-03-asme1-ap242-e2",
@@ -341,7 +341,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 372,
-   "seconds": 86.6
+   "seconds": 83.6
   },
   {
    "id": "nist-ctc-04-asme1-ap242-e1",
@@ -359,25 +359,25 @@
    "verdict": null,
    "failed_elements": null,
    "warned_elements": null,
-   "seconds": 2.3
+   "seconds": 2.1
   },
   {
    "id": "nist-ctc-05-asme1-ap242-e1",
    "source": "nist",
    "path": "NIST-PMI-STEP-Files/nist_ctc_05_asme1_ap242-e1.stp",
    "sha256": "59bbc09a34621c03106e4c1b2a5bc909fdb67463117c16c4965ee7a6fe5c1521",
-   "outcome": "import fault: handover_mismatch",
-   "judged": "NOT as expected",
-   "import": "fault: handover_mismatch",
-   "mesh": null,
-   "bodies": null,
-   "faces": null,
-   "edges": null,
-   "elements": null,
-   "verdict": null,
-   "failed_elements": null,
-   "warned_elements": null,
-   "seconds": 1.7
+   "outcome": "meshed, warn",
+   "judged": "as expected",
+   "import": "ok",
+   "mesh": "ok",
+   "bodies": 1,
+   "faces": 156,
+   "edges": 387,
+   "elements": 220394,
+   "verdict": "warn",
+   "failed_elements": 0,
+   "warned_elements": 124,
+   "seconds": 43.7
   },
   {
    "id": "nist-ftc-06-asme1-ap242-e2",
@@ -395,7 +395,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 30,
-   "seconds": 188.4
+   "seconds": 189.3
   },
   {
    "id": "nist-ftc-07-asme1-ap242-e2",
@@ -413,7 +413,7 @@
    "verdict": null,
    "failed_elements": null,
    "warned_elements": null,
-   "seconds": 2.0
+   "seconds": 2.2
   },
   {
    "id": "nist-ftc-08-asme1-ap242-e1-tg",
@@ -431,7 +431,7 @@
    "verdict": null,
    "failed_elements": null,
    "warned_elements": null,
-   "seconds": 1.6
+   "seconds": 1.4
   },
   {
    "id": "nist-ftc-08-asme1-ap242-e2",
@@ -449,7 +449,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 41,
-   "seconds": 142.5
+   "seconds": 134.6
   },
   {
    "id": "nist-ftc-09-asme1-ap242-e1",
@@ -467,25 +467,25 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 6,
-   "seconds": 64.8
+   "seconds": 62.9
   },
   {
    "id": "nist-ftc-10-asme1-ap242-e2",
    "source": "nist",
    "path": "NIST-PMI-STEP-Files/nist_ftc_10_asme1_ap242-e2.stp",
    "sha256": "9d7711f48e81831c5d1838fdac5c11c0de1aa9b61f3c1d67930a7638b3b25e69",
-   "outcome": "import fault: handover_mismatch",
-   "judged": "NOT as expected",
-   "import": "fault: handover_mismatch",
-   "mesh": null,
-   "bodies": null,
-   "faces": null,
-   "edges": null,
-   "elements": null,
-   "verdict": null,
-   "failed_elements": null,
-   "warned_elements": null,
-   "seconds": 2.5
+   "outcome": "meshed, warn; the import's check blocks: open_sheet",
+   "judged": "says why",
+   "import": "ok",
+   "mesh": "ok",
+   "bodies": 1,
+   "faces": 264,
+   "edges": 815,
+   "elements": 483668,
+   "verdict": "warn",
+   "failed_elements": 0,
+   "warned_elements": 17,
+   "seconds": 225.5
   },
   {
    "id": "nist-ftc-11-asme1-ap242-e2",
@@ -503,25 +503,25 @@
    "verdict": null,
    "failed_elements": null,
    "warned_elements": null,
-   "seconds": 99.0
+   "seconds": 86.4
   },
   {
    "id": "nist-stc-06-asme1-ap242-e3",
    "source": "nist",
    "path": "NIST-PMI-STEP-Files/nist_stc_06_asme1_ap242-e3.stp",
    "sha256": "71777c28da76da0e8a667e4cbe792d5f72c09b5c56440c9744d3d50ca96ecc8d",
-   "outcome": "import fault: handover_mismatch",
-   "judged": "NOT as expected",
-   "import": "fault: handover_mismatch",
-   "mesh": null,
-   "bodies": null,
-   "faces": null,
-   "edges": null,
-   "elements": null,
-   "verdict": null,
-   "failed_elements": null,
-   "warned_elements": null,
-   "seconds": 1.6
+   "outcome": "meshed, warn",
+   "judged": "as expected",
+   "import": "ok",
+   "mesh": "ok",
+   "bodies": 1,
+   "faces": 144,
+   "edges": 370,
+   "elements": 827096,
+   "verdict": "warn",
+   "failed_elements": 0,
+   "warned_elements": 20,
+   "seconds": 178.7
   },
   {
    "id": "nist-stc-07-asme1-ap242-e3",
@@ -539,7 +539,7 @@
    "verdict": null,
    "failed_elements": null,
    "warned_elements": null,
-   "seconds": 2.0
+   "seconds": 2.1
   },
   {
    "id": "nist-stc-08-asme1-ap242-e3",
@@ -557,7 +557,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 38,
-   "seconds": 149.2
+   "seconds": 132.7
   },
   {
    "id": "nist-stc-09-asme1-ap242-e3",
@@ -575,7 +575,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 3,
-   "seconds": 72.0
+   "seconds": 65.6
   },
   {
    "id": "nist-stc-10-asme1-ap242-e2",
@@ -593,7 +593,7 @@
    "verdict": "fail",
    "failed_elements": 315,
    "warned_elements": 149,
-   "seconds": 169.3
+   "seconds": 162.5
   },
   {
    "id": "mfcad-0-0-0-11-14-23",
@@ -611,7 +611,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.8
+   "seconds": 6.1
   },
   {
    "id": "mfcad-0-0-1-2-9-23",
@@ -629,7 +629,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.0
+   "seconds": 6.3
   },
   {
    "id": "mfcad-0-0-1-4-12-23",
@@ -647,7 +647,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.7
+   "seconds": 7.5
   },
   {
    "id": "mfcad-0-0-3-4-13-23",
@@ -665,7 +665,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.9
+   "seconds": 7.4
   },
   {
    "id": "mfcad-0-0-3-6-9-23",
@@ -683,7 +683,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 1,
-   "seconds": 7.3
+   "seconds": 7.2
   },
   {
    "id": "mfcad-0-0-3-7-12-23",
@@ -701,7 +701,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.7
+   "seconds": 7.4
   },
   {
    "id": "mfcad-0-0-5-5-11-23",
@@ -719,7 +719,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.5
+   "seconds": 6.8
   },
   {
    "id": "mfcad-0-0-5-8-11-23",
@@ -737,7 +737,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.5
+   "seconds": 6.9
   },
   {
    "id": "mfcad-0-0-6-11-14-23",
@@ -755,7 +755,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.5
+   "seconds": 7.2
   },
   {
    "id": "mfcad-0-1-1-14-19",
@@ -773,7 +773,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.8
+   "seconds": 6.4
   },
   {
    "id": "mfcad-0-1-1-7-12-23",
@@ -791,7 +791,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.0
+   "seconds": 7.6
   },
   {
    "id": "mfcad-0-1-1-8-19",
@@ -809,7 +809,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 36.4
+   "seconds": 39.8
   },
   {
    "id": "mfcad-0-1-11-19",
@@ -827,7 +827,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.4
+   "seconds": 7.4
   },
   {
    "id": "mfcad-0-1-4-10-10-23",
@@ -845,7 +845,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.6
+   "seconds": 6.6
   },
   {
    "id": "mfcad-0-12-12-19",
@@ -863,7 +863,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.0
+   "seconds": 6.4
   },
   {
    "id": "mfcad-0-2-2-11-14-23",
@@ -881,7 +881,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 11.3
+   "seconds": 10.8
   },
   {
    "id": "mfcad-0-2-2-6-8-23",
@@ -899,7 +899,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.7
+   "seconds": 6.1
   },
   {
    "id": "mfcad-0-2-3-13-14-23",
@@ -917,7 +917,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.1
+   "seconds": 7.0
   },
   {
    "id": "mfcad-0-2-3-4-7-23",
@@ -935,7 +935,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.1
+   "seconds": 7.5
   },
   {
    "id": "mfcad-0-2-4-9-10-23",
@@ -953,7 +953,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.7
+   "seconds": 7.2
   },
   {
    "id": "mfcad-0-2-6-9-19",
@@ -971,7 +971,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.9
+   "seconds": 7.9
   },
   {
    "id": "mfcad-0-2-9-13-13-23",
@@ -989,7 +989,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.3
+   "seconds": 6.7
   },
   {
    "id": "mfcad-0-3-11-12-13-23",
@@ -1007,7 +1007,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.8
+   "seconds": 7.0
   },
   {
    "id": "mfcad-0-3-13-19",
@@ -1025,7 +1025,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.8
+   "seconds": 7.4
   },
   {
    "id": "mfcad-0-3-14-14-14-23",
@@ -1043,7 +1043,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.5
+   "seconds": 6.5
   },
   {
    "id": "mfcad-0-3-4-4-13-23",
@@ -1061,7 +1061,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.8
+   "seconds": 6.8
   },
   {
    "id": "mfcad-0-3-5-6-6-23",
@@ -1079,7 +1079,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.9
+   "seconds": 6.8
   },
   {
    "id": "mfcad-0-3-8-8-9-23",
@@ -1097,7 +1097,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.0
+   "seconds": 6.6
   },
   {
    "id": "mfcad-0-4-11-13-14-23",
@@ -1115,7 +1115,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.8
+   "seconds": 7.3
   },
   {
    "id": "mfcad-0-4-4-5-8-23",
@@ -1133,7 +1133,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 15.8
+   "seconds": 14.0
   },
   {
    "id": "mfcad-0-4-5-8-9-23",
@@ -1151,7 +1151,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.9
+   "seconds": 6.3
   },
   {
    "id": "mfcad-0-4-6-6-14-23",
@@ -1169,7 +1169,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.0
+   "seconds": 5.7
   },
   {
    "id": "mfcad-0-4-7-11-11-23",
@@ -1187,7 +1187,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 14.0
+   "seconds": 14.3
   },
   {
    "id": "mfcad-0-4-9-10-14-23",
@@ -1205,7 +1205,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 1,
-   "seconds": 27.2
+   "seconds": 24.9
   },
   {
    "id": "mfcad-0-4-9-12-14-23",
@@ -1223,7 +1223,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.8
+   "seconds": 6.5
   },
   {
    "id": "mfcad-0-5-10-12-14-23",
@@ -1241,7 +1241,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.0
+   "seconds": 7.1
   },
   {
    "id": "mfcad-0-6-9-13-14-23",
@@ -1259,7 +1259,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.5
+   "seconds": 6.2
   },
   {
    "id": "mfcad-0-7-7-10-11-23",
@@ -1277,7 +1277,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.3
+   "seconds": 7.9
   },
   {
    "id": "mfcad-0-7-7-8-11-23",
@@ -1295,7 +1295,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.7
+   "seconds": 6.4
   },
   {
    "id": "mfcad-0-7-8-11-12-23",
@@ -1313,7 +1313,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.8
+   "seconds": 7.3
   },
   {
    "id": "mfcad-0-8-10-11-13-23",
@@ -1331,7 +1331,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.0
+   "seconds": 8.3
   },
   {
    "id": "mfcad-0-8-11-14-14-23",
@@ -1349,7 +1349,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.7
+   "seconds": 7.4
   },
   {
    "id": "mfcad-0-8-8-8-11-23",
@@ -1367,7 +1367,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.0
+   "seconds": 6.6
   },
   {
    "id": "mfcad-1-1-2-11-12-23",
@@ -1385,7 +1385,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 19.7
+   "seconds": 17.4
   },
   {
    "id": "mfcad-1-1-2-3-9-23",
@@ -1403,7 +1403,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 1,
-   "seconds": 45.7
+   "seconds": 43.4
   },
   {
    "id": "mfcad-1-1-2-4-19",
@@ -1421,7 +1421,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 4,
-   "seconds": 28.0
+   "seconds": 26.3
   },
   {
    "id": "mfcad-1-1-6-7-10-23",
@@ -1439,7 +1439,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.5
+   "seconds": 6.9
   },
   {
    "id": "mfcad-1-1-6-8-12-23",
@@ -1457,7 +1457,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.8
+   "seconds": 6.1
   },
   {
    "id": "mfcad-1-1-9-9-10-23",
@@ -1475,7 +1475,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.0
+   "seconds": 7.6
   },
   {
    "id": "mfcad-1-1-9-9-12-23",
@@ -1493,7 +1493,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.8
+   "seconds": 7.7
   },
   {
    "id": "mfcad-1-12-12-13-19",
@@ -1511,7 +1511,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.5
+   "seconds": 7.2
   },
   {
    "id": "mfcad-1-2-14-19",
@@ -1529,7 +1529,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.2
+   "seconds": 7.4
   },
   {
    "id": "mfcad-1-2-2-7-12-23",
@@ -1547,7 +1547,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 2,
-   "seconds": 68.9
+   "seconds": 65.4
   },
   {
    "id": "mfcad-1-2-3-8-11-23",
@@ -1565,7 +1565,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 3,
-   "seconds": 49.8
+   "seconds": 44.5
   },
   {
    "id": "mfcad-1-2-3-8-14-23",
@@ -1583,7 +1583,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 3,
-   "seconds": 7.6
+   "seconds": 7.5
   },
   {
    "id": "mfcad-1-2-5-5-11-23",
@@ -1601,7 +1601,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.0
+   "seconds": 7.6
   },
   {
    "id": "mfcad-1-2-6-6-12-23",
@@ -1619,7 +1619,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 2,
-   "seconds": 96.9
+   "seconds": 95.3
   },
   {
    "id": "mfcad-1-2-7-8-8-23",
@@ -1637,7 +1637,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.1
+   "seconds": 6.4
   },
   {
    "id": "mfcad-1-2-9-9-10-23",
@@ -1655,7 +1655,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 8,
-   "seconds": 24.9
+   "seconds": 22.4
   },
   {
    "id": "mfcad-1-3-10-13-13-23",
@@ -1673,7 +1673,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.0
+   "seconds": 7.2
   },
   {
    "id": "mfcad-1-3-11-12-12-23",
@@ -1691,7 +1691,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 11,
-   "seconds": 8.8
+   "seconds": 8.4
   },
   {
    "id": "mfcad-1-3-3-10-19",
@@ -1709,7 +1709,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 6,
-   "seconds": 13.5
+   "seconds": 12.6
   },
   {
    "id": "mfcad-1-3-3-8-11-23",
@@ -1727,7 +1727,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 11,
-   "seconds": 13.2
+   "seconds": 12.3
   },
   {
    "id": "mfcad-1-3-4-5-7-23",
@@ -1745,7 +1745,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 1,
-   "seconds": 26.5
+   "seconds": 27.7
   },
   {
    "id": "mfcad-1-3-5-5-10-23",
@@ -1763,7 +1763,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.6
+   "seconds": 7.2
   },
   {
    "id": "mfcad-1-3-6-7-12-23",
@@ -1781,7 +1781,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 1,
-   "seconds": 7.9
+   "seconds": 7.5
   },
   {
    "id": "mfcad-1-3-7-8-11-23",
@@ -1799,7 +1799,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.9
+   "seconds": 7.3
   },
   {
    "id": "mfcad-1-4-4-4-19",
@@ -1817,7 +1817,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.4
+   "seconds": 7.9
   },
   {
    "id": "mfcad-1-4-4-5-8-23",
@@ -1835,7 +1835,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.8
+   "seconds": 6.2
   },
   {
    "id": "mfcad-1-4-4-9-19",
@@ -1853,7 +1853,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 4,
-   "seconds": 8.1
+   "seconds": 7.1
   },
   {
    "id": "mfcad-1-4-5-7-14-23",
@@ -1871,7 +1871,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.5
+   "seconds": 8.0
   },
   {
    "id": "mfcad-1-5-10-10-13-23",
@@ -1889,7 +1889,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.5
+   "seconds": 7.9
   },
   {
    "id": "mfcad-1-5-11-11-19",
@@ -1907,7 +1907,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.2
+   "seconds": 9.1
   },
   {
    "id": "mfcad-1-5-8-12-13-23",
@@ -1925,7 +1925,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 1,
-   "seconds": 11.5
+   "seconds": 12.1
   },
   {
    "id": "mfcad-1-5-8-9-19",
@@ -1943,7 +1943,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.5
+   "seconds": 7.9
   },
   {
    "id": "mfcad-1-6-11-14-19",
@@ -1961,7 +1961,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.8
+   "seconds": 8.1
   },
   {
    "id": "mfcad-1-6-7-11-19",
@@ -1979,7 +1979,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.4
+   "seconds": 7.9
   },
   {
    "id": "mfcad-1-6-7-8-9-23",
@@ -1997,7 +1997,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.6
+   "seconds": 8.2
   },
   {
    "id": "mfcad-1-7-11-19",
@@ -2051,7 +2051,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 227,
-   "seconds": 33.4
+   "seconds": 34.1
   },
   {
    "id": "mfcad-1-9-12-13-13-23",
@@ -2069,7 +2069,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 10.9
+   "seconds": 10.2
   },
   {
    "id": "mfcad-10-10-12-14-14-23",
@@ -2087,7 +2087,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 9.7
+   "seconds": 9.0
   },
   {
    "id": "mfcad-10-11-12-13-13-23",
@@ -2105,7 +2105,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.7
+   "seconds": 7.9
   },
   {
    "id": "mfcad-11-12-12-14-14-23",
@@ -2123,7 +2123,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.2
+   "seconds": 7.4
   },
   {
    "id": "mfcad-12-12-13-19",
@@ -2141,7 +2141,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.1
+   "seconds": 7.2
   },
   {
    "id": "mfcad-2-10-10-11-14-23",
@@ -2159,7 +2159,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.5
+   "seconds": 8.6
   },
   {
    "id": "mfcad-2-11-14-19",
@@ -2177,7 +2177,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.1
+   "seconds": 7.8
   },
   {
    "id": "mfcad-2-12-14-14-19",
@@ -2195,7 +2195,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 17.7
+   "seconds": 18.3
   },
   {
    "id": "mfcad-2-13-13-13-13-23",
@@ -2213,7 +2213,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.3
+   "seconds": 6.9
   },
   {
    "id": "mfcad-2-2-5-12-14-23",
@@ -2231,7 +2231,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 9.5
+   "seconds": 10.0
   },
   {
    "id": "mfcad-2-2-7-9-13-23",
@@ -2249,7 +2249,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 12.4
+   "seconds": 12.7
   },
   {
    "id": "mfcad-2-2-8-8-10-23",
@@ -2267,7 +2267,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.0
+   "seconds": 7.9
   },
   {
    "id": "mfcad-2-3-10-13-19",
@@ -2285,7 +2285,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 4,
-   "seconds": 9.0
+   "seconds": 8.3
   },
   {
    "id": "mfcad-2-3-10-14-19",
@@ -2303,7 +2303,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.6
+   "seconds": 8.0
   },
   {
    "id": "mfcad-2-3-3-5-19",
@@ -2321,7 +2321,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 60.4
+   "seconds": 56.8
   },
   {
    "id": "mfcad-2-3-3-8-11-23",
@@ -2339,7 +2339,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 1,
-   "seconds": 15.5
+   "seconds": 13.9
   },
   {
    "id": "mfcad-2-3-3-8-9-23",
@@ -2357,7 +2357,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 20.9
+   "seconds": 20.1
   },
   {
    "id": "mfcad-2-3-4-19",
@@ -2375,7 +2375,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 13.5
+   "seconds": 12.8
   },
   {
    "id": "mfcad-2-3-4-5-14-23",
@@ -2393,7 +2393,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.4
+   "seconds": 6.8
   },
   {
    "id": "mfcad-2-3-4-9-14-23",
@@ -2411,7 +2411,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.6
+   "seconds": 7.2
   },
   {
    "id": "mfcad-2-3-5-6-13-23",
@@ -2429,7 +2429,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.6
+   "seconds": 8.1
   },
   {
    "id": "mfcad-2-4-10-13-13-23",
@@ -2447,7 +2447,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.4
+   "seconds": 7.3
   },
   {
    "id": "mfcad-2-4-11-11-11-23",
@@ -2465,7 +2465,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.7
+   "seconds": 7.9
   },
   {
    "id": "mfcad-2-4-12-12-19",
@@ -2483,7 +2483,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.8
+   "seconds": 7.2
   },
   {
    "id": "mfcad-2-4-4-5-13-23",
@@ -2519,7 +2519,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.3
+   "seconds": 8.0
   },
   {
    "id": "mfcad-2-5-6-19",
@@ -2537,7 +2537,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.2
+   "seconds": 6.8
   },
   {
    "id": "mfcad-2-5-6-6-9-23",
@@ -2555,7 +2555,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.9
+   "seconds": 7.0
   },
   {
    "id": "mfcad-2-5-8-9-13-23",
@@ -2573,7 +2573,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 113.9
+   "seconds": 119.7
   },
   {
    "id": "mfcad-2-6-7-8-13-23",
@@ -2591,7 +2591,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.1
+   "seconds": 6.1
   },
   {
    "id": "mfcad-2-7-11-13-19",
@@ -2609,7 +2609,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.7
+   "seconds": 7.0
   },
   {
    "id": "mfcad-2-7-11-19",
@@ -2627,7 +2627,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.8
+   "seconds": 7.5
   },
   {
    "id": "mfcad-2-7-7-7-12-23",
@@ -2645,7 +2645,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 4,
-   "seconds": 16.8
+   "seconds": 17.1
   },
   {
    "id": "mfcad-2-7-7-7-9-23",
@@ -2663,7 +2663,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.5
+   "seconds": 7.3
   },
   {
    "id": "mfcad-2-7-7-9-13-23",
@@ -2681,7 +2681,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.8
+   "seconds": 7.6
   },
   {
    "id": "mfcad-2-8-10-14-19",
@@ -2699,7 +2699,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.0
+   "seconds": 7.2
   },
   {
    "id": "mfcad-2-8-9-12-14-23",
@@ -2717,7 +2717,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.7
+   "seconds": 7.8
   },
   {
    "id": "mfcad-3-12-12-13-13-23",
@@ -2735,7 +2735,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.9
+   "seconds": 7.7
   },
   {
    "id": "mfcad-3-3-10-11-19",
@@ -2753,7 +2753,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 1,
-   "seconds": 9.0
+   "seconds": 8.4
   },
   {
    "id": "mfcad-3-3-3-13-13-23",
@@ -2771,7 +2771,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 10.3
+   "seconds": 10.0
   },
   {
    "id": "mfcad-3-3-4-11-19",
@@ -2807,7 +2807,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.0
+   "seconds": 7.8
   },
   {
    "id": "mfcad-3-4-12-13-13-23",
@@ -2843,7 +2843,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.9
+   "seconds": 8.2
   },
   {
    "id": "mfcad-3-4-4-5-5-23",
@@ -2861,7 +2861,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 30,
-   "seconds": 138.9
+   "seconds": 143.3
   },
   {
    "id": "mfcad-3-4-5-10-19",
@@ -2879,7 +2879,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.4
+   "seconds": 7.5
   },
   {
    "id": "mfcad-3-4-5-8-10-23",
@@ -2897,7 +2897,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.2
+   "seconds": 7.6
   },
   {
    "id": "mfcad-3-4-7-19",
@@ -2915,7 +2915,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.0
+   "seconds": 6.7
   },
   {
    "id": "mfcad-3-4-7-7-19",
@@ -2933,7 +2933,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.6
+   "seconds": 6.3
   },
   {
    "id": "mfcad-3-4-9-9-11-23",
@@ -2951,7 +2951,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 3,
-   "seconds": 133.6
+   "seconds": 138.5
   },
   {
    "id": "mfcad-3-5-12-12-13-23",
@@ -2969,7 +2969,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 1,
-   "seconds": 41.9
+   "seconds": 48.5
   },
   {
    "id": "mfcad-3-5-5-7-8-23",
@@ -2987,7 +2987,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.0
+   "seconds": 7.1
   },
   {
    "id": "mfcad-3-5-5-8-8-23",
@@ -3005,7 +3005,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.4
+   "seconds": 6.5
   },
   {
    "id": "mfcad-3-5-6-13-13-23",
@@ -3023,7 +3023,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.0
+   "seconds": 6.7
   },
   {
    "id": "mfcad-3-5-9-12-12-23",
@@ -3041,7 +3041,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.3
+   "seconds": 8.5
   },
   {
    "id": "mfcad-3-6-9-9-13-23",
@@ -3059,7 +3059,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.1
+   "seconds": 8.2
   },
   {
    "id": "mfcad-3-7-10-10-13-23",
@@ -3077,7 +3077,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.6
+   "seconds": 9.7
   },
   {
    "id": "mfcad-3-7-11-11-14-23",
@@ -3095,7 +3095,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 1,
-   "seconds": 7.5
+   "seconds": 7.6
   },
   {
    "id": "mfcad-3-7-7-8-19",
@@ -3113,7 +3113,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.5
+   "seconds": 7.3
   },
   {
    "id": "mfcad-3-7-7-9-11-23",
@@ -3131,7 +3131,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.5
+   "seconds": 7.8
   },
   {
    "id": "mfcad-3-7-7-9-12-23",
@@ -3149,7 +3149,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.5
+   "seconds": 7.1
   },
   {
    "id": "mfcad-3-9-9-13-19",
@@ -3167,7 +3167,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.3
+   "seconds": 7.1
   },
   {
    "id": "mfcad-4-10-10-10-13-23",
@@ -3185,7 +3185,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 1,
-   "seconds": 50.0
+   "seconds": 47.3
   },
   {
    "id": "mfcad-4-10-10-14-19",
@@ -3221,7 +3221,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 1,
-   "seconds": 7.4
+   "seconds": 7.9
   },
   {
    "id": "mfcad-4-11-13-13-19",
@@ -3239,7 +3239,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 1,
-   "seconds": 6.7
+   "seconds": 7.1
   },
   {
    "id": "mfcad-4-4-11-11-12-23",
@@ -3257,7 +3257,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.5
+   "seconds": 6.9
   },
   {
    "id": "mfcad-4-4-4-11-13-23",
@@ -3275,7 +3275,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.5
+   "seconds": 7.3
   },
   {
    "id": "mfcad-4-4-8-13-13-23",
@@ -3293,7 +3293,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 11.3
+   "seconds": 12.5
   },
   {
    "id": "mfcad-4-4-9-10-13-23",
@@ -3311,7 +3311,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.1
+   "seconds": 7.9
   },
   {
    "id": "mfcad-4-5-11-13-13-23",
@@ -3329,7 +3329,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 10.1
+   "seconds": 9.3
   },
   {
    "id": "mfcad-4-5-5-12-14-23",
@@ -3347,7 +3347,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 2,
-   "seconds": 10.9
+   "seconds": 10.7
   },
   {
    "id": "mfcad-4-5-5-6-9-23",
@@ -3365,7 +3365,7 @@
    "verdict": "warn",
    "failed_elements": 0,
    "warned_elements": 15,
-   "seconds": 10.9
+   "seconds": 11.3
   },
   {
    "id": "mfcad-4-5-5-8-19",
@@ -3383,7 +3383,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.2
+   "seconds": 7.8
   },
   {
    "id": "mfcad-4-5-6-10-14-23",
@@ -3401,7 +3401,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.1
+   "seconds": 7.5
   },
   {
    "id": "mfcad-4-5-7-11-13-23",
@@ -3419,7 +3419,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.5
+   "seconds": 8.3
   },
   {
    "id": "mfcad-4-5-7-19",
@@ -3437,7 +3437,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.0
+   "seconds": 7.2
   },
   {
    "id": "mfcad-4-6-10-12-19",
@@ -3455,7 +3455,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.6
+   "seconds": 7.2
   },
   {
    "id": "mfcad-4-6-11-13-13-23",
@@ -3473,7 +3473,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.4
+   "seconds": 7.5
   },
   {
    "id": "mfcad-4-6-6-7-10-23",
@@ -3491,7 +3491,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.7
+   "seconds": 7.0
   },
   {
    "id": "mfcad-4-7-11-13-19",
@@ -3509,7 +3509,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 11.1
+   "seconds": 11.2
   },
   {
    "id": "mfcad-4-7-8-8-19",
@@ -3527,7 +3527,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.6
+   "seconds": 6.9
   },
   {
    "id": "mfcad-4-8-13-13-19",
@@ -3545,7 +3545,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.8
+   "seconds": 7.3
   },
   {
    "id": "mfcad-4-9-9-13-19",
@@ -3563,7 +3563,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.3
+   "seconds": 8.6
   },
   {
    "id": "mfcad-5-10-10-10-14-23",
@@ -3581,7 +3581,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.6
+   "seconds": 7.2
   },
   {
    "id": "mfcad-5-5-10-10-19",
@@ -3599,7 +3599,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.6
+   "seconds": 7.8
   },
   {
    "id": "mfcad-5-5-12-13-19",
@@ -3617,7 +3617,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.1
+   "seconds": 6.9
   },
   {
    "id": "mfcad-5-6-10-10-11-23",
@@ -3653,7 +3653,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.0
+   "seconds": 6.8
   },
   {
    "id": "mfcad-5-6-6-7-7-23",
@@ -3689,7 +3689,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.4
+   "seconds": 7.7
   },
   {
    "id": "mfcad-5-7-10-11-14-23",
@@ -3707,7 +3707,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.5
+   "seconds": 7.9
   },
   {
    "id": "mfcad-6-11-11-14-19",
@@ -3725,7 +3725,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.3
+   "seconds": 7.8
   },
   {
    "id": "mfcad-6-11-13-13-19",
@@ -3743,7 +3743,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.0
+   "seconds": 7.7
   },
   {
    "id": "mfcad-6-6-13-14-19",
@@ -3761,7 +3761,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.1
+   "seconds": 7.3
   },
   {
    "id": "mfcad-6-6-7-11-19",
@@ -3779,7 +3779,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.1
+   "seconds": 6.2
   },
   {
    "id": "mfcad-6-6-8-9-11-23",
@@ -3797,7 +3797,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.2
+   "seconds": 8.3
   },
   {
    "id": "mfcad-6-7-12-12-19",
@@ -3815,7 +3815,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.5
+   "seconds": 6.8
   },
   {
    "id": "mfcad-6-7-7-7-13-23",
@@ -3833,7 +3833,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.4
+   "seconds": 6.7
   },
   {
    "id": "mfcad-6-7-8-10-11-23",
@@ -3851,7 +3851,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.3
+   "seconds": 7.4
   },
   {
    "id": "mfcad-6-8-10-13-14-23",
@@ -3869,7 +3869,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.0
+   "seconds": 6.9
   },
   {
    "id": "mfcad-6-8-11-11-19",
@@ -3887,7 +3887,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.4
+   "seconds": 8.3
   },
   {
    "id": "mfcad-6-9-9-12-19",
@@ -3905,7 +3905,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.7
+   "seconds": 7.2
   },
   {
    "id": "mfcad-7-11-13-13-13-23",
@@ -3923,7 +3923,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.6
+   "seconds": 8.5
   },
   {
    "id": "mfcad-7-7-7-7-11-23",
@@ -3941,7 +3941,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.5
+   "seconds": 7.0
   },
   {
    "id": "mfcad-7-7-7-8-8-23",
@@ -3959,7 +3959,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.1
+   "seconds": 6.4
   },
   {
    "id": "mfcad-7-7-7-9-14-23",
@@ -3977,7 +3977,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.0
+   "seconds": 7.4
   },
   {
    "id": "mfcad-7-7-9-10-11-23",
@@ -3995,7 +3995,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.2
+   "seconds": 7.4
   },
   {
    "id": "mfcad-7-8-8-10-10-23",
@@ -4013,7 +4013,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.5
+   "seconds": 7.8
   },
   {
    "id": "mfcad-7-8-9-14-14-23",
@@ -4031,7 +4031,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.2
+   "seconds": 7.6
   },
   {
    "id": "mfcad-7-9-10-14-14-23",
@@ -4049,7 +4049,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.7
+   "seconds": 6.9
   },
   {
    "id": "mfcad-7-9-11-19",
@@ -4067,7 +4067,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.9
+   "seconds": 7.1
   },
   {
    "id": "mfcad-8-10-12-13-14-23",
@@ -4103,7 +4103,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.7
+   "seconds": 8.3
   },
   {
    "id": "mfcad-8-8-10-13-19",
@@ -4121,7 +4121,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 6.3
+   "seconds": 6.6
   },
   {
    "id": "mfcad-9-10-10-10-19",
@@ -4139,7 +4139,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.2
+   "seconds": 8.4
   },
   {
    "id": "mfcad-9-10-10-11-11-23",
@@ -4157,7 +4157,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.4
+   "seconds": 7.7
   },
   {
    "id": "mfcad-9-9-10-13-14-23",
@@ -4175,7 +4175,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 8.0
+   "seconds": 7.5
   },
   {
    "id": "mfcad-9-9-11-12-14-23",
@@ -4193,7 +4193,7 @@
    "verdict": "pass",
    "failed_elements": 0,
    "warned_elements": 0,
-   "seconds": 7.4
+   "seconds": 7.5
   }
  ]
 }
