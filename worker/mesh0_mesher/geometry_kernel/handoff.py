@@ -48,6 +48,25 @@ def _kernel_measure(sub: Any, dim: int, zero: float) -> tuple[float, list[float]
     return mp["mass"], mp["centroid"]
 
 
+def _within_reach(dim: int, a: float, b: float, reach: float) -> bool:
+    """Whether two measures of one entity differ by no more than moving its boundary by `reach` (a length) makes them
+    differ: a length by reach, an area by 2 reach sqrt(A), a volume by 3 reach V^(2/3). The two OpenCASCADE builds of a
+    hand-off integrate the same curve or surface a little differently, by a few units in the last place of the model's
+    coordinates; for an entity much smaller than the model that is more than rtol of its own size (an edge of 86 nm
+    differed by 1.9e-9 of itself, one of 0.46 nm by 4.4e-8), never more than this. False for NaN."""
+    a, b = abs(a), abs(b)
+    big = max(a, b)
+    if dim == 1:
+        allowed = reach
+    elif dim == 2:
+        allowed = 2.0 * reach * math.sqrt(big)
+    elif dim == 3:
+        allowed = 3.0 * reach * big ** (2.0 / 3.0)
+    else:
+        return a == b
+    return abs(a - b) <= allowed
+
+
 def to_gmsh(shape: Any, verify: tuple[str, ...] = ("body", "face", "edge", "vertex"), rtol: float = 1e-9,
             brep_path: str | None = None) -> dict[str, Any]:
     """Import the shape into the current gmsh model (OpenCASCADE kernel, not synchronized: the caller synchronizes).
@@ -58,7 +77,8 @@ def to_gmsh(shape: Any, verify: tuple[str, ...] = ("body", "face", "edge", "vert
     "brep_bytes"}.
 
     verify: the kinds to compare (counts are always compared for all four). rtol: relative tolerance on volume /
-    area / length; centres must agree within rtol times the model diagonal.
+    area / length, or the size change of the entity's boundary moved by rtol times the model diagonal where that is
+    more (_within_reach); centres must agree within rtol times the model diagonal.
     brep_path: keep the exchange file there (the prepared-geometry cache of later PRs); a temporary file otherwise.
     """
     import gmsh
@@ -115,7 +135,9 @@ def to_gmsh(shape: Any, verify: tuple[str, ...] = ("body", "face", "edge", "vert
                 gm = 0.0
             e_size = abs(km - gm) / max(abs(km), abs(gm), 1e-300) if (km or gm) else 0.0
             e_centre = math.dist(kc, gc) / diag
-            if not (e_size <= rtol and e_centre <= rtol):   # also catches NaN
+            # the size within rtol of itself, or within what the centre tolerance makes of it (M20.37)
+            size_agrees = e_size <= rtol or _within_reach(dim, km, gm, rtol * diag)
+            if not (size_agrees and e_centre <= rtol):   # also catches NaN
                 raise HandoffError(
                     f"Kernel to gmsh hand-off: {kind} {k} of the kernel is not gmsh {kind} {tag} "
                     f"(size {km:.12g} vs {gm:.12g}, centres {e_centre * diag:.3g} apart). The entity numbering of the "

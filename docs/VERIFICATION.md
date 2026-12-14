@@ -444,8 +444,8 @@ The two sources are not one figure. MFCAD's blocks of 10 mm are written by OpenC
 
 | What the file holds | Files | What it does today |
 | --- | --- | --- |
-| Faces that do not close: an edge of no length to one reader of the hand-over, of 18 and 60 micrometres to the other | 2 | The import stops as a fault of ClearFEA (`handover_mismatch`) |
-| An edge of 86 nanometres, a small face: the two readers agree to nine digits and differ by 2e-9, against the hand-over's 1e-9 (SPEC 3.6) | 2 | The import stops as a fault of ClearFEA (`handover_mismatch`) |
+| Faces that do not close: an edge of no length to one reader of the hand-over, of 17 nanometres, 18 and 60 micrometres to the other | 3 | The import stops as a fault of ClearFEA (`handover_mismatch`). One of the three (NIST stc_07) also holds edges and faces whose sizes the two readers give 1.96e-9 apart, round-off the hand-over allows since M20.37 (ADR-267) |
+| An edge of 86 nanometres: the two readers of the hand-over agree to nine digits and differ by 1.9e-9 of it, round-off the hand-over allows since M20.37 (ADR-267) | 1 | Imports (one body, 487 faces); the mesh job stops as a fault of ClearFEA (`topology_mismatch`) at its independent read (ADR-244): Gmsh's own read of the file in metres makes its 487 faces and no solid, where in millimetres it makes the solid |
 | Loose faces, curves and points together beside the solid | 1 | The import stops as a fault of ClearFEA (`handover_mismatch`): the order M20.32's fix does not pair |
 | The part as triangles (AP242 tessellated geometry), with no exact solid | 1 | The import stops as a fault of ClearFEA (`handover_mismatch`) where it should be refused with its cause. OpenCASCADE's reader as Gmsh holds it stops on the file with signal 11, which is why the truth is read in a process of its own |
 | A part of 400 to 660 faces, 1 m across with features of millimetres | 3 | The mesh does not end in 300 s. Alone, the mesh job of one builds 1,313,233 elements and refuses them as `mesh_too_large` after 366 s, where the estimate should refuse in seconds. All three are also blocked by the next row |
