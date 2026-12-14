@@ -219,17 +219,14 @@ def test_a_thin_pin_in_a_large_plate_imports_with_its_bond(
     assert _pin_bond(wide) == pytest.approx(2 * math.pi * 0.3 * MM * 10 * MM, rel=0.01)
     assert len(wide.bonds or []) == 1
     # A 0.2 mm pin: Gmsh's surface mesher ran for more than 12 minutes with a floor of 1/1500 of
-    # the diagonal (and took 188 s before M20.16); about 20 s now. Its bond is found, with about
-    # a third of its area: ADR-229 states the limit.
+    # the diagonal, took 188 s before M20.16 and about 20 s after it, with about a third of the
+    # bond's area and two false candidate bonds beside it (ADR-229's limit, ADR-253). Its side and
+    # the hole's are far narrower than the display floor, so since M20.34 (ADR-264) they are drawn
+    # from the kernel's own triangles: seconds, one bond, its whole area.
     _, _, thin = imported["pin_01"]
-    assert SECONDS["pin_01"] < 120
-    assert 0 < _pin_bond(thin) < 2 * math.pi * 0.1 * MM * 10 * MM
-    # A pin this far under the display floor is drawn so coarsely that its two sides outside the
-    # plate also read as touching the hole, with a few percent of the hole's area each: two
-    # candidate bonds more than the one before M20.26, when the pin's side was one face (ADR-253
-    # states it with ADR-229's limit).
-    assert len(thin.bonds or []) <= 3
-    assert sum(b.area for b in thin.bonds or []) < 2 * math.pi * 0.1 * MM * 10 * MM
+    assert SECONDS["pin_01"] < 60
+    assert _pin_bond(thin) == pytest.approx(2 * math.pi * 0.1 * MM * 10 * MM, rel=0.02)
+    assert len(thin.bonds or []) == 1
 
 
 # ---- the rules ----------------------------------------------------------------------------------

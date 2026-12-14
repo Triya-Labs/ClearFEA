@@ -62,7 +62,16 @@ PREPARED_MODEL = "model.brep"
 
 #: The engine's geometry job (worker/geometry_worker.py) reads these keys of input.json.
 _GEOMETRY_KEYS = frozenset(
-    {"source_path", "filename", "healing", "out_dir", "threads", "operations", "stage_fallback"}
+    {
+        "source_path",
+        "filename",
+        "healing",
+        "out_dir",
+        "threads",
+        "operations",
+        "stage_fallback",
+        "display",
+    }
 )
 
 

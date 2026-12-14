@@ -33,6 +33,10 @@ from .report import NO_HEALING, options_on
 GEOMETRY_WORKER = "mesh0_mesher.worker.geometry_worker"
 #: ClearFEA's child that checks the hand-over and writes ClearFEA's files.
 FINISH = "clearfea_worker.prep.finish"
+#: Whether the engine's geometry job makes its own display mesh (``tess.m0b``). ClearFEA draws the
+#: model itself, in its own child, and never read that file; making it was most of an import's
+#: time on a part with small rounds and all of it on some that never finished (M20.34, ADR-264).
+ENGINE_DISPLAY = False
 #: The engine's default distance for reporting two bodies as having a gap, in millimetres
 #: (its HealingSettings.gap_tolerance, in its default unit); kept at that size in metres.
 ENGINE_GAP_MM = 0.1
@@ -162,9 +166,10 @@ def write_job(
         "filename": "model.step",
         "healing": healing(scale_factor, options),
         "out_dir": str(job_dir / "out"),
-        # One thread: the same input gives the same tessellation (ADR-023).
+        # One thread: the same input gives the same model (ADR-023).
         "threads": 1,
         "operations": [],
+        "display": ENGINE_DISPLAY,
     }
     allow.check_geometry_job(document)
     (job_dir / "input.json").write_text(json.dumps(document), encoding="utf-8")
