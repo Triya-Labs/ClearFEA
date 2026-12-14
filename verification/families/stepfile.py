@@ -19,6 +19,7 @@ FIXED_STAMP = "2000-01-01T00:00:00"
 
 _STAMP = re.compile(r"(FILE_NAME\('[^']*',')[^']*'")
 _PRODUCT = re.compile(r"PRODUCT\('[^']*',\s*'[^']*'")
+_OCCURRENCE = re.compile(r"NEXT_ASSEMBLY_USAGE_OCCURRENCE\('[^']*'")
 _LENGTH_UNIT = re.compile(
     r"#(\d+) = \( LENGTH_UNIT\(\) NAMED_UNIT\(\*\) SI_UNIT\(\.MILLI\.,\.METRE\.\) \);"
 )
@@ -129,18 +130,40 @@ UNIT_LINES: dict[str, UnitLine] = {
 def normalise(text: str, name: str, unit_line: str) -> str:
     """The file as it is kept: a fixed time stamp, the part's id as the product's name (the
     writer numbers its products, so the name would depend on what was written before), and the
-    length unit written as ``unit_line`` says."""
+    length unit written as ``unit_line`` says.
+
+    A file of several bodies is an assembly: a product for the whole and one for each body, each
+    with a length unit entity of its own. The whole keeps the part's id, the bodies take it with
+    their place (``<id>-1``, ``<id>-2``), each body's use in the whole is numbered from 1 (the
+    writer numbers them on from the files before), and every length unit entity is written the
+    same way.
+    """
     text, stamps = _STAMP.subn(r"\g<1>" + FIXED_STAMP + "'", text, count=1)
-    text, products = _PRODUCT.subn(f"PRODUCT('{name}','{name}'", text)
-    if stamps != 1 or products != 1:
+    place = iter(range(10**6))
+
+    def named(_: re.Match[str]) -> str:
+        n = next(place)
+        product = name if n == 0 else f"{name}-{n}"
+        return f"PRODUCT('{product}','{product}'"
+
+    text, products = _PRODUCT.subn(named, text)
+    use = iter(range(1, 10**6))
+    text = _OCCURRENCE.sub(lambda _: f"NEXT_ASSEMBLY_USAGE_OCCURRENCE('{next(use)}'", text)
+    if stamps != 1 or products < 1:
         raise RuntimeError(f"{name}: the STEP header or product was not found")
     form = UNIT_LINES[unit_line]
     found = _LENGTH_UNIT.findall(text)
-    if len(found) != 1:
-        raise RuntimeError(f"{name}: {len(found)} length unit entities, expected one")
+    if not found or len(found) not in (1, products):
+        raise RuntimeError(
+            f"{name}: {len(found)} length unit entities for {products} products, expected one each"
+        )
     free = max(int(n) for n in re.findall(r"^#(\d+) =", text, re.M)) + 1
-    entity, added = form.entities(int(found[0]), free)
-    text = _LENGTH_UNIT.sub(lambda m: f"#{m.group(1)} = {entity};", text)
+    added: list[str] = []
+    entities = {}
+    for ref in found:
+        entities[ref], more = form.entities(int(ref), free + len(added))
+        added += more
+    text = _LENGTH_UNIT.sub(lambda m: f"#{m.group(1)} = {entities[m.group(1)]};", text)
     if added:
         if _END not in text:
             raise RuntimeError(f"{name}: the end of the DATA section was not found")
