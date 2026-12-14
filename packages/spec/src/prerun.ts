@@ -565,8 +565,8 @@ export function warnedSharePercent(warned: number, elementCount: number): string
 /**
  * Whether a run on the mesh waits for its user's acknowledgement of the warned elements (SPEC 4.3;
  * M20.35, ADR-265): the mesh's verdict is warn, and more than WARNED_SHARE_ACKNOWLEDGED of its
- * elements are outside a warning limit. A warned mesh whose element count is not known is held,
- * since its share cannot be told. The count is compared in whole elements, so a mesh exactly at
+ * elements are outside a warning limit. A warned mesh whose element count is not known, or whose
+ * record's warned count is not a number, is held, since its share cannot be told. The count is compared in whole elements, so a mesh exactly at
  * the share is not held on any machine.
  */
 export function meshWarningsNeedAcknowledgement(
@@ -575,6 +575,8 @@ export function meshWarningsNeedAcknowledgement(
 ): boolean {
   const gate = quality?.gate;
   if (gate === undefined || gate.verdict !== "warn") return false;
+  // A damaged record, whose warned count is not a number, is held as an unknown element count is.
+  if (!Number.isFinite(gate.warnedElements)) return true;
   if (elementCount === null || elementCount === undefined || !(elementCount > 0)) return true;
   return gate.warnedElements * 1000 > elementCount * WARNED_IN_A_THOUSAND;
 }
@@ -603,8 +605,9 @@ export function meshGateProblem(
   }
   if (gate !== undefined && !acknowledged && meshWarningsNeedAcknowledgement(quality, elementCount)) {
     const rows = gateRows(quality, "warn").map(gateRow).join("; ");
-    const share =
-      elementCount === null || elementCount === undefined || !(elementCount > 0)
+    const share = !Number.isFinite(gate.warnedElements)
+      ? "some of its elements"
+      : elementCount === null || elementCount === undefined || !(elementCount > 0)
         ? `${gate.warnedElements.toLocaleString("en")} of its elements`
         : `${gate.warnedElements.toLocaleString("en")} of its ${elementCount.toLocaleString("en")} elements, ` +
           `${warnedSharePercent(gate.warnedElements, elementCount)}, which is more than ${WARNED_SHARE_WORDS}`;

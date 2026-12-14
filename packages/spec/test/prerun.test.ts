@@ -1121,6 +1121,20 @@ describe("the mesh's quality gate before a run (M20.9a, ADR-232; M20.35, ADR-265
     }
   });
 
+  it("holds a warned mesh whose record's warned count is not a number, as one whose element count is not known", () => {
+    const base = quality("warn");
+    for (const warned of [Number.NaN, Number.POSITIVE_INFINITY, undefined]) {
+      // A record the schema would refuse: read as written, it must not let the run through unasked.
+      const damaged = { ...base, gate: { ...base.gate, warnedElements: warned } } as unknown as MeshQuality;
+      expect(meshWarningsNeedAcknowledgement(damaged, 45_000_000)).toBe(true);
+      expect(meshGateProblem(damaged, 45_000_000, false)).toBe(
+        "The mesh's quality gate warns about some of its elements (Skewness above 0.9: 1,200 elements). Acknowledge the " +
+          "warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+      );
+      expect(meshGateProblem(damaged, 45_000_000, true)).toBeNull();
+    }
+  });
+
   it("holds a warned mesh whose element count is not known, since its share cannot be told", () => {
     for (const elements of [null, undefined, 0]) {
       expect(meshWarningsNeedAcknowledgement(quality("warn"), elements)).toBe(true);

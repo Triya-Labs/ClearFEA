@@ -430,6 +430,8 @@ Going back to a release from before setups were carried across preparations (M20
 | Swap sides for bonds (M20.27, ADR-255) | this release | A setup in which a bond names the face that follows (`slave`), every run of such a setup, and a run whose result names the finer face of such a bond |
 | Imprint at import (M20.26, ADR-253) | this release | Every geometry imported since: its topology carries what the import did about touching bodies (`imprint`). The older API also refuses the setups and mapping reports of such a geometry, and the older worker its meshes |
 
+After going back past the release that asks for the tick on a mesh's warnings only above a share of its elements (M20.35, ADR-265), a browser page that was loaded on that release shows no box for a mesh under the share and its run is refused; reloading the page brings the box back. No record needs changing for it.
+
 So go back past one of these only for as long as it takes to deploy a fixed release. Going back for good would need each such record changed by hand to the older shape first; no script does that for these. The setups that carry fingerprints (M20.3d, above) are the one case with a script.
 
 ### 7.3 Machine sizes
