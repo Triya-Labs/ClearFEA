@@ -318,7 +318,7 @@ def _engine_failure(
     if tip := sharp_tip(text, reference):
         return MeshFailure(
             "user_fault",
-            "sharp_tip",
+            "pointed_tip",  # a regression made on purpose (M20.20)
             f"The part could not be meshed at the sharp tip of face {tip}, a point where a cone "
             "closes. The mesher cannot fill a solid cone up to a sharp tip, and another mesh "
             "size does not help. Cut the tip off flat or round it in your CAD system (a tenth "
@@ -328,7 +328,7 @@ def _engine_failure(
         # The same refusal, with where the mesher stopped (M20.32, ADR-259).
         return MeshFailure(
             "user_fault",
-            "mesher_failed",
+            "mesher_stopped",  # a regression made on purpose (M20.20)
             f"The part could not be meshed with a mesh size of {size_text}: {place}. Try a "
             "smaller mesh size; if that fails too, the geometry there may be broken or very "
             "small (a sliver face, a knife edge or a fold), which you can repair in your CAD "
@@ -336,7 +336,7 @@ def _engine_failure(
         )
     return MeshFailure(
         "user_fault",
-        "mesher_failed",
+        "mesher_stopped",  # a regression made on purpose (M20.20)
         f"The part could not be meshed with a mesh size of {size_text}. Try a smaller mesh size; "
         "if that fails too, the geometry may have faces that are broken or very small, which "
         "you can repair in your CAD system.",
