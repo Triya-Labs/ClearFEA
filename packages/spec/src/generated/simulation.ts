@@ -182,7 +182,7 @@ export type Solver = "pastix" | "spooles" | "iterative_cholesky" | "iterative_sc
  */
 export type ElementOrder = 1 | 2;
 /**
- * The verdict of SPEC 4.3's gate on a mesh: about the mesh, never the design. fail blocks a run; warn allows it after the user acknowledges the warned rows, which the run records.
+ * The verdict of SPEC 4.3's gate on a mesh: about the mesh, never the design. fail blocks a run; warn allows it, and a run waits for its user to acknowledge the warned rows, which the run records, only when more than 0.2 percent of the mesh's elements are warned (M20.35).
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "MeshVerdict".
@@ -2288,11 +2288,11 @@ export interface RunMesh {
   nodeCount: number | null;
   elementCount: number | null;
   /**
-   * The verdict of SPEC 4.3's gate on a mesh: about the mesh, never the design. fail blocks a run; warn allows it after the user acknowledges the warned rows, which the run records.
+   * The verdict of SPEC 4.3's gate on a mesh: about the mesh, never the design. fail blocks a run; warn allows it, and a run waits for its user to acknowledge the warned rows, which the run records, only when more than 0.2 percent of the mesh's elements are warned (M20.35).
    */
   verdict?: "pass" | "warn" | "fail";
   /**
-   * True when the run was started on a mesh whose verdict is warn, after its user acknowledged the warned rows (M20.9a). Absent otherwise.
+   * True when the run was started after its user acknowledged the warned rows of its mesh, on a mesh the run was asked that for: every mesh whose verdict is warn until M20.35, since then one with more than 0.2 percent of its elements warned (M20.9a, M20.35). Absent otherwise.
    */
   warningsAcknowledged?: true;
   repair?: MeshRepairRecord2;
@@ -2455,7 +2455,7 @@ export interface CreateRunRequest {
   machineSize?: string;
   stopMultiplier?: number;
   /**
-   * The user has read the warned rows of the mesh's quality gate and runs on it anyway (SPEC 4.11, M20.9a). A mesh whose verdict is warn is refused without it; the run records it.
+   * The user has read the warned rows of the mesh's quality gate and runs on it anyway (SPEC 4.3, 4.11; M20.9a). A mesh whose verdict is warn with more than 0.2 percent of its elements warned is refused without it, and the run records it; on any other mesh it is taken and not recorded (M20.35).
    */
   acknowledgeMeshWarnings?: true;
 }

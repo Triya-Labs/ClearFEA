@@ -5,10 +5,14 @@ export {
   followsTwiceMessages,
   gateRows,
   meshGateProblem,
+  meshWarningsNeedAcknowledgement,
   movesByDisplacement,
   preRunProblems,
   thermalBodyMessages,
   unheldBodyMessages,
+  WARNED_SHARE_ACKNOWLEDGED,
+  WARNED_SHARE_WORDS,
+  warnedSharePercent,
   wrongAnalysisMessage,
 } from "./prerun";
 export {

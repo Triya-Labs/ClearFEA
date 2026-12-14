@@ -151,9 +151,19 @@ describe("each element's quality file (M20.9c)", () => {
 
   it("says how the mesh is graded without a verdict word", () => {
     expect(gateWords(SUMMARY.gate).text).toBe("1 element outside the limits that block a run: the mesh cannot be solved.");
-    expect(gateWords({ verdict: "warn", failedElements: 0, warnedElements: 2, rules: [] }).text).toBe(
-      "2 elements outside the warning limits. A run asks you to acknowledge them.",
+    // A warned mesh: with its element count, the share and whether a run asks (M20.35, ADR-265);
+    // without it, as a badge reads, the count alone.
+    const warned = (n: number) => ({ verdict: "warn" as const, failedElements: 0, warnedElements: n, rules: [] });
+    expect(gateWords(warned(2)).text).toBe("2 elements outside the warning limits.");
+    expect(gateWords(warned(2), null).text).toBe("2 elements outside the warning limits.");
+    expect(gateWords(warned(2), 21_000).text).toBe(
+      "2 elements outside the warning limits, 0.0095 % of the mesh. A run starts without asking: it asks above 0.2 %.",
     );
+    expect(gateWords(warned(42), 21_000).text).toBe(
+      "42 elements outside the warning limits, 0.2 % of the mesh. A run starts without asking: it asks above 0.2 %.",
+    );
+    expect(gateWords(warned(43), 21_000).text).toBe("43 elements outside the warning limits, 0.205 % of the mesh. A run asks you to acknowledge them.");
+    expect(gateWords(warned(76), 21_000).text).toBe("76 elements outside the warning limits, 0.36 % of the mesh. A run asks you to acknowledge them.");
     expect(gateWords({ verdict: "pass", failedElements: 0, warnedElements: 0, rules: [] })).toEqual({
       level: "clear",
       text: "No element outside the mesh quality limits.",

@@ -486,7 +486,7 @@ A Phase 0 linear static needs only the slider. Everything in 4.2 is optional.
 
 Ansys gates Mechanical meshes on Element Quality and Jacobian, not on skewness: Standard Mechanical fails Element Quality < 5e-4 (3D) and Jacobian Ratio (Gauss points) < 0.025; Nonlinear Mechanical fails Jacobian (corner nodes) < 0.001, warns < 0.04, warns skewness > 0.9 ([Ansys Error and Warning Limits](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/wb_msh/ds_Shape_Checking.html)). Abaqus defaults: tet shape factor 0.0001, tet corner angles 5°–170°, hex 10°–160°, aspect ratio 10 ([Abaqus/CAE Verifying your mesh](https://abaqus-docs.mit.edu/2017/English/SIMACAECAERefMap/simacae-c-mgnconcpartitionverify.htm)). Nastran-style tools accept Jacobian ≥ 0.7 at Gauss points ([Altair: Element quality calculations](https://help.altair.com/hwdesktop/hwx/topics/pre_processing/meshing/element_quality_calculations_nastran_r.htm)). SimScale's FEA limits are advisory (tet aspect ratio 16, hex 30) with red/blue flags and a 99.9th-percentile report ([SimScale Mesh Quality](https://www.simscale.com/docs/simulation-setup/meshing/mesh-quality/)).
 
-**ClearFEA gate table (Phase 0, M).** FAIL blocks the run; WARN allows it with acknowledgement; both appear in the mesh report and the PDF report.
+**ClearFEA gate table (Phase 0, M).** FAIL blocks the run; WARN allows it, with an acknowledgement when more than 0.2 percent of the mesh's elements are on a WARN row (ADR-265: nearly every mesh of a real part has a few such elements, so a few no longer ask); both appear in the mesh report and the PDF report.
 
 | Metric | FAIL | WARN | Notes |
 |---|---|---|---|
@@ -612,7 +612,7 @@ The thresholds are those of 4.3. The verdict of a mesh is PASS, WARN or FAIL; it
 | Never worse | A patch result is kept only if it leaves no more failing-or-warned elements than before. The one stated exception is the last operator, which may trade more warned elements for taking the mesh from FAIL to not FAIL, and says how many |
 | Scope | Tetrahedra of volume meshes only. Swept hexahedra are held to their own gate (4.10). Faces between bodies and bonded faces are not moved |
 | Record | What ran, on how many elements, with what result, is in the mesh summary, the run record and the report's mesh section |
-| Gate | FAIL blocks a run (10.5 row 11). WARN allows it after an acknowledgement. Both are in the report |
+| Gate | FAIL blocks a run (10.5 row 11). WARN allows it, after an acknowledgement when more than 0.2 percent of the mesh's elements are warned (4.3, ADR-265). Both are in the report |
 
 ### 4.12 Present in the engine, held back from the workbench
 

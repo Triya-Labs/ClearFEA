@@ -12,12 +12,16 @@ import {
   type MeshGateRule,
   type MeshQuality,
   meshGateProblem,
+  meshWarningsNeedAcknowledgement,
   preRunProblems,
   redetectedBonds,
   type SimulationSpec,
   simulationSpecProblems,
   unheldBodies,
   validateSimulationSpec,
+  WARNED_SHARE_ACKNOWLEDGED,
+  WARNED_SHARE_WORDS,
+  warnedSharePercent,
 } from "../src";
 
 const topology = {
@@ -1061,7 +1065,7 @@ describe("pre-run validation of a modal analysis (M6.1)", () => {
   });
 });
 
-describe("the mesh's quality gate before a run (M20.9a, ADR-232)", () => {
+describe("the mesh's quality gate before a run (M20.9a, ADR-232; M20.35, ADR-265)", () => {
   const rules: MeshGateRule[] = [
     { id: "jacobian_fail", level: "fail", unit: "elements", label: "Jacobian ratio 0 or less, or below 0.025", count: 3 },
     { id: "free_nodes", level: "fail", unit: "nodes", label: "Free nodes (used by no element)", count: 1 },
@@ -1088,24 +1092,81 @@ describe("the mesh's quality gate before a run (M20.9a, ADR-232)", () => {
       "The mesh fails its quality gate, so it cannot be solved (Jacobian ratio 0 or less, or below 0.025: " +
       "3 elements; Free nodes (used by no element): 1 node). Refine the mesh where these are, with a smaller " +
       "size there or a smaller global size, and mesh again.";
-    expect(meshGateProblem(quality("fail"), false)).toBe(message);
-    expect(meshGateProblem(quality("fail"), true)).toBe(message);
+    expect(meshGateProblem(quality("fail"), 45_000, false)).toBe(message);
+    expect(meshGateProblem(quality("fail"), 45_000, true)).toBe(message);
+    expect(meshWarningsNeedAcknowledgement(quality("fail"), 45_000)).toBe(false);
   });
 
-  it("holds a warned mesh until its warnings are acknowledged", () => {
-    expect(meshGateProblem(quality("warn"), false)).toBe(
-      "The mesh's quality gate warns (Skewness above 0.9: 1,200 elements). Acknowledge the warnings to run " +
-        "on this mesh, or refine the mesh where these are and mesh again.",
+  // The share (M20.35, ADR-265): 1,200 warned elements are 0.2 percent of 600,000.
+  it("holds a mesh with more than 0.2 percent of its elements warned until its warnings are acknowledged", () => {
+    expect(WARNED_SHARE_ACKNOWLEDGED).toBe(0.002);
+    expect(WARNED_SHARE_WORDS).toBe("0.2 %");
+    expect(meshGateProblem(quality("warn"), 45_000, false)).toBe(
+      "The mesh's quality gate warns about 1,200 of its 45,000 elements, 2.7 %, which is more than 0.2 % (Skewness " +
+        "above 0.9: 1,200 elements). Acknowledge the warnings to run on this mesh, or refine the mesh where these are " +
+        "and mesh again.",
     );
-    expect(meshGateProblem(quality("warn"), true)).toBeNull();
+    expect(meshGateProblem(quality("warn"), 45_000, true)).toBeNull();
+    expect(meshWarningsNeedAcknowledgement(quality("warn"), 45_000)).toBe(true);
+    // One element fewer in the mesh than the share exactly: held, and its share never reads "0.2 %".
+    expect(meshWarningsNeedAcknowledgement(quality("warn"), 599_999)).toBe(true);
+    expect(meshGateProblem(quality("warn"), 599_999, false)).toMatch(/of its 599,999 elements, 0.2000003 %, which is more than 0.2 % /);
+  });
+
+  it("lets a mesh with 0.2 percent of its elements warned, or fewer, run without the acknowledgement", () => {
+    for (const elements of [600_000, 600_001, 5_000_000]) {
+      expect(meshWarningsNeedAcknowledgement(quality("warn"), elements)).toBe(false);
+      expect(meshGateProblem(quality("warn"), elements, false)).toBeNull();
+      expect(meshGateProblem(quality("warn"), elements, true)).toBeNull();
+    }
+  });
+
+  it("holds a warned mesh whose record's warned count is not a number, as one whose element count is not known", () => {
+    const base = quality("warn");
+    for (const warned of [Number.NaN, Number.POSITIVE_INFINITY, undefined]) {
+      // A record the schema would refuse: read as written, it must not let the run through unasked.
+      const damaged = { ...base, gate: { ...base.gate, warnedElements: warned } } as unknown as MeshQuality;
+      expect(meshWarningsNeedAcknowledgement(damaged, 45_000_000)).toBe(true);
+      expect(meshGateProblem(damaged, 45_000_000, false)).toBe(
+        "The mesh's quality gate warns about some of its elements (Skewness above 0.9: 1,200 elements). Acknowledge the " +
+          "warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+      );
+      expect(meshGateProblem(damaged, 45_000_000, true)).toBeNull();
+    }
+  });
+
+  it("holds a warned mesh whose element count is not known, since its share cannot be told", () => {
+    for (const elements of [null, undefined, 0]) {
+      expect(meshWarningsNeedAcknowledgement(quality("warn"), elements)).toBe(true);
+      expect(meshGateProblem(quality("warn"), elements, false)).toBe(
+        "The mesh's quality gate warns about 1,200 of its elements (Skewness above 0.9: 1,200 elements). Acknowledge the " +
+          "warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+      );
+      expect(meshGateProblem(quality("warn"), elements, true)).toBeNull();
+    }
+  });
+
+  it("writes the warned share to two digits, and to more where it would read as the share a run asks from", () => {
+    expect(warnedSharePercent(2, 21_000)).toBe("0.0095 %");
+    expect(warnedSharePercent(27, 7_500)).toBe("0.36 %");
+    expect(warnedSharePercent(1_200, 45_000)).toBe("2.7 %");
+    expect(warnedSharePercent(7_851, 7_851)).toBe("100 %");
+    expect(warnedSharePercent(42, 21_000)).toBe("0.2 %");
+    expect(warnedSharePercent(41, 20_520)).toBe("0.2 %"); // 0.1998 percent: below, and reads as the share
+    expect(warnedSharePercent(43, 21_000)).toBe("0.205 %"); // above: never reads as the share
+    expect(warnedSharePercent(2_001, 1_000_000)).toBe("0.2001 %");
+    expect(warnedSharePercent(1, 2_000_000)).toBe("under 0.001 %");
+    expect(warnedSharePercent(0, 4_000)).toBe("0 %");
   });
 
   it("lets a passed mesh, and one made before the gate, run", () => {
-    expect(meshGateProblem(quality("pass"), false)).toBeNull();
+    expect(meshGateProblem(quality("pass"), 45_000, false)).toBeNull();
+    expect(meshWarningsNeedAcknowledgement(quality("pass"), 45_000)).toBe(false);
     const { gate: _, ...before } = quality("pass");
-    expect(meshGateProblem(before, false)).toBeNull();
-    expect(meshGateProblem(null, false)).toBeNull();
-    expect(meshGateProblem(undefined, false)).toBeNull();
+    expect(meshGateProblem(before, 45_000, false)).toBeNull();
+    expect(meshWarningsNeedAcknowledgement(before, null)).toBe(false);
+    expect(meshGateProblem(null, null, false)).toBeNull();
+    expect(meshGateProblem(undefined, undefined, false)).toBeNull();
   });
 
   it("lists the rows of one level that counted something", () => {

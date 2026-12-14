@@ -437,7 +437,7 @@ export function MeshPanel({
               </dl>
               {mesh.quality !== null && (
                 <p className={`mesh-grade mesh-grade-${gateWords(mesh.quality.gate).level}`}>
-                  <QualityBadge quality={mesh.quality} /> {gateWords(mesh.quality.gate).text}
+                  <QualityBadge quality={mesh.quality} /> {gateWords(mesh.quality.gate, mesh.elementCount).text}
                   {onQualityReport !== undefined && (
                     <>
                       {" "}

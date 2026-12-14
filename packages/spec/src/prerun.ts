@@ -528,26 +528,91 @@ export function gateRows(quality: MeshQuality | null | undefined, level: MeshGat
 }
 
 /**
- * The mesh's quality gate before a run (SPEC 4.3, 4.11 and 10.5 row 11; M20.9a, ADR-232): null when
- * the run may start on the mesh, else why not. A mesh whose verdict is fail refuses every run and
- * names the rows that failed; one whose verdict is warn refuses a run until its user acknowledges
- * the warned rows. A mesh made before the gate has no verdict and is not held by it. The verdict is
+ * The share of a mesh's elements outside a warning limit above which a run waits for its user's
+ * acknowledgement (SPEC 4.3; M20.35, ADR-265): 0.2 percent. At or below it the warned elements are
+ * counted and shown as before, and the run starts without the acknowledgement.
+ */
+export const WARNED_SHARE_ACKNOWLEDGED = 0.002;
+/** The same share as whole elements in a thousand, which the rule compares by. */
+const WARNED_IN_A_THOUSAND = 2;
+
+/** A percentage to so many significant digits, as the messages write it: "0.012 %", "2.7 %", "100 %". */
+function percentWords(percent: number, digits: number): string {
+  return `${Number(percent.toPrecision(digits)).toString()} %`;
+}
+
+/** The share a run takes without asking, as the messages write it: "0.2 %". */
+export const WARNED_SHARE_WORDS = percentWords(WARNED_SHARE_ACKNOWLEDGED * 100, 2);
+
+/**
+ * The share of a mesh's elements that are warned, as the messages write it: a percentage to two
+ * significant digits ("0.012 %", "0.36 %", "2.7 %"), and to as many more as it takes to read above
+ * the share a run asks from when it is above it (43 of 21,000 is "0.205 %", never "0.2 %"). A share
+ * that would round to nothing is "under 0.001 %".
+ */
+export function warnedSharePercent(warned: number, elementCount: number): string {
+  if (!(elementCount > 0) || warned <= 0) return "0 %";
+  const percent = (warned / elementCount) * 100;
+  if (percent < 0.001) return "under 0.001 %";
+  const above = warned * 1000 > elementCount * WARNED_IN_A_THOUSAND;
+  for (let digits = 2; digits < 9; digits++) {
+    const words = percentWords(percent, digits);
+    if (!above || words !== WARNED_SHARE_WORDS) return words;
+  }
+  return percentWords(percent, 9);
+}
+
+/**
+ * Whether a run on the mesh waits for its user's acknowledgement of the warned elements (SPEC 4.3;
+ * M20.35, ADR-265): the mesh's verdict is warn, and more than WARNED_SHARE_ACKNOWLEDGED of its
+ * elements are outside a warning limit. A warned mesh whose element count is not known, or whose
+ * record's warned count is not a number, is held, since its share cannot be told. The count is compared in whole elements, so a mesh exactly at
+ * the share is not held on any machine.
+ */
+export function meshWarningsNeedAcknowledgement(
+  quality: MeshQuality | Pick<MeshQuality, "gate"> | null | undefined,
+  elementCount: number | null | undefined,
+): boolean {
+  const gate = quality?.gate;
+  if (gate === undefined || gate.verdict !== "warn") return false;
+  // A damaged record, whose warned count is not a number, is held as an unknown element count is.
+  if (!Number.isFinite(gate.warnedElements)) return true;
+  if (elementCount === null || elementCount === undefined || !(elementCount > 0)) return true;
+  return gate.warnedElements * 1000 > elementCount * WARNED_IN_A_THOUSAND;
+}
+
+/**
+ * The mesh's quality gate before a run (SPEC 4.3, 4.11 and 10.5 row 11; M20.9a, ADR-232; M20.35,
+ * ADR-265): null when the run may start on the mesh, else why not. A mesh whose verdict is fail
+ * refuses every run and names the rows that failed; one whose verdict is warn refuses a run until
+ * its user acknowledges the warned rows, when more than WARNED_SHARE_ACKNOWLEDGED of its elements
+ * are warned. A mesh made before the gate has no verdict and is not held by it. The verdict is
  * about the mesh, never the design. The API refuses with this text and the browser shows it beside
  * the Run button.
  */
-export function meshGateProblem(quality: MeshQuality | null | undefined, acknowledged: boolean): string | null {
-  const verdict = quality?.gate?.verdict;
-  if (verdict === "fail") {
+export function meshGateProblem(
+  quality: MeshQuality | null | undefined,
+  elementCount: number | null | undefined,
+  acknowledged: boolean,
+): string | null {
+  const gate = quality?.gate;
+  if (gate?.verdict === "fail") {
     const rows = gateRows(quality, "fail").map(gateRow).join("; ");
     return (
       `The mesh fails its quality gate, so it cannot be solved (${rows}). ` +
       "Refine the mesh where these are, with a smaller size there or a smaller global size, and mesh again."
     );
   }
-  if (verdict === "warn" && !acknowledged) {
+  if (gate !== undefined && !acknowledged && meshWarningsNeedAcknowledgement(quality, elementCount)) {
     const rows = gateRows(quality, "warn").map(gateRow).join("; ");
+    const share = !Number.isFinite(gate.warnedElements)
+      ? "some of its elements"
+      : elementCount === null || elementCount === undefined || !(elementCount > 0)
+        ? `${gate.warnedElements.toLocaleString("en")} of its elements`
+        : `${gate.warnedElements.toLocaleString("en")} of its ${elementCount.toLocaleString("en")} elements, ` +
+          `${warnedSharePercent(gate.warnedElements, elementCount)}, which is more than ${WARNED_SHARE_WORDS}`;
     return (
-      `The mesh's quality gate warns (${rows}). ` +
+      `The mesh's quality gate warns about ${share} (${rows}). ` +
       "Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again."
     );
   }

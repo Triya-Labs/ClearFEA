@@ -85,10 +85,10 @@ describe("the dock's Quality tab (SPEC 4.4)", () => {
     expect(rows.slice(1)).toEqual([
       ["Jacobian ratio at or below 0.025", "Blocks a run", "1 elements"],
       ["Duplicate nodes", "Blocks a run", "0 nodes"],
-      ["Aspect ratio above 10", "Needs acknowledgement", "1 elements"],
-      ["Aspect ratio above 30", "Needs acknowledgement", "1 elements"],
-      ["Skewness above 0.9", "Needs acknowledgement", "1 elements"],
-      ["Largest angle above the limit", "Needs acknowledgement", "1 elements"],
+      ["Aspect ratio above 10", "Warning only", "1 elements"],
+      ["Aspect ratio above 30", "Warning only", "1 elements"],
+      ["Skewness above 0.9", "Warning only", "1 elements"],
+      ["Largest angle above the limit", "Warning only", "1 elements"],
     ]);
     // The per-metric table and the histograms are L2 detail.
     expect(screen.queryByRole("table", { name: "Metrics" })).toBeNull();

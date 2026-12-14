@@ -608,10 +608,10 @@ def test_the_mesh_section_says_what_the_quality_limits_found() -> None:
         "Mesh quality limits | 3 elements outside the warning limits, acknowledged when the run "
         "started" in text
     )
-    assert "Skewness above 0.9 (tetrahedra) (needs acknowledgement, 3 elements)" in text
+    assert "Skewness above 0.9 (tetrahedra) (warning only, 3 elements)" in text
     assert "The limits describe the mesh, not the design." in text
     assert "Limit | Outside it | Count" in text
-    assert "Skewness above 0.9 (tetrahedra) | Needs acknowledgement | 3 elements" in text
+    assert "Skewness above 0.9 (tetrahedra) | Warning only | 3 elements" in text
     assert "Jacobian ratio below 0.025, or not positive | Blocks a run | 0 elements" in text
     assert "Jacobian ratio (tetrahedron) | 567 | 0.41 | 0.93 | 1" in text
     assert "120 tetrahedra are curved; 2 were given straight edges" in text
