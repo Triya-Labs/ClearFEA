@@ -228,6 +228,7 @@ export function MeshPanel({
   onShowSweepable,
   estimate = null,
   onQualityReport,
+  bodyLabels,
 }: {
   /** The spec as this mesh's panel sees it: the mesh shown as spec.mesh. */
   spec: SimulationSpec;
@@ -258,6 +259,8 @@ export function MeshPanel({
   estimate?: BeforeGenerate | null;
   /** Opens the dock's Quality tab on this mesh (M20.9c). */
   onQualityReport?: () => void;
+  /** The bodies' names (bodyLabels), for the words of a body whose warnings hold a run (M20.36). */
+  bodyLabels?: ReadonlyMap<number, string>;
 }) {
   const size = spec.mesh.size;
   const order = spec.mesh.order ?? 2;
@@ -437,7 +440,7 @@ export function MeshPanel({
               </dl>
               {mesh.quality !== null && (
                 <p className={`mesh-grade mesh-grade-${gateWords(mesh.quality.gate).level}`}>
-                  <QualityBadge quality={mesh.quality} /> {gateWords(mesh.quality.gate, mesh.elementCount).text}
+                  <QualityBadge quality={mesh.quality} /> {gateWords(mesh.quality.gate, { elementCount: mesh.elementCount, bodies: mesh.quality.bodies, labels: bodyLabels }).text}
                   {onQualityReport !== undefined && (
                     <>
                       {" "}

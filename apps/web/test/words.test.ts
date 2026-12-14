@@ -243,7 +243,11 @@ describe("the mesh's quality gate grades the mesh, never the design (M20.9a)", (
     }
   });
 
-  for (const needed of [true, false]) it(`finds no verdict word in the warnings beside the Run button${needed ? "" : ", where the run does not wait for a tick"}`, () => {
+  for (const [held, needed] of [
+    ["mesh", true],
+    ["body", true],
+    ["none", false],
+  ] as const) it(`finds no verdict word in the warnings beside the Run button${held === "body" ? ", held by one body" : needed ? "" : ", where the run does not wait for a tick"}`, () => {
     const { container } = render(
       createElement(SimulationControlPanel, {
         currentSpec: {
@@ -262,9 +266,22 @@ describe("the mesh's quality gate grades the mesh, never the design (M20.9a)", (
         blockers: [],
         meshWarnings: {
           rows: quality("warn").gate?.rules.filter((r) => r.count > 0) ?? [],
-          warned: needed ? 12 : 1,
+          warned: held === "mesh" ? 12 : 1,
           elements: 4000,
-          needed,
+          held:
+            held === "mesh"
+              ? { mesh: true, bodies: [], bodiesUnknown: false }
+              : held === "body"
+                ? { mesh: false, bodies: [{ tag: 2, warned: 1, elements: 10 }], bodiesUnknown: false }
+                : null,
+          bodies: [
+            { tag: 1, warned: held === "mesh" ? 12 : 0, elements: 3990 },
+            { tag: 2, warned: held === "body" ? 1 : 0, elements: 10 },
+          ],
+          labels: new Map([
+            [1, "Block"],
+            [2, "Pad"],
+          ]),
           acknowledged: false,
           onAcknowledge: () => {},
         },

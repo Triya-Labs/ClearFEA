@@ -18,6 +18,7 @@ import {
   type MeshResponse,
   namedMeshes,
   runSpec,
+  bodyLabels,
   meshGateProblem,
   meshWarningsNeedAcknowledgement,
   preRunProblems,
@@ -735,8 +736,11 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   // about more than a small share of its elements is solved only once its user has acknowledged
   // the warnings, which the run records; at or below the share it is solved without (SPEC 4.3;
   // M20.35, ADR-265).
+  // More than a share of one body's elements warned holds the run too (M20.36, ADR-266), and the
+  // refusal names the body.
   const acknowledged = request.acknowledgeMeshWarnings === true;
-  const gateProblem = meshGateProblem(mesh.quality, mesh.elementCount, acknowledged);
+  const labels = bodyLabels(read.topology, simulation.spec.bodies);
+  const gateProblem = meshGateProblem(mesh.quality, mesh.elementCount, acknowledged, labels);
   if (gateProblem !== null) return c.json({ error: gateProblem }, 409);
   // The mesh's own order, should it differ from the setup's (a backstop to the pre-run check).
   const linear = harness ? null : firstOrderProblem({ analysis: simulation.spec.analysis, mesh: { ...simulation.spec.mesh, order: mesh.order } });

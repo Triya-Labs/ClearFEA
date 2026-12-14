@@ -21,7 +21,8 @@ import {
   elementLimitProblem,
   gateRows,
   meshGateProblem,
-  meshWarningsNeedAcknowledgement,
+  meshWarningsHeld,
+  warnedBodies,
   preRunProblems,
   sameMeshSettings,
   specRunKind,
@@ -939,8 +940,10 @@ function Workbench({
   // (SPEC 4.3; M20.35, ADR-265), and only then is an acknowledgement sent.
   const [acknowledgedMesh, setAcknowledgedMesh] = useState<string | null>(null);
   const meshWarned = mesh !== null && mesh.status === "ready" && mesh.quality?.gate?.verdict === "warn";
-  const warningsNeeded = meshWarned && meshWarningsNeedAcknowledgement(mesh.quality, mesh.elementCount);
-  const warningsAcknowledged = warningsNeeded && acknowledgedMesh === mesh.id;
+  // Why a run waits: more than a share of the mesh, or of one body, warned (M20.36, ADR-266).
+  const warningsHeld = meshWarned ? meshWarningsHeld(mesh.quality, mesh.elementCount) : null;
+  const warningsNeeded = warningsHeld !== null;
+  const warningsAcknowledged = mesh !== null && warningsNeeded && acknowledgedMesh === mesh.id;
   const selected = picked === "mesh" && chosenId !== null ? chosenId : picked;
   // The named mesh whose panel is open, or whose local size is.
   const openMesh =
@@ -1202,7 +1205,7 @@ function Workbench({
         const tooLarge = elementLimitProblem(solver, mesh.order, mesh.elementCount, specRunKind(setup.spec));
         if (tooLarge !== null) blockers.push({ message: tooLarge, item: "mesh" });
         // SPEC 10.5 row 11 (M20.9a): the API refuses the same run.
-        const gate = meshGateProblem(mesh.quality, mesh.elementCount, warningsAcknowledged);
+        const gate = meshGateProblem(mesh.quality, mesh.elementCount, warningsAcknowledged, bodyLabels);
         if (gate !== null) blockers.push({ message: gate, item: "mesh" });
       }
     }
@@ -1926,6 +1929,7 @@ function Workbench({
             setDockTab("quality");
             setDockOpen(true);
           }}
+          bodyLabels={bodyLabels}
         />
       );
     }
@@ -1999,7 +2003,9 @@ function Workbench({
                   rows: gateRows(mesh.quality, "warn"),
                   warned: mesh.quality?.gate?.warnedElements ?? 0,
                   elements: mesh.elementCount,
-                  needed: warningsNeeded,
+                  held: warningsHeld,
+                  bodies: warnedBodies(mesh.quality),
+                  labels: bodyLabels,
                   acknowledged: warningsAcknowledged,
                   onAcknowledge: (yes) => setAcknowledgedMesh(yes ? mesh.id : null),
                 }
@@ -3027,7 +3033,7 @@ function Workbench({
           select("check");
           setSettingsShown(true);
         }}
-        quality={<QualityPane meshName={qualityMeshName} mesh={qualityMesh} files={qualityFiles} actions={qualityActions} />}
+        quality={<QualityPane meshName={qualityMeshName} mesh={qualityMesh} files={qualityFiles} actions={qualityActions} bodyLabels={bodyLabels} />}
         statistics={
           <StatisticsPane
             meshName={qualityMeshName}

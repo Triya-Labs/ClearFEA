@@ -9,7 +9,7 @@ import {
   DEFAULT_STOP_MULTIPLIER,
   elementLimitProblem,
   meshGateProblem,
-  meshWarningsNeedAcknowledgement,
+  meshWarningsHeld,
   firstOrderProblem,
   fallbackSolver,
   type RunLogResponse,
@@ -377,10 +377,16 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
   if (mesh === null || mesh.status !== "ready" || mesh.nodeCount === null || mesh.elementCount === null) {
     return c.json({ error: "The mesh this run was solved on is no longer available, so it cannot be run again." }, 409);
   }
-  // The mesh's quality gate holds a rerun as it held the run (M20.9a): the warnings the run's user
-  // acknowledged for that mesh stay acknowledged, since the mesh has not changed.
+  // The mesh's quality gate holds a rerun as it would hold a run today (M20.9a): the warnings the
+  // run's user acknowledged for that mesh stay acknowledged, since the mesh has not changed. One
+  // exception (M20.36, ADR-266 item 6): a run that started without being asked, on a mesh held now
+  // only because its record does not count each body's warned elements (a mesh of several bodies
+  // made before M20.36), is solved again as it ran, since the rule of its time did not ask and a
+  // rerun has no box to tick.
   const acknowledged = run.mesh.warningsAcknowledged === true;
-  const gateProblem = meshGateProblem(mesh.quality, mesh.elementCount, acknowledged);
+  const held = meshWarningsHeld(mesh.quality, mesh.elementCount);
+  const asItRan = held !== null && !held.mesh && held.bodies.length === 0 && held.bodiesUnknown;
+  const gateProblem = meshGateProblem(mesh.quality, mesh.elementCount, acknowledged || asItRan);
   if (gateProblem !== null) return c.json({ error: gateProblem }, 409);
   // First-order elements stay blocked for a structural rerun (SPEC 4.1, 10.5 row 10; M20.13a),
   // a run from before M20.13a included; the verification account's harness alone runs them.
@@ -421,7 +427,7 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
     rerunOf: run.id,
     fallbackSolver: fallbackSolver(solver, mesh.order, mesh.elementCount, kind),
     // Kept only where the gate asks for it today (ADR-265 item 4).
-    warningsAcknowledged: acknowledged && meshWarningsNeedAcknowledgement(mesh.quality, mesh.elementCount),
+    warningsAcknowledged: acknowledged && held !== null,
   });
   if (created === null) {
     return c.json({ error: "The mesh or the machine sizes changed meanwhile. Try running it again." }, 409);

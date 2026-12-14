@@ -154,22 +154,46 @@ describe("each element's quality file (M20.9c)", () => {
     // A warned mesh: with its element count, the share and whether a run asks (M20.35, ADR-265);
     // without it, as a badge reads, the count alone.
     const warned = (n: number) => ({ verdict: "warn" as const, failedElements: 0, warnedElements: n, rules: [] });
+    const one = (n: number) => ({ elementCount: 21_000, bodies: [{ tag: 1, element: "C3D10" as const, elements: 21_000, warnedElements: n }] });
     expect(gateWords(warned(2)).text).toBe("2 elements outside the warning limits.");
-    expect(gateWords(warned(2), null).text).toBe("2 elements outside the warning limits.");
-    expect(gateWords(warned(2), 21_000).text).toBe(
-      "2 elements outside the warning limits, 0.0095 % of the mesh. A run starts without asking: it asks above 0.2 %.",
+    expect(gateWords(warned(2), { elementCount: null, bodies: undefined }).text).toBe("2 elements outside the warning limits.");
+    expect(gateWords(warned(2), one(2)).text).toBe(
+      "2 elements outside the warning limits, 0.0095 % of the mesh. A run starts without asking: it asks above 0.2 % of the mesh or 5 % of one body.",
     );
-    expect(gateWords(warned(42), 21_000).text).toBe(
-      "42 elements outside the warning limits, 0.2 % of the mesh. A run starts without asking: it asks above 0.2 %.",
+    expect(gateWords(warned(42), one(42)).text).toBe(
+      "42 elements outside the warning limits, 0.2 % of the mesh. A run starts without asking: it asks above 0.2 % of the mesh or 5 % of one body.",
     );
-    expect(gateWords(warned(43), 21_000).text).toBe("43 elements outside the warning limits, 0.205 % of the mesh. A run asks you to acknowledge them.");
-    expect(gateWords(warned(76), 21_000).text).toBe("76 elements outside the warning limits, 0.36 % of the mesh. A run asks you to acknowledge them.");
+    expect(gateWords(warned(43), one(43)).text).toBe("43 elements outside the warning limits, 0.205 % of the mesh. A run asks you to acknowledge them.");
+    expect(gateWords(warned(76), one(76)).text).toBe("76 elements outside the warning limits, 0.36 % of the mesh. A run asks you to acknowledge them.");
+    // One small body warned through and through, under the mesh's share (M20.36, ADR-266): named.
+    const assembly = (pad: number) => ({
+      elementCount: 24_221,
+      bodies: [
+        { tag: 1, element: "C3D10" as const, elements: 24_179, warnedElements: 0 },
+        { tag: 2, element: "C3D10" as const, elements: 42, warnedElements: pad },
+      ],
+      labels: new Map([
+        [1, "Block"],
+        [2, "Pad"],
+      ]),
+    });
+    expect(gateWords(warned(42), assembly(42)).text).toBe(
+      '42 elements outside the warning limits, 0.17 % of the mesh. Body "Pad" has 42 of its 42 elements outside a warning limit (100 %), more than 5 % of the body. A run asks you to acknowledge them.',
+    );
+    expect(gateWords(warned(2), assembly(2)).text).toBe(
+      "2 elements outside the warning limits, 0.0083 % of the mesh. A run starts without asking: it asks above 0.2 % of the mesh or 5 % of one body.",
+    );
+    // A mesh of two bodies made before each body's warned elements were counted is held.
+    const before = { elementCount: 24_221, bodies: assembly(2).bodies.map(({ warnedElements: _, ...b }) => b) };
+    expect(gateWords(warned(2), before).text).toBe(
+      "2 elements outside the warning limits, 0.0083 % of the mesh. The mesh was made before ClearFEA counted warned elements body by body, and whether one of its bodies has more than 5 % of its elements warned cannot be told. A run asks you to acknowledge them.",
+    );
     expect(gateWords({ verdict: "pass", failedElements: 0, warnedElements: 0, rules: [] })).toEqual({
       level: "clear",
       text: "No element outside the mesh quality limits.",
     });
     expect(gateWords(undefined).level).toBe("unknown");
-    for (const words of [SUMMARY.gate, undefined].map(gateWords)) expect(words.text).not.toMatch(/\b(PASS|FAIL|WARN|compliant)\b/);
+    for (const words of [SUMMARY.gate, undefined].map((gate) => gateWords(gate))) expect(words.text).not.toMatch(/\b(PASS|FAIL|WARN|compliant)\b/);
   });
 });
 

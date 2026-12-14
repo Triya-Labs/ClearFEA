@@ -1111,7 +1111,7 @@ class MeshRepairTarget(BaseModel):
 
 type MeshVerdict = Literal["pass", "warn", "fail"]
 """
-The verdict of SPEC 4.3's gate on a mesh: about the mesh, never the design. fail blocks a run; warn allows it, and a run waits for its user to acknowledge the warned rows, which the run records, only when more than 0.2 percent of the mesh's elements are warned (M20.35).
+The verdict of SPEC 4.3's gate on a mesh: about the mesh, never the design. fail blocks a run; warn allows it, and a run waits for its user to acknowledge the warned rows, which the run records, only when more than 0.2 percent of the mesh's elements are warned (M20.35), or more than 5 percent of one body's (M20.36).
 """
 
 
@@ -1296,6 +1296,10 @@ class MeshBody(BaseModel):
     C3D4, C3D10, or C3D20 for the 20-node hexahedron, which the solver input writes as C3D20R or C3D20 by the integration scheme.
     """
     elements: Annotated[int, Field(ge=1)]
+    warned_elements: Annotated[int | None, Field(alias="warnedElements", ge=0)] = None
+    """
+    The body's elements on a warn row of the quality gate and on no fail row (SPEC 4.3; M20.36, ADR-266), counted as MeshGate.warnedElements counts the mesh's. A run waits for the acknowledgement when more than 5 percent of one body's elements are warned, as when more than 0.2 percent of the mesh's are. Absent for meshes made before M20.36.
+    """
     reason: Reason | None = None
     """
     Why a body that asked for hexahedra got tetrahedra; absent for a swept body and for a body that asked for none.
@@ -1811,7 +1815,7 @@ class CreateRunRequest(BaseModel):
         Literal[True] | None, Field(alias="acknowledgeMeshWarnings")
     ] = None
     """
-    The user has read the warned rows of the mesh's quality gate and runs on it anyway (SPEC 4.3, 4.11; M20.9a). A mesh whose verdict is warn with more than 0.2 percent of its elements warned is refused without it, and the run records it; on any other mesh it is taken and not recorded (M20.35).
+    The user has read the warned rows of the mesh's quality gate and runs on it anyway (SPEC 4.3, 4.11; M20.9a). A mesh whose verdict is warn with more than 0.2 percent of its elements warned, or more than 5 percent of one body's, or several bodies that were not counted one by one, is refused without it, and the run records it; on any other mesh it is taken and not recorded (M20.35, M20.36).
     """
 
 
@@ -2551,7 +2555,7 @@ class RunMesh(BaseModel):
         None
     )
     """
-    True when the run was started after its user acknowledged the warned rows of its mesh, on a mesh the run was asked that for: every mesh whose verdict is warn until M20.35, since then one with more than 0.2 percent of its elements warned (M20.9a, M20.35). Absent otherwise.
+    True when the run was started after its user acknowledged the warned rows of its mesh, on a mesh the run was asked that for: every mesh whose verdict is warn until M20.35, since then one with more than 0.2 percent of its elements warned (M20.9a, M20.35), and since M20.36 also one with more than 5 percent of one body's elements warned or with bodies not counted. Absent otherwise.
     """
     repair: MeshRepairRecord | None = None
     """
