@@ -61,6 +61,13 @@ _FACE_TYPES = {"Plane": "plane", "Cylinder": "cylinder"}
 _PLACEHOLDER_NAME = re.compile(r"^Open CASCADE STEP translator\b")
 #: Longest body name kept; a STEP string has no limit.
 MAX_NAME_LENGTH = 120
+#: A torus face is sampled at steps of at most this angle along each of its two parameters
+#: (`face_box`): 65 samples around a whole circle.
+TORUS_STEP = math.pi / 32
+#: A sample this far outside Gmsh's box of its face, relative to the box's diagonal, shows that
+#: the box is not the face's (`face_box`). OpenCASCADE widens a box by the face's tolerance, far
+#: more than round-off, so a sample of a face its box does hold never lies this far out.
+BOX_MISS = 1e-7
 #: Gmsh element type of a 3-node triangle.
 _TRIANGLE = 2
 
@@ -131,6 +138,69 @@ def _bbox(gmsh: ModuleType, dim: int, tag: int) -> list[float]:
     return [float(v) for v in gmsh.model.getBoundingBox(dim, tag)]
 
 
+def face_box(gmsh: ModuleType, tag: int, kind: str) -> list[float]:
+    """A face's box: Gmsh's, which is OpenCASCADE's, unless the face is a patch of a torus that
+    the box does not hold (M20.32, ADR-259).
+
+    OpenCASCADE 7.8.1, which Gmsh is built with, boxes a patch of a torus by the eighths of the
+    tube's circle that the patch's minor angle spans, counted from zero. For a patch whose minor
+    angle starts below zero it takes the eighths above zero instead, so the box leaves out the
+    part of the face on the other side (on one pilot model by 4 % of the model's size) and can
+    reach past the face on this side. A torus face is therefore sampled over its rectangle of
+    parameters, which holds the trimmed face. Where every sample lies in Gmsh's box, the box is
+    kept as it is, to the last digit; where one does not, the face's box is the samples' own,
+    widened by what the surface can bulge between two neighbouring samples.
+    """
+    box = _bbox(gmsh, 2, tag)
+    if kind != "Torus":
+        return box
+    low, high = gmsh.model.getParametrizationBounds(2, tag)
+    spans = [float(high[k]) - float(low[k]) for k in range(2)]
+    # The two parameters of a torus are angles; a step of at most TORUS_STEP along each.
+    counts = [max(2, math.ceil(span / TORUS_STEP) + 1) for span in spans]
+    steps = [span / (count - 1) for span, count in zip(spans, counts, strict=True)]
+    parameters = [
+        float(low[k]) + steps[k] * index
+        for i in range(counts[0])
+        for j in range(counts[1])
+        for k, index in ((0, i), (1, j))
+    ]
+    values = gmsh.model.getValue(2, tag, parameters)
+    points = [
+        (float(values[3 * n]), float(values[3 * n + 1]), float(values[3 * n + 2]))
+        for n in range(counts[0] * counts[1])
+    ]
+    sampled = [min(p[k] for p in points) for k in range(3)] + [
+        max(p[k] for p in points) for k in range(3)
+    ]
+    missed = max(max(box[k] - sampled[k], sampled[k + 3] - box[k + 3]) for k in range(3))
+    if missed <= BOX_MISS * math.dist(box[:3], box[3:]):
+        return box
+
+    def at(i: int, j: int) -> tuple[float, float, float]:
+        return points[i * counts[1] + j]
+
+    # Between two samples an angle `step` apart on a circle, the arc leaves their chord by half
+    # the chord times tan(step / 4). The longest chord along each parameter bounds it for the
+    # patch; a tenth more covers a circle between two sampled ones.
+    chords = [
+        max(
+            math.dist(at(i, j), at(i + 1, j))
+            for i in range(counts[0] - 1)
+            for j in range(counts[1])
+        ),
+        max(
+            math.dist(at(i, j), at(i, j + 1))
+            for i in range(counts[0])
+            for j in range(counts[1] - 1)
+        ),
+    ]
+    bulge = 1.1 * sum(
+        chord / 2 * math.tan(step / 4) for chord, step in zip(chords, steps, strict=True)
+    )
+    return [v - bulge for v in sampled[:3]] + [v + bulge for v in sampled[3:]]
+
+
 def body_name(label: str) -> str | None:
     """A body's name from Gmsh's STEP label, or None when the file names it not.
 
@@ -171,7 +241,7 @@ def topology(gmsh: ModuleType, unit: UnitReading, scaling: float) -> Topology:
                 gmsh_type=kind,
                 area=model.occ.getMass(2, tag),
                 centroid=[float(c) for c in model.occ.getCenterOfMass(2, tag)],
-                bbox=_bbox(gmsh, 2, tag),
+                bbox=face_box(gmsh, tag, kind),
                 bodies=sorted(int(b) for b in up),
             )
         )
