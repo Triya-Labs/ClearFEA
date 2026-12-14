@@ -277,6 +277,7 @@ def prepare_geometry(
         "out_dir": str(job_dir / "out"),
         "threads": 1,
         "operations": [],
+        "display": importing.ENGINE_DISPLAY,
     }
     allow.check_geometry_job(document, prepared=True)
     (job_dir / "input.json").write_text(json.dumps(document), encoding="utf-8")
