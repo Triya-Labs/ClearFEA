@@ -1371,11 +1371,14 @@ describe("selection filter (M19.11a)", () => {
     expect(filterTool("Body").getAttribute("title")).toBe("Click picks whole bodies (Ctrl+B or 1)");
     const view = scene.instances[0];
     expect(view?.modes.at(-1)).toBe("faces");
-    // Each face is known by its body, so a hover or click on it is its body's.
-    expect([...(view?.bodies ?? [])]).toEqual([
-      [3, 1],
-      [7, 2],
-    ]);
+    // Each face is known by its body, so a hover or click on it is its body's. The map is set
+    // once the model has loaded, which the hint above does not wait for.
+    await waitFor(() =>
+      expect([...(view?.bodies ?? [])]).toEqual([
+        [3, 1],
+        [7, 2],
+      ]),
+    );
     fireEvent.click(filterTool("Body"));
     expect(pressed()).toEqual(["Body"]);
     expect(view?.modes.at(-1)).toBe("bodies");
