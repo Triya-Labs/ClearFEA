@@ -250,13 +250,13 @@ def test_a_verdict_between_pass_and_warn_and_an_element_count_are_listed_not_hel
 # ---- the time limits -----------------------------------------------------------------------------
 
 
-def test_a_part_at_its_time_limit_and_within_a_quarter_of_it_ends_either_way():
+def test_a_part_at_its_time_limit_and_within_a_third_of_it_ends_either_way():
     """The limits are on the clock: two runs of the same code changed such rows' sides."""
     near = kept(meshed=Stage("ok", seconds=244.0), verdict="warn", did="meshed, warn")
     for now, was in ((stopped(), near), (near, stopped())):
         worse, better, notes = findings(now, was)
         assert worse == [] and better == []
-        assert "the mesh is at its time limit on one side and within 25% of it" in notes[0]
+        assert "the mesh is at its time limit on one side and within a third of it" in notes[0]
     # A refusal that comes just before the limit is the same part on a quicker day.
     late = kept(
         meshed=Stage("refused: mesh_too_large", seconds=290.0),

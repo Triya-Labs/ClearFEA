@@ -18,7 +18,7 @@
   "a part that is not in the baseline, a baseline part that a whole run no longer has, or a part whose file is not the file the baseline ran",
   "a run that stopped part way",
   "a part that does better than its baseline, until its row is written again from a run that shows it",
-  "not held, listed: a part at a time limit on one side and within 25% of that limit on the other; a verdict that moved between pass and warn; an element count more than 10% away"
+  "not held, listed: a part at a time limit on one side and within a third of that limit on the other; a verdict that moved between pass and warn; an element count more than 10% away"
  ],
  "summary": "351 parts: 315 imported, 294 meshed (verdicts: pass 189, warn 93, fail 12); 286 as expected, 5 known limit, 60 NOT as expected; 9739 s in the jobs",
  "parts": [

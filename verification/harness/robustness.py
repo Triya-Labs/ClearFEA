@@ -17,7 +17,7 @@ better fails too, until its row is written again from a run that shows it, as in
 tier (ADR-241): a part that was fixed and not recorded could fall back to its old failure
 without a finding. Two things are listed and never fail. A known limit that does better than
 its limit: a known limit fails only when it gets worse. And a part that ended at a time limit
-in the run or in the baseline and within a quarter of that limit in the other: the limits are
+in the run or in the baseline and within a third of that limit in the other: the limits are
 on the clock, and such a part ends either way with the machine's load.
 
 With --write the rows of the runs given are written into their baseline files. A whole,
@@ -56,8 +56,9 @@ SET = "standard"
 TIME_FACTOR = 2.0
 TIME_ALLOWANCE_S = 30.0
 #: A job that ends within this share of its time limit may end past it on another run of the
-#: same code (M20.18a and M20.18b each saw rows change sides between two runs).
-NEAR_LIMIT = 0.25
+#: same code: GitHub's runners are not one machine, and one of this task's runs took 1.4 times
+#: another's time, job for job (ADR-263 item 7).
+NEAR_LIMIT = 1 / 3
 #: A mesh's element count this far from its baseline is listed (not held: the time is).
 ELEMENTS_BAND = 0.10
 TIME_LIMIT = "time limit"
@@ -76,7 +77,7 @@ RULES = [
     "a run that stopped part way",
     "a part that does better than its baseline, until its row is written again from a run "
     "that shows it",
-    f"not held, listed: a part at a time limit on one side and within {NEAR_LIMIT:.0%} of that "
+    f"not held, listed: a part at a time limit on one side and within a third of that "
     "limit on the other; a verdict that moved between pass and warn; an element count more "
     f"than {ELEMENTS_BAND:.0%} away",
 ]
@@ -182,7 +183,7 @@ def compare_row(
     if stage is not None:
         note = (
             f"{key}: {now['outcome']}, was {was['outcome']}: the {stage} is at its time limit "
-            f"on one side and within {NEAR_LIMIT:.0%} of it on the other"
+            f"on one side and within a third of it on the other"
         )
         return [], [], [note]
     worse: list[str] = []
