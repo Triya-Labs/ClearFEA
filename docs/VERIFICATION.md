@@ -367,7 +367,7 @@ A row that is **better** than its baseline fails too, listed under "Better than 
 
 **What is listed and not held.**
 
-- *A part on either side of a time limit.* The limits are on the clock, and a part that ends near one ends past it when the machine is busier: between two runs of the same code, shelled boxes meshed in about 240 s in one and passed 300 s in the other. So a part whose job ended at its time limit in the run or in the baseline, and within a fifth of that limit in the other (96 s of the import's 120, 240 s of the mesh's 300), is listed with both ends and nothing more is held of it. A part that was well inside its limit and now passes it fails, and one that was at its limit and now ends well inside it is better.
+- *A part on either side of a time limit.* The limits are on the clock, and a part that ends near one ends past it when the machine is busier: between this task's two runs of the same code, one on a machine a fifth slower, a hole's import took 107 s in one and passed 120 s in the other, and a tube's mesh was refused at 264 s in one and passed 300 s in the other. So a part whose job ended at its time limit in the run or in the baseline, and within a quarter of that limit in the other (90 s of the import's 120, 225 s of the mesh's 300), is listed with both ends and nothing more is held of it. A part that was well inside its limit and now passes it fails, and one that was at its limit and now ends well inside it is better.
 - *A verdict that moved between PASS and WARN*: both meet the expectation, and FAIL does not.
 - *An element count more than 10 % from its baseline*: the time rule holds what it costs.
 

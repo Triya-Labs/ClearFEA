@@ -17,7 +17,7 @@ better fails too, until its row is written again from a run that shows it, as in
 tier (ADR-241): a part that was fixed and not recorded could fall back to its old failure
 without a finding. Two things are listed and never fail. A known limit that does better than
 its limit: a known limit fails only when it gets worse. And a part that ended at a time limit
-in the run or in the baseline and within a fifth of that limit in the other: the limits are
+in the run or in the baseline and within a quarter of that limit in the other: the limits are
 on the clock, and such a part ends either way with the machine's load.
 
 With --write the rows of the runs given are written into their baseline files. A whole,
@@ -57,7 +57,7 @@ TIME_FACTOR = 2.0
 TIME_ALLOWANCE_S = 30.0
 #: A job that ends within this share of its time limit may end past it on another run of the
 #: same code (M20.18a and M20.18b each saw rows change sides between two runs).
-NEAR_LIMIT = 0.2
+NEAR_LIMIT = 0.25
 #: A mesh's element count this far from its baseline is listed (not held: the time is).
 ELEMENTS_BAND = 0.10
 TIME_LIMIT = "time limit"
@@ -387,7 +387,8 @@ def markdown(document: dict[str, Any]) -> str:
 
 
 def table_of(path: Path) -> Path:
-    return path.with_name("outcomes.md" if path.name == OUTSIDE.name else "baseline.md")
+    """The table beside a baseline file: `baseline.md`, `outcomes.md`."""
+    return path.with_suffix(".md")
 
 
 def written(
