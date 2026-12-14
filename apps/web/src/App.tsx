@@ -21,6 +21,7 @@ import {
   elementLimitProblem,
   gateRows,
   meshGateProblem,
+  meshWarningsNeedAcknowledgement,
   preRunProblems,
   sameMeshSettings,
   specRunKind,
@@ -934,10 +935,12 @@ function Workbench({
   const chosenId = spec === null ? null : chosenMeshId(spec);
   const mesh = chosenId === null ? null : (ownMeshes.get(chosenId) ?? null);
   // The mesh whose quality warnings the user has acknowledged for a run (M20.9a, SPEC 4.11); a new
-  // mesh asks again.
+  // mesh asks again. A run asks only when more than a small share of the mesh's elements is warned
+  // (SPEC 4.3; M20.35, ADR-265), and only then is an acknowledgement sent.
   const [acknowledgedMesh, setAcknowledgedMesh] = useState<string | null>(null);
   const meshWarned = mesh !== null && mesh.status === "ready" && mesh.quality?.gate?.verdict === "warn";
-  const warningsAcknowledged = meshWarned && acknowledgedMesh === mesh.id;
+  const warningsNeeded = meshWarned && meshWarningsNeedAcknowledgement(mesh.quality, mesh.elementCount);
+  const warningsAcknowledged = warningsNeeded && acknowledgedMesh === mesh.id;
   const selected = picked === "mesh" && chosenId !== null ? chosenId : picked;
   // The named mesh whose panel is open, or whose local size is.
   const openMesh =
@@ -1199,7 +1202,7 @@ function Workbench({
         const tooLarge = elementLimitProblem(solver, mesh.order, mesh.elementCount, specRunKind(setup.spec));
         if (tooLarge !== null) blockers.push({ message: tooLarge, item: "mesh" });
         // SPEC 10.5 row 11 (M20.9a): the API refuses the same run.
-        const gate = meshGateProblem(mesh.quality, warningsAcknowledged);
+        const gate = meshGateProblem(mesh.quality, mesh.elementCount, warningsAcknowledged);
         if (gate !== null) blockers.push({ message: gate, item: "mesh" });
       }
     }
@@ -1994,6 +1997,9 @@ function Workbench({
             meshWarned
               ? {
                   rows: gateRows(mesh.quality, "warn"),
+                  warned: mesh.quality?.gate?.warnedElements ?? 0,
+                  elements: mesh.elementCount,
+                  needed: warningsNeeded,
                   acknowledged: warningsAcknowledged,
                   onAcknowledge: (yes) => setAcknowledgedMesh(yes ? mesh.id : null),
                 }

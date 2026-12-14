@@ -2035,8 +2035,10 @@ describe("a run on a mesh made with the sizing set (M20.4c, ADR-226)", () => {
   }
 });
 
-describe("the mesh's quality gate (M20.9a, ADR-232)", () => {
-  function graded(verdict: "pass" | "warn" | "fail"): MeshResult {
+describe("the mesh's quality gate (M20.9a, ADR-232; M20.35, ADR-265)", () => {
+  // RESULT has 4,000 elements, so 0.2 percent of them is 8: a run on a warned mesh waits for the
+  // acknowledgement from 9 warned elements on.
+  function graded(verdict: "pass" | "warn" | "fail", warned = 10): MeshResult {
     const rule = (id: MeshGateRuleId, level: "fail" | "warn", unit: "elements" | "nodes", label: string, count: number) => ({
       id,
       level,
@@ -2051,21 +2053,21 @@ describe("the mesh's quality gate (M20.9a, ADR-232)", () => {
         gate: {
           verdict,
           failedElements: verdict === "fail" ? 2 : 0,
-          warnedElements: verdict === "pass" ? 0 : 5,
+          warnedElements: verdict === "pass" ? 0 : warned,
           rules: [
             rule("jacobian_fail", "fail", "elements", "Jacobian ratio 0 or less, or below 0.025", verdict === "fail" ? 2 : 0),
             rule("duplicate_nodes", "fail", "nodes", "Duplicate nodes (two nodes of one body in one place)", verdict === "fail" ? 1 : 0),
-            rule("skewness_warn", "warn", "elements", "Skewness above 0.9 (tetrahedra)", verdict === "pass" ? 0 : 5),
+            rule("skewness_warn", "warn", "elements", "Skewness above 0.9 (tetrahedra)", verdict === "pass" ? 0 : warned),
           ],
         },
       },
     };
   }
 
-  async function meshedWith(verdict: "pass" | "warn" | "fail"): Promise<string> {
+  async function meshedWith(verdict: "pass" | "warn" | "fail", warned = 10): Promise<string> {
     const id = await simulation();
     await requestMesh(id);
-    await runMesh(graded(verdict));
+    await runMesh(graded(verdict, warned));
     return id;
   }
 
@@ -2089,13 +2091,14 @@ describe("the mesh's quality gate (M20.9a, ADR-232)", () => {
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM runs").first<{ n: number }>())?.n).toBe(0);
   });
 
-  it("holds a run on a warned mesh until the warnings are acknowledged, and the run records it", async () => {
+  it("holds a run on a mesh with more than 0.2 percent of its elements warned until the warnings are acknowledged, and the run records it", async () => {
     const id = await meshedWith("warn");
     const held = await startRun(id);
     expect(held.status).toBe(409);
     expect(((await held.json()) as { error: string }).error).toBe(
-      "The mesh's quality gate warns (Skewness above 0.9 (tetrahedra): 5 elements). Acknowledge the warnings to run on " +
-        "this mesh, or refine the mesh where these are and mesh again.",
+      "The mesh's quality gate warns about 10 of its 4,000 elements, 0.25 %, which is more than 0.2 % (Skewness above 0.9 " +
+        "(tetrahedra): 10 elements). Acknowledge the warnings to run on this mesh, or refine the mesh where these are and " +
+        "mesh again.",
     );
     expect(await jobCount()).toBe(0);
     const started = await startRun(id, alice, { acknowledgeMeshWarnings: true });
@@ -2109,6 +2112,54 @@ describe("the mesh's quality gate (M20.9a, ADR-232)", () => {
     const again = await call("POST", `/api/runs/${run.id}/rerun`, { cookie: alice });
     expect(again.status, await again.clone().text()).toBe(201);
     expect((await runOf(again)).mesh.warningsAcknowledged).toBe(true);
+  });
+
+  it("holds a run from the first warned element above 0.2 percent of the mesh", async () => {
+    const id = await meshedWith("warn", 9);
+    const held = await startRun(id);
+    expect(held.status).toBe(409);
+    expect(((await held.json()) as { error: string }).error).toMatch(/^The mesh's quality gate warns about 9 of its 4,000 elements, /);
+    expect(await jobCount()).toBe(0);
+  });
+
+  // 8 of 4,000 elements is the share exactly, which is not above it; 1 of 4,000 is a handful.
+  for (const warned of [8, 1]) {
+    it(`starts a run on a mesh with ${warned} of 4,000 elements warned without the acknowledgement, and its rerun`, async () => {
+      const id = await meshedWith("warn", warned);
+      const started = await startRun(id);
+      expect(started.status, await started.clone().text()).toBe(201);
+      const run = await runOf(started);
+      expect(run.mesh.verdict).toBe("warn");
+      expect(run.mesh.warningsAcknowledged).toBeUndefined();
+      expect((await readRun(run.id)).mesh.warningsAcknowledged).toBeUndefined();
+      expect((await env.DB.prepare("SELECT mesh_warnings_acknowledged AS a FROM runs WHERE id = ?").bind(run.id).first<{ a: unknown }>())?.a).toBeNull();
+      // Its rerun starts the same way.
+      await env.DB.prepare("UPDATE runs SET status = 'succeeded'").run();
+      const again = await call("POST", `/api/runs/${run.id}/rerun`, { cookie: alice });
+      expect(again.status, await again.clone().text()).toBe(201);
+      expect((await runOf(again)).mesh.warningsAcknowledged).toBeUndefined();
+    });
+  }
+
+  it("records no acknowledgement the gate did not ask for, as an earlier browser sends one for every warned mesh", async () => {
+    const id = await meshedWith("warn", 8);
+    const started = await startRun(id, alice, { acknowledgeMeshWarnings: true });
+    expect(started.status, await started.clone().text()).toBe(201);
+    const run = await runOf(started);
+    expect(run.mesh.verdict).toBe("warn");
+    expect(run.mesh.warningsAcknowledged).toBeUndefined();
+  });
+
+  it("keeps the acknowledgement of a run from before the share, and its rerun records none where none is asked now", async () => {
+    const id = await meshedWith("warn", 8);
+    const run = await runOf(await startRun(id));
+    // As a run started under the rule of before: every warned mesh's run was acknowledged.
+    await env.DB.prepare("UPDATE runs SET mesh_warnings_acknowledged = 1, status = 'succeeded' WHERE id = ?").bind(run.id).run();
+    expect((await readRun(run.id)).mesh.warningsAcknowledged).toBe(true);
+    const again = await call("POST", `/api/runs/${run.id}/rerun`, { cookie: alice });
+    expect(again.status, await again.clone().text()).toBe(201);
+    expect((await runOf(again)).mesh.warningsAcknowledged).toBeUndefined();
+    expect((await readRun(run.id)).mesh.warningsAcknowledged).toBe(true);
   });
 
   it("refuses an acknowledgement that is not true", async () => {

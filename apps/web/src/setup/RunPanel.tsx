@@ -45,6 +45,8 @@ import {
   meshSizeText,
   type JobWait,
   type MeshGateRule,
+  WARNED_SHARE_WORDS,
+  warnedSharePercent,
   type RunFailure,
   type RunKind,
   type RunFileName,
@@ -179,22 +181,38 @@ export interface RunBlocker {
   item: string | null;
 }
 
-/** The warned rows of a mesh's quality gate, and whether the user has acknowledged them (M20.9a). */
+/**
+ * The warned rows of a mesh's quality gate before a run (M20.9a), how many of the mesh's elements
+ * they count, and, where the run asks for it, whether the user has acknowledged them (M20.35).
+ */
 export interface MeshWarnings {
   rows: readonly MeshGateRule[];
+  /** The elements outside a warning limit, and the elements of the mesh (null when not known). */
+  warned: number;
+  elements: number | null;
+  /** True when the run waits for the acknowledgement: more than the share of SPEC 4.3 is warned. */
+  needed: boolean;
   acknowledged: boolean;
   onAcknowledge: (acknowledged: boolean) => void;
 }
 
 /**
- * The warnings of the mesh's quality gate above the Run button (SPEC 4.3, 4.11; M20.9a): each warned
- * row with its count, and the box that acknowledges them, which the run records. They describe the
+ * The warnings of the mesh's quality gate above the Run button (SPEC 4.3, 4.11; M20.9a): how many of
+ * the mesh's elements are outside a warning limit and each warned row with its count. When they are
+ * more than the share a run takes without asking (M20.35, ADR-265), the box that acknowledges them,
+ * which the run records; at or below it, a line that says the run does not wait. They describe the
  * mesh, never the design.
  */
 function MeshWarningsBox({ warnings }: { warnings: MeshWarnings }) {
+  const count = warnings.warned.toLocaleString("en");
+  const about =
+    warnings.elements === null
+      ? `${count} of its elements`
+      : `${count} of its ${warnings.elements.toLocaleString("en")} elements (${warnedSharePercent(warnings.warned, warnings.elements)})`;
+  const limit = WARNED_SHARE_WORDS;
   return (
     <section className="run-mesh-warnings" aria-label="Mesh quality warnings">
-      <p className="field-hint">The mesh&apos;s quality gate warns about some of its elements:</p>
+      <p className="field-hint">The mesh&apos;s quality gate warns about {about}:</p>
       <ul className="setup-notes">
         {warnings.rows.map((row) => (
           <li key={row.id}>
@@ -202,10 +220,20 @@ function MeshWarningsBox({ warnings }: { warnings: MeshWarnings }) {
           </li>
         ))}
       </ul>
-      <label className="checkbox">
-        <input type="checkbox" checked={warnings.acknowledged} onChange={(e) => warnings.onAcknowledge(e.target.checked)} />
-        I have read these warnings and run on this mesh anyway. The run records it.
-      </label>
+      {warnings.needed ? (
+        <>
+          <p className="field-hint">That is more than {limit} of the mesh, so the run waits for you to tick this box.</p>
+          <label className="checkbox">
+            <input type="checkbox" checked={warnings.acknowledged} onChange={(e) => warnings.onAcknowledge(e.target.checked)} />
+            I have read these warnings and run on this mesh anyway. The run records it.
+          </label>
+        </>
+      ) : (
+        <p className="field-hint">
+          That is not more than {limit} of the mesh, so the run does not wait for a tick. The run&apos;s report counts these elements,
+          and the Quality tab shows where they are.
+        </p>
+      )}
     </section>
   );
 }
@@ -1206,7 +1234,7 @@ export function SimulationControlPanel({
   solving: boolean;
   /** What stops the simulation from being run now; empty when it can be run. */
   blockers: readonly RunBlocker[];
-  /** The warned rows of the mesh's quality gate and their acknowledgement; null when it does not warn (M20.9a). */
+  /** The warned rows of the mesh's quality gate and, where a run asks for it, their acknowledgement; null when it does not warn (M20.9a, M20.35). */
   meshWarnings?: MeshWarnings | null;
   /** Warnings about the mesh the run would use that do not stop it (M20.29). */
   warnings?: readonly RunWarning[];

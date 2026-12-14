@@ -174,7 +174,7 @@ export function ViewerQualityPanel({
 }
 
 /** The level words of a gate row, as the report writes them. */
-const levelWords = (level: "fail" | "warn") => (level === "fail" ? "Blocks a run" : "Needs acknowledgement");
+const levelWords = (level: "fail" | "warn") => (level === "fail" ? "Blocks a run" : "Warning only");
 
 export type QualityActions = {
   /** Shows these elements in the viewer, coloured as given. */
@@ -220,7 +220,7 @@ export function QualityPane({
       </div>
     );
   }
-  const words = gateWords(summary.gate);
+  const words = gateWords(summary.gate, mesh.elementCount);
   const gate = summary.gate;
   const failed = ready === null ? null : gateElements(ready.quality, "failed");
   const warned = ready === null ? null : gateElements(ready.quality, "warned");

@@ -1941,9 +1941,11 @@ describe("run", () => {
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3 });
   });
 
-  // The mesh's quality gate (M20.9a, SPEC 4.3, 4.11, 10.5 row 11): a warned mesh runs once its
-  // warnings are acknowledged, and the run asks the API with the acknowledgement; a failed one never.
-  function gated(verdict: "warn" | "fail"): MeshView["quality"] {
+  // The mesh's quality gate (M20.9a, SPEC 4.3, 4.11, 10.5 row 11): a mesh with more than 0.2 percent
+  // of its elements warned runs once its warnings are acknowledged, and the run asks the API with
+  // the acknowledgement; one at or below the share runs without (M20.35, ADR-265); a failed one
+  // never. The mesh of these tests has 4,000 elements, so the share is 8 of them.
+  function gated(verdict: "warn" | "fail", warned = 10): MeshView["quality"] {
     return {
       shapeMin: 0.2,
       shapeMean: 0.7,
@@ -1952,17 +1954,17 @@ describe("run", () => {
       gate: {
         verdict,
         failedElements: verdict === "fail" ? 2 : 0,
-        warnedElements: 3,
+        warnedElements: warned,
         rules: [
           { id: "jacobian_fail", level: "fail", unit: "elements", label: "Jacobian ratio 0 or less, or below 0.025", count: verdict === "fail" ? 2 : 0 },
-          { id: "skewness_warn", level: "warn", unit: "elements", label: "Skewness above 0.9 (tetrahedra)", count: 3 },
+          { id: "skewness_warn", level: "warn", unit: "elements", label: "Skewness above 0.9 (tetrahedra)", count: warned },
           { id: "aspect_warn", level: "warn", unit: "elements", label: "Aspect ratio above 10", count: 0 },
         ],
       },
     };
   }
 
-  it("runs on a warned mesh once its warnings are acknowledged (M20.9a)", async () => {
+  it("runs on a mesh with more than 0.2 percent of its elements warned once its warnings are acknowledged (M20.9a, M20.35)", async () => {
     const fetchMock = serve(
       routes([simulation(supported)], {
         "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality: gated("warn") }) }] } },
@@ -1973,11 +1975,13 @@ describe("run", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
-    expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Skewness above 0.9 (tetrahedra): 3 elements"]);
+    expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Skewness above 0.9 (tetrahedra): 10 elements"]);
+    expect(warnings.getByText("The mesh's quality gate warns about 10 of its 4,000 elements (0.25 %):")).toBeTruthy();
+    expect(warnings.getByText("That is more than 0.2 % of the mesh, so the run waits for you to tick this box.")).toBeTruthy();
     const button = settings().getByRole("button", { name: "Run" });
     expect(button).toHaveProperty("disabled", true);
     expect(within(settings().getByLabelText("Before running")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "The mesh's quality gate warns (Skewness above 0.9 (tetrahedra): 3 elements). Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
+      "The mesh's quality gate warns about 10 of its 4,000 elements, 0.25 %, which is more than 0.2 % (Skewness above 0.9 (tetrahedra): 10 elements). Acknowledge the warnings to run on this mesh, or refine the mesh where these are and mesh again.",
     ]);
     const box = warnings.getByRole("checkbox", { name: "I have read these warnings and run on this mesh anyway. The run records it." });
     fireEvent.click(box);
@@ -1992,6 +1996,46 @@ describe("run", () => {
     const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3, acknowledgeMeshWarnings: true });
   });
+
+  for (const [warned, share] of [
+    [8, "0.2 %"],
+    [1, "0.025 %"],
+  ] as const) {
+    it(`runs without a tick on a mesh with ${warned} of 4,000 elements warned, and still lists them above Run (M20.35)`, async () => {
+      const fetchMock = serve(
+        routes([simulation(supported)], {
+          "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ quality: gated("warn", warned) }) }] } },
+          "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+          "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+        }),
+      );
+      render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+      // The warned rows are still above the Run button, with the share of the mesh they are.
+      const warnings = within(await settings().findByRole("region", { name: "Mesh quality warnings" }));
+      const elements = warned === 1 ? "element" : "elements";
+      expect(warnings.getAllByRole("listitem").map((item) => item.textContent)).toEqual([`Skewness above 0.9 (tetrahedra): ${warned} ${elements}`]);
+      expect(warnings.getByText(`The mesh's quality gate warns about ${warned} of its 4,000 elements (${share}):`)).toBeTruthy();
+      expect(
+        warnings.getByText(
+          "That is not more than 0.2 % of the mesh, so the run does not wait for a tick. The run's report counts these elements, and the Quality tab shows where they are.",
+        ),
+      ).toBeTruthy();
+      // No box, nothing before running, no message, and the mesh's row is not framed: its badge says it.
+      expect(settings().queryByRole("checkbox")).toBeNull();
+      expect(settings().queryByLabelText("Before running")).toBeNull();
+      const status = within(screen.getByRole("contentinfo", { name: "Status" }));
+      expect(status.getByRole("button", { name: /^Messages/ }).getAttribute("aria-label")).not.toMatch(/warning/);
+      expect(tree().getByRole("button", { name: /^Mesh 1, / }).classList.contains("tree-row-warned")).toBe(false);
+      // Run starts at once, and asks the API with no acknowledgement.
+      const button = settings().getByRole("button", { name: "Run" });
+      await waitFor(() => expect(button).toHaveProperty("disabled", false));
+      fireEvent.click(button);
+      expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
+      const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 3 });
+    });
+  }
 
   it("never runs on a failed mesh, and names the rows that failed (M20.9a)", async () => {
     serve(

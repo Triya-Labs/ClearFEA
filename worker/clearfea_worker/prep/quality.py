@@ -17,7 +17,9 @@ so element ``e`` here is element ``e`` there. ClearFEA adds three of its own:
 - the signed *volume* of each element, with its curved edges.
 
 The gate is SPEC 4.3's table exactly, written here and nowhere else (`gate`): FAIL rows block a
-run, WARN rows ask for an acknowledgement, and the verdict describes the mesh, never the design.
+run, WARN rows warn, and the verdict describes the mesh, never the design. Whether a run on a
+WARN mesh waits for its user's acknowledgement is the API's rule on the counts written here
+(more than a share of the mesh's elements warned: M20.35, ADR-265), not this module's.
 The engine's own gate differs from the table (a near-degenerate SICN fail line, a share of
 warned elements below which a mesh still passes, coincident nodes counted across bonded bodies)
 and is not used. Everything after `measure` is pure.
@@ -34,7 +36,8 @@ import numpy as np
 
 from ..meshing.volume import VolumeMesh
 
-#: SPEC 4.3, the ClearFEA gate table. FAIL blocks a run; WARN allows it after acknowledgement.
+#: SPEC 4.3, the ClearFEA gate table. FAIL blocks a run; WARN allows it (ADR-265 for when a
+#: run asks for an acknowledgement).
 JACOBIAN_FAIL = 0.025
 JACOBIAN_WARN = 0.1
 ASPECT_WARN = 10.0

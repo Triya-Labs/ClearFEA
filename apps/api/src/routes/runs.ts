@@ -9,6 +9,7 @@ import {
   DEFAULT_STOP_MULTIPLIER,
   elementLimitProblem,
   meshGateProblem,
+  meshWarningsNeedAcknowledgement,
   firstOrderProblem,
   fallbackSolver,
   type RunLogResponse,
@@ -379,7 +380,7 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
   // The mesh's quality gate holds a rerun as it held the run (M20.9a): the warnings the run's user
   // acknowledged for that mesh stay acknowledged, since the mesh has not changed.
   const acknowledged = run.mesh.warningsAcknowledged === true;
-  const gateProblem = meshGateProblem(mesh.quality, acknowledged);
+  const gateProblem = meshGateProblem(mesh.quality, mesh.elementCount, acknowledged);
   if (gateProblem !== null) return c.json({ error: gateProblem }, 409);
   // First-order elements stay blocked for a structural rerun (SPEC 4.1, 10.5 row 10; M20.13a),
   // a run from before M20.13a included; the verification account's harness alone runs them.
@@ -419,7 +420,8 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
     stopLimit: { multiplier, seconds: stopLimitSeconds(estimate.seconds, multiplier) },
     rerunOf: run.id,
     fallbackSolver: fallbackSolver(solver, mesh.order, mesh.elementCount, kind),
-    warningsAcknowledged: acknowledged && mesh.quality?.gate?.verdict === "warn",
+    // Kept only where the gate asks for it today (ADR-265 item 4).
+    warningsAcknowledged: acknowledged && meshWarningsNeedAcknowledgement(mesh.quality, mesh.elementCount),
   });
   if (created === null) {
     return c.json({ error: "The mesh or the machine sizes changed meanwhile. Try running it again." }, 409);
