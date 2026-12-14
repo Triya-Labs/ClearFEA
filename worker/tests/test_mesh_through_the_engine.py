@@ -727,3 +727,59 @@ def test_the_engine_s_failures_are_told_apart(
     outcome = child.Outcome(returncode=2, error={"event": "error", **error} if error else None)
     failure = meshing._engine_failure(outcome, topology, "10 mm")
     assert (getattr(failure, "category", "platform_fault"), failure.cause) == (category, cause)
+
+
+def test_a_refusal_names_where_the_mesher_stopped(
+    imported: tuple[Path, Topology], tmp_path: Path
+) -> None:
+    """The engine's two errors that name a place (M20.32, ADR-259): the faces whose surface meshes
+    overlap, and the body and the point where elements came out flat. The cause stays
+    ``mesher_failed``; words that name no place of this model keep the refusal as it was."""
+    _, topology = imported
+    # Two faces that share an edge, and two that share none.
+    pairs = {(a, b) for e in topology.edges or [] for a in e.faces for b in e.faces if a < b}
+    one, two = min(pairs)
+    tags = sorted(f.tag for f in topology.faces)
+    far = next((a, b) for a in tags for b in tags if a < b and (a, b) not in pairs)
+    body = topology.bodies[0].tag
+    plain = meshing._engine_failure(
+        child.Outcome(returncode=2, error={"event": "error", "error": "PLC error"}),
+        topology,
+        "10 mm",
+    )
+    (tmp_path / meshing.MESH_INPUT).write_text(json.dumps({"unit": "mm"}))
+
+    def refusal(text: str) -> str:
+        outcome = child.Outcome(returncode=2, error={"event": "error", "error": text})
+        failure = meshing._engine_failure(outcome, topology, "10 mm", tmp_path)
+        assert (failure.category, failure.cause) == ("user_fault", "mesher_failed")
+        return failure.message
+
+    overlap = "Volume meshing failed: Invalid boundary mesh (overlapping facets) on"
+    both = refusal(f"{overlap} surface {two} surface {one}")
+    assert f"the surface meshes of faces {one} and {two} overlap where they meet" in both
+    assert "mesh size of 10 mm" in both and "CAD system" in both
+    apart = refusal(f"{overlap} surface {far[0]} surface {far[1]}")
+    assert f"the surface meshes of faces {far[0]} and {far[1]} cross each other" in apart
+    assert f"the surface mesh of face {one} overlaps itself" in refusal(f"{overlap} surface {one}")
+    flat = refusal(
+        f"2 tetrahedra have zero volume (degenerate flat element 206114 in volume {body} at "
+        "(-0.00487327, -0.015728, -0.0203278)); CalculiX would reject the deck"
+    )
+    assert f"2 elements come out flat, with no volume, in body {body} near" in flat
+    assert "(-4.873, -15.73, -20.33) mm" in flat
+    single = refusal(
+        "1 tetrahedron has zero volume (degenerate flat element 7 in volume "
+        f"{body} at (0, 0.01, 0))"
+    )
+    assert f"1 element comes out flat, with no volume, in body {body} near" in single
+    assert "(0, 10, 0) mm" in single
+    # A face or a body the model does not have, or no place at all: the refusal as it was.
+    assert refusal(f"{overlap} surface 99999") == plain.message
+    assert (
+        refusal(
+            "3 tetrahedra have zero volume (degenerate flat element 7 in volume 99999 at (0, 0, 0))"
+        )
+        == plain.message
+    )
+    assert meshing.failed_place("Volume meshing failed: PLC error", topology, "mm") is None
