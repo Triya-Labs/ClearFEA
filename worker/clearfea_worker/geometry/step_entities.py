@@ -19,7 +19,11 @@ import re
 from dataclasses import dataclass
 
 #: A string ('it''s #12') or a comment (/* #12 */): text in which a ``#12`` names nothing.
-_SKIPPED = re.compile(r"'(?:[^']|'')*'|/\*.*?\*/", re.S)
+#: Written so that any text is read in one pass and in little memory: a string with a doubled
+#: apostrophe is skipped as the two strings side by side it looks like ('it' and 's'), with no
+#: group to repeat, and a comment that never closes runs to the end of the text, as the unit
+#: reading takes it (`step_units.py`), so that a later ``/*`` is not searched from again.
+_SKIPPED = re.compile(r"'[^']*'|/\*.*?(?:\*/|\Z)", re.S)
 _DEFINED = re.compile(r"#(\d+)\s*=")
 _NAMED = re.compile(r"#(\d+)")
 _STATEMENT = re.compile(r"\s*#(\d+)\s*=\s*\(?\s*([A-Za-z_][A-Za-z0-9_]*)?")
@@ -31,6 +35,9 @@ _SOLIDS = (
     re.compile(r"(?<![A-Za-z0-9_])FACETED_BREP\s*\("),
     re.compile(r"=\s*BREP_WITH_VOIDS\s*\("),
 )
+#: A surface model and the list of the shells (or face sets) it is made of, in text whose strings
+#: are set aside: ``SHELL_BASED_SURFACE_MODEL( ,(#12,#13))``.
+_SHEETS = re.compile(r"(?<![A-Za-z0-9_])(?:SHELL|FACE)_BASED_SURFACE_MODEL\s*\([^()]*\(([^()]*)\)")
 #: About how many characters are read at a time, so that the ids of a large file are never all
 #: held as text.
 _CHUNK = 1 << 22
@@ -94,6 +101,15 @@ def declared_solids(text: str) -> int:
     entities. Each is counted once however many times the file places it."""
     lexed = _SKIPPED.sub(" ", text)
     return sum(len(kind.findall(lexed)) for kind in _SOLIDS)
+
+
+def declared_sheets(text: str) -> int:
+    """How many shells a STEP file declares outside every solid: those its surface models
+    (SHELL_BASED_SURFACE_MODEL, FACE_BASED_SURFACE_MODEL) are made of. The kernel hands each over
+    as a shell in no solid, as it does a solid whose shell came out open, so the count of the
+    solids read sets these aside (`prep/kernel_facts.py`)."""
+    lexed = _SKIPPED.sub(" ", text)
+    return sum(len(_NAMED.findall(shells)) for shells in _SHEETS.findall(lexed))
 
 
 def incomplete_words(missing: list[Missing]) -> str:

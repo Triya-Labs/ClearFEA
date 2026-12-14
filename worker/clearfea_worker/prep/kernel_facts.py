@@ -25,8 +25,9 @@ import (``whole``):
 
 A solid that came out as an open shell is read: its faces are there and the check's open sheet
 row holds it, so a shell outside every solid that holds a face counts as a solid read. Such
-shells also come from a file's surface models, so in a file that holds sheets beside its solids
-the count can miss a solid; the reader's record does not.
+shells also come from a file's surface models, so only the shells beyond those the file's
+surface models declare (`step_entities.declared_sheets`) are counted so: a loose sheet beside
+the solids does not stand in for a solid that was not read.
 """
 
 import math
@@ -113,10 +114,11 @@ def _failed_solids(reader: Any) -> int:
     return unread
 
 
-def _solids_read(shape: Any) -> int:
+def _solids_read(shape: Any, sheets: int = 0) -> int:
     """How many different solids the kernel handed over: the solids of the shape, one placed
     several times counted once, and the shells outside every solid that hold a face (a solid
-    whose shell came out open)."""
+    whose shell came out open), less the ``sheets`` the file's own surface models declare,
+    which come back as such shells too."""
     from OCP.TopLoc import TopLoc_Location
 
     from mesh0_mesher.geometry_kernel import _ocp as K
@@ -125,24 +127,26 @@ def _solids_read(shape: Any) -> int:
     nowhere = TopLoc_Location()
     different = K.shape_map()
     in_solids = K.shape_map()
+    loose = K.shape_map()
     for solid in shapes.subshapes(shape, "body"):
         different.Add(solid.Located(nowhere))
         for shell in shapes.subshapes(solid, "shell"):
             in_solids.Add(shell)
     for shell in shapes.subshapes(shape, "shell"):
         if not in_solids.Contains(shell) and shapes.subshapes(shell, "face"):
-            different.Add(shell.Located(nowhere))
-    return int(different.Extent())
+            loose.Add(shell.Located(nowhere))
+    return int(different.Extent()) + max(0, int(loose.Extent()) - sheets)
 
 
 def unread_solids(path: Path, shape: Any, reader: Any) -> tuple[int, int]:
     """The solids the STEP file at ``path`` declares, and how many of them the kernel did not
     read into ``shape``: the larger of the failures its reader recorded on solids and of what
     the count is short by."""
-    from ..geometry.step_entities import declared_solids
+    from ..geometry.step_entities import declared_sheets, declared_solids
 
-    declared = declared_solids(path.read_text(encoding="utf-8", errors="replace"))
-    short = max(0, declared - _solids_read(shape))
+    text = path.read_text(encoding="utf-8", errors="replace")
+    declared = declared_solids(text)
+    short = max(0, declared - _solids_read(shape, declared_sheets(text)))
     return declared, max(_failed_solids(reader), short)
 
 

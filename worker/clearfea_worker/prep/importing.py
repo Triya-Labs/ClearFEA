@@ -303,9 +303,16 @@ def _imprinted(
     except child.Stopped:
         raise
     except Exception as error:  # noqa: BLE001 - an import never fails for its imprint
-        if isinstance(error, ImportFailure) and error.cause == "step_unreadable":
+        if (
+            isinstance(error, ImportFailure)
+            and error.cause == "step_unreadable"
+            and (job_dir / CLEARFEA_INPUT).exists()
+        ):
             # Not the imprint's failure but the file's: a solid of it could not be read
             # (`finish.unread_words`, M20.33), and the model as read would be refused the same.
+            # Only ClearFEA's own child says so, and its input is written just before it runs:
+            # the engine's "could not be read" of the cut model, earlier, is the imprint's own
+            # failure and leaves the model as read, like any other.
             raise
         on_event(
             {

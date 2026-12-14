@@ -19,6 +19,7 @@ pointed at an entity of another kind, the line that places a body in the assembl
 
 import json
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,7 @@ import pytest
 from clearfea_worker.geometry.importer import ImportFailure
 from clearfea_worker.geometry.step_entities import (
     Missing,
+    declared_sheets,
     declared_solids,
     incomplete_words,
     missing_entities,
@@ -304,6 +306,24 @@ def test_reads_an_entity_written_as_several_kinds_and_over_several_lines() -> No
     assert missing_entities(text) == [Missing(3, 1, "GEOMETRIC_REPRESENTATION_CONTEXT")]
 
 
+def test_reads_any_text_in_one_pass() -> None:
+    """Second reading of M20.33. A file of comment openers that never close took 11 s at
+    100 kB and four times that for each doubling, in the worker's own process; a string of
+    60 MB took 7 GB. Both are read in one pass now: the comment runs to the end of the text, as
+    the unit reading takes it, and a doubled apostrophe is two strings side by side."""
+    lines = "#1 = A(#2);\n#2 = B('x');\n"
+    started = time.monotonic()
+    assert missing_entities(HEAD + lines + "/* " * 2_000_000 + TAIL) == []
+    long = "#3 = C('" + "it''s #9 /* " * 500_000 + "');\n"
+    assert missing_entities(HEAD + lines + long + TAIL) == []
+    assert time.monotonic() - started < 30
+    # What follows a comment that never closes is not in the file.
+    cut = missing_entities(HEAD + "#1 = A(#2);\n/* #2 = B();\n" + TAIL)
+    assert [found.entity for found in cut] == [2]
+    quoted = "#1 = A('it''s', #2, '''#7''');\n#2 = B('/*', #1);\n"
+    assert missing_entities(HEAD + quoted + TAIL) == []
+
+
 def test_text_that_is_not_a_step_file_names_nothing() -> None:
     assert missing_entities("solid of #3 and #4\n") == []
     assert missing_entities("") == []
@@ -418,6 +438,67 @@ def test_counts_the_solids_the_file_declares_and_those_the_kernel_did_not_read(
     assert (facts.solids_declared, facts.solids_unread) == (declared, unread)
     # A reading that is not an import's does not count them.
     assert kernel_facts.read(step, MM).solids_unread == 0
+
+
+def _blocks_and_a_sheet(path: Path) -> Path:
+    """Two blocks apart and, beside them, one square face as a shell of its own: a surface
+    model beside the solids, as a third of the commercial files of M20.19 hold."""
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+    from OCP.TopoDS import TopoDS_Compound, TopoDS_Shell
+
+    builder, compound, shell = BRep_Builder(), TopoDS_Compound(), TopoDS_Shell()
+    builder.MakeCompound(compound)
+    builder.MakeShell(shell)
+    plane = gp_Pln(gp_Pnt(200, 0, 0), gp_Dir(1, 0, 0))
+    builder.Add(shell, BRepBuilderAPI_MakeFace(plane, 0.0, 10.0, 0.0, 10.0).Face())
+    for corner, sides in ((gp_Pnt(0, 0, 0), (40.0, 30.0, 10.0)), (gp_Pnt(100, 0, 0), (10.0,) * 3)):
+        builder.Add(compound, BRepPrimAPI_MakeBox(corner, *sides).Shape())
+    builder.Add(compound, shell)
+    writer = STEPControl_Writer()
+    writer.Transfer(compound, STEPControl_AsIs)
+    writer.Write(str(path))
+    return path
+
+
+def test_counts_the_sheets_a_file_declares() -> None:
+    text = (
+        HEAD
+        + "#1 = SHELL_BASED_SURFACE_MODEL('two (2) sheets',(#2,\n #3));\n"
+        + "#4=FACE_BASED_SURFACE_MODEL('',(#5));\n"
+        + "#6 = PRODUCT('SHELL_BASED_SURFACE_MODEL('''',(#7,#8))','','',(#9));\n"
+        + "/* SHELL_BASED_SURFACE_MODEL('',(#7,#8)); */\n"
+        + TAIL
+    )
+    assert declared_sheets(text) == 3
+    assert declared_sheets(HEAD + TAIL) == 0
+
+
+def test_a_loose_sheet_does_not_stand_in_for_a_solid_that_was_not_read(
+    folder: Path, tmp_path: Path
+) -> None:
+    """Second reading of M20.33. The kernel hands a file's surface model over as a shell in no
+    solid, which the count took for a solid whose shell came out open: with one sheet beside
+    two blocks, a block the reader made nothing of was not missed, the file imported as the
+    other block alone, and leaving the loose faces out (ADR-243) then left a clean check."""
+    whole_file = _blocks_and_a_sheet(folder / "blocks-and-a-sheet.step")
+    assert declared_solids(whole_file.read_text()) == 2
+    assert declared_sheets(whole_file.read_text()) == 1
+    shape, reader = kernel_facts._read_step(whole_file)
+    assert kernel_facts.unread_solids(whole_file, shape, reader) == (2, 0)
+    made = importing.import_geometry(whole_file, tmp_path / "whole", None)
+    assert made.result.bodies == 2
+
+    broken = damaged(whole_file, "shell-kind")
+    assert missing_entities(broken.read_text()) == []
+    shape, reader = kernel_facts._read_step(broken)
+    assert kernel_facts.unread_solids(broken, shape, reader) == (2, 1)
+    refused = _refused(broken, tmp_path / "out")
+    assert refused.cause == "step_unreadable"
+    assert refused.message.startswith("One of the 2 solid bodies the file declares")
 
 
 def test_a_solid_placed_several_times_is_one_solid_read(folder: Path) -> None:
@@ -592,6 +673,26 @@ def test_it_is_refused_where_the_bodies_that_are_read_touch_and_are_imprinted(
     )
     assert not any("could not be imprinted" in str(e.get("text")) for e in events)
     assert not (tmp_path / "out" / "model.brep").exists()
+
+
+def test_an_imprint_that_cannot_read_its_own_cut_model_still_leaves_the_model_as_read(
+    whole: dict[int, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Second reading of M20.33. The refusal passed on from the imprint's children is the one
+    of ClearFEA's own child. The engine's "could not be read" of the cut model has the same
+    cause and is the imprint's own failure: the import goes on with the model as read, as before
+    M20.33 (ADR-253, an import never fails for its imprint)."""
+
+    def unreadable(*_: Any, **__: Any) -> dict[str, Any]:
+        raise ImportFailure("step_unreadable", "The file could not be read as a STEP model.")
+
+    monkeypatch.setattr(preparing, "run_engine", unreadable)
+    events, on_event = _events()
+    out = tmp_path / "out"
+    made = importing.import_geometry(whole[2], out, None, on_event=on_event)
+    assert made.result.bodies == 2
+    assert any("could not be imprinted" in str(e.get("text")) for e in events)
+    assert json.loads((out / "topology.json").read_text())["imprint"]["leftFor"] == "failed"
 
 
 def test_it_is_refused_where_the_file_declares_validation_properties(
