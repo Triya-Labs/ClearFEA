@@ -132,6 +132,14 @@ make families    the families of generated parts (M20.18a, ADR-258; M20.18b, ADR
                  side by side on four processors a quarter of an hour for quick and 39 minutes for
                  standard; `python -m harness.families --set full together sweeps steps repair damaged`
                  in `verification/` runs every step of the later families, a quarter of an hour)
+                 Files from outside the project (M20.19, ADR-261; no make target): in `verification/`,
+                 `uv run --project ../worker --locked python -m external` fetches the two sources of
+                 `verification/external/sources.json` by pinned hash into `external/files/` (ignored by
+                 git; a file that is not the file listed stops it), and `python -m harness.families
+                 --external external/files --jobs 4 --out DIR` puts each through the same import and
+                 mesh, held to OpenCASCADE's own read of it (233 files, 18.5 minutes with four side by
+                 side); nothing fetched is ever committed, and `verification/external/outcomes.json` is
+                 the record of each file's outcome
 make lint        lint only (Biome for TypeScript, ruff for Python)
 make format      format Python code with ruff
 make spec        regenerate TypeScript types and Pydantic models from packages/spec/schemas

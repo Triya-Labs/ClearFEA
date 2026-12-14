@@ -1,0 +1,1226 @@
+{
+ "comment": "The files from outside the project of the engine corpus tier (SPEC 19.5; ADR-239 item 6; M20.19): 33 STEP files of the NIST archive and 200 of the MFCAD dataset, each at a pinned version and SHA-256, fetched at run time by `python -m external` and never committed. A source is used only where its licence, as the source states it, allows this use (ADR-239 item 6 lists the sources read and left out).",
+ "fixed_on": "2026-12-14",
+ "sources": [
+  {
+   "id": "nist",
+   "name": "NIST CAD models and STEP files with PMI",
+   "page": "https://www.nist.gov/el/systems-integration-division-73400/mbe-pmi-validation-and-conformance-testing/download-free-cad",
+   "licence": {
+    "name": "NIST's statement on the download page, with the NIST open licence of the dataset's record",
+    "link": "https://www.nist.gov/el/systems-integration-division-73400/mbe-pmi-validation-and-conformance-testing/download-free-cad",
+    "statement": "The test cases, CAD models, and STEP files can be used without any restrictions. Their use in other software or hardware products does not imply a recommendation or endorsement of those products by NIST. We would appreciate acknowledgement if any of the test cases, CAD models, STEP files, or screenshots of the models are used, however, the use of the NIST logo seen at the top of this page is not allowed in promotional materials.",
+    "record": "https://data.nist.gov/od/id/276B3C17848DEC5BE0531A570681E6081452",
+    "record_licence": "https://www.nist.gov/open/license",
+    "read_on": "2026-12-14",
+    "acknowledgement": "Acknowledgement: these STEP files are from the MBE PMI Validation and Conformance Testing project of the National Institute of Standards and Technology (NIST). Their use here does not imply a recommendation or endorsement by NIST."
+   },
+   "archive": {
+    "name": "NIST-PMI-STEP-Files.zip",
+    "address": "https://www.nist.gov/document/nist-pmi-step-files",
+    "bytes": 13976599,
+    "sha256": "8fa78429e6d8d9b0d7681d223b6aa9ec98c3772185c55b1a0e3679b21c181911"
+   },
+   "keep": [
+    "NIST-PMI-STEP-Files/README.txt"
+   ],
+   "files": [
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ctc_01_asme1_rd.stp",
+     "sha256": "e081d518484d5c708c6729353237f94a7d97da2b74a10d60d4c0d146d67a5855",
+     "bytes": 235171
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ctc_02_asme1_rc.stp",
+     "sha256": "e6df6d0ed68fd8a91bd3f8360c7047f2af3d61068b89050d84423fe8ddb93bcf",
+     "bytes": 1154600
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ctc_03_asme1_rc.stp",
+     "sha256": "95a775b1acdbc34de11319cb83b4cf6c6fdd7de8cbfc4af2d0afe5d3565cfdf8",
+     "bytes": 252128
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ctc_04_asme1_rd.stp",
+     "sha256": "cdb59a085a3364941b881f96b511265a7cb5f6e94180c4426bdc3025481f405a",
+     "bytes": 793048
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ctc_05_asme1_rd.stp",
+     "sha256": "5140b8f41fa1d0a069ea978e28c92a597f47220d0a11e667b79ff5f7c7243b86",
+     "bytes": 326817
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ftc_06_asme1_rd.stp",
+     "sha256": "5e30f0903f9470c14a98e70395ca005fe90bcd3fb704c381a80a69958838f169",
+     "bytes": 222799
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ftc_07_asme1_rd.stp",
+     "sha256": "a0bc551656780b26d7a0ee1beedbc07d43f41efa092f74f3c2d8383417f04481",
+     "bytes": 402531
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ftc_08_asme1_rc.stp",
+     "sha256": "4b7011b0b86cf6301058aa954b76a9587d23478b6dee2660f4a80caf0dfe8b73",
+     "bytes": 450741
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ftc_09_asme1_rd.stp",
+     "sha256": "e29c09bd2d454601ff1a0d77c4c4ffaf2ed78eee71031ce49f7b7bb5a6d1d4e8",
+     "bytes": 263916
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ftc_10_asme1_rb.stp",
+     "sha256": "2bd726f9fe86aeb96ab517ce876e5696e7951310df5c4fbca36276d65879067b",
+     "bytes": 323601
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 geometry only/nist_ftc_11_asme1_rb.stp",
+     "sha256": "a5abfea460499dc31bc812aca68917948a117565fea4f5a080e36eb32f39650d",
+     "bytes": 7634
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 with PMI/nist_ctc_01_asme1_ap203.stp",
+     "sha256": "a3058f47323c7e0e24249eeaa19939867e66b243058805f67cd1b93c41f6c806",
+     "bytes": 1190836
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 with PMI/nist_ctc_02_asme1_ap203.stp",
+     "sha256": "ae0049980cb11cb224447e1738b499d8e1c79423782b7a8e8489a4d5316660cc",
+     "bytes": 3361535
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 with PMI/nist_ctc_03_asme1_ap203.stp",
+     "sha256": "294444aadbe1b427013250cd07ece07d9e6b6c718ebd570622deccf5702178de",
+     "bytes": 2020297
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 with PMI/nist_ctc_04_asme1_ap203.stp",
+     "sha256": "d6d8f9b3439bb334b85b5c94edd613c02ccea2694407d9e79588991b068f1ebf",
+     "bytes": 1388915
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/AP203 with PMI/nist_ctc_05_asme1_ap203.stp",
+     "sha256": "9df8bf141d5e5b50856021b7c209dea93393dd5406bf0e85ccc70bb15f7d70a2",
+     "bytes": 1069563
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_ctc_01_asme1_ap242-e1.stp",
+     "sha256": "85a5752da05f53c456ca3a9e038c90358e1d5a3141d1f0d6e5f0970f2356e821",
+     "bytes": 396445
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_ctc_02_asme1_ap242-e2.stp",
+     "sha256": "99a0a2079ddeb64d05c2432cbe931fa17c89da60d8b0bcb0b11bd0ed94fa2e68",
+     "bytes": 1981342
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_ctc_03_asme1_ap242-e2.stp",
+     "sha256": "196b665776e759282f80fc8fb27d7bceb995df77cf78b7ce48347535a4d6cb5f",
+     "bytes": 673846
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_ctc_04_asme1_ap242-e1.stp",
+     "sha256": "20b43b54ce25d4ed17cff794084c406e831c687f5b62471d3371eef33669e355",
+     "bytes": 1287291
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_ctc_05_asme1_ap242-e1.stp",
+     "sha256": "59bbc09a34621c03106e4c1b2a5bc909fdb67463117c16c4965ee7a6fe5c1521",
+     "bytes": 878030
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_ftc_06_asme1_ap242-e2.stp",
+     "sha256": "b87afb7f25adc0d44d12e182209d50f0b085b533c0742fb8ffd58f4c87403447",
+     "bytes": 1971192
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_ftc_07_asme1_ap242-e2.stp",
+     "sha256": "aa8115c12e12a99cc439477cbfd222916f9ec629fbb3c9002b18e0c264c9a892",
+     "bytes": 1478375
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_ftc_08_asme1_ap242-e1-tg.stp",
+     "sha256": "841a9ac51a32fe25b872f283b0b8770c77fee4e34adc8499f88a6e1bafd8e578",
+     "bytes": 2120356
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_ftc_08_asme1_ap242-e2.stp",
+     "sha256": "7b9283b4288d152fd181d76c39285d7c79fbba34fda1e14a41ac4a983f6d68b3",
+     "bytes": 4722264
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_ftc_09_asme1_ap242-e1.stp",
+     "sha256": "f1215fe15a78085a9fa78dd81714caf774b59071be92580b04ebfdc19f52a1bd",
+     "bytes": 6109836
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_ftc_10_asme1_ap242-e2.stp",
+     "sha256": "9d7711f48e81831c5d1838fdac5c11c0de1aa9b61f3c1d67930a7638b3b25e69",
+     "bytes": 1879881
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_ftc_11_asme1_ap242-e2.stp",
+     "sha256": "20a92edf514ae0989d556f9c7b9f065aed741cfbb361b7fe4cb7938a1eb5c232",
+     "bytes": 1946454
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_stc_06_asme1_ap242-e3.stp",
+     "sha256": "71777c28da76da0e8a667e4cbe792d5f72c09b5c56440c9744d3d50ca96ecc8d",
+     "bytes": 1006401
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_stc_07_asme1_ap242-e3.stp",
+     "sha256": "2dddf9b8894bc241f7ffddf3dc4502baa3d49c374e8784039d14b86473d54832",
+     "bytes": 1945387
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_stc_08_asme1_ap242-e3.stp",
+     "sha256": "64f24b914910ce8e20c9e4bd59637b4fd155715c7c7b51689466534ed7db1442",
+     "bytes": 2251152
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_stc_09_asme1_ap242-e3.stp",
+     "sha256": "737423afcb223b87d92a4ea7646a97d8d55fb21cc24ba2fb72b952336bcf1fad",
+     "bytes": 5287678
+    },
+    {
+     "path": "NIST-PMI-STEP-Files/nist_stc_10_asme1_ap242-e2.stp",
+     "sha256": "fba4f46cab1ce1402362038036884631b4a41afe1c9efc5681d358c39db7ed5f",
+     "bytes": 4875056
+    }
+   ]
+  },
+  {
+   "id": "mfcad",
+   "name": "MFCAD dataset",
+   "page": "https://github.com/hducg/MFCAD",
+   "licence": {
+    "name": "MIT License",
+    "spdx": "MIT",
+    "link": "https://github.com/hducg/MFCAD/blob/ef6d58a40164d5192666821ce98d0cc90e379fac/LICENSE",
+    "statement": "MIT License. Copyright (c) 2020 hducg. Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+    "read_on": "2026-12-14",
+    "acknowledgement": "The licence's whole text, with its copyright notice, is written beside the files as `mfcad/LICENSE`."
+   },
+   "repository": {
+    "name": "hducg/MFCAD",
+    "commit": "ef6d58a40164d5192666821ce98d0cc90e379fac",
+    "licence_file": "LICENSE"
+   },
+   "picked": {
+    "rule": "Of the paths of the tree at the commit that start with `folder` and end with `suffix` (`among` of them), the `count` whose SHA-256 of \"<seed>\\n<path>\" are smallest. Picked once, on 2026-12-14; `python -m external pick LISTING` checks the list below against the rule.",
+    "seed": 239,
+    "folder": "dataset/step/",
+    "suffix": ".step",
+    "among": 15488,
+    "count": 200,
+    "listing_sha256": "50ecf1fc152318e8bef00078143233309489e7368695c083179ebb630d039d6c",
+    "listing": "SHA-256 of the output of `git ls-tree -r --name-only ef6d58a40164d5192666821ce98d0cc90e379fac` (30,983 paths, one a line)"
+   },
+   "files": [
+    {
+     "path": "dataset/step/0-0-0-11-14-23.step",
+     "sha256": "480e5979b0867bf6b2d194a3885cd0e298d1ebd1043d01803c7200fe5e3e7d00",
+     "bytes": 60747
+    },
+    {
+     "path": "dataset/step/0-0-1-2-9-23.step",
+     "sha256": "ec2c2a8cf46fb2cb31ef6336406f73a9e9de98371c032ca2044d81052ef24456",
+     "bytes": 64375
+    },
+    {
+     "path": "dataset/step/0-0-1-4-12-23.step",
+     "sha256": "c6df947533bb800195f618aae2b7e71b1ceb0d9517c4c9147a7e219f86b8e080",
+     "bytes": 59073
+    },
+    {
+     "path": "dataset/step/0-0-3-4-13-23.step",
+     "sha256": "f0d4c0270338f62e88211d5903a473e35c54072e24c691a678892a40782a0a24",
+     "bytes": 65078
+    },
+    {
+     "path": "dataset/step/0-0-3-6-9-23.step",
+     "sha256": "f54b74cdae7bf616e659eb0fa818040acbccd4ea91c24a585cb24e7656a5d9e2",
+     "bytes": 64241
+    },
+    {
+     "path": "dataset/step/0-0-3-7-12-23.step",
+     "sha256": "85ee5a0bb385352fadd1aba992fddee75cd0b7a3c91e18eaf73e6d6cf41bd2dc",
+     "bytes": 61054
+    },
+    {
+     "path": "dataset/step/0-0-5-5-11-23.step",
+     "sha256": "02d4ad77de8901557d9d1338a2cbcb9e6b75127332688651e1bd804a83eee8a2",
+     "bytes": 74518
+    },
+    {
+     "path": "dataset/step/0-0-5-8-11-23.step",
+     "sha256": "175399803952ce831981bb321abc3bd8f467801d705bf4f594587398233de512",
+     "bytes": 59939
+    },
+    {
+     "path": "dataset/step/0-0-6-11-14-23.step",
+     "sha256": "4766772beedc85cf57def86b1aaf6e5029e3cc2e71f4e86aee662dcb6d8c3d18",
+     "bytes": 63949
+    },
+    {
+     "path": "dataset/step/0-1-1-14-19.step",
+     "sha256": "e3df9ff754aeeab3794acbf85f62b80ea82041184fc6d45a9c7627ec8bcca867",
+     "bytes": 52460
+    },
+    {
+     "path": "dataset/step/0-1-1-7-12-23.step",
+     "sha256": "9175458ba448db7fb9128c40412b375d1f23669f4fca1bd04b2861946372cf8a",
+     "bytes": 74728
+    },
+    {
+     "path": "dataset/step/0-1-1-8-19.step",
+     "sha256": "bc2fbe056d65f46e6be870b0ee159c457549e4f7d4ecbed1b21a687a99c39090",
+     "bytes": 65591
+    },
+    {
+     "path": "dataset/step/0-1-11-19.step",
+     "sha256": "5a1ac626eb14183322c7efefa4fcf15214080479f5c90ac15adf38fec4d63dae",
+     "bytes": 54113
+    },
+    {
+     "path": "dataset/step/0-1-4-10-10-23.step",
+     "sha256": "f6ba4d4dafd7f27326afefee30ec7b427f3799e46b5d4048453cff4ba1448e35",
+     "bytes": 71894
+    },
+    {
+     "path": "dataset/step/0-12-12-19.step",
+     "sha256": "74e16b734e78c119d8edee06b0fe9c684844d995e690f4a49a94f7ce38b55917",
+     "bytes": 46872
+    },
+    {
+     "path": "dataset/step/0-2-2-11-14-23.step",
+     "sha256": "be556e437853ec38e0ce5df711eeca4eb29d181c7e69ce631655c19813def817",
+     "bytes": 81723
+    },
+    {
+     "path": "dataset/step/0-2-2-6-8-23.step",
+     "sha256": "6c8f1be40c8f905fddfe63f2d9287ef06156e0d97f1f8a429dbad141909dab81",
+     "bytes": 63155
+    },
+    {
+     "path": "dataset/step/0-2-3-13-14-23.step",
+     "sha256": "cd00373da0ab6e7d277278a6f12d46bd9d0c8d1c6d727c403f685c37015ff672",
+     "bytes": 75949
+    },
+    {
+     "path": "dataset/step/0-2-3-4-7-23.step",
+     "sha256": "08b5212d143c4018195dea85a9706f2bd148eb6b8afad5c30e313ce1535cc39a",
+     "bytes": 77114
+    },
+    {
+     "path": "dataset/step/0-2-4-9-10-23.step",
+     "sha256": "1f4fef054e77c456133941697169fb45f665de5cddb3a2f0534c693456c8cb6d",
+     "bytes": 71578
+    },
+    {
+     "path": "dataset/step/0-2-6-9-19.step",
+     "sha256": "6e591aa1cbd7cc28c5de6b9f14fad6876923e06c16f0bf6389d6235dcec2b136",
+     "bytes": 52799
+    },
+    {
+     "path": "dataset/step/0-2-9-13-13-23.step",
+     "sha256": "ff4c8a45e5be24646071ed6ea97d75af4db5103849592ef05e9e1615baedc5c2",
+     "bytes": 58955
+    },
+    {
+     "path": "dataset/step/0-3-11-12-13-23.step",
+     "sha256": "b4d988dece35fd83861172fab43f4952a654c429989a0498b5337327891e03a8",
+     "bytes": 88852
+    },
+    {
+     "path": "dataset/step/0-3-13-19.step",
+     "sha256": "c4002b78c364822774e8ae0b862af8ace681a8030695b30cdd694f746e25749c",
+     "bytes": 48645
+    },
+    {
+     "path": "dataset/step/0-3-14-14-14-23.step",
+     "sha256": "00e0a7ec2fb95644afa194be0a0f47109f6db14f781128646484c66425bc734f",
+     "bytes": 74361
+    },
+    {
+     "path": "dataset/step/0-3-4-4-13-23.step",
+     "sha256": "833337fe813e0484a1502873f70a4433afb5355b3a65e516e645eedd73313e19",
+     "bytes": 70608
+    },
+    {
+     "path": "dataset/step/0-3-5-6-6-23.step",
+     "sha256": "a50737f0e514bed3379470d67c7c0fccf31178117c05099d60fa6a38eeff84d4",
+     "bytes": 64227
+    },
+    {
+     "path": "dataset/step/0-3-8-8-9-23.step",
+     "sha256": "057c355bed0e372c402b77c852834a9f4779f7abc9bae181acfffd1df520cf27",
+     "bytes": 68210
+    },
+    {
+     "path": "dataset/step/0-4-11-13-14-23.step",
+     "sha256": "f0f51525d80f171e40c75028f096d95b7e824566075d50b856021d55d2421701",
+     "bytes": 70623
+    },
+    {
+     "path": "dataset/step/0-4-4-5-8-23.step",
+     "sha256": "36be5f31c095a2b1f61d47bfcd78279d521364ed94ca70b4a28ff52174536ce8",
+     "bytes": 61891
+    },
+    {
+     "path": "dataset/step/0-4-5-8-9-23.step",
+     "sha256": "b54ed8f6b4e529f4dad0d815fb0bb7f715c70df0e6ea4a881718ffbff9fd3488",
+     "bytes": 48552
+    },
+    {
+     "path": "dataset/step/0-4-6-6-14-23.step",
+     "sha256": "023755b0d08fbcd7e1205daf47fcf0d24e3b4f64ac1f90bb90b90f556e390980",
+     "bytes": 54100
+    },
+    {
+     "path": "dataset/step/0-4-7-11-11-23.step",
+     "sha256": "41f191d4e12b9daa4f378d25ed6a47a5d79ce3cfeb176a1c656a0a36c63d9076",
+     "bytes": 87873
+    },
+    {
+     "path": "dataset/step/0-4-9-10-14-23.step",
+     "sha256": "dcd3f45fb5d06e3de03279bb3aa71ec3b4d59ad74b2907d1e7c17282083b3f06",
+     "bytes": 66077
+    },
+    {
+     "path": "dataset/step/0-4-9-12-14-23.step",
+     "sha256": "935319572eb85dd973621ed2d8841ab390fe916f1265ba58d3995a2dbfddafd4",
+     "bytes": 66461
+    },
+    {
+     "path": "dataset/step/0-5-10-12-14-23.step",
+     "sha256": "5d3974476bb2104ee98fba77ea7fc00c06baad3b2cce7b4f10a3b7fd69413ae7",
+     "bytes": 71670
+    },
+    {
+     "path": "dataset/step/0-6-9-13-14-23.step",
+     "sha256": "d42e753a7e1180df4a529f86c549f9f4e1a3acba6afe708433515b2ddee42ded",
+     "bytes": 55821
+    },
+    {
+     "path": "dataset/step/0-7-7-10-11-23.step",
+     "sha256": "8018441277ae532f2b77e54a94d098d66ead3ae242c4c211bf794b8af3116113",
+     "bytes": 79164
+    },
+    {
+     "path": "dataset/step/0-7-7-8-11-23.step",
+     "sha256": "b23cf996f6a20556f9b0cd7cec526188211aa7708fd830eba754d6dca4a44764",
+     "bytes": 72002
+    },
+    {
+     "path": "dataset/step/0-7-8-11-12-23.step",
+     "sha256": "12632b3fef47e5a333c04b6a47ae310536cd1d9980f724e98fa896b986ecf2b4",
+     "bytes": 75021
+    },
+    {
+     "path": "dataset/step/0-8-10-11-13-23.step",
+     "sha256": "3403da232284ad99a95d209163ddc675b89176608f54dcf754680e28955af56f",
+     "bytes": 71917
+    },
+    {
+     "path": "dataset/step/0-8-11-14-14-23.step",
+     "sha256": "9d6d6a2f25f1b2994d1b3add840d1c191bedea8c8ba6b2b4214566d01d21fcef",
+     "bytes": 71483
+    },
+    {
+     "path": "dataset/step/0-8-8-8-11-23.step",
+     "sha256": "81f4b177b0614a7e8f8e95efd54ac0fbea426271fc9ad095d2a93e1ad14befb6",
+     "bytes": 56668
+    },
+    {
+     "path": "dataset/step/1-1-2-11-12-23.step",
+     "sha256": "f26c1528f4f659eb742f4d66336bd980b20e6f33c1758b436d7d023583163ca3",
+     "bytes": 106908
+    },
+    {
+     "path": "dataset/step/1-1-2-3-9-23.step",
+     "sha256": "0d391a9be97da278e470f2e29926c7a9bb70d8265db4fc9e6357c199a2800d48",
+     "bytes": 99587
+    },
+    {
+     "path": "dataset/step/1-1-2-4-19.step",
+     "sha256": "bac5677b9845dfd158c1876934e7a00545ccdeedada57fc4e0c293ed875673f0",
+     "bytes": 80179
+    },
+    {
+     "path": "dataset/step/1-1-6-7-10-23.step",
+     "sha256": "4fd8fab362df41cede1e8cccd27bdd7f2b88faddff3513f43566c7782516bc62",
+     "bytes": 71781
+    },
+    {
+     "path": "dataset/step/1-1-6-8-12-23.step",
+     "sha256": "6c6fc72a832d839ef37a30b4fef9ed507396a70e21b2a4cc96a9f720eda3cba0",
+     "bytes": 66172
+    },
+    {
+     "path": "dataset/step/1-1-9-9-10-23.step",
+     "sha256": "fd6832b75c305856aaa81d825201c200c27165f169b17a5cb817d42498140bcb",
+     "bytes": 76669
+    },
+    {
+     "path": "dataset/step/1-1-9-9-12-23.step",
+     "sha256": "ae091ab5a8b07371594bcac4f6313aa24a59cde9dc7375d2dbc602966c443769",
+     "bytes": 75896
+    },
+    {
+     "path": "dataset/step/1-12-12-13-19.step",
+     "sha256": "96c0814309cbad63334934a3f99fbaa521e5b060a031156dae5726fd7b0540dc",
+     "bytes": 62188
+    },
+    {
+     "path": "dataset/step/1-2-14-19.step",
+     "sha256": "87ba06724b905a6b8006a7f919ee0b1d27d4012e7917b410e15cd486f66f19cd",
+     "bytes": 52041
+    },
+    {
+     "path": "dataset/step/1-2-2-7-12-23.step",
+     "sha256": "20f013fcaa3becfb81db53e5b1c37e29502f53e3e61eac4141012d54ef97d5f6",
+     "bytes": 122561
+    },
+    {
+     "path": "dataset/step/1-2-3-8-11-23.step",
+     "sha256": "b2ec6647c9e1b3a9aedbe7a0de36765d1b6d8dda5b4ffabbeaa9556a2b3a603c",
+     "bytes": 120277
+    },
+    {
+     "path": "dataset/step/1-2-3-8-14-23.step",
+     "sha256": "638b32aab9231cd9d5efe158780590112ef411046b80a0e286273a9a3a36343d",
+     "bytes": 119540
+    },
+    {
+     "path": "dataset/step/1-2-5-5-11-23.step",
+     "sha256": "ac900d4159f522c841b023e0686884eabe6adf1cb28352cf7089d2e750b1366f",
+     "bytes": 92787
+    },
+    {
+     "path": "dataset/step/1-2-6-6-12-23.step",
+     "sha256": "78ee428905ee1a1c24c8597d71efad89332748a5742de37663ae69014fcfcc28",
+     "bytes": 69393
+    },
+    {
+     "path": "dataset/step/1-2-7-8-8-23.step",
+     "sha256": "9e1306191601cf17734fd1446414a86a19692bddd879e9e1615c20a2a30d807b",
+     "bytes": 59313
+    },
+    {
+     "path": "dataset/step/1-2-9-9-10-23.step",
+     "sha256": "dfb578f289cd59121624aeec36cf51cd2e6a58c9c1a7863220c21a27c1104754",
+     "bytes": 93202
+    },
+    {
+     "path": "dataset/step/1-3-10-13-13-23.step",
+     "sha256": "24c4bc2f7c1f3fed399949bc2a8691e59f5b5c2c9336c3ff119ad3eda71915fe",
+     "bytes": 78176
+    },
+    {
+     "path": "dataset/step/1-3-11-12-12-23.step",
+     "sha256": "ffc6f6c4420857cf5d5188627876831592cb0744d10bb24f33868574d9d9f8c7",
+     "bytes": 127496
+    },
+    {
+     "path": "dataset/step/1-3-3-10-19.step",
+     "sha256": "8f693adfb7b20d69293b9536daa3a95db3f4047ce7d713fa96980661e8d67416",
+     "bytes": 125647
+    },
+    {
+     "path": "dataset/step/1-3-3-8-11-23.step",
+     "sha256": "a72b24a92010c244e4b9caaa1510828da2b56f7e0f08c61c7654eb8b5813a3ec",
+     "bytes": 167813
+    },
+    {
+     "path": "dataset/step/1-3-4-5-7-23.step",
+     "sha256": "3e2b915826bf18ee3e6c25bfcbc43baf1cd520509897bc47c9344153fcbc308b",
+     "bytes": 85071
+    },
+    {
+     "path": "dataset/step/1-3-5-5-10-23.step",
+     "sha256": "2ccb3cff1666a649b21989654d52524487b08227e8e34c3731038af8e93b1e29",
+     "bytes": 93224
+    },
+    {
+     "path": "dataset/step/1-3-6-7-12-23.step",
+     "sha256": "9397cf1095cf44365e3ceb69b8daeab899dc0fa23d63756e0053a2fab81f04e7",
+     "bytes": 102705
+    },
+    {
+     "path": "dataset/step/1-3-7-8-11-23.step",
+     "sha256": "6febf017b4facdd23372412a4daac9c0a4f47853a9d52726801f702319e34b27",
+     "bytes": 91402
+    },
+    {
+     "path": "dataset/step/1-4-4-4-19.step",
+     "sha256": "37a83b246fff443504299ca2279d4dc714f437f0a95e14cc801c8830462411f8",
+     "bytes": 58714
+    },
+    {
+     "path": "dataset/step/1-4-4-5-8-23.step",
+     "sha256": "8e88d34f88a732fa07669c6fc38ba9438ec0d7980f021de15b43b4e6602e1913",
+     "bytes": 69512
+    },
+    {
+     "path": "dataset/step/1-4-4-9-19.step",
+     "sha256": "00beb0aa226a40c00f0142bda215f433c4e0a3c204ee7325277a512453467924",
+     "bytes": 59794
+    },
+    {
+     "path": "dataset/step/1-4-5-7-14-23.step",
+     "sha256": "f7cc805853ab64a43b8f7bb77c536cbd60661f7faf5504bf43e184633d9b9b21",
+     "bytes": 73037
+    },
+    {
+     "path": "dataset/step/1-5-10-10-13-23.step",
+     "sha256": "cb2ce712cca306da93236c9ab2489f963e749a7d6314d5f1d7b9196756d627f6",
+     "bytes": 78472
+    },
+    {
+     "path": "dataset/step/1-5-11-11-19.step",
+     "sha256": "22659f623eddc9f4a6c4fc701ead81d1432047b3c1fd92e03c59f4803f63dbdc",
+     "bytes": 87052
+    },
+    {
+     "path": "dataset/step/1-5-8-12-13-23.step",
+     "sha256": "7511d93e33f9f3c1609e833d52c8ffc22d93d4274298196d364c43f66c59bef6",
+     "bytes": 70083
+    },
+    {
+     "path": "dataset/step/1-5-8-9-19.step",
+     "sha256": "11102d400f61c91a60164217169f571886fd8dd11688ee5b35d4e90cc486c2ab",
+     "bytes": 59775
+    },
+    {
+     "path": "dataset/step/1-6-11-14-19.step",
+     "sha256": "5481d249b43247bb2f63252ad0a3d61c9b764422572a4158dfe2824c5dbb415d",
+     "bytes": 67880
+    },
+    {
+     "path": "dataset/step/1-6-7-11-19.step",
+     "sha256": "47e74fe701c6e544d17b373b3df403aafd5f4fd3493be1d50aa9e3407649c4c6",
+     "bytes": 67861
+    },
+    {
+     "path": "dataset/step/1-6-7-8-9-23.step",
+     "sha256": "753c88e361c23748143acc70f94337c91f6af1651d20b54ce8033bcac6fd3419",
+     "bytes": 63755
+    },
+    {
+     "path": "dataset/step/1-7-11-19.step",
+     "sha256": "718caffeb17eafd5874ae80106cb42e5bb6307dcda74bb02ac668c9bdad85423",
+     "bytes": 60699
+    },
+    {
+     "path": "dataset/step/1-7-9-11-13-23.step",
+     "sha256": "97c013ca84d1a9449f88728ad8018946296f0073c52faf6e6864b4e5d3efa44f",
+     "bytes": 80093
+    },
+    {
+     "path": "dataset/step/1-8-10-10-19.step",
+     "sha256": "3e4a5741a9d01d60a252b9733494e3697c9bec615fe22d7aab3c514fb4ee0c70",
+     "bytes": 63568
+    },
+    {
+     "path": "dataset/step/1-9-12-13-13-23.step",
+     "sha256": "f811c35c0a7f5121da5c31bea9935af850e1a2891c9936ec818852eb29cb0a12",
+     "bytes": 67365
+    },
+    {
+     "path": "dataset/step/10-10-12-14-14-23.step",
+     "sha256": "b7d90c3caf74214bbdcc6231216f043308615f171ad6d633bbf7e6c99b0395a3",
+     "bytes": 80643
+    },
+    {
+     "path": "dataset/step/10-11-12-13-13-23.step",
+     "sha256": "401c446c3471b5bbd96b39766d93f501a99029e55a54aea8239e3f7b2ecf5416",
+     "bytes": 82212
+    },
+    {
+     "path": "dataset/step/11-12-12-14-14-23.step",
+     "sha256": "ae14b0b0662654b56ba2022a98b68a425b247c5f9dd15ff2b85aa1c7cc79a9fa",
+     "bytes": 88936
+    },
+    {
+     "path": "dataset/step/12-12-13-19.step",
+     "sha256": "7bb06c13880e4785c03a136d6810e0a813e7620671d4e858144b0fc85acba2a3",
+     "bytes": 50045
+    },
+    {
+     "path": "dataset/step/2-10-10-11-14-23.step",
+     "sha256": "0c7bf7daaa39238f04c4c8ca9bf23f313545c7899fe30a15e2c56ead1cc472e8",
+     "bytes": 92589
+    },
+    {
+     "path": "dataset/step/2-11-14-19.step",
+     "sha256": "bad62dbed9dd82336b8110cce15da5dfb82c11b2b560a765b2aebfb13c8f2d71",
+     "bytes": 62985
+    },
+    {
+     "path": "dataset/step/2-12-14-14-19.step",
+     "sha256": "3579c98d6d144850913a68953264e4185cc6ae87ec6ce8db0db34956a6193c54",
+     "bytes": 65244
+    },
+    {
+     "path": "dataset/step/2-13-13-13-13-23.step",
+     "sha256": "153100afbd831d93efaa8a9a0e989d499bf51f3d6a2a4fc6892c78d366c60740",
+     "bytes": 58925
+    },
+    {
+     "path": "dataset/step/2-2-5-12-14-23.step",
+     "sha256": "3bef4e617d94aa5cf4b0c4f159b0cd493f55c098409f2f1a5fcaf6efaf7eb1e1",
+     "bytes": 75554
+    },
+    {
+     "path": "dataset/step/2-2-7-9-13-23.step",
+     "sha256": "67e3fd622816752cc8ed956ae442af6504868237665e99fb6bfb7db2f26beda5",
+     "bytes": 73901
+    },
+    {
+     "path": "dataset/step/2-2-8-8-10-23.step",
+     "sha256": "988668c857f2a73807cd96457ba543a77ec98f3c767d921c479f957c760d31b8",
+     "bytes": 73463
+    },
+    {
+     "path": "dataset/step/2-3-10-13-19.step",
+     "sha256": "9c617d32a08d62705780a3d008b0d4974639972c592d6b6c14e24d6c2099f0e7",
+     "bytes": 106412
+    },
+    {
+     "path": "dataset/step/2-3-10-14-19.step",
+     "sha256": "31d6f9ee78ad4b92a157bddbf0930a204bb4a3501ca4801b38c1db8962df3855",
+     "bytes": 76424
+    },
+    {
+     "path": "dataset/step/2-3-3-5-19.step",
+     "sha256": "c6c1343a980f63657b3131e29b665fadcd306d353d0d241bf3e6f0812b959ea3",
+     "bytes": 120570
+    },
+    {
+     "path": "dataset/step/2-3-3-8-11-23.step",
+     "sha256": "efac81b437c01c9abbd764b6384c296c7cdb7f5dac5902cbd354f6a764641a74",
+     "bytes": 166149
+    },
+    {
+     "path": "dataset/step/2-3-3-8-9-23.step",
+     "sha256": "f4cd520631cf27c0aa9299d592add46263340958ecbb36d4207d81f2362951d6",
+     "bytes": 93898
+    },
+    {
+     "path": "dataset/step/2-3-4-19.step",
+     "sha256": "ee696491726a296aa3d9da71c87b9baa8e3c165eaf4ea77fae027056009163b6",
+     "bytes": 83819
+    },
+    {
+     "path": "dataset/step/2-3-4-5-14-23.step",
+     "sha256": "2c8f2b4400fb8bb53ebad8304bbce05edbd0e56076f289819c714267ebc9ee8c",
+     "bytes": 87364
+    },
+    {
+     "path": "dataset/step/2-3-4-9-14-23.step",
+     "sha256": "427b9e20e5b97d44faccec5ae6b31387c129ace5854c02c3c1fd9f91d64b3775",
+     "bytes": 74696
+    },
+    {
+     "path": "dataset/step/2-3-5-6-13-23.step",
+     "sha256": "89ce964f870fe8863eaaa7c54e860fb24218d1df4e67d8e8c7f4bbd1c8e25d15",
+     "bytes": 100218
+    },
+    {
+     "path": "dataset/step/2-4-10-13-13-23.step",
+     "sha256": "c01654193912d4783d59be69fe2ec72f0d23883a9f41a4be1703a3784b619379",
+     "bytes": 68448
+    },
+    {
+     "path": "dataset/step/2-4-11-11-11-23.step",
+     "sha256": "906feeb2a3db19e5c6fdaf7ec330a1cf39299a62f97fbb8f06236eb76b41ec48",
+     "bytes": 110006
+    },
+    {
+     "path": "dataset/step/2-4-12-12-19.step",
+     "sha256": "37a84ce71f4d1731f1b3c7f2e1d11e9a0ba93ebf0a140dcfdf954827af022fe9",
+     "bytes": 68829
+    },
+    {
+     "path": "dataset/step/2-4-4-5-13-23.step",
+     "sha256": "c9ec8c06e3d3167184c230ac194711d49dfa077d5f81bc479905ff0150e024e8",
+     "bytes": 71483
+    },
+    {
+     "path": "dataset/step/2-5-11-11-19.step",
+     "sha256": "e68fe9736ac9750422d1b9ec390106c6d15addab379c2a13b40fcab337f0fa7a",
+     "bytes": 89613
+    },
+    {
+     "path": "dataset/step/2-5-6-19.step",
+     "sha256": "ca00aa10039fed3efd441d9fdb62f39fa45ff7deaf219f41846b85dae1a47873",
+     "bytes": 50564
+    },
+    {
+     "path": "dataset/step/2-5-6-6-9-23.step",
+     "sha256": "286e8349ae4a448a0bbc5d1ad6f2ecf4dfced8893e9e5166997b3eab4333672c",
+     "bytes": 69644
+    },
+    {
+     "path": "dataset/step/2-5-8-9-13-23.step",
+     "sha256": "3d9fd81f67e9758c771eb981dee5586c490c0f61cc0fe6c29a73c8311c24d5fb",
+     "bytes": 69727
+    },
+    {
+     "path": "dataset/step/2-6-7-8-13-23.step",
+     "sha256": "03ff1033160651480372f86ca23a40463d4f7ed230bb3a39fa32e1ad6307c980",
+     "bytes": 55138
+    },
+    {
+     "path": "dataset/step/2-7-11-13-19.step",
+     "sha256": "bef21581f3612622e9732e4a947f3b9163a40b987168c5cc22658486fcc0524e",
+     "bytes": 71289
+    },
+    {
+     "path": "dataset/step/2-7-11-19.step",
+     "sha256": "81a071bcb3f451ec6b20fee21adc693550d688b480f2afa3d9cfac903b84018e",
+     "bytes": 63011
+    },
+    {
+     "path": "dataset/step/2-7-7-7-12-23.step",
+     "sha256": "cc49ae689809d19dec0cdba0fbfc436e5fdd124f31196314a39042084e1ac17e",
+     "bytes": 77598
+    },
+    {
+     "path": "dataset/step/2-7-7-7-9-23.step",
+     "sha256": "2b5e13ff022866607131a109e6e061f41c5fa949e72723c04fd2be0ef3cc21a2",
+     "bytes": 74903
+    },
+    {
+     "path": "dataset/step/2-7-7-9-13-23.step",
+     "sha256": "f7612ba0ff4945d2d888f45d4ad17d25025b175056bb60b238b6ec2b1a2bb27d",
+     "bytes": 70040
+    },
+    {
+     "path": "dataset/step/2-8-10-14-19.step",
+     "sha256": "bb99d8d6486a2e08711e7ea457b3193dc236a1eddc22c6a474d8c44b9715b4b3",
+     "bytes": 61437
+    },
+    {
+     "path": "dataset/step/2-8-9-12-14-23.step",
+     "sha256": "6fa0f216548bec041808f13a120eabfa91a1c40369d63e85ef0e4dfdcc72e756",
+     "bytes": 73758
+    },
+    {
+     "path": "dataset/step/3-12-12-13-13-23.step",
+     "sha256": "fd82ea970743034bbe83e2b16d46468cd230dc145771653128faf0410b278519",
+     "bytes": 80491
+    },
+    {
+     "path": "dataset/step/3-3-10-11-19.step",
+     "sha256": "eede88f495a7acc2a5b0cba9f2d37647949daed8914f963c3b5855f8214fc0ee",
+     "bytes": 119830
+    },
+    {
+     "path": "dataset/step/3-3-3-13-13-23.step",
+     "sha256": "97844fde955efaa2b158d2a1c0566349e9d155f7800be03b28464e48c474d3ee",
+     "bytes": 132283
+    },
+    {
+     "path": "dataset/step/3-3-4-11-19.step",
+     "sha256": "e708687b40ace9dbe047b79428198180a1657b17159ebc3d445b1f9931d518e8",
+     "bytes": 95084
+    },
+    {
+     "path": "dataset/step/3-3-4-19.step",
+     "sha256": "30095d509b6e6ee2038b42bcfb5bb66c79d0e94c94ddfbfbb1c3e0abe295531e",
+     "bytes": 71053
+    },
+    {
+     "path": "dataset/step/3-4-12-13-13-23.step",
+     "sha256": "2bfcbc3a8ce7992f308cb894cb32103e915e9124fba5f2ab7b83767a43197459",
+     "bytes": 77721
+    },
+    {
+     "path": "dataset/step/3-4-13-13-19.step",
+     "sha256": "74465511f9e366e24e7cd98ad096d1a5136d46bc5ccede6c4ea3906f614a2356",
+     "bytes": 63257
+    },
+    {
+     "path": "dataset/step/3-4-4-5-5-23.step",
+     "sha256": "718a97904015a9708dc5b222897c8d9202f0e0d8a701ec8978a2417426395eec",
+     "bytes": 87776
+    },
+    {
+     "path": "dataset/step/3-4-5-10-19.step",
+     "sha256": "df5a4d86cb17e77af7d965644b2a54f6a020ccbe2096b7fb23f7ffcb9aaa2205",
+     "bytes": 77789
+    },
+    {
+     "path": "dataset/step/3-4-5-8-10-23.step",
+     "sha256": "f313c1d41fe19f9dab25a91c23a241a3a343cbe51a6bad71e4834b353af6edef",
+     "bytes": 85129
+    },
+    {
+     "path": "dataset/step/3-4-7-19.step",
+     "sha256": "8b26ff73f4db035244d4d3825be334ed921760f3d9e7a89b58bb636498610462",
+     "bytes": 59234
+    },
+    {
+     "path": "dataset/step/3-4-7-7-19.step",
+     "sha256": "be59af8302427f80fc03d990b7de9214fc6ab36400b96d0031c442dc5c357b3f",
+     "bytes": 70486
+    },
+    {
+     "path": "dataset/step/3-4-9-9-11-23.step",
+     "sha256": "ce5eedf701b64038e43fdedd622d454fdad0c5384fc20e9b3300d66d452ca02d",
+     "bytes": 95792
+    },
+    {
+     "path": "dataset/step/3-5-12-12-13-23.step",
+     "sha256": "d48361f4eaab9849af517721b1bf716337561770de4e3c477321a9306513535e",
+     "bytes": 88021
+    },
+    {
+     "path": "dataset/step/3-5-5-7-8-23.step",
+     "sha256": "4cc571759d70003824d2cf4e01184fc2a8502ca9d274d508e450b8397cc27154",
+     "bytes": 84507
+    },
+    {
+     "path": "dataset/step/3-5-5-8-8-23.step",
+     "sha256": "72dcdfcae14d093617aa5c8a1d81fadca2482f71398a2ab8245816147ad54cad",
+     "bytes": 80641
+    },
+    {
+     "path": "dataset/step/3-5-6-13-13-23.step",
+     "sha256": "cba8d7bbe759f4adc84d13ba51dde4fab10eb0a4f23c5ac87de25799e13177cb",
+     "bytes": 73794
+    },
+    {
+     "path": "dataset/step/3-5-9-12-12-23.step",
+     "sha256": "5465966111e9e11a36571ee89298920c3c172a2fa4bc5ebda39a69fba1836e9c",
+     "bytes": 92036
+    },
+    {
+     "path": "dataset/step/3-6-9-9-13-23.step",
+     "sha256": "b404019b67739ac7445ba8c4f74db552efbdffc1b08281387d2fc94fc9727751",
+     "bytes": 75744
+    },
+    {
+     "path": "dataset/step/3-7-10-10-13-23.step",
+     "sha256": "3cf0f38d5761a95e7462adb3d7e7d48340a5cf3ac6defe950bb8bd85d93db576",
+     "bytes": 86282
+    },
+    {
+     "path": "dataset/step/3-7-11-11-14-23.step",
+     "sha256": "5bb93207dafb2a4f2cbd3ce3cc5903376f2719a7ed0a272df81b68b8b82cd305",
+     "bytes": 106664
+    },
+    {
+     "path": "dataset/step/3-7-7-8-19.step",
+     "sha256": "ae8c95ec42b8723eefcc9dd73581e2266f6883f9285975d5eb2a7368b4709e35",
+     "bytes": 67368
+    },
+    {
+     "path": "dataset/step/3-7-7-9-11-23.step",
+     "sha256": "284e2e35e269b4fa5e34c053ff1663b778b971e4f7fcf3d80f409c4ef545085b",
+     "bytes": 95453
+    },
+    {
+     "path": "dataset/step/3-7-7-9-12-23.step",
+     "sha256": "a52a34d14d28b6ebdca4ab06445d6f62a9576ab31654f23a2d43cbc577fb4004",
+     "bytes": 86572
+    },
+    {
+     "path": "dataset/step/3-9-9-13-19.step",
+     "sha256": "61b0d42f94a74ca0fe2e739ea0c82382a55dfc4a51c8145b56278c02ecf2f34b",
+     "bytes": 68769
+    },
+    {
+     "path": "dataset/step/4-10-10-10-13-23.step",
+     "sha256": "99a641ba621cf2c8ec2ac42279d1163f7e55ab6b198d2203863c62be2fa4c3f3",
+     "bytes": 76874
+    },
+    {
+     "path": "dataset/step/4-10-10-14-19.step",
+     "sha256": "8a0193d8bc499b6ddf3434710d7f2eb077004a36fa3a060445044b3b0ecb9c32",
+     "bytes": 66954
+    },
+    {
+     "path": "dataset/step/4-10-11-13-13-23.step",
+     "sha256": "0a5b9ea801644d5765213db1e6e3ca718cde4d11e4deb8c5127262ca4f960cfd",
+     "bytes": 77903
+    },
+    {
+     "path": "dataset/step/4-11-13-13-19.step",
+     "sha256": "6813eba32fbf00de79576ef0d00b3f47f73112a3dd645dcf419471120d946ed1",
+     "bytes": 63550
+    },
+    {
+     "path": "dataset/step/4-4-11-11-12-23.step",
+     "sha256": "8ac4c5a377aeaad5cf3dfd561d6eaf8dc2da2786499d30b4a53e85ce4ed40042",
+     "bytes": 97710
+    },
+    {
+     "path": "dataset/step/4-4-4-11-13-23.step",
+     "sha256": "bdd54d90d076ddf1e61edf5d0a4b205afe0ae7b8f551bcb8ab9f86fa0571bd89",
+     "bytes": 78058
+    },
+    {
+     "path": "dataset/step/4-4-8-13-13-23.step",
+     "sha256": "60209b7346f94076a1dcf0bf59c7a424675b765dcb9a571c94f7c05029ded568",
+     "bytes": 58517
+    },
+    {
+     "path": "dataset/step/4-4-9-10-13-23.step",
+     "sha256": "e2821d559e351b40e753a5275ff4f2f4ba2c5d4b0b1d00f3046709b782e75d06",
+     "bytes": 70323
+    },
+    {
+     "path": "dataset/step/4-5-11-13-13-23.step",
+     "sha256": "377f93091758508dfdbbe60c2862e6f06db8db01ea76fbcfaeeef0a81b3d7811",
+     "bytes": 77827
+    },
+    {
+     "path": "dataset/step/4-5-5-12-14-23.step",
+     "sha256": "f621af42b064e207a414d8d0916a90e9f1ef57fd6c60240f987cde8f56793473",
+     "bytes": 79120
+    },
+    {
+     "path": "dataset/step/4-5-5-6-9-23.step",
+     "sha256": "8a5801f11e84d305f1dededcd09985f2db1c74ea50480565e80647cb1135403c",
+     "bytes": 73157
+    },
+    {
+     "path": "dataset/step/4-5-5-8-19.step",
+     "sha256": "5c8d65930eb1881bba336798b9af269a4be5ec958cf224c833a1784145d68958",
+     "bytes": 53728
+    },
+    {
+     "path": "dataset/step/4-5-6-10-14-23.step",
+     "sha256": "8ba7741cec847c0d2b055a861580551fe8a3c2801da53953cbbfff2f16f9cba8",
+     "bytes": 72817
+    },
+    {
+     "path": "dataset/step/4-5-7-11-13-23.step",
+     "sha256": "81d0847aaf211453c8280ed9f4e9635a71c172af2b330cb15eeed0099a7c6c5f",
+     "bytes": 81737
+    },
+    {
+     "path": "dataset/step/4-5-7-19.step",
+     "sha256": "009af97c8292eae55f086a5f417926e047d995b3922baa1ae7f21b08a56fad61",
+     "bytes": 50974
+    },
+    {
+     "path": "dataset/step/4-6-10-12-19.step",
+     "sha256": "88b1f5eedd51be6022918f9d5c91a3d3c1fc7f663d7ea90b5799dd857e210d36",
+     "bytes": 61456
+    },
+    {
+     "path": "dataset/step/4-6-11-13-13-23.step",
+     "sha256": "984f5bdaea9ad66110f5dba994ebd091d1a420765c1fea2280d69761e4e23106",
+     "bytes": 63798
+    },
+    {
+     "path": "dataset/step/4-6-6-7-10-23.step",
+     "sha256": "9b503a791c2ae0ecc4a60b32fbf315ffe8a576f0efcd2f139f9ffd9eb107f394",
+     "bytes": 54939
+    },
+    {
+     "path": "dataset/step/4-7-11-13-19.step",
+     "sha256": "2ac498e5654399dbc1347c1f9f47dbb3b28e8938bd3919193e4f97570e0bd5aa",
+     "bytes": 67381
+    },
+    {
+     "path": "dataset/step/4-7-8-8-19.step",
+     "sha256": "ba3ad2138f8295ab862fce282590d6ea5d6d9b1ee8dfccb35bc0387a26f3c817",
+     "bytes": 51203
+    },
+    {
+     "path": "dataset/step/4-8-13-13-19.step",
+     "sha256": "0d6b3151e7b15bfff39aeb9b20525527d80a53eb61e130079709833dc328e840",
+     "bytes": 47593
+    },
+    {
+     "path": "dataset/step/4-9-9-13-19.step",
+     "sha256": "52033210c13411124d4fc816eee28430710b11be463b7db28e2b15afd996a153",
+     "bytes": 56836
+    },
+    {
+     "path": "dataset/step/5-10-10-10-14-23.step",
+     "sha256": "a79ed89e2852d9e6d7c3ae1d64b605eb9305cf674caac3aace60eff9951a862f",
+     "bytes": 84393
+    },
+    {
+     "path": "dataset/step/5-5-10-10-19.step",
+     "sha256": "2dad3c117ec1361eb3a96ac0944e3371bdc9e19f02dfd337ba05fd571239ce8b",
+     "bytes": 72017
+    },
+    {
+     "path": "dataset/step/5-5-12-13-19.step",
+     "sha256": "e7277836600595f214b32f9e94c8e3908d5c192b9a37cf8587a84f9d28601d0d",
+     "bytes": 65160
+    },
+    {
+     "path": "dataset/step/5-6-10-10-11-23.step",
+     "sha256": "55b286b29aadfad4c81362ce6d538025c352b5f6f61424e705f76112101bcbb5",
+     "bytes": 88824
+    },
+    {
+     "path": "dataset/step/5-6-6-10-11-23.step",
+     "sha256": "84af0255752a5ab95bd5cec781d7b3032f99c80a63441a57bf90b21217672e99",
+     "bytes": 36337
+    },
+    {
+     "path": "dataset/step/5-6-6-7-7-23.step",
+     "sha256": "95a6b9ad134ad04a7469abaf07c2b3e8e19c375d2c4c698647f7d64c6b874ab2",
+     "bytes": 43182
+    },
+    {
+     "path": "dataset/step/5-6-7-12-12-23.step",
+     "sha256": "d6bff97583e4f4718a000a66ae46c8ffdfc3c63992d8529938cc0b65441ced64",
+     "bytes": 75918
+    },
+    {
+     "path": "dataset/step/5-7-10-11-14-23.step",
+     "sha256": "f2f4708e424538cea6701857b4ebd2a3ab4a9e82a0087fb47c4dc4f7438f0bb7",
+     "bytes": 89175
+    },
+    {
+     "path": "dataset/step/6-11-11-14-19.step",
+     "sha256": "b19425a62afdcaec275829c385d068de66a7ff85c292bb6c6745fceafe0b08f6",
+     "bytes": 79836
+    },
+    {
+     "path": "dataset/step/6-11-13-13-19.step",
+     "sha256": "f0839553f405cb127c59832c4d711e9be90515483056f3fdfde5a04c71367b84",
+     "bytes": 59901
+    },
+    {
+     "path": "dataset/step/6-6-13-14-19.step",
+     "sha256": "5aa4c688a0e8b29c539b61c2bddf21ad592e4b920e1f582a7a10d25f296d1be9",
+     "bytes": 46803
+    },
+    {
+     "path": "dataset/step/6-6-7-11-19.step",
+     "sha256": "42b39183bdd6d6c0adee035966701d14ace3ed05051e77b78546a8da937b7d22",
+     "bytes": 40312
+    },
+    {
+     "path": "dataset/step/6-6-8-9-11-23.step",
+     "sha256": "2cbf76b656673d328840d330344033c754697277975767f4c28e4ee277b2cffd",
+     "bytes": 72156
+    },
+    {
+     "path": "dataset/step/6-7-12-12-19.step",
+     "sha256": "872bfca4f3bf3804ce7e69b941743929f34d1afe912418d63a2b6dded931f7a0",
+     "bytes": 62177
+    },
+    {
+     "path": "dataset/step/6-7-7-7-13-23.step",
+     "sha256": "c1510fa8da11d00cf310ccfc99c43d7096284324d8ad5c118b555899a5fa1b20",
+     "bytes": 43992
+    },
+    {
+     "path": "dataset/step/6-7-8-10-11-23.step",
+     "sha256": "82b889aad19db48adf9a759cf642856788d37ad749369f2cd5fd2eb8dfd9e2d5",
+     "bytes": 79298
+    },
+    {
+     "path": "dataset/step/6-8-10-13-14-23.step",
+     "sha256": "f7633969f5e041fdb3c430eccd17b1d27c8a72c51af4185f4362cba3ced6b6fc",
+     "bytes": 44225
+    },
+    {
+     "path": "dataset/step/6-8-11-11-19.step",
+     "sha256": "c1f64b73acdc0e6a40c7f15ad3c2fd3fdf88bb8328bb6f3a0986e5adc79369d3",
+     "bytes": 76302
+    },
+    {
+     "path": "dataset/step/6-9-9-12-19.step",
+     "sha256": "15ce4bded2d480a2494fa522c8b743390f50c7567d162e8f3927b844eb8cd319",
+     "bytes": 60037
+    },
+    {
+     "path": "dataset/step/7-11-13-13-13-23.step",
+     "sha256": "3496a5f72fe07e642bf1655b705a4e6ffb82e91231946c5f90f05212abc5f162",
+     "bytes": 71511
+    },
+    {
+     "path": "dataset/step/7-7-7-7-11-23.step",
+     "sha256": "e6ca2c6d53dd48e63870bef882e1f6a64e0ea813c888345d702ce843c47b079c",
+     "bytes": 71629
+    },
+    {
+     "path": "dataset/step/7-7-7-8-8-23.step",
+     "sha256": "ca76b06608aeb58fd371c0405d64dfcf86e9d3c16c48fa40a356805db1234a0a",
+     "bytes": 48094
+    },
+    {
+     "path": "dataset/step/7-7-7-9-14-23.step",
+     "sha256": "b961b313cc4b937a3c035f25856e5faa6667a043e5e737b2abeaaa0b0673c71b",
+     "bytes": 59983
+    },
+    {
+     "path": "dataset/step/7-7-9-10-11-23.step",
+     "sha256": "c44d0531ed696c87188f314afda1bfc40f534b8a8ed78ff4ea6de4320098293c",
+     "bytes": 87534
+    },
+    {
+     "path": "dataset/step/7-8-8-10-10-23.step",
+     "sha256": "b994fa32ba50ccfde7e558d98ad7e10e87e0b61f25b3c8e3e7d08ae414b16b0a",
+     "bytes": 70929
+    },
+    {
+     "path": "dataset/step/7-8-9-14-14-23.step",
+     "sha256": "77d14782b810b6ef74e19b720e3be5041a6147cdef589dcf112d8557e348914b",
+     "bytes": 66881
+    },
+    {
+     "path": "dataset/step/7-9-10-14-14-23.step",
+     "sha256": "5ca5e2fdcf3a3b4c00cc687f6e79dbbefea95585b6c5575045019ba0366a4c55",
+     "bytes": 74936
+    },
+    {
+     "path": "dataset/step/7-9-11-19.step",
+     "sha256": "43fae32265c26a9377011e7f9a58d249b9b1fb06556682a53e961d5b775694ad",
+     "bytes": 61135
+    },
+    {
+     "path": "dataset/step/8-10-12-13-14-23.step",
+     "sha256": "54ab49b793fbd2220fa935ff1af5c76608ba1e7af31bf72a9708b37775f5c238",
+     "bytes": 70316
+    },
+    {
+     "path": "dataset/step/8-8-10-11-11-23.step",
+     "sha256": "9de6653e5971bc877ea04f2ae5ba9d7138654bcd6de637944dbced127a93fb06",
+     "bytes": 91524
+    },
+    {
+     "path": "dataset/step/8-8-10-13-19.step",
+     "sha256": "e3ed4a068d5c132317364475b869c1913885f8787a336ff40513658f4f1a1893",
+     "bytes": 51100
+    },
+    {
+     "path": "dataset/step/9-10-10-10-19.step",
+     "sha256": "e9d62f0280599c41ef9fe6bc3d1b2f35ea43d0b91e6c6d008707c3609531fccc",
+     "bytes": 69523
+    },
+    {
+     "path": "dataset/step/9-10-10-11-11-23.step",
+     "sha256": "4a4295d33f104d54f524d77566543ccddb4762d154fbc4afb0d3da76ba965148",
+     "bytes": 104079
+    },
+    {
+     "path": "dataset/step/9-9-10-13-14-23.step",
+     "sha256": "d6a011a3dae32af44d17d6d116930470875052549f1e71628976db2313ff46d2",
+     "bytes": 71885
+    },
+    {
+     "path": "dataset/step/9-9-11-12-14-23.step",
+     "sha256": "6d478f34cb421ddf003bec630ac7826cf901ed1180bd7303628ed497e8e2fc82",
+     "bytes": 87335
+    }
+   ]
+  }
+ ]
+}
