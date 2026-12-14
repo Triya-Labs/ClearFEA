@@ -325,6 +325,8 @@ def prepare_geometry(
                 },
                 "bond_tolerance": bond_tolerance,
                 "imprint": record,
+                # The import's own model: the file is held to every solid it declares (M20.33).
+                "import": as_read is not None,
             }
         ),
         encoding="utf-8",

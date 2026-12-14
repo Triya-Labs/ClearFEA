@@ -626,6 +626,24 @@ def test_a_damaged_file_s_truth_is_the_whole_part_s_or_none(quick):
     assert len((quick["out"] / left_out["file"]).read_text()) < len(whole)
 
 
+def test_a_file_that_names_an_entity_it_no_longer_holds_must_be_refused():
+    """M20.33 (ADR-262): whatever a reader could still make of such a file, an open sheet
+    beside a whole body among it. Only a face left out of its shell, which leaves every entity
+    the file names in the file, still expects the open sheet."""
+    kinds = {"surface-missing", "edge-missing", "vertex-missing", "cut-short"}
+    held = [p for p in recipes.parts_of("full") if p.family == "damaged" and p.damage in kinds]
+    assert len(held) == 3 * len(kinds)
+    for part in held:
+        assert (part.expect.stage, part.expect.cause) == ("import", "step_unreadable"), part.id
+        assert part.remains is None, part.id
+    sheets = {
+        p.id
+        for p in recipes.parts_of("full")
+        if p.family == "damaged" and (p.expect.cause == "open_sheet" or p.blocked)
+    }
+    assert sheets == {f"damaged-{name}-face-left-out" for name in damaged.DAMAGED}
+
+
 # ---- hexahedra in the mesh file ------------------------------------------------------------------
 
 #: The corners of a 20-node hexahedron in the file's order, and the corners each of its twelve
