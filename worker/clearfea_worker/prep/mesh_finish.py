@@ -26,6 +26,7 @@ Events go to stdout as JSON lines (`child.py`); a failure is an ``error`` event 
 """
 
 import json
+import math
 import sys
 import traceback
 from dataclasses import replace
@@ -53,7 +54,7 @@ from ..spec.simulation_schema import (
     MeshResult,
 )
 from ..spec.simulation_schema import Software as MeshSoftware
-from . import repairing, sweeping
+from . import repairing, sweeping, volumes
 from .child import emit
 from .curving import RECORD, empty_record
 from .mesh_engine import MESH_INPUT
@@ -213,6 +214,20 @@ def finish(job_dir: Path) -> dict[str, Any]:
         summary = quality(gmsh)
         emit("progress", progress=50, phase="quality", message="Measuring the mesh's quality")
         measured = measure(gmsh, order)
+        # Each body's mesh against its geometry (M20.39, ADR-269): the parent refuses the mesh
+        # when one is off by more than the limit, after automatic repair's never-worse choice.
+        volume_errors = volumes.differences(
+            volumes.body_volumes(gmsh), {b.tag: b.volume for b in reference.bodies}
+        )
+        if unmeasured := sorted(t for t, e in volume_errors.items() if not math.isfinite(e)):
+            raise MeshFailure(
+                "platform_fault",
+                "volume_unmeasured",
+                f"The volume of {'body' if len(unmeasured) == 1 else 'bodies'} "
+                f"{', '.join(map(str, unmeasured))} could not be measured against the geometry's. "
+                "This is a fault in ClearFEA, not in your geometry or settings; the mesh uses no "
+                "solver time. Try again later.",
+            )
         emit(
             "log",
             level="info",
@@ -239,11 +254,17 @@ def finish(job_dir: Path) -> dict[str, Any]:
     # holds to a share of the body as it holds the mesh's to a share of the mesh.
     warned = warned_by_body(measured)
     bodies = [
-        {**row, "warnedElements": warned.get(row["tag"], 0)}
+        {
+            **row,
+            "warnedElements": warned.get(row["tag"], 0),
+            "volumeError": volume_errors[row["tag"]],
+        }
         for row in sweeping.body_rows(mesh, sweeping.read_record(job_dir))
     ]
     summary = summary.model_copy(update={"bodies": [MeshBody.model_validate(b) for b in bodies]})
     if line := sweeping.summary_line(bodies):
+        emit("log", level="info", text=line)
+    if line := volumes.log_line(bodies):
         emit("log", level="info", text=line)
     out_dir.mkdir(parents=True, exist_ok=True)
     write_volume_mesh(out_dir / "mesh.bin", mesh)

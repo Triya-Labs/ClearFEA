@@ -1300,6 +1300,10 @@ class MeshBody(BaseModel):
     """
     The body's elements on a warn row of the quality gate and on no fail row (SPEC 4.3; M20.36, ADR-266), counted as MeshGate.warnedElements counts the mesh's. A run waits for the acknowledgement when more than 5 percent of one body's elements are warned, as when more than 0.2 percent of the mesh's are. Absent for meshes made before M20.36.
     """
+    volume_error: Annotated[float | None, Field(alias="volumeError")] = None
+    """
+    How far the body's meshed volume is from its geometry's: (meshed - geometry) / geometry, the meshed volume being its elements' own, curved edges included (M20.39, ADR-269). A mesh job refuses a mesh with a body more than 0.5 percent off. Absent for meshes made before M20.39.
+    """
     reason: Reason | None = None
     """
     Why a body that asked for hexahedra got tetrahedra; absent for a swept body and for a body that asked for none.

@@ -430,6 +430,7 @@ Going back to a release from before setups were carried across preparations (M20
 | Swap sides for bonds (M20.27, ADR-255) | this release | A setup in which a bond names the face that follows (`slave`), every run of such a setup, and a run whose result names the finer face of such a bond |
 | Imprint at import (M20.26, ADR-253) | this release | Every geometry imported since: its topology carries what the import did about touching bodies (`imprint`). The older API also refuses the setups and mapping reports of such a geometry, and the older worker its meshes |
 | Warned elements counted body by body (M20.36, ADR-266) | this release | Every mesh made since: its quality's body rows carry `warnedElements`. In the few minutes before the solver host loads the older image (4.3), the older API also refuses the outcome of a mesh job that the newer image finishes, and that mesh fails: mesh it again |
+| Each body's volume against its geometry's (M20.39, ADR-269) | this release | Every mesh made since: its quality's body rows carry `volumeError`. In the few minutes before the solver host loads the older image (4.3), the older API also refuses the outcome of a mesh job that the newer image finishes, and that mesh fails: mesh it again |
 
 After going back past the release that asks for the tick on a mesh's warnings only above a share of its elements (M20.35, ADR-265), a browser page that was loaded on that release shows no box for a mesh under the share and its run is refused; reloading the page brings the box back. No record needs changing for it.
 
