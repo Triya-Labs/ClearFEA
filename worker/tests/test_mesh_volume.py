@@ -5,7 +5,9 @@ M20.18a found a thin tube whose mesh held 29 percent more than the tube with a v
 the curving rule (SPEC 4.11) gave straight edges to elements bent across a wall thinner than
 their bend, and the straightened elements no longer lie in the wall. Nothing compared the two
 volumes. The mesh job now measures each body's mesh, records the difference in the mesh summary
-and refuses a mesh with a body off by more than `volumes.VOLUME_LIMIT`.
+and refuses a mesh with a body off by more than `volumes.VOLUME_LIMIT`. Since M20.41 (ADR-271)
+the curving rule bends such elements with the wall and the tube meshes (`test_curving_walls`);
+a mesh that still does not hold its body here is a linear one of a round body.
 
 The models are written here, for the purpose, with Gmsh's OpenCASCADE kernel.
 """
@@ -72,29 +74,28 @@ def mesh(model: tuple[Path, Topology], out: Path, **kwargs: Any) -> Any:
 # ---- the meshes of a thin tube ------------------------------------------------------------------
 
 
-def test_a_tube_whose_mesh_holds_more_than_the_tube_is_refused(tmp_path: Path) -> None:
-    """The fault M20.18a found, in seconds: a wall of 0.1 mm meshed with elements of about 5 mm,
-    proximity capture off (as a body over the per-body limit gets it, ADR-248). On `main` the
-    mesh is kept with a verdict of WARN and holds about 18 percent more than the tube."""
-    model = imported(tmp_path, tube(0.1))
-    with pytest.raises(MeshFailure) as refused:
-        mesh(model, tmp_path / "mesh")
-    failure = refused.value
-    assert (failure.category, failure.cause) == ("user_fault", "mesh_volume_off")
-    assert "body 1 holds" in failure.message and "% more than its geometry" in failure.message
-    assert f"{100 * volumes.VOLUME_LIMIT:g} % at most" in failure.message
-    assert "local size" in failure.message and not failure.message.endswith("quadratic elements.")
+def rod_and_block(o: Any) -> None:
+    """A rod of 10 mm diameter and 100 mm length, and a block of 20 mm apart from it."""
+    o.addCylinder(0, 0, 0, 0, 0, 100, 5)
+    o.addBox(30, 0, 0, 20, 20, 20)
 
 
 def test_the_refusal_names_the_body_that_is_off_and_not_the_one_that_is_not(
     tmp_path: Path,
 ) -> None:
-    model = imported(tmp_path, tube(0.1, beside=True))
+    """Linear elements at fineness 1: the rod holds about 4 percent less than its geometry
+    (`test_a_coarse_linear_mesh_is_held_to_the_same_limit_and_told_of_quadratic_elements`), the
+    block, whose faces are flat, its own volume exactly."""
+    model = imported(tmp_path, rod_and_block)
     assert len(model[1].bodies) == 2
     with pytest.raises(MeshFailure) as refused:
-        mesh(model, tmp_path / "mesh")
-    message = refused.value.message
-    assert "body 1 holds" in message and "body 2" not in message
+        mesh(model, tmp_path / "mesh", order=1, sizing=Sizing(fineness=1, proximity=False))
+    failure = refused.value
+    assert (failure.category, failure.cause) == ("user_fault", "mesh_volume_off")
+    message = failure.message
+    assert "body 1 holds" in message and "% less than its geometry" in message
+    assert f"{100 * volumes.VOLUME_LIMIT:g} % at most" in message
+    assert "body 2" not in message
 
 
 def test_a_tube_whose_wall_the_mesh_holds_is_kept_with_its_difference(tmp_path: Path) -> None:
