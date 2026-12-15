@@ -27,6 +27,11 @@ from .test_geometry_check import SEW, _write, surface_box
 MM = 1e-3
 
 
+#: A linear mesh's size at which the block's hole, a polygon of straight edges, leaves the block's
+#: volume within the limit of ADR-269 (0.25 percent off; at 10 mm, 0.64 percent, which is refused).
+LINEAR = 6 * MM
+
+
 @pytest.fixture(scope="module")
 def imported(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Topology]:
     root = tmp_path_factory.mktemp("engine-mesh")
@@ -376,7 +381,7 @@ def test_a_geometry_imported_before_the_engine_that_reads_the_same_meshes(
     step, topology = imported
     software = topology.software.model_copy(update={"kernel": None})
     earlier = topology.model_copy(update={"software": software})
-    made = mesh_geometry(step, earlier, tmp_path, scaling=1.0, size=10 * MM, unit="mm", order=1)
+    made = mesh_geometry(step, earlier, tmp_path, scaling=1.0, size=LINEAR, unit="mm", order=1)
     assert made.result.elements > 0
 
 
@@ -386,7 +391,7 @@ def test_a_tampered_mesh_hand_over_fails_as_a_platform_fault(
     step, topology = imported
     job = tmp_path / "job"
     meshing.mesh_preparation(
-        step, topology, tmp_path / "out", scaling=1.0, size=10 * MM, unit="mm", order=1, job_dir=job
+        step, topology, tmp_path / "out", scaling=1.0, size=LINEAR, unit="mm", order=1, job_dir=job
     )
     # The engine's mesh is read again against a topology whose face 1 is somewhere else.
     moved = json.loads((job / "topology.json").read_text())
@@ -405,7 +410,7 @@ def test_a_mesh_that_does_not_hold_the_preparation_is_named_where_it_differs(
     imported: tuple[Path, Topology], tmp_path: Path
 ) -> None:
     step, topology = imported
-    made = mesh_geometry(step, topology, tmp_path, scaling=1.0, size=10 * MM, unit="mm", order=1)
+    made = mesh_geometry(step, topology, tmp_path, scaling=1.0, size=LINEAR, unit="mm", order=1)
     mesh = read_volume_mesh(made.mesh_path)
     assert mesh_mismatches(mesh, topology) == []
 
@@ -442,7 +447,7 @@ def test_the_hand_over_allows_what_real_files_do_and_nothing_more(
     from clearfea_worker.prep.mesh_finish import BOX_TOLERANCE
 
     step, topology = imported
-    made = mesh_geometry(step, topology, tmp_path, scaling=1.0, size=10 * MM, unit="mm", order=1)
+    made = mesh_geometry(step, topology, tmp_path, scaling=1.0, size=LINEAR, unit="mm", order=1)
     mesh = read_volume_mesh(made.mesh_path)
     spare = max(mesh.edges) + 1
     degenerate = replace(mesh, edges={**mesh.edges, spare: []})
