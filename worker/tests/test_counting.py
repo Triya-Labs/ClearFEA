@@ -191,12 +191,14 @@ def test_a_count_before_the_volume_mesh_is_given_as_about_with_how_far_over(
 ) -> None:
     words = meshing.too_large_words([row()], ESTIMATED, block, SIZE)
     assert words.startswith(
-        f"With a mesh size of {SIZE}, body 1 would get about 1,500,000 elements or more, 1.5 "
+        f"With a mesh size of {SIZE}, Body 1 would get about 1,500,000 elements or more, 1.5 "
         "times the 1,000,000 ClearFEA meshes in one body (counted from its surface mesh, before "
         "its volume mesh was made)."
     )
     assert "a lower fineness, or a larger maximum size, in the mesh's Settings" in words
     assert "remove the small features the analysis does not need" in words
+    # Nothing says what makes the count: the coarser mesh comes first.
+    assert "To mesh it: make the mesh coarser" in words
     assert "Split by plane" in words
     # One body: nothing to suppress.
     assert "Suppress body" not in words
@@ -218,6 +220,8 @@ def test_the_words_say_when_small_features_make_the_count(block: Topology) -> No
     words = meshing.too_large_words([spread], ESTIMATED, block, SIZE)
     assert "Its smallest faces and edges set small element sizes that spread" in words
     assert "without that spread it would get about 110,000" in words
+    # The small features make the count: removing them comes first.
+    assert "To mesh it: remove the small features the analysis does not need" in words
 
 
 def test_the_words_say_when_larger_elements_would_not_do(block: Topology) -> None:
@@ -254,7 +258,7 @@ def test_the_whole_model_s_words_name_the_largest_bodies(pair: Topology) -> None
         "bodies": [[2, 1_400_000], [1, 1_012_000]],
     }
     words = meshing.too_large_words([whole], "The bodies' counts add up", pair, SIZE)
-    names = {b.tag: b.name or f"body {b.tag}" for b in pair.bodies}
+    names = {b.tag: b.name or f"Body {b.tag}" for b in pair.bodies}
     assert words.startswith(
         f"With a mesh size of {SIZE}, the 2 bodies of this model would get about 2,400,000 "
         "elements or more together, 1.2 times the 2,000,000 ClearFEA meshes in one model"

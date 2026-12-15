@@ -408,7 +408,7 @@ def too_large_words(
     if first.get(WHOLE_MODEL):
         total, limit = int(first["elements"]), int(first["cap"])
         listed = [
-            f"{names.get(int(b), f'body {b}')} (about {_about(int(n))} or more)"
+            f"{names.get(int(b), f'Body {b}')} (about {_about(int(n))} or more)"
             for b, n in first.get("bodies", [])[:3]
         ]
         return (
@@ -424,9 +424,11 @@ def too_large_words(
     body = worst.get("body")
     tag = int(body) if isinstance(body, int | float) else None
     engine = worst.get("name")
-    engine = engine if engine and engine != str(body) else None
+    # The job hands the engine "body N" for a body without a name (`write_job`).
+    engine = engine if engine and engine not in (str(body), f"body {body}") else None
     name = names.get(tag) if tag is not None else None
-    name = name or engine or (f"body {tag}" if tag is not None else "one body")
+    # A body without a name of its own is named as the tree names it.
+    name = name or engine or (f"Body {tag}" if tag is not None else "one body")
     count = int(worst.get("elements") or 0)
     limit = int(worst.get("cap") or ENGINE_TETS_PER_BODY)
     before = "estimated at" in text
@@ -451,6 +453,7 @@ def too_large_words(
     small = _small_features_on(reference, tag) if tag is not None else 0
     listed = f" (Small features lists {small} of them)" if small else ""
     cause = ""
+    features = before and bool(worst.get("extend_off") or worst.get("no_fit"))
     if before and worst.get("extend_off") and worst.get("extend_off_elements"):
         cause = (
             f" Its smallest faces and edges{listed} set small element sizes that spread over its "
@@ -469,11 +472,18 @@ def too_large_words(
             f" Elements about {float(worst.get('factor') or 1):.1f} times larger everywhere "
             "should bring it under the limit."
         )
+    coarser = (
+        "make the mesh coarser (a lower fineness, or a larger maximum size, in the mesh's Settings)"
+    )
+    removed = (
+        "remove the small features the analysis does not need (fillets, chamfers, small holes) "
+        "in your CAD system"
+    )
+    # Where the small features make the count, removing them comes first.
+    first, then = (removed, coarser) if features else (coarser, removed)
     remedies = (
-        " To mesh it: make the mesh coarser (a lower fineness, or a larger maximum size, in the "
-        "mesh's Settings); remove the small features the analysis does not need (fillets, "
-        "chamfers, small holes) in your CAD system; or, where the part is symmetric, cut it on "
-        "its plane of symmetry (Split by plane) and suppress one half."
+        f" To mesh it: {first}; {then}; or, where the part is symmetric, cut it on its plane of "
+        "symmetry (Split by plane) and suppress one half."
     )
     if several:
         remedies += " Bodies the analysis does not need can be left out with Suppress body."
