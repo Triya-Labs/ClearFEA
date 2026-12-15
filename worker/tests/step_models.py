@@ -36,6 +36,15 @@ def _write(path: Path, build: str) -> Path:
             radius = float(build.removeprefix("block_with_hole_r"))
             hole = occ.addCylinder(50, 25, -1, 0, 0, 22, radius)
             occ.cut([(3, box)], [(3, hole)])
+        elif build == "drilled_block":
+            # 100 x 100 x 20 mm with four 2 mm holes through it, 50 mm apart (M20.40): the fine
+            # sizes of the small holes reach deep into the block, so it meshes with three times
+            # what the engine counts from its surface mesh.
+            box = occ.addBox(0, 0, 0, 100, 100, 20)
+            holes = [
+                (3, occ.addCylinder(x, y, -1, 0, 0, 22, 1)) for x in (25, 75) for y in (25, 75)
+            ]
+            occ.cut([(3, box)], holes)
         elif build == "wall":
             # V-13's wall: 40 mm thick along x, 60 x 60 mm along y and z.
             occ.addBox(0, 0, 0, 40, 60, 60)
@@ -151,6 +160,10 @@ def block_with_hole(path: Path) -> Path:
 def block_with_hole_of(path: Path, radius_mm: float) -> Path:
     """``block_with_hole`` with a hole of another radius."""
     return _write(path, f"block_with_hole_r{radius_mm}")
+
+
+def drilled_block(path: Path) -> Path:
+    return _write(path, "drilled_block")
 
 
 def wall(path: Path) -> Path:

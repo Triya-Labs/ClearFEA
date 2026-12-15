@@ -50,6 +50,7 @@ from ..geometry.importer import ImportFailure
 from ..geometry.step_units import StepFormatError, detect_length_unit
 from ..meshing.mesher import (
     ELEMENTS_PER_SIZE_CUBED,
+    MAX_ELEMENTS,
     LocalSize,
     MeshFailure,
     MeshOutput,
@@ -62,6 +63,7 @@ from ..spec.geometry_schema import Topology
 from ..spec.simulation_schema import MeshResult
 from ..units import from_si
 from . import allow, child, importing, repairing
+from .counting import WHOLE_MODEL
 from .finish import document
 from .mesh_engine import MESH_INPUT, MISMATCH, PROXIMITY, REFUSED
 from .preparing import PrepareFailure, imported_model, prepared_healing
@@ -297,15 +299,18 @@ def _engine_failure(
         )
     if error.get("part_cap"):
         rows = error["part_cap"]
-        worst = max(rows, key=lambda row: float(row.get("estimate") or row.get("count") or 0))
-        name = worst.get("name") or worst.get("label") or "one body"
-        head = (
-            f"With a mesh size of {size_text}, {name} would get more than the "
-            f"{ENGINE_TETS_PER_BODY:,} elements ClearFEA meshes in one body."
-        )
-        advice = narrow_gaps(job_dir, reference, worst.get("body"))
+        worst = max(rows, key=lambda row: float(row.get("elements") or 0))
         return MeshFailure(
-            "user_fault", "mesh_too_large", f"{head} {advice or 'Make the mesh sizes larger.'}"
+            "user_fault",
+            "mesh_too_large",
+            too_large_words(
+                rows,
+                text,
+                reference,
+                size_text,
+                narrow_gaps(job_dir, reference, worst.get("body")),
+                _proximity_off(job_dir),
+            ),
         )
     if not text:
         return importing.PlatformFault(
@@ -341,6 +346,138 @@ def _engine_failure(
         "if that fails too, the geometry may have faces that are broken or very small, which "
         "you can repair in your CAD system.",
     )
+
+
+def _about(count: int) -> str:
+    """A count to two significant figures, as an estimate is written."""
+    if count < 100:
+        return f"{count:,}"
+    step = 10 ** (len(str(int(count))) - 2)
+    return f"{round(count / step) * step:,}"
+
+
+def _times(count: int, limit: int) -> str:
+    ratio = count / limit
+    if ratio < 1.05:
+        return f"just over the {limit:,}"
+    return f"{ratio:.1f} times the {limit:,}" if ratio < 10 else f"{ratio:,.0f} times the {limit:,}"
+
+
+def _small_features_on(reference: Topology, body: int) -> int:
+    """How many of the import's small features (short edges, small and sliver faces) are on
+    ``body``."""
+    faces = {f.tag for f in reference.faces if body in f.bodies}
+    edges = {e.tag for e in reference.edges or [] if set(e.faces) & faces}
+    return sum(
+        1
+        for s in reference.small_features or []
+        if (s.kind == "short_edge" and s.tag in edges)
+        or (s.kind in ("small_face", "sliver_face") and s.tag in faces)
+    )
+
+
+def _proximity_off(job_dir: Path | None) -> set[int]:
+    """The bodies the mesh job meshed again with proximity capture off (M20.25)."""
+    if job_dir is None:
+        return set()
+    try:
+        ours = json.loads((job_dir / MESH_INPUT).read_text())
+    except (OSError, ValueError):
+        return set()
+    return {int(b) for b in ours.get("proximityOff", [])}
+
+
+def too_large_words(
+    rows: list[dict[str, Any]],
+    text: str,
+    reference: Topology,
+    size_text: str,
+    advice: str | None = None,
+    proximity_off: set[int] | frozenset[int] = frozenset(),
+) -> str:
+    """What a mesh refused as too large says (M20.40, ADR-270; SPEC 4.6): the count, the limit and
+    how far over it, whether the count was made before the volume mesh (from the surface mesh, the
+    engine's count or ClearFEA's own, `counting`) or on it, what makes the count where the job can
+    tell, and the usual remedies. ``rows`` are the engine's rows of the bodies over its per-body
+    limit, or one row of the whole model (`counting.WHOLE_MODEL`); ``text`` the engine's error;
+    ``advice`` what `gap_words` says about proximity capture; ``proximity_off`` the bodies meshed
+    again with proximity capture off. Pure."""
+    names = {b.tag: b.name for b in reference.bodies if b.name}
+    several = len(reference.bodies) > 1
+    first = rows[0]
+    if first.get(WHOLE_MODEL):
+        total, limit = int(first["elements"]), int(first["cap"])
+        listed = [
+            f"{names.get(int(b), f'body {b}')} (about {_about(int(n))} or more)"
+            for b, n in first.get("bodies", [])[:3]
+        ]
+        return (
+            f"With a mesh size of {size_text}, the {len(first.get('bodies', []))} bodies of this "
+            f"model would get about {_about(total)} elements or more together, "
+            f"{_times(total, limit)} "
+            "ClearFEA meshes in one model (counted from their surface meshes, before any volume "
+            f"mesh was made). The largest: {', '.join(listed)}. Suppress the bodies the analysis "
+            "does not need (Suppress body), or make the mesh coarser: a lower fineness or a "
+            "larger maximum size in the mesh's Settings."
+        )
+    worst = max(rows, key=lambda row: float(row.get("elements") or 0))
+    body = worst.get("body")
+    tag = int(body) if isinstance(body, int | float) else None
+    engine = worst.get("name")
+    engine = engine if engine and engine != str(body) else None
+    name = names.get(tag) if tag is not None else None
+    name = name or engine or (f"body {tag}" if tag is not None else "one body")
+    count = int(worst.get("elements") or 0)
+    limit = int(worst.get("cap") or ENGINE_TETS_PER_BODY)
+    before = "estimated at" in text
+    # Counted from the surface mesh, a count is meant to be under the real one (`counting`).
+    number = f"about {_about(count)} elements or more" if before else f"{count:,} elements"
+    where = (
+        "counted from its surface mesh, before its volume mesh was made"
+        if before
+        else "counted on its volume mesh"
+    )
+    head = (
+        f"With a mesh size of {size_text}, {name} would get {number}, "
+        f"{_times(count, limit)} ClearFEA meshes in one body ({where})."
+        if count > 0
+        else f"With a mesh size of {size_text}, {name} would get more than the {limit:,} "
+        "elements ClearFEA meshes in one body."
+    )
+    if tag is not None and tag in proximity_off:
+        head += " That is with proximity capture already off on it."
+    if advice:
+        return f"{head} {advice}"
+    small = _small_features_on(reference, tag) if tag is not None else 0
+    listed = f" (Small features lists {small} of them)" if small else ""
+    cause = ""
+    if before and worst.get("extend_off") and worst.get("extend_off_elements"):
+        cause = (
+            f" Its smallest faces and edges{listed} set small element sizes that spread over its "
+            "faces and through its volume: without that spread it would get about "
+            f"{_about(int(worst['extend_off_elements']))}, so they, not its size, make most of "
+            "the count."
+        )
+    elif before and worst.get("no_fit"):
+        cause = (
+            f" Elements {float(worst.get('factor') or 1):.1f} times larger everywhere would not "
+            f"bring it under the limit either: its smallest faces and edges{listed}, or local "
+            "sizes, make the count."
+        )
+    elif before and worst.get("max_size"):
+        cause = (
+            f" Elements about {float(worst.get('factor') or 1):.1f} times larger everywhere "
+            "should bring it under the limit."
+        )
+    remedies = (
+        " To mesh it: make the mesh coarser (a lower fineness, or a larger maximum size, in the "
+        "mesh's Settings); remove the small features the analysis does not need (fillets, "
+        "chamfers, small holes) in your CAD system; or, where the part is symmetric, cut it on "
+        "its plane of symmetry (Split by plane) and suppress one half."
+    )
+    if several:
+        remedies += " Bodies the analysis does not need can be left out with Suppress body."
+    return head + cause + remedies
 
 
 def over_limit_by_narrow_gaps(
@@ -408,6 +545,17 @@ def neighbours_with_proximity(
         for body in sorted(sized - over)
         if body != refused and meets(body, refused)
     }
+
+
+def meshes_again(outcome: child.Outcome, job_dir: Path, reference: Topology) -> bool:
+    """Whether the mesh job meshes again after the engine's refusal in ``outcome``, without narrow
+    gaps, with proximity capture off, or with it off on the bodies beside (M20.25), as `_mesh`
+    does; the engine's child asks it before it tries which sizes would fit (M20.40)."""
+    return bool(
+        over_limit_by_narrow_gaps(outcome, job_dir, reference)
+        or over_limit_with_proximity(outcome, job_dir, reference)
+        or neighbours_with_proximity(outcome, job_dir, reference)
+    )
 
 
 def _over_limit(
@@ -728,6 +876,9 @@ def write_job(
         "unit": unit,
         "cellsAcross": sizes.cells_across,
         "bodySizes": body_sizes(local),
+        # The most elements of a whole mesh, which ClearFEA's count of the bodies from their
+        # surface meshes is held to before the volume mesh (M20.40, `counting.whole_model`).
+        "elementLimit": MAX_ELEMENTS,
     }
     # Proximity capture leaves out the gaps narrower than the minimum size (M20.25, ADR-248).
     if sizes.cells_across is not None and sizes.min_size is not None:

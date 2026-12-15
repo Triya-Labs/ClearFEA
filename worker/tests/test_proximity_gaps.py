@@ -182,7 +182,7 @@ def test_a_refusal_over_the_limit_names_proximity_when_it_sized_the_body(
     job.mkdir()
     (job / mesh_engine.MESH_INPUT).write_text(json.dumps({"unit": "mm", "cellsAcross": 1}))
     plain = meshing._engine_failure(outcome, topology, "fineness 5", job)
-    assert plain.cause == "mesh_too_large" and "Make the mesh sizes larger." in str(plain)
+    assert plain.cause == "mesh_too_large" and "To mesh it: make the mesh coarser" in str(plain)
     (job / mesh_engine.PROXIMITY).write_text(
         json.dumps([{"faces": [faces[0], faces[1]], "gap": 2.0 * MM}])
     )
