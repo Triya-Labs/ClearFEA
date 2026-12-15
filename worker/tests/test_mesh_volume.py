@@ -130,7 +130,9 @@ def test_a_coarse_linear_mesh_is_held_to_the_same_limit_and_told_of_quadratic_el
         mesh(model, tmp_path / "mesh", order=1, sizing=Sizing(fineness=1, proximity=False))
     message = refused.value.message
     assert "body 1 holds" in message and "% less than its geometry" in message
-    assert message.endswith("or quadratic elements.")
+    assert message.endswith(
+        "(a curvature angle of 9 degrees or less on round faces), or quadratic elements."
+    )
     made = mesh(model, tmp_path / "quadratic", order=2, sizing=Sizing(fineness=5, proximity=False))
     (row,) = made.result.quality.bodies
     assert row.volume_error is not None and abs(row.volume_error) < 1e-3
@@ -271,6 +273,12 @@ def test_repair_is_not_kept_where_it_takes_a_body_off_its_volume() -> None:
         clean, {**clean, "warnedElements": 1, "volumeOff": True}, False
     )
     assert not kept and "volume" in why
+    # Only the mesh without repair off: the repaired mesh is kept, whatever its warnings, since
+    # the other would be refused.
+    kept, _ = repairing.never_worse(
+        {**clean, "volumeOff": True}, {**clean, "warnedElements": 12, "volumeOff": False}, False
+    )
+    assert kept
     # Both off: the rule of before decides, and the mesh is refused either way.
     kept, _ = repairing.never_worse(
         {**clean, "volumeOff": True}, {**clean, "volumeOff": True}, False

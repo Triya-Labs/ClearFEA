@@ -447,14 +447,17 @@ def never_worse(
     the re-mesh with a finer size (``remesh_kept``), which may trade more warned elements for
     taking the mesh from FAIL to not FAIL. Since M20.39 (ADR-269) a gate may also carry
     ``volumeOff``, whether a body's volume is off its geometry's by more than the limit, which
-    refuses the mesh: a repaired mesh that is off where the mesh without repair is not is never
-    kept, ahead of every other rule. Returns (kept, why not)."""
+    refuses the mesh: where only one of the two is off, the other is kept, ahead of every
+    other rule. Returns (kept, why not)."""
     order = ("pass", "warn", "fail")
-    if automatic.get("volumeOff") and not without.get("volumeOff"):
-        return False, (
-            "a body's volume differs from the geometry's by more than the limit, where the mesh "
-            "without repair holds it"
-        )
+    if bool(automatic.get("volumeOff")) != bool(without.get("volumeOff")):
+        # One of the two is refused whatever its elements: the other is the mesh to keep.
+        if automatic.get("volumeOff"):
+            return False, (
+                "a body's volume differs from the geometry's by more than the limit, where the "
+                "mesh without repair holds it"
+            )
+        return True, ""
     f0, w0 = int(without["failedElements"]), int(without["warnedElements"])
     f1, w1 = int(automatic["failedElements"]), int(automatic["warnedElements"])
     v0, v1 = order.index(str(without["verdict"])), order.index(str(automatic["verdict"]))

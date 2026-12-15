@@ -36,11 +36,27 @@ VOLUME_LIMIT = 0.005
 #: 10-node tetrahedron's a cubic and a 20-node hexahedron's of degree 5 in each direction.
 RULES = {4: "Gauss1", 5: "Gauss3", 11: "Gauss3", 17: "Gauss5"}
 
+#: Integration points measured at once (`body_volumes`): about 72 MB of Jacobians.
+POINTS_PER_SLICE = 1_000_000
+
+#: The largest curvature angle, in whole degrees, at which straight edges on a round section
+#: lose no more than `VOLUME_LIMIT` of it: 1 - sin t / t, about t^2 / 6, so t = sqrt(6 x limit).
+LINEAR_ANGLE = math.floor(math.degrees(math.sqrt(6 * VOLUME_LIMIT)))
+
 
 def body_volumes(gmsh: ModuleType) -> dict[int, float]:
     """Each body's volume as its mesh in the Gmsh session holds it, in the model's units cubed:
     the sum over its elements of the Jacobian determinant integrated over the element, signed, so
-    an element turned inside out takes its volume away and two that overlap count twice."""
+    an element turned inside out takes its volume away and two that overlap count twice.
+
+    The Jacobians are made here from the element type's basis gradients and the nodes, a slice of
+    `POINTS_PER_SLICE` integration points at a time: Gmsh's own `getJacobians` returns every
+    point's Jacobian, coordinates and determinant at once, about 5 kB per 20-node hexahedron."""
+    tags, coords, _ = gmsh.model.mesh.getNodes()
+    tags = np.asarray(tags, dtype=np.int64)
+    xyz = np.asarray(coords, dtype=np.float64).reshape(-1, 3)
+    order = np.argsort(tags)
+    tags, xyz = tags[order], xyz[order]
     volumes: dict[int, float] = {}
     for _, body in sorted(gmsh.model.getEntities(3)):
         total = 0.0
@@ -49,10 +65,17 @@ def body_volumes(gmsh: ModuleType) -> dict[int, float]:
             if kind not in RULES:
                 raise ValueError(f"body {body} holds elements of Gmsh type {kind}")
             points, weights = gmsh.model.mesh.getIntegrationPoints(kind, RULES[kind])
-            _, determinants, _ = gmsh.model.mesh.getJacobians(kind, points, tag=body)
+            _, grads, _ = gmsh.model.mesh.getBasisFunctions(kind, points, "GradLagrange")
             w = np.asarray(weights, dtype=np.float64)
-            det = np.asarray(determinants, dtype=np.float64).reshape(-1, len(w))
-            total += float((det @ w).sum())
+            # Point, node, derivative along each reference direction.
+            gradients = np.asarray(grads, dtype=np.float64).reshape(len(w), -1, 3)
+            _, nodes = gmsh.model.mesh.getElementsByType(kind, body)
+            nodes = np.asarray(nodes, dtype=np.int64).reshape(-1, gradients.shape[1])
+            step = max(1, POINTS_PER_SLICE // len(w))
+            for start in range(0, len(nodes), step):
+                x = xyz[np.searchsorted(tags, nodes[start : start + step])]
+                jacobians = np.einsum("enj,pnk->epjk", x, gradients)
+                total += float((np.linalg.det(jacobians) @ w).sum())
         volumes[int(body)] = total
     return volumes
 
@@ -139,7 +162,12 @@ def refusal(
         + ("which linear elements are" if linear else "quadratic elements that could not be curved")
         + "). Make the mesh finer there: a local size of about the wall's thickness on the body "
         "or on the faces of its thin walls, or a smaller mesh size or curvature angle"
-        + (", or quadratic elements." if linear else ".")
+        + (
+            f" (a curvature angle of {LINEAR_ANGLE} degrees or less on round faces), or "
+            "quadratic elements."
+            if linear
+            else "."
+        )
     )
     for r in off:
         proximity = r.get("proximity")
