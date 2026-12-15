@@ -58,7 +58,13 @@ def mesh(model: tuple[Path, Topology], out: Path, **kwargs: Any) -> Any:
     step, topology = model
     kwargs.setdefault("sizing", Sizing(proximity=False))
     return meshing.mesh_preparation(
-        step, topology, out, scaling=1.0, unit="mm", size=None, order=kwargs.pop("order", 2),
+        step,
+        topology,
+        out,
+        scaling=1.0,
+        unit="mm",
+        size=None,
+        order=kwargs.pop("order", 2),
         **kwargs,
     )
 
@@ -96,12 +102,16 @@ def test_a_tube_whose_wall_the_mesh_holds_is_kept_with_its_difference(tmp_path: 
     the block to within a millionth; the summary says how far each body is, and the log the
     largest difference."""
     events: list[dict[str, Any]] = []
-    made = mesh(imported(tmp_path, tube(1.0, beside=True)), tmp_path / "mesh", on_event=events.append)
+    made = mesh(
+        imported(tmp_path, tube(1.0, beside=True)), tmp_path / "mesh", on_event=events.append
+    )
     rows = made.result.quality.bodies
     assert [b.tag for b in rows] == [1, 2]
     assert all(b.volume_error is not None and abs(b.volume_error) < 1e-6 for b in rows)
     lines = [e["text"] for e in events if e.get("event") == "log"]
-    assert any(t.startswith("Mesh volume against the geometry's: the largest difference") for t in lines)
+    assert any(
+        t.startswith("Mesh volume against the geometry's: the largest difference") for t in lines
+    )
 
 
 def test_a_coarse_linear_mesh_is_held_to_the_same_limit_and_told_of_quadratic_elements(
@@ -149,8 +159,14 @@ def _one_element(kind: int, nodes: list[tuple[float, float, float]]) -> float:
 def test_a_curved_quadratic_tetrahedron_counts_as_it_is_curved() -> None:
     corners = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)]
     # Gmsh's mid-edge order: 0-1, 1-2, 2-0, 3-0, 3-2, 3-1; the 1-2 edge bowed outwards.
-    mids = [(0.5, 0.0, 0.0), (0.6, 0.6, 0.0), (0.0, 0.5, 0.0), (0.0, 0.0, 0.5), (0.0, 0.5, 0.5),
-            (0.5, 0.0, 0.5)]
+    mids = [
+        (0.5, 0.0, 0.0),
+        (0.6, 0.6, 0.0),
+        (0.0, 0.5, 0.0),
+        (0.0, 0.0, 0.5),
+        (0.0, 0.5, 0.5),
+        (0.5, 0.0, 0.5),
+    ]
     straight = _one_element(11, corners + [(0.5, 0.0, 0.0), (0.5, 0.5, 0.0), *mids[2:]])
     assert straight == pytest.approx(1 / 6, rel=1e-12)
     # The mid-edge node of the edge 1-2 moved outwards by (0.1, 0.1, 0).
@@ -159,12 +175,32 @@ def test_a_curved_quadratic_tetrahedron_counts_as_it_is_curved() -> None:
 
 
 def test_a_curved_quadratic_hexahedron_counts_as_it_is_curved() -> None:
-    corners = [(-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1), (-1, -1, 1), (1, -1, 1),
-               (1, 1, 1), (-1, 1, 1)]
+    corners = [
+        (-1, -1, -1),
+        (1, -1, -1),
+        (1, 1, -1),
+        (-1, 1, -1),
+        (-1, -1, 1),
+        (1, -1, 1),
+        (1, 1, 1),
+        (-1, 1, 1),
+    ]
     # Gmsh's mid-edge order of a 20-node hexahedron: 0-1, 0-3, 0-4, 1-2, 1-5, 2-3, 2-6, 3-7, 4-5,
     # 4-7, 5-6, 6-7.
-    edges = [(0, 1), (0, 3), (0, 4), (1, 2), (1, 5), (2, 3), (2, 6), (3, 7), (4, 5), (4, 7),
-             (5, 6), (6, 7)]
+    edges = [
+        (0, 1),
+        (0, 3),
+        (0, 4),
+        (1, 2),
+        (1, 5),
+        (2, 3),
+        (2, 6),
+        (3, 7),
+        (4, 5),
+        (4, 7),
+        (5, 6),
+        (6, 7),
+    ]
     mid = [
         tuple((a + b) / 2 for a, b in zip(corners[i], corners[j], strict=True)) for i, j in edges
     ]
@@ -187,9 +223,15 @@ def test_each_difference_is_against_the_body_s_own_geometry() -> None:
 
 @pytest.mark.parametrize(
     ("error", "held"),
-    [(0.0, False), (volumes.VOLUME_LIMIT, False), (-volumes.VOLUME_LIMIT, False),
-     (volumes.VOLUME_LIMIT * 1.001, True), (-volumes.VOLUME_LIMIT * 1.001, True), (0.29, True),
-     (math.nan, True)],
+    [
+        (0.0, False),
+        (volumes.VOLUME_LIMIT, False),
+        (-volumes.VOLUME_LIMIT, False),
+        (volumes.VOLUME_LIMIT * 1.001, True),
+        (-volumes.VOLUME_LIMIT * 1.001, True),
+        (0.29, True),
+        (math.nan, True),
+    ],
 )
 def test_a_body_is_held_only_beyond_the_limit(error: float, held: bool) -> None:
     rows = [{"tag": 1, "volumeError": error}, {"tag": 2}]
@@ -205,7 +247,11 @@ def test_the_refusal_says_which_body_by_how_much_and_what_to_do() -> None:
     rows = [
         {"tag": 3, "volumeError": 0.288},
         {"tag": 4, "volumeError": 1e-7},
-        {"tag": 7, "volumeError": -0.012, "proximity": {"code": "proximity_off", "text": "Proximity capture off: why."}},
+        {
+            "tag": 7,
+            "volumeError": -0.012,
+            "proximity": {"code": "proximity_off", "text": "Proximity capture off: why."},
+        },
     ]
     failure = volumes.refusal(rows, {3: "Tube"}, 2)
     assert failure is not None and failure.cause == "mesh_volume_off"
@@ -217,10 +263,16 @@ def test_the_refusal_says_which_body_by_how_much_and_what_to_do() -> None:
 
 def test_repair_is_not_kept_where_it_takes_a_body_off_its_volume() -> None:
     clean = {"verdict": "warn", "failedElements": 0, "warnedElements": 9}
-    kept, _ = repairing.never_worse({**clean, "volumeOff": False}, {**clean, "volumeOff": False}, False)
+    kept, _ = repairing.never_worse(
+        {**clean, "volumeOff": False}, {**clean, "volumeOff": False}, False
+    )
     assert kept
-    kept, why = repairing.never_worse(clean, {**clean, "warnedElements": 1, "volumeOff": True}, False)
+    kept, why = repairing.never_worse(
+        clean, {**clean, "warnedElements": 1, "volumeOff": True}, False
+    )
     assert not kept and "volume" in why
     # Both off: the rule of before decides, and the mesh is refused either way.
-    kept, _ = repairing.never_worse({**clean, "volumeOff": True}, {**clean, "volumeOff": True}, False)
+    kept, _ = repairing.never_worse(
+        {**clean, "volumeOff": True}, {**clean, "volumeOff": True}, False
+    )
     assert kept

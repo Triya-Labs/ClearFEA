@@ -219,15 +219,6 @@ def finish(job_dir: Path) -> dict[str, Any]:
         volume_errors = volumes.differences(
             volumes.body_volumes(gmsh), {b.tag: b.volume for b in reference.bodies}
         )
-        if unmeasured := sorted(t for t, e in volume_errors.items() if not math.isfinite(e)):
-            raise MeshFailure(
-                "platform_fault",
-                "volume_unmeasured",
-                f"The volume of {'body' if len(unmeasured) == 1 else 'bodies'} "
-                f"{', '.join(map(str, unmeasured))} could not be measured against the geometry's. "
-                "This is a fault in ClearFEA, not in your geometry or settings; the mesh uses no "
-                "solver time. Try again later.",
-            )
         emit(
             "log",
             level="info",
@@ -257,10 +248,19 @@ def finish(job_dir: Path) -> dict[str, Any]:
         {
             **row,
             "warnedElements": warned.get(row["tag"], 0),
-            "volumeError": volume_errors[row["tag"]],
+            "volumeError": volume_errors.get(row["tag"], math.nan),
         }
         for row in sweeping.body_rows(mesh, sweeping.read_record(job_dir))
     ]
+    if unmeasured := [b["tag"] for b in bodies if not math.isfinite(b["volumeError"])]:
+        raise MeshFailure(
+            "platform_fault",
+            "volume_unmeasured",
+            f"The volume of {'body' if len(unmeasured) == 1 else 'bodies'} "
+            f"{', '.join(map(str, unmeasured))} could not be measured against the geometry's. "
+            "This is a fault in ClearFEA, not in your geometry or settings; the mesh uses no "
+            "solver time. Try again later.",
+        )
     summary = summary.model_copy(update={"bodies": [MeshBody.model_validate(b) for b in bodies]})
     if line := sweeping.summary_line(bodies):
         emit("log", level="info", text=line)

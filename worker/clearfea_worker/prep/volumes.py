@@ -29,7 +29,7 @@ from ..meshing.mesher import MeshFailure
 #: geometry's, that a finished mesh may have (ADR-269). Chosen from the measured differences of
 #: every mesh of the verification cases, the examples, the engine corpus, the pilot models, the
 #: families of generated parts and the files from outside the project.
-VOLUME_LIMIT = 0.01
+VOLUME_LIMIT = 0.005
 
 #: Gmsh's integration rule for each volume element type: exact for its Jacobian determinant. A
 #: 4-node tetrahedron's is constant, an 8-node hexahedron's of degree 2 in each direction, a
