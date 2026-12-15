@@ -2,7 +2,7 @@
 
 Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, on a machine of 4 processors, 4 parts side by side (`python -m harness.families --set standard`), the import stopped at 120 s and the mesh at 300 s. Rows written again since, one by one, are as their own pull requests ran them. `baseline.json` beside this file holds the same rows for the machine, and `python -m harness.robustness` holds a run to them (`docs/VERIFICATION.md`, "The baselines of the families and the outside files").
 
-351 parts: 333 imported, 295 meshed (verdicts: pass 188, warn 94, fail 13); 294 as expected, 7 known limit, 50 NOT as expected; 8517 s in the jobs
+351 parts: 333 imported, 295 meshed (verdicts: pass 188, warn 94, fail 13); 294 as expected, 7 known limit, 50 NOT as expected; 8538 s in the jobs
 
 ## By sweep
 
@@ -118,14 +118,14 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | wall-rib-0.0001 | meshed | meshed, warn | 1 / 11 / 24 | 201,051 | warn (0 / 149121) |  | 3.6 |  | 36.2 |  | as expected |
 | small-hole-10mm-0.1 | meshed | meshed, pass | 1 / 7 / 15 | 25,219 | pass (0 / 0) |  | 3.4 |  | 4.2 |  | as expected |
 | small-hole-10mm-0.0147 | meshed | meshed, pass | 1 / 7 / 15 | 73,346 | pass (0 / 0) |  | 4.0 |  | 8.8 |  | as expected |
-| small-hole-10mm-0.00215 | meshed | meshed, fail | 1 / 7 / 15 | 126,763 | fail (20 / 32) |  | 4.4 |  | 15.4 |  | **NOT as expected** |
+| small-hole-10mm-0.00215 | meshed | meshed, fail | 1 / 7 / 15 | 126,763 | fail (20 / 31) |  | 6.1 |  | 18.4 |  | **NOT as expected** |
 | small-hole-10mm-0.000316 | meshed | mesh refused: mesher_failed | 1 / 7 / 15 |  |  |  | 3.8 |  | 283.0 |  | **NOT as expected** |
 | small-hole-10mm-4.64e-05 | meshed | mesh time limit | 1 / 7 / 15 |  |  |  | 3.3 |  | 300.1 |  | **NOT as expected** |
 | small-hole-10mm-6.81e-06 | meshed | mesh refused: mesher_failed | 1 / 7 / 15 |  |  | invalid_shape | 4.2 |  | 10.0 |  | **NOT as expected** |
 | small-hole-10mm-1e-06 | meshed | mesh refused: mesher_failed | 1 / 7 / 15 |  |  | invalid_shape | 3.4 |  | 7.5 |  | **NOT as expected** |
 | small-hole-1m-0.1 | meshed | meshed, pass | 1 / 7 / 15 | 25,077 | pass (0 / 0) |  | 3.2 |  | 4.2 |  | as expected |
 | small-hole-1m-0.0147 | meshed | meshed, warn | 1 / 7 / 15 | 78,706 | warn (0 / 1) |  | 3.6 |  | 8.9 |  | as expected |
-| small-hole-1m-0.00215 | meshed | meshed, fail | 1 / 7 / 15 | 123,771 | fail (14 / 24) |  | 4.3 |  | 14.3 |  | **NOT as expected** |
+| small-hole-1m-0.00215 | meshed | meshed, fail | 1 / 7 / 15 | 123,771 | fail (14 / 23) |  | 6.6 |  | 18.5 |  | **NOT as expected** |
 | small-hole-1m-0.000316 | meshed | meshed, warn | 1 / 7 / 15 | 939,640 | warn (0 / 7065) |  | 3.3 |  | 230.0 |  | as expected |
 | small-hole-1m-4.64e-05 | meshed | mesh time limit | 1 / 7 / 15 |  |  |  | 3.2 |  | 300.2 |  | **NOT as expected** |
 | small-hole-1m-6.81e-06 | meshed | mesh time limit | 1 / 7 / 15 |  |  |  | 3.5 |  | 300.2 |  | **NOT as expected** |
@@ -139,11 +139,11 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | small-fillet-10mm-1e-06 | meshed | meshed, fail | 1 / 7 / 15 | 42,199 | fail (2 / 660) | invalid_shape | 3.3 |  | 6.0 |  | **NOT as expected** |
 | small-fillet-1m-0.1 | meshed | meshed, pass | 1 / 7 / 15 | 24,921 | pass (0 / 0) |  | 3.2 |  | 4.2 |  | as expected |
 | small-fillet-1m-0.0147 | meshed | meshed, pass | 1 / 7 / 15 | 28,432 | pass (0 / 0) |  | 3.3 |  | 4.3 |  | as expected |
-| small-fillet-1m-0.00215 | meshed | meshed, warn | 1 / 7 / 15 | 45,376 | warn (0 / 10) |  | 3.7 |  | 6.4 |  | as expected |
+| small-fillet-1m-0.00215 | meshed | meshed, warn | 1 / 7 / 15 | 45,376 | warn (0 / 9) |  | 5.7 |  | 8.0 |  | as expected |
 | small-fillet-1m-0.000316 | meshed | meshed, fail | 1 / 7 / 15 | 42,225 | fail (4 / 629) |  | 3.1 |  | 6.1 |  | **NOT as expected** |
-| small-fillet-1m-4.64e-05 | meshed | meshed, fail | 1 / 7 / 15 | 41,720 | fail (4 / 652) |  | 3.5 |  | 6.2 |  | **NOT as expected** |
-| small-fillet-1m-6.81e-06 | meshed | meshed, fail | 1 / 7 / 15 | 41,790 | fail (2 / 670) |  | 3.4 |  | 6.4 |  | **NOT as expected** |
-| small-fillet-1m-1e-06 | meshed | meshed, fail | 1 / 7 / 15 | 41,920 | fail (7 / 656) |  | 3.5 |  | 6.2 |  | **NOT as expected** |
+| small-fillet-1m-4.64e-05 | meshed | meshed, fail | 1 / 7 / 15 | 41,720 | fail (3 / 653) |  | 5.0 |  | 8.1 |  | **NOT as expected** |
+| small-fillet-1m-6.81e-06 | meshed | meshed, fail | 1 / 7 / 15 | 41,790 | fail (1 / 671) |  | 5.1 |  | 7.7 |  | **NOT as expected** |
+| small-fillet-1m-1e-06 | meshed | meshed, fail | 1 / 7 / 15 | 41,920 | fail (5 / 658) |  | 4.9 |  | 7.5 |  | **NOT as expected** |
 | small-chamfer-10mm-0.1 | meshed | meshed, pass | 1 / 7 / 15 | 24,478 | pass (0 / 0) |  | 3.6 |  | 3.9 |  | as expected |
 | small-chamfer-10mm-0.0147 | meshed | meshed, pass | 1 / 7 / 15 | 25,388 | pass (0 / 0) |  | 3.5 |  | 4.0 |  | as expected |
 | small-chamfer-10mm-0.00215 | meshed | meshed, warn | 1 / 7 / 15 | 25,100 | warn (0 / 37) |  | 3.3 |  | 4.4 |  | as expected |
@@ -381,7 +381,7 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | sweeps-in-metres-thin-flange | meshed | meshed, pass; fewer elements through the thickness than asked | 1 / 8 / 18 | 1,107 | pass (0 / 0) |  | 4.6 |  | 3.7 |  | **NOT as expected** |
 | steps-split-through-a-hole | meshed | meshed, pass | 1 / 7 / 15 | 24,767 | pass (0 / 0) |  | 4.5 | 8.7 | 5.1 |  | as expected |
 | steps-split-through-a-hole-one-side-kept | meshed | meshed, pass | 1 / 7 / 15 | 23,684 | pass (0 / 0) |  | 3.9 | 7.2 | 4.7 |  | as expected |
-| steps-split-tangent-to-a-hole | meshed | meshed, warn | 1 / 7 / 15 | 24,791 | warn (0 / 4) |  | 3.9 | 7.8 | 5.4 |  | as expected |
+| steps-split-tangent-to-a-hole | meshed | meshed, warn | 1 / 7 / 15 | 24,791 | warn (0 / 4) |  | 3.4 | 6.0 | 4.5 |  | as expected |
 | steps-split-past-the-part | prepare refused: step_failed | prepare refused: step_failed | 1 / 7 / 15 |  |  |  | 4.1 | 3.4 |  |  | as expected |
 | steps-split-tangent-to-a-fillet | meshed | meshed, warn | 1 / 9 / 21 | 9,974 | warn (0 / 2) |  | 3.7 | 7.7 | 3.5 |  | as expected |
 | steps-split-touching-a-fillet | prepare refused: step_failed | prepare refused: step_failed | 1 / 7 / 15 |  |  |  | 3.7 | 3.8 |  |  | as expected |
