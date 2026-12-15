@@ -62,7 +62,7 @@ from ..meshing.mesher import (
 from ..spec.geometry_schema import Topology
 from ..spec.simulation_schema import MeshResult
 from ..units import from_si
-from . import allow, child, counting, importing, repairing
+from . import allow, child, counting, importing, repairing, volumes
 from .counting import WHOLE_MODEL
 from .finish import document
 from .mesh_engine import MESH_INPUT, MISMATCH, PROXIMITY, REFUSED
@@ -1098,9 +1098,23 @@ def mesh_preparation(
         without = _mesh(alone, reference, size_text, OFF, on_event, stopped)
         result = _never_worse(result, without, out_dir, alone / "files", on_event)
         shutil.rmtree(alone, ignore_errors=True)
+    # Each body's mesh against its geometry (M20.39, ADR-269): a mesh that does not hold its
+    # bodies is refused, however good its elements, after the never-worse choice above.
+    if refused := volumes.refusal(
+        _rows(result), {b.tag: b.name for b in reference.bodies if b.name}, order
+    ):
+        raise refused
     return MeshOutput(
         result, out_dir / "mesh.bin", out_dir / "display.bin", out_dir / "quality.bin"
     )
+
+
+def _rows(result: MeshResult) -> list[dict[str, Any]]:
+    """The mesh summary's body rows as JSON."""
+    return [
+        b.model_dump(mode="json", by_alias=True, exclude_none=True)
+        for b in result.quality.bodies or []
+    ]
 
 
 def _gate(result: MeshResult) -> dict[str, Any]:
@@ -1111,6 +1125,12 @@ def _gate(result: MeshResult) -> dict[str, Any]:
         "failedElements": gate.failed_elements,
         "warnedElements": gate.warned_elements,
     }
+
+
+def _judged(result: MeshResult) -> dict[str, Any]:
+    """What the never-worse rule weighs: the gate, and whether a body's mesh is off its
+    geometry's volume, which refuses the mesh (M20.39, ADR-269)."""
+    return {**_gate(result), "volumeOff": bool(volumes.off_limit(_rows(result)))}
 
 
 def _never_worse(
@@ -1126,7 +1146,7 @@ def _never_worse(
     remesh_kept = any(
         o["name"] == "finer_remesh" and o["kept"] for o in record.get("operators") or []
     )
-    kept, why = repairing.never_worse(_gate(without), _gate(repaired), remesh_kept)
+    kept, why = repairing.never_worse(_judged(without), _judged(repaired), remesh_kept)
     if kept:
         text = "Repair kept: the repaired mesh is never worse by the quality gate"
         chosen = repaired

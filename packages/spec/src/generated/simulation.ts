@@ -1736,6 +1736,10 @@ export interface MeshBody {
    */
   warnedElements?: number;
   /**
+   * How far the body's meshed volume is from its geometry's: (meshed - geometry) / geometry, the meshed volume being its elements' own, curved edges included (M20.39, ADR-269). A mesh job refuses a mesh with a body more than 0.5 percent off. Absent for meshes made before M20.39.
+   */
+  volumeError?: number;
+  /**
    * Why a body that asked for hexahedra got tetrahedra; absent for a swept body and for a body that asked for none.
    */
   reason?: {

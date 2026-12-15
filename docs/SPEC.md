@@ -518,6 +518,7 @@ A mesh job that cannot finish says which body, face or edge stopped it, highligh
 | Bodies crossing each other | The crossing bodies named; they are left out, never meshed through | Fix interferences (3.2); suppress |
 | The mesher itself crashed | The job is contained: the crashed step is reported for the body it was on, and the rest of the model is kept where possible | Retry; report |
 | Elements fail the quality gate after repair | Count and location; "isolate failed elements" | Refine there; change method; accept is not offered for FAIL rows |
+| A body's mesh does not hold the body's volume (ADR-269) | The body, how much more or less its mesh holds than its geometry, and the limit; the mesh is refused, not kept | A local size of about a thin wall's thickness; a smaller size or curvature angle; quadratic elements |
 
 Nothing fails silently and nothing is silently replaced: when a body falls back from hex to tetrahedra, or a repair operator changes elements, the mesh report and the PDF report say so.
 
@@ -608,6 +609,7 @@ The thresholds are those of 4.3. The verdict of a mesh is PASS, WARN or FAIL; it
 |---|---|
 | Metrics | Element Quality in Ansys's definition, SICN, gamma, aspect ratio, skewness for tetrahedra, scaled Jacobian and Jacobian ratio, each with a histogram and the 25 worst elements, which can be located in the viewer |
 | Curving | Second-order tetrahedra are curved onto the CAD, then checked. An element that would fail only because it was curved gets straight edges again, within a stated limit on how far a boundary mid-side node may move (a fifth of its edge or 0.5 percent of the body's diagonal); the count is reported |
+| Volume | Each body's meshed volume, its elements' own with their curved edges, is measured against the body's volume in the geometry. A body more than 0.5 percent off refuses the mesh (ADR-269): elements that cross a thin wall, or straight edges on a curved face too coarse for them, give a wrong answer whatever their quality. Each body's difference is in the mesh summary |
 | Repair, when set to Automatic | Runs between the linear mesh and the quadratic step, on the patches around failing tetrahedra only: local surgery first (collapse a short boundary edge, snap a node, peel a flat element), then a re-mesh of the patch with the surface frozen, then one re-mesh with a finer local size. Each operator runs under a time budget, and an overrun or a crash means "no change" |
 | Never worse | A patch result is kept only if it leaves no more failing-or-warned elements than before. The one stated exception is the last operator, which may trade more warned elements for taking the mesh from FAIL to not FAIL, and says how many |
 | Scope | Tetrahedra of volume meshes only. Swept hexahedra are held to their own gate (4.10). Faces between bodies and bonded faces are not moved |

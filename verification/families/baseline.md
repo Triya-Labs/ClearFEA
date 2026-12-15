@@ -2,7 +2,7 @@
 
 Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, on a machine of 4 processors, 4 parts side by side (`python -m harness.families --set standard`), the import stopped at 120 s and the mesh at 300 s. Rows written again since, one by one, are as their own pull requests ran them. `baseline.json` beside this file holds the same rows for the machine, and `python -m harness.robustness` holds a run to them (`docs/VERIFICATION.md`, "The baselines of the families and the outside files").
 
-351 parts: 333 imported, 295 meshed (verdicts: pass 189, warn 93, fail 13); 292 as expected, 7 known limit, 52 NOT as expected; 10111 s in the jobs
+351 parts: 333 imported, 293 meshed (verdicts: pass 189, warn 91, fail 13); 292 as expected, 7 known limit, 52 NOT as expected; 10080 s in the jobs
 
 ## By sweep
 
@@ -10,7 +10,7 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, o
 |---|---|---|---|---|---|---|---|---|
 | wall | plate | 7 | 7 | 4 | 1 / 3 / 0 | 4 | 0 | 3 |
 | wall | shelled-box | 7 | 7 | 7 | 3 / 4 / 0 | 7 | 0 | 0 |
-| wall | tube | 7 | 7 | 5 | 1 / 4 / 0 | 3 | 0 | 4 |
+| wall | tube | 7 | 7 | 3 | 1 / 2 / 0 | 3 | 0 | 4 |
 | wall | rib | 7 | 7 | 7 | 2 / 5 / 0 | 7 | 0 | 0 |
 | small | hole-10mm | 7 | 7 | 3 | 2 / 0 / 1 | 2 | 0 | 5 |
 | small | hole-1m | 7 | 7 | 4 | 1 / 2 / 1 | 3 | 0 | 4 |
@@ -59,7 +59,7 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, o
 | damaged | plate | 8 | 2 | 2 | 1 / 1 / 0 | 8 | 0 | 0 |
 | damaged | holed-block | 8 | 2 | 2 | 2 / 0 / 0 | 8 | 0 | 0 |
 | damaged | two-blocks | 8 | 3 | 3 | 2 / 1 / 0 | 8 | 0 | 0 |
-| all |  | 351 | 333 | 295 | 189 / 93 / 13 | 292 | 7 | 52 |
+| all |  | 351 | 333 | 293 | 189 / 91 / 13 | 292 | 7 | 52 |
 
 ## What is held as it is today
 
@@ -80,8 +80,8 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, o
 | **NOT as expected** | sweeps | meshed, pass; not swept | 2 | sweeps-star-82.7, sweeps-star-200 |
 | **NOT as expected** | together | meshed, pass; imprint differs; crossing bodies differ | 1 | together-overlap-0.0005 |
 | **NOT as expected** | wall | mesh time limit | 3 | wall-plate-0.001, wall-plate-0.000316, wall-plate-0.0001 |
+| **NOT as expected** | wall | mesh refused: mesh_volume_off | 2 | wall-tube-0.00316, wall-tube-0.001 |
 | **NOT as expected** | wall | mesh refused: mesher_failed | 2 | wall-tube-0.000316, wall-tube-0.0001 |
-| **NOT as expected** | wall | meshed, warn; mesh volume off | 2 | wall-tube-0.00316, wall-tube-0.001 |
 | known limit | sharp | mesh refused: sharp_tip | 6 | sharp-cone-20, sharp-cone-10, sharp-cone-5, sharp-cone-2, sharp-drill-point-45, sharp-drill-point-20 |
 | known limit | units | mesh refused: mesher_failed | 1 | units-confirmed-m-as-mm |
 
@@ -106,8 +106,8 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49207395739, o
 | wall-tube-0.1 | meshed | meshed, pass | 1 / 4 / 6 | 11,078 | pass (0 / 0) |  | 3.1 |  | 2.9 |  | as expected |
 | wall-tube-0.0316 | meshed | meshed, warn | 1 / 4 / 6 | 22,693 | warn (0 / 1) |  | 2.6 |  | 4.6 |  | as expected |
 | wall-tube-0.01 | meshed | meshed, warn | 1 / 4 / 6 | 217,094 | warn (0 / 6) |  | 2.7 |  | 43.0 |  | as expected |
-| wall-tube-0.00316 | meshed | meshed, warn; mesh volume off | 1 / 4 / 6 | 7,929 | warn (0 / 7495) |  | 3.4 |  | 210.5 |  | **NOT as expected** |
-| wall-tube-0.001 | meshed | meshed, warn; mesh volume off | 1 / 4 / 6 | 7,851 | warn (0 / 7851) |  | 3.4 |  | 287.3 |  | **NOT as expected** |
+| wall-tube-0.00316 | meshed | mesh refused: mesh_volume_off | 1 / 4 / 6 |  |  |  | 3.0 |  | 202.1 |  | **NOT as expected** |
+| wall-tube-0.001 | meshed | mesh refused: mesh_volume_off | 1 / 4 / 6 |  |  |  | 3.1 |  | 264.9 |  | **NOT as expected** |
 | wall-tube-0.000316 | meshed | mesh refused: mesher_failed | 1 / 4 / 6 |  |  |  | 3.3 |  | 263.2 |  | **NOT as expected** |
 | wall-tube-0.0001 | meshed | mesh refused: mesher_failed | 1 / 4 / 6 |  |  |  | 3.4 |  | 291.9 |  | **NOT as expected** |
 | wall-rib-0.1 | meshed | meshed, pass | 1 / 11 / 24 | 12,226 | pass (0 / 0) |  | 3.1 |  | 2.8 |  | as expected |

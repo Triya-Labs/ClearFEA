@@ -387,17 +387,19 @@ def test_a_hard_size_holds_against_curvature_and_a_soft_one_does_not(
     tag = hole(topology)
     rim = next(e.tag for e in topology.edges or [] if tag in e.faces)
     base = Sizing(curvature=True, proximity=False)
-    size = 8 * MM  # coarser than the 18-degree arcs (about 3.1 mm) curvature makes on the hole
+    # Coarser than the 18-degree arcs (about 3.1 mm) curvature makes on the hole, and fine enough
+    # that the hole's linear polygon keeps the block's volume in ADR-269's limit (8 mm: 0.50 %).
+    size = 6 * MM
     soft = made(
         block,
         tmp_path / "soft",
         size=10 * MM,
         sizing=base,
-        local=(LocalSize("faces", (tag,), size, "8 mm"),),
+        local=(LocalSize("faces", (tag,), size, "6 mm"),),
     )
     hard = made(
         block, tmp_path / "hard", size=10 * MM, sizing=base,
-        local=(LocalSize("faces", (tag,), size, "8 mm", hard=True),),
+        local=(LocalSize("faces", (tag,), size, "6 mm", hard=True),),
     )  # fmt: skip
     circumference = math.pi * 20 * MM
     # The rim's nodes, quadratic or not: a closed edge of n segments has n nodes (order 1).
