@@ -406,19 +406,32 @@ def test_statistics_histogram_and_worst_elements() -> None:
 # ---- the curving rule ----------------------------------------------------------------------------
 
 
-def curved_model(gmsh: Any, d: float, *, boundary: bool, large: bool) -> list[int]:
-    """The flat quadratic tetrahedron with its moved node; the face holding that node is on the
-    boundary when ``boundary``, and a far element makes the body's diagonal about 170 when
-    ``large`` (so a fifth of the edge, 0.283, is the smaller limit), else about 1.42 (0.5 % of it,
-    0.0071)."""
+#: The faces of a quadratic tetrahedron as Gmsh's 6-node triangles: corners, then the mid-side
+#: nodes of their edges.
+TET10_FACES = ((0, 1, 2, 4, 5, 6), (0, 1, 3, 4, 9, 7), (1, 2, 3, 5, 8, 9), (0, 2, 3, 6, 8, 7))
+
+
+def curved_model(
+    gmsh: Any, d: float, *, boundary: bool, large: bool, every: bool = True
+) -> list[int]:
+    """The flat quadratic tetrahedron with its moved node; when ``boundary``, every face is on the
+    boundary (a lone element: no mid-side node is off the model, so nothing can be bent with the
+    wall, M20.41), or with ``every`` False only the face holding that node; a far element makes
+    the body's diagonal about 170 when ``large`` (so a fifth of the edge, 0.283, is the smaller
+    limit), else about 1.42 (0.5 % of it, 0.0071)."""
     elements = [flat_tet10(d)]
     if large:
         elements.append(quadratic([(p[0] + 99, p[1] + 99, p[2] + 99) for p in RIGHT], TET10_EDGES))
     nodes = add_body(gmsh, 1, TET10, elements)
     if boundary:
         gmsh.model.addDiscreteEntity(2, 1)
-        corner_face = [nodes[i] for i in (0, 1, 2, 4, 5, 6)]
-        gmsh.model.mesh.addElementsByType(1, TRIANGLE6, [100], corner_face)
+        faces = TET10_FACES if every else TET10_FACES[:1]
+        gmsh.model.mesh.addElementsByType(
+            1,
+            TRIANGLE6,
+            list(range(100, 100 + len(faces))),
+            [nodes[i] for face in faces for i in face],
+        )
     return nodes
 
 
@@ -437,6 +450,7 @@ def test_an_element_that_fails_only_when_curved_gets_straight_edges(gmsh: Any) -
     assert total == 2
     assert record == {
         "curved": 1,
+        "bent": 0,
         "straightened": 1,
         "overLimit": 0,
         "largestBoundaryMove": pytest.approx(0.09),
@@ -448,7 +462,13 @@ def test_an_element_that_fails_only_when_curved_gets_straight_edges(gmsh: Any) -
 def test_a_boundary_node_moves_no_farther_than_allowed(gmsh: Any) -> None:
     nodes = curved_model(gmsh, 0.09, boundary=True, large=False)
     record, _ = curving.straighten_failing(gmsh)
-    assert record == {"curved": 1, "straightened": 0, "overLimit": 1, "largestBoundaryMove": 0.0}
+    assert record == {
+        "curved": 1,
+        "bent": 0,
+        "straightened": 0,
+        "overLimit": 1,
+        "largestBoundaryMove": 0.0,
+    }
     assert node_position(gmsh, nodes[5]) == pytest.approx([0.5, 0.5, 0.09])
     # So the element keeps its curved edges and the gate fails it. Its corners
     # make a flat tetrahedron, which the skewness row also counts.
