@@ -177,6 +177,9 @@ def unless_meshed_again(
 
     def verify_suggestion(err: Exception, *args: Any, **kwargs: Any) -> Exception:
         rows = list(getattr(err, "rows", None) or [])
+        if rows and rows[0].get(WHOLE_MODEL):
+            # No one body's sizes would make the whole model fit.
+            return err
         if rows and again(rows):
             if log is not None:
                 log("The mesh job meshes this body again: the sizes that would fit are not tried")

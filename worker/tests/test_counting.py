@@ -155,6 +155,9 @@ def test_the_sizes_that_would_fit_are_not_tried_where_the_job_meshes_the_body_ag
     last = Over("over", [{"body": 2, "elements": 2_000}])
     assert str(again(last, 7, 2)) == "with the sizes that fit"
     assert tried == [(7, 2)]
+    # No one body's sizes would make the whole model fit: nothing is tried.
+    whole = Over("over", [{"body": 0, counting.WHOLE_MODEL: True, "elements": 3_000}])
+    assert again(whole, 7, 2) is whole and tried == [(7, 2)]
 
 
 # ---- the refusal's words (pure) -----------------------------------------------------------------
