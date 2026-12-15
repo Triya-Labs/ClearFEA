@@ -2,7 +2,7 @@
 
 Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, on a machine of 4 processors, 4 parts side by side (`python -m harness.families --set standard`), the import stopped at 120 s and the mesh at 300 s. Rows written again since, one by one, are as their own pull requests ran them. `baseline.json` beside this file holds the same rows for the machine, and `python -m harness.robustness` holds a run to them (`docs/VERIFICATION.md`, "The baselines of the families and the outside files").
 
-351 parts: 333 imported, 295 meshed (verdicts: pass 187, warn 95, fail 13); 294 as expected, 7 known limit, 50 NOT as expected; 8522 s in the jobs
+351 parts: 333 imported, 295 meshed (verdicts: pass 188, warn 94, fail 13); 294 as expected, 7 known limit, 50 NOT as expected; 8517 s in the jobs
 
 ## By sweep
 
@@ -29,7 +29,7 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | sharp | drill-point | 7 | 7 | 5 | 0 / 5 / 0 | 5 | 2 | 0 |
 | sharp | countersink | 7 | 7 | 7 | 6 / 1 / 0 | 7 | 0 | 0 |
 | curved | sphere | 7 | 7 | 7 | 3 / 4 / 0 | 7 | 0 | 0 |
-| curved | torus | 7 | 7 | 6 | 3 / 3 / 0 | 5 | 0 | 2 |
+| curved | torus | 7 | 7 | 6 | 4 / 2 / 0 | 5 | 0 | 2 |
 | curved | revolved-spline | 7 | 7 | 0 | 0 / 0 / 0 | 0 | 0 | 7 |
 | curved | loft | 7 | 7 | 7 | 6 / 1 / 0 | 7 | 0 | 0 |
 | units | size | 7 | 7 | 7 | 7 / 0 / 0 | 7 | 0 | 0 |
@@ -59,7 +59,7 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | damaged | plate | 8 | 2 | 2 | 1 / 1 / 0 | 8 | 0 | 0 |
 | damaged | holed-block | 8 | 2 | 2 | 2 / 0 / 0 | 8 | 0 | 0 |
 | damaged | two-blocks | 8 | 3 | 3 | 2 / 1 / 0 | 8 | 0 | 0 |
-| all |  | 351 | 333 | 295 | 187 / 95 / 13 | 294 | 7 | 50 |
+| all |  | 351 | 333 | 295 | 188 / 94 / 13 | 294 | 7 | 50 |
 
 ## What is held as it is today
 
@@ -235,8 +235,8 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | curved-sphere-minus0.9 | meshed | meshed, warn | 1 / 2 / 3 | 3,587 | warn (0 / 2) |  | 3.8 |  | 2.8 |  | as expected |
 | curved-sphere-minus0.999 | meshed | meshed, warn | 1 / 2 / 3 | 2,848 | warn (0 / 1444) |  | 3.8 |  | 3.8 |  | as expected |
 | curved-sphere-minus0.99999 | meshed | meshed, warn | 1 / 2 / 3 | 2,822 | warn (0 / 2822) |  | 3.5 |  | 2.8 |  | as expected |
-| curved-torus-50 | meshed | meshed, warn | 1 / 1 / 2 | 18,927 | warn (0 / 13) |  | 5.5 |  | 6.0 |  | as expected |
-| curved-torus-10 | meshed | meshed, warn | 1 / 1 / 2 | 3,535 | warn (0 / 5) |  | 4.1 |  | 3.1 |  | as expected |
+| curved-torus-50 | meshed | meshed, warn | 1 / 1 / 2 | 18,927 | warn (0 / 1) |  | 3.8 |  | 4.8 |  | as expected |
+| curved-torus-10 | meshed | meshed, pass | 1 / 1 / 2 | 3,535 | pass (0 / 0) |  | 2.9 |  | 3.1 |  | as expected |
 | curved-torus-3 | meshed | meshed, pass | 1 / 1 / 2 | 5,258 | pass (0 / 0) |  | 3.9 |  | 3.3 |  | as expected |
 | curved-torus-1.5 | meshed | meshed, pass | 1 / 1 / 2 | 9,782 | pass (0 / 0) |  | 4.2 |  | 3.8 |  | as expected |
 | curved-torus-1.05 | meshed | meshed, pass | 1 / 1 / 2 | 26,864 | pass (0 / 0) |  | 5.2 |  | 5.5 |  | as expected |
