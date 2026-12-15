@@ -11,7 +11,9 @@ validation properties a STEP file declares) come from `kernel_facts.py`, read in
 SPEC 3.2 gives eight checks with starting thresholds and says the engine's thresholds win where
 they differ; the threshold each row used is written in the row. Severities are the
 specification's: an invalid shape and an open sheet are errors and block, gaps are information,
-everything else is a warning.
+everything else is a warning. Open surfaces beside solids that were all read whole are no body of
+the file: they are left out at import with a note on the open sheet's row, which then blocks
+nothing (M20.38, ADR-268).
 
 Pure: no Gmsh, no engine import. Every length, area and volume is in metres, as the engine's
 report is (the import asks the engine for metres, ADR-215).
@@ -100,6 +102,13 @@ class KernelFacts:
     #: Whether a prepare job's recipe leaves the file's loose faces out (M20.22, ADR-243): the
     #: open sheet then notes them and blocks on them no more.
     loose_left_out: bool = False
+    #: What the faces in no solid are, where there are some (M20.38, ADR-268): ``"sheets"``, open
+    #: surfaces beside solids that were all read whole, which every reading of the file leaves
+    #: out with a note; ``"open_solid"``, a solid the file declares came out with its shell open,
+    #: so they may be that body; ``"closed_shell"``, a shell of them, or all of them sewn
+    #: together, closes a volume, so they may be a body the file wrote as surfaces. The last
+    #: two, and ``""`` (not known), block as before.
+    loose_kind: str = ""
     #: At an import (M20.33, ADR-262): the solids the file declares, and how many of them the
     #: kernel did not read. An import that would leave one out is refused.
     solids_declared: int = 0
@@ -341,6 +350,30 @@ def _left_out(facts: KernelFacts, healing: Healing) -> int:
     )
 
 
+#: Why faces in no solid are not left out at import (M20.38, ADR-268), by `KernelFacts.loose_kind`.
+LOOSE_KEPT = {
+    "open_solid": (
+        " A solid the file declares came out with its shell open, so these faces may be that "
+        "body, and they are not left out without your word."
+    ),
+    "closed_shell": (
+        " Sewn together, they close a volume, so they may be a body the file wrote as surfaces, "
+        "and they are not left out without your word."
+    ),
+}
+
+
+def left_out_at_import(n: int) -> str:
+    """The open sheet's note on the faces every reading of the file leaves out (M20.38)."""
+    one = n == 1
+    return (
+        f"{_plural(n, 'face')} of the file {'belongs' if one else 'belong'} to no solid: open "
+        f"{'surface' if one else 'surfaces'} beside the solids, left out of the model at import. "
+        f"ClearFEA analyses solids only; if {'it' if one else 'they'} should be part of a solid, "
+        f"close {'it' if one else 'them'} into one in your CAD system and upload the file again."
+    )
+
+
 def _open_sheet(report: Row, facts: KernelFacts, healing: Healing, model: Model) -> CheckRow:
     items = []
     note = None
@@ -353,14 +386,24 @@ def _open_sheet(report: Row, facts: KernelFacts, healing: Healing, model: Model)
             f"{'is' if one else 'are'} left out of the model, as the step Leave loose faces out "
             "chose."
         )
+    elif n and healing.before.bodies > 0 and facts.loose_kind == "sheets":
+        # Open surfaces beside solids that were all read whole are no body of the file: they are
+        # left out at import with a note, as every reading of the file does (ADR-268). Faces that
+        # sewing did not take, in a file of surfaces only, are not among them.
+        note = left_out_at_import(n)
     elif n:
+        # A closed shell is no open sheet: the words name it as what it is (ADR-268).
+        closed = facts.loose_kind == "closed_shell"
         items.append(
             _item(
                 f"{_plural(n, 'face')} of the file {'belongs' if n == 1 else 'belong'} to no "
-                "solid: an open sheet, left out of the model as imported. Leave the loose faces "
-                "out to carry on with the solids alone, close the sheet into a solid in your CAD "
-                "system, or upload the surfaces alone with sewing and making solids among the "
-                "healing options.",
+                f"solid: {'surfaces' if closed else 'an open sheet'}, left out of the model as "
+                "imported."
+                + LOOSE_KEPT.get(facts.loose_kind, "")
+                + " Leave the loose faces out to carry on with the solids alone, "
+                + ("make them a solid" if closed else "close the sheet into a solid")
+                + " in your CAD system, or upload the surfaces alone with sewing and making "
+                "solids among the healing options.",
             )
         )
     check = (report.get("kernel") or {}).get("check") or {}

@@ -331,7 +331,7 @@ Pipeline on import: STEP shape processing (OCCT applies a ShapeFix sequence afte
 | Check | Default threshold | Severity | Action offered |
 |---|---|---|---|
 | Invalid shape (BRepCheck) | – | Error (blocks) | Heal (ShapeFix_Shape); Re-upload |
-| Open sheet / free edges | any | Error (blocks in Phase 0; sheets allowed in Phase 1 shell route) | Sew & close (a file of surfaces only); Leave the loose faces out (faces in no solid beside solids: a step of a new preparation, after which that preparation's check no longer blocks on them, ADR-243); Convert to shell (Phase 1) |
+| Open sheet / free edges | any | Error (blocks in Phase 0; sheets allowed in Phase 1 shell route). Open surfaces beside solids that were all read whole are left out of the model at import with a note, not a block (ADR-268) | Sew & close (a file of surfaces only); Leave the loose faces out (faces in no solid beside solids that may be a body of the file, a solid whose shell came out open, or faces that close a volume, shell by shell or sewn together: a step of a new preparation, after which that preparation's check no longer blocks on them, ADR-243); Convert to shell (Phase 1) |
 | Small edges | < 0.1% of bbox diagonal **[inferred]** | Warning | Drop small edges (ShapeFix_Wireframe) |
 | Small / sliver faces | area < 1e-6 × bbox² **[inferred]** | Warning | Remove spot/strip faces (ShapeFix_FixSmallFace) |
 | Model tolerance | max tolerance stored; warn at mesh time if element size < tolerance (SimScale's documented failure mode ([SimScale: find CAD faults](https://www.simscale.com/knowledge-base/how-to-find-faults-in-the-cad-model-2/))) | Warning | – |
@@ -339,7 +339,7 @@ Pipeline on import: STEP shape processing (OCCT applies a ShapeFix sequence afte
 | Gaps between bodies | user max distance (default 0.1 mm) | Info/Warning | Highlight; Move face (Phase 1) |
 | Validation-property mismatch | >0.5% | Warning | – |
 
-Every auto-fix shows before/after counts and is undoable. Blocking only on invalid shapes and open sheets follows the vendor consensus that small faces and interferences are mesh-time problems, not import blockers. The block reads the check of the preparation a new simulation is set up on, the geometry's current one (3.8 rule 8): leaving the loose faces out lifts it only there, the solids unchanged, and a body whose own shell is open still blocks (ADR-243).
+Every auto-fix shows before/after counts and is undoable. Blocking only on invalid shapes and open sheets follows the vendor consensus that small faces and interferences are mesh-time problems, not import blockers. The block reads the check of the preparation a new simulation is set up on, the geometry's current one (3.8 rule 8): leaving the loose faces out lifts it only there, the solids unchanged, and a body whose own shell is open still blocks (ADR-243). Faces in no solid that cannot be a body of the file (the file has solids, every solid it declares was read whole, and they close no volume, shell by shell or sewn together at 0.1 mm) never held a place in the model: the import notes how many it left out, in the check and in Messages, and blocks nothing on them (ADR-268).
 
 ### 3.3 Preprocessing operations
 

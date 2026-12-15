@@ -5239,6 +5239,34 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     expect((reimport.getByRole("checkbox", { name: /Fix degenerated/ }) as HTMLInputElement).checked).toBe(true);
   });
 
+  it("notes faces left out at import in Check geometry and in Messages, and lets a setup start (M20.38)", async () => {
+    const NOTE =
+      "1 face of the file belongs to no solid: open surface beside the solids, left out of the model at import. ClearFEA analyses solids only; if it should be part of a solid, close it into one in your CAD system and upload the file again.";
+    const noted = {
+      ...checked(false),
+      check: {
+        blocked: false,
+        checks: checked(false).check.checks.map((r) => (r.check === "open_sheet" ? { ...row("open_sheet"), note: NOTE } : r)),
+      },
+    };
+    serve(routes([], { "GET /api/geometries/g1/topology": { status: 200, json: noted } }));
+    render(<App />);
+    const start = (await screen.findByRole("button", { name: "Start setup" })) as HTMLButtonElement;
+    expect(start.disabled).toBe(false);
+    // In Messages as an info message of the geometry check, which outlines no tree row.
+    const status = within(screen.getByRole("contentinfo", { name: "Status" }));
+    await waitFor(() => expect(status.getByRole("button", { name: /^Messages: / }).getAttribute("aria-label")).toBe("Messages: 1 info"));
+    fireEvent.click(status.getByRole("button", { name: /^Messages: / }));
+    const messages = within(within(screen.getByRole("region", { name: "Dock" })).getByRole("table", { name: "Messages" }));
+    const line = messages.getAllByRole("row")[1] as HTMLElement;
+    expect(line.textContent).toBe(`Info${NOTE}Geometry checkGo to object`);
+    // Go to object opens Check geometry, whose open sheet's row says the same.
+    fireEvent.click(within(line).getByRole("button", { name: "Go to object" }));
+    const panel = await screen.findByRole("region", { name: "Check geometry" });
+    expect(panel.querySelector('[data-check-detail="open_sheet"]')?.textContent).toBe(NOTE);
+    expect(within(panel).queryByRole("button", { name: "Leave the loose faces out" })).toBeNull();
+  });
+
   it("opens Leave loose faces out from the open sheet's row while the model as imported is current (M20.22)", async () => {
     const loose = {
       ...checked(false),

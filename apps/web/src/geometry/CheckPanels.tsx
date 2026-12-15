@@ -28,6 +28,7 @@ import {
   healingOn,
   healingText,
   healRecipe,
+  leftOutNote,
   NO_HEALING,
   type Severity,
   showable,
@@ -54,6 +55,8 @@ function quantityText(value: number | null, quantity: CheckQuantity | "volume" |
 function findingsText(row: CheckRowView): string {
   if (row.status === "not_applicable") return "Not applicable";
   if (row.kind === "tolerance") return "";
+  // Faces in no solid the model leaves out, with nothing to block on (M20.38, M20.22).
+  if (row.kind === "open_sheet" && row.count === 0 && row.note !== null) return "Left out";
   return row.count === 0 ? "None" : String(row.count);
 }
 
@@ -95,6 +98,7 @@ export function GeometryCheckPanel({
   const counts = { error: 0, warning: 0, info: 0 };
   for (const row of rows) counts[row.severity] += row.kind === "tolerance" ? 0 : row.count;
   const bodies = bodyRows(topology, rows);
+  const leftOut = leftOutNote(rows);
   return (
     <section className="setup-panel geometry-check" aria-label="Check geometry">
       <h2 className="pane-title">Check geometry</h2>
@@ -112,6 +116,7 @@ export function GeometryCheckPanel({
       ) : (
         <p className="field-hint">
           No error: a simulation can be set up on this geometry.{" "}
+          {leftOut !== null && "Faces of the file in no solid are left out of the model, as the open sheet's row says. "}
           {counts.warning + counts.info === 0
             ? "Nothing else was found."
             : `${plural(counts.warning, "warning")} and ${plural(counts.info, "note")} below are worth a look before meshing.`}

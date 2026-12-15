@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Leave loose faces out (SPEC 3.2's open sheet, 3.8; M20.22, ADR-243).
 
-A file with a solid and, beside it, a face that belongs to no solid imports with the open sheet
+A file with a solid and, beside it, a face that belongs to no solid imported with the open sheet
 blocking a simulation (ADR-218 item 7). The recipe step ``leave_loose_faces`` leaves those faces
 out by the user's choice as a new preparation: its model is the model as imported, entity for
 entity, its open sheet notes the faces instead of blocking on them, and a body whose own shell is
 open still blocks. The step fails on a file without loose faces, comes once, and names no target.
-Models are written for these tests: a 50 x 20 x 20 mm block with a 100 x 50 mm rectangle beside it,
-and the same block alone.
+Since M20.38 (ADR-268) the import itself leaves an open surface beside solids read whole out with
+a note (`test_loose_faces_at_import.py`); the step still lifts the block where the faces may be a
+body, and a geometry imported before keeps its block until the step is applied. Models are written
+for these tests: a 50 x 20 x 20 mm block with a 100 x 50 mm rectangle beside it, and the same
+block alone.
 """
 
 import json
@@ -191,14 +194,16 @@ def made(folder: Path) -> dict[str, Any]:
     }
 
 
-def test_the_import_blocks_on_the_loose_face(made: dict[str, Any]) -> None:
+def test_the_import_leaves_the_loose_face_out_with_a_note(made: dict[str, Any]) -> None:
+    """Since M20.38 (ADR-268): the rectangle is an open surface beside a solid read whole."""
     imported = made["imported"]
     sheet = rows(imported)["open_sheet"]
-    assert imported["check"]["blocked"] and sheet["blocks"] and sheet["count"] == 1
+    assert not imported["check"]["blocked"] and not sheet["blocks"] and sheet["count"] == 0
+    assert "left out of the model at import" in sheet["note"]
     assert counts(imported) == {"bodies": 1, "faces": 6, "edges": 12}
 
 
-def test_leaving_it_out_keeps_the_model_and_lifts_the_block(made: dict[str, Any]) -> None:
+def test_leaving_it_out_keeps_the_model_and_notes_the_step(made: dict[str, Any]) -> None:
     imported, left = made["imported"], made["left_out"]
     Topology.model_validate(left)
     assert left["check"]["blocked"] is False
@@ -213,7 +218,7 @@ def test_leaving_it_out_keeps_the_model_and_lifts_the_block(made: dict[str, Any]
         ]
     assert left["bonds"] == imported["bonds"]
     assert made["left_out_display"] == made["imported_display"]
-    # Nothing but the loose face changed in the check: every other row is the import's.
+    # Nothing but the open sheet's note changed in the check: every other row is the import's.
     for name, row in rows(imported).items():
         if name != "open_sheet":
             assert rows(left)[name] == row, name

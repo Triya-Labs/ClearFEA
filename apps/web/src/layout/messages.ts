@@ -12,6 +12,8 @@
 // - The last run's Warnings about the bonds (SPEC 7.1, M20.13b): a bond whose nodes stayed
 //   unmatched, a face that followed in two bonds. Each points at Connections, whose row then
 //   carries the orange outline.
+// - The geometry check's notes (M20.38, ADR-268): faces of the file in no solid that the model
+//   leaves out, as an info message that points at Check geometry.
 //
 // Only a job's message is new news: it pops for 5 s (the Dock). A pre-run message follows the
 // user's own edits and is shown in the pane and counted, without popping.
@@ -54,6 +56,9 @@ export const JOB_SOURCES: Record<JobType, string> = {
 /** The source of a message the checks before a run make. */
 const PRE_RUN_CHECK = "Pre-run check";
 
+/** The source of a note of the geometry check (SPEC 3.2). */
+export const GEOMETRY_CHECK = "Geometry check";
+
 /** The messages of the pre-run checks and of the project's jobs, errors first. */
 export function messagesOf({
   blockers,
@@ -62,6 +67,7 @@ export function messagesOf({
   objectOf,
   meshWarnings = [],
   runWarnings = [],
+  geometryNotes = [],
 }: {
   /** What stops the open setup from being run now. */
   blockers: readonly RunBlocker[];
@@ -75,6 +81,8 @@ export function messagesOf({
   meshWarnings?: readonly { id: string; text: string; item: string }[];
   /** Warnings the last run reported about the setup, each with the tree node it concerns (M20.13b). */
   runWarnings?: readonly { id: string; text: string; item: string }[];
+  /** Notes of the geometry check, which stop nothing; each names the panel that says more (M20.38). */
+  geometryNotes?: readonly { id: string; text: string; item: string }[];
 }): Message[] {
   const checks = blockers.flatMap((blocker): Message[] => {
     if (blocker.item === null) return [];
@@ -126,8 +134,18 @@ export function messagesOf({
       object: objectOf(w.item),
     }),
   );
+  const fromGeometry = geometryNotes.map(
+    (n): Message => ({
+      id: `geometry:${n.id}`,
+      severity: "info",
+      text: n.text,
+      source: GEOMETRY_CHECK,
+      target: { kind: "item", item: n.item },
+      object: objectOf(n.item),
+    }),
+  );
   const order = (m: Message) => SEVERITIES.indexOf(m.severity);
-  return [...fromJobs, ...checks, ...fromMesh, ...fromRun].sort((a, b) => order(a) - order(b));
+  return [...fromJobs, ...checks, ...fromMesh, ...fromRun, ...fromGeometry].sort((a, b) => order(a) - order(b));
 }
 
 /**

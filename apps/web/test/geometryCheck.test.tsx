@@ -19,6 +19,7 @@ import {
   facesOf,
   healRecipe,
   issuesOf,
+  leftOutNote,
   NO_HEALING,
   poleEdges,
   simulationBlock,
@@ -298,6 +299,52 @@ describe("small features (SPEC 4.5)", () => {
   it("says when there is none", () => {
     render(<SmallFeaturesPanel topology={topology()} onShow={() => {}} />);
     expect(screen.getByText(/No small feature/)).toBeTruthy();
+  });
+});
+
+describe("faces in no solid left out at import (M20.38, ADR-268)", () => {
+  const NOTE =
+    "2 faces of the file belong to no solid: open surfaces beside the solids, left out of the model at import. ClearFEA analyses solids only; if they should be part of a solid, close them into one in your CAD system and upload the file again.";
+  /** The open sheet's row as the import now writes it: no finding, a note. */
+  const leftOut = () => {
+    const check = report();
+    const checks = check.checks.map((row) => (row.check === "open_sheet" ? { ...row, note: NOTE } : row)) as typeof check.checks;
+    return topology({ check: { ...check, checks } });
+  };
+
+  it("is a note that blocks nothing and offers nothing to do", () => {
+    const t = leftOut();
+    const rows = checkRows(t);
+    const sheet = rows?.find((row) => row.kind === "open_sheet");
+    expect(sheet).toMatchObject({ count: 0, blocks: false, note: NOTE, actions: [] });
+    expect(leftOutNote(rows)).toBe(NOTE);
+    expect(simulationBlock(t)).toBeNull();
+    expect(issuesOf(t)).toEqual([]);
+  });
+
+  it("is no note where the row still finds faces to block on, or finds none at all", () => {
+    expect(leftOutNote(checkRows(topology({ check: report({ open_sheet: [item("2 faces of the file belong to no solid.")] }) })))).toBeNull();
+    expect(leftOutNote(checkRows(topology()))).toBeNull();
+    expect(leftOutNote(null)).toBeNull();
+  });
+
+  it("shows in Check geometry, in Simple mode too, as faces left out", () => {
+    for (const mode of ["advanced", "simple"] as const) {
+      const { unmount } = render(
+        <ModeContext.Provider value={mode}>
+          <GeometryCheckPanel topology={leftOut()} labels={new Map()} onShow={() => {}} onAction={() => {}} />
+        </ModeContext.Provider>,
+      );
+      expect(screen.queryByRole("alert")).toBeNull();
+      const row = document.querySelector('[data-check="open_sheet"]');
+      expect(row?.textContent).toMatch(/^Open sheet or free edgesLeft out/);
+      expect(document.querySelector('[data-check-detail="open_sheet"]')?.textContent).toBe(NOTE);
+      expect(screen.getByText(/^No error: a simulation can be set up on this geometry\./).textContent).toMatch(
+        /Faces of the file in no solid are left out of the model, as the open sheet's row says\. Nothing else was found\./,
+      );
+      expect(screen.queryByRole("button", { name: "Leave the loose faces out" })).toBeNull();
+      unmount();
+    }
   });
 });
 
