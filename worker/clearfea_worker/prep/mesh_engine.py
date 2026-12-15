@@ -72,10 +72,10 @@ from pathlib import Path
 from typing import Any
 
 from ..geometry.importer import gmsh_session, import_options, topology
-from ..meshing.mesher import topology_mismatch
+from ..meshing.mesher import MAX_ELEMENTS, topology_mismatch
 from ..spec.geometry_schema import Topology
 from ..units import from_si
-from . import curving, repairing, sweeping
+from . import child, counting, curving, repairing, sweeping
 from .child import emit
 
 #: ClearFEA's part of the mesh job folder, written by the adapter (`meshing.py`).
@@ -636,6 +636,22 @@ def main(argv: list[str]) -> int:
             off_faces,
         )
     mesh_worker.apply_global = no_point_sizes(mesh_worker.apply_global)
+    # ClearFEA's own count of each body from its surface mesh in the engine's per-body check, and
+    # the bodies' counts added up against the whole mesh's limit, before the volume mesh (M20.40).
+    from mesh0_mesher.worker import part_cap
+
+    from . import meshing
+
+    def again(rows: list[dict[str, Any]]) -> bool:
+        refused = child.Outcome(returncode=1, error={"error": "", "part_cap": rows})
+        return meshing.meshes_again(refused, job_dir, reference)
+
+    counting.install(
+        part_cap,
+        int(ours.get("elementLimit", MAX_ELEMENTS)),
+        again,
+        count=bool(ours.get("surfaceCount")),
+    )
     # SPEC 4.11's curving rule in place of the engine's straightening (M20.9a).
     from mesh0_mesher.worker import high_order
 
