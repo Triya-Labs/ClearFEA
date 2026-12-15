@@ -8,7 +8,9 @@ minutes later. ClearFEA counts each body again from the same surface mesh (`coun
 held below every real count measured, and the engine's check sees the larger of the two
 (`counting.counted`); the bodies' counts added up are held to the limit of a whole mesh there too
 (`counting.whole_model`). The refusal says how many elements, how far over which limit, where
-the count was made, what makes it and what to simplify (`meshing.too_large_words`).
+the count was made, what makes it and what to simplify (`meshing.too_large_words`). The count
+is used only where it was measured to stay under the real count (`counting.applies`): not with a
+local size, which brought one body's real count under it (the second reading's cube).
 """
 
 import json
@@ -18,9 +20,9 @@ from typing import Any
 
 import pytest
 
-from clearfea_worker.meshing.mesher import MeshFailure
+from clearfea_worker.meshing.mesher import LocalSize, MeshFailure
 from clearfea_worker.prep import child, counting, importing, mesh_engine, meshing
-from clearfea_worker.prep.sizing import Sizing
+from clearfea_worker.prep.sizing import Sizing, global_sizes, legacy
 from clearfea_worker.spec.geometry_schema import Topology
 
 from .step_models import block_with_hole, drilled_block, two_blocks
@@ -88,6 +90,8 @@ def test_each_body_gets_the_larger_of_the_two_counts(
     )
     assert wrapped(None, 0.01, 1.5, None, None) == {1: 900, 2: 1000}
     assert calls == [(None, 0.01, 1.5, None, None)]
+    # ClearFEA's own counts are kept for the whole model and the refusal's rows.
+    assert counting.OURS == {1: 500, 2: 1000}
     assert logged == [
         "ClearFEA's count from the surface mesh: largest 1,000 (body 2; the engine's 100)"
     ]
@@ -105,14 +109,45 @@ def test_a_volume_the_kernel_cannot_size_keeps_the_engine_s_count(
     assert wrapped() == {1: 700}
 
 
+def test_without_sizes_carried_in_from_the_faces_the_engine_s_count_is_left_as_it_is(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The engine turns "Extend sizes from boundary" off only to try what would fit: the inside is
+    then at the global size, which ClearFEA's rule does not count (second reading, M4)."""
+    monkeypatch.setattr(counting, "surface_facts", lambda volumes: {1: (1.0, [(1.0, 100)])})
+    monkeypatch.setattr(counting, "at_least", lambda volume, faces: 5_000)
+    off = counting.counted(lambda *a: {1: 700}, lambda i: [1], lambda m: {}, extended=lambda: False)
+    assert off() == {1: 700}
+    on = counting.counted(lambda *a: {1: 700}, lambda i: [1], lambda m: {}, extended=lambda: True)
+    assert on() == {1: 5_000}
+
+
+def test_the_count_is_used_only_where_it_was_measured_to_hold() -> None:
+    """ADR-270: the sizing set at a growth of at most the Mechanical preset's, the Delaunay mesher,
+    and no local size of any kind."""
+    diagonal = 0.17
+    assert counting.applies(global_sizes(Sizing(), None, 2, diagonal), False)
+    assert counting.applies(global_sizes(Sizing(preset="nonlinear"), None, 2, diagonal), False)
+    assert not counting.applies(global_sizes(Sizing(), None, 2, diagonal), True)
+    assert not counting.applies(legacy(0.01), False)
+    steep = global_sizes(Sizing(preset="custom", growth=1.8), None, 2, diagonal)
+    assert steep.growth == 1.8 and not counting.applies(steep, False)
+    hxt = global_sizes(Sizing(algorithm="hxt"), None, 2, diagonal)
+    assert hxt.algorithm == "hxt" and not counting.applies(hxt, False)
+
+
 class Over(Exception):
     def __init__(self, message: str, rows: list[dict[str, Any]]) -> None:
         super().__init__(message)
         self.rows = rows
 
 
-def test_bodies_that_each_fit_but_add_up_past_the_whole_mesh_s_limit_are_refused() -> None:
-    checked = counting.whole_model(lambda *a, **k: {1: 600, 2: 900, 3: 100}, 1_500, Over)
+def test_bodies_that_each_fit_but_add_up_past_the_whole_mesh_s_limit_are_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # ClearFEA's own counts are added up, not the engine's larger ones (second reading, R2).
+    monkeypatch.setattr(counting, "OURS", {1: 600, 2: 900, 3: 100})
+    checked = counting.whole_model(lambda *a, **k: {1: 700, 2: 900, 3: 100}, 1_500, Over)
     with pytest.raises(Over) as over:
         checked(1, 2, only=None)
     assert over.value.rows == [
@@ -127,15 +162,22 @@ def test_bodies_that_each_fit_but_add_up_past_the_whole_mesh_s_limit_are_refused
     assert "at least 1,600 elements, more than the 1,500 of a whole mesh" in str(over.value)
     fits = counting.whole_model(lambda *a, **k: {1: 600, 2: 900}, 1_500, Over)
     assert fits() == {1: 600, 2: 900}
+    # The engine's counts add up past the limit, ClearFEA's do not: the model goes on.
+    monkeypatch.setattr(counting, "OURS", {1: 500, 2: 900})
+    engine = counting.whole_model(lambda *a, **k: {1: 700, 2: 900}, 1_500, Over)
+    assert engine() == {1: 700, 2: 900}
 
 
 def test_a_body_over_its_own_limit_is_refused_by_the_engine_s_check_first() -> None:
     def engine_check(*args: Any, **kwargs: Any) -> dict[int, int]:
         raise Over("body 1 over", [{"body": 1, "elements": 2_000}])
 
+    counting.OURS.clear()
+    counting.OURS.update({1: 1_800})
     with pytest.raises(Over) as over:
         counting.whole_model(engine_check, 1_500, Over)()
-    assert over.value.rows == [{"body": 1, "elements": 2_000}]
+    # The row carries ClearFEA's count, so that the words can say "or more" only where it was used.
+    assert over.value.rows == [{"body": 1, "elements": 2_000, "ours": 1_800}]
 
 
 def test_the_sizes_that_would_fit_are_not_tried_where_the_job_meshes_the_body_again() -> None:
@@ -183,7 +225,14 @@ SIZE = "fineness 5 (a largest element of 28.99 mm)"
 
 
 def row(**extra: Any) -> dict[str, Any]:
-    return {"body": 1, "name": "body 1", "elements": 1_512_345, "cap": 1_000_000, **extra}
+    return {
+        "body": 1,
+        "name": "body 1",
+        "elements": 1_512_345,
+        "cap": 1_000_000,
+        "ours": 1_512_345,
+        **extra,
+    }
 
 
 def test_a_count_before_the_volume_mesh_is_given_as_about_with_how_far_over(
@@ -195,13 +244,38 @@ def test_a_count_before_the_volume_mesh_is_given_as_about_with_how_far_over(
         "times the 1,000,000 ClearFEA meshes in one body (counted from its surface mesh, before "
         "its volume mesh was made)."
     )
-    assert "a lower fineness, or a larger maximum size, in the mesh's Settings" in words
+    assert (
+        "a lower fineness, or a larger Global size under Advanced, in the mesh's Settings" in words
+    )
     assert "remove the small features the analysis does not need" in words
     # Nothing says what makes the count: the coarser mesh comes first.
     assert "To mesh it: make the mesh coarser" in words
-    assert "Split by plane" in words
+    # A half model is right only with its cut face held, and only under symmetric loads.
+    assert (
+        "where the part and its loads are symmetric, cut it on its plane of symmetry (Split by "
+        "plane), suppress one half and hold the cut face with a Frictionless support." in words
+    )
     # One body: nothing to suppress.
     assert "Suppress body" not in words
+    assert "local sizes" not in words
+
+
+def test_or_more_only_where_the_count_is_clearfea_s(block: Topology) -> None:
+    """ClearFEA's count is under the real count where it is used; the engine's can be above it, so
+    a refusal by the engine's larger count says "about" alone (second reading, M3)."""
+    engine = meshing.too_large_words([row(ours=900_000)], ESTIMATED, block, SIZE)
+    assert "would get about 1,500,000 elements, 1.5 times" in engine
+    unknown = meshing.too_large_words([row(ours=None)], ESTIMATED, block, SIZE)
+    assert "would get about 1,500,000 elements, 1.5 times" in unknown
+
+
+def test_local_sizes_are_named_first_where_the_mesh_has_any(block: Topology) -> None:
+    """A local size grades fine elements into a body; it is the cause a user set, so it is named
+    first (second reading, R4)."""
+    spread = row(extend_off=True, extend_off_elements=110_835)
+    words = meshing.too_large_words([spread], ESTIMATED, block, SIZE, local_sizes=True)
+    assert "Its local sizes or its smallest faces and edges set small element sizes" in words
+    assert "To mesh it: make the local sizes that reach it larger, or remove them; remove" in words
 
 
 def test_a_count_on_the_volume_mesh_is_given_exactly(block: Topology) -> None:
@@ -222,11 +296,15 @@ def test_the_words_say_when_small_features_make_the_count(block: Topology) -> No
     assert "without that spread it would get about 110,000" in words
     # The small features make the count: removing them comes first.
     assert "To mesh it: remove the small features the analysis does not need" in words
+    assert "local sizes" not in words
 
 
 def test_the_words_say_when_larger_elements_would_not_do(block: Topology) -> None:
     words = meshing.too_large_words([row(no_fit=True, factor=1.31)], ESTIMATED, block, SIZE)
     assert "Elements 1.3 times larger everywhere would not bring it under the limit" in words
+    # A coarser mesh would not do: it is not offered.
+    assert "make the mesh coarser" not in words
+    assert "To mesh it: remove the small features the analysis does not need" in words
     fits = meshing.too_large_words([row(max_size=0.04, factor=1.24)], ESTIMATED, block, SIZE)
     assert "Elements about 1.2 times larger everywhere should bring it under the limit" in fits
     # The engine's sizes that "would fit" are not tried on a volume mesh: no promise then.
@@ -321,6 +399,22 @@ def test_the_job_hands_its_child_the_whole_mesh_s_limit(tmp_path: Path) -> None:
     )
     ours = json.loads((job / mesh_engine.MESH_INPUT).read_text())
     assert ours["elementLimit"] == meshing.MAX_ELEMENTS == 2_000_000
+    # A setup without the sizing set (Gmsh's growth of 1.8): ClearFEA's count is not used.
+    assert ours["surfaceCount"] is False and ours["localSizes"] is False
+    sized = dict(
+        prepared=False,
+        scaling=1.0,
+        unit="mm",
+        order=2,
+        size=global_sizes(Sizing(), None, 2, topology.size),
+    )
+    meshing.write_job(step, topology, root / "sized", root / "s", local=(), **sized)
+    ours = json.loads((root / "sized" / mesh_engine.MESH_INPUT).read_text())
+    assert ours["surfaceCount"] is True and ours["localSizes"] is False
+    face = LocalSize("faces", (1,), 2 * MM, "2 mm")
+    meshing.write_job(step, topology, root / "local", root / "l", local=(face,), **sized)
+    ours = json.loads((root / "local" / mesh_engine.MESH_INPUT).read_text())
+    assert ours["surfaceCount"] is False and ours["localSizes"] is True
 
 
 # ---- through the engine ------------------------------------------------------------------------
@@ -394,3 +488,48 @@ def test_bodies_that_add_up_past_the_whole_mesh_s_limit_are_refused_before_the_v
     assert not volume_meshed(sink)
     # One refusal of the whole model: no body is meshed again without its gaps.
     assert not any("meshing again" in line for line in logged(sink))
+
+
+def cube(path: Path) -> Path:
+    import gmsh
+
+    gmsh.initialize(readConfigFiles=False, interruptible=False)
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+        gmsh.model.add(path.stem)
+        gmsh.model.occ.addBox(0, 0, 0, 100, 100, 100)
+        gmsh.model.occ.synchronize()
+        gmsh.write(str(path))
+    finally:
+        gmsh.finalize()
+    return path
+
+
+def test_a_body_with_a_local_size_that_fits_is_meshed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second reading's cube: 100 mm at fineness 5 with a soft size of 2 mm on two opposite
+    faces meshes with about 182,000 elements, while ClearFEA's rule counts it at about 188,000
+    (the fine faces grade elements into it, and its real count is 3.39 times its volume over its
+    mean size cubed). With the per-body limit at 185,000, between the two, the mesh fits; with a
+    local size the rule is not used, so it is made."""
+    monkeypatch.setattr(meshing, "ENGINE_TETS_PER_BODY", 185_000)
+    step = cube(tmp_path / "cube.step")
+    importing.import_geometry(step, tmp_path / "import", None)
+    topology = Topology.model_validate_json((tmp_path / "import" / "topology.json").read_bytes())
+    sink: list[dict[str, Any]] = []
+    out = meshing.mesh_preparation(
+        step,
+        topology,
+        tmp_path / "mesh",
+        scaling=topology.scaling,
+        size=None,
+        unit="mm",
+        order=2,
+        sizing=Sizing(),
+        local=(LocalSize("faces", (1, 2), 2 * MM, "2 mm"),),
+        on_event=sink.append,
+    )
+    assert out.result.elements is not None and out.result.elements <= 185_000
+    assert not any(line.startswith("ClearFEA's count") for line in logged(sink))

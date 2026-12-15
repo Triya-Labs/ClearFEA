@@ -19,7 +19,15 @@ without proximity capture start from there, each a surface mesh long instead of 
 
 A model whose bodies each fit but whose counts add up past the limit of the whole mesh
 (`meshing.mesher.MAX_ELEMENTS`) is refused there too (`whole_model`), where it was refused only
-once every body was meshed. Pure but for `surface_facts`, which reads the surface mesh in Gmsh.
+once every body was meshed: ClearFEA's counts are added up, never the engine's, which can be
+above the real count.
+
+The rule holds where it was measured (`applies`): the sizing set at a growth of at most the
+Mechanical preset's, Gmsh's Delaunay mesher, and no local size of any kind. A local size on a
+body's faces grades fine elements into it from there, and its real count came down to 3.39 times
+the volume over the mean size cubed (the second reading of ADR-270), under the rule's 3.5; such a
+mesh is left to the engine's own count, as before. Pure but for `surface_facts`, which reads the
+surface mesh in Gmsh, and `counted`, which asks Gmsh whether sizes are carried in from the faces.
 """
 
 from __future__ import annotations
@@ -29,6 +37,7 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from .child import emit
+from .sizing import PRESETS, GlobalSizes
 
 #: Tetrahedra per cube of the mean size the surface mesh gives a body, below every real count
 #: measured (ADR-270): on the first mesh of 43 bodies at a new simulation's defaults (NIST and
@@ -42,6 +51,27 @@ ELEMENTS_PER_MEAN_SIZE_CUBED = 3.5
 
 #: The mark of a refusal of the whole model in the rows the engine passes on (`whole_model`).
 WHOLE_MODEL = "wholeModel"
+
+#: The largest growth the rule was measured at: the Mechanical preset's (the Nonlinear preset's is
+#: smaller, and a smaller growth only makes a body finer inside).
+MEASURED_GROWTH = PRESETS["mechanical"].growth
+
+#: ClearFEA's own count of each body from the last surface mesh `counted` read, by body. The whole
+#: model is held to these (`whole_model`), and a refusal's rows carry them (`ours`).
+OURS: dict[int, int] = {}
+
+
+def applies(sizes: GlobalSizes, local_sizes: bool) -> bool:
+    """Whether ClearFEA's count is used in the mesh job: where it was measured to stay under the
+    real count (ADR-270). Not in a setup without the sizing set (Gmsh's own growth of 1.8), not
+    at a custom growth above the Mechanical preset's, not with the frontal or HXT mesher, and not
+    with any local size (on faces, edges, vertices or bodies, edge divisions, regions or gaps)."""
+    return (
+        sizes.sizing_set
+        and sizes.growth <= MEASURED_GROWTH
+        and sizes.algorithm == "delaunay"
+        and not local_sizes
+    )
 
 
 def mean_size(faces: Iterable[tuple[float, int]]) -> float | None:
@@ -99,10 +129,13 @@ def counted(
     volumes: Callable[[Any], list[int]],
     owners: Callable[[Any], dict[int, int]],
     log: Callable[[str], None] | None = None,
+    extended: Callable[[], bool] | None = None,
 ) -> Callable[..., dict[int, int]]:
     """The engine's ``surface_estimates`` with each body's count raised to ClearFEA's own
-    (`at_least`) where that is larger. ``volumes`` and ``owners`` are the engine's own lists of
-    the volumes it meshes (copies it places hidden) and of the body each volume belongs to."""
+    (`at_least`) where that is larger, ClearFEA's kept in `OURS`. ``volumes`` and ``owners`` are
+    the engine's own lists of the volumes it meshes (copies it places hidden) and of the body each
+    volume belongs to; ``extended`` says whether Gmsh carries sizes in from the faces (always, if
+    not given): where it does not, the engine's count is left as it is."""
 
     def surface_estimates(
         volume_map: dict[int, list[int]] | None = None,
@@ -112,12 +145,18 @@ def counted(
         instances: Any = None,
     ) -> dict[int, int]:
         engine = estimates(volume_map, hmax, growth, only, instances)
+        if extended is not None and not extended():
+            # Sizes are not carried in from the faces (the engine's check of what would fit):
+            # the inside is at the global size, which the rule does not count.
+            return engine
         owner = owners(volume_map)
         chosen = sorted(set(only)) if only is not None else volumes(instances)
         ours: dict[int, int] = {}
         for v, (volume, faces) in surface_facts(chosen).items():
             body = owner.get(v, v)
             ours[body] = ours.get(body, 0) + at_least(volume, faces)
+        OURS.clear()
+        OURS.update(ours)
         raised = {body: max(n, ours.get(body, 0)) for body, n in engine.items()}
         if log is not None and raised:
             body = max(raised, key=lambda b: raised[b])
@@ -135,17 +174,27 @@ def whole_model(
     limit: int,
     error: Callable[[str, list[dict[str, Any]]], Exception],
 ) -> Callable[..., dict[int, int]]:
-    """The engine's ``check_surface``, then the bodies' counts added up against ``limit``, the
-    most elements of a whole mesh: past it the job stops before the volume mesh with ``error``
-    (the engine's PartCapError), whose one row marks the whole model (`WHOLE_MODEL`) and lists
-    the bodies largest first. A body over the per-body limit is refused by ``check`` first, so
-    the mesh job's retries for one body (M20.25) still come before this."""
+    """The engine's ``check_surface``, then ClearFEA's counts of the bodies (`OURS`, never the
+    engine's, which can be above the real count) added up against ``limit``, the most elements
+    of a whole mesh: past it the job stops before the volume mesh with ``error`` (the engine's
+    PartCapError), whose one row marks the whole model (`WHOLE_MODEL`) and lists the bodies
+    largest first. A body over the per-body limit is refused by ``check`` first, so the mesh
+    job's retries for one body (M20.25) still come before this; its rows are given ClearFEA's
+    count of each body (``ours``), so that its words can say whether the count is one that is
+    never above the real count."""
 
     def check_surface(*args: Any, **kwargs: Any) -> dict[int, int]:
-        counts = check(*args, **kwargs)
-        total = sum(counts.values())
+        try:
+            counts = check(*args, **kwargs)
+        except Exception as refused:
+            for row in getattr(refused, "rows", None) or []:
+                if isinstance(row, dict) and "body" in row:
+                    row["ours"] = int(OURS.get(int(row["body"]), 0))
+            raise
+        own = {body: OURS.get(body, 0) for body in counts}
+        total = sum(own.values())
         if total > limit:
-            largest = sorted(counts.items(), key=lambda item: -item[1])
+            largest = sorted(own.items(), key=lambda item: -item[1])
             rows = [
                 {
                     "body": 0,
@@ -190,19 +239,33 @@ def unless_meshed_again(
 
 
 def install(
-    part_cap: Any, limit: int, again: Callable[[list[dict[str, Any]]], bool] | None = None
+    part_cap: Any,
+    limit: int,
+    again: Callable[[list[dict[str, Any]]], bool] | None = None,
+    *,
+    count: bool = True,
 ) -> None:
     """ClearFEA's counts in the engine's per-body check (`counted`) and the whole model's
-    (`whole_model`), on the engine's module ``part_cap``, and its suggestion skipped where the mesh
-    job meshes the body again (`unless_meshed_again`). Its check and the check of its fail-fast
-    pre-check of a large assembly both look these up on the module, so both see them."""
+    (`whole_model`), on the engine's module ``part_cap``, where ``count`` (`applies`); and the
+    engine's suggestion skipped where the mesh job meshes the body again (`unless_meshed_again`).
+    Its check and the check of its fail-fast pre-check of a large assembly both look these up on
+    the module, so both see them."""
 
     def log(text: str) -> None:
         emit("log", level="info", text=text)
 
-    part_cap.surface_estimates = counted(
-        part_cap.surface_estimates, part_cap._volumes, part_cap._body_of, log
-    )
-    part_cap.check_surface = whole_model(part_cap.check_surface, limit, part_cap.PartCapError)
+    if count:
+        part_cap.surface_estimates = counted(
+            part_cap.surface_estimates, part_cap._volumes, part_cap._body_of, log, _extended
+        )
+        part_cap.check_surface = whole_model(part_cap.check_surface, limit, part_cap.PartCapError)
     if again is not None:
         part_cap.verify_suggestion = unless_meshed_again(part_cap.verify_suggestion, again, log)
+
+
+def _extended() -> bool:
+    """Whether Gmsh carries sizes in from the faces ("Extend sizes from boundary"), which the
+    engine turns off only to try what would fit."""
+    import gmsh
+
+    return bool(gmsh.option.getNumber("Mesh.MeshSizeExtendFromBoundary"))

@@ -646,7 +646,12 @@ def main(argv: list[str]) -> int:
         refused = child.Outcome(returncode=1, error={"error": "", "part_cap": rows})
         return meshing.meshes_again(refused, job_dir, reference)
 
-    counting.install(part_cap, int(ours.get("elementLimit", MAX_ELEMENTS)), again)
+    counting.install(
+        part_cap,
+        int(ours.get("elementLimit", MAX_ELEMENTS)),
+        again,
+        count=bool(ours.get("surfaceCount")),
+    )
     # SPEC 4.11's curving rule in place of the engine's straightening (M20.9a).
     from mesh0_mesher.worker import high_order
 

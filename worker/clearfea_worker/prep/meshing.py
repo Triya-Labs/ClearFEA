@@ -62,7 +62,7 @@ from ..meshing.mesher import (
 from ..spec.geometry_schema import Topology
 from ..spec.simulation_schema import MeshResult
 from ..units import from_si
-from . import allow, child, importing, repairing
+from . import allow, child, counting, importing, repairing
 from .counting import WHOLE_MODEL
 from .finish import document
 from .mesh_engine import MESH_INPUT, MISMATCH, PROXIMITY, REFUSED
@@ -310,6 +310,7 @@ def _engine_failure(
                 size_text,
                 narrow_gaps(job_dir, reference, worst.get("body")),
                 _proximity_off(job_dir),
+                bool(_job_input(job_dir).get("localSizes")),
             ),
         )
     if not text:
@@ -376,15 +377,24 @@ def _small_features_on(reference: Topology, body: int) -> int:
     )
 
 
-def _proximity_off(job_dir: Path | None) -> set[int]:
-    """The bodies the mesh job meshed again with proximity capture off (M20.25)."""
+def _job_input(job_dir: Path | None) -> dict[str, Any]:
+    """The mesh job's own file (`write_job`), or nothing."""
     if job_dir is None:
-        return set()
+        return {}
     try:
         ours = json.loads((job_dir / MESH_INPUT).read_text())
     except (OSError, ValueError):
-        return set()
-    return {int(b) for b in ours.get("proximityOff", [])}
+        return {}
+    return ours if isinstance(ours, dict) else {}
+
+
+def _proximity_off(job_dir: Path | None) -> set[int]:
+    """The bodies the mesh job meshed again with proximity capture off (M20.25)."""
+    return {int(b) for b in _job_input(job_dir).get("proximityOff", [])}
+
+
+#: Where a coarser mesh is set (SPEC 4.2; the Mesh panel's Settings and its Advanced fields).
+COARSER = "a lower fineness, or a larger Global size under Advanced, in the mesh's Settings"
 
 
 def too_large_words(
@@ -394,6 +404,7 @@ def too_large_words(
     size_text: str,
     advice: str | None = None,
     proximity_off: set[int] | frozenset[int] = frozenset(),
+    local_sizes: bool = False,
 ) -> str:
     """What a mesh refused as too large says (M20.40, ADR-270; SPEC 4.6): the count, the limit and
     how far over it, whether the count was made before the volume mesh (from the surface mesh, the
@@ -401,7 +412,8 @@ def too_large_words(
     tell, and the usual remedies. ``rows`` are the engine's rows of the bodies over its per-body
     limit, or one row of the whole model (`counting.WHOLE_MODEL`); ``text`` the engine's error;
     ``advice`` what `gap_words` says about proximity capture; ``proximity_off`` the bodies meshed
-    again with proximity capture off. Pure."""
+    again with proximity capture off; ``local_sizes`` whether the mesh has a local size of any
+    kind, which is then named as a cause and its remedy first. Pure."""
     names = {b.tag: b.name for b in reference.bodies if b.name}
     several = len(reference.bodies) > 1
     first = rows[0]
@@ -417,8 +429,7 @@ def too_large_words(
             f"{_times(total, limit)} "
             "ClearFEA meshes in one model (counted from their surface meshes, before any volume "
             f"mesh was made). The largest: {', '.join(listed)}. Suppress the bodies the analysis "
-            "does not need (Suppress body), or make the mesh coarser: a lower fineness or a "
-            "larger maximum size in the mesh's Settings."
+            f"does not need (Suppress body), or make the mesh coarser: {COARSER}."
         )
     worst = max(rows, key=lambda row: float(row.get("elements") or 0))
     body = worst.get("body")
@@ -432,8 +443,11 @@ def too_large_words(
     count = int(worst.get("elements") or 0)
     limit = int(worst.get("cap") or ENGINE_TETS_PER_BODY)
     before = "estimated at" in text
-    # Counted from the surface mesh, a count is meant to be under the real one (`counting`).
-    number = f"about {_about(count)} elements or more" if before else f"{count:,} elements"
+    # Counted from the surface mesh: "or more" where the count is ClearFEA's, which is under the
+    # real count where it is used (`counting`); the engine's can be above it.
+    ours = int(worst.get("ours") or 0)
+    more = " or more" if ours > 0 and ours >= count else ""
+    number = f"about {_about(count)} elements{more}" if before else f"{count:,} elements"
     where = (
         "counted from its surface mesh, before its volume mesh was made"
         if before
@@ -454,9 +468,15 @@ def too_large_words(
     listed = f" (Small features lists {small} of them)" if small else ""
     cause = ""
     features = before and bool(worst.get("extend_off") or worst.get("no_fit"))
+    no_fit = before and bool(worst.get("no_fit"))
+    fine = (
+        f"Its local sizes or its smallest faces and edges{listed}"
+        if local_sizes
+        else f"Its smallest faces and edges{listed}"
+    )
     if before and worst.get("extend_off") and worst.get("extend_off_elements"):
         cause = (
-            f" Its smallest faces and edges{listed} set small element sizes that spread over its "
+            f" {fine} set small element sizes that spread over its "
             "faces and through its volume: without that spread it would get about "
             f"{_about(int(worst['extend_off_elements']))}, so they, not its size, make most of "
             "the count."
@@ -472,18 +492,23 @@ def too_large_words(
             f" Elements about {float(worst.get('factor') or 1):.1f} times larger everywhere "
             "should bring it under the limit."
         )
-    coarser = (
-        "make the mesh coarser (a lower fineness, or a larger maximum size, in the mesh's Settings)"
-    )
     removed = (
         "remove the small features the analysis does not need (fillets, chamfers, small holes) "
         "in your CAD system"
     )
-    # Where the small features make the count, removing them comes first.
-    first, then = (removed, coarser) if features else (coarser, removed)
+    # The mesh's own local sizes first, where it has any; then the small features where they make
+    # the count; a coarser mesh where larger elements may help.
+    ways = ["make the local sizes that reach it larger, or remove them"] if local_sizes else []
+    if features:
+        ways.append(removed)
+    if not no_fit:
+        ways.append(f"make the mesh coarser ({COARSER})")
+    if not features:
+        ways.append(removed)
     remedies = (
-        f" To mesh it: {first}; {then}; or, where the part is symmetric, cut it on its plane of "
-        "symmetry (Split by plane) and suppress one half."
+        f" To mesh it: {'; '.join(ways)}; or, where the part and its loads are symmetric, cut it "
+        "on its plane of symmetry (Split by plane), suppress one half and hold the cut face with "
+        "a Frictionless support."
     )
     if several:
         remedies += " Bodies the analysis does not need can be left out with Suppress body."
@@ -821,6 +846,7 @@ def write_job(
     automatic repair (M20.9b)."""
     sizes = size if isinstance(size, GlobalSizes) else legacy(size)
     bodies = tuple(b.tag for b in reference.bodies)
+    local_sizes = bool(local or divisions or regions or gaps)
     # Bodies that share faces (share topology, M20.6b) are meshed with tetrahedra: the engine is
     # never asked to sweep one, and a setup that asks for it is refused (SPEC 7.1), before
     # anything is written.
@@ -886,9 +912,13 @@ def write_job(
         "unit": unit,
         "cellsAcross": sizes.cells_across,
         "bodySizes": body_sizes(local),
-        # The most elements of a whole mesh, which ClearFEA's count of the bodies from their
-        # surface meshes is held to before the volume mesh (M20.40, `counting.whole_model`).
+        # ClearFEA's own count of each body from its surface mesh, where it was measured to stay
+        # under the real count, and the most elements of a whole mesh, which the bodies' counts
+        # are held to before the volume mesh (M20.40, `counting`). A local size of any kind is
+        # also named in a refusal's words (`too_large_words`).
+        "surfaceCount": counting.applies(sizes, local_sizes),
         "elementLimit": MAX_ELEMENTS,
+        "localSizes": local_sizes,
     }
     # Proximity capture leaves out the gaps narrower than the minimum size (M20.25, ADR-248).
     if sizes.cells_across is not None and sizes.min_size is not None:
