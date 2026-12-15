@@ -36,15 +36,17 @@ def _write(path: Path, build: str) -> Path:
             radius = float(build.removeprefix("block_with_hole_r"))
             hole = occ.addCylinder(50, 25, -1, 0, 0, 22, radius)
             occ.cut([(3, box)], [(3, hole)])
-        elif build == "drilled_block":
-            # 100 x 100 x 20 mm with four 2 mm holes through it, 50 mm apart (M20.40): the fine
-            # sizes of the small holes reach deep into the block, so it meshes with three times
-            # what the engine counts from its surface mesh.
-            box = occ.addBox(0, 0, 0, 100, 100, 20)
-            holes = [
-                (3, occ.addCylinder(x, y, -1, 0, 0, 22, 1)) for x in (25, 75) for y in (25, 75)
+        elif build == "grooved_block":
+            # A 100 mm cube with 14 grooves of 1.5 mm radius along each of two opposite faces
+            # (M20.40, the second reading of ADR-270): fine sizes in a skin over a coarse core, so
+            # ClearFEA's count from its surface mesh is above its real count.
+            box = occ.addBox(0, 0, 0, 100, 100, 100)
+            grooves = [
+                (3, occ.addCylinder(x, y, -1, 0, 0, 102, 1.5))
+                for x in (0, 100)
+                for y in range(8, 100, 7)
             ]
-            occ.cut([(3, box)], holes)
+            occ.cut([(3, box)], grooves)
         elif build == "wall":
             # V-13's wall: 40 mm thick along x, 60 x 60 mm along y and z.
             occ.addBox(0, 0, 0, 40, 60, 60)
@@ -162,8 +164,8 @@ def block_with_hole_of(path: Path, radius_mm: float) -> Path:
     return _write(path, f"block_with_hole_r{radius_mm}")
 
 
-def drilled_block(path: Path) -> Path:
-    return _write(path, "drilled_block")
+def grooved_block(path: Path) -> Path:
+    return _write(path, "grooved_block")
 
 
 def wall(path: Path) -> Path:

@@ -407,8 +407,9 @@ def too_large_words(
     local_sizes: bool = False,
 ) -> str:
     """What a mesh refused as too large says (M20.40, ADR-270; SPEC 4.6): the count, the limit and
-    how far over it, whether the count was made before the volume mesh (from the surface mesh, the
-    engine's count or ClearFEA's own, `counting`) or on it, what makes the count where the job can
+    how far over it, whether the count was made before the volume mesh (from the surface mesh: the
+    engine's count of a body, or the smaller of the engine's and ClearFEA's of each body added up
+    for the whole model, `counting`) or on it, what makes the count where the job can
     tell, and the usual remedies. ``rows`` are the engine's rows of the bodies over its per-body
     limit, or one row of the whole model (`counting.WHOLE_MODEL`); ``text`` the engine's error;
     ``advice`` what `gap_words` says about proximity capture; ``proximity_off`` the bodies meshed
@@ -420,12 +421,12 @@ def too_large_words(
     if first.get(WHOLE_MODEL):
         total, limit = int(first["elements"]), int(first["cap"])
         listed = [
-            f"{names.get(int(b), f'Body {b}')} (about {_about(int(n))} or more)"
+            f"{names.get(int(b), f'Body {b}')} (about {_about(int(n))})"
             for b, n in first.get("bodies", [])[:3]
         ]
         return (
             f"With a mesh size of {size_text}, the {len(first.get('bodies', []))} bodies of this "
-            f"model would get about {_about(total)} elements or more together, "
+            f"model would get about {_about(total)} elements together, "
             f"{_times(total, limit)} "
             "ClearFEA meshes in one model (counted from their surface meshes, before any volume "
             f"mesh was made). The largest: {', '.join(listed)}. Suppress the bodies the analysis "
@@ -443,11 +444,9 @@ def too_large_words(
     count = int(worst.get("elements") or 0)
     limit = int(worst.get("cap") or ENGINE_TETS_PER_BODY)
     before = "estimated at" in text
-    # Counted from the surface mesh: "or more" where the count is ClearFEA's, which is under the
-    # real count where it is used (`counting`); the engine's can be above it.
-    ours = int(worst.get("ours") or 0)
-    more = " or more" if ours > 0 and ours >= count else ""
-    number = f"about {_about(count)} elements{more}" if before else f"{count:,} elements"
+    # A body is refused before its volume mesh by the engine's count alone, which can be on either
+    # side of the real one (`counting`): "about", with nothing more.
+    number = f"about {_about(count)} elements" if before else f"{count:,} elements"
     where = (
         "counted from its surface mesh, before its volume mesh was made"
         if before
@@ -912,10 +911,10 @@ def write_job(
         "unit": unit,
         "cellsAcross": sizes.cells_across,
         "bodySizes": body_sizes(local),
-        # ClearFEA's own count of each body from its surface mesh, where it was measured to stay
-        # under the real count, and the most elements of a whole mesh, which the bodies' counts
-        # are held to before the volume mesh (M20.40, `counting`). A local size of any kind is
-        # also named in a refusal's words (`too_large_words`).
+        # Whether ClearFEA counts each body from its surface mesh (where its rule was measured),
+        # and the most elements of a whole mesh, which the bodies' counts are held to there,
+        # before the volume mesh (M20.40, `counting`). A local size of any kind is also named in
+        # a refusal's words (`too_large_words`).
         "surfaceCount": counting.applies(sizes, local_sizes),
         "elementLimit": MAX_ELEMENTS,
         "localSizes": local_sizes,

@@ -2,27 +2,26 @@
 
 Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49424515910, on a machine of 4 processors, 4 parts side by side (`python -m harness.families --external DIR`), the import stopped at 120 s and the mesh at 300 s. Rows written again since, one by one, are as their own pull requests ran them. `outcomes.json` beside this file holds the same rows for the machine, and `python -m harness.robustness` holds a run to them (`docs/VERIFICATION.md`, "The baselines of the families and the outside files"). The files themselves are never committed: `python -m external` fetches them by the list `sources.json`.
 
-233 parts: 227 imported, 221 meshed (verdicts: pass 170, warn 50, fail 1); 220 as expected, 5 says why, 8 NOT as expected; 7732 s in the jobs
+233 parts: 227 imported, 221 meshed (verdicts: pass 170, warn 50, fail 1); 220 as expected, 3 says why, 10 NOT as expected; 7977 s in the jobs
 
 ## By source
 
 | Source | Group | Parts | Imported | Meshed | pass / warn / fail | as expected | says why | NOT as expected |
 |---|---|---|---|---|---|---|---|---|
-| nist | nist-ap203-geometry | 11 | 9 | 7 | 1 / 6 / 0 | 7 | 2 | 2 |
-| nist | nist-ap203-pmi | 5 | 5 | 3 | 0 / 3 / 0 | 3 | 1 | 1 |
+| nist | nist-ap203-geometry | 11 | 9 | 7 | 1 / 6 / 0 | 7 | 1 | 3 |
+| nist | nist-ap203-pmi | 5 | 5 | 3 | 0 / 3 / 0 | 3 | 0 | 2 |
 | nist | nist-ap242 | 16 | 13 | 11 | 0 / 10 / 1 | 10 | 2 | 4 |
 | nist | nist-ap242-faceted | 1 | 0 | 0 | 0 / 0 / 0 | 0 | 0 | 1 |
 | mfcad | mfcad | 200 | 200 | 200 | 169 / 31 / 0 | 200 | 0 | 0 |
-| all |  | 233 | 227 | 221 | 170 / 50 / 1 | 220 | 5 | 8 |
+| all |  | 233 | 227 | 221 | 170 / 50 / 1 | 220 | 3 | 10 |
 
 ## What is held as it is today
 
 | Judged | Of | What the part did | Parts | Which |
 |---|---|---|---|---|
 | **NOT as expected** | nist | import fault: handover_mismatch | 5 | nist-ctc-05-asme1-rd, nist-ctc-04-asme1-ap242-e1, nist-ftc-07-asme1-ap242-e2, nist-ftc-08-asme1-ap242-e1-tg, nist-stc-07-asme1-ap242-e3 |
-| **NOT as expected** | nist | mesh time limit | 2 | nist-ctc-02-asme1-rc, nist-ftc-10-asme1-ap242-e2 |
+| **NOT as expected** | nist | mesh time limit | 4 | nist-ctc-02-asme1-rc, nist-ctc-04-asme1-rd, nist-ctc-04-asme1-ap203, nist-ftc-10-asme1-ap242-e2 |
 | **NOT as expected** | nist | mesh fault: topology_mismatch | 1 | nist-ctc-02-asme1-ap203 |
-| says why | nist | mesh refused: mesh_too_large | 2 | nist-ctc-04-asme1-rd, nist-ctc-04-asme1-ap203 |
 | says why | nist | import refused: unit_unreadable | 1 | nist-ftc-07-asme1-rd |
 | says why | nist | mesh refused: mesher_failed | 1 | nist-ftc-11-asme1-ap242-e2 |
 | says why | nist | meshed, fail | 1 | nist-stc-10-asme1-ap242-e2 |
@@ -34,7 +33,7 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49424515910, o
 | nist-ctc-01-asme1-rd | as any file | meshed, warn | 1 / 139 / 388 | 238,823 | warn (0 / 27) |  | 10.7 |  | 55.8 |  | as expected |
 | nist-ctc-02-asme1-rc | as any file | mesh time limit | 1 / 663 / 1642 |  |  |  | 62.8 |  | 300.2 |  | **NOT as expected** |
 | nist-ctc-03-asme1-rc | as any file | meshed, warn | 1 / 139 / 410 | 550,852 | warn (0 / 224) |  | 14.3 |  | 155.5 |  | as expected |
-| nist-ctc-04-asme1-rd | as any file | mesh refused: mesh_too_large | 1 / 517 / 1270 |  |  |  | 19.4 |  | 192.9 |  | says why |
+| nist-ctc-04-asme1-rd | as any file | mesh time limit | 1 / 517 / 1270 |  |  |  | 31.9 |  | 300.0 |  | **NOT as expected** |
 | nist-ctc-05-asme1-rd | as any file | import fault: handover_mismatch |  |  |  |  | 2.9 |  |  |  | **NOT as expected** |
 | nist-ftc-06-asme1-rd | as any file | meshed, warn | 1 / 144 / 379 | 845,058 | warn (0 / 20) |  | 11.2 |  | 211.3 |  | as expected |
 | nist-ftc-07-asme1-rd | as any file | import refused: unit_unreadable |  |  |  |  | 0.1 |  |  |  | says why |
@@ -45,7 +44,7 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49424515910, o
 | nist-ctc-01-asme1-ap203 | as any file | meshed, warn | 1 / 139 / 388 | 238,823 | warn (0 / 27) |  | 10.1 |  | 53.8 |  | as expected |
 | nist-ctc-02-asme1-ap203 | as any file | mesh fault: topology_mismatch | 1 / 487 / 1213 |  |  |  | 61.6 |  | 3.4 |  | **NOT as expected** |
 | nist-ctc-03-asme1-ap203 | as any file | meshed, warn | 1 / 139 / 410 | 550,852 | warn (0 / 224) |  | 14.3 |  | 161.8 |  | as expected |
-| nist-ctc-04-asme1-ap203 | as any file | mesh refused: mesh_too_large | 1 / 405 / 1022 |  |  |  | 17.3 |  | 183.2 |  | says why |
+| nist-ctc-04-asme1-ap203 | as any file | mesh time limit | 1 / 405 / 1022 |  |  |  | 25.3 |  | 300.5 |  | **NOT as expected** |
 | nist-ctc-05-asme1-ap203 | as any file | meshed, warn | 1 / 156 / 398 | 214,103 | warn (0 / 123) |  | 13.4 |  | 52.4 |  | as expected |
 | nist-ctc-01-asme1-ap242-e1 | as any file | meshed, warn | 1 / 117 / 318 | 97,558 | warn (0 / 20) |  | 8.6 |  | 19.5 |  | as expected |
 | nist-ctc-02-asme1-ap242-e2 | as any file | meshed, warn | 1 / 635 / 1434 | 716,361 | warn (0 / 661) |  | 58.8 |  | 243.4 |  | as expected |
