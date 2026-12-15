@@ -30,8 +30,9 @@ the diagonal, and a wall of such elements no longer holds its volume (the thin t
 ducts that ADR-269's check refuses). So each failing element's mid-side nodes inside the body, and
 those on a flat face of one body, are first put where the bend of the faces around them carries an
 edge of their span. No node the model holds moves, so no body's volume changes; a patch of moves is
-kept only if it leaves fewer elements failing and no more failing or warned (4.11's never-worse
-rule), and what still fails is straightened as before.
+kept only if it leaves fewer elements failing and fewer failing or warned (4.11's never-worse
+rule, and better than only lifting an element into the warn band, which straight edges would
+clear), and what still fails is straightened as before.
 """
 
 from __future__ import annotations
@@ -146,7 +147,9 @@ def bend_of(chord: np.ndarray, bends: np.ndarray, edges: np.ndarray) -> np.ndarr
 
 def kept_patches(before: np.ndarray, after: np.ndarray, patch: np.ndarray) -> np.ndarray:
     """Which patches of moves to keep, by SPEC 4.11's never-worse rule on the Jacobian ratio:
-    those that leave fewer of their elements failing and no more failing or warned. ``before``
+    those that leave fewer of their elements failing and fewer failing or warned. A patch that
+    only brings a failing element under the warn line is put back: straight edges, the rule of
+    before, would clear that element within the move limit. ``before``
     and ``after`` are each element's ratio, ``patch`` its patch (0 to the number of patches - 1);
     an element the ratio of which could not be measured counts as failing."""
     from .quality import JACOBIAN_WARN
@@ -157,7 +160,7 @@ def kept_patches(before: np.ndarray, after: np.ndarray, patch: np.ndarray) -> np
         return np.bincount(patch, weights=~(ratio >= line), minlength=groups)
 
     return (below(after, JACOBIAN_FAIL) < below(before, JACOBIAN_FAIL)) & (
-        below(after, JACOBIAN_WARN) <= below(before, JACOBIAN_WARN)
+        below(after, JACOBIAN_WARN) < below(before, JACOBIAN_WARN)
     )
 
 
@@ -179,9 +182,9 @@ def follow_the_wall(
     failing elements no longer fail.
 
     The moves are judged in patches, the elements joined through moved nodes: a patch is kept
-    only if it leaves fewer of its elements failing and no more failing or warned (SPEC 4.11's
-    never-worse rule, on the Jacobian ratio, the one measure here a mid-side node changes); every
-    other patch is put back as it was."""
+    only if it leaves fewer of its elements failing and fewer failing or warned (SPEC 4.11's
+    never-worse rule, on the Jacobian ratio, the one measure here a mid-side node changes,
+    `kept_patches`); every other patch is put back as it was."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
 

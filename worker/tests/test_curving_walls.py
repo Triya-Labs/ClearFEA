@@ -9,7 +9,7 @@ and ADR-269's check refused the thin tubes of M20.18a and three pilot ducts, the
 1 to 29 percent more than their bodies. The rule now first puts the mid-side nodes the model does
 not hold (inside the body, or inside a flat face of one body) where the faces' bend carries them
 (`curving.bend_of`, `curving.follow_the_wall`), and keeps a patch of such moves only if it leaves
-fewer elements failing and no more failing or warned (`curving.kept_patches`).
+fewer elements failing and fewer failing or warned (`curving.kept_patches`).
 
 The models are written here, for the purpose: by hand in a Gmsh session, or with Gmsh's
 OpenCASCADE kernel and meshed through the mesh job.
@@ -110,16 +110,17 @@ def test_no_node_is_bent_farther_than_half_its_edge() -> None:
 # ---- which patches are kept, pure ---------------------------------------------------------------
 
 
-def test_a_patch_is_kept_only_with_fewer_failing_and_no_more_failing_or_warned() -> None:
+def test_a_patch_is_kept_only_with_fewer_failing_and_fewer_failing_or_warned() -> None:
     nan = float("nan")
     patch = np.array([0, 0, 1, 1, 2, 2, 3, 4])
     before = np.array([-0.3, 0.5, 0.01, 0.5, 0.01, 0.5, 0.01, nan])
     after = np.array([0.5, 0.5, 0.05, 0.5, 0.5, 0.05, 0.01, 0.5])
-    # 0: one failing element fixed. 1: one failing now only warned. 2: one failing fixed, one
-    # good now warned (as many below the warn line as before). 3: nothing changed. 4: an element
-    # that could not be measured, now good.
+    # 0: one failing element fixed. 1: one failing now only warned, which straight edges would
+    # have cleared (the corpus's torus, A05). 2: one failing fixed, one good now warned (as many
+    # below the warn line as before). 3: nothing changed. 4: an element that could not be
+    # measured, now good. Only 0 and 4 leave fewer elements below the warn line.
     kept = curving.kept_patches(before, after, patch)
-    assert kept.tolist() == [True, True, True, False, True]
+    assert kept.tolist() == [True, False, False, False, True]
     # 1: one failing now warned, one good now warned too (more below the warn line). 2: one
     # failing fixed, one good now failing.
     worse = np.array([0.5, 0.5, 0.05, 0.05, 0.5, 0.01, 0.01, nan])
