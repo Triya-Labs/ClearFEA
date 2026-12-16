@@ -10,9 +10,10 @@
 -- every row already holds.
 --
 -- Code from before this migration still runs on the database (17.7 rule 1): it writes and reads
--- the three kinds it knows, and never meets a line's figure unless code from after it wrote one;
--- such a figure is listed with the run's others and is printed by no section it knows. To take
--- the migration out: apps/api/scripts/0060-line-figures-undo.sql.
+-- the three kinds it knows, and never meets a line's figure unless code from after it wrote one.
+-- It cannot take such a figure: its API hands it to the report job with the loads' and supports'
+-- figures, and its worker refuses the kind, so a report of that run fails. Before going back to
+-- code from before this migration, take it out: apps/api/scripts/0060-line-figures-undo.sql.
 
 CREATE TABLE report_figures_0060 (
   run_id TEXT NOT NULL REFERENCES runs (id) ON DELETE CASCADE,

@@ -948,10 +948,15 @@ def test_the_linearisation_section_prints_each_line_s_table_in_the_report_units(
     assert "Membrane | -4 | 20 | 2 | 0 | 0 | 0 | 22.27 | 24" in text
     assert "Membrane + bending, start | -4 | 24.84 | 2 | 0 | 0 | 0 | 26.86 | 28.84" in text
     assert "PL + Pb + Q | 26.86 | SPS = max(3S, 2Sy) | 414 | 0.06" in text
-    assert (
+    assert "Category | Stress, von Mises (MPa) | Limit | Limit (MPa) | Ratio" in text
+    footnote = (
         "Reference limits entered by the user; classification is the engineer's responsibility."
-        in text
     )
+    assert footnote in text
+    # The footnote stands under each line's ratios, not once at the section's end (SPEC 11.4).
+    two = texts(build(static_params(lines=[a_line(), a_line(id="line-2", name="Wall at 30°")])))
+    assert two.count(footnote) == 2
+    assert two.index(footnote) < two.index("Wall at 30°")
     assert [f.caption for f in document.figures()][-1] == "Wall at 15°"
     for word in ("PASS", "FAIL", "compliant", "acceptable", "OK"):
         assert re.search(rf"\b{word}\b", text) is None, word
