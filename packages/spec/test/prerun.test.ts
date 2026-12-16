@@ -156,6 +156,28 @@ describe("pre-run validation", () => {
     ]);
   });
 
+  it("asks a cylindrical support for its faces and at least one held direction (M21.2)", () => {
+    const s = spec();
+    const ring = {
+      id: "ring-1",
+      type: "cylindrical",
+      name: "Ring",
+      faces: [2],
+      radial: "fixed",
+      tangential: "free",
+      axial: "free",
+    } as SimulationSpec["supports"][0];
+    expect(messages({ ...s, supports: [...s.supports, ring] })).toEqual([]);
+    const loose = { ...ring, radial: "free" } as SimulationSpec["supports"][0];
+    expect(messages({ ...s, supports: [...s.supports, loose] })).toEqual([
+      `Support "Ring" leaves the radial, tangential and axial directions free, so it holds nothing. Fix at least one of them.`,
+    ]);
+    const noFaces = { ...ring, faces: [] } as SimulationSpec["supports"][0];
+    expect(messages({ ...s, supports: [...s.supports, noFaces] })).toEqual([
+      `Support "Ring" has no faces. Select the faces it holds and add them to it.`,
+    ]);
+  });
+
   it("needs no load when a prescribed displacement moves the part", () => {
     const s = spec();
     const move = (value: number) =>

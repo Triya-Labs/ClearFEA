@@ -155,6 +155,7 @@ export const SUPPORT_ICONS: Record<SupportType, LucideIcon> = {
   displacement: MoveRight,
   frictionless: ArrowRightLeft,
   elastic: Waves,
+  cylindrical: Cylinder,
 };
 
 export const LOAD_ICONS: Record<LoadType, LucideIcon> = {
@@ -178,6 +179,7 @@ const SUPPORT_NAMES: Record<SupportType, string> = {
   displacement: "Displacement",
   frictionless: "Frictionless",
   elastic: "Elastic support",
+  cylindrical: "Cylindrical",
 };
 
 /** The loads under the names of SPEC 13.3, group by group in its order: a centrifugal load is
@@ -199,7 +201,7 @@ const LOAD_NAMES: Record<LoadType, string> = {
 };
 
 /** The supports SPEC 13.3 marks L2; the others are L1. */
-const SUPPORT_LEVELS: Partial<Record<SupportType, Level>> = { elastic: 2 };
+const SUPPORT_LEVELS: Partial<Record<SupportType, Level>> = { elastic: 2, cylindrical: 2 };
 
 /** Where SPEC 13.3 places each load, by the group of its Loads tab, and the ones it marks L2. */
 const LOAD_GROUPS: Record<LoadType, "Structural" | "Body" | "Thermal"> = {
@@ -939,7 +941,7 @@ const MODEL: readonly WorkbenchCommand[] = [
   support("frictionless"),
   notYet(SUPPORTS, { id: "supports.symmetry", name: "Symmetry", icon: FlipHorizontal2, state: withSupports }),
   support("elastic"),
-  notYet(SUPPORTS, { id: "supports.cylindrical", name: "Cylindrical", icon: Cylinder, level: 2, state: withSupports }),
+  support("cylindrical"),
   planned(SUPPORTS, { id: "supports.remote", name: "Remote displacement", icon: Anchor, block: "rest of nonlinear", state: withSupports }),
   load("force"),
   load("pressure"),

@@ -112,6 +112,7 @@ Stress is checked away from supports and load application points unless the case
 | V-42 | NAFEMS T4, plate cooled by convection: steady conduction in a 0.6 m × 1 m plate held at 100 °C on one edge, insulated on the next, cooled to 0 °C on the other two (M21.13, ADR-276) | NAFEMS target 18.3 °C at point E, to more figures 18.2538 °C from a series solution that a test computes; a convergence table on four meshes | M21 |
 | V-43 | NAFEMS FV52, bending modes of a thick simply supported square plate: the half above its mid-plane, the mid-plane held flat in its own plane and the sides held as thick plate theory's simple support (M21.13, ADR-276) | The benchmark's modes 4 to 7 (45.897, 109.44, 109.44, 167.89 Hz), which a test derives from thick plate theory; a convergence table on four meshes | M21 |
 | V-44 | NAFEMS FV52, in-plane modes of the same plate: the half above its mid-plane on a frictionless mid-plane, otherwise free (M21.13, ADR-276) | Three rigid-body modes, then the benchmark's modes 8 to 10 (193.59, 206.19, 206.19 Hz), which a test derives from the free plate's plane stress modes; a convergence table on four meshes | M21 |
+| V-48 | A thick ring under internal pressure, its outside held radially by a cylindrical support (tangential and axial free): the half on one side of a plane through its axis, on frictionless cut planes and a frictionless base, turned off every global axis and moved off the origin as V-30 is (SPEC 8.1, 19.5 "Cylindrical support on a pressurised ring"; M21.2, ADR-291) | Lamé in plane stress with ur(b) = 0: radial displacement at the bore, the top's axial move, σrr and σθθ at the outside, von Mises at the bore, and the support's reaction 2·σr(b)·b·L along the half's own axis of symmetry | M21 |
 
 The published benchmarks of SPEC 19.1's Tier B are V-23 (LE10), V-40 (LE1), V-41 (T1), V-42 (T4), V-43 and V-44 (FV52), each with its convergence table in its `reference.md` (see "Convergence tables" below). LE11 needs a temperature field given by a formula, which ClearFEA does not take yet; it is added with that input (M21.14, ADR-276). Reference values from publications are cited in `reference.md` and never copied wholesale: each case states its benchmark in the project's own words.
 
@@ -130,6 +131,7 @@ Every gate feature must appear in at least one case. Update this table in the sa
 | Support on an edge (fixed or prescribed displacement) | V-23; E-09 picks edges in the browser and runs |
 | Frictionless / symmetry support | V-09, V-24, V-06, V-07, V-08, V-25, V-03, V-26, V-40, V-41, V-44 |
 | Elastic support | V-07, V-25 |
+| Cylindrical support | V-48 (radial fixed, on a turned and moved ring); `worker/spikes/support_check` (tangential fixed on a hand-built half tube whose element faces run along the axis, exact; on meshed parts radial fixed on a half rod and tangential fixed on a whole tube, within margins that close on a finer mesh, ADR-291 item 6) |
 | Force | V-02, V-12, V-03, V-26 |
 | Pressure | V-01, V-09, V-25, V-23, V-40 (pulling outward); acceptance case A |
 | Remote force and moment | V-04 |

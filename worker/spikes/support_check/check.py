@@ -9,7 +9,14 @@ normal (on an inclined plane through *TRANSFORM too), reactions are shared betwe
 that meet at an edge, and setups that leave the part free or ask for two motions at once are
 refused. Since M2.6 it also checks the elastic support: grounded springs along a leaning
 face's normal, at nodes that a frictionless plane holds through local axes too, and the
-support's reaction.
+support's reaction. Since M21.2 (ADR-291) it checks the cylindrical support on a turned,
+moved rod and tube pulled along their axis: exactly, on a half tube built by hand whose element
+faces run along the axis, held tangentially only (it contracts freely, the support carries
+nothing); and on meshed parts, whose faceted sides make no state exact, a half rod held
+radially (no lateral strain, the radial reaction 2·sigma_r·R·L) within stated margins that
+close on a mesh half the size, and a whole tube held tangentially no further off than a
+quarter of it on flat supports alone; and the refusals of a flat face, of a support that holds
+nothing and of one that leaves the rod free to slide along and turn about its axis.
 
     cd worker && uv run python spikes/support_check/check.py [--out DIR]
 
@@ -21,9 +28,11 @@ import math
 import sys
 import tempfile
 import threading
+from dataclasses import replace
 from pathlib import Path
 
 from clearfea_worker.deck import DeckError, generate_deck
+from clearfea_worker.deck.elements import GMSH_EDGES
 from clearfea_worker.geometry.importer import import_geometry
 from clearfea_worker.meshing.mesher import mesh_geometry
 from clearfea_worker.meshing.volume import VolumeMesh, read_volume_mesh
@@ -343,6 +352,342 @@ def on_foundation(root: Path, order: int) -> list[Row]:
     ]
 
 
+#: The rod and the tube of the cylindrical checks (M21.2), in millimetres: outer radius, bore
+#: radius, length along the axis, and the pull on the far end.
+ROD_R, TUBE_A, ROD_L, ROD_PULL_MPA = 20.0, 12.0, 100.0, 40.0
+#: The turn about x then about z, and the move, that put the axis off every global direction.
+ROD_TURN_X, ROD_TURN_Z, ROD_MOVE = 25.0, 30.0, (100.0, 50.0, 20.0)
+
+
+def _rod_frame() -> list[list[float]]:
+    """The rod's own axes in global ones: columns are its x, y and z (the axis) directions."""
+    ax, az = math.radians(ROD_TURN_X), math.radians(ROD_TURN_Z)
+    rx = [[1, 0, 0], [0, math.cos(ax), -math.sin(ax)], [0, math.sin(ax), math.cos(ax)]]
+    rz = [[math.cos(az), -math.sin(az), 0], [math.sin(az), math.cos(az), 0], [0, 0, 1]]
+    return [[sum(rz[i][k] * rx[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def write_rod(path: Path, bore: float, part: str) -> Path:
+    """A rod (bore 0) or tube along z from 0 to ROD_L, turned and moved: ``part`` "whole", "half"
+    (y >= 0) or "quarter" (x >= 0 and y >= 0)."""
+    import gmsh
+
+    gmsh.initialize(readConfigFiles=False, interruptible=False)
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+        occ = gmsh.model.occ
+        body = [(3, occ.addCylinder(0, 0, 0, 0, 0, ROD_L, ROD_R))]
+        if bore:
+            body, _ = occ.cut(body, [(3, occ.addCylinder(0, 0, 0, 0, 0, ROD_L, bore))])
+        if part != "whole":
+            x0 = 0 if part == "quarter" else -2 * ROD_R
+            box = occ.addBox(x0, 0, -1, 4 * ROD_R, 2 * ROD_R, ROD_L + 2)
+            body, _ = occ.intersect(body, [(3, box)])
+        occ.rotate(body, 0, 0, 0, 1, 0, 0, math.radians(ROD_TURN_X))
+        occ.rotate(body, 0, 0, 0, 0, 0, 1, math.radians(ROD_TURN_Z))
+        occ.translate(body, *ROD_MOVE)
+        occ.synchronize()
+        gmsh.write(str(path))
+    finally:
+        gmsh.finalize()
+    return path
+
+
+def _local(point_mm: list[float]) -> list[float]:
+    frame = _rod_frame()
+    d = [point_mm[i] - ROD_MOVE[i] for i in range(3)]
+    return [sum(frame[i][j] * d[i] for i in range(3)) for j in range(3)]
+
+
+def rod_faces(topology: Topology) -> dict[str, int]:
+    """Faces by name: base and top (the ends), symmetry (y = 0 of a half or quarter), across
+    (x = 0 of a quarter), outside and bore."""
+    named: dict[str, int] = {}
+    for face in topology.faces:
+        x, y, z = _local([v * 1000 for v in face.centroid])
+        if face.type == "plane":
+            name = (
+                "base"
+                if abs(z) < 1e-6
+                else "top"
+                if abs(z - ROD_L) < 1e-6
+                else "symmetry"
+                if abs(y) < 1e-6
+                else "across"
+            )
+            assert name != "across" or abs(x) < 1e-6, (face.tag, x, y, z)
+        else:
+            assert face.type == "cylinder", face
+            name = "outside" if (face.radius or 0) * 1000 > (ROD_R + TUBE_A) / 2 else "bore"
+        assert name not in named, (name, face.tag)
+        named[name] = face.tag
+    return named
+
+
+#: Mesh sizes (m) of the meshed rods and tubes by element order: straight-sided elements need
+#: a finer mesh round a 20 mm radius to pass the mesh job's volume check (0.5 %, M20.39).
+ROD_SIZE = {1: 0.0025, 2: 0.005}
+
+
+def prepare_rod(
+    root: Path, bore: float, part: str, order: int, finer: int = 1
+) -> tuple[VolumeMesh, dict[str, int]]:
+    """The rod or tube meshed by the mesh job's own function, at ROD_SIZE / ``finer``."""
+    size = ROD_SIZE[order] / finer
+    folder = root / f"{'tube' if bore else 'rod'}-{part}-p{order}-{round(size * 1e6)}um"
+    step = write_rod(folder.with_name(folder.name + "-part.step"), bore, part)
+    import_geometry(step, folder / "import", None)
+    topology = Topology.model_validate_json((folder / "import" / "topology.json").read_bytes())
+    out = mesh_geometry(
+        step, topology, folder / "mesh", scaling=1.0, size=size, unit="mm", order=order
+    )
+    return read_volume_mesh(out.mesh_path), rod_faces(topology)
+
+
+def cylindrical(id_: str, faces: list[int], radial: str, tangential: str, axial: str) -> dict:
+    return {
+        "id": id_,
+        "type": "cylindrical",
+        "name": id_,
+        "faces": faces,
+        "radial": radial,
+        "tangential": tangential,
+        "axial": axial,
+    }
+
+
+def _pull(face: int) -> list[dict]:
+    return [
+        {
+            "id": "pull",
+            "type": "pressure",
+            "name": "pull",
+            "faces": [face],
+            "magnitude": {"value": -ROD_PULL_MPA, "unit": "MPa"},
+        }
+    ]
+
+
+def _field_off(fields, mesh: VolumeMesh, exact) -> float:  # type: ignore[no-untyped-def]
+    """The largest difference between the solved displacement and exact(local position), both
+    global, over every node."""
+    frame = _rod_frame()
+    p = mesh.positions
+    off = 0.0
+    for n in range(mesh.node_count):
+        local = _local([1000 * v for v in p[3 * n : 3 * n + 3]])
+        u_local = exact([v / 1000 for v in local])
+        u = [sum(frame[i][j] * u_local[j] for j in range(3)) for i in range(3)]
+        off = max(off, max(abs(fields.displacement[3 * n + i] - u[i]) for i in range(3)))
+    return off
+
+
+def _global(v: list[float]) -> list[float]:
+    frame = _rod_frame()
+    return [sum(frame[i][j] * v[j] for j in range(3)) for i in range(3)]
+
+
+def _contracting(fields, mesh: VolumeMesh) -> tuple[float, float]:  # type: ignore[no-untyped-def]
+    """How far a tube pulled along its axis and free across it is from the exact state: the
+    worst relative error of von Mises against the pull, and the largest displacement error
+    (m) against u = -nu·eps·r across, eps·z along."""
+    sz = ROD_PULL_MPA * 1e6
+    ez = sz / E_SI
+    off = _field_off(fields, mesh, lambda q: (-NU * ez * q[0], -NU * ez * q[1], ez * q[2]))
+    return max(rel(v, sz) for v in von_mises_field(fields)), off
+
+
+def _held_across(fields, mesh: VolumeMesh) -> tuple[float, float]:  # type: ignore[no-untyped-def]
+    """As _contracting for a rod held across: no lateral strain, sigma_r = sigma_theta =
+    nu/(1 - nu)·sigma_z, eps_z = sigma_z (1 + nu)(1 - 2 nu) / (E (1 - nu))."""
+    sz = ROD_PULL_MPA * 1e6
+    sr = NU / (1 - NU) * sz
+    ez = sz * (1 + NU) * (1 - 2 * NU) / (E_SI * (1 - NU))
+    off = _field_off(fields, mesh, lambda q: (0.0, 0.0, ez * q[2]))
+    return max(rel(v, abs(sz - sr)) for v in von_mises_field(fields)), off
+
+
+def _rod_place(p: tuple[float, float, float]) -> tuple[float, float, float]:
+    """tet_ring's ring map, in the rod's own axes (m), turned and moved as the meshed rods."""
+    g = _global(list(p))
+    return (g[0] + ROD_MOVE[0] / 1000, g[1] + ROD_MOVE[1] / 1000, g[2] + ROD_MOVE[2] / 1000)
+
+
+def _straight_sided(mesh: VolumeMesh) -> VolumeMesh:
+    """``mesh`` (10-node tetrahedra) with every mid-edge node put halfway along its edge."""
+    p = list(mesh.positions)
+    for e in range(mesh.element_count):
+        nodes = mesh.elements[10 * e : 10 * e + 10]
+        for k, (a, b) in enumerate(GMSH_EDGES):
+            for i in range(3):
+                p[3 * nodes[4 + k] + i] = (p[3 * nodes[a] + i] + p[3 * nodes[b] + i]) / 2
+    return replace(mesh, positions=p)
+
+
+def axial_tube(root: Path, order: int) -> list[Row]:
+    """A half tube built by hand (tests.deck_meshes.tet_ring), every element face on its bore
+    and outside running along the axis, turned and moved as the meshed ones, its elements
+    straight-sided; its outside held tangentially only, on a frictionless base, pulled along
+    its axis. The elements reproduce the state exactly: it contracts freely (u = -nu·eps·r
+    across, eps·z along), the support only stops it turning and sliding across, and carries
+    nothing. The meshed tubes below cannot be exact: their faceted sides lean off the axis,
+    and a curved 10-node element does not reproduce a uniform state under CalculiX's
+    four-point rule, both whatever holds the body."""
+    from tests.deck_meshes import ring_place, tet_ring
+
+    mesh = tet_ring(
+        (2, 16, 8),
+        ring_place(TUBE_A / 1000, ROD_R / 1000, math.pi, ROD_L / 1000, _rod_place),
+        order,
+    )
+    if order == 2:
+        mesh = _straight_sided(mesh)
+    s = spec(
+        [cylindrical("outside", [2], "free", "fixed", "free"), frictionless("base", [5])],
+        _pull(6),
+    )
+    fields, result = solve(s, mesh, root / f"axial-tube-p{order}")
+    worst, off = _contracting(fields, mesh)
+    r = {x.support_id: x.force for x in result.reactions}
+    sz = ROD_PULL_MPA * 1e6
+    end = sz * math.pi * (ROD_R**2 - TUBE_A**2) / 2 / 1e6
+    return [
+        (
+            f"p{order} tube built along its axis, held round: von Mises = pull at every node",
+            f"{sz:.6g} Pa",
+            f"worst {worst:.2e}",
+            worst < 1e-4,
+        ),
+        (
+            f"p{order} tube built along its axis, held round: contracts freely, field exact",
+            "0 m off",
+            f"{off:.2e} m off",
+            off < 1e-5 * sz / E_SI * ROD_L / 1000,
+        ),
+        (
+            f"p{order} tube built along its axis, held round: support carries nothing",
+            "0 N",
+            ", ".join(f"{v:.3g}" for v in r["outside"]),
+            max(map(abs, r["outside"])) < 1e-6 * end,
+        ),
+    ]
+
+
+def held_rod(root: Path, order: int) -> list[Row]:
+    """A meshed half rod, its outside held radially by a cylindrical support (tangential and
+    axial free), on a frictionless base and symmetry plane, pulled along its axis. Nothing can
+    contract across it, so the state is uniform (_held_across), and the support pulls the
+    curved half out by sigma_r·2R·L along the rod's own y. Each node is held along its own
+    radial direction from the axis, as CalculiX's cylindrical *TRANSFORM would hold it, which
+    is not quite square to the flat element faces between nodes: so the state is not exact
+    where the faces end (the top and the symmetry plane), and comes closer on a finer mesh."""
+    sz = ROD_PULL_MPA * 1e6
+    sr = NU / (1 - NU) * sz
+    ez = sz * (1 + NU) * (1 - 2 * NU) / (E_SI * (1 - NU))
+    radial = _global([0.0, sr * 2 * ROD_R * ROD_L / 1e6, 0.0])
+    end = sz * math.pi * ROD_R**2 / 2 / 1e6
+    got: list[tuple[float, float, dict[str, list[float]], list[float]]] = []
+    for finer in (1, 2):
+        mesh, f = prepare_rod(root, 0.0, "half", order, finer)
+        s = spec(
+            [
+                cylindrical("outside", [f["outside"]], "fixed", "free", "free"),
+                frictionless("base", [f["base"]]),
+                frictionless("symmetry", [f["symmetry"]]),
+            ],
+            _pull(f["top"]),
+        )
+        fields, result = solve(s, mesh, root / f"held-rod-p{order}-{finer}")
+        worst, off = _held_across(fields, mesh)
+        reactions = {x.support_id: list(x.force) for x in result.reactions}
+        applied = [sum(load.force[i] for load in result.loads or []) for i in range(3)]
+        got.append((worst, off, reactions, applied))
+    (worst, off, r, applied), (worst2, off2, r2, _) = got
+    pulled = math.dist(r["outside"], radial) / math.hypot(*radial)
+    pulled2 = math.dist(r2["outside"], radial) / math.hypot(*radial)
+    return [
+        (
+            f"p{order} held rod: von Mises |sigma_z - sigma_r| within 1 % at every node, closer "
+            "on a mesh half the size",
+            f"{abs(sz - sr):.6g} Pa",
+            f"worst {worst:.2e}, then {worst2:.2e}",
+            worst < 1e-2 and worst2 < worst,
+        ),
+        (
+            f"p{order} held rod: displacement eps_z·z along the axis only, within 0.1 % of "
+            "eps_z·L, under half as far off on a mesh half the size",
+            "0 m off",
+            f"{off:.2e} m off, then {off2:.2e}",
+            off < 1e-3 * ez * ROD_L / 1000 and off2 < off / 2,
+        ),
+        (
+            f"p{order} held rod: cylindrical support pulls out sigma_r·2R·L within 0.5 %, "
+            "closer on a mesh half the size",
+            ", ".join(f"{v:.6g}" for v in radial) + " N",
+            ", ".join(f"{v:.6g}" for v in r["outside"]) + f" ({pulled:.1e}, then {pulled2:.1e})",
+            pulled < 5e-3 and pulled2 < pulled,
+        ),
+        (
+            f"p{order} held rod: base carries the pull as applied (on the meshed end's area, "
+            "within 0.5 % of sigma_z·pi·R²/2)",
+            ", ".join(f"{-v:.6g}" for v in applied) + " N",
+            ", ".join(f"{v:.6g}" for v in r["base"]),
+            math.dist(r["base"], [-v for v in applied]) < 1e-5 * end
+            and math.dist(applied, _global([0.0, 0.0, end])) < 5e-3 * end,
+        ),
+    ]
+
+
+def turning_tube(root: Path, order: int) -> list[Row]:
+    """A meshed whole tube, its outside held tangentially only by a cylindrical support, on a
+    frictionless base, pulled along its axis: it contracts freely, the support only stops it
+    turning and sliding across, and carries nothing. Its faceted sides lean off the axis, so
+    the state is not exact; a meshed quarter of it on frictionless cuts and base alone, no
+    cylindrical support, is as far off, which is the mesh, not the support."""
+    mesh, f = prepare_rod(root, TUBE_A, "whole", order)
+    s = spec(
+        [
+            cylindrical("outside", [f["outside"]], "free", "fixed", "free"),
+            frictionless("base", [f["base"]]),
+        ],
+        _pull(f["top"]),
+    )
+    fields, result = solve(s, mesh, root / f"turning-tube-p{order}")
+    worst, off = _contracting(fields, mesh)
+    quarter, q = prepare_rod(root, TUBE_A, "quarter", order)
+    plain = spec(
+        [frictionless("cuts", [q["symmetry"], q["across"]]), frictionless("base", [q["base"]])],
+        _pull(q["top"]),
+    )
+    plain_fields, _ = solve(plain, quarter, root / f"quarter-tube-p{order}")
+    plain_worst, plain_off = _contracting(plain_fields, quarter)
+    r = {x.support_id: x.force for x in result.reactions}
+    end = ROD_PULL_MPA * 1e6 * math.pi * (ROD_R**2 - TUBE_A**2) / 1e6
+    return [
+        (
+            f"p{order} tube held round: von Mises off the pull no more than the quarter tube's "
+            "on flat supports (1.5 times)",
+            f"quarter {plain_worst:.2e}",
+            f"worst {worst:.2e}",
+            worst < 1.5 * plain_worst,
+        ),
+        (
+            f"p{order} tube held round: displacement off the free contraction no more than the "
+            "quarter tube's (1.5 times)",
+            f"quarter {plain_off:.2e} m",
+            f"{off:.2e} m off",
+            off < 1.5 * plain_off,
+        ),
+        (
+            f"p{order} tube held round: cylindrical support carries nothing",
+            "0 N",
+            ", ".join(f"{v:.3g}" for v in r["outside"]),
+            max(map(abs, r["outside"])) < 1e-6 * end,
+        ),
+    ]
+
+
 def refusals(root: Path) -> list[Row]:
     mesh, f = prepare(root, 0.0, 1)
     pull = [
@@ -405,6 +750,32 @@ def refusals(root: Path) -> list[Row]:
             "ask it to move in different ways",
         ),
     ]
+    rod, g = prepare_rod(root, 0.0, "half", 1)
+    rod_pull = _pull(g["top"])
+    more = [
+        (
+            "a cylindrical support on a flat face",
+            spec([cylindrical("c", [g["symmetry"]], "fixed", "free", "free")], rod_pull),
+            "is flat in the mesh",
+        ),
+        (
+            "a cylindrical support that fixes no direction",
+            spec([cylindrical("c", [g["outside"]], "free", "free", "free")], rod_pull),
+            "so it holds nothing",
+        ),
+        (
+            "a cylindrical support held radially alone leaves the rod free",
+            spec([cylindrical("c", [g["outside"]], "fixed", "free", "free")], rod_pull),
+            f"slide along the axis of face {g['outside']} and turn about the axis of face",
+        ),
+    ]
+    for name, s, expected in more:
+        try:
+            generate_deck(s, rod)
+            got = "deck written"
+        except DeckError as error:
+            got = str(error)
+        rows.append((f"refused: {name}", expected, got[:90], expected in got))
     for name, s, expected in cases:
         try:
             generate_deck(s, mesh)
@@ -426,6 +797,9 @@ def main() -> int:
         rows += stretched(root, order)
         rows += turned(root, order)
         rows += on_foundation(root, order)
+        rows += axial_tube(root, order)
+        rows += held_rod(root, order)
+        rows += turning_tube(root, order)
     rows += refusals(root)
     print("| Check | Expected | Got | OK |\n| --- | --- | --- | --- |")
     for name, expected, got, ok in rows:
