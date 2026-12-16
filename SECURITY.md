@@ -7,7 +7,7 @@ ClearFEA runs other people's STEP files through large native code (OpenCASCADE, 
 Please do not open a public issue, discussion or pull request for a vulnerability. Report it in one of two ways:
 
 - On GitHub: the repository's **Security** tab, **Report a vulnerability** ([open the form](https://github.com/Triya-Labs/ClearFEA/security/advisories/new)). Only the maintainer sees it.
-- By email to @@SECURITY_ADDRESS@@, with "Security" in the subject.
+- By email to [security@clearfea.com](mailto:security@clearfea.com), with "Security" in the subject.
 
 ## What to include
 
@@ -18,7 +18,7 @@ Please do not open a public issue, discussion or pull request for a vulnerabilit
 
 ## What happens next
 
-You get an acknowledgement within @@ACKNOWLEDGEMENT_DAYS@@ days. The maintainer then confirms the weakness or explains why it is not one, keeps you informed while it is fixed, and publishes a GitHub security advisory once the fix is on `main`, crediting you if you want to be named. Please keep the details private until then.
+You get an acknowledgement within 7 days. The maintainer then confirms the weakness or explains why it is not one, keeps you informed while it is fixed, and publishes a GitHub security advisory once the fix is on `main`, crediting you if you want to be named. Please keep the details private until then.
 
 ## Scope
 
