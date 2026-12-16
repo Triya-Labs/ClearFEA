@@ -230,6 +230,19 @@ def _bodies_and_unitless(
     return bodies, unitless
 
 
+def _contexts(inst: dict[int, str]) -> dict[int, list[LengthUnit]]:
+    """The file's representation contexts that declare a length unit, with their units."""
+    contexts: dict[int, list[LengthUnit]] = {}
+    for ref, rhs in inst.items():
+        m = _CONTEXT_UNITS.search(rhs)
+        if not m:
+            continue
+        units = [u for r in _refs(m.group(1)) if (u := _length_unit(r, inst)) is not None]
+        if units:
+            contexts[ref] = units
+    return contexts
+
+
 def _bodies_without_unit(inst: dict[int, str], contexts: dict[int, list[LengthUnit]]) -> bool:
     """Whether a representation that holds a body names a context of no length unit (M20.49,
     ADR-290). Both kernels read such a body in their own unit, whatever unit the file's other
@@ -289,28 +302,11 @@ def _units_that_matter(
 def detect_length_unit(text: str) -> Detection:
     """Return the length unit declared by the file's geometric contexts."""
     inst = _instances(text)
-    contexts: dict[int, list[LengthUnit]] = {}
-    for ref, rhs in inst.items():
-        m = _CONTEXT_UNITS.search(rhs)
-        if not m:
-            continue
-        units = [u for r in _refs(m.group(1)) if (u := _length_unit(r, inst)) is not None]
-        if units:
-            contexts[ref] = units
+    contexts = _contexts(inst)
     found = _distinct([u for units in contexts.values() for u in units])
     if not found:
         return Detection(
             None, (), "The file does not declare a length unit.", NO_UNIT_READING_FACTOR
-        )
-    if _bodies_without_unit(inst, contexts):
-        names = ", ".join(u.declared for u in found)
-        units = "the unit" if len(found) == 1 else "the units"
-        apply = "does" if len(found) == 1 else "do"
-        return Detection(
-            None,
-            tuple(found),
-            "Its bodies are written in a context that declares no length unit; "
-            f"{units} the file declares elsewhere ({names}) {apply} not apply to them.",
         )
     bodies = False
     if _disagree(found):
@@ -349,6 +345,27 @@ def detect_length_unit(text: str) -> Detection:
             )
         return Detection(unit, tuple(found), None, unit.factor_in_file)
     return Detection(unit, tuple(found), None, table)
+
+
+def bodies_without_unit(text: str) -> str | None:
+    """Why the file's bodies are not read in the unit the file declares, where a body's
+    representation names a context that declares no length unit beside one that declares a unit
+    (M20.49, ADR-290); None otherwise. Both kernels read such a body in their own unit (the
+    engine's millimetre, Gmsh's metre), whatever unit the file's other contexts declare, where
+    `detect_length_unit` reads the file in the declared one: a block written so beside a context
+    in inches was read 25.4 times its size. An import refuses such a file
+    (`importing._read_unit`); a stored geometry's file is read as its import read it."""
+    inst = _instances(text)
+    contexts = _contexts(inst)
+    found = _distinct([u for units in contexts.values() for u in units])
+    if not found or not _bodies_without_unit(inst, contexts):
+        return None
+    names = ", ".join(u.declared for u in found)
+    units, apply = ("the unit", "does") if len(found) == 1 else ("the units", "do")
+    return (
+        "Its bodies are written in a context that declares no length unit; "
+        f"{units} the file declares elsewhere ({names}) {apply} not apply to them."
+    )
 
 
 # ---- area and volume measures (M20.48, ADR-287) ----------------------------------------------

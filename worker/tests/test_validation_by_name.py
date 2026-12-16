@@ -17,7 +17,13 @@ import pytest
 
 from clearfea_worker.geometry import step_units as su
 from clearfea_worker.geometry.importer import ImportFailure
-from clearfea_worker.geometry.step_units import Group, Item, detect_length_unit, validation_groups
+from clearfea_worker.geometry.step_units import (
+    Group,
+    Item,
+    bodies_without_unit,
+    detect_length_unit,
+    validation_groups,
+)
 from clearfea_worker.prep import importing, kernel_facts, report
 from clearfea_worker.prep.kernel_facts import Declared, Property, Readings, by_name, explains, judge
 from clearfea_worker.prep.report import ValidationFinding
@@ -465,7 +471,7 @@ def test_a_file_whose_properties_cannot_be_compared_says_so_without_a_warning() 
 
 def test_a_body_in_a_context_of_no_length_unit_beside_one_in_inches_is_refused() -> None:
     """Both kernels read the body in their own unit (the engine's millimetre, Gmsh's metre), not
-    in the inches the file's other context declares: before M20.49 it was read as inches."""
+    in the inches the file's other context declares: before M20.49 it was imported as inches."""
     text = step(
         "#30 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) REPRESENTATION_CONTEXT('none','3D') );\n"
         + context("#11", "#12")
@@ -474,11 +480,30 @@ def test_a_body_in_a_context_of_no_length_unit_beside_one_in_inches_is_refused()
         + "#50 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#40,#60),#30);\n"
         + "#70 = SHAPE_REPRESENTATION('',(#60),#10);\n"
     )
-    detection = detect_length_unit(text)
-    assert detection.unit is None and detection.reading_factor is None
-    assert detection.problem == (
+    assert bodies_without_unit(text) == (
         "Its bodies are written in a context that declares no length unit; the unit the file "
         "declares elsewhere ('INCH') does not apply to them."
+    )
+    # A stored geometry's file is read as its import read it.
+    detection = detect_length_unit(text)
+    assert detection.unit is not None and detection.unit.symbol == "in"
+    # The body's own context in inches, or no context declaring a unit at all: read as before.
+    assert (
+        bodies_without_unit(
+            text.replace(
+                "#50 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#40,#60),#30)",
+                "#50 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#40,#60),#10)",
+            )
+        )
+        is None
+    )
+    assert (
+        bodies_without_unit(
+            text.replace(
+                "GLOBAL_UNIT_ASSIGNED_CONTEXT((#11,#12))", "GLOBAL_UNIT_ASSIGNED_CONTEXT((#12))"
+            )
+        )
+        is None
     )
 
 
