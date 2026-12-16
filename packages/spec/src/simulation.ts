@@ -254,7 +254,11 @@ export const supportKinds = {
   displacement: "Prescribed displacement",
   frictionless: "Frictionless support",
   elastic: "Elastic support",
+  cylindrical: "Cylindrical support",
 } as const;
+
+/** The directions a cylindrical support holds or leaves free, in the order the setup shows them (M21.2). */
+export const cylindricalDirections = ["radial", "tangential", "axial"] as const;
 
 /** The global components of a prescribed displacement, a force, gravity or a point. */
 export const displacementAxes = ["x", "y", "z"] as const;
@@ -1156,6 +1160,21 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
     // the mesh again.
     const type = new Map(topology.faces.map((f) => [f.tag, f.type]));
     for (const support of spec.supports) {
+      if (support.type === "cylindrical") {
+        // A cylindrical support holds cylindrical faces (M21.2, ADR-291). A face the import names
+        // "other" may be a cylinder written as a spline surface, so only a flat face is refused
+        // here; the deck generator finds each face's axis from the mesh and refuses one whose nodes
+        // do not lie on a cylinder.
+        const flat = support.faces.filter((tag) => type.get(tag) === "plane");
+        if (flat.length > 0) {
+          const which = flat.length === 1 ? `face ${flat[0]}, which is` : `faces ${listTags(flat)}, which are`;
+          add(
+            support.id,
+            `Cylindrical support "${support.name}" uses ${which} flat. It holds cylindrical faces only; use a frictionless support or a prescribed displacement on flat faces.`,
+          );
+        }
+        continue;
+      }
       if (support.type !== "frictionless") continue;
       const curved = support.faces.filter((tag) => type.get(tag) !== undefined && type.get(tag) !== "plane");
       if (curved.length > 0) {

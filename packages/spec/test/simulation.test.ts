@@ -333,6 +333,32 @@ describe("checkSimulationSpec", () => {
     ]);
   });
 
+  it("accepts a cylindrical support and refuses one on a flat face (M21.2)", () => {
+    const s = spec();
+    s.supports.push({
+      id: "ring-1",
+      type: "cylindrical",
+      name: "Ring",
+      faces: [2, 3],
+      radial: "fixed",
+      tangential: "free",
+      axial: "free",
+    });
+    expect(validateSimulationSpec(s).ok).toBe(true);
+    const shaped = { ...topology, faces: [{ tag: 1, type: "plane" }, { tag: 2, type: "cylinder" }, { tag: 3, type: "other" }] };
+    expect(simulationSpecProblems(s, shaped)).toEqual([]);
+    const { axial: _, ...noAxial } = s.supports[1] as Extract<SimulationSpec["supports"][0], { type: "cylindrical" }>;
+    expect(validateSimulationSpec({ ...s, supports: [noAxial] }).ok).toBe(false);
+    s.supports[1] = { ...s.supports[1], faces: [1, 2] } as SimulationSpec["supports"][0];
+    expect(simulationSpecProblems(s, shaped)).toEqual([
+      {
+        item: "ring-1",
+        message:
+          'Cylindrical support "Ring" uses face 1, which is flat. It holds cylindrical faces only; use a frictionless support or a prescribed displacement on flat faces.',
+      },
+    ]);
+  });
+
   it("accepts the M2.3 loads and checks their units", () => {
     const s = spec();
     s.materials[0] = { ...first(s.materials), density: { value: 7.85, unit: "g/cm³" } };

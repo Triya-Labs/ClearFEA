@@ -1151,6 +1151,40 @@ describe("setup tree", () => {
     );
   });
 
+  it("adds a cylindrical support that holds the radial direction, and asks for one held direction (M21.2)", async () => {
+    const { sent, route } = saves();
+    serve(routes([simulation()], { "PUT /api/simulations/s1/spec": route }));
+    render(<App />);
+    await screen.findByText(/Click a face to select it/);
+    act(() => scene.events[0]?.onPick(7));
+    fireEvent.click(tree().getByRole("button", { name: "Supports, incomplete" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add a cylindrical support" }));
+    expect(settings().getByRole("heading", { name: "Cylindrical support" })).toBeTruthy();
+    expect(settings().getByText(/The axis is found from the mesh/)).toBeTruthy();
+    const direction = (name: string) => settings().getByLabelText(name) as HTMLSelectElement;
+    expect(["Radial", "Tangential", "Axial"].map((name) => direction(name).value)).toEqual(["fixed", "free", "free"]);
+    expect(tree().getByRole("button", { name: "Cylindrical support 1, complete" })).toBeTruthy();
+    fireEvent.change(direction("Radial"), { target: { value: "free" } });
+    expect(tree().getByRole("button", { name: "Cylindrical support 1, incomplete" })).toBeTruthy();
+    expect(settings().getByText("Fix at least one direction; the radial, tangential and axial are all free.")).toBeTruthy();
+    fireEvent.change(direction("Axial"), { target: { value: "fixed" } });
+    expect(tree().getByRole("button", { name: "Cylindrical support 1, complete" })).toBeTruthy();
+    pressEnter();
+    await waitFor(() =>
+      expect(sent.at(-1)?.supports).toEqual([
+        {
+          id: "cylindrical-1",
+          type: "cylindrical",
+          name: "Cylindrical support 1",
+          faces: [7],
+          radial: "free",
+          tangential: "free",
+          axial: "fixed",
+        },
+      ]),
+    );
+  });
+
   it("adds a temperature change and asks the material for its thermal expansion (M2.7)", async () => {
     const { sent, route } = saves();
     const spec: SimulationSpec = {
@@ -5293,12 +5327,14 @@ describe("command search (M19.10)", () => {
     fireEvent.click(settings().getByRole("heading", { name: "Solver" }));
     fireEvent.keyDown(window, { key: "k", code: "KeyK", ctrlKey: true });
     const dialog = within(search() as HTMLElement);
-    // The L1 supports are found by the word of their tooltips, the L2 elastic support and the
-    // greyed symmetry and remote displacement are not.
+    // The L1 supports are found by the word of their tooltips, the L2 elastic and cylindrical
+    // supports and the greyed symmetry and remote displacement are not.
     fireEvent.change(field(), { target: { value: "support" } });
     const found = dialog.getAllByRole("option").map((option) => option.getAttribute("data-command"));
     expect(found).toEqual(expect.arrayContaining(["supports.fixed", "supports.frictionless"]));
-    for (const id of ["supports.elastic", "supports.symmetry", "supports.remote"]) expect(found).not.toContain(id);
+    for (const id of ["supports.elastic", "supports.cylindrical", "supports.symmetry", "supports.remote"]) {
+      expect(found).not.toContain(id);
+    }
     fireEvent.change(field(), { target: { value: "elastic" } });
     expect(dialog.queryAllByRole("option")).toHaveLength(0);
     expect(dialog.getByText(/in Simple mode/)).toBeTruthy();
