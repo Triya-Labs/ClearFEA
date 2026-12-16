@@ -28,7 +28,9 @@ LEGACY_GROWTH = 1.8
 LEGACY_LOCAL_GROWTH = 1.2
 #: The engine's minimum is a twentieth of the maximum at the default fineness (docs/prep).
 MIN_DIVISOR = 20.0
-#: Curvature angle at fineness 5 by element order, and its bounds (SPEC 4.1; the engine's).
+#: Curvature angle at fineness 5 by element order, and its bounds (SPEC 4.1; the engine's). A
+#: linear mesh with a body that does not hold its volume at this angle is meshed once more at a
+#: finer one (`meshing.finer_linear_angle`, ADR-272), so it is not made finer for every part.
 CURVATURE_BASE_ANGLE = {1: 18.0, 2: 36.0}
 CURVATURE_ANGLE_RANGE = (3.0, 90.0)
 #: Elements across a narrow gap when none is given: one (SPEC 4.1, ADR-237 item 8). The engine's

@@ -35,8 +35,15 @@ job is meshed again without it, and the repaired mesh is delivered only when it 
 by the quality gate than that one (`repairing.never_worse`); otherwise the mesh without repair
 is, exactly as repair off would have made it. A crash or an overrun of the repair's re-mesh with
 a finer size costs that operator only: the job is meshed again without it.
+
+A finished mesh with a body more than `volumes.VOLUME_LIMIT` off its geometry's volume is refused
+(M20.39, ADR-269). A linear mesh follows a curved face at its corners only, so a body that is
+mostly round loses more of itself at linear elements' automatic curvature angle than every other
+body does: such a mesh, made at the automatic angle, is meshed once more at the angle its
+measured difference asks for (`finer_linear_angle`, M20.42, ADR-272) before the check judges it.
 """
 
+import dataclasses
 import json
 import math
 import re
@@ -70,6 +77,7 @@ from .preparing import PrepareFailure, imported_model, prepared_healing
 from .repairing import OFF, Repair
 from .report import NO_HEALING, options_on
 from .sizing import (
+    CURVATURE_ANGLE_RANGE,
     LEGACY_GROWTH,
     LEGACY_LOCAL_GROWTH,
     Divisions,
@@ -1075,6 +1083,73 @@ def mesh_preparation(
         "size_text": size_text,
         "methods": methods,
     }
+    result = _made(model, reference, job_dir, out_dir, job, repair, on_event, stopped)
+    names = {b.tag: b.name for b in reference.bodies if b.name}
+    again_at: float | None = None
+    if (finer := finer_linear_angle(_rows(result), sizes, sizing, order)) is not None:
+        # A linear mesh follows a curved face at its corners only, so a body that is mostly
+        # round holds less than its geometry at the automatic angle where every other body holds
+        # it: the same job once more at the angle its measured difference asks for, and only
+        # then (ADR-272). Every mesh that holds its volume is made once, as before.
+        worst, again_at = finer
+        held = volumes.percent(float(worst["volumeError"]))
+        on_event(
+            {
+                "event": "log",
+                "level": "info",
+                "text": f"Linear elements at a curvature angle of {sizes.curvature_angle:.3g} "
+                f"degrees: body {worst['tag']} holds {held} than its geometry; meshing again "
+                f"at {again_at:.3g} degrees",
+            }
+        )
+        first = volumes.refusal(_rows(result), names, order)
+        again = job_dir.parent / f"{job_dir.name}-finer"
+        shutil.rmtree(again, ignore_errors=True)
+        job = {**job, "size": dataclasses.replace(sizes, curvature_angle=again_at)}
+        try:
+            result = _made(model, reference, again, out_dir, job, repair, on_event, stopped)
+        except MeshFailure as failure:
+            if failure.category != "user_fault" or first is None:
+                raise
+            # The finer mesh is ClearFEA's try, not the user's setting: the refusal is the mesh
+            # the user asked for, with what the try met (too large, most often).
+            raise MeshFailure(
+                first.category,
+                first.cause,
+                f"{first.message} Meshed again at a curvature angle of {again_at:.3g} degrees, "
+                f"the mesh was refused: {failure.message}",
+            ) from failure
+    # Each body's mesh against its geometry (M20.39, ADR-269): a mesh that does not hold its
+    # bodies is refused, however good its elements, after the never-worse choice above.
+    if refused := volumes.refusal(_rows(result), names, order):
+        if again_at is None:
+            raise refused
+        raise MeshFailure(
+            refused.category,
+            refused.cause,
+            f"{refused.message} It was meshed once more at a curvature angle of {again_at:.3g} "
+            "degrees and still does not hold it, as where the minimum size is larger than that "
+            "angle asks for: a finer fineness, a smaller minimum size (the Custom preset) or "
+            "quadratic elements.",
+        )
+    return MeshOutput(
+        result, out_dir / "mesh.bin", out_dir / "display.bin", out_dir / "quality.bin"
+    )
+
+
+def _made(
+    model: Path,
+    reference: Topology,
+    job_dir: Path,
+    out_dir: Path,
+    job: dict[str, Any],
+    repair: Repair,
+    on_event: Events,
+    stopped: Callable[[], bool],
+) -> MeshResult:
+    """The mesh job written into ``job_dir``, its two children and, with repair, SPEC 4.11's
+    never-worse choice: the mesh's result, its files in ``out_dir``."""
+    size_text = job["size_text"]
     write_job(model, reference, job_dir, out_dir, repair=repair, **job)
     result = _mesh(job_dir, reference, size_text, repair, on_event, stopped)
     entry = result.quality.repair
@@ -1098,15 +1173,34 @@ def mesh_preparation(
         without = _mesh(alone, reference, size_text, OFF, on_event, stopped)
         result = _never_worse(result, without, out_dir, alone / "files", on_event)
         shutil.rmtree(alone, ignore_errors=True)
-    # Each body's mesh against its geometry (M20.39, ADR-269): a mesh that does not hold its
-    # bodies is refused, however good its elements, after the never-worse choice above.
-    if refused := volumes.refusal(
-        _rows(result), {b.tag: b.name for b in reference.bodies if b.name}, order
-    ):
-        raise refused
-    return MeshOutput(
-        result, out_dir / "mesh.bin", out_dir / "display.bin", out_dir / "quality.bin"
-    )
+    return result
+
+
+#: The share of the volume limit a linear mesh meshed again aims its farthest body at (ADR-272):
+#: half, since a body's loss follows the square of the angle only roughly (measured 0.24 to 0.33
+#: percent where half the limit is 0.25).
+FINER_AIM = 0.5
+
+
+def finer_linear_angle(
+    rows: list[dict[str, Any]], sizes: GlobalSizes, sizing: Sizing | None, order: int
+) -> tuple[dict[str, Any], float] | None:
+    """For a linear mesh made at the automatic curvature angle with a body off its geometry's
+    volume (``rows``: the summary's body rows, as JSON): the body that is farthest off, and the
+    angle at which its loss, about the square of the angle (ADR-272), is `FINER_AIM` of the
+    limit, in tenths of a degree and at least the smallest angle; None for any other mesh, or
+    when the angle cannot be made finer."""
+    if order != 1 or sizing is None or sizes.curvature_angle is None:
+        return None
+    if sizing.preset == "custom" and sizing.curvature_angle is not None:
+        return None  # an angle entered by hand is the user's
+    off = [r for r in volumes.off_limit(rows) if math.isfinite(float(r["volumeError"]))]
+    if not off:
+        return None
+    worst = max(off, key=lambda r: abs(float(r["volumeError"])))
+    share = math.sqrt(FINER_AIM * volumes.VOLUME_LIMIT / abs(float(worst["volumeError"])))
+    angle = max(CURVATURE_ANGLE_RANGE[0], math.floor(10 * sizes.curvature_angle * share) / 10)
+    return (worst, angle) if angle < sizes.curvature_angle else None
 
 
 def _rows(result: MeshResult) -> list[dict[str, Any]]:
