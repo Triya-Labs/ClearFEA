@@ -12,6 +12,9 @@ import {
   elementLimitProblem,
   fallbackSolver,
   type EstimateResponse,
+  type MeshCounts,
+  meshCounts,
+  meshNodes,
   localScopes,
   localSizeParams,
   meshMadeWith,
@@ -651,8 +654,16 @@ async function runnableMesh(
  * for a run of `kind` (M6.3); the solver must be one that solves such a run.
  */
 async function meshEstimate(env: Env, mesh: Mesh, solver: Solver, kind: RunKind): Promise<RunEstimate> {
-  if (mesh.nodeCount === null) throw new Error("A ready mesh has no node count.");
-  return estimateRun(mesh.nodeCount, mesh.order, await listMachineSizes(env.DB, switchedSizesOnly(env)), solver, kind);
+  return estimateRun(meshNodes(readyCounts(mesh)), mesh.order, await listMachineSizes(env.DB, switchedSizesOnly(env)), solver, kind);
+}
+
+/**
+ * A ready mesh's counts as the limits and the estimate take them: a mesh with hexahedra by the
+ * nodes of its hexahedral bodies (M20.50, ADR-292).
+ */
+function readyCounts(mesh: Mesh): MeshCounts {
+  if (mesh.nodeCount === null || mesh.elementCount === null) throw new Error("A ready mesh has no node or element count.");
+  return meshCounts({ ...mesh, nodeCount: mesh.nodeCount, elementCount: mesh.elementCount });
 }
 
 /**
@@ -751,7 +762,7 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
   // Pre-run validation refuses a solver that cannot solve the analysis; this is a backstop.
   const cannot = runSolverProblem(solver, kind);
   if (cannot !== null) return c.json({ error: cannot }, 409);
-  const tooLarge = elementLimitProblem(solver, mesh.order, mesh.elementCount, kind);
+  const tooLarge = elementLimitProblem(solver, readyCounts(mesh), kind);
   if (tooLarge !== null) return c.json({ error: tooLarge }, 409);
   const estimate = await meshEstimate(c.env, mesh, solver, kind);
   const size = runSize(estimate, request.machineSize);
@@ -800,7 +811,7 @@ simulations.post("/:id/runs", launchesMachines, refusesInTrash("simulation"), as
     machine: simulatedMachine(size),
     estimate,
     stopLimit: { multiplier, seconds: stopLimitSeconds(estimate.seconds, multiplier) },
-    fallbackSolver: fallbackSolver(solver, mesh.order, mesh.elementCount, kind),
+    fallbackSolver: fallbackSolver(solver, readyCounts(mesh), kind),
     // Recorded only where the gate asked for it, whatever the request sent (ADR-265 item 4).
     warningsAcknowledged: acknowledged && meshWarningsNeedAcknowledgement(mesh.quality, mesh.elementCount),
   });

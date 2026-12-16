@@ -12,6 +12,7 @@ import {
   estimateMesh,
   estimatorTable,
   maxElements,
+  meshCounts,
   validateClaimResponse,
   validateEstimateResponse,
   validateRunListResponse,
@@ -1208,7 +1209,52 @@ describe("the solver of a run (ADR-063)", () => {
     await env.DB.prepare("UPDATE meshes SET element_count = ?").bind(elements).run();
     const response = await startRun(id);
     expect(response.status).toBe(409);
-    expect(((await response.json()) as { error: string }).error).toBe(elementLimitProblem("pastix", 2, elements));
+    expect(((await response.json()) as { error: string }).error).toBe(elementLimitProblem("pastix", { order: 2, elements, nodes: 7108 }));
+  });
+
+  // M20.50 (ADR-292): the 40 mm shaft swept at 2 mm, whose 57,600 hexahedra are within PaStiX's
+  // element limit but whose 241,993 nodes ran PaStiX out of memory.
+  const SWEPT_SHAFT: MeshResult = {
+    ...RESULT,
+    nodes: 241_993,
+    elements: 57_600,
+    quality: { ...RESULT.quality, bodies: [{ tag: 1, element: "C3D20", elements: 57_600, nodes: 241_993 }] },
+  };
+
+  it("refuses a mesh of hexahedra whose nodes need more memory than the solver's limit (M20.50)", async () => {
+    const id = await simulation();
+    await requestMesh(id);
+    await runMesh(SWEPT_SHAFT);
+    expect(SWEPT_SHAFT.elements).toBeLessThan(maxElements("pastix", 2));
+    const counts = meshCounts({ order: 2, elementCount: 57_600, nodeCount: 241_993, quality: SWEPT_SHAFT.quality });
+    const response = await startRun(id);
+    expect(response.status).toBe(409);
+    const { error } = (await response.json()) as { error: string };
+    expect(error).toBe(elementLimitProblem("pastix", counts));
+    expect(error).toContain("The mesh has 57,600 20-node hexahedra.");
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM runs").first<{ n: number }>())?.n).toBe(0);
+  });
+
+  it("estimates a mesh with hexahedra by its hexahedral nodes' weight (M20.50)", async () => {
+    const id = await simulation();
+    await requestMesh(id);
+    const small: MeshResult = {
+      ...RESULT,
+      quality: {
+        ...RESULT.quality,
+        bodies: [
+          { tag: 1, element: "C3D20", elements: 500, nodes: 3000 },
+          { tag: 2, element: "C3D10", elements: 3500, nodes: 4108 },
+        ],
+      },
+    };
+    await runMesh(small);
+    const response = await call("GET", `/api/simulations/${id}/estimate`, { cookie: alice });
+    const body = validateEstimateResponse(await response.json());
+    if (!body.ok) throw new Error(body.errors.join(" "));
+    const fitted = estimateMesh({ nodes: 7108, hexahedralNodes: 3000 }, 2);
+    expect(body.value.estimate).toMatchObject({ nodes: 7108, memoryBytes: fitted.memoryBytes, seconds: fitted.seconds });
+    expect(fitted.memoryBytes).toBeGreaterThan(estimateMesh(7108, 2).memoryBytes);
   });
 });
 

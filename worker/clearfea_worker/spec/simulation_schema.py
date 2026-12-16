@@ -1327,6 +1327,10 @@ class MeshBody(BaseModel):
     C3D4, C3D10, or C3D20 for the 20-node hexahedron, which the solver input writes as C3D20R or C3D20 by the integration scheme.
     """
     elements: Annotated[int, Field(ge=1)]
+    nodes: Annotated[int | None, Field(ge=1)] = None
+    """
+    The body's nodes: every node of its elements, those it shares with another body included (M20.50, ADR-292). A run counts the nodes of the bodies of 20-node hexahedra by the solver memory and time they were measured to need (estimator.json's hexahedralNodes). Absent for meshes made before M20.50: a run then counts every node of a mesh with hexahedra as hexahedral.
+    """
     warned_elements: Annotated[int | None, Field(alias="warnedElements", ge=0)] = None
     """
     The body's elements on a warn row of the quality gate and on no fail row (SPEC 4.3; M20.36, ADR-266), counted as MeshGate.warnedElements counts the mesh's. A run waits for the acknowledgement when more than 5 percent of one body's elements are warned, as when more than 0.2 percent of the mesh's are. Absent for meshes made before M20.36.

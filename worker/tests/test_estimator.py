@@ -32,8 +32,9 @@ def test_estimator_json_is_the_fit_of_the_benchmark() -> None:
     fit = load_fit()
     steps = json.loads((BENCHMARKS / "steps.json").read_text())
     sizes = json.loads((BENCHMARKS / "sizes.json").read_text())
+    hexsteps = json.loads((BENCHMARKS / "hexsteps.json").read_text())
     current = json.loads(ESTIMATOR.read_text())
-    assert fit.table(steps, current, sizes) == current, "run benchmarks/solver/fit.py"
+    assert fit.table(steps, current, sizes, hexsteps) == current, "run benchmarks/solver/fit.py"
 
 
 def _size_row(order: int, h: float, bodies: list[tuple[float, float, str]], law) -> dict:  # type: ignore[no-untyped-def]
@@ -223,7 +224,7 @@ def test_the_modal_fit_splits_a_part_per_mode() -> None:
                     "ccxVersion": "2.21",
                 }
             )
-    model = fit.fit_modal({"runs": rows})["spooles"]
+    model = fit.fit_modal({"runs": rows}, _hexsteps("spooles", "modal", 1.5, 1.25))["spooles"]
     for nodes in (5_000, 70_000):
         assert fit.law(model["peakMemoryBytesPerMode"], nodes) == pytest.approx(
             1e2 * nodes, rel=1e-2
@@ -233,6 +234,113 @@ def test_the_modal_fit_splits_a_part_per_mode() -> None:
         )
         assert fit.law(model["jobSecondsPerMode"], nodes) == pytest.approx(1e-4 * nodes, rel=1e-2)
     assert model["fittedModes"] == [1, 100]
+
+
+def _hexsteps(solver: str, analysis: str, memory: float, time: float) -> dict:
+    """Rows of hexsteps.json whose solves follow memory = 1e8 + 1e3 n and time 1 + 1e-3 n (plus
+    1e2 n and 1e-4 n per mode for a modal one), n being the tetrahedral nodes plus the hexahedral
+    ones times ``memory`` or ``time`` (M20.50)."""
+    runs = []
+    modes = 1 if analysis == "modal" else 0
+
+    def row(case: str, model: str, method: str, tetrahedral: int, hexahedral: int) -> dict:
+        def at(weight: float, constant: float, per_node: float, per_mode: float) -> float:
+            n = tetrahedral + weight * hexahedral
+            return constant + per_node * n + modes * per_mode * n
+
+        return {
+            "case": case,
+            "model": model,
+            "method": method,
+            "solver": solver,
+            "status": "ok",
+            "nodes": tetrahedral + hexahedral,
+            "tetrahedralNodes": tetrahedral,
+            "hexahedralNodes": hexahedral,
+            "peakMemoryBytes": at(memory, 1e8, 1e3, 1e2),
+            "jobSeconds": at(time, 1.0, 1e-3, 1e-4),
+            **({"analysis": "modal", "modes": modes} if modes else {}),
+        }
+
+    for nodes in (20_000, 60_000, 150_000, 400_000, 900_000, 3_000_000):
+        runs.append(row(f"block-tet:{nodes}", "block", "tet", nodes, 0))
+        runs.append(row(f"block-hex:{nodes}", "block", "hex", 0, nodes))
+        runs.append(row(f"split:{nodes}", "split", "mixed", nodes // 2, nodes // 2))
+    return {"runs": runs}
+
+
+def test_the_hexahedral_weights_are_found_from_rows_that_follow_them() -> None:
+    """Hexahedral and mixed rows whose memory and time follow the tetrahedral laws at their
+    tetrahedral nodes plus 1.5 and 1.25 times their hexahedral nodes give 1.5 and 1.25 back; a
+    row too small to weigh is left out, and memory is read on each family's largest mesh, time on
+    every row (M20.50, ADR-292)."""
+    fit = load_fit()
+    hexsteps = _hexsteps("pastix", "linear_static", 1.5, 1.25)
+    hexahedral, tetrahedra = fit.hexsteps_rows(hexsteps, "pastix", "linear_static")
+    assert len(tetrahedra) == 6 and len(hexahedral) == 12
+
+    def memory(n: float, _modes: int) -> float:
+        return 1e8 + 1e3 * n
+
+    assert fit.node_weights(hexahedral, tetrahedra, memory, 0.0) == {
+        "memory": pytest.approx(1.5, abs=0.011),
+        "time": pytest.approx(1.25, abs=0.011),
+    }
+    # A small mesh that weighs a node far more is below the floor, and changes nothing.
+    small = {**hexahedral[0], "nodes": 1000, "hexahedralNodes": 1000, "peakMemoryBytes": 1e8 + 9e6}
+    weights = fit.node_weights([*hexahedral, small], tetrahedra, memory, 1e8 + 1e7)
+    assert weights["memory"] == pytest.approx(1.5, abs=0.011)
+    with pytest.raises(SystemExit, match="needs a hexahedral or mixed mesh"):
+        fit.node_weights([small], tetrahedra, memory, 1e8 + 1e7)
+    # A mid-sized mesh of a family that weighs a node more in memory than the family's largest
+    # does not set the memory weight, which the limits are decided by; its time still counts.
+    heavy = {**hexahedral[2], "peakMemoryBytes": memory(1.8 * hexahedral[2]["hexahedralNodes"], 0)}
+    heavy["jobSeconds"] = 1.0 + 1e-3 * 2.0 * heavy["hexahedralNodes"]
+    rows = [heavy if row is hexahedral[2] else row for row in hexahedral]
+    weights = fit.node_weights(rows, tetrahedra, memory, 0.0)
+    assert weights["memory"] == pytest.approx(1.5, abs=0.011)
+    assert weights["time"] == pytest.approx(2.0, abs=0.02)
+
+
+def test_each_element_limit_stands_for_the_nodes_of_the_mesh_it_was_worked_out_from() -> None:
+    fit = load_fit()
+    rows = [{"elements": 100_000, "nodes": 140_000}, {"elements": 200_000, "nodes": 290_000}]
+    assert fit.element_limit(150_000, rows) == (107_000, 149_800)
+
+
+@pytest.mark.parametrize("solver", ["pastix", "spooles", "iterative_cholesky", "iterative_scaling"])
+def test_every_hexahedral_mesh_measured_is_held_by_its_counted_limit(solver: str) -> None:
+    """Every hexahedral and mixed mesh of hexsteps.json is counted as the limits count it
+    (`limitElements` in packages/spec/src/estimator.ts: its tetrahedra plus its hexahedral nodes
+    times their memory weight, over the nodes per element the limit stands for). One within its
+    counted limit solved and fits the lane with the margin; one that ran out of the session's
+    memory or crashed the solver is over it (M20.50, ADR-292)."""
+    table = EstimatorTable.model_validate_json(ESTIMATOR.read_text())
+    model = getattr(table.analyses.linear_static, solver)
+    usable = table.limit_memory_bytes * table.usable_memory_fraction
+    per_element = model.max_nodes.order2 / model.max_elements.order2
+    rows = json.loads((BENCHMARKS / "hexsteps.json").read_text())["runs"]
+    checked = 0
+    for row in rows:
+        if row["solver"] != solver or row.get("analysis", "linear_static") != "linear_static":
+            continue
+        if row["hexahedra"] == 0:
+            continue
+        tetrahedra = row["elements"] - row["hexahedra"]
+        counted = math.ceil(
+            tetrahedra + model.hexahedral_nodes.memory * row["hexahedralNodes"] / per_element
+        )
+        within = counted <= model.max_elements.order2
+        if row["status"] == "ok":
+            if within:
+                assert row["peakMemoryBytes"] * table.memory_margin <= usable, row["case"]
+        else:
+            assert row["status"] in ("out_of_memory", "crashed"), row["case"]
+            assert not within, row["case"]
+            # Within the count it passed before M20.50, as elements.
+            assert row["elements"] <= model.max_elements.order2, row["case"]
+        checked += 1
+    assert checked >= 3
 
 
 def test_the_mesher_limit_in_the_fit_is_the_mesher_s() -> None:

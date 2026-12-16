@@ -245,9 +245,13 @@ def finish(job_dir: Path) -> dict[str, Any]:
     # get them (SPEC 4.5, 4.10; M20.8a), and its warned elements (M20.36, ADR-266), which a run
     # holds to a share of the body as it holds the mesh's to a share of the mesh.
     warned = warned_by_body(measured)
+    # Each body's nodes (M20.50, ADR-292): a run counts the nodes of hexahedral bodies by what the
+    # solver was measured to need for them.
+    nodes = body_node_counts(mesh)
     bodies = [
         {
             **row,
+            "nodes": nodes[row["tag"]],
             "warnedElements": warned.get(row["tag"], 0),
             "volumeError": volume_errors.get(row["tag"], math.nan),
         }
@@ -282,6 +286,23 @@ def finish(job_dir: Path) -> dict[str, Any]:
         software=MeshSoftware(gmsh=versions.gmsh, occt=versions.occt),
     )
     return result.model_dump(mode="json", by_alias=True)
+
+
+def body_node_counts(mesh: VolumeMesh) -> dict[int, int]:
+    """Each body's nodes: the distinct nodes of its elements, those it shares with another body
+    included (M20.50, ADR-292). The bodies' runs of elements follow one another in
+    ``mesh.elements`` in the order of their first elements, each element with its type's nodes
+    (as ``deck.elements.Cells`` reads them) (pure)."""
+    import numpy as np
+
+    flat = np.asarray(mesh.elements, dtype=np.int64)
+    counts: dict[int, int] = {}
+    offset = 0
+    for body, (_, count) in sorted(mesh.bodies.items(), key=lambda item: item[1][0]):
+        size = count * mesh.element_type(body).nodes
+        counts[body] = int(np.unique(flat[offset : offset + size]).size)
+        offset += size
+    return counts
 
 
 def main(argv: list[str]) -> int:

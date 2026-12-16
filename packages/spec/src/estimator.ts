@@ -3,8 +3,9 @@
 // schema when first imported, and the memory and time they predict for a mesh with each
 // equation solver; and the element limits per solver and element order in the VPS's 17 GiB solve lane (M12.6)
 // (ADR-063). Since M6.3 a modal run has a model of its own, with a part per mode, for the
-// solvers that may solve it. Pure: the fit per machine size is the API's
-// (apps/api/src/billing/estimate.ts).
+// solvers that may solve it. Since M20.50 (ADR-292) a node of a body of 20-node hexahedra counts
+// as the tetrahedral nodes it was measured to need, in the estimate and in the limits. Pure: the
+// fit per machine size is the API's (apps/api/src/billing/estimate.ts).
 
 import table from "../estimator.json";
 import {
@@ -15,7 +16,7 @@ import {
   type PowerLaw,
   validateEstimatorTable,
 } from "./generated/estimator";
-import type { AnalysisType, ElementOrder, SimulationSpec, Solver } from "./generated/simulation";
+import type { AnalysisType, ElementOrder, MeshQuality, SimulationSpec, Solver } from "./generated/simulation";
 
 /** The solver of a spec that names none: specs saved before ADR-063. */
 export const DEFAULT_SOLVER: Solver = "pastix";
@@ -128,6 +129,79 @@ export function powerLaw(term: PowerLaw, nodes: number): number {
   return term.constant + term.coefficient * nodes ** term.exponent;
 }
 
+/**
+ * A mesh's nodes, with those of its bodies of 20-node hexahedra (M20.50, ADR-292), which the
+ * estimate counts by what they were measured to need. A bare node count is a tetrahedral mesh's.
+ */
+export interface MeshNodes {
+  nodes: number;
+  hexahedralNodes: number;
+}
+
+/** A mesh as the element limits count it (M20.50, ADR-292). */
+export interface MeshCounts {
+  order: ElementOrder;
+  /** Every element, tetrahedra and 20-node hexahedra. */
+  elements: number;
+  /** Every node. */
+  nodes: number;
+  /**
+   * Its 20-node hexahedra and the nodes of the bodies they fill; absent or null for a mesh of
+   * tetrahedra. `recorded` is false for a mesh made before M20.50 whose record does not say which
+   * nodes are the hexahedra's, so that every node is counted as theirs.
+   */
+  hexahedra?: { elements: number; nodes: number; recorded?: boolean } | null;
+}
+
+/**
+ * A stored mesh's counts (M20.50): its hexahedra from its summary's bodies (M20.8a), with their
+ * nodes since M20.50. A mesh with hexahedra made before that does not say which nodes are theirs,
+ * so every node is counted as hexahedral, the safe side.
+ */
+export function meshCounts(mesh: {
+  order: ElementOrder;
+  elementCount: number;
+  nodeCount: number;
+  quality?: Pick<MeshQuality, "bodies"> | null;
+}): MeshCounts {
+  const hexahedral = (mesh.quality?.bodies ?? []).filter((body) => body.element === "C3D20");
+  const counts: MeshCounts = { order: mesh.order, elements: mesh.elementCount, nodes: mesh.nodeCount };
+  if (hexahedral.length === 0) return counts;
+  const elements = hexahedral.reduce((sum, body) => sum + body.elements, 0);
+  const recorded = hexahedral.every((body) => body.nodes !== undefined);
+  const nodes = recorded
+    ? Math.min(hexahedral.reduce((sum, body) => sum + (body.nodes ?? 0), 0), mesh.nodeCount)
+    : mesh.nodeCount;
+  return { ...counts, hexahedra: { elements, nodes, ...(recorded ? {} : { recorded: false }) } };
+}
+
+/** A mesh's nodes as the estimate takes them. */
+export function meshNodes(mesh: Pick<MeshCounts, "nodes" | "hexahedra">): MeshNodes {
+  return { nodes: mesh.nodes, hexahedralNodes: mesh.hexahedra?.nodes ?? 0 };
+}
+
+/**
+ * The node count a solve of `nodes` is estimated at, for its memory or its time: the mesh's
+ * other nodes, plus each hexahedral node times what it was measured to count as with this solver
+ * (estimator.json's hexahedralNodes, ADR-292). A tetrahedral mesh's own node count.
+ */
+function countedNodes(nodes: MeshNodes, weights: { memory: number; time: number }, use: "memory" | "time"): number {
+  return nodes.nodes - nodes.hexahedralNodes + weights[use] * nodes.hexahedralNodes;
+}
+
+function checkedNodes(nodes: number | MeshNodes): MeshNodes {
+  const found = typeof nodes === "number" ? { nodes, hexahedralNodes: 0 } : nodes;
+  for (const count of [found.nodes, found.hexahedralNodes]) {
+    if (!Number.isSafeInteger(count) || count < 0) {
+      throw new RangeError(`a node count must be a whole number, 0 or more, not ${count}`);
+    }
+  }
+  if (found.hexahedralNodes > found.nodes) {
+    throw new RangeError(`a mesh of ${found.nodes} nodes cannot have ${found.hexahedralNodes} in its hexahedra`);
+  }
+  return found;
+}
+
 export interface MeshEstimate {
   /** Fitted peak memory of the solver, bytes, rounded up. */
   memoryBytes: number;
@@ -140,35 +214,39 @@ export interface MeshEstimate {
 /**
  * What a solve of a mesh with `nodes` nodes of element `order` is fitted to need with `solver`:
  * a linear static one unless `kind` says otherwise. The static job time is fitted per element
- * order (M8.9); memory, and a modal run's model, are for both orders. Throws when `solver` cannot solve a run of `kind`
- * (runSolverProblem says why).
+ * order (M8.9); memory, and a modal run's model, are for both orders. A mesh with 20-node
+ * hexahedra is estimated at its other nodes plus its hexahedral nodes times what each was
+ * measured to count as, one figure for memory and one for time (M20.50, ADR-292). Throws when
+ * `solver` cannot solve a run of `kind` (runSolverProblem says why).
  */
 export function estimateMesh(
-  nodes: number,
+  nodes: number | MeshNodes,
   order: ElementOrder,
   solver: Solver = DEFAULT_SOLVER,
   kind: RunKind = STATIC_RUN,
   estimator: EstimatorTable = estimatorTable,
 ): MeshEstimate {
-  if (!Number.isSafeInteger(nodes) || nodes < 0) {
-    throw new RangeError(`a node count must be a whole number, 0 or more, not ${nodes}`);
-  }
+  const counted = checkedNodes(nodes);
   const found = solvedBy(solver, kind, estimator);
+  const memoryNodes = countedNodes(counted, found.model.hexahedralNodes, "memory");
+  const timeNodes = countedNodes(counted, found.model.hexahedralNodes, "time");
   if (found.kind === "static") {
     const { model } = found;
     return {
-      memoryBytes: Math.ceil(powerLaw(model.peakMemoryBytes, nodes)),
-      seconds: Math.ceil(powerLaw(order === 1 ? model.jobSecondsByOrder.order1 : model.jobSecondsByOrder.order2, nodes)),
-      extrapolated: nodes > model.fittedNodes[1],
+      memoryBytes: Math.ceil(powerLaw(model.peakMemoryBytes, memoryNodes)),
+      seconds: Math.ceil(
+        powerLaw(order === 1 ? model.jobSecondsByOrder.order1 : model.jobSecondsByOrder.order2, timeNodes),
+      ),
+      extrapolated: memoryNodes > model.fittedNodes[1],
     };
   }
   const { model, modes } = found;
   return {
     memoryBytes: Math.ceil(
-      powerLaw(model.peakMemoryBytes, nodes) + modes * powerLaw(model.peakMemoryBytesPerMode, nodes),
+      powerLaw(model.peakMemoryBytes, memoryNodes) + modes * powerLaw(model.peakMemoryBytesPerMode, memoryNodes),
     ),
-    seconds: Math.ceil(powerLaw(model.jobSeconds, nodes) + modes * powerLaw(model.jobSecondsPerMode, nodes)),
-    extrapolated: nodes > model.fittedNodes[1] || modes > model.fittedModes[1],
+    seconds: Math.ceil(powerLaw(model.jobSeconds, timeNodes) + modes * powerLaw(model.jobSecondsPerMode, timeNodes)),
+    extrapolated: memoryNodes > model.fittedNodes[1] || modes > model.fittedModes[1],
   };
 }
 
@@ -196,19 +274,61 @@ export function maxElements(
 }
 
 /**
+ * What one node of a body of 20-node hexahedra counts as in nodes of tetrahedra with `solver`, in
+ * solver memory: the figure the limits hold a mesh with hexahedra to (M20.50, ADR-292). Throws
+ * when `solver` cannot solve a run of `kind`.
+ */
+export function hexahedralNodeWeight(
+  solver: Solver,
+  kind: RunKind = STATIC_RUN,
+  estimator: EstimatorTable = estimatorTable,
+): number {
+  return solvedBy(solver, kind, estimator).model.hexahedralNodes.memory;
+}
+
+/**
+ * The element count `mesh` is held to `solver`'s limit at (M20.50, ADR-292). A mesh of tetrahedra:
+ * its elements, as since ADR-063. A mesh with 20-node hexahedra: its tetrahedra, plus its
+ * hexahedral nodes times what one was measured to count as in memory, over the nodes per element
+ * the limit stands for (maxNodes over maxElements, the measured mesh the limit was worked out
+ * from), rounded up. The limits bound the solver's memory, which the fit gives by nodes (ADR-063
+ * item 5); a hexahedral node needs more of it than a tetrahedral one, and a hexahedron has about
+ * three times the nodes of a ten-node tetrahedron, so hexahedra counted as elements passed limits
+ * their memory did not. Throws when `solver` cannot solve a run of `kind`.
+ */
+export function limitElements(
+  solver: Solver,
+  mesh: MeshCounts,
+  kind: RunKind = STATIC_RUN,
+  estimator: EstimatorTable = estimatorTable,
+): number {
+  const hexahedra = mesh.hexahedra;
+  if (hexahedra === undefined || hexahedra === null || hexahedra.elements === 0) return mesh.elements;
+  const { model } = solvedBy(solver, kind, estimator);
+  const key = mesh.order === 1 ? "order1" : "order2";
+  const nodesPerElement = model.maxNodes[key] / model.maxElements[key];
+  const tetrahedra = Math.max(mesh.elements - hexahedra.elements, 0);
+  return Math.ceil(tetrahedra + (model.hexahedralNodes.memory * hexahedra.nodes) / nodesPerElement);
+}
+
+/** Whether `mesh` is within `solver`'s limit for a run of `kind` (ADR-063, M20.50). */
+function withinLimit(solver: Solver, mesh: MeshCounts, kind: RunKind, estimator: EstimatorTable): boolean {
+  return limitElements(solver, mesh, kind, estimator) <= maxElements(solver, mesh.order, kind, estimator);
+}
+
+/**
  * The solver a run is solved with again when its own crashes (M12.2, ADR-108): SPOOLES for a
- * PaStiX run whose mesh is within SPOOLES's element limit, since both give the same answers
- * (ADR-048); null for any other run.
+ * PaStiX run whose mesh is within SPOOLES's element limit, counted as the limits count it
+ * (M20.50), since both give the same answers (ADR-048); null for any other run.
  */
 export function fallbackSolver(
   solver: Solver,
-  order: ElementOrder,
-  elements: number,
+  mesh: MeshCounts,
   kind: RunKind = STATIC_RUN,
   estimator: EstimatorTable = estimatorTable,
 ): Solver | null {
   if (solver !== "pastix" || runSolverProblem("spooles", kind, estimator) !== null) return null;
-  return elements <= maxElements("spooles", order, kind, estimator) ? "spooles" : null;
+  return withinLimit("spooles", mesh, kind, estimator) ? "spooles" : null;
 }
 
 /** The limits' machine memory as people say it: "17 GB". */
@@ -219,24 +339,37 @@ export function limitMemoryText(estimator: EstimatorTable = estimatorTable): str
 const ORDER_WORDS: Record<ElementOrder, string> = { 1: "4-node", 2: "10-node" };
 
 /**
- * Why a mesh of `elements` elements of `order` is too large for `solver`, in plain language
- * with what to do; null when it is within the solver's limit (ADR-063), or when the solver
- * cannot solve a run of `kind` at all (pre-run validation says so). A run past the limit
- * could run out of memory, so it is refused before any machine is used.
+ * hexahedralNodeWeight as people read it (M20.50): one decimal, rounded up, so the words never
+ * understate it.
+ */
+export function hexahedralNodeWeightText(
+  solver: Solver,
+  kind: RunKind = STATIC_RUN,
+  estimator: EstimatorTable = estimatorTable,
+): string {
+  return (Math.ceil(hexahedralNodeWeight(solver, kind, estimator) * 10 - 1e-9) / 10).toFixed(1);
+}
+
+/**
+ * Why `mesh` is too large for `solver`, in plain language with what to do; null when it is
+ * within the solver's limit (ADR-063; a mesh with hexahedra counted as limitElements counts it,
+ * M20.50), or when the solver cannot solve a run of `kind` at all (pre-run validation says so). A
+ * run past the limit could run out of memory, so it is refused before any machine is used.
  */
 export function elementLimitProblem(
   solver: Solver,
-  order: ElementOrder,
-  elements: number,
+  mesh: MeshCounts,
   kind: RunKind = STATIC_RUN,
   estimator: EstimatorTable = estimatorTable,
 ): string | null {
   if (runSolverProblem(solver, kind, estimator) !== null) return null;
+  const { order, elements } = mesh;
   const limit = maxElements(solver, order, kind, estimator);
-  if (elements <= limit) return null;
+  const counted = limitElements(solver, mesh, kind, estimator);
+  if (counted <= limit) return null;
   const count = (n: number) => n.toLocaleString("en-US");
   const larger = runSolvers(kind, estimator)
-    .filter((other) => maxElements(other, order, kind, estimator) >= elements)
+    .filter((other) => withinLimit(other, mesh, kind, estimator))
     .map((other) => `${SOLVER_LABELS[other]} (up to ${count(maxElements(other, order, kind, estimator))})`);
   const otherOrder: ElementOrder = order === 2 ? 1 : 2;
   // 4-node elements only for a steady-state thermal run: a structural one refuses them (M20.13a).
@@ -246,6 +379,28 @@ export function elementLimitProblem(
       : "";
   const choose = larger.length > 0 ? `, or choose a solver that takes it: ${larger.join(", ")}` : "";
   const modal = kind.analysis === "modal" ? ` in a modal analysis of up to ${MAX_MODES} modes` : "";
+  const hexahedra = mesh.hexahedra?.elements ?? 0;
+  if (hexahedra > 0) {
+    const tetrahedra = Math.max(elements - hexahedra, 0);
+    const also = tetrahedra > 0 ? ` and ${count(tetrahedra)} ${ORDER_WORDS[order]} elements` : "";
+    const weight = hexahedralNodeWeightText(solver, kind, estimator);
+    // A count made with a measured weight, so given to the thousand above: never at or under the limit.
+    const about = Math.ceil(counted / 1000) * 1000;
+    // A mixed mesh made before M20.50 has every node counted as a hexahedron's, its tetrahedra's
+    // too (meshCounts): the safe side, which meshing again makes exact.
+    const unrecorded = mesh.hexahedra?.recorded === false && tetrahedra > 0;
+    const before = unrecorded
+      ? ` The mesh was made before each body's nodes were recorded, so all its ${count(mesh.nodes)} nodes are ` +
+        "counted as a hexahedron's; generating it again counts it exactly."
+      : "";
+    const what = unrecorded ? "Generate the mesh again or make it coarser" : "Make the mesh coarser";
+    return (
+      `The mesh has ${count(hexahedra)} 20-node hexahedra${also}. A node of a hexahedron needs about ${weight} ` +
+      `times the solver memory of a node of a tetrahedron, so for ${SOLVER_LABELS[solver]} the mesh counts as about ` +
+      `${count(about)} ${ORDER_WORDS[order]} elements, more than the ${count(limit)} it can solve${modal} on a ` +
+      `${limitMemoryText(estimator)} machine.${before} ${what}${choose}.`
+    );
+  }
   return (
     `The mesh has ${count(elements)} ${ORDER_WORDS[order]} elements, more than the ${count(limit)} ` +
     `${SOLVER_LABELS[solver]} can solve${modal} on a ${limitMemoryText(estimator)} machine. ` +
@@ -350,6 +505,8 @@ export interface CountRange {
 export interface MeshSizeEstimate {
   elements: CountRange;
   nodes: CountRange;
+  /** The 20-node hexahedra among them and their bodies' nodes (M20.50): the hexahedral terms' share of each end. */
+  hexahedra: { elements: CountRange; nodes: CountRange };
   /** The fitted count is outside the element counts the model was fitted on. */
   extrapolated: boolean;
 }
@@ -389,9 +546,16 @@ export function estimateMeshSize(
     return { low: roughCount(count * low), high: roughCount(count * high) };
   };
   const elements = sizeLaw(model.elements, terms);
+  const swept: SizeTerms = { ...terms, tetrahedraVolume: 0, tetrahedraArea: 0 };
+  const sweptRange = (law: MeshSizeLaw): CountRange => {
+    const [low, high] = law.range;
+    const count = sizeLaw(law, swept);
+    return count > 0 ? { low: roughCount(count * low), high: roughCount(count * high) } : { low: 0, high: 0 };
+  };
   return {
     elements: range(model.elements),
     nodes: range(model.nodes),
+    hexahedra: { elements: sweptRange(model.elements), nodes: sweptRange(model.nodes) },
     extrapolated: elements < model.fittedElements[0] || elements > model.fittedElements[1],
   };
 }
@@ -406,17 +570,22 @@ export interface SolveBands {
 
 /**
  * The memory band and the time band of solving a mesh whose node count lies in `nodes`: the
- * estimate of each end (estimateMesh). Throws when `solver` cannot solve a run of `kind`.
+ * estimate of each end (estimateMesh), with the nodes of its hexahedral bodies at each end when
+ * `nodes.hexahedral` gives them (M20.50). Throws when `solver` cannot solve a run of `kind`.
  */
 export function solveBands(
-  nodes: CountRange,
+  nodes: CountRange & { hexahedral?: CountRange },
   order: ElementOrder,
   solver: Solver = DEFAULT_SOLVER,
   kind: RunKind = STATIC_RUN,
   estimator: EstimatorTable = estimatorTable,
 ): SolveBands {
-  const low = estimateMesh(Math.round(nodes.low), order, solver, kind, estimator);
-  const high = estimateMesh(Math.round(nodes.high), order, solver, kind, estimator);
+  const end = (all: number, hexahedral = 0): MeshNodes => {
+    const total = Math.round(all);
+    return { nodes: total, hexahedralNodes: Math.min(Math.round(hexahedral), total) };
+  };
+  const low = estimateMesh(end(nodes.low, nodes.hexahedral?.low), order, solver, kind, estimator);
+  const high = estimateMesh(end(nodes.high, nodes.hexahedral?.high), order, solver, kind, estimator);
   return {
     memoryBytes: { low: low.memoryBytes, high: high.memoryBytes },
     seconds: { low: low.seconds, high: high.seconds },
