@@ -8,6 +8,8 @@ import {
   emptySimulationSpec,
   estimateMesh,
   estimatorTable,
+  hexahedralNodeWeightText,
+  limitElements,
   maxElements,
   type MeshSettings,
   type RunEstimate,
@@ -216,6 +218,39 @@ describe("the card before Generate", () => {
     expect(estimate.swept).toBe(1);
     render(<GenerateEstimate estimate={estimate} />);
     expect(screen.getByTestId("estimate-before-generate").textContent).toContain("One body is counted as swept into hexahedra");
+  });
+
+  it("counts a swept body's nodes by what a hexahedral node needs, in the bands and against the limit (M20.50)", () => {
+    const estimate = beforeGenerate({ ...TEN_MM, method: "automatic" }, TOPOLOGY, "pastix", { analysis: "linear_static" });
+    if (estimate === null) throw new Error("no estimate");
+    // The cube is swept: the hexahedral terms alone, V/h^3 = 1000 and A/h^2 = 600.
+    const hexNodes = order2.nodes.hexahedraVolume * 1000 + order2.nodes.hexahedraArea * 600;
+    const hexEnds = ends(hexNodes, order2.nodes.range);
+    expect(estimate.size.hexahedra.nodes).toEqual(hexEnds);
+    const low = estimateMesh({ nodes: estimate.size.nodes.low, hexahedralNodes: hexEnds.low }, 2, "pastix");
+    const high = estimateMesh({ nodes: estimate.size.nodes.high, hexahedralNodes: hexEnds.high }, 2, "pastix");
+    expect(estimate.bands?.memoryBytes).toEqual({ low: low.memoryBytes, high: high.memoryBytes });
+    expect(low.memoryBytes).toBeGreaterThan(estimateMesh(estimate.size.nodes.low, 2, "pastix").memoryBytes);
+
+    // Finer and finer until the low end of the swept mesh, counted by its nodes, is past the
+    // limit while its elements alone are not: refused before Generate, in the run's words.
+    const limit = maxElements("pastix", 2);
+    let refused: ReturnType<typeof beforeGenerate> = null;
+    for (let size = 10; size > 0.3 && refused === null; size *= 0.97) {
+      const swept = beforeGenerate({ ...TEN_MM, size: mm(size), method: "automatic" }, TOPOLOGY, "pastix", { analysis: "linear_static" });
+      if (swept !== null && swept.size.elements.low <= limit && swept.problem !== null) refused = swept;
+    }
+    if (refused === null) throw new Error("no size is refused by its nodes alone");
+    const counted = limitElements("pastix", {
+      order: 2,
+      elements: refused.size.elements.low,
+      nodes: refused.size.nodes.low,
+      hexahedra: { elements: refused.size.hexahedra.elements.low, nodes: refused.size.hexahedra.nodes.low },
+    });
+    expect(counted).toBeGreaterThan(limit);
+    expect(refused.problem).toMatch(/^The mesh would have about [\d,]+ 20-node hexahedra and [\d,]+ 10-node elements\. /);
+    expect(refused.problem).toContain(`about ${hexahedralNodeWeightText("pastix")} times the solver memory of a node of a tetrahedron`);
+    expect(refused.bands).toBeNull();
   });
 
   it("uses the first order's laws and one unknown per node in a thermal run", () => {

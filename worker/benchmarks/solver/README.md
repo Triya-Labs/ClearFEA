@@ -20,6 +20,18 @@ cd worker && uv run python benchmarks/solver/bench.py --out /tmp/bench [--target
 
 Needs `ccx` and Gmsh's system libraries on the host, like the spikes. The worker's own mesher and deck generator make every mesh and deck; only the `SOLVER=` on the `*STATIC` line differs between solvers.
 
+## Hexahedral and mixed meshes (M20.50, ADR-292)
+
+```
+make worker-image                                                # the image clearfea-worker
+cd worker && docker run --rm --memory 14g --memory-swap 14g -v DIR:/out -v $PWD/benchmarks/solver:/bench:ro \
+    --entrypoint python clearfea-worker /bench/hexsteps.py --out /out --results /out/hexsteps.json \
+    --solver pastix block-hex:3 block-tet:3 split:3 shaft-hex:3 ...
+cp DIR/hexsteps.json benchmarks/solver/ && uv run python benchmarks/solver/fit.py
+```
+
+`hexsteps.py` meshes a block (the M2.11 block's size), the same block cut in two and bonded with one half swept, and a round shaft through the mesh job's own path (`prep.meshing.mesh_preparation`) at a size in millimetres, swept into 20-node hexahedra (`-hex`), meshed with tetrahedra (`-tet`) or mixed (`split`), and solves each with the solve job's steps in a fresh process, as `steps.py` does; `--analysis modal --modes N` makes a modal row. A row that runs out of the container's memory is kept with `out_of_memory`, one that crashes the solver with `crashed`. `fit.py` reads the rows into each model's `hexahedralNodes`: what one node of a hexahedral body counts as in tetrahedral nodes, for memory against the model's law and for time against the block's tetrahedral rows timed on the same machine, the largest among the rows that need a quarter of the memory of a ten-node mesh at the limit or more. Run the worker image: the `ccx` must be its build. The committed rows were measured in a session's container (4 processors, 14 GiB given to the container), whose tetrahedral rows matched the solver VPS's memory law within 5 percent; M23.3 measures them again on the host.
+
 ## Mesh sizes on the corpus (M20.11, ADR-242)
 
 ```

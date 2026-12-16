@@ -16,6 +16,9 @@ const MODEL: EstimatorTable["analyses"]["linear_static"]["pastix"] = {
   },
   fittedNodes: [1000, 1_000_000],
   maxElements: { order1: 1_000_000, order2: 100_000 },
+  maxNodes: { order1: 200_000, order2: 150_000 },
+  // A hexahedral node counts as two tetrahedral nodes in memory and three in time (M20.50).
+  hexahedralNodes: { memory: 2, time: 3 },
 };
 
 const TABLE: EstimatorTable = {
@@ -70,6 +73,15 @@ describe("the run estimate", () => {
       solver: "pastix",
       analysis: "linear_static",
     });
+  });
+
+  it("counts a hexahedral node by its memory and its time weight, and gives every node (M20.50)", () => {
+    // 100,000 nodes, 40,000 of them hexahedral: 60,000 + 2 × 40,000 = 140,000 for memory
+    // (140 MB), 60,000 + 3 × 40,000 = 180,000 for time (190 s).
+    const estimate = estimateRun({ nodes: 100_000, hexahedralNodes: 40_000 }, 2, SIZES, "pastix", STATIC_RUN, TABLE);
+    expect(estimate.nodes).toBe(100_000);
+    expect(estimate.memoryBytes).toBe(140_000_000);
+    expect(estimate.seconds).toBe(190);
   });
 
   it("adds a modal run's part per mode and says how many modes it is for (M6.3)", () => {
