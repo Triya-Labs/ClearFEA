@@ -248,9 +248,12 @@ export async function* archiveEntries(files: R2Bucket, top: string, layout: Plan
     const object = await files.get(entry.file.stored);
     if (object === null) continue;
     const extension = entry.path.startsWith("account/") ? extensionOf(object.httpMetadata?.contentType) : "";
+    // A file stored in another space's folder (M20.3e) is dated by the download, not by when it was
+    // stored there: that time would tell the user someone else held the same file before them.
+    const own = entry.file.stored.endsWith(`/${entry.file.key}`);
     yield {
       path: `${top}/${entry.path}${extension}`,
-      modified: object.uploaded,
+      modified: own ? object.uploaded : at,
       content: { stream: object.body, size: object.size },
     };
   }

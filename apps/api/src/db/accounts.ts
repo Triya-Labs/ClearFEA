@@ -103,8 +103,8 @@ export const DELETED_NAME = "Deleted account";
 /**
  * Begins the deletion of an account whose grace period ended at `cutoff` or before, in one batch,
  * every statement of which acts only while that holds (?1 the user, ?3 the cutoff): the person's
- * address is taken out of the event log's messages and details, as written and in lower case (the
- * allowlist's events write it so), and their login out of their own events; the row is written
+ * address is taken out of the messages and details of the events about them, as written and in lower
+ * case (the allowlist's events write it so), and their login out of their own events; the row is written
  * over and marked, their sessions and linked sign-in accounts go and their jobs end. Returns true
  * when it began it; false when the user cancelled meanwhile or another sweep began it first.
  */
@@ -120,11 +120,18 @@ export async function beginDeletion(db: D1Database, userId: string, cutoff: stri
       )
       .bind(userId, DELETED_ADDRESS, cutoff);
   const begun = "EXISTS (SELECT 1 FROM users WHERE id = ?1 AND deleted_at IS NOT NULL)";
+  // The events about the account: its own, and those whose particulars name it (an admin's grant,
+  // cancel or re-queue by its id, an invitation, a removal or a refused sign-in by its address). Not
+  // every event, since the address may be the end of another person's (ann@ in joann@).
+  const about = `(user_id = ?1 OR CASE WHEN json_valid(detail) THEN
+      json_extract(detail, '$.user') = ?1 OR json_extract(detail, '$.owner') = ?1
+      OR lower(json_extract(detail, '$.email')) = (SELECT lower(email) FROM users WHERE id = ?1) ELSE 0 END)`;
   const [, , , marked] = await db.batch([
-    // The address wherever an event names it (an admin's event names whom it acted on), and the
-    // login in the account's own events only, since a short one may be part of other words.
-    forget("(SELECT email FROM users WHERE id = ?1)", "1 = 1"),
-    forget("(SELECT lower(email) FROM users WHERE id = ?1)", "1 = 1"),
+    // The address wherever an event about the account names it (an admin's event names whom it
+    // acted on), and the login in the account's own events only, since a short one may be part of
+    // other words.
+    forget("(SELECT email FROM users WHERE id = ?1)", about),
+    forget("(SELECT lower(email) FROM users WHERE id = ?1)", about),
     forget("(SELECT login FROM users WHERE id = ?1)", "user_id = ?1"),
     db
       .prepare(
@@ -172,6 +179,20 @@ function spaceRowsStatements(db: D1Database, userId: string): D1PreparedStatemen
     run("DELETE FROM materials WHERE space_id = ?1"),
     run("DELETE FROM report_branding WHERE space_id = ?1"),
     run("DELETE FROM job_logs WHERE job_id IN (SELECT id FROM jobs WHERE owner_id = ?2)"),
+    // What a job row holds of the work (a run's setup, a report's title block, company and project
+    // names, a recipe, the worker's summary and the failure's words, which may name a body) goes
+    // too; the row keeps its type, times, machine and solver time. And the failure's words in the
+    // event log.
+    run(
+      `UPDATE events SET detail = json_remove(detail, '$.failureMessage')
+        WHERE job_id IN (SELECT id FROM jobs WHERE owner_id = ?2)
+          AND CASE WHEN json_valid(detail) THEN json_type(detail, '$.failureMessage') IS NOT NULL ELSE 0 END`,
+    ),
+    run(
+      `UPDATE jobs SET params = NULL, result = NULL, failure_message = NULL
+        WHERE owner_id = ?2 AND status NOT IN ('queued', 'claimed', 'running')
+          AND (params IS NOT NULL OR result IS NOT NULL OR failure_message IS NOT NULL)`,
+    ),
   ];
 }
 
@@ -197,6 +218,13 @@ export async function purgeAccount(
     if (!(await purgeProject(db, files, space, project.id, { accountDeletedBy: deletedAt }))) waiting += 1;
   }
   if (waiting > 0) return false;
+  // A job of the account's that has not ended (one with no record in a project) is waited for too,
+  // so that what its row holds of the work is cleared once it has ended.
+  const active = await db
+    .prepare("SELECT 1 FROM jobs WHERE owner_id = ? AND status IN ('queued', 'claimed', 'running') LIMIT 1")
+    .bind(userId)
+    .first();
+  if (active !== null) return false;
   await db.batch(spaceRowsStatements(db, userId));
   // Every file left in the space's own folder that no other space's record names: the picture,
   // the logo, the files of a record that had no project.

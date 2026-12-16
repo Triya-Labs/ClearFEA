@@ -88,7 +88,7 @@ export async function changeProfile(
       `UPDATE users SET name = COALESCE(?, name), default_unit_system = COALESCE(?, default_unit_system),
               title_block = COALESCE(?, title_block), interface_mode = COALESCE(?, interface_mode),
               first_run_seen_at = COALESCE(first_run_seen_at, CASE WHEN ? THEN ${NOW} END), updated_at = ${NOW}
-        WHERE id = ?`,
+        WHERE id = ? AND deleted_at IS NULL`,
     )
     .bind(
       change.name ?? null,
@@ -104,7 +104,7 @@ export async function changeProfile(
 /** Records that the user stored a picture now, or removed it (null). */
 export async function setPicture(db: D1Database, userId: string, stored: boolean): Promise<void> {
   await db
-    .prepare(`UPDATE users SET picture_at = ${stored ? NOW : "NULL"}, updated_at = ${NOW} WHERE id = ?`)
+    .prepare(`UPDATE users SET picture_at = ${stored ? NOW : "NULL"}, updated_at = ${NOW} WHERE id = ? AND deleted_at IS NULL`)
     .bind(userId)
     .run();
 }

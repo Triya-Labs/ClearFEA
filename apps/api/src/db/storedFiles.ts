@@ -239,10 +239,14 @@ export async function removeRawOutput(
 /**
  * The key of the STEP file that a new upload with this hash can name: that of the oldest geometry
  * outside the trash whose file has it, wherever it is stored, or null when the server holds none.
- * SQL for the statement that writes the new geometry, so the geometry it names is read in it.
+ * SQL for the statement that writes the new geometry, so the geometry it names is read in it. A
+ * geometry of an account whose deletion has begun is never named (M24.4): its project is purged
+ * while it is outside the trash, so a name made after the purge read who names the file would
+ * point at a file the purge then removes.
  */
 export const HELD_STEP_SQL = `(SELECT ${NAMED_SQL.step("o")} FROM geometries o JOIN projects op ON op.id = o.project_id
    WHERE o.sha256 = ?1 AND o.space_id IS NOT NULL AND op.deleted_at IS NULL AND o.id <> ?2
+     AND NOT EXISTS (SELECT 1 FROM spaces os JOIN users ou ON ou.id = os.owner_id WHERE os.id = o.space_id AND ou.deleted_at IS NOT NULL)
    ORDER BY o.created_at, o.id LIMIT 1)`;
 
 /** One file a user's records name, by the key it would have in their own folder, and its size. */
