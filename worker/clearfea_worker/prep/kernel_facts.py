@@ -34,6 +34,14 @@ surfaces beside solids that were all read whole, which the check notes as left o
 from faces that may be a body of the file (a solid whose shell came out open, a shell that
 closes a volume), which still block until the user leaves them out (ADR-243).
 
+Validation properties in their own unit (M20.48, ADR-287): OpenCASCADE's reader of a file's
+validation properties converts an area or a volume to the model's unit only where it is written
+in a DERIVED_UNIT; one written in an AREA_UNIT or a VOLUME_UNIT (as two of the NIST files write
+their square and cubic inches) it takes over as written, and such a value compared with the
+model's cubic millimetres differed by a factor of 16,387. Each declared area and volume the
+reader took over as written, its value equal to a measure of the file's text, is converted from
+the unit that measure is written in (`as_written`, `step_units.declared_measures`).
+
 Gaps the reader closed (M20.45, ADR-281): where a face's boundary in the file does not close,
 next to a point at which its surface narrows to nothing (a sphere's pole, a spline surface with
 a side drawn together), OpenCASCADE's reader closes it with a degenerated edge, an edge of no
@@ -49,6 +57,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..geometry.step_units import POWER, Measure, declared_measures
+from ..units import to_si
 from . import handover
 from .report import VALIDATION_LIMIT, KernelFacts, ValidationFinding
 
@@ -454,6 +464,42 @@ def compare(
     )
 
 
+#: The unit of the kernel's lengths: OpenCASCADE reads a STEP file's coordinates into
+#: millimetres (its xstep.cascade.unit, which the engine leaves at its default).
+KERNEL_UNIT = "mm"
+
+
+def _same(a: float, b: float) -> bool:
+    return a == b or math.isclose(a, b, rel_tol=1e-12, abs_tol=0.0)
+
+
+def as_written(
+    declared: list[tuple[str, str, Any, Any, Any]], measures: list[Measure]
+) -> list[tuple[str, str, Any, Any, Any]]:
+    """The declared properties with each area and volume in the kernel's unit (M20.48, ADR-287).
+
+    OpenCASCADE's reader converts a value written in a unit it reads and takes the others over as
+    written. A declared area or volume equal to an area or volume measure of the file's text, as
+    written, is one it took over: it is converted from the unit that measure is written in
+    (``measures``). Where measures of the same value are written in different units the value's
+    unit cannot be told, and it is left out of the comparison; where no measure's unit could be
+    read, or none equals the value, the value is kept as the reader gave it."""
+    kernel = to_si(1.0, KERNEL_UNIT, "length")
+    out = []
+    for name, quantity, value, own, label in declared:
+        if quantity in POWER:
+            units = {
+                m.si_factor for m in measures if m.quantity == quantity and _same(m.value, value)
+            }
+            if len(units) > 1:
+                continue
+            factor = units.pop() if units else None
+            if factor is not None:
+                value = value * factor / kernel ** POWER[quantity]
+        out.append((name, quantity, value, own, label))
+    return out
+
+
 def loose_faces(path: Path) -> int:
     """The faces of the STEP file at ``path`` that belong to no solid (a prepare job's step Leave
     loose faces out, M20.22, ADR-243): the kernel's own count, as the check report's."""
@@ -482,8 +528,14 @@ def read(
 
     validation = None
     compared = 0
-    if _declares_validation(path):
+    declares = _declares_validation(path)
+    # The file's text is read once, where it is needed: the units of the validation properties
+    # (M20.48), an import's count of solids (M20.33), and the faces in no solid (M20.38).
+    text = _text(path) if declares or whole else None
+    if declares:
+        assert text is not None
         shape, declared, reader = _validation(path)
+        declared = as_written(declared, declared_measures(text))
         bodies = shapes.subshapes(shape, "body")
         findings = []
         for name, quantity, value, own, _label in declared:
@@ -495,9 +547,8 @@ def read(
     else:
         shape, reader = _read_step(path)
     loose = _loose_faces(shape)
-    # The file's text is read once, where it is needed: an import counts its solids (M20.33), and
-    # faces in no solid are told apart by it (M20.38).
-    text = _text(path) if whole or loose else ""
+    if text is None:
+        text = _text(path) if loose else ""
     solids, unread = unread_solids(path, shape, reader, text) if whole else (0, 0)
     found = gaps(shape) if whole else Gaps()
     return KernelFacts(
