@@ -408,7 +408,8 @@ function binary(op: "+" | "-" | "*" | "/" | "^", a: Compiled, b: Compiled): Comp
 function call(name: string, args: Compiled[]): Compiled {
   if (name === "min" || name === "max") {
     const pick = name === "min" ? Math.min : Math.max;
-    return (p) => pick(...args.map((f) => f(p)));
+    // + 0 makes a zero +0, as in formula.py, whose min and max do not order -0 and +0.
+    return (p) => pick(...args.map((f) => f(p))) + 0;
   }
   if (name === "atan2") {
     const [y, x] = args as [Compiled, Compiled];

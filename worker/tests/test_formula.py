@@ -61,6 +61,9 @@ VALUES: list[tuple[str, tuple[float, float, float], float]] = [
     ("(((x)))", (7, 0, 0), 7.0),
     ("  x\t+\ny ", (1, 2, 0), 3.0),
     ("0^0", (0, 0, 0), 1.0),
+    # min and max give +0 for a zero, so that atan2 reads it the same in both implementations.
+    ("atan2(min(0, -x), -1)", (0, 0, 0), math.pi),
+    ("atan2(max(-x, 0), -1)", (0, 0, 0), math.pi),
 ]
 
 #: Formulas that cannot be read, with the kind of refusal each gets.
@@ -118,6 +121,12 @@ NOT_FINITE: list[tuple[str, tuple[float, float, float], str]] = [
     ("1 / (1 / x)", (0, 0, 0), '"/"'),
     ("1e308 + 1e308", (0, 0, 0), '"+"'),
     ("10 ^ 400", (0, 0, 0), '"^"'),
+    # A fault inside a function's argument or a power's operand names its own operation.
+    ("sqrt(1 / x)", (0, 0, 0), '"/"'),
+    ("(1 / x) ^ 2", (0, 0, 0), '"/"'),
+    ("2 ^ (1 / x)", (0, 0, 0), '"/"'),
+    ("exp(ln(x))", (0, 0, 0), "ln"),
+    ("abs(x * 1e308 * 10)", (1, 0, 0), '"*"'),
 ]
 
 

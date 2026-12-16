@@ -296,6 +296,24 @@
     0
    ],
    "value": 1.0
+  },
+  {
+   "expression": "atan2(min(0, -x), -1)",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 3.141592653589793
+  },
+  {
+   "expression": "atan2(max(-x, 0), -1)",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 3.141592653589793
   }
  ],
  "refused": [
@@ -596,6 +614,51 @@
     0
    ],
    "message": "\"^\" gives no finite number there."
+  },
+  {
+   "expression": "sqrt(1 / x)",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "message": "\"/\" gives no finite number there."
+  },
+  {
+   "expression": "(1 / x) ^ 2",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "message": "\"/\" gives no finite number there."
+  },
+  {
+   "expression": "2 ^ (1 / x)",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "message": "\"/\" gives no finite number there."
+  },
+  {
+   "expression": "exp(ln(x))",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "message": "ln gives no finite number there."
+  },
+  {
+   "expression": "abs(x * 1e308 * 10)",
+   "at": [
+    1,
+    0,
+    0
+   ],
+   "message": "\"*\" gives no finite number there."
   }
  ]
 }

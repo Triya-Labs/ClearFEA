@@ -341,8 +341,11 @@ def _binary(op: str, a: Compiled, b: Compiled) -> Compiled:
         return divide
 
     def power(p: Point) -> float:
+        # The operands first, outside the try: FormulaError is a ValueError, and a fault inside
+        # them names its own operation, as in formula.ts.
+        base, exponent = a(p), b(p)
         try:
-            return _finite(math.pow(a(p), b(p)), what)
+            return _finite(math.pow(base, exponent), what)
         except (ValueError, OverflowError):
             raise _not_finite(what) from None
 
@@ -352,7 +355,9 @@ def _binary(op: str, a: Compiled, b: Compiled) -> Compiled:
 def _call(name: str, arguments: list[Compiled]) -> Compiled:
     if name in ("min", "max"):
         pick = min if name == "min" else max
-        return lambda p: pick(f(p) for f in arguments)
+        # + 0.0 makes a zero +0: Python's min and max keep the first of -0 and +0 where
+        # JavaScript's order them, and atan2 tells the two apart.
+        return lambda p: pick(f(p) for f in arguments) + 0.0
     if name == "atan2":
         y, x = arguments
         return lambda p: math.atan2(y(p), x(p))
@@ -360,8 +365,9 @@ def _call(name: str, arguments: list[Compiled]) -> Compiled:
     (inner,) = arguments
 
     def apply(p: Point) -> float:
+        value = inner(p)  # outside the try, as in power
         try:
-            return _finite(function(inner(p)), name)
+            return _finite(function(value), name)
         except (ValueError, OverflowError):
             raise _not_finite(name) from None
 
