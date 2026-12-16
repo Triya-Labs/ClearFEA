@@ -1,0 +1,41 @@
+# vtk DataFile Version 3.0
+Mixed fixture; lengths in m
+ASCII
+DATASET UNSTRUCTURED_GRID
+POINTS 25 double
+0 0 0
+1 0 0
+1 1 0
+0 1 0
+0 0 1
+1 0 1
+1 1 1
+0 1 1
+0.5 0 0
+0 0.5 0
+0 0 0.5
+1 0.5 0
+1 0 0.5
+0.5 1 0
+1 1 0.5
+0 1 0.5
+0.5 0 1
+0 0.5 1
+1 0.5 1
+0.5 1 1
+0 0 2
+0.5 0.5 1
+0 0 1.5
+0 0.5 1.5
+0.5 0 1.5
+CELLS 2 32
+20 0 1 2 3 4 5 6 7 8 11 13 9 16 18 19 17 10 12 14 15
+10 4 5 7 20 16 21 17 22 24 23
+CELL_TYPES 2
+25
+24
+CELL_DATA 2
+SCALARS body int 1
+LOOKUP_TABLE default
+1
+2

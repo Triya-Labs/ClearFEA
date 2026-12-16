@@ -245,6 +245,17 @@ The Mesh tab's **Quality** group works on the mesh shown, or the one runs use:
 
 A mesh made before each element's quality was kept shows its summary but cannot be coloured: change a setting and generate it again.
 
+### Mesh export
+
+**Mesh file**, in the Mesh tab's **Export** group (Advanced mode), saves the mesh shown, or the one runs use, as a file for another program. Pick the format and the unit the lengths are written in (the project's to start with), then **Download**:
+
+- **MSH**: Gmsh's mesh file, version 2.2, which Gmsh and most meshing tools read. Each body is a named volume group and each face of the model a named surface group of the element faces on it.
+- **VTK**: a legacy VTK file for ParaView: the elements, each with its body's number.
+- **UNV**: an I-DEAS universal file, as Salome and Code_Aster read it, with a named group for each body and each face.
+- **BDF**: Nastran bulk data: the nodes and the elements, with each body's number as the elements' property number (the file's comments say which body each is).
+
+Nodes are numbered as in the solver deck, so a node of the file is the node of the same number in `deck.inp`. The file holds the mesh alone: materials, supports and loads stay in the simulation, and a run is always solved from the deck ClearFEA writes. A large mesh takes a few seconds to write; the dialog says when the file is saved and how large it is.
+
 ## 8. Model: analysis and materials
 
 ### Analysis type

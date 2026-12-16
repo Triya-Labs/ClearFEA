@@ -25,6 +25,7 @@ export const HELP_TOPICS = {
   meshSize: "mesh-sizes",
   meshMethod: "mesh-method",
   meshQuality: "mesh-quality",
+  meshExport: "mesh-export",
   solver: "11-solve",
   estimate: "the-estimate-card",
   report: "13-report",
