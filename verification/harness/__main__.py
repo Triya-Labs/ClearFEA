@@ -64,6 +64,10 @@ class Row:
     error: str
     tolerance: str
     ok: bool
+    #: A case check's computed value in SI and its error as the row shows it, for the
+    #: convergence table (M21.13); None on the automatic rows.
+    value: float | None = None
+    relative: float | None = None
 
 
 @dataclass
@@ -83,6 +87,9 @@ class Outcome:
     usage: dict[str, Any] | None = None
     #: The simulation the run belongs to, where the examples loader saves its view (M19.6a).
     simulation_id: str | None = None
+    #: The mesh's node and element counts, for the convergence table (M21.13).
+    nodes: int | None = None
+    elements: int | None = None
 
     @property
     def ok(self) -> bool:
@@ -333,6 +340,7 @@ def run_case(
     local = "".join(f", {q['size']['value']:g} {q['size']['unit']} local" for q in mesh["local"])
     order = "" if mesh["order"] == 2 else ", first order"
     outcome.mesh = f"{size['value']:g} {size['unit']}{local}{order}, {counts}"
+    outcome.nodes, outcome.elements = mesh["nodeCount"], mesh["elementCount"]
     if case.mesh.get("hexahedra"):
         outcome.rows.append(swept_row(case.mesh["hexahedra"], mesh))
 
@@ -394,6 +402,8 @@ def run_case(
                     f"{100 * error:+.4f} %{against}",
                     f"{100 * limit:g} %{against}",
                     abs(error) <= limit,
+                    value,
+                    error,
                 )
             )
             continue
@@ -419,6 +429,8 @@ def run_case(
                 f"{100 * error:+.2f} %",
                 f"{100 * limit:g} %",
                 abs(error) <= limit,
+                value,
+                error,
             )
         )
 

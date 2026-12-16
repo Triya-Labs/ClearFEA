@@ -29,6 +29,13 @@ mesh:
     hole:
       coarse: { value: 50, unit: mm }
       full: { value: 40, unit: mm }
+# The meshes of the convergence table (reference.md), coarsest first:
+# python -m harness.convergence V-23.
+convergence:
+  - { size: { value: 200, unit: mm }, local: { hole: { value: 100, unit: mm } } }
+  - { size: { value: 150, unit: mm }, local: { hole: { value: 50, unit: mm } } }
+  - { size: { value: 100, unit: mm }, local: { hole: { value: 40, unit: mm } } }
+  - { size: { value: 75, unit: mm }, local: { hole: { value: 25, unit: mm } } }
 checks:
   - name: Hoop stress σyy at point D (NAFEMS target -5.38 MPa)
     quantity: stress.yy

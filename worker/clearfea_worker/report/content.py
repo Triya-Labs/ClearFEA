@@ -328,6 +328,7 @@ class _Builder:
             ("Thermal expansion coefficient", m.thermal_expansion, "thermalExpansion"),
             ("Thermal conductivity", m.thermal_conductivity, "thermalConductivity"),
             ("Yield strength", m.yield_strength, "pressure"),
+            ("Tensile strength", m.tensile_strength, "pressure"),
         ]
         rows += [[label, self.q(value, kind)] for label, value, kind in optional if value]
         if m.source:

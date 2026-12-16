@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Who owns what (SPEC 18.5 item 6, M24.7, ADR-279). The maintainer owns everything. The paths
+# after the first line are the sensitive paths of CLAUDE.md and SPEC 18.5, listed one by one:
+# the maintainer alone changes them, and an outside pull request that touches one is closed
+# with thanks and turned into an issue. `.github/labeler.yml` labels a pull request that
+# touches one of them "sensitive"; worker/tests/test_repository_files.py holds the two lists
+# equal and fails on a call site of the extension seam that neither names.
+
+*                                               @shubhs650
+
+# Continuous integration, this file, the labeler and the templates
+/.github/                                       @shubhs650
+
+# Infrastructure: the local stack, the solver host's set-up, the cloud template
+/infra/                                         @shubhs650
+
+# Sign-in
+/apps/api/src/session/                          @shubhs650
+/apps/api/src/routes/session.ts                 @shubhs650
+
+# The data-access layer: its queries, its policy and the migrations whose rules it relies on
+/apps/api/src/db/                               @shubhs650
+/apps/api/migrations/                           @shubhs650
+
+# The usage ledger
+/apps/api/src/billing/                          @shubhs650
+
+# The extension seam, its shapes and its call sites
+/apps/api/src/extensions.ts                     @shubhs650
+/apps/api/src/seam.ts                           @shubhs650
+/apps/api/src/buildWorker.ts                    @shubhs650
+/apps/api/src/index.ts                          @shubhs650
+/apps/api/src/internal.ts                       @shubhs650
+/apps/api/src/jobs/limits.ts                    @shubhs650
+/apps/api/src/jobs/outcome.ts                   @shubhs650
+/apps/api/src/jobs/provision.ts                 @shubhs650
+/apps/api/src/launcher/index.ts                 @shubhs650
+/apps/api/src/routes/admin.ts                   @shubhs650
+/apps/api/src/routes/geometries.ts              @shubhs650
+/apps/api/src/routes/jobs.ts                    @shubhs650
+/apps/api/src/routes/preparations.ts            @shubhs650
+/apps/api/src/routes/profile.ts                 @shubhs650
+/apps/api/src/routes/reports.ts                 @shubhs650
+/apps/api/src/routes/runs.ts                    @shubhs650
+/apps/api/src/routes/simulations.ts             @shubhs650
+/apps/api/src/routes/usage.ts                   @shubhs650
+/packages/spec/schemas/capabilities.schema.json @shubhs650
+
+# The compute manager
+/worker/clearfea_worker/manager/                @shubhs650
+
+# Dependency manifests and lockfiles, wherever they are, and what pins the worker image's own
+package.json                                    @shubhs650
+pnpm-lock.yaml                                  @shubhs650
+pnpm-workspace.yaml                             @shubhs650
+pyproject.toml                                  @shubhs650
+uv.lock                                         @shubhs650
+.python-version                                 @shubhs650
+/worker/Dockerfile                              @shubhs650
+/worker/ccx/                                    @shubhs650

@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "analysis": "modal",
+  "geometryId": null,
+  "bodies": [
+    {
+      "tag": 1,
+      "material": "steel"
+    }
+  ],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (NAFEMS FV52 values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": {
+        "value": 200000,
+        "unit": "MPa"
+      },
+      "poissonsRatio": 0.3,
+      "density": {
+        "value": 8000,
+        "unit": "kg/m³"
+      }
+    }
+  ],
+  "supports": [
+    {
+      "id": "mid-plane",
+      "type": "displacement",
+      "name": "Mid-plane, ux = uy = 0 (bending only)",
+      "faces": [
+        "mid"
+      ],
+      "x": {
+        "value": 0,
+        "unit": "mm"
+      },
+      "y": {
+        "value": 0,
+        "unit": "mm"
+      },
+      "z": "free"
+    },
+    {
+      "id": "sides-x",
+      "type": "displacement",
+      "name": "Sides x = 0 and 10 m, uy = uz = 0 (simply supported)",
+      "faces": [
+        "side-x0",
+        "side-x10"
+      ],
+      "x": "free",
+      "y": {
+        "value": 0,
+        "unit": "mm"
+      },
+      "z": {
+        "value": 0,
+        "unit": "mm"
+      }
+    },
+    {
+      "id": "sides-y",
+      "type": "displacement",
+      "name": "Sides y = 0 and 10 m, ux = uz = 0 (simply supported)",
+      "faces": [
+        "side-y0",
+        "side-y10"
+      ],
+      "x": {
+        "value": 0,
+        "unit": "mm"
+      },
+      "y": "free",
+      "z": {
+        "value": 0,
+        "unit": "mm"
+      }
+    }
+  ],
+  "loads": [],
+  "mesh": {
+    "size": {
+      "value": 0.5,
+      "unit": "m"
+    }
+  },
+  "modes": 6,
+  "solver": "spooles"
+}

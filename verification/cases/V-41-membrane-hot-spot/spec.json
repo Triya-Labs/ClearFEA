@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [
+    { "tag": 1, "material": "hot-spot" },
+    { "tag": 2, "material": "membrane" }
+  ],
+  "materials": [
+    {
+      "id": "hot-spot",
+      "name": "Hot spot: NAFEMS T1 values turned into plane strain (reference.md)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 94674.556213, "unit": "MPa" },
+      "poissonsRatio": 0.230769230769,
+      "thermalExpansion": { "value": 8.125e-6, "unit": "1/K" }
+    },
+    {
+      "id": "membrane",
+      "name": "Rest of the membrane: the same, with no expansion (reference.md)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 94.674556213, "unit": "GPa" },
+      "poissonsRatio": 0.230769230769,
+      "thermalExpansion": { "value": 0, "unit": "1/K" }
+    }
+  ],
+  "supports": [
+    {
+      "id": "edge-oa",
+      "type": "frictionless",
+      "name": "Edge OA, ux = 0 (symmetry)",
+      "faces": ["spot-x0", "plate-x0"]
+    },
+    {
+      "id": "edge-oc",
+      "type": "frictionless",
+      "name": "Edge OC, uy = 0 (symmetry)",
+      "faces": ["spot-y0", "plate-y0"]
+    },
+    {
+      "id": "faces-z",
+      "type": "frictionless",
+      "name": "Both faces of the slab, uz = 0 (plane strain)",
+      "faces": ["spot-bottom", "spot-top", "plate-bottom", "plate-top"]
+    }
+  ],
+  "loads": [
+    {
+      "id": "heat",
+      "type": "temperature",
+      "name": "Temperature rise (expands the hot spot only)",
+      "change": { "value": 180, "unit": "°F" }
+    }
+  ],
+  "mesh": {
+    "size": { "value": 1, "unit": "mm" },
+    "order": 2,
+    "regions": [
+      {
+        "id": "around-spot",
+        "name": "Around the hot spot",
+        "shape": "sphere",
+        "centre": {
+          "x": { "value": 0, "unit": "mm" },
+          "y": { "value": 0, "unit": "mm" },
+          "z": { "value": 0.5, "unit": "mm" }
+        },
+        "radius": { "value": 2, "unit": "mm" },
+        "size": { "value": 0.1, "unit": "mm" }
+      }
+    ]
+  }
+}

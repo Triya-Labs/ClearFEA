@@ -461,6 +461,10 @@ export interface IsotropicMaterial {
    */
   yieldStrength?: Quantity | null;
   /**
+   * Ultimate tensile strength, a pressure quantity greater than zero (M21.10, ADR-275). Not written to the deck and read by no result yet: it is shown with the material and in the report. Absent or null until entered.
+   */
+  tensileStrength?: Quantity | null;
+  /**
    * Where the values came from, as text: a library material's citation, or a note the user saved with a custom material (M2.9, ADR-046). Information only; the setup drops it when a value is changed, since the values then no longer match it. Absent when unknown.
    */
   source?: string;
@@ -516,7 +520,7 @@ export interface MaterialReference {
   links: string[];
 }
 /**
- * packages/spec/library/materials.json, the generic library materials (M2.9, ADR-046). Each material holds its values exactly as its source prints them, and its source names the table they come from.
+ * packages/spec/library/materials.json, the generic library materials (M2.9, ADR-046). Each material holds its values exactly as its source prints them, and its source names the table they come from; where the source gives an equation, the values are computed from it at the temperatures listed and the source names the equation (ADR-275).
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "MaterialLibrary".

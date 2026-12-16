@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-40: NAFEMS LE1, an elliptic membrane with an elliptic hole, pulled outward on its outside
+# edge; the upper half of its thickness, on three symmetry planes. Reference value, the model's
+# choices and the convergence table: reference.md.
+id: V-40
+title: NAFEMS LE1, elliptic membrane
+analysis: linear_static
+features: [pressure, frictionless support, local mesh refinement, published benchmark, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit.
+faces:
+  hole: { min: [0, 0, 0], max: [2000, 1000, 50] }
+  outside: { min: [0, 0, 0], max: [3250, 2750, 50] }
+  x0: { min: [0, 1000, 0], max: [0, 2750, 50] }
+  y0: { min: [2000, 0, 0], max: [3250, 0, 50] }
+  mid: { min: [0, 0, 0], max: [3250, 2750, 0] }
+mesh:
+  coarse: { value: 100, unit: mm }
+  full: { value: 50, unit: mm }
+  # The size on the hole per tier, replacing the one in spec.json.
+  local:
+    hole:
+      coarse: { value: 25, unit: mm }
+      full: { value: 10, unit: mm }
+# The meshes of the convergence table (reference.md), coarsest first:
+# python -m harness.convergence V-40.
+convergence:
+  - { size: { value: 200, unit: mm }, local: { hole: { value: 100, unit: mm } } }
+  - { size: { value: 100, unit: mm }, local: { hole: { value: 50, unit: mm } } }
+  - { size: { value: 100, unit: mm }, local: { hole: { value: 25, unit: mm } } }
+  - { size: { value: 50, unit: mm }, local: { hole: { value: 10, unit: mm } } }
+checks:
+  - name: Hoop stress σyy at point D (NAFEMS target 92.7 MPa)
+    quantity: stress.yy
+    face: y0
+    # The line across the thickness through point D, where the hole meets the plane y = 0.
+    box: { min: [2000, 0, 0], max: [2000, 0, 50] }
+    reference: { value: 92.7, unit: MPa }
+    tolerance: { coarse: 0.005, full: 0.005 }

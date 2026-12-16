@@ -49,4 +49,4 @@ Self-hosted installations are supported by the community through issues and disc
 
 ## Conduct
 
-Be respectful and constructive. Criticise the work, not the person.
+Be respectful and constructive. Criticise the work, not the person. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
