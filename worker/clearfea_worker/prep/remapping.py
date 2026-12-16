@@ -16,6 +16,13 @@ SPEC 3.8 rule 6:
 5. ``merged``: the one entity it and others of its type were joined into, the same test the other
    way round.
 
+Before them, what the defeature steps of either preparation changed is followed (M20.10i,
+ADR-294): each entity is walked back through its own preparation's records (topology.json's
+``changes``) and forward through the new one's, so that a face a removed hole was cut from is
+looked for as the face filled in, and a face of the hole is unmatched, never taken for a
+look-alike. Only a record that names one entity alone is followed; a preparation without records
+is matched exactly as before.
+
 Rules 2 and 3 are the engine's re-mapping rules and tolerances (``mesh0_mesher.remap``: the centre
 within 0.1 % of the model's diagonal and the size within 1 %, types compared without their
 spelling differences, and of several look-alikes the one at the very same place). Every entity is
@@ -303,10 +310,9 @@ def _recorded(item: Entity, recorded: Mapping[str, Any], diagonal: float) -> boo
     if item.centre is None or engine._loose_type(recorded["type"]) != item.type:
         return False
     size = float(recorded["size"])
-    return (
-        math.dist(item.centre, recorded["centre"]) <= PIECES_TOL * diagonal
-        and abs(item.size - size) <= PIECES_TOL * max(item.size, size)
-    )
+    return math.dist(item.centre, recorded["centre"]) <= PIECES_TOL * diagonal and abs(
+        item.size - size
+    ) <= PIECES_TOL * max(item.size, size)
 
 
 def _as_recorded(item: Entity, recorded: Mapping[str, Any]) -> Entity:

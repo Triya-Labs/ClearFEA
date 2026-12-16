@@ -629,7 +629,11 @@ describe("prepare jobs and the preparations history, through the API", () => {
       [{ version: 2, steps: [] }, /version/i],
       [{ version: 1, steps: [], extra: true }, /extra/],
       [{ version: 1, steps: [{ id: "a", kind: "wrap" }] }, /wrap/],
-      [{ version: 1, steps: [{ id: "a", kind: "defeature", faces: [] }] }, /not available in the workbench yet/],
+      [{ version: 1, steps: [{ id: "a", kind: "scale", factor: 2 }] }, /not available in the workbench yet/],
+      [{ version: 1, steps: [{ id: "a", kind: "defeature", feature: "faces", maxSize: null, bodies: [], faces: [] }] }, /^Step 1 \(defeature\): a defeature of faces lists the faces it removes/],
+      [{ version: 1, steps: [{ id: "a", kind: "defeature", feature: "holes", maxSize: null, bodies: [], faces: [] }] }, /largest hole's diameter/],
+      [{ version: 1, steps: [{ id: "a", kind: "merge_faces", groups: [], maxWidth: 1e-6 }] }, /^Step 1 \(merge_faces\): .*groups/],
+      [{ version: 1, steps: [{ id: "a", kind: "collapse_edges", maxLength: 0 }] }, /^Step 1 \(collapse_edges\): .*maxLength/],
       [{ version: 1, steps: [step, { ...step }] }, /split-1/],
       [{ version: 1, steps: [step, { id: "h", kind: "heal", fixDegenerated: true, fixSmallEdges: false, fixSmallFaces: false, sewFaces: false, makeSolids: false }] }, /heal step comes first/i],
       [{ version: 1, steps: [{ ...step, normal: [0, 0, 0] }] }, /normal/],
@@ -667,6 +671,24 @@ describe("prepare jobs and the preparations history, through the API", () => {
     const unconfirmed = await json<{ error: string }>(await apply(uploaded.geometry.id), 409);
     expect(unconfirmed.error).toContain("Confirm the geometry's length unit");
     expect(await jobCount()).toBe(all);
+  });
+
+  it("queues the defeature, merge faces and collapse edges steps as the worker reads them (M20.10i)", async () => {
+    const geometryId = await ready();
+    const face = { tag: 7, fingerprint: { centre: [0.03, 0.01, 0.005], size: 1.2e-4, type: "Cylinder" } };
+    const recipe = {
+      version: 1,
+      steps: [
+        { id: "defeature-1", kind: "defeature", feature: "holes", maxSize: 0.005, bodies: [], faces: [face] },
+        { id: "defeature-2", kind: "defeature", feature: "faces", maxSize: null, bodies: [], faces: [face] },
+        { id: "merge-faces-1", kind: "merge_faces", maxWidth: 5e-6 },
+        { id: "collapse-edges-1", kind: "collapse_edges", maxLength: 5e-6 },
+      ],
+    };
+    const queued = answer(await json(await preview(geometryId, recipe), 201));
+    const row = await env.DB.prepare("SELECT params FROM jobs WHERE id = ?").bind(queued.job.id).first<{ params: string }>();
+    expect(JSON.parse(row?.params ?? "null").recipe).toEqual(recipe);
+    await finishPrepare({ status: "succeeded", result: prepareResult(true) });
   });
 
   it("carries the import's healing options into a recipe that has no heal step, and leaves one that has its own", async () => {

@@ -81,7 +81,11 @@ AVAILABLE: frozenset[str] = frozenset(
 )
 
 #: What a defeature step's maxSize measures, by its feature (the engine's sizes, ADR-294).
-FEATURE_SIZE = {"holes": "hole's diameter", "fillets": "fillet's radius", "chamfers": "chamfer's width"}
+FEATURE_SIZE = {
+    "holes": "hole's diameter",
+    "fillets": "fillet's radius",
+    "chamfers": "chamfer's width",
+}
 
 #: How a kind reads in a message.
 WORDS = {
@@ -261,8 +265,8 @@ def _defeature_fields(step: DefeatureStep, where: str) -> None:
             )
     elif step.max_size is None:
         raise RecipeRefused(
-            f"{where}: a defeature of {step.feature} needs maxSize, the largest {FEATURE_SIZE[step.feature]} "
-            "it removes, in metres."
+            f"{where}: a defeature of {step.feature} needs maxSize, the largest "
+            f"{FEATURE_SIZE[step.feature]} it removes, in metres."
         )
 
 
@@ -372,7 +376,9 @@ def to_engine(recipe: PrepRecipe) -> dict[str, Any]:
     """The engine's recipe (``mesh0.prep-recipe`` version 1, in metres) for the steps it has a
     kind for. Heal is the engine's import settings, not a step of its recipe; imprint, suppress
     body and leave loose faces are the workbench's own steps (ADR-210 reading 5, ADR-243) and have
-    no engine kind."""
+    no engine kind. Defeature, merge faces and collapse edges run on the engine's kernel inside
+    the step's child, which names their faces by the kernel's own fingerprints of the model as it
+    stands before them (ADR-294), so they are not translated here."""
     steps: list[dict[str, Any]] = []
     for step in recipe.steps:
         if isinstance(step, SplitStep):

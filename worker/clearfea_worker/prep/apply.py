@@ -583,7 +583,9 @@ def _kernel_fingerprint(kind: str, entity: Any, row: Mapping[str, Any]) -> dict[
     print_ = kernel.fingerprint(kind, entity)
     size, own = float(print_["size"]), float(row["size"])
     if abs(size - own) > 1e-6 * max(abs(size), abs(own), 1e-300):
-        raise RuntimeError(f"The kernel's {kind} {row['tag']} is not the model's ({size} for {own}).")
+        raise RuntimeError(
+            f"The kernel's {kind} {row['tag']} is not the model's ({size} for {own})."
+        )
     return print_
 
 
@@ -597,7 +599,8 @@ def _listed(features: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int, 
 
 def _feature_words(feature: Mapping[str, Any]) -> str:
     noun = {"hole": "A hole", "fillet": "A fillet", "chamfer": "A chamfer", "faces": "The faces"}
-    return f"{noun.get(feature['kind'], 'A feature')} ({', '.join(f'face {t}' for t in feature['faces'][:4])}): {feature['reason']}"
+    faces = ", ".join(f"face {t}" for t in feature["faces"][:4])
+    return f"{noun.get(feature['kind'], 'A feature')} ({faces}): {feature['reason']}"
 
 
 def defeature(
@@ -616,9 +619,7 @@ def defeature(
     bodies = list(dict.fromkeys(_resolve(t, rows["bodies"], diagonal, "body") for t in step.bodies))
     acting = bodies or [int(b["tag"]) for b in rows["bodies"]]
     if step.feature == "faces":
-        acting = sorted(
-            {b for f in rows["faces"] if int(f["tag"]) in faces for b in f["bodies"]}
-        )
+        acting = sorted({b for f in rows["faces"] if int(f["tag"]) in faces for b in f["bodies"]})
     _not_shared(gmsh, acting, "Defeaturing")
     shape = _kernel_model(gmsh)
     kernel_faces = _kernel_entities(shape, "face", rows["faces"])
@@ -650,7 +651,9 @@ def defeature(
     ]
     [summary] = report["steps"]
     if step.feature == "faces":
-        lost = [t for t, ref in zip(faces, summary["refs"], strict=True) if ref["signature"] is None]
+        lost = [
+            t for t, ref in zip(faces, summary["refs"], strict=True) if ref["signature"] is None
+        ]
         if lost:
             raise StepFailed(
                 f"Face {lost[0]} could not be found by the engine's defeaturing; choose it again."
@@ -737,9 +740,10 @@ def _before_tag(
         return int(entry[key])
     size = float(entry["size"])
     for row in rows:
-        if abs(float(row["size"]) - size) <= RTOL * max(size, 1e-300) * 1e3 and math.dist(
-            row["centre"], entry["centroid"]
-        ) <= 1e-6 * diagonal:
+        if (
+            abs(float(row["size"]) - size) <= RTOL * max(size, 1e-300) * 1e3
+            and math.dist(row["centre"], entry["centroid"]) <= 1e-6 * diagonal
+        ):
             return int(row["tag"])
     return None
 
