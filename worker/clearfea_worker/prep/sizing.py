@@ -13,9 +13,8 @@ A mesh's settings become the sizes the engine is given here, and nowhere else:
   the growth and the minimum size together (`PRESETS`); the custom preset takes any of them as
   entered and mechanical's values for the rest. Fineness also scales the automatic curvature angle
   and the minimum, by the engine's factor 2^(1 - 2 fineness), unless the maximum is entered, as in
-  the engine; the angle it scales is the engine's for quadratic elements and ClearFEA's own, half
-  of it, for linear ones (`CURVATURE_BASE_ANGLE`, ADR-272). Everything is handed to the engine as
-  manual settings, so the engine works out no size of its own and the numbers here are the mesh's.
+  the engine. Everything is handed to the engine as manual settings, so the engine works out no
+  size of its own and the numbers here are the mesh's.
 """
 
 import math
@@ -29,12 +28,10 @@ LEGACY_GROWTH = 1.8
 LEGACY_LOCAL_GROWTH = 1.2
 #: The engine's minimum is a twentieth of the maximum at the default fineness (docs/prep).
 MIN_DIVISOR = 20.0
-#: Curvature angle at fineness 5 by element order, and its bounds (SPEC 4.1). Quadratic elements
-#: take the engine's 36 degrees: they are curved onto the faces. Linear elements follow a curved
-#: face at their corners only, so a round section loses about t^2 / 6 of itself for an angle of t
-#: radians; they take 9 degrees, not the engine's 18, so that a round body meshed with them at
-#: fineness 5 is held by the volume check (`volumes.LINEAR_ANGLE`, ADR-272).
-CURVATURE_BASE_ANGLE = {1: 9.0, 2: 36.0}
+#: Curvature angle at fineness 5 by element order, and its bounds (SPEC 4.1; the engine's). A
+#: linear mesh with a body that does not hold its volume at this angle is meshed once more at a
+#: finer one (`meshing.finer_linear_angle`, ADR-272), so it is not made finer for every part.
+CURVATURE_BASE_ANGLE = {1: 18.0, 2: 36.0}
 CURVATURE_ANGLE_RANGE = (3.0, 90.0)
 #: Elements across a narrow gap when none is given: one (SPEC 4.1, ADR-237 item 8). The engine's
 #: own default of 3 made thin-walled parts too large to solve at any fineness.

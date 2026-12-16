@@ -19,7 +19,7 @@ from clearfea_worker.api import ApiClient, ClaimedJob
 from clearfea_worker.jobs import Files, JobContext, mesh_controls, message_unit, run_mesh
 from clearfea_worker.meshing.mesher import LocalSize, MeshFailure
 from clearfea_worker.meshing.volume import VolumeMesh, read_volume_mesh
-from clearfea_worker.prep import allow, importing, meshing, sizing, volumes
+from clearfea_worker.prep import allow, importing, meshing, sizing
 from clearfea_worker.prep.sizing import Divisions, Gap, GlobalSizes, Region, Sizing
 from clearfea_worker.spec.geometry_schema import Topology
 from clearfea_worker.spec.simulation_schema import MeshParams
@@ -54,32 +54,22 @@ def test_fineness_is_the_engine_s_mapping_at_steps_1_5_and_10() -> None:
         )
     # 3.1 percent at the default: the numbers of SPEC 4.1's mapping column for this engine.
     assert sizing.global_sizes(Sizing(), None, 2, METRE).max_size == pytest.approx(0.03098, 1e-3)
-    # Linear elements get a quarter of the angle, 9 degrees at fineness 5 (ADR-272), where the
-    # engine gives them half: scaled by fineness and the preset alike, and 9 with a size entered.
-    for step in (1, 5, 10):
-        angle = sizing.global_sizes(Sizing(fineness=step), None, 1, METRE).curvature_angle
-        assert angle == pytest.approx(9.0 * 2.0 ** (1 - 2 * step / 10), rel=1e-12)
-    nonlinear = sizing.global_sizes(Sizing(preset="nonlinear"), None, 1, METRE)
-    assert nonlinear.curvature_angle == pytest.approx(4.5)
-    assert sizing.global_sizes(Sizing(fineness=1), 10 * MM, 1, METRE).curvature_angle == 9.0
+    # Linear elements get half the angle (18 degrees at fineness 5), as the engine has it.
+    assert sizing.global_sizes(Sizing(), None, 1, METRE).curvature_angle == pytest.approx(18.0)
 
 
-def test_linear_elements_angle_is_the_volume_check_s_and_the_estimate_card_s() -> None:
-    """Linear elements' angle at fineness 5 is the one at which straight edges on a round section
-    hold the volume check (ADR-272), and the web app's estimate card sizes with the same angles
-    (apps/web/src/setup/useEstimate.ts, `CURVATURE_BASE_ANGLE`)."""
-    assert sizing.CURVATURE_BASE_ANGLE[1] == volumes.LINEAR_ANGLE == 9
-    assert sizing.CURVATURE_BASE_ANGLE[2] == 36.0
+def test_the_estimate_card_sizes_with_the_worker_s_curvature_angles() -> None:
+    """The web app's estimate card ranges a mesh's size with the angles the worker meshes with
+    at fineness 5 (apps/web/src/setup/useEstimate.ts, `CURVATURE_BASE_ANGLE`). A linear mesh that
+    is meshed again finer where a body does not hold its volume (ADR-272) is not in the card's
+    range: the card cannot know the body's loss before the mesh is made."""
     card = Path(__file__).resolve().parents[2] / "apps" / "web" / "src" / "setup" / "useEstimate.ts"
     found = re.search(
         r"CURVATURE_BASE_ANGLE: Record<ElementOrder, number> = \{ 1: ([\d.]+), 2: ([\d.]+) \}",
         card.read_text(),
     )
     assert found is not None
-    assert (float(found[1]), float(found[2])) == (
-        sizing.CURVATURE_BASE_ANGLE[1],
-        sizing.CURVATURE_BASE_ANGLE[2],
-    )
+    assert {1: float(found[1]), 2: float(found[2])} == sizing.CURVATURE_BASE_ANGLE
 
 
 def test_fineness_maps_through_the_engine_s_own_function() -> None:
@@ -140,12 +130,9 @@ def test_curvature_proximity_and_the_algorithm_switch() -> None:
     assert (sizes.algorithm, sizes.deterministic) == ("hxt", False)
     assert sizing.ALGORITHMS["frontal"] == ("frontal", False)
     assert sizing.global_sizes(Sizing(cells_across=5), None, 2, METRE).cells_across == 5
-    # The angle stays within 3 to 90 degrees: Nonlinear at fineness 10 on linear elements would
-    # be 2.25, and is 3.
+    # The angle stays within 3 to 90 degrees.
     coarse = sizing.global_sizes(Sizing(fineness=1), None, 1, METRE).curvature_angle
-    assert coarse == pytest.approx(9.0 * 2**0.8)
-    finest = Sizing(preset="nonlinear", fineness=10)
-    assert sizing.global_sizes(finest, None, 1, METRE).curvature_angle == 3.0
+    assert coarse == pytest.approx(18.0 * 2**0.8)
 
 
 def test_a_setup_without_the_sizing_set_keeps_the_sizes_it_had() -> None:
@@ -404,8 +391,7 @@ def test_curvature_capture_refines_the_hole(block: Any, tmp_path: Path) -> None:
     rim = next(e.tag for e in topology.edges or [] if tag in e.faces)
     off = made(block, tmp_path / "off", sizing=Sizing(fineness=1, curvature=False, proximity=False))
     on = made(block, tmp_path / "on", sizing=Sizing(fineness=1, proximity=False))
-    # Linear elements' 9 degrees at fineness 1 times 2^0.8, about 16 degrees: some 23 segments
-    # around the 20 mm hole, where its size alone gives nine.
+    # 36 degrees at fineness 1 times 2^0.8: about six segments around the 20 mm hole, not three.
     assert len(edge_points(on[0], rim)) > len(edge_points(off[0], rim))
 
 
@@ -416,7 +402,7 @@ def test_a_hard_size_holds_against_curvature_and_a_soft_one_does_not(
     tag = hole(topology)
     rim = next(e.tag for e in topology.edges or [] if tag in e.faces)
     base = Sizing(curvature=True, proximity=False)
-    # Coarser than the 9-degree arcs (about 1.6 mm) curvature makes on the hole, and fine enough
+    # Coarser than the 18-degree arcs (about 3.1 mm) curvature makes on the hole, and fine enough
     # that the hole's linear polygon keeps the block's volume in ADR-269's limit (8 mm: 0.50 %).
     size = 6 * MM
     soft = made(

@@ -41,7 +41,7 @@ POINTS_PER_SLICE = 1_000_000
 
 #: The largest curvature angle, in whole degrees, at which straight edges on a round section
 #: lose no more than `VOLUME_LIMIT` of it: 1 - sin t / t, about t^2 / 6, so t = sqrt(6 x limit).
-#: Linear elements' automatic angle at fineness 5 (`sizing.CURVATURE_BASE_ANGLE`, ADR-272).
+#: The angle a linear mesh's refusal names; ClearFEA's own finer mesh aims lower (ADR-272).
 LINEAR_ANGLE = math.floor(math.degrees(math.sqrt(6 * VOLUME_LIMIT)))
 #: The same on a sphere, curved both ways (ADR-272): a flat triangle whose edges span t of it lies
 #: on average t^2 / 8 of the radius inside it, so a ball loses 3 t^2 / 8 of itself, twice and a

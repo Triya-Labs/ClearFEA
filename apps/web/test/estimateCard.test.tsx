@@ -97,16 +97,16 @@ describe("what the range is made from", () => {
   it("follows proximity and curvature capture as the worker sets them", () => {
     // Without the sizing set: neither.
     expect(sizeCapture(TEN_MM)).toEqual({ cellsAcross: null, curvatureAngle: null });
-    // Fineness 5, second order: one across, 36 x 2^(1 - 1) = 36 degrees; first order 9 (ADR-272).
+    // Fineness 5, second order: one across, 36 x 2^(1 - 1) = 36 degrees; first order 18.
     const five: MeshSettings = { size: null, order: 2, local: [], sizing: { preset: "mechanical", fineness: 5 } };
     expect(sizeCapture(five)).toEqual({ cellsAcross: 1, curvatureAngle: 36 });
-    expect(sizeCapture({ ...five, order: 1 })).toEqual({ cellsAcross: 1, curvatureAngle: 9 });
+    expect(sizeCapture({ ...five, order: 1 })).toEqual({ cellsAcross: 1, curvatureAngle: 18 });
     // Fineness 10: 36 x 2^-1 = 18; Nonlinear halves it again; an entered maximum is not scaled.
     expect(sizeCapture({ ...five, sizing: { preset: "mechanical", fineness: 10 } }).curvatureAngle).toBeCloseTo(18, 12);
     expect(sizeCapture({ ...five, sizing: { preset: "nonlinear", fineness: 10 } }).curvatureAngle).toBeCloseTo(9, 12);
     expect(sizeCapture({ ...five, size: mm(4), sizing: { preset: "mechanical", fineness: 10 } }).curvatureAngle).toBe(36);
-    // Fineness 1 on first order: 9 x 2^0.8 = 15.7; custom takes its own angle; off is off.
-    expect(sizeCapture({ ...five, order: 1, sizing: { preset: "mechanical", fineness: 1 } }).curvatureAngle).toBeCloseTo(9 * 2 ** 0.8, 12);
+    // Fineness 1 on first order: 18 x 2^0.8 = 31.3; custom takes its own angle; off is off.
+    expect(sizeCapture({ ...five, order: 1, sizing: { preset: "mechanical", fineness: 1 } }).curvatureAngle).toBeCloseTo(18 * 2 ** 0.8, 12);
     expect(sizeCapture({ ...five, sizing: { preset: "custom", fineness: 5, curvatureAngle: 12 } }).curvatureAngle).toBe(12);
     expect(sizeCapture({ ...five, sizing: { preset: "mechanical", fineness: 5, curvature: false, proximity: false } })).toEqual({
       cellsAcross: null,
