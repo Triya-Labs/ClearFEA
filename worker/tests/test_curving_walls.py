@@ -171,8 +171,10 @@ def test_an_element_with_nodes_inside_the_body_is_bent_and_its_face_stays_on_the
     assert total == 2
     assert record == {
         "curved": 1,
+        "putBack": 0,
         "bent": 1,
         "straightened": 0,
+        "partly": 0,
         "overLimit": 0,
         "largestBoundaryMove": 0.0,
     }
