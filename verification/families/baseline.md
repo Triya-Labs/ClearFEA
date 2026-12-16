@@ -2,15 +2,15 @@
 
 Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, on a machine of 4 processors, 4 parts side by side (`python -m harness.families --set standard`), the import stopped at 120 s and the mesh at 300 s. Rows written again since, one by one, are as their own pull requests ran them. `baseline.json` beside this file holds the same rows for the machine, and `python -m harness.robustness` holds a run to them (`docs/VERIFICATION.md`, "The baselines of the families and the outside files").
 
-351 parts: 333 imported, 295 meshed (verdicts: pass 189, warn 106); 307 as expected, 7 known limit, 37 NOT as expected; 8523 s in the jobs
+351 parts: 333 imported, 300 meshed (verdicts: pass 189, warn 111); 312 as expected, 7 known limit, 32 NOT as expected; 6952 s in the jobs
 
 ## By sweep
 
 | Family | Sweep | Parts | Imported | Meshed | pass / warn / fail | as expected | known limit | NOT as expected |
 |---|---|---|---|---|---|---|---|---|
-| wall | plate | 7 | 7 | 4 | 1 / 3 / 0 | 4 | 0 | 3 |
+| wall | plate | 7 | 7 | 7 | 1 / 6 / 0 | 7 | 0 | 0 |
 | wall | shelled-box | 7 | 7 | 7 | 3 / 4 / 0 | 7 | 0 | 0 |
-| wall | tube | 7 | 7 | 5 | 1 / 4 / 0 | 5 | 0 | 2 |
+| wall | tube | 7 | 7 | 7 | 1 / 6 / 0 | 7 | 0 | 0 |
 | wall | rib | 7 | 7 | 7 | 2 / 5 / 0 | 7 | 0 | 0 |
 | small | hole-10mm | 7 | 7 | 3 | 2 / 1 / 0 | 3 | 0 | 4 |
 | small | hole-1m | 7 | 7 | 4 | 1 / 3 / 0 | 4 | 0 | 3 |
@@ -59,7 +59,7 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | damaged | plate | 8 | 2 | 2 | 1 / 1 / 0 | 8 | 0 | 0 |
 | damaged | holed-block | 8 | 2 | 2 | 2 / 0 / 0 | 8 | 0 | 0 |
 | damaged | two-blocks | 8 | 3 | 3 | 2 / 1 / 0 | 8 | 0 | 0 |
-| all |  | 351 | 333 | 295 | 189 / 106 / 0 | 307 | 7 | 37 |
+| all |  | 351 | 333 | 300 | 189 / 111 / 0 | 312 | 7 | 32 |
 
 ## What is held as it is today
 
@@ -77,8 +77,6 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | **NOT as expected** | sweeps | meshed, pass; fewer elements through the thickness than asked | 2 | sweeps-nearly-thin-flange, sweeps-in-metres-thin-flange |
 | **NOT as expected** | sweeps | meshed, pass; not swept | 2 | sweeps-star-82.7, sweeps-star-200 |
 | **NOT as expected** | together | meshed, pass; imprint differs; crossing bodies differ | 1 | together-overlap-0.0005 |
-| **NOT as expected** | wall | mesh time limit | 3 | wall-plate-0.001, wall-plate-0.000316, wall-plate-0.0001 |
-| **NOT as expected** | wall | mesh refused: mesher_failed | 2 | wall-tube-0.000316, wall-tube-0.0001 |
 | known limit | sharp | mesh refused: sharp_tip | 6 | sharp-cone-20, sharp-cone-10, sharp-cone-5, sharp-cone-2, sharp-drill-point-45, sharp-drill-point-20 |
 | known limit | units | mesh refused: mesher_failed | 1 | units-confirmed-m-as-mm |
 
@@ -86,34 +84,34 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 
 | Part | Expected | Did | Bodies / faces / edges | Elements | Verdict (failed / warned) | The check blocks on | Import s | Steps s | Mesh s | Repair s | Judged |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| wall-plate-0.1 | meshed | meshed, pass | 1 / 6 / 12 | 6,982 | pass (0 / 0) |  | 3.9 |  | 3.6 |  | as expected |
-| wall-plate-0.0316 | meshed | meshed, warn | 1 / 6 / 12 | 4,988 | warn (0 / 8) |  | 3.8 |  | 3.5 |  | as expected |
-| wall-plate-0.01 | meshed | meshed, warn | 1 / 6 / 12 | 45,615 | warn (0 / 3) |  | 3.9 |  | 8.2 |  | as expected |
-| wall-plate-0.00316 | meshed | meshed, warn | 1 / 6 / 12 | 421,739 | warn (0 / 9) |  | 3.8 |  | 81.6 |  | as expected |
-| wall-plate-0.001 | mesh refused: mesh_too_large | mesh time limit | 1 / 6 / 12 |  |  |  | 3.7 |  | 300.2 |  | **NOT as expected** |
-| wall-plate-0.000316 | mesh refused: mesh_too_large | mesh time limit | 1 / 6 / 12 |  |  |  | 3.6 |  | 300.3 |  | **NOT as expected** |
-| wall-plate-0.0001 | mesh refused: mesh_too_large | mesh time limit | 1 / 6 / 12 |  |  |  | 3.0 |  | 300.4 |  | **NOT as expected** |
-| wall-shelled-box-0.1 | meshed | meshed, pass | 1 / 11 / 24 | 15,640 | pass (0 / 0) |  | 2.9 |  | 3.4 |  | as expected |
-| wall-shelled-box-0.0316 | meshed | meshed, pass | 1 / 11 / 24 | 20,799 | pass (0 / 0) |  | 3.5 |  | 4.6 |  | as expected |
-| wall-shelled-box-0.01 | meshed | meshed, pass | 1 / 11 / 24 | 203,445 | pass (0 / 0) |  | 3.5 |  | 31.5 |  | as expected |
-| wall-shelled-box-0.00316 | meshed | meshed, warn | 1 / 11 / 24 | 11,474 | warn (0 / 10549) |  | 3.4 |  | 42.6 |  | as expected |
-| wall-shelled-box-0.001 | meshed | meshed, warn | 1 / 11 / 24 | 11,480 | warn (0 / 11480) |  | 3.2 |  | 100.7 |  | as expected |
-| wall-shelled-box-0.000316 | meshed | meshed, warn | 1 / 11 / 24 | 11,487 | warn (0 / 11487) |  | 4.7 |  | 120.4 |  | as expected |
-| wall-shelled-box-0.0001 | meshed | meshed, warn | 1 / 11 / 24 | 11,506 | warn (0 / 11506) |  | 5.8 |  | 118.8 |  | as expected |
-| wall-tube-0.1 | meshed | meshed, pass | 1 / 4 / 6 | 11,078 | pass (0 / 0) |  | 3.1 |  | 3.5 |  | as expected |
-| wall-tube-0.0316 | meshed | meshed, warn | 1 / 4 / 6 | 22,693 | warn (0 / 1) |  | 3.5 |  | 5.2 |  | as expected |
-| wall-tube-0.01 | meshed | meshed, warn | 1 / 4 / 6 | 217,094 | warn (0 / 6) |  | 3.4 |  | 43.2 |  | as expected |
-| wall-tube-0.00316 | meshed | meshed, warn | 1 / 4 / 6 | 7,929 | warn (0 / 7495) |  | 3.3 |  | 77.2 |  | as expected |
-| wall-tube-0.001 | meshed | meshed, warn | 1 / 4 / 6 | 7,851 | warn (0 / 7851) |  | 3.3 |  | 122.9 |  | as expected |
-| wall-tube-0.000316 | meshed | mesh refused: mesher_failed | 1 / 4 / 6 |  |  |  | 3.5 |  | 121.8 |  | **NOT as expected** |
-| wall-tube-0.0001 | meshed | mesh refused: mesher_failed | 1 / 4 / 6 |  |  |  | 3.5 |  | 138.1 |  | **NOT as expected** |
-| wall-rib-0.1 | meshed | meshed, pass | 1 / 11 / 24 | 12,226 | pass (0 / 0) |  | 3.3 |  | 3.3 |  | as expected |
-| wall-rib-0.0316 | meshed | meshed, pass | 1 / 11 / 24 | 12,713 | pass (0 / 0) |  | 3.2 |  | 3.1 |  | as expected |
-| wall-rib-0.01 | meshed | meshed, warn | 1 / 11 / 24 | 26,115 | warn (0 / 4) |  | 3.4 |  | 4.4 |  | as expected |
-| wall-rib-0.00316 | meshed | meshed, warn | 1 / 11 / 24 | 95,305 | warn (0 / 2) |  | 3.3 |  | 13.2 |  | as expected |
-| wall-rib-0.001 | meshed | meshed, warn | 1 / 11 / 24 | 210,296 | warn (0 / 45) |  | 3.5 |  | 30.5 |  | as expected |
-| wall-rib-0.000316 | meshed | meshed, warn | 1 / 11 / 24 | 208,147 | warn (0 / 658) |  | 3.4 |  | 29.9 |  | as expected |
-| wall-rib-0.0001 | meshed | meshed, warn | 1 / 11 / 24 | 201,051 | warn (0 / 149121) |  | 3.6 |  | 36.2 |  | as expected |
+| wall-plate-0.1 | meshed | meshed, pass | 1 / 6 / 12 | 6,982 | pass (0 / 0) |  | 3.3 |  | 2.7 |  | as expected |
+| wall-plate-0.0316 | meshed | meshed, warn | 1 / 6 / 12 | 4,988 | warn (0 / 8) |  | 3.2 |  | 2.2 |  | as expected |
+| wall-plate-0.01 | meshed | meshed, warn | 1 / 6 / 12 | 45,615 | warn (0 / 3) |  | 3.4 |  | 7.0 |  | as expected |
+| wall-plate-0.00316 | meshed | meshed, warn | 1 / 6 / 12 | 421,739 | warn (0 / 9) |  | 3.3 |  | 101.3 |  | as expected |
+| wall-plate-0.001 | meshed | meshed, warn | 1 / 6 / 12 | 3,415 | warn (0 / 3415) |  | 2.8 |  | 29.3 |  | as expected |
+| wall-plate-0.000316 | meshed | meshed, warn | 1 / 6 / 12 | 3,527 | warn (0 / 3527) |  | 3.0 |  | 36.7 |  | as expected |
+| wall-plate-0.0001 | meshed | meshed, warn | 1 / 6 / 12 | 3,497 | warn (0 / 3497) |  | 2.5 |  | 37.5 |  | as expected |
+| wall-shelled-box-0.1 | meshed | meshed, pass | 1 / 11 / 24 | 15,640 | pass (0 / 0) |  | 2.9 |  | 3.2 |  | as expected |
+| wall-shelled-box-0.0316 | meshed | meshed, pass | 1 / 11 / 24 | 20,799 | pass (0 / 0) |  | 2.9 |  | 3.7 |  | as expected |
+| wall-shelled-box-0.01 | meshed | meshed, pass | 1 / 11 / 24 | 203,445 | pass (0 / 0) |  | 2.9 |  | 28.3 |  | as expected |
+| wall-shelled-box-0.00316 | meshed | meshed, warn | 1 / 11 / 24 | 11,474 | warn (0 / 10549) |  | 3.0 |  | 4.4 |  | as expected |
+| wall-shelled-box-0.001 | meshed | meshed, warn | 1 / 11 / 24 | 11,480 | warn (0 / 11480) |  | 3.3 |  | 4.5 |  | as expected |
+| wall-shelled-box-0.000316 | meshed | meshed, warn | 1 / 11 / 24 | 11,487 | warn (0 / 11487) |  | 4.1 |  | 4.5 |  | as expected |
+| wall-shelled-box-0.0001 | meshed | meshed, warn | 1 / 11 / 24 | 11,506 | warn (0 / 11506) |  | 4.7 |  | 4.7 |  | as expected |
+| wall-tube-0.1 | meshed | meshed, pass | 1 / 4 / 6 | 11,078 | pass (0 / 0) |  | 2.8 |  | 2.9 |  | as expected |
+| wall-tube-0.0316 | meshed | meshed, warn | 1 / 4 / 6 | 22,693 | warn (0 / 1) |  | 2.6 |  | 4.3 |  | as expected |
+| wall-tube-0.01 | meshed | meshed, warn | 1 / 4 / 6 | 217,094 | warn (0 / 6) |  | 2.5 |  | 43.1 |  | as expected |
+| wall-tube-0.00316 | meshed | meshed, warn | 1 / 4 / 6 | 7,929 | warn (0 / 7495) |  | 3.2 |  | 4.3 |  | as expected |
+| wall-tube-0.001 | meshed | meshed, warn | 1 / 4 / 6 | 7,851 | warn (0 / 7851) |  | 2.8 |  | 6.4 |  | as expected |
+| wall-tube-0.000316 | meshed | meshed, warn | 1 / 4 / 6 | 39,543 | warn (0 / 39543) |  | 3.3 |  | 14.6 |  | as expected |
+| wall-tube-0.0001 | meshed | meshed, warn | 1 / 4 / 6 | 123,700 | warn (0 / 123700) |  | 3.3 |  | 36.7 |  | as expected |
+| wall-rib-0.1 | meshed | meshed, pass | 1 / 11 / 24 | 12,226 | pass (0 / 0) |  | 2.8 |  | 3.1 |  | as expected |
+| wall-rib-0.0316 | meshed | meshed, pass | 1 / 11 / 24 | 12,713 | pass (0 / 0) |  | 3.0 |  | 2.6 |  | as expected |
+| wall-rib-0.01 | meshed | meshed, warn | 1 / 11 / 24 | 26,115 | warn (0 / 4) |  | 2.9 |  | 3.9 |  | as expected |
+| wall-rib-0.00316 | meshed | meshed, warn | 1 / 11 / 24 | 95,305 | warn (0 / 2) |  | 2.7 |  | 12.1 |  | as expected |
+| wall-rib-0.001 | meshed | meshed, warn | 1 / 11 / 24 | 210,296 | warn (0 / 45) |  | 2.7 |  | 31.5 |  | as expected |
+| wall-rib-0.000316 | meshed | meshed, warn | 1 / 11 / 24 | 208,147 | warn (0 / 658) |  | 3.0 |  | 28.0 |  | as expected |
+| wall-rib-0.0001 | meshed | meshed, warn | 1 / 11 / 24 | 201,051 | warn (0 / 149121) |  | 3.1 |  | 31.6 |  | as expected |
 | small-hole-10mm-0.1 | meshed | meshed, pass | 1 / 7 / 15 | 25,219 | pass (0 / 0) |  | 3.4 |  | 4.2 |  | as expected |
 | small-hole-10mm-0.0147 | meshed | meshed, pass | 1 / 7 / 15 | 73,346 | pass (0 / 0) |  | 4.0 |  | 8.8 |  | as expected |
 | small-hole-10mm-0.00215 | meshed | meshed, warn | 1 / 7 / 15 | 126,763 | warn (0 / 29) |  | 4.8 |  | 17.1 |  | as expected |
