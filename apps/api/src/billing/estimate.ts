@@ -10,6 +10,7 @@ import {
   type FailureCategory,
   estimatorTable,
   memoryFits,
+  type MeshNodes,
   type RunEstimate,
   type RunKind,
   STATIC_RUN,
@@ -27,12 +28,14 @@ export interface MachineSize {
 
 /**
  * The estimate for solving a mesh of `nodes` nodes of element `order` with `solver` (ADR-063),
- * for a run of `kind` (a modal run has its own model, M6.3). The solver runs on one thread on every size
+ * for a run of `kind` (a modal run has its own model, M6.3); a mesh with hexahedra gives the
+ * nodes of its hexahedral bodies too, which count as what they were measured to need (M20.50,
+ * ADR-292). The solver runs on one thread on every size
  * (ADR-048 item 3), so the time is the same on each. The recommended size is the smallest
  * whose memory fits, conservatively (estimator.json's margin); null when none does. Throws when `solver` cannot solve a run of `kind`.
  */
 export function estimateRun(
-  nodes: number,
+  nodes: number | MeshNodes,
   order: ElementOrder,
   sizes: readonly MachineSize[],
   solver: Solver,
@@ -50,7 +53,7 @@ export function estimateRun(
     }));
   return {
     estimator: estimator.version,
-    nodes,
+    nodes: typeof nodes === "number" ? nodes : nodes.nodes,
     memoryBytes: mesh.memoryBytes,
     seconds: mesh.seconds,
     extrapolated: mesh.extrapolated,

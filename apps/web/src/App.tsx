@@ -19,6 +19,7 @@ import {
   DEFAULT_SOLVER,
   DEFAULT_STOP_MULTIPLIER,
   elementLimitProblem,
+  meshCounts,
   gateRows,
   meshGateProblem,
   meshWarningsHeld,
@@ -1227,9 +1228,13 @@ function Workbench({
       } else if (mesh.status === "meshing") {
         blockers.push({ message: "The mesh is still being made. Wait for it to finish.", item: "mesh" });
       } else if (mesh.elementCount !== null) {
-        // The API refuses the same run (ADR-063): it could run out of memory.
-        const tooLarge = elementLimitProblem(solver, mesh.order, mesh.elementCount, specRunKind(setup.spec));
-        if (tooLarge !== null) blockers.push({ message: tooLarge, item: "mesh" });
+        // The API refuses the same run (ADR-063): it could run out of memory. A mesh with
+        // hexahedra is counted by what its hexahedral nodes need (M20.50, ADR-292).
+        if (mesh.nodeCount !== null) {
+          const counts = meshCounts({ ...mesh, elementCount: mesh.elementCount, nodeCount: mesh.nodeCount });
+          const tooLarge = elementLimitProblem(solver, counts, specRunKind(setup.spec));
+          if (tooLarge !== null) blockers.push({ message: tooLarge, item: "mesh" });
+        }
         // SPEC 10.5 row 11 (M20.9a): the API refuses the same run.
         const gate = meshGateProblem(mesh.quality, mesh.elementCount, warningsAcknowledged, bodyLabels);
         if (gate !== null) blockers.push({ message: gate, item: "mesh" });
