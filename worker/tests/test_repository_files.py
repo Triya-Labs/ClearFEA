@@ -168,7 +168,12 @@ def test_only_the_labeler_runs_on_pull_request_target_and_runs_none_of_its_code(
     for path in WORKFLOWS:
         triggers = _workflow(path)["on"]
         assert ("pull_request_target" in triggers) == (path.name == "labeler.yml"), path.name
-    labeler = _workflow(GITHUB / "workflows" / "labeler.yml")
+        # workflow_run also runs with the base branch's rights after a pull request's run.
+        assert "workflow_run" not in triggers, path.name
+    path = GITHUB / "workflows" / "labeler.yml"
+    assert "secrets." not in path.read_text()
+    labeler = _workflow(path)
+    assert "env" not in labeler
     for job in labeler["jobs"].values():
         for step in job["steps"]:
             assert set(step) == {"uses"}, step
