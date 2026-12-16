@@ -57,10 +57,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..geometry.step_units import POWER, Measure, declared_measures
+from ..geometry import step_units as su
+from ..geometry.step_units import POWER, Group, Item, Measure, declared_measures
 from ..units import to_si
 from . import handover
-from .report import VALIDATION_LIMIT, KernelFacts, ValidationFinding
+from .report import VALIDATION_LIMIT, KernelFacts, Unmatched, ValidationFinding
 
 #: The gap, in the kernel's millimetres, across which faces in no solid are sewn to see whether
 #: they close a volume together (`loose_kind`): the gap the import's check looks for
@@ -371,11 +372,21 @@ def _name(label: Any) -> str:
     return str(text.ToExtString()).strip() if text.Length() > 0 else ""
 
 
-def _validation(
-    path: Path,
-) -> tuple[Any, list[tuple[str, str, Any, Any, Any]], Any]:
-    """The file's shape, for every label that declares a property: (name, quantity,
-    declared, label shape, label), and the reader that read the file."""
+@dataclass(frozen=True)
+class Declared:
+    """The validation properties OpenCASCADE's reader set on one label of the file's document:
+    the label's name and shape, and each of ``"volume"``, ``"area"`` and ``"centroid"`` it set,
+    as the reader gave it (the last of each that the label's properties write, whatever its
+    name: `STEPCAFControl_Reader::ReadValProps`)."""
+
+    name: str
+    own: Any
+    values: dict[str, Any]
+
+
+def _validation(path: Path) -> tuple[Any, list[Declared], Any]:
+    """The file's shape, a record of every label that declares a property, and the reader that
+    read the file."""
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.STEPCAFControl import STEPCAFControl_Reader
     from OCP.TCollection import TCollection_ExtendedString
@@ -399,7 +410,7 @@ def _validation(
     if shape is None or shape.IsNull():
         raise shapes.KernelError(shapes.NO_GEOMETRY)
     tool = XCAFDoc_DocumentTool.ShapeTool_s(document.Main())
-    declared: list[tuple[str, str, Any, Any, Any]] = []
+    declared: list[Declared] = []
     labels = TDF_ChildIterator(tool.Label(), True)
     while labels.More():
         label = labels.Value()
@@ -409,17 +420,19 @@ def _validation(
         own = tool.GetShape_s(label)
         if own is None or own.IsNull():
             continue
-        name = _name(label)
+        values: dict[str, Any] = {}
         volume = _attribute(label, XCAFDoc_Volume)
         if volume is not None:
-            declared.append((name, "volume", float(volume.Get()), own, label))
+            values["volume"] = float(volume.Get())
         area = _attribute(label, XCAFDoc_Area)
         if area is not None:
-            declared.append((name, "area", float(area.Get()), own, label))
+            values["area"] = float(area.Get())
         centroid = _attribute(label, XCAFDoc_Centroid)
         if centroid is not None:
             point = centroid.Get()
-            declared.append((name, "centroid", (point.X(), point.Y(), point.Z()), own, label))
+            values["centroid"] = (point.X(), point.Y(), point.Z())
+        if values:
+            declared.append(Declared(_name(label), own, values))
     return shape, declared, reader.Reader()
 
 
@@ -500,6 +513,313 @@ def as_written(
     return out
 
 
+# ---- each declared property by what it describes (M20.49, ADR-290) -------------------------
+
+type Point = tuple[float, float, float]
+
+#: How OpenCASCADE's reader takes each kind of item (`step_units.Item.kind`) onto a label.
+_KIND = {"volume": "volume", "area": "area", "centroid": "point"}
+#: What a property of each quantity describes where the file's text does not say (`by_name`):
+#: the meaning a property of that quantity has had since M20.2b.
+_DEFAULT = {"volume": su.VOLUME, "area": su.AREA, "centroid": su.CENTRE}
+#: The words of a finding's quantity, by meaning.
+QUANTITY = {
+    su.VOLUME: "volume",
+    su.AREA: "area",
+    su.SURFACE_AREA: "area of its loose surfaces",
+    su.CENTRE: "centroid",
+    su.SURFACE_CENTRE: "centroid of its loose surfaces",
+}
+#: Two values of one property are the same within this share of the larger: a value OpenCASCADE
+#: converted (in double precision, unit by unit) against the same value converted here.
+SAME = 1e-9
+
+
+@dataclass(frozen=True)
+class Readings:
+    """What was read of a label's shape that its declared properties describe, in the kernel's
+    unit: its solids' volume, area and centre of volume, the area of every face, its loose
+    surfaces' (faces in no solid) area and centre of area, and its box's diagonal.
+
+    A surface has no volume: the volume integral of an open surface is not zero, but depends on
+    where the surface lies (a loose sheet beside a solid put 1 to 23 % into four NIST parts'
+    volumes), so a volume is the solids' alone. Where the shape has no solid its centre is that
+    of its faces' area, not that of a volume of nothing (which OpenCASCADE gives as the origin)."""
+
+    faces: int
+    solids: int
+    loose: int
+    volume: float
+    solids_area: float
+    area: float
+    loose_area: float
+    centre: Point | None
+    loose_centre: Point | None
+    diagonal: float
+
+
+def _compound(parts: list[Any]) -> Any:
+    from OCP.BRep import BRep_Builder
+    from OCP.TopoDS import TopoDS_Compound
+
+    builder = BRep_Builder()
+    compound = TopoDS_Compound()
+    builder.MakeCompound(compound)
+    for part in parts:
+        builder.Add(compound, part)
+    return compound
+
+
+def _mass(shape: Any, volume: bool) -> tuple[float, Point]:
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    props = GProp_GProps()
+    if volume:
+        BRepGProp.VolumeProperties_s(shape, props)
+    else:
+        BRepGProp.SurfaceProperties_s(shape, props)
+    centre = props.CentreOfMass()
+    return props.Mass(), (centre.X(), centre.Y(), centre.Z())
+
+
+def readings(own: Any) -> Readings:
+    """The `Readings` of a label's shape."""
+    from mesh0_mesher.geometry_kernel import shapes
+
+    solids = shapes.subshapes(own, "body")
+    faces = shapes.subshapes(own, "face")
+    loose = _faces_in_no_solid(own)
+    volume, centre = _mass(_compound(solids), True) if solids else (0.0, None)
+    solids_area = _mass(_compound(solids), False)[0] if solids else 0.0
+    area, face_centre = _mass(own, False) if faces else (0.0, None)
+    loose_area, loose_centre = _mass(_compound(loose), False) if loose else (0.0, None)
+    return Readings(
+        faces=len(faces),
+        solids=len(solids),
+        loose=len(loose),
+        volume=volume,
+        solids_area=solids_area,
+        area=area,
+        loose_area=loose_area,
+        centre=centre if solids else face_centre,
+        loose_centre=loose_centre,
+        diagonal=_properties(own)[3],
+    )
+
+
+def _near(a: float, b: float) -> bool:
+    return math.isclose(a, b, rel_tol=SAME, abs_tol=0.0) or a == b
+
+
+def _near_point(a: Point, b: Point) -> bool:
+    return math.dist(a, b) <= SAME * max(1.0, *map(abs, a), *map(abs, b))
+
+
+def _kernel(item: Item) -> float | Point | None:
+    """The item's value in the kernel's unit: an area or a volume from its unit's lengths (None
+    where its unit cannot be read); a point as OpenCASCADE scales it, by its representation's
+    length unit, and as written where that declares none."""
+    kernel = to_si(1.0, KERNEL_UNIT, "length")
+    if item.kind == "point":
+        if item.si is None:
+            return item.written
+        assert isinstance(item.si, tuple)
+        return (item.si[0] / kernel, item.si[1] / kernel, item.si[2] / kernel)
+    if item.si is None:
+        return None
+    assert isinstance(item.si, float)
+    return item.si / kernel ** POWER[item.kind]
+
+
+def _gives(item: Item, value: Any) -> bool:
+    """Whether OpenCASCADE's reader gives ``value`` for ``item``: a point as it scales it, an
+    area or a volume converted (a DERIVED_UNIT) or as written (an AREA_UNIT or a VOLUME_UNIT,
+    `as_written`)."""
+    kernel = _kernel(item)
+    if item.kind == "point":
+        return kernel is not None and _near_point(value, kernel)  # type: ignore[arg-type]
+    return _near(value, item.written) or (kernel is not None and _near(value, kernel))  # type: ignore[arg-type]
+
+
+def _last(group: Group, kind: str) -> Item | None:
+    found = [item for item in group.items if item.kind == kind]
+    return found[-1] if found else None
+
+
+def explains(group: Group, declared: Declared) -> bool:
+    """Whether ``declared`` is what OpenCASCADE's reader sets from ``group`` alone: the same
+    kinds of item, and of each kind the last one the group writes giving the label's value."""
+    if {item.kind for item in group.items} != {_KIND[q] for q in declared.values}:
+        return False
+    for quantity, value in declared.values.items():
+        last = _last(group, _KIND[quantity])
+        if last is None or not _gives(last, value):
+            return False
+    return True
+
+
+@dataclass(frozen=True)
+class Property:
+    """A declared property to compare: what it describes (`step_units.VOLUME` ...) and its value
+    in the kernel's unit."""
+
+    meaning: str
+    value: float | Point
+    #: An area that is the solids' alone: the group that declares it declares its loose
+    #: surfaces' area apart (CAx-IF's 'independent surface area measure'), so the faces in no
+    #: solid are not in it, and it is not compared with every face's area.
+    solids_only: bool = False
+
+
+@dataclass(frozen=True)
+class Named:
+    """What a label's declared properties are, read by their names (`by_name`): those to compare,
+    the reasons some cannot be, and how many describe what a model of solids does not hold."""
+
+    properties: tuple[Property, ...]
+    unmatched: tuple[tuple[str, str], ...] = ()
+    aside: int = 0
+
+
+def _same_value(a: float | Point, b: float | Point) -> bool:
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        return _near_point(a, b)
+    if isinstance(a, float) and isinstance(b, float):
+        return _near(a, b)
+    return False
+
+
+def _from_group(group: Group, declared: Declared) -> Named:
+    """Every item of the group that explains the label, by what its name says it describes."""
+    values: dict[str, list[float | Point]] = {}
+    unmatched: list[tuple[str, str]] = []
+    aside = 0
+    for item in group.items:
+        if item.meaning is None:
+            aside += 1
+            continue
+        value = _kernel(item)
+        if value is None:
+            # Its unit cannot be read here: the reader's value stands for the one it kept.
+            quantity = next(q for q, kind in _KIND.items() if kind == item.kind)
+            if item is _last(group, item.kind):
+                value = as_written(
+                    [(declared.name, quantity, declared.values[quantity], None, None)], []
+                )[0][2]
+            else:
+                unmatched.append((item.meaning, "it is written in a unit ClearFEA cannot read"))
+                continue
+        found = values.setdefault(item.meaning, [])
+        if not any(_same_value(value, v) for v in found):
+            found.append(value)
+    properties = []
+    apart = su.SURFACE_AREA in values
+    for meaning, found in values.items():
+        if len(found) > 1:
+            unmatched.append((meaning, "the file declares more than one for it"))
+        else:
+            properties.append(Property(meaning, found[0], meaning == su.AREA and apart))
+    return Named(tuple(properties), tuple(unmatched), aside)
+
+
+def _by_value(declared: Declared, groups: list[Group], measures: list[Measure]) -> Named:
+    """The label's values as the reader gave them, where no group of the file's text explains
+    them: each by the name of the items that give it, or, where none does, as before M20.49."""
+    properties: list[Property] = []
+    unmatched: list[tuple[str, str]] = []
+    aside = 0
+    for quantity, raw in declared.values.items():
+        meanings = {
+            item.meaning
+            for group in groups
+            for item in group.items
+            if item.kind == _KIND[quantity] and _gives(item, raw)
+        }
+        if not meanings:
+            meaning: str | None = _DEFAULT[quantity]
+        elif len(meanings) == 1:
+            meaning = meanings.pop()
+        else:
+            why = "ClearFEA cannot tell which of its properties it is"
+            unmatched.append((_DEFAULT[quantity], why))
+            continue
+        if meaning is None:
+            aside += 1
+            continue
+        value = raw
+        if quantity in POWER:
+            written = as_written([(declared.name, quantity, raw, None, None)], measures)
+            if not written:
+                unmatched.append((meaning, "its unit cannot be told"))
+                continue
+            value = written[0][2]
+        properties.append(Property(meaning, value))
+    return Named(tuple(properties), tuple(unmatched), aside)
+
+
+def by_name(declared: Declared, groups: list[Group], measures: list[Measure]) -> Named:
+    """What the label's declared properties describe (M20.49, ADR-290).
+
+    OpenCASCADE's reader sets on a label the last area, the last volume and the last point of
+    its properties, whatever their names say: in seven of the NIST files the centre of the
+    file's curves or points, or the area of its loose surfaces, stood for the part's own. The
+    properties are therefore read from the file's text (`step_units.validation_groups`), and
+    the group the label's values come from is found by them: where every group that explains
+    the label (`explains`) declares the same, each of its items is compared by what its name
+    says it describes; otherwise the label's values are compared as the reader gave them, each
+    by the names of the items that give it (`_by_value`)."""
+    found = [_from_group(group, declared) for group in groups if explains(group, declared)]
+    if found and all(f == found[0] for f in found[1:]):
+        return found[0]
+    return _by_value(declared, groups, measures)
+
+
+def judge(
+    name: str,
+    prop: Property,
+    read: Readings,
+    bodies: tuple[int, ...],
+) -> ValidationFinding | str:
+    """One declared property against what was read of its shape, or why it cannot be compared.
+
+    An area is the solids' alone or every face's: exporters total a part of solids and loose
+    surfaces either way (NIST `ctc_04` and `ctc_05` both ways), so it is compared with the nearer
+    of the two, which are the same where the part has no loose surface; one whose group declares
+    the loose surfaces' area apart (`Property.solids_only`) is the solids' alone."""
+    meaning, value = prop.meaning, prop.value
+    if read.faces == 0:
+        return "what was read for it has no faces"
+    computed: float | Point
+    if meaning in (su.SURFACE_AREA, su.SURFACE_CENTRE) and read.loose == 0:
+        return "no loose surface was read for it"
+    if meaning in (su.CENTRE, su.SURFACE_CENTRE):
+        assert isinstance(value, tuple)
+        centre = read.centre if meaning == su.CENTRE else read.loose_centre
+        assert centre is not None
+        computed = centre
+        difference = math.dist(value, centre) / read.diagonal if read.diagonal > 0 else 0.0
+    else:
+        assert isinstance(value, float)
+        if meaning == su.VOLUME:
+            computed = read.volume
+        elif meaning == su.SURFACE_AREA:
+            computed = read.loose_area
+        elif prop.solids_only:
+            computed = read.solids_area
+        else:
+            computed = min((read.solids_area, read.area), key=lambda a: abs(a - value))
+        difference = abs(computed - value) / abs(value) if value else abs(computed)
+    return ValidationFinding(
+        quantity=QUANTITY[meaning],
+        declared=value,
+        computed=computed,
+        difference=difference,
+        bodies=bodies,
+        part=name,
+    )
+
+
 def loose_faces(path: Path) -> int:
     """The faces of the STEP file at ``path`` that belong to no solid (a prepare job's step Leave
     loose faces out, M20.22, ADR-243): the kernel's own count, as the check report's."""
@@ -528,22 +848,38 @@ def read(
 
     validation = None
     compared = 0
+    unmatched: list[Unmatched] = []
+    aside = 0
     declares = _declares_validation(path)
     # The file's text is read once, where it is needed: the units of the validation properties
-    # (M20.48), an import's count of solids (M20.33), and the faces in no solid (M20.38).
+    # (M20.48) and their names (M20.49), an import's count of solids (M20.33), and the faces in
+    # no solid (M20.38).
     text = _text(path) if declares or whole else None
     if declares:
         assert text is not None
         shape, declared, reader = _validation(path)
-        declared = as_written(declared, declared_measures(text))
+        groups = su.validation_groups(text)
+        measures = declared_measures(text)
         bodies = shapes.subshapes(shape, "body")
         findings = []
-        for name, quantity, value, own, _label in declared:
-            finding = compare(name, quantity, value, _properties(own), _bodies_of(own, bodies))
-            compared += 1
-            if finding.difference > VALIDATION_LIMIT:
-                findings.append(finding)
-        validation = tuple(findings) if compared else None
+        for label in declared:
+            named = by_name(label, groups, measures)
+            owners = _bodies_of(label.own, bodies)
+            aside += named.aside
+            unmatched += [
+                Unmatched(QUANTITY[meaning], why, owners, label.name)
+                for meaning, why in named.unmatched
+            ]
+            read = readings(label.own)
+            for prop in named.properties:
+                verdict = judge(label.name, prop, read, owners)
+                if isinstance(verdict, str):
+                    unmatched.append(Unmatched(QUANTITY[prop.meaning], verdict, owners, label.name))
+                    continue
+                compared += 1
+                if verdict.difference > VALIDATION_LIMIT:
+                    findings.append(verdict)
+        validation = tuple(findings) if declared else None
     else:
         shape, reader = _read_step(path)
     loose = _loose_faces(shape)
@@ -558,6 +894,8 @@ def read(
         solids_unread=unread,
         validation=validation,
         validation_compared=compared,
+        validation_unmatched=tuple(unmatched),
+        validation_aside=aside,
         changed=changed,
         loose_left_out=loose_left_out,
         loose_kind=loose_kind(shape, text) if loose else "",
