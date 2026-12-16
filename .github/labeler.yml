@@ -18,6 +18,7 @@ sensitive:
           - apps/api/src/extensions.ts
           - apps/api/src/seam.ts
           - apps/api/src/buildWorker.ts
+          - apps/api/src/deletionNotices.ts
           - apps/api/src/index.ts
           - apps/api/src/internal.ts
           - apps/api/src/jobs/limits.ts
