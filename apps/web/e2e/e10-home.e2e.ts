@@ -53,6 +53,19 @@ function fact(page: Page, term: string): Locator {
   return details(page).locator(`dt:text-is("${term}") + dd`);
 }
 
+/**
+ * Bob's profile as the tests after this one in the same database expect it (metric millimetres,
+ * his seeded name, no default title block), whether this test reached its own reset or stopped
+ * before it: E-16 reads its lengths in his default units.
+ */
+test.afterEach(async ({ page }) => {
+  const reply = await page.request.patch("/api/profile", {
+    data: { name: "Bob (test user)", defaultUnitSystem: "metric-mm", titleBlock: { preparedBy: "", checkedBy: "", approvedBy: "" } },
+  });
+  // A test that stopped before bob signed in has nothing to put back.
+  expect([200, 401]).toContain(reply.status());
+});
+
 test("E-10: the projects home, folders and the trash", async ({ page }) => {
   expect(MODEL, "CLEARFEA_E2E_MODEL names the STEP file; run the test with `make e2e`").not.toBe("");
   const main = page.getByRole("main");
@@ -225,14 +238,27 @@ test("E-10: the projects home, folders and the trash", async ({ page }) => {
     await expect(page.getByRole("banner").getByRole("button", { name: "User menu" })).toHaveAttribute("title", "Signed in as Bob Builder");
     await expect(profile.getByText("does not keep a list of browsers")).toBeVisible();
     await expect(profile.getByRole("region", { name: "Usage and storage" }).getByTestId("storage-used")).toBeVisible();
+    // The records alone, as JSON (M15.4), and everything with its files, as one ZIP (M24.4, ADR-278).
     const download = page.waitForEvent("download");
-    await profile.getByRole("button", { name: "Download your data" }).click();
+    await profile.getByRole("button", { name: "Download the records only (JSON)" }).click();
     const file = await download;
     const saved = `${OUT}/e10-data.json`;
     await file.saveAs(saved);
     const data = JSON.parse(readFileSync(saved, "utf8")) as { profile: { name: string }; projects: { name: string }[] };
     expect(data.profile.name).toBe("Bob Builder");
     expect(data.projects.map((p) => p.name)).toContain(RENAMED);
+    const archiveDownload = page.waitForEvent("download");
+    await profile.getByRole("link", { name: "Download everything (ZIP)" }).click();
+    const archiveFile = await archiveDownload;
+    expect(archiveFile.suggestedFilename()).toMatch(/^clearfea-data-\d{4}-\d{2}-\d{2}\.zip$/);
+    const archiveSaved = `${OUT}/e10-data.zip`;
+    await archiveFile.saveAs(archiveSaved);
+    // Entries are stored, not compressed, so their names can be read in the file as written.
+    const archive = readFileSync(archiveSaved);
+    expect(archive.subarray(0, 4).toString("hex"), "a ZIP file's first local header").toBe("504b0304");
+    const names = archive.toString("latin1");
+    expect(names).toContain("/records.json");
+    expect(names).toMatch(new RegExp(`/projects/${RENAMED} \\([0-9a-f]{8}\\)/geometries/[^/]+/model\\.step`));
     await page.screenshot({ path: `${OUT}/e10-profile.png` });
     await profile.getByRole("button", { name: "Close" }).click();
 
