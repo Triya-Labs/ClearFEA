@@ -910,7 +910,8 @@ export function setBondSides(
 }
 
 /**
- * Removes a material, support, load, item of a mesh's Size or Method group, or coordinate system; bodies that used a
+ * Removes a material, support, load, item of a mesh's Size or Method group, coordinate system or
+ * classification line (ADR-286); bodies that used a
  * removed material are left without one. The panels offer to remove a coordinate system only when
  * no item is given in it.
  */
@@ -926,6 +927,9 @@ export function removeItem(spec: SimulationSpec, id: string): SimulationSpec {
     ...(spec.coordinateSystems === undefined
       ? {}
       : { coordinateSystems: spec.coordinateSystems.filter((c) => c.id !== id) }),
+    ...(spec.classificationLines === undefined
+      ? {}
+      : { classificationLines: spec.classificationLines.filter((l) => l.id !== id) }),
   };
 }
 
@@ -1129,12 +1133,19 @@ export function sameSpec(run: SimulationSpec, current: SimulationSpec): boolean 
   // run's frozen setup never does.
   // Nor are the saved selections and which of them scopes an item (ADR-231): the items hold the
   // selections' tags, which are what is solved.
+  // Nor are the classification lines (ADR-286): they are read on a run's results, never solved,
+  // and a run's frozen setup never carries them.
   const unscoped = <T,>(item: T): T => {
     const { selection: _selection, ...rest } = item as T & { selection?: string };
     return rest as T;
   };
   const unmeshed = <M extends MeshSettings>(mesh: M): M => (mesh.local === undefined ? mesh : { ...mesh, local: mesh.local.map(unscoped) });
-  const uncoloured = ({ fingerprints: _fingerprints, selections: _selections, ...spec }: SimulationSpec): SimulationSpec => ({
+  const uncoloured = ({
+    fingerprints: _fingerprints,
+    selections: _selections,
+    classificationLines: _lines,
+    ...spec
+  }: SimulationSpec): SimulationSpec => ({
     ...spec,
     bodies: spec.bodies.map(({ colour: _colour, ...body }) => body),
     supports: spec.supports.map(unscoped),

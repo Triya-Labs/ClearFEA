@@ -46,6 +46,7 @@ SECTIONS = [
     "results",
     "reactions",
     "extremes",
+    "linearisation",
     "warnings",
 ]
 
@@ -276,9 +277,16 @@ def texts(document: Any) -> str:
 def test_sections_print_in_order_with_statements_around_them() -> None:
     document = build(static_params())
     titles = [s.title for s in document.sections]
+    # The linearisation tables are left out of a simulation without classification lines (ADR-286).
     assert titles == [
         "About this report",
-        *[SECTION_TITLES[s] for s in SECTIONS],
+        *[SECTION_TITLES[s] for s in SECTIONS if s != "linearisation"],
+        "Software and verification",
+    ]
+    with_lines = build(static_params(lines=[a_line()]))
+    assert [s.title for s in with_lines.sections][-3:] == [
+        "Linearisation tables",
+        "Run warnings",
         "Software and verification",
     ]
 
@@ -853,3 +861,121 @@ def test_the_mesh_section_says_what_proximity_capture_left_out_on_a_body() -> No
     assert "Proximity capture by body\nBody | What was left out" in text
     assert f"| {words}" in text
     assert "Proximity capture by body" not in texts(build(static_params()))
+
+
+MPA = 1e6
+
+
+def a_line(**changes: Any) -> dict[str, Any]:  # M21.1, ADR-286
+    """A classification line as the browser sends it: through a Lamé wall, 40 to 60 mm."""
+    values = {
+        "membrane": [-4, 20, 2, 0, 0, 0, 22.27, 24],
+        "bendingStart": [0, 4.839, 0, 0, 0, 0, 4.839, 4.839],
+        "bendingEnd": [0, -4.839, 0, 0, 0, 0, 4.839, 4.839],
+        "membraneBendingStart": [-4, 24.84, 2, 0, 0, 0, 26.86, 28.84],
+        "membraneBendingEnd": [-4, 15.16, 2, 0, 0, 0, 17.92, 19.16],
+        "peakStart": [-6, 1.161, 0, 0, 0, 0, 6.633, 7.161],
+        "peakEnd": [4, 0.839, 0, 0, 0, 0, 3.647, 4],
+        "totalStart": [-10, 26, 2, 0, 0, 0, 32.19, 36],
+        "totalMiddle": [-3.6, 19.6, 2, 0, 0, 0, 21.73, 23.2],
+        "totalEnd": [0, 16, 2, 0, 0, 0, 15.1, 16],
+    }
+    line = {
+        "id": "line-1",
+        "name": "Wall at 15°",
+        "method": "asme",
+        "samples": 47,
+        "start": [0.04, 0, 0.005],
+        "end": [0.06, 0, 0.005],
+        "system": "Tube axis",
+        "membrane": "PL",
+        "bending": "Q",
+        "peak": None,
+        "allowable": 138 * MPA,
+        "yieldStrength": 207 * MPA,
+        "problem": None,
+        "axes": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+        "thickness": 0.02,
+        "rows": [{"row": row, "values": [v * MPA for v in vs]} for row, vs in values.items()],
+        "ratios": [
+            {
+                "category": "PL",
+                "limit": "1.5S",
+                "value": 22.27 * MPA,
+                "limitValue": 207 * MPA,
+                "ratio": 0.1076,
+            },
+            {
+                "category": "PL + Pb + Q",
+                "limit": "SPS = max(3S, 2Sy)",
+                "value": 26.86 * MPA,
+                "limitValue": 414 * MPA,
+                "ratio": 0.0649,
+            },
+        ],
+        "warnings": [],
+    }
+    return {**line, **changes}
+
+
+def test_the_linearisation_section_prints_each_line_s_table_in_the_report_units() -> None:
+    params = static_params(lines=[a_line()])
+    params["figures"].append(
+        {
+            "file": "figure-3.png",
+            "kind": "line",
+            "item": "line-1",
+            "caption": "Wall at 15°",
+            "width": 800,
+            "height": 500,
+        }
+    )
+    document = build(params)
+    text = texts(document)
+    assert "Table" not in text  # captions are numbered when laid out, not here
+    assert "Linearisation tables" in [section.title for section in document.sections]
+    assert "Method | ASME VIII-2 Annex 5-A" in text
+    assert "Start (x = 0) | (40, 0, 5) mm" in text
+    assert "Thickness t | 20 mm" in text
+    assert "Frame | hoop round coordinate system “Tube axis”" in text
+    assert "Axis y, hoop | (0, 1, 0)" in text
+    assert "Categories | PL, Q" in text
+    assert "Allowable stress S | 138 MPa" in text and "Yield strength Sy | 207 MPa" in text
+    assert (
+        " | σx (MPa) | σy (MPa) | σz (MPa) | τxy (MPa) | τyz (MPa) | τzx (MPa)"
+        " | von Mises (MPa) | Tresca (MPa)" in text
+    )
+    assert "Membrane | -4 | 20 | 2 | 0 | 0 | 0 | 22.27 | 24" in text
+    assert "Membrane + bending, start | -4 | 24.84 | 2 | 0 | 0 | 0 | 26.86 | 28.84" in text
+    assert "PL + Pb + Q | 26.86 | SPS = max(3S, 2Sy) | 414 | 0.06" in text
+    assert (
+        "Reference limits entered by the user; classification is the engineer's responsibility."
+        in text
+    )
+    assert [f.caption for f in document.figures()][-1] == "Wall at 15°"
+    for word in ("PASS", "FAIL", "compliant", "acceptable", "OK"):
+        assert re.search(rf"\b{word}\b", text) is None, word
+    us = texts(build(static_params(unitSystem="us-in", lines=[a_line()])))
+    assert "Membrane | -580.2 | 2901 | 290.1 | 0 | 0 | 0 | 3230 | 3481" in us
+
+
+def test_a_line_not_read_says_why_and_the_section_says_when_there_are_none() -> None:
+    problem = "The line leaves the model: 3 of its 47 points lie outside it."
+    text = texts(
+        build(
+            static_params(
+                lines=[a_line(problem=problem, rows=None, ratios=None, axes=None, thickness=None)]
+            )
+        )
+    )
+    assert problem in text
+    assert "Membrane |" not in text
+    assert "Linearisation tables" not in texts(build(static_params(lines=[])))
+    unsent = texts(build(static_params(unsentLines=["Nozzle, inner", "Shell"])))
+    assert (
+        "classification lines (“Nozzle, inner”, “Shell”), but this report was asked for "
+        "without their tables" in unsent
+    )
+    # Without lines, sent or unsent, the section is left out even when it is asked for.
+    without = texts(build(static_params(sections=["linearisation"])))
+    assert "Linearisation tables" not in without

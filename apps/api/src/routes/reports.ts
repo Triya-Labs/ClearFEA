@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A run's report as a Word file (M7.3, ADR-077) and a PDF printed from it (M7.4, ADR-078). Asking for one freezes everything it prints into a report
 // job: the run's record, the simulation's saved report options, the user's company name and logo,
-// the run's figures (drawn in the browser first, ADR-011) and the standing statements and notes
-// filled from the run (ADR-073). The worker lays them out and stores report.docx and report.pdf
-// under the job.
+// the run's figures (drawn in the browser first, ADR-011), the standing statements and notes
+// filled from the run (ADR-073) and, since M21.1 (ADR-286), the simulation's classification lines
+// as the browser linearised them on the run, sent with the request. The worker lays them out and
+// stores report.docx and report.pdf under the job.
 // Shapes: packages/spec/schemas/report.schema.json.
 
 import {
   defaultReportOptions,
   isUnitSystem,
   type ReportJobParams,
+  type ReportLine,
   type RunReportResponse,
+  validateReportRequest,
   runReportNotes,
   runReportStatements,
   type ReportPreparation,
 } from "@clearfea/spec";
 import { Hono } from "hono";
+import { readBody } from "../body";
 import { getGeometry, simulationGeometrySha256 } from "../db/geometries";
 import { getMesh } from "../db/meshes";
 import { preparationHistory } from "../db/preparations";
@@ -45,8 +49,12 @@ function reportUnitSystem(saved: string | undefined, projectSystem: string): str
   return saved !== undefined && isUnitSystem(saved) ? saved : projectSystem;
 }
 
-/** Everything the report job prints, frozen now so a later change to the setup cannot reach it. */
-async function reportParams(db: D1Database, userId: string, run: Run): Promise<ReportJobParams | null> {
+/**
+ * Everything the report job prints, frozen now so a later change to the setup cannot reach it.
+ * `sent` is the classification lines the browser linearised on the run (ADR-286), or null when
+ * the request sent none.
+ */
+async function reportParams(db: D1Database, userId: string, run: Run, sent: ReportLine[] | null): Promise<ReportJobParams | null> {
   const [simulation, geometry, mesh, branding, saved, figures] = await Promise.all([
     getSimulation(db, userId, run.simulationId),
     getGeometry(db, userId, run.spec.geometryId),
@@ -63,7 +71,23 @@ async function reportParams(db: D1Database, userId: string, run: Run): Promise<R
   const options = saved?.options ?? defaultReportOptions(simulation.name, projectSystem, await titleBlockNames(db, userId));
   const preparation = await meshPreparation(db, userId, run.spec.geometryId, mesh?.preparationId ?? null);
   const printed = new Set(options.sections);
-  const shown = figures.filter((f) => (f.kind === "view" ? printed.has("results") : printed.has("loadsSupports")));
+  const lineIds = new Set((sent ?? []).map((l) => l.id));
+  const shown = figures.filter((f) =>
+    f.kind === "view"
+      ? printed.has("results")
+      : f.kind === "line"
+        ? printed.has("linearisation") && lineIds.has(f.item)
+        : printed.has("loadsSupports"),
+  );
+  // The linearisation section prints the lines sent; without them, it names the setup's lines.
+  const setupLines = simulation.spec.classificationLines ?? [];
+  const lines = !printed.has("linearisation")
+    ? {}
+    : sent !== null
+      ? { lines: sent }
+      : setupLines.length > 0
+        ? { unsentLines: setupLines.map((l) => l.name) }
+        : {};
   return {
     runId: run.id,
     generatedAt: new Date().toISOString(),
@@ -88,6 +112,7 @@ async function reportParams(db: D1Database, userId: string, run: Run): Promise<R
     statements: runReportStatements(run),
     notes: runReportNotes(run.spec, run.result).map((n) => ({ id: n.id, title: n.title, text: n.text })),
     ...(preparation === null ? {} : { preparation }),
+    ...lines,
   };
 }
 
@@ -122,10 +147,31 @@ reports.get("/:id/report", async (c) => {
   return c.json({ report: job === null ? null : reportView(job), ...(wait && { wait }) } satisfies RunReportResponse);
 });
 
-/** Queues a report of a solved run, unless one is already being made. */
+/**
+ * Queues a report of a solved run, unless one is already being made. The body is optional: a
+ * ReportRequest with the simulation's classification lines linearised in the browser (M21.1,
+ * ADR-286), each a line of the simulation's setup.
+ */
 reports.post("/:id/report", launchesMachines, refusesInTrash("run"), async (c) => {
+  let sent: ReportLine[] | null = null;
+  if (c.req.header("Content-Type") !== undefined) {
+    const body = await readBody(c.req.raw, validateReportRequest, "ReportRequest", "report.schema.json");
+    if ("error" in body) return c.json({ error: body.error }, 400);
+    sent = body.value.lines;
+  }
   const run = await getRun(c.env.DB, c.var.userId, c.req.param("id"));
   if (run === null) return c.json({ error: NOT_FOUND }, 404);
+  if (sent !== null) {
+    const simulation = await getSimulation(c.env.DB, c.var.userId, run.simulationId);
+    const known = new Set((simulation?.spec.classificationLines ?? []).map((l) => l.id));
+    const unknown = sent.find((l) => !known.has(l.id));
+    if (unknown !== undefined) {
+      return c.json(
+        { error: `"${unknown.name}" is not a classification line of this run's simulation now. Open the simulation again and make the report.` },
+        409,
+      );
+    }
+  }
   if (run.status !== "succeeded") {
     return c.json(
       { error: "A report is made from a solved run, and this run has not succeeded. Run the simulation and try again." },
@@ -136,7 +182,7 @@ reports.post("/:id/report", launchesMachines, refusesInTrash("run"), async (c) =
   if (latest !== null && ["queued", "making"].includes(reportView(latest).status)) {
     return c.json({ error: "A report of this run is already being made. Wait for it to finish." }, 409);
   }
-  const params = await reportParams(c.env.DB, c.var.userId, run);
+  const params = await reportParams(c.env.DB, c.var.userId, run, sent);
   if (params === null) return c.json({ error: "The run's simulation or geometry is no longer in your account." }, 409);
   const full = await queueRefusal(
     seamOf(c).ext,

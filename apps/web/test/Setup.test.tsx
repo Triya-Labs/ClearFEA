@@ -26,6 +26,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { failureText } from "../src/setup/RunPanel";
+import { MODAL_NO_STRESS } from "../src/viewer/classificationLines";
 import type { ModelViewEvents } from "../src/viewer/ModelView";
 import { readFixture } from "./fixtures";
 import { encodeFields, twoFacesFields } from "./resultFiles";
@@ -89,6 +90,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     showHover() {}
     setMarkers() {}
     setPathLine() {}
+    setClassificationLines() {}
     setPointPicking() {}
     setArrows(arrows: { direction: number[] }[]) {
       scene.arrows.push(arrows.map((a) => a.direction));
@@ -4015,6 +4017,72 @@ describe("report options (M7.1)", () => {
     expect(settings().getByText(/\(142 kB\)/)).toBeTruthy();
     expect(make.disabled).toBe(false);
     expect(fetchMock.mock.calls.filter(([path]) => String(path).includes("/figures/")).length).toBe(0);
+  });
+
+  it("sends the setup's classification lines with the request, each read on the run (M21.1)", async () => {
+    const line = {
+      id: "line-1",
+      name: "Nozzle wall",
+      start: { x: { value: 0, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 0, unit: "mm" } },
+      end: { x: { value: 10, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 0, unit: "mm" } },
+      samples: 47,
+      method: "asme",
+      coordinateSystem: null,
+      membrane: "PL",
+      bending: "Q",
+      peak: null,
+      allowable: { value: 138, unit: "MPa" },
+      yieldStrength: null,
+    } as const;
+    let sent: unknown = null;
+    const fetchMock = serve(
+      routes([simulation({ ...supported, classificationLines: [line] })], {
+        // A modal run: the line is sent with the reason it has no stress to linearise.
+        "GET /api/simulations/s1/runs": {
+          status: 200,
+          json: {
+            runs: [
+              run({
+                status: "succeeded",
+                stage: null,
+                finishedAt: "2026-10-17T01:00:00.000Z",
+                spec: { ...supported, solver: "pastix", analysis: "modal" },
+              }),
+            ],
+          },
+        },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+        "GET /api/simulations/s1/report-options": {
+          status: 200,
+          json: { options: { ...defaults, sections: ["project", "linearisation"] }, saved: true, updatedAt: null },
+        },
+        "GET /api/report-branding": { status: 200, json: { branding: { companyName: "", logo: null } } },
+        "GET /api/simulations/s1/views": { status: 200, json: { views } },
+        "GET /api/runs/r1/figures": { status: 200, json: { figures: [] } },
+        "DELETE /api/runs/r1/figures": { status: 200, json: { figures: [] } },
+        "GET /api/runs/r1/report": { status: 200, json: { report: null } },
+        "POST /api/runs/r1/report": (init) => {
+          sent = JSON.parse(String(init?.body));
+          return {
+            status: 202,
+            json: { report: { id: "rep1", status: "queued", problem: null, sizeBytes: null, pdfSizeBytes: null, createdAt: "2026-10-17T04:00:00.000Z", finishedAt: null } },
+          };
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
+    const make = (await settings().findByRole("button", { name: "Make the report" })) as HTMLButtonElement;
+    await waitFor(() => expect(make.disabled).toBe(false));
+    fireEvent.click(make);
+    expect(await settings().findByText("The report is waiting for the worker…")).toBeTruthy();
+    expect(sent).toMatchObject({
+      lines: [{ id: "line-1", name: "Nozzle wall", allowable: 138e6, start: [0, 0, 0], end: [0.01, 0, 0], problem: MODAL_NO_STRESS }],
+    });
+    // The graphs of an earlier report are cleared first; a modal run asks for no mesh or stress.
+    const paths = fetchMock.mock.calls.map(([path, init]) => `${init?.method ?? "GET"} ${String(path)}`);
+    expect(paths).toContain("DELETE /api/runs/r1/figures");
+    expect(paths.some((p) => p.includes("/api/runs/r1/mesh") || p.includes("/nodes"))).toBe(false);
   });
 
   it("uploads a logo, shows it with its size, and removes it", async () => {

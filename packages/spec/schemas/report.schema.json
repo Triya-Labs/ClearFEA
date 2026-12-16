@@ -4,9 +4,9 @@
   "description": "Report options (M7.1, ADR-074): what a simulation's report prints (its sections, the saved views drawn as result plots, the title block) and the user's own company name and logo, which every report of theirs carries. The report job (M7.3) reads them, with the figures captured in the browser for a run (M7.2, ADR-011). Text is printed as typed. Each message is a definition under $defs.",
   "$defs": {
     "ReportSection": {
-      "description": "A section the report can print, from DECISIONS.md's Report row: project and revision, geometry and units, materials, mesh statistics, each load and support with a picture, solver settings and versions, result plots, the reaction (or heat) balance check, minimum and maximum tables, run warnings. The standing statements (M7.5) are always printed and are not a section.",
+      "description": "A section the report can print, from DECISIONS.md's Report row: project and revision, geometry and units, materials, mesh statistics, each load and support with a picture, solver settings and versions, result plots, the reaction (or heat) balance check, minimum and maximum tables, the linearisation tables of the simulation's classification lines (SPEC 12.2 section 17; M21.1, ADR-286), run warnings. The standing statements (M7.5) are always printed and are not a section.",
       "type": "string",
-      "enum": ["project", "geometry", "materials", "mesh", "loadsSupports", "solver", "results", "reactions", "extremes", "warnings"]
+      "enum": ["project", "geometry", "materials", "mesh", "loadsSupports", "solver", "results", "reactions", "extremes", "linearisation", "warnings"]
     },
     "ReportText": {
       "description": "One line of the title block or the company name, printed as typed; may be empty.",
@@ -93,11 +93,11 @@
       "properties": { "branding": { "$ref": "#/$defs/ReportBranding" } }
     },
     "ReportFigureKind": {
-      "description": "What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, or one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results).",
-      "enum": ["support", "load", "view"]
+      "description": "What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results), or the graph of one classification line of the simulation's setup linearised on the run (M21.1, ADR-286).",
+      "enum": ["support", "load", "view", "line"]
     },
     "ReportFigure": {
-      "description": "A figure captured in the browser for a run's report (M7.2, ADR-011): a PNG drawn by the same viewer the user sees. kind and item name what it shows: a support or load by its id in the run's frozen setup, or a saved view by its id. The image is GET /api/runs/:id/figures/:kind/:item.",
+      "description": "A figure captured in the browser for a run's report (M7.2, ADR-011): a PNG drawn by the same viewer the user sees. kind and item name what it shows: a support or load by its id in the run's frozen setup, a saved view by its id, or a classification line by its id in the simulation's setup. The image is GET /api/runs/:id/figures/:kind/:item.",
       "type": "object",
       "additionalProperties": false,
       "required": ["kind", "item", "caption", "position", "width", "height", "sizeBytes", "createdAt"],
@@ -179,8 +179,81 @@
         "figures": { "description": "The run's stored figures in order, without those of sections not printed.", "type": "array", "items": { "$ref": "#/$defs/ReportJobFigure" }, "maxItems": 1000 },
         "statements": { "description": "The standing statements, in printing order.", "type": "array", "items": { "$ref": "#/$defs/ReportJobText" } },
         "notes": { "description": "The notes the run's frozen setup calls for, in printing order.", "type": "array", "items": { "$ref": "#/$defs/ReportJobText" } },
-        "preparation": { "description": "The preparation the run's mesh was made from, for the mesh section's preparation notes (SPEC 12.2, M20.9b); absent for a mesh of no preparation and in jobs queued before M20.9b.", "$ref": "#/$defs/ReportPreparation" }
+        "preparation": { "description": "The preparation the run's mesh was made from, for the mesh section's preparation notes (SPEC 12.2, M20.9b); absent for a mesh of no preparation and in jobs queued before M20.9b.", "$ref": "#/$defs/ReportPreparation" },
+        "lines": {
+          "description": "The simulation's classification lines as the linearisation section prints them (M21.1, ADR-286), each linearised in the browser on the run when the report was asked for (ReportRequest). Absent when the section is not printed, when the request sent none, and in jobs queued before M21.1.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/ReportLine" },
+          "maxItems": 100
+        },
+        "unsentLines": {
+          "description": "The names of the simulation's classification lines when the report was asked for without their tables (a client that sends none, such as the examples loader): the section names them and says how to make them. Absent when lines were sent or the section is not printed.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "maxItems": 100
+        }
       }
+    },
+    "ReportLineRowName": {
+      "description": "A row of a classification line's table (SPEC 11.4): membrane, bending at both ends, membrane plus bending at both ends, peak at both ends, total at both ends and at the middle.",
+      "enum": ["membrane", "bendingStart", "bendingEnd", "membraneBendingStart", "membraneBendingEnd", "peakStart", "peakEnd", "totalStart", "totalMiddle", "totalEnd"]
+    },
+    "ReportLineRow": {
+      "description": "One row of a line's table: σx, σy, σz, τxy, τyz, τzx in the line's frame, then von Mises and Tresca from that tensor, in Pa.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["row", "values"],
+      "properties": {
+        "row": { "$ref": "#/$defs/ReportLineRowName" },
+        "values": { "type": "array", "items": { "type": "number" }, "minItems": 8, "maxItems": 8 }
+      }
+    },
+    "ReportLineRatio": {
+      "description": "A linearised equivalent stress over a reference limit the user entered (SPEC 11.4), never a verdict: the category (\"PL + Pb + Q\"), the limit's name (\"1.5S\", \"SPS = max(3S, 2Sy)\"), the stress and the limit in Pa, and their ratio.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "limit", "value", "limitValue", "ratio"],
+      "properties": {
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "limit": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "value": { "type": "number" },
+        "limitValue": { "type": "number", "exclusiveMinimum": 0 },
+        "ratio": { "type": "number" }
+      }
+    },
+    "ReportVector": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+    "ReportLine": {
+      "description": "A classification line of the simulation's setup as the report prints it (SPEC 11.4, 12.2 section 17; M21.1, ADR-286), made in the browser. The definition (ends in m, method, the frame's coordinate system, categories, strengths in Pa) is the setup's; the results (frame axes in global axes, thickness, rows, ratios, warnings) are the browser's linearisation of the run's nodal-averaged stress, present when it read the line; problem says why it could not.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "method", "samples", "start", "end", "system", "membrane", "bending", "peak", "allowable", "yieldStrength", "problem"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "method": { "enum": ["asme", "en"] },
+        "samples": { "type": "integer", "minimum": 3, "maximum": 999 },
+        "start": { "description": "The start in m; null while not entered.", "oneOf": [{ "$ref": "#/$defs/ReportVector" }, { "type": "null" }] },
+        "end": { "description": "The end in m; null while not entered.", "oneOf": [{ "$ref": "#/$defs/ReportVector" }, { "type": "null" }] },
+        "system": { "description": "The name of the coordinate system the hoop direction goes round; null for the automatic frame.", "type": ["string", "null"], "maxLength": 200 },
+        "membrane": { "enum": ["Pm", "PL", null] },
+        "bending": { "enum": ["Pb", "Q", null] },
+        "peak": { "enum": ["F", null] },
+        "allowable": { "description": "S (asme) or f (en), Pa; null when not entered.", "type": ["number", "null"] },
+        "yieldStrength": { "description": "Sy, Pa; null when not entered.", "type": ["number", "null"] },
+        "problem": { "description": "Why the line could not be read on the run, in words for the reader; null when it was read or was not tried.", "type": ["string", "null"], "maxLength": 1000 },
+        "axes": { "description": "The frame's x (through the wall), y (hoop) and z (meridional) axes, unit vectors in global axes.", "type": "array", "items": { "$ref": "#/$defs/ReportVector" }, "minItems": 3, "maxItems": 3 },
+        "thickness": { "description": "The line's length through the wall, m.", "type": "number", "exclusiveMinimum": 0 },
+        "rows": { "type": "array", "items": { "$ref": "#/$defs/ReportLineRow" }, "minItems": 10, "maxItems": 10 },
+        "ratios": { "type": "array", "items": { "$ref": "#/$defs/ReportLineRatio" }, "maxItems": 2 },
+        "warnings": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "maxItems": 20 }
+      }
+    },
+    "ReportRequest": {
+      "description": "Body of POST /api/runs/:id/report (M21.1, ADR-286), optional: the simulation's classification lines linearised in the browser on the run, which the linearisation section prints; without it the section names the setup's lines and says their tables were not made.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lines"],
+      "properties": { "lines": { "type": "array", "items": { "$ref": "#/$defs/ReportLine" }, "maxItems": 100 } }
     },
     "ReportPreparation": {
       "description": "A preparation as the report names it (M20.9b): its number, the name its user gave it (null without one; it is then called by its number and last step) and the kinds of its recipe's steps in order (PrepStepKind of prep-recipe.schema.json; none for the model as imported).",
