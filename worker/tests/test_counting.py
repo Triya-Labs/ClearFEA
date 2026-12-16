@@ -704,7 +704,13 @@ def test_a_body_clearfea_counts_above_its_real_count_is_meshed(
     sink: list[dict[str, Any]] = []
     out = mesh(grooved_block(tmp_path / "grooved.step"), tmp_path, sink, Sizing(fineness=3))
     assert out.result.elements is not None and 400_000 < out.result.elements <= 460_000
-    counts = [line for line in logged(sink) if line.startswith("ClearFEA's count")]
+    # The counts from its surface mesh (M20.47 logs one of its triangles before it, of its grooves'
+    # faces that proximity capture sizes).
+    counts = [
+        line
+        for line in logged(sink)
+        if line.startswith("ClearFEA's count") and "before the surface mesh" not in line
+    ]
     ours = int(counts[0].split("largest ")[1].split(" ")[0].replace(",", ""))
     assert ours > 460_000 > out.result.elements
     smaller = int(counts[1].split("largest ")[1].split(" ")[0].replace(",", ""))
