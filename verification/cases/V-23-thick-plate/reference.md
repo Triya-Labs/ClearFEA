@@ -28,3 +28,27 @@ The whole pressure load is carried by the line EE' in z, since no other support 
 - Reaction of the line in z: 0.1 percent on both tiers, which is equilibrium and holds to the solver's digits (it came out 5.4487 MN on every mesh above).
 
 A line support is a singularity of the three-dimensional solution: the stresses at the line itself grow without bound as the mesh is refined. Point D is far from the line, so the check is not affected; nothing is read near EE'.
+
+## Convergence
+
+Quadratic tetrahedra (C3D10), the platform's deck generator and CalculiX's SPOOLES solver; each mesh is a full run through the platform, upload to report, written by `python -m harness.convergence V-23` (`docs/VERIFICATION.md`, "Convergence tables"). The coarse tier's mesh is mesh 2 and the full tier's mesh 3.
+
+#### V-23 NAFEMS LE10, thick plate under pressure
+
+|  | Mesh 1 | Mesh 2 | Mesh 3 | Mesh 4 |
+| --- | --- | --- | --- | --- |
+| Sizes | 200 mm, hole 100 mm | 150 mm, hole 50 mm | 100 mm, hole 40 mm | 75 mm, hole 25 mm |
+| Nodes | 8570 | 27336 | 63848 | 171784 |
+| Elements | 4949 | 17011 | 41631 | 116558 |
+| Hoop stress σyy at point D (NAFEMS target -5.38 MPa); reference -5.38 MPa | -5.425 MPa (+0.84 %) | -5.4102 MPa (+0.56 %) | -5.3854 MPa (+0.10 %) | -5.3748 MPa (-0.10 %) |
+| Mid-plane line carries the whole pressure load, z (p × area = 5.4487 MN); reference 5.4487 MN | 5.4487 MN (0.00 %) | 5.4487 MN (0.00 %) | 5.4487 MN (0.00 %) | 5.4487 MN (0.00 %) |
+| Other rows of the case | pass | pass | pass | pass |
+
+Versions: clearfea 0.0.0+061a108-dirty, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1
+
+The stress at D settles from mesh 3 on within the target's own three figures (±0.1 percent); the reaction is exact on every mesh.
+
+## Sources
+
+- NAFEMS, *The Standard NAFEMS Benchmarks*, publication TNSB, revision 3, October 1990, test LE10. The source of the problem and of the target; not reproduced here.
+- Abaqus Benchmarks Guide (2016), section 4.2.10, "LE10: Thick plate under pressure", which states the same problem and the target next to its own results; a copy is at https://ceae-server.colorado.edu/v2016/books/bmk/ch04s02anf10.html.

@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Labels for pull requests, by the files they change (SPEC 18.5 item 6, M24.7, ADR-279), read by
+# .github/workflows/labeler.yml. "sensitive" marks a pull request that touches a sensitive path:
+# the paths of .github/CODEOWNERS after its first line, in the same order, written as globs
+# (a folder as folder/**, a file name that may be anywhere as **/name).
+# worker/tests/test_repository_files.py holds the two lists equal.
+
+sensitive:
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/**
+          - infra/**
+          - apps/api/src/session/**
+          - apps/api/src/routes/session.ts
+          - apps/api/src/db/**
+          - apps/api/migrations/**
+          - apps/api/src/billing/**
+          - apps/api/src/extensions.ts
+          - apps/api/src/seam.ts
+          - apps/api/src/buildWorker.ts
+          - apps/api/src/index.ts
+          - apps/api/src/internal.ts
+          - apps/api/src/jobs/limits.ts
+          - apps/api/src/jobs/outcome.ts
+          - apps/api/src/jobs/provision.ts
+          - apps/api/src/launcher/index.ts
+          - apps/api/src/routes/admin.ts
+          - apps/api/src/routes/geometries.ts
+          - apps/api/src/routes/jobs.ts
+          - apps/api/src/routes/preparations.ts
+          - apps/api/src/routes/profile.ts
+          - apps/api/src/routes/reports.ts
+          - apps/api/src/routes/runs.ts
+          - apps/api/src/routes/simulations.ts
+          - apps/api/src/routes/usage.ts
+          - packages/spec/schemas/capabilities.schema.json
+          - worker/clearfea_worker/manager/**
+          - "**/package.json"
+          - "**/pnpm-lock.yaml"
+          - "**/pnpm-workspace.yaml"
+          - "**/pyproject.toml"
+          - "**/uv.lock"
+          - "**/.python-version"
+          - worker/Dockerfile
+          - worker/ccx/**

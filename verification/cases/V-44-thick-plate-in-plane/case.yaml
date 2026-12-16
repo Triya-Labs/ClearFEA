@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-44: NAFEMS FV52, the in-plane modes of the same thick square plate as V-43. The model is the
+# half of the plate above its mid-plane, held only so that the mid-plane stays flat (no bending),
+# and otherwise free, as the benchmark's plate is in its own plane: three rigid-body modes, then
+# the benchmark's modes 8 to 10. Reference values, tolerances and the convergence table:
+# reference.md.
+id: V-44
+title: NAFEMS FV52, thick square plate in-plane modes
+analysis: modal
+features: [modal analysis, frictionless support, symmetry, rigid-body modes, density, published benchmark, mixed input units]
+geometry:
+  unit: m
+# Each face by its bounding box, in the geometry's unit: the mid-plane.
+faces:
+  mid: { min: [0, 0, 0], max: [10, 10, 0] }
+mesh:
+  coarse: { value: 0.5, unit: m }
+  full: { value: 0.25, unit: m }
+# The meshes of the convergence table (reference.md), coarsest first:
+# python -m harness.convergence V-44.
+convergence:
+  - { size: { value: 1, unit: m } }
+  - { size: { value: 0.5, unit: m } }
+  - { size: { value: 0.25, unit: m } }
+  - { size: { value: 0.15, unit: m } }
+# Modes 1 to 3 move the plate in its own plane without deforming it: zero, measured against
+# mode 4 (relativeTo). The model's modes 4 to 6 are the benchmark's modes 8 to 10.
+# Tolerances: reference.md.
+checks:
+  - name: Rigid-body mode 1 near zero
+    quantity: frequency
+    mode: 1
+    relativeTo: 4
+    reference: { value: 0, unit: Hz }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Rigid-body mode 2 near zero
+    quantity: frequency
+    mode: 2
+    relativeTo: 4
+    reference: { value: 0, unit: Hz }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Rigid-body mode 3 near zero
+    quantity: frequency
+    mode: 3
+    relativeTo: 4
+    reference: { value: 0, unit: Hz }
+    tolerance: { coarse: 0.001, full: 0.001 }
+  - name: Mode 4, benchmark's mode 8 (NAFEMS 193.59 Hz)
+    quantity: frequency
+    mode: 4
+    reference: { value: 193.59, unit: Hz }
+    tolerance: { coarse: 0.01, full: 0.01 }
+  - name: Mode 5, benchmark's mode 9 (NAFEMS 206.19 Hz)
+    quantity: frequency
+    mode: 5
+    reference: { value: 206.19, unit: Hz }
+    tolerance: { coarse: 0.01, full: 0.01 }
+  - name: Mode 6, benchmark's mode 10 (NAFEMS 206.19 Hz)
+    quantity: frequency
+    mode: 6
+    reference: { value: 206.19, unit: Hz }
+    tolerance: { coarse: 0.01, full: 0.01 }

@@ -103,6 +103,10 @@ class Case:
     #: body tags; ``sharedFaces``, the faces of two bodies the preparation must hold; ``equations``,
     #: the *EQUATION lines the run's deck must hold. None for a case meshed as imported.
     preparation: dict[str, Any] | None = None
+    #: The meshes of the case's convergence table (M21.13), coarsest first: each a global size
+    #: and, by id, the sizes of the spec's local sizes and regions it changes. Empty for a case
+    #: without one.
+    convergence: list[dict[str, Any]] = field(default_factory=list)
 
 
 #: Tensor components in fields.bin order (result-fields.md): xx, yy, zz, xy, yz, zx.
@@ -210,6 +214,14 @@ def parse_case(raw: dict[str, Any], spec: dict[str, Any], folder: Path) -> Case:
             )
         if any(tier not in tiers for tier in TIERS):
             raise CaseError(f"{folder.name}: local size {local_id!r} needs a size for every tier.")
+    region_ids = {item["id"] for item in spec.get("mesh", {}).get("regions", [])}
+    for region_id, tiers in raw["mesh"].get("regions", {}).items():
+        if region_id not in region_ids:
+            raise CaseError(
+                f"{folder.name}: case.yaml sizes region {region_id!r}, which spec.json lacks."
+            )
+        if any(tier not in tiers for tier in TIERS):
+            raise CaseError(f"{folder.name}: region {region_id!r} needs a size for every tier.")
     checks = []
     for item in raw["checks"]:
         quantity = item["quantity"]
@@ -315,7 +327,45 @@ def parse_case(raw: dict[str, Any], spec: dict[str, Any], folder: Path) -> Case:
         spec,
         edges,
         preparation=preparation,
+        convergence=_convergence(raw.get("convergence", []), local_ids, region_ids, folder),
     )
+
+
+def _convergence(
+    raw: Any, local_ids: set[str], region_ids: set[str], folder: Path
+) -> list[dict[str, Any]]:
+    """case.yaml's ``convergence``: a list of meshes, each ``{size, local?, regions?}``, where
+    ``local`` and ``regions`` give by id a size for spec.json's local sizes and regions."""
+
+    def size(value: Any, where: str) -> dict[str, Any]:
+        if (
+            not isinstance(value, dict)
+            or set(value) != {"value", "unit"}
+            or not isinstance(value["value"], int | float)
+            or isinstance(value["value"], bool)
+            or value["value"] <= 0
+        ):
+            raise CaseError(f"{folder.name}: convergence {where} must be {{value, unit}} above 0.")
+        to_si(float(value["value"]), value["unit"], "length")  # a length unit
+        return {"value": value["value"], "unit": value["unit"]}
+
+    if not isinstance(raw, list):
+        raise CaseError(f"{folder.name}: convergence is a list of meshes.")
+    steps = []
+    keys = {"size", "local", "regions"}
+    for n, item in enumerate(raw, 1):
+        if not isinstance(item, dict) or "size" not in item or set(item) - keys:
+            raise CaseError(f"{folder.name}: convergence mesh {n} gives size, local and regions.")
+        step: dict[str, Any] = {"size": size(item["size"], f"mesh {n} size")}
+        for key, known in (("local", local_ids), ("regions", region_ids)):
+            given = item.get(key, {})
+            if not isinstance(given, dict) or set(given) - known:
+                raise CaseError(
+                    f"{folder.name}: convergence mesh {n} {key} names ids spec.json lacks."
+                )
+            step[key] = {k: size(v, f"mesh {n} {key} {k}") for k, v in given.items()}
+        steps.append(step)
+    return steps
 
 
 def share_recipe(case: Case, topology: dict[str, Any]) -> dict[str, Any]:
@@ -410,8 +460,8 @@ def build_spec(
     sizes.
 
     The element order and local sizes come from spec.json (M2.8); a local size on faces or edges
-    names them, a local size on bodies gives body tags, and case.yaml may give a local size per
-    tier. A support's edges (ADR-105) are named in case.yaml's edges.
+    names them, a local size on bodies gives body tags, and case.yaml may give a local size, or a
+    region's size (M21.13), per tier. A support's edges (ADR-105) are named in case.yaml's edges.
     """
     edge_tags = edge_tags or {}
     spec = copy.deepcopy(case.spec)
@@ -434,6 +484,10 @@ def build_spec(
             )
         if item["id"] in tiers:
             item["size"] = dict(tiers[item["id"]][tier])
+    regions = case.mesh.get("regions", {})
+    for item in spec["mesh"].get("regions", []):
+        if item["id"] in regions:
+            item["size"] = dict(regions[item["id"]][tier])
     for item in spec["mesh"].get("bodyMethods", []):
         # A sweep's picked end faces by name (M20.8a).
         for end in ("source", "target"):

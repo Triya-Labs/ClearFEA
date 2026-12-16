@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-42: NAFEMS T4, a plate held at 100 °C on one edge, insulated on the next, cooled by
+# convection to 0 °C on the other two; its faces across the depth insulated, so that the heat
+# flows in the plane. Reference value, the series it comes from and the convergence table:
+# reference.md.
+id: V-42
+title: NAFEMS T4, plate cooled by convection
+analysis: steady_thermal
+features: [steady-state thermal analysis, fixed temperature, convection, published benchmark, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit.
+faces:
+  bottom: { min: [0, 0, 0], max: [600, 0, 100] }
+  right-lower: { min: [600, 0, 0], max: [600, 200, 100] }
+  right-upper: { min: [600, 200, 0], max: [600, 1000, 100] }
+  top: { min: [0, 1000, 0], max: [600, 1000, 100] }
+mesh:
+  coarse: { value: 50, unit: mm }
+  full: { value: 25, unit: mm }
+# The meshes of the convergence table (reference.md), coarsest first:
+# python -m harness.convergence V-42.
+convergence:
+  - { size: { value: 200, unit: mm } }
+  - { size: { value: 100, unit: mm } }
+  - { size: { value: 50, unit: mm } }
+  - { size: { value: 25, unit: mm } }
+checks:
+  - name: Temperature at point E, (0.6, 0.2) m (NAFEMS target 18.3 °C)
+    quantity: temperature
+    face: right-lower
+    # The line across the depth through point E, where the face is split.
+    box: { min: [600, 200, 0], max: [600, 200, 100] }
+    reference: { value: 18.2538, unit: °C }
+    tolerance: { coarse: 0.0001, full: 0.0001 }

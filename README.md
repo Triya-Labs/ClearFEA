@@ -61,6 +61,7 @@ The hosted ClearFEA at clearfea.com runs this code together with a private opera
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md) | Setting up and running a server; both still describe the prototype's closed beta |
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | Benchmark cases and test tiers |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute, the contributor licence agreement ([docs/CLA.md](docs/CLA.md)) |
+| [SECURITY.md](SECURITY.md) | How to report a vulnerability privately |
 | [CLAUDE.md](CLAUDE.md) | Working instructions for Claude Code sessions |
 
 ## Running it

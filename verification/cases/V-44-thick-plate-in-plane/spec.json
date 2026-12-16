@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "analysis": "modal",
+  "geometryId": null,
+  "bodies": [
+    {
+      "tag": 1,
+      "material": "steel"
+    }
+  ],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (NAFEMS FV52 values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": {
+        "value": 200000,
+        "unit": "MPa"
+      },
+      "poissonsRatio": 0.3,
+      "density": {
+        "value": 8000,
+        "unit": "kg/m³"
+      }
+    }
+  ],
+  "supports": [
+    {
+      "id": "mid-plane",
+      "type": "frictionless",
+      "name": "Mid-plane, uz = 0 (in-plane motion only)",
+      "faces": [
+        "mid"
+      ]
+    }
+  ],
+  "loads": [],
+  "mesh": {
+    "size": {
+      "value": 0.5,
+      "unit": "m"
+    }
+  },
+  "modes": 8,
+  "solver": "spooles"
+}

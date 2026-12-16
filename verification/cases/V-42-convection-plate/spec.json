@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "analysis": "steady_thermal",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "plate" }],
+  "materials": [
+    {
+      "id": "plate",
+      "name": "Plate (NAFEMS T4 conductivity)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 210, "unit": "GPa" },
+      "poissonsRatio": 0.3,
+      "thermalConductivity": { "value": 52, "unit": "W/(m·°C)" }
+    }
+  ],
+  "supports": [],
+  "loads": [
+    {
+      "id": "held",
+      "type": "fixed_temperature",
+      "name": "Edge held at 100 °C",
+      "faces": ["bottom"],
+      "temperature": { "value": 212, "unit": "°F" }
+    },
+    {
+      "id": "film",
+      "type": "convection",
+      "name": "Convection to 0 °C on the two far edges",
+      "faces": ["right-lower", "right-upper", "top"],
+      "coefficient": { "value": 750, "unit": "W/(m²·°C)" },
+      "ambientTemperature": { "value": 0, "unit": "°C" }
+    }
+  ],
+  "mesh": {
+    "size": { "value": 50, "unit": "mm" },
+    "order": 2
+  }
+}
