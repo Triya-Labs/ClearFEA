@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A run's report figures (M7.2, ADR-011): PNGs the browser draws with the viewer, one per support
-// and load of the run's setup and one per saved view the report draws, stored for the report job
+// and load of the run's setup and one per saved view the report draws, and since M21.1 (ADR-286)
+// the graph of each classification line of the simulation's setup, stored for the report job
 // (M7.3) to place. The browser captures a whole set at once: it clears the run's figures, then
 // sends each one. Shapes: packages/spec/schemas/report.schema.json.
 
@@ -13,6 +14,7 @@ import {
 import { type Context, Hono } from "hono";
 import { deleteFigures, figureKey, listFigures, saveFigure } from "../db/report";
 import { getRun } from "../db/runs";
+import { getSimulation } from "../db/simulations";
 import { listViews } from "../db/views";
 import { imageInfo } from "../logo";
 import { requireUser, type SessionEnv } from "../session";
@@ -62,7 +64,9 @@ reportFigures.delete("/:id/figures", refusesInTrash("run"), async (c) => {
 
 /**
  * Stores one figure: the PNG as the body, the caption and position in the query. A support or
- * load must be one of the run's frozen setup, a view one of the simulation's saved views.
+ * load must be one of the run's frozen setup, a view one of the simulation's saved views, a line
+ * one of the classification lines of the simulation's setup (which a run's frozen setup never
+ * holds, ADR-286).
  */
 reportFigures.put("/:id/figures/:kind/:item", refusesInTrash("run"), async (c) => {
   const kind = c.req.param("kind") as ReportFigureKind;
@@ -91,9 +95,16 @@ reportFigures.put("/:id/figures/:kind/:item", refusesInTrash("run"), async (c) =
       ? run.spec.supports.some((s) => s.id === item)
       : kind === "load"
         ? run.spec.loads.some((l) => l.id === item)
-        : (await listViews(c.env.DB, c.var.userId, run.simulationId)).some((v) => v.id === item);
+        : kind === "line"
+          ? ((await getSimulation(c.env.DB, c.var.userId, run.simulationId))?.spec.classificationLines ?? []).some((l) => l.id === item)
+          : (await listViews(c.env.DB, c.var.userId, run.simulationId)).some((v) => v.id === item);
   if (!known) {
-    const what = kind === "view" ? "saved view of this simulation" : `${kind} in this run's setup`;
+    const what =
+      kind === "view"
+        ? "saved view of this simulation"
+        : kind === "line"
+          ? "classification line in this simulation's setup"
+          : `${kind} in this run's setup`;
     return c.json({ error: `There is no ${what} with the id ${item}.` }, 404);
   }
   const content = new Uint8Array(await c.req.arrayBuffer());

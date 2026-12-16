@@ -55,6 +55,13 @@ export type AnalysisType = "linear_static" | "steady_thermal" | "thermal_stress"
  */
 export type BondStatus = "detected" | "accepted" | "removed";
 /**
+ * How a classification line is linearised (SPEC 11.4; M21.1, ADR-286). asme: ASME VIII-2 Annex 5-A, bending only for the local hoop (y) and meridional (z) normal stresses, the through-thickness normal stress and the three shears membrane only, equivalent stress von Mises. en: EN 13445-3 Annex C, bending for all six components, equivalent stress Tresca.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "LinearisationMethod".
+ */
+export type LinearisationMethod = "asme" | "en";
+/**
  * What a saved selection holds: bodies, faces or edges of the preparation, by their topology.json tags (M20.10d, ADR-231); or elements of one mesh, by their index in its mesh.bin (M20.9c, ADR-245), which scope nothing.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -560,6 +567,63 @@ export interface MaterialResponse {
   material: IsotropicMaterial;
 }
 /**
+ * A stress classification line (SCL) of the linearisation tool (SPEC 11.4; M21.1, ADR-286): a straight line through a wall from start (on the inner surface, x = 0 of the line's local frame) to end (on the outer surface), sampled at an odd number of evenly spaced points from the run's nodal-averaged stresses. Post-processing only: a run's frozen spec leaves the lines out and a change to them changes no setup that is solved. The categories and the two strengths are the user's own; the tool computes ratios of the linearised stresses to the reference limits they give and never a verdict.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "ClassificationLine".
+ */
+export interface ClassificationLine {
+  id: ItemId;
+  name: ItemName;
+  start: AxisPoint;
+  end: AxisPoint1;
+  /**
+   * How many evenly spaced points the line is sampled at, both ends included: an odd number, so one lies at the middle (47 unless changed). An even number is refused by the setup's checks.
+   */
+  samples: number;
+  method: LinearisationMethod;
+  /**
+   * The coordinate system whose z axis the hoop direction goes round (y, hoop, is the system's cylindrical hoop direction at the line's middle made square to the line; z, meridional, is x × y); null for the automatic frame (ADR-286).
+   */
+  coordinateSystem: ItemId | null;
+  /**
+   * The user's category of the membrane stress: Pm (general primary membrane) or PL (local primary membrane); null while not classified.
+   */
+  membrane: "Pm" | "PL" | null;
+  /**
+   * The user's category of the bending stress: Pb (primary bending) or Q (the bending holds secondary stress, so membrane plus bending is read as PL + Pb + Q); null while not classified.
+   */
+  bending: "Pb" | "Q" | null;
+  /**
+   * The user's category of the peak stress: F, or null while not classified. F has no reference limit in the tool.
+   */
+  peak: "F" | null;
+  /**
+   * A Quantity, or null until the user has entered it.
+   */
+  allowable: Quantity | null;
+  /**
+   * A Quantity, or null until the user has entered it.
+   */
+  yieldStrength: Quantity | null;
+}
+/**
+ * Where the line starts, on the inner surface: x = 0 of its frame.
+ */
+export interface AxisPoint {
+  x: OptionalQuantity;
+  y: OptionalQuantity;
+  z: OptionalQuantity;
+}
+/**
+ * Where the line ends, on the outer surface: x = t.
+ */
+export interface AxisPoint1 {
+  x: OptionalQuantity;
+  y: OptionalQuantity;
+  z: OptionalQuantity;
+}
+/**
  * A named set of bodies, faces or edges of the simulation's preparation (SPEC 3.3, M20.10d, ADR-231), or of elements of one of its meshes (SPEC 4.4, M20.9c, ADR-245). origin: manual when the user made it, imported when it came from an NS_ name in the CAD file (SPEC 3.1). Items scoped by it (their selection) hold its tags, which the API writes again from it whenever the setup is saved; the deck reads the items' own tags, never the selection.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
@@ -777,7 +841,7 @@ export interface HeatGenerationLoad {
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "AxisPoint".
  */
-export interface AxisPoint {
+export interface AxisPoint2 {
   x: OptionalQuantity;
   y: OptionalQuantity;
   z: OptionalQuantity;
@@ -803,14 +867,14 @@ export interface CoordinateSystem {
   id: ItemId;
   type: "cartesian";
   name: ItemName;
-  origin: AxisPoint1;
+  origin: AxisPoint3;
   xDirection: AxisDirection1;
   xyDirection: AxisDirection2;
 }
 /**
  * The system's origin.
  */
-export interface AxisPoint1 {
+export interface AxisPoint3 {
   x: OptionalQuantity;
   y: OptionalQuantity;
   z: OptionalQuantity;
@@ -845,13 +909,13 @@ export interface CentrifugalLoad {
    * A Quantity, or null until the user has entered it.
    */
   angularVelocity: Quantity | null;
-  axisPoint: AxisPoint2;
+  axisPoint: AxisPoint4;
   axisDirection: AxisDirection3;
 }
 /**
  * A point on the axis of rotation.
  */
-export interface AxisPoint2 {
+export interface AxisPoint4 {
   x: OptionalQuantity;
   y: OptionalQuantity;
   z: OptionalQuantity;
@@ -887,7 +951,7 @@ export interface RemoteLoad {
   name: ItemName;
   selection?: SelectionRef;
   faces: FaceTags;
-  point: AxisPoint3;
+  point: AxisPoint5;
   force: Components1;
   moment: Components2;
   coordinateSystem?: CoordinateSystemRef;
@@ -895,7 +959,7 @@ export interface RemoteLoad {
 /**
  * The reference point the force and moment act at.
  */
-export interface AxisPoint3 {
+export interface AxisPoint5 {
   x: OptionalQuantity;
   y: OptionalQuantity;
   z: OptionalQuantity;
@@ -933,7 +997,7 @@ export interface HydrostaticLoad {
    */
   fluidDensity: Quantity | null;
   gravity: Components3;
-  freeSurface: AxisPoint4;
+  freeSurface: AxisPoint6;
 }
 /**
  * The acceleration of gravity acting on the fluid, acceleration quantities in global axes (z = -1 g for gravity downwards along z). Depth is measured along it; it is not applied to the bodies (add a gravity load for their weight).
@@ -946,7 +1010,7 @@ export interface Components3 {
 /**
  * A point on the fluid's free surface, the plane normal to gravity where the pressure is zero.
  */
-export interface AxisPoint4 {
+export interface AxisPoint6 {
   x: OptionalQuantity;
   y: OptionalQuantity;
   z: OptionalQuantity;
@@ -969,7 +1033,7 @@ export interface LocalMeshSize {
   /**
    * For scope vertices: where each vertex is, in global coordinates (a vertex of the geometry within a millionth of the model's size of it). Absent for the other scopes.
    */
-  points?: AxisPoint[];
+  points?: AxisPoint2[];
   /**
    * Element size on them, a length quantity greater than zero and no larger than the global size; null until entered.
    */
@@ -1048,12 +1112,12 @@ export interface MeshRegion {
   id: ItemId;
   name: ItemName;
   shape: MeshRegionShape;
-  centre: AxisPoint;
+  centre: AxisPoint2;
   /**
    * A Quantity, or null until the user has entered it.
    */
   radius?: Quantity | null;
-  extents?: AxisPoint5;
+  extents?: AxisPoint7;
   /**
    * A Quantity, or null until the user has entered it.
    */
@@ -1062,7 +1126,7 @@ export interface MeshRegion {
 /**
  * A point in global coordinates; each coordinate a length quantity, null until entered.
  */
-export interface AxisPoint5 {
+export interface AxisPoint7 {
   x: OptionalQuantity;
   y: OptionalQuantity;
   z: OptionalQuantity;
@@ -1280,6 +1344,12 @@ export interface SimulationSpec {
    * The saved selections (SPEC 3.3, 2.1; M20.10d, ADR-231), in the order the tree lists them. Absent in specs saved before M20.10d, which means none.
    */
   selections?: SavedSelection[];
+  /**
+   * The stress classification lines of the linearisation tool (SPEC 11.4; M21.1, ADR-286), in the order the tool lists them. Absent in specs saved before M21.1, which means none. A run's frozen spec leaves them out: they are read with any run of the simulation, as its saved views are.
+   *
+   * @maxItems 100
+   */
+  classificationLines?: ClassificationLine[];
   fingerprints?: SpecFingerprints;
 }
 /**
@@ -2610,6 +2680,12 @@ export interface SimulationSpec1 {
    * The saved selections (SPEC 3.3, 2.1; M20.10d, ADR-231), in the order the tree lists them. Absent in specs saved before M20.10d, which means none.
    */
   selections?: SavedSelection[];
+  /**
+   * The stress classification lines of the linearisation tool (SPEC 11.4; M21.1, ADR-286), in the order the tool lists them. Absent in specs saved before M21.1, which means none. A run's frozen spec leaves them out: they are read with any run of the simulation, as its saved views are.
+   *
+   * @maxItems 100
+   */
+  classificationLines?: ClassificationLine[];
   fingerprints?: SpecFingerprints;
 }
 /**
@@ -2836,6 +2912,9 @@ export const validateMaterialLibrary = validator<MaterialLibrary>(schema, "Mater
 export const validateMaterialsResponse = validator<MaterialsResponse>(schema, "MaterialsResponse");
 export const validateSaveMaterialRequest = validator<SaveMaterialRequest>(schema, "SaveMaterialRequest");
 export const validateMaterialResponse = validator<MaterialResponse>(schema, "MaterialResponse");
+export const LinearisationMethodValues = ["asme", "en"] as const satisfies readonly LinearisationMethod[];
+export const validateLinearisationMethod = validator<LinearisationMethod>(schema, "LinearisationMethod");
+export const validateClassificationLine = validator<ClassificationLine>(schema, "ClassificationLine");
 export const SelectionEntityValues = ["bodies", "faces", "edges", "elements"] as const satisfies readonly SelectionEntity[];
 export const validateSelectionEntity = validator<SelectionEntity>(schema, "SelectionEntity");
 export const validateSavedSelection = validator<SavedSelection>(schema, "SavedSelection");

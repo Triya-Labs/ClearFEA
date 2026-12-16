@@ -6,6 +6,7 @@ import {
   bondIsTied,
   bondKey,
   checkSimulationSpec,
+  type ClassificationLine,
   elementOrder,
   emptySimulationSpec,
   type LocalMeshSize,
@@ -13,6 +14,7 @@ import {
   meshSettingsText,
   sameMeshSettings,
   type PressureLoad,
+  runSpec,
   type SimulationSpec,
   simulationSpecProblems,
   specBonds,
@@ -446,6 +448,51 @@ describe("checkSimulationSpec", () => {
       { item: "a", message: 'The axis direction of load "a" is zero. Give the axis a direction, for example z = 1.' },
       { item: "b", message: 'Load "b" is a second centrifugal load. A setup can have one; delete the other.' },
     ]);
+  });
+
+  it("accepts classification lines, checks their points, samples, frame and strengths, and leaves them out of a run (M21.1)", () => {
+    const at = (x: number | null) => ({ x: x === null ? null : { value: x, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 0, unit: "mm" } });
+    const line = (changes: Partial<ClassificationLine>): ClassificationLine => ({
+      id: "line-1",
+      name: "Wall",
+      start: at(0),
+      end: at(10),
+      samples: 47,
+      method: "asme",
+      coordinateSystem: null,
+      membrane: "PL",
+      bending: "Q",
+      peak: null,
+      allowable: { value: 138, unit: "MPa" },
+      yieldStrength: null,
+      ...changes,
+    });
+    const s = spec();
+    s.classificationLines = [line({})];
+    expect(validateSimulationSpec(s).ok).toBe(true);
+    expect(simulationSpecProblems(s, topology)).toEqual([]);
+    // A point not entered yet is not wrong; a line is saved while it is built.
+    s.classificationLines = [line({ end: at(null) })];
+    expect(simulationSpecProblems(s, topology)).toEqual([]);
+    s.classificationLines = [
+      line({ samples: 46, coordinateSystem: "cs-9", start: { ...at(0), y: { value: 1, unit: "N" } }, allowable: { value: -1, unit: "MPa" } }),
+      line({ id: "line-2", name: "Twin", yieldStrength: { value: 250, unit: "mm" } }),
+      line({ id: first(s.loads).id, name: "Same id" }),
+    ];
+    expect(simulationSpecProblems(s, topology).map((p) => [p.item, p.message])).toEqual([
+      [first(s.loads).id, `The id "${first(s.loads).id}" of classification line "Same id" is used by another item; ids must be unique.`],
+      ["line-1", expect.stringMatching(/^The y coordinate of the start of classification line "Wall" /)],
+      ["line-1", 'The classification line "Wall" takes 46 points; take an odd number, so that one lies at its middle: 45 or 47.'],
+      [
+        "line-1",
+        'The classification line "Wall" takes its hoop direction from coordinate system "cs-9", which the setup does not have. Pick one of its coordinate systems, or the automatic frame.',
+      ],
+      ["line-1", expect.stringMatching(/^The allowable stress of classification line "Wall" /)],
+      ["line-2", expect.stringMatching(/^The yield strength of classification line "Twin" /)],
+    ]);
+    // A run freezes what is solved; the lines are read with any of its runs, as saved views are.
+    s.classificationLines = [line({})];
+    expect("classificationLines" in runSpec(s)).toBe(false);
   });
 
   it("accepts local mesh sizes and checks their units, repeated tags and tags against the geometry (M2.8)", () => {

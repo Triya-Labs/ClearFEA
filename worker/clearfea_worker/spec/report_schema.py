@@ -24,10 +24,11 @@ type ReportSection = Literal[
     "results",
     "reactions",
     "extremes",
+    "linearisation",
     "warnings",
 ]
 """
-A section the report can print, from DECISIONS.md's Report row: project and revision, geometry and units, materials, mesh statistics, each load and support with a picture, solver settings and versions, result plots, the reaction (or heat) balance check, minimum and maximum tables, run warnings. The standing statements (M7.5) are always printed and are not a section.
+A section the report can print, from DECISIONS.md's Report row: project and revision, geometry and units, materials, mesh statistics, each load and support with a picture, solver settings and versions, result plots, the reaction (or heat) balance check, minimum and maximum tables, the linearisation tables of the simulation's classification lines (SPEC 12.2 section 17; M21.1, ADR-286), run warnings. The standing statements (M7.5) are always printed and are not a section.
 """
 
 
@@ -139,15 +140,15 @@ class ReportBrandingResponse(BaseModel):
     branding: ReportBranding
 
 
-type ReportFigureKind = Literal["support", "load", "view"]
+type ReportFigureKind = Literal["support", "load", "view", "line"]
 """
-What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, or one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results).
+What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results), or the graph of one classification line of the simulation's setup linearised on the run (M21.1, ADR-286).
 """
 
 
 class ReportFigure(BaseModel):
     """
-    A figure captured in the browser for a run's report (M7.2, ADR-011): a PNG drawn by the same viewer the user sees. kind and item name what it shows: a support or load by its id in the run's frozen setup, or a saved view by its id. The image is GET /api/runs/:id/figures/:kind/:item.
+    A figure captured in the browser for a run's report (M7.2, ADR-011): a PNG drawn by the same viewer the user sees. kind and item name what it shows: a support or load by its id in the run's frozen setup, a saved view by its id, or a classification line by its id in the simulation's setup. The image is GET /api/runs/:id/figures/:kind/:item.
     """
 
     model_config = ConfigDict(
@@ -239,6 +240,126 @@ class ReportGeometry(BaseModel):
     )
     name: str
     unit: str | None
+
+
+type UnsentLine = Annotated[str, Field(max_length=200, min_length=1)]
+
+
+type ReportLineRowName = Literal[
+    "membrane",
+    "bendingStart",
+    "bendingEnd",
+    "membraneBendingStart",
+    "membraneBendingEnd",
+    "peakStart",
+    "peakEnd",
+    "totalStart",
+    "totalMiddle",
+    "totalEnd",
+]
+"""
+A row of a classification line's table (SPEC 11.4): membrane, bending at both ends, membrane plus bending at both ends, peak at both ends, total at both ends and at the middle.
+"""
+
+
+class ReportLineRow(BaseModel):
+    """
+    One row of a line's table: σx, σy, σz, τxy, τyz, τzx in the line's frame, then von Mises and Tresca from that tensor, in Pa.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    row: ReportLineRowName
+    values: Annotated[list[float], Field(max_length=8, min_length=8)]
+
+
+class ReportLineRatio(BaseModel):
+    """
+    A linearised equivalent stress over a reference limit the user entered (SPEC 11.4), never a verdict: the category ("PL + Pb + Q"), the limit's name ("1.5S", "SPS = max(3S, 2Sy)"), the stress and the limit in Pa, and their ratio.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    category: Annotated[str, Field(max_length=40, min_length=1)]
+    limit: Annotated[str, Field(max_length=40, min_length=1)]
+    value: float
+    limit_value: Annotated[float, Field(alias="limitValue", gt=0.0)]
+    ratio: float
+
+
+type ReportVector = Annotated[list[float], Field(max_length=3, min_length=3)]
+
+
+type Warning = Annotated[str, Field(max_length=1000, min_length=1)]
+
+
+class ReportLine(BaseModel):
+    """
+    A classification line of the simulation's setup as the report prints it (SPEC 11.4, 12.2 section 17; M21.1, ADR-286), made in the browser. The definition (ends in m, method, the frame's coordinate system, categories, strengths in Pa) is the setup's; the results (frame axes in global axes, thickness, rows, ratios, warnings) are the browser's linearisation of the run's nodal-averaged stress, present when it read the line; problem says why it could not.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: Annotated[str, Field(pattern="^[A-Za-z0-9_-]{1,64}$")]
+    name: Annotated[str, Field(max_length=200, min_length=1)]
+    method: Literal["asme", "en"]
+    samples: Annotated[int, Field(ge=3, le=999)]
+    start: ReportVector | None
+    """
+    The start in m; null while not entered.
+    """
+    end: ReportVector | None
+    """
+    The end in m; null while not entered.
+    """
+    system: Annotated[str | None, Field(max_length=200)]
+    """
+    The name of the coordinate system the hoop direction goes round; null for the automatic frame.
+    """
+    membrane: Literal["Pm", "PL"] | None
+    bending: Literal["Pb", "Q"] | None
+    peak: Literal["F"] | None
+    allowable: float | None
+    """
+    S (asme) or f (en), Pa; null when not entered.
+    """
+    yield_strength: Annotated[float | None, Field(alias="yieldStrength")]
+    """
+    Sy, Pa; null when not entered.
+    """
+    problem: Annotated[str | None, Field(max_length=1000)]
+    """
+    Why the line could not be read on the run, in words for the reader; null when it was read or was not tried.
+    """
+    axes: Annotated[list[ReportVector] | None, Field(max_length=3, min_length=3)] = None
+    """
+    The frame's x (through the wall), y (hoop) and z (meridional) axes, unit vectors in global axes.
+    """
+    thickness: Annotated[float | None, Field(gt=0.0)] = None
+    """
+    The line's length through the wall, m.
+    """
+    rows: Annotated[list[ReportLineRow] | None, Field(max_length=10, min_length=10)] = None
+    ratios: Annotated[list[ReportLineRatio] | None, Field(max_length=2)] = None
+    warnings: Annotated[list[Warning] | None, Field(max_length=20)] = None
+
+
+class ReportRequest(BaseModel):
+    """
+    Body of POST /api/runs/:id/report (M21.1, ADR-286), optional: the simulation's classification lines linearised in the browser on the run, which the linearisation section prints; without it the section names the setup's lines and says their tables were not made.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    lines: Annotated[list[ReportLine], Field(max_length=100)]
 
 
 type Step = Annotated[str, Field(max_length=64, min_length=1)]
@@ -372,4 +493,14 @@ class ReportJobParams(BaseModel):
     preparation: ReportPreparation | None = None
     """
     The preparation the run's mesh was made from, for the mesh section's preparation notes (SPEC 12.2, M20.9b); absent for a mesh of no preparation and in jobs queued before M20.9b.
+    """
+    lines: Annotated[list[ReportLine] | None, Field(max_length=100)] = None
+    """
+    The simulation's classification lines as the linearisation section prints them (M21.1, ADR-286), each linearised in the browser on the run when the report was asked for (ReportRequest). Absent when the section is not printed, when the request sent none, and in jobs queued before M21.1.
+    """
+    unsent_lines: Annotated[list[UnsentLine] | None, Field(alias="unsentLines", max_length=100)] = (
+        None
+    )
+    """
+    The names of the simulation's classification lines when the report was asked for without their tables (a client that sends none, such as the examples loader): the section names them and says how to make them. Absent when lines were sent or the section is not printed.
     """

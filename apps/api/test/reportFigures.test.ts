@@ -174,6 +174,36 @@ describe("report figures", () => {
     expect((await list()).map((f) => f.kind)).toEqual(["view"]);
   });
 
+  it("take a classification line of the simulation's setup, which the run's frozen setup never holds (M21.1)", async () => {
+    const row = await env.DB.prepare("SELECT spec FROM simulations WHERE id = ?").bind(simulationId).first<{ spec: string }>();
+    const spec = JSON.parse(row?.spec ?? "{}") as SimulationSpec;
+    const at = (x: number) => ({ x: { value: x, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 0, unit: "mm" } });
+    spec.classificationLines = [
+      {
+        id: "line-1",
+        name: "Wall",
+        start: at(0),
+        end: at(10),
+        samples: 47,
+        method: "asme",
+        coordinateSystem: null,
+        membrane: null,
+        bending: null,
+        peak: null,
+        allowable: null,
+        yieldStrength: null,
+      },
+    ];
+    await env.DB.prepare("UPDATE simulations SET spec = ? WHERE id = ?").bind(JSON.stringify(spec), simulationId).run();
+    const saved = await call("PUT", figurePath("line", "line-1", 'Linearised von Mises along "Wall"', 3), { bytes: png(1600, 800), cookie: alice });
+    expect(saved.status).toBe(200);
+    expect((await figure(saved)).kind).toBe("line");
+    expect((await list()).map((f) => `${f.kind}/${f.item}`)).toEqual(["line/line-1"]);
+    const missing = await call("PUT", figurePath("line", "line-2"), { bytes: png(10, 10), cookie: alice });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ error: "There is no classification line in this simulation's setup with the id line-2." });
+  });
+
   it("refuse items the run does not have", async () => {
     for (const [kind, item] of [
       ["support", "pressure-1"],

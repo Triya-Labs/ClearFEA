@@ -58,9 +58,11 @@ export function systemAxes(system: CoordinateSystem): Axes | "missing" | string 
   return [x, y, cross(x, y)];
 }
 
-/** The supports and loads whose components are given in the system with this id. */
+/** The supports and loads whose components are given in the system with this id, and the
+ * classification lines whose hoop direction goes round it (M21.1). */
 export function itemsInSystem(spec: SimulationSpec, id: string): { id: string; name: string }[] {
-  return [...spec.supports, ...spec.loads].filter(
-    (item) => "coordinateSystem" in item && item.coordinateSystem === id,
-  );
+  return [
+    ...[...spec.supports, ...spec.loads].filter((item) => "coordinateSystem" in item && item.coordinateSystem === id),
+    ...(spec.classificationLines ?? []).filter((line) => line.coordinateSystem === id),
+  ];
 }
