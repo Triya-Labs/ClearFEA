@@ -53,6 +53,11 @@ DISPLAY_MIN_SIZE_FRACTION = 1 / 5000
 #: Points of an edge's display polyline (M2.8): straight edges need their two ends, curved
 #: ones are sampled evenly in their parameter, which draws arcs smoothly at viewer scale.
 EDGE_POINTS_CURVED = 49
+#: A degenerated edge longer than this share of the model's size (the engine's hand-over
+#: round-off, `prep.handover.RTOL`) closes a gap the STEP reader found in a face's boundary
+#: and is left out of the topology (`edges`; M20.45, ADR-281). One at or below it is a pole
+#: edge measured as round-off, kept as every import before M20.45 kept it.
+GAP_ROUND_OFF = 1e-9
 
 log = logging.getLogger(__name__)
 
@@ -256,7 +261,7 @@ def topology(gmsh: ModuleType, unit: UnitReading, scaling: float) -> Topology:
         software=software(gmsh),
         bodies=bodies,
         faces=faces,
-        edges=edges(gmsh),
+        edges=edges(gmsh, math.dist(box[:3], box[3:])),
     )
 
 
@@ -265,19 +270,24 @@ def _rounded(value: float) -> float:
     return float(f"{value:.7g}")
 
 
-def edges(gmsh: ModuleType) -> list[TopologyEdge]:
+def edges(gmsh: ModuleType, size: float) -> list[TopologyEdge]:
     """Every edge of the model with its length, box and faces, and a polyline to draw it (M2.8).
 
     The polyline is sampled from the curve's own parametrisation, not from a mesh, so the mesh
     job's re-import finds the same edges without tessellating (its comparison leaves the
     points out). Degenerate edges of zero length (the apex of a cone) cannot be picked or
-    sized and are left out.
+    sized and are left out, and so is a degenerated edge (Gmsh's type "Unknown") longer than
+    the hand-over's round-off, `GAP_ROUND_OFF` of ``size`` (M20.45, ADR-281): one with which
+    the STEP reader closed a gap in a face's boundary, whose curve on the face has a length
+    but which is a single point in space, which Gmsh meshes as a point.
     """
     model = gmsh.model
     result = []
     for _, tag in model.getEntities(1):
         length = model.occ.getMass(1, tag)
         if length <= 0:
+            continue
+        if model.getType(1, tag) == "Unknown" and length > GAP_ROUND_OFF * size:
             continue
         up, _ = model.getAdjacencies(1, tag)
         lo, hi = model.getParametrizationBounds(1, tag)
