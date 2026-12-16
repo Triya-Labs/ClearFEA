@@ -171,6 +171,8 @@ def _write(path: Path, build: str) -> Path:
             lines = [occ.addLine(points[i], points[(i + 1) % 5]) for i in range(5)]
             section = occ.addPlaneSurface([occ.addCurveLoop(lines)])
             occ.revolve([(2, section)], 0, 0, 0, 0, 0, 1, 2 * math.pi)
+            # A full turn leaves the section outside the solid, a loose face on the seam.
+            occ.remove([(2, section)], recursive=True)
         elif build == "cup":
             # A cup 60 x 40 x 30 mm with 1.5 mm walls and floor, open at the top (M20.8b): its
             # plane faces lie at three levels along z, a stacked sweep, with walls far thinner

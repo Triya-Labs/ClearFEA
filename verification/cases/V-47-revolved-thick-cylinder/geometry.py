@@ -36,6 +36,9 @@ def main(path: str) -> None:
         lines = [occ.addLine(points[i], points[(i + 1) % len(points)]) for i in range(len(points))]
         section = occ.addPlaneSurface([occ.addCurveLoop(lines)])
         occ.revolve([(2, section)], 0, 0, 0, 0, 0, 1, 2 * 3.141592653589793)
+        # A full turn leaves the section itself outside the solid, as a loose face lying on the
+        # tube's seam; the file holds the solid alone.
+        occ.remove([(2, section)], recursive=True)
         occ.synchronize()
         gmsh.write(path)
     finally:
