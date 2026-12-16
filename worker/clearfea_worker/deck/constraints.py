@@ -4,7 +4,9 @@
 Every support says, at each node of its faces, that the displacement u along some unit
 direction d has a given value: a fixed support u·x = u·y = u·z = 0, a prescribed
 displacement u·axis = value for each component that is not free, a frictionless support
-u·n = 0 with n the face's normal. A node on the faces of several supports collects all of
+u·n = 0 with n the face's normal, a cylindrical support (M21.2, ADR-291) u·d = 0 along each
+of the radial, tangential and axial directions it fixes, at that node of its face's cylinder.
+A node on the faces of several supports collects all of
 their constraints. This module turns each node's constraints into the directions it is held
 in and the displacement along each (a Hold), refuses supports that disagree, finds rigid-body
 motions the supports leave free, and shares a node's reaction force between the supports
@@ -12,11 +14,12 @@ holding it. The deck generator writes the Holds; the result reader uses the shar
 """
 
 import math
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import (
+    CylindricalSupport,
     ElasticSupport,
     FixedSupport,
     FrictionlessSupport,
@@ -28,6 +31,7 @@ from .coordinates import item_axes
 from .elements import Cells
 from .linalg import Vector, cross, dot, norm, solve, symmetric_eigen
 from .loads import Spring, face_normal, fixed_support_nodes, prescribed_components, support_nodes
+from .loads.cylindrical import Cylinder, check_held_directions, face_cylinder
 
 AXES: tuple[Vector, Vector, Vector] = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
@@ -113,7 +117,11 @@ def node_frames(held: dict[int, "Hold"]) -> dict[int, Frame]:
 
 
 def support_kind(
-    support: FixedSupport | PrescribedDisplacement | FrictionlessSupport | ElasticSupport,
+    support: FixedSupport
+    | PrescribedDisplacement
+    | FrictionlessSupport
+    | ElasticSupport
+    | CylindricalSupport,
 ) -> str:
     """The support's type as the deck comments and messages name it."""
     return {
@@ -121,12 +129,16 @@ def support_kind(
         "displacement": "Prescribed displacement",
         "frictionless": "Frictionless support",
         "elastic": "Elastic support",
+        "cylindrical": "Cylindrical support",
     }[support.type]
 
 
-def node_constraints(spec: SimulationSpec, mesh: VolumeMesh) -> dict[int, list[Constraint]]:
+def node_constraints(
+    spec: SimulationSpec, mesh: VolumeMesh, axes: Mapping[int, Cylinder] | None = None
+) -> dict[int, list[Constraint]]:
     """The constraints at every supported node (0-based), in spec order. Faces and edges must
-    exist.
+    exist. ``axes`` is cylinders(spec, mesh) where the caller has it, so that a face's cylinder
+    is fitted once a job; None fits each.
 
     Elastic supports hold nothing; their springs are separate elements (loads/elastic.py)."""
     out: dict[int, list[Constraint]] = {}
@@ -151,6 +163,15 @@ def node_constraints(spec: SimulationSpec, mesh: VolumeMesh) -> dict[int, list[C
             for tag in support.faces:
                 normal = face_normal(mesh, tag, what)
                 add(fixed_support_nodes(mesh, [tag]), Constraint(k, normal, 0.0))
+        elif isinstance(support, CylindricalSupport):
+            held = check_held_directions(support)
+            what = f'Cylindrical support "{support.name}"'
+            for tag in support.faces:
+                cylinder = axes[tag] if axes is not None else face_cylinder(mesh, tag, what)
+                for n in fixed_support_nodes(mesh, [tag]):
+                    directions = cylinder.directions(_position(mesh, n))
+                    for j in held:
+                        out.setdefault(n, []).append(Constraint(k, directions[j], 0.0))
     return dict(sorted(out.items()))
 
 
@@ -163,6 +184,20 @@ def frictionless_normals(spec: SimulationSpec, mesh: VolumeMesh) -> dict[int, Ve
             for tag in support.faces:
                 normals[tag] = face_normal(mesh, tag, what)
     return normals
+
+
+def cylinders(spec: SimulationSpec, mesh: VolumeMesh) -> dict[int, Cylinder]:
+    """Face tag -> cylinder of every face of a cylindrical support (ADR-291), fitted once for
+    the constraints, the rigid-body check, the deck comments and the reactions. DeckError, as
+    node_constraints gives, for a support that holds nothing or a face with no cylinder."""
+    out = {}
+    for support in spec.supports:
+        if isinstance(support, CylindricalSupport):
+            check_held_directions(support)
+            what = f'Cylindrical support "{support.name}"'
+            for tag in support.faces:
+                out[tag] = face_cylinder(mesh, tag, what)
+    return out
 
 
 def _basis(directions: Sequence[Vector]) -> list[Vector]:
@@ -215,9 +250,12 @@ def hold(
     return Hold(tuple(basis), tuple(values), on_axes)
 
 
-def holds(spec: SimulationSpec, mesh: VolumeMesh) -> dict[int, Hold]:
-    """The Hold of every supported node (0-based), in node order."""
-    return {n: hold(spec, mesh, n, cs) for n, cs in node_constraints(spec, mesh).items()}
+def holds(
+    spec: SimulationSpec, mesh: VolumeMesh, axes: Mapping[int, Cylinder] | None = None
+) -> dict[int, Hold]:
+    """The Hold of every supported node (0-based), in node order (``axes`` as for
+    node_constraints)."""
+    return {n: hold(spec, mesh, n, cs) for n, cs in node_constraints(spec, mesh, axes).items()}
 
 
 _MOTIONS = (
@@ -235,6 +273,7 @@ def free_motions(
     held: dict[int, Hold],
     springs: Sequence[Spring] = (),
     nodes: Collection[int] | None = None,
+    axes: Mapping[int, Cylinder] | None = None,
 ) -> list[str]:
     """Rigid-body motions of the part that no support resists, in words; empty when held.
 
@@ -245,7 +284,9 @@ def free_motions(
     the nodes and R half its diagonal, so the translation and rotation parts are comparable. A
     grounded spring of an elastic support resists motion along its direction like a hold.
     ``nodes`` limits the check to the nodes of some bodies (one group of bonded bodies, M4.4);
-    None looks at the whole mesh.
+    None looks at the whole mesh. ``axes`` are the cylinders of cylindrical supports' faces (face
+    tag -> cylinder): a free motion that is no basic one but a slide along or a turn about one
+    of them is named so (M21.2, ADR-291), since such a support alone leaves exactly those free.
     """
     p = mesh.positions
     if nodes is None:
@@ -275,12 +316,37 @@ def free_motions(
     free = [v for value, v in zip(values, vectors, strict=True) if value < RIGID * largest]
     if not free:
         return []
-    # Name each of the six basic motions that lies (almost) wholly in the free space.
-    named = [
-        name
-        for k, name in enumerate(_MOTIONS)
-        if math.sqrt(sum(v[k] ** 2 for v in free)) > 1 - 1e-6
+    # Name each of the six basic motions that lies (almost) wholly in the free space, then each
+    # slide along and turn about a cylinder's axis that does and is not a sum of those named.
+    candidates: list[tuple[str, list[float]]] = [
+        (name, [1.0 if i == k else 0.0 for i in range(6)]) for k, name in enumerate(_MOTIONS)
     ]
+    for tag, cylinder in sorted((axes or {}).items()):
+        if nodes is not None and not any(n in nodes for n in fixed_support_nodes(mesh, [tag])):
+            continue
+        a = cylinder.axis
+        # u(x) = a × (x - point) = a × (c - point) + a × (x - c): t = a × (c - point), w = a,
+        # in the coordinates (t, R·w) of the rows above.
+        t = cross(a, [centre[i] - cylinder.point[i] for i in range(3)])
+        turn = [*t, *(radius * a[i] for i in range(3))]
+        length = norm(turn[:3]) ** 2 + norm(turn[3:]) ** 2
+        candidates.append((f"slide along the axis of face {tag}", [*a, 0.0, 0.0, 0.0]))
+        candidates.append(
+            (f"turn about the axis of face {tag}", [x / math.sqrt(length) for x in turn])
+        )
+    named: list[str] = []
+    spanned: list[list[float]] = []
+    for name, g in candidates:
+        if math.sqrt(sum(sum(v[i] * g[i] for i in range(6)) ** 2 for v in free)) <= 1 - 1e-6:
+            continue
+        rest = list(g)
+        for q in spanned:
+            c = sum(rest[i] * q[i] for i in range(6))
+            rest = [rest[i] - c * q[i] for i in range(6)]
+        size = math.sqrt(sum(x * x for x in rest))
+        if size > 1e-3:
+            named.append(name)
+            spanned.append([x / size for x in rest])
     if len(named) < len(free):
         others = len(free) - len(named)
         named.append(f"move in {others} other way{'s' if others > 1 else ''}")
@@ -306,6 +372,7 @@ def check_held(
     held: dict[int, Hold],
     springs: Sequence[Spring] = (),
     groups: Sequence[Sequence[int]] | None = None,
+    axes: Mapping[int, Cylinder] | None = None,
 ) -> None:
     """DeckError when the supports leave the part free to move as a rigid body.
 
@@ -313,9 +380,10 @@ def check_held(
     .body_groups). Bodies of an assembly are meshed apart and share no nodes (ADR-058), so
     with more than one group each must be held on its own: supports that hold one body say
     nothing about a body no bond joins to it. None, or one group, checks the whole model.
+    ``axes`` name the motions about cylinders' axes (free_motions).
     """
     if groups is None or len(groups) < 2:
-        motions = free_motions(mesh, held, springs)
+        motions = free_motions(mesh, held, springs, axes=axes)
         if motions:
             raise DeckError(
                 f"The supports do not hold the part in place: it can still {_listed(motions)}. "
@@ -328,7 +396,7 @@ def check_held(
     problems = []
     for group in groups:
         nodes = body_nodes(mesh, group)
-        motions = free_motions(mesh, held, springs, nodes)
+        motions = free_motions(mesh, held, springs, nodes, axes)
         if not motions:
             continue
         tags = sorted(group)
@@ -391,12 +459,16 @@ def share_reaction(
 
 
 def support_node_reactions(
-    spec: SimulationSpec, mesh: VolumeMesh, forces: dict[int, Vector]
+    spec: SimulationSpec,
+    mesh: VolumeMesh,
+    forces: dict[int, Vector],
+    axes: Mapping[int, Cylinder] | None = None,
 ) -> list[dict[int, Vector]]:
     """Each support's reaction at each of its held nodes (0-based node -> newtons), in spec
-    order, from the reaction force at each held node. ValueError if a held node has no force."""
+    order, from the reaction force at each held node (``axes`` as for node_constraints).
+    ValueError if a held node has no force."""
     out: list[dict[int, Vector]] = [{} for _ in spec.supports]
-    for node, constraints in node_constraints(spec, mesh).items():
+    for node, constraints in node_constraints(spec, mesh, axes).items():
         if node not in forces:
             raise ValueError(f"The solver gave no reaction force for node {node + 1}.")
         for k, share in share_reaction(spec, constraints, forces[node]).items():

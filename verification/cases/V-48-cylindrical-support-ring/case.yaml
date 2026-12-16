@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-48: half of a thick ring under internal pressure whose outside a cylindrical support holds
+# radially, free round it and along it (M21.2, SPEC 19.5 "Small extras"), turned off every global
+# axis as V-30's tube is. Reference values and their derivation: reference.md.
+id: V-48
+title: Cylindrical support on a pressurised ring
+analysis: linear_static
+features: [cylindrical support, frictionless support, inclined symmetry planes, cylindrical result components, pressure, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit (the half ring turned 30° about z, then
+# 25° about x, then moved by (100, 50, 20) mm; geometry.py). cut-0 and cut-180 are the two halves
+# of the plane of symmetry, where the ring's own x axis points and the opposite side.
+faces:
+  outside: { min: [40, -19.4511, 7.3215], max: [151.9615, 104.3785, 135.9879] }
+  bore: { min: [60, -10.388, 11.5476], max: [134.641, 86.2523, 127.5355] }
+  base: { min: [40, 22.8108, 7.3215], max: [151.9615, 104.3785, 45.3571] }
+  top: { min: [40, -19.4511, 97.9522], max: [151.9615, 62.1166, 135.9879] }
+  cut-0: { min: [134.641, 25.8643, 28.4524], max: [151.9615, 77.1892, 123.3093] }
+  cut-180: { min: [48.0385, -19.4511, 7.3215], max: [65.359, 31.8738, 102.1784] }
+mesh:
+  coarse: { value: 1, unit: cm } # two quadratic elements through the wall, as V-01
+  full: { value: 5, unit: mm }
+# With the base on a frictionless plane, the top free and the outside held radially only, the
+# plane stress Lamé solution with no radial displacement at the outside holds in the whole half
+# ring (reference.md), so the checks read whole faces. In cylindrical components about the
+# system's z axis, the ring's axis, a check's x, y and z are r, θ and z.
+checks:
+  - name: Radial displacement ur of the bore
+    quantity: displacement.x
+    components: { system: cs-1, kind: cylindrical }
+    face: bore
+    reference: { value: 0.00079130, unit: mm }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Axial displacement uz of the free top (the support leaves the axial direction free)
+    quantity: displacement.z
+    components: { system: cs-1, kind: cylindrical }
+    face: top
+    reference: { value: 0.0013565, unit: mm }
+    tolerance: { coarse: 0.01, full: 0.005 }
+  - name: Radial stress σrr at the outside, the pressure the support holds it with
+    quantity: stress.xx
+    components: { system: cs-1, kind: cylindrical }
+    face: outside
+    reference: { value: -6.9565, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: Hoop stress σθθ at the outside
+    quantity: stress.yy
+    components: { system: cs-1, kind: cylindrical }
+    face: outside
+    reference: { value: -2.0870, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: von Mises stress at the bore
+    quantity: vonMises
+    face: bore
+    reference: { value: 10.5110, unit: MPa }
+    tolerance: { coarse: 0.03, full: 0.01 }
+  - name: Reaction of the cylindrical support, x
+    quantity: reaction.x
+    support: outside-held
+    reference: { value: 41.7391, unit: kN }
+    tolerance: { coarse: 0.005, full: 0.002 }
+  - name: Reaction of the cylindrical support, y
+    quantity: reaction.y
+    support: outside-held
+    reference: { value: -65.5209, unit: kN }
+    tolerance: { coarse: 0.005, full: 0.002 }
+  - name: Reaction of the cylindrical support, z
+    quantity: reaction.z
+    support: outside-held
+    reference: { value: -30.5529, unit: kN }
+    tolerance: { coarse: 0.005, full: 0.002 }

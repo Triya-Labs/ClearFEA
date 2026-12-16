@@ -10,6 +10,8 @@ import {
   analysisKinds,
   analysisLoads,
   type CentrifugalLoad,
+  type CylindricalComponent,
+  cylindricalDirections,
   type DisplacementComponent,
   displacementAxes,
   type ForceLoad,
@@ -60,6 +62,7 @@ const supportAdds: { type: SupportType; label: string }[] = [
   { type: "displacement", label: "Add a prescribed displacement" },
   { type: "frictionless", label: "Add a frictionless support" },
   { type: "elastic", label: "Add an elastic support" },
+  { type: "cylindrical", label: "Add a cylindrical support" },
 ];
 
 const loadAdds: { type: LoadType; label: string }[] = [
@@ -487,7 +490,41 @@ const supportHints: Record<SupportType, string> = {
     "Holds each flat face against moving along its normal and lets it slide in its plane, both ways (it does not lift off). Use it on symmetry planes.",
   elastic:
     "The faces rest on an elastic foundation that pushes back along their normals with a pressure of stiffness × normal displacement, both ways (it does not lift off). It does not stop the faces sliding, so the part may need other supports too.",
+  cylindrical:
+    "Holds cylindrical faces, such as a bore on a pin or a shaft in a bearing, in the directions of each face's own cylinder: radial (towards or away from its axis), tangential (round it) and axial (along it), each fixed or free, both ways (it does not lift off). The axis is found from the mesh.",
 };
+
+const cylindricalLabels: Record<(typeof cylindricalDirections)[number], string> = {
+  radial: "Radial",
+  tangential: "Tangential",
+  axial: "Axial",
+};
+
+/** One direction of a cylindrical support: fixed or free (M21.2). */
+function DirectionField({
+  direction,
+  value,
+  onChange,
+}: {
+  direction: (typeof cylindricalDirections)[number];
+  value: CylindricalComponent;
+  onChange: (value: CylindricalComponent) => void;
+}) {
+  const label = cylindricalLabels[direction];
+  return (
+    <WithHelp topic="support" label={label}>
+      <div className="field">
+        <label>
+          {label}
+          <select value={value} onChange={(event) => onChange(event.target.value as CylindricalComponent)}>
+            <option value="fixed">Fixed</option>
+            <option value="free">Free</option>
+          </select>
+        </label>
+      </div>
+    </WithHelp>
+  );
+}
 
 /** One global component of a prescribed displacement: free, or a length. */
 function ComponentField({
@@ -600,6 +637,19 @@ export function SupportPanel({
               axis={axis}
               value={support[axis]}
               onChange={(value) => set({ [axis]: value } as Partial<Support>)}
+            />
+          ))}
+        </fieldset>
+      )}
+      {support.type === "cylindrical" && (
+        <fieldset className="setup-components">
+          <legend>Directions of each face's cylinder</legend>
+          {cylindricalDirections.map((direction) => (
+            <DirectionField
+              key={direction}
+              direction={direction}
+              value={support[direction]}
+              onChange={(value) => set({ [direction]: value } as Partial<Support>)}
             />
           ))}
         </fieldset>

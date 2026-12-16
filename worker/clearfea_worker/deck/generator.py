@@ -18,6 +18,7 @@ from ..meshing.volume import VolumeMesh
 from ..spec.simulation_schema import (
     CentrifugalLoad,
     ConvectionLoad,
+    CylindricalSupport,
     ElasticSupport,
     ExpansionTable,
     FixedSupport,
@@ -42,6 +43,7 @@ from .constraints import (
     Hold,
     body_nodes,
     check_held,
+    cylinders,
     frictionless_normals,
     hold_frame,
     holds,
@@ -73,6 +75,7 @@ from .loads import (
     support_nodes,
 )
 from .loads.body import gravity_vector, rotation
+from .loads.cylindrical import DIRECTIONS, held_directions
 from .loads.heat import (
     FACE_LOAD_KINDS,
     check_face_heat_loads,
@@ -924,14 +927,15 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
         alpha = {} if thermal is None else expansions(spec, mesh)
 
     _check_nodes(mesh)
-    held = holds(spec, mesh)
+    fitted = cylinders(spec, mesh)  # each face's cylinder, fitted once a deck (ADR-291)
+    held = holds(spec, mesh, fitted)
     springs = _elastic_springs(spec, mesh)
     tie_list = ties(spec, mesh, node_frames(held))
     held_springs = [s for _, group in springs for s in group]
     if not modal:
         # A modal analysis finds the rigid-body modes of what nothing holds instead (ADR-070);
         # it is solved with SPOOLES, which handles the indefinite K - 1·M of a free body.
-        check_held(mesh, held, held_springs, body_groups(mesh, tie_list))
+        check_held(mesh, held, held_springs, body_groups(mesh, tie_list), fitted)
     fixed_only = only_fixed_supports(spec)
     normals = {} if fixed_only else frictionless_normals(spec, mesh)
 
@@ -973,6 +977,17 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
                         f"{axis} {_number(component.value)} {component.unit} = {_number(value)} m"
                     )
             line += _axes_note(spec, support) + ": " + ", ".join(given)
+        elif isinstance(support, CylindricalSupport):
+            held_now = held_directions(support)
+            line += ": " + ", ".join(
+                f"{name} {'fixed' if k in held_now else 'free'}"
+                for k, name in enumerate(DIRECTIONS)
+            )
+            line += "; axes " + "; ".join(
+                f"{tag}: point ({_vector(fitted[tag].point)}) m, direction "
+                f"({_vector(fitted[tag].axis)}), radius {_number(fitted[tag].radius)} m"
+                for tag in support.faces
+            )
         elif not isinstance(support, FixedSupport):
             line += "; normals " + "; ".join(
                 f"{tag}: ({_vector(normals[tag])})" for tag in support.faces
@@ -990,7 +1005,12 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
         for n, h in held.items()
         if not fixed_only and n not in fixed_nodes and (frame := hold_frame(h)).transformed
     }
-    if groups:
+    if groups and fitted:
+        # A cylindrical support holds each node in directions of its own (M21.2, ADR-291).
+        out.append("** Nodes held by prescribed displacements, frictionless and cylindrical")
+        out.append("** supports, grouped by how they are held; a *TRANSFORM gives a group its")
+        out.append("** own directions 1 to 3")
+    elif groups:
         out.append("** Nodes held by prescribed displacements and frictionless supports, grouped")
         out.append("** by how they are held; a *TRANSFORM gives a group its own directions 1 to 3")
     for k, (nodes, transform, _) in enumerate(groups):

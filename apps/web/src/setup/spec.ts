@@ -19,6 +19,7 @@ import {
   type CoordinateSystem,
   bodyLabels,
   bondKey,
+  cylindricalDirections,
   displacementAxes,
   followsTwiceMessages,
   hasBodyLoad,
@@ -70,7 +71,10 @@ import {
 import { toSi } from "../units/convert";
 import { controlsOf, freeNumber, hasGlobalSize, withoutControl } from "./meshControls";
 
-/** The types of support the setup offers (M1.5 fixed; M2.2 prescribed displacement, frictionless; M2.6 elastic). */
+/**
+ * The types of support the setup offers (M1.5 fixed; M2.2 prescribed displacement, frictionless;
+ * M2.6 elastic; M21.2 cylindrical).
+ */
 export type SupportType = Support["type"];
 
 /**
@@ -415,10 +419,14 @@ export function setupStatus(
           displacement: "Pick the faces or edges to move.",
           frictionless: "Pick the flat faces it holds.",
           elastic: "Pick the faces it supports.",
+          cylindrical: "Pick the cylindrical faces it holds.",
         }[s.type],
       );
     }
     if (s.type === "elastic" && s.stiffness === null) missing.push("Enter the foundation stiffness.");
+    if (s.type === "cylindrical" && cylindricalDirections.every((direction) => s[direction] === "free")) {
+      missing.push("Fix at least one direction; the radial, tangential and axial are all free.");
+    }
     if (s.type === "displacement") {
       for (const axis of displacementAxes) {
         if (s[axis] === null) missing.push(`Enter the ${axis} displacement or set it free.`);
@@ -692,7 +700,8 @@ export function addMaterial(spec: SimulationSpec, from?: IsotropicMaterial): { s
 
 /**
  * Adds a support of the given type. A prescribed displacement starts with every component
- * free, so the user gives a value only to the ones it holds.
+ * free, so the user gives a value only to the ones it holds; a cylindrical support starts
+ * holding the radial direction only, as SPEC 8.1 sets.
  */
 export function addSupport(
   spec: SimulationSpec,
@@ -708,7 +717,9 @@ export function addSupport(
         ? { ...base, type }
         : type === "elastic"
           ? { ...base, type, stiffness: null }
-          : { ...base, type: "fixed" };
+          : type === "cylindrical"
+            ? { ...base, type, radial: "fixed", tangential: "free", axial: "free" }
+            : { ...base, type: "fixed" };
   return { id: support.id, spec: { ...spec, supports: [...spec.supports, support] } };
 }
 

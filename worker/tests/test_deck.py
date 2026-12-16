@@ -39,7 +39,7 @@ from clearfea_worker.meshing.volume import (
 )
 from clearfea_worker.spec.simulation_schema import SimulationSpec
 
-from .deck_meshes import GMSH_EDGES, bonded_tets, two_tets
+from .deck_meshes import GMSH_EDGES, bonded_tets, ring_place, tet_ring, two_tets
 from .test_ties import bonded_spec
 
 FIXTURE = Path(__file__).resolve().parents[2] / "packages" / "spec" / "fixtures"
@@ -546,6 +546,36 @@ def two_body_loads_spec() -> dict:
     }
 
 
+def cylindrical_spec() -> dict:
+    """A half ring (tet_ring) under pressure on its bore, held radially on its outside by a
+    cylindrical support (M21.2, ADR-291), on a plane of symmetry and on its base."""
+    spec = fixture_spec()
+    spec["supports"] = [
+        {
+            "id": "outside",
+            "type": "cylindrical",
+            "name": "Outside",
+            "faces": [2],
+            "radial": "fixed",
+            "tangential": "free",
+            "axial": "free",
+        },
+        {"id": "sym", "type": "frictionless", "name": "Symmetry", "faces": [3, 4]},
+        {"id": "base", "type": "frictionless", "name": "Base", "faces": [5]},
+    ]
+    spec["loads"] = [spec["loads"][0] | {"faces": [1]}]
+    return spec
+
+
+def cylindrical_axial_spec() -> dict:
+    """cylindrical_spec with the outside held radially and along the axis, and nothing on the
+    base: the support holds the ring alone with the plane of symmetry."""
+    spec = cylindrical_spec()
+    spec["supports"][0] |= {"axial": "fixed"}
+    spec["supports"] = spec["supports"][:2]
+    return spec
+
+
 def turned(mesh: VolumeMesh, degrees: float = 30.0) -> VolumeMesh:
     """``mesh`` turned about the z axis, so faces 1 (x = 0) and 4 lean."""
     c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
@@ -763,6 +793,11 @@ SNAPSHOT_CASES = {
     "modal-c3d10": (modal_spec, lambda: two_tets(order=2)),
     "modal-held-c3d4": (modal_held_spec, lambda: two_tets(order=1)),
     "modal-free-bonded-c3d10": (modal_free_spec, lambda: bonded_tets(2)),
+    "cylindrical-c3d10": (cylindrical_spec, lambda: tet_ring((1, 2, 1))),
+    "cylindrical-turned-c3d10": (
+        cylindrical_axial_spec,
+        lambda: tet_ring((1, 2, 1), ring_place(turn=lambda p: (p[0], p[2], -p[1]))),
+    ),
 }
 
 

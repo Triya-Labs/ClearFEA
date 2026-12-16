@@ -53,8 +53,9 @@ from clearfea_worker.spec.simulation_schema import (
     SimulationSpec,
 )
 
-from .deck_meshes import HEX_SIDES, hex_and_tets, hex_block
+from .deck_meshes import HEX_SIDES, hex_and_tets, hex_block, ring_place
 from .test_deck import (
+    cylindrical_spec,
     edge_supports_spec,
     elastic_spec,
     fixture_spec,
@@ -552,6 +553,12 @@ HEX_SNAPSHOTS = {
     "hex-elastic-c3d20r": (elastic_spec, lambda: hex_block(), {}),
     "hex-modal-c3d20r": (modal_spec, lambda: hex_block(), {}),
     "hex-and-tet-c3d20r-c3d10": (mixed_spec, hex_and_tets, {}),
+    # A half ring of hexahedra held radially on its outside (M21.2, ADR-291).
+    "hex-cylindrical-c3d20r": (
+        cylindrical_spec,
+        lambda: hex_block((1, 2, 1), (1.0, 1.0, 1.0), ring_place()),
+        {},
+    ),
 }
 
 

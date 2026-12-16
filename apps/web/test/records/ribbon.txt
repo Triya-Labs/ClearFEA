@@ -343,7 +343,7 @@ workspace Model
       command "Frictionless" | tooltip "Frictionless support on the faces selected in the viewer" | icon lucide-arrow-right-left
       command "Symmetry" | tooltip "Symmetry. Not available yet." | icon lucide-flip-horizontal2 lucide-flip-horizontal-2 | greyed
       command "Elastic support" | tooltip "Elastic support on the faces selected in the viewer" | icon lucide-waves
-      command "Cylindrical" | tooltip "Cylindrical. Not available yet." | icon lucide-cylinder | greyed
+      command "Cylindrical" | tooltip "Cylindrical support on the faces selected in the viewer" | icon lucide-cylinder
       command "Remote displacement" | tooltip "Remote displacement. Planned: rest of nonlinear." | icon lucide-anchor | greyed | tag "planned"
   tab Loads
     group "Structural" (named "Structural commands")
@@ -591,7 +591,7 @@ workspace Model
       command "Frictionless" | tooltip "Frictionless support on the faces selected in the viewer" | icon lucide-arrow-right-left
       command "Symmetry" | tooltip "Symmetry. Not available yet." | icon lucide-flip-horizontal2 lucide-flip-horizontal-2 | greyed
       command "Elastic support" | tooltip "Elastic support on the faces selected in the viewer" | icon lucide-waves
-      command "Cylindrical" | tooltip "Cylindrical. Not available yet." | icon lucide-cylinder | greyed
+      command "Cylindrical" | tooltip "Cylindrical support on the faces selected in the viewer" | icon lucide-cylinder
       command "Remote displacement" | tooltip "Remote displacement. Planned: rest of nonlinear." | icon lucide-anchor | greyed | tag "planned"
   tab Loads
     group "Structural" (named "Structural commands")
@@ -1071,7 +1071,7 @@ workspace Model
       command "Frictionless" | tooltip "Frictionless support on the faces selected in the viewer" | icon lucide-arrow-right-left
       command "Symmetry" | tooltip "Symmetry. Not available yet." | icon lucide-flip-horizontal2 lucide-flip-horizontal-2 | greyed
       command "Elastic support" | tooltip "Elastic support on the faces selected in the viewer" | icon lucide-waves
-      command "Cylindrical" | tooltip "Cylindrical. Not available yet." | icon lucide-cylinder | greyed
+      command "Cylindrical" | tooltip "Cylindrical support on the faces selected in the viewer" | icon lucide-cylinder
       command "Remote displacement" | tooltip "Remote displacement. Planned: rest of nonlinear." | icon lucide-anchor | greyed | tag "planned"
   tab Loads
     group "Structural" (named "Structural commands")
@@ -1325,7 +1325,7 @@ workspace Model
       command "Frictionless" | tooltip "Frictionless support on the faces selected in the viewer" | icon lucide-arrow-right-left
       command "Symmetry" | tooltip "Symmetry. Not available yet." | icon lucide-flip-horizontal2 lucide-flip-horizontal-2 | greyed
       command "Elastic support" | tooltip "Elastic support on the faces selected in the viewer" | icon lucide-waves
-      command "Cylindrical" | tooltip "Cylindrical. Not available yet." | icon lucide-cylinder | greyed
+      command "Cylindrical" | tooltip "Cylindrical support on the faces selected in the viewer" | icon lucide-cylinder
       command "Remote displacement" | tooltip "Remote displacement. Planned: rest of nonlinear." | icon lucide-anchor | greyed | tag "planned"
   tab Loads
     note "A modal analysis takes no loads: it finds the natural frequencies as held."
