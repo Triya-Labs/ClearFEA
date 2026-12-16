@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "analysis": "linear_static",
+  "geometryId": null,
+  "bodies": [{ "tag": 1, "material": "steel" }],
+  "materials": [
+    {
+      "id": "steel",
+      "name": "Steel (NAFEMS LE1 values)",
+      "model": "isotropic_elastic",
+      "youngsModulus": { "value": 210, "unit": "GPa" },
+      "poissonsRatio": 0.3
+    }
+  ],
+  "supports": [
+    {
+      "id": "edge-ab",
+      "type": "frictionless",
+      "name": "Edge AB, ux = 0 (symmetry)",
+      "faces": ["x0"]
+    },
+    {
+      "id": "edge-cd",
+      "type": "frictionless",
+      "name": "Edge CD, uy = 0 (symmetry)",
+      "faces": ["y0"]
+    },
+    {
+      "id": "mid-plane",
+      "type": "frictionless",
+      "name": "Mid-plane of the thickness (symmetry)",
+      "faces": ["mid"]
+    }
+  ],
+  "loads": [
+    {
+      "id": "outward",
+      "type": "pressure",
+      "name": "Outward pressure on edge BC",
+      "faces": ["outside"],
+      "magnitude": { "value": -100, "unit": "bar" }
+    }
+  ],
+  "mesh": {
+    "size": { "value": 100, "unit": "mm" },
+    "order": 2,
+    "local": [
+      {
+        "id": "hole",
+        "name": "Hole",
+        "scope": "faces",
+        "tags": ["hole"],
+        "size": { "value": 25, "unit": "mm" }
+      }
+    ]
+  }
+}

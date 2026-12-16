@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-41: NAFEMS T1, a membrane whose round hot spot expands against the rest of it, modelled in
+# plane strain with the benchmark's values turned into their plane strain equivalents
+# (reference.md). Reference value, the model's choices and the convergence table: reference.md.
+id: V-41
+title: NAFEMS T1, membrane with a hot spot
+analysis: linear_static
+features: [uniform temperature change, bonded interface, multi-body, material per body, frictionless support, mesh region, published benchmark, mixed input units]
+geometry:
+  unit: mm
+# Each face by its bounding box, in the geometry's unit. The hot spot's curved face and the hole
+# it fills in the plate have the same box and are not named: the import bonds them.
+faces:
+  spot-x0: { min: [0, 0, 0], max: [0, 1, 1] }
+  spot-y0: { min: [0, 0, 0], max: [1, 0, 1] }
+  spot-bottom: { min: [0, 0, 0], max: [1, 1, 0] }
+  spot-top: { min: [0, 0, 1], max: [1, 1, 1] }
+  plate-x0: { min: [0, 1, 0], max: [0, 10, 1] }
+  plate-y0: { min: [1, 0, 0], max: [10, 0, 1] }
+  plate-bottom: { min: [0, 0, 0], max: [10, 10, 0] }
+  plate-top: { min: [0, 0, 1], max: [10, 10, 1] }
+mesh:
+  coarse: { value: 1, unit: mm }
+  full: { value: 0.5, unit: mm }
+  # The size in the sphere around the hot spot per tier, replacing the one in spec.json.
+  regions:
+    around-spot:
+      coarse: { value: 0.1, unit: mm }
+      full: { value: 0.05, unit: mm }
+# The meshes of the convergence table (reference.md), coarsest first:
+# python -m harness.convergence V-41.
+convergence:
+  - { size: { value: 1, unit: mm }, regions: { around-spot: { value: 0.2, unit: mm } } }
+  - { size: { value: 1, unit: mm }, regions: { around-spot: { value: 0.1, unit: mm } } }
+  - { size: { value: 0.7, unit: mm }, regions: { around-spot: { value: 0.07, unit: mm } } }
+  - { size: { value: 0.5, unit: mm }, regions: { around-spot: { value: 0.05, unit: mm } } }
+checks:
+  - name: Hoop stress σyy at point D, just outside the hot spot (NAFEMS target 50 MPa)
+    quantity: stress.yy
+    face: plate-y0
+    # The line across the slab through point D, on the plate's side of the hot spot's edge.
+    box: { min: [1, 0, 0], max: [1, 0, 1] }
+    reference: { value: 50, unit: MPa }
+    tolerance: { coarse: 0.02, full: 0.01 }

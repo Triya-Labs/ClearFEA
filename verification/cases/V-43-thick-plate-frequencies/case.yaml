@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# V-43: NAFEMS FV52, the bending modes of a thick simply supported square plate. The model is the
+# half of the plate above its mid-plane, held so that only the plate's bending motions are left
+# (the mid-plane stays flat in its own plane), with the sides held as the benchmark's plate theory
+# holds them; V-44 has the plate's in-plane modes. Reference values, why the plate is cut in half,
+# tolerances and the convergence table: reference.md.
+id: V-43
+title: NAFEMS FV52, thick square plate bending modes
+analysis: modal
+features: [modal analysis, prescribed displacement, symmetry, density, published benchmark, mixed input units]
+geometry:
+  unit: m
+# Each face by its bounding box, in the geometry's unit: the mid-plane and the four side faces.
+faces:
+  mid: { min: [0, 0, 0], max: [10, 10, 0] }
+  side-x0: { min: [0, 0, 0], max: [0, 10, 0.5] }
+  side-x10: { min: [10, 0, 0], max: [10, 10, 0.5] }
+  side-y0: { min: [0, 0, 0], max: [10, 0, 0.5] }
+  side-y10: { min: [0, 10, 0], max: [10, 10, 0.5] }
+mesh:
+  coarse: { value: 0.5, unit: m }
+  full: { value: 0.25, unit: m }
+# The meshes of the convergence table (reference.md), coarsest first:
+# python -m harness.convergence V-43.
+convergence:
+  - { size: { value: 1, unit: m } }
+  - { size: { value: 0.5, unit: m } }
+  - { size: { value: 0.25, unit: m } }
+  - { size: { value: 0.15, unit: m } }
+# The model's modes 1 to 4 are the benchmark's modes 4 to 7. Tolerances: reference.md.
+checks:
+  - name: Mode 1, benchmark's mode 4 (NAFEMS 45.897 Hz)
+    quantity: frequency
+    mode: 1
+    reference: { value: 45.897, unit: Hz }
+    tolerance: { coarse: 0.01, full: 0.01 }
+  - name: Mode 2, benchmark's mode 5 (NAFEMS 109.44 Hz)
+    quantity: frequency
+    mode: 2
+    reference: { value: 109.44, unit: Hz }
+    tolerance: { coarse: 0.01, full: 0.01 }
+  - name: Mode 3, benchmark's mode 6 (NAFEMS 109.44 Hz)
+    quantity: frequency
+    mode: 3
+    reference: { value: 109.44, unit: Hz }
+    tolerance: { coarse: 0.01, full: 0.01 }
+  - name: Mode 4, benchmark's mode 7 (NAFEMS 167.89 Hz)
+    quantity: frequency
+    mode: 4
+    reference: { value: 167.89, unit: Hz }
+    tolerance: { coarse: 0.01, full: 0.01 }
