@@ -39,12 +39,17 @@ def _gmsh_measure(gmsh: Any, dim: int, tag: int, zero: float) -> tuple[float, li
     return mass, [float(v) for v in gmsh.model.occ.getCenterOfMass(dim, tag)]
 
 
-def _kernel_measure(sub: Any, dim: int, zero: float) -> tuple[float, list[float]]:
+def _kernel_measure(sub: Any, dim: int, zero: float, pole: float) -> tuple[float, list[float]]:
+    """(size, centre) of a kernel entity. An edge of length at or below `zero` has no extent and is centred on its
+    vertex, and so has an edge the kernel calls degenerated (a pole edge) at or below `pole`, the round-off of the
+    comparison. A degenerated edge longer than that is measured by its curve on its face, as gmsh measures it (M20.45):
+    the STEP reader closes a gap in a face's boundary next to a near-singular point of its surface with such an edge,
+    which has no length in space but whose curve on the face runs across the gap."""
     if dim == 0:
         p = K.BRep_Tool.Pnt_s(K.as_vertex(sub))
         return 0.0, [p.X(), p.Y(), p.Z()]
     mp = shapes.mass_properties(sub, dim)
-    if dim == 1 and (mp["mass"] <= zero or K.BRep_Tool.Degenerated_s(K.as_edge(sub))):
+    if dim == 1 and (mp["mass"] <= zero or (mp["mass"] <= pole and K.BRep_Tool.Degenerated_s(K.as_edge(sub)))):
         p = K.BRep_Tool.Pnt_s(K.as_vertex(shapes.subshapes(sub, "vertex")[0]))
         return 0.0, [p.X(), p.Y(), p.Z()]
     return mp["mass"], mp["centroid"]
@@ -129,7 +134,7 @@ def to_gmsh(shape: Any, verify: tuple[str, ...] = ("body", "face", "edge", "vert
         for k, (sub, tag) in enumerate(zip(subs[kind], tags[kind]), start=1):
             # a length / area / volume below 1e-12 of the model's is round-off around zero (a pole edge)
             zero = 1e-12 * diag ** dim
-            km, kc = _kernel_measure(sub, dim, zero)
+            km, kc = _kernel_measure(sub, dim, zero, rtol * diag)
             gm, gc = _gmsh_measure(gmsh, dim, tag, zero)
             if dim == 1 and km == 0.0 and gm <= rtol * diag:
                 # a pole edge the kernel calls degenerated, which gmsh's OpenCASCADE can measure as round-off above

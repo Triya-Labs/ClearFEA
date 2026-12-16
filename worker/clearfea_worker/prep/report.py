@@ -19,7 +19,7 @@ Pure: no Gmsh, no engine import. Every length, area and volume is in metres, as 
 report is (the import asks the engine for metres, ADR-215).
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -113,6 +113,14 @@ class KernelFacts:
     #: kernel did not read. An import that would leave one out is refused.
     solids_declared: int = 0
     solids_unread: int = 0
+    #: At an import (M20.45, ADR-281): the gaps OpenCASCADE's reader closed in the boundaries
+    #: of the faces of the solids (`kernel_facts.gaps`): how many, the widest (metres), the
+    #: point it closes at (metres) and the widest as a share of the model's size. An import
+    #: refuses one wider than `kernel_facts.GAP_LIMIT` and notes the others.
+    gaps: int = 0
+    gap: float = 0.0
+    gap_at: tuple[float, float, float] | None = None
+    gap_share: float = 0.0
 
 
 def options_on(options: HealingOptions) -> bool:
@@ -435,7 +443,7 @@ def _threshold(report: Row) -> float:
     return _fraction(report) * float(report["diagonal"])
 
 
-def _small_edges(report: Row) -> CheckRow:
+def _small_edges(report: Row, edges: Collection[int] | None) -> CheckRow:
     items = [
         _item(
             f"Edge {int(row['tag'])} is shorter than the small-edge length: it forces tiny "
@@ -444,6 +452,7 @@ def _small_edges(report: Row) -> CheckRow:
             value=float(row["value"]),
         )
         for row in _small(report, ("short_edge",))
+        if edges is None or int(row["tag"]) in edges
     ]
     return _row(
         "small_edges",
@@ -480,13 +489,20 @@ def _small_faces(report: Row) -> CheckRow:
 
 
 def _tolerance(facts: KernelFacts) -> CheckRow:
+    closed = (
+        f" The file's faces did not quite close at {_plural(facts.gaps, 'point')}: the STEP "
+        f"reader closed the gaps, the widest {facts.gap_share * 100:.2g} % of the model's size, "
+        "and widened the tolerance there to cover them."
+        if facts.gaps
+        else ""
+    )
     return _row(
         "tolerance",
         [],
         value=facts.tolerance,
         note=(
             "The largest tolerance stored in the model. An element smaller than it may not mesh "
-            "the face it lies on."
+            "the face it lies on." + closed
         ),
     )
 
@@ -568,12 +584,19 @@ def _validation(facts: KernelFacts) -> CheckRow:
 
 
 def check_report(
-    report: Row, facts: KernelFacts, healing: Healing, *, own_tags: bool = False
+    report: Row,
+    facts: KernelFacts,
+    healing: Healing,
+    *,
+    own_tags: bool = False,
+    edges: Collection[int] | None = None,
 ) -> CheckReport:
     """The eight checks of SPEC 3.2 for the engine's ``report`` of an import.
 
     ``own_tags``: the report is of a prepared model (M20.3b), which the engine read with every
-    index equal to the model's tag, whatever healing did before it was written.
+    index equal to the model's tag, whatever healing did before it was written. ``edges``: the
+    tags of the edges the model's topology holds; a short edge it leaves out, one with which the
+    STEP reader closed a gap in a face's boundary (M20.45, ADR-281), is not named.
     """
     model = model_of(report, healing)
     if own_tags:
@@ -581,7 +604,7 @@ def check_report(
     rows = [
         _invalid_shape(report, model),
         _open_sheet(report, facts, healing, model),
-        _small_edges(report),
+        _small_edges(report, edges),
         _small_faces(report),
         _tolerance(facts),
         _interferences(report),

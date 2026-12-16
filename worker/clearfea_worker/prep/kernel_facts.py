@@ -33,18 +33,36 @@ Faces in no solid (M20.38, ADR-268) are told apart on every reading (`loose_kind
 surfaces beside solids that were all read whole, which the check notes as left out at import,
 from faces that may be a body of the file (a solid whose shell came out open, a shell that
 closes a volume), which still block until the user leaves them out (ADR-243).
+
+Gaps the reader closed (M20.45, ADR-281): where a face's boundary in the file does not close,
+next to a point at which its surface narrows to nothing (a sphere's pole, a spline surface with
+a side drawn together), OpenCASCADE's reader closes it with a degenerated edge, an edge of no
+length in space whose curve on the face still runs across the gap, and widens its vertex's
+tolerance to cover it. At an import (``whole``) each such edge of a face of a solid is measured
+by how far its curve on the face reaches from its vertex (`gaps`): an import refuses a gap
+wider than `GAP_LIMIT` of the model's size, and notes a smaller one beside the model's
+tolerance.
 """
 
 import math
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import handover
 from .report import VALIDATION_LIMIT, KernelFacts, ValidationFinding
 
 #: The gap, in the kernel's millimetres, across which faces in no solid are sewn to see whether
 #: they close a volume together (`loose_kind`): the gap the import's check looks for
 #: (`importing.ENGINE_GAP_MM`). A wider gap only keeps more of them blocking, as before M20.38.
 SEWING_MM = 0.1
+
+#: The widest gap the reader may have closed in a face's boundary (`gaps`), as a share of the
+#: model's size, the diagonal of its box (M20.45, ADR-281): SPEC 3.2's small-edge line, 0.1 %.
+#: A wider gap refuses the import: the faces there are not the body's surface the file means.
+GAP_LIMIT = 1e-3
+#: How many points along a degenerated edge's curve on its face are measured (`gaps`).
+GAP_POINTS = 64
 
 #: Text that a STEP file declaring validation properties holds (ISO 10303 recommended practice:
 #: PROPERTY_DEFINITION('geometric validation property', ...)).
@@ -83,6 +101,75 @@ def _faces_in_no_solid(shape: Any) -> list[Any]:
 
 def _loose_faces(shape: Any) -> int:
     return len(_faces_in_no_solid(shape))
+
+
+@dataclass(frozen=True)
+class Gaps:
+    """The gaps the reader closed in the boundaries of the faces of the solids (`gaps`), in the
+    kernel's millimetres: how many reach farther than the hand-over's round-off, the widest,
+    the point it closes at (the edge's vertex) and the model's size."""
+
+    count: int = 0
+    widest: float = 0.0
+    at: tuple[float, float, float] | None = None
+    size: float = 0.0
+
+
+def gaps(shape: Any) -> Gaps:
+    """Every degenerated edge of a face of a solid whose curve on that face reaches from the
+    edge's vertex farther than the hand-over's round-off of the model's size (`handover.RTOL`):
+    a gap in the face's boundary that OpenCASCADE's reader closed (M20.45, ADR-281). The reach
+    is the largest distance from the vertex of `GAP_POINTS` + 1 points of the curve's image on
+    the surface; the widest gap and its vertex are kept. A model with no degenerated edge,
+    nearly every one, is read once and given no more."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Curve2d, BRepAdaptor_Surface
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from OCP.TopExp import TopExp
+
+    from mesh0_mesher.geometry_kernel import _ocp as K
+    from mesh0_mesher.geometry_kernel import shapes
+
+    degenerated = [
+        K.as_edge(e)
+        for e in shapes.subshapes(shape, "edge")
+        if BRep_Tool.Degenerated_s(K.as_edge(e))
+    ]
+    if not degenerated:
+        return Gaps()
+    box = shapes.bbox(shape)
+    size = math.dist(box[:3], box[3:])
+    in_solids = K.shape_map()
+    for solid in shapes.subshapes(shape, "body"):
+        for face in shapes.subshapes(solid, "face"):
+            in_solids.Add(face)
+    faces_of = K.ancestor_map()
+    TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, faces_of)
+    count, widest, at = 0, 0.0, None
+    for edge in degenerated:
+        vertices = shapes.subshapes(edge, "vertex")
+        if not vertices or not faces_of.Contains(edge):
+            continue
+        p = BRep_Tool.Pnt_s(K.as_vertex(vertices[0]))
+        vertex = (p.X(), p.Y(), p.Z())
+        reach = 0.0
+        for face in faces_of.FindFromKey(edge):
+            if not in_solids.Contains(face):
+                continue
+            face = K.as_face(face)
+            curve = BRepAdaptor_Curve2d(edge, face)
+            surface = BRepAdaptor_Surface(face)
+            a, b = curve.FirstParameter(), curve.LastParameter()
+            for i in range(GAP_POINTS + 1):
+                uv = curve.Value(a + (b - a) * i / GAP_POINTS)
+                q = surface.Value(uv.X(), uv.Y())
+                reach = max(reach, math.dist(vertex, (q.X(), q.Y(), q.Z())))
+        if reach <= handover.RTOL * size:
+            continue
+        count += 1
+        if reach > widest:
+            widest, at = reach, vertex
+    return Gaps(count=count, widest=widest, at=at, size=size)
 
 
 def _properties(shape: Any) -> tuple[float, float, tuple[float, float, float], float]:
@@ -370,7 +457,8 @@ def read(
     to the model's metres. ``changed``: a prepare job's recipe changed the model after the file
     was read (M20.3b), so the validation properties are not compared with it. ``loose_left_out``:
     its recipe leaves the file's loose faces out (M20.22, ADR-243). ``whole``: an import's
-    reading, which also counts the solids the file declares and those not read (M20.33). Faces
+    reading, which also counts the solids the file declares and those not read (M20.33) and
+    measures the gaps the reader closed in the faces' boundaries (M20.45). Faces
     in no solid are told apart on every reading (``loose_kind``, M20.38), so that a preparation
     leaves out at import what its geometry's import did."""
     from mesh0_mesher.geometry_kernel import shapes
@@ -394,6 +482,7 @@ def read(
     # faces in no solid are told apart by it (M20.38).
     text = _text(path) if whole or loose else ""
     solids, unread = unread_solids(path, shape, reader, text) if whole else (0, 0)
+    found = gaps(shape) if whole else Gaps()
     return KernelFacts(
         tolerance=_tolerance(shape) * scale,
         loose_faces=loose,
@@ -404,4 +493,8 @@ def read(
         changed=changed,
         loose_left_out=loose_left_out,
         loose_kind=loose_kind(shape, text) if loose else "",
+        gaps=found.count,
+        gap=found.widest * scale,
+        gap_at=tuple(c * scale for c in found.at) if found.at else None,  # type: ignore[arg-type]
+        gap_share=found.widest / found.size if found.size > 0 else 0.0,
     )
