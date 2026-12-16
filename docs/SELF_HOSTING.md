@@ -139,7 +139,7 @@ How long a run takes depends on the mesh. As a guide from the benchmark on the d
 | Settings and secrets | `apps/api/.dev.vars` |
 | Storage settings (free allowance, raw-output retention) | rows of the `settings` table in the database |
 
-Back up by stopping `make dev` and copying `apps/api/.wrangler/state/` (and `.dev.vars`). Restore by putting the copy back. To start again with nothing, stop `make dev` and delete `apps/api/.wrangler/state/`; the next `make dev` creates an empty database and the two test users.
+Back up by stopping `make dev` and copying `apps/api/.wrangler/state/` (and `.dev.vars`). Restore by putting the copy back. A deployed server backs its database up by itself every night ([DEPLOYMENT.md](DEPLOYMENT.md) section 7.8). To start again with nothing, stop `make dev` and delete `apps/api/.wrangler/state/`; the next `make dev` creates an empty database and the two test users.
 
 Raw solver output (`.frd`, `.dat`) of a run that is not pinned is removed 14 days after the run; everything you need to look at and report a run is kept. `make dev` runs this clean-up at start and every hour (ADR-086). To keep raw output longer, pin the run in its panel, or change the retention:
 

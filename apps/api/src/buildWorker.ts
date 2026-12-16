@@ -14,6 +14,7 @@
 // follow the `visitorExamples` capability (M19.7a, ADR-182, session/visitor.ts).
 import type { Capabilities, HealthResponse, LoadResponse } from "@clearfea/spec";
 import { Hono } from "hono";
+import { DATABASE_EXPORT, exportDatabase } from "./db/backups";
 import { recordSilentHosts } from "./db/events";
 import { probeDatabase, probeStorage } from "./db/health";
 import { HOST_SILENT_SECONDS } from "./db/hosts";
@@ -170,6 +171,23 @@ const EVERY_MINUTE = "* * * * *";
 /** The cron trigger of the daily sweep (wrangler.jsonc). */
 const DAILY = "0 3 * * *";
 
+/** The nightly export, with what it did logged; what it throws is logged and thrown on (M24.8). */
+async function nightlyExport(controller: ScheduledController, env: Env): Promise<void> {
+  const at = new Date(controller.scheduledTime);
+  try {
+    const summary = await exportDatabase(env.DB, env.FILES, at, { commit: env.CLEARFEA_COMMIT });
+    console.log(
+      `Exported the database to ${summary.key}: ${summary.tables} tables, ${summary.rows} rows, ${summary.bytes} bytes; removed ${summary.removed} older exports.`,
+    );
+  } catch (error) {
+    console.error(
+      "The nightly export of the database failed; the earlier exports are kept. See docs/DEPLOYMENT.md section 7.8.",
+      error,
+    );
+    throw error;
+  }
+}
+
 /**
  * The cron triggers in wrangler.jsonc. On every trigger, first: give a record that code from
  * before migration 0042 made its owner's space (M19.4b, db/spaces.ts); a repair that throws is
@@ -224,13 +242,22 @@ async function sweeps(controller: ScheduledController, env: Env, seam: Seam): Pr
  * own tasks whose cron is the trigger that fired (`ExtraRoutes.scheduled`, SPEC 17.14), each
  * with what it throws caught and logged so that one cannot stop the next. A trigger that only a
  * server's own task names (its deploy configuration adds it) runs that task alone, not the
- * daily sweep that any other unknown trigger runs.
+ * daily sweep that any other unknown trigger runs. The nightly export's trigger runs the export
+ * alone (M24.8), then any task of the server's own on it; an export that failed is thrown on
+ * after them, so that the trigger's run shows as failed in Cloudflare's dashboard.
  */
 function scheduledWith(ext: Extensions): WorkerHandlers["scheduled"] {
   return async (controller, env, ctx) => {
     const seam: Seam = { ext, waitUntil: ctx === undefined ? null : (work) => ctx.waitUntil(work) };
     const tasks = ext.routes.scheduled.filter((task) => task.cron === controller.cron);
-    if (tasks.length === 0 || controller.cron === EVERY_MINUTE || controller.cron === DAILY) {
+    let exportFailed: { error: unknown } | null = null;
+    if (controller.cron === DATABASE_EXPORT) {
+      try {
+        await nightlyExport(controller, env);
+      } catch (error) {
+        exportFailed = { error };
+      }
+    } else if (tasks.length === 0 || controller.cron === EVERY_MINUTE || controller.cron === DAILY) {
       await sweeps(controller, env, seam);
     }
     const at = new Date(controller.scheduledTime);
@@ -241,6 +268,7 @@ function scheduledWith(ext: Extensions): WorkerHandlers["scheduled"] {
         console.error(`An extension's scheduled task for "${task.cron}" threw; the others still run.`, error);
       }
     }
+    if (exportFailed !== null) throw exportFailed.error;
   };
 }
 
