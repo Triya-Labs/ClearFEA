@@ -145,8 +145,12 @@ export interface MeshCounts {
   elements: number;
   /** Every node. */
   nodes: number;
-  /** Its 20-node hexahedra and the nodes of the bodies they fill; absent or null for a mesh of tetrahedra. */
-  hexahedra?: { elements: number; nodes: number } | null;
+  /**
+   * Its 20-node hexahedra and the nodes of the bodies they fill; absent or null for a mesh of
+   * tetrahedra. `recorded` is false for a mesh made before M20.50 whose record does not say which
+   * nodes are the hexahedra's, so that every node is counted as theirs.
+   */
+  hexahedra?: { elements: number; nodes: number; recorded?: boolean } | null;
 }
 
 /**
@@ -164,10 +168,11 @@ export function meshCounts(mesh: {
   const counts: MeshCounts = { order: mesh.order, elements: mesh.elementCount, nodes: mesh.nodeCount };
   if (hexahedral.length === 0) return counts;
   const elements = hexahedral.reduce((sum, body) => sum + body.elements, 0);
-  const nodes = hexahedral.every((body) => body.nodes !== undefined)
+  const recorded = hexahedral.every((body) => body.nodes !== undefined);
+  const nodes = recorded
     ? Math.min(hexahedral.reduce((sum, body) => sum + (body.nodes ?? 0), 0), mesh.nodeCount)
     : mesh.nodeCount;
-  return { ...counts, hexahedra: { elements, nodes } };
+  return { ...counts, hexahedra: { elements, nodes, ...(recorded ? {} : { recorded: false }) } };
 }
 
 /** A mesh's nodes as the estimate takes them. */
@@ -381,11 +386,19 @@ export function elementLimitProblem(
     const weight = hexahedralNodeWeightText(solver, kind, estimator);
     // A count made with a measured weight, so given to the thousand above: never at or under the limit.
     const about = Math.ceil(counted / 1000) * 1000;
+    // A mixed mesh made before M20.50 has every node counted as a hexahedron's, its tetrahedra's
+    // too (meshCounts): the safe side, which meshing again makes exact.
+    const unrecorded = mesh.hexahedra?.recorded === false && tetrahedra > 0;
+    const before = unrecorded
+      ? ` The mesh was made before each body's nodes were recorded, so all its ${count(mesh.nodes)} nodes are ` +
+        "counted as a hexahedron's; generating it again counts it exactly."
+      : "";
+    const what = unrecorded ? "Generate the mesh again or make it coarser" : "Make the mesh coarser";
     return (
       `The mesh has ${count(hexahedra)} 20-node hexahedra${also}. A node of a hexahedron needs about ${weight} ` +
       `times the solver memory of a node of a tetrahedron, so for ${SOLVER_LABELS[solver]} the mesh counts as about ` +
       `${count(about)} ${ORDER_WORDS[order]} elements, more than the ${count(limit)} it can solve${modal} on a ` +
-      `${limitMemoryText(estimator)} machine. Make the mesh coarser${choose}.`
+      `${limitMemoryText(estimator)} machine.${before} ${what}${choose}.`
     );
   }
   return (

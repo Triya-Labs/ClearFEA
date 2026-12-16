@@ -223,12 +223,42 @@ describe("a mesh with 20-node hexahedra (M20.50, ADR-292)", () => {
       nodes: 11_000,
     });
     // Made before M20.50: no nodes per body, so all 30,000 are counted as hexahedral.
-    expect(stored([body(1, "C3D20", 2000), body(2, "C3D10", 7000)]).hexahedra).toEqual({ elements: 2000, nodes: 30_000 });
+    expect(stored([body(1, "C3D20", 2000), body(2, "C3D10", 7000)]).hexahedra).toEqual({
+      elements: 2000,
+      nodes: 30_000,
+      recorded: false,
+    });
     expect(meshNodes(stored([body(1, "C3D20", 2000, 11_000), body(2, "C3D10", 7000, 19_000)]))).toEqual({
       nodes: 30_000,
       hexahedralNodes: 11_000,
     });
     expect(meshNodes(tets(2, 100))).toEqual({ nodes: 200, hexahedralNodes: 0 });
+  });
+
+  it("tells a mixed mesh made before each body's nodes were recorded to generate it again", () => {
+    // The mixed block at 3 mm (hexsteps.json): 6.16 GiB with PaStiX, within its limit counted by
+    // its bodies' nodes; counted with every node as a hexahedron's, as its older record must be, over it.
+    const bodies = (nodes: boolean) => [
+      { tag: 1, element: "C3D20" as const, elements: 9537, ...(nodes ? { nodes: 42_516 } : {}) },
+      { tag: 2, element: "C3D10" as const, elements: 45_608, ...(nodes ? { nodes: 67_215 } : {}) },
+    ];
+    const stored = (nodes: boolean) =>
+      meshCounts({ order: 2, elementCount: 55_145, nodeCount: 109_731, quality: { bodies: bodies(nodes) } });
+    expect(elementLimitProblem("pastix", stored(true))).toBeNull();
+    const older = elementLimitProblem("pastix", stored(false));
+    expect(older).toContain(
+      "The mesh was made before each body's nodes were recorded, so all its 109,731 nodes are counted as a hexahedron's; generating it again counts it exactly. Generate the mesh again or make it coarser, or choose a solver that takes it:",
+    );
+    // A mesh of hexahedra alone is counted exactly either way, and says nothing of it.
+    const swept = (nodes: boolean) =>
+      meshCounts({
+        order: 2,
+        elementCount: 46_575,
+        nodeCount: 198_812,
+        quality: { bodies: [{ tag: 1, element: "C3D20" as const, elements: 46_575, ...(nodes ? { nodes: 198_812 } : {}) }] },
+      });
+    expect(elementLimitProblem("pastix", swept(false))).toBe(elementLimitProblem("pastix", swept(true)));
+    expect(elementLimitProblem("pastix", swept(false))).toContain("Make the mesh coarser, or choose");
   });
 
   it("estimates memory with the memory weight and time with the time weight", () => {
