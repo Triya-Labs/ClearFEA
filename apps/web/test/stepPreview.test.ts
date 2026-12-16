@@ -60,4 +60,53 @@ describe("the STEP preview", () => {
     );
     expect(unit("#1=(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.));")).toBe("none");
   });
+
+  // M20.48, ADR-287: the import job's names and its reading of a file's contexts.
+  const MM = "#11=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));";
+  const INCH =
+    "#16=(CONVERSION_BASED_UNIT('INCH',#17)LENGTH_UNIT()NAMED_UNIT(#18));\n" +
+    "#17=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#19);\n#19=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));";
+  const context = (id: number, unit: number) =>
+    `#${id}=(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNIT_ASSIGNED_CONTEXT((#${unit}))REPRESENTATION_CONTEXT('Context #${id}','3D'));`;
+  const file = (...lines: string[]) => headerUnit(`DATA;\n${lines.join("\n")}\nENDSEC;`);
+
+  it("knows the millimetre, the centimetre and the metre by their names", () => {
+    const named = (name: string) =>
+      file(context(10, 11), `#11=(CONVERSION_BASED_UNIT('${name}',#12)LENGTH_UNIT()NAMED_UNIT(#13));`);
+    expect(named("MILLIMETRE")).toBe("mm");
+    expect(named("mm")).toBe("mm");
+    expect(named("Centimeter")).toBe("cm");
+    expect(named("METRE")).toBe("m");
+    expect(named("THOU")).toBe("'THOU'");
+  });
+
+  it("reads an inch defined in millimetres as one unit", () => {
+    // Before M20.48 the millimetre the inch is defined by made it "several".
+    expect(file(context(15, 16), INCH)).toBe("in");
+  });
+
+  it("reads the unit of the contexts the bodies use", () => {
+    const solid = "#40=MANIFOLD_SOLID_BREP('',#41);\n#60=AXIS2_PLACEMENT_3D('',#61,$,$);";
+    const both = [context(10, 11), MM, context(15, 16), INCH, solid];
+    // A context nothing uses, even beside a name that reads like a reference to it.
+    expect(file(...both, "#1=PRODUCT('part #15','',$,(#2));", "#50=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#40,#60),#10);")).toBe("mm");
+    // A top representation in inches holding a placement, the body's in millimetres.
+    expect(
+      file(...both, "#50=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#40,#60),#10);", "#70=SHAPE_REPRESENTATION('',(#60),#15);"),
+    ).toBe("mm");
+    expect(
+      file(...both, "#50=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#40,#60),#15);", "#70=SHAPE_REPRESENTATION('',(#60),#10);"),
+    ).toBe("in");
+    // Bodies in two units: no one unit.
+    expect(
+      file(
+        ...both,
+        "#41=BREP_WITH_VOIDS('',#42,(#43));",
+        "#50=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#40,#60),#10);",
+        "#51=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41,#60),#15);",
+      ),
+    ).toBe("several");
+    // Two contexts nothing uses: as before, no one unit.
+    expect(file(...both)).toBe("several");
+  });
 });

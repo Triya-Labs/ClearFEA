@@ -11,18 +11,57 @@ The detection also says how OpenCASCADE itself reads the file's coordinates (the
 factor, metres per file coordinate), so a unit the user chooses can be applied by re-importing
 with ``Geometry.OCCScaling`` (ADR-024). Where that cannot be known, the factor is None and the
 file cannot be used.
+
+Names (M20.48, ADR-287): a conversion-based unit is known by the names exporters give the units
+of the table, the millimetre, centimetre and metre among them ('MILLIMETRE', 'MM', 'METER'),
+in any case; its factor in the file is still held to the table's.
+
+Contexts (M20.48, ADR-287): OpenCASCADE reads each representation's items in the length unit of
+that representation's own context, so where the file's contexts declare different units, the
+unit read is that of the contexts the bodies' representations use (`_units_that_matter`); a
+context no body uses (one that nothing names, or one of a representation holding only a
+placement) does not make the file's unit unclear. A file whose contexts all declare one unit is
+read exactly as before.
+
+Measures (M20.48, ADR-287): `declared_measures` reads the area and volume measures a file
+declares as validation properties with the unit each is written in, so that a value OpenCASCADE
+takes over without converting it (one written in an AREA_UNIT or VOLUME_UNIT of the inch, which
+its reader of validation properties does not convert) is compared in the model's unit.
 """
 
 import re
 from dataclasses import dataclass
+from typing import Protocol
 
 from clearfea_worker.units import UnitError, to_si
 
 #: SI prefixes on METRE that the units table defines a symbol for. Others are reported as
 #: unsupported rather than guessed.
 _SI_PREFIX_SYMBOL = {None: "m", "CENTI": "cm", "MILLI": "mm"}
-#: Names CAD systems write in CONVERSION_BASED_UNIT for length.
-_NAMED_SYMBOL = {"INCH": "in", "INCHES": "in", "FOOT": "ft", "FEET": "ft"}
+#: Names CAD systems write in CONVERSION_BASED_UNIT for a length, upper case, by the symbol of
+#: the units table they name (M20.48, ADR-287: six of the NIST files write 'MILLIMETRE').
+_NAMES: dict[str, tuple[str, ...]] = {
+    "m": ("METRE", "METRES", "METER", "METERS", "M"),
+    "cm": ("CENTIMETRE", "CENTIMETRES", "CENTIMETER", "CENTIMETERS", "CM"),
+    "mm": ("MILLIMETRE", "MILLIMETRES", "MILLIMETER", "MILLIMETERS", "MM"),
+    "in": ("INCH", "INCHES", "IN"),
+    "ft": ("FOOT", "FEET", "FT"),
+}
+_NAMED_SYMBOL = {name: symbol for symbol, names in _NAMES.items() for name in names}
+#: The representation items that are a file's bodies, whose context's unit OpenCASCADE reads
+#: them in (`_units_that_matter`): solids and surface models.
+_BODY_ITEMS = frozenset(
+    {
+        "MANIFOLD_SOLID_BREP",
+        "BREP_WITH_VOIDS",
+        "FACETED_BREP",
+        "SHELL_BASED_SURFACE_MODEL",
+        "FACE_BASED_SURFACE_MODEL",
+    }
+)
+_CONTEXT_UNITS = re.compile(r"GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)\s*\)")
+_KIND = re.compile(r"\s*\(?\s*([A-Za-z_][A-Za-z0-9_]*)")
+_STRING = re.compile(r"'(?:[^']|'')*'")
 #: OpenCASCADE takes the coordinates of a file that declares no length unit as already being
 #: in its target unit, which the import job sets to metres (checked by experiment with
 #: Gmsh 4.15.2 and OpenCASCADE 7.8.1, ADR-024; tests/test_geometry_import.py keeps it true).
@@ -101,8 +140,14 @@ def _refs(s: str) -> list[int]:
     return [int(n) for n in re.findall(r"#(\d+)", s)]
 
 
-def _length_unit(ref: int, inst: dict[int, str], depth: int = 0) -> LengthUnit | None:
-    """The length unit entity at ``ref``, or None if the entity is not a length unit."""
+def _named(rhs: str) -> list[int]:
+    """The entities ``rhs`` names, outside its strings ('Context #1' names none)."""
+    return _refs(_STRING.sub("''", rhs))
+
+
+def _length_unit(ref: int, inst: "_Entities", depth: int = 0) -> LengthUnit | None:
+    """The length unit entity at ``ref``, or None if the entity is not a length unit. ``inst``
+    is the file's entities (`_instances`), or a `_Lookup` of them."""
     rhs = inst.get(ref, "")
     if "LENGTH_UNIT" not in rhs or depth > 4:
         return None
@@ -127,27 +172,76 @@ def _length_unit(ref: int, inst: dict[int, str], depth: int = 0) -> LengthUnit |
     return LengthUnit(None, rhs[:120])
 
 
+def _distinct(units: list[LengthUnit]) -> list[LengthUnit]:
+    out: list[LengthUnit] = []
+    for unit in units:
+        if unit not in out:
+            out.append(unit)
+    return out
+
+
+def _disagree(units: list[LengthUnit]) -> bool:
+    return len({u.symbol or u.declared for u in units}) > 1
+
+
+def _units_that_matter(
+    inst: dict[int, str], contexts: dict[int, list[LengthUnit]]
+) -> tuple[list[LengthUnit], bool]:
+    """The length units of the contexts that decide how OpenCASCADE reads the file's bodies, and
+    whether they are the bodies' own: the contexts of the representations that hold a body
+    (`_BODY_ITEMS`); where no such representation names a context with a length unit, the
+    contexts any entity names. Empty where no entity names any of them.
+
+    OpenCASCADE reads each representation's items in its own context's unit (checked with
+    OpenCASCADE 8.0.1 on a block written for it, ADR-287: a body in a representation in
+    millimetres is read in millimetres beside an unused context in inches, and beside a top
+    representation in inches that holds only a placement; the same body's representation put in
+    inches is read in inches)."""
+    bodies = {ref for ref, rhs in inst.items() if (m := _KIND.match(rhs)) and m[1] in _BODY_ITEMS}
+    named: list[int] = []
+    of_bodies: list[int] = []
+    for ref, rhs in inst.items():
+        if ref in contexts:
+            continue
+        refs = _named(rhs)
+        used = [r for r in refs if r in contexts]
+        if not used:
+            continue
+        named += used
+        if any(r in bodies for r in refs):
+            of_bodies += used
+    for chosen, own in ((of_bodies, True), (named, False)):
+        if chosen:
+            order = sorted(set(chosen))
+            return _distinct([u for c in order for u in contexts[c]]), own
+    return [], False
+
+
 def detect_length_unit(text: str) -> Detection:
     """Return the length unit declared by the file's geometric contexts."""
     inst = _instances(text)
-    found: list[LengthUnit] = []
-    for rhs in inst.values():
-        m = re.search(r"GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)\s*\)", rhs)
+    contexts: dict[int, list[LengthUnit]] = {}
+    for ref, rhs in inst.items():
+        m = _CONTEXT_UNITS.search(rhs)
         if not m:
             continue
-        for ref in _refs(m.group(1)):
-            unit = _length_unit(ref, inst)
-            if unit is not None and unit not in found:
-                found.append(unit)
+        units = [u for r in _refs(m.group(1)) if (u := _length_unit(r, inst)) is not None]
+        if units:
+            contexts[ref] = units
+    found = _distinct([u for units in contexts.values() for u in units])
     if not found:
         return Detection(
             None, (), "The file does not declare a length unit.", NO_UNIT_READING_FACTOR
         )
-    if len({u.symbol or u.declared for u in found}) > 1:
+    bodies = False
+    if _disagree(found):
+        matter, bodies = _units_that_matter(inst, contexts)
+        if matter:
+            found = matter
+    if _disagree(found):
         names = ", ".join(u.declared for u in found)
-        return Detection(
-            None, tuple(found), f"The file declares more than one length unit: {names}."
-        )
+        where = "Its bodies are written" if bodies else "The file declares"
+        return Detection(None, tuple(found), f"{where} in more than one length unit: {names}.")
     unit = found[0]
     if unit.symbol is None:
         # OpenCASCADE applies a conversion-based unit's own factor, so a unit the user
@@ -174,3 +268,87 @@ def detect_length_unit(text: str) -> Detection:
             )
         return Detection(unit, tuple(found), None, unit.factor_in_file)
     return Detection(unit, tuple(found), None, table)
+
+
+# ---- area and volume measures (M20.48, ADR-287) ----------------------------------------------
+
+_MEASURE_ITEM = re.compile(
+    r"MEASURE_REPRESENTATION_ITEM\s*\(\s*'(?:[^']|'')*'\s*,\s*(AREA|VOLUME)_MEASURE\s*\(\s*"
+    r"([-+0-9.EeDd]+)\s*\)\s*,\s*#(\d+)\s*\)"
+)
+#: A derived unit's list of elements: DERIVED_UNIT, or its subtypes AREA_UNIT and VOLUME_UNIT
+#: written as an entity of their own.
+_ELEMENTS = re.compile(r"(?:DERIVED_UNIT|AREA_UNIT|VOLUME_UNIT)\s*\(\s*\(([^)]*)\)\s*\)")
+_ELEMENT = re.compile(r"DERIVED_UNIT_ELEMENT\s*\(\s*#(\d+)\s*,\s*([-+0-9.EeDd]+)\s*\)")
+#: How many lengths an area and a volume are the product of.
+POWER = {"area": 2, "volume": 3}
+
+
+@dataclass(frozen=True)
+class Measure:
+    """An area or a volume a file declares (a MEASURE_REPRESENTATION_ITEM), as it is written."""
+
+    quantity: str  # "area" or "volume"
+    value: float
+    #: Square or cubic metres per unit of ``value``, from the lengths its unit is made of; None
+    #: when the unit is not one of lengths this reader knows.
+    si_factor: float | None
+
+
+class _Entities(Protocol):
+    def get(self, ref: int, default: str = "", /) -> str: ...
+
+
+class _Lookup:
+    """The right-hand side of an entity of ``text`` by its id, found when asked for (a file's
+    few unit entities, without reading every entity of a large file)."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def get(self, ref: int, default: str = "", /) -> str:
+        found = re.search(rf"(?<![0-9])#{ref}\s*=\s*([^;]*);", self.text)
+        return re.sub(r"\s+", " ", found.group(1)) if found else default
+
+
+def _real(text: str) -> float:
+    return float(text.replace("D", "E").replace("d", "e"))
+
+
+def _si_factor(ref: int, quantity: str, entities: _Entities) -> float | None:
+    """Square or cubic metres per unit of the derived unit ``#ref``: each of its elements a
+    length unit to a power, the powers adding up to the quantity's."""
+    listed = _ELEMENTS.search(entities.get(ref, ""))
+    if listed is None:
+        return None
+    factor, power = 1.0, 0.0
+    for element in _refs(listed.group(1)):
+        found = _ELEMENT.search(entities.get(element, ""))
+        if found is None:
+            return None
+        unit = _length_unit(int(found.group(1)), entities)
+        if unit is None:
+            return None
+        metres = to_si(1.0, unit.symbol, "length") if unit.symbol else unit.factor_in_file
+        if metres is None:
+            return None
+        exponent = _real(found.group(2))
+        factor *= metres**exponent
+        power += exponent
+    return factor if power == POWER[quantity] else None
+
+
+def declared_measures(text: str) -> list[Measure]:
+    """Every area and volume measure the STEP text declares, as written, with its unit's factor."""
+    entities = _Lookup(text)
+    out = []
+    for found in _MEASURE_ITEM.finditer(text):
+        quantity = found.group(1).lower()
+        out.append(
+            Measure(
+                quantity,
+                _real(found.group(2)),
+                _si_factor(int(found.group(3)), quantity, entities),
+            )
+        )
+    return out

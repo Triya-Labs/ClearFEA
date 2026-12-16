@@ -37,23 +37,102 @@ export function looksLikeStep(text: string): boolean {
 }
 
 const SI_PREFIX: Record<string, string> = { "": "m", CENTI: "cm", MILLI: "mm" };
-const NAMED: Record<string, string> = { INCH: "in", INCHES: "in", FOOT: "ft", FEET: "ft" };
+/**
+ * Names exporters give a conversion-based length unit, upper case, by the units table's symbol: the
+ * import job's list (worker/clearfea_worker/geometry/step_units.py, M20.48, ADR-287).
+ */
+const NAMES: Record<string, readonly string[]> = {
+  m: ["METRE", "METRES", "METER", "METERS", "M"],
+  cm: ["CENTIMETRE", "CENTIMETRES", "CENTIMETER", "CENTIMETERS", "CM"],
+  mm: ["MILLIMETRE", "MILLIMETRES", "MILLIMETER", "MILLIMETERS", "MM"],
+  in: ["INCH", "INCHES", "IN"],
+  ft: ["FOOT", "FEET", "FT"],
+};
+const NAMED: Record<string, string> = Object.fromEntries(
+  Object.entries(NAMES).flatMap(([symbol, names]) => names.map((name) => [name, symbol])),
+);
+/** The representation items that are a file's bodies: solids and surface models. */
+const BODY_ITEMS = new Set([
+  "MANIFOLD_SOLID_BREP",
+  "BREP_WITH_VOIDS",
+  "FACETED_BREP",
+  "SHELL_BASED_SURFACE_MODEL",
+  "FACE_BASED_SURFACE_MODEL",
+]);
+const STATEMENT = /#(\d+)\s*=\s*([^;]*);/g;
+const CONTEXT_UNITS = /GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)/;
+
+/** The entities a right-hand side names, outside its strings ('Context #1' names none). */
+function namedIn(rhs: string): number[] {
+  return [...rhs.replace(/'(?:[^']|'')*'/g, "''").matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
+}
+
+/** The right-hand side of entity ``id``, found when asked for; undefined when the file has none. */
+function entity(text: string, id: number): string | undefined {
+  return new RegExp(`(?<![0-9])#${id}\\s*=\\s*([^;]*);`).exec(text)?.[1];
+}
+
+/** The length unit an entity is, by the table's symbol or as the file writes it; undefined when it is none. */
+function lengthUnit(rhs: string | undefined): string | undefined {
+  if (rhs === undefined || !rhs.includes("LENGTH_UNIT")) return undefined;
+  const si = /SI_UNIT\s*\(\s*(?:\$|\.(\w+)\.)\s*,\s*\.METRE\.\s*\)/.exec(rhs);
+  if (si) return SI_PREFIX[si[1] ?? ""] ?? `${si[1]} metre`;
+  const conversion = /CONVERSION_BASED_UNIT\s*\(\s*'([^']*)'/.exec(rhs);
+  if (conversion) return NAMED[(conversion[1] ?? "").trim().toUpperCase()] ?? `'${conversion[1]}'`;
+  return undefined;
+}
+
+/**
+ * The units of the contexts the bodies' representations name; where none does, of the contexts any
+ * entity names; empty where no entity names one. The import job's rule (`_units_that_matter`):
+ * OpenCASCADE reads each representation's items in its own context's unit.
+ */
+function unitsThatMatter(text: string, contexts: Map<number, string[]>): Set<string> {
+  const bodies = new Set<number>();
+  const users: number[][] = [];
+  for (const match of text.matchAll(STATEMENT)) {
+    const id = Number(match[1]);
+    const rhs = match[2] ?? "";
+    const kind = /^\s*\(?\s*([A-Za-z_][A-Za-z0-9_]*)/.exec(rhs)?.[1] ?? "";
+    if (BODY_ITEMS.has(kind)) bodies.add(id);
+    if (contexts.has(id)) continue;
+    const refs = namedIn(rhs);
+    if (refs.some((r) => contexts.has(r))) users.push(refs);
+  }
+  const unitsOf = (refs: number[][]) =>
+    new Set(refs.flatMap((r) => r.filter((c) => contexts.has(c)).flatMap((c) => contexts.get(c) ?? [])));
+  const ofBodies = unitsOf(users.filter((refs) => refs.some((r) => bodies.has(r))));
+  return ofBodies.size > 0 ? ofBodies : unitsOf(users);
+}
 
 /**
  * The length unit the file names, read the way the import job reads it
- * (worker/clearfea_worker/geometry/step_units.py) but more simply: every length unit entity in
- * the file, an SI metre with its prefix or a named conversion-based unit. One unit gives its
- * symbol, none "none", different ones "several"; a unit the table lacks gives its STEP text. For
- * the preview only: the import job's reading is the one the geometry keeps.
+ * (worker/clearfea_worker/geometry/step_units.py) but more simply: the length units its geometric
+ * contexts name, an SI metre with its prefix or a named conversion-based unit (the millimetre, the
+ * inch and the others by their common names), and where they differ those of the contexts the
+ * bodies use (M20.48, ADR-287); a file whose contexts name none, every length unit entity in it.
+ * One unit gives its symbol, none "none", different ones "several"; a unit the table lacks gives
+ * its STEP text. For the preview only: the import job's reading is the one the geometry keeps.
  */
 export function headerUnit(text: string): string {
-  const found = new Set<string>();
-  for (const match of text.matchAll(/#\d+\s*=\s*\(([^;]*LENGTH_UNIT[^;]*)\)\s*;/g)) {
-    const entity = match[1] ?? "";
-    const si = /SI_UNIT\(\s*(?:\$|\.(\w+)\.)\s*,\s*\.METRE\.\s*\)/.exec(entity);
-    const named = /CONVERSION_BASED_UNIT\(\s*'([^']*)'/.exec(entity);
-    if (si) found.add(SI_PREFIX[si[1] ?? ""] ?? `${si[1]} metre`);
-    else if (named) found.add(NAMED[(named[1] ?? "").trim().toUpperCase()] ?? `'${named[1]}'`);
+  const contexts = new Map<number, string[]>();
+  for (const match of text.matchAll(STATEMENT)) {
+    const list = CONTEXT_UNITS.exec(match[2] ?? "");
+    if (!list) continue;
+    const units = namedIn(list[1] ?? "")
+      .map((ref) => lengthUnit(entity(text, ref)))
+      .filter((unit): unit is string => unit !== undefined);
+    if (units.length > 0) contexts.set(Number(match[1]), units);
+  }
+  let found = new Set([...contexts.values()].flat());
+  if (contexts.size === 0) {
+    for (const match of text.matchAll(STATEMENT)) {
+      const unit = lengthUnit(match[2]);
+      if (unit !== undefined) found.add(unit);
+    }
+  } else if (found.size > 1) {
+    const matter = unitsThatMatter(text, contexts);
+    if (matter.size > 0) found = matter;
   }
   if (found.size === 0) return "none";
   return found.size === 1 ? ([...found][0] as string) : "several";
