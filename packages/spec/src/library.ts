@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The generic material library (../library/materials.json, M2.9, ADR-046), checked when first
-// imported: against its schema, and each material for complete values of the right units and a
-// source. Values stay in the units the source prints them in; only the units table converts them.
+// imported: against its schema, and each material for complete values of the right units, tables
+// whose rows a run would take, and a source. Values stay in the units the source prints them in;
+// only the units table converts them.
 
 import library from "../library/materials.json";
 import { type MaterialLibrary, validateMaterialLibrary } from "./generated/simulation";
-import { materialProblems } from "./simulation";
+import { materialProblems, materialTables, tableProblems } from "./simulation";
 
 /** Checks a material library beyond its schema; returns it or throws naming every problem. */
 export function checkMaterialLibrary(raw: unknown, source = "packages/spec/library/materials.json"): MaterialLibrary {
@@ -25,6 +26,11 @@ export function checkMaterialLibrary(raw: unknown, source = "packages/spec/libra
     }
     if (!material.source) problems.push(`"${material.name}" needs a source`);
     problems.push(...materialProblems(material));
+    // A library table is held to the rules a run holds a table to (ADR-275), not only at run time.
+    for (const t of materialTables) {
+      const table = material[t.key] ?? null;
+      if (table !== null) problems.push(...tableProblems(table, t.value, `The ${t.label} table of "${material.name}"`));
+    }
   }
   if (problems.length > 0) throw new Error(`${source}: ${problems.join("; ")}.`);
   return checked.value;

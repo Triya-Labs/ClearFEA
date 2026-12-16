@@ -960,6 +960,23 @@ fieldset.field {
   margin-bottom: 0;
 }
 
+/* A library material's table against temperature (M21.10): its name, range and graph. */
+.material-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.material-table-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.material-table .field-hint {
+  margin: 0;
+}
+
 /* The Mesh panel's note that its mesh was reused (M2.10). */
 .mesh-reused {
   margin: 0 0 8px;
@@ -996,6 +1013,56 @@ fieldset.field {
 
 .property-table td input[aria-invalid="true"] {
   border-color: var(--error);
+}
+
+/* The graph of a property table (M21.10): one line in the accent colour, recessive axes. */
+.property-graph {
+  margin: 0;
+}
+
+.property-graph svg {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+}
+
+.property-graph-axis {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.property-graph-tick {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.property-graph-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.property-graph-beyond {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  opacity: 0.6;
+}
+
+.property-graph-dot {
+  fill: var(--accent);
+  stroke: var(--pane);
+  stroke-width: 2;
+}
+
+.property-graph-hit {
+  fill: transparent;
+}
+
+.property-graph-point:hover .property-graph-dot {
+  r: 5;
 }
 
 .visually-hidden {

@@ -2096,6 +2096,10 @@ class IsotropicMaterial(BaseModel):
     """
     Tensile yield strength, a pressure quantity greater than zero (M3.5, ADR-054). Needed only for the safety factor against yield, which the result shows when every material of the setup has one; absent or null until entered.
     """
+    tensile_strength: Annotated[Quantity | None, Field(alias="tensileStrength")] = None
+    """
+    Ultimate tensile strength, a pressure quantity greater than zero (M21.10, ADR-275). Not written to the deck and read by no result yet: it is shown with the material and in the report. Absent or null until entered.
+    """
     source: Annotated[str | None, Field(max_length=500, min_length=1)] = None
     """
     Where the values came from, as text: a library material's citation, or a note the user saved with a custom material (M2.9, ADR-046). Information only; the setup drops it when a value is changed, since the values then no longer match it. Absent when unknown.
@@ -2104,7 +2108,7 @@ class IsotropicMaterial(BaseModel):
 
 class MaterialLibrary(BaseModel):
     """
-    packages/spec/library/materials.json, the generic library materials (M2.9, ADR-046). Each material holds its values exactly as its source prints them, and its source names the table they come from.
+    packages/spec/library/materials.json, the generic library materials (M2.9, ADR-046). Each material holds its values exactly as its source prints them, and its source names the table they come from; where the source gives an equation, the values are computed from it at the temperatures listed and the source names the equation (ADR-275).
     """
 
     model_config = ConfigDict(
