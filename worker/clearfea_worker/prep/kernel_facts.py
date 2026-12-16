@@ -115,15 +115,30 @@ class Gaps:
     size: float = 0.0
 
 
+def _reach(edge: Any, face: Any, vertex: tuple[float, float, float]) -> float:
+    """How far a degenerated edge's curve on ``face`` reaches from its ``vertex``: the largest
+    distance of `GAP_POINTS` + 1 points of the curve's image on the surface, evenly in its
+    parameter."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve2d, BRepAdaptor_Surface
+
+    curve = BRepAdaptor_Curve2d(edge, face)
+    surface = BRepAdaptor_Surface(face)
+    a, b = curve.FirstParameter(), curve.LastParameter()
+    reach = 0.0
+    for i in range(GAP_POINTS + 1):
+        uv = curve.Value(a + (b - a) * i / GAP_POINTS)
+        q = surface.Value(uv.X(), uv.Y())
+        reach = max(reach, math.dist(vertex, (q.X(), q.Y(), q.Z())))
+    return reach
+
+
 def gaps(shape: Any) -> Gaps:
     """Every degenerated edge of a face of a solid whose curve on that face reaches from the
     edge's vertex farther than the hand-over's round-off of the model's size (`handover.RTOL`):
-    a gap in the face's boundary that OpenCASCADE's reader closed (M20.45, ADR-281). The reach
-    is the largest distance from the vertex of `GAP_POINTS` + 1 points of the curve's image on
-    the surface; the widest gap and its vertex are kept. A model with no degenerated edge,
-    nearly every one, is read once and given no more."""
+    a gap in the face's boundary that OpenCASCADE's reader closed (M20.45, ADR-281), measured by
+    `_reach`; the widest gap and its vertex are kept. A model with no degenerated edge, nearly
+    every one, is read once and given no more."""
     from OCP.BRep import BRep_Tool
-    from OCP.BRepAdaptor import BRepAdaptor_Curve2d, BRepAdaptor_Surface
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
     from OCP.TopExp import TopExp
 
@@ -156,14 +171,11 @@ def gaps(shape: Any) -> Gaps:
         for face in faces_of.FindFromKey(edge):
             if not in_solids.Contains(face):
                 continue
-            face = K.as_face(face)
-            curve = BRepAdaptor_Curve2d(edge, face)
-            surface = BRepAdaptor_Surface(face)
-            a, b = curve.FirstParameter(), curve.LastParameter()
-            for i in range(GAP_POINTS + 1):
-                uv = curve.Value(a + (b - a) * i / GAP_POINTS)
-                q = surface.Value(uv.X(), uv.Y())
-                reach = max(reach, math.dist(vertex, (q.X(), q.Y(), q.Z())))
+            try:
+                reach = max(reach, _reach(edge, K.as_face(face), vertex))
+            except Exception:  # noqa: BLE001 - an edge OpenCASCADE cannot evaluate on its face
+                # is passed by: the hand-over measures it too, and stops on it as before.
+                continue
         if reach <= handover.RTOL * size:
             continue
         count += 1
