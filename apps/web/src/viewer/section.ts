@@ -48,6 +48,12 @@ export type VolumeMesh = {
   start: Uint32Array;
   /** Each body's run of elements, in ascending tag order (M3.6: hidden bodies are not cut). */
   bodies: { tag: number; firstElement: number; elementCount: number }[];
+  /**
+   * For each face tag, in ascending order, the element faces on it: `entries` holds an element
+   * index and its local face number, two by two (packages/spec/volume-mesh.md). The mesh export
+   * reads them (M20.10h); a mesh built by hand without them leaves them out.
+   */
+  faces?: { tag: number; entries: Uint32Array }[];
 };
 
 export class VolumeMeshError extends Error {}
@@ -141,7 +147,17 @@ export function parseVolumeMesh(buffer: ArrayBuffer): VolumeMesh {
   for (let i = 0; i < elements.length; i++) {
     if ((elements[i] ?? 0) >= nodeCount) throw broken("an element uses a node that does not exist");
   }
-  return { order, nodeCount, elementCount, positions, elements, start, bodies };
+  const facesStart = bodiesStart + bodyCount * bodyBytes;
+  const entriesStart = facesStart + faceCount * 12;
+  const faces: NonNullable<VolumeMesh["faces"]> = [];
+  for (let k = 0; k < faceCount; k++) {
+    const at = facesStart + k * 12;
+    const tag = view.getInt32(at, true);
+    const [first, count] = [u32(at + 4), u32(at + 8)];
+    if (first + count > entryCount) throw broken(`face ${tag} runs past the last element face`);
+    faces.push({ tag, entries: new Uint32Array(buffer, entriesStart + first * 8, count * 2) });
+  }
+  return { order, nodeCount, elementCount, positions, elements, start, bodies, faces };
 }
 
 /** A cut plane: the points x with normal · x = offset; the side normal · x > offset is cut away. */

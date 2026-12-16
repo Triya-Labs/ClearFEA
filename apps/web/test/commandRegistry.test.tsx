@@ -85,7 +85,7 @@ const CATALOGUE: readonly (readonly [
   ["mesh.quality.colour", "prepare", "Mesh", "Quality", "Colour by quality", 1, null, null, "built"],
   ["mesh.quality.section", "prepare", "Mesh", "Quality", "Section cut", 1, null, null, "built"],
   ["mesh.quality.repair", "prepare", "Mesh", "Quality", "Repair", 2, null, null, "built"],
-  ["mesh.export", "prepare", "Mesh", "Export", "Mesh file", 2, null, null, "greyed"],
+  ["mesh.export", "prepare", "Mesh", "Export", "Mesh file", 2, null, null, "built"],
   ["materials.new", "model", "Materials", "Materials", "New material", 1, null, null, "built"],
   ["materials.library", "model", "Materials", "Materials", "Library", 1, null, null, "built"],
   ["materials.assign", "model", "Materials", "Materials", "Assign to bodies", 1, null, null, "built"],
@@ -439,6 +439,7 @@ describe("the command registry in the four workspaces", () => {
     "geometry.share", // M20.10g
     "connections.redetect", // M20.13b
     "connections.swap", // M20.27
+    "mesh.export", // M20.10h
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {

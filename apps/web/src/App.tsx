@@ -66,6 +66,7 @@ import { AppHeader, WorkspaceSwitcher } from "./layout/AppHeader";
 import { CommandSearch, CommandSearchButton } from "./layout/CommandSearch";
 import { Dock, type DockTab, MessagePop, usePoppedMessages } from "./layout/Dock";
 import { KeyboardMap } from "./layout/KeyboardMap";
+import { MeshExport } from "./layout/MeshExport";
 import { ModelInfo } from "./layout/ModelInfo";
 import { AdvancedNote } from "./layout/AdvancedNote";
 import { ModeSwitch } from "./layout/ModeSwitch";
@@ -731,6 +732,8 @@ function Workbench({
   // press asks again.
   const [keyboardMapOpen, setKeyboardMapOpen] = useState(false);
   const [modelInfoOpen, setModelInfoOpen] = useState(false);
+  // Export the mesh (M20.10h): its dialog over the workbench.
+  const [meshExportOpen, setMeshExportOpen] = useState(false);
   // Command search (SPEC 13.5; M19.10, ADR-209): the dialog open over the workbench, and the
   // command it chose last, which the ribbon brings forward.
   const [searchOpen, setSearchOpen] = useState(false);
@@ -2669,6 +2672,15 @@ function Workbench({
         : qualityMesh.quality?.metrics === undefined
           ? "This mesh was made before each metric was kept. Generate it again to see its quality."
           : null;
+  // Export the mesh (SPEC 13.3; M20.10h, ADR-273): the mesh the Quality group reports on, read
+  // from the owner's own files, so an example's mesh is exported from its copy.
+  const meshExportUnavailable = readOnly
+    ? "Copy the example to your projects to export its mesh"
+    : spec === null
+      ? "Start a simulation, then generate its mesh"
+      : qualityMesh === null
+        ? "Generate the mesh first"
+        : null;
   const qualityActions: QualityActions = {
     onShow: (shown: ShownElements, colour?: QualityColour) => showQuality({ show: shown, locate: null, ...(colour === undefined ? {} : { colour }) }),
     onIsolateBodies: (bodies) => {
@@ -2831,6 +2843,7 @@ function Workbench({
     tools: viewerTools,
     onKeyboardMap: () => setKeyboardMapOpen(true),
     onModelInfo: () => setModelInfoOpen(true),
+    meshExport: { unavailable: meshExportUnavailable, open: () => setMeshExportOpen(true) },
   };
   keyContext.current = { context: commandContext, mode };
 
@@ -3100,6 +3113,18 @@ function Workbench({
             unitSystem: UNIT_SYSTEMS.find((system) => system.id === unitSystem)?.name ?? unitSystem,
           })}
           onClose={() => setModelInfoOpen(false)}
+        />
+      )}
+      {meshExportOpen && meshExportUnavailable === null && qualityMesh !== null && (
+        <MeshExport
+          mesh={qualityMesh}
+          meshName={qualityNamed?.name ?? "Mesh"}
+          simulationName={simulationList.find((s) => s.id === openSimulationId)?.name ?? "Simulation"}
+          read={OWNER_MESH_FILES.volume}
+          bodyNames={bodyLabels}
+          unit={systemUnit(unitSystem, "length")}
+          onSignedOut={signedOut}
+          onClose={() => setMeshExportOpen(false)}
         />
       )}
       {prompt !== null && visitor !== undefined && (

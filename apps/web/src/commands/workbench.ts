@@ -585,6 +585,19 @@ const meshQuality: WorkbenchCommand[] = [
   }),
 ];
 
+/** The Mesh tab's Export group (SPEC 13.3; M20.10h, ADR-273): the mesh the Quality group
+ * reports on, written as a file another program reads. */
+const meshExport = command({
+  id: "mesh.export",
+  name: "Mesh file",
+  tooltip: "Save the mesh as an MSH, VTK, UNV or BDF file for another program",
+  icon: Download,
+  level: 2,
+  ...at("prepare", "Mesh", "Export"),
+  state: ({ meshExport }) => (meshExport.unavailable === null ? {} : { disabled: true, tooltip: meshExport.unavailable }),
+  run: ({ meshExport }) => meshExport.open(),
+});
+
 const meshSizes: WorkbenchCommand[] = [
   command({
     id: "mesh.size.bodies",
@@ -834,7 +847,6 @@ const GEOMETRY_PREPARE = at("prepare", "Geometry", "Prepare");
 const GEOMETRY_SELECTIONS = at("prepare", "Geometry", "Selections");
 const MESH_MESH = at("prepare", "Mesh", "Mesh");
 const MESH_METHOD = at("prepare", "Mesh", "Method");
-const MESH_EXPORT = at("prepare", "Mesh", "Export");
 
 /** The commands of Prepare, in the order of SPEC 13.3. */
 const PREPARE: readonly WorkbenchCommand[] = [
@@ -886,7 +898,7 @@ const PREPARE: readonly WorkbenchCommand[] = [
   planned(MESH_METHOD, { id: "mesh.inflation", name: "Inflation layers", icon: Rows3, block: "Phase 1" }),
   planned(MESH_METHOD, { id: "mesh.shell", name: "Shell mesh", icon: Shell, block: "Code_Aster block" }),
   ...meshQuality,
-  notYet(MESH_EXPORT, { id: "mesh.export", name: "Mesh file", full: "Mesh file (MSH, VTK, UNV, BDF)", icon: Download, level: 2 }),
+  meshExport,
 ];
 
 const MATERIALS = at("model", "Materials", "Materials");

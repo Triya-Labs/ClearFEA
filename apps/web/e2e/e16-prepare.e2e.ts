@@ -264,6 +264,44 @@ test("E-16: split a plate, suppress a half, sweep it with hexahedra and run", as
     await page.screenshot({ path: `${OUT}/e16-hexahedra.png` });
   });
 
+  await test.step("the mesh is exported as an MSH file of its 20-node hexahedra (M20.10h)", async () => {
+    await treeRow(page, "Mesh 1").click();
+    const counts = /^Mesh: ([\d,]+) elements, ([\d,]+) nodes$/.exec((await page.getByText(/^Mesh: [\d,]+ elements, [\d,]+ nodes$/).textContent()) ?? "");
+    const [elements, nodes] = [Number(counts?.[1]?.replaceAll(",", "")), Number(counts?.[2]?.replaceAll(",", ""))];
+    expect(elements).toBeGreaterThan(0);
+    await page
+      .getByRole("banner")
+      .getByRole("tablist", { name: "Workspaces", exact: true })
+      .getByRole("tab", { name: /^Prepare(,|$)/ })
+      .click();
+    const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
+    await ribbon.getByRole("tab", { name: "Mesh", exact: true }).click();
+    await ribbon.getByRole("button", { name: "Mesh file", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Export the mesh" });
+    await expect(dialog.getByRole("radio", { name: /^MSH/ })).toBeChecked();
+    await expect(dialog.getByRole("combobox", { name: "Lengths in" })).toHaveValue("mm");
+    const [file] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: /^Download / }).click()]);
+    expect(file.suggestedFilename()).toMatch(/-mesh-1-mm\.msh$/);
+    const path = `${OUT}/${file.suggestedFilename()}`;
+    await file.saveAs(path);
+    await expect(dialog.getByRole("status")).toContainText(`Saved ${file.suggestedFilename()}`);
+    await page.screenshot({ path: `${OUT}/e16-mesh-export.png` });
+    // Every node, and every element a 20-node hexahedron (Gmsh's type 17) of the one body left,
+    // then the faces' 8-node quadrangles (type 16); the plate's half is 20 mm long in millimetres.
+    const text = readFileSync(path, "utf8").split("\n");
+    expect(text.slice(0, 3)).toEqual(["$MeshFormat", "2.2 0 8", "$EndMeshFormat"]);
+    expect(Number(text[text.indexOf("$Nodes") + 1])).toBe(nodes);
+    const rows = text.slice(text.indexOf("$Elements") + 2, text.indexOf("$EndElements")).map((line) => line.split(" ").map(Number));
+    const volumes = rows.filter((row) => row[1] === 17);
+    expect(volumes).toHaveLength(elements);
+    expect(rows.slice(0, elements)).toEqual(volumes);
+    expect(rows.slice(elements).every((row) => row[1] === 16)).toBe(true);
+    const xs = text.slice(text.indexOf("$Nodes") + 2, text.indexOf("$EndNodes")).map((line) => Number(line.split(" ")[1]));
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(20, 6);
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toBeHidden();
+  });
+
   await test.step("run: the deck holds hexahedra, and the reaction is the half's 400 N", async () => {
     await treeRow(page, "Solver").click();
     const solver = page.getByRole("region", { name: "Solver", exact: true });

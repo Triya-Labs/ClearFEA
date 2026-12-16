@@ -4434,6 +4434,61 @@ details > summary {
   color: var(--muted);
 }
 
+/* Export the mesh (SPEC 13.3, Mesh / Export; M20.10h, ADR-273), drawn as Model info is. */
+.home-dialog.keymap.mesh-export {
+  width: min(560px, calc(100vw - 32px));
+  overflow: auto;
+  gap: 10px;
+}
+
+.mesh-export-formats {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.mesh-export-format {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mesh-export-format input {
+  margin-top: 3px;
+}
+
+.mesh-export-format-name {
+  display: block;
+  font-weight: 600;
+}
+
+.mesh-export-unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mesh-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.mesh-export-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mesh-export-status {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 .material-choice {
   display: inline-flex;
   align-items: center;

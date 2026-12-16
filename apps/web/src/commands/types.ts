@@ -153,6 +153,9 @@ export type WorkbenchContext = {
     colour: () => void;
     section: () => void;
   };
+  /** The Mesh tab's Export group (M20.10h): why the mesh cannot be exported now (null when it
+   * can), and the dialog that writes its file. */
+  meshExport: { unavailable: string | null; open: () => void };
 };
 
 /** What the commands of a finished run's results read and call: the run shown and its view. */

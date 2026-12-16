@@ -73,6 +73,7 @@ export function Shell({ workspace, shown, result }: { workspace: Workspace; show
     onKeyboardMap: nothing,
     onModelInfo: nothing,
     quality: { unavailable: null, coloured: false, report: nothing, worst: nothing, colour: nothing, section: nothing },
+    meshExport: { unavailable: null, open: nothing },
     units: { value: "metric-mm", systems: UNIT_SYSTEMS, onChange: nothing, disabled: false },
     tools: { current: null },
     ...shown,
