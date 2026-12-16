@@ -382,3 +382,117 @@ def test_validation_properties_in_inches_agree_with_the_millimetre_model(
     facts = kernel_facts.read(inch, 0.001)
     assert facts.validation_compared == 3
     assert facts.validation == ()
+
+
+# ---- second read (M20.48): a unit is trusted only as OpenCASCADE reads it ----------------------
+
+
+def test_a_name_whose_factor_is_not_read_from_an_si_unit_is_not_trusted() -> None:
+    """OpenCASCADE reads a conversion-based unit's factor only from an SI unit; an inch defined by
+    a named millimetre it reads in its default unit (the engine's millimetre, Gmsh's metre)."""
+    nested = step(
+        context("#11", "#12")
+        + "#11 = ( CONVERSION_BASED_UNIT('INCH',#30) LENGTH_UNIT() NAMED_UNIT(#22) );\n"
+        "#30 = LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#31);\n"
+        + conversion("MILLIMETRE", 0.001, "$", ref=31)
+    )
+    detection = detect_length_unit(nested)
+    assert detection.unit is None and detection.reading_factor is None
+    assert detection.problem is not None and "cannot read" in detection.problem
+    # A millimetre of 25,400 micrometres (an inch under the millimetre's name): the table has no
+    # micrometre, so the factor is not read and the name is not trusted.
+    micro = step(context("#11", "#12") + conversion("MILLIMETRE", 25400.0, ".MICRO."))
+    detection = detect_length_unit(micro)
+    assert detection.unit is None and detection.reading_factor is None
+
+
+def test_a_named_unit_of_another_factor_beside_the_si_one_is_two_units() -> None:
+    """A context in an SI millimetre, unused and first in the file, beside the body's 'MILLIMETRE'
+    of 25.4 mm: the body's unit decides, and it is not the table's millimetre."""
+    text = step(
+        "#5 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNIT_ASSIGNED_CONTEXT((#6,#12)) "
+        "REPRESENTATION_CONTEXT('si','3D') );\n"
+        + si_length(".MILLI.", ref=6)
+        + context("#11", "#12")
+        + conversion("MILLIMETRE", 25.4)
+        + "#40 = MANIFOLD_SOLID_BREP('',#41);\n"
+        + rep(50, "ADVANCED_BREP_SHAPE_REPRESENTATION", "#40", "#10")
+    )
+    detection = detect_length_unit(text)
+    assert detection.unit is None
+    assert detection.problem is not None and "units table" in detection.problem
+    assert detection.reading_factor == pytest.approx(IN, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    "unitless",
+    [
+        "( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNIT_ASSIGNED_CONTEXT((#12)) "
+        "REPRESENTATION_CONTEXT('no length','3D') )",
+        "( GEOMETRIC_REPRESENTATION_CONTEXT(3) REPRESENTATION_CONTEXT('no units','3D') )",
+    ],
+)
+def test_a_body_in_a_context_of_no_length_unit_is_not_given_anothers(unitless: str) -> None:
+    """OpenCASCADE reads such a body in a unit of its own (the engine's millimetre, Gmsh's metre),
+    so a top representation in inches does not tell its unit: refused as before."""
+    text = step(
+        TWO_CONTEXTS
+        + f"#30 = {unitless};\n"
+        + rep(50, "ADVANCED_BREP_SHAPE_REPRESENTATION", "#40,#60", "#30")
+        + rep(70, "SHAPE_REPRESENTATION", "#60", "#15")
+    )
+    detection = detect_length_unit(text)
+    assert detection.unit is None and detection.reading_factor is None
+    assert detection.problem is not None
+    assert detection.problem.startswith("The file declares more than one length unit")
+
+
+def test_the_measures_units_are_found_once_in_a_large_file() -> None:
+    """Every measure names the same few unit entities, written at the end of a large file."""
+    import time
+
+    units = (
+        "#80 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n"
+        "#81 = DERIVED_UNIT_ELEMENT(#80,3.E0);\n#85 = DERIVED_UNIT((#81));\n"
+    )
+    filler = "".join(f"#{1000 + i} = CARTESIAN_POINT('',(1.25,2.5,#80));\n" for i in range(100_000))
+    items = "".join(
+        f"#{900_000 + i} = MEASURE_REPRESENTATION_ITEM('v',VOLUME_MEASURE({i}.),#85);\n"
+        for i in range(500)
+    )
+    text = step(filler + items + units)
+    start = time.perf_counter()
+    found = declared_measures(text)
+    assert time.perf_counter() - start < 5.0
+    assert len(found) == 500
+    assert [m.si_factor for m in found] == pytest.approx([1e-9] * 500, rel=1e-12)
+
+
+def test_a_lying_millimetre_imports_at_its_factor_and_asks_for_a_unit(
+    block: str, tmp_path: Path
+) -> None:
+    """The block's body in a 'MILLIMETRE' of 25.4 mm beside an unused SI millimetre: OpenCASCADE
+    reads it at 25.4 mm, and the import asks for the unit with that reading factor."""
+    mm = "( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) )"
+    last = max(int(n) for n in re.findall(r"^#(\d+)\s*=", block, re.M))
+    a = last + 1
+    named = f"( CONVERSION_BASED_UNIT('MILLIMETRE',#{a}) LENGTH_UNIT() NAMED_UNIT(#{a + 2}) )"
+    extra = (
+        f"#{a} = LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#{a + 1});\n"
+        f"#{a + 1} = {mm};\n"
+        f"#{a + 2} = DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.);\n"
+    )
+    unused = (
+        f"#{a + 3} = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) "
+        f"GLOBAL_UNIT_ASSIGNED_CONTEXT((#{a + 4})) REPRESENTATION_CONTEXT('si','3D') );\n"
+        f"#{a + 4} = {mm};\n"
+    )
+    text = block.replace(mm, named, 1).replace("DATA;\n", "DATA;\n" + unused, 1)
+    path = tmp_path / "lying.step"
+    path.write_text(text.replace(_END, extra + _END))
+    importing.import_geometry(path, tmp_path / "out", None)
+    topology = Topology.model_validate_json((tmp_path / "out" / "topology.json").read_bytes())
+    assert topology.unit.detected_unit is None
+    assert topology.unit.problem is not None and "units table" in topology.unit.problem
+    assert topology.unit.reading_factor == pytest.approx(IN, rel=1e-12)
+    assert topology.bodies[0].volume == pytest.approx(BLOCK * 25.4**3 * 1e-9, rel=1e-6)

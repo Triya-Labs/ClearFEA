@@ -4,6 +4,7 @@
 // and the facts the upload screen shows, or the reason the file is refused before upload. The
 // server's import stays the authority for faces, the unit and the mesh: nothing here is stored.
 
+import { toSi } from "../units/convert";
 import type { DisplayFace, DisplayMesh } from "../viewer/displayMesh";
 
 /** What occt-import-js's ReadStepFile returns, as far as the preview reads it. */
@@ -61,25 +62,53 @@ const BODY_ITEMS = new Set([
 ]);
 const STATEMENT = /#(\d+)\s*=\s*([^;]*);/g;
 const CONTEXT_UNITS = /GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)/;
+/** A representation context (a body's representation names one), not a curve's parameter space. */
+const A_CONTEXT = /(?<![A-Za-z0-9_])(?:GEOMETRIC_)?REPRESENTATION_CONTEXT\s*\(/;
 
 /** The entities a right-hand side names, outside its strings ('Context #1' names none). */
 function namedIn(rhs: string): number[] {
   return [...rhs.replace(/'(?:[^']|'')*'/g, "''").matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
 }
 
-/** The right-hand side of entity ``id``, found when asked for; undefined when the file has none. */
-function entity(text: string, id: number): string | undefined {
-  return new RegExp(`(?<![0-9])#${id}\\s*=\\s*([^;]*);`).exec(text)?.[1];
+/** Entities of one file by id, each found once when first asked for (a file of many contexts asks
+ * for the same few unit entities again and again); undefined when the file has none. */
+function entities(text: string): (id: number) => string | undefined {
+  const found = new Map<number, string | undefined>();
+  return (id) => {
+    if (!found.has(id)) found.set(id, new RegExp(`(?<![0-9])#${id}\\s*=\\s*([^;]*);`).exec(text)?.[1]);
+    return found.get(id);
+  };
 }
 
-/** The length unit an entity is, by the table's symbol or as the file writes it; undefined when it is none. */
-function lengthUnit(rhs: string | undefined): string | undefined {
+/** Metres per unit of a units table symbol; undefined for one the table lacks. */
+function tableMetres(symbol: string): number | undefined {
+  try {
+    return toSi(1, symbol, "length");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The length unit an entity is, by the table's symbol or as the file writes it; undefined when it is
+ * none. A named unit is known by its symbol only where its factor, read from an SI unit as
+ * OpenCASCADE reads it, is the table's: the import job's rule (step_units._length_unit).
+ */
+function lengthUnit(rhs: string | undefined, entity: (id: number) => string | undefined): string | undefined {
   if (rhs === undefined || !rhs.includes("LENGTH_UNIT")) return undefined;
   const si = /SI_UNIT\s*\(\s*(?:\$|\.(\w+)\.)\s*,\s*\.METRE\.\s*\)/.exec(rhs);
   if (si) return SI_PREFIX[si[1] ?? ""] ?? `${si[1]} metre`;
-  const conversion = /CONVERSION_BASED_UNIT\s*\(\s*'([^']*)'/.exec(rhs);
-  if (conversion) return NAMED[(conversion[1] ?? "").trim().toUpperCase()] ?? `'${conversion[1]}'`;
-  return undefined;
+  const conversion = /CONVERSION_BASED_UNIT\s*\(\s*'([^']*)'\s*,\s*#(\d+)/.exec(rhs);
+  if (!conversion) return undefined;
+  const name = conversion[1] ?? "";
+  const symbol = NAMED[name.trim().toUpperCase()];
+  const measure = /LENGTH_MEASURE\s*\(\s*([-+0-9.Ee]+)\s*\)\s*,\s*#(\d+)/.exec(entity(Number(conversion[2])) ?? "");
+  const base = measure ? entity(Number(measure[2])) : undefined;
+  const baseSi = base?.includes("LENGTH_UNIT") ? /SI_UNIT\s*\(\s*(?:\$|\.(\w+)\.)\s*,\s*\.METRE\.\s*\)/.exec(base) : null;
+  const baseSymbol = baseSi ? SI_PREFIX[baseSi[1] ?? ""] : undefined;
+  const metres = measure && baseSymbol ? Number(measure[1]) * (tableMetres(baseSymbol) ?? Number.NaN) : Number.NaN;
+  const table = symbol === undefined ? undefined : tableMetres(symbol);
+  return symbol !== undefined && table !== undefined && Math.abs(metres - table) <= 1e-9 * table ? symbol : `'${name}'`;
 }
 
 /**
@@ -89,20 +118,33 @@ function lengthUnit(rhs: string | undefined): string | undefined {
  */
 function unitsThatMatter(text: string, contexts: Map<number, string[]>): Set<string> {
   const bodies = new Set<number>();
-  const users: number[][] = [];
+  // Contexts of no length unit: what a representation in one holds is read in a unit of the
+  // reader's choosing, so no other context tells its unit (step_units._units_that_matter).
+  const unitless = new Set<number>();
+  const statements: [number, string][] = [];
   for (const match of text.matchAll(STATEMENT)) {
     const id = Number(match[1]);
     const rhs = match[2] ?? "";
+    statements.push([id, rhs]);
     const kind = /^\s*\(?\s*([A-Za-z_][A-Za-z0-9_]*)/.exec(rhs)?.[1] ?? "";
     if (BODY_ITEMS.has(kind)) bodies.add(id);
-    if (contexts.has(id)) continue;
-    const refs = namedIn(rhs);
-    if (refs.some((r) => contexts.has(r))) users.push(refs);
+    const bare = rhs.replace(/'(?:[^']|'')*'/g, "''");
+    if (!contexts.has(id) && A_CONTEXT.test(bare) && !rhs.includes("PARAMETRIC_REPRESENTATION_CONTEXT")) unitless.add(id);
   }
+  const users: number[][] = [];
+  for (const [id, rhs] of statements) {
+    if (contexts.has(id) || unitless.has(id)) continue;
+    const refs = namedIn(rhs);
+    if (refs.some((r) => contexts.has(r) || unitless.has(r))) users.push(refs);
+  }
+  const blind = (refs: number[][]) => refs.some((r) => r.some((c) => unitless.has(c)));
   const unitsOf = (refs: number[][]) =>
     new Set(refs.flatMap((r) => r.filter((c) => contexts.has(c)).flatMap((c) => contexts.get(c) ?? [])));
-  const ofBodies = unitsOf(users.filter((refs) => refs.some((r) => bodies.has(r))));
-  return ofBodies.size > 0 ? ofBodies : unitsOf(users);
+  const ofBodies = users.filter((refs) => refs.some((r) => bodies.has(r)));
+  if (blind(ofBodies)) return new Set();
+  const units = unitsOf(ofBodies);
+  if (units.size > 0) return units;
+  return blind(users) ? new Set() : unitsOf(users);
 }
 
 /**
@@ -116,18 +158,19 @@ function unitsThatMatter(text: string, contexts: Map<number, string[]>): Set<str
  */
 export function headerUnit(text: string): string {
   const contexts = new Map<number, string[]>();
+  const entity = entities(text);
   for (const match of text.matchAll(STATEMENT)) {
     const list = CONTEXT_UNITS.exec(match[2] ?? "");
     if (!list) continue;
     const units = namedIn(list[1] ?? "")
-      .map((ref) => lengthUnit(entity(text, ref)))
+      .map((ref) => lengthUnit(entity(ref), entity))
       .filter((unit): unit is string => unit !== undefined);
     if (units.length > 0) contexts.set(Number(match[1]), units);
   }
   let found = new Set([...contexts.values()].flat());
   if (contexts.size === 0) {
     for (const match of text.matchAll(STATEMENT)) {
-      const unit = lengthUnit(match[2]);
+      const unit = lengthUnit(match[2], entity);
       if (unit !== undefined) found.add(unit);
     }
   } else if (found.size > 1) {

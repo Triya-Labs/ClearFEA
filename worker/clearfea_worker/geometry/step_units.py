@@ -29,6 +29,7 @@ takes over without converting it (one written in an AREA_UNIT or VOLUME_UNIT of 
 its reader of validation properties does not convert) is compared in the model's unit.
 """
 
+import math
 import re
 from dataclasses import dataclass
 from typing import Protocol
@@ -61,6 +62,8 @@ _BODY_ITEMS = frozenset(
 )
 _CONTEXT_UNITS = re.compile(r"GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)\s*\)")
 _KIND = re.compile(r"\s*\(?\s*([A-Za-z_][A-Za-z0-9_]*)")
+#: A representation context (a body's representation names one), but not a curve's parameter space.
+_A_CONTEXT = re.compile(r"(?<![A-Za-z0-9_])(?:GEOMETRIC_)?REPRESENTATION_CONTEXT\s*\(")
 _STRING = re.compile(r"'(?:[^']|'')*'")
 #: OpenCASCADE takes the coordinates of a file that declares no length unit as already being
 #: in its target unit, which the import job sets to metres (checked by experiment with
@@ -164,9 +167,16 @@ def _length_unit(ref: int, inst: "_Entities", depth: int = 0) -> LengthUnit | No
         m = re.search(r"LENGTH_MEASURE\s*\(\s*([-+0-9.Ee]+)\s*\)\s*,\s*#(\d+)", measure)
         if m:
             base = _length_unit(int(m.group(2)), inst, depth + 1)
-            if base and base.symbol:
+            # OpenCASCADE reads a conversion-based unit's factor only from an SI unit (its
+            # STEPConstruct_UnitContext::ComputeFactors gives up on any other, and the context's
+            # length is then read in its default unit): a unit defined by another named unit has
+            # no factor here either.
+            if base and base.symbol and base.declared.startswith("SI_UNIT("):
                 factor = to_si(float(m.group(1)), base.symbol, "length")
-        return LengthUnit(_NAMED_SYMBOL.get(name.strip().upper()), f"'{name}'", factor)
+        # A name is trusted only with the factor that OpenCASCADE applies read and held to the
+        # table's (`detect_length_unit`); one whose factor cannot be read is not supported.
+        symbol = _NAMED_SYMBOL.get(name.strip().upper()) if factor is not None else None
+        return LengthUnit(symbol, f"'{name}'", factor)
     # A length unit written in a form this reader does not know. Report it rather than
     # treating the file as if it declared no unit.
     return LengthUnit(None, rhs[:120])
@@ -180,8 +190,26 @@ def _distinct(units: list[LengthUnit]) -> list[LengthUnit]:
     return out
 
 
+def _metres(unit: LengthUnit) -> float | None:
+    """Metres per unit as OpenCASCADE reads it: the file's factor where it states one."""
+    if unit.factor_in_file is not None:
+        return unit.factor_in_file
+    return to_si(1.0, unit.symbol, "length") if unit.symbol else None
+
+
+def _same(a: LengthUnit, b: LengthUnit) -> bool:
+    if (a.symbol or a.declared) != (b.symbol or b.declared):
+        return False
+    ma, mb = _metres(a), _metres(b)
+    if ma is None or mb is None:
+        return ma is None and mb is None
+    return math.isclose(ma, mb, rel_tol=1e-9)
+
+
 def _disagree(units: list[LengthUnit]) -> bool:
-    return len({u.symbol or u.declared for u in units}) > 1
+    """Whether the units differ by name or by the factor OpenCASCADE reads them at (a
+    'MILLIMETRE' of 25.4 mm beside an SI millimetre is two units)."""
+    return any(not _same(units[0], u) for u in units[1:])
 
 
 def _units_that_matter(
@@ -198,18 +226,34 @@ def _units_that_matter(
     representation in inches that holds only a placement; the same body's representation put in
     inches is read in inches)."""
     bodies = {ref for ref, rhs in inst.items() if (m := _KIND.match(rhs)) and m[1] in _BODY_ITEMS}
+    # Contexts that declare no length unit: OpenCASCADE reads what a representation in one holds
+    # in a unit of its own choosing (the engine's in millimetres, Gmsh's in metres), so no other
+    # context tells the unit of what such a representation holds.
+    unitless = {
+        ref
+        for ref, rhs in inst.items()
+        if ref not in contexts
+        and _A_CONTEXT.search(_STRING.sub("''", rhs))
+        and "PARAMETRIC_REPRESENTATION_CONTEXT" not in rhs
+    }
     named: list[int] = []
     of_bodies: list[int] = []
+    blind = body_blind = False
     for ref, rhs in inst.items():
-        if ref in contexts:
+        if ref in contexts or ref in unitless:
             continue
         refs = _named(rhs)
         used = [r for r in refs if r in contexts]
-        if not used:
+        in_unitless = any(r in unitless for r in refs)
+        if not used and not in_unitless:
             continue
         named += used
+        blind |= in_unitless
         if any(r in bodies for r in refs):
             of_bodies += used
+            body_blind |= in_unitless
+    if body_blind or (not of_bodies and blind):
+        return [], False
     for chosen, own in ((of_bodies, True), (named, False)):
         if chosen:
             order = sorted(set(chosen))
@@ -240,17 +284,19 @@ def detect_length_unit(text: str) -> Detection:
             found = matter
     if _disagree(found):
         names = ", ".join(u.declared for u in found)
-        where = "Its bodies are written" if bodies else "The file declares"
-        return Detection(None, tuple(found), f"{where} in more than one length unit: {names}.")
+        where = "Its bodies are written in" if bodies else "The file declares"
+        return Detection(None, tuple(found), f"{where} more than one length unit: {names}.")
     unit = found[0]
     if unit.symbol is None:
         # OpenCASCADE applies a conversion-based unit's own factor, so a unit the user
         # chooses can still be applied; an unknown SI prefix cannot, because the units
-        # table has no factor for it.
+        # table has no factor for it, and neither can a factor this reader cannot read.
+        known = unit.declared.strip("'").strip().upper() in _NAMED_SYMBOL
+        why = "is defined by a factor ClearFEA cannot read" if known else "is not supported"
         return Detection(
             None,
             tuple(found),
-            f"The file's length unit {unit.declared} is not supported.",
+            f"The file's length unit {unit.declared} {why}.",
             unit.factor_in_file,
         )
     try:
@@ -303,12 +349,32 @@ class _Lookup:
     """The right-hand side of an entity of ``text`` by its id, found when asked for (a file's
     few unit entities, without reading every entity of a large file)."""
 
+    _DEFINED = re.compile(r"\s*=\s*([^;]*);")
+
     def __init__(self, text: str) -> None:
         self.text = text
+        self.found: dict[int, str | None] = {}
 
     def get(self, ref: int, default: str = "", /) -> str:
-        found = re.search(rf"(?<![0-9])#{ref}\s*=\s*([^;]*);", self.text)
-        return re.sub(r"\s+", " ", found.group(1)) if found else default
+        if ref not in self.found:
+            self.found[ref] = self._find(ref)
+        rhs = self.found[ref]
+        return default if rhs is None else rhs
+
+    def _find(self, ref: int) -> str | None:
+        """The entity's right-hand side: the first ``#ref =`` not part of a longer number. A
+        search for the text '#ref' (a regular expression that starts with a look-behind tries
+        every position of the file, which took 0.7 s a lookup in a file of 21 MB)."""
+        key, text = f"#{ref}", self.text
+        at = text.find(key)
+        while at >= 0:
+            end = at + len(key)
+            if not (at > 0 and text[at - 1].isdigit()) and not text[end : end + 1].isdigit():
+                defined = self._DEFINED.match(text, end)
+                if defined:
+                    return re.sub(r"\s+", " ", defined.group(1))
+            at = text.find(key, end)
+        return None
 
 
 def _real(text: str) -> float:

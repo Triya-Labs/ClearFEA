@@ -53,7 +53,8 @@ describe("the STEP preview", () => {
     const unit = (entity: string) => headerUnit(`DATA;\n${entity}\nENDSEC;`);
     expect(unit("#1 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.) );")).toBe("m");
     expect(unit("#1=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.CENTI.,.METRE.));")).toBe("cm");
-    expect(unit("#1=(CONVERSION_BASED_UNIT('INCH',#2)LENGTH_UNIT()NAMED_UNIT(#3));")).toBe("in");
+    // A named unit whose factor the file does not give is not trusted by its name (M20.48).
+    expect(unit("#1=(CONVERSION_BASED_UNIT('INCH',#2)LENGTH_UNIT()NAMED_UNIT(#3));")).toBe("'INCH'");
     expect(unit("#1=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.KILO.,.METRE.));")).toBe("KILO metre");
     expect(unit("#1=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));\n#2=(CONVERSION_BASED_UNIT('FOOT',#3)LENGTH_UNIT()NAMED_UNIT(#4));")).toBe(
       "several",
@@ -71,13 +72,42 @@ describe("the STEP preview", () => {
   const file = (...lines: string[]) => headerUnit(`DATA;\n${lines.join("\n")}\nENDSEC;`);
 
   it("knows the millimetre, the centimetre and the metre by their names", () => {
-    const named = (name: string) =>
-      file(context(10, 11), `#11=(CONVERSION_BASED_UNIT('${name}',#12)LENGTH_UNIT()NAMED_UNIT(#13));`);
-    expect(named("MILLIMETRE")).toBe("mm");
-    expect(named("mm")).toBe("mm");
-    expect(named("Centimeter")).toBe("cm");
-    expect(named("METRE")).toBe("m");
-    expect(named("THOU")).toBe("'THOU'");
+    const named = (name: string, metres: number) =>
+      file(
+        context(10, 11),
+        `#11=(CONVERSION_BASED_UNIT('${name}',#12)LENGTH_UNIT()NAMED_UNIT(#13));`,
+        `#12=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(${metres}),#14);`,
+        "#14=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT($,.METRE.));",
+      );
+    expect(named("MILLIMETRE", 0.001)).toBe("mm");
+    expect(named("mm", 0.001)).toBe("mm");
+    expect(named("Centimeter", 0.01)).toBe("cm");
+    expect(named("METRE", 1)).toBe("m");
+    expect(named("THOU", 0.0000254)).toBe("'THOU'");
+  });
+
+  it("trusts a unit's name only with the factor OpenCASCADE reads", () => {
+    // A 'MILLIMETRE' of 25.4 mm: the import asks for a unit, beside an SI millimetre too.
+    const lying = [
+      context(10, 11),
+      "#11=(CONVERSION_BASED_UNIT('MILLIMETRE',#12)LENGTH_UNIT()NAMED_UNIT(#13));",
+      "#12=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#14);",
+      "#14=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));",
+    ];
+    expect(file(...lying)).toBe("'MILLIMETRE'");
+    const solid = "#40=MANIFOLD_SOLID_BREP('',#41);\n#50=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#40),#10);";
+    expect(file(context(5, 6), "#6=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));", ...lying, solid)).toBe("'MILLIMETRE'");
+    // An inch defined by a named millimetre, which OpenCASCADE does not read.
+    expect(
+      file(
+        context(15, 16),
+        "#16=(CONVERSION_BASED_UNIT('INCH',#17)LENGTH_UNIT()NAMED_UNIT(#18));",
+        "#17=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#19);",
+        "#19=(CONVERSION_BASED_UNIT('MILLIMETRE',#20)LENGTH_UNIT()NAMED_UNIT(#18));",
+        "#20=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(0.001),#21);",
+        "#21=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT($,.METRE.));",
+      ),
+    ).toBe("'INCH'");
   });
 
   it("reads an inch defined in millimetres as one unit", () => {
@@ -108,5 +138,10 @@ describe("the STEP preview", () => {
     ).toBe("several");
     // Two contexts nothing uses: as before, no one unit.
     expect(file(...both)).toBe("several");
+    // A body whose context names no length unit, beside a top in inches: no one unit.
+    const unitless = "#30=(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNIT_ASSIGNED_CONTEXT((#12))REPRESENTATION_CONTEXT('none','3D'));";
+    expect(
+      file(...both, unitless, "#50=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#40,#60),#30);", "#70=SHAPE_REPRESENTATION('',(#60),#15);"),
+    ).toBe("several");
   });
 });
