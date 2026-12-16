@@ -16,7 +16,8 @@ describe("migration 0001", () => {
     // 0039 (profile page); space_id by 0042 (spaces, ADR-174); interface_mode by 0045 (Simple and
     // Advanced modes, ADR-183); role by 0047 (the admin role, ADR-186); a project's description by
     // 0048 (ADR-188); first_run_seen_at by 0049 (the first-run overlay, ADR-197); a project's
-    // thumbnail_key by 0055 (files stored once, ADR-227).
+    // thumbnail_key by 0055 (files stored once, ADR-227); the three times of an account's deletion
+    // by 0053 (M24.4, ADR-278), applied after 0058 on a database that had them.
     expect(await columns("users")).toEqual([
       "id",
       "login",
@@ -33,6 +34,9 @@ describe("migration 0001", () => {
       "interface_mode",
       "role",
       "first_run_seen_at",
+      "deletion_requested_at",
+      "deleted_at",
+      "purged_at",
     ]);
     expect(await columns("projects")).toEqual([
       "id",

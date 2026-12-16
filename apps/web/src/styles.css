@@ -286,6 +286,38 @@ button:disabled {
   opacity: 0.65;
 }
 
+/* A download offered as a link, so the browser saves it as it arrives (M24.4), drawn as a button. */
+.button-link {
+  display: inline-block;
+  padding: 5px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--pane);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.button-link:hover {
+  background: var(--row-hover);
+  border-color: var(--muted);
+}
+
+.button-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+/* A button that starts what cannot be taken back once its time is over: the account's deletion (M24.4). */
+button.danger-button {
+  color: var(--error);
+  border-color: var(--error);
+}
+
+button.danger-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+  border-color: var(--error);
+}
+
 .setup-panel > button {
   align-self: flex-start;
   background: var(--accent);
@@ -3866,6 +3898,24 @@ details > summary {
   margin-top: 20px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
+}
+
+/* The account set to be deleted (M24.4): the notice at the top, the section at the bottom. */
+.profile-deletion-notice {
+  margin: 0 0 12px;
+}
+
+.profile-deletion {
+  display: grid;
+  gap: 8px;
+  max-width: 640px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--error);
+  background: color-mix(in srgb, var(--error) 6%, transparent);
+}
+
+.profile-deletion p {
+  margin: 0;
 }
 
 /* The legend's range and the statistics of the quantity drawn (M17.1). */

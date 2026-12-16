@@ -281,8 +281,8 @@ Paths used often, shortened: `sim.schema` is `packages/spec/schemas/simulation.s
 | 14.3 | Storage limit per user | Partly | `apps/api/migrations/0019_storage.sql`, `api/db/storage.ts` | 26 | M23.5 | See "Starting values" below |
 | 14.3 | Trash, 30 days | Built | `api/db/trash.ts`, `apps/api/migrations/0032_trash_retention.sql`, ADR-133 | – | – | |
 | 14.4 | The Publish hook | Not built | – | – | M22.5 | |
-| 14.5 | Data export | Partly | `api/routes/profile.ts` (`/export`) | 25 | M24.4 | A JSON download of the records and a list of the files; not the files |
-| 14.5 | Account deletion with a grace period | Not built | `api/routes/profile.ts` | 25 | M24.4 | |
+| 14.5 | Data export | Built | `api/routes/profile.ts` (`/export`, `/export/archive`), `api/export/` | 25 | M24.4 | The records as JSON, and one ZIP of the records and every file they name in a folder per project (ADR-278) |
+| 14.5 | Account deletion with a grace period | Built | `api/routes/profile.ts` (`/deletion`), `api/db/accounts.ts` | 25 | M24.4 | Held to reading for 30 days, cancellable; then the daily sweep purges the space and leaves a nameless row with its jobs and ledger (ADR-278) |
 
 ## 15. Usage, storage and the quota hook
 
@@ -387,7 +387,7 @@ The specification marks some things "as built" or "built", and says they must be
 | 5 | 16.2 "Tabs (as built)", Jobs and runs | Actions include reclassifying a failure with a reason; a slot column | Reclassify built (M19.13a, ADR-189). The slot shows only as the worker's name in the Worker column (such as `solver-1-solve`); no task names a column of its own | `apps/api/src/routes/admin.ts` |
 | 7 | 17.5 Check-in | The check-in carries the host's slot table and image tag; the offline refusal is general | It carries name, manager version, start time and load. The image is recorded per job try. The refusal exists only with `MACHINES=vps` | `apps/api/src/internal.ts`, `apps/api/src/db/hosts.ts` |
 | 8 | 17.5 "Update the worker image" (as built) | "A host reports the tag it runs" | A host reports its manager version; the image tag is on each job try's statistics | `apps/api/migrations/0028_hosts.sql`, `apps/api/migrations/0031_statistics.sql` |
-| 9 | 14.5 | Export "as built for records": a JSON download | Agrees, and already lists the user's files as well (names and sizes, not contents) | `apps/api/src/routes/profile.ts` |
+| 9 | 14.5 | Export "as built for records": a JSON download | Agrees, and lists the user's files as well; since M24.4 the files themselves come in a ZIP beside the records, the launch extension 14.5 names (ADR-278) | `apps/api/src/routes/profile.ts` |
 | 10 | 19.5 | The suite "stands at 30 cases and 358 checks" | 30 case folders exist; the results page in the repository is from a run of 27 cases and 314 checks | `verification/cases/`, `verification/results/suite.md` |
 
 ### Starting values that differ

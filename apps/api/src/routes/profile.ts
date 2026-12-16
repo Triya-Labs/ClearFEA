@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The profile page's routes (M15.4, ADR-137): the signed-in user's name and picture, the unit
 // system their new projects start with, the interface mode their simulations open in (M19.2d),
-// whether they were shown the first-run overlay (M19.14a), their sign-in sessions and a download of their data.
+// whether they were shown the first-run overlay (M19.14a), their sign-in sessions, a download of
+// their data, as records alone or with every file they own (M24.4), and the deletion of their
+// account with its grace period (M24.4, SPEC 14.5, ADR-278).
 // Shapes: packages/spec/schemas/profile.schema.json.
 
 import {
@@ -12,10 +14,12 @@ import {
   type SignOutOthersResponse,
   unitsTable,
   type UserProfile,
+  validateAccountDeletionRequest,
   validateProfileChange,
 } from "@clearfea/spec";
 import { type Context, Hono } from "hono";
 import { readBody } from "../body";
+import { cancelDeletion, pendingDeletion, requestDeletion } from "../db/accounts";
 import {
   changeProfile,
   endOtherSessions,
@@ -27,9 +31,13 @@ import {
   pictureKey,
   setPicture,
 } from "../db/profile";
+import type { StoredNamedFile } from "../db/storedFiles";
+import { archiveEntries, archiveLayout } from "../export/archive";
+import { zipStream } from "../export/zip";
 import { imageInfo } from "../logo";
 import { authMode, requireAccountHolder, type SessionEnv } from "../session";
 import { providerAuth } from "../session/providers";
+import { TOKEN_ACCOUNTS } from "../session/verification";
 import { seamOf } from "../seam";
 
 export const profile = new Hono<SessionEnv>();
@@ -41,6 +49,7 @@ profile.use("*", requireAccountHolder);
 export const MAX_PICTURE_BYTES = 1000 * 1000;
 
 function profileView(row: ProfileRow, env: SessionEnv["Bindings"]): UserProfile {
+  const deletion = pendingDeletion(row.deletionRequestedAt);
   return {
     id: row.id,
     login: row.login,
@@ -55,6 +64,7 @@ function profileView(row: ProfileRow, env: SessionEnv["Bindings"]): UserProfile 
       row.defaultUnitSystem !== null && isUnitSystem(row.defaultUnitSystem) ? row.defaultUnitSystem : unitsTable.defaultSystem,
     signIn: authMode(env) === "google" ? "google" : "password",
     createdAt: row.createdAt,
+    ...(deletion !== null && { deletion }),
   };
 }
 
@@ -165,19 +175,28 @@ profile.post("/sessions/sign-out-others", async (c) => {
   return c.json({ ended } satisfies SignOutOthersResponse);
 });
 
-profile.get("/export", async (c) => {
+/** Every record ClearFEA keeps about the user, and the files those records name with where each is stored. */
+async function exported(c: Context<SessionEnv>): Promise<{ records: DataExport; stored: StoredNamedFile[] }> {
   const row = await getProfile(c.env.DB, c.var.userId);
   if (row === null) throw new Error("A signed-in user has no row.");
-  const [records, files] = await Promise.all([exportRecords(c.env.DB, c.var.userId), listFiles(c.env.DB, c.env.FILES, c.var.userId)]);
-  const exported: DataExport = {
-    format: 1,
-    exportedAt: new Date().toISOString(),
-    profile: profileView(row, c.env),
-    ...records,
-    files,
+  const [records, stored] = await Promise.all([exportRecords(c.env.DB, c.var.userId), listFiles(c.env.DB, c.env.FILES, c.var.userId)]);
+  return {
+    records: {
+      format: 2,
+      exportedAt: new Date().toISOString(),
+      profile: profileView(row, c.env),
+      ...records,
+      // Where a file is stored may be another space's folder (M20.3e): only its key below the user's own is shown.
+      files: stored.map(({ key, bytes }) => ({ key, bytes })),
+    },
+    stored,
   };
-  const day = exported.exportedAt.slice(0, 10);
-  return new Response(JSON.stringify(exported, null, 2), {
+}
+
+profile.get("/export", async (c) => {
+  const { records } = await exported(c);
+  const day = records.exportedAt.slice(0, 10);
+  return new Response(JSON.stringify(records, null, 2), {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Content-Disposition": `attachment; filename="clearfea-data-${day}.json"`,
@@ -185,4 +204,65 @@ profile.get("/export", async (c) => {
       "X-Content-Type-Options": "nosniff",
     },
   });
+});
+
+/**
+ * Everything the user owns as one ZIP archive (SPEC 14.5, M24.4, ADR-278): records.json, the records
+ * download above, and every file those records name, in a folder per project, read from the file
+ * store and sent as the archive is written (export/archive.ts, export/zip.ts). An account held to
+ * reading, or set to be deleted, may download it.
+ */
+profile.get("/export/archive", async (c) => {
+  const { records, stored } = await exported(c);
+  const top = `clearfea-data-${records.exportedAt.slice(0, 10)}`;
+  const layout = archiveLayout(records, stored);
+  return new Response(zipStream(archiveEntries(c.env.FILES, top, layout, new Date(records.exportedAt))), {
+    headers: {
+      "Content-Type": "application/zip",
+      "Content-Disposition": `attachment; filename="${top}.zip"`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+});
+
+/** The server's own accounts, which its token signs in and which are nobody's to delete (ADR-104, ADR-181). */
+const TOKEN_ACCOUNT_IDS: readonly string[] = Object.values(TOKEN_ACCOUNTS);
+
+/** The address an account signs in with, as it is asked to type it again; a local test user's login. */
+function signInName(row: ProfileRow): string {
+  return row.email ?? row.login;
+}
+
+/**
+ * Sets the account to be deleted once 30 days have passed (SPEC 14.5, M24.4, ADR-278), when the
+ * body gives the address the user signs in with again; asking again changes nothing. Until then the
+ * account is held to reading and may cancel (below); then the daily sweep deletes it
+ * (db/accounts.ts). Answers with the profile, which carries the pending deletion.
+ */
+profile.post("/deletion", async (c) => {
+  const body = await readBody(c.req.raw, validateAccountDeletionRequest, "AccountDeletionRequest", "profile.schema.json");
+  if ("error" in body) return c.json({ error: body.error }, 400);
+  if (TOKEN_ACCOUNT_IDS.includes(c.var.userId)) {
+    return c.json({ error: "This account is the server's own, signed in by its token, and cannot be deleted. Nothing was changed." }, 403);
+  }
+  const row = await getProfile(c.env.DB, c.var.userId);
+  if (row === null) throw new Error("A signed-in user has no row.");
+  const name = signInName(row);
+  if (body.value.confirm.trim().toLowerCase() !== name.trim().toLowerCase()) {
+    return c.json(
+      { error: `To delete your account, type ${name}, the ${row.email === null ? "login" : "address"} you sign in with, exactly as shown. Nothing was changed.` },
+      400,
+    );
+  }
+  if ((await requestDeletion(c.env.DB, c.var.userId)) === null) throw new Error("A signed-in user's account is being deleted.");
+  return answer(c);
+});
+
+/** Takes back the deletion the user asked for, while the 30 days have not passed (M24.4, ADR-278). */
+profile.delete("/deletion", async (c) => {
+  if (!(await cancelDeletion(c.env.DB, c.var.userId))) {
+    return c.json({ error: "Your account is not set to be deleted, so there is nothing to cancel." }, 409);
+  }
+  return answer(c);
 });
