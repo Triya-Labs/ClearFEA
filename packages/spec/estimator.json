@@ -1,6 +1,6 @@
 {
-  "version": 7,
-  "source": "worker/benchmarks/solver/steps.json and sizes.json, fitted by worker/benchmarks/solver/fit.py",
+  "version": 8,
+  "source": "worker/benchmarks/solver/steps.json, hexsteps.json and sizes.json, fitted by worker/benchmarks/solver/fit.py",
   "analyses": {
     "linear_static": {
       "pastix": {
@@ -32,6 +32,14 @@
         "maxElements": {
           "order1": 1103000,
           "order2": 148000
+        },
+        "maxNodes": {
+          "order1": 190567,
+          "order2": 210624
+        },
+        "hexahedralNodes": {
+          "memory": 1.521,
+          "time": 1.592
         }
       },
       "spooles": {
@@ -63,6 +71,14 @@
         "maxElements": {
           "order1": 461000,
           "order2": 169000
+        },
+        "maxNodes": {
+          "order1": 81743,
+          "order2": 239700
+        },
+        "hexahedralNodes": {
+          "memory": 1.396,
+          "time": 1.471
         }
       },
       "iterative_cholesky": {
@@ -94,6 +110,14 @@
         "maxElements": {
           "order1": 461000,
           "order2": 461000
+        },
+        "maxNodes": {
+          "order1": 81743,
+          "order2": 640617
+        },
+        "hexahedralNodes": {
+          "memory": 2.057,
+          "time": 2.64
         }
       },
       "iterative_scaling": {
@@ -125,6 +149,14 @@
         "maxElements": {
           "order1": 461000,
           "order2": 461000
+        },
+        "maxNodes": {
+          "order1": 81743,
+          "order2": 640617
+        },
+        "hexahedralNodes": {
+          "memory": 2.058,
+          "time": 1.567
         }
       }
     },
@@ -166,6 +198,14 @@
         "maxElements": {
           "order1": 461000,
           "order2": 143000
+        },
+        "maxNodes": {
+          "order1": 81743,
+          "order2": 203508
+        },
+        "hexahedralNodes": {
+          "memory": 1.434,
+          "time": 1.492
         }
       }
     }

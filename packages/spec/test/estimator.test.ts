@@ -12,7 +12,13 @@ import {
   estimateMesh,
   estimatorTable,
   fallbackSolver,
+  hexahedralNodeWeight,
+  hexahedralNodeWeightText,
+  limitElements,
+  type MeshCounts,
   maxElements,
+  meshCounts,
+  meshNodes,
   memoryFits,
   MAX_MODES,
   powerLaw,
@@ -27,6 +33,9 @@ import {
   solveBands,
   specRunKind,
 } from "../src/estimator";
+
+/** A mesh of tetrahedra only, as the limits count it. */
+const tets = (order: 1 | 2, elements: number): MeshCounts => ({ order, elements, nodes: elements * 2 });
 
 describe("the estimator table", () => {
   it("is refused when its fitted range is the wrong way round", () => {
@@ -106,24 +115,148 @@ describe("the solvers", () => {
 
 describe("the element limit", () => {
   it("lets a mesh at the limit run", () => {
-    expect(elementLimitProblem("pastix", 2, maxElements("pastix", 2))).toBeNull();
+    expect(elementLimitProblem("pastix", tets(2, maxElements("pastix", 2)))).toBeNull();
   });
 
   it("refuses one element more, saying what to do", () => {
     const limit = maxElements("pastix", 2);
-    const problem = elementLimitProblem("pastix", 2, limit + 1);
+    const problem = elementLimitProblem("pastix", tets(2, limit + 1));
     expect(problem).toContain(`more than the ${limit.toLocaleString("en-US")} PaStiX can solve on a 17 GB machine`);
     // A structural run may not use 4-node elements (M20.13a), so only a thermal one is told to.
     expect(problem).not.toContain("4-node");
     expect(problem).toContain(`SPOOLES (up to ${maxElements("spooles", 2).toLocaleString("en-US")})`);
     const thermal = { ...STATIC_RUN, analysis: "steady_thermal" as const };
     const thermalLimit = maxElements("pastix", 2, thermal);
-    expect(elementLimitProblem("pastix", 2, thermalLimit + 1, thermal)).toContain("use 4-node elements");
+    expect(elementLimitProblem("pastix", tets(2, thermalLimit + 1), thermal)).toContain("use 4-node elements");
   });
 
   it("offers no solver when none takes the mesh", () => {
-    const problem = elementLimitProblem("pastix", 1, 10_000_000);
+    const problem = elementLimitProblem("pastix", tets(1, 10_000_000));
     expect(problem).not.toContain("choose a solver");
+  });
+});
+
+describe("a mesh with 20-node hexahedra (M20.50, ADR-292)", () => {
+  const model = estimatorTable.analyses.linear_static.pastix;
+  const perElement = model.maxNodes.order2 / model.maxElements.order2;
+  const weight = hexahedralNodeWeight("pastix");
+  /** A mesh of `nodes` nodes, all in bodies of `elements` hexahedra, with `tetrahedra` 10-node elements beside them. */
+  const hexes = (elements: number, nodes: number, tetrahedra = 0): MeshCounts => ({
+    order: 2,
+    elements: elements + tetrahedra,
+    nodes: nodes + 2 * tetrahedra,
+    hexahedra: { elements, nodes },
+  });
+
+  it("has a measured weight above one and a node count for every limit", () => {
+    for (const solver of SOLVERS) {
+      const found = estimatorTable.analyses.linear_static[solver];
+      expect(found.hexahedralNodes.memory).toBeGreaterThanOrEqual(1);
+      expect(found.maxNodes.order2).toBeGreaterThan(found.maxElements.order2);
+      expect(found.maxNodes.order1).toBeLessThan(found.maxElements.order1);
+    }
+  });
+
+  it("counts a mesh of tetrahedra by its elements, exactly as before", () => {
+    expect(limitElements("pastix", tets(2, 1234))).toBe(1234);
+    expect(limitElements("pastix", { ...tets(2, 1234), hexahedra: null })).toBe(1234);
+    expect(limitElements("pastix", { ...tets(2, 1234), hexahedra: { elements: 0, nodes: 0 } })).toBe(1234);
+  });
+
+  it("counts a hexahedral node as the tetrahedral nodes it needs, over the limit's nodes per element", () => {
+    expect(limitElements("pastix", hexes(57_600, 241_993))).toBe(Math.ceil((weight * 241_993) / perElement));
+    // Mixed: the tetrahedra as they are, the hexahedra by their nodes.
+    expect(limitElements("pastix", hexes(7_000, 30_000, 20_000))).toBe(Math.ceil(20_000 + (weight * 30_000) / perElement));
+  });
+
+  it("refuses the hexahedral meshes that crashed PaStiX or ran out of memory within the element limit", () => {
+    // Measured on main before M20.50 (hexsteps.json): the 40 mm shaft at 2 mm and the block
+    // 100 x 100 x 50 mm at 2.2 mm ran out of 14 GiB, the block at 2 mm crashed PaStiX.
+    for (const mesh of [hexes(57_600, 241_993), hexes(46_575, 198_812), hexes(62_500, 265_251)]) {
+      expect(mesh.elements).toBeLessThan(maxElements("pastix", 2));
+      const problem = elementLimitProblem("pastix", mesh);
+      expect(problem).toContain(`The mesh has ${mesh.elements.toLocaleString("en-US")} 20-node hexahedra.`);
+      expect(problem).toContain(`about ${hexahedralNodeWeightText("pastix")} times the solver memory`);
+      // The count is given to the thousand above it, as it rests on a measured weight.
+      const about = Math.ceil(limitElements("pastix", mesh) / 1000) * 1000;
+      expect(problem).toContain(`for PaStiX the mesh counts as about ${about.toLocaleString("en-US")} 10-node elements`);
+      expect(problem).toContain(`more than the ${maxElements("pastix", 2).toLocaleString("en-US")} it can solve`);
+      expect(problem).toContain("Make the mesh coarser");
+    }
+  });
+
+  it("lets a hexahedral mesh at its counted limit run, and refuses one node more", () => {
+    const limit = maxElements("pastix", 2);
+    let nodes = Math.floor((limit * perElement) / weight);
+    while (limitElements("pastix", hexes(1000, nodes + 1)) <= limit) nodes += 1;
+    while (limitElements("pastix", hexes(1000, nodes)) > limit) nodes -= 1;
+    expect(elementLimitProblem("pastix", hexes(1000, nodes))).toBeNull();
+    expect(elementLimitProblem("pastix", hexes(1000, nodes + 1))).not.toBeNull();
+  });
+
+  it("names the tetrahedra beside the hexahedra", () => {
+    const problem = elementLimitProblem("pastix", hexes(20_000, 90_000, 100_000));
+    expect(problem).toContain("The mesh has 20,000 20-node hexahedra and 100,000 10-node elements.");
+  });
+
+  it("falls back to SPOOLES only when SPOOLES's own count holds the mesh", () => {
+    const spooles = estimatorTable.analyses.linear_static.spooles;
+    const spoolesPerElement = spooles.maxNodes.order2 / spooles.maxElements.order2;
+    const largest = Math.floor((spooles.maxElements.order2 * spoolesPerElement) / spooles.hexahedralNodes.memory);
+    expect(fallbackSolver("pastix", hexes(100, Math.floor(largest * 0.99)))).toBe("spooles");
+    expect(fallbackSolver("pastix", hexes(100, Math.ceil(largest * 1.01)))).toBeNull();
+  });
+
+  it("reads a stored mesh's hexahedra from its bodies, every node of an older mesh counted as theirs", () => {
+    const body = (tag: number, element: "C3D10" | "C3D20", elements: number, nodes?: number) => ({
+      tag,
+      element,
+      elements,
+      ...(nodes === undefined ? {} : { nodes }),
+    });
+    const stored = (bodies: ReturnType<typeof body>[] | undefined) =>
+      meshCounts({ order: 2, elementCount: 9000, nodeCount: 30_000, quality: bodies ? { bodies } : null });
+    expect(stored(undefined)).toEqual({ order: 2, elements: 9000, nodes: 30_000 });
+    expect(stored([body(1, "C3D10", 9000, 30_000)]).hexahedra).toBeUndefined();
+    expect(stored([body(1, "C3D20", 2000, 11_000), body(2, "C3D10", 7000, 19_000)]).hexahedra).toEqual({
+      elements: 2000,
+      nodes: 11_000,
+    });
+    // Made before M20.50: no nodes per body, so all 30,000 are counted as hexahedral.
+    expect(stored([body(1, "C3D20", 2000), body(2, "C3D10", 7000)]).hexahedra).toEqual({ elements: 2000, nodes: 30_000 });
+    expect(meshNodes(stored([body(1, "C3D20", 2000, 11_000), body(2, "C3D10", 7000, 19_000)]))).toEqual({
+      nodes: 30_000,
+      hexahedralNodes: 11_000,
+    });
+    expect(meshNodes(tets(2, 100))).toEqual({ nodes: 200, hexahedralNodes: 0 });
+  });
+
+  it("estimates memory with the memory weight and time with the time weight", () => {
+    const mixed = { nodes: 100_000, hexahedralNodes: 60_000 };
+    const estimate = estimateMesh(mixed, 2, "pastix");
+    const { memory, time } = model.hexahedralNodes;
+    expect(estimate.memoryBytes).toBe(Math.ceil(powerLaw(model.peakMemoryBytes, 40_000 + memory * 60_000)));
+    expect(estimate.seconds).toBe(Math.ceil(powerLaw(model.jobSecondsByOrder.order2, 40_000 + time * 60_000)));
+    expect(estimateMesh({ nodes: 100_000, hexahedralNodes: 0 }, 2, "pastix")).toEqual(estimateMesh(100_000, 2, "pastix"));
+    expect(() => estimateMesh({ nodes: 10, hexahedralNodes: 11 }, 2)).toThrow("cannot have 11 in its hexahedra");
+  });
+
+  it("says the weight to one decimal, rounded up", () => {
+    const table = JSON.parse(JSON.stringify(estimatorTable)) as EstimatorTable;
+    table.analyses.linear_static.pastix.hexahedralNodes = { memory: 1.51, time: 1.2 };
+    expect(hexahedralNodeWeightText("pastix", STATIC_RUN, table)).toBe("1.6");
+    table.analyses.linear_static.pastix.hexahedralNodes = { memory: 1.5, time: 1.2 };
+    expect(hexahedralNodeWeightText("pastix", STATIC_RUN, table)).toBe("1.5");
+  });
+
+  it("holds a modal run to its own weight", () => {
+    const modal: RunKind = { analysis: "modal", modes: 10 };
+    const found = estimatorTable.analyses.modal.spooles;
+    expect(found).toBeDefined();
+    if (found === undefined) return;
+    const mesh = hexes(10_000, 50_000);
+    const ratio = found.maxNodes.order2 / found.maxElements.order2;
+    expect(limitElements("spooles", mesh, modal)).toBe(Math.ceil((found.hexahedralNodes.memory * 50_000) / ratio));
   });
 });
 
@@ -155,30 +288,30 @@ describe("a modal run (M6.3)", () => {
   it("has element limits of its own, for the most modes", () => {
     for (const solver of runSolvers(modal(10))) {
       const limit = maxElements(solver, 2, modal(10));
-      expect(elementLimitProblem(solver, 2, limit, modal(10))).toBeNull();
-      const problem = elementLimitProblem(solver, 2, limit + 1, modal(10));
+      expect(elementLimitProblem(solver, tets(2, limit), modal(10))).toBeNull();
+      const problem = elementLimitProblem(solver, tets(2, limit + 1), modal(10));
       expect(problem).toContain(`in a modal analysis of up to ${MAX_MODES} modes`);
       expect(problem).not.toContain("Iterative");
     }
   });
 
   it("leaves a solver that cannot solve it to pre-run validation", () => {
-    expect(elementLimitProblem("iterative_cholesky", 2, 10_000_000, modal(10))).toBeNull();
+    expect(elementLimitProblem("iterative_cholesky", tets(2, 10_000_000), modal(10))).toBeNull();
     expect(() => estimateMesh(1000, 2, "iterative_cholesky", modal(10))).toThrow("cannot solve a modal analysis");
   });
 });
 
 describe("the solver a crashed PaStiX run is solved again with (M12.2, ADR-108)", () => {
   it("is SPOOLES within SPOOLES's element limit", () => {
-    expect(fallbackSolver("pastix", 2, maxElements("pastix", 2))).toBe("spooles");
-    expect(fallbackSolver("pastix", 1, maxElements("spooles", 1))).toBe("spooles");
-    expect(fallbackSolver("pastix", 1, maxElements("spooles", 1) + 1)).toBeNull();
-    expect(fallbackSolver("pastix", 2, 1000, { analysis: "steady_thermal" })).toBe("spooles");
+    expect(fallbackSolver("pastix", tets(2, maxElements("pastix", 2)))).toBe("spooles");
+    expect(fallbackSolver("pastix", tets(1, maxElements("spooles", 1)))).toBe("spooles");
+    expect(fallbackSolver("pastix", tets(1, maxElements("spooles", 1) + 1))).toBeNull();
+    expect(fallbackSolver("pastix", tets(2, 1000), { analysis: "steady_thermal" })).toBe("spooles");
   });
 
   it("is none for the other solvers", () => {
     for (const solver of ["spooles", "iterative_cholesky", "iterative_scaling"] as const) {
-      expect(fallbackSolver(solver, 2, 1000)).toBeNull();
+      expect(fallbackSolver(solver, tets(2, 1000))).toBeNull();
     }
   });
 });
@@ -257,6 +390,7 @@ describe("the mesh-size model before Generate (M20.11, ADR-242)", () => {
     expect(estimateMeshSize(terms, 2, table)).toEqual({
       elements: { low: 3100, high: 12_000 },
       nodes: { low: 2600, high: 4100 },
+      hexahedra: { elements: { low: 0, high: 0 }, nodes: { low: 0, high: 0 } },
       extrapolated: false,
     });
     // Swept: elements 1 x 1000 = 1000, 500 to 2000; nodes 4 x 1000 + 1 x 600 = 4600, 3680 to 5750.
@@ -264,8 +398,13 @@ describe("the mesh-size model before Generate (M20.11, ADR-242)", () => {
     expect(estimateMeshSize(swept, 2, table)).toEqual({
       elements: { low: 500, high: 2000 },
       nodes: { low: 3700, high: 5800 },
+      hexahedra: { elements: { low: 500, high: 2000 }, nodes: { low: 3700, high: 5800 } },
       extrapolated: false,
     });
+    // Both (M20.50): the hexahedra are the hexahedral terms' share of each end.
+    const both = estimateMeshSize({ ...terms, hexahedraVolume: 1000, hexahedraArea: 600 }, 2, table);
+    expect(both.hexahedra).toEqual({ elements: { low: 500, high: 2000 }, nodes: { low: 3700, high: 5800 } });
+    expect(both.nodes).toEqual({ low: 6300, high: 9900 });
     // First order: nodes 1 x 1000 + 0.5 x 600 = 1300, 1040 to 1625.
     expect(estimateMeshSize(terms, 1, table).nodes).toEqual({ low: 1000, high: 1600 });
     expect(sizeLaw(table.meshSize.order2.elements, terms)).toBe(6200);

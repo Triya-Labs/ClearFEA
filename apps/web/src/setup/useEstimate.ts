@@ -12,6 +12,9 @@ import {
   dofsPerNode,
   type ElementOrder,
   elementLimitProblem,
+  limitElements,
+  hexahedralNodeWeightText,
+  type MeshCounts,
   estimateMeshSize,
   type MeshSettings,
   type MeshSizeEstimate,
@@ -295,12 +298,24 @@ export function beforeGenerate(
   let caution: string | null = null;
   if (cannot === null) {
     const limit = maxElements(solver, order, kind);
-    if (size.elements.low > limit) {
+    // Each end of the range as the limits count it: a mesh with hexahedra by what its hexahedral
+    // nodes need (M20.50, ADR-292).
+    const end = (which: "low" | "high"): MeshCounts => ({
+      order,
+      elements: size.elements[which],
+      nodes: size.nodes[which],
+      hexahedra: { elements: size.hexahedra.elements[which], nodes: size.hexahedra.nodes[which] },
+    });
+    if (limitElements(solver, end("low"), kind) > limit) {
       // The run blocker's words, for a mesh not made yet.
-      problem = elementLimitProblem(solver, order, size.elements.low, kind)?.replace(/^The mesh has /, "The mesh would have about ") ?? null;
+      problem = elementLimitProblem(solver, end("low"), kind)?.replace(/^The mesh has /, "The mesh would have about ") ?? null;
     }
-    else if (size.elements.high > limit) {
-      caution = `The high end of the range is above the ${limit.toLocaleString("en-US")} elements ${SOLVER_LABELS[solver]} can solve, so the mesh may be refused for this run. A coarser mesh makes that less likely.`;
+    else if (limitElements(solver, end("high"), kind) > limit) {
+      const counted =
+        size.hexahedra.elements.high > 0
+          ? ` (a node of a hexahedron counted as about ${hexahedralNodeWeightText(solver, kind)} of a tetrahedron's)`
+          : "";
+      caution = `The high end of the range is above the ${limit.toLocaleString("en-US")} elements ${SOLVER_LABELS[solver]} can solve${counted}, so the mesh may be refused for this run. A coarser mesh makes that less likely.`;
     }
   }
   return {
@@ -309,7 +324,7 @@ export function beforeGenerate(
     size,
     dofs,
     // A run the solver would refuse has no memory or time to give.
-    bands: problem === null ? solveBands(size.nodes, order, solver, kind) : null,
+    bands: problem === null ? solveBands({ ...size.nodes, hexahedral: size.hexahedra.nodes }, order, solver, kind) : null,
     solver,
     problem,
     caution,

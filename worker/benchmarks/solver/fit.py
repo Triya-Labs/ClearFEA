@@ -21,6 +21,11 @@ least-squares line through every row of the mesh, M12.6), and each part is fitte
 law over the meshes. Modal element limits are for the most modes a setup may
 ask for, so they hold for every modal run.
 
+Since M20.50 (ADR-292) every model also says what one node of a body of 20-node hexahedra counts
+as in nodes of tetrahedra, for memory and for time (``hexahedralNodes``), measured on the hexahedral
+and mixed meshes of ``hexsteps.py`` (``hexsteps.json``), and the node count each element limit
+stands for (``maxNodes``), which a mesh with hexahedra is held to.
+
 Since M20.11 (ADR-242) it also fits the mesh-size model the estimate card gives its element and
 node range by before Generate, from the corpus meshes of ``sizes.py`` (``sizes.json``): per
 element order, elements and nodes are each a sum of four terms (``size_features``) with
@@ -32,11 +37,13 @@ import argparse
 import json
 import math
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 STEPS = HERE / "steps.json"
 SIZES = HERE / "sizes.json"
+HEXSTEPS = HERE / "hexsteps.json"
 ESTIMATOR = HERE.parents[2] / "packages" / "spec" / "estimator.json"
 
 #: Factor on the fitted peak memory a machine size must hold before it is recommended; covers
@@ -56,6 +63,11 @@ MESHER_LIMIT = 2_000_000
 MAX_MODES = 100
 #: Constants tried: this many steps between zero and the smallest measurement.
 CONSTANT_STEPS = 400
+#: A hexahedral or mixed mesh weighs a hexahedral node (M20.50, ADR-292) when its solve needs at
+#: least this share of the memory of a ten-node mesh at the solver's limit: the meshes the limits
+#: are decided on. Smaller ones are ruled by the laws' constants and the job's steps around the
+#: solver, and weigh a hexahedral node more than the limits need.
+WEIGHT_SHARE = 0.25
 
 
 def fit_power_law(points: list[tuple[int, float]]) -> dict[str, float]:
@@ -128,15 +140,100 @@ def modal_node_limit(memory: dict[str, float], per_mode: dict[str, float]) -> fl
     return low
 
 
-def element_limit(nodes: float, rows: list[dict]) -> int:
+def element_limit(nodes: float, rows: list[dict]) -> tuple[int, int]:
     """``nodes`` as an element count of one order: divided by the nodes per element of the
     measured mesh nearest that node count, rounded down to a thousand. Never more than the
     largest mesh measured (the maintainer had the benchmark stop at 500,000 elements, ADR-063),
-    so a limit is never an extrapolation, nor more than the mesher makes."""
+    so a limit is never an extrapolation, nor more than the mesher makes. With it, the node count
+    the limit stands for, by the same mesh's nodes per element (M20.50, ``maxNodes``)."""
     nearest = min(rows, key=lambda row: abs(row["nodes"] - nodes))
     largest = max(row["elements"] for row in rows)
     elements = min(nodes * nearest["elements"] / nearest["nodes"], largest, MESHER_LIMIT)
-    return int(elements // 1000 * 1000)
+    limit = int(elements // 1000 * 1000)
+    return limit, int(limit * nearest["nodes"] / nearest["elements"])
+
+
+def increasing_inverse(value_at: Callable[[float], float], value: float) -> float:
+    """The node count at which an increasing law reaches ``value`` (bisection)."""
+    low, high = 0.0, 1e9
+    for _ in range(200):
+        middle = (low + high) / 2
+        if value_at(middle) < value:
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2
+
+
+def node_weights(
+    rows: list[dict], tetrahedra: list[dict], memory_at: Callable[[float, int], float], floor: float
+) -> dict[str, float]:
+    """What one node of a body of 20-node hexahedra counts as in nodes of tetrahedra (M20.50,
+    ADR-292), from ``rows``, the hexahedral and mixed meshes of hexsteps.json for one solver and
+    analysis. A row's memory weight: the node count at which the model's memory law (``memory_at``,
+    of nodes and modes) reaches the row's measured peak, less the row's tetrahedral nodes, over its
+    hexahedral ones. Its time weight: the same against a power law through ``tetrahedra``, the
+    block's tetrahedral meshes timed on the same machine with the same number of modes, since job
+    times differ between machines and peak memory does not (ADR-132 item 2). Only rows that need
+    ``floor`` bytes or more count, where the laws' constants and the steps around the solver no
+    longer rule.
+
+    The memory weight decides the limits, so it is read where they are decided: from the largest
+    mesh of each family (a model and a method: the swept block, the mixed block, the swept shaft),
+    the one nearest the limit, since on every family the weight falls as the mesh grows; the largest
+    of those. The time weight sets the run's estimate and its stop limit, where too small a figure
+    stops a run early, so it is the largest over every row. Each is rounded up to a thousandth."""
+    weights = {"memory": 1.0, "time": 0.0}
+    largest: dict[tuple[str, str], dict] = {}
+    for row in rows:
+        family = (row["model"], row["method"])
+        if family not in largest or row["nodes"] > largest[family]["nodes"]:
+            largest[family] = row
+    used = 0
+    for row in rows:
+        if row["peakMemoryBytes"] < floor:
+            continue
+        modes = row.get("modes", 0)
+        timed = [(t["nodes"], t["jobSeconds"]) for t in tetrahedra if t.get("modes", 0) == modes]
+        if len({n for n, _ in timed}) < 2:
+            raise SystemExit(
+                f"hexsteps.json needs two tetrahedral block meshes or more of {row['solver']} "
+                f"with {modes} modes to time {row['case']} against."
+            )
+        seconds = fit_power_law(timed)
+        tetrahedral, hexahedral = row["tetrahedralNodes"], row["hexahedralNodes"]
+        time_nodes = increasing_inverse(
+            lambda n, seconds=seconds: law(seconds, n), row["jobSeconds"]
+        )
+        weights["time"] = max(weights["time"], (time_nodes - tetrahedral) / hexahedral)
+        if row is largest[(row["model"], row["method"])]:
+            memory_nodes = increasing_inverse(
+                lambda n, modes=modes: memory_at(n, modes), row["peakMemoryBytes"]
+            )
+            weights["memory"] = max(weights["memory"], (memory_nodes - tetrahedral) / hexahedral)
+            used += 1
+    if used == 0:
+        raise SystemExit(
+            "hexsteps.json needs a hexahedral or mixed mesh of "
+            f"{rows[0]['solver'] if rows else 'each solver'} whose solve needs "
+            f"{floor / 2**30:.2f} GiB or more."
+        )
+    return {key: math.ceil(value * 1000) / 1000 for key, value in weights.items()}
+
+
+def hexsteps_rows(hexsteps: dict, solver: str, analysis: str) -> tuple[list[dict], list[dict]]:
+    """A solver's solved rows of hexsteps.json for one analysis: the meshes with hexahedra, and
+    the block's tetrahedral meshes timed beside them."""
+    rows = [
+        row
+        for row in hexsteps["runs"]
+        if row["solver"] == solver
+        and row.get("analysis", "linear_static") == analysis
+        and row["status"] == "ok"
+    ]
+    hexahedral = [row for row in rows if row["hexahedralNodes"] > 0]
+    tetrahedra = [row for row in rows if row["hexahedralNodes"] == 0 and row["model"] == "block"]
+    return hexahedral, tetrahedra
 
 
 def static_rows(steps: dict) -> list[dict]:
@@ -144,10 +241,10 @@ def static_rows(steps: dict) -> list[dict]:
     return [row for row in steps["runs"] if row.get("analysis", "linear_static") == "linear_static"]
 
 
-def fit_modal(steps: dict) -> dict:
+def fit_modal(steps: dict, hexsteps: dict) -> dict:
     """The modal models, per solver measured: the part per mesh and the part per mode of the
-    peak memory and the job time, each a power law in the node count, and the element limits
-    for MAX_MODES modes."""
+    peak memory and the job time, each a power law in the node count, the element limits
+    for MAX_MODES modes, and what a hexahedral node counts as (M20.50)."""
     models = {}
     modal = [row for row in steps["runs"] if row.get("analysis") == "modal"]
     for solver in sorted({row["solver"] for row in modal}):
@@ -202,12 +299,17 @@ def fit_modal(steps: dict) -> dict:
             )
             laws[name]["largestRatio"] = float(f"{ratio:.6g}")
         limit = modal_node_limit(laws["memory"], laws["memoryPerMode"])
-        orders = {}
+        orders, limit_nodes = {}, {}
         for order in (1, 2):
             measured = [row for row in rows if row["order"] == order]
             if not measured:
                 raise SystemExit(f"steps.json has no {solver} modal rows of order {order}.")
-            orders[f"order{order}"] = element_limit(limit, measured)
+            orders[f"order{order}"], limit_nodes[f"order{order}"] = element_limit(limit, measured)
+
+        def modal_memory(n: float, modes: int, laws: dict = laws) -> float:
+            return law(laws["memory"], n) + modes * law(laws["memoryPerMode"], n)
+
+        hexahedral, tetrahedra = hexsteps_rows(hexsteps, solver, "modal")
         nodes = [row["nodes"] for row in rows]
         modes = [row["modes"] for row in rows]
         models[solver] = {
@@ -221,11 +323,18 @@ def fit_modal(steps: dict) -> dict:
             "fittedNodes": [min(nodes), max(nodes)],
             "fittedModes": [min(modes), max(modes)],
             "maxElements": orders,
+            "maxNodes": limit_nodes,
+            "hexahedralNodes": node_weights(
+                hexahedral,
+                tetrahedra,
+                modal_memory,
+                WEIGHT_SHARE * modal_memory(limit_nodes["order2"], MAX_MODES),
+            ),
         }
     return models
 
 
-def fit(steps: dict) -> dict:
+def fit(steps: dict, hexsteps: dict) -> dict:
     """The estimator table's per-solver models, element limits and margins from the job-step
     rows. Memory is fitted for both element orders together: per node they need about the same.
     Time is fitted per order: per node a ten-node mesh takes longer, most of all with the
@@ -242,10 +351,11 @@ def fit(steps: dict) -> dict:
         nodes = [row["nodes"] for row in rows]
         memory = fit_power_law([(row["nodes"], row["peakMemoryBytes"]) for row in rows])
         limit = node_limit(memory)
-        orders = {}
+        orders, limit_nodes = {}, {}
         for order in (1, 2):
             measured = [row for row in rows if row["order"] == order]
-            orders[f"order{order}"] = element_limit(limit, measured)
+            orders[f"order{order}"], limit_nodes[f"order{order}"] = element_limit(limit, measured)
+        hexahedral, tetrahedra = hexsteps_rows(hexsteps, solver, "linear_static")
         models[solver] = {
             "solver": label
             + ", CalculiX "
@@ -259,9 +369,16 @@ def fit(steps: dict) -> dict:
             },
             "fittedNodes": [min(nodes), max(nodes)],
             "maxElements": orders,
+            "maxNodes": limit_nodes,
+            "hexahedralNodes": node_weights(
+                hexahedral,
+                tetrahedra,
+                lambda n, _modes, memory=memory: law(memory, n),
+                WEIGHT_SHARE * law(memory, limit_nodes["order2"]),
+            ),
         }
     return {
-        "analyses": {"linear_static": models, "modal": fit_modal(steps)},
+        "analyses": {"linear_static": models, "modal": fit_modal(steps, hexsteps)},
         "memoryMargin": MEMORY_MARGIN,
         "usableMemoryFraction": USABLE_MEMORY_FRACTION,
         "limitMemoryBytes": LIMIT_MEMORY_BYTES,
@@ -399,9 +516,9 @@ def fit_mesh_size(sizes: dict) -> dict:
     }
 
 
-def table(steps: dict, current: dict | None, sizes: dict | None = None) -> dict:
+def table(steps: dict, current: dict | None, sizes: dict | None, hexsteps: dict) -> dict:
     """The full estimator.json: the fit, with the version bumped when the fit changed."""
-    fitted = fit(steps)
+    fitted = fit(steps, hexsteps)
     if sizes is not None:
         fitted["meshSize"] = fit_mesh_size(sizes)
     version = 1
@@ -410,7 +527,7 @@ def table(steps: dict, current: dict | None, sizes: dict | None = None) -> dict:
         version = current["version"] if same else current["version"] + 1
     return {
         "version": version,
-        "source": "worker/benchmarks/solver/steps.json"
+        "source": "worker/benchmarks/solver/steps.json, hexsteps.json"
         + (" and sizes.json" if sizes is not None else "")
         + ", fitted by worker/benchmarks/solver/fit.py",
         **fitted,
@@ -423,11 +540,12 @@ def main() -> int:
     args = parser.parse_args()
     steps = json.loads(STEPS.read_text())
     sizes = json.loads(SIZES.read_text())
+    hexsteps = json.loads(HEXSTEPS.read_text())
     current = json.loads(ESTIMATOR.read_text()) if ESTIMATOR.exists() else None
-    new = table(steps, current, sizes)
+    new = table(steps, current, sizes, hexsteps)
     if args.check:
         if new != current:
-            message = f"{ESTIMATOR} is not the fit of {STEPS} and {SIZES}; run fit.py."
+            message = f"{ESTIMATOR} is not the fit of {STEPS}, {HEXSTEPS} and {SIZES}; run fit.py."
             print(message, file=sys.stderr)
             return 1
         return 0
@@ -443,6 +561,8 @@ def main() -> int:
                     f"time {model['jobSecondsPerMode']}"
                 )
             print(f"  most elements in {LIMIT_MEMORY_BYTES / 2**30:g} GiB: {model['maxElements']}")
+            print(f"  nodes they stand for: {model['maxNodes']}")
+            print(f"  a hexahedral node counts as: {model['hexahedralNodes']}")
     for order in ("order1", "order2"):
         size = new["meshSize"][order]
         print(f"mesh size {order}: elements {size['elements']}, nodes {size['nodes']}")

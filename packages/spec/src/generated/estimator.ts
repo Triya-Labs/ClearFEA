@@ -66,6 +66,8 @@ export interface AnalysisModel {
    */
   fittedNodes: [number, number];
   maxElements: MaxElements;
+  maxNodes: MaxNodes;
+  hexahedralNodes: HexahedralNodes;
 }
 /**
  * Peak resident memory of the solver process, for both element orders.
@@ -127,6 +129,32 @@ export interface MaxElements {
   order2: number;
 }
 /**
+ * The node count each element limit stands for, per element order: maxElements times the nodes per element of the measured mesh it was worked out from (M20.50, ADR-292). A mesh with 20-node hexahedra is held to it: its tetrahedra count as maxNodes over maxElements nodes each, and each node of its hexahedral bodies as hexahedralNodes.memory nodes.
+ *
+ * This interface was referenced by `EstimatorTable`'s JSON-Schema
+ * via the `definition` "MaxNodes".
+ */
+export interface MaxNodes {
+  /**
+   * Four-node tetrahedra.
+   */
+  order1: number;
+  /**
+   * Ten-node tetrahedra.
+   */
+  order2: number;
+}
+/**
+ * What one node of a body of 20-node hexahedra counts as, in nodes of tetrahedra, for this solver (M20.50, ADR-292): a mesh's memory is estimated at its other nodes plus memory times its hexahedral nodes, and its time at its other nodes plus time times them. Measured on hexahedral and mixed meshes (worker/benchmarks/solver/hexsteps.json), among those that need a quarter or more of the memory of a ten-node mesh at the limit: memory against this model's memory law, from the largest mesh of each family (the swept block, the mixed block, the swept shaft), the one nearest the limit, the largest of those; time the largest of every such mesh against tetrahedral meshes timed on the same machine. Each rounded up to a thousandth.
+ *
+ * This interface was referenced by `EstimatorTable`'s JSON-Schema
+ * via the `definition` "HexahedralNodes".
+ */
+export interface HexahedralNodes {
+  memory: number;
+  time: number;
+}
+/**
  * One model per equation solver a modal run may use (M6.3). A solver without one cannot solve a modal run: CalculiX refuses the iterative solvers on a frequency step (ADR-070), and PaStiX is not measured (ADR-072).
  *
  * This interface was referenced by `EstimatorTable`'s JSON-Schema
@@ -166,6 +194,8 @@ export interface ModalModel {
    */
   fittedModes: [number, number];
   maxElements: MaxElements1;
+  maxNodes: MaxNodes;
+  hexahedralNodes: HexahedralNodes;
 }
 /**
  * Peak resident memory of the solver process, the part that does not grow with the modes.
@@ -391,4 +421,6 @@ export const validateModalModel = validator<ModalModel>(schema, "ModalModel");
 export const validateAnalysisModel = validator<AnalysisModel>(schema, "AnalysisModel");
 export const validateJobSecondsByOrder = validator<JobSecondsByOrder>(schema, "JobSecondsByOrder");
 export const validateMaxElements = validator<MaxElements>(schema, "MaxElements");
+export const validateMaxNodes = validator<MaxNodes>(schema, "MaxNodes");
+export const validateHexahedralNodes = validator<HexahedralNodes>(schema, "HexahedralNodes");
 export const validatePowerLaw = validator<PowerLaw>(schema, "PowerLaw");
