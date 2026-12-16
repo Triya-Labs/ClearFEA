@@ -72,7 +72,8 @@ describe("materials", () => {
   it("lists the library, with its sources, and no custom materials at first", async () => {
     const { library, custom } = await list(alice);
     expect(library).toEqual(materialLibrary.materials);
-    expect(library.every((m) => m.source?.startsWith("MIL-HDBK-5G"))).toBe(true);
+    const cited = materialLibrary.references.map((reference) => reference.id);
+    expect(library.every((m) => cited.some((id) => m.source?.startsWith(id)))).toBe(true);
     expect(custom).toEqual([]);
   });
 

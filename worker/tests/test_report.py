@@ -141,6 +141,7 @@ def static_params(**changes: Any) -> dict[str, Any]:
                         "youngsModulus": {"value": 200, "unit": "GPa"},
                         "poissonsRatio": 0.3,
                         "yieldStrength": {"value": 36, "unit": "ksi"},
+                        "tensileStrength": {"value": 58, "unit": "ksi"},
                     }
                 ],
                 "supports": [{"id": "s1", "type": "fixed", "name": "Fixed 1", "faces": [1]}],
@@ -292,6 +293,7 @@ def test_values_print_in_the_report_unit_system() -> None:
     # Setup values: converted, with the value as entered when typed in another unit.
     assert "Young's modulus | 200000 MPa (entered as 200 GPa)" in text
     assert "Yield strength | 248.2 MPa (entered as 36 ksi)" in text
+    assert "Tensile strength | 399.9 MPa (entered as 58 ksi)" in text
     assert "Pressure | 10 MPa" in text
     # Results: SI to the system's units.
     assert (

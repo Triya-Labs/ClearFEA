@@ -754,8 +754,8 @@ function listTags(tags: readonly number[]): string {
 }
 
 /**
- * What is wrong with a material's values (units of the wrong kind, a modulus, density or yield
- * strength of zero or less), in plain language; empty when nothing is. Missing values are not wrong here.
+ * What is wrong with a material's values (units of the wrong kind, a modulus, density, yield or
+ * tensile strength of zero or less), in plain language; empty when nothing is. Missing values are not wrong here.
  */
 export function materialProblems(material: IsotropicMaterial): string[] {
   return [
@@ -763,6 +763,7 @@ export function materialProblems(material: IsotropicMaterial): string[] {
     unitProblem(material.density ?? null, "density", `The density of material "${material.name}"`, true),
     unitProblem(material.thermalExpansion ?? null, "thermalExpansion", `The thermal expansion of material "${material.name}"`, false),
     unitProblem(material.yieldStrength ?? null, "pressure", `The yield strength of material "${material.name}"`, true),
+    unitProblem(material.tensileStrength ?? null, "pressure", `The tensile strength of material "${material.name}"`, true),
     unitProblem(
       material.thermalConductivity ?? null,
       "thermalConductivity",

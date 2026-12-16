@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Generic library materials (M2.9, ADR-046). Each value is copied exactly as printed in the cited table, in the table's own units, and converted to SI only by the units table. Yield strength (M3.5, ADR-054) is the handbook's tensile yield allowable Fty for one named product, temper and thickness (A basis where printed, otherwise S), the smaller of its L and LT values; it is a minimum, not a typical value. Thermal expansion is given only where the table prints a number; where it refers to a figure, it is left empty for the user to enter for their temperature range.",
+  "description": "Generic library materials (M2.9, ADR-046). Each value is copied exactly as printed in the cited table, in the table's own units, and converted to SI only by the units table; where the source gives an equation instead (the structural steel's tables, ADR-275), the values are computed from it at the temperatures listed, as the source states. Yield strength (M3.5, ADR-054) is the handbook's tensile yield allowable Fty for one named product, temper and thickness (A basis where printed, otherwise S), the smaller of its L and LT values; it is a minimum, not a typical value. The structural steel's yield and tensile strengths are its grade's minimum specified Fy and Fu, as FHWA-HIF-16-002 prints them. Thermal expansion is given only where the table prints a number; where it refers to a figure, it is left empty for the user to enter for their temperature range.",
   "references": [
     {
       "id": "MIL-HDBK-5G",
@@ -9,9 +9,187 @@
         "https://archive.org/details/DTIC_ADA295150",
         "https://archive.org/details/DTIC_ADA322636"
       ]
+    },
+    {
+      "id": "FHWA-HIF-16-002",
+      "citation": "Steel Bridge Design Handbook, Volume 1: Bridge Steels and Their Mechanical Properties, Publication No. FHWA-HIF-16-002, U.S. Department of Transportation, Federal Highway Administration, December 2015.",
+      "links": [
+        "https://rosap.ntl.bts.gov/view/dot/42712"
+      ]
+    },
+    {
+      "id": "NIST TN 1907",
+      "citation": "Seif, M., Main, J., Weigand, J., Sadek, F., Choe, L., Zhang, C., Gross, J., Luecke, W., McColskey, D., Temperature-Dependent Material Modeling for Structural Steels: Formulation and Application, NIST Technical Note 1907, National Institute of Standards and Technology, April 2016.",
+      "links": [
+        "https://doi.org/10.6028/NIST.TN.1907"
+      ]
+    },
+    {
+      "id": "NIST TN 1681",
+      "citation": "Phan, L. T., McAllister, T. P., Gross, J. L., Hurley, M. J. (editors), Best Practice Guidelines for Structural Fire Resistance Design of Concrete and Steel Buildings, NIST Technical Note 1681, National Institute of Standards and Technology, November 2010.",
+      "links": [
+        "https://doi.org/10.6028/NIST.TN.1681"
+      ]
     }
   ],
   "materials": [
+    {
+      "id": "lib-steel-structural",
+      "name": "Structural steel (generic), A709 Grade 50",
+      "model": "isotropic_elastic",
+      "youngsModulus": {
+        "value": 206,
+        "unit": "GPa"
+      },
+      "poissonsRatio": 0.3,
+      "density": {
+        "value": 7850,
+        "unit": "kg/m³"
+      },
+      "thermalExpansion": {
+        "value": 12.48,
+        "unit": "µm/(m·K)"
+      },
+      "thermalConductivity": {
+        "value": 53.33,
+        "unit": "W/(m·°C)"
+      },
+      "yieldStrength": {
+        "value": 50,
+        "unit": "ksi"
+      },
+      "tensileStrength": {
+        "value": 65,
+        "unit": "ksi"
+      },
+      "youngsModulusTable": {
+        "temperatureUnit": "°C",
+        "unit": "GPa",
+        "rows": [
+          {
+            "temperature": 20,
+            "value": 206.0
+          },
+          {
+            "temperature": 100,
+            "value": 201.0
+          },
+          {
+            "temperature": 200,
+            "value": 194.2
+          },
+          {
+            "temperature": 300,
+            "value": 185.1
+          },
+          {
+            "temperature": 400,
+            "value": 171.1
+          },
+          {
+            "temperature": 500,
+            "value": 150.2
+          },
+          {
+            "temperature": 600,
+            "value": 122.1
+          },
+          {
+            "temperature": 700,
+            "value": 89.1
+          }
+        ]
+      },
+      "thermalExpansionTable": {
+        "temperatureUnit": "°C",
+        "unit": "µm/(m·K)",
+        "rows": [
+          {
+            "temperature": 20,
+            "value": 12.16
+          },
+          {
+            "temperature": 100,
+            "value": 12.48
+          },
+          {
+            "temperature": 200,
+            "value": 12.88
+          },
+          {
+            "temperature": 300,
+            "value": 13.28
+          },
+          {
+            "temperature": 400,
+            "value": 13.68
+          },
+          {
+            "temperature": 500,
+            "value": 14.08
+          },
+          {
+            "temperature": 600,
+            "value": 14.48
+          },
+          {
+            "temperature": 700,
+            "value": 14.88
+          },
+          {
+            "temperature": 750,
+            "value": 15.08
+          }
+        ],
+        "referenceTemperature": {
+          "value": 20,
+          "unit": "°C"
+        }
+      },
+      "thermalConductivityTable": {
+        "temperatureUnit": "°C",
+        "unit": "W/(m·°C)",
+        "rows": [
+          {
+            "temperature": 20,
+            "value": 53.33
+          },
+          {
+            "temperature": 100,
+            "value": 50.67
+          },
+          {
+            "temperature": 200,
+            "value": 47.34
+          },
+          {
+            "temperature": 300,
+            "value": 44.01
+          },
+          {
+            "temperature": 400,
+            "value": 40.68
+          },
+          {
+            "temperature": 500,
+            "value": 37.35
+          },
+          {
+            "temperature": 600,
+            "value": 34.02
+          },
+          {
+            "temperature": 700,
+            "value": 30.69
+          },
+          {
+            "temperature": 800,
+            "value": 27.36
+          }
+        ]
+      },
+      "source": "FHWA-HIF-16-002 (2015), Table 5, page 22: A709 Grade 50, minimum Fy and Fu. NIST TN 1907 (2016), Eq. (4.1), page 69: E0 at 20 °C, and the E table computed from it for rolled structural steel. NIST TN 1681 (2010), section 5.2.1: Poisson's ratio and density; expansion as mean coefficients from 20 °C, computed from Eq. 5.2a (the single value to 100 °C), conductivity from Eq. 5.7a (the single value at 20 °C), both from EN 1993-1-2."
+    },
     {
       "id": "lib-steel-1025",
       "name": "Carbon steel AISI 1025",
@@ -26,11 +204,19 @@
         "unit": "lb/in³"
       },
       "thermalExpansion": null,
+      "thermalConductivity": {
+        "value": 30.0,
+        "unit": "BTU/(h·ft·°F)"
+      },
       "yieldStrength": {
         "value": 36,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 2.2.1.0(b), page 2-7: AISI 1025 sheet, strip, plate, tubing and bar. Yield strength Fty from Table 2.2.1.0(b), page 2-7: sheet, strip and plate, annealed, S basis, L and LT."
+      "tensileStrength": {
+        "value": 55,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 2.2.1.0(b), page 2-7: AISI 1025 sheet, strip, plate, tubing and bar. Yield strength Fty from Table 2.2.1.0(b), page 2-7: sheet, strip and plate, annealed, S basis, L and LT. Tensile strength Ftu from the same column, L and LT. Thermal conductivity K from the same table, at 32 F."
     },
     {
       "id": "lib-steel-4130",
@@ -50,7 +236,11 @@
         "value": 75,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 2.3.1.0(c), page 2-15: low-alloy steels, normalized or quenched and tempered. Yield strength Fty from Table 2.3.1.0(c), page 2-15: sheet, strip, plate and tubing, normalized, 0.187 in and under, S basis (70 ksi over 0.187 in)."
+      "tensileStrength": {
+        "value": 95,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 2.3.1.0(c), page 2-15: low-alloy steels, normalized or quenched and tempered. Yield strength Fty from Table 2.3.1.0(c), page 2-15: sheet, strip, plate and tubing, normalized, 0.187 in and under, S basis (70 ksi over 0.187 in). Tensile strength Ftu from the same column."
     },
     {
       "id": "lib-steel-301-annealed",
@@ -70,7 +260,11 @@
         "value": 26,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 2.7.1.0(b), page 2-214: AISI 301 and other annealed stainless steels (footnote a lists 302, 303, 304, 321 and 347). Yield strength Fty from Table 2.7.1.0(b), page 2-214: sheet and strip, annealed, 0.187 in and under, S basis, L (LT 30)."
+      "tensileStrength": {
+        "value": 73,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 2.7.1.0(b), page 2-214: AISI 301 and other annealed stainless steels (footnote a lists 302, 303, 304, 321 and 347). Yield strength Fty from Table 2.7.1.0(b), page 2-214: sheet and strip, annealed, 0.187 in and under, S basis, L (LT 30). Tensile strength Ftu from the same column, L (LT 75)."
     },
     {
       "id": "lib-steel-17-4ph",
@@ -90,7 +284,11 @@
         "value": 125,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 2.6.8.0(b), page 2-187: 17-4PH sheet, strip and plate; density for H1075 (0.282 for H900, 0.284 for H1150). Yield strength Fty from Table 2.6.8.0(b), page 2-187: H1075, S basis, LT (H900 170, H1150 105 ksi)."
+      "tensileStrength": {
+        "value": 145,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 2.6.8.0(b), page 2-187: 17-4PH sheet, strip and plate; density for H1075 (0.282 for H900, 0.284 for H1150). Yield strength Fty from Table 2.6.8.0(b), page 2-187: H1075, S basis, LT (H900 170, H1150 105 ksi). Tensile strength Ftu from the same column, LT."
     },
     {
       "id": "lib-steel-15-5ph",
@@ -110,7 +308,11 @@
         "value": 145,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 2.6.6.0(b), page 2-158: 15-5PH bar and forging. Yield strength Fty from Table 2.6.6.0(b), page 2-158: bar and forging, H1025, S basis, L and T (H900 170, H1150 105 ksi)."
+      "tensileStrength": {
+        "value": 155,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 2.6.6.0(b), page 2-158: 15-5PH bar and forging. Yield strength Fty from Table 2.6.6.0(b), page 2-158: bar and forging, H1025, S basis, L and T (H900 170, H1150 105 ksi). Tensile strength Ftu from the same column, L and T."
     },
     {
       "id": "lib-al-2014",
@@ -130,7 +332,11 @@
         "value": 53,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 3.2.1.0(d), page 3-30: 2014 bar, rod and shapes, T6 and T651. Yield strength Fty from Table 3.2.1.0(d), page 3-30: rolled or drawn bar, T6 and T651, up to 1.000 in, S basis, LT (L 55)."
+      "tensileStrength": {
+        "value": 64,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 3.2.1.0(d), page 3-30: 2014 bar, rod and shapes, T6 and T651. Yield strength Fty from Table 3.2.1.0(d), page 3-30: rolled or drawn bar, T6 and T651, up to 1.000 in, S basis, LT (L 55). Tensile strength Ftu from the same column, LT (L 65)."
     },
     {
       "id": "lib-al-2024-sheet",
@@ -150,7 +356,11 @@
         "value": 42,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 3.2.3.0(b3) and 3.2.3.0(d), page 3-71 and 3-72: bare 2024 sheet and plate, modulus and Poisson's ratio for 0.010 to 0.249 in. Yield strength Fty from Table 3.2.3.0(b1), page 3-69: bare sheet, T3, 0.010 to 0.128 in, A basis, LT (L 47)."
+      "tensileStrength": {
+        "value": 63,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 3.2.3.0(b3) and 3.2.3.0(d), page 3-71 and 3-72: bare 2024 sheet and plate, modulus and Poisson's ratio for 0.010 to 0.249 in. Yield strength Fty from Table 3.2.3.0(b1), page 3-69: bare sheet, T3, 0.010 to 0.128 in, A basis, LT (L 47). Tensile strength Ftu from the same column, LT (L 64)."
     },
     {
       "id": "lib-al-2219",
@@ -170,7 +380,11 @@
         "value": 51,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 3.2.7.0(b2), page 3-161: 2219 sheet, T87. Yield strength Fty from Table 3.2.7.0(b2), page 3-161: sheet, T87, 0.020 to 0.249 in, A basis, L (LT 52)."
+      "tensileStrength": {
+        "value": 63,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 3.2.7.0(b2), page 3-161: 2219 sheet, T87. Yield strength Fty from Table 3.2.7.0(b2), page 3-161: sheet, T87, 0.020 to 0.249 in, A basis, L (LT 52). Tensile strength Ftu from the same column, L (LT 64)."
     },
     {
       "id": "lib-al-5052",
@@ -190,7 +404,11 @@
         "value": 22,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 3.5.1.0(b1), page 3-202: 5052 sheet and plate. Yield strength Fty from Table 3.5.1.0(b1), page 3-202: sheet and plate, H32, S basis, LT (L 23; O 9.5, H34 25 ksi)."
+      "tensileStrength": {
+        "value": 31,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 3.5.1.0(b1), page 3-202: 5052 sheet and plate. Yield strength Fty from Table 3.5.1.0(b1), page 3-202: sheet and plate, H32, S basis, LT (L 23; O 9.5, H34 25 ksi). Tensile strength Ftu from the same column, L and LT."
     },
     {
       "id": "lib-al-5083",
@@ -206,11 +424,19 @@
         "unit": "lb/in³"
       },
       "thermalExpansion": null,
+      "thermalConductivity": {
+        "value": 68,
+        "unit": "BTU/(h·ft·°F)"
+      },
       "yieldStrength": {
         "value": 24,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 3.5.2.0(c), page 3-215: 5083 extrusion. Yield strength Fty from Table 3.5.2.0(c), page 3-215: extrusion, H111, under 0.500 in, S basis (O and H112 16 ksi)."
+      "tensileStrength": {
+        "value": 40,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 3.5.2.0(c), page 3-215: 5083 extrusion. Yield strength Fty from Table 3.5.2.0(c), page 3-215: extrusion, H111, under 0.500 in, S basis (O and H112 16 ksi). Tensile strength Ftu from the same column, L and LT. Thermal conductivity K from the same table, at 77 F."
     },
     {
       "id": "lib-al-5086",
@@ -229,11 +455,19 @@
         "value": 13.2,
         "unit": "µin/(in·°F)"
       },
+      "thermalConductivity": {
+        "value": 72,
+        "unit": "BTU/(h·ft·°F)"
+      },
       "yieldStrength": {
         "value": 26,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 3.5.3.0(b), page 3-220: 5086 sheet, plate and extrusion; thermal expansion is the mean from 68 to 212 °F. Yield strength Fty from Table 3.5.3.0(b), page 3-220: sheet and plate, H32, A basis, LT (L 28; O 14 ksi)."
+      "tensileStrength": {
+        "value": 40,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 3.5.3.0(b), page 3-220: 5086 sheet, plate and extrusion; thermal expansion is the mean from 68 to 212 °F. Yield strength Fty from Table 3.5.3.0(b), page 3-220: sheet and plate, H32, A basis, LT (L 28; O 14 ksi). Tensile strength Ftu from the same column, L and LT. Thermal conductivity K from the same table, at 77 F."
     },
     {
       "id": "lib-al-6061",
@@ -253,7 +487,11 @@
         "value": 35,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 3.6.2.0(b1), page 3-244: 6061 sheet, T4, T42, T6 and T62. Yield strength Fty from Table 3.6.2.0(b1), page 3-244: sheet, T6 and T62, A basis, LT (L 36; T4 16 ksi)."
+      "tensileStrength": {
+        "value": 42,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 3.6.2.0(b1), page 3-244: 6061 sheet, T4, T42, T6 and T62. Yield strength Fty from Table 3.6.2.0(b1), page 3-244: sheet, T6 and T62, A basis, LT (L 36; T4 16 ksi). Tensile strength Ftu from the same column, L and LT."
     },
     {
       "id": "lib-al-7050",
@@ -272,11 +510,19 @@
         "value": 12.8,
         "unit": "µin/(in·°F)"
       },
+      "thermalConductivity": {
+        "value": 91,
+        "unit": "BTU/(h·ft·°F)"
+      },
       "yieldStrength": {
         "value": 64,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 3.7.2.0(b1) (as printed; the 7050 section is 3.7.3), page 3-300: 7050 plate, T7451; thermal expansion is the mean from 68 to 212 °F. Yield strength Fty from Table 3.7.2.0(b1), page 3-300: plate, T7451, 0.250 to 1.500 in, A row (S basis), L and LT."
+      "tensileStrength": {
+        "value": 74,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 3.7.2.0(b1) (as printed; the 7050 section is 3.7.3), page 3-300: 7050 plate, T7451; thermal expansion is the mean from 68 to 212 °F. Yield strength Fty from Table 3.7.2.0(b1), page 3-300: plate, T7451, 0.250 to 1.500 in, A row (S basis), L and LT. Tensile strength Ftu from the same column, L and LT. Thermal conductivity K from the same table, at 77 F."
     },
     {
       "id": "lib-al-7075",
@@ -296,7 +542,11 @@
         "value": 68,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 3.7.4.0(b1), page 3-339: 7075 sheet and plate, T6, T62 and T651. Yield strength Fty from Table 3.7.4.0(b1), page 3-339: sheet, T6 and T62, 0.040 to 0.125 in, A basis, LT (L 70)."
+      "tensileStrength": {
+        "value": 78,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 3.7.4.0(b1), page 3-339: 7075 sheet and plate, T6, T62 and T651. Yield strength Fty from Table 3.7.4.0(b1), page 3-339: sheet, T6 and T62, 0.040 to 0.125 in, A basis, LT (L 70). Tensile strength Ftu from the same column, L and LT."
     },
     {
       "id": "lib-al-356-cast",
@@ -312,11 +562,19 @@
         "unit": "lb/in³"
       },
       "thermalExpansion": null,
+      "thermalConductivity": {
+        "value": 88,
+        "unit": "BTU/(h·ft·°F)"
+      },
       "yieldStrength": {
         "value": 16,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 3.9.4.0(b), page 3-467: 356.0-T6 sand, investment and permanent mould castings. Yield strength Fty from Table 3.9.4.0(b), page 3-467: investment and permanent mould castings, T6, S basis."
+      "tensileStrength": {
+        "value": 25,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 3.9.4.0(b), page 3-467: 356.0-T6 sand, investment and permanent mould castings. Yield strength Fty from Table 3.9.4.0(b), page 3-467: investment and permanent mould castings, T6, S basis. Tensile strength Ftu from the same column. Thermal conductivity K from the same table, at 77 F."
     },
     {
       "id": "lib-al-a356-cast",
@@ -332,11 +590,19 @@
         "unit": "lb/in³"
       },
       "thermalExpansion": null,
+      "thermalConductivity": {
+        "value": 88,
+        "unit": "BTU/(h·ft·°F)"
+      },
       "yieldStrength": {
         "value": 22,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 3.9.5.0(b), page 3-470: A356.0-T6 castings. Yield strength Fty from Table 3.9.5.0(b), page 3-470: class 12, nondesignated area, S basis (classes 1 to 11: 27 to 34 ksi)."
+      "tensileStrength": {
+        "value": 32,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 3.9.5.0(b), page 3-470: A356.0-T6 castings. Yield strength Fty from Table 3.9.5.0(b), page 3-470: class 12, nondesignated area, S basis (classes 1 to 11: 27 to 34 ksi). Tensile strength Ftu from the same column. Thermal conductivity K from the same table, at 77 F."
     },
     {
       "id": "lib-mg-az31b",
@@ -356,7 +622,11 @@
         "value": 29,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 4.2.1.0(b), page 4-8: AZ31B sheet and plate, O and H24. Yield strength Fty from Table 4.2.1.0(b), page 4-8: sheet, H24, 0.016 to 0.249 in, S basis, L (LT 32; O 15 ksi)."
+      "tensileStrength": {
+        "value": 39,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 4.2.1.0(b), page 4-8: AZ31B sheet and plate, O and H24. Yield strength Fty from Table 4.2.1.0(b), page 4-8: sheet, H24, 0.016 to 0.249 in, S basis, L (LT 32; O sheet 18 ksi to 0.060 in, 15 ksi from 0.061 to 0.249 in). Tensile strength Ftu from the same column, L (LT 40)."
     },
     {
       "id": "lib-ti-6al-4v",
@@ -376,7 +646,11 @@
         "value": 126,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 5.4.1.0(b), page 5-53: Ti-6Al-4V sheet, strip and plate, annealed or solution treated and aged. Yield strength Fty from Table 5.4.1.0(b), page 5-53: sheet, annealed, 0.1875 in and under, A basis, L and LT (STA 145 ksi)."
+      "tensileStrength": {
+        "value": 134,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 5.4.1.0(b), page 5-53: Ti-6Al-4V sheet, strip and plate, annealed or solution treated and aged. Yield strength Fty from Table 5.4.1.0(b), page 5-53: sheet, annealed, 0.1875 in and under, A basis, L and LT (STA 145 ksi). Tensile strength Ftu from the same column, L and LT."
     },
     {
       "id": "lib-ni-a286",
@@ -396,7 +670,11 @@
         "value": 95,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 6.2.1.0(b), page 6-5: A-286, solution treated and aged. Yield strength Fty from Table 6.2.1.0(b), page 6-5: sheet, strip and plate, AMS 5525, S basis, LT."
+      "tensileStrength": {
+        "value": 140,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 6.2.1.0(b), page 6-5: A-286, solution treated and aged. Yield strength Fty from Table 6.2.1.0(b), page 6-5: sheet, strip and plate, AMS 5525, S basis, LT. Tensile strength Ftu from the same column, LT."
     },
     {
       "id": "lib-ni-hastelloy-x",
@@ -416,7 +694,11 @@
         "value": 44,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 6.3.1.0(b), page 6-22: Hastelloy X sheet and plate, solution treated. Yield strength Fty from Table 6.3.1.0(b), page 6-22: sheet, 0.020 to 0.100 in, A basis, LT."
+      "tensileStrength": {
+        "value": 102,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 6.3.1.0(b), page 6-22: Hastelloy X sheet and plate, solution treated. Yield strength Fty from Table 6.3.1.0(b), page 6-22: sheet, 0.020 to 0.100 in, A basis, LT. Tensile strength Ftu from the same column, LT."
     },
     {
       "id": "lib-ni-inconel-600",
@@ -436,7 +718,11 @@
         "value": 35,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 6.3.2.0(b), page 6-28: Inconel 600, annealed or cold drawn. Yield strength Fty from Table 6.3.2.0(b), page 6-28: sheet, strip and plate, annealed, S basis, LT."
+      "tensileStrength": {
+        "value": 80,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 6.3.2.0(b), page 6-28: Inconel 600, annealed or cold drawn. Yield strength Fty from Table 6.3.2.0(b), page 6-28: sheet, strip and plate, annealed, S basis, LT. Tensile strength Ftu from the same column, LT."
     },
     {
       "id": "lib-ni-inconel-625",
@@ -456,7 +742,11 @@
         "value": 56,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 6.3.3.0(b), page 6-34: Inconel 625 sheet and plate, annealed. Yield strength Fty from Table 6.3.3.0(b), page 6-34: sheet, 0.062 in and under, A basis, L (LT 57)."
+      "tensileStrength": {
+        "value": 119,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 6.3.3.0(b), page 6-34: Inconel 625 sheet and plate, annealed. Yield strength Fty from Table 6.3.3.0(b), page 6-34: sheet, 0.062 in and under, A basis, L (LT 57). Tensile strength Ftu from the same column, L (LT 120, S basis)."
     },
     {
       "id": "lib-ni-inconel-718",
@@ -476,7 +766,11 @@
         "value": 145,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 6.3.5.0(b), page 6-52: Inconel 718, solution treated and aged. Yield strength Fty from Table 6.3.5.0(b), page 6-52: sheet, 0.010 to 0.187 in, A basis, L (LT 147)."
+      "tensileStrength": {
+        "value": 180,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 6.3.5.0(b), page 6-52: Inconel 718, solution treated and aged. Yield strength Fty from Table 6.3.5.0(b), page 6-52: sheet, 0.010 to 0.187 in, A basis, L (LT 147). Tensile strength Ftu from the same column, L (LT 180, S basis)."
     },
     {
       "id": "lib-cu-c17200",
@@ -496,7 +790,11 @@
         "value": 140,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 7.3.2.0(d), page 7-16: C17200 rod and bar, TF00. Yield strength Fty from Table 7.3.2.0(d), page 7-16: rod and bar, TF00, 1.500 in and under, S basis, L."
+      "tensileStrength": {
+        "value": 165,
+        "unit": "ksi"
+      },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 7.3.2.0(d), page 7-16: C17200 rod and bar, TF00. Yield strength Fty from Table 7.3.2.0(d), page 7-16: rod and bar, TF00, 1.500 in and under, S basis, L. Tensile strength Ftu from the same column, L."
     }
   ]
 }
