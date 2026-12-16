@@ -287,6 +287,11 @@ def run_finish(job_dir: Path, on_event: Events = _quiet, stopped=lambda: False) 
     return outcome.result
 
 
+#: The causes with which ClearFEA's own child refuses an import for the file's own fault, which
+#: an imprint passes on (`_imprinted`): a solid not read (M20.33), faces that do not close
+#: (M20.45; `finish.GAP_CAUSE`).
+FILE_FAULTS = ("step_unreadable", "faces_do_not_close")
+
 #: The folder, in the import's job folder, of the children that imprint an assembly (M20.26).
 IMPRINT_FOLDER = "imprint"
 #: An import's record of an imprint that was not tried or did not finish (ImportImprint; the
@@ -314,7 +319,8 @@ def _imprinted(
     stays as the file has it and the import goes on as before.
 
     An import never fails for its imprint: whatever goes wrong here leaves the model as read.
-    The one failure passed on is the file's own, a solid of it that could not be read.
+    The failures passed on are the file's own (`FILE_FAULTS`): a solid of it that could not be
+    read, faces of it that do not close.
     """
     # Here, not at the top: preparing.py is built on this module.
     from . import preparing
@@ -336,11 +342,12 @@ def _imprinted(
     except Exception as error:  # noqa: BLE001 - an import never fails for its imprint
         if (
             isinstance(error, ImportFailure)
-            and error.cause == "step_unreadable"
+            and error.cause in FILE_FAULTS
             and (job_dir / CLEARFEA_INPUT).exists()
         ):
             # Not the imprint's failure but the file's: a solid of it could not be read
-            # (`finish.unread_words`, M20.33), and the model as read would be refused the same.
+            # (`finish.unread_words`, M20.33) or its faces leave a gap wider than an import
+            # closes (`finish.gap_words`, M20.45), and the model as read would be refused the same.
             # Only ClearFEA's own child says so, and its input is written just before it runs:
             # the engine's "could not be read" of the cut model, earlier, is the imprint's own
             # failure and leaves the model as read, like any other.

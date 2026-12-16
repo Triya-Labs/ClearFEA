@@ -105,9 +105,10 @@ def mesh_mismatches(mesh: VolumeMesh, reference: Topology, moved: float = 0.0) -
         problems.append(f"faces {sorted(mesh.faces)} where the preparation has {sorted(faces)}")
     if reference.edges is not None:
         edges = {e.tag: e for e in reference.edges}
-        # An edge of no length (a degenerate edge of a surface, at a pole or an apex) is left out
-        # of topology.json (`geometry.importer.edges`), while the engine's mesh keeps it as an
-        # entity without nodes (ADR-244). It holds nothing of the mesh, so it is left out here too.
+        # An edge of no length (a degenerate edge of a surface, at a pole or an apex), or one that
+        # closes a gap in a face's boundary (M20.45, ADR-281), is left out of topology.json
+        # (`geometry.importer.edges`), while the engine's mesh keeps it as an entity without
+        # nodes (ADR-244). It holds nothing of the mesh, so it is left out here too.
         meshed = {t for t, nodes in mesh.edges.items() if t in edges or nodes}
         if meshed != set(edges):
             problems.append(f"edges {sorted(meshed)} where the preparation has {sorted(edges)}")
