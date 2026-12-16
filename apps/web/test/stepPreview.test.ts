@@ -138,10 +138,28 @@ describe("the STEP preview", () => {
     ).toBe("several");
     // Two contexts nothing uses: as before, no one unit.
     expect(file(...both)).toBe("several");
-    // A body whose context names no length unit, beside a top in inches: no one unit.
+    // A body whose context names no length unit, beside a top in inches: the import refuses it
+    // (M20.49, ADR-290).
     const unitless = "#30=(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNIT_ASSIGNED_CONTEXT((#12))REPRESENTATION_CONTEXT('none','3D'));";
     expect(
       file(...both, unitless, "#50=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#40,#60),#30);", "#70=SHAPE_REPRESENTATION('',(#60),#15);"),
-    ).toBe("several");
+    ).toBe("unitless");
+  });
+
+  it("does not read a body in a context of no length unit in another context's unit", () => {
+    // M20.49, ADR-290: both kernels read such a body in a unit of their own (the engine's
+    // millimetre, Gmsh's metre), so the import refuses it; before, it was read as inches.
+    const solid = "#40=MANIFOLD_SOLID_BREP('',#41);\n#60=AXIS2_PLACEMENT_3D('',#61,$,$);";
+    const bare = "#30=(GEOMETRIC_REPRESENTATION_CONTEXT(3)REPRESENTATION_CONTEXT('none','3D'));";
+    const top = "#70=SHAPE_REPRESENTATION('',(#60),#15);";
+    expect(file(context(15, 16), INCH, solid, bare, "#50=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#40,#60),#30);", top)).toBe(
+      "unitless",
+    );
+    // The body in the inch context, the placement alone in the bare one: read in inches.
+    expect(
+      file(context(15, 16), INCH, solid, bare, "#50=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#40,#60),#15);", "#70=SHAPE_REPRESENTATION('',(#60),#30);"),
+    ).toBe("in");
+    // No context names a length unit: the import asks for one, as before.
+    expect(file(solid, bare, "#50=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#40,#60),#30);")).toBe("none");
   });
 });

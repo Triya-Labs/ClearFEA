@@ -8,7 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from clearfea_worker.geometry.step_units import Measure, declared_measures, detect_length_unit
+from clearfea_worker.geometry.step_units import (
+    Measure,
+    bodies_without_unit,
+    declared_measures,
+    detect_length_unit,
+)
 from clearfea_worker.prep import importing, kernel_facts
 from clearfea_worker.spec.geometry_schema import Topology
 from clearfea_worker.units import to_si
@@ -434,7 +439,8 @@ def test_a_named_unit_of_another_factor_beside_the_si_one_is_two_units() -> None
 )
 def test_a_body_in_a_context_of_no_length_unit_is_not_given_anothers(unitless: str) -> None:
     """OpenCASCADE reads such a body in a unit of its own (the engine's millimetre, Gmsh's metre),
-    so a top representation in inches does not tell its unit: refused as before."""
+    so a top representation in inches does not tell its unit: refused as before, and since M20.49
+    (ADR-290) by the import in words that say so."""
     text = step(
         TWO_CONTEXTS
         + f"#30 = {unitless};\n"
@@ -445,6 +451,10 @@ def test_a_body_in_a_context_of_no_length_unit_is_not_given_anothers(unitless: s
     assert detection.unit is None and detection.reading_factor is None
     assert detection.problem is not None
     assert detection.problem.startswith("The file declares more than one length unit")
+    assert (bodies_without_unit(text) or "").startswith(
+        "Its bodies are written in a context that declares no length unit; the units the file "
+        "declares elsewhere ("
+    )
 
 
 def test_the_measures_units_are_found_once_in_a_large_file() -> None:
