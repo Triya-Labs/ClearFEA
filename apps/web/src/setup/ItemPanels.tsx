@@ -440,6 +440,15 @@ export function MaterialPanel({
         hint="Tensile yield strength. The result shows the safety factor against yield when every material has one."
         onChange={(yieldStrength) => set({ yieldStrength })}
       />
+      <QuantityField
+        help="material"
+        label="Tensile strength"
+        positive
+        kind="pressure"
+        value={material.tensileStrength ?? null}
+        hint="Ultimate tensile strength, at least the yield strength. The solver does not use it; it is shown with the material and in the report."
+        onChange={(tensileStrength) => set({ tensileStrength })}
+      />
       <div className="field-actions">
         <button
           type="button"

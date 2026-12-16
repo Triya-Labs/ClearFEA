@@ -397,6 +397,8 @@ describe("setup tree", () => {
     expect(values.getByText("68260 MPa (given as 9900 ksi)")).toBeTruthy();
     expect(values.getByText("0.33")).toBeTruthy();
     expect(values.getByText("Not given; enter it for a temperature change.")).toBeTruthy();
+    // Ftu of the same column as Fty (M21.10, ADR-275).
+    expect(values.getByText("289.6 MPa (given as 42 ksi)")).toBeTruthy();
     expect(values.getByText(/^MIL-HDBK-5G \(1 November 1994\), Table 3\.6\.2\.0\(b1\), page 3-244/)).toBeTruthy();
 
     fireEvent.click(library.getByRole("button", { name: "Add this material" }));
@@ -3406,6 +3408,60 @@ describe("steady-state thermal analysis (M5.1)", () => {
     expect(tree().getByRole("button", { name: "Steel, incomplete" })).toBeTruthy();
     pressEnter();
     await waitFor(() => expect(sent.at(-1)?.materials[0]?.thermalConductivityTable).toBeNull());
+  });
+
+  it("pastes a table's rows from a spreadsheet, says when they do not rise and draws them (M21.10)", async () => {
+    const { sent, route } = saves();
+    const unset: SimulationSpec = {
+      ...thermalSpec,
+      materials: [{ ...thermalSpec.materials[0], thermalConductivity: null } as SimulationSpec["materials"][number]],
+    };
+    serve(routes([simulation(unset)], { "PUT /api/simulations/s1/spec": route }));
+    render(<App />);
+    await screen.findByText(/Click a face to select it/);
+    fireEvent.click(tree().getByRole("button", { name: "Steel, incomplete" }));
+    fireEvent.click(settings().getByRole("button", { name: "Vary thermal conductivity with temperature" }));
+    const table = within(settings().getByRole("group", { name: "Thermal conductivity against temperature" }));
+    expect(table.getByText("The graph shows once two rows are filled in, in rising temperature.")).toBeTruthy();
+    // Three rows copied from a spreadsheet with their heading, pasted into the first temperature cell.
+    const text = "T\tk\r\n20\t50\r\n200\t44\r\n400\t38\r\n";
+    fireEvent.paste(table.getByLabelText("Row 1 temperature"), { clipboardData: { getData: () => text } });
+    expect(table.getByText("Pasted 3 rows. Check the units above each column.")).toBeTruthy();
+    expect(table.getByLabelText("Row 3 temperature")).toHaveProperty("value", "400");
+    expect(table.getByLabelText("Row 3 Thermal conductivity")).toHaveProperty("value", "38");
+    expect(tree().getByRole("button", { name: "Steel, complete" })).toBeTruthy();
+    const graph = table.getByRole("img", { name: /^Graph of Thermal conductivity against temperature/ });
+    expect(graph.getAttribute("aria-label")).toBe(
+      "Graph of Thermal conductivity against temperature: 3 rows from 20 to 400 °C, values from 38 to 50 W/(m·°C).",
+    );
+    expect(graph.querySelectorAll(".property-graph-dot")).toHaveLength(3);
+    pressEnter();
+    await waitFor(() =>
+      expect(sent.at(-1)?.materials[0]?.thermalConductivityTable?.rows).toEqual([
+        { temperature: 20, value: 50 },
+        { temperature: 200, value: 44 },
+        { temperature: 400, value: 38 },
+      ]),
+    );
+    // A row out of order is named at once, and the graph waits for it.
+    fireEvent.change(table.getByLabelText("Row 3 temperature"), { target: { value: "150" } });
+    expect(table.getByText("Row 3 is not hotter than row 2. List the rows in rising temperature.")).toBeTruthy();
+    expect(table.queryByRole("img")).toBeNull();
+    // Text that cannot be laid in says why and changes nothing.
+    fireEvent.paste(table.getByLabelText("Row 1 Thermal conductivity"), { clipboardData: { getData: () => "20\t50\n200\t44" } });
+    expect(table.getByText(/^Two columns were pasted into the value column/)).toBeTruthy();
+    expect(table.getByLabelText("Row 1 Thermal conductivity")).toHaveProperty("value", "50");
+  });
+
+  it("keeps a material's tensile strength, which the deck does not use (M21.10)", async () => {
+    const { sent, route } = saves();
+    serve(routes([simulation()], { "PUT /api/simulations/s1/spec": route }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Materials, incomplete" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add an empty material" }));
+    fireEvent.change(settings().getByLabelText("Tensile strength"), { target: { value: "410" } });
+    pressEnter();
+    await waitFor(() => expect(sent.at(-1)?.materials[0]?.tensileStrength).toEqual({ value: 410, unit: "MPa" }));
   });
 
   it("sets up convection and radiation on the selected faces and heat generation in the bodies (M5.2)", async () => {

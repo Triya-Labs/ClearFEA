@@ -264,7 +264,7 @@ Nodes are numbered as in the solver deck, so a node of the file is the node of t
 
 ### Materials
 
-**Library** on the Materials tab picks a material from the library or from your own materials: the library holds 24 metals with their source (MIL-HDBK-5G) shown with each value. Check the values against your own material's data: they are generic, and the yield strength is the handbook's minimum for one product form. **New material** adds an empty one to fill in: Young's modulus and Poisson's ratio are required, density is needed for gravity and centrifugal loads, thermal expansion for temperature loads, and yield strength for the safety factor. A material you add is kept in your materials for later simulations.
+**Library** on the Materials tab picks a material from the library or from your own materials: the library holds 24 metals from MIL-HDBK-5G and a generic structural steel (A709 Grade 50) from FHWA and NIST documents, with the source shown with each value. Check the values against your own material's data: they are generic, and the yield and tensile strengths are minimums for one product form or grade. The structural steel's Young's modulus, thermal expansion and conductivity are also tables against temperature, which a thermal or thermal stress analysis reads, to 700, 750 and 800 °C; above a table's last row the solver holds its last value. **New material** adds an empty one to fill in: Young's modulus and Poisson's ratio are required, density is needed for gravity and centrifugal loads, thermal expansion for temperature loads, and yield strength for the safety factor. Tensile strength is kept with the material and printed in the report; the solver does not use it. A material you add is kept in your materials for later simulations.
 
 With one body, the material is given to it at once. With several, each body gets its material in the list of bodies (**Assign to bodies**).
 
@@ -362,11 +362,11 @@ The flow is the same for every analysis; what changes is the analysis type and t
 
 ### Steady-state thermal
 
-Loads are fixed temperature, heat flux, convection, radiation to the surroundings and heat generation, under **Thermal conditions**; faces with none of these are insulated. Materials need thermal conductivity, which the library does not hold, so enter it in a material of your own. Results are temperature and heat flux, with each load's heat flow and the heat balance in place of reactions.
+Loads are fixed temperature, heat flux, convection, radiation to the surroundings and heat generation, under **Thermal conditions**; faces with none of these are insulated. Materials need thermal conductivity, which the library holds for only a few of its metals, at the temperature its source names (the structural steel's against temperature), so check it or enter it in a material of your own. Results are temperature and heat flux, with each load's heat flow and the heat balance in place of reactions.
 
 ### Thermal stress
 
-Solves the thermal analysis and then a static one on the temperatures it found, in one run. Enter the stress-free temperature in **Analysis settings**; materials need conductivity and thermal expansion. Structural supports and loads apply as well as the thermal conditions. Conductivity, Young's modulus, Poisson's ratio and expansion may each be a table against temperature.
+Solves the thermal analysis and then a static one on the temperatures it found, in one run. Enter the stress-free temperature in **Analysis settings**; materials need conductivity and thermal expansion. Structural supports and loads apply as well as the thermal conditions. Conductivity, Young's modulus, Poisson's ratio and expansion may each be a table against temperature: **Vary … with temperature** under the value opens it. Rows copied from a spreadsheet, temperature and value side by side and in the units chosen above the columns, can be pasted into a temperature cell; a heading line is skipped. Below the table a graph draws the rows as the solver reads them, straight between rows and the first or last value beyond them, once two rows are filled in rising temperature.
 
 ### Modal
 
