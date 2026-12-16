@@ -14,7 +14,7 @@ own import does not: the three models it cuts (``IMPRINTED``) are compared as re
 imprint off, and their imprinted import is held to what the imprint may change, by a test of its
 own. Every other case and example is compared as it is imported.
 
-The 58 models are imported side by side, four at a time (each import is two child processes),
+The 59 models are imported side by side, four at a time (each import is two child processes),
 in about a minute: ``make corpus`` runs them all (``CLEARFEA_IMPORT_ALL=1``). ``make test`` runs the
 nine of ``FAST`` only, to keep the fast tier under its five minutes: one or more bodies, bonds,
 curved and swept faces, many small faces, and a file in inches.
@@ -46,7 +46,7 @@ CASES = [
 SAMPLES = ROOT / "packages" / "spec" / "samples"
 EXAMPLES = sorted(SAMPLES.glob("*/*.step"))
 ALL = os.environ.get("CLEARFEA_IMPORT_ALL") == "1"
-#: The models ``make test`` compares; ``make corpus`` compares all 60.
+#: The models ``make test`` compares; ``make corpus`` compares all 61.
 FAST = {
     "V-01-thick-cylinder",
     "V-11-bonded-blocks",
@@ -59,7 +59,7 @@ FAST = {
     "example plate-with-hole",
 }
 #: The models whose import cuts a face (M20.26, ADR-253): bodies that meet over a part of a face.
-#: Every other assembly among the 58 meets over whole faces of both bodies, or not at all.
+#: Every other assembly among the 59 meets over whole faces of both bodies, or not at all.
 IMPRINTED = {"A-nozzle-on-shell", "example bonded-assembly", "example saddle-vessel"}
 #: SPEC 3.6: the hand-over tolerance, and ADR-023's re-import tolerance.
 SAME = 1e-9
@@ -179,9 +179,9 @@ def differences(a: Topology, b: Topology) -> list[str]:
 
 
 def test_every_case_and_example_is_imported(compared: list[Compared]) -> None:
-    assert len(CASES) + len(EXAMPLES) == 60
+    assert len(CASES) + len(EXAMPLES) == 61
     assert len(EXAMPLES) == 12
-    assert len(compared) == (60 if ALL else len(FAST))
+    assert len(compared) == (61 if ALL else len(FAST))
 
 
 def test_the_same_bodies_faces_and_edges_as_before(compared: list[Compared]) -> None:

@@ -90,10 +90,17 @@ export type DisplacementComponent = Quantity | "free" | null;
  */
 export type CoordinateSystemRef = ItemId | null;
 /**
+ * One direction of a cylindrical support: "fixed" holds the faces in it, "free" leaves it to the solution.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "CylindricalComponent".
+ */
+export type CylindricalComponent = "fixed" | "free";
+/**
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "Support".
  */
-export type Support = FixedSupport | PrescribedDisplacement | FrictionlessSupport | ElasticSupport;
+export type Support = FixedSupport | PrescribedDisplacement | FrictionlessSupport | ElasticSupport | CylindricalSupport;
 /**
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "Load".
@@ -701,6 +708,22 @@ export interface ElasticSupport {
    * A Quantity, or null until the user has entered it.
    */
   stiffness: Quantity | null;
+}
+/**
+ * Cylindrical faces held in the radial, tangential and axial directions of each face's own cylinder, each fixed or free (SPEC 8.1; M21.2, ADR-291); a new one holds the radial direction only. At every node of a face the radial direction points away from the cylinder's axis, the axial one along it, and the tangential one round it. The deck generator finds each face's axis from the mesh, the cylinder the solver sees, and refuses a face whose nodes do not lie on one. At least one direction must be fixed before a run.
+ *
+ * This interface was referenced by `Simulation`'s JSON-Schema
+ * via the `definition` "CylindricalSupport".
+ */
+export interface CylindricalSupport {
+  id: ItemId;
+  type: "cylindrical";
+  name: ItemName;
+  selection?: SelectionRef;
+  faces: FaceTags;
+  radial: CylindricalComponent;
+  tangential: CylindricalComponent;
+  axial: CylindricalComponent;
 }
 /**
  * A uniform pressure normal to each face. A positive magnitude pushes on the face towards the body (along the inward normal), as a fluid does; a negative one pulls (suction).
@@ -2939,6 +2962,9 @@ export const validateDisplacementComponent = validator<DisplacementComponent>(sc
 export const validatePrescribedDisplacement = validator<PrescribedDisplacement>(schema, "PrescribedDisplacement");
 export const validateFrictionlessSupport = validator<FrictionlessSupport>(schema, "FrictionlessSupport");
 export const validateElasticSupport = validator<ElasticSupport>(schema, "ElasticSupport");
+export const CylindricalComponentValues = ["fixed", "free"] as const satisfies readonly CylindricalComponent[];
+export const validateCylindricalComponent = validator<CylindricalComponent>(schema, "CylindricalComponent");
+export const validateCylindricalSupport = validator<CylindricalSupport>(schema, "CylindricalSupport");
 export const validateSupport = validator<Support>(schema, "Support");
 export const validatePressureLoad = validator<PressureLoad>(schema, "PressureLoad");
 export const validateForceLoad = validator<ForceLoad>(schema, "ForceLoad");

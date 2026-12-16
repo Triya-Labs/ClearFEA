@@ -271,6 +271,25 @@ describe("setup edits", () => {
     });
   });
 
+  it("adds a cylindrical support holding the radial direction only (M21.2)", () => {
+    const spec = addSupport(empty(), "cylindrical", []).spec;
+    expect(spec.supports).toEqual([
+      {
+        id: "cylindrical-1",
+        type: "cylindrical",
+        name: "Cylindrical support 1",
+        faces: [],
+        radial: "fixed",
+        tangential: "free",
+        axial: "free",
+      },
+    ]);
+    expect(setupStatus(spec, topology).get("cylindrical-1")).toEqual({
+      mark: "incomplete",
+      notes: ["Pick the cylindrical faces it holds."],
+    });
+  });
+
   it("numbers new items with the smallest free number", () => {
     let spec = addFixedSupport(empty(), []).spec;
     spec = addFixedSupport(spec, []).spec;

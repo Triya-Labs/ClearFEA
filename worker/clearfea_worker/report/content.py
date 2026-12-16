@@ -26,6 +26,7 @@ from ..spec.simulation_schema import (
     BalanceCheck,
     CentrifugalLoad,
     ConvectionLoad,
+    CylindricalSupport,
     ElasticSupport,
     FixedTemperatureLoad,
     ForceLoad,
@@ -794,6 +795,11 @@ class _Builder:
             ]
         if isinstance(support, ElasticSupport):
             return [["Stiffness per unit area", self.q(support.stiffness, "foundationStiffness")]]
+        if isinstance(support, CylindricalSupport):
+            return [
+                [direction.capitalize(), getattr(support, direction).capitalize()]
+                for direction in ("radial", "tangential", "axial")
+            ]
         return []
 
     def load_rows(self, load: object) -> list[list[str]]:  # noqa: C901 - one branch per load type

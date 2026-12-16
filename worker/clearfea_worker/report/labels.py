@@ -25,6 +25,7 @@ SUPPORT_KINDS: dict[str, str] = {
     "displacement": "Prescribed displacement",
     "frictionless": "Frictionless support",
     "elastic": "Elastic support",
+    "cylindrical": "Cylindrical support",
 }
 
 LOAD_KINDS: dict[str, str] = {

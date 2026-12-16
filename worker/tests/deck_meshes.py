@@ -7,6 +7,7 @@ at the origin and on the axes of a 10 mm cube. Face tags: 1 is A C D (x = 0), 2 
 1 is A B (on the x axis), 2 is A C (on the y axis), 3 is D E.
 """
 
+import math
 from collections.abc import Callable
 from itertools import permutations
 
@@ -21,7 +22,9 @@ __all__ = [
     "hex_beside_tet_cube",
     "hex_bonded_to_tet_cube",
     "hex_block",
+    "ring_place",
     "tet_cube",
+    "tet_ring",
     "two_tets",
 ]
 
@@ -334,3 +337,88 @@ def hex_bonded_to_tet_cube(
         edges,
         types={2 if tets_first else 1: C3D20.code},
     )
+
+
+def ring_place(
+    inner: float = 0.04,
+    outer: float = 0.06,
+    arc: float = math.pi,
+    length: float = 0.02,
+    turn: Callable[[Point], Point] | None = None,
+) -> Callable[[Point], Point]:
+    """Where a point of the unit box goes on a ring (M21.2): x runs from the ``inner`` radius
+    to the ``outer``, y round the axis from 0 to ``arc`` (radians), z along it over ``length``
+    (m); ``turn`` then moves it, so that the ring's axis need not be z. The map has a positive
+    Jacobian, so it keeps each element's orientation."""
+    move = turn or (lambda p: p)
+
+    def place(p: Point) -> Point:
+        r = inner + (outer - inner) * p[0]
+        t = arc * p[1]
+        return move((r * math.cos(t), r * math.sin(t), length * p[2]))
+
+    return place
+
+
+def tet_ring(
+    divisions: tuple[int, int, int] = (1, 4, 1),
+    place: Callable[[Point], Point] | None = None,
+    order: int = 2,
+) -> VolumeMesh:
+    """A ring of 10-node (``order`` 2) or 4-node (1) tetrahedra, body 1, made by hand (M21.2):
+    the unit box cut into ``divisions`` cells along x, y and z, each cell cut into six
+    tetrahedra round its diagonal as tet_cube's, every node, corner and mid-edge, put where
+    ``place`` (default ring_place()) takes it. So the corners and mid-edge nodes of the curved
+    sides lie on their cylinders, as a mesher puts them, and every element face on them has
+    its corners at two places round the axis or at two heights, so it runs along the axis. Face
+    tags are the box's sides as in HEX_SIDES: 1 the bore (x smallest), 2 the outside, 3 and 4
+    the cut faces at the start and the end of the arc, 5 the base and 6 the top."""
+    nx, ny, nz = divisions
+    move = place or ring_place()
+    positions: list[float] = []
+    index: dict[tuple[int, int, int], int] = {}
+
+    def node(key: tuple[int, int, int]) -> int:
+        """The node at half-steps ``key`` of the grid."""
+        if key not in index:
+            index[key] = len(positions) // 3
+            positions.extend(move((key[0] / (2 * nx), key[1] / (2 * ny), key[2] / (2 * nz))))
+        return index[key]
+
+    elements: list[int] = []
+    faces: dict[int, list[tuple[int, int]]] = {tag: [] for tag in HEX_SIDES}
+    last = (2 * nx, 2 * ny, 2 * nz)
+    e = 0
+    for i in range(nx):
+        for j in range(ny):
+            for k in range(nz):
+                cell = [
+                    (2 * i + 2 * (c & 1), 2 * j + (c & 2), 2 * k + (c >> 1 & 2)) for c in range(8)
+                ]
+                for axes in permutations(range(3)):
+                    path = [0]
+                    for axis in axes:
+                        path.append(path[-1] | (1 << axis))
+                    keys = [cell[c] for c in path]
+                    a, b, c, d = ([keys[q][n] / last[n] for n in range(3)] for q in range(4))
+                    u, v, w = ([q[n] - a[n] for n in range(3)] for q in (b, c, d))
+                    volume = (
+                        u[0] * (v[1] * w[2] - v[2] * w[1])
+                        - u[1] * (v[0] * w[2] - v[2] * w[0])
+                        + u[2] * (v[0] * w[1] - v[1] * w[0])
+                    )
+                    if volume < 0:
+                        keys = [keys[0], keys[2], keys[1], keys[3]]
+                    elements.extend(node(key) for key in keys)
+                    for q, r in GMSH_EDGES if order == 2 else ():
+                        elements.append(
+                            node(tuple((keys[q][n] + keys[r][n]) // 2 for n in range(3)))
+                        )
+                    for local, face in enumerate(TET_FACES):
+                        corners = [keys[m] for m in face]
+                        for tag, (axis, high, _) in HEX_SIDES.items():
+                            side = last[axis] if high else 0
+                            if all(corner[axis] == side for corner in corners):
+                                faces[tag].append((e, local))
+                    e += 1
+    return VolumeMesh(order, positions, elements, {1: (0, e)}, faces)

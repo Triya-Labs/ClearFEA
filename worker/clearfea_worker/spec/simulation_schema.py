@@ -347,6 +347,31 @@ class ElasticSupport(BaseModel):
     """
 
 
+type CylindricalComponent = Literal["fixed", "free"]
+"""
+One direction of a cylindrical support: "fixed" holds the faces in it, "free" leaves it to the solution.
+"""
+
+
+class CylindricalSupport(BaseModel):
+    """
+    Cylindrical faces held in the radial, tangential and axial directions of each face's own cylinder, each fixed or free (SPEC 8.1; M21.2, ADR-291); a new one holds the radial direction only. At every node of a face the radial direction points away from the cylinder's axis, the axial one along it, and the tangential one round it. The deck generator finds each face's axis from the mesh, the cylinder the solver sees, and refuses a face whose nodes do not lie on one. At least one direction must be fixed before a run.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    type: Literal["cylindrical"]
+    name: ItemName
+    selection: SelectionRef | None = None
+    faces: FaceTags
+    radial: CylindricalComponent
+    tangential: CylindricalComponent
+    axial: CylindricalComponent
+
+
 class PressureLoad(BaseModel):
     """
     A uniform pressure normal to each face. A positive magnitude pushes on the face towards the body (along the inward normal), as a fluid does; a negative one pulls (suction).
@@ -2260,7 +2285,13 @@ class PrescribedDisplacement(BaseModel):
     coordinate_system: Annotated[CoordinateSystemRef | None, Field(alias="coordinateSystem")] = None
 
 
-type Support = FixedSupport | PrescribedDisplacement | FrictionlessSupport | ElasticSupport
+type Support = (
+    FixedSupport
+    | PrescribedDisplacement
+    | FrictionlessSupport
+    | ElasticSupport
+    | CylindricalSupport
+)
 
 
 class ForceLoad(BaseModel):

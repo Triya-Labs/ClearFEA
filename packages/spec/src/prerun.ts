@@ -17,6 +17,7 @@ import {
   bondCandidates,
   bondKey,
   chosenTwice,
+  cylindricalDirections,
   displacementAxes,
   faceHeatConflicts,
   hasBodyLoad,
@@ -225,8 +226,14 @@ function supportProblems(spec: SimulationSpec, add: (item: string, message: stri
         add(support.id, `Support "${support.name}" has no faces or edges. Select the faces or edges ${what} and add them to it.`);
       }
     } else if (support.faces.length === 0) {
-      const what = { frictionless: "it holds", elastic: "it supports" }[support.type];
+      const what = { frictionless: "it holds", elastic: "it supports", cylindrical: "it holds" }[support.type];
       add(support.id, `Support "${support.name}" has no faces. Select the faces ${what} and add them to it.`);
+    }
+    if (support.type === "cylindrical" && cylindricalDirections.every((direction) => support[direction] === "free")) {
+      add(
+        support.id,
+        `Support "${support.name}" leaves the radial, tangential and axial directions free, so it holds nothing. Fix at least one of them.`,
+      );
     }
     if (support.type === "elastic" && support.stiffness === null) {
       add(support.id, `Support "${support.name}" has no foundation stiffness. Enter it.`);

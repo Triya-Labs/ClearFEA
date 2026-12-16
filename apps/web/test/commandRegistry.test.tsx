@@ -104,7 +104,7 @@ const CATALOGUE: readonly (readonly [
   ["supports.frictionless", "model", "Supports", "Structural", "Frictionless", 1, null, null, "built"],
   ["supports.symmetry", "model", "Supports", "Structural", "Symmetry", 1, null, null, "greyed"],
   ["supports.elastic", "model", "Supports", "Structural", "Elastic support", 2, null, null, "built"],
-  ["supports.cylindrical", "model", "Supports", "Structural", "Cylindrical", 2, null, null, "greyed"],
+  ["supports.cylindrical", "model", "Supports", "Structural", "Cylindrical", 2, null, null, "built"],
   ["supports.remote", "model", "Supports", "Structural", "Remote displacement", 1, null, "rest of nonlinear", "greyed"],
   ["loads.force", "model", "Loads", "Structural", "Force", 1, null, null, "built"],
   ["loads.pressure", "model", "Loads", "Structural", "Pressure", 1, null, null, "built"],
@@ -442,6 +442,7 @@ describe("the command registry in the four workspaces", () => {
     "mesh.export", // M20.10h
     "results.path", // M21.5
     "results.linearize", // M21.1
+    "supports.cylindrical", // M21.2
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {

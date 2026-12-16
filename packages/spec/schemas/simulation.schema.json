@@ -393,12 +393,33 @@
         }
       }
     },
+    "CylindricalComponent": {
+      "description": "One direction of a cylindrical support: \"fixed\" holds the faces in it, \"free\" leaves it to the solution.",
+      "enum": ["fixed", "free"]
+    },
+    "CylindricalSupport": {
+      "description": "Cylindrical faces held in the radial, tangential and axial directions of each face's own cylinder, each fixed or free (SPEC 8.1; M21.2, ADR-291); a new one holds the radial direction only. At every node of a face the radial direction points away from the cylinder's axis, the axial one along it, and the tangential one round it. The deck generator finds each face's axis from the mesh, the cylinder the solver sees, and refuses a face whose nodes do not lie on one. At least one direction must be fixed before a run.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "name", "faces", "radial", "tangential", "axial"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ItemId" },
+        "type": { "const": "cylindrical" },
+        "name": { "$ref": "#/$defs/ItemName" },
+        "selection": { "$ref": "#/$defs/SelectionRef" },
+        "faces": { "$ref": "#/$defs/FaceTags" },
+        "radial": { "$ref": "#/$defs/CylindricalComponent" },
+        "tangential": { "$ref": "#/$defs/CylindricalComponent" },
+        "axial": { "$ref": "#/$defs/CylindricalComponent" }
+      }
+    },
     "Support": {
       "oneOf": [
         { "$ref": "#/$defs/FixedSupport" },
         { "$ref": "#/$defs/PrescribedDisplacement" },
         { "$ref": "#/$defs/FrictionlessSupport" },
-        { "$ref": "#/$defs/ElasticSupport" }
+        { "$ref": "#/$defs/ElasticSupport" },
+        { "$ref": "#/$defs/CylindricalSupport" }
       ]
     },
     "PressureLoad": {
