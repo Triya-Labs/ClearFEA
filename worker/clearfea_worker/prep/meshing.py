@@ -453,8 +453,8 @@ def too_large_words(
     limit = int(worst.get("cap") or ENGINE_TETS_PER_BODY)
     before = "estimated at" in text
     # A body is refused before its volume mesh by the engine's count, which can be on either side
-    # of the real one, or by ClearFEA's well past the limit, which was under it on every body
-    # measured (`counting`): "about", with nothing more.
+    # of the real one, or by ClearFEA's half as much again past the limit, which was at most 1.156
+    # times the real one on every body measured (`counting`): "about", with nothing more.
     number = f"about {_about(count)} elements" if before else f"{count:,} elements"
     where = (
         "counted from its surface mesh, before its volume mesh was made"
@@ -483,12 +483,15 @@ def too_large_words(
         else f"Its smallest faces and edges{listed}"
     )
     if before and worst.get("extend_off") and worst.get("extend_off_elements"):
-        cause = (
-            f" {fine} set small element sizes that spread over its "
-            "faces and through its volume: without that spread it would get about "
-            f"{_about(int(worst['extend_off_elements']))}, so they, not its size, make most of "
-            "the count."
-        )
+        # The engine's own count without that spread is no measure of a body ClearFEA's count
+        # refused (ADR-274): the engine had counted the body with the spread under its limit.
+        if not worst.get(counting.CLEARFEA_COUNT):
+            cause = (
+                f" {fine} set small element sizes that spread over its "
+                "faces and through its volume: without that spread it would get about "
+                f"{_about(int(worst['extend_off_elements']))}, so they, not its size, make most "
+                "of the count."
+            )
     elif before and worst.get("no_fit"):
         cause = (
             f" Elements {float(worst.get('factor') or 1):.1f} times larger everywhere would not "

@@ -23,12 +23,13 @@ This module counts each body again from the same surface mesh, two ways.
   far narrower than the elements around it, a drill point), where Gmsh, which sizes each element
   by the mean of its corners, carries them in less far.
 
-The two are over the real count on different bodies, so each body's count before its volume mesh
-is the smaller of the two (`least`), each with the constant that kept the smaller one at or under
-the real count on every body measured (ADR-274: at most 0.985 of it, on 363 bodies). A body whose
-count passes its limit by `MARGIN` is refused there, and so is a model whose bodies' counts add up
-past the whole mesh's limit by the same margin (`whole_model`); the engine's own check of each body
-comes first, unchanged.
+Each is far over the real count on its own kind of body, so each body's count before its volume
+mesh is the smaller of the two (`least`). It is not under the real count on every body: on a family
+of grooved shafts both are over it at once, the smaller up to 1.156 times it (ADR-274). A body whose
+smaller count passes its limit by `LEAST_MARGIN` is refused there, and so is a model whose bodies'
+counts add up past the whole mesh's limit by the same margin, or whose counts of ADR-270 add up past
+it by `MARGIN`, as before (`whole_model`); the engine's own check of each body comes first,
+unchanged.
 
 The rules hold where they were measured (`applies`): the sizing set at a growth of at most the
 Mechanical preset's, Gmsh's Delaunay mesher, and no local size of any kind; elsewhere a model is
@@ -62,16 +63,26 @@ ELEMENTS_PER_MEAN_SIZE_CUBED_BESIDE = 4.5
 #: Tetrahedra per unit of the integral of one over the size cubed (`weighted`, ADR-274): on 363
 #: bodies the real count was 1.4 to 20 times the integral, 5.0 in the middle; the lowest were holes
 #: and drill points far finer than the elements around them (where the count by one size is low),
-#: then a shaft of fourteen grooves at 3.67.
+#: then a shaft of fourteen grooves at 3.67. Shafts with fewer, wider-spaced grooves came lower
+#: still, to 3.11 (ADR-274's second reading): where they did, the count by one size was over the
+#: real count too.
 ELEMENTS_PER_INVERSE_SIZE_CUBED = 3.6
 
-#: How far past a limit a count from the surface mesh must be for the model to be refused there
-#: (`whole_model`): the smaller of the two counts of a body was at most 0.985 of its real count on
-#: every body measured (ADR-274), and the whole model's count at most 1.085 (ADR-270).
+#: How far past the whole mesh's limit ADR-270's counts (each body by the smaller of the engine's
+#: and ClearFEA's by one size, `OURS`) must add up for the model to be refused before its volume
+#: mesh (`whole_model`): that count was at most 1.085 of the real count on every body measured.
 MARGIN = 1.25
 
 #: The whole model's margin, by its name of ADR-270.
 WHOLE_MODEL_MARGIN = MARGIN
+
+#: How far past a limit a count resting on the smaller of ClearFEA's two counts of a body (`least`)
+#: must be for the body, or the whole model, to be refused before its volume mesh (`whole_model`,
+#: ADR-274): the smaller count was up to 1.156 times the real count on a family of grooved shafts,
+#: whose real counts swing by 10 to 30 percent from one shaft to the next. 1.5 leaves about 30
+#: percent over the worst seen; a body nearer its limit is meshed and held to its real count, as
+#: before.
+LEAST_MARGIN = 1.5
 
 #: The mark of a refusal of the whole model in the rows the engine passes on (`whole_model`).
 WHOLE_MODEL = "wholeModel"
@@ -537,13 +548,15 @@ def whole_model(
     made only where it could pass a limit: the count by one size alone, times
     `ELEMENTS_PER_MEAN_SIZE_CUBED_BESIDE`, is an upper bound of it.
 
-    - A body whose count passes the engine's per-body limit (``cap_tets``) by `MARGIN` stops the
-      job with ``error`` and the engine's own rows for it (``body_rows``, ``body_message``), each
-      marked `CLEARFEA_COUNT`, so that M20.25's retries and the words follow as for the engine's.
-    - Then each body by the larger of that count and the smaller of the engine's and ClearFEA's by
-      one size (`OURS`; ADR-270's count; nothing where neither could be made), added up against
-      ``limit``, the most elements of a whole mesh: past `MARGIN` times it the job stops with one
-      row marking the whole model (`WHOLE_MODEL`), its bodies largest first.
+    - A body whose count passes the engine's per-body limit (``cap_tets``) by `LEAST_MARGIN` stops
+      the job with ``error`` and the engine's own rows for it (``body_rows``, ``body_message``),
+      each marked `CLEARFEA_COUNT`, so that M20.25's retries and the words follow as for the
+      engine's.
+    - Then the whole model against ``limit``, the most elements of a whole mesh. Its bodies by
+      ADR-270's count, the smaller of the engine's and ClearFEA's by one size (`OURS`; nothing
+      where neither could be made), added up past `MARGIN` times it; or each body by the larger of
+      that count and its count before the volume mesh, added up past `LEAST_MARGIN` times it: the
+      job stops with one row marking the whole model (`WHOLE_MODEL`), its bodies largest first.
 
     A body over the per-body limit by the engine's count is refused by ``check`` first, so the
     mesh job's retries for one body (M20.25) still come before this. A job of hexahedra is held to
@@ -561,8 +574,8 @@ def whole_model(
         WEIGHTED.clear()
         if integral is not None and kernel is not None and tetrahedra:
             for body in counts:
-                per_body = cap > 0 and high[body] > MARGIN * cap
-                if (per_body or upper > MARGIN * limit) and VOLUMES.get(body):
+                per_body = cap > 0 and high[body] > LEAST_MARGIN * cap
+                if (per_body or upper > LEAST_MARGIN * limit) and VOLUMES.get(body):
                     w = integral(VOLUMES[body], kernel(VOLUMES[body]))
                     if w is not None:
                         LEAST[body] = least(CUBES.get(body, 0.0), w)
@@ -574,7 +587,7 @@ def whole_model(
                     f"{body}; by the sizes inside it {WEIGHTED[body]:,}, by its mean size "
                     f"{int(ELEMENTS_PER_MEAN_SIZE_CUBED_BESIDE * CUBES.get(body, 0.0)):,})"
                 )
-        over = {b: n for b, n in LEAST.items() if cap > 0 and n > MARGIN * cap}
+        over = {b: n for b, n in LEAST.items() if cap > 0 and n > LEAST_MARGIN * cap}
         if over and body_rows is not None and body_message is not None:
             rows = body_rows(over, named)
             for row in rows:
@@ -583,7 +596,7 @@ def whole_model(
                 raise error(body_message(rows), rows)
         each = {b: max(old[b], LEAST.get(b, 0)) for b in counts}
         total = sum(each.values())
-        if total > MARGIN * limit:
+        if sum(old.values()) > MARGIN * limit or total > LEAST_MARGIN * limit:
             largest = sorted(each.items(), key=lambda item: -item[1])
             rows = [
                 {

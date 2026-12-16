@@ -6,11 +6,12 @@ The engine counts each body from its surface mesh before the volume mesh, and re
 per-body limit; a body its count put under the limit, and a model whose bodies each fit, were
 meshed whole and refused only then. ClearFEA counts each body again from the same surface mesh, by
 one size (`counting.at_least`, `counting.counted`) and by the sizes Gmsh carries inside it from the
-faces (`counting.weighted`, ADR-274). Each is over the real count on some bodies (by one size on a
-body with grooves on its faces, by the sizes inside on one with a hole far finer than the elements
-around it); the smaller of the two (`counting.least`) was under it on every body measured. A body
-whose smaller count passes the per-body limit by the margin is refused there, and so is a model
-whose bodies' counts add up past the limit of a whole mesh by it (`counting.whole_model`). The
+faces (`counting.weighted`, ADR-274). Each is far over the real count on some bodies (by one size
+on a body with grooves on its faces, by the sizes inside on one with a hole far finer than the
+elements around it); the smaller of the two (`counting.least`) was at most 1.156 times it, on a
+grooved shaft where both are over it. A body whose smaller count passes the per-body limit by 1.5
+times is refused there, and so is a model whose bodies' counts add up past the limit of a whole
+mesh by it, or by 1.25 times by ADR-270's counts (`counting.whole_model`). The
 refusal says how many elements, how far over which limit, where the count was made, what makes it
 and what to simplify (`meshing.too_large_words`). The counts are made only where they were
 measured (`counting.applies`): not with a local size, which brought one body's real count under
@@ -29,7 +30,7 @@ from clearfea_worker.prep import child, counting, importing, mesh_engine, meshin
 from clearfea_worker.prep.sizing import Sizing, global_sizes, legacy
 from clearfea_worker.spec.geometry_schema import Topology
 
-from .step_models import block_with_hole, grooved_block, two_blocks
+from .step_models import block_with_hole, grooved_block, grooved_shaft, two_blocks
 
 MM = 1e-3
 #: The area a triangle of size h covers.
@@ -301,9 +302,10 @@ def test_bodies_that_each_fit_but_add_up_past_the_whole_mesh_s_limit_are_refused
 def test_a_body_whose_smaller_count_passes_its_limit_by_the_margin_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The engine counts body 1 under its limit of 1,000; ClearFEA's smaller count passes 1.25
+    """The engine counts body 1 under its limit of 1,000; ClearFEA's smaller count passes 1.5
     times it: the engine's own rows for it, marked, stop the job, as the engine's refusal would."""
-    assert counting.MARGIN == 1.25
+    # The smaller count was up to 1.156 times the real count (ADR-274's second reading).
+    assert counting.LEAST_MARGIN == 1.5
     monkeypatch.setattr(counting, "OURS", {1: 1_600, 2: 100})
     monkeypatch.setattr(counting, "CUBES", {1: 400.0, 2: 30.0})
     monkeypatch.setattr(counting, "VOLUMES", {1: [1], 2: [2]})
@@ -311,7 +313,7 @@ def test_a_body_whose_smaller_count_passes_its_limit_by_the_margin_is_refused(
 
     def integral(volumes: list[int], volume: float) -> int | None:
         asked.append(volumes)
-        return 360
+        return 420
 
     def engine(cap_tets: int, order: int, element_type: str = "tetrahedral") -> dict[int, int]:
         return {1: 900, 2: 50}
@@ -328,23 +330,25 @@ def test_a_body_whose_smaller_count_passes_its_limit_by_the_margin_is_refused(
         integral,
         lambda volumes: 1.0,
     )
-    # 4.5 x 400 = 1,800 past 1,250 makes the size-weighted count worth making; 3.6 x 360 = 1,296
+    # 4.5 x 400 = 1,800 past 1,500 makes the size-weighted count worth making; 3.6 x 420 = 1,512
     # is the smaller.
     with pytest.raises(Over) as over:
         checked(1_000, 2)
     assert over.value.rows == [
-        {"body": 1, "elements": 1_296, "cap": 1_000, counting.CLEARFEA_COUNT: True}
+        {"body": 1, "elements": 1_512, "cap": 1_000, counting.CLEARFEA_COUNT: True}
     ]
-    assert str(over.value) == "over: 1,296" and asked == [[1]]
-    assert counting.LEAST == {1: 1_296} and counting.WEIGHTED == {1: 1_296}
-    # Under the margin: the body is meshed and held to its limit on its real count.
+    assert str(over.value) == "over: 1,512" and asked == [[1]]
+    assert counting.LEAST == {1: 1_512} and counting.WEIGHTED == {1: 1_512}
+    # Past 1.25 times its limit, not 1.5 times: the body is meshed and held to its limit on its
+    # real count.
     assert counting.whole_model(engine, 10_000, Over, rows, str, integral, lambda v: 1.0)(
         1_100, 2
     ) == {1: 900, 2: 50}
+    assert counting.LEAST == {1: 1_512}
     # Where the count by its mean size cannot pass the margin, the size-weighted one is not made.
     asked.clear()
     assert counting.whole_model(engine, 10_000, Over, rows, str, integral, lambda v: 1.0)(
-        1_500, 2
+        1_200, 2
     ) == {1: 900, 2: 50}
     assert asked == [] and counting.LEAST == {}
     # A count that could not be made (the volume found off the kernel's) refuses nothing.
@@ -358,7 +362,8 @@ def test_a_body_whose_smaller_count_passes_its_limit_by_the_margin_is_refused(
 
 def test_the_whole_model_adds_up_each_body_s_larger_count(monkeypatch: pytest.MonkeyPatch) -> None:
     """Each body by the larger of ADR-270's count (the smaller of the engine's and ClearFEA's by
-    one size) and its count before the volume mesh, where it was made."""
+    one size) and its count before the volume mesh, where it was made, added up past 1.5 times the
+    whole mesh's limit; ADR-270's counts alone, past 1.25 times it, as before."""
     monkeypatch.setattr(counting, "OURS", {1: 600, 2: 600})
     monkeypatch.setattr(counting, "CUBES", {1: 400.0, 2: 100.0})
     monkeypatch.setattr(counting, "VOLUMES", {1: [1], 2: [2]})
@@ -369,12 +374,17 @@ def test_the_whole_model_adds_up_each_body_s_larger_count(monkeypatch: pytest.Mo
     def rows(over: dict[int, int], named: dict[str, Any]) -> list[dict[str, Any]]:
         return []
 
-    # 500 + 500 by ADR-270's count; body 1 counted at 3.6 x 300 = 1,080 before its volume mesh.
-    checked = counting.whole_model(engine, 1_200, Over, rows, str, lambda v, w: 300, lambda v: 1.0)
+    # 500 + 500 by ADR-270's count, under 1.25 x 1,000; body 1 counted at 3.6 x 300 = 1,080
+    # before its volume mesh, body 2 at 3.6 x 300 or 4.5 x 100 = 450, under its 500: 1,580, past
+    # 1.5 x 1,000.
+    checked = counting.whole_model(engine, 1_000, Over, rows, str, lambda v, w: 300, lambda v: 1.0)
     with pytest.raises(Over) as over:
         checked(10_000)
-    assert over.value.rows[0]["elements"] == 1_580
+    assert over.value.rows[0]["elements"] == 1_580 and over.value.rows[0]["cap"] == 1_000
     assert over.value.rows[0]["bodies"] == [[1, 1_080], [2, 500]]
+    # Past 1.25 times the limit, not 1.5 times: the model is meshed and held to its limit after.
+    near = counting.whole_model(engine, 1_100, Over, rows, str, lambda v, w: 300, lambda v: 1.0)
+    assert near(10_000) == {1: 500, 2: 500}
 
 
 def test_the_sizes_that_would_fit_are_judged_by_clearfea_s_count_too(
@@ -530,6 +540,13 @@ def test_the_words_say_when_small_features_make_the_count(block: Topology) -> No
     # The small features make the count: removing them comes first.
     assert "To mesh it: remove the small features the analysis does not need" in words
     assert "local sizes" not in words
+    # ClearFEA's count refused the body, which the engine had counted under its limit with the
+    # spread: the engine's count without the spread is left out, and no larger elements are named.
+    suggested = dict(extend_off=True, extend_off_elements=110_835, max_size=0.03, factor=1.0)
+    marked = row(**suggested, **{counting.CLEARFEA_COUNT: True})
+    words = meshing.too_large_words([marked], ESTIMATED, block, SIZE)
+    assert "spread" not in words and "times larger" not in words
+    assert "To mesh it: remove the small features the analysis does not need" in words
 
 
 def test_the_words_say_when_larger_elements_would_not_do(block: Topology) -> None:
@@ -680,15 +697,16 @@ def test_a_body_clearfea_counts_above_its_real_count_is_meshed(
     """The second reading's grooved cube, at fineness 3: it meshes with about 449,000 elements,
     while ClearFEA's count by one size is about 561,000 from its surface mesh (fine sizes in its
     grooves over a coarse core) and the engine's about 225,000. With the per-body limit at
-    500,000, between its real count and that count, it fits and is meshed: the size-weighted count
-    beside it (about 320,000) keeps the smaller of the two under the real count."""
-    monkeypatch.setattr(meshing, "ENGINE_TETS_PER_BODY", 500_000)
+    460,000, just over its real count, it fits and is meshed: the count by its mean size, about
+    722,000, could pass 1.5 times the limit, so the size-weighted count is made beside it (about
+    320,000), and the smaller of the two is under the real count."""
+    monkeypatch.setattr(meshing, "ENGINE_TETS_PER_BODY", 460_000)
     sink: list[dict[str, Any]] = []
     out = mesh(grooved_block(tmp_path / "grooved.step"), tmp_path, sink, Sizing(fineness=3))
-    assert out.result.elements is not None and 400_000 < out.result.elements <= 500_000
+    assert out.result.elements is not None and 400_000 < out.result.elements <= 460_000
     counts = [line for line in logged(sink) if line.startswith("ClearFEA's count")]
     ours = int(counts[0].split("largest ")[1].split(" ")[0].replace(",", ""))
-    assert ours > 500_000 > out.result.elements
+    assert ours > 460_000 > out.result.elements
     smaller = int(counts[1].split("largest ")[1].split(" ")[0].replace(",", ""))
     assert counts[1].startswith("ClearFEA's count before the volume mesh")
     assert smaller < out.result.elements
@@ -697,25 +715,51 @@ def test_a_body_clearfea_counts_above_its_real_count_is_meshed(
 def test_a_body_the_engine_counts_under_its_limit_is_refused_before_its_volume_mesh(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The same cube with the per-body limit at 240,000: the engine counts it at about 225,000
-    and lets it through; ClearFEA counts it at about 320,000, past 1.25 times the limit, and
-    refuses it before its volume mesh (its real count is about 449,000). The refusal is the
-    engine's, so the job meshes the body again with proximity capture off on it (M20.25): counted
-    at about 228,000 then, under the margin, it is meshed and refused on its real count (about
-    344,000)."""
-    monkeypatch.setattr(meshing, "ENGINE_TETS_PER_BODY", 240_000)
+    """A shaft of 10 mm radius and 30 mm with grooves of 0.8 mm radius every 4 mm, at fineness 5,
+    meshes with about 202,000 elements. With the per-body limit at 95,000 the engine counts it at
+    about 83,000 and lets it through; ClearFEA counts it at about 154,000, past 1.5 times the
+    limit, and refuses it before its volume mesh. The words leave out the engine's own count
+    without the spread of fine sizes, which ClearFEA's count does not stand behind."""
+    monkeypatch.setattr(meshing, "ENGINE_TETS_PER_BODY", 95_000)
     sink: list[dict[str, Any]] = []
+    step = grooved_shaft(tmp_path / "shaft.step", 10, 30, 0.8, 4)
     with pytest.raises(MeshFailure) as refused:
-        mesh(grooved_block(tmp_path / "grooved.step"), tmp_path, sink, Sizing(fineness=3))
+        mesh(step, tmp_path, sink)
     assert (refused.value.category, refused.value.cause) == ("user_fault", "mesh_too_large")
-    assert "the 240,000 ClearFEA meshes in one body" in str(refused.value)
+    words = str(refused.value)
+    assert "the 95,000 ClearFEA meshes in one body" in words
+    assert "without that spread" not in words
     lines = logged(sink)
-    before = [i for i, line in enumerate(lines) if "count before the volume mesh" in line]
-    again = next(i for i, line in enumerate(lines) if "meshing again with proximity" in line)
-    volume = next(i for i, line in enumerate(lines) if "Meshing 3D" in line)
-    assert before[0] < again < volume
-    first = int(lines[before[0]].split("largest ")[1].split(" ")[0].replace(",", ""))
-    assert 1.25 * 240_000 < first < 449_000
+    before = [line for line in lines if "count before the volume mesh" in line]
+    first = int(before[0].split("largest ")[1].split(" ")[0].replace(",", ""))
+    engine = next(line for line in lines if "largest estimate" in line)
+    assert int(engine.split("largest estimate ")[1].split(" ")[0].replace(",", "")) < 95_000
+    assert counting.LEAST_MARGIN * 95_000 < first < 202_000
+    assert not volume_meshed(sink)
+
+
+def test_a_shaft_both_counts_put_over_its_real_count_is_not_refused_at_its_real_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second reading's grooved shaft (ADR-274): 20 mm radius, 60 mm, grooves of 0.8 mm
+    radius every 6 mm, at fineness 5. It meshes with 924,462 elements, under the per-body limit,
+    while both of ClearFEA's counts are over that (by its mean size about 1,167,000, by the sizes
+    inside it about 1,039,000): 1.124 times its real count. With the per-body limit at its real
+    count, the body is not refused by ClearFEA's count. The whole mesh's limit, set at 200,000,
+    stops the job before its volume mesh, so that the test does not mesh it."""
+    real = 924_462
+    monkeypatch.setattr(meshing, "ENGINE_TETS_PER_BODY", real)
+    monkeypatch.setattr(meshing, "MAX_ELEMENTS", 200_000)
+    sink: list[dict[str, Any]] = []
+    step = grooved_shaft(tmp_path / "shaft.step", 20, 60, 0.8, 6)
+    with pytest.raises(MeshFailure) as refused:
+        mesh(step, tmp_path, sink)
+    words = str(refused.value)
+    assert "ClearFEA meshes in one model" in words and "in one body" not in words
+    before = next(line for line in logged(sink) if "count before the volume mesh" in line)
+    least = int(before.split("largest ")[1].split(" ")[0].replace(",", ""))
+    assert real < least <= counting.LEAST_MARGIN * real
+    assert not volume_meshed(sink)
 
 
 def test_bodies_that_add_up_past_the_whole_mesh_s_limit_are_refused_before_the_volume_mesh(
