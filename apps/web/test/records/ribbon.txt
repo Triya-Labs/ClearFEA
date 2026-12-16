@@ -1210,6 +1210,253 @@ workspace Results
       command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
       command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
 
+## Thermal stress, temperatures given by a formula
+workspace Prepare
+  tabs: Geometry (shown), Mesh, Tools
+  tab Geometry
+    group "Import" (named "Import commands")
+      command "Import STEP" | tooltip "Upload a STEP file and confirm its length unit" | icon lucide-file-up
+      command "Create in Triya Solid" | tooltip "Create in Triya Solid. Planned: after launch." | icon lucide-pen-tool | greyed | tag "planned"
+      command "IGES" | tooltip "IGES. Planned: Phase 1." | icon lucide-file-input | greyed | tag "planned"
+      command "STL with wrap" | tooltip "STL with wrap. Planned: Phase 2." | icon lucide-file-box | greyed | tag "planned"
+    group "Inspect" (named "Inspect commands")
+      command "Bodies" | tooltip "Each body's name, colour, material, volume and mass" | icon lucide-box
+      command "Check geometry" | tooltip "What the import's checks found: invalid shapes, open sheets, small edges and faces, interferences and gaps, with what can be done" | icon lucide-scan-search
+      command "Small features" | tooltip "Short edges, small and sliver faces and tiny bodies that force small elements" | icon lucide-zoom-in
+      command "Measure" | tooltip "Pick one entity for its area, length or radius, or two for the least distance and the angle between them" | icon lucide-ruler
+      command "Mass properties" | tooltip "Volume, mass, centre of mass, box and moments of inertia, per body and in total" | icon lucide-scale
+    group "Heal" (named "Heal commands")
+      command "Healing options" | tooltip "The healing the import took, and the healing options of the next upload" | icon lucide-bandage
+      command "Re-import with options" | tooltip "Read the file again with other healing options, as a new preparation" | icon lucide-refresh-cw
+    group "Prepare" (named "Prepare commands")
+      command "Split by plane" | tooltip "Cut a body in two along a plane, for example at a plane of symmetry, keeping both sides or one" | icon lucide-square-split-horizontal
+      command "Imprint" | tooltip "Split the faces where bodies touch, so the part they share is a face of its own on each" | icon lucide-stamp
+      command "Share topology" | tooltip "Make touching bodies one part: where bodies of a group meet they share one face, meshed with common nodes instead of bonded" | icon lucide-workflow
+      command "Suppress body" | tooltip "Leave bodies out of the model, so no mesh or run holds them" | icon lucide-eye-off
+      command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
+      command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
+      command "Collapse edges" | tooltip "Collapse edges. Not available yet." | icon lucide-minimize2 lucide-minimize-2 | greyed
+      command "Preparations" | tooltip "Preparations (history): how the geometry was prepared, each preparation with its steps, and going back to one" | icon lucide-history
+      command "Mid-surface" | tooltip "Mid-surface. Planned: Code_Aster block." | icon lucide-layers | greyed | tag "planned"
+      command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
+      command "Replace geometry" | tooltip "Replace geometry. Planned: templates block." | icon lucide-replace | greyed | tag "planned"
+    group "Selections" (named "Selections commands")
+      command "Saved selection" | tooltip "Save the faces, edges or bodies selected in the viewer under a name, to scope supports, loads and mesh sizes with (N)" | icon lucide-bookmark-plus
+      command "From CAD names" | tooltip "A saved selection of each name the CAD file gives as NS_<name> to bodies or faces" | icon lucide-tags
+      command "Criteria selection" | tooltip "Criteria selection. Planned: Phase 1." | icon lucide-list-filter | greyed | tag "planned"
+    group "Reference" (named "Reference commands")
+      command "Coordinate system" | tooltip "Local coordinate systems for the directions of loads, supports and results" | icon lucide-axis3d lucide-axis-3d
+  tab Mesh
+    group "Mesh" (named "Mesh commands")
+      command "Settings" | tooltip "Element size, order and quality" | icon lucide-sliders-horizontal
+      command "Estimate" | tooltip "Elements, nodes, memory and time before the mesh is made" | icon lucide-calculator
+      command "Generate" | tooltip "Make the mesh with the settings as they are (G)" | icon lucide-grid3x3 lucide-grid-3x3 | primary
+      command "Convergence helper" | tooltip "Convergence helper. Planned: templates block." | icon lucide-trending-down | greyed | tag "planned"
+    group "Size" (named "Size commands")
+      command "Body size" | tooltip "Another size for whole bodies" | icon lucide-boxes
+      command "Face size" | tooltip "A finer size on the faces selected in the viewer" | icon lucide-square
+      command "Edge size" | tooltip "A finer size on edges you pick in the viewer" | icon lucide-spline
+      command "Vertex size" | tooltip "A finer size around the vertices selected in the viewer" | icon lucide-dot
+      command "Edge divisions" | tooltip "A fixed number of elements along the edges selected in the viewer" | icon lucide-separator-horizontal
+      command "Sphere of influence" | tooltip "A finer size inside a sphere placed in the viewer" | icon lucide-globe
+      command "Box of influence" | tooltip "A finer size inside a box placed in the viewer" | icon lucide-square-dashed
+      command "Gap refinement" | tooltip "Elements across the gap between the two faces selected in the viewer" | icon lucide-columns2 lucide-columns-2
+    group "Method" (named "Method commands")
+      command "Method per body" | tooltip "Tetrahedra or swept hexahedra for the bodies selected" | icon lucide-shapes
+      command "Sweepable bodies" | tooltip "Show sweepable bodies: each body's sweep class, or why it has none" | icon lucide-cylinder
+      command "Source and target" | tooltip "Pick the end faces a body is swept from and to" | icon lucide-arrow-right-to-line
+      command "Blocks" | tooltip "Blocks. Not available yet." | icon lucide-blocks | greyed
+      command "Inflation layers" | tooltip "Inflation layers. Planned: Phase 1." | icon lucide-rows3 lucide-rows-3 | greyed | tag "planned"
+      command "Shell mesh" | tooltip "Shell mesh. Planned: Code_Aster block." | icon lucide-shell | greyed | tag "planned"
+    group "Quality" (named "Quality commands")
+      command "Quality report" | tooltip "The mesh's quality limits, every metric with its histogram, and its statistics, in the dock" | icon lucide-clipboard-check
+      command "Worst elements" | tooltip "The 25 worst elements of a metric, each located in the viewer" | icon lucide-triangle-alert
+      command "Colour by quality" | tooltip "Colour each element by the quality limits or by one metric" | icon lucide-palette | pressed false
+      command "Section cut" | tooltip "Cut the mesh with a plane and see the whole elements on the near side" | icon lucide-slice
+      command "Repair" | tooltip "Automatic repair of sliver tetrahedra, set in the mesh's settings" | icon lucide-hammer
+    group "Export" (named "Export commands")
+      command "Mesh file" | tooltip "Save the mesh as an MSH, VTK, UNV or BDF file for another program" | icon lucide-download
+  tab Tools
+    group "Model" (named "Model commands")
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
+      list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
+        "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
+    group "File" (named "File commands")
+      command "Start page" | tooltip "Go to your projects" | icon lucide-house
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
+    group "View" (named "View commands")
+      command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
+      command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
+      command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
+    group "History" (named "History commands")
+      command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
+    group "Help" (named "Help commands")
+      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
+      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+workspace Model
+  tabs: Materials, Connections, Supports, Loads, Analysis (shown), Tools
+  tab Materials
+    group "Materials" (named "Materials commands")
+      command "New material" | tooltip "Add an empty material to fill in" | icon lucide-layers
+      command "Library" | tooltip "Pick a material from the library or your saved materials" | icon lucide-library
+      command "Assign to bodies" | tooltip "Give each body its material, in the list of bodies" | icon lucide-paint-bucket
+      command "Plasticity" | tooltip "Plasticity. Planned: first nonlinear slice." | icon lucide-trending-up | greyed | tag "planned"
+      command "Orthotropic" | tooltip "Orthotropic. Planned: Phase 1." | icon lucide-grid2x2 lucide-grid-2x2 | greyed | tag "planned"
+  tab Connections
+    group "Bonds" (named "Bonds commands")
+      command "Bonds" | tooltip "Bonds join two or more bodies" | icon lucide-link2 lucide-link-2 | disabled
+      command "Re-detect" | tooltip "Bonds join two or more bodies" | icon lucide-scan-line | disabled
+      command "Swap sides" | tooltip "Bonds join two or more bodies" | icon lucide-repeat | disabled
+    group "Contact" (named "Contact commands")
+      command "Contact pair" | tooltip "Contact pair. Planned: first nonlinear slice." | icon lucide-handshake | greyed | tag "planned"
+      command "Find contacts" | tooltip "Find contacts. Planned: first nonlinear slice." | icon lucide-search | greyed | tag "planned"
+      command "Bolt pretension" | tooltip "Bolt pretension. Planned: rest of nonlinear." | icon lucide-nut | greyed | tag "planned"
+      command "Remote point" | tooltip "Remote point. Planned: rest of nonlinear." | icon lucide-crosshair | greyed | tag "planned"
+      command "Spring" | tooltip "Spring. Planned: rest of nonlinear." | icon lucide-waypoints | greyed | tag "planned"
+  tab Supports
+    group "Structural" (named "Structural commands")
+      command "Fixed" | tooltip "Fixed support on the faces selected in the viewer" | icon lucide-lock
+      command "Displacement" | tooltip "Prescribed displacement on the faces selected in the viewer" | icon lucide-move-right
+      command "Frictionless" | tooltip "Frictionless support on the faces selected in the viewer" | icon lucide-arrow-right-left
+      command "Symmetry" | tooltip "Symmetry. Not available yet." | icon lucide-flip-horizontal2 lucide-flip-horizontal-2 | greyed
+      command "Elastic support" | tooltip "Elastic support on the faces selected in the viewer" | icon lucide-waves
+      command "Cylindrical" | tooltip "Cylindrical support on the faces selected in the viewer" | icon lucide-cylinder
+      command "Remote displacement" | tooltip "Remote displacement. Planned: rest of nonlinear." | icon lucide-anchor | greyed | tag "planned"
+  tab Loads
+    group "Structural" (named "Structural commands")
+      command "Force" | tooltip "Force on the faces selected in the viewer" | icon lucide-arrow-down
+      command "Pressure" | tooltip "Pressure on the faces selected in the viewer" | icon lucide-arrow-down-to-line
+      command "Remote force and moment" | tooltip "Remote load on the faces selected in the viewer" | icon lucide-move3d lucide-move-3d
+      command "Hydrostatic pressure" | tooltip "Hydrostatic pressure on the faces selected in the viewer" | icon lucide-droplets
+      command "Bearing load" | tooltip "Bearing load. Not available yet." | icon lucide-circle-dot | greyed
+      command "Line load" | tooltip "Line load. Not available yet." | icon lucide-move-horizontal | greyed
+      command "Pressure by formula" | tooltip "Pressure by formula. Not available yet." | icon lucide-sigma | greyed
+    group "Body" (named "Body commands")
+      command "Gravity" | tooltip "Gravity on every body" | icon lucide-weight
+      command "Acceleration" | tooltip "Acceleration. Not available yet." | icon lucide-gauge | greyed
+      command "Rotational velocity" | tooltip "Centrifugal load on every body" | icon lucide-rotate-cw
+    group "Cases" (named "Cases commands")
+      command "Load cases and combinations" | tooltip "Load cases and combinations. Not available yet." | icon lucide-list-ordered | greyed
+      command "Load steps" | tooltip "Load steps. Planned: first nonlinear slice." | icon lucide-list-start | greyed | tag "planned"
+  tab Analysis
+    group "Type" (named "Type commands")
+      command "Analysis type" | tooltip "Linear static, steady-state thermal, thermal stress or modal" | icon lucide-activity | current
+      command "Analysis settings" | tooltip "The settings of the analysis type, such as the number of modes" | icon lucide-settings2 lucide-settings-2 | current
+      command "Output requests" | tooltip "Output requests. Not available yet." | icon lucide-file-output | greyed
+      command "Large deflection" | tooltip "Large deflection. Planned: first nonlinear slice." | icon lucide-spline | greyed | tag "planned"
+      command "Buckling" | tooltip "Buckling. Planned: rest of nonlinear." | icon lucide-fold-vertical | greyed | tag "planned"
+  tab Tools
+    group "Model" (named "Model commands")
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
+      list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
+        "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
+    group "File" (named "File commands")
+      command "Start page" | tooltip "Go to your projects" | icon lucide-house
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
+    group "View" (named "View commands")
+      command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
+      command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
+      command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
+    group "History" (named "History commands")
+      command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
+    group "Help" (named "Help commands")
+      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
+      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+workspace Solve
+  tabs: Solve (shown), Tools
+  tab Solve
+    group "Check" (named "Check commands")
+      command "Check model" | tooltip "Check model (the pre-run checklist). Not available yet." | icon lucide-list-checks | greyed
+    group "Run" (named "Run commands")
+      command "Estimate" | tooltip "Equation solver, estimate and stop limit" | icon lucide-cpu
+      command "Run" | tooltip "Solve with the stop limit at 3 × the estimate" | icon lucide-play | primary
+      command "Stop limit" | tooltip "When a run is stopped: a multiple of the estimate, in the simulation control" | icon lucide-timer
+      command "Cancel" | tooltip "Nothing is solving" | icon lucide-circle-stop | disabled
+    group "Solver" (named "Solver commands")
+      command "Solver settings" | tooltip "The equation solver, in the simulation control" | icon lucide-settings
+      command "Threads" | tooltip "Threads. Not available yet." | icon lucide-memory-stick | greyed
+    group "Files" (named "Files commands")
+      command "Deck" | tooltip "Solve the simulation to see results" | icon lucide-file-code
+      command "Log" | tooltip "Solve the simulation to see results" | icon lucide-scroll-text
+      command "Raw output" | tooltip "Solve the simulation to see results" | icon lucide-file-archive
+    group "Runs" (named "Runs commands")
+      command "Runs" | tooltip "The simulation's runs: open one, run it again or pin it" | icon lucide-list
+      command "Compare runs" | tooltip "Compare runs. Planned: Phase 1." | icon lucide-git-compare | greyed | tag "planned"
+  tab Tools
+    group "Model" (named "Model commands")
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
+      list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
+        "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
+    group "File" (named "File commands")
+      command "Start page" | tooltip "Go to your projects" | icon lucide-house
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
+    group "View" (named "View commands")
+      command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
+      command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
+      command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
+    group "History" (named "History commands")
+      command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
+    group "Help" (named "Help commands")
+      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
+      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+workspace Results
+  tabs: Results (shown), Report, Tools
+  tab Results
+    group "Display" (named "Display commands")
+      command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
+    group "Query" (named "Query commands")
+      command "Reactions" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
+      command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
+    group "Plots" (named "Plots commands")
+      command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
+    group "Export" (named "Export commands")
+      command "Share link" | tooltip "Solve the simulation to see results" | icon lucide-share2 lucide-share-2
+    note "Solve the simulation to see its results here."
+  tab Report
+    group "Report" (named "Report commands")
+      command "Sections" | tooltip "Which sections the report holds, in the report's panel" | icon lucide-list-tree
+      command "Title block" | tooltip "The report's title, number, revision and who prepared, checked and approved it, in the report's panel" | icon lucide-panel-top
+      command "Figures" | tooltip "The pictures the report holds, in the report's panel" | icon lucide-images
+      command "Generate" | tooltip "Make the Word and PDF report" | icon lucide-file-text
+      command "Verification record" | tooltip "Verification record. Planned: first releases after launch." | icon lucide-file-check | greyed | tag "planned"
+  tab Tools
+    group "Model" (named "Model commands")
+      command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
+      list "Units" | tooltip "Units offered first and used for results. Values keep the unit they were entered in."
+        "Metric (mm, N, MPa)" (chosen), "SI (m, N, Pa)", "US (in, lbf, psi)"
+    group "File" (named "File commands")
+      command "Start page" | tooltip "Go to your projects" | icon lucide-house
+      command "New project" | tooltip "Go to your projects and start a new one" | icon lucide-file-plus
+      command "Examples" | tooltip "Examples. Not available yet." | icon lucide-library-big | greyed
+      command "Open" | tooltip "Open another of your projects from the list of projects" | icon lucide-folder-open
+      command "Duplicate" | tooltip "Duplicate. Not available yet." | icon lucide-copy | greyed
+    group "View" (named "View commands")
+      command "Show all" | tooltip "Show every hidden body and face" | icon lucide-eye
+      command "Section view" | tooltip "Cut the model with a plane and look inside, or take the cut away (X)" | icon lucide-scissors
+      command "Render mode" | tooltip "Shaded, see-through or lines alone (F6 moves to the next)" | icon lucide-paintbrush
+      command "Named views" | tooltip "Save the camera, hidden bodies and result display under a name, and go back to them" | icon lucide-bookmark
+    group "History" (named "History commands")
+      command "Undo and redo" | tooltip "Undo and redo of setup edits. Not available yet." | icon lucide-undo2 lucide-undo-2 | greyed
+    group "Help" (named "Help commands")
+      command "User guide" | tooltip "Open the user guide in a new tab" | icon lucide-book-open
+      command "Keyboard map" | tooltip "Every key of the workbench and what it does" | icon lucide-keyboard
+      command "Feedback" | tooltip "Feedback: a note with the project or run identifier and the browser details, never the model. Not available yet." | icon lucide-message-square | greyed
+
 ## Modal
 workspace Prepare
   tabs: Geometry (shown), Mesh, Tools

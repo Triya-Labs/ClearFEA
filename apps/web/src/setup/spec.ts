@@ -17,6 +17,7 @@ import {
   type BondStatus,
   type Axes,
   type CoordinateSystem,
+  type Formula,
   bodyLabels,
   bondKey,
   cylindricalDirections,
@@ -56,6 +57,8 @@ import {
   systemAxes,
   solvesTemperature,
   specBonds,
+  temperatureFormulaProblems,
+  temperaturesByFormula,
   supportKinds,
   type TopologyTags,
   thermalBodyMessages,
@@ -270,19 +273,24 @@ export function setupStatus(
   const errorsOf = (item: string) => errors.get(item) ?? [];
   const result = new Map<string, ItemStatus>();
   // The analysis type (M5.1) always has one of its values; a thermal stress analysis (M5.4)
-  // needs its stress-free temperature.
+  // needs its stress-free temperature, and with its temperatures given by a formula (M21.14,
+  // ADR-293) the formula, which must read.
   const thermalStress = spec.analysis === "thermal_stress";
+  const byFormula = temperaturesByFormula(spec);
   // A modal analysis (M6.1, ADR-070) needs its number of modes.
   const modal = isModal(spec);
+  const formulaEmpty = byFormula && /^[ \t\n\r]*$/.test(spec.temperatureField?.formula.expression ?? "");
+  const formulaErrors: string[] = [];
+  if (byFormula && !formulaEmpty) temperatureFormulaProblems(spec, (_, message) => formulaErrors.push(message));
   result.set(
     "analysis",
     status(
-      errorsOf("analysis"),
-      thermalStress && (spec.stressFreeTemperature ?? null) === null
-        ? ["Enter the stress-free temperature."]
-        : modal && (spec.modes ?? null) === null
-          ? ["Enter the number of modes."]
-          : [],
+      [...errorsOf("analysis"), ...formulaErrors],
+      [
+        ...(thermalStress && (spec.stressFreeTemperature ?? null) === null ? ["Enter the stress-free temperature."] : []),
+        ...(formulaEmpty ? ["Enter the temperature formula."] : []),
+        ...(modal && (spec.modes ?? null) === null ? ["Enter the number of modes."] : []),
+      ],
     ),
   );
   // A steady-state thermal analysis (M5.1, ADR-064) needs conductivities and fixed temperatures;
@@ -305,7 +313,8 @@ export function setupStatus(
       if ((m.poissonsRatio ?? null) === null) missing.push("Enter Poisson's ratio.");
       if ((m.density ?? null) === null) missing.push("Enter the density; a modal analysis needs it for the mass.");
     } else {
-      if (thermalStress && !hasProperty(spec, m, "thermalConductivity")) {
+      // A formula's temperatures conduct no heat (M21.14, ADR-293).
+      if (thermalStress && !byFormula && !hasProperty(spec, m, "thermalConductivity")) {
         missing.push("Enter the thermal conductivity; a thermal stress analysis needs it.");
       }
       if (!hasProperty(spec, m, "youngsModulus")) missing.push("Enter Young's modulus.");
@@ -320,6 +329,7 @@ export function setupStatus(
     for (const t of materialTables) {
       const table = propertyTable(m, t.value);
       if (table === null || !usesTable(spec, m, t.value) || (thermal && t.value !== "thermalConductivity")) continue;
+      if (byFormula && t.value === "thermalConductivity") continue;
       missing.push(...tableProblems(table, t.value, `The ${t.label} table`));
     }
     const s = status(errorsOf(m.id), missing);
@@ -460,8 +470,9 @@ export function setupStatus(
   // A prescribed displacement other than zero loads the part by itself (ADR-039).
   // A thermal setup needs a load that sets the temperature (M5.2, ADR-065).
   const temperatures = solvesTemperature(spec);
-  // A modal analysis has no loads (ADR-070).
-  const needsLoad = modal
+  // A modal analysis has no loads (ADR-070); the formula's temperatures load the part by
+  // themselves (M21.14).
+  const needsLoad = modal || byFormula
     ? false
     : temperatures
       ? !spec.loads.some(setsTemperature)
@@ -518,6 +529,18 @@ function withWrongAnalysis(spec: SimulationSpec, item: Support | Load, errors: r
 }
 
 /** Sets the analysis type (M5.1). Items that do not belong to it stay, marked, until deleted. */
+/** Where a thermal stress analysis takes its temperatures (M21.14, ADR-293). */
+export type TemperatureSource = "thermal_step" | "formula";
+
+/**
+ * The setup with its temperatures solved by the thermal step (no field) or given by `formula`, a
+ * formula entered before or a new empty one in the given units (M21.14, ADR-293). The loads stay:
+ * a thermal load the formula makes useless is marked until deleted, as after a change of analysis.
+ */
+export function setTemperatureSource(spec: SimulationSpec, source: TemperatureSource, formula: Formula): SimulationSpec {
+  return { ...spec, temperatureField: source === "formula" ? { type: "formula", formula } : null };
+}
+
 export function setAnalysis(spec: SimulationSpec, analysis: AnalysisType): SimulationSpec {
   // A modal analysis starts with the default number of modes (M6.1); it stays when the type changes.
   if (analysis === "modal" && (spec.modes ?? null) === null) return { ...spec, analysis, modes: DEFAULT_MODES };

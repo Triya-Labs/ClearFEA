@@ -3604,6 +3604,57 @@ describe("steady-state thermal analysis (M5.1)", () => {
     expect(adds).not.toContain("Add a temperature change");
   });
 
+  it("gives a thermal stress analysis's temperatures by a formula (M21.14, ADR-293)", async () => {
+    const { sent, route } = saves();
+    serve(routes([simulation(stressed)], { "PUT /api/simulations/s1/spec": route }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Analysis settings, complete" }));
+    expect(settings().getByRole("radio", { name: "Solved by the thermal step" })).toHaveProperty("checked", true);
+    expect(settings().queryByLabelText("Temperature formula T(x, y, z)")).toBeNull();
+
+    // Chosen, the formula starts empty, in the project's units, and the item asks for it.
+    fireEvent.click(settings().getByRole("radio", { name: "Given by a formula" }));
+    expect(tree().getByRole("button", { name: "Analysis settings, incomplete" })).toBeTruthy();
+    expect(settings().getByText("Enter the temperature formula.")).toBeTruthy();
+    expect(settings().getByLabelText("Unit of x, y and z")).toHaveProperty("value", "mm");
+    expect(settings().getByLabelText("Unit of T")).toHaveProperty("value", "°C");
+    // The thermal loads have no effect now, and none is offered.
+    expect(tree().getByRole("button", { name: "Hot, has a problem" })).toBeTruthy();
+    expect(tree().getByRole("button", { name: "Cold, has a problem" })).toBeTruthy();
+
+    // What does not read is said under the field, in the deck generator's words.
+    const field = settings().getByLabelText("Temperature formula T(x, y, z)");
+    fireEvent.change(field, { target: { value: "20 + 2x" } });
+    expect(settings().getAllByText(/Expected an operator before "x" at character 7\. Write \* for a product\./).length).toBeGreaterThan(0);
+    expect(tree().getByRole("button", { name: "Analysis settings, has a problem" })).toBeTruthy();
+    fireEvent.change(field, { target: { value: "20 + 0.1 * sqrt(x^2 + y^2)" } });
+    fireEvent.change(settings().getByLabelText("Unit of T"), { target: { value: "°F" } });
+    expect(tree().getByRole("button", { name: "Analysis settings, complete" })).toBeTruthy();
+    pressEnter();
+    await waitFor(() =>
+      expect(sent.at(-1)?.temperatureField).toEqual({
+        type: "formula",
+        formula: { expression: "20 + 0.1 * sqrt(x^2 + y^2)", lengthUnit: "mm", unit: "°F" },
+      }),
+    );
+    fireEvent.click(tree().getByRole("button", { name: /^Loads,/ }));
+    const adds = within(settings().getByRole("region", { name: "Loads" }))
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    expect(adds).toContain("Add a pressure");
+    expect(adds).not.toContain("Add a fixed temperature");
+
+    // Back to the thermal step: no field, the loads count again, and the formula comes back
+    // while the panel is open.
+    fireEvent.click(tree().getByRole("button", { name: "Analysis settings, complete" }));
+    fireEvent.click(settings().getByRole("radio", { name: "Solved by the thermal step" }));
+    expect(tree().getByRole("button", { name: "Hot, complete" })).toBeTruthy();
+    pressEnter();
+    await waitFor(() => expect(sent.at(-1)?.temperatureField).toBeNull());
+    fireEvent.click(settings().getByRole("radio", { name: "Given by a formula" }));
+    expect(settings().getByLabelText("Temperature formula T(x, y, z)")).toHaveProperty("value", "20 + 0.1 * sqrt(x^2 + y^2)");
+  });
+
   it("shows a thermal stress run's stresses and temperatures together (M5.4)", async () => {
     window.localStorage.clear();
     const result: SolveResult = {
@@ -3658,6 +3709,58 @@ describe("steady-state thermal analysis (M5.1)", () => {
     expect(exports.getByRole("button", { name: "Reactions and loads (CSV)" })).toBeTruthy();
     expect(exports.getByRole("button", { name: "Heat flows (CSV)" })).toBeTruthy();
     expect(settings().queryByText(/pass|fail|complian/i)).toBeNull();
+    window.localStorage.clear();
+  });
+
+  it("shows a run whose temperatures a formula gave, without heat flux or heat flows (M21.14)", async () => {
+    window.localStorage.clear();
+    const byFormula: SimulationSpec = {
+      ...stressed,
+      loads: [],
+      temperatureField: { type: "formula", formula: { expression: "20 + 0.4 * x", lengthUnit: "mm", unit: "°C" } },
+    };
+    const result: SolveResult = {
+      nodes: 7108,
+      displacement: { max: { value: 2e-5, node: 4, position: [0.1, 0.05, 0.02] } },
+      vonMises: {
+        min: { value: 1e6, node: 3, position: [0.1, 0.05, 0] },
+        max: { value: 150e6, node: 40, position: [0, 0, 0] },
+      },
+      reactions: [{ supportId: "fixed-1", force: [0, 0, 0], moment: [0, 0, 0], point: [0.1, 0.025, 0.01] }],
+      loads: [],
+      temperature: {
+        min: { value: 293.15, node: 3, position: [0, 0.05, 0] },
+        max: { value: 333.15, node: 40, position: [0.1, 0, 0] },
+      },
+      software: { calculix: "2.21" },
+    };
+    const fields = encodeFields(7, [
+      { name: "displacement", kind: "length", components: 3, values: Array.from({ length: 21 }, (_, k) => (k % 3 === 0 ? 1e-5 : 0)) },
+      { name: "vonMises", kind: "pressure", components: 1, values: Array.from({ length: 7 }, (_, v) => 1e6 + v * 1e6) },
+      { name: "temperature", kind: "temperature", components: 1, values: Array.from({ length: 7 }, (_, v) => 293.15 + (40 * v) / 6) },
+    ]);
+    const routes_ = thermalRun();
+    const runs = routes_["GET /api/simulations/s1/runs"] as { status: number; json: { runs: RunView[] } };
+    const [first] = runs.json.runs;
+    if (!first) throw new Error("no run");
+    routes_["GET /api/simulations/s1/runs"] = { status: 200, json: { runs: [{ ...first, spec: byFormula, result }] } };
+    routes_["GET /api/runs/r1/fields"] = { status: 200, bytes: fields };
+    serve(routes([simulation(byFormula)], routes_));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    await screen.findByLabelText("Legend");
+    const quantity = settings().getByLabelText("Quantity") as HTMLSelectElement;
+    const values = [...quantity.options].map((o) => o.value);
+    expect(values).toContain("temperature");
+    expect(values.filter((v) => v.startsWith("heatFlux"))).toEqual([]);
+    const thermal = within(settings().getByLabelText("Thermal results"));
+    expect(thermal.getByText("Highest temperature").nextElementSibling?.textContent).toBe("60 °C at (100, 0, 0) mm");
+    expect(thermal.getByText("Temperatures").nextElementSibling?.textContent).toBe(
+      "Given by the formula T(x, y, z) = 20 + 0.4 * x (°C; x, y and z in mm, global axes); no heat is solved, so there are no heat flows.",
+    );
+    const exports = within(settings().getByRole("region", { name: "Export" }));
+    expect(exports.getByRole("button", { name: "Reactions and loads (CSV)" })).toBeTruthy();
+    expect(exports.queryByRole("button", { name: "Heat flows (CSV)" })).toBeNull();
     window.localStorage.clear();
   });
 

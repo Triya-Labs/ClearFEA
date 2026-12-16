@@ -44,6 +44,21 @@ describe("what a run changed (M15.3)", () => {
     expect(runChanges(run(), run({ id: "r2", number: 2 }))).toEqual([]);
   });
 
+  it("says where a thermal stress run took its temperatures, when that changed (M21.14)", () => {
+    const stress: SimulationSpec = { ...base, analysis: "thermal_stress", stressFreeTemperature: { value: 20, unit: "°C" } };
+    const formula: SimulationSpec = {
+      ...stress,
+      temperatureField: { type: "formula", formula: { expression: "20 + 0.1 * z", lengthUnit: "mm", unit: "°C" } },
+    };
+    expect(runChanges(run({ spec: stress }), run({ id: "r2", number: 2, spec: formula }))).toEqual([
+      "Temperatures: the thermal step, now T = 20 + 0.1 * z (°C; x, y, z in mm)",
+    ]);
+    expect(runChanges(run({ spec: formula }), run({ id: "r2", number: 2, spec: { ...formula } }))).toEqual([]);
+    // A field kept, unread, by another analysis is no change of temperatures.
+    const kept = { ...base, temperatureField: formula.temperatureField };
+    expect(runChanges(run({ spec: kept }), run({ id: "r2", number: 2 }))).toEqual([]);
+  });
+
   it("names the mesh, loads, supports, materials, and solver that changed", () => {
     const after: SimulationSpec = {
       ...base,
