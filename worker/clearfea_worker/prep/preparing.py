@@ -166,15 +166,22 @@ def _result(
 
 def document(result: PrepareResult) -> dict[str, Any]:
     """The job's result as the schema holds it: the display's triangles, Re-detect's bonds
-    (M20.13a), a step's interfaces and its count of loose faces left out (ADR-243) are left out
-    where there are none, the other
-    empty values are null."""
+    (M20.13a), a step's interfaces, its count of loose faces left out (ADR-243), and the features
+    and deviation of a defeature, merge faces or collapse edges step (ADR-294) are left out where
+    there are none, the other empty values are null."""
     data = result.model_dump(mode="json", by_alias=True)
     for optional in ("displayTriangles", "bondTolerance", "bonds"):
         if data.get(optional) is None:
             data.pop(optional, None)
     for step in data["steps"]:
-        for optional in ("interfaces", "leftOut"):
+        for optional in (
+            "interfaces",
+            "leftOut",
+            "features",
+            "removedFeatures",
+            "keptFeatures",
+            "deviation",
+        ):
             if step.get(optional) is None:
                 step.pop(optional, None)
     return data
@@ -319,6 +326,8 @@ def prepare_geometry(
                     "facts_scale": applied["facts_scale"],
                     "changed": applied["changed"],
                     "loose_left_out": leaves_loose_faces(recipe),
+                    # What its defeature steps changed (M20.10i), for topology.json.
+                    "changes": applied.get("changes"),
                     # The import's own model: the file's NS_ names, on the faces they became.
                     "named_selections": applied.get("named_selections")
                     if as_read is not None

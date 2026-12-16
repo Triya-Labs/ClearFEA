@@ -63,11 +63,25 @@ STEP_MODELS: dict[str, type[BaseModel]] = {
 KINDS: tuple[str, ...] = tuple(STEP_MODELS)
 
 #: The kinds a prepare job applies (M20.3b; share topology since M20.6b). The others are refused
-#: as not available yet, until the task that brings each one: defeature, merge faces and collapse
-#: edges (M20.10i), face split and scale (M20.14). Leave loose faces since M20.22 (ADR-243).
+#: as not available yet, until the task that brings each one: face split and scale (M20.14).
+#: Leave loose faces since M20.22 (ADR-243); defeature, merge faces and collapse edges since
+#: M20.10i (ADR-294).
 AVAILABLE: frozenset[str] = frozenset(
-    {"heal", "split", "imprint", "share_topology", "suppress_body", "leave_loose_faces"}
+    {
+        "heal",
+        "split",
+        "imprint",
+        "share_topology",
+        "defeature",
+        "merge_faces",
+        "collapse_edges",
+        "suppress_body",
+        "leave_loose_faces",
+    }
 )
+
+#: What a defeature step's maxSize measures, by its feature (the engine's sizes, ADR-294).
+FEATURE_SIZE = {"holes": "hole's diameter", "fillets": "fillet's radius", "chamfers": "chamfer's width"}
 
 #: How a kind reads in a message.
 WORDS = {
@@ -205,6 +219,8 @@ def read_recipe(data: Any) -> PrepRecipe:
             vector = getattr(parsed, name, None)
             if vector is not None:
                 _direction(vector, name, where)
+        if isinstance(parsed, DefeatureStep):
+            _defeature_fields(parsed, where)
         read.append(parsed)
     seen: set[str] = set()
     for index, step in enumerate(read):
@@ -228,6 +244,26 @@ def read_recipe(data: Any) -> PrepRecipe:
         return PrepRecipe.model_validate({"version": VERSION, "steps": read})
     except ValidationError as error:  # every step was read above; kept as a last check
         raise RecipeRefused(f"The recipe: {_error(error)}.") from None
+
+
+def _defeature_fields(step: DefeatureStep, where: str) -> None:
+    """A defeature step names its features one way (ADR-294): by kind and size, or by its faces."""
+    if step.feature == "faces":
+        if not step.faces:
+            raise RecipeRefused(f"{where}: a defeature of faces lists the faces it removes.")
+        if step.max_size is not None:
+            raise RecipeRefused(
+                f"{where}: a defeature of faces removes the faces listed, so its maxSize is null."
+            )
+        if step.bodies:
+            raise RecipeRefused(
+                f"{where}: a defeature of faces names no bodies; its faces say where it acts."
+            )
+    elif step.max_size is None:
+        raise RecipeRefused(
+            f"{where}: a defeature of {step.feature} needs maxSize, the largest {FEATURE_SIZE[step.feature]} "
+            "it removes, in metres."
+        )
 
 
 def check_available(recipe: PrepRecipe) -> None:

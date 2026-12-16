@@ -43,7 +43,9 @@ preview, ``model.brep``, the preparation's model. Events go to stdout as JSON li
 
 import json
 import math
+import os
 import sys
+import tempfile
 import traceback
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
@@ -54,9 +56,12 @@ from ..geometry.importer import _bbox as bounding_box
 from ..geometry.importer import body_name, topology
 from ..spec.geometry_schema import UnitReading
 from ..spec.prep_recipe_schema import (
+    CollapseEdgesStep,
+    DefeatureStep,
     HealStep,
     ImprintStep,
     LeaveLooseFacesStep,
+    MergeFacesStep,
     PrepRecipe,
     RecipeTarget,
     ShareTopologyStep,
@@ -475,7 +480,365 @@ def share(
     return origin, {"interfaces": interfaces}
 
 
-APPLY = {"split": split, "imprint": imprint, "suppress_body": suppress, "share_topology": share}
+# ---- defeature and virtual topology, through the engine's kernel (M20.10i, ADR-294) ------------
+
+#: A merge-faces width or a collapse-edges length is refused from this fraction of the model's
+#: diagonal: virtual topology takes out features far smaller than any element of the mesh, where
+#: the deviation it leaves does not matter; a larger feature is Defeature's (ADR-294).
+VIRTUAL_LIMIT = 0.01
+#: The most features a step's outcome lists, those kept first (the schema's maxItems).
+MAX_FEATURES = 200
+#: The engine's limit on a defeature step's total volume change, in percent of the model's volume,
+#: set out of the way: the user names what goes, and the preview states the volume before and
+#: after. Each feature the engine recognises is still held to the volume it accounts for, and
+#: every body to one closed, valid solid (ADR-294).
+DEFEATURE_VOLUME_PERCENT = 100.0
+#: The engine's time budget for one defeature step, in seconds: a feature not reached within it is
+#: kept and said so.
+DEFEATURE_BUDGET = 300.0
+#: The engine's kinds of feature, as a feature of the outcome is named.
+FEATURE_KIND = {"holes": "hole", "fillets": "fillet", "chamfers": "chamfer", "faces": "faces"}
+#: How the engine's statuses of a feature that stays read.
+KEPT_WORDS = {"excluded": "kept: a face of it is listed to keep"}
+
+
+def _kernel_model(gmsh: Any) -> Any:
+    """The model as the engine's kernel reads it: written as a BREP file in metres and read back,
+    entity for entity in the order of the model's tags (ADR-221 item 6, measured again here)."""
+    from mesh0_mesher.geometry_kernel import shapes
+
+    fd, path = tempfile.mkstemp(suffix=".brep", prefix="clearfea_step_")
+    os.close(fd)
+    try:
+        gmsh.write(path)
+        return shapes.read_brep(path)
+    finally:
+        os.unlink(path)
+
+
+def _from_kernel(gmsh: Any, shape: Any) -> None:
+    """The kernel's model handed to Gmsh as the model the step made: the engine's own hand-over,
+    which verifies every entity, with no healing after it (a healing pass would put back what
+    virtual topology took out)."""
+    from mesh0_mesher.geometry_kernel import handoff
+
+    gmsh.clear()
+    gmsh.model.add("prepared")
+    handoff.to_gmsh(shape)
+    gmsh.model.occ.synchronize()
+
+
+def _untrimmed(shape: Any) -> int:
+    """Every edge whose curve, and every face whose surface, the kernel's defeaturing left as a
+    trimmed piece of another curve or surface, given that curve or surface itself: the same
+    geometry, its parameters the same, so the edges' ranges and the faces' curves on them stand.
+    Gmsh names an entity by the class of its geometry, so a line the defeaturing extended would
+    otherwise be read as a "TrimmedCurve" and a plane as "Unknown", and neither would be matched
+    with what it was or picked as what it is. Returns how many were given."""
+    from OCP.BRep import BRep_Builder, BRep_Tool
+    from OCP.TopLoc import TopLoc_Location
+
+    from mesh0_mesher.geometry_kernel import _ocp as K
+    from mesh0_mesher.geometry_kernel import shapes
+
+    builder = BRep_Builder()
+    given = 0
+    for sub in shapes.subshapes(shape, "edge"):
+        edge = K.as_edge(sub)
+        if BRep_Tool.Degenerated_s(edge):
+            continue
+        place = TopLoc_Location()
+        curve = BRep_Tool.Curve_s(edge, place, 0.0, 0.0)
+        if curve is not None and curve.DynamicType().Name() == "Geom_TrimmedCurve":
+            builder.UpdateEdge(edge, curve.BasisCurve(), place, BRep_Tool.Tolerance_s(edge))
+            given += 1
+    for sub in shapes.subshapes(shape, "face"):
+        face = K.as_face(sub)
+        place = TopLoc_Location()
+        surface = BRep_Tool.Surface_s(face, place)
+        if surface is not None and surface.DynamicType().Name() == "Geom_RectangularTrimmedSurface":
+            builder.UpdateFace(face, surface.BasisSurface(), place, BRep_Tool.Tolerance_s(face))
+            given += 1
+    return given
+
+
+def _kernel_entities(shape: Any, kind: str, rows: Sequence[Mapping[str, Any]]) -> list[Any]:
+    """The kernel's faces or bodies of the model, in the order of the rows' tags; a count or a
+    size that differs is a platform fault (the kernel's order is the tags', ADR-221)."""
+    from mesh0_mesher.geometry_kernel import shapes
+
+    found = shapes.subshapes(shape, kind)
+    tags = sorted(int(r["tag"]) for r in rows)
+    if tags != list(range(1, len(found) + 1)):
+        raise RuntimeError(
+            f"The kernel reads {len(found)} {kind}s where the model has tags {tags[:5]}..."
+        )
+    return found
+
+
+def _kernel_fingerprint(kind: str, entity: Any, row: Mapping[str, Any]) -> dict[str, Any]:
+    """The engine's fingerprint of one entity, held to the model's row of it."""
+    from mesh0_mesher.geometry_kernel import defeature as kernel
+
+    print_ = kernel.fingerprint(kind, entity)
+    size, own = float(print_["size"]), float(row["size"])
+    if abs(size - own) > 1e-6 * max(abs(size), abs(own), 1e-300):
+        raise RuntimeError(f"The kernel's {kind} {row['tag']} is not the model's ({size} for {own}).")
+    return print_
+
+
+def _listed(features: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int, int]:
+    """The features an outcome lists (those kept first, at most MAX_FEATURES), and how many of
+    them went and how many stayed."""
+    kept = [f for f in features if f["status"] == "kept"]
+    went = [f for f in features if f["status"] == "removed"]
+    return (kept + went)[:MAX_FEATURES], len(went), len(kept)
+
+
+def _feature_words(feature: Mapping[str, Any]) -> str:
+    noun = {"hole": "A hole", "fillet": "A fillet", "chamfer": "A chamfer", "faces": "The faces"}
+    return f"{noun.get(feature['kind'], 'A feature')} ({', '.join(f'face {t}' for t in feature['faces'][:4])}): {feature['reason']}"
+
+
+def defeature(
+    gmsh: Any,
+    step: DefeatureStep,
+    rows: dict[str, list[dict[str, Any]]],
+    diagonal: float,
+    engine: Any = None,
+) -> tuple[dict[int, int], dict[str, Any]]:
+    """The engine's defeaturing (SPEC 3.3): each hole, fillet or chamfer up to the size, or each
+    group of the faces listed, removed from its body on its own, and kept only where the body is
+    still one closed, valid solid. The bodies keep their order, so each is the body it was."""
+    from mesh0_mesher.geometry_kernel import defeature as kernel
+
+    faces = list(dict.fromkeys(_resolve(t, rows["faces"], diagonal, "face") for t in step.faces))
+    bodies = list(dict.fromkeys(_resolve(t, rows["bodies"], diagonal, "body") for t in step.bodies))
+    acting = bodies or [int(b["tag"]) for b in rows["bodies"]]
+    if step.feature == "faces":
+        acting = sorted(
+            {b for f in rows["faces"] if int(f["tag"]) in faces for b in f["bodies"]}
+        )
+    _not_shared(gmsh, acting, "Defeaturing")
+    shape = _kernel_model(gmsh)
+    kernel_faces = _kernel_entities(shape, "face", rows["faces"])
+    kernel_bodies = _kernel_entities(shape, "body", rows["bodies"])
+    by_tag = {int(r["tag"]): r for r in rows["faces"]}
+    body_rows = {int(r["tag"]): r for r in rows["bodies"]}
+    asked = {
+        "id": step.id,
+        "feature": step.feature,
+        "max_size": step.max_size,
+        "faces": [_kernel_fingerprint("face", kernel_faces[t - 1], by_tag[t]) for t in faces],
+        "bodies": [_kernel_fingerprint("body", kernel_bodies[t - 1], body_rows[t]) for t in bodies],
+        "engine": "auto",
+        "max_volume_change_percent": DEFEATURE_VOLUME_PERCENT,
+    }
+    shape, report = kernel.defeature(shape, [asked], scale=1.0, budget_s=DEFEATURE_BUDGET)
+    features = [
+        {
+            "kind": FEATURE_KIND.get(str(row["kind"]), "faces"),
+            "size": float(row["size"]),
+            "faces": sorted(int(i) for i in row["face_indices"]),
+            "edges": [],
+            "status": "removed" if row["status"] == "removed" else "kept",
+            "reason": ""
+            if row["status"] == "removed"
+            else KEPT_WORDS.get(str(row["status"]), str(row["reason"] or row["status"])),
+        }
+        for row in report["features"]
+    ]
+    [summary] = report["steps"]
+    if step.feature == "faces":
+        lost = [t for t, ref in zip(faces, summary["refs"], strict=True) if ref["signature"] is None]
+        if lost:
+            raise StepFailed(
+                f"Face {lost[0]} could not be found by the engine's defeaturing; choose it again."
+            )
+    if not features:
+        what = FEATURE_SIZE_WORDS.get(step.feature)
+        raise StepFailed(
+            f"No {what[0]} of at most the size asked was found"
+            f"{' in the bodies chosen' if bodies else ''}: the engine recognises {what[1]}."
+            if what is not None
+            else "The faces listed were not found as a feature that can be removed."
+        )
+    went = [f for f in features if f["status"] == "removed"]
+    if not went:
+        raise StepFailed(
+            "Nothing could be removed. " + " ".join(_feature_words(f) for f in features[:3])
+        )
+    if not report["changed"]:
+        raise RuntimeError("The engine reports features removed and a model that did not change.")
+    _untrimmed(shape)
+    _from_kernel(gmsh, shape)
+    listed, removed_n, kept_n = _listed(features)
+    return {}, {
+        "features": listed,
+        "removedFeatures": removed_n,
+        "keptFeatures": kept_n,
+        CHANGES: {"step": step.id, **_changes(report["history"])},
+    }
+
+
+#: The key of a step's extra outcome that is the preparation's record of what it changed, not a
+#: field of the step's outcome (topology.json's ``changes``).
+CHANGES = "changes"
+
+
+def _changes(history: Mapping[str, Sequence[Mapping[str, Any]]]) -> dict[str, list[Any]]:
+    """The kernel's history of a defeature step (every body, face and edge of the bodies it
+    changed that did not stay as it was) as topology.json records it (StepChanges)."""
+
+    def entity(kind: str, print_: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            "type": "solid" if kind == "body" else str(print_["type"]),
+            "centre": [float(c) for c in print_["centroid"]],
+            "size": float(print_["size"]),
+            "bbox": [float(v) for v in print_["bbox"]],
+        }
+
+    return {
+        plural: [
+            {
+                "was": entity(kind, row["old_fp"]),
+                "became": [entity(kind, p) for p in row["new_fp"] or []],
+            }
+            for row in history.get(kind) or []
+        ]
+        for kind, plural in (("body", "bodies"), ("face", "faces"), ("edge", "edges"))
+    }
+
+
+#: What a defeature step finds, in words: the feature named and what the engine recognises as one.
+FEATURE_SIZE_WORDS = {
+    "holes": (
+        "hole",
+        "a hole as a closed ring of cylinder or cone faces about one axis, with its bottom",
+    ),
+    "fillets": (
+        "fillet",
+        "a fillet as a blend of constant radius, tangent to the faces on both sides",
+    ),
+    "chamfers": (
+        "chamfer",
+        "a chamfer as a narrow flat or conical band leaning between two faces",
+    ),
+}
+
+
+def _before_tag(
+    entry: Mapping[str, Any], key: str, rows: Sequence[Mapping[str, Any]], diagonal: float
+) -> int | None:
+    """The tag in the model before the step of a strip face or a short edge the kernel names by
+    its index in the model of its pass: the index itself in the first pass; later, the entity of
+    the same size at the same place, which a pass before left as it was."""
+    if int(entry.get("pass", 1)) == 1:
+        return int(entry[key])
+    size = float(entry["size"])
+    for row in rows:
+        if abs(float(row["size"]) - size) <= RTOL * max(size, 1e-300) * 1e3 and math.dist(
+            row["centre"], entry["centroid"]
+        ) <= 1e-6 * diagonal:
+            return int(row["tag"])
+    return None
+
+
+def _virtual(
+    gmsh: Any,
+    kind: str,
+    limit: float,
+    rows: dict[str, list[dict[str, Any]]],
+    diagonal: float,
+) -> tuple[dict[int, int], dict[str, Any]]:
+    """The engine's virtual topology (SPEC 3.3): strip faces narrower than ``limit`` or edges
+    shorter than it taken out of the model's topology, with the deviation that leaves."""
+    from mesh0_mesher.geometry_kernel import virtual_topology as kernel
+
+    faces = kind == "merge_faces"
+    what = "width" if faces else "length"
+    if limit >= VIRTUAL_LIMIT * diagonal:
+        raise StepFailed(
+            f"The {what} is too large for this model: it must be under {VIRTUAL_LIMIT:.0%} of "
+            "the model's size (the diagonal of its box). Merging faces and collapsing edges are "
+            "for features far smaller than the mesh; remove a larger feature with Defeature."
+        )
+    shape = _kernel_model(gmsh)
+    _kernel_entities(shape, "face", rows["faces"])
+    shape, report = kernel.collapse(
+        shape, max_width=limit if faces else None, max_length=None if faces else limit
+    )
+    entries = [(e, "removed") for e in report["collapsed"]] + [
+        (e, "kept") for e in report["skipped"]
+    ]
+    features: list[dict[str, Any]] = []
+    for entry, status in entries:
+        strip = entry["kind"] == "strip_face"
+        tag = _before_tag(
+            entry, "face" if strip else "edge", rows["faces"] if strip else rows["edges"], diagonal
+        )
+        features.append(
+            {
+                "kind": "strip" if strip else "edge",
+                "size": float(entry["width"] if strip else entry["length"]),
+                "faces": [tag] if strip and tag is not None else [],
+                "edges": [tag] if not strip and tag is not None else [],
+                "status": status,
+                "reason": "" if status == "removed" else str(entry.get("reason") or ""),
+            }
+        )
+    if not report["collapsed"]:
+        found = "strip face narrower" if faces else "edge shorter"
+        if not features:
+            raise StepFailed(
+                f"The model has no {found} than the {what} asked, so there is nothing to "
+                f"{'merge' if faces else 'collapse'}."
+            )
+        reasons = sorted({f["reason"] for f in features if f["reason"]})
+        raise StepFailed(
+            f"No {found} than the {what} asked could be taken out: {'; '.join(reasons[:3])}."
+        )
+    _from_kernel(gmsh, shape)
+    listed, removed_n, kept_n = _listed(features)
+    return {}, {
+        "features": listed,
+        "removedFeatures": removed_n,
+        "keptFeatures": kept_n,
+        "deviation": float(report["max_deviation"]),
+    }
+
+
+def merge_faces(
+    gmsh: Any,
+    step: MergeFacesStep,
+    rows: dict[str, list[dict[str, Any]]],
+    diagonal: float,
+    engine: Any = None,
+) -> tuple[dict[int, int], dict[str, Any]]:
+    """Every strip face narrower than the step's width taken out (the engine's merge_faces)."""
+    return _virtual(gmsh, "merge_faces", step.max_width, rows, diagonal)
+
+
+def collapse_edges(
+    gmsh: Any,
+    step: CollapseEdgesStep,
+    rows: dict[str, list[dict[str, Any]]],
+    diagonal: float,
+    engine: Any = None,
+) -> tuple[dict[int, int], dict[str, Any]]:
+    """Every edge shorter than the step's length collapsed (the engine's collapse_edges)."""
+    return _virtual(gmsh, "collapse_edges", step.max_length, rows, diagonal)
+
+
+APPLY = {
+    "split": split,
+    "imprint": imprint,
+    "suppress_body": suppress,
+    "share_topology": share,
+    "defeature": defeature,
+    "merge_faces": merge_faces,
+    "collapse_edges": collapse_edges,
+}
 
 
 # ---- the import's own imprint (M20.26, ADR-253) --------------------------------------------------
@@ -1020,6 +1383,8 @@ def apply(job_dir: Path) -> dict[str, Any]:
             emit("log", level="info", text=imprint_words(imprinted, len(rows["bodies"])))
 
         outcomes: list[dict[str, Any]] = []
+        # What the defeature steps changed, for the matcher between preparations (M20.10i).
+        changes: list[dict[str, Any]] = []
         failed: StepFailed | None = None
         steps = [s for s in recipe.steps if not isinstance(s, HealStep)]
         for index, step in enumerate(steps):
@@ -1063,6 +1428,8 @@ def apply(job_dir: Path) -> dict[str, Any]:
                 continue
             try:
                 origin, extra = APPLY[step.kind](gmsh, step, before, diagonal, engine.get(step.id))
+                if CHANGES in extra:
+                    changes.append(extra.pop(CHANGES))
             except StepFailed as error:
                 failed = error
                 outcomes.append(_outcome(step, "failed", message=error.message, **start))
@@ -1120,6 +1487,8 @@ def apply(job_dir: Path) -> dict[str, Any]:
         "named_selections": selections
         if imprinted is not None and imprinted["status"] == "imprinted"
         else None,
+        # What the defeature steps changed (topology.json's changes): None where none ran.
+        "changes": changes or None,
     }
     (job_dir / APPLIED).write_text(json.dumps(record), encoding="utf-8")
     return {"steps": len(outcomes), **summary}

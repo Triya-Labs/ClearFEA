@@ -550,6 +550,10 @@ export interface Topology {
    */
   namedSelections?: TopologyNamedSelection[];
   imprint?: ImportImprint;
+  /**
+   * What the defeature steps of a preparation's recipe changed (SPEC 3.3, 3.8 rule 6; M20.10i, ADR-294), one entry per such step in the recipe's order. The matcher between preparations follows it, back through the steps of the preparation mapped from and forward through the new one's, so that a face a removed hole was cut from, and its body, keep what was assigned to them. Absent for an import's preparation and for a recipe without a defeature step.
+   */
+  changes?: StepChanges[];
 }
 /**
  * Absent for geometries imported before M20.2b.
@@ -590,6 +594,49 @@ export interface ImportImprint {
    * When left: why.
    */
   leftFor?: "overlap" | "gap" | "failed" | "invalid";
+}
+/**
+ * One defeature step's record of the model before it and after it: every body, face and edge it removed or changed, as the engine's kernel tracked it. An entity not listed was left exactly as it was.
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "StepChanges".
+ */
+export interface StepChanges {
+  /**
+   * The step's id in the recipe.
+   */
+  step: string;
+  bodies: EntityChange[];
+  faces: EntityChange[];
+  edges: EntityChange[];
+}
+/**
+ * An entity of the model before the step and what it became after it: none where the step removed it, one where it changed (a face a hole was cut from, filled in), more where the step cut it.
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "EntityChange".
+ */
+export interface EntityChange {
+  was: ChangedEntity;
+  became: ChangedEntity[];
+}
+/**
+ * An entity as the kernel measured it, in metres: the fingerprint the matcher compares with a topology's.
+ *
+ * This interface was referenced by `Geometry`'s JSON-Schema
+ * via the `definition` "ChangedEntity".
+ */
+export interface ChangedEntity {
+  /**
+   * solid for a body; for a face its surface type and for an edge its curve type, in Gmsh's names.
+   */
+  type: string;
+  centre: Vector3;
+  /**
+   * Volume, area or length.
+   */
+  size: number;
+  bbox: BoundingBox;
 }
 /**
  * What the reading of the file did about bodies that touch (SPEC 3.3, 7.1; M20.26, ADR-253). The bodies are cut by each other where they meet exactly, with no tolerance, so the part two bodies share is a face of its own on each and no body is moved; the detection tolerance only says what lies near. imprinted: the model's faces are the cut ones. none: there was nothing to cut (one body, bodies apart, bodies that meet along an edge or a line only, or bodies that meet over whole faces of both), and the model is as the file has it. left: the bodies could not be cut without changing them (leftFor: they overlap, cutting would close a gap between them, the cut failed, or the cut model did not pass the validity check), and the model is as the file has it. A prepare job and the mesh job of a first preparation read the file the same way again.
@@ -738,6 +785,9 @@ export const validateCheckRow = validator<CheckRow>(schema, "CheckRow");
 export const validateCheckReport = validator<CheckReport>(schema, "CheckReport");
 export const validateSmallFeature = validator<SmallFeature>(schema, "SmallFeature");
 export const validateTopology = validator<Topology>(schema, "Topology");
+export const validateStepChanges = validator<StepChanges>(schema, "StepChanges");
+export const validateEntityChange = validator<EntityChange>(schema, "EntityChange");
+export const validateChangedEntity = validator<ChangedEntity>(schema, "ChangedEntity");
 export const validateImportImprint = validator<ImportImprint>(schema, "ImportImprint");
 export const validateImportParams = validator<ImportParams>(schema, "ImportParams");
 export const validateImportResult = validator<ImportResult>(schema, "ImportResult");

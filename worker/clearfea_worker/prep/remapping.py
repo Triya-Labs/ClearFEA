@@ -28,10 +28,11 @@ no fingerprints for its bodies and edges: those keep their tag only while the co
 Pure: no Gmsh, no kernel. The topologies are ``topology.json`` documents, in metres.
 """
 
+import json
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import combinations
 from typing import Any
 
@@ -292,6 +293,99 @@ def _exact(a: Entity, b: Entity, diagonal: float) -> bool:
     )
 
 
+# ---- what defeature steps changed (M20.10i, ADR-294) --------------------------------------------
+
+
+def _recorded(item: Entity, recorded: Mapping[str, Any], diagonal: float) -> bool:
+    """Whether a step's record (topology.json's ChangedEntity) is this entity: the same kernel's
+    measures of the same shape, so held to the kernel's precision, not to the 1 % a fingerprint may
+    drift by."""
+    if item.centre is None or engine._loose_type(recorded["type"]) != item.type:
+        return False
+    size = float(recorded["size"])
+    return (
+        math.dist(item.centre, recorded["centre"]) <= PIECES_TOL * diagonal
+        and abs(item.size - size) <= PIECES_TOL * max(item.size, size)
+    )
+
+
+def _as_recorded(item: Entity, recorded: Mapping[str, Any]) -> Entity:
+    return replace(
+        item,
+        centre=_centre(recorded["centre"]),
+        size=float(recorded["size"]),
+        box=_box(recorded["bbox"]),
+    )
+
+
+def _one_to_one(
+    states: Mapping[int, Entity],
+    records: Sequence[Mapping[str, Any]],
+    side: str,
+    diagonal: float,
+) -> dict[int, Mapping[str, Any]]:
+    """The records of one step that name one entity of ``states`` alone, by their ``side`` ("was",
+    or any of "became"), and that entity is named by no other record of the step: two coincident
+    faces of two bodies, which the record cannot tell apart, follow nothing."""
+    grid = _Grid(states.values(), max(PIECES_TOL * diagonal, 1e-300))
+    named: dict[int, list[Mapping[str, Any]]] = defaultdict(list)
+    for record in records:
+        sides = [record["was"]] if side == "was" else list(record["became"])
+        found = {
+            item.tag
+            for print_ in sides
+            for item in grid.near(print_["centre"])
+            if _recorded(item, print_, diagonal)
+        }
+        if len(found) == 1:
+            named[found.pop()].append(record)
+    return {tag: found[0] for tag, found in named.items() if len(found) == 1}
+
+
+def follow_changes(
+    old: Mapping[int, Entity],
+    kind: str,
+    back: Sequence[Mapping[str, Any]],
+    forward: Sequence[Mapping[str, Any]],
+    diagonal: float,
+) -> tuple[dict[int, Entity], frozenset[int]]:
+    """Each entity of ``old`` (one kind) as the new preparation should hold it, and the tags of
+    those the new preparation's steps removed.
+
+    Both preparations are of one geometry, so both recipes start from the same model. An entity is
+    walked back through what the defeature steps of its own preparation changed (``back``, the
+    StepChanges of its topology), to what it was before them, then forward through the new
+    preparation's (``forward``): a face a hole was cut from is the face filled in, and a face of
+    the hole is removed. A step's record is followed only where it names the entity alone and one
+    to one (an entity cut into pieces or joined from several stays as it is, for the matcher's
+    pieces and merges). An entity no record names is as it was, so a preparation without changes
+    is matched exactly as before.
+    """
+    states = dict(old)
+    removed: set[int] = set()
+    for step in reversed(back):
+        for tag, record in _one_to_one(states, step[kind], "became", diagonal).items():
+            if len(record["became"]) == 1:
+                states[tag] = _as_recorded(states[tag], record["was"])
+    for step in forward:
+        live = {t: e for t, e in states.items() if t not in removed}
+        named = _one_to_one(live, step[kind], "was", diagonal)
+        # Entities the step joined into one (the kernel records each as changed into the same
+        # entity, measured once) are left for the matcher's merges.
+        into = Counter(_key(r["became"][0]) for r in named.values() if len(r["became"]) == 1)
+        for tag, record in named.items():
+            if not record["became"]:
+                removed.add(tag)
+            elif len(record["became"]) == 1 and into[_key(record["became"][0])] == 1:
+                states[tag] = _as_recorded(states[tag], record["became"][0])
+    return states, frozenset(removed)
+
+
+def _key(recorded: Mapping[str, Any]) -> str:
+    """One recorded entity, as the kernel measured it: the same entity twice is the same text."""
+    return json.dumps(recorded, sort_keys=True)
+
+
 def match_kind(
     old: Mapping[int, Entity],
     new: Mapping[int, Entity],
@@ -299,6 +393,7 @@ def match_kind(
     *,
     by_name: bool = False,
     owners: Owners = _no_owners,
+    removed: frozenset[int] = frozenset(),
 ) -> list[dict[str, Any]]:
     """The rows for every entity of ``old`` (one kind), in its order (EntityMatch). An entity whose
     owners are known is looked for only among the entities on one of their images: a face of one
@@ -314,9 +409,10 @@ def match_kind(
        (by tag when it has the tag), several are ambiguous.
 
     Last, two entities matched one-to-one onto the same new entity are both ambiguous: neither is
-    sure.
+    sure. An entity in ``removed``, which a step of the new preparation removed, is unmatched and
+    never taken for a look-alike.
     """
-    rows: dict[int, dict[str, Any]] = {}
+    rows: dict[int, dict[str, Any]] = {t: _row(t, "unmatched", None) for t in old if t in removed}
     claimed: set[int] = set()
     grid = _Grid(new.values(), CENTRE_TOL * diagonal)
 
@@ -329,7 +425,8 @@ def match_kind(
         for name, item in _unique_names(old.values()).items():
             found = new_names.get(name)
             if (
-                found is not None
+                item.tag not in rows
+                and found is not None
                 and found.type == item.type
                 and abs(found.size - item.size) <= SIZE_TOL * max(found.size, item.size)
             ):
@@ -438,9 +535,30 @@ def map_preparations(
     bodies first, then faces on the bodies' images, then edges on the faces' images."""
     diagonal = max(float(old.get("size") or 0.0), float(new.get("size") or 0.0)) or 1.0
     before, after = entities(old), entities(new)
-    bodies = match_kind(before["bodies"], after["bodies"], diagonal, by_name=True)
-    faces = match_kind(before["faces"], after["faces"], diagonal, owners=owners_from(bodies))
-    edges = match_kind(before["edges"], after["edges"], diagonal, owners=owners_from(faces))
+    # What defeature steps changed, followed first (M20.10i): back through the old preparation's,
+    # forward through the new one's.
+    back, forward = old.get("changes") or [], new.get("changes") or []
+    gone: dict[str, frozenset[int]] = {kind: frozenset() for kind in KINDS}
+    if back or forward:
+        for kind in KINDS:
+            before[kind], gone[kind] = follow_changes(before[kind], kind, back, forward, diagonal)
+    bodies = match_kind(
+        before["bodies"], after["bodies"], diagonal, by_name=True, removed=gone["bodies"]
+    )
+    faces = match_kind(
+        before["faces"],
+        after["faces"],
+        diagonal,
+        owners=owners_from(bodies),
+        removed=gone["faces"],
+    )
+    edges = match_kind(
+        before["edges"],
+        after["edges"],
+        diagonal,
+        owners=owners_from(faces),
+        removed=gone["edges"],
+    )
     return {
         "version": 1,
         "fromPreparationId": from_preparation_id,
