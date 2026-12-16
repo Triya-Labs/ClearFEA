@@ -19,7 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ..geometry.importer import ImportFailure, ImportOutput, scaling_for
+from ..geometry.importer import ImportFailure, ImportOutput, scaling_for, supported_units
 from ..geometry.step_entities import (
     Missing,
     incomplete_words,
@@ -27,7 +27,12 @@ from ..geometry.step_entities import (
     missing_entities,
     wrong_kind_words,
 )
-from ..geometry.step_units import Detection, StepFormatError, detect_length_unit
+from ..geometry.step_units import (
+    Detection,
+    StepFormatError,
+    detect_length_unit,
+    read_units,
+)
 from ..spec.geometry_schema import HealingOptions, ImportResult, UnitReading
 from ..units import to_si
 from . import allow, child
@@ -133,11 +138,13 @@ def _read_unit(
     step: Path, confirmed_unit: str | None, *, whole: bool = False
 ) -> tuple[Detection, float, UnitReading]:
     """The file's length unit and the scaling that follows from it. ``whole`` is the import's:
-    a STEP file that names entities it does not hold is refused (`incomplete`), before its unit
-    is asked about. Later readings of a stored geometry's file read it as its import did."""
+    a STEP file that names entities it does not hold is refused (`incomplete`), and one whose
+    bodies are written in a context of no length unit beside a declared one (M20.49, ADR-290,
+    `step_units.bodies_without_unit`), before its unit is asked about. Later readings of a stored
+    geometry's file read it as its import did."""
     text = step.read_text(encoding="utf-8", errors="replace")
     try:
-        detection = detect_length_unit(text)
+        detection, unitless = read_units(text) if whole else (detect_length_unit(text), None)
     except StepFormatError:
         raise ImportFailure(
             "not_step",
@@ -151,6 +158,12 @@ def _read_unit(
         wrong = misplaced(text)
         if wrong:
             raise ImportFailure("step_unreadable", wrong_kind_words(wrong))
+        if unitless:
+            raise ImportFailure(
+                "unit_unreadable",
+                f"{unitless} ClearFEA cannot tell how the coordinates are scaled. "
+                f"Export the file again in one of these units: {supported_units()}.",
+            )
     scaling = scaling_for(detection, confirmed_unit)
     unit = UnitReading(
         declared=detection.declared,
