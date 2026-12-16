@@ -417,8 +417,8 @@ def curved_model(
     """The flat quadratic tetrahedron with its moved node; when ``boundary``, every face is on the
     boundary (a lone element: no mid-side node is off the model, so nothing can be bent with the
     wall, M20.41), or with ``every`` False only the face holding that node; a far element makes
-    the body's diagonal about 170 when ``large`` (so a fifth of the edge, 0.283, is the smaller
-    limit), else about 1.42 (0.5 % of it, 0.0071)."""
+    the body's diagonal about 170 when ``large`` (so a boundary node may move 0.85), else about
+    1.42 (0.0071: 0.5 % of it, ADR-283)."""
     elements = [flat_tet10(d)]
     if large:
         elements.append(quadratic([(p[0] + 99, p[1] + 99, p[2] + 99) for p in RIGHT], TET10_EDGES))
@@ -440,8 +440,9 @@ def node_position(gmsh: Any, tag: int) -> list[float]:
 
 
 def test_the_limit_of_a_boundary_move() -> None:
-    assert curving.allowed_move(np.array([1.0]), np.array([1000.0])) == pytest.approx([0.2])
-    assert curving.allowed_move(np.array([1.0]), np.array([10.0])) == pytest.approx([0.05])
+    # Half a percent of the body's diagonal, whatever the edge (ADR-283).
+    assert curving.allowed_move(np.array([1000.0])) == pytest.approx([5.0])
+    assert curving.allowed_move(np.array([10.0])) == pytest.approx([0.05])
 
 
 def test_an_element_that_fails_only_when_curved_gets_straight_edges(gmsh: Any) -> None:
@@ -450,8 +451,10 @@ def test_an_element_that_fails_only_when_curved_gets_straight_edges(gmsh: Any) -
     assert total == 2
     assert record == {
         "curved": 1,
+        "putBack": 0,
         "bent": 0,
         "straightened": 1,
+        "partly": 0,
         "overLimit": 0,
         "largestBoundaryMove": pytest.approx(0.09),
     }
@@ -464,8 +467,10 @@ def test_a_boundary_node_moves_no_farther_than_allowed(gmsh: Any) -> None:
     record, _ = curving.straighten_failing(gmsh)
     assert record == {
         "curved": 1,
+        "putBack": 0,
         "bent": 0,
         "straightened": 0,
+        "partly": 0,
         "overLimit": 1,
         "largestBoundaryMove": 0.0,
     }
