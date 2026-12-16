@@ -1,0 +1,423 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The nightly export of the database (M24.8, SPEC 17.7 rule 6, ADR-280): a database filled as the
+// workbench leaves one (spacesSeed.ts) and a table of awkward values is exported on its trigger,
+// the file is loaded into an empty database, and that database is the same: every object of the
+// schema, every row of every table value for value and type for type, and the AUTOINCREMENT
+// counters; and it exports to the same file byte for byte. Also: no statement over D1's limit, a
+// row longer than that put back in pieces, an export larger than one part uploaded in parts, the
+// exports past the setting's days removed and no others, a failed export leaving every earlier one,
+// the trigger running the export alone, and migration 0059's undo script.
+import { applyD1Migrations, createScheduledController } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { beforeAll, describe, expect, it } from "vitest";
+import { type Extensions, buildWorker, openDefaults } from "../src/buildWorker";
+import {
+  DATABASE_EXPORT,
+  EXPORT_PREFIX,
+  type ExportManifest,
+  STATEMENT_LIMIT,
+  exportDatabase,
+  literal,
+  pieces,
+  textLiteral,
+} from "../src/db/backups";
+import type { Env } from "../src/env";
+import handler from "../src/index";
+import { checkStatements, compareRestore } from "../scripts/restoreCheck.mjs";
+import { seedUsers } from "./spacesSeed";
+
+type Row = Record<string, unknown>;
+
+const SCRIPTS = import.meta.glob("../scripts/*.sql", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const CONFIG = import.meta.glob("../wrangler.jsonc", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+/** A script's statements: comment lines dropped, split at the semicolons (none of these scripts has one in a literal). */
+function script(name: string): string[] {
+  return (SCRIPTS[`../scripts/${name}`] ?? "")
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("--"))
+    .join("\n")
+    .split(";")
+    .map((statement) => statement.trim())
+    .filter((statement) => statement !== "");
+}
+
+async function run(db: D1Database, statements: string[]): Promise<void> {
+  for (let start = 0; start < statements.length; start += 100) {
+    await db.batch(statements.slice(start, start + 100).map((sql) => db.prepare(sql)));
+  }
+}
+
+function through(number: string) {
+  const index = env.TEST_MIGRATIONS.findIndex((m) => m.name.startsWith(`${number}_`));
+  if (index < 1) throw new Error(`Migration ${number} is missing from apps/api/migrations.`);
+  return env.TEST_MIGRATIONS.slice(0, index + 1);
+}
+
+const day = (at: number) => new Date(at).toISOString().slice(0, 10);
+const DAY = 86_400_000;
+/** 2026-12-16 02:30 UTC, the trigger's time on a night of this task. */
+const NIGHT = Date.UTC(2026, 11, 16, 2, 30);
+
+/** Every object a database's schema holds but D1's and SQLite's own, by type and name. */
+async function schemaOf(db: D1Database): Promise<Row[]> {
+  return (
+    await db
+      .prepare(
+        "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE '_cf_%' AND name NOT LIKE 'sqlite_%' ORDER BY type, name",
+      )
+      .all<Row>()
+  ).results;
+}
+
+/**
+ * Every row of every table, each value as `quote()` writes it, which tells an integer from a real
+ * and a text from a blob, in rowid order; and the AUTOINCREMENT counters.
+ */
+async function contentsOf(db: D1Database): Promise<Record<string, string[]>> {
+  const tables = (await schemaOf(db)).filter((row) => row.type === "table").map((row) => row.name as string);
+  const contents: Record<string, string[]> = {};
+  for (const table of tables) {
+    const columns = (await db.prepare(`PRAGMA table_info("${table}")`).all<{ name: string }>()).results.map((c) => c.name);
+    const select = `SELECT rowid AS r, ${columns.map((c) => `quote("${c}")`).join(" || ',' || ")} AS v FROM "${table}" ORDER BY rowid`;
+    contents[table] = (await db.prepare(select).all<{ r: number; v: string }>()).results.map((row) => `${row.r}:${row.v}`);
+  }
+  contents.sqlite_sequence = (await db.prepare("SELECT name, seq FROM sqlite_sequence ORDER BY name").all<{ name: string; seq: number }>()).results.map(
+    (row) => `${row.name}=${row.seq}`,
+  );
+  return contents;
+}
+
+/**
+ * Drops every table, trigger and view of a database (their indexes go with the tables), leaving it
+ * as empty as a new one: triggers and views first, then the tables, the last made first, so that a
+ * table goes before those its foreign keys name.
+ */
+async function emptied(db: D1Database): Promise<void> {
+  const { results } = await db
+    .prepare(
+      "SELECT type, name FROM sqlite_master WHERE type IN ('trigger', 'view', 'table') AND name NOT LIKE '_cf_%' AND name NOT LIKE 'sqlite_%' ORDER BY type = 'table', rowid DESC",
+    )
+    .all<{ type: string; name: string }>();
+  await db.batch([
+    db.prepare("PRAGMA defer_foreign_keys = TRUE"),
+    ...results.map((row) => db.prepare(`DROP ${row.type.toUpperCase()} "${row.name}"`)),
+  ]);
+  expect(await schemaOf(db)).toEqual([]);
+}
+
+/**
+ * The statements of an SQL file, as a reader that knows SQL splits them: a semicolon ends one only
+ * outside quotes, comments and a trigger's BEGIN ... END (in which a CASE has an END of its own).
+ * The export writes the schema as the database holds it, comments and line breaks too, as D1's own
+ * export does; `wrangler d1 execute --file` and D1's import split it so.
+ */
+function statementsOf(sql: string): string[] {
+  const statements: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let words: string[] = [];
+  let i = 0;
+  const skipTo = (end: string, from: number) => {
+    const at = sql.indexOf(end, from);
+    return at === -1 ? sql.length : at + end.length;
+  };
+  while (i < sql.length) {
+    const c = sql[i] ?? "";
+    if (c === "'" || c === '"' || c === "`") {
+      let j = i + 1;
+      for (;;) {
+        j = skipTo(c, j);
+        if (sql[j] === c) j += 1;
+        else break;
+      }
+      i = j;
+    } else if (c === "[") i = skipTo("]", i + 1);
+    else if (c === "-" && sql[i + 1] === "-") i = skipTo("\n", i + 2);
+    else if (c === "/" && sql[i + 1] === "*") i = skipTo("*/", i + 2);
+    else if (/[A-Za-z_]/.test(c)) {
+      const word = /^[A-Za-z_][A-Za-z0-9_]*/.exec(sql.slice(i, i + 64))?.[0] ?? c;
+      if (words.length < 4) words.push(word.toUpperCase());
+      const trigger = words[0] === "CREATE" && words.slice(1, 3).includes("TRIGGER");
+      if (trigger && (word.toUpperCase() === "BEGIN" || word.toUpperCase() === "CASE")) depth += 1;
+      if (trigger && word.toUpperCase() === "END") depth -= 1;
+      i += word.length;
+    } else if (c === ";" && depth === 0) {
+      statements.push(sql.slice(start, i + 1).trim());
+      start = i + 1;
+      words = [];
+      i += 1;
+    } else i += 1;
+  }
+  if (sql.slice(start).trim() !== "") statements.push(sql.slice(start).trim());
+  return statements;
+}
+
+/** Loads an export into a database in one batch, as D1's import runs a file. */
+async function restore(db: D1Database, file: string): Promise<void> {
+  const statements = statementsOf(file);
+  await db.batch(statements.map((sql) => db.prepare(sql)));
+}
+
+async function read(key: string): Promise<string> {
+  const object = await env.FILES.get(key);
+  if (object === null) throw new Error(`No ${key} in the file store.`);
+  return object.text();
+}
+
+async function keys(): Promise<string[]> {
+  return (await env.FILES.list({ prefix: EXPORT_PREFIX })).objects.map((o) => o.key).sort();
+}
+
+async function clearExports(): Promise<void> {
+  const all = await keys();
+  if (all.length > 0) await env.FILES.delete(all);
+}
+
+/** The Worker's environment with the source database as its own. */
+const source = (): Env => ({ ...env, DB: env.MIGRATION_DB });
+
+async function exportOnTrigger(at: number, bindings: Env = source(), worker = handler): Promise<void> {
+  await worker.scheduled(createScheduledController({ scheduledTime: at, cron: DATABASE_EXPORT }), bindings);
+}
+
+/** Awkward values: quotes, both line breaks, a backslash and "n" beside a real line break, every width of UTF-8, empty and absent. */
+const AWKWARD_TEXTS = [
+  "",
+  "plain",
+  "it's 'quoted' twice",
+  "two\nlines",
+  "carriage\r\nreturn and \r alone",
+  "a backslash and n \\n beside a real\nbreak, and \\n_ too",
+  "a backslash and r \\r beside a real\rreturn",
+  "Ünïcödé, 中文, emoji 🔩🛠️, and a lone backslash \\",
+  "-- not a comment; nor this ;",
+  'double "quotes" stay',
+  "tab\tstays",
+];
+
+/** A text over D1's statement limit, with every awkward character in it. */
+const LONG_TEXT = `${"spec ".repeat(30_000)}\n${AWKWARD_TEXTS.join("\n").repeat(400)}\n${"🔩".repeat(20_000)}`;
+
+describe("the nightly export of the database (M24.8, ADR-280)", () => {
+  const db = () => env.MIGRATION_DB;
+  let file = "";
+  let manifest: ExportManifest;
+
+  beforeAll(async () => {
+    // A database as the workbench leaves one: seeded before migration 0042, then migrated to today.
+    await applyD1Migrations(db(), through("0049"));
+    await run(db(), seedUsers(4).statements);
+    await run(db(), script("0042-spaces-repair.sql"));
+    await applyD1Migrations(db(), env.TEST_MIGRATIONS);
+    // A table of awkward values beside the workbench's own: a server may keep tables of its own in
+    // the same database, and the export takes every table there is.
+    await db()
+      .prepare("CREATE TABLE awkward (id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT, n NUMERIC, r REAL, b BLOB, anything)")
+      .run();
+    const inserts = AWKWARD_TEXTS.map((text, i) => db().prepare("INSERT INTO awkward (t, n, r, anything) VALUES (?, ?, ?, ?)").bind(text, i, i + 0.1, text));
+    await db().batch([
+      ...inserts,
+      db().prepare(
+        "INSERT INTO awkward (t, n, r, b, anything) VALUES (NULL, 9007199254740991, 9e999, X'00ff10', -9e999), (NULL, -42, 1e-300, X'', 1.5), (NULL, 3.0, 3.0, NULL, 3), (NULL, NULL, -0.0, 2.0, 2.0), (NULL, 1e300, 1e20, X'ab', X'cd'), (NULL, 9223372036854775807, 0.1, 't', -9223372036854775808), (NULL, 0.30000000000000004, 123456789.123456789, 'NULL', 'tea')",
+      ),
+      db().prepare("INSERT INTO awkward (t) VALUES (?)").bind(LONG_TEXT),
+      // A row removed, so that the AUTOINCREMENT counter is past the last id.
+      db().prepare("INSERT INTO awkward (t) VALUES ('removed')"),
+      db().prepare("DELETE FROM awkward WHERE t = 'removed'"),
+    ]);
+    await clearExports();
+    await exportOnTrigger(NIGHT);
+    file = await read(`${EXPORT_PREFIX}${day(NIGHT)}.sql`);
+    manifest = JSON.parse(await read(`${EXPORT_PREFIX}${day(NIGHT)}.json`)) as ExportManifest;
+  });
+
+  it("writes every table with its rows, each row on one line, no statement over D1's limit", async () => {
+    const lines = file.split("\n");
+    expect(lines.at(-1)).toBe("");
+    lines.pop();
+    expect(lines[0]).toBe("PRAGMA defer_foreign_keys=TRUE;");
+    const encoder = new TextEncoder();
+    const statements = statementsOf(file);
+    for (const statement of statements) {
+      expect(encoder.encode(statement).length).toBeLessThan(STATEMENT_LIMIT);
+      if (/^(INSERT|DELETE|DROP)\b/.test(statement)) expect(statement).not.toContain("\n");
+    }
+    // The schema as the database holds it: the source's own text, statement for statement.
+    for (const { sql } of await db().prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all<{ sql: string }>().then((r) => r.results)) {
+      expect(statements).toContain(`${sql};`);
+    }
+    const tables = (await schemaOf(db())).filter((row) => row.type === "table").map((row) => row.name);
+    expect(manifest.tables.map((t) => t.name).sort()).toEqual(tables.sort());
+    for (const { name, rows } of manifest.tables) {
+      const counted = await db().prepare(`SELECT COUNT(*) AS n FROM "${name}"`).first<{ n: number }>();
+      expect(rows, name).toBe(counted?.n);
+    }
+    expect(manifest).toMatchObject({
+      format: "clearfea-database-export",
+      version: 1,
+      file: `${day(NIGHT)}.sql`,
+      day: day(NIGHT),
+      commit: "development",
+      lastMigration: env.TEST_MIGRATIONS.at(-1)?.name,
+      bytes: encoder.encode(file).length,
+      lines: lines.length,
+    });
+    expect(manifest.tables.find((t) => t.name === "runs")?.rows).toBeGreaterThan(0);
+    // The indexes and triggers come after every row, so that none of them fires on a row put back.
+    const lastInsert = lines.length - 1 - [...lines].reverse().findIndex((line) => line.startsWith("INSERT INTO "));
+    const firstRule = lines.findIndex((line) => /^CREATE (UNIQUE )?(INDEX|TRIGGER|VIEW)\b/.test(line));
+    expect(firstRule).toBeGreaterThan(lastInsert);
+    console.log(
+      `Exported ${manifest.tables.length} tables, ${manifest.tables.reduce((n, t) => n + t.rows, 0)} rows, ${manifest.bytes} bytes in ${statements.length} statements.`,
+    );
+  });
+
+  it("loads into an empty database as the same database, which exports to the same file", async () => {
+    const target = env.DB;
+    await emptied(target);
+    await restore(target, file);
+    expect(await schemaOf(target)).toEqual(await schemaOf(db()));
+    const restored = await contentsOf(target);
+    expect(restored).toEqual(await contentsOf(db()));
+    expect(restored.awkward?.length).toBe(AWKWARD_TEXTS.length + 8);
+    expect(restored.sqlite_sequence).toContain(`awkward=${AWKWARD_TEXTS.length + 9}`);
+    // The long text came back whole, through its pieces, and the pieces' table is gone.
+    const long = await target.prepare("SELECT t FROM awkward WHERE length(t) > 100000").first<{ t: string }>();
+    expect(long?.t).toBe(LONG_TEXT);
+    expect(await target.prepare("SELECT name FROM sqlite_master WHERE name LIKE '_clearfea%'").all()).toMatchObject({ results: [] });
+    // What scripts/restore-check.mjs asks a restored database agrees with the export's description,
+    // and a table short of a row does not.
+    const answers: Record<string, unknown>[][] = [];
+    for (const statement of checkStatements(manifest)) answers.push((await target.prepare(statement).all<Record<string, unknown>>()).results);
+    expect(compareRestore(manifest, answers).problems).toEqual([]);
+    const short = { ...manifest, tables: manifest.tables.map((t) => (t.name === "runs" ? { ...t, rows: t.rows + 1 } : t)) };
+    expect(compareRestore(short, answers).problems).toEqual([expect.stringMatching(/^runs: \d+ rows in the export, \d+ in the database\.$/)]);
+    expect(compareRestore({ ...manifest, lastMigration: "0001_init.sql" }, answers).problems).toEqual([
+      expect.stringMatching(/^The last migration applied is 0059_database_exports\.sql/),
+    ]);
+    // The restored database is the same in every row the workbench reads: it exports to the same file.
+    const again = await exportDatabase(target, env.FILES, new Date(NIGHT + DAY));
+    expect(await read(again.key)).toBe(file);
+    // The migrations know where it stands: nothing is left to apply.
+    await applyD1Migrations(target, env.TEST_MIGRATIONS);
+    expect(await schemaOf(target)).toEqual(await schemaOf(db()));
+  });
+
+  it("puts a row longer than one statement back from pieces of its long text", () => {
+    const lines = statementsOf(file);
+    const pieceLines = lines.filter((line) => line.startsWith('INSERT INTO "_clearfea_export_pieces"'));
+    expect(pieceLines.length).toBe(pieces(LONG_TEXT).length);
+    expect(pieceLines.length).toBeGreaterThan(2);
+    expect(lines).toContain('DROP TABLE "_clearfea_export_pieces";');
+    expect(pieces(LONG_TEXT).join("")).toBe(LONG_TEXT);
+  });
+
+  it("writes texts, numbers and bytes as SQL literals on one line", () => {
+    expect(textLiteral("it's")).toBe("'it''s'");
+    expect(textLiteral("a\nb")).toBe("replace('a\\nb','\\n',char(10))");
+    // A text that holds the marker gets a longer one, so that it comes back unchanged.
+    expect(textLiteral("\\n and\na")).toBe("replace('\\n and\\n_a','\\n_',char(10))");
+    expect(textLiteral("a\r\nb")).toBe("replace(replace('a\\r\\nb','\\r',char(13)),'\\n',char(10))");
+    // A value is read as a text after a "t", or as SQLite's quote() writes it.
+    expect(literal("tit's", "t.c")).toBe("'it''s'");
+    expect(literal("t", "t.c")).toBe("''");
+    expect(literal("NULL", "t.c")).toBe("NULL");
+    expect(literal("9.0e+999", "t.c")).toBe("9.0e+999");
+    expect(literal("X'00FF'", "t.c")).toBe("X'00FF'");
+    expect(() => literal(3, "t.c")).toThrow(/t\.c/);
+    expect(() => literal("", "t.c")).toThrow(/t\.c/);
+  });
+
+  it("uploads an export larger than one part in parts", async () => {
+    const big = "x".repeat(50_000);
+    await db().batch(Array.from({ length: 240 }, () => db().prepare("INSERT INTO awkward (t) VALUES (?)").bind(big)));
+    const partBytes = 5 * 2 ** 20;
+    const summary = await exportDatabase(db(), env.FILES, new Date(NIGHT + 2 * DAY), { partBytes });
+    expect(summary.bytes).toBeGreaterThan(2 * partBytes);
+    const object = await env.FILES.get(summary.key);
+    expect(object?.size).toBe(summary.bytes);
+    await emptied(env.DB);
+    await restore(env.DB, (await object?.text()) ?? "");
+    expect(await contentsOf(env.DB)).toEqual(await contentsOf(db()));
+    await db().prepare("DELETE FROM awkward WHERE t = ?").bind(big).run();
+  });
+
+  it("keeps the exports of the setting's days and removes older ones, and nothing else", async () => {
+    await clearExports();
+    const kept = [day(NIGHT - 29 * DAY), day(NIGHT - DAY)];
+    const removed = [day(NIGHT - 30 * DAY), day(NIGHT - 400 * DAY)];
+    for (const d of [...kept, ...removed]) {
+      await env.FILES.put(`${EXPORT_PREFIX}${d}.sql`, "PRAGMA defer_foreign_keys=TRUE;\n");
+      await env.FILES.put(`${EXPORT_PREFIX}${d}.json`, "{}");
+    }
+    await env.FILES.put(`${EXPORT_PREFIX}notes.txt`, "an operator's own file");
+    await env.FILES.put("owners/someone/geometries/g/model.step", "not an export");
+    await exportOnTrigger(NIGHT);
+    expect(await keys()).toEqual(
+      [...kept, day(NIGHT)].flatMap((d) => [`${EXPORT_PREFIX}${d}.json`, `${EXPORT_PREFIX}${d}.sql`]).concat(`${EXPORT_PREFIX}notes.txt`).sort(),
+    );
+    expect(await env.FILES.head("owners/someone/geometries/g/model.step")).not.toBeNull();
+    // A shorter setting removes more at the next export.
+    await db().prepare("UPDATE settings SET value = 2 WHERE name = 'database_export_days'").run();
+    await exportOnTrigger(NIGHT);
+    expect(await keys()).toEqual(
+      [day(NIGHT - DAY), day(NIGHT)].flatMap((d) => [`${EXPORT_PREFIX}${d}.json`, `${EXPORT_PREFIX}${d}.sql`]).concat(`${EXPORT_PREFIX}notes.txt`).sort(),
+    );
+    await db().prepare("UPDATE settings SET value = 30 WHERE name = 'database_export_days'").run();
+  });
+
+  it("leaves every earlier export in place when it fails, and the trigger's run fails after a server's own task", async () => {
+    await clearExports();
+    await env.FILES.put(`${EXPORT_PREFIX}${day(NIGHT - DAY)}.sql`, "PRAGMA defer_foreign_keys=TRUE;\n");
+    await expect(exportDatabase(db(), env.FILES, new Date(NIGHT), { queryBudget: 5 })).rejects.toThrow(/more than 5 queries/);
+    expect(await keys()).toEqual([`${EXPORT_PREFIX}${day(NIGHT - DAY)}.sql`]);
+    const ran: string[] = [];
+    const ext: Extensions = {
+      ...openDefaults,
+      routes: { mount() {}, scheduled: [{ cron: DATABASE_EXPORT, run: async () => void ran.push("task") }] },
+    };
+    await db().prepare("DELETE FROM settings WHERE name = 'database_export_days'").run();
+    try {
+      await expect(exportOnTrigger(NIGHT, source(), buildWorker(ext))).rejects.toThrow(/database_export_days is missing/);
+    } finally {
+      await db().prepare("INSERT INTO settings (name, value) VALUES ('database_export_days', 30)").run();
+    }
+    expect(ran).toEqual(["task"]);
+    expect(await keys()).toEqual([`${EXPORT_PREFIX}${day(NIGHT - DAY)}.sql`]);
+  });
+
+  it("runs on a trigger of its own, which runs nothing else, and the daily sweep exports nothing", async () => {
+    expect(CONFIG["../wrangler.jsonc"]).toContain(`"${DATABASE_EXPORT}"`);
+    await clearExports();
+    // A job whose worker has been silent for an hour: the sweeps would fail it, the export leaves it.
+    const job = await db().prepare("SELECT id FROM jobs WHERE status = 'running' LIMIT 1").first<{ id: string }>();
+    expect(job).not.toBeNull();
+    await db().prepare("UPDATE jobs SET heartbeat_at = '2000-01-01T00:00:00.000Z' WHERE id = ?").bind(job?.id).run();
+    await exportOnTrigger(NIGHT);
+    expect((await db().prepare("SELECT status FROM jobs WHERE id = ?").bind(job?.id).first<{ status: string }>())?.status).toBe("running");
+    expect(await keys()).toEqual([`${EXPORT_PREFIX}${day(NIGHT)}.json`, `${EXPORT_PREFIX}${day(NIGHT)}.sql`]);
+    await clearExports();
+    await handler.scheduled(createScheduledController({ scheduledTime: NIGHT, cron: "0 3 * * *" }), source());
+    expect(await keys()).toEqual([]);
+  });
+});
+
+describe("migration 0059, the days an export is kept (ADR-280)", () => {
+  it("adds one setting of 30 days, and its undo script takes it out", async () => {
+    const db = env.DB;
+    await emptied(db);
+    await applyD1Migrations(db, through("0058"));
+    const settings = async () => (await db.prepare("SELECT name, value FROM settings ORDER BY name").all<Row>()).results;
+    const before = await settings();
+    await applyD1Migrations(db, through("0059"));
+    expect(await settings()).toEqual([...before, { name: "database_export_days", value: 30 }].sort((a, b) => String(a.name).localeCompare(String(b.name))));
+    const undo = script("0059-database-exports-undo.sql");
+    expect(undo.length).toBe(2);
+    await db.batch(undo.map((sql) => db.prepare(sql)));
+    expect(await settings()).toEqual(before);
+    expect((await db.prepare("SELECT name FROM d1_migrations WHERE name LIKE '0059%'").all()).results).toEqual([]);
+    await applyD1Migrations(db, through("0059"));
+    expect((await db.prepare("SELECT value FROM settings WHERE name = 'database_export_days'").first<{ value: number }>())?.value).toBe(30);
+  });
+});

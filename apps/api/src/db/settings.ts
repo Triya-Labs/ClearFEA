@@ -259,6 +259,17 @@ export const SETTINGS: readonly SettingDefinition[] = [
     max: 3650,
   },
   {
+    name: "database_export_days",
+    group: "storage",
+    label: "Days a database export is kept",
+    description:
+      "Each night the whole database is exported to the file store, under database-exports/. Exports older than this are removed once the next night's export has been written.",
+    unit: "days",
+    scale: 1,
+    min: 1,
+    max: 3650,
+  },
+  {
     name: "machine_hours_cap",
     group: "machines",
     label: "Monthly limit of machine hours",

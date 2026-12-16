@@ -13,8 +13,8 @@ Throughout this guide, `fea.example.com` stands for your site's domain and `exam
 | Piece | Service | What it does | Monthly cost |
 | --- | --- | --- | --- |
 | Website, API, sign-in | Cloudflare Workers (Paid plan) | Serves the landing page and the app at your domain, runs the API | $5 at the time of writing |
-| Database | Cloudflare D1 | Projects, simulations, runs, ledger, allowlist, events, statistics | Included |
-| Files | Cloudflare R2 | STEP files, meshes, results, reports and the worker image | Free up to 10 GB |
+| Database | Cloudflare D1 | Projects, simulations, runs, ledger, allowlist, events, statistics; every change of the last 30 days kept by Cloudflare's Time Travel (7.8) | Included |
+| Files | Cloudflare R2 | STEP files, meshes, results, reports, the worker image and each night's export of the database (7.8) | Free up to 10 GB |
 | Hiding the site (optional) | Cloudflare Zero Trust (Access) | Only people and machines you let in reach the site (ADR-111) | Free plan |
 | Google sign-in | Google Cloud (OAuth client) | "Sign in with Google" | Free |
 | GitHub sign-in (optional) | GitHub (OAuth app) | "Sign in with GitHub", beside Google or instead of it (M19.8) | Free |
@@ -327,6 +327,20 @@ The production configuration (`apps/api/scripts/productionConfig.mjs`) sets `MAC
 
 After the first deploy and the host's first check-in, run the live checks (7.7) once: the quick tier shows that your site, its files and the host work together.
 
+### 4.6 Runbooks: add, remove or replace a host, update the image, a host fails
+
+The four host tasks of SPEC 17.5, as they are done today (ADR-280). A host has two lanes, solve and light, set by the lane lines of its environment file (4.2). The slot classes SPEC 17.5 describes (Standard, Quick and Light, a slot table per host) come with a later release, which rewrites the step "set its lanes" below; until then a host of the size in 4.1 keeps the template's lanes.
+
+| Task | Steps |
+| --- | --- |
+| Add a host | Order it (4.1) and do the first setup (4.3) with a `CLEARFEA_HOST_NAME` of its own, such as `solver-2`; never the name of a host that is still running, since a lane's claim fails the jobs its name still holds. A host of another size gets lane lines that leave about 1 vCPU and 3 GB to the system (`nano /etc/clearfea/manager.env`, then `systemctl restart clearfea-manager`) and is benchmarked before it takes jobs: right after the first setup, `systemctl disable --now clearfea-manager`, run the benchmark (4.3), then `systemctl enable --now clearfea-manager`. Within a minute the Events tab has its `host_online`. Each host claims its own jobs; the claim is one statement, so no job is ever taken by two hosts. |
+| Remove a host | On it, `systemctl disable --now clearfea-manager`: it takes no new job, and the jobs it was running finish and report by themselves. When `docker ps` shows no container named `clearfea-job-...`, cancel the server at your provider. Nothing moves, since a host holds no data. If it was the only host, the site refuses new jobs until another checks in (4.5). |
+| Replace a host | Add the new host, then remove the old one. To keep one host on the dashboard, give the new one the old one's name, but only after the old one's manager is stopped and its jobs have finished (Remove a host, first step). |
+| Update the worker image | Nothing by hand: a deploy that changes `worker/` or `packages/spec/` stores a new image, and every host's updater loads the image the site names between jobs (4.3, "How a new worker image reaches the host"). Each job records the software it ran with (its run's report, and **Jobs and runs**). To hold one host on an image, pin it (4.3, "Roll back the worker image"). |
+| A host fails | The site queues its running jobs again about 2 minutes after their last heartbeat, uncounted, at most twice (4.2), and the Events tab records its `host_offline`. With no host left, new jobs are refused with "the solver is offline" and the Overview alerts; everything else on the site keeps working, and queued jobs wait. Bring it back (4.4) or replace it (above). |
+
+**With more than one host**, the Overview shows the host that checked in last, and both its alert and the "solver offline" refusal come only when every host is silent. A host that stops while another runs shows only as its `host_offline` event on the **Events** tab, so look there after adding a second host, and after a host's provider reports a problem.
+
 ## 5. GitHub: the full list
 
 Your copy's **Settings** → **Secrets and variables** → **Actions** should show:
@@ -399,7 +413,7 @@ If the tests fail, nothing is deployed and the site keeps the previous release. 
 
 ### 7.2 Undo a bad deploy
 
-GitHub → your copy → **Actions** → **Deploy your own** → **Run workflow**, keep **Use workflow from** on `main`, and type the tag of the last good release. The site, the database migrations already applied excepted, and the worker image (while its archive is among the three newest) go back to that release. To go back to a commit that has no tag, tag it first (7.1 step 2). Data changes are not undone by this; to get data back, Cloudflare D1 → `clearfea` → **Time Travel** restores the database to any minute in the last 30 days.
+GitHub → your copy → **Actions** → **Deploy your own** → **Run workflow**, keep **Use workflow from** on `main`, and type the tag of the last good release. The site, the database migrations already applied excepted, and the worker image (while its archive is among the three newest) go back to that release. To go back to a commit that has no tag, tag it first (7.1 step 2). Data changes are not undone by this; to get data back, Time Travel restores the database to any minute in the last 30 days (7.8).
 
 **Going back past the release that stores files once (M20.3e, ADR-227).** From that release on, a record may point to a file that another record's folder holds (a second upload of the same STEP file, a duplicated project, a copied example). The releases before it do not know this: a record that points elsewhere shows no files under them, and their daily sweep deletes a project's files and old raw solver output without asking whether another record points to them. Files deleted from storage do not come back with **Time Travel**, which restores the database only. So, before you deploy a release older than that one:
 
@@ -467,6 +481,38 @@ Dashboard → **Overview**: the solver host with its latest CPU, memory and disk
 
 GitHub → your copy → **Actions** → **Live checks** → **Run workflow**, type your site's address under **site** (such as `https://fea.example.com`; ADR-170), and pick a suite: `quick` (the coarse verification tier, a few minutes of solver time), `acceptance` (cases A and B), `examples` (loads the examples into your site's system space as the system account, ADMIN_GUIDE.md section 9; an unchanged example is not loaded again) or `limits` (a model at each solver's element limit, about six hours of solver time on the host; that is longer than the workflow's 340-minute limit, so run it in two parts, first with `cases` set to every key except `modal-spooles-2`, then `modal-spooles-2` alone (about four hours); the solve lane takes one job at a time, so your engineers' runs wait behind it: warn them first). The result table is on the run's summary page. They sign in as the verification account (`VERIFY_TOKEN`, section 3), get through Cloudflare Access with the service token when the site is behind Access (1.8), and the account is not an admin. It shows on the dashboard as "Verification account (live checks)". Nothing starts them on their own.
 
+### 7.8 Backups and restoring the database
+
+The database has two backups, both in your Cloudflare account (SPEC 17.7 rule 6, ADR-280). Neither holds the files (STEP files, meshes, results, reports): those stay in R2 for as long as a record names them, and a restored database finds them there.
+
+- **Time Travel.** Cloudflare keeps every change of the last 30 days (Workers Paid), and puts the database back to any minute of them. It is always on and needs no setting. It restores the database in place, so use it to undo a mistake, not to look at an old state beside the current one.
+- **The nightly export.** Every night at 02:30 UTC the site writes the whole database as one SQL file into the `clearfea-files` bucket, `database-exports/<date>.sql`, with `database-exports/<date>.json` beside it, which lists every table with its number of rows, the release's commit and the last migration. Exports are kept for 30 days and then removed: change that under **Admin** → **Settings** → Storage, **Days a database export is kept**. An export outlives the database and can be downloaded. It holds every record of the night it was made, those of an account deleted since included, until it is removed; if you promise a time for erasing an account's data, keep the days at or under it.
+
+**See that the exports are made.** Cloudflare → **R2 Object Storage** → `clearfea-files` → folder `database-exports/`: a `.sql` and a `.json` for every night since the release with the export (M24.8), each `.json` a few kilobytes. A night without one: Cloudflare → **Compute (Workers)** → your Worker → **Settings** → **Trigger Events** → **View events** lists each run of the `30 2 * * *` trigger and whether it failed; the Worker's logs have the message, which says what to do. The earlier exports are kept when one fails.
+
+**Commands, once.** Restoring is done with Cloudflare's command-line tool, wrangler, on your own computer: install Node.js 22 (nodejs.org), then in a terminal `npx wrangler@4 login`, which opens Cloudflare in your browser to let it in (`npx wrangler@4 logout` afterwards). Type the commands of Time Travel in an empty folder (`mkdir clearfea-restore`, `cd clearfea-restore`), never inside a copy of the repository, where `apps/api/wrangler.jsonc` names a database `clearfea` that only local runs use. The restore check also needs your copy of the repository at the release your site runs (7.1), with `corepack enable` and `pnpm install` done in it once.
+
+#### Undo a mistake: Time Travel
+
+1. Pick the minute to go back to, in UTC, just before the mistake. In the empty folder: `npx wrangler@4 d1 time-travel info clearfea --timestamp=2026-12-16T09:00:00Z` (your database's name and your minute) shows that a state of that minute exists.
+2. Pause the queue (**Admin** → **Overview** → **Pause the queue**) and wait until the Overview shows no job running, so that no job reports into the database while it is put back.
+3. `npx wrangler@4 d1 time-travel restore clearfea --timestamp=2026-12-16T09:00:00Z`, and answer `y`. It replaces the whole database; requests made meanwhile fail. **Copy the "previous bookmark" it prints into your private note:** `npx wrangler@4 d1 time-travel restore clearfea --bookmark=<it>` puts back the state from just before the restore, if you went back too far.
+4. Resume the queue. Work saved after that minute is gone. Jobs the restored database shows as waiting start again, and so do those it shows as running, once the site's per-minute check finds them silent (as after a host failure, 4.4); the solver time of work done after that minute is gone with its ledger rows. Files uploaded after that minute stay in R2 with no record naming them; nothing removes them, and they only use storage.
+
+#### Restore from a nightly export
+
+For a database that is lost, or for a state older than 30 days, or to check a backup (the drill, below):
+
+1. Cloudflare → **R2 Object Storage** → `clearfea-files` → `database-exports/` → the night's `.sql` → **Download**, and its `.json` too.
+2. **Storage & Databases** → **D1 SQL Database** → **Create database**, named for instance `clearfea-restored-2026-12-16` (not `clearfea`). Location: Automatic. A new database is empty, which the export needs.
+3. In your copy of the repository, in `apps/api`: `pnpm exec wrangler d1 execute clearfea-restored-2026-12-16 --remote --file <the downloaded .sql>`, and answer `y`. It takes a few minutes for a large file.
+4. Check it: `node scripts/restore-check.mjs <the downloaded .json> clearfea-restored-2026-12-16 --remote`. It counts every table's rows against the export's list, looks for tables the export did not have, reads the last migration, and runs SQLite's own two checks; it ends with "All ... agree" or with what does not, and changes nothing. A database that does not agree is not used: download the night before and start again from step 2.
+5. To make the site use it: on the new database's page copy its **Database ID**, set GitHub's variable `CLOUDFLARE_D1_DATABASE_ID` to it (1.4), and run **Deploy your own** with the tag the site runs (7.1 step 3); it applies only migrations newer than the export's. Work saved after the export is gone, as with Time Travel, and the exports go on being written by the new database each night. Keep the old database until you are sure, then delete it on its page (**Settings** → **Delete**).
+
+#### The restore drill
+
+A server is not opened to users before one restore of its own export has been done and checked, and the drill is done again after every release whose migrations rebuild a table or move data (SPEC 17.10): steps 1 to 4 above, with the latest export, into a scratch database; then delete the scratch database. Write the date, the release, the export's size, the time it took and the check's last line in your own notes. The drills of this repository's own test servers are in [RESTORE-DRILLS.md](RESTORE-DRILLS.md).
+
 ## 8. When something goes wrong
 
 | What you see | Likely cause | What to do |
@@ -486,6 +532,7 @@ GitHub → your copy → **Actions** → **Live checks** → **Run workflow**, t
 | The manager's log says the Docker image is not loaded, or `systemctl status clearfea-manager` keeps restarting | The image updater has not loaded an image yet | `systemctl start clearfea-image-update`, then read `journalctl -u clearfea-image-update -n 50` |
 | The bootstrap script says `CLEARFEA_API_URL` is empty, or the manager cannot reach the API | The site's address is missing or wrong in `/etc/clearfea/manager.env` | Run the bootstrap script again in an SSH session, or correct the `CLEARFEA_API_URL=` line and `systemctl restart clearfea-manager` (4.3) |
 | The Overview reports tries out of memory | A model was too large for its lane | Look at the job's peak memory in **Jobs and runs**; a model under its element limit should not run out of memory on a host of the size in 4.1, so report it as an issue |
+| No export in R2's `database-exports/` for last night | The trigger did not run (Cloudflare can miss a run for up to 15 minutes after a deploy changes the triggers), or the export failed | Look at **Trigger Events** → **View events** and the Worker's logs (7.8); the message says what failed. The earlier exports are kept, and the next night tries again |
 | The Overview reports repeated platform failures | Something on the host or in ClearFEA keeps failing jobs | Read the `job_failed` and `job_retried` events and the jobs' logs on the dashboard; if the host is the cause, pause the queue and restart the server by hand (4.4) |
 
 ## 9. Coding agents in a cloud environment
