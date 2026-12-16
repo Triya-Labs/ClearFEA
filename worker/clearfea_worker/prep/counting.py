@@ -318,9 +318,7 @@ def inverse_size_cubed(sizes: Any, volumes: Any) -> Any:
     return 6.0 * volumes * divided / base[:, 0] ** 3
 
 
-def weighted(
-    points: Any, triangles: Any, largest: float, rank: Any = None
-) -> tuple[float, float]:
+def weighted(points: Any, triangles: Any, largest: float, rank: Any = None) -> tuple[float, float]:
     """A body's integral of one over the element size cubed, the sizes those Gmsh gives the inside
     from its surface mesh (`node_sizes`, carried linearly over a tetrahedral mesh of the surface's
     nodes, `thinned` by their ``rank``), and the volume of the tetrahedra found inside it
