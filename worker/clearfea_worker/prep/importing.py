@@ -20,7 +20,13 @@ from pathlib import Path
 from typing import Any
 
 from ..geometry.importer import ImportFailure, ImportOutput, scaling_for
-from ..geometry.step_entities import Missing, incomplete_words, missing_entities
+from ..geometry.step_entities import (
+    Missing,
+    incomplete_words,
+    misplaced,
+    missing_entities,
+    wrong_kind_words,
+)
 from ..geometry.step_units import Detection, StepFormatError, detect_length_unit
 from ..spec.geometry_schema import HealingOptions, ImportResult, UnitReading
 from ..units import to_si
@@ -33,6 +39,9 @@ from .report import NO_HEALING, options_on
 GEOMETRY_WORKER = "mesh0_mesher.worker.geometry_worker"
 #: ClearFEA's child that checks the hand-over and writes ClearFEA's files.
 FINISH = "clearfea_worker.prep.finish"
+#: ClearFEA's child that looks, when the engine's child failed on a file at import, for a
+#: reference of the wrong kind in its bodies (M20.44, ADR-277).
+REFERENCES = "clearfea_worker.prep.references"
 #: Whether the engine's geometry job makes its own display mesh (``tess.m0b``). ClearFEA draws the
 #: model itself, in its own child, and never read that file; making it was most of an import's
 #: time on a part with small rounds and all of it on some that never finished (M20.34, ADR-264).
@@ -139,6 +148,9 @@ def _read_unit(
         missing = missing_entities(text)
         if missing:
             raise incomplete(missing)
+        wrong = misplaced(text)
+        if wrong:
+            raise ImportFailure("step_unreadable", wrong_kind_words(wrong))
     scaling = scaling_for(detection, confirmed_unit)
     unit = UnitReading(
         declared=detection.declared,
@@ -250,6 +262,20 @@ def run_engine(job_dir: Path, on_event: Events = _quiet, stopped=lambda: False) 
         raise _engine_failure(outcome)
     assert outcome.result is not None
     return outcome.result
+
+
+def file_at_fault(
+    job_dir: Path, fault: Exception, on_event: Events = _quiet, stopped=lambda: False
+) -> Exception:
+    """What a failed run of the engine's geometry worker at an import means, or a run that read
+    no solid, once ClearFEA's own child has looked at the file (M20.44, ADR-277): the file's
+    fault where a reference in what its bodies are made of or placed by is of the wrong kind,
+    which can end the engine's process, stop it with Gmsh's words, or leave a single body's file
+    with surfaces alone; else ``fault`` as it was. A failure of that child keeps ``fault``."""
+    outcome = child.run(REFERENCES, job_dir, on_event=on_event, stopped=stopped)
+    if outcome.succeeded and outcome.result is not None and outcome.result.get("found"):
+        return ImportFailure("step_unreadable", str(outcome.result["words"]))
+    return fault
 
 
 def run_finish(job_dir: Path, on_event: Events = _quiet, stopped=lambda: False) -> dict[str, Any]:
@@ -371,7 +397,11 @@ def import_geometry(
     A file is imported whole or not at all (M20.33, ADR-262): one that names entities it does
     not hold is refused before anything is read from it (`incomplete`), and one of whose solids
     the kernel could not read is refused rather than made without that body
-    (`finish.unread_words`).
+    (`finish.unread_words`). So is one in which a reference that a body is made of or placed by
+    is of the wrong kind (M20.44, ADR-277): a placement by its text, before anything is read
+    (`step_entities.misplaced`); anything else by OpenCASCADE's check of the file in ClearFEA's
+    finish, or, where the engine's child fails on the file or reads no solid, in a child of its
+    own (`file_at_fault`).
     """
     options = options or NO_HEALING
     detection, scaling, unit = _read_unit(step, confirmed_unit, whole=True)
@@ -391,10 +421,17 @@ def import_geometry(
         encoding="utf-8",
     )
     clearfea_input = (job_dir / CLEARFEA_INPUT).read_text(encoding="utf-8")
-    result = run_engine(job_dir, on_event, stopped)
+    try:
+        result = run_engine(job_dir, on_event, stopped)
+    except PlatformFault as fault:
+        raise file_at_fault(job_dir, fault, on_event, stopped) from fault
     stats = result.get("stats") or {}
     if not stats.get("bodies"):
-        raise no_solids(options, faces=int(stats.get("faces") or 0))
+        # A damaged reference can leave the file's one solid unread: the file's damage is named
+        # where it is one, not an open sheet (second reading of ADR-277).
+        raise file_at_fault(
+            job_dir, no_solids(options, faces=int(stats.get("faces") or 0)), on_event, stopped
+        )
     summary = None
     if imprint:
         record = dict(NOTHING_TO_IMPRINT)
