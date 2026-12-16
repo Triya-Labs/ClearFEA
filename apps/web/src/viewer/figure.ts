@@ -13,7 +13,7 @@ export const FIGURE_HEIGHT = 1000;
 
 const FONT = "Helvetica, Arial, sans-serif";
 const TEXT = "#212529";
-const MARKER_COLOURS = { min: "#1864ab", max: "#c92a2a", probe: "#212529" } as const;
+const MARKER_COLOURS = { min: "#1864ab", max: "#c92a2a", probe: "#212529", path: "#d6336c" } as const;
 const AXIS_COLOURS = ["#c92a2a", "#2b8a3e", "#1864ab"] as const;
 
 /** Draws the snapshot with its legend (for a result plot), markers and axes on a new canvas.

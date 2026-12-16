@@ -850,3 +850,32 @@ export async function failQueuedJob(
     .first<JobRow>();
   return row === null ? null : toJob(row);
 }
+
+/**
+ * The statements that end the jobs an account queued, for the batch that begins the account's
+ * deletion (M24.4, ADR-278; db/accounts.ts), each run only while the account's deletion has begun
+ * (`deleted_at`, written earlier in that batch), so that nothing changes when the user cancelled
+ * meanwhile. A job still queued ends at once as cancelled, counting nothing, as a run's job
+ * cancelled before the solver started does (`cancelRun`, db/runs.ts); one a worker holds is asked
+ * to stop, and the time it used counts when it reports. The server's own question: no user acts.
+ */
+export function endAccountJobsStatements(db: D1Database, userId: string): D1PreparedStatement[] {
+  const begun = "EXISTS (SELECT 1 FROM users WHERE id = ?1 AND deleted_at IS NOT NULL)";
+  return [
+    db
+      .prepare(
+        `UPDATE jobs
+            SET status = 'cancelled', stop_requested = 'cancelled', stop_requested_at = ${NOW},
+                finished_at = ${NOW}, billable_ms = 0,
+                billed_seconds = CASE WHEN machine_size IS NULL THEN NULL ELSE 0 END
+          WHERE owner_id = ?1 AND status = 'queued' AND ${begun}`,
+      )
+      .bind(userId),
+    db
+      .prepare(
+        `UPDATE jobs SET stop_requested = 'cancelled', stop_requested_at = ${NOW}
+          WHERE owner_id = ?1 AND status IN ('claimed', 'running') AND stop_requested IS NULL AND ${begun}`,
+      )
+      .bind(userId),
+  ];
+}

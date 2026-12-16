@@ -88,6 +88,8 @@ vi.mock("../src/viewer/ModelView", () => ({
     }
     showHover() {}
     setMarkers() {}
+    setPathLine() {}
+    setPointPicking() {}
     setArrows(arrows: { direction: number[] }[]) {
       scene.arrows.push(arrows.map((a) => a.direction));
     }

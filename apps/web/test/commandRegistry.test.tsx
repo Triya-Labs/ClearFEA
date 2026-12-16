@@ -155,7 +155,7 @@ const CATALOGUE: readonly (readonly [
   ["results.safety", "results", "Results", "Query", "Safety factor", 1, null, null, "built"],
   ["results.linearize", "results", "Results", "Query", "Linearize", 2, null, null, "greyed"],
   ["results.contact", "results", "Results", "Query", "Contact results", 1, null, "first nonlinear slice", "greyed"],
-  ["results.path", "results", "Results", "Plots", "Path plot", 2, null, null, "greyed"],
+  ["results.path", "results", "Results", "Plots", "Path plot", 2, null, null, "built"],
   ["results.xy", "results", "Results", "Plots", "XY plot", 2, 4, null, "greyed"],
   ["results.view.cut", "results", "Results", "View", "Cut plane", 1, null, null, "built"],
   ["results.iso", "results", "Results", "View", "Iso-surface", 1, null, null, "built"],
@@ -440,6 +440,7 @@ describe("the command registry in the four workspaces", () => {
     "connections.redetect", // M20.13b
     "connections.swap", // M20.27
     "mesh.export", // M20.10h
+    "results.path", // M21.5
   ];
 
   it("holds each command the ribbon had before the workspaces exactly once, under the name SPEC 13.3 gives it", () => {

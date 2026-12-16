@@ -135,6 +135,8 @@ const COLOURS = {
   plane: new Color("#2563eb"),
   /** The measure line and its ends (M20.10e): orange, apart from the selection's blues. */
   measure: new Color("#e8590c"),
+  /** A path plot's path and its points (M21.5): magenta, apart from every band colour. */
+  path: new Color("#d6336c"),
 };
 
 /** A surface drawn inside the model (M17.3): positions as drawn, undeformed positions the cut
@@ -242,11 +244,31 @@ export type ModelViewEvents = {
   onMenu?: (menu: ViewerMenu) => void;
   /** While the model shows results, the surface was clicked: the vertex nearest the click. */
   onProbe?: (vertex: number) => void;
+  /**
+   * While points are picked on results (setPointPicking, M21.5), the surface or the cut plane's
+   * section was clicked: the triangle's three vertices there and the click's weights on them.
+   */
+  onPoint?: (point: PickedPoint) => void;
+};
+
+/** A point clicked on the model or on the cut plane's section: where it lies in a triangle of
+ * either, so the caller can place it on the undeformed shape whatever shape is drawn. */
+export type PickedPoint = {
+  on: "surface" | "section";
+  corners: readonly [number, number, number];
+  weights: readonly [number, number, number];
 };
 
 /** A labelled point on the model: the smallest or largest value, or a probe (M3.3). The vertex
- * is the model's, or with `onSection` the cut plane section's (M3.4). */
-export type Marker = { vertex: number; kind: "min" | "max" | "probe"; text: string; onSection?: boolean };
+ * is the model's, or with `onSection` the cut plane section's (M3.4). A path plot's point (M21.5)
+ * is placed at `position` instead, on the shape drawn, and shown wherever it lies. */
+export type Marker = {
+  vertex: number;
+  kind: "min" | "max" | "probe" | "path";
+  text: string;
+  onSection?: boolean;
+  position?: readonly [number, number, number];
+};
 
 /** What a cut plane shows (M3.4): the plane, on the undeformed shape, and the section drawn
  * where it cuts the model, coloured like the model by band coordinates. */
@@ -368,6 +390,10 @@ export class ModelView {
   private arrows: Group[] = [];
   /** The measure line between two picked entities (M20.10e), or null. */
   private measureLine: Group | null = null;
+  /** A path plot's path (M21.5), or null. */
+  private pathLine: Group | null = null;
+  /** Whether a click on results places a path point (M21.5) rather than a probe. */
+  private pointPicking = false;
   /** Each face's own colour, its body's (M20.10e); a face not listed is drawn grey. */
   private faceColours = new Map<number, Color>();
   /** Selected faces drawn in a colour of their own in place of the selection's (M20.13b). */
@@ -968,6 +994,48 @@ export class ModelView {
   }
 
   /**
+   * Draws a path plot's path (M21.5, ADR-285) through `line` (x, y, z of each sample, on the
+   * shape drawn), with a dot at each of `points`, in front of the model, since a path runs
+   * inside it; null takes it away. setMesh clears it.
+   */
+  setPathLine(line: Float32Array | null, points: Float32Array | null): void {
+    this.clearPathLine();
+    if (line !== null && line.length >= 6) {
+      const pairs = new Float32Array(2 * (line.length - 3));
+      for (let k = 0; k + 1 < line.length / 3; k++) {
+        pairs.set(line.subarray(3 * k, 3 * k + 6), 6 * k);
+      }
+      const geometry = new LineSegmentsGeometry();
+      geometry.setPositions(pairs);
+      const material = this.edgeMaterial(3, false);
+      material.color = COLOURS.path.clone();
+      material.depthTest = false;
+      const group = new Group();
+      group.add(new LineSegments2(geometry, material));
+      if (points !== null && points.length > 0) {
+        const dots = new BufferGeometry();
+        dots.setAttribute("position", new BufferAttribute(points, 3));
+        group.add(new Points(dots, new PointsMaterial({ size: 9, sizeAttenuation: false, color: COLOURS.path, depthTest: false })));
+      }
+      group.traverse((part) => {
+        part.renderOrder = 11;
+      });
+      this.scene.add(group);
+      this.pathLine = group;
+    }
+    this.requestRender();
+  }
+
+  /**
+   * Whether a click on results places a path point (onPoint) instead of a probe (M21.5); the
+   * pointer is a cross hair meanwhile. Kept across setMesh.
+   */
+  setPointPicking(on: boolean): void {
+    this.pointPicking = on;
+    this.renderer.domElement.style.cursor = on ? "crosshair" : "";
+  }
+
+  /**
    * Draws the plane of Split by plane (M20.10c, SPEC 3.8 rule 4): a see-through square on it around
    * the model, with a line along its normal from where the plane meets the model's centre, the side
    * a split keeps as "positive"; null takes it away. Unlike the cut plane it hides nothing.
@@ -1405,6 +1473,18 @@ export class ModelView {
     this.measureLine = null;
   }
 
+  private clearPathLine(): void {
+    if (this.pathLine === null) return;
+    this.scene.remove(this.pathLine);
+    for (const part of this.pathLine.children) {
+      if (part instanceof LineSegments2 || part instanceof Points) {
+        part.geometry.dispose();
+        (part.material as Material).dispose();
+      }
+    }
+    this.pathLine = null;
+  }
+
   private clearSplitPlane(): void {
     if (this.splitPlane === null) return;
     this.scene.remove(this.splitPlane);
@@ -1432,6 +1512,7 @@ export class ModelView {
   private clearModel(): void {
     this.clearArrows();
     this.clearMeasureLine();
+    this.clearPathLine();
     this.clearSplitPlane();
     this.clearRegion();
     this.clearEdges();
@@ -1463,7 +1544,7 @@ export class ModelView {
     this.renderer.setSize(width, height);
     // Wide lines are sized in pixels of the canvas.
     for (const lines of [this.edgeLines, this.pickedEdgeLines]) lines?.material.resolution.set(width, height);
-    for (const part of this.measureLine?.children ?? []) {
+    for (const part of [...(this.measureLine?.children ?? []), ...(this.pathLine?.children ?? [])]) {
       if (part instanceof LineSegments2) part.material.resolution.set(width, height);
     }
     this.camera.aspect = width / height;
@@ -1523,6 +1604,11 @@ export class ModelView {
   /** Where a marker's vertex is drawn now, in CSS pixels from the top left, or null when it is
    * cut away, on a hidden body or behind the camera. */
   private markerAt(marker: Marker): { x: number; y: number } | null {
+    if (marker.position !== undefined) {
+      const placed = new Vector3(...marker.position).project(this.camera);
+      if (placed.z > 1) return null;
+      return { x: ((placed.x + 1) / 2) * this.container.clientWidth, y: ((1 - placed.y) / 2) * this.container.clientHeight };
+    }
     const from = (marker.onSection ? this.section : this.surface)?.geometry.getAttribute("position");
     const r = this.reference;
     // A marker on a part the cut plane or a hidden body hides is hidden with it.
@@ -1826,6 +1912,11 @@ export class ModelView {
       return;
     }
     if (!this.picking) {
+      if (this.pointPicking) {
+        const point = this.pointAt(event);
+        if (point !== null) this.events.onPoint?.(point);
+        return;
+      }
       const vertex = this.vertexAt(event);
       if (vertex !== null) this.events.onProbe?.(vertex);
       return;
@@ -1834,6 +1925,17 @@ export class ModelView {
     this.setHovered(tag);
     if (tag !== null) this.events.onPick(tag, change);
   };
+
+  /** The point under the pointer on the surface or, in front of it, the cut plane's section (M21.5). */
+  private pointAt(event: PointerEvent): PickedPoint | null {
+    const hit = this.surfaceHit(event);
+    const section = hit === undefined && this.section ? this.raycaster.intersectObject(this.section, false)[0] : undefined;
+    const found = hit ?? section;
+    if (!found?.face || !found.barycoord) return null;
+    const { a, b, c } = found.face;
+    const w = found.barycoord;
+    return { on: hit !== undefined ? "surface" : "section", corners: [a, b, c], weights: [w.x, w.y, w.z] };
+  }
 
   /** The vertex of the drawn surface nearest the point under the pointer, or null. */
   private vertexAt(event: PointerEvent): number | null {

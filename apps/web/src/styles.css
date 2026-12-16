@@ -286,6 +286,38 @@ button:disabled {
   opacity: 0.65;
 }
 
+/* A download offered as a link, so the browser saves it as it arrives (M24.4), drawn as a button. */
+.button-link {
+  display: inline-block;
+  padding: 5px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--pane);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.button-link:hover {
+  background: var(--row-hover);
+  border-color: var(--muted);
+}
+
+.button-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+/* A button that starts what cannot be taken back once its time is over: the account's deletion (M24.4). */
+button.danger-button {
+  color: var(--error);
+  border-color: var(--error);
+}
+
+button.danger-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+  border-color: var(--error);
+}
+
 .setup-panel > button {
   align-self: flex-start;
   background: var(--accent);
@@ -3868,6 +3900,24 @@ details > summary {
   border-top: 1px solid var(--border);
 }
 
+/* The account set to be deleted (M24.4): the notice at the top, the section at the bottom. */
+.profile-deletion-notice {
+  margin: 0 0 12px;
+}
+
+.profile-deletion {
+  display: grid;
+  gap: 8px;
+  max-width: 640px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--error);
+  background: color-mix(in srgb, var(--error) 6%, transparent);
+}
+
+.profile-deletion p {
+  margin: 0;
+}
+
 /* The legend's range and the statistics of the quantity drawn (M17.1). */
 .viewer-legend-range {
   display: grid;
@@ -3980,6 +4030,149 @@ details > summary {
 
 .viewer-value-field input[type="text"] {
   width: 110px;
+}
+
+/* The path plot (M21.5): the path's points as a small table, the graph, the values at the points.
+   While it is open the panels stop above the probes' bar, which would cover the graph. */
+.viewer-path {
+  max-width: 340px;
+}
+
+.viewer-panels:has(.viewer-path) {
+  max-height: calc(100% - 216px);
+}
+
+.viewer-path-points {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-path-points th,
+.viewer-path-points td {
+  padding: 1px 4px 1px 0;
+  text-align: left;
+  font-weight: normal;
+}
+
+.viewer-path-points thead th {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.viewer-path-points tbody th {
+  font-weight: 650;
+  color: #d6336c;
+}
+
+.viewer-path-points input {
+  width: 72px;
+  text-align: right;
+}
+
+.viewer-path-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.viewer-path-buttons button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.viewer-path-buttons button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.viewer-path-samples {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.viewer-path-samples input {
+  width: 72px;
+  text-align: right;
+}
+
+.viewer-path-values {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0;
+}
+
+.viewer-path-values > div {
+  display: contents;
+}
+
+.viewer-path-values dt {
+  color: var(--muted);
+}
+
+.viewer-path-values dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.path-graph {
+  margin: 0;
+}
+
+.path-graph svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.path-graph-axis {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.path-graph-point {
+  stroke: #d6336c;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.7;
+}
+
+.path-graph-name {
+  fill: #d6336c;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.path-graph-tick {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.path-graph-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.path-graph-dot {
+  fill: var(--accent);
+  stroke: var(--pane);
+  stroke-width: 2;
+}
+
+.path-graph-hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+.viewer-marker-path::before,
+.viewer-marker-path span {
+  background: #d6336c;
 }
 
 /* Loading skeletons, empty states and toasts (M17.4, ADR-144), shared by every page. */
