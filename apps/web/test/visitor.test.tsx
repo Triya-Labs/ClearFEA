@@ -39,6 +39,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     setEdgeSelection() {}
     setMarkers() {}
     setPathLine() {}
+    setClassificationLines() {}
     setPointPicking() {}
     setArrows() {}
     setBands() {}

@@ -4,14 +4,27 @@
 // the saved report options, stores them on the run, and shows what is stored. Word and PDF report
 // (M7.3, ADR-077; M7.4, ADR-078): draws the figures again, so they follow the saved options, then
 // asks the worker to make the report and offers its Word file and PDF for download once made.
+// With the linearisation section on (M21.1, ADR-286), the simulation's classification lines are
+// read on the run in the browser and sent with the request, and their graphs stored as figures.
 
-import type { JobWait, ReportFigure, ReportOptions, RunReport, RunView, SavedView } from "@clearfea/spec";
+import type {
+  ClassificationLine,
+  CoordinateSystem,
+  JobWait,
+  ReportFigure,
+  ReportOptions,
+  ReportRequest,
+  RunReport,
+  RunView,
+  SavedView,
+} from "@clearfea/spec";
 import { useEffect, useState } from "react";
-import { figurePath, listFigures } from "../api/figures";
+import { clearFigures, figurePath, listFigures } from "../api/figures";
 import { fetchRunReport, followRunReport, makeRunReport, reportFilePath } from "../api/reports";
 import { MachineStartNote } from "../jobs/MachineStartNote";
 import { usePolling, waitChanged } from "../jobs/usePolling";
 import { captureFigures, planFigures } from "../report/figures";
+import { reportLines } from "../report/lines";
 import { resultUnits } from "./displayUnits";
 import { Loading } from "../ui/Loading";
 
@@ -22,6 +35,14 @@ type Capture =
   | { kind: "drawing"; done: number; total: number }
   | { kind: "done"; count: number; problems: string[] }
   | { kind: "failed"; problem: string };
+
+/** Reading the classification lines for the report. */
+type Linearising = { kind: "idle" } | { kind: "reading"; count: number } | { kind: "done"; count: number; problems: string[] };
+
+/** The setup's classification lines and the coordinate systems their frames may name. */
+export type ReportSetupLines = { lines: readonly ClassificationLine[]; systems: readonly CoordinateSystem[] };
+
+const NO_LINES: ReportSetupLines = { lines: [], systems: [] };
 
 type Report = { kind: "loading" } | { kind: "failed"; problem: string } | { kind: "ok"; report: RunReport | null };
 
@@ -35,6 +56,7 @@ export function ReportFigures({
   options,
   views,
   unsaved,
+  lines = NO_LINES,
   onSignedOut,
 }: {
   /** The simulation's latest run; figures are drawn from it once it has succeeded. */
@@ -46,6 +68,8 @@ export function ReportFigures({
   views: SavedView[] | null;
   /** Whether the options shown differ from the saved ones. */
   unsaved: boolean;
+  /** The saved setup's classification lines, read on the run when the report prints them. */
+  lines?: ReportSetupLines;
   onSignedOut: (problem: string) => void;
 }) {
   const solved = run?.status === "succeeded" ? run : null;
@@ -55,6 +79,7 @@ export function ReportFigures({
   const [report, setReport] = useState<Report>({ kind: "loading" });
   const [asking, setAsking] = useState(false);
   const [wait, setWait] = useState<JobWait | null>(null);
+  const [linearising, setLinearising] = useState<Linearising>({ kind: "idle" });
 
   useEffect(() => {
     if (runId === null) return;
@@ -62,6 +87,7 @@ export function ReportFigures({
     setStored({ kind: "loading" });
     setCapture({ kind: "idle" });
     setReport({ kind: "loading" });
+    setLinearising({ kind: "idle" });
     listFigures(runId).then((result) => {
       if (!current) return;
       if (result.kind === "ok") return setStored({ kind: "ok", figures: result.value });
@@ -141,13 +167,53 @@ export function ReportFigures({
     return true;
   }
 
-  /** Draws the figures again, so they follow the saved options, then asks for the report. */
+  /** Reads the classification lines on the run and stores their graphs, for a report that prints
+   * the linearisation section; null when it stopped (signed out), else the request's body. */
+  async function linearise(position: number): Promise<ReportRequest | undefined | null> {
+    if (solved === null || geometryId === null) return null;
+    if (!options.sections.includes("linearisation") || lines.lines.length === 0) return undefined;
+    setLinearising({ kind: "reading", count: lines.lines.length });
+    const outcome = await reportLines({
+      run: solved,
+      geometryId,
+      lines: lines.lines,
+      systems: lines.systems,
+      units: resultUnits(options.unitSystem, {}),
+      position,
+    });
+    if (outcome.kind === "signedOut") {
+      setLinearising({ kind: "idle" });
+      onSignedOut(outcome.problem);
+      return null;
+    }
+    setLinearising({ kind: "done", count: outcome.lines.length, problems: outcome.problems });
+    if (outcome.figures.length > 0) {
+      const ids = new Set(outcome.figures.map((f) => `${f.kind}/${f.item}`));
+      setStored((now) =>
+        now.kind === "ok" ? { kind: "ok", figures: [...now.figures.filter((f) => !ids.has(`${f.kind}/${f.item}`)), ...outcome.figures] } : now,
+      );
+    }
+    return { lines: outcome.lines };
+  }
+
+  /** Draws the figures again, so they follow the saved options, reads the classification lines,
+   * then asks for the report. */
   async function make() {
     if (solved === null) return;
     setAsking(true);
-    const drawn = planned === null || planned.length === 0 ? true : await draw();
+    const plannedCount = planned?.length ?? 0;
+    const drawn = plannedCount === 0 ? true : await draw();
     if (!drawn) return setAsking(false);
-    const result = await makeRunReport(solved.id);
+    // Drawing starts by clearing the stored figures; without figures to draw, the line graphs of
+    // an earlier report are cleared here, so that a line not read now prints no old graph.
+    if (plannedCount === 0 && options.sections.includes("linearisation") && lines.lines.length > 0) {
+      const cleared = await clearFigures(solved.id);
+      if (cleared.kind === "signedOut") return onSignedOut(cleared.problem);
+      if (cleared.kind === "ok") setStored({ kind: "ok", figures: cleared.value });
+    }
+    const request = await linearise(plannedCount);
+    if (request === null) return setAsking(false);
+    const result = await makeRunReport(solved.id, request);
     setAsking(false);
     if (result.kind === "ok") return setReport({ kind: "ok", report: result.value });
     if (result.kind === "signedOut") return onSignedOut(result.problem);
@@ -234,7 +300,29 @@ export function ReportFigures({
         </button>
       </div>
       {unsaved && <span className="field-hint">Save the report options first: the report follows the saved ones.</span>}
-      {asking && !drawing && <span className="field-hint" role="status">Asking for the report…</span>}
+      {linearising.kind === "reading" && (
+        <span className="field-hint" role="status">
+          {linearising.count === 1 ? "Linearising the classification line…" : `Linearising the ${linearising.count} classification lines…`}
+        </span>
+      )}
+      {linearising.kind === "done" && (
+        <span className="field-hint" role="status">
+          {linearising.count === 1
+            ? "Read the classification line on the run for the report's linearisation tables."
+            : `Read the ${linearising.count} classification lines on the run for the report's linearisation tables.`}
+        </span>
+      )}
+      {linearising.kind === "done" && linearising.problems.length > 0 && (
+        <div className="form-problem" role="alert">
+          {linearising.problems.length === 1 ? "One line's graph is not in the report:" : "Some lines' graphs are not in the report:"}
+          <ul>
+            {linearising.problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {asking && !drawing && linearising.kind !== "reading" && <span className="field-hint" role="status">Asking for the report…</span>}
       {latest?.status === "queued" && <span className="field-hint" role="status">The report is waiting for the worker…</span>}
       <MachineStartNote wait={latest?.status === "queued" ? wait : null} />
       {latest?.status === "making" && <span className="field-hint" role="status">Making the report…</span>}

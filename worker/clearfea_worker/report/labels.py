@@ -53,5 +53,6 @@ SECTION_TITLES: dict[str, str] = {
     "results": "Result plots",
     "reactions": "Reaction and balance check",
     "extremes": "Minimum and maximum tables",
+    "linearisation": "Linearisation tables",
     "warnings": "Run warnings",
 }

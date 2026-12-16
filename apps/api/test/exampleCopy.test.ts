@@ -10,6 +10,7 @@
 // the loader's own report.
 import {
   chosenMeshId,
+  type ClassificationLine,
   defaultReportOptions,
   type ExampleLoadRequest,
   type SimulationSpec,
@@ -21,7 +22,7 @@ import {
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { meshSettingsHash } from "../src/db/meshes";
 import { SYSTEM_ACCOUNT_ID } from "../src/db/policy";
 import { SPACE_OWNED_TABLES } from "../src/db/spaces";
@@ -616,6 +617,44 @@ describe("a copy that fails partway", () => {
     expect(puts).toBe(0);
     expect(await projects()).toBe((before.count ?? 0) + 1);
     expect(await keysOf(aliceId)).toEqual(before.keys);
+  });
+});
+
+describe("the example's classification lines (M21.1, ADR-286)", () => {
+  const line = (id: string, coordinateSystem: string | null): ClassificationLine => ({
+    id,
+    name: `Wall ${id}`,
+    start: { x: { value: 40, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 2.5, unit: "mm" } },
+    end: { x: { value: 40, unit: "mm" }, y: { value: 10, unit: "mm" }, z: { value: 2.5, unit: "mm" } },
+    samples: 47,
+    method: "asme",
+    coordinateSystem,
+    membrane: "PL",
+    bending: "Q",
+    peak: null,
+    allowable: { value: 138, unit: "MPa" },
+    yieldStrength: null,
+  });
+
+  beforeAll(async () => {
+    // Lines added to the example's simulation after its run was stored, as a load of a definition
+    // with lines writes them: the run's frozen spec has none.
+    const spec = { ...example.spec, classificationLines: [line("kept", null), line("left-out", "a-system-the-run-has-not")] };
+    await env.DB.prepare("UPDATE simulations SET spec = ? WHERE id = ?").bind(JSON.stringify(spec), example.simulationId).run();
+  });
+
+  afterAll(async () => {
+    await env.DB.prepare("UPDATE simulations SET spec = ? WHERE id = ?").bind(JSON.stringify(example.spec), example.simulationId).run();
+  });
+
+  it("are the copy's setup's, while its run's frozen spec has none; a line naming a system the run lacks is left out", async () => {
+    const mine = await copied(bob);
+    const { simulation } = await json<{ simulation: { spec: SimulationSpec } }>(await call("GET", `/api/simulations/${mine.simulationId}`, { cookie: bob }));
+    expect(simulation.spec.classificationLines).toEqual([line("kept", null)]);
+    const { classificationLines: _lines, ...rest } = simulation.spec;
+    const { run } = await json<{ run: { spec: SimulationSpec } }>(await call("GET", `/api/runs/${mine.runId}`, { cookie: bob }));
+    expect(run.spec.classificationLines).toBeUndefined();
+    expect(run.spec).toEqual(rest);
   });
 });
 

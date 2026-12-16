@@ -459,6 +459,31 @@ const PATH_PLOT: ResultCommand = {
 };
 
 /**
+ * Linearize (SPEC 11.4; M21.1, ADR-286), L2 in 13.3: the stress along the setup's classification
+ * lines through a wall, as membrane, bending and peak, with ratios to limits the user enters. A
+ * modal run's mode shapes and a steady-state thermal run have no stress to linearise.
+ */
+const LINEARIZE: ResultCommand = {
+  kind: "action",
+  ...PLACE,
+  level: 2,
+  id: "results.linearize",
+  name: "Linearize",
+  tooltip: "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter",
+  icon: ChartLine,
+  group: "Query",
+  state: ({ panels, run }) => {
+    const none = isModalRun(run) || isThermalRun(run);
+    return {
+      pressed: panels.has("linearise"),
+      disabled: none,
+      tooltip: none ? "Linearize reads the stress of a static or thermal stress run; this run has none." : undefined,
+    };
+  },
+  run: ({ toggle }) => toggle("linearise"),
+};
+
+/**
  * What follows a command of the run shown in the Results workspace, in the order of SPEC 13.3:
  * the doors to the run's and the report's panels, which need no run with results, and the
  * greyed entries (M19.2b, ADR-178).
@@ -469,7 +494,7 @@ const AFTER: Readonly<Record<string, readonly RegistryEntry[]>> = {
   ],
   "results.statistics": [RESULT_DOORS.reactions],
   "results.safety": [
-    notYet(QUERY, { id: "results.linearize", name: "Linearize", icon: ChartLine, level: 2 }),
+    LINEARIZE,
     planned(QUERY, { id: "results.contact", name: "Contact results", icon: Combine, block: "first nonlinear slice" }),
     PATH_PLOT,
     notYet(PLOTS, { id: "results.xy", name: "XY plot", icon: ChartSpline, level: 2, cut: 4 }),

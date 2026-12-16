@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { facetNote, momentNote } from "../src/layout/InspectPanels";
 import { type SizeUnits, short } from "../src/units/sizes";
-import { emptySimulationSpec, type GeometryView, type RunView, type ViewLegend } from "@clearfea/spec";
+import { type ClassificationLine, emptySimulationSpec, type GeometryView, type RunView, type ViewLegend } from "@clearfea/spec";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -75,6 +75,8 @@ type Recorded = {
   /** Each setPathLine call, and each setPointPicking call (M21.5). */
   pathLines: { line: Float32Array | null; points: Float32Array | null }[];
   pointPicking: boolean[];
+  /** Each setClassificationLines call (M21.1). */
+  classificationLines: { lines: Float32Array | null; chosen: number | null }[];
   disposed: boolean;
 };
 
@@ -85,7 +87,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     record: Recorded;
     constructor(_host: HTMLElement, events: ModelViewEvents) {
       if (scene.failToStart) throw new Error("no WebGL");
-      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], fits: 0, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], measureLines: [], faceColours: [], pathLines: [], pointPicking: [], disposed: false };
+      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], fits: 0, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], measureLines: [], faceColours: [], pathLines: [], pointPicking: [], classificationLines: [], disposed: false };
       scene.instances.push(this.record);
     }
     setMesh(mesh: DisplayMesh, _edges?: string, _keep?: boolean, bands?: Float32Array) {
@@ -140,6 +142,9 @@ vi.mock("../src/viewer/ModelView", () => ({
     }
     setPointPicking(on: boolean) {
       this.record.pointPicking.push(on);
+    }
+    setClassificationLines(lines: Float32Array | null, chosen: number | null) {
+      this.record.classificationLines.push({ lines, chosen });
     }
     // A recolouring counts as the latest bands drawn.
     setBands(bands: Float32Array) {
@@ -1004,6 +1009,208 @@ describe("inside the model: iso-surface and threshold (M17.3), path plot (M21.5)
     await vi.waitFor(() => expect(atPoints(panel).slice(0, 2)).toEqual(["At A0 MPa", "At B20 MPa"]));
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(screen.queryByLabelText("x of A")).toBeNull();
+  });
+});
+
+describe("Linearize (M21.1)", () => {
+  /**
+   * The 1 m cube with a stress made to be linearised along x through it: σyy = 100 MPa + 200 MPa per
+   * metre of (x − 0.5), every other component zero. Along a line in x the automatic frame takes
+   * the meridional axis z from global y (square to the line, the first of the tie), so the line's σz
+   * holds it: membrane 100 MPa, bending ±100 MPa, peak none. The trapezoid rule SPEC 11.4 gives
+   * (half-weight ends) reads a linear field's bending 2/(n − 1)² high: 100.09 MPa at 47 points.
+   */
+  function serveStressCube() {
+    const cube = boxMesh(2);
+    const view0 = new DataView(cube);
+    const nodes = view0.getUint32(12, true);
+    const x = (n: number) => view0.getFloat64(32 + n * 24, true);
+    serve({
+      ...results,
+      "/api/runs/r1/mesh": { status: 200, bytes: cube },
+      "/api/runs/r1/nodes?field=displacement": {
+        status: 200,
+        bytes: encodeFields(nodes, [{ name: "displacement", kind: "length", components: 3, values: new Array(nodes * 3).fill(0) }]),
+      },
+      "/api/runs/r1/nodes?field=vonMises": {
+        status: 200,
+        bytes: encodeFields(nodes, [{ name: "vonMises", kind: "pressure", components: 1, values: new Array(nodes).fill(0) }]),
+      },
+      "/api/runs/r1/nodes?field=stress": {
+        status: 200,
+        bytes: encodeFields(nodes, [
+          {
+            name: "stress",
+            kind: "pressure",
+            components: 6,
+            values: Array.from({ length: nodes }, (_, n) => [0, 100e6 + 200e6 * (x(n) - 0.5), 0, 0, 0, 0]).flat(),
+          },
+        ]),
+      },
+    });
+  }
+
+  const at = (x: number, y: number, z: number) => ({
+    x: { value: x, unit: "mm" },
+    y: { value: y, unit: "mm" },
+    z: { value: z, unit: "mm" },
+  });
+
+  function LineHarness({ initial, readOnly = false, stored }: { initial: ClassificationLine[]; readOnly?: boolean; stored?: () => void }) {
+    const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
+    const [open, setOpen] = useState<ReadonlySet<ResultPanel>>(new Set(["linearise"]));
+    const [lines, setLines] = useState<ClassificationLine[]>(initial);
+    return (
+      <>
+        <span data-testid="lines">{JSON.stringify(lines)}</span>
+        <Viewer
+          geometry={geometry()}
+          result={{ run: succeeded, quantity: "vonMises", deformation: "auto", units: UNITS, mode: 1, animate: false }}
+          selection={selection}
+          onSelectionChange={setSelection}
+          resultPanels={open}
+          onResultPanelsChange={setOpen}
+          onSignedOut={() => {}}
+          lines={{
+            lines,
+            systems: [],
+            onChange: setLines,
+            onStore: () => stored?.(),
+            readOnly,
+            next: () => ({ id: `line-${lines.length + 1}`, name: `Line ${lines.length + 1}` }),
+          }}
+        />
+      </>
+    );
+  }
+
+  const line: ClassificationLine = {
+    id: "line-1",
+    name: "Across",
+    start: at(0, 500, 500),
+    end: at(1000, 500, 500),
+    samples: 47,
+    method: "asme",
+    coordinateSystem: null,
+    membrane: "PL",
+    bending: "Q",
+    peak: null,
+    allowable: { value: 100, unit: "MPa" },
+    yieldStrength: null,
+  };
+
+  /** The table's row by its label: the eight values as written. */
+  const row = (panel: HTMLElement, label: string) =>
+    [...(within(panel).getByRole("rowheader", { name: label }).parentElement?.querySelectorAll("td") ?? [])].map((c) => c.textContent);
+
+  it("linearises the stress along a line of the setup, with its frame, ratios and graph", async () => {
+    serveStressCube();
+    const saved: Blob[] = [];
+    const createObjectURL = (blob: Blob) => {
+      saved.push(blob);
+      return "blob:line";
+    };
+    vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL: () => {} });
+    render(<LineHarness initial={[line]} />);
+    const panel = await screen.findByLabelText("Linearize");
+    await vi.waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("47 points over 1000 mm."));
+    // σx, σy, σz, τxy, τyz, τzx, von Mises, Tresca, in MPa.
+    expect(row(panel, "Membrane")).toEqual(["0", "0", "100", "0", "0", "0", "100", "100"]);
+    expect(row(panel, "Bending, end")).toEqual(["0", "0", "100.1", "0", "0", "0", "100.1", "100.1"]);
+    expect(row(panel, "Membrane + bending, start")).toEqual(["0", "0", "-0.09452", "0", "0", "0", "0.09452", "0.09452"]);
+    expect(row(panel, "Membrane + bending, end")).toEqual(["0", "0", "200.1", "0", "0", "0", "200.1", "200.1"]);
+    expect(row(panel, "Peak, end")).toEqual(["0", "0", "-0.09452", "0", "0", "0", "0.09452", "0.09452"]);
+    expect(row(panel, "Total, middle")).toEqual(["0", "0", "100", "0", "0", "0", "100", "100"]);
+    // The frame, printed with the table: x along the line, z (meridional) global y.
+    const frame = within(panel).getByLabelText("The line's frame").textContent;
+    expect(frame).toContain("FrameAutomatic");
+    expect(frame).toContain("x, through(1, 0, 0)");
+    expect(frame).toContain("y, hoop(0, 0, -1)");
+    expect(frame).toContain("z, meridional(0, 1, 0)");
+    // PL against 1.5S and PL + Pb + Q against SPS = 3S (no Sy entered), as ratios.
+    const ratios = within(panel).getByLabelText("Ratios to the reference limits entered");
+    expect([...ratios.querySelectorAll("tbody tr")].map((r) => r.textContent)).toEqual([
+      "PL1001.5S = 1500.67",
+      "PL + Pb + Q200.1SPS = 3S = 3000.67",
+    ]);
+    expect(panel.textContent).toContain("Reference limits entered by the user; classification is the engineer's responsibility.");
+    expect(panel.textContent).not.toMatch(/pass|fail|complian|acceptable|\bOK\b/i);
+    // The line drawn, chosen.
+    const view = scene.instances[0];
+    await vi.waitFor(() => expect(view?.classificationLines.at(-1)?.chosen).toBe(0));
+    expect([...(view?.classificationLines.at(-1)?.lines ?? [])]).toEqual([0, 0.5, 0.5, 1, 0.5, 0.5]);
+    // The graph of the column chosen, and the CSV.
+    fireEvent.change(within(panel).getByLabelText("Column the graph shows"), { target: { value: "zz" } });
+    expect(within(panel).getByRole("img").getAttribute("aria-label")).toBe(
+      "Graph of σz along the line: total, membrane plus bending and membrane over 1000 mm.",
+    );
+    fireEvent.click(within(panel).getByRole("button", { name: /Save CSV/ }));
+    const csv = (await saved[0]?.text())?.split("\r\n") ?? [];
+    expect(csv.slice(0, 3)).toEqual(["Classification line,Across", "Method,ASME VIII-2 Annex 5-A", "Sampling,47 points. Stress interpolated along the line from nodal-averaged values."]);
+    expect(csv).toContain('"Membrane + bending, end",0,0,200.0945,0,0,0,200.0945,200.0945');
+    vi.unstubAllGlobals();
+  });
+
+  it("reads every component's bending in the EN method, and an even count is refused", async () => {
+    serveStressCube();
+    render(<LineHarness initial={[{ ...line, method: "en", coordinateSystem: null }]} />);
+    const panel = await screen.findByLabelText("Linearize");
+    await vi.waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("47 points over 1000 mm."));
+    expect(row(panel, "Membrane + bending, end")).toEqual(["0", "0", "200.1", "0", "0", "0", "200.1", "200.1"]);
+    // EN: PL against 1.5f and PL + Pb + Q against 3f, read in Tresca.
+    const ratios = within(panel).getByLabelText("Ratios to the reference limits entered");
+    expect([...ratios.querySelectorAll("tbody tr")].map((r) => r.textContent)).toEqual(["PL1001.5f = 1500.67", "PL + Pb + Q200.13f = 3000.67"]);
+    fireEvent.change(within(panel).getByLabelText("Points along the line"), { target: { value: "48" } });
+    expect(panel.textContent).toContain("Take an odd number of points along the line");
+    expect(JSON.parse(screen.getByTestId("lines").textContent ?? "[]")[0].samples).toBe(47);
+    fireEvent.change(within(panel).getByLabelText("Points along the line"), { target: { value: "5" } });
+    await vi.waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("5 points over 1000 mm."));
+  });
+
+  it("adds a line and places its ends where the model is clicked", async () => {
+    serveStressCube();
+    const stored = vi.fn();
+    render(<LineHarness initial={[]} stored={stored} />);
+    const panel = await screen.findByLabelText("Linearize");
+    expect(panel.textContent).toContain("A classification line runs straight through a wall");
+    fireEvent.click(within(panel).getByRole("button", { name: /New line/ }));
+    const view = scene.instances[0];
+    await vi.waitFor(() => expect(view?.pointPicking.at(-1)).toBe(true));
+    expect(within(panel).getByRole("button", { name: "Pick the start" }).getAttribute("aria-pressed")).toBe("true");
+    // Vertex 4 of the surface is at (100, 0, 0) mm and vertex 2 at (0, 50, 20) mm.
+    act(() => view?.events.onPoint?.({ on: "surface", corners: [4, 2, 0], weights: [1, 0, 0] }));
+    expect(within(panel).getByRole("button", { name: "Pick the end" }).getAttribute("aria-pressed")).toBe("true");
+    act(() => view?.events.onPoint?.({ on: "surface", corners: [4, 2, 0], weights: [0, 1, 0] }));
+    await vi.waitFor(() => expect(view?.pointPicking.at(-1)).toBe(false));
+    const lines = JSON.parse(screen.getByTestId("lines").textContent ?? "[]") as ClassificationLine[];
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.name).toBe("Line 1");
+    expect(lines[0]?.start).toEqual(at(100, 0, 0));
+    expect(lines[0]?.end).toEqual(at(0, 50, 20));
+    expect(stored).toHaveBeenCalled();
+    fireEvent.click(within(panel).getByRole("button", { name: "Remove Line 1" }));
+    expect(JSON.parse(screen.getByTestId("lines").textContent ?? "[]")).toEqual([]);
+  });
+
+  it("shows each line's own ends when another line is chosen, a 0 after an empty cell too", async () => {
+    serveStressCube();
+    const empty: ClassificationLine = { ...line, id: "line-2", name: "Empty", start: { x: null, y: null, z: null }, end: { x: null, y: null, z: null } };
+    const flat: ClassificationLine = { ...line, id: "line-3", name: "Flat", start: at(0, 500, 0), end: at(1000, 500, 0) };
+    render(<LineHarness initial={[empty, flat]} />);
+    const panel = await screen.findByLabelText("Linearize");
+    const cell = (label: string) => (within(panel).getByLabelText(label) as HTMLInputElement).value;
+    expect([cell("x of the start"), cell("z of the start")]).toEqual(["", ""]);
+    fireEvent.change(within(panel).getByLabelText("Classification line"), { target: { value: "line-3" } });
+    expect([cell("x of the start"), cell("y of the start"), cell("z of the start"), cell("z of the end")]).toEqual(["0", "500", "0", "0"]);
+  });
+
+  it("shows a read-only setup's lines without letting them change", async () => {
+    serveStressCube();
+    render(<LineHarness initial={[line]} readOnly />);
+    const panel = await screen.findByLabelText("Linearize");
+    await vi.waitFor(() => expect(row(panel, "Membrane")[2]).toBe("100"));
+    expect(within(panel).queryByRole("button", { name: /New line/ })).toBeNull();
+    expect((within(panel).getByLabelText("x of the start") as HTMLInputElement).disabled).toBe(true);
   });
 });
 

@@ -193,7 +193,6 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       command "Reactions" | tooltip "Solve the simulation to see results" | icon lucide-chart-column | disabled
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
@@ -441,7 +440,6 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       command "Reactions" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
@@ -690,7 +688,6 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       command "Reactions" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
@@ -923,7 +920,6 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       command "Reactions" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
@@ -1178,7 +1174,6 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       command "Reactions" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
@@ -1412,7 +1407,6 @@ workspace Results
       command "Unaveraged results" | tooltip "Unaveraged results. Planned: Phase 1." | icon lucide-layout-grid | greyed | tag "planned"
     group "Query" (named "Query commands")
       command "Reactions" | tooltip "Solve the simulation to see results" | icon lucide-chart-column
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
@@ -1479,7 +1473,7 @@ workspace Results
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
+      command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
@@ -1560,7 +1554,7 @@ workspace Results
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed true
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
+      command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
@@ -1639,7 +1633,7 @@ workspace Results
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
+      command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
@@ -1718,7 +1712,7 @@ workspace Results
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
+      command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
@@ -1797,7 +1791,7 @@ workspace Results
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
+      command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
@@ -1876,7 +1870,7 @@ workspace Results
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
+      command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
@@ -1955,7 +1949,7 @@ workspace Results
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
+      command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
@@ -2020,7 +2014,7 @@ workspace Results
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
+      command "Linearize" | tooltip "Linearize reads the stress of a static or thermal stress run; this run has none." | icon lucide-chart-line | disabled | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
@@ -2089,7 +2083,7 @@ workspace Results
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
+      command "Linearize" | tooltip "Linearize reads the stress of a static or thermal stress run; this run has none." | icon lucide-chart-line | disabled | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
@@ -2168,7 +2162,7 @@ workspace Results
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
       command "Safety factor" | tooltip "Draw the safety factor against yield" | icon lucide-shield-check
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
+      command "Linearize" | tooltip "Linearise the stress along classification lines through a wall: membrane, bending and peak, with ratios to limits you enter" | icon lucide-chart-line | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
@@ -2247,7 +2241,7 @@ workspace Results
       command "Min and max" | tooltip "Mark the smallest and largest value on the model, or take the marks away" | icon lucide-crosshair
       command "Statistics" | tooltip "Smallest and largest value with where they are, the mean over the area drawn, and each body's range" | icon lucide-chart-no-axes-column | pressed false
       command "Reactions" | tooltip "Largest values, reactions, export and the run record" | icon lucide-chart-column | current
-      command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
+      command "Linearize" | tooltip "Linearize reads the stress of a static or thermal stress run; this run has none." | icon lucide-chart-line | disabled | pressed false
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
       command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false

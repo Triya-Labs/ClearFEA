@@ -136,7 +136,7 @@ async function report(response: Response): Promise<RunReport | null> {
 }
 
 /** Stores a figure row for the run, as the browser's capture does (M7.2). */
-async function figureRow(kind: "support" | "load" | "view", item: string, position: number): Promise<void> {
+async function figureRow(kind: "support" | "load" | "view" | "line", item: string, position: number): Promise<void> {
   await env.DB.prepare(
     `INSERT INTO report_figures (run_id, owner_id, kind, item, caption, position, width, height, size_bytes)
      VALUES (?, ?, ?, ?, ?, ?, 1600, 1000, 10)`,
@@ -305,6 +305,129 @@ describe("a run's report", () => {
     expect(params.logo).toMatchObject({ width: 40, height: 20 });
     expect(params.figures.map((f) => f.item)).toEqual(["v1"]);
     expect(job.transfers.map((t) => t.name)).toContain("logo");
+  });
+
+  describe("with the simulation's classification lines (M21.1)", () => {
+    const at = (x: number) => ({ x: { value: x, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 0, unit: "mm" } });
+    const setupLine = {
+      id: "line-1",
+      name: "Shell wall",
+      start: at(0),
+      end: at(10),
+      samples: 47,
+      method: "asme" as const,
+      coordinateSystem: null,
+      membrane: "PL" as const,
+      bending: "Q" as const,
+      peak: null,
+      allowable: { value: 138, unit: "MPa" },
+      yieldStrength: null,
+    };
+    /** The line as the browser sends it, read on the run. */
+    const sentLine = {
+      id: "line-1",
+      name: "Shell wall",
+      method: "asme",
+      samples: 47,
+      start: [0, 0, 0],
+      end: [0.01, 0, 0],
+      system: null,
+      membrane: "PL",
+      bending: "Q",
+      peak: null,
+      allowable: 138e6,
+      yieldStrength: null,
+      problem: null,
+      axes: [
+        [1, 0, 0],
+        [0, 0, -1],
+        [0, 1, 0],
+      ],
+      thickness: 0.01,
+      rows: [
+        "membrane",
+        "bendingStart",
+        "bendingEnd",
+        "membraneBendingStart",
+        "membraneBendingEnd",
+        "peakStart",
+        "peakEnd",
+        "totalStart",
+        "totalMiddle",
+        "totalEnd",
+      ].map((row) => ({ row, values: [0, 0, 1e8, 0, 0, 0, 1e8, 1e8] })),
+      ratios: [{ category: "PL", limit: "1.5S", value: 1e8, limitValue: 2.07e8, ratio: 0.483 }],
+      warnings: [],
+    };
+
+    beforeEach(async () => {
+      const spec = { ...(JSON.parse(JSON.stringify(fixture)) as SimulationSpec), geometryId, classificationLines: [setupLine] };
+      await env.DB.prepare("UPDATE simulations SET spec = ? WHERE id = ?").bind(JSON.stringify(spec), simulationId).run();
+    });
+
+    async function params(): Promise<ReportJobParams> {
+      const job = await claimReport();
+      const checked = validateReportJobParams(job.params);
+      if (!checked.ok) throw new Error(checked.errors.join(" "));
+      return checked.value;
+    }
+
+    it("prints the lines the browser read on the run, with their graphs", async () => {
+      await figureRow("line", "line-1", 0);
+      const response = await call("POST", `/api/runs/${runId}/report`, { cookie: alice, json: { lines: [sentLine] } });
+      expect(response.status).toBe(202);
+      const printed = await params();
+      expect(printed.sections).toContain("linearisation");
+      expect(printed.lines).toEqual([sentLine]);
+      expect(printed).not.toHaveProperty("unsentLines");
+      expect(printed.figures.map((f) => [f.kind, f.item])).toEqual([["line", "line-1"]]);
+    });
+
+    it("names the setup's lines when the request sends none, as the examples loader's does", async () => {
+      await figureRow("line", "line-1", 0);
+      expect((await call("POST", `/api/runs/${runId}/report`, { cookie: alice })).status).toBe(202);
+      const printed = await params();
+      expect(printed.unsentLines).toEqual(["Shell wall"]);
+      expect(printed).not.toHaveProperty("lines");
+      // A graph of a line not sent is never printed: it may be from an earlier report.
+      expect(printed.figures).toEqual([]);
+    });
+
+    it("prints neither while the options leave the section out", async () => {
+      await figureRow("line", "line-1", 0);
+      await env.DB.prepare("INSERT INTO report_options (simulation_id, owner_id, options) VALUES (?, ?, ?)")
+        .bind(
+          simulationId,
+          aliceId,
+          JSON.stringify({
+            sections: ["project"],
+            views: [],
+            titleBlock: { title: "T", documentNumber: "", revision: "", preparedBy: "", checkedBy: "", approvedBy: "" },
+            unitSystem: "metric-mm",
+          }),
+        )
+        .run();
+      await repairSpaces(env.DB);
+      expect((await call("POST", `/api/runs/${runId}/report`, { cookie: alice, json: { lines: [sentLine] } })).status).toBe(202);
+      const printed = await params();
+      expect(printed).not.toHaveProperty("lines");
+      expect(printed).not.toHaveProperty("unsentLines");
+      expect(printed.figures).toEqual([]);
+    });
+
+    it("refuses a body that is not a ReportRequest, and a line the setup does not have", async () => {
+      const bad = await call("POST", `/api/runs/${runId}/report`, { cookie: alice, json: { lines: [{ id: "line-1" }] } });
+      expect(bad.status).toBe(400);
+      const stranger = await call("POST", `/api/runs/${runId}/report`, {
+        cookie: alice,
+        json: { lines: [{ ...sentLine, id: "line-9", name: "Old line" }] },
+      });
+      expect(stranger.status).toBe(409);
+      expect(await stranger.json()).toEqual({
+        error: '"Old line" is not a classification line of this run\'s simulation now. Open the simulation again and make the report.',
+      });
+      expect(await report(await call("GET", `/api/runs/${runId}/report`, { cookie: alice }))).toBeNull();
+    });
   });
 
   it("is made by the worker and downloaded by its owner only, as a Word file and a PDF", async () => {
