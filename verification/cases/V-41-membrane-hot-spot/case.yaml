@@ -40,5 +40,7 @@ checks:
     face: plate-y0
     # The line across the slab through point D, on the plate's side of the hot spot's edge.
     box: { min: [1, 0, 0], max: [1, 0, 1] }
-    reference: { value: 50, unit: MPa }
+    # The finite plate's value at D: the unbounded membrane's 50 MPa and what the plate's free
+    # edges add, which harness/tests/test_convergence.py computes (reference.md).
+    reference: { value: 50.446, unit: MPa }
     tolerance: { coarse: 0.02, full: 0.01 }

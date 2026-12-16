@@ -167,8 +167,88 @@ def test_v41_materials_are_the_benchmark_turned_into_plane_strain() -> None:
                   "thermalExpansion")  # fmt: skip
     assert alpha * change == pytest.approx(strain * (1 + nu) / (1 + 2 * nu), rel=1e-12)
     assert membrane["thermalExpansion"]["value"] == 0
-    # The target is the unbounded membrane's E ε / 2 just outside the hot spot.
-    assert case.checks[0].reference == pytest.approx(e * strain / 2, rel=1e-12)
+
+
+def t1_edge_correction(x: float, y: float, cells: int = 20) -> tuple[float, float]:
+    """What NAFEMS T1's finite plate adds to the unbounded membrane's σxx and σyy (MPa) at (x, y)
+    mm (reference.md). One material throughout, so the finite plate's field is the unbounded one
+    plus that of the plain quarter square, 10 mm a side on its symmetry planes, loaded on its free
+    edges by minus the unbounded solution's tractions there, normal and shear. That field is
+    smooth: cells × cells nine-node quadrilaterals in plane stress solve it."""
+    e, nu, side = 100e3, 0.3, 10.0  # MPa, -, mm
+    a = e * 1e-3 * 1.0**2 / 2  # E ε a² / 2 in MPa mm², the spot's radius a = 1 mm
+    law = e / (1 - nu**2) * np.array([[1, nu, 0], [nu, 1, 0], [0, 0, (1 - nu) / 2]])
+    h, row = side / cells, 2 * cells + 1  # a cell's side; nodes along a side of the square
+
+    def basis(t: float) -> tuple[np.ndarray, np.ndarray]:
+        """The three quadratic shape functions on [-1, 1] at t, and their slopes."""
+        return np.array([t * (t - 1) / 2, 1 - t * t, t * (t + 1) / 2]), np.array(
+            [t - 0.5, -2 * t, t + 0.5]
+        )
+
+    def strains(xi: float, eta: float) -> np.ndarray:
+        """A cell's 3 × 18 matrix from its nodes' displacements to εxx, εyy, γxy at (ξ, η)."""
+        (nx, dx), (ny, dy) = basis(xi), basis(eta)
+        ddx, ddy = np.outer(ny, dx).ravel() * 2 / h, np.outer(dy, nx).ravel() * 2 / h
+        b = np.zeros((3, 18))
+        b[0, 0::2], b[1, 1::2], b[2, 0::2], b[2, 1::2] = ddx, ddy, ddy, ddx
+        return b
+
+    def unknowns(i: int, j: int) -> np.ndarray:
+        """The 18 displacements of the cell in column i and row j."""
+        nodes = [(2 * j + r) * row + 2 * i + c for r in range(3) for c in range(3)]
+        return np.ravel([[2 * q, 2 * q + 1] for q in nodes])
+
+    points, weights = legendre.leggauss(3)
+    cell = (
+        sum(
+            wi * wj * strains(pi, pj).T @ law @ strains(pi, pj)
+            for pi, wi in zip(points, weights, strict=True)
+            for pj, wj in zip(points, weights, strict=True)
+        )
+        * (h / 2) ** 2
+    )
+    size = 2 * row * row
+    stiffness, force = np.zeros((size, size)), np.zeros(size)
+    for i in range(cells):
+        for j in range(cells):
+            d = unknowns(i, j)
+            stiffness[np.ix_(d, d)] += cell
+    # Minus the unbounded solution's tractions on x = 10 mm and on y = 10 mm, which by symmetry
+    # are the same at the same distance s along the edge from the symmetry plane.
+    points, weights = legendre.leggauss(6)
+    for k in range(cells):
+        for t, w in zip(points, weights, strict=True):
+            s = (k + (t + 1) / 2) * h
+            share = basis(t)[0] * w * h / 2
+            normal = a * (side * side - s * s) / (side * side + s * s) ** 2
+            shear = 2 * a * side * s / (side * side + s * s) ** 2
+            for m in range(3):
+                q = (2 * k + m) * row + row - 1  # on x = 10 mm, at y = s
+                force[2 * q] += share[m] * normal
+                force[2 * q + 1] += share[m] * shear
+                q = (row - 1) * row + 2 * k + m  # on y = 10 mm, at x = s
+                force[2 * q] += share[m] * shear
+                force[2 * q + 1] += share[m] * normal
+    # Held: ux on x = 0 and uy on y = 0, the symmetry planes.
+    held = [2 * j * row for j in range(row)] + [2 * i + 1 for i in range(row)]
+    free = np.setdiff1d(np.arange(size), held)
+    u = np.zeros(size)
+    u[free] = np.linalg.solve(stiffness[np.ix_(free, free)], force[free])
+    i, j = min(int(x / h), cells - 1), min(int(y / h), cells - 1)
+    b = strains(2 * (x - i * h) / h - 1, 2 * (y - j * h) / h - 1)
+    sxx, syy, _ = law @ b @ u[unknowns(i, j)]
+    return float(sxx), float(syy)
+
+
+def test_v41_reference_is_the_finite_plate_at_point_d() -> None:
+    case = load_case(CASES / TIER_B["V-41"])
+    unbounded = 100e3 * 1e-3 / 2  # E ε / 2 in MPa just outside the spot, the benchmark's target
+    added = t1_edge_correction(1.0, 0.0)[1]
+    # 0.4457 MPa with 20 × 20 cells, 0.4459 with 40 × 40 and 0.4460 with 80 × 80.
+    assert added == pytest.approx(0.446, abs=5e-4)
+    assert case.checks[0].reference == pytest.approx((unbounded + added) * 1e6, abs=1e3)
+    assert case.checks[0].name.endswith("(NAFEMS target 50 MPa)")
 
 
 def t4_series(x: float, y: float, terms: int = 60) -> float:

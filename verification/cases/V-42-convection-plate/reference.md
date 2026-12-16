@@ -25,7 +25,7 @@ The check reads the temperature on the line through E across the depth, x = 0.6 
 
 ## Tolerances
 
-- Temperature at E: 0.0002 of the absolute temperature on the coarse tier and 0.0001 on the full tier. The harness compares temperatures in kelvin (291.40 K at E), so these are 0.058 °C and 0.029 °C. The coarse tier's mesh (50 mm) is mesh 3 of the table, +0.010 °C; the full tier's (25 mm) is mesh 4, +0.001 °C. Both are well inside the published target's own three figures (±0.05 °C).
+- Temperature at E: 0.0001 of the absolute temperature on both tiers. The harness compares temperatures in kelvin (291.40 K at E), so this is 0.029 °C. The coarse tier's mesh (50 mm) is mesh 3 of the table, +0.010 °C; the full tier's (25 mm) is mesh 4, +0.001 °C. Both are well inside the published target's own three figures (±0.05 °C).
 
 ## Convergence
 

@@ -17,13 +17,13 @@ The model, written by `geometry.py` in millimetres, is a slab 1 mm thick of two 
 
 The benchmark's target is σyy = 50 MPa at D, the value for a hot spot in an unbounded membrane: outside the spot the stresses are σrr = -σθθ = -(E ε* / 2) a² / r² (a the spot's radius), so σθθ = E ε* / 2 = 50 MPa just outside the edge, whatever the elastic constants of a material shared by spot and membrane. The NAFEMS document gives 50.0 MPa; the published benchmark sets of commercial solvers quote the same target (Sources).
 
-The membrane of the benchmark is finite, 20 mm across. Its edges are free, so the stresses that the unbounded solution has there are taken away, which adds to the whole plate, in the mean, a uniform tension of E ε* a² / (4 L²) in both directions, L being half the side (the mean over a side of the unbounded solution's normal stress there is -E ε* a² / (4 L²)). With a = 1 mm and L = 10 mm that is 0.25 MPa, so the finite plate's value at D is about 50.25 MPa, 0.5 percent above the target. The case's reference stays the benchmark's 50 MPa, and the tolerance allows for this.
+The membrane of the benchmark is finite, 20 mm across, and its edges are free. With one material throughout, its field is the unbounded one plus that of the plain square, with no hot spot, loaded on its edges by minus the tractions that the unbounded solution has there. Outside the spot that solution is σxx = A (y² - x²) / r⁴, σyy = A (x² - y²) / r⁴ and σxy = -2 A x y / r⁴, with A = E ε* a² / 2, so an edge carries shear as well as a normal stress, and both count. The second field is smooth. `harness/tests/test_convergence.py` (`t1_edge_correction`) solves it in plane stress on the quarter square, on its symmetry planes, with 20 × 20 nine-node quadrilaterals on every `make test`: it adds 0.446 MPa to σyy at D (0.4460 MPa with 80 × 80 of them), so the finite plate's value at D is 50.446 MPa, 0.89 percent above the benchmark's target. The case's reference is that value; the check's name keeps the published target.
 
 The check reads σyy on the line through D across the slab, x = 1 mm, y = 0, z = 0 to 1 mm, on the plate's face y = 0: the plate's own nodes on the spot's edge.
 
 ## Tolerances
 
-- σyy at D: 2 percent on the coarse tier and 1 percent on the full tier. Of these, 0.5 percent is the finite plate's own difference from the target (above). The coarse tier's mesh (1 mm, 0.1 mm in a sphere of radius 2 mm about the spot's centre) is mesh 2 of the table and the full tier's (0.5 mm, 0.05 mm) mesh 4. A stress next to a jump in the free strain converges more slowly than one in a smooth field, about in proportion to the element size at the edge, which the table shows.
+- σyy at D: 2 percent on the coarse tier and 1 percent on the full tier. The coarse tier's mesh (1 mm, 0.1 mm in a sphere of radius 2 mm about the spot's centre) is mesh 2 of the table, -0.18 percent; the full tier's (0.5 mm, 0.05 mm) is mesh 4, -0.32 percent. A stress read on a jump in the free strain converges more slowly than one in a smooth field, and these meshes have not settled on it (below).
 
 ## Convergence
 
@@ -36,15 +36,15 @@ Quadratic tetrahedra (C3D10), the platform's deck generator and CalculiX's SPOOL
 | Sizes | 1 mm, around-spot 0.2 mm | 1 mm, around-spot 0.1 mm | 0.7 mm, around-spot 0.07 mm | 0.5 mm, around-spot 0.05 mm |
 | Nodes | 7806 | 31952 | 81078 | 195403 |
 | Elements | 4287 | 20326 | 54078 | 135046 |
-| Hoop stress σyy at point D, just outside the hot spot (NAFEMS target 50 MPa); reference 50 MPa | 50.487 MPa (+0.97 %) | 50.354 MPa (+0.71 %) | 50.259 MPa (+0.52 %) | 50.287 MPa (+0.57 %) |
+| Hoop stress σyy at point D, just outside the hot spot (NAFEMS target 50 MPa); reference 50.446 MPa | 50.487 MPa (+0.08 %) | 50.354 MPa (-0.18 %) | 50.259 MPa (-0.37 %) | 50.287 MPa (-0.32 %) |
 | Other rows of the case | pass | pass | pass | pass |
 
 Versions: clearfea 0.0.0+061a108-dirty, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1
 
-The stress falls toward the finite plate's value as the size at the spot's edge is refined, and from mesh 3 on it lies between 50.26 and 50.29 MPa (+0.52 to +0.57 percent), against the 50.25 MPa or so that the finite plate gives (Reference); the last two meshes differ by 0.06 percent, which is how far the placement of an unstructured mesh's nodes moves a stress read beside a jump at these sizes. The meshes are limited by the platform's own estimate of the element count, which refused a fifth mesh of 0.025 mm at the edge as about 15 million elements.
+The stress is above the finite plate's value on the coarsest mesh and below it from mesh 2 on. The two finest meshes read 50.26 and 50.29 MPa, 0.37 and 0.32 percent below the 50.446 MPa of the finite plate, and the table does not show them closing on it: they differ from each other by 0.06 percent, about how far the placement of an unstructured mesh's nodes moves a stress read on a jump at these sizes. Why the model reads 0.3 percent low there is not settled. Two places to look are the bond across the spot's edge (which side follows the other, and whether the two bodies' meshes match on that face) and the read itself, on the jump, where a point just off the edge would be in a smooth field. Both tiers are inside their tolerances, and SPEC 19.1 sets no target of its own for T1. The meshes are limited by the platform's own estimate of the element count, which refused a fifth mesh of 0.025 mm at the edge as about 15 million elements.
 
 ## Sources
 
 - NAFEMS, *The Standard NAFEMS Benchmarks*, publication TNSB, revision 3, October 1990, test T1. The source of the problem and of the target; not reproduced here.
 - Abaqus Benchmarks Guide (2016), section 4.3.1, "T1: Plane stress elements—membrane with hot-spot", which states the same problem and the target 50.0 MPa next to its own results; a copy is at https://ceae-server.colorado.edu/v2016/books/bmk/ch04s03anf12.html.
-- The unbounded membrane's solution above is the classical one for a circular inclusion with a uniform free strain in a plate of the same material (for example Timoshenko and Goodier, *Theory of Elasticity*, the thermal stresses in a thin circular disc); the finite plate's correction is worked out on this page.
+- The unbounded membrane's solution above is the classical one for a circular inclusion with a uniform free strain in a plate of the same material (for example Timoshenko and Goodier, *Theory of Elasticity*, the thermal stresses in a thin circular disc); the finite plate's correction is the test's solution named under Reference.

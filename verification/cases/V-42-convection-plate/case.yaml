@@ -32,4 +32,4 @@ checks:
     # The line across the depth through point E, where the face is split.
     box: { min: [600, 200, 0], max: [600, 200, 100] }
     reference: { value: 18.2538, unit: °C }
-    tolerance: { coarse: 0.0002, full: 0.0001 }
+    tolerance: { coarse: 0.0001, full: 0.0001 }
