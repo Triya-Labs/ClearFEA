@@ -167,9 +167,11 @@ def test_a_part_past_a_measured_threshold_expects_its_limit_or_its_refusal():
     assert (expect["sharp-cone-40"], expect["sharp-cone-30"]) == ("meshed", sharp)
     assert (expect["sharp-drill-point-60"], expect["sharp-drill-point-45"]) == ("meshed", sharp)
     assert {expect[f"sharp-countersink-{a}"] for a in (170, 20)} == {"meshed"}
-    too_large = "mesh refused: mesh_too_large"
-    assert (expect["wall-plate-0.00316"], expect["wall-plate-0.00178"]) == ("meshed", too_large)
-    assert {expect[f"wall-{w}-0.0001"] for w in ("shelled-box", "tube", "rib")} == {"meshed"}
+    # Every wall is expected to mesh: one too thin for proximity capture's sizes is meshed again
+    # without its narrow gap (ADR-248), the plate as the shelled box and the tube (ADR-284 item 5;
+    # until M20.47 the plate under a 300th was expected refused as too large, ADR-258 item 8).
+    walls = ("plate", "shelled-box", "tube", "rib")
+    assert {expect[f"wall-{w}-{t}"] for w in walls for t in ("0.00178", "0.0001")} == {"meshed"}
     small = "known limit (mesh refused: mesher_failed)"
     assert (expect["units-confirmed-m-as-mm"], expect["units-confirmed-mm-as-m"]) == (
         small,

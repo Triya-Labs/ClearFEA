@@ -455,9 +455,6 @@ SHARP_TIP = limit("mesh refused: sharp_tip", "Sharp tips")
 #: A solid cone's half angle and a hole's point angle, degrees, below which the limit holds.
 SHARP_CONE = 40.0
 SHARP_POINT = 60.0
-#: A plate thinner than this share of its length would get more elements than one body may
-#: have at the default sizes (421,739 at a 316th), so its mesh must be refused as too large.
-THIN_PLATE = 0.003
 #: A part this small overall is refused by the mesh job (row "Very small parts").
 VERY_SMALL = limit("mesh refused: mesher_failed", "Very small parts")
 
@@ -540,13 +537,13 @@ def _wall() -> list[Part]:
         ("tube", tube, CURVED),
         ("rib", rib, FLAT),
     ]
-    too_large = refused("mesh", "mesh_too_large")
-    thin = where(WALLS, lambda w: GOOD if w >= THIN_PLATE else too_large)
+    # Every wall is expected to mesh: one too thin for proximity capture's sizes to fit is meshed
+    # again without its gap (ADR-248), coarse and warned. The plate under a 300th of its length
+    # was expected refused as too large (ADR-258 item 8) until M20.47 (ADR-284).
     out: list[Part] = []
     for name, make, tolerance in recipes:
         steps = [(label(w), make(w * WALL)) for w in WALLS]
-        expect = thin if name == "plate" else None
-        out += sweep("wall", name, steps, tolerance=tolerance, expect=expect)
+        out += sweep("wall", name, steps, tolerance=tolerance)
     return out
 
 
