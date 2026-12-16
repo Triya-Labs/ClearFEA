@@ -25,7 +25,7 @@ export type StepPreview = {
   /** lo x, y, z then hi x, y, z, as the server's GeometryView.bbox. */
   bbox: [number, number, number, number, number, number];
   volume: number;
-  /** The length unit the file's header names (a units.json symbol), "none" or "several". */
+  /** The length unit the file's header names (a units.json symbol), "none", "several" or "unitless". */
   unit: string;
 };
 
@@ -111,15 +111,14 @@ function lengthUnit(rhs: string | undefined, entity: (id: number) => string | un
   return symbol !== undefined && table !== undefined && Math.abs(metres - table) <= 1e-9 * table ? symbol : `'${name}'`;
 }
 
-/**
- * The units of the contexts the bodies' representations name; where none does, of the contexts any
- * entity names; empty where no entity names one. The import job's rule (`_units_that_matter`):
- * OpenCASCADE reads each representation's items in its own context's unit.
- */
-function unitsThatMatter(text: string, contexts: Map<number, string[]>): Set<string> {
+/** How a file's statements use its contexts: its bodies, its 3D contexts of no length unit, and
+ * the entities named by each statement that names a context. */
+type ContextUse = { bodies: Set<number>; unitless: Set<number>; users: number[][] };
+
+function contextUse(text: string, contexts: Map<number, string[]>): ContextUse {
   const bodies = new Set<number>();
   // Contexts of no length unit: what a representation in one holds is read in a unit of the
-  // reader's choosing, so no other context tells its unit (step_units._units_that_matter).
+  // reader's choosing, so no other context tells its unit (step_units._bodies_and_unitless).
   const unitless = new Set<number>();
   const statements: [number, string][] = [];
   for (const match of text.matchAll(STATEMENT)) {
@@ -137,6 +136,24 @@ function unitsThatMatter(text: string, contexts: Map<number, string[]>): Set<str
     const refs = namedIn(rhs);
     if (refs.some((r) => contexts.has(r) || unitless.has(r))) users.push(refs);
   }
+  return { bodies, unitless, users };
+}
+
+/**
+ * Whether a body's representation names a context of no length unit: both kernels read it in a unit
+ * of their own, whatever the file's other contexts declare, and the import refuses the file (M20.49,
+ * ADR-290; step_units.bodies_without_unit).
+ */
+function bodiesWithoutUnit({ bodies, unitless, users }: ContextUse): boolean {
+  return users.some((refs) => refs.some((r) => bodies.has(r)) && refs.some((r) => unitless.has(r)));
+}
+
+/**
+ * The units of the contexts the bodies' representations name; where none does, of the contexts any
+ * entity names; empty where no entity names one. The import job's rule (`_units_that_matter`):
+ * OpenCASCADE reads each representation's items in its own context's unit.
+ */
+function unitsThatMatter({ bodies, unitless, users }: ContextUse, contexts: Map<number, string[]>): Set<string> {
   const blind = (refs: number[][]) => refs.some((r) => r.some((c) => unitless.has(c)));
   const unitsOf = (refs: number[][]) =>
     new Set(refs.flatMap((r) => r.filter((c) => contexts.has(c)).flatMap((c) => contexts.get(c) ?? [])));
@@ -154,13 +171,21 @@ function unitsThatMatter(text: string, contexts: Map<number, string[]>): Set<str
  * inch and the others by their common names), and where they differ those of the contexts the
  * bodies use (M20.48, ADR-287); a file whose contexts name none, every length unit entity in it.
  * One unit gives its symbol, none "none", different ones "several"; a unit the table lacks gives
- * its STEP text. For the preview only: the import job's reading is the one the geometry keeps.
+ * its STEP text; bodies in a context of no length unit beside one that declares a unit, which the
+ * import refuses, "unitless" (M20.49, ADR-290). For the preview only: the import job's reading is
+ * the one the geometry keeps.
  */
 export function headerUnit(text: string): string {
   const contexts = new Map<number, string[]>();
   const entity = entities(text);
+  // Statements that may be a 3D context: those of no length unit are looked for only where one is.
+  const mayBeContexts: number[] = [];
   for (const match of text.matchAll(STATEMENT)) {
-    const list = CONTEXT_UNITS.exec(match[2] ?? "");
+    const rhs = match[2] ?? "";
+    if (rhs.includes("REPRESENTATION_CONTEXT") && !rhs.includes("PARAMETRIC_REPRESENTATION_CONTEXT")) {
+      mayBeContexts.push(Number(match[1]));
+    }
+    const list = CONTEXT_UNITS.exec(rhs);
     if (!list) continue;
     const units = namedIn(list[1] ?? "")
       .map((ref) => lengthUnit(entity(ref), entity))
@@ -173,9 +198,13 @@ export function headerUnit(text: string): string {
       const unit = lengthUnit(match[2], entity);
       if (unit !== undefined) found.add(unit);
     }
-  } else if (found.size > 1) {
-    const matter = unitsThatMatter(text, contexts);
-    if (matter.size > 0) found = matter;
+  } else if (found.size > 1 || mayBeContexts.some((id) => !contexts.has(id))) {
+    const use = contextUse(text, contexts);
+    if (bodiesWithoutUnit(use)) return "unitless";
+    if (found.size > 1) {
+      const matter = unitsThatMatter(use, contexts);
+      if (matter.size > 0) found = matter;
+    }
   }
   if (found.size === 0) return "none";
   return found.size === 1 ? ([...found][0] as string) : "several";

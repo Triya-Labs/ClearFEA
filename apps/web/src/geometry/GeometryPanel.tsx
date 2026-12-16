@@ -353,8 +353,10 @@ function PreviewFacts({ preview }: { preview: StepPreview }) {
     preview.unit === "none"
       ? "The file names no length unit; the import asks for one."
       : preview.unit === "several"
-        ? "The file names more than one length unit; the import asks which one is meant."
-        : LENGTH_UNITS.includes(preview.unit)
+        ? "The file names more than one length unit and no one unit for its bodies; the import refuses it."
+        : preview.unit === "unitless"
+          ? "The file's bodies are in a context that names no length unit, beside one that names a unit; the import refuses it."
+          : LENGTH_UNITS.includes(preview.unit)
           ? `Its header names ${preview.unit} as the length unit.`
           : `The file's length unit, ${preview.unit}, is not one ClearFEA knows; the import asks for one.`;
   return (

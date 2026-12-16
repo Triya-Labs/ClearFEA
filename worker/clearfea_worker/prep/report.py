@@ -75,7 +75,9 @@ ORDER: tuple[CheckKind, ...] = tuple(SEVERITY)
 class ValidationFinding:
     """A validation property the file declares for a part, against the model's own value."""
 
-    #: "volume", "area" or "centroid".
+    #: "volume", "area" or "centroid", or, for the loose surfaces the file declares properties
+    #: of apart (M20.49, ADR-290), "area of its loose surfaces" or "centroid of its loose
+    #: surfaces".
     quantity: str
     declared: float | tuple[float, float, float]
     computed: float | tuple[float, float, float]
@@ -83,6 +85,17 @@ class ValidationFinding:
     #: bounding-box diagonal.
     difference: float
     #: Tags of the bodies the part is, every placement of it; empty when they cannot be named.
+    bodies: tuple[int, ...]
+    part: str
+
+
+@dataclass(frozen=True)
+class Unmatched:
+    """A validation property the file declares that cannot be matched to what was read (M20.49,
+    ADR-290), and why: it is said on the row's note, never as a finding about the model's size."""
+
+    quantity: str
+    why: str
     bodies: tuple[int, ...]
     part: str
 
@@ -99,6 +112,11 @@ class KernelFacts:
     validation: tuple[ValidationFinding, ...] | None = None
     #: Properties declared and compared, all of them (a finding is one over the limit).
     validation_compared: int = 0
+    #: Properties declared that cannot be matched to what was read, each with why (M20.49).
+    validation_unmatched: tuple[Unmatched, ...] = ()
+    #: Properties declared of what a model of solids does not hold (curves, points, bounding
+    #: boxes, tessellations), which are not compared (M20.49).
+    validation_aside: int = 0
     notes: tuple[str, ...] = field(default_factory=tuple)
     #: Whether a recipe's steps changed the model after the file was read (M20.3b): the
     #: properties the file declares then describe the file, not the model.
@@ -568,27 +586,55 @@ def _validation(facts: KernelFacts) -> CheckRow:
         )
     items = []
     for finding in facts.validation:
-        who = (
-            "Body " + ", ".join(str(b) for b in finding.bodies)
-            if finding.bodies
-            else f"Part {finding.part or 'without a name'}"
-        )
+        against = "what was read" if "loose" in finding.quantity else "the model's"
         items.append(
             _item(
-                f"{who}: the {finding.quantity} the file declares differs from the model's by "
-                f"{finding.difference * 100:.3g} %. The file may have been read differently from "
-                "how it was written; check the model's size and shape.",
+                f"{_who(finding.bodies, finding.part)}: the {finding.quantity} the file declares "
+                f"differs from {against} by {finding.difference * 100:.3g} %. The file may have "
+                "been read differently from how it was written; check the model's size and shape.",
                 bodies=finding.bodies,
                 value=finding.difference,
             )
+        )
+    aside = (
+        f" Not compared: {_plural(facts.validation_aside, 'property', 'properties')} of the "
+        "file's curves, points, bounding boxes or tessellations, which the model does not hold."
+        if facts.validation_aside
+        else ""
+    )
+    unmatched = "".join(
+        f" Not compared: the {u.quantity} the file declares for "
+        f"{_who(u.bodies, u.part, capital=False)}, since {u.why}."
+        for u in dict.fromkeys(facts.validation_unmatched)
+    )
+    if facts.validation_compared == 0:
+        return _row(
+            "validation_properties",
+            [],
+            threshold=VALIDATION_LIMIT,
+            status="not_applicable",
+            note="The file declares validation properties, but none that can be compared with "
+            "the model." + aside + unmatched,
         )
     return _row(
         "validation_properties",
         items,
         threshold=VALIDATION_LIMIT,
         note=_plural(facts.validation_compared, "declared property", "declared properties")
-        + " compared.",
+        + " compared."
+        + aside
+        + unmatched,
     )
+
+
+def _who(bodies: tuple[int, ...], part: str, capital: bool = True) -> str:
+    """The part a validation property is declared for: its bodies, or its name."""
+    words = (
+        "Body " + ", ".join(str(b) for b in bodies)
+        if bodies
+        else f"Part {part or 'without a name'}"
+    )
+    return words if capital else words[0].lower() + words[1:]
 
 
 def check_report(
