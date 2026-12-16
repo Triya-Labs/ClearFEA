@@ -212,6 +212,41 @@ def _disagree(units: list[LengthUnit]) -> bool:
     return any(not _same(units[0], u) for u in units[1:])
 
 
+def _bodies_and_unitless(
+    inst: dict[int, str], contexts: dict[int, list[LengthUnit]]
+) -> tuple[set[int], set[int]]:
+    """The file's body items (`_BODY_ITEMS`), and its 3D representation contexts that declare no
+    length unit: OpenCASCADE reads what a representation in one holds in a unit of its own
+    choosing (the engine's in millimetres, Gmsh's in metres), so no other context tells the unit
+    of what such a representation holds."""
+    bodies = {ref for ref, rhs in inst.items() if (m := _KIND.match(rhs)) and m[1] in _BODY_ITEMS}
+    unitless = {
+        ref
+        for ref, rhs in inst.items()
+        if ref not in contexts
+        and _A_CONTEXT.search(_STRING.sub("''", rhs))
+        and "PARAMETRIC_REPRESENTATION_CONTEXT" not in rhs
+    }
+    return bodies, unitless
+
+
+def _bodies_without_unit(inst: dict[int, str], contexts: dict[int, list[LengthUnit]]) -> bool:
+    """Whether a representation that holds a body names a context of no length unit (M20.49,
+    ADR-290). Both kernels read such a body in their own unit, whatever unit the file's other
+    contexts declare: a block of 100 written so beside a context in inches is read as 100 mm by
+    the engine and as 100 m by Gmsh, where the file's unit says 100 inches."""
+    bodies, unitless = _bodies_and_unitless(inst, contexts)
+    if not unitless:
+        return False
+    for ref, rhs in inst.items():
+        if ref in contexts or ref in unitless:
+            continue
+        refs = _named(rhs)
+        if any(r in unitless for r in refs) and any(r in bodies for r in refs):
+            return True
+    return False
+
+
 def _units_that_matter(
     inst: dict[int, str], contexts: dict[int, list[LengthUnit]]
 ) -> tuple[list[LengthUnit], bool]:
@@ -225,17 +260,7 @@ def _units_that_matter(
     millimetres is read in millimetres beside an unused context in inches, and beside a top
     representation in inches that holds only a placement; the same body's representation put in
     inches is read in inches)."""
-    bodies = {ref for ref, rhs in inst.items() if (m := _KIND.match(rhs)) and m[1] in _BODY_ITEMS}
-    # Contexts that declare no length unit: OpenCASCADE reads what a representation in one holds
-    # in a unit of its own choosing (the engine's in millimetres, Gmsh's in metres), so no other
-    # context tells the unit of what such a representation holds.
-    unitless = {
-        ref
-        for ref, rhs in inst.items()
-        if ref not in contexts
-        and _A_CONTEXT.search(_STRING.sub("''", rhs))
-        and "PARAMETRIC_REPRESENTATION_CONTEXT" not in rhs
-    }
+    bodies, unitless = _bodies_and_unitless(inst, contexts)
     named: list[int] = []
     of_bodies: list[int] = []
     blind = body_blind = False
@@ -276,6 +301,16 @@ def detect_length_unit(text: str) -> Detection:
     if not found:
         return Detection(
             None, (), "The file does not declare a length unit.", NO_UNIT_READING_FACTOR
+        )
+    if _bodies_without_unit(inst, contexts):
+        names = ", ".join(u.declared for u in found)
+        units = "the unit" if len(found) == 1 else "the units"
+        apply = "does" if len(found) == 1 else "do"
+        return Detection(
+            None,
+            tuple(found),
+            "Its bodies are written in a context that declares no length unit; "
+            f"{units} the file declares elsewhere ({names}) {apply} not apply to them.",
         )
     bodies = False
     if _disagree(found):
@@ -418,3 +453,137 @@ def declared_measures(text: str) -> list[Measure]:
             )
         )
     return out
+
+
+# ---- validation properties, item by item (M20.49, ADR-290) -----------------------------------
+
+#: What a geometric validation property's item says of the shape it is declared for, by the name
+#: CAx-IF's recommended practices for geometric validation properties give it: the volume of the
+#: shape's solids, the area of its faces, the area of its independent (loose) surfaces, the centre
+#: of its solids (of its surfaces where it has no solid) and the centre of its loose surfaces.
+VOLUME = "volume"
+AREA = "area"
+SURFACE_AREA = "surface area"
+CENTRE = "centre"
+SURFACE_CENTRE = "surface centre"
+#: Names of items that describe what a model of solids does not hold: the centre and length of a
+#: shape's independent curves and points, the corners of its bounding box and its tessellated
+#: faces. OpenCASCADE's reader still takes any CARTESIAN_POINT of a validation property as the
+#: shape's centroid and any area as its area, the last one written winning, whatever its name.
+_ASIDE = ("curve", "independent points", "bounding box", "tessellated", "number of")
+_VALIDATION_PDR = re.compile(
+    r"PROPERTY_DEFINITION_REPRESENTATION\s*\(\s*#(\d+)\s*,\s*#(\d+)\s*\)", re.IGNORECASE
+)
+_PROPERTY = re.compile(r"PROPERTY_DEFINITION\s*\(\s*'((?:[^']|'')*)'\s*,[^#]*#(\d+)\s*\)")
+_REPRESENTATION = re.compile(r"REPRESENTATION\s*\(\s*'(?:[^']|'')*'\s*,\s*\(([^)]*)\)\s*,\s*#(\d+)")
+_MEASURE = re.compile(
+    r"^\s*MEASURE_REPRESENTATION_ITEM\s*\(\s*'((?:[^']|'')*)'\s*,\s*(AREA|VOLUME)_MEASURE\s*\(\s*"
+    r"([-+0-9.EeDd]+)\s*\)\s*,\s*#(\d+)\s*\)\s*$"
+)
+_POINT = re.compile(
+    r"^\s*CARTESIAN_POINT\s*\(\s*'((?:[^']|'')*)'\s*,\s*\(\s*([-+0-9.EeDd]+)\s*,\s*"
+    r"([-+0-9.EeDd]+)\s*,\s*([-+0-9.EeDd]+)\s*\)\s*\)\s*$"
+)
+
+type Point = tuple[float, float, float]
+
+
+@dataclass(frozen=True)
+class Item:
+    """One area, volume or point of a geometric validation property, as the file writes it."""
+
+    #: "area", "volume" or "point": how OpenCASCADE's reader takes it (an AREA_MEASURE or a
+    #: VOLUME_MEASURE as the shape's area or volume, any point of three coordinates as its
+    #: centroid; `STEPConstruct_ValidationProps::GetPropReal` and `GetPropPnt`).
+    kind: str
+    #: Its name, in lower case with single spaces.
+    name: str
+    #: What it says of the shape (`VOLUME` ... `SURFACE_CENTRE`), or None for what a model of
+    #: solids does not hold (`_ASIDE`).
+    meaning: str | None
+    #: The value as written.
+    written: float | Point
+    #: The value in SI units (square or cubic metres, a point in metres): from the lengths its
+    #: unit is made of, for a point from its representation's context; None where that unit is not
+    #: one this reader knows, or, for a point, where the context declares no length unit.
+    si: float | Point | None
+
+
+@dataclass(frozen=True)
+class Group:
+    """The geometric validation properties of one shape: every property definition of the same
+    entity (a product's shape or a shape aspect), which OpenCASCADE's reader sets on one label."""
+
+    target: int
+    #: Their items in the order the reader sets them: the representations in the order the file
+    #: writes them, each one's items in its list's order.
+    items: tuple[Item, ...]
+
+
+def _words(name: str) -> str:
+    return " ".join(name.replace("''", "'").replace("_", " ").lower().split())
+
+
+def _meaning(kind: str, name: str) -> str | None:
+    if any(word in name for word in _ASIDE):
+        return None
+    if kind == "volume":
+        return VOLUME
+    if kind == "area":
+        return SURFACE_AREA if "independent" in name else AREA
+    return SURFACE_CENTRE if name.startswith("surface") else CENTRE
+
+
+def _context_metres(ref: int, entities: _Entities) -> float | None:
+    """Metres per length unit of the representation context ``#ref``, as OpenCASCADE scales a
+    validation property's point by it; None where it declares no length unit that can be read."""
+    listed = _CONTEXT_UNITS.search(entities.get(ref, ""))
+    if listed is None:
+        return None
+    units = [u for r in _refs(listed.group(1)) if (u := _length_unit(r, entities)) is not None]
+    metres = {_metres(u) for u in units}
+    return metres.pop() if len(metres) == 1 else None
+
+
+def _item(ref: int, context: float | None, entities: _Entities) -> Item | None:
+    rhs = entities.get(ref, "")
+    measure = _MEASURE.match(rhs)
+    if measure:
+        kind = measure.group(2).lower()
+        name = _words(measure.group(1))
+        written = _real(measure.group(3))
+        factor = _si_factor(int(measure.group(4)), kind, entities)
+        si = written * factor if factor is not None else None
+        return Item(kind, name, _meaning(kind, name), written, si)
+    point = _POINT.match(rhs)
+    if point:
+        name = _words(point.group(1))
+        xyz = (_real(point.group(2)), _real(point.group(3)), _real(point.group(4)))
+        at = None if context is None else (xyz[0] * context, xyz[1] * context, xyz[2] * context)
+        return Item("point", name, _meaning("point", name), xyz, at)
+    return None
+
+
+def validation_groups(text: str) -> list[Group]:
+    """The geometric validation properties the STEP text declares, by the shape they are of.
+
+    A property definition is read where OpenCASCADE's reader reads one
+    (`STEPConstruct_ValidationProps::LoadProps`): named 'geometric validation property', with
+    underscores read as spaces and in any case. Items this reader does not know (a measure written
+    in a complex entity, a length or a count) are left out of the group."""
+    entities = _Lookup(text)
+    groups: dict[int, list[Item]] = {}
+    for found in _VALIDATION_PDR.finditer(text):
+        definition = _PROPERTY.match(entities.get(int(found.group(1)), ""))
+        if definition is None or _words(definition.group(1)) != "geometric validation property":
+            continue
+        representation = _REPRESENTATION.search(entities.get(int(found.group(2)), ""))
+        if representation is None:
+            continue
+        context = _context_metres(int(representation.group(2)), entities)
+        items = groups.setdefault(int(definition.group(2)), [])
+        for ref in _refs(representation.group(1)):
+            item = _item(ref, context, entities)
+            if item is not None:
+                items.append(item)
+    return [Group(target, tuple(items)) for target, items in groups.items() if items]

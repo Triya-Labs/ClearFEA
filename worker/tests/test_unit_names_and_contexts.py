@@ -434,7 +434,8 @@ def test_a_named_unit_of_another_factor_beside_the_si_one_is_two_units() -> None
 )
 def test_a_body_in_a_context_of_no_length_unit_is_not_given_anothers(unitless: str) -> None:
     """OpenCASCADE reads such a body in a unit of its own (the engine's millimetre, Gmsh's metre),
-    so a top representation in inches does not tell its unit: refused as before."""
+    so a top representation in inches does not tell its unit: refused as before, since M20.49
+    (ADR-290) in words that say so."""
     text = step(
         TWO_CONTEXTS
         + f"#30 = {unitless};\n"
@@ -444,7 +445,10 @@ def test_a_body_in_a_context_of_no_length_unit_is_not_given_anothers(unitless: s
     detection = detect_length_unit(text)
     assert detection.unit is None and detection.reading_factor is None
     assert detection.problem is not None
-    assert detection.problem.startswith("The file declares more than one length unit")
+    assert detection.problem.startswith(
+        "Its bodies are written in a context that declares no length unit; the units the file "
+        "declares elsewhere ("
+    )
 
 
 def test_the_measures_units_are_found_once_in_a_large_file() -> None:
