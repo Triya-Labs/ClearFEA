@@ -523,5 +523,9 @@ describe("the Method group's panels", () => {
     expect(sweptWords({ kind: "one_to_one", layers: 10 })).toBe("Swept, 10 layers");
     expect(sweptWords({ kind: "revolve", layers: 36, turn: 360 })).toBe("Revolved sweep, a full turn in 36 layers");
     expect(sweptWords({ kind: "revolve", layers: 9, turn: 90 })).toBe("Revolved sweep, 90° in 9 layers");
+    // A section with fewer elements across its walls than asked is swept still, and says so.
+    expect(sweptWords({ kind: "stacked", layers: 12, across: { asked: 3, got: 2 } })).toBe(
+      "Stacked sweep, 12 layers; about 2 across its narrowest walls where 3 were asked",
+    );
   });
 });

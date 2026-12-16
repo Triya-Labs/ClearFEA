@@ -1420,8 +1420,19 @@ METRIC_NAMES = {
 
 def _sweep_words(sweep: MeshBodySweep) -> str:
     """A swept body's method in words (M20.8b, ADR-289): the kind of sweep, its layers and its
-    end faces. A sweep recorded before M20.8b has no kind and was one-to-one; a full turn has no
+    end faces, and where its section has fewer elements across its narrowest walls than asked,
+    how many. A sweep recorded before M20.8b has no kind and was one-to-one; a full turn has no
     end faces."""
+    words = _sweep_kind_words(sweep)
+    if sweep.across is not None:
+        words += (
+            f"; about {sweep.across.got} across its narrowest walls where "
+            f"{sweep.across.asked} were asked"
+        )
+    return words
+
+
+def _sweep_kind_words(sweep: MeshBodySweep) -> str:
     kind = _value(sweep.kind) if sweep.kind is not None else "one_to_one"
     ends = f"from {_face_tags(sweep.source_faces)} to {_face_tags(sweep.target_faces)}"
     if kind == "revolve":

@@ -1241,6 +1241,19 @@ class MeshCurving(BaseModel):
     largest_boundary_move: Annotated[float, Field(alias="largestBoundaryMove", ge=0.0)]
 
 
+class Across(BaseModel):
+    """
+    Where a stacked or revolved body's section has fewer elements across its narrowest walls than the elements through the thickness asked (M20.8b, ADR-289): the count asked and about how many its section's quad mesh has, the swept mesh being kept. Absent where the count was met, for a one-to-one body, and for meshes made before.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    asked: Annotated[int, Field(ge=1)]
+    got: Annotated[int, Field(ge=1)]
+
+
 class MeshBodySweep(BaseModel):
     """
     How a swept body was built (SPEC 4.10; M20.8a, M20.8b): the kind of sweep, its end faces (a one-to-one body's two ends; a stacked body's caps that face against and along its axis; a partial turn's two plane ends; none for a full turn), the layers between them, the quad mesh of its source face or section (the rung of the source ladder that made it, its quads, and its smallest and median corner scaled Jacobian, which must reach 0.35 and 0.85), its volume against the CAD body's (relative), and its quadratic hexahedra given straight edges because they would be invalid curved.
@@ -1266,6 +1279,10 @@ class MeshBodySweep(BaseModel):
     turn: Annotated[float | None, Field(gt=0.0, le=360.0)] = None
     """
     The angle a revolved sweep turns through, in degrees: 360 for a full turn (M20.8b); absent for the other kinds.
+    """
+    across: Across | None = None
+    """
+    Where a stacked or revolved body's section has fewer elements across its narrowest walls than the elements through the thickness asked (M20.8b, ADR-289): the count asked and about how many its section's quad mesh has, the swept mesh being kept. Absent where the count was met, for a one-to-one body, and for meshes made before.
     """
 
 

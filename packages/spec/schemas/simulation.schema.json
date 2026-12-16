@@ -1426,6 +1426,16 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 360
+        },
+        "across": {
+          "description": "Where a stacked or revolved body's section has fewer elements across its narrowest walls than the elements through the thickness asked (M20.8b, ADR-289): the count asked and about how many its section's quad mesh has, the swept mesh being kept. Absent where the count was met, for a one-to-one body, and for meshes made before.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["asked", "got"],
+          "properties": {
+            "asked": { "type": "integer", "minimum": 1 },
+            "got": { "type": "integer", "minimum": 1 }
+          }
         }
       }
     },

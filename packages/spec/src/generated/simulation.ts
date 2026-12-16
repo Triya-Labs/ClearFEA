@@ -1857,6 +1857,13 @@ export interface MeshBodySweep {
    * The angle a revolved sweep turns through, in degrees: 360 for a full turn (M20.8b); absent for the other kinds.
    */
   turn?: number;
+  /**
+   * Where a stacked or revolved body's section has fewer elements across its narrowest walls than the elements through the thickness asked (M20.8b, ADR-289): the count asked and about how many its section's quad mesh has, the swept mesh being kept. Absent where the count was met, for a one-to-one body, and for meshes made before.
+   */
+  across?: {
+    asked: number;
+    got: number;
+  };
 }
 /**
  * What automatic repair did (SPEC 4.11's record; M20.9b); absent for meshes made before it.

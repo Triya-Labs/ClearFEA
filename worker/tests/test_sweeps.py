@@ -602,19 +602,22 @@ def test_the_quads_across_a_held_width_are_counted() -> None:
     assert sweeping.elements_across(xyz_, quads_, faces_, {}) is None
 
 
-def test_a_section_with_fewer_quads_across_than_asked_keeps_tetrahedra(tmp_path: Path) -> None:
+def test_a_section_with_fewer_quads_across_than_asked_is_swept_and_says_so(tmp_path: Path) -> None:
     # A 2 mm rib turned 30 degrees: no rule-built quad mesher takes its section, and Gmsh's take
-    # the mesh size alone, so asked for 3 elements across at 10 mm it gets 2 and keeps
-    # tetrahedra with the reason; asked for the default 2, it is swept (second read).
+    # the mesh size alone, so asked for 3 elements across at 10 mm it gets 2. It is swept still,
+    # as a one-to-one body with a thin flange is, and its record says so (second read); asked for
+    # the default 2, it has them.
     rib = _imported(slanted_rib(tmp_path / "rib.step"), tmp_path)
-    three = Methods(automatic=True, through_thickness=3)
-    (body,) = rows_of(mesh(rib, tmp_path / "three", three)).values()
-    assert body.element == "C3D10" and body.sweep is None and body.reason is not None
-    assert body.reason.code == "thin_across"
-    assert "about 2 elements across" in body.reason.text
-    assert "where 3 were asked" in body.reason.text
-    (body,) = rows_of(mesh(rib, tmp_path / "two", Methods(automatic=True))).values()
+    three = mesh(rib, tmp_path / "three", Methods(automatic=True, through_thickness=3))
+    (body,) = rows_of(three).values()
     assert body.element == "C3D20" and body.reason is None and body.sweep is not None
+    assert body.sweep.kind == "stacked"
+    assert body.sweep.across is not None
+    assert (body.sweep.across.asked, body.sweep.across.got) == (3, 2)
+    reported = mesh_result_json(three.result)["quality"]["bodies"][0]["sweep"]
+    assert reported["across"] == {"asked": 3, "got": 2}
+    (body,) = rows_of(mesh(rib, tmp_path / "two", Methods(automatic=True))).values()
+    assert body.element == "C3D20" and body.sweep is not None and body.sweep.across is None
     assert body.sweep.kind == "stacked"
 
 

@@ -303,9 +303,15 @@ export function selectionCentre(boxes: readonly (readonly number[])[], points: r
 
 /**
  * How a swept body was built, in a few words (M20.8b, ADR-289): the kind of sweep and its
- * layers. A sweep recorded before M20.8b has no kind and was one-to-one.
+ * layers, and where its section has fewer elements across its narrowest walls than asked, how
+ * many. A sweep recorded before M20.8b has no kind and was one-to-one.
  */
-export function sweptWords(sweep: Pick<MeshBodySweep, "kind" | "layers" | "turn">): string {
+export function sweptWords(sweep: Pick<MeshBodySweep, "kind" | "layers" | "turn" | "across">): string {
+  const across = sweep.across ? `; about ${sweep.across.got} across its narrowest walls where ${sweep.across.asked} were asked` : "";
+  return `${sweepKindWords(sweep)}${across}`;
+}
+
+function sweepKindWords(sweep: Pick<MeshBodySweep, "kind" | "layers" | "turn">): string {
   if (sweep.kind === "stacked") return `Stacked sweep, ${sweep.layers} layers`;
   if (sweep.kind === "revolve") {
     const turn = sweep.turn ?? 360;

@@ -748,6 +748,18 @@ def test_the_mesh_section_names_the_kind_of_each_sweep(
     assert f"Shaft | {words} | 400 hexahedra (C3D20R) |" in texts(build(params))
 
 
+def test_a_sweep_with_fewer_elements_across_than_asked_says_so() -> None:
+    """M20.8b (ADR-289, second read): a section Gmsh's quad meshers made can have fewer elements
+    across its walls than asked; the swept mesh is kept and the report says how many."""
+    params = swept(fell=False)
+    sweep = params["meshQuality"]["bodies"][0]["sweep"]
+    sweep["kind"] = "stacked"
+    sweep["sourceFaces"], sweep["targetFaces"] = [1], [2]
+    sweep["across"] = {"asked": 3, "got": 2}
+    words = "Stacked sweep, 10 layers from face 1 to face 2; about 2 across its narrowest walls"
+    assert f"Shaft | {words} where 3 were asked | 400 hexahedra (C3D20R) |" in texts(build(params))
+
+
 def test_a_mesh_that_asked_for_no_hexahedra_reads_as_before() -> None:
     text = texts(build(static_params()))
     assert "Mesh method by body" not in text

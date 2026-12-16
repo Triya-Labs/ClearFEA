@@ -41,7 +41,10 @@ the engine and holds it to SPEC 4.10's rules where the engine does less:
   (grid, mapped, rings) take a section's sizes face by face; Gmsh's quad meshers, the later rungs
   of its ladder, take the mesh size alone. So a section is held to its widths only where a rule
   meshed it: a stacked or revolved body whose section's quads lie fewer across a held width than
-  asked keeps tetrahedra with the reason (`elements_across`), and a smaller mesh size reaches it.
+  asked is swept still, and its record says how many it has and how many were asked
+  (`elements_across`, the sweep's ``across``), as ADR-234 keeps a one-to-one body whose flange has
+  fewer; its tetrahedra, refined less across thin walls, would be no better. A smaller mesh size
+  gives it more.
 - *Thin walls that would not pay* (ADR-289): a stacked or revolved body whose section those widths
   held keeps tetrahedra when its sweep is over the part's element limit, or has four or more times
   the tetrahedra the job would make, refined across its walls where the sizing set captures
@@ -112,9 +115,6 @@ REASONS = {
     "thin_section_cap": "Parts of it are thinner than {through} elements of the mesh size: "
     "{through} hexahedra across them would make {hexes:,} hexahedra with {nodes:,} nodes, more "
     "than the {limit} a part may have",
-    "thin_across": "Its section's quad mesh has about {got} elements across its narrowest walls "
-    "where {through} were asked: the quad mesher that made it follows the mesh size alone, and a "
-    "smaller mesh size gives more",
     "shared": "It shares faces with {others} (share topology), and a body that shares faces is "
     "meshed with tetrahedra: hexahedra and tetrahedra cannot share nodes",
 }
@@ -649,17 +649,17 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
             return None
         return reason("thin_section", through=least, hexes=hexes, many=hex_sweep.MANY_TIMES)
 
-    def too_few_across(sw: Any, body: int) -> dict[str, str] | None:
-        """The reason a body keeps tetrahedra when its section's quads lie fewer across a held
-        width than asked (a section Gmsh's quad meshers made, which take the mesh size alone), or
-        None."""
+    def short_across(sw: Any, body: int) -> dict[str, int] | None:
+        """The elements asked through the thickness and about how many lie across the narrowest
+        width a section was held to, where fewer (a section Gmsh's quad meshers made, which take
+        the mesh size alone), or None."""
         source = getattr(sw, "source", None)
         if source is None:
             return None
         got = elements_across(source.xyz, source.quads, source.quad_face, capped[body])
         if got is None or round(got) >= least:
             return None
-        return reason("thin_across", got=max(1, round(got)), through=least)
+        return {"asked": least, "got": max(1, round(got))}
 
     def sourced(
         plan: Any,
@@ -687,8 +687,8 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
             if body in capped:
                 width = min(min(capped[body].values()), thinnest_level.get(body, math.inf))
                 why = thin_walls(sw, body, width, cells, (hmax, hmin), cap)
-                if why is None:
-                    why = too_few_across(sw, body)
+                if why is None and (short := short_across(sw, body)) is not None:
+                    sw.report["across"] = short
                 if why is not None:
                     del plan.swept[body]
                     plan.rows[body] = {
@@ -752,6 +752,8 @@ def record(kept: Kept, job_dir: Path) -> None:
                 out["sweep"]["kind"] = kind if kind in KINDS else "one_to_one"
                 if kind == "revolve" and row.get("angle") is not None:
                     out["sweep"]["turn"] = float(row["angle"])
+                if row.get("across"):
+                    out["sweep"]["across"] = {k: int(v) for k, v in row["across"].items()}
             else:
                 why = row.get("reason") or {}
                 out["reason"] = {"code": str(why.get("code", "")), "text": str(why.get("text", ""))}
@@ -800,6 +802,13 @@ def body_rows(mesh: Any, rows: dict[int, dict[str, Any]]) -> list[dict[str, Any]
     return out
 
 
+def _across_words(sweep: dict[str, Any]) -> str:
+    across = sweep.get("across")
+    if not across:
+        return ""
+    return f", about {across['got']} across its narrowest walls where {across['asked']} asked"
+
+
 def summary_line(entries: list[dict[str, Any]]) -> str | None:
     """The job log's line for the methods: the swept bodies and each fallback's reason, or None
     when every body is tetrahedra as asked."""
@@ -813,7 +822,7 @@ def summary_line(entries: list[dict[str, Any]]) -> str | None:
             "swept with hexahedra: "
             + ", ".join(
                 f"body {e['tag']} ({KIND_WORDS[e['sweep'].get('kind', 'one_to_one')]}, "
-                f"{e['elements']:,}, {e['sweep']['layers']} layers)"
+                f"{e['elements']:,}, {e['sweep']['layers']} layers{_across_words(e['sweep'])})"
                 for e in swept
             )
         )
