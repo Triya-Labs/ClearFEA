@@ -18,7 +18,10 @@ A prepare job (M20.3b, ADR-221) runs the same child on its prepared model (``mod
 applied the recipe, and the STEP file whose own facts (tolerance, loose faces, validation
 properties) the check reports. An import (``import`` in ``clearfea.json``) is refused when the
 file holds a solid the kernel could not read, since the model would be missing that body with
-nothing to show for it (M20.33, ADR-262). An import whose reading imprinted touching bodies (M20.26,
+nothing to show for it (M20.33, ADR-262), and, before the model is read again, when a reference
+in what its bodies are made of or placed by is of the wrong kind, since the model could be
+another shape (a hollow body read as a filled one) with nothing to show for it either
+(`references.py`, M20.44, ADR-277). An import whose reading imprinted touching bodies (M20.26,
 ADR-253) is finished the same way, on the imprinted model, with the file's NS_ names on the
 faces they became; ``imprint`` in ``clearfea.json`` is what the reading did, written into
 ``topology.json`` for every later reading of the file to repeat.
@@ -37,6 +40,7 @@ from typing import Any
 from ..geometry.bonds import bond_tolerance, detect_bonds
 from ..geometry.display import write_display
 from ..geometry.importer import tessellate, topology
+from ..geometry.step_entities import wrong_kind_words
 from ..spec.geometry_schema import (
     Healing,
     HealingOptions,
@@ -46,7 +50,7 @@ from ..spec.geometry_schema import (
     TopologyNamedSelection,
     UnitReading,
 )
-from . import handover, kernel_facts
+from . import handover, kernel_facts, references
 from . import report as checks
 from .child import emit
 from .fingerprint import body_names, fingerprints
@@ -187,6 +191,14 @@ def finish(job_dir: Path) -> dict[str, Any]:
     )
     #: Set by a prepare job (`preparing.py`): the model is its recipe's, read from model.brep.
     prepared = ours.get("prepared")
+    if ours.get("import"):
+        # An import holds the file to the kind of every reference its bodies are made of and
+        # placed by (M20.44, ADR-277), before anything is compared with what the engine read: a
+        # reference of the wrong kind can make the engine and Gmsh read different models.
+        step = Path(prepared["facts_path"] if prepared else engine_input["source_path"])
+        wrong = references.wrong_kinds(step)
+        if wrong:
+            raise Failure("user_fault", "step_unreadable", wrong_kind_words(wrong))
 
     init_gmsh(threads=1)
     try:
