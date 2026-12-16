@@ -4,7 +4,8 @@
 // min/max markers and probe a node (M3.3), cut it with a plane (M3.4), show the safety factor against
 // yield (M3.5), save a view and bring it back (M3.6), show the result in other units (M3.7) and
 // export it as CSV and VTK files (M3.8), set the report options with a logo (M7.1) and unit system
-// (M7.6) and draw the report's figures (M7.2), all through the UI. The model is a 40 × 20 × 10 mm block (e2e/block.py), fixed at its
+// (M7.6) and draw the report's figures (M7.2), and plot von Mises along a path through two probes
+// (M21.5, Advanced mode only), all through the UI. The model is a 40 × 20 × 10 mm block (e2e/block.py), fixed at its
 // x = 40 mm end and pressed on its top face, z = 10 mm. Both faces look towards the viewer's
 // starting camera, so they can be clicked without turning the model.
 //
@@ -53,18 +54,21 @@ async function faceWithBox(page: Page, lo: number[], hi: number[]): Promise<numb
 
 /**
  * Clicks the face in the viewer, the way a user does: moves the pointer over the model until the
- * viewer names that face under it, then clicks there. It finds the face whatever the framing.
+ * viewer names that face under it, then clicks there. It finds the face whatever the framing;
+ * `fromTheEnd` searches from the other corner of the viewer, for a second place on the same face.
  */
-async function clickFace(page: Page, tag: number): Promise<void> {
+async function clickFace(page: Page, tag: number, fromTheEnd = false): Promise<void> {
   const canvas = page.locator(".viewer-canvas canvas");
   const box = await canvas.boundingBox();
   if (!box) throw new Error("The viewer has no canvas.");
   const hover = page.locator(".viewer-hover");
   const steps = 24;
+  // From the end, the search starts at the other corner, so it finds another place on the face.
+  const along = (k: number) => (fromTheEnd ? steps - k : k);
   for (let i = 1; i < steps; i++) {
     for (let j = 1; j < steps; j++) {
-      const x = box.x + (box.width * i) / steps;
-      const y = box.y + (box.height * j) / steps;
+      const x = box.x + (box.width * along(i)) / steps;
+      const y = box.y + (box.height * along(j)) / steps;
       await page.mouse.move(x, y);
       if ((await hover.textContent())?.startsWith(`Face ${tag},`)) {
         await page.mouse.click(x, y);
@@ -503,6 +507,61 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await iso.getByRole("button", { name: "Close the iso-surface" }).click();
     await threshold.getByRole("button", { name: "Close the threshold" }).click();
     await expect(threshold).toHaveCount(0);
+  });
+
+  await test.step("plot von Mises along a path through two probes and save it as CSV (M21.5)", async () => {
+    // Path plot is an Advanced command (SPEC 13.3, L2): Simple mode's ribbon does not show it.
+    if (SIMPLE) return;
+    const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
+    await ribbon.getByLabel("Quantity").selectOption("vonMises");
+    // Two probes on the top face, far apart.
+    const probes = page.getByRole("region", { name: "Probes", exact: true });
+    const clear = probes.getByRole("button", { name: "Clear probes" });
+    if ((await clear.count()) > 0) await clear.click();
+    await clickFace(page, top);
+    await clickFace(page, top, true);
+    const rows = probes.getByRole("listitem");
+    await expect(rows).toHaveCount(2);
+    const probed = async (k: number) => /^\d+: (.+ MPa) at /.exec((await rows.nth(k).textContent()) ?? "")?.[1] ?? "";
+    const [first, second] = [await probed(0), await probed(1)];
+    expect(first).toMatch(/^-?[\d.e+-]+ MPa$/);
+    // Opened with no points, the panel picks them from clicks on the model.
+    await ribbon.getByRole("button", { name: "Path plot" }).click();
+    const path = page.getByRole("region", { name: "Path plot", exact: true });
+    await expect(path.getByRole("button", { name: "Pick" })).toHaveAttribute("aria-pressed", "true");
+    await expect(path).toContainText("Click the model or the cut plane's section to place point A.");
+    await page.screenshot({ path: `${OUT}/e01-path-pick.png` });
+    await path.getByRole("button", { name: "Through the probes" }).click();
+    await expect(path.getByRole("status")).toHaveText(/^101 points over [\d.]+ mm\.$/, { timeout: 60_000 });
+    // SPEC 19.5: the values along a path equal the probes at the same points.
+    const at = (name: string) => path.locator(".viewer-path-values > div").filter({ hasText: `At ${name}` }).locator("dd");
+    await expect(at("A")).toHaveText(first);
+    await expect(at("B")).toHaveText(second);
+    await expect(page.locator(".viewer-marker-path")).toHaveText(["A", "B"]);
+    // The graph reads out the sample under the pointer.
+    const graph = path.locator(".path-graph-hit");
+    const area = await graph.boundingBox();
+    if (area) await page.mouse.move(area.x + area.width * 0.4, area.y + area.height / 2);
+    await expect(path.locator("figcaption")).toHaveText(/^[\d.]+ mm along: -?[\d.e+-]+ MPa$/);
+    await expect(page.locator("body")).not.toContainText(/\b(PASS|FAIL)\b|compliant/i);
+    await page.screenshot({ path: `${OUT}/e01-path.png` });
+    const [file] = await Promise.all([
+      page.waitForEvent("download", { timeout: 30_000 }),
+      path.getByRole("button", { name: "Save CSV" }).click(),
+    ]);
+    expect(file.suggestedFilename()).toBe("clearfea-path-von-mises-stress.csv");
+    const lines = readFileSync(await file.path(), "utf8").split("\r\n");
+    expect(lines[0]).toBe("\uFEFFdistance (mm),x (mm),y (mm),z (mm),Von Mises stress (MPa)");
+    expect(lines).toHaveLength(103);
+    // The first sample is probe 1's node: its seven digits round to the four the probe shows.
+    const csvFirst = Number(lines[1]?.split(",")[4]);
+    const shownFirst = Number(first.replace(" MPa", ""));
+    const lastDigit = 10 ** (Math.floor(Math.log10(Math.abs(shownFirst) || 1)) - 3);
+    expect(Math.abs(csvFirst - shownFirst)).toBeLessThanOrEqual(0.5 * lastDigit * (1 + 1e-6));
+    await path.getByRole("button", { name: "Close the path plot" }).click();
+    await expect(path).toHaveCount(0);
+    await expect(page.locator(".viewer-marker-path")).toHaveCount(0);
+    await clear.click();
   });
 
   await test.step("work the cut plane, saved views and downloads from the ribbon (close of M17)", async () => {

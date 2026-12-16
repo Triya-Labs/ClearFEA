@@ -196,7 +196,6 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Solve the simulation to see results" | icon lucide-share2 lucide-share-2 | disabled
@@ -445,7 +444,6 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Solve the simulation to see results" | icon lucide-share2 lucide-share-2
@@ -695,7 +693,6 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Solve the simulation to see results" | icon lucide-share2 lucide-share-2
@@ -929,7 +926,6 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Solve the simulation to see results" | icon lucide-share2 lucide-share-2
@@ -1185,7 +1181,6 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Solve the simulation to see results" | icon lucide-share2 lucide-share-2
@@ -1420,7 +1415,6 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "Export" (named "Export commands")
       command "Share link" | tooltip "Solve the simulation to see results" | icon lucide-share2 lucide-share-2
@@ -1488,7 +1482,7 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
+      command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
@@ -1569,7 +1563,7 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
+      command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
@@ -1648,7 +1642,7 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
+      command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
@@ -1727,7 +1721,7 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
+      command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
@@ -1806,7 +1800,7 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
+      command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
@@ -1885,7 +1879,7 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
+      command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
@@ -1964,7 +1958,7 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
+      command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
@@ -2029,7 +2023,7 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
+      command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
@@ -2098,7 +2092,7 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
+      command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
@@ -2177,7 +2171,7 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
+      command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
@@ -2256,7 +2250,7 @@ workspace Results
       command "Linearize" | tooltip "Linearize. Not available yet." | icon lucide-chart-line | greyed
       command "Contact results" | tooltip "Contact results. Planned: first nonlinear slice." | icon lucide-combine | greyed | tag "planned"
     group "Plots" (named "Plots commands")
-      command "Path plot" | tooltip "Path plot. Not available yet." | icon lucide-route | greyed
+      command "Path plot" | tooltip "Plot the quantity shown along a path through the model, and save it as CSV" | icon lucide-route | pressed false
       command "XY plot" | tooltip "XY plot. Not available yet." | icon lucide-chart-spline | greyed
     group "View" (named "View commands")
       command "Cut plane" | tooltip "Cut the model with a plane and look inside, or take the cut away" | icon lucide-scissors
