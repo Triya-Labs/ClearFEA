@@ -67,7 +67,7 @@ workspace Prepare
       command "Section cut" | tooltip "Cut the mesh with a plane and see the whole elements on the near side" | icon lucide-slice
       command "Repair" | tooltip "Start the setup first." | icon lucide-hammer | disabled
     group "Export" (named "Export commands")
-      command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
+      command "Mesh file" | tooltip "Save the mesh as an MSH, VTK, UNV or BDF file for another program" | icon lucide-download
   tab Tools
     group "Model" (named "Model commands")
       command "Model info" | tooltip "Start the setup first." | icon lucide-info | disabled
@@ -295,7 +295,7 @@ workspace Prepare
       command "Section cut" | tooltip "Cut the mesh with a plane and see the whole elements on the near side" | icon lucide-slice
       command "Repair" | tooltip "Automatic repair of sliver tetrahedra, set in the mesh's settings" | icon lucide-hammer
     group "Export" (named "Export commands")
-      command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
+      command "Mesh file" | tooltip "Save the mesh as an MSH, VTK, UNV or BDF file for another program" | icon lucide-download
   tab Tools
     group "Model" (named "Model commands")
       command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
@@ -545,7 +545,7 @@ workspace Prepare
       command "Section cut" | tooltip "Cut the mesh with a plane and see the whole elements on the near side" | icon lucide-slice
       command "Repair" | tooltip "Automatic repair of sliver tetrahedra, set in the mesh's settings" | icon lucide-hammer
     group "Export" (named "Export commands")
-      command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
+      command "Mesh file" | tooltip "Save the mesh as an MSH, VTK, UNV or BDF file for another program" | icon lucide-download
   tab Tools
     group "Model" (named "Model commands")
       command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
@@ -795,7 +795,7 @@ workspace Prepare
       command "Section cut" | tooltip "Cut the mesh with a plane and see the whole elements on the near side" | icon lucide-slice
       command "Repair" | tooltip "Automatic repair of sliver tetrahedra, set in the mesh's settings" | icon lucide-hammer
     group "Export" (named "Export commands")
-      command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
+      command "Mesh file" | tooltip "Save the mesh as an MSH, VTK, UNV or BDF file for another program" | icon lucide-download
   tab Tools
     group "Model" (named "Model commands")
       command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
@@ -1029,7 +1029,7 @@ workspace Prepare
       command "Section cut" | tooltip "Cut the mesh with a plane and see the whole elements on the near side" | icon lucide-slice
       command "Repair" | tooltip "Automatic repair of sliver tetrahedra, set in the mesh's settings" | icon lucide-hammer
     group "Export" (named "Export commands")
-      command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
+      command "Mesh file" | tooltip "Save the mesh as an MSH, VTK, UNV or BDF file for another program" | icon lucide-download
   tab Tools
     group "Model" (named "Model commands")
       command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info
@@ -1285,7 +1285,7 @@ workspace Prepare
       command "Section cut" | tooltip "Cut the mesh with a plane and see the whole elements on the near side" | icon lucide-slice
       command "Repair" | tooltip "Automatic repair of sliver tetrahedra, set in the mesh's settings" | icon lucide-hammer
     group "Export" (named "Export commands")
-      command "Mesh file" | tooltip "Mesh file (MSH, VTK, UNV, BDF). Not available yet." | icon lucide-download | greyed
+      command "Mesh file" | tooltip "Save the mesh as an MSH, VTK, UNV or BDF file for another program" | icon lucide-download
   tab Tools
     group "Model" (named "Model commands")
       command "Model info" | tooltip "Bodies, faces, nodes and elements of the model, its analysis type and unit system" | icon lucide-info

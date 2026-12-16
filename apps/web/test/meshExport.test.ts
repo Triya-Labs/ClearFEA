@@ -27,7 +27,7 @@ import {
 import { parseVolumeMesh, type VolumeMesh } from "../src/viewer/section";
 import { readFixture } from "./fixtures";
 import { mixedMesh } from "./mixedBox";
-import { type ReadElement, type ReadMesh, readBdf, readMsh, readUnv, readVtk } from "./readMeshFiles";
+import { type Point, type ReadElement, type ReadMesh, readBdf, readMsh, readUnv, readVtk } from "./readMeshFiles";
 
 const METRES: ExportOptions = { unit: "m", factor: 1, bodyNames: new Map([[1, "Block"], [2, "Cap"]]), title: "Mixed fixture" };
 const MILLIMETRES: ExportOptions = { ...METRES, unit: "mm", factor: 0.001 };
@@ -106,7 +106,9 @@ function meshNodes(mesh: VolumeMesh, element: number): number[] {
 /** Holds an element read back to the mesh's element in Gmsh's order, through the format's layout. */
 function expectLaidOut(read: number[], gmsh: number[], layout: Layout, gmshLayout: Layout) {
   expect(read).toHaveLength(gmsh.length);
-  layout.corners.forEach((place, k) => expect(read[place], `corner ${k}`).toBe(gmsh[gmshLayout.corners[k] ?? -1]));
+  layout.corners.forEach((place, k) => {
+    expect(read[place], `corner ${k}`).toBe(gmsh[gmshLayout.corners[k] ?? -1]);
+  });
   const gmshMid = (a: number, b: number) => {
     const found = gmshLayout.mids.find(([, p, q]) => (p === a && q === b) || (p === b && q === a));
     if (found === undefined) throw new Error(`no Gmsh edge ${a}-${b}`);
@@ -175,17 +177,18 @@ function expectFaces(format: "msh" | "unv", mesh: VolumeMesh, read: ReadMesh) {
         expect(element.nodes[place]).toBe(gmsh[edge?.[0] ?? -1]);
       }
       // ... and the face looks away from its element.
-      const at = (node: number) => read.nodes.get(node) ?? [NaN, NaN, NaN];
-      const [a, b, c] = corners.slice(0, 3).map(at) as [number[], number[], number[]];
-      const u = a.map((_, i) => (b[i] ?? 0) - (a[i] ?? 0));
-      const v = a.map((_, i) => (c[i] ?? 0) - (a[i] ?? 0));
-      const normal = [(u[1] ?? 0) * (v[2] ?? 0) - (u[2] ?? 0) * (v[1] ?? 0), (u[2] ?? 0) * (v[0] ?? 0) - (u[0] ?? 0) * (v[2] ?? 0), (u[0] ?? 0) * (v[1] ?? 0) - (u[1] ?? 0) * (v[0] ?? 0)];
-      const centre = [0, 1, 2].map((i) => gmsh.slice(0, gmsh.length === 20 ? 8 : 4).reduce((s, n) => s + (at(n)[i] ?? 0), 0) / (gmsh.length === 20 ? 8 : 4));
-      const out = [0, 1, 2].map((i) => (a[i] ?? 0) - (centre[i] ?? 0));
-      expect(normal[0]! * out[0]! + normal[1]! * out[1]! + normal[2]! * out[2]!).toBeGreaterThan(0);
+      const at = (node: number): Point => read.nodes.get(node) ?? [NaN, NaN, NaN];
+      const [a, b, c] = [at(corners[0] ?? 0), at(corners[1] ?? 0), at(corners[2] ?? 0)];
+      const corner = gmsh.slice(0, gmsh.length === 20 ? 8 : 4).map(at);
+      const centre = [0, 1, 2].map((i) => corner.reduce((sum, p) => sum + (p[i] ?? 0), 0) / corner.length) as Point;
+      expect(dot(cross(minus(b, a), minus(c, a)), minus(a, centre))).toBeGreaterThan(0);
     }
   }
 }
+
+const minus = (p: Point, q: Point): Point => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+const cross = (u: Point, v: Point): Point => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+const dot = (u: Point, v: Point) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
 
 /** The element the mesh lists on a face tag whose face has these corners (1-based), or null. */
 function ownerOf(mesh: VolumeMesh, tag: number, corners: number[]): number | null {
