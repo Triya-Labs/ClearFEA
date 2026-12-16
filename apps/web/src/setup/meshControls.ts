@@ -84,6 +84,7 @@ export function itemIds(spec: SimulationSpec): Set<string> {
       ...meshes,
       ...meshes.flatMap((m) => controlsOf(m).map((c) => c.item)),
       ...(spec.coordinateSystems ?? []),
+      ...(spec.classificationLines ?? []),
     ].map((item) => item.id),
   );
 }

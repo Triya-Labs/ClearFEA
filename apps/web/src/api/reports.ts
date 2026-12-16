@@ -3,7 +3,7 @@
 // its PDF (M7.4, ADR-078).
 // Shapes: packages/spec/schemas/report.schema.json.
 
-import { type RunReport, validateRunReportResponse } from "@clearfea/spec";
+import { type ReportRequest, type RunReport, validateRunReportResponse } from "@clearfea/spec";
 import { type Followed, readWait } from "./jobs";
 import { visitorUrl } from "../visit/reader";
 import { type ApiResult, apiRequest } from "./request";
@@ -29,7 +29,8 @@ export async function followRunReport(runId: string): Promise<ApiResult<Followed
   return result.kind === "ok" ? { kind: "ok", value: { value: result.value.report, wait: readWait(result.value.wait) } } : result;
 }
 
-/** Asks for a new report of the run, made from its figures as stored now. */
-export async function makeRunReport(runId: string): Promise<ApiResult<RunReport | null>> {
-  return report(await apiRequest("POST", reportPath(runId), validateRunReportResponse));
+/** Asks for a new report of the run, made from its figures as stored now, with the simulation's
+ * classification lines as the browser read them on the run (M21.1, ADR-286) when given. */
+export async function makeRunReport(runId: string, request?: ReportRequest): Promise<ApiResult<RunReport | null>> {
+  return report(await apiRequest("POST", reportPath(runId), validateRunReportResponse, request));
 }

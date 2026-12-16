@@ -42,6 +42,8 @@
 
 import type {
   Axes,
+  ClassificationLine,
+  CoordinateSystem,
   Deformation as DeformationName,
   GeometryStatus,
   GeometryView,
@@ -141,9 +143,12 @@ import {
   type ViewerMenu,
 } from "../viewer/ModelView";
 import { DEFAULT_SAMPLES, PathError, type PathSamples, type Point3, pathPositions, pathValues, pointName, pointPosition, samplePath, valueAt } from "../viewer/path";
-import { pathCsv } from "../viewer/resultExport";
+import { lineCsv, pathCsv } from "../viewer/resultExport";
+import { extentOf, type LineOutcome, lineOutcome, MODAL_NO_STRESS, NO_STRESS, pointOf, throughWall } from "../viewer/classificationLines";
+import { type LineColumn, sampleLine } from "../viewer/linearisation";
 import { saveBlob } from "../saveBlob";
 import { captureName } from "./ResultRibbon";
+import { endAt, type LineEnd, LinearisePanel, newLine } from "./LinearisePanel";
 import { type PathPlot, PathPanel, type PathRow, pathPoints, rowOf, samplesOf } from "./PathPanel";
 import { elementValues, faceNeighbours, thresholdSurface } from "../viewer/threshold";
 import { AxisTriad, type CameraSubscribe, TRIAD_COLOURS, VIEW_DIRECTIONS, ViewCube } from "../viewer/ViewCube";
@@ -304,6 +309,8 @@ const BODY_GREY = "#b8c0c8";
 /** How long the viewer says why a key to hide changed nothing. */
 const HIDING_NOTE_MS = 6000;
 const NO_PANELS: ReadonlySet<ResultPanel> = new Set();
+const NO_LINES: readonly ClassificationLine[] = [];
+const NO_SYSTEMS: readonly CoordinateSystem[] = [];
 const ignoreEdges = () => {};
 const ignoreFilter = () => {};
 
@@ -771,8 +778,24 @@ export type ViewerBodies = {
 };
 
 /** The result panels the ribbon opens over the viewer (M17.1): the legend's range and the
- * statistics of the quantity drawn, the iso-surface and threshold (M17.3) and the path plot (M21.5). */
-export type ResultPanel = "legend" | "statistics" | "iso" | "threshold" | "path";
+ * statistics of the quantity drawn, the iso-surface and threshold (M17.3), the path plot (M21.5)
+ * and Linearize (M21.1). */
+export type ResultPanel = "legend" | "statistics" | "iso" | "threshold" | "path" | "linearise";
+
+/**
+ * The setup's classification lines (SPEC 11.4; M21.1, ADR-286), read on the run shown by the
+ * Linearize panel: the lines and the coordinate systems their frames name, a change to them (a
+ * draft of the setup) and its storing, whether they can be changed at all, and a free id and
+ * name for a new line.
+ */
+export type ViewerLines = {
+  lines: readonly ClassificationLine[];
+  systems: readonly CoordinateSystem[];
+  onChange: (next: ClassificationLine[]) => void;
+  onStore: () => void;
+  readOnly: boolean;
+  next: () => { id: string; name: string };
+};
 
 /** The legend's range (M17.1): the values drawn, or a fixed range typed in the quantity's
  * display unit; the bands and colours are chosen in the ribbon. */
@@ -1850,6 +1873,7 @@ export function Viewer({
   splitPlane = null,
   region = null,
   quality = null,
+  lines = null,
 }: {
   /** The geometry to draw; a shared run's page passes what it knows of it (M8.7). */
   geometry: Pick<GeometryView, "id" | "status" | "scaling"> | null;
@@ -1922,6 +1946,8 @@ export function Viewer({
   region?: RegionDrawn | null;
   /** The mesh's quality view (M20.9c), drawn over the mesh shown; null while it is off. */
   quality?: ViewerQuality | null;
+  /** The setup's classification lines for the Linearize panel (M21.1); null without a setup. */
+  lines?: ViewerLines | null;
 }) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const view = useRef<ModelView | null>(null);
@@ -1936,6 +1962,12 @@ export function Viewer({
   const [samplesText, setSamplesText] = useState(String(DEFAULT_SAMPLES));
   /** Where a click picks a path point, read through a ref so the scene is not made again. */
   const pointPicked = useRef<(point: PickedPoint) => void>(() => undefined);
+  /** Linearize (M21.1): the line shown, which of its ends a click places, and the graph's column. */
+  const [lineChosen, setLineChosen] = useState<string | null>(null);
+  const [linePicking, setLinePicking] = useState<LineEnd | null>(null);
+  const [lineColumn, setLineColumn] = useState<LineColumn>("vonMises");
+  /** Why Through the wall drew nothing, until the line changes. */
+  const [lineNote, setLineNote] = useState<string | null>(null);
   const [extremes, setExtremes] = useState(true);
   /** The cut plane on the results, or null for none (M3.4). */
   const [cutSetting, setCutSetting] = useState<CutSetting | null>(null);
@@ -2167,11 +2199,14 @@ export function Viewer({
   // The iso-surface and threshold (M17.3) and the path plot (M21.5) need the same as a cut plane.
   const pathOpen = resultPanels.has("path");
   const inside = resultPanels.has("iso") || resultPanels.has("threshold") || pathOpen;
+  // Linearize (M21.1) reads the stress tensor at every node of the same mesh.
+  const lineOpen = resultPanels.has("linearise");
   const wanted = useMemo(() => {
-    if ((cutSetting === null && !inside) || !model?.results) return null;
+    if ((cutSetting === null && !inside && !lineOpen) || !model?.results) return null;
     const displacement = model.results.fields.has("displacement") ? ["displacement"] : [];
-    return [...new Set([...displacement, quantityField])];
-  }, [cutSetting, inside, model, quantityField]);
+    const stress = lineOpen && !modal && model.results.fields.has("stress") ? ["stress"] : [];
+    return [...new Set([...displacement, quantityField, ...stress])];
+  }, [cutSetting, inside, lineOpen, modal, model, quantityField]);
   const volume = useVolume(source, runId, wanted, onSignedOut);
   const volumeBox = useMemo(() => (volume?.mesh ? boxOf(volume.mesh) : null), [volume?.mesh]);
   const plane = useMemo(
@@ -2339,19 +2374,122 @@ export function Viewer({
       ? `${over}.`
       : `${over}; ${count(sampled.outside)} of them lie outside the model and have no value.`;
   })();
+  // Linearize (SPEC 11.4; M21.1, ADR-286): the line chosen, read on the run's volume mesh and
+  // nodal stress tensor while the panel is open (viewer/classificationLines.ts), and every line
+  // with both ends drawn over the shape drawn.
+  const allLines = lines?.lines ?? NO_LINES;
+  const chosenLine = allLines.find((l) => l.id === lineChosen) ?? allLines[0] ?? null;
+  const deferredLine = useDeferredValue(chosenLine);
+  const stressField = volume?.fields.get("stress");
+  const volumeExtent = useMemo(() => (volume?.mesh ? extentOf(volume.mesh) : null), [volume?.mesh]);
+  const lineSystems = lines?.systems ?? NO_SYSTEMS;
+  const surfaceOf = model?.results ? model.mesh : null;
+  const lineLabels = model?.bodyLabels;
+  const lineReading = useMemo<LineOutcome | string | null>(() => {
+    if (!lineOpen || deferredLine === null || !volume?.mesh || stressField === undefined || volumeExtent === null) return null;
+    const name = (tag: number) => lineLabels?.get(tag) ?? `Body ${tag}`;
+    return lineOutcome(deferredLine, lineSystems, volume.mesh, stressField.values, surfaceOf, name, volumeExtent);
+  }, [lineOpen, deferredLine, volume?.mesh, stressField, volumeExtent, lineSystems, surfaceOf, lineLabels]);
+  const lineLengthUnit = units?.length ?? lengthUnit;
+  const stressUnit = units?.pressure ?? "Pa";
+  const lineStatus = (() => {
+    if (modal) return MODAL_NO_STRESS;
+    if (model?.results && !model.results.fields.has("stress")) return NO_STRESS;
+    if (volume?.problem) return volume.problem;
+    if (chosenLine === null) return "";
+    if (typeof lineReading === "string") return lineReading;
+    if (lineReading === null) return "Loading the mesh and the stresses inside it…";
+    const lin = lineReading.linearisation;
+    const over = `${count(lin.distance.length)} points over ${shortNumber(fromSi(lin.thickness, lineLengthUnit, "length"))} ${lineLengthUnit}.`;
+    const moved = lineReading.moved
+      .map((m, k) => (m > 0 ? `Its ${k === 0 ? "start" : "end"} was moved ${shortNumber(fromSi(m, lineLengthUnit, "length"))} ${lineLengthUnit} along it onto the meshed surface.` : null))
+      .filter((t) => t !== null);
+    return [over, ...moved].join(" ");
+  })();
+  const lineShapes = useMemo(() => {
+    if (!lineOpen || !volume?.mesh || contour === null || typeof contour === "string") return null;
+    const scale = contour.scale ?? 0;
+    const displacement = scale === 0 ? null : (nodeDisplacement?.values ?? null);
+    if (scale !== 0 && displacement === null) return null;
+    const drawn: number[] = [];
+    let chosenAt: number | null = null;
+    for (const line of allLines) {
+      const start = pointOf(line.start);
+      const end = pointOf(line.end);
+      if (start === null || end === null) continue;
+      let ends: Float32Array;
+      try {
+        ends = pathPositions(sampleLine(volume.mesh, start, end, 3).samples, displacement, scale);
+      } catch (error) {
+        if (!(error instanceof PathError)) throw error;
+        ends = Float32Array.from([...start, 0, 0, 0, ...end]);
+      }
+      if (line.id === chosenLine?.id) chosenAt = drawn.length / 6;
+      drawn.push(ends[0] ?? 0, ends[1] ?? 0, ends[2] ?? 0, ends[6] ?? 0, ends[7] ?? 0, ends[8] ?? 0);
+    }
+    return drawn.length === 0 ? null : { lines: Float32Array.from(drawn), chosen: chosenAt };
+  }, [lineOpen, volume?.mesh, contour, nodeDisplacement, allLines, chosenLine?.id]);
+  const changeLine = (line: ClassificationLine) => lines?.onChange(allLines.map((l) => (l.id === line.id ? line : l)));
+  const addLine = () => {
+    if (lines === null || lines.readOnly) return;
+    const { id, name } = lines.next();
+    lines.onChange([...allLines, newLine(id, name)]);
+    lines.onStore();
+    setLineChosen(id);
+    setLinePicking("start");
+    setPathPicking(false);
+  };
+  const removeLine = (id: string) => {
+    if (lines === null) return;
+    lines.onChange(allLines.filter((l) => l.id !== id));
+    lines.onStore();
+    setLinePicking(null);
+  };
+  const lineThroughWall = () => {
+    const start = chosenLine === null ? null : pointOf(chosenLine.start);
+    if (chosenLine === null || start === null || !volume?.mesh || !model || volumeExtent === null) return;
+    const found = throughWall(model.mesh, volume.mesh, start, volumeExtent.size);
+    if (typeof found === "string") {
+      setLineNote(found);
+      return;
+    }
+    setLineNote(null);
+    changeLine({ ...chosenLine, start: endAt(found.start, lineLengthUnit), end: endAt(found.end, lineLengthUnit) });
+    lines?.onStore();
+    setLinePicking(null);
+  };
+  const saveLine = () => {
+    if (chosenLine === null || lineReading === null || typeof lineReading === "string") return;
+    const csv = lineCsv(chosenLine.name, lineReading.linearisation, lineLengthUnit, stressUnit);
+    saveBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), captureName(`linearised ${chosenLine.name}`, "csv"));
+  };
+  // Linearize opened on a setup with no lines starts nothing; closing it stops picking.
+  const [lineWasOpen, setLineWasOpen] = useState(false);
+  if (lineWasOpen !== lineOpen) {
+    setLineWasOpen(lineOpen);
+    if (!lineOpen) setLinePicking(null);
+  }
   // A path opened with no points (or open when the viewer starts) starts by picking them; closing it stops.
   const [pathWasOpen, setPathWasOpen] = useState(false);
   if (pathWasOpen !== pathOpen) {
     setPathWasOpen(pathOpen);
     setPathPicking(pathOpen && pathRows.length === 0);
   }
-  // A click on the surface or the section places the next point on the undeformed shape.
+  // A click on the surface or the section places the next point on the undeformed shape: the end
+  // of the classification line being picked (the start, then the end), else the path's next point.
   pointPicked.current = (point) => {
     const from = point.on === "surface" ? model?.mesh.positions : section?.points;
     if (!from) return;
     const at = [0, 1, 2].map((c) =>
       point.corners.reduce((sum, v, i) => sum + (point.weights[i] ?? 0) * (from[3 * v + c] ?? 0), 0),
     ) as [number, number, number];
+    if (lineOpen && linePicking !== null && chosenLine !== null) {
+      changeLine({ ...chosenLine, [linePicking]: endAt(at, lineLengthUnit) });
+      lines?.onStore();
+      setLineNote(null);
+      setLinePicking(linePicking === "start" ? "end" : null);
+      return;
+    }
     setPathRows((was) => [...was, rowOf(at, pathLengthUnit)]);
   };
   const pathThroughProbes = () => {
@@ -2500,8 +2638,13 @@ export function Viewer({
     view.current?.setPathLine(drawn?.line ?? null, drawn === null ? null : Float32Array.from(drawn.points.flat()));
   }, [model, contour, pathOpen, pathShape]);
   useEffect(() => {
-    view.current?.setPointPicking(pathOpen && pathPicking && legendShown);
-  }, [pathOpen, pathPicking, legendShown]);
+    view.current?.setPointPicking(((pathOpen && pathPicking) || (lineOpen && linePicking !== null)) && legendShown);
+  }, [pathOpen, pathPicking, lineOpen, linePicking, legendShown]);
+  // The classification lines (M21.1), over the shape drawn, after setMesh, which clears them.
+  useEffect(() => {
+    if (!model?.results || contour === null || typeof contour === "string") return;
+    view.current?.setClassificationLines(lineShapes?.lines ?? null, lineShapes?.chosen ?? null);
+  }, [model, contour, lineShapes]);
   useEffect(() => {
     if (!model?.results || contour === null || typeof contour === "string") return;
     const pathMarkers: Marker[] =
@@ -3352,6 +3495,40 @@ export function Viewer({
                 status={pathStatus}
                 onSave={savePath}
                 onClose={() => closePanel("path")}
+              />
+            )}
+            {legend && lineOpen && (
+              <LinearisePanel
+                lines={allLines}
+                chosen={chosenLine}
+                onChoose={(id) => {
+                  setLineChosen(id);
+                  setLinePicking(null);
+                  setLineNote(null);
+                }}
+                onAdd={addLine}
+                onRemove={removeLine}
+                onChange={(line) => {
+                  setLineNote(null);
+                  changeLine(line);
+                }}
+                onStore={() => lines?.onStore()}
+                readOnly={lines === null || lines.readOnly}
+                systems={lineSystems}
+                lengthUnit={lineLengthUnit}
+                stressUnit={stressUnit}
+                picking={linePicking}
+                onPicking={(next) => {
+                  setLinePicking(next);
+                  if (next !== null) setPathPicking(false);
+                }}
+                onThroughWall={lineThroughWall}
+                outcome={lineReading !== null && typeof lineReading !== "string" ? lineReading : null}
+                status={lineNote ?? lineStatus}
+                column={lineColumn}
+                onColumn={setLineColumn}
+                onSave={saveLine}
+                onClose={() => closePanel("linearise")}
               />
             )}
             {cutSetting !== null && (

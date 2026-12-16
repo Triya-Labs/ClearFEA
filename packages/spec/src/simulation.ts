@@ -459,8 +459,10 @@ export function withMeshes(spec: SimulationSpec, meshes: readonly NamedMesh[], c
 
 /** The spec a run freezes (M15.2): without the named meshes, keeping the one it uses as mesh. */
 export function runSpec(spec: SimulationSpec): SimulationSpec {
-  // The fingerprints serve the re-mapping between preparations (M20.3d), not the solve.
-  const { meshes: _, fingerprints: _fingerprints, ...rest } = spec;
+  // The fingerprints serve the re-mapping between preparations (M20.3d), not the solve; the
+  // classification lines (M21.1, ADR-286) are read with any run of the simulation, as its saved
+  // views are, and are no part of what is solved.
+  const { meshes: _, fingerprints: _fingerprints, classificationLines: _lines, ...rest } = spec;
   return rest;
 }
 
@@ -827,6 +829,7 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
     ...(spec.meshes === undefined ? [] : namedMeshes(spec).map((m) => ({ id: m.id, label: `mesh "${m.name}"` }))),
     ...namedMeshes(spec).flatMap((m) => (m.local ?? []).map((l) => ({ id: l.id, label: `local mesh size "${l.name}"` }))),
     ...savedSelections(spec).map((s) => ({ id: s.id, label: `saved selection "${s.name}"` })),
+    ...(spec.classificationLines ?? []).map((l) => ({ id: l.id, label: `classification line "${l.name}"` })),
   ];
   for (const entry of items) {
     if (ids.has(entry.id)) add(entry.id, `The id "${entry.id}" of ${entry.label} is used by another item; ids must be unique.`);
@@ -870,6 +873,30 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
         `"${item.name}" is given in coordinate system "${item.coordinateSystem}", which the setup does not have. Pick one of its coordinate systems, or the global axes.`,
       );
     }
+  }
+  // Classification lines (SPEC 11.4; M21.1, ADR-286): length points, an odd number of samples,
+  // a coordinate system the setup has, and stresses for the strengths. Missing values are not wrong.
+  for (const line of spec.classificationLines ?? []) {
+    const what = `classification line "${line.name}"`;
+    for (const [end, point] of [
+      ["start", line.start],
+      ["end", line.end],
+    ] as const) {
+      for (const axis of displacementAxes) {
+        add(line.id, unitProblem(point[axis], "length", `The ${axis} coordinate of the ${end} of ${what}`, false));
+      }
+    }
+    if (line.samples % 2 === 0) {
+      add(line.id, `The ${what} takes ${line.samples} points; take an odd number, so that one lies at its middle: ${line.samples - 1} or ${line.samples + 1}.`);
+    }
+    if (line.coordinateSystem !== null && !systems.has(line.coordinateSystem)) {
+      add(
+        line.id,
+        `The ${what} takes its hoop direction from coordinate system "${line.coordinateSystem}", which the setup does not have. Pick one of its coordinate systems, or the automatic frame.`,
+      );
+    }
+    add(line.id, unitProblem(line.allowable, "pressure", `The allowable stress of ${what}`, true));
+    add(line.id, unitProblem(line.yieldStrength, "pressure", `The yield strength of ${what}`, true));
   }
   for (const support of spec.supports) {
     if (support.type === "elastic") {

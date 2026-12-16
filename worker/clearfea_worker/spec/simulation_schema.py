@@ -250,6 +250,12 @@ class MaterialReference(BaseModel):
     links: list[str]
 
 
+type LinearisationMethod = Literal["asme", "en"]
+"""
+How a classification line is linearised (SPEC 11.4; M21.1, ADR-286). asme: ASME VIII-2 Annex 5-A, bending only for the local hoop (y) and meridional (z) normal stresses, the through-thickness normal stress and the three shears membrane only, equivalent stress von Mises. en: EN 13445-3 Annex C, bending for all six components, equivalent stress Tresca.
+"""
+
+
 type SelectionEntity = Literal["bodies", "faces", "edges", "elements"]
 """
 What a saved selection holds: bodies, faces or edges of the preparation, by their topology.json tags (M20.10d, ADR-231); or elements of one mesh, by their index in its mesh.bin (M20.9c, ADR-245), which scope nothing.
@@ -2158,6 +2164,56 @@ class MaterialResponse(BaseModel):
     material: IsotropicMaterial
 
 
+class ClassificationLine(BaseModel):
+    """
+    A stress classification line (SCL) of the linearisation tool (SPEC 11.4; M21.1, ADR-286): a straight line through a wall from start (on the inner surface, x = 0 of the line's local frame) to end (on the outer surface), sampled at an odd number of evenly spaced points from the run's nodal-averaged stresses. Post-processing only: a run's frozen spec leaves the lines out and a change to them changes no setup that is solved. The categories and the two strengths are the user's own; the tool computes ratios of the linearised stresses to the reference limits they give and never a verdict.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    id: ItemId
+    name: ItemName
+    start: AxisPoint
+    """
+    Where the line starts, on the inner surface: x = 0 of its frame.
+    """
+    end: AxisPoint
+    """
+    Where the line ends, on the outer surface: x = t.
+    """
+    samples: Annotated[int, Field(ge=3, le=999)]
+    """
+    How many evenly spaced points the line is sampled at, both ends included: an odd number, so one lies at the middle (47 unless changed). An even number is refused by the setup's checks.
+    """
+    method: LinearisationMethod
+    coordinate_system: Annotated[CoordinateSystemRef, Field(alias="coordinateSystem")]
+    """
+    The coordinate system whose z axis the hoop direction goes round (y, hoop, is the system's cylindrical hoop direction at the line's middle made square to the line; z, meridional, is x × y); null for the automatic frame (ADR-286).
+    """
+    membrane: Literal["Pm", "PL"] | None
+    """
+    The user's category of the membrane stress: Pm (general primary membrane) or PL (local primary membrane); null while not classified.
+    """
+    bending: Literal["Pb", "Q"] | None
+    """
+    The user's category of the bending stress: Pb (primary bending) or Q (the bending holds secondary stress, so membrane plus bending is read as PL + Pb + Q); null while not classified.
+    """
+    peak: Literal["F"] | None
+    """
+    The user's category of the peak stress: F, or null while not classified. F has no reference limit in the tool.
+    """
+    allowable: OptionalQuantity
+    """
+    The allowable stress the user entered: S for the asme method, f for en; null until entered.
+    """
+    yield_strength: Annotated[OptionalQuantity, Field(alias="yieldStrength")]
+    """
+    The yield strength Sy the user entered, read by the asme method's limit on primary plus secondary stress, SPS = max(3S, 2Sy); null for 3S.
+    """
+
+
 class PrescribedDisplacement(BaseModel):
     """
     The nodes of its faces and edges moved by a given displacement in the x, y and z directions of the global axes, or of its coordinateSystem (M16.1); a free component is left to the solution. At least one component must have a value before a run. An edge moves the nodes along it (a line support, ADR-105).
@@ -2350,6 +2406,13 @@ class SimulationSpec(BaseModel):
     selections: list[SavedSelection] | None = None
     """
     The saved selections (SPEC 3.3, 2.1; M20.10d, ADR-231), in the order the tree lists them. Absent in specs saved before M20.10d, which means none.
+    """
+    classification_lines: Annotated[
+        list[ClassificationLine] | None,
+        Field(alias="classificationLines", max_length=100),
+    ] = None
+    """
+    The stress classification lines of the linearisation tool (SPEC 11.4; M21.1, ADR-286), in the order the tool lists them. Absent in specs saved before M21.1, which means none. A run's frozen spec leaves them out: they are read with any run of the simulation, as its saved views are.
     """
     fingerprints: SpecFingerprints | None = None
     """

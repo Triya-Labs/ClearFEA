@@ -176,6 +176,7 @@ Every gate feature must appear in at least one case. Update this table in the sa
 | Design pieces (M17.4) | Web unit tests check the loading skeleton, the empty state and the toasts (a note goes, a problem stays until closed, the same note shows once); E-01 checks the toast for a saved video; the rest of `make e2e` finds the loading and empty texts through the new components |
 | Iso-surface and threshold (display only, M17.3) | E-01 opens both from the ribbon and moves their sliders; web unit tests check the iso-surface of a linear field (area, position, facing, through nodes, hidden bodies), the face neighbours and the threshold's outside (area, facing, hidden bodies), and the viewer's panels and surfaces |
 | Path plot (M21.5, ADR-285; SPEC 19.5's "values along a path equal probes at the same points", exact) | E-01 places two probes on the top face, runs a path through them from the ribbon and finds the value at each of its points equal to its probe, as shown and in the saved CSV; `apps/web/test/path.test.ts` holds samples on nodes equal to the nodal values exactly, a quadratic field exact inside 10-node tetrahedra and 20-node hexahedra (straight-sided and curved), samples outside the model without a value and the CSV's columns and units; viewer unit tests check the panel (typed, picked and probe points, the status, the graph, the CSV) |
+| Stress linearisation along classification lines (M21.1, ADR-286; SPEC 19.5's Lamé row, both modes, the odd-point rule) | V-01 (tet10) and V-33 (swept hex20) through `apps/web/bench/lame-lines.ts` on solved runs, within 1 % ("Stress linearisation" above); web unit tests check the arithmetic, frames, ratios and warnings, the Linearize panel's table, ratios, CSV and read-only state, and the lines sent with a report; worker tests check the report's tables; API tests check the request, the line figures and migration 0060 |
 | CSV and VTK export (stored values, no new physics) | E-01 downloads the node and reaction CSV and the VTK file and checks them against the run's figures; web unit tests check columns, units and the VTK node order |
 | Report options (sections, views, title block, company name, logo; no physics) | E-01 sets them with a generated PNG logo, reloads and finds them kept; API and web unit tests check the defaults, section order, view checks, logo checks and owner scoping |
 | Report figures (drawn in the browser; no physics) | E-01 draws the support, pressure and cut σ1 view figures, reloads, finds them listed in order and fetches each PNG; API tests check storage, replacement, item checks, PNG and size checks and owner scoping; web unit tests check which figures a report needs, captions, framing and load arrows |
@@ -233,6 +234,25 @@ Playwright drives the real UI against the local system on tiny models. Since M15
 ## Platform fault check
 
 `make kill-check` (`infra/kill-check.sh`, M12's exit) runs one verification case (V-01 unless `KILL_CHECK_CASE` names another) through a fresh API and the compute manager, kills the case's solve container with `docker kill` once CalculiX solves in it, and passes when the case still passes and the job's tries show the killed try (platform fault, `container_exited`, signal 9) followed by a succeeded try of the same job (ADR-122). Run it after changing the manager, the retry rules or the job completion route.
+
+## Stress linearisation
+
+The linearisation of classification lines (SPEC 11.4, M21.1, ADR-286) is worked out in the browser, so the harness, which reads results through the API, does not run it. Its arithmetic is held in `make test` by `apps/web/test/linearisation.test.ts` (fields of known linearisation, a Lamé wall interpolated on hand-built 10-node tetrahedra and 20-node hexahedra, both modes, the frames, the ratios and the warnings), and SPEC 19.5's Lamé row by `apps/web/bench/lame-lines.ts` on runs solved through the platform: lines from the bore to the outside of V-01's tube (10-node tetrahedra) and V-33's (one-to-one swept 20-node hexahedra) at z = 225 mm, at eight angles round the axis with 47 points and at 45° with 11 and 101, each read by the same function as the Linearize panel and the report, in the automatic frame (checked to be radial, hoop and axial), held to the closed-form membrane and membrane plus bending of the Lamé solution (inner radius 40 mm, outer 60 mm, 10 MPa, open end: hoop membrane 20 MPa, hoop membrane plus bending 24.839 and 15.161 MPa). To run it again: solve V-01 and V-33 on the tier wanted through `make dev` or a stack of `infra/stack.sh` (`python -m harness --api ... --tier coarse V-01 V-33`), save each run's `/api/runs/<id>/mesh` as `mesh.bin`, `/api/runs/<id>/nodes?field=stress` as `stress.bin` and `/api/runs/<id>` as `run.json` in a folder of its own, then in `apps/web`: `node --import ./bench/ts-paths.mjs --experimental-strip-types bench/lame-lines.ts DIR...`. It prints the sampling rule alone on the exact stresses, a table per run and mode, and the summary below.
+
+The largest difference from Lamé over the membrane and membrane plus bending rows (hoop, von Mises and Tresca; the radial membrane, a small value, is left out), on 2026-12-16 (M21.1, its pull request's commit), runs solved through the platform:
+
+| Run | Mode | 47 points, 8 angles | 11 points | 101 points |
+| --- | --- | --- | --- | --- |
+| V-01 coarse, 11,181 tet10 | ASME | 0.64 % | 0.87 % | 0.23 % |
+| V-01 coarse | EN | 0.53 % | 0.87 % | 0.23 % |
+| V-01 full, 72,088 tet10 | ASME | 0.22 % | 0.59 % | 0.08 % |
+| V-01 full | EN | 0.23 % | 0.92 % | 0.08 % |
+| V-33 coarse, 2,280 hex20 | ASME | 0.91 % | 0.58 % | 0.08 % |
+| V-33 coarse | EN | 0.91 % | 0.88 % | 0.11 % |
+| V-33 full, 18,000 hex20 | ASME | 0.25 % | 0.66 % | 0.09 % |
+| V-33 full | EN | 0.26 % | 0.99 % | 0.09 % |
+
+Every line is within SPEC 19.5's 1 percent. At 11 points most of the difference is the trapezoid rule itself, whose bending of a linear field is 2/(n − 1)² high (on the exact Lamé stresses: membrane plus bending at the outside 0.64 % low, von Mises there 0.51 % for ASME and 0.96 % for EN), which is why the default is 47 points.
 
 ## Acceptance cases
 

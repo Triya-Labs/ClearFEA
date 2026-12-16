@@ -15,7 +15,13 @@ from datetime import datetime
 from ..deck.common import DeckError
 from ..deck.coordinates import system_axes
 from ..spec.geometry_schema import Topology
-from ..spec.report_schema import ReportJobFigure, ReportJobParams, ReportJobText, ReportPreparation
+from ..spec.report_schema import (
+    ReportJobFigure,
+    ReportJobParams,
+    ReportJobText,
+    ReportLine,
+    ReportPreparation,
+)
 from ..spec.simulation_schema import (
     BalanceCheck,
     CentrifugalLoad,
@@ -1113,6 +1119,134 @@ class _Builder:
             )
         return blocks
 
+    def linearisation(self) -> list[Block]:
+        """SPEC 12.2 section 17's linearisation tables (M21.1, ADR-286): each classification line
+        of the simulation as the browser linearised it on the run when the report was asked for,
+        in the line's own frame, with the categories the user tagged and the ratios to the limits
+        they entered. Numbers only: a ratio is printed, never what it means."""
+        params = self.params
+        if params.lines is None and params.unsent_lines:
+            names = ", ".join(f"“{name}”" for name in params.unsent_lines)
+            return [
+                Paragraph(
+                    f"The simulation has classification lines ({names}), but this report was asked "
+                    "for without their tables. They are worked out in the browser: open the run's "
+                    "results in a project of your own (for an example, Copy to my projects first) "
+                    "and make the report from the Report tab to print them."
+                )
+            ]
+        if not params.lines:
+            return []
+        blocks: list[Block] = [
+            Paragraph(
+                "Each classification line runs straight through a wall from x = 0 (its start, the "
+                "inner surface) to x = t (its end). Its stress is interpolated along it from the "
+                "run's nodal-averaged stress at evenly spaced points, and split into membrane "
+                "(the mean through the wall), bending (the linear part with zero at the middle, of "
+                "the same moment) and peak (what is left), as σm = Σ σi dxi / t and "
+                "σb = 6 Σ σi (xi − t/2) dxi / t², with half weights at the ends. Components are in "
+                "the line's frame: x through the wall, y hoop, z meridional. Equivalent stresses "
+                "are worked out from each row's tensor."
+            )
+        ]
+        for line in params.lines:
+            blocks += self.line_blocks(line)
+        return blocks
+
+    def line_blocks(self, line: ReportLine) -> list[Block]:
+        method = LINE_METHODS[line.method]
+        blocks: list[Block] = [Heading(line.name)]
+        frame = (
+            "automatic" if line.system is None else f"hoop round coordinate system “{line.system}”"
+        )
+        facts = [
+            ["Method", method],
+            [
+                "Start (x = 0)",
+                NOT_ENTERED if line.start is None else self.units.vector_text(line.start, "length"),
+            ],
+            [
+                "End (x = t)",
+                NOT_ENTERED if line.end is None else self.units.vector_text(line.end, "length"),
+            ],
+            ["Points along the line", str(line.samples)],
+            ["Frame", frame],
+        ]
+        if line.thickness is not None:
+            facts.insert(3, ["Thickness t", self.si(line.thickness, "length")])
+        if line.axes is not None:
+            for name, axis in zip(
+                ("x, through the wall", "y, hoop", "z, meridional"), line.axes, strict=True
+            ):
+                facts.append(
+                    [
+                        f"Axis {name}",
+                        "(" + ", ".join(format_number(round(c, 6) + 0.0) for c in axis) + ")",
+                    ]
+                )
+        tags = [t for t in (line.membrane, line.bending, line.peak) if t is not None]
+        facts.append(["Categories", ", ".join(tags) if tags else "Not tagged"])
+        symbol = "S" if line.method == "asme" else "f"
+        facts.append(
+            [
+                f"Allowable stress {symbol}",
+                NOT_ENTERED if line.allowable is None else self.si(line.allowable, "pressure"),
+            ]
+        )
+        if line.method == "asme":
+            facts.append(
+                [
+                    "Yield strength Sy",
+                    NOT_ENTERED
+                    if line.yield_strength is None
+                    else self.si(line.yield_strength, "pressure"),
+                ]
+            )
+        blocks.append(Table(f"Classification line “{line.name}”", ["Item", "Value"], facts, [1, 2]))
+        if line.problem is not None or line.rows is None:
+            blocks.append(Paragraph(line.problem or "This line was not read on the run.", "note"))
+            return blocks
+        columns = ["", *[self.head(label, "pressure") for label in LINE_COLUMNS]]
+        rows = [
+            [LINE_ROWS[r.row], *[self.number(v, "pressure") for v in r.values]] for r in line.rows
+        ]
+        blocks.append(
+            Table(
+                f"Linearised stress along “{line.name}”, {method}", columns, rows, [2.4, *[1] * 8]
+            )
+        )
+        if line.ratios:
+            # The equivalent stress each method's limits read (ADR-286): von Mises, or Tresca.
+            equivalent = "von Mises" if line.method == "asme" else "Tresca"
+            blocks.append(
+                Table(
+                    f"Ratios to the reference limits entered for “{line.name}”",
+                    [
+                        "Category",
+                        self.head(f"Stress, {equivalent}", "pressure"),
+                        "Limit",
+                        self.head("Limit", "pressure"),
+                        "Ratio",
+                    ],
+                    [
+                        [
+                            r.category,
+                            self.number(r.value, "pressure"),
+                            r.limit,
+                            self.number(r.limit_value, "pressure"),
+                            f"{r.ratio:.2f}",
+                        ]
+                        for r in line.ratios
+                    ],
+                    [1.6, 1.2, 1.8, 1.2, 0.8],
+                )
+            )
+            # SPEC 11.4: the ratios carry the footnote, so it stands under every ratio table.
+            blocks.append(Paragraph(RATIO_FOOTNOTE, "note"))
+        blocks += [Paragraph(w, "note") for w in line.warnings or []]
+        blocks += self.figure("line", line.id) if ("line", line.id) in self.figures else []
+        return blocks
+
     def warnings(self) -> list[Block]:
         if self.log is None:
             return [
@@ -1143,9 +1277,14 @@ class _Builder:
             "results": self.results,
             "reactions": self.reactions,
             "extremes": self.extremes,
+            "linearisation": self.linearisation,
             "warnings": self.warnings,
         }
         for name in params.sections:
+            if name == "linearisation" and not params.lines and not params.unsent_lines:
+                # A simulation without classification lines has no section 17 tables to print,
+                # so the section is left out rather than printed empty (ADR-286).
+                continue
             title = SECTION_TITLES[name]
             if name == "reactions" and self.spec.analysis == "steady_thermal":
                 title = "Heat balance check"
@@ -1156,6 +1295,31 @@ class _Builder:
             sections.append(Section("Software and verification", _texts(closing)))
         return sections
 
+
+#: The footnote every table of ratios carries (SPEC 11.4), as the Linearize panel words it.
+RATIO_FOOTNOTE = (
+    "Reference limits entered by the user; classification is the engineer's responsibility."
+)
+
+#: The linearisation methods (SPEC 11.4), as the report names them.
+LINE_METHODS = {"asme": "ASME VIII-2 Annex 5-A", "en": "EN 13445-3 Annex C"}
+
+#: A line's table's columns, in the line's frame, then the equivalent stresses of each row.
+LINE_COLUMNS = ["σx", "σy", "σz", "τxy", "τyz", "τzx", "von Mises", "Tresca"]
+
+#: A line's table's rows, as the report names them.
+LINE_ROWS = {
+    "membrane": "Membrane",
+    "bendingStart": "Bending, start",
+    "bendingEnd": "Bending, end",
+    "membraneBendingStart": "Membrane + bending, start",
+    "membraneBendingEnd": "Membrane + bending, end",
+    "peakStart": "Peak, start",
+    "peakEnd": "Peak, end",
+    "totalStart": "Total, start",
+    "totalMiddle": "Total, middle",
+    "totalEnd": "Total, end",
+}
 
 # Automatic repair's operators (SPEC 4.11, M20.9b), as the report names them.
 REPAIR_OPERATORS = {

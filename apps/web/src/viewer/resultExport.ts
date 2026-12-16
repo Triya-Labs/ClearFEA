@@ -9,6 +9,7 @@
 
 import type { SimulationSpec, SolveResult } from "@clearfea/spec";
 import { fromSi } from "../units/convert";
+import { LINE_COLUMN_LABELS, LINE_COLUMNS, LINE_ROW_LABELS, LINE_ROWS, type Linearisation, METHOD_NAMES, SAMPLING_NOTE, columnOf } from "./linearisation";
 import type { PathSamples } from "./path";
 import type { ResultFields } from "./resultFields";
 import type { VolumeMesh } from "./section";
@@ -190,6 +191,43 @@ export function pathCsv(
       ...[0, 1, 2].map((c) => length(samples.positions[3 * k + c] ?? 0)),
       Number.isNaN(v) ? "" : value(fromSi(v, quantity.unit, quantity.kind)),
     ]);
+  }
+  return `${BOM}${rows.map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
+}
+
+/**
+ * A linearised classification line as CSV (SPEC 11.4; M21.1, ADR-286): the line, its method and
+ * frame, then its table (membrane, bending, membrane plus bending, peak and total, six components
+ * in the line's frame with von Mises and Tresca), then the total stress at each sample with the
+ * sample's distance and undeformed position. Lengths in `lengthUnit`, stresses in `stressUnit`.
+ */
+export function lineCsv(name: string, lin: Linearisation, lengthUnit: string, stressUnit: string): string {
+  const length = (x: number) => position(fromSi(x, lengthUnit, "length"));
+  const stress = (x: number) => value(fromSi(x, stressUnit, "pressure"));
+  const axis = (a: readonly number[]) => a.map((c) => String(Number(c.toFixed(6))));
+  const rows: string[][] = [
+    ["Classification line", name],
+    ["Method", METHOD_NAMES[lin.method]],
+    ["Sampling", `${lin.distance.length} points. ${SAMPLING_NOTE}`],
+    [header("Thickness", lengthUnit), length(lin.thickness)],
+    ["Frame x (through the wall)", ...axis(lin.frame.axes[0])],
+    ["Frame y (hoop)", ...axis(lin.frame.axes[1])],
+    ["Frame z (meridional)", ...axis(lin.frame.axes[2])],
+    [],
+    ["Stress", ...LINE_COLUMNS.map((c) => header(LINE_COLUMN_LABELS[c], stressUnit))],
+    ...LINE_ROWS.map((row) => [LINE_ROW_LABELS[row], ...LINE_COLUMNS.map((c) => stress(columnOf(lin.rows[row].tensor, c)))]),
+    [],
+    [
+      ...["distance", "x", "y", "z"].map((c) => header(c, lengthUnit)),
+      ...LINE_COLUMNS.map((c) => header(`total ${LINE_COLUMN_LABELS[c]}`, stressUnit)),
+    ],
+  ];
+  const count = lin.distance.length;
+  for (let k = 0; k < count; k++) {
+    const share = count > 1 ? k / (count - 1) : 0;
+    const at = [0, 1, 2].map((c) => (lin.start[c] ?? 0) + share * ((lin.end[c] ?? 0) - (lin.start[c] ?? 0)));
+    const tensor = [0, 1, 2, 3, 4, 5].map((c) => lin.total[6 * k + c] ?? 0) as unknown as Parameters<typeof columnOf>[0];
+    rows.push([length(lin.distance[k] ?? 0), ...at.map(length), ...LINE_COLUMNS.map((c) => stress(columnOf(tensor, c)))]);
   }
   return `${BOM}${rows.map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
 }

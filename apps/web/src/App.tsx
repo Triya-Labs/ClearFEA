@@ -80,7 +80,7 @@ import { SettingsPanel } from "./layout/SettingsPanel";
 import { geometryStatusOf, SimulationTree } from "./layout/SimulationTree";
 import { engineText, selectionText, StatusBar } from "./layout/StatusBar";
 import { type Theme, useTheme } from "./layout/theme";
-import { type ResultPanel, Viewer, type ViewerBodies, type ViewerCapture, type ViewerTools } from "./layout/Viewer";
+import { type ResultPanel, Viewer, type ViewerBodies, type ViewerCapture, type ViewerLines, type ViewerTools } from "./layout/Viewer";
 import { SignIn } from "./session/SignIn";
 import { BodiesPanel, BodyPanel } from "./setup/BodyPanels";
 import { BondsPanel } from "./setup/BondPanels";
@@ -96,6 +96,7 @@ import {
   addControl,
   controlMesh,
   controlOf,
+  freeNumber,
   hasGlobalSize,
   type MeshControlAdd,
   selectionCentre as centreOfSelection,
@@ -1152,6 +1153,28 @@ function Workbench({
       densities: new Map(shown.bodies.map((b) => [b.tag, densityOf(shown, b.tag)] as const)),
     };
   }, [setup, bodyLabels]);
+  // The setup's classification lines, read on the run shown by the Linearize panel (SPEC 11.4;
+  // M21.1, ADR-286); a change is a draft of the setup, stored when a field is left, as any edit.
+  const viewerLines = useMemo((): ViewerLines | null => {
+    if (spec === null) return null;
+    return {
+      lines: spec.classificationLines ?? [],
+      systems: spec.coordinateSystems ?? [],
+      onChange: (next) => edit({ ...spec, classificationLines: next }),
+      onStore: () => void commitSetup(),
+      readOnly,
+      next: () => {
+        const n = freeNumber(spec, "line");
+        return { id: `line-${n}`, name: `Line ${n}` };
+      },
+    };
+  }, [spec, edit, commitSetup, readOnly]);
+  // The report reads the setup's lines; the setup is stored as the Report node opens, and the
+  // server checks each line it is sent against the stored setup.
+  const reportLines = useMemo(
+    () => ({ lines: spec?.classificationLines ?? [], systems: spec?.coordinateSystems ?? [] }),
+    [spec],
+  );
   const statuses = useMemo(() => {
     if (setup.kind !== "open") return new Map<string, ItemStatus>();
     const result = setupStatus(setup.spec, setup.topology);
@@ -2079,6 +2102,7 @@ function Workbench({
           status={status}
           run={run}
           geometryId={geometry?.id ?? null}
+          lines={reportLines}
           onSignedOut={signedOut}
         />
       );
@@ -2986,6 +3010,7 @@ function Workbench({
             ? { meshId: qualityMesh.id, view: qualityView, files: qualityFiles, summary: qualityMesh.quality, onChange: setQualityView }
             : null
         }
+        lines={showsResults ? viewerLines : null}
       />
       {offer !== null && (
         <div className="workspace-offer" role="status">

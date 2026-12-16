@@ -137,6 +137,8 @@ const COLOURS = {
   measure: new Color("#e8590c"),
   /** A path plot's path and its points (M21.5): magenta, apart from every band colour. */
   path: new Color("#d6336c"),
+  /** Classification lines (M21.1): violet, apart from the path's magenta and every band colour. */
+  line: new Color("#7048e8"),
 };
 
 /** A surface drawn inside the model (M17.3): positions as drawn, undeformed positions the cut
@@ -392,6 +394,7 @@ export class ModelView {
   private measureLine: Group | null = null;
   /** A path plot's path (M21.5), or null. */
   private pathLine: Group | null = null;
+  private classificationLines: Group | null = null;
   /** Whether a click on results places a path point (M21.5) rather than a probe. */
   private pointPicking = false;
   /** Each face's own colour, its body's (M20.10e); a face not listed is drawn grey. */
@@ -1027,6 +1030,38 @@ export class ModelView {
   }
 
   /**
+   * Draws the classification lines (SPEC 11.4; M21.1, ADR-286): `lines` holds two points (x, y,
+   * z of the start and of the end, on the shape drawn) to a line; the line at `chosen` is drawn
+   * wider, with a dot at each end. In front of the model, since a line runs through the wall;
+   * null takes them away. setMesh clears them.
+   */
+  setClassificationLines(lines: Float32Array | null, chosen: number | null): void {
+    this.clearClassificationLines();
+    if (lines !== null && lines.length >= 6) {
+      const group = new Group();
+      for (let k = 0; 6 * k + 6 <= lines.length; k++) {
+        const geometry = new LineSegmentsGeometry();
+        geometry.setPositions(lines.subarray(6 * k, 6 * k + 6));
+        const material = this.edgeMaterial(k === chosen ? 4 : 2, false);
+        material.color = COLOURS.line.clone();
+        material.depthTest = false;
+        group.add(new LineSegments2(geometry, material));
+      }
+      if (chosen !== null && 6 * chosen + 6 <= lines.length) {
+        const dots = new BufferGeometry();
+        dots.setAttribute("position", new BufferAttribute(lines.slice(6 * chosen, 6 * chosen + 6), 3));
+        group.add(new Points(dots, new PointsMaterial({ size: 9, sizeAttenuation: false, color: COLOURS.line, depthTest: false })));
+      }
+      group.traverse((part) => {
+        part.renderOrder = 11;
+      });
+      this.scene.add(group);
+      this.classificationLines = group;
+    }
+    this.requestRender();
+  }
+
+  /**
    * Whether a click on results places a path point (onPoint) instead of a probe (M21.5); the
    * pointer is a cross hair meanwhile. Kept across setMesh.
    */
@@ -1485,6 +1520,18 @@ export class ModelView {
     this.pathLine = null;
   }
 
+  private clearClassificationLines(): void {
+    if (this.classificationLines === null) return;
+    this.scene.remove(this.classificationLines);
+    for (const part of this.classificationLines.children) {
+      if (part instanceof LineSegments2 || part instanceof Points) {
+        part.geometry.dispose();
+        (part.material as Material).dispose();
+      }
+    }
+    this.classificationLines = null;
+  }
+
   private clearSplitPlane(): void {
     if (this.splitPlane === null) return;
     this.scene.remove(this.splitPlane);
@@ -1513,6 +1560,7 @@ export class ModelView {
     this.clearArrows();
     this.clearMeasureLine();
     this.clearPathLine();
+    this.clearClassificationLines();
     this.clearSplitPlane();
     this.clearRegion();
     this.clearEdges();
@@ -1544,7 +1592,8 @@ export class ModelView {
     this.renderer.setSize(width, height);
     // Wide lines are sized in pixels of the canvas.
     for (const lines of [this.edgeLines, this.pickedEdgeLines]) lines?.material.resolution.set(width, height);
-    for (const part of [...(this.measureLine?.children ?? []), ...(this.pathLine?.children ?? [])]) {
+    const wide = [...(this.measureLine?.children ?? []), ...(this.pathLine?.children ?? []), ...(this.classificationLines?.children ?? [])];
+    for (const part of wide) {
       if (part instanceof LineSegments2) part.material.resolution.set(width, height);
     }
     this.camera.aspect = width / height;
