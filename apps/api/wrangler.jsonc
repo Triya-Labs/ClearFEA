@@ -22,8 +22,9 @@
   ],
   // The daily storage sweep (M8.6, ADR-085): raw output past retention, storage charges. Each
   // minute: lost jobs, and on the live site solver machines for waiting work (M10.7, ADR-100).
+  // Nightly, before the sweep: the export of the database to R2 (M24.8, ADR-280).
   "triggers": {
-    "crons": ["0 3 * * *", "* * * * *"]
+    "crons": ["0 3 * * *", "* * * * *", "30 2 * * *"]
   },
   "r2_buckets": [
     {
