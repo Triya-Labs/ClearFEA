@@ -9,6 +9,7 @@
 
 import type { SimulationSpec, SolveResult } from "@clearfea/spec";
 import { fromSi } from "../units/convert";
+import type { PathSamples } from "./path";
 import type { ResultFields } from "./resultFields";
 import type { VolumeMesh } from "./section";
 
@@ -163,6 +164,32 @@ export function heatFlowsCsv(result: SolveResult, spec: SimulationSpec, units: E
     rows.push(["heat in", "all loads", w(balance.heatIn)]);
     rows.push(["heat out", "all loads", w(-balance.heatOut)]);
     rows.push(["out of balance (fraction)", `of ${w(balance.scale)} ${units.heatFlow}`, position(balance.ratio)]);
+  }
+  return `${BOM}${rows.map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
+}
+
+/**
+ * A path plot's samples as CSV (M21.5, ADR-285): each sample's distance along the path and its
+ * undeformed position in `lengthUnit`, then the quantity plotted in its display unit. A sample
+ * outside the model has an empty value.
+ */
+export function pathCsv(
+  samples: Pick<PathSamples, "count" | "distance" | "positions">,
+  values: Float64Array,
+  quantity: { label: string; kind: string; unit: string },
+  lengthUnit: string,
+): string {
+  const length = (x: number) => position(fromSi(x, lengthUnit, "length"));
+  const rows = [
+    [...["distance", "x", "y", "z"].map((c) => header(c, lengthUnit)), header(quantity.label, quantity.unit)],
+  ];
+  for (let k = 0; k < samples.count; k++) {
+    const v = values[k] ?? Number.NaN;
+    rows.push([
+      length(samples.distance[k] ?? 0),
+      ...[0, 1, 2].map((c) => length(samples.positions[3 * k + c] ?? 0)),
+      Number.isNaN(v) ? "" : value(fromSi(v, quantity.unit, quantity.kind)),
+    ]);
   }
   return `${BOM}${rows.map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
 }

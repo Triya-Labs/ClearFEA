@@ -72,6 +72,9 @@ type Recorded = {
   /** Each setMeasureLine call's two ends, or null, and each setFaceColours call (M20.10e). */
   measureLines: ([readonly number[], readonly number[]] | null)[];
   faceColours: Map<number, string>[];
+  /** Each setPathLine call, and each setPointPicking call (M21.5). */
+  pathLines: { line: Float32Array | null; points: Float32Array | null }[];
+  pointPicking: boolean[];
   disposed: boolean;
 };
 
@@ -82,7 +85,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     record: Recorded;
     constructor(_host: HTMLElement, events: ModelViewEvents) {
       if (scene.failToStart) throw new Error("no WebGL");
-      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], fits: 0, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], measureLines: [], faceColours: [], disposed: false };
+      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], cameras: [], fits: 0, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], measureLines: [], faceColours: [], pathLines: [], pointPicking: [], disposed: false };
       scene.instances.push(this.record);
     }
     setMesh(mesh: DisplayMesh, _edges?: string, _keep?: boolean, bands?: Float32Array) {
@@ -131,6 +134,12 @@ vi.mock("../src/viewer/ModelView", () => ({
     }
     setMarkers(markers: Marker[]) {
       this.record.markers.push(markers);
+    }
+    setPathLine(line: Float32Array | null, points: Float32Array | null) {
+      this.record.pathLines.push({ line, points });
+    }
+    setPointPicking(on: boolean) {
+      this.record.pointPicking.push(on);
     }
     // A recolouring counts as the latest bands drawn.
     setBands(bands: Float32Array) {
@@ -818,7 +827,7 @@ describe("animation and capture (M17.2)", () => {
   });
 });
 
-describe("iso-surface and threshold (M17.3)", () => {
+describe("inside the model: iso-surface and threshold (M17.3), path plot (M21.5)", () => {
   /** A 1 m cube with von Mises 200 MPa per metre of x at every node, and no displacement. */
   function serveCube() {
     const cube = boxMesh(2);
@@ -892,6 +901,109 @@ describe("iso-surface and threshold (M17.3)", () => {
     expect(drawn?.positions).toEqual(drawn?.reference);
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "60" } });
     expect(screen.getByText("The upper end must not be below the lower one.")).toBeTruthy();
+  });
+
+  /** The path plot's value at each of its points, as its panel lists them. */
+  const atPoints = (panel: HTMLElement) =>
+    [...panel.querySelectorAll(".viewer-path-values > div")].map((row) => row.textContent);
+  const type = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
+
+  it("samples the quantity along a path typed in, draws the path and saves the values as CSV", async () => {
+    serveCube();
+    const saved: Blob[] = [];
+    const createObjectURL = (blob: Blob) => {
+      saved.push(blob);
+      return "blob:path";
+    };
+    vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL: () => {} });
+    render(<InsideHarness panels={["path"]} />);
+    const panel = await screen.findByLabelText("Path plot");
+    const view = scene.instances[0];
+    // Opened with no points, a click on the model places the first.
+    expect(panel.textContent).toContain("A path needs two points or more");
+    await vi.waitFor(() => expect(view?.pointPicking.at(-1)).toBe(true));
+    expect(screen.getByRole("button", { name: "Pick" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Add point" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add point" }));
+    for (const [name, value] of [["x of A", "0"], ["y of A", "500"], ["z of A", "500"], ["x of B", "1000"], ["y of B", "500"], ["z of B", "500"]]) {
+      type(name ?? "", value ?? "");
+    }
+    // Von Mises is 200 MPa per metre of x: 0 at A, 200 MPa at B, 100 MPa half way.
+    await vi.waitFor(() => expect(panel.textContent).toContain("101 points over 1000 mm."));
+    expect(atPoints(panel)).toEqual(["At A0 MPa", "At B200 MPa", "Largest200 MPa 1000 mm along", "Smallest0 MPa 0 mm along"]);
+    expect(within(panel).getByRole("img").getAttribute("aria-label")).toBe(
+      "Graph of Von Mises stress along the path: 101 points over 1000 mm, values from 0 MPa to 200 MPa.",
+    );
+    // The path is drawn on the model, with its two points marked.
+    await vi.waitFor(() => expect(view?.pathLines.at(-1)?.line?.length).toBe(303));
+    expect([...(view?.pathLines.at(-1)?.points ?? [])]).toEqual([0, 0.5, 0.5, 1, 0.5, 0.5]);
+    expect(view?.markers.at(-1)?.filter((m) => m.kind === "path").map((m) => m.text)).toEqual(["A", "B"]);
+    // Fewer points along it.
+    type("Points along the path", "5");
+    await vi.waitFor(() => expect(panel.textContent).toContain("5 points over 1000 mm."));
+    fireEvent.click(within(panel).getByRole("button", { name: /Save CSV/ }));
+    expect(saved).toHaveLength(1);
+    // (Blob.text() reads UTF-8 and drops the file's byte-order mark, which path.test.ts holds.)
+    expect((await saved[0]?.text())?.split("\r\n")).toEqual([
+      "distance (mm),x (mm),y (mm),z (mm),Von Mises stress (MPa)",
+      "0,0,500,500,0",
+      "250,250,500,500,50",
+      "500,500,500,500,100",
+      "750,750,500,500,150",
+      "1000,1000,500,500,200",
+      "",
+    ]);
+    expect(panel.textContent).not.toMatch(/pass|fail|complian/i);
+    vi.unstubAllGlobals();
+    fireEvent.click(screen.getByRole("button", { name: "Close the path plot" }));
+    expect(screen.queryByLabelText("Path plot")).toBeNull();
+    await vi.waitFor(() => expect(view?.pathLines.at(-1)).toEqual({ line: null, points: null }));
+    expect(view?.pointPicking.at(-1)).toBe(false);
+  });
+
+  it("says which samples lie outside the model, and gives them no value", async () => {
+    serveCube();
+    render(<InsideHarness panels={["path"]} />);
+    const panel = await screen.findByLabelText("Path plot");
+    fireEvent.click(screen.getByRole("button", { name: "Add point" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add point" }));
+    for (const [name, value] of [["x of A", "500"], ["y of A", "500"], ["z of A", "500"], ["x of B", "1500"], ["y of B", "500"], ["z of B", "500"]]) {
+      type(name ?? "", value ?? "");
+    }
+    await vi.waitFor(() => expect(panel.textContent).toContain("101 points over 1000 mm; 50 of them lie outside the model and have no value."));
+    expect(atPoints(panel).slice(0, 2)).toEqual(["At A100 MPa", "At BOutside the model"]);
+    // A point that is not a number stops the plot, and says so.
+    type("y of B", "five");
+    await vi.waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("Enter a number for x, y and z of every point."));
+  });
+
+  it("places the path's points where the model is clicked, or on the probes' nodes", async () => {
+    serveCube();
+    render(<InsideHarness panels={["path"]} />);
+    const panel = await screen.findByLabelText("Path plot");
+    const view = scene.instances[0];
+    await vi.waitFor(() => expect(view?.pointPicking.at(-1)).toBe(true));
+    // Vertex 4 of the surface is at (100, 0, 0) mm and vertex 2 at (0, 50, 20) mm: a click half way between them.
+    act(() => view?.events.onPoint?.({ on: "surface", corners: [4, 2, 0], weights: [0.5, 0.5, 0] }));
+    act(() => view?.events.onPoint?.({ on: "surface", corners: [4, 2, 0], weights: [1, 0, 0] }));
+    const value = (name: string) => (screen.getByLabelText(name) as HTMLInputElement).value;
+    expect(["x of A", "y of A", "z of A", "x of B", "y of B", "z of B"].map(value)).toEqual(["50", "25", "10", "100", "0", "0"]);
+    await vi.waitFor(() => expect(atPoints(panel).slice(0, 2)).toEqual(["At A10 MPa", "At B20 MPa"]));
+    // Pick again stops placing points.
+    fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+    await vi.waitFor(() => expect(view?.pointPicking.at(-1)).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Remove point A" }));
+    expect(screen.queryByLabelText("x of B")).toBeNull();
+    expect(value("x of A")).toBe("100");
+    // Through the probes: a path through their nodes, in the order they were placed.
+    expect((screen.getByRole("button", { name: /Through the probes/ }) as HTMLButtonElement).disabled).toBe(true);
+    act(() => view?.events.onProbe?.(2));
+    act(() => view?.events.onProbe?.(4));
+    fireEvent.click(screen.getByRole("button", { name: /Through the probes/ }));
+    expect(["x of A", "y of A", "z of A", "x of B", "y of B", "z of B"].map(value)).toEqual(["0", "50", "20", "100", "0", "0"]);
+    await vi.waitFor(() => expect(atPoints(panel).slice(0, 2)).toEqual(["At A0 MPa", "At B20 MPa"]));
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.queryByLabelText("x of A")).toBeNull();
   });
 });
 

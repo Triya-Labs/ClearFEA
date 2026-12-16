@@ -36,6 +36,9 @@
 // selected, F9, Ctrl+F9 and Shift+F9 hide, isolate and show bodies, F8 and Shift+F8 hide and show
 // faces, and F6 moves to the next render mode. What is hidden stays hidden across the workspaces,
 // and is still meshed and solved: hiding never changes the setup or a selection.
+// A path plot (M21.5, ADR-285) samples the quantity shown along a path of points typed, picked
+// on the model or its section, or taken from the probes, inside the run's volume mesh, and draws
+// the path over the model with a graph of the values along it.
 
 import type {
   Axes,
@@ -77,7 +80,16 @@ import {
   SquareDashedMousePointer,
   X,
 } from "lucide-react";
-import { type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MutableRefObject,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { fetchDisplayMesh, fetchTopology } from "../api/geometries";
 import { fetchPreparationDisplay, fetchPreparationTopology } from "../api/preparations";
 import { fetchMeshDisplay } from "../api/meshes";
@@ -119,7 +131,20 @@ import {
   tangentChain,
   tangentLimitOf,
 } from "../viewer/expand";
-import { type DisplayStyle, type Marker, ModelView, type Overlay, type RegionDrawn, type ViewerMenu } from "../viewer/ModelView";
+import {
+  type DisplayStyle,
+  type Marker,
+  ModelView,
+  type Overlay,
+  type PickedPoint,
+  type RegionDrawn,
+  type ViewerMenu,
+} from "../viewer/ModelView";
+import { DEFAULT_SAMPLES, PathError, type PathSamples, type Point3, pathPositions, pathValues, pointName, pointPosition, samplePath, valueAt } from "../viewer/path";
+import { pathCsv } from "../viewer/resultExport";
+import { saveBlob } from "../saveBlob";
+import { captureName } from "./ResultRibbon";
+import { type PathPlot, PathPanel, type PathRow, pathPoints, rowOf, samplesOf } from "./PathPanel";
 import { elementValues, faceNeighbours, thresholdSurface } from "../viewer/threshold";
 import { AxisTriad, type CameraSubscribe, TRIAD_COLOURS, VIEW_DIRECTIONS, ViewCube } from "../viewer/ViewCube";
 import { type Vertex, verticesOf } from "../viewer/vertices";
@@ -543,6 +568,9 @@ function shown(contour: Contour, value: number): string {
   return withUnit(shortNumber(fromSi(value, contour.unit, contour.kind)), contour.unit);
 }
 
+/** shown(), for the path plot's panel, under a name the viewer's own `shown` does not hide. */
+const valueIn = (contour: Contour, value: number): string => shown(contour, value);
+
 /** The value of the contour's quantity at a surface vertex, in its display unit. */
 function valueText(contour: Contour, vertex: number): string {
   return shown(contour, contour.values[vertex] ?? 0);
@@ -743,8 +771,8 @@ export type ViewerBodies = {
 };
 
 /** The result panels the ribbon opens over the viewer (M17.1): the legend's range and the
- * statistics of the quantity drawn. */
-export type ResultPanel = "legend" | "statistics" | "iso" | "threshold";
+ * statistics of the quantity drawn, the iso-surface and threshold (M17.3) and the path plot (M21.5). */
+export type ResultPanel = "legend" | "statistics" | "iso" | "threshold" | "path";
 
 /** The legend's range (M17.1): the values drawn, or a fixed range typed in the quantity's
  * display unit; the bands and colours are chosen in the ribbon. */
@@ -1902,6 +1930,12 @@ export function Viewer({
   const [hovered, setHovered] = useState<number | null>(null);
   /** Probed surface vertices of the run shown, in the order they were placed. */
   const [probes, setProbes] = useState<number[]>([]);
+  /** The path plot's points (M21.5), whether a click places the next one, and the samples asked for. */
+  const [pathRows, setPathRows] = useState<PathRow[]>([]);
+  const [pathPicking, setPathPicking] = useState(false);
+  const [samplesText, setSamplesText] = useState(String(DEFAULT_SAMPLES));
+  /** Where a click picks a path point, read through a ref so the scene is not made again. */
+  const pointPicked = useRef<(point: PickedPoint) => void>(() => undefined);
   const [extremes, setExtremes] = useState(true);
   /** The cut plane on the results, or null for none (M3.4). */
   const [cutSetting, setCutSetting] = useState<CutSetting | null>(null);
@@ -1969,6 +2003,7 @@ export function Viewer({
         },
         // A second click on a probed node removes its probe.
         onProbe: (vertex) => setProbes((was) => (was.includes(vertex) ? was.filter((v) => v !== vertex) : [...was, vertex])),
+        onPoint: (point) => pointPicked.current(point),
       });
     } catch {
       setWebgl(false);
@@ -1998,6 +2033,8 @@ export function Viewer({
     setBodiesOf(tagsOf);
     setHiddenBodies(new Set());
     setHiddenOwnFaces(new Set());
+    // A path's points are places on one geometry; they stay from run to run of it.
+    setPathRows([]);
   }
   // Probes belong to the run they were placed on.
   const [probedRun, setProbedRun] = useState(runId);
@@ -2127,8 +2164,9 @@ export function Viewer({
   // section on the deformed shape, the displacement too; a thermal run (M5.1) has none to ask for.
   // A modal run's are both the shown mode's field (M6.2).
   const quantityField = modal ? modeField(mode) : QUANTITIES[quantity].field;
-  // The iso-surface and threshold (M17.3) need the same as a cut plane.
-  const inside = resultPanels.has("iso") || resultPanels.has("threshold");
+  // The iso-surface and threshold (M17.3) and the path plot (M21.5) need the same as a cut plane.
+  const pathOpen = resultPanels.has("path");
+  const inside = resultPanels.has("iso") || resultPanels.has("threshold") || pathOpen;
   const wanted = useMemo(() => {
     if ((cutSetting === null && !inside) || !model?.results) return null;
     const displacement = model.results.fields.has("displacement") ? ["displacement"] : [];
@@ -2250,6 +2288,83 @@ export function Viewer({
     }
     return { overlays, level, range, iso, kept };
   }, [volume?.mesh, insideValues, contour, nodeDisplacement, isoLevel, band, resultPanels, neighbours, elementMeans, hiddenBodies, animate]);
+  // The path plot (M21.5, ADR-285): its points in metres, sampled in the run's volume mesh while
+  // its panel is open; the quantity shown at each sample and at each point; and the path on the
+  // shape drawn. Typing a point's field samples again once the page is free.
+  const lengthUnit = useSystemUnit("length");
+  const pathLengthUnit = units?.length ?? lengthUnit;
+  const pathKey = useMemo(() => JSON.stringify(pathPoints(pathRows)), [pathRows]);
+  const deferredPathKey = useDeferredValue(pathKey);
+  const samplesCount = samplesOf(samplesText);
+  const sampled = useMemo<PathSamples | string | null>(() => {
+    const points = JSON.parse(deferredPathKey) as Point3[] | null;
+    if (!pathOpen || points === null || samplesCount === null || !volume?.mesh) return null;
+    try {
+      return samplePath(volume.mesh, points, samplesCount);
+    } catch (error) {
+      if (error instanceof PathError) return error.message;
+      throw error;
+    }
+  }, [pathOpen, deferredPathKey, samplesCount, volume?.mesh]);
+  const pathPlot = useMemo<PathPlot | null>(() => {
+    if (sampled === null || typeof sampled === "string" || insideValues === null) return null;
+    return {
+      samples: sampled,
+      values: pathValues(sampled, insideValues),
+      atPoints: sampled.corners.map((corner) => (corner === null ? Number.NaN : valueAt(corner, insideValues))),
+    };
+  }, [sampled, insideValues]);
+  const pathShape = useMemo(() => {
+    if (sampled === null || typeof sampled === "string" || contour === null || typeof contour === "string") return null;
+    const scale = contour.scale ?? 0;
+    const displacement = scale === 0 ? null : (nodeDisplacement?.values ?? null);
+    if (scale !== 0 && displacement === null) return null;
+    return {
+      line: pathPositions(sampled, displacement, scale),
+      points: sampled.points.map((p, k) => pointPosition(p, sampled.corners[k] ?? null, displacement, scale)),
+    };
+  }, [sampled, contour, nodeDisplacement]);
+  const pathStatus = (() => {
+    if (volume?.problem) return volume.problem;
+    if (pathPoints(pathRows) === null) {
+      return pathRows.some((r) => r.metres === null)
+        ? "Enter a number for x, y and z of every point."
+        : "A path needs two points or more: pick them on the model, type them, or take them from the probes.";
+    }
+    if (samplesCount === null) return "Enter how many points to take along the path.";
+    if (typeof sampled === "string") return sampled;
+    if (sampled === null || pathPlot === null) return "Loading the mesh and the values inside it…";
+    const over = `${count(sampled.count)} points over ${shortNumber(fromSi(sampled.length, pathLengthUnit, "length"))} ${pathLengthUnit}`;
+    return sampled.outside === 0
+      ? `${over}.`
+      : `${over}; ${count(sampled.outside)} of them lie outside the model and have no value.`;
+  })();
+  // A path opened with no points (or open when the viewer starts) starts by picking them; closing it stops.
+  const [pathWasOpen, setPathWasOpen] = useState(false);
+  if (pathWasOpen !== pathOpen) {
+    setPathWasOpen(pathOpen);
+    setPathPicking(pathOpen && pathRows.length === 0);
+  }
+  // A click on the surface or the section places the next point on the undeformed shape.
+  pointPicked.current = (point) => {
+    const from = point.on === "surface" ? model?.mesh.positions : section?.points;
+    if (!from) return;
+    const at = [0, 1, 2].map((c) =>
+      point.corners.reduce((sum, v, i) => sum + (point.weights[i] ?? 0) * (from[3 * v + c] ?? 0), 0),
+    ) as [number, number, number];
+    setPathRows((was) => [...was, rowOf(at, pathLengthUnit)]);
+  };
+  const pathThroughProbes = () => {
+    const p = model?.mesh.positions;
+    if (!p) return;
+    setPathRows(probes.map((v) => rowOf([p[3 * v] ?? 0, p[3 * v + 1] ?? 0, p[3 * v + 2] ?? 0], pathLengthUnit)));
+    setPathPicking(false);
+  };
+  const savePath = () => {
+    if (pathPlot === null || contour === null || typeof contour === "string") return;
+    const csv = pathCsv(pathPlot.samples, pathPlot.values, { label: contour.label, kind: contour.kind, unit: contour.unit }, pathLengthUnit);
+    saveBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), captureName(`path ${contour.label}`, "csv"));
+  };
   const legendShown = !!model?.results && contour !== null && typeof contour !== "string";
   // The statistics of what is drawn (M17.1), worked out only while their panel is open.
   const statisticsOpen = resultPanels.has("statistics");
@@ -2378,10 +2493,23 @@ export function Viewer({
     if (!model?.results || contour === null || typeof contour === "string") return;
     view.current?.setSwing(swing, { kind: modal ? "swing" : "grow", periodMs: SWING_PERIOD_MS / speed, paused });
   }, [model, contour, swing, modal, speed, paused]);
+  // The path plot's path and points (M21.5), over the shape drawn, after setMesh, which clears them.
   useEffect(() => {
     if (!model?.results || contour === null || typeof contour === "string") return;
-    view.current?.setMarkers(markersOf(contour, probes, extremes));
-  }, [model, contour, probes, extremes]);
+    const drawn = pathOpen ? pathShape : null;
+    view.current?.setPathLine(drawn?.line ?? null, drawn === null ? null : Float32Array.from(drawn.points.flat()));
+  }, [model, contour, pathOpen, pathShape]);
+  useEffect(() => {
+    view.current?.setPointPicking(pathOpen && pathPicking && legendShown);
+  }, [pathOpen, pathPicking, legendShown]);
+  useEffect(() => {
+    if (!model?.results || contour === null || typeof contour === "string") return;
+    const pathMarkers: Marker[] =
+      pathOpen && pathShape !== null
+        ? pathShape.points.map((position, k) => ({ vertex: -1, kind: "path", text: pointName(k), position }))
+        : [];
+    view.current?.setMarkers([...markersOf(contour, probes, extremes), ...pathMarkers]);
+  }, [model, contour, probes, extremes, pathOpen, pathShape]);
 
   // A cut plane through the geometry or mesh (UI redesign): no values, just the cap that fills
   // the opening, placed across the display mesh's box. After setMesh, which clears it.
@@ -2839,7 +2967,6 @@ export function Viewer({
     view.current?.setCamera(camera);
   };
 
-  const lengthUnit = useSystemUnit("length");
   const describe = (tag: number) => {
     if (inForce === "bodies") {
       const body = model?.bodyRecords.get(tag);
@@ -3207,6 +3334,24 @@ export function Viewer({
                       ? "Loading the mesh and the values inside it…"
                       : `Keeps ${count(insideShapes.kept.elementsKept)} of ${count(insideShapes.kept.elementsShown)} elements.`
                 }
+              />
+            )}
+            {legend && pathOpen && (
+              <PathPanel
+                rows={pathRows}
+                onRowsChange={setPathRows}
+                lengthUnit={pathLengthUnit}
+                picking={pathPicking}
+                onPickingChange={setPathPicking}
+                probes={probes.length}
+                onThroughProbes={pathThroughProbes}
+                samplesText={samplesText}
+                onSamplesText={setSamplesText}
+                quantity={{ label: legend.label, unit: legend.unit, kind: legend.kind, shown: (v) => valueIn(legend, v) }}
+                plot={pathPlot}
+                status={pathStatus}
+                onSave={savePath}
+                onClose={() => closePanel("path")}
               />
             )}
             {cutSetting !== null && (

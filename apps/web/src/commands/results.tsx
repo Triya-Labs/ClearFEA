@@ -2,8 +2,9 @@
 // The registry's commands of a finished run's results (M19.1; M17.1, ADR-118): what the result
 // view shows (the quantity, its components and the shape, or a modal run's mode and shape), the
 // legend (colours, number of bands and the range panel), the animation, capture, the viewer's
-// cut plane, saved views and probes, the result tools (statistics, iso-surface, threshold) and
-// the run's export files. They change only what is drawn: the run's values stay as solved.
+// cut plane, saved views and probes, the result tools (statistics, iso-surface, threshold), the
+// path plot (M21.5) and the run's export files. They change only what is drawn: the run's values
+// stay as solved.
 //
 // An entry is a command of SPEC 13.3, under its name and in its group, and the entries stand in
 // 13.3's order (M19.2a, ADR-176). A list is an entry with its control as what it does. A command
@@ -444,6 +445,19 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
 const QUERY = at("results", "Results", "Query");
 const PLOTS = at("results", "Results", "Plots");
 
+/** The path plot (SPEC 11.3; M21.5, ADR-285), L2 in 13.3: the quantity shown along a path. */
+const PATH_PLOT: ResultCommand = {
+  kind: "action",
+  ...PLACE,
+  level: 2,
+  id: "results.path",
+  name: "Path plot",
+  tooltip: "Plot the quantity shown along a path through the model, and save it as CSV",
+  icon: Route,
+  group: "Plots",
+  ...panel("path"),
+};
+
 /**
  * What follows a command of the run shown in the Results workspace, in the order of SPEC 13.3:
  * the doors to the run's and the report's panels, which need no run with results, and the
@@ -457,7 +471,7 @@ const AFTER: Readonly<Record<string, readonly RegistryEntry[]>> = {
   "results.safety": [
     notYet(QUERY, { id: "results.linearize", name: "Linearize", icon: ChartLine, level: 2 }),
     planned(QUERY, { id: "results.contact", name: "Contact results", icon: Combine, block: "first nonlinear slice" }),
-    notYet(PLOTS, { id: "results.path", name: "Path plot", icon: Route, level: 2 }),
+    PATH_PLOT,
     notYet(PLOTS, { id: "results.xy", name: "XY plot", icon: ChartSpline, level: 2, cut: 4 }),
   ],
   "results.export.vtk": [
