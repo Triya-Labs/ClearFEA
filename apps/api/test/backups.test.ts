@@ -6,7 +6,10 @@
 // counters; and it exports to the same file byte for byte. Also: no statement over D1's limit, a
 // row longer than that put back in pieces, an export larger than one part uploaded in parts, the
 // exports past the setting's days removed and no others, a failed export leaving every earlier one,
-// the trigger running the export alone, and migration 0059's undo script.
+// the trigger running the export alone, and migration 0059's undo script. Also: a text holding
+// U+0000, rowids past 2^53 over more than one page of sizes, a table's rows read before those of
+// the tables it names (so rows written during the export never leave one without its parent), and
+// a table without a rowid refused.
 import { applyD1Migrations, createScheduledController } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -16,6 +19,7 @@ import {
   EXPORT_PREFIX,
   type ExportManifest,
   STATEMENT_LIMIT,
+  childrenFirst,
   exportDatabase,
   literal,
   pieces,
@@ -181,7 +185,7 @@ async function exportOnTrigger(at: number, bindings: Env = source(), worker = ha
   await worker.scheduled(createScheduledController({ scheduledTime: at, cron: DATABASE_EXPORT }), bindings);
 }
 
-/** Awkward values: quotes, both line breaks, a backslash and "n" beside a real line break, every width of UTF-8, empty and absent. */
+/** Awkward values: quotes, both line breaks, U+0000, a backslash and "n" beside a real line break, every width of UTF-8, empty and absent. */
 const AWKWARD_TEXTS = [
   "",
   "plain",
@@ -194,6 +198,8 @@ const AWKWARD_TEXTS = [
   "-- not a comment; nor this ;",
   'double "quotes" stay',
   "tab\tstays",
+  "a NUL \0 inside, \\0 written out beside it, and \0\n together",
+  "\0",
 ];
 
 /** A text over D1's statement limit, with every awkward character in it. */
@@ -225,6 +231,11 @@ describe("the nightly export of the database (M24.8, ADR-280)", () => {
       // A row removed, so that the AUTOINCREMENT counter is past the last id.
       db().prepare("INSERT INTO awkward (t) VALUES ('removed')"),
       db().prepare("DELETE FROM awkward WHERE t = 'removed'"),
+      // Rowids on both sides of 2^53, which a JSON number rounds, over more than one query of sizes.
+      db().prepare("CREATE TABLE big (id INTEGER PRIMARY KEY, v TEXT)"),
+      db().prepare(
+        "WITH RECURSIVE n(i) AS (SELECT 9007199254739992 UNION ALL SELECT i + 1 FROM n WHERE i < 9007199254742491) INSERT INTO big (id, v) SELECT i, 'row ' || i FROM n",
+      ),
     ]);
     await clearExports();
     await exportOnTrigger(NIGHT);
@@ -264,6 +275,9 @@ describe("the nightly export of the database (M24.8, ADR-280)", () => {
       lines: lines.length,
     });
     expect(manifest.tables.find((t) => t.name === "runs")?.rows).toBeGreaterThan(0);
+    expect(manifest.tables.find((t) => t.name === "big")?.rows).toBe(2500);
+    // No raw U+0000 in the file: SQLite stops reading a statement at one.
+    expect(file).not.toContain("\0");
     // The indexes and triggers come after every row, so that none of them fires on a row put back.
     const lastInsert = lines.length - 1 - [...lines].reverse().findIndex((line) => line.startsWith("INSERT INTO "));
     const firstRule = lines.findIndex((line) => /^CREATE (UNIQUE )?(INDEX|TRIGGER|VIEW)\b/.test(line));
@@ -285,6 +299,15 @@ describe("the nightly export of the database (M24.8, ADR-280)", () => {
     // The long text came back whole, through its pieces, and the pieces' table is gone.
     const long = await target.prepare("SELECT t FROM awkward WHERE length(t) > 100000").first<{ t: string }>();
     expect(long?.t).toBe(LONG_TEXT);
+    // quote() stops at a U+0000, so the texts holding one are compared byte for byte too.
+    const withNul = "SELECT id, hex(t) AS t, hex(anything) AS a FROM awkward WHERE instr(t, char(0)) > 0 ORDER BY id";
+    const nuls = (await db().prepare(withNul).all()).results;
+    expect(nuls.length).toBe(3);
+    expect((await target.prepare(withNul).all()).results).toEqual(nuls);
+    expect((await target.prepare("SELECT CAST(MIN(id) AS TEXT) AS lo, CAST(MAX(id) AS TEXT) AS hi FROM big").first())).toEqual({
+      lo: "9007199254739992",
+      hi: "9007199254742491",
+    });
     expect(await target.prepare("SELECT name FROM sqlite_master WHERE name LIKE '_clearfea%'").all()).toMatchObject({ results: [] });
     // What scripts/restore-check.mjs asks a restored database agrees with the export's description,
     // and a table short of a row does not.
@@ -294,7 +317,7 @@ describe("the nightly export of the database (M24.8, ADR-280)", () => {
     const short = { ...manifest, tables: manifest.tables.map((t) => (t.name === "runs" ? { ...t, rows: t.rows + 1 } : t)) };
     expect(compareRestore(short, answers).problems).toEqual([expect.stringMatching(/^runs: \d+ rows in the export, \d+ in the database\.$/)]);
     expect(compareRestore({ ...manifest, lastMigration: "0001_init.sql" }, answers).problems).toEqual([
-      expect.stringMatching(/^The last migration applied is 0059_database_exports\.sql/),
+      `The last migration applied is ${env.TEST_MIGRATIONS.at(-1)?.name}, the export's is 0001_init.sql.`,
     ]);
     // The restored database is the same in every row the workbench reads: it exports to the same file.
     const again = await exportDatabase(target, env.FILES, new Date(NIGHT + DAY));
@@ -319,6 +342,8 @@ describe("the nightly export of the database (M24.8, ADR-280)", () => {
     // A text that holds the marker gets a longer one, so that it comes back unchanged.
     expect(textLiteral("\\n and\na")).toBe("replace('\\n and\\n_a','\\n_',char(10))");
     expect(textLiteral("a\r\nb")).toBe("replace(replace('a\\r\\nb','\\r',char(13)),'\\n',char(10))");
+    expect(textLiteral("a\0b")).toBe("replace('a\\0b','\\0',char(0))");
+    expect(textLiteral("\\0\0\n")).toBe("replace(replace('\\0\\0_\\n','\\0_',char(0)),'\\n',char(10))");
     // A value is read as a text after a "t", or as SQLite's quote() writes it.
     expect(literal("tit's", "t.c")).toBe("'it''s'");
     expect(literal("t", "t.c")).toBe("''");
@@ -367,10 +392,72 @@ describe("the nightly export of the database (M24.8, ADR-280)", () => {
     await db().prepare("UPDATE settings SET value = 30 WHERE name = 'database_export_days'").run();
   });
 
+  it("reads a table's rows before those of the tables it names, so rows written meanwhile never leave one without its parent", async () => {
+    expect(childrenFirst(["a", "b", "c", "d"], new Map([["a", ["b"]], ["b", ["b", "c", "x"]], ["d", ["a"]]]))).toEqual(["d", "a", "b", "c"]);
+    // In a loop of keys, the first table left goes next.
+    expect(childrenFirst(["a", "b", "c"], new Map([["a", ["b"]], ["b", ["a"]]]))).toEqual(["c", "a", "b"]);
+    // The parent's table is made before the child's, as a later migration makes a table that names
+    // an older one; another request writes a parent and its child, and points the old child at the
+    // new parent, while the export runs.
+    await db().batch([
+      db().prepare("CREATE TABLE parent_t (id INTEGER PRIMARY KEY)"),
+      db().prepare("CREATE TABLE child_t (id INTEGER PRIMARY KEY, parent INTEGER NOT NULL REFERENCES parent_t (id))"),
+      db().prepare("INSERT INTO parent_t (id) VALUES (1)"),
+      db().prepare("INSERT INTO child_t (id, parent) VALUES (1, 1)"),
+    ]);
+    try {
+      let written = false;
+      const writeMeanwhile = () =>
+        db().batch([
+          db().prepare("INSERT INTO parent_t (id) VALUES (2)"),
+          db().prepare("INSERT INTO child_t (id, parent) VALUES (2, 2)"),
+          db().prepare("UPDATE child_t SET parent = 2 WHERE id = 1"),
+        ]);
+      // The export's database, which writes those rows right after either table's rows are read.
+      const during = {
+        prepare(sql: string) {
+          const statement = db().prepare(sql);
+          if (written || !/^SELECT .* FROM "(parent|child)_t" WHERE rowid >=/.test(sql)) return statement;
+          return {
+            bind: (...values: unknown[]) => ({
+              raw: async () => {
+                const rows = await statement.bind(...values).raw();
+                written = true;
+                await writeMeanwhile();
+                return rows;
+              },
+            }),
+          };
+        },
+      } as unknown as D1Database;
+      const summary = await exportDatabase(during, env.FILES, new Date(NIGHT + 3 * DAY));
+      expect(written).toBe(true);
+      const text = await read(summary.key);
+      const lines = text.split("\n");
+      expect(lines.findIndex((line) => line.startsWith('INSERT INTO "child_t"'))).toBeLessThan(
+        lines.findIndex((line) => line.startsWith('INSERT INTO "parent_t"')),
+      );
+      await emptied(env.DB);
+      await restore(env.DB, text);
+      expect((await env.DB.prepare("SELECT id, parent FROM child_t ORDER BY id").all()).results).toEqual([{ id: 1, parent: 1 }]);
+      expect((await env.DB.prepare("PRAGMA foreign_key_check").all()).results).toEqual([]);
+    } finally {
+      await db().batch([db().prepare("DROP TABLE child_t"), db().prepare("DROP TABLE parent_t")]);
+    }
+  });
+
   it("leaves every earlier export in place when it fails, and the trigger's run fails after a server's own task", async () => {
     await clearExports();
     await env.FILES.put(`${EXPORT_PREFIX}${day(NIGHT - DAY)}.sql`, "PRAGMA defer_foreign_keys=TRUE;\n");
     await expect(exportDatabase(db(), env.FILES, new Date(NIGHT), { queryBudget: 5 })).rejects.toThrow(/more than 5 queries/);
+    expect(await keys()).toEqual([`${EXPORT_PREFIX}${day(NIGHT - DAY)}.sql`]);
+    // A table without a rowid has nothing to page by: refused by name, as a virtual table is.
+    await db().prepare("CREATE TABLE keyed (k TEXT PRIMARY KEY) WITHOUT ROWID").run();
+    try {
+      await expect(exportDatabase(db(), env.FILES, new Date(NIGHT))).rejects.toThrow(/keyed, a table without a rowid/);
+    } finally {
+      await db().prepare("DROP TABLE keyed").run();
+    }
     expect(await keys()).toEqual([`${EXPORT_PREFIX}${day(NIGHT - DAY)}.sql`]);
     const ran: string[] = [];
     const ext: Extensions = {

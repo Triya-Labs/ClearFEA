@@ -72,11 +72,11 @@ const PIECE_FROM_BYTES = 256;
 /** The table the file holds long texts in while it puts their rows back; dropped before the file ends. */
 const PIECES = '"_clearfea_export_pieces"';
 /**
- * Rows read in a table's first query, and at most in any one; between, as many as make about
- * PAGE_BYTES. The first is small because a D1 row may hold up to 2 MB and the Worker has 128 MB.
+ * Rows whose sizes one query reads, and the bytes one query of rows may read: the rows are read
+ * in pages cut from those sizes, so that no page is far over PAGE_BYTES however its rows differ (D1
+ * refuses a result over 50 MB, the Worker has 128 MB, and a row may hold 2 MB).
  */
-const FIRST_PAGE_ROWS = 10;
-const MAX_PAGE_ROWS = 1000;
+const SIZE_ROWS = 1000;
 const PAGE_BYTES = 4 * 2 ** 20;
 /**
  * Queries one export may make. D1 allows 1,000 per invocation of a Worker; the export runs on a
@@ -94,37 +94,45 @@ function quotedName(name: string): string {
 }
 
 /**
- * A marker for a line break that `text` does not hold: `\n`, then `\n_`, `\n__` and so on. Such a
+ * A marker for a character that `text` does not hold: `\n`, then `\n_`, `\n__` and so on. Such a
  * marker begins with the only backslash it has, so no two of it can overlap, nor one with the text
- * around it, and replacing it back finds exactly the breaks it stood for.
+ * around it, and replacing it back finds exactly the characters it stood for.
  */
-function markerFor(text: string, letter: "n" | "r"): string {
+function markerFor(text: string, letter: "n" | "r" | "0"): string {
   let marker = `\\${letter}`;
   while (text.includes(marker)) marker += "_";
   return marker;
 }
 
 /**
- * A text as an SQL literal on one line: quotes doubled, and line breaks written as markers that
- * `replace()` turns back into them (D1's own export does the same with fixed markers, which a
- * text holding a backslash and an "n" would come back changed by).
+ * The characters a literal cannot hold as they are, in the order they are written as markers: line
+ * breaks, which would break the one line a statement has, and U+0000, at which SQLite stops
+ * reading a statement (a text may hold one: a description is any string).
+ */
+const MARKED: readonly { char: string; letter: "n" | "r" | "0"; code: number }[] = [
+  { char: "\n", letter: "n", code: 10 },
+  { char: "\r", letter: "r", code: 13 },
+  { char: "\0", letter: "0", code: 0 },
+];
+
+/**
+ * A text as an SQL literal on one line: quotes doubled, and line breaks and U+0000 written as
+ * markers that `replace()` turns back into them (D1's own export does the same for line breaks
+ * with fixed markers, which a text holding a backslash and an "n" would come back changed by).
  */
 export function textLiteral(text: string): string {
   let body = text.replaceAll("'", "''");
-  let lineFeed: string | null = null;
-  let carriageReturn: string | null = null;
-  if (body.includes("\n")) {
-    lineFeed = markerFor(body, "n");
-    body = body.replaceAll("\n", lineFeed);
-  }
-  if (body.includes("\r")) {
-    carriageReturn = markerFor(body, "r");
-    body = body.replaceAll("\r", carriageReturn);
+  const markers: { marker: string; code: number }[] = [];
+  for (const { char, letter, code } of MARKED) {
+    if (!body.includes(char)) continue;
+    const marker = markerFor(body, letter);
+    body = body.replaceAll(char, marker);
+    markers.push({ marker, code });
   }
   let literal = `'${body}'`;
-  // The carriage returns are put back first, inside: the line feeds' marker is then the only one left.
-  if (carriageReturn !== null) literal = `replace(${literal},'${carriageReturn}',char(13))`;
-  if (lineFeed !== null) literal = `replace(${literal},'${lineFeed}',char(10))`;
+  // Put back in the reverse order, the last marker written innermost: each is then the only one
+  // of its kind left when it is replaced.
+  for (const { marker, code } of markers.reverse()) literal = `replace(${literal},'${marker}',char(${code}))`;
   return literal;
 }
 
@@ -152,10 +160,10 @@ function utf8Bytes(codePoint: number): number {
   return codePoint < 0x80 ? 1 : codePoint < 0x800 ? 2 : codePoint < 0x10000 ? 3 : 4;
 }
 
-/** What a character costs in a literal, counted generously: a quote as two bytes, a line break as a long marker. */
+/** What a character costs in a literal, counted generously: a quote as two bytes, a marked one as a long marker. */
 function literalBytes(char: string): number {
   if (char === "'") return 2;
-  if (char === "\n" || char === "\r") return 16;
+  if (char === "\n" || char === "\r" || char === "\0") return 16;
   return utf8Bytes(char.codePointAt(0) ?? 0);
 }
 
@@ -314,6 +322,32 @@ function ownTable(name: string): boolean {
   return !name.startsWith("_cf_") && !name.startsWith("sqlite_");
 }
 
+/**
+ * The order the tables' rows are read in: a table before every table its foreign keys name, as far
+ * as the keys allow (in a loop of keys, the first table left in `names`' order goes next), and
+ * otherwise in `names`' order. The export is read while the site serves, one page after another,
+ * not as one snapshot: a row whose parent is read after it had that parent when it was read, so
+ * rows added or pointed elsewhere meanwhile never leave a row without its parent in the file; only
+ * a parent deleted between the two reads can.
+ */
+export function childrenFirst(names: string[], parents: ReadonlyMap<string, readonly string[]>): string[] {
+  const known = new Set(names);
+  const edges = names.map((child) => ({
+    child,
+    parents: [...new Set(parents.get(child) ?? [])].filter((parent) => parent !== child && known.has(parent)),
+  }));
+  const placed = new Set<string>();
+  const order: string[] = [];
+  while (order.length < names.length) {
+    const waiting = (name: string) => edges.some((edge) => !placed.has(edge.child) && edge.parents.includes(name));
+    const next = names.find((name) => !placed.has(name) && !waiting(name)) ?? names.find((name) => !placed.has(name));
+    if (next === undefined) break;
+    placed.add(next);
+    order.push(next);
+  }
+  return order;
+}
+
 /** Counts the export's queries, and stops it before D1's limit for one invocation stops it unclearly. */
 class Queries {
   used = 0;
@@ -364,8 +398,14 @@ export async function exportDatabase(
     .prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid")
     .all<SchemaRow>();
   const tables = schema.filter((row) => row.type === "table" && ownTable(row.name));
-  const virtual = tables.find((row) => /^CREATE\s+VIRTUAL\s+TABLE/i.test(row.sql));
-  if (virtual !== undefined) throw new Error(`The database export cannot write the virtual table ${virtual.name}.`);
+  // A virtual table has no rows of its own to write, and a table without a rowid none to page by.
+  queries.take();
+  const { results: kinds } = await db.prepare("PRAGMA table_list").all<{ schema: string; name: string; type: string; wr: number }>();
+  for (const kind of kinds) {
+    if (kind.schema !== "main" || !ownTable(kind.name)) continue;
+    if (kind.type === "virtual") throw new Error(`The database export cannot write the virtual table ${kind.name}.`);
+    if (kind.wr === 1) throw new Error(`The database export cannot write ${kind.name}, a table without a rowid.`);
+  }
   const hasSequence = schema.some((row) => row.type === "table" && row.name === "sqlite_sequence");
   const rest = ["index", "trigger", "view"].flatMap((type) =>
     schema.filter((row) => row.type === type && ownTable(row.tbl_name) && ownTable(row.name)),
@@ -380,36 +420,60 @@ export async function exportDatabase(
     // Every table before any row: a foreign key may name a table made later (a column added by a
     // later migration), and SQLite looks for the table it names at each row, deferred or not.
     for (const table of tables) await writer.line(`${table.sql};`);
+    const shapes = new Map<string, { info: { name: string; type: string; pk: number }[]; parents: string[] }>();
     for (const table of tables) {
       queries.take();
       const { results: info } = await db
         .prepare(`PRAGMA table_info(${quotedName(table.name)})`)
         .all<{ name: string; type: string; pk: number }>();
-      const aliased = rowidAliased(info);
-      const columns = [...(aliased ? [] : [ROWID]), ...info.map((column) => column.name)];
+      queries.take();
+      const { results: keys } = await db.prepare(`PRAGMA foreign_key_list(${quotedName(table.name)})`).all<{ table: string }>();
+      shapes.set(table.name, { info, parents: keys.map((key) => key.table) });
+    }
+    const order = childrenFirst(
+      tables.map((table) => table.name),
+      new Map([...shapes].map(([name, shape]) => [name, shape.parents])),
+    );
+    for (const name of order) {
+      const info = shapes.get(name)?.info ?? [];
+      const table = quotedName(name);
+      const columns = [...(rowidAliased(info) ? [] : [ROWID]), ...info.map((column) => column.name)];
       const values = columns.map((column) => (column === ROWID ? `quote(${ROWID})` : selected(quotedName(column))));
-      const select = `SELECT ${ROWID}, ${values.join(", ")} FROM ${quotedName(table.name)} WHERE ${ROWID} > ? ORDER BY ${ROWID} LIMIT ?`;
-      // Below every rowid SQLite gives (they are 64-bit integers); compared exactly with an integer.
-      let after = -1e19;
-      let pageRows = FIRST_PAGE_ROWS;
+      // Rowids go to and from D1 as text: as JSON numbers, those past 2^53 would round.
+      const size = info.map((column) => `COALESCE(length(CAST(${quotedName(column.name)} AS BLOB)), 0)`).join(" + ");
+      const firstSizes = `SELECT CAST(${ROWID} AS TEXT), ${size} FROM ${table} ORDER BY ${ROWID} LIMIT ${SIZE_ROWS}`;
+      const nextSizes = `SELECT CAST(${ROWID} AS TEXT), ${size} FROM ${table} WHERE ${ROWID} > CAST(? AS INTEGER) ORDER BY ${ROWID} LIMIT ${SIZE_ROWS}`;
+      const select = `SELECT ${values.join(", ")} FROM ${table} WHERE ${ROWID} >= CAST(? AS INTEGER) AND ${ROWID} <= CAST(? AS INTEGER) ORDER BY ${ROWID}`;
+      let after: string | null = null;
       let count = 0;
       for (;;) {
         queries.take();
-        const page = await db.prepare(select).bind(after, pageRows).raw<unknown[]>();
-        let pageBytes = 0;
-        for (const raw of page) {
-          after = raw[0] as number;
-          for (const statement of rows.row(table.name, columns, raw.slice(1))) {
-            pageBytes += statement.length;
-            await writer.line(statement);
+        const sizes: [string, number][] =
+          after === null
+            ? await db.prepare(firstSizes).raw<[string, number]>()
+            : await db.prepare(nextSizes).bind(after).raw<[string, number]>();
+        // Pages of rows from first to last of a run of sizes that fits in PAGE_BYTES, one row at least.
+        for (let start = 0; start < sizes.length; ) {
+          let end = start;
+          let bytes = sizes[start]?.[1] ?? 0;
+          while (end + 1 < sizes.length && bytes + (sizes[end + 1]?.[1] ?? 0) <= PAGE_BYTES) {
+            end += 1;
+            bytes += sizes[end]?.[1] ?? 0;
           }
+          queries.take();
+          const page = await db.prepare(select).bind(sizes[start]?.[0], sizes[end]?.[0]).raw<unknown[]>();
+          for (const raw of page) {
+            for (const statement of rows.row(name, columns, raw)) await writer.line(statement);
+          }
+          count += page.length;
+          start = end + 1;
         }
-        count += page.length;
-        if (page.length < pageRows) break;
-        pageRows = Math.max(1, Math.min(MAX_PAGE_ROWS, Math.floor((PAGE_BYTES * page.length) / Math.max(pageBytes, 1))));
+        const last = sizes.at(-1);
+        if (sizes.length < SIZE_ROWS || last === undefined) break;
+        after = last[0];
       }
-      counted.push({ name: table.name, rows: count });
-      if (table.name === "d1_migrations") {
+      counted.push({ name, rows: count });
+      if (name === "d1_migrations") {
         queries.take();
         const last = await db.prepare('SELECT name FROM "d1_migrations" ORDER BY id DESC LIMIT 1').first<{ name: string }>();
         lastMigration = last?.name ?? null;
