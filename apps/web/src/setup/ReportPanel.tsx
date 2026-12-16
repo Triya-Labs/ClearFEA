@@ -30,7 +30,7 @@ import {
 import type { ApiResult } from "../api/request";
 import { UNIT_SYSTEMS } from "../units/system";
 import { Notes } from "./ItemPanels";
-import { ReportFigures } from "./ReportFigures";
+import { ReportFigures, type ReportSetupLines } from "./ReportFigures";
 import type { ItemStatus } from "./spec";
 import { useViews } from "./useViews";
 import { Loading } from "../ui/Loading";
@@ -91,6 +91,7 @@ export function ReportPanel({
   status,
   run,
   geometryId,
+  lines,
   onSignedOut,
 }: {
   simulationId: string;
@@ -98,6 +99,8 @@ export function ReportPanel({
   /** The simulation's latest run, whose figures the panel draws once it has succeeded. */
   run: RunView | null;
   geometryId: string | null;
+  /** The saved setup's classification lines, which the linearisation section prints. */
+  lines?: ReportSetupLines;
   onSignedOut: (problem: string) => void;
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
@@ -377,6 +380,7 @@ export function ReportPanel({
         options={loaded.options}
         views={viewList.kind === "ok" ? viewList.views : null}
         unsaved={changed}
+        lines={lines}
         onSignedOut={onSignedOut}
       />
     </section>

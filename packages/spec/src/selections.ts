@@ -153,6 +153,7 @@ export function nextSelectionId(spec: SimulationSpec): string {
     ...spec.materials.map((m) => m.id),
     ...scopedItems(spec).map((i) => i.id),
     ...(spec.coordinateSystems ?? []).map((c) => c.id),
+    ...(spec.classificationLines ?? []).map((l) => l.id),
     ...(spec.meshes ?? []).flatMap((m) => (m.id === undefined ? [] : [m.id])),
     ...savedSelections(spec).map((s) => s.id),
   ]);

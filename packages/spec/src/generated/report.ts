@@ -6,7 +6,7 @@ import schema from "../../schemas/report.schema.json";
 import { validator } from "../validate";
 
 /**
- * A section the report can print, from DECISIONS.md's Report row: project and revision, geometry and units, materials, mesh statistics, each load and support with a picture, solver settings and versions, result plots, the reaction (or heat) balance check, minimum and maximum tables, run warnings. The standing statements (M7.5) are always printed and are not a section.
+ * A section the report can print, from DECISIONS.md's Report row: project and revision, geometry and units, materials, mesh statistics, each load and support with a picture, solver settings and versions, result plots, the reaction (or heat) balance check, minimum and maximum tables, the linearisation tables of the simulation's classification lines (SPEC 12.2 section 17; M21.1, ADR-286), run warnings. The standing statements (M7.5) are always printed and are not a section.
  *
  * This interface was referenced by `Report`'s JSON-Schema
  * via the `definition` "ReportSection".
@@ -21,6 +21,7 @@ export type ReportSection =
   | "results"
   | "reactions"
   | "extremes"
+  | "linearisation"
   | "warnings";
 /**
  * One line of the title block or the company name, printed as typed; may be empty.
@@ -30,12 +31,37 @@ export type ReportSection =
  */
 export type ReportText = string;
 /**
- * What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, or one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results).
+ * What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results), or the graph of one classification line of the simulation's setup linearised on the run (M21.1, ADR-286).
  *
  * This interface was referenced by `Report`'s JSON-Schema
  * via the `definition` "ReportFigureKind".
  */
-export type ReportFigureKind = "support" | "load" | "view";
+export type ReportFigureKind = "support" | "load" | "view" | "line";
+/**
+ * @minItems 3
+ * @maxItems 3
+ *
+ * This interface was referenced by `Report`'s JSON-Schema
+ * via the `definition` "ReportVector".
+ */
+export type ReportVector = [number, number, number];
+/**
+ * A row of a classification line's table (SPEC 11.4): membrane, bending at both ends, membrane plus bending at both ends, peak at both ends, total at both ends and at the middle.
+ *
+ * This interface was referenced by `Report`'s JSON-Schema
+ * via the `definition` "ReportLineRowName".
+ */
+export type ReportLineRowName =
+  | "membrane"
+  | "bendingStart"
+  | "bendingEnd"
+  | "membraneBendingStart"
+  | "membraneBendingEnd"
+  | "peakStart"
+  | "peakEnd"
+  | "totalStart"
+  | "totalMiddle"
+  | "totalEnd";
 /**
  * Where a run's report is: queued for the worker, being made, made (it can be downloaded) or failed.
  *
@@ -132,7 +158,7 @@ export interface ReportBrandingResponse {
   branding: ReportBranding;
 }
 /**
- * A figure captured in the browser for a run's report (M7.2, ADR-011): a PNG drawn by the same viewer the user sees. kind and item name what it shows: a support or load by its id in the run's frozen setup, or a saved view by its id. The image is GET /api/runs/:id/figures/:kind/:item.
+ * A figure captured in the browser for a run's report (M7.2, ADR-011): a PNG drawn by the same viewer the user sees. kind and item name what it shows: a support or load by its id in the run's frozen setup, a saved view by its id, or a classification line by its id in the simulation's setup. The image is GET /api/runs/:id/figures/:kind/:item.
  *
  * This interface was referenced by `Report`'s JSON-Schema
  * via the `definition` "ReportFigure".
@@ -261,6 +287,18 @@ export interface ReportJobParams {
    */
   notes: ReportJobText[];
   preparation?: ReportPreparation;
+  /**
+   * The simulation's classification lines as the linearisation section prints them (M21.1, ADR-286), each linearised in the browser on the run when the report was asked for (ReportRequest). Absent when the section is not printed, when the request sent none, and in jobs queued before M21.1.
+   *
+   * @maxItems 100
+   */
+  lines?: ReportLine[];
+  /**
+   * The names of the simulation's classification lines when the report was asked for without their tables (a client that sends none, such as the examples loader): the section names them and says how to make them. Absent when lines were sent or the section is not printed.
+   *
+   * @maxItems 100
+   */
+  unsentLines?: string[];
 }
 /**
  * The preparation the run's mesh was made from, for the mesh section's preparation notes (SPEC 12.2, M20.9b); absent for a mesh of no preparation and in jobs queued before M20.9b.
@@ -272,6 +310,251 @@ export interface ReportPreparation {
    * @maxItems 1000
    */
   steps: string[];
+}
+/**
+ * A classification line of the simulation's setup as the report prints it (SPEC 11.4, 12.2 section 17; M21.1, ADR-286), made in the browser. The definition (ends in m, method, the frame's coordinate system, categories, strengths in Pa) is the setup's; the results (frame axes in global axes, thickness, rows, ratios, warnings) are the browser's linearisation of the run's nodal-averaged stress, present when it read the line; problem says why it could not.
+ *
+ * This interface was referenced by `Report`'s JSON-Schema
+ * via the `definition` "ReportLine".
+ */
+export interface ReportLine {
+  id: string;
+  name: string;
+  method: "asme" | "en";
+  samples: number;
+  /**
+   * The start in m; null while not entered.
+   */
+  start: ReportVector | null;
+  /**
+   * The end in m; null while not entered.
+   */
+  end: ReportVector | null;
+  /**
+   * The name of the coordinate system the hoop direction goes round; null for the automatic frame.
+   */
+  system: string | null;
+  membrane: "Pm" | "PL" | null;
+  bending: "Pb" | "Q" | null;
+  peak: "F" | null;
+  /**
+   * S (asme) or f (en), Pa; null when not entered.
+   */
+  allowable: number | null;
+  /**
+   * Sy, Pa; null when not entered.
+   */
+  yieldStrength: number | null;
+  /**
+   * Why the line could not be read on the run, in words for the reader; null when it was read or was not tried.
+   */
+  problem: string | null;
+  /**
+   * The frame's x (through the wall), y (hoop) and z (meridional) axes, unit vectors in global axes.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  axes?: [ReportVector, ReportVector, ReportVector];
+  /**
+   * The line's length through the wall, m.
+   */
+  thickness?: number;
+  /**
+   * @minItems 10
+   * @maxItems 10
+   */
+  rows?: [
+    ReportLineRow,
+    ReportLineRow,
+    ReportLineRow,
+    ReportLineRow,
+    ReportLineRow,
+    ReportLineRow,
+    ReportLineRow,
+    ReportLineRow,
+    ReportLineRow,
+    ReportLineRow
+  ];
+  /**
+   * @maxItems 2
+   */
+  ratios?: [] | [ReportLineRatio] | [ReportLineRatio, ReportLineRatio];
+  /**
+   * @maxItems 20
+   */
+  warnings?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ];
+}
+/**
+ * One row of a line's table: σx, σy, σz, τxy, τyz, τzx in the line's frame, then von Mises and Tresca from that tensor, in Pa.
+ *
+ * This interface was referenced by `Report`'s JSON-Schema
+ * via the `definition` "ReportLineRow".
+ */
+export interface ReportLineRow {
+  row: ReportLineRowName;
+  /**
+   * @minItems 8
+   * @maxItems 8
+   */
+  values: [number, number, number, number, number, number, number, number];
+}
+/**
+ * A linearised equivalent stress over a reference limit the user entered (SPEC 11.4), never a verdict: the category ("PL + Pb + Q"), the limit's name ("1.5S", "SPS = max(3S, 2Sy)"), the stress and the limit in Pa, and their ratio.
+ *
+ * This interface was referenced by `Report`'s JSON-Schema
+ * via the `definition` "ReportLineRatio".
+ */
+export interface ReportLineRatio {
+  category: string;
+  limit: string;
+  value: number;
+  limitValue: number;
+  ratio: number;
+}
+/**
+ * Body of POST /api/runs/:id/report (M21.1, ADR-286), optional: the simulation's classification lines linearised in the browser on the run, which the linearisation section prints; without it the section names the setup's lines and says their tables were not made.
+ *
+ * This interface was referenced by `Report`'s JSON-Schema
+ * via the `definition` "ReportRequest".
+ */
+export interface ReportRequest {
+  /**
+   * @maxItems 100
+   */
+  lines: ReportLine[];
 }
 /**
  * A preparation as the report names it (M20.9b): its number, the name its user gave it (null without one; it is then called by its number and last step) and the kinds of its recipe's steps in order (PrepStepKind of prep-recipe.schema.json; none for the model as imported).
@@ -333,7 +616,7 @@ export interface RunReportResponse {
   wait?: {};
 }
 
-export const ReportSectionValues = ["project", "geometry", "materials", "mesh", "loadsSupports", "solver", "results", "reactions", "extremes", "warnings"] as const satisfies readonly ReportSection[];
+export const ReportSectionValues = ["project", "geometry", "materials", "mesh", "loadsSupports", "solver", "results", "reactions", "extremes", "linearisation", "warnings"] as const satisfies readonly ReportSection[];
 export const validateReportSection = validator<ReportSection>(schema, "ReportSection");
 export const validateReportText = validator<ReportText>(schema, "ReportText");
 export const validateTitleBlock = validator<TitleBlock>(schema, "TitleBlock");
@@ -343,7 +626,7 @@ export const validateReportLogo = validator<ReportLogo>(schema, "ReportLogo");
 export const validateReportBranding = validator<ReportBranding>(schema, "ReportBranding");
 export const validateSaveReportBrandingRequest = validator<SaveReportBrandingRequest>(schema, "SaveReportBrandingRequest");
 export const validateReportBrandingResponse = validator<ReportBrandingResponse>(schema, "ReportBrandingResponse");
-export const ReportFigureKindValues = ["support", "load", "view"] as const satisfies readonly ReportFigureKind[];
+export const ReportFigureKindValues = ["support", "load", "view", "line"] as const satisfies readonly ReportFigureKind[];
 export const validateReportFigureKind = validator<ReportFigureKind>(schema, "ReportFigureKind");
 export const validateReportFigure = validator<ReportFigure>(schema, "ReportFigure");
 export const validateReportFigureResponse = validator<ReportFigureResponse>(schema, "ReportFigureResponse");
@@ -352,6 +635,13 @@ export const validateReportJobFigure = validator<ReportJobFigure>(schema, "Repor
 export const validateReportJobText = validator<ReportJobText>(schema, "ReportJobText");
 export const validateReportGeometry = validator<ReportGeometry>(schema, "ReportGeometry");
 export const validateReportJobParams = validator<ReportJobParams>(schema, "ReportJobParams");
+export const ReportLineRowNameValues = ["membrane", "bendingStart", "bendingEnd", "membraneBendingStart", "membraneBendingEnd", "peakStart", "peakEnd", "totalStart", "totalMiddle", "totalEnd"] as const satisfies readonly ReportLineRowName[];
+export const validateReportLineRowName = validator<ReportLineRowName>(schema, "ReportLineRowName");
+export const validateReportLineRow = validator<ReportLineRow>(schema, "ReportLineRow");
+export const validateReportLineRatio = validator<ReportLineRatio>(schema, "ReportLineRatio");
+export const validateReportVector = validator<ReportVector>(schema, "ReportVector");
+export const validateReportLine = validator<ReportLine>(schema, "ReportLine");
+export const validateReportRequest = validator<ReportRequest>(schema, "ReportRequest");
 export const validateReportPreparation = validator<ReportPreparation>(schema, "ReportPreparation");
 export const validateReportJobResult = validator<ReportJobResult>(schema, "ReportJobResult");
 export const ReportStatusValues = ["queued", "making", "succeeded", "failed"] as const satisfies readonly ReportStatus[];

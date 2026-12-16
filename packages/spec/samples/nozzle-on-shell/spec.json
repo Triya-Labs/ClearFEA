@@ -74,5 +74,35 @@
         "size": { "value": 6, "unit": "mm" }
       }
     ]
-  }
+  },
+  "classificationLines": [
+    {
+      "id": "shell-junction",
+      "name": "Shell at the junction",
+      "start": { "x": { "value": 40, "unit": "mm" }, "y": { "value": 100, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+      "end": { "x": { "value": 40, "unit": "mm" }, "y": { "value": 110, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+      "samples": 47,
+      "method": "asme",
+      "coordinateSystem": null,
+      "membrane": "PL",
+      "bending": "Q",
+      "peak": "F",
+      "allowable": { "value": 150, "unit": "MPa" },
+      "yieldStrength": null
+    },
+    {
+      "id": "nozzle-junction",
+      "name": "Nozzle at the junction",
+      "start": { "x": { "value": 30, "unit": "mm" }, "y": { "value": 120, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+      "end": { "x": { "value": 36, "unit": "mm" }, "y": { "value": 120, "unit": "mm" }, "z": { "value": 0, "unit": "mm" } },
+      "samples": 47,
+      "method": "asme",
+      "coordinateSystem": null,
+      "membrane": "PL",
+      "bending": "Q",
+      "peak": "F",
+      "allowable": { "value": 150, "unit": "MPa" },
+      "yieldStrength": null
+    }
+  ]
 }

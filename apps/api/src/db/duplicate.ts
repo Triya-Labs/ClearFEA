@@ -461,6 +461,12 @@ export async function copyExample(
   };
   // The stored run's frozen spec, on the copy's geometry, is the setup of the copy and of its run.
   const spec: SimulationSpec = { ...run.spec, geometryId: ids.geometry };
+  // The example's classification lines (M21.1, ADR-286) are read on any run of its simulation, as
+  // its saved views are, and a run's frozen spec holds none, so the copy's setup takes them from the
+  // example's simulation; a line whose coordinate system the run's spec does not hold is left out.
+  const systems = new Set((spec.coordinateSystems ?? []).map((system) => system.id));
+  const lines = (simulation.spec.classificationLines ?? []).filter((line) => line.coordinateSystem === null || systems.has(line.coordinateSystem));
+  const setup: SimulationSpec = lines.length > 0 ? { ...spec, classificationLines: lines } : spec;
   const hash = await meshSettingsHash({
     geometryId: ids.geometry,
     scaling: geometry.scaling ?? 1,
@@ -603,7 +609,7 @@ export async function copyExample(
         simulation.name,
         spec.analysis,
         spec.version,
-        JSON.stringify(spec),
+        JSON.stringify(setup),
         ids.mesh,
       ),
     // The run's mesh is the copy's chosen named mesh (M15.2), so the setup opens meshed.

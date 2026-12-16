@@ -17,6 +17,7 @@ export const reportSectionLabels: Record<ReportSection, string> = {
   results: "Result plots",
   reactions: "Reaction and balance check",
   extremes: "Minimum and maximum tables",
+  linearisation: "Linearisation tables of the classification lines",
   warnings: "Run warnings",
 };
 
