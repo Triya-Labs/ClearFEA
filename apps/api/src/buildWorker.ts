@@ -22,6 +22,7 @@ import { HOST_SILENT_SECONDS } from "./db/hosts";
 import { HOST_STATS_DAYS, purgeHostLoad } from "./db/stats";
 import { repairPreparations } from "./db/preparations";
 import { repairSpaces } from "./db/spaces";
+import { forgetNoticeAddresses } from "./db/deletionNotices";
 import { sweepStorage } from "./db/storage";
 import { tellDeletionsAfter } from "./deletionNotices";
 import type { Env } from "./env";
@@ -173,10 +174,16 @@ const EVERY_MINUTE = "* * * * *";
 /** The cron trigger of the daily sweep (wrangler.jsonc). */
 const DAILY = "0 3 * * *";
 
-/** The nightly export, with what it did logged; what it throws is logged and thrown on (M24.8). */
+/**
+ * The nightly export, with what it did logged; what it throws is logged and thrown on (M24.8). It
+ * first takes the address off every account deletion notice written before it (ADR-288 item 5), so
+ * no export holds the address of an account whose deletion has begun, whatever ticks ran before it.
+ */
 async function nightlyExport(controller: ScheduledController, env: Env): Promise<void> {
   const at = new Date(controller.scheduledTime);
   try {
+    const forgotten = await forgetNoticeAddresses(env.DB, at.toISOString());
+    if (forgotten > 0) console.log(`Took the address off ${forgotten} account deletion notices before the export.`);
     const summary = await exportDatabase(env.DB, env.FILES, at, { commit: env.CLEARFEA_COMMIT });
     console.log(
       `Exported the database to ${summary.key}: ${summary.tables} tables, ${summary.rows} rows, ${summary.bytes} bytes; removed ${summary.removed} older exports.`,

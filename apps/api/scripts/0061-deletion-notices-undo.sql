@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Takes migration 0061 (what a server's own records are told of an account's deletion, ADR-288)
--- out of a database: it drops the table and removes the migration from the list of applied ones.
+-- out of a database: it drops the table (and its index with it) and removes the migration from the
+-- list of applied ones.
 -- Every notice a server's hook has not yet taken is forgotten, so that server is never told of
 -- those changes; with the open defaults the table is empty and nothing is lost. Only for a
 -- database that goes back for good to code from before M24.12; a deploy is rolled back without it,

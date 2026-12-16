@@ -19,9 +19,9 @@
 -- next_try_at  when it may be handed to the hook: `at` when written; while the hook is being
 --              called, the end of that call's claim; after a throw, the end of the wait.
 --
--- No index beyond the key: the table holds only what a hook has not yet taken. Code from before
--- this migration never reads the table; apps/api/scripts/0061-deletion-notices-undo.sql takes it
--- out.
+-- One index, by account and order: a request's delivery reads its own account's notices, and each
+-- notice asks whether an earlier one of its account is left. Code from before this migration never
+-- reads the table; apps/api/scripts/0061-deletion-notices-undo.sql takes it out.
 
 CREATE TABLE deletion_notices (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -33,3 +33,5 @@ CREATE TABLE deletion_notices (
   next_try_at TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
+
+CREATE INDEX deletion_notices_account ON deletion_notices (user_id, id);

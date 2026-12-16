@@ -5,14 +5,16 @@
 // the address with the deletion; a hook that throws leaves the deletion done and is told the change
 // again by a later tick, after a wait, an account's later change behind it and another account's
 // not; two deliveries at once tell a change once, and a claim whose call never ended is handed on
-// again after it; an untaken notice keeps the address 20 hours, so the next nightly export never
-// holds it; the data download holds no notice; and the migration's undo script.
+// again after it, a claim lasting its whole length from when it is made; an untaken notice keeps
+// the address 20 hours, so the next nightly export never holds it, and the export takes it off
+// first should no tick have run; the data download holds no notice; and the migration's undo
+// script.
 import { applyD1Migrations, createScheduledController } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildApp, buildWorker } from "../src/buildWorker";
 import { DELETED_NAME, DELETION_GRACE_DAYS, requestDeletion } from "../src/db/accounts";
-import { exportDatabase } from "../src/db/backups";
+import { DATABASE_EXPORT, EXPORT_PREFIX, exportDatabase } from "../src/db/backups";
 import { claimNotice } from "../src/db/deletionNotices";
 import {
   deletionOf,
@@ -298,6 +300,31 @@ describe("a server's own records", () => {
     await env.DB.prepare("UPDATE users SET deletion_requested_at = NULL WHERE id = ?").bind(jack.id).run();
   });
 
+  it("hold a claim for its whole length from when it is made, also on a tick whose scheduled time lies behind", async () => {
+    const calls: AccountDeletion[] = [];
+    const ext: Extensions = {
+      ...openDefaults,
+      hooks: {
+        ...openDefaults.hooks,
+        async onAccountDeletion(_env, deletion) {
+          calls.push(deletion);
+          await new Promise(() => {});
+        },
+      },
+    };
+    const kim = await newUser(buildApp(openDefaults), "kim", "kim@example.test");
+    const now = Date.now();
+    await requestDeletion(env.DB, kim.id, new Date(now - 30 * MINUTE_MS).toISOString());
+    const seam = { ext, waitUntil: null };
+    // A tick scheduled 20 minutes ago reaches the notice only now; its call never ends.
+    void tellDeletions(env, seam, new Date(now - 20 * MINUTE_MS), kim.id);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(await tellDeletions(env, seam, new Date(now), kim.id)).toEqual({ taken: 0, refused: 0 });
+    expect(calls).toHaveLength(1);
+    await env.DB.prepare("DELETE FROM deletion_notices WHERE user_id = ?").bind(kim.id).run();
+    await env.DB.prepare("UPDATE users SET deletion_requested_at = NULL WHERE id = ?").bind(kim.id).run();
+  });
+
   it("keep the address in a notice no hook took for 20 hours, so the next nightly export never holds it", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const logged = vi.spyOn(console, "log").mockImplementation(() => {});
@@ -327,6 +354,32 @@ describe("a server's own records", () => {
       { moment: "deleted", userId: kate.id, at: new Date(day).toISOString(), email: null },
       { moment: "purged", userId: kate.id, at: new Date(day).toISOString() },
     ]);
+  });
+
+  it("are taken off every notice by the nightly export itself, should no tick have run since the sweep", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const logged = vi.spyOn(console, "log").mockImplementation(() => {});
+    const server = teller();
+    const built = buildApp(server.ext);
+    const mona = await newUser(built, "mona", "Mona.Person@Example.test");
+    const { requestedAt } = await ask(built, mona, "mona.person@example.test");
+    server.fail(() => true);
+    const day = dueDay(requestedAt);
+    await tick(server.ext, DAILY, day);
+    expect((await notices(mona.id)).map((row) => row.email)).toEqual(["Mona.Person@Example.test", null]);
+    // No per-minute tick runs between the sweep and the next night's export (the trigger was out,
+    // or each tick stopped at an earlier step): the export's own trigger takes the address off first.
+    const night = day + 23.5 * HOUR_MS;
+    await tick(server.ext, DATABASE_EXPORT, night);
+    const file = (await (await env.FILES.get(`${EXPORT_PREFIX}${new Date(night).toISOString().slice(0, 10)}.sql`))?.text()) ?? "";
+    expect(file).toContain("deletion_notices");
+    expect(file.toLowerCase()).not.toContain("mona.person@example.test");
+    expect((await notices(mona.id)).map((row) => row.email)).toEqual([null, null]);
+    expect(logged.mock.calls.some(([message]) => /^Took the address off \d+ account deletion notices before the export\./.test(String(message)))).toBe(true);
+    // The deletion is still told, without it.
+    server.fail(() => false);
+    await tick(server.ext, EVERY_MINUTE, night + MINUTE_MS);
+    expect(server.told.filter((told) => told.userId === mona.id).slice(1).map((told) => told.moment === "deleted" && told.email)).toEqual([null, false]);
   });
 
   it("are never in the user's data download", async () => {

@@ -15,7 +15,9 @@
 // A 'deleted' notice carries the address the account signed in with, which the same batch takes off
 // the user's row. It is the one copy the workbench keeps, and only for the hook: 20 hours after the
 // deletion began it is taken off the notice too, so that the nightly export of the database (02:30
-// UTC, ADR-280), half an hour before the daily sweep that begins deletions, never holds it.
+// UTC, ADR-280), half an hour before the daily sweep that begins deletions, never holds it; and the
+// export takes it off every notice written before it in any case (buildWorker.ts `nightlyExport`),
+// should no tick have run in between.
 
 import { deleteAfter } from "./db/accounts";
 import { claimNotice, type DeletionNotice, dueNotices, forgetNoticeAddresses, noticeRefused, noticeTaken } from "./db/deletionNotices";
@@ -80,7 +82,9 @@ export async function tellDeletions(env: Env, seam: Seam, at: Date, userId?: str
   const held = new Set<string>();
   for (const due of await dueNotices(env.DB, now, NOTICES_PER_DELIVERY, userId)) {
     if (held.has(due.userId)) continue;
-    const until = new Date(at.getTime() + NOTICE_CLAIM_MINUTES * MINUTE_MS).toISOString();
+    // From the moment of the claim, not the tick's scheduled time: a tick that started late, or
+    // reached the notices after a long sweep, would otherwise hold a claim shorter than its life.
+    const until = new Date(Math.max(at.getTime(), Date.now()) + NOTICE_CLAIM_MINUTES * MINUTE_MS).toISOString();
     const notice = await claimNotice(env.DB, due.id, now, until);
     if (notice === null) {
       held.add(due.userId);

@@ -118,7 +118,8 @@ export interface UsageHooks {
   onLedgerEntry(env: Env, entry: { ownerId: string; seconds: number; kind: string }): Promise<void>;
   /**
    * After an account's deletion changed (M24.12, ADR-288). Unlike the others, a throw is not the
-   * end of it: the change stays recorded and is told again by a later scheduled tick.
+   * end of it: the change stays recorded and is told again by a later scheduled tick. What it
+   * throws is written to the Worker's log as it is, so a hook keeps the address out of its errors.
    */
   onAccountDeletion(env: Env, deletion: AccountDeletion): Promise<void>;
 }
