@@ -147,7 +147,7 @@ export type MeshAlgorithm = "automatic" | "delaunay" | "frontal" | "hxt";
  */
 export type MeshRegionShape = "sphere" | "box";
 /**
- * How the bodies of a mesh are meshed (SPEC 4.1, 4.10; M20.8a, ADR-234). automatic: every body that a built sweep method can mesh gets 20-node hexahedra, swept from one end face to the other, and every other body gets tetrahedra, with the reason per body in the mesh's summary; one-to-one sweeps are built, and a body whose sweep class is stacked, revolve or blocks gets tetrahedra with the reason that its method is not available yet (ADR-210 reading 9). tetrahedra: every body gets tetrahedra, as every mesh did before M20.8a. Hexahedra are quadratic only: with linear elements every body gets tetrahedra, with that reason (ADR-210 reading 1).
+ * How the bodies of a mesh are meshed (SPEC 4.1, 4.10; M20.8a, ADR-234). automatic: every body that a built sweep method can mesh gets 20-node hexahedra, swept along an axis or turned about one, and every other body gets tetrahedra, with the reason per body in the mesh's summary; one-to-one, stacked and revolved sweeps are built (M20.8b, ADR-289), and a body whose sweep class is blocks gets tetrahedra with the reason that its method is not available yet (ADR-210 reading 9). tetrahedra: every body gets tetrahedra, as every mesh did before M20.8a. Hexahedra are quadratic only: with linear elements every body gets tetrahedra, with that reason (ADR-210 reading 1).
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "MeshMethod".
@@ -1834,7 +1834,7 @@ export interface MeshBody {
   };
 }
 /**
- * How a swept body was built (SPEC 4.10; M20.8a): its two end faces, the layers between them, the quad mesh of its source face (the rung of the source ladder that made it, its quads, and its smallest and median corner scaled Jacobian, which must reach 0.35 and 0.85), its volume against the CAD body's (relative), and its quadratic hexahedra given straight edges because they would be invalid curved.
+ * How a swept body was built (SPEC 4.10; M20.8a, M20.8b): the kind of sweep, its end faces (a one-to-one body's two ends; a stacked body's caps that face against and along its axis; a partial turn's two plane ends; none for a full turn), the layers between them, the quad mesh of its source face or section (the rung of the source ladder that made it, its quads, and its smallest and median corner scaled Jacobian, which must reach 0.35 and 0.85), its volume against the CAD body's (relative), and its quadratic hexahedra given straight edges because they would be invalid curved.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "MeshBodySweep".
@@ -1849,6 +1849,14 @@ export interface MeshBodySweep {
   sourceJacobianMedian: number;
   volumeError: number;
   straightened: number;
+  /**
+   * The kind of sweep (M20.8b, ADR-289): one_to_one, a source face carried along the axis to the other end; stacked, the body's plane section carried along the axis through its cap levels, with hexahedra where the body is solid; revolve, the section turned about the axis. Absent for meshes made before M20.8b, which were one-to-one.
+   */
+  kind?: "one_to_one" | "stacked" | "revolve";
+  /**
+   * The angle a revolved sweep turns through, in degrees: 360 for a full turn (M20.8b); absent for the other kinds.
+   */
+  turn?: number;
 }
 /**
  * What automatic repair did (SPEC 4.11's record; M20.9b); absent for meshes made before it.

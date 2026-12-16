@@ -155,8 +155,11 @@ export function sizedBodies(mesh: MeshSettings, topology: Pick<Topology, "bodies
   return topology.bodies.map((body) => {
     const area = topology.faces.reduce((sum, face) => (face.bodies.includes(body.tag) ? sum + face.area : sum), 0);
     const method = asked.get(body.tag);
-    // Since M20.8a only a one-to-one body sweeps; another that asks for hexahedra gets tetrahedra.
-    const swept = order === 2 && method !== "tetrahedra" && body.sweep?.class === "one_to_one" && !sharing.has(body.tag);
+    // One-to-one (M20.8a), stacked and revolved (M20.8b) bodies sweep; a blocks body, or one with
+    // no class, that asks for hexahedra gets tetrahedra.
+    const kind = body.sweep?.class;
+    const sweeps = kind === "one_to_one" || kind === "stacked" || kind === "revolve";
+    const swept = order === 2 && method !== "tetrahedra" && sweeps && !sharing.has(body.tag);
     return { tag: body.tag, volume: body.volume, area, swept };
   });
 }

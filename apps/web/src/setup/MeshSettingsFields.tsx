@@ -131,7 +131,7 @@ export function MethodField({
       ? "Every body gets tetrahedra, unless a method per body asks for swept hexahedra."
       : order === 1
         ? "With first-order elements every body gets tetrahedra: hexahedra are second order only."
-        : "Every body that can be swept from one end face to the other gets 20-node hexahedra; every other body gets tetrahedra, with the reason in the mesh's summary.";
+        : "Every body that can be swept (from one end face to the other, through the levels of a stack or round an axis) gets 20-node hexahedra; every other body gets tetrahedra, with the reason in the mesh's summary.";
   return (
     <WithHelp topic="meshMethod" label="Method">
       <div className="field">

@@ -26,7 +26,7 @@ import { useSystemUnit } from "../units/system";
 import { Notes } from "./ItemPanels";
 import { BodiesField, FacesField, NumberField, QuantityField, TagsField, TextField } from "./fields";
 import { WithHelp } from "./help";
-import { updateControl } from "./meshControls";
+import { sweptWords, updateControl } from "./meshControls";
 import { type ItemStatus, removeItem } from "./spec";
 
 type Common = {
@@ -249,7 +249,10 @@ const SWEEP_CLASS_NAMES: Record<NonNullable<TopologyBody["sweep"]>["class"], str
   none: "None",
 };
 
-/** A body's sweep class in words, with why it has none or why its method is not built yet (SPEC 4.10). */
+/**
+ * A body's sweep class in words, with why it has none or why its method is not built yet (SPEC
+ * 4.10). One-to-one, stacked and revolved sweeps are built (M20.8a, M20.8b); blocks are not.
+ */
 export function sweepText(body: Pick<TopologyBody, "sweep">): { class: string; text: string; faces: number[] } {
   const sweep = body.sweep;
   if (sweep === undefined) {
@@ -258,8 +261,8 @@ export function sweepText(body: Pick<TopologyBody, "sweep">): { class: string; t
   const name = SWEEP_CLASS_NAMES[sweep.class];
   const summary = capital(sweep.summary);
   if (sweep.class === "none") return { class: name, text: capital(sweep.reason?.text ?? sweep.summary), faces: sweep.reason?.faces ?? [] };
-  if (sweep.class === "one_to_one") return { class: name, text: `${summary}: gets 20-node hexahedra.`, faces: [] };
-  return { class: name, text: `${summary}: this sweep is not available yet, so the body gets tetrahedra.`, faces: [] };
+  if (sweep.class === "blocks") return { class: name, text: `${summary}: this sweep is not available yet, so the body gets tetrahedra.`, faces: [] };
+  return { class: name, text: `${summary}: gets 20-node hexahedra.`, faces: [] };
 }
 
 function capital(text: string): string {
@@ -368,9 +371,10 @@ export function BodyMethodPanel({
                 {endField("source", "Source face")}
                 {endField("target", "Target face")}
                 <span className="field-hint">
-                  Select one face of {bodyLabels.get(one.tag) ?? `body ${one.tag}`} in the viewer. A picked face must be one of the two end
-                  faces the sweep analysis finds, and picking one end makes the other the target; otherwise the body gets tetrahedra
-                  with the reason.
+                  Select one face of {bodyLabels.get(one.tag) ?? `body ${one.tag}`} in the viewer. A picked face must be one of the end
+                  faces the sweep analysis finds (a one-to-one body's two ends, a stacked body's caps, a part turn's two plane ends; a full
+                  turn has none), and picking one end makes the other side the target; otherwise the body gets tetrahedra with the
+                  reason.
                 </span>
               </>
             )}
@@ -405,9 +409,9 @@ export function SweepableBodiesPanel({
     <section className="setup-panel" aria-label="Sweepable bodies">
       <h2 className="pane-title">Sweepable bodies</h2>
       <p className="field-hint">
-        A body is all hexahedra or none: one that can be swept from one end face to the other gets 20-node hexahedra with the
-        Automatic method or a swept method; every other body gets tetrahedra. One-to-one sweeps are built; stacked, revolved and
-        block sweeps are not yet.
+        A body is all hexahedra or none: one that can be swept from one end face to the other, through the levels of a stack or
+        round an axis gets 20-node hexahedra with the Automatic method or a swept method; every other body gets tetrahedra, and
+        the mesh says why. One-to-one, stacked and revolved sweeps are built; block sweeps are not yet.
       </p>
       <table className="check-table" aria-label="Bodies and their sweep classes">
         <thead>
@@ -443,7 +447,7 @@ export function SweepableBodiesPanel({
                   <td>
                     {mesh === undefined
                       ? "–"
-                      : `${mesh.elements.toLocaleString("en-US")} ${mesh.element === "C3D20" ? "hexahedra" : "tetrahedra"}${mesh.reason ? `: ${mesh.reason.text}` : ""}`}
+                      : `${mesh.elements.toLocaleString("en-US")} ${mesh.element === "C3D20" ? "hexahedra" : "tetrahedra"}${mesh.sweep ? ` (${sweptWords(mesh.sweep).toLowerCase()})` : ""}${mesh.reason ? `: ${mesh.reason.text}` : ""}`}
                   </td>
                 )}
               </tr>

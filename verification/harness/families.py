@@ -658,9 +658,13 @@ def relative(value: float, truth: float) -> float:
 
 #: A bond's gap and overlap against the truth: a nanometre, or a thousandth of the value.
 BOND_LENGTH = (1e-9, 1e-3)
-#: A body that the Automatic method must sweep, by its class (SPEC 4.10; the one-to-one sweep
-#: is the method built, M20.8a).
+#: A body that the Automatic method must sweep, by its class (SPEC 4.10; the one-to-one sweep,
+#: M20.8a).
 SWEPT_CLASS = "one_to_one"
+#: Classes whose bodies the Automatic method may sweep since M20.8b (ADR-289), or keep to
+#: tetrahedra with a reason: a stack or a turn whose section meshes into no good quads, or whose
+#: walls are too thin for its hexahedra to pay.
+MAY_SWEEP = ("stacked", "revolve")
 TETRAHEDRA = ("C3D4", "C3D10")
 
 
@@ -767,8 +771,9 @@ def _methods(
         meshed = by_tag.get(other["tag"]) if other is not None else None
         if meshed is None or not body.get("sweep"):
             continue
-        if body["sweep"] == SWEPT_CLASS:
-            if meshed["element"] in TETRAHEDRA:
+        swept = meshed["element"] not in TETRAHEDRA
+        if body["sweep"] == SWEPT_CLASS or (body["sweep"] in MAY_SWEEP and swept):
+            if not swept:
                 _once(off, "not swept")
                 why = meshed["reason"] or "no reason"
                 row.reasons.append(f"body {n} is one-to-one and kept tetrahedra ({why})")
@@ -782,7 +787,7 @@ def _methods(
                 row.reasons.append(
                     f"body {n}: {row.across} elements across its thinnest wall, {through} asked"
                 )
-        elif meshed["element"] not in TETRAHEDRA:
+        elif swept:
             _once(off, "swept against its class")
             row.reasons.append(f"body {n} is of the class {body['sweep']} and was swept")
         elif not meshed["reason"]:

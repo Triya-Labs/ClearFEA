@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""One-to-one sweeps and the method per body (SPEC 4.1, 4.2, 4.10; M20.8a, ADR-234).
+"""Swept hexahedra and the method per body (SPEC 4.1, 4.2, 4.10; M20.8a, ADR-234; M20.8b,
+ADR-289).
 
 The rules ClearFEA holds the engine's sweep to (`prep.sweeping`), what the engine is asked, and
 meshes made through the engine: a swept body beside a tetrahedral one, the picked source and
@@ -15,12 +16,14 @@ from typing import Any
 import numpy as np
 import pytest
 
+from clearfea_worker.jobs import mesh_result_json
 from clearfea_worker.meshing.volume import C3D10, C3D20, read_volume_mesh
 from clearfea_worker.prep import allow, importing, meshing, quality, sweeping
+from clearfea_worker.prep.sizing import Sizing
 from clearfea_worker.prep.sweeping import BodyChoice, Methods
 from clearfea_worker.spec.geometry_schema import Topology
 
-from .step_models import l_section, two_blocks, wall
+from .step_models import bracket_with_holes, chamfered_tube, cup, l_section, two_blocks, wall
 
 MM = 1e-3
 CORPUS = Path(__file__).resolve().parents[2] / "verification" / "corpus"
@@ -131,11 +134,11 @@ def test_each_body_s_row_says_what_it_got() -> None:
         bodies={1: (0, 20), 2: (20, 164), 3: (184, 9)},
         element_type=lambda b: C3D20 if b == 1 else C3D10,
     )
-    sweep = {"sourceFaces": [1], "targetFaces": [2], "layers": 5}
+    sweep = {"sourceFaces": [1], "targetFaces": [2], "layers": 5, "kind": "stacked"}
     rows = {
         1: {"tag": 1, "method": "sweep", "sweep": sweep},
         2: {"tag": 2, "method": "tet", "reason": {"code": "chosen", "text": "-"}},
-        3: {"tag": 3, "method": "tet", "reason": sweeping.reason("not_available", cls="stacked")},
+        3: {"tag": 3, "method": "tet", "reason": sweeping.reason("not_available", cls="blocks")},
     }
     entries = sweeping.body_rows(mesh, rows)
     assert entries == [
@@ -145,7 +148,10 @@ def test_each_body_s_row_says_what_it_got() -> None:
     ]
     line = sweeping.summary_line(entries)
     assert line is not None
-    assert "body 1 (20, 5 layers)" in line and "stacked" in line
+    assert "body 1 (stacked, 20, 5 layers)" in line and "blocks" in line
+    # A sweep recorded without its kind was one-to-one (M20.8a).
+    plain = {"tag": 1, "element": "C3D20", "elements": 20, "sweep": {"layers": 5}}
+    assert "body 1 (one-to-one, 20, 5 layers)" in (sweeping.summary_line([plain]) or "")
     assert sweeping.summary_line([{"tag": 1, "element": "C3D10", "elements": 9}]) is None
 
 
@@ -393,15 +399,161 @@ def test_a_thin_flange_beside_a_thicker_part_is_not_refined_across(tmp_path: Pat
     assert sorted({round(float(y), 3) for y in flange[:, 1]}) == [0.0, 2.0]
 
 
-def test_a_stacked_body_keeps_tetrahedra_until_its_method_is_built(tmp_path: Path) -> None:
-    step = CORPUS / "H" / "H01_stepped_shaft.step"
-    importing.import_geometry(step, tmp_path / "import", None)
-    topology = Topology.model_validate_json((tmp_path / "import" / "topology.json").read_bytes())
-    rows = rows_of(mesh((step, topology), tmp_path / "out", Methods(automatic=True), size=8))
-    (body,) = rows.values()
+# ---- stacked and revolved sweeps (M20.8b, ADR-289) ---------------------------------------------
+
+
+def test_picked_ends_turn_a_sweep_round_or_say_why_not() -> None:
+    # A one-to-one or stacked body's ends, or a part turn's: the picked face on either side.
+    assert sweeping.picked_ends((None, None), [1], [2, 3]) == (False, None)
+    assert sweeping.picked_ends((1, None), [1], [2, 3]) == (False, None)
+    assert sweeping.picked_ends((3, None), [1], [2, 3]) == (True, None)
+    assert sweeping.picked_ends((None, 1), [1], [2, 3]) == (True, None)
+    turn, why = sweeping.picked_ends((7, None), [1], [2, 3])
+    assert not turn and why is not None and why["code"] == "source_not_end"
+    assert "face 7" in why["text"] and "faces 1, 2 and 3" in why["text"]
+    # A full turn has no end faces to pick.
+    turn, why = sweeping.picked_ends((None, 4), [], [])
+    assert why is not None and why["code"] == "no_ends" and "target (face 4)" in why["text"]
+
+
+class _Edge:
+    def __init__(self, a: tuple[float, float], b: tuple[float, float]) -> None:
+        self.a, self.b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+
+    def fractions(self, t: np.ndarray) -> np.ndarray:
+        return self.a + np.asarray(t)[:, None] * (self.b - self.a)
+
+
+def _section() -> SimpleNamespace:
+    """A plane section of two faces: face 1 a 10 x 2 strip, face 2 a 10 x 10 square beside it,
+    the two sharing the edge from (10, 0) to (10, 2)."""
+    corners = {
+        1: [(0, 0), (10, 0), (10, 2), (0, 2)],
+        2: [(10, 0), (20, 0), (20, 10), (10, 10), (10, 2)],
+    }
+    edges: dict[int, _Edge] = {}
+    face_edges: dict[int, list[int]] = {1: [], 2: []}
+    found: dict[frozenset[tuple[int, int]], int] = {}
+    for face, points in corners.items():
+        for i, a in enumerate(points):
+            b = points[(i + 1) % len(points)]
+            key = frozenset((a, b))
+            if key not in found:
+                found[key] = len(edges) + 1
+                edges[found[key]] = _Edge(a, b)
+            face_edges[face].append(found[key])
+    edge_faces = {e: [f for f in (1, 2) if e in face_edges[f]] for e in edges}
+    return SimpleNamespace(
+        faces=[1, 2],
+        edges=edges,
+        face_edges=face_edges,
+        edge_faces=edge_faces,
+        loops=lambda f: [f],
+        loop_points=lambda f: corners[f],
+    )
+
+
+def test_a_section_s_widths_are_read_between_each_pair_of_levels() -> None:
+    # Between the first two levels only the strip is solid, then only the square, then both: a
+    # face's width is the least of the solid regions it belongs to, so the strip keeps its 2 mm
+    # though it later joins the square.
+    solid = np.array([[True, False, True], [False, True, True]])
+    widths = sweeping.section_widths(_section(), solid)
+    assert widths[1] == pytest.approx(2, rel=0.05)
+    assert widths[2] == pytest.approx(10, rel=0.05)
+    # Neither face solid anywhere: no width.
+    assert sweeping.section_widths(_section(), np.zeros((2, 1), dtype=bool)) == {}
+
+
+def _imported(step: Path, root: Path) -> tuple[Path, Topology]:
+    importing.import_geometry(step, root / "import", None)
+    return step, Topology.model_validate_json((root / "import" / "topology.json").read_bytes())
+
+
+def test_a_stacked_body_is_swept_with_hexahedra_the_same_each_time(tmp_path: Path) -> None:
+    shaft = _imported(CORPUS / "H" / "H01_stepped_shaft.step", tmp_path)
+    assert shaft[1].bodies[0].sweep is not None
+    assert shaft[1].bodies[0].sweep.class_ == "stacked"
+    made = [mesh(shaft, tmp_path / f"run-{k}", Methods(automatic=True), size=8) for k in (1, 2)]
+    (body,) = rows_of(made[0]).values()
+    assert body.element == "C3D20" and body.reason is None and body.sweep is not None
+    assert body.sweep.kind == "stacked" and body.sweep.turn is None
+    assert body.sweep.layers >= 2 and body.sweep.source_faces and body.sweep.target_faces
+    assert abs(body.sweep.volume_error) <= sweeping.VOLUME_TOLERANCE
+    assert read_volume_mesh(made[0].mesh_path).element_type(1) is C3D20
+    assert made[0].result.quality.gate.verdict == "pass"
+    assert made[0].mesh_path.read_bytes() == made[1].mesh_path.read_bytes()
+    assert made[0].result == made[1].result
+    # The job's result names the kind and no turn: the schema gives a sweep's record no nulls.
+    reported = mesh_result_json(made[0].result)["quality"]["bodies"][0]["sweep"]
+    assert reported["kind"] == "stacked" and "turn" not in reported
+    assert None not in reported.values()
+
+
+def test_a_revolved_body_is_swept_a_full_turn_and_has_no_ends_to_pick(tmp_path: Path) -> None:
+    tube = _imported(chamfered_tube(tmp_path / "tube.step"), tmp_path)
+    assert tube[1].bodies[0].sweep is not None
+    assert tube[1].bodies[0].sweep.class_ == "revolve"
+    auto = mesh(tube, tmp_path / "auto", Methods(automatic=True), size=6).result
+    (body,) = auto.quality.bodies
+    assert body.element == "C3D20" and body.sweep is not None
+    assert (body.sweep.kind, body.sweep.turn) == ("revolve", 360.0)
+    assert (body.sweep.source_faces, body.sweep.target_faces) == ([], [])
+    assert abs(body.sweep.volume_error) <= sweeping.VOLUME_TOLERANCE
+    reported = mesh_result_json(auto)["quality"]["bodies"][0]["sweep"]
+    assert (reported["kind"], reported["turn"]) == ("revolve", 360.0)
+    picked = Methods(bodies=(BodyChoice((1,), "swept", source=1),))
+    (refused,) = rows_of(mesh(tube, tmp_path / "picked", picked, size=6)).values()
+    assert refused.element == "C3D10" and refused.reason is not None
+    assert refused.reason.code == "no_ends" and "face 1" in refused.reason.text
+
+
+def test_the_tetrahedra_a_wall_gets_follow_the_sizing_set() -> None:
+    # Without proximity capture the mesh size; with it, the wall's width over the cells asked
+    # across a gap, never below the floor (ADR-289).
+    assert sweeping.tetrahedra_size(10.0, 1.5, None, 0.1) == 10.0
+    assert sweeping.tetrahedra_size(10.0, 1.5, 1, 0.1) == 1.5
+    assert sweeping.tetrahedra_size(10.0, 1.5, 3, 0.1) == 0.5
+    assert sweeping.tetrahedra_size(10.0, 1.5, 3, 0.8) == 0.8
+    assert sweeping.tetrahedra_size(1.0, 1.5, 1, 0.1) == 1.0
+    assert sweeping.tetrahedra_size(10.0, 0.0, 1, 0.1) == 10.0
+
+
+def test_a_thin_walled_stack_keeps_tetrahedra_where_they_are_far_fewer(tmp_path: Path) -> None:
+    # A cup with 1.5 mm walls at a 10 mm size. With the size alone, two hexahedra across its
+    # walls would take tens of times the tetrahedra the job makes, so it keeps tetrahedra and
+    # says so; where the sizing set refines the tetrahedra across thin walls too, a sweep costs
+    # about the same and the cup is swept (ADR-289).
+    cup_model = _imported(cup(tmp_path / "cup.step"), tmp_path)
+    output = mesh(cup_model, tmp_path / "out", Methods(automatic=True))
+    (body,) = rows_of(output).values()
+    assert body.element == "C3D10" and body.sweep is None and body.reason is not None
+    assert body.reason.code == "thin_section"
+    assert "thinner than 2 elements" in body.reason.text and "times the about" in body.reason.text
+    assert body.elements < 2_000
+    step, topology = cup_model
+    refined = meshing.mesh_preparation(
+        step,
+        topology,
+        tmp_path / "refined",
+        scaling=topology.scaling,
+        size=10 * MM,
+        unit="mm",
+        order=2,
+        sizing=Sizing(),
+        methods=Methods(automatic=True),
+    )
+    (body,) = rows_of(refined).values()
+    assert body.element == "C3D20" and body.reason is None and body.sweep is not None
+    assert body.sweep.kind == "stacked"
+
+
+def test_a_blocks_body_keeps_tetrahedra_until_its_method_is_built(tmp_path: Path) -> None:
+    bracket = _imported(bracket_with_holes(tmp_path / "bracket.step"), tmp_path)
+    (body,) = rows_of(mesh(bracket, tmp_path / "out", Methods(automatic=True))).values()
     assert body.element == "C3D10" and body.reason is not None
     assert body.reason.code == "not_available"
-    assert "stacked" in body.reason.text and "not available yet" in body.reason.text
+    assert "blocks" in body.reason.text and "not available yet" in body.reason.text
 
 
 def test_the_mesh_job_s_parameters_become_the_method_set() -> None:

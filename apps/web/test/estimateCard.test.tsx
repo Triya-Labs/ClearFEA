@@ -94,6 +94,18 @@ describe("what the range is made from", () => {
     expect(sizedBodies(automatic, shared).map((b) => b.swept)).toEqual([false, false]);
   });
 
+  it("counts a stacked or revolved body as swept, and a blocks body as tetrahedra (M20.8b)", () => {
+    const automatic: MeshSettings = { ...TEN_MM, method: "automatic" };
+    const as = (kind: string) =>
+      ({
+        ...TOPOLOGY,
+        bodies: TOPOLOGY.bodies.map((body) => (body.tag === 2 ? { ...body, sweep: { class: kind, analysed: true, summary: kind, axis: [0, 0, 1], reason: null } } : body)),
+      }) as Topology;
+    expect(sizedBodies(automatic, as("stacked")).map((b) => b.swept)).toEqual([true, true]);
+    expect(sizedBodies(automatic, as("revolve")).map((b) => b.swept)).toEqual([true, true]);
+    expect(sizedBodies(automatic, as("blocks")).map((b) => b.swept)).toEqual([true, false]);
+  });
+
   it("follows proximity and curvature capture as the worker sets them", () => {
     // Without the sizing set: neither.
     expect(sizeCapture(TEN_MM)).toEqual({ cellsAcross: null, curvatureAngle: null });
