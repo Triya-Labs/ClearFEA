@@ -1778,8 +1778,9 @@ describe("the policy", () => {
     for (const [path, text] of Object.entries(SOURCES)) {
       if (path.endsWith("/db/policy.ts")) continue;
       expect(text, path).not.toMatch(/function (can|adminCan|scope|actingSpace)\b/);
-      // A table named by a variable would pass the reading above unseen; only the repair does it, over its fixed list.
-      if (!path.endsWith("/db/spaces.ts")) expect(text, path).not.toMatch(/\b(FROM|JOIN|INTO|UPDATE)\s+\$\{/);
+      // A table named by a variable would pass the reading above unseen; only the repair does it, over its fixed list,
+      // and the nightly export (M24.8, ADR-280), which reads every table the schema names, whole, and writes none.
+      if (!path.endsWith("/db/spaces.ts") && !path.endsWith("/db/backups.ts")) expect(text, path).not.toMatch(/\b(FROM|JOIN|INTO|UPDATE)\s+\$\{/);
     }
   });
 });

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Single entry point for ClearFEA.
 
-.PHONY: help dev install install-ts install-py spec spec-check test test-ts test-py lint format clean worker-image verify e2e kill-check corpus pilot families
+.PHONY: help dev install install-ts install-py spec spec-check test test-ts test-py lint format clean worker-image verify e2e kill-check corpus pilot families ccx-tests
 
 help:
 	@echo "make install   install TypeScript (pnpm) and Python (uv) dependencies"
@@ -14,6 +14,7 @@ help:
 	@echo "make corpus    the corpus tier: the engine's tests and the corpus through the adapter, held to its baseline (CORPUS_OUT=dir)"
 	@echo "make pilot     the corpus tier's pilot models, fetched, through the adapter and the engine alone (hours)"
 	@echo "make families  generated part families through the import and mesh jobs, judged (FAMILIES_SET=quick|standard|full, FAMILIES_OUT=dir, FAMILIES_JOBS=n)"
+	@echo "make ccx-tests CalculiX's own test decks in the worker image, two passes, held to their record (CCX_TESTS=\"beamp\", CCX_TESTS_OUT=dir)"
 	@echo "make lint      lint only"
 	@echo "make format    format Python code"
 	@echo "make clean     remove installed dependencies and caches"
@@ -124,6 +125,24 @@ pilot:
 	(cd verification && uv run --project ../worker --locked python -m harness.baseline \
 	  "$$out/adapter" "$$out/engine") || status=1; \
 	exit $$status
+
+# Tier D of SPEC 19.1 (M24.10, ADR-282): CalculiX's own test decks, fetched by their pinned
+# SHA-256 into CCX_TESTS_OUT (default: a temporary folder it names; never commit them), run with
+# the worker image's ccx the way CalculiX's compare script runs them (one after the other, on one
+# thread), twice: as shipped, held to compare's outcome deck by deck, and with SPOOLES named on
+# every step, held bit for bit (verification/ccx_tests/record.json); report.md in CCX_TESTS_OUT.
+# About 7 minutes for both passes, after the image.
+# CCX_TESTS="beamp beam8p" narrows the run. Needs Docker; BUILD_CA as for make dev. A change to
+# the pinned build fails make test until this has run on it and the record is written again.
+ccx-tests: worker-image
+	@out=$$(realpath -m "$${CCX_TESTS_OUT:-$$(mktemp -d -t clearfea-ccx-tests-XXXXXX)}"); \
+	(cd verification && uv run --project ../worker --locked python -m ccx_tests fetch \
+	  --out "$$out") || exit 1; \
+	docker run --rm --network none --user "$$(id -u):$$(id -g)" \
+	  -v "$$PWD/verification/ccx_tests:/opt/verification/ccx_tests:ro" -v "$$out:/out" \
+	  -w /opt/verification --entrypoint python clearfea-worker \
+	  -m ccx_tests run /out --decks "$(CCX_TESTS)" || exit 1; \
+	cd verification && uv run --project ../worker --locked python -m ccx_tests check "$$out"
 
 comma := ,
 worker-image:

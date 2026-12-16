@@ -20,6 +20,7 @@ An admin is a user whose role is admin (ADR-186). The first admin is made by the
 8. [When an engineer is stuck](#8-when-an-engineer-is-stuck)
 9. [Examples](#9-examples)
 10. [A second admin, or one fewer](#10-a-second-admin-or-one-fewer)
+11. [Backups](#11-backups)
 
 ## 1. Invite an engineer
 
@@ -157,3 +158,7 @@ The dashboard has no control that makes or removes an admin (ADR-173 reading 10,
 3. To remove an admin, the same statement with `role = 'user'`. Keep at least one admin: if none is left, the next sign-in of the address `ADMIN_EMAIL` names becomes the admin again. Changing `ADMIN_EMAIL` while an admin still exists makes nobody admin: the new address only becomes admin when no user holds the role, so give it the role with the statement in step 2 (and take it from the old address with step 3 if you want).
 
 A change made this way is not on **Events**, since it is made outside ClearFEA; note it yourself.
+
+## 11. Backups
+
+Every night at 02:30 UTC the server writes a copy of its whole database into its file store, beside Cloudflare's own 30 days of Time Travel (ADR-280). **Settings** → Storage → **Days a database export is kept** says how long each copy stays (30 days unless you change it); keep it at or under any time you promise for erasing a removed person's data, since a copy holds what the database held that night. The files themselves (STEP files, meshes, results) are not in the copies; they stay in the file store while a record names them. How to see that the copies are made, put the database back to an earlier minute, restore it from a copy and run the restore drill before you open the server to your engineers: [DEPLOYMENT.md](DEPLOYMENT.md) section 7.8.

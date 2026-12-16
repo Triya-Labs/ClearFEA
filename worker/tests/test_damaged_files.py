@@ -202,6 +202,100 @@ def body_not_placed(text: str) -> str:
     return _without(text, r"^#\d+ = CONTEXT_DEPENDENT_SHAPE_REPRESENTATION\([^;]*;\n")
 
 
+def shell_of_nothing(text: str) -> str:
+    """The first shell with no face at all: every entity is there and of its kind, and the
+    reader makes nothing of the solid."""
+    shell, _ = _first_shell(text)
+    return text.replace(shell.group(0), f"#{shell.group(1)} = CLOSED_SHELL('',());")
+
+
+def _pointed(text: str, kind: str, index: int, at: str, nth: int = 0) -> str:
+    """The ``nth`` entity of ``kind`` with its reference number ``index`` (from 0) pointed at the
+    first entity of the kind ``at``: every entity is there, one of them of the wrong kind
+    (M20.44, ADR-277)."""
+    found = list(re.finditer(rf"^(#\d+) = {kind}\(([^;]*)\);\n", text, re.M | re.S))[nth]
+    target = _entity(text, at).group(1)
+    refs = list(re.finditer(r"#\d+", found.group(2)))
+    ref = refs[index]
+    args = found.group(2)[: ref.start()] + target + found.group(2)[ref.end() :]
+    return text.replace(found.group(0), f"{found.group(1)} = {kind}({args});\n", 1)
+
+
+def cavity_of_another_kind(text: str) -> str:
+    """A solid's list of cavities naming a point where its oriented closed shell belongs: the
+    reader reads the hollow solid as a filled one, and records no failure on it."""
+    return _pointed(text, "BREP_WITH_VOIDS", 1, "CARTESIAN_POINT")
+
+
+def cavity_not_oriented(text: str) -> str:
+    """A solid's list of cavities naming the cavity's closed shell itself, where the schema asks
+    for an oriented one: read as a filled solid, as above."""
+    voids = re.search(r"^#\d+ = ORIENTED_CLOSED_SHELL\('',\*,(#\d+),", text, re.M)
+    assert voids is not None
+    found = _entity(text, "BREP_WITH_VOIDS")
+    refs = re.findall(r"#\d+", found.group(2))
+    return text.replace(
+        found.group(0), f"{found.group(1)} = BREP_WITH_VOIDS('',{refs[0]},({voids.group(1)}));\n"
+    )
+
+
+def cavity_turned(text: str) -> str:
+    """A cavity's shell turned the other way: of the right kind, and read as a cavity still."""
+    found = re.search(r"^(#\d+ = ORIENTED_CLOSED_SHELL\('',\*,#\d+,)\.F\.\);", text, re.M)
+    assert found is not None
+    return text.replace(found.group(0), f"{found.group(1)}.T.);")
+
+
+def outer_of_another_kind(text: str) -> str:
+    """A hollow solid's outer shell named as a point: the engine's process ended (-11)."""
+    return _pointed(text, "BREP_WITH_VOIDS", 0, "CARTESIAN_POINT")
+
+
+def solid_of_another_kind(text: str) -> str:
+    """A solid's shell named as a point: the engine's process ended (-11)."""
+    return _pointed(text, "MANIFOLD_SOLID_BREP", 0, "CARTESIAN_POINT")
+
+
+def face_of_another_kind(text: str) -> str:
+    """A shell naming a point where its first face belongs."""
+    return _pointed(text, "CLOSED_SHELL", 0, "CARTESIAN_POINT")
+
+
+def surface_of_another_kind(text: str) -> str:
+    """A face naming a point where its surface belongs."""
+    found = _entity(text, "ADVANCED_FACE")
+    return _pointed(
+        text, "ADVANCED_FACE", len(re.findall(r"#\d+", found.group(2))) - 1, "CARTESIAN_POINT"
+    )
+
+
+def curve_of_another_kind(text: str) -> str:
+    """An edge naming a point where its curve belongs."""
+    return _pointed(text, "EDGE_CURVE", 2, "CARTESIAN_POINT")
+
+
+def edge_of_another_kind(text: str) -> str:
+    """An oriented edge naming a vertex where its edge belongs: "Could not fix wire"."""
+    return _pointed(text, "ORIENTED_EDGE", 0, "VERTEX_POINT")
+
+
+def location_of_another_kind(text: str) -> str:
+    """A plane's placement naming a direction where its location belongs."""
+    plane = _entity(text, "PLANE")
+    placement = re.findall(r"#\d+", plane.group(2))[0]
+    nth = [m.group(1) for m in re.finditer(r"^(#\d+) = AXIS2_PLACEMENT_3D\(", text, re.M)].index(
+        placement
+    )
+    return _pointed(text, "AXIS2_PLACEMENT_3D", 0, "DIRECTION", nth)
+
+
+def placed_by_a_point(text: str) -> str:
+    """The second body's place in the assembly (the second item of its
+    ITEM_DEFINED_TRANSFORMATION) named as a point: the reader leaves the body where it was
+    modelled, and OpenCASCADE's own check of the file sees nothing wrong."""
+    return _pointed(text, "ITEM_DEFINED_TRANSFORMATION", 1, "CARTESIAN_POINT", nth=1)
+
+
 DAMAGE = {
     "vertex": vertex_missing,
     "edge": edge_missing,
@@ -213,6 +307,19 @@ DAMAGE = {
     "vertex-kind": vertex_of_another_kind,
     "shell-kind": shell_of_no_face,
     "place": body_not_placed,
+    "shell-empty": shell_of_nothing,
+    # A reference of the wrong kind in what a body is made of or placed by (M20.44, ADR-277).
+    "cavity-kind": cavity_of_another_kind,
+    "cavity-unoriented": cavity_not_oriented,
+    "cavity-turned": cavity_turned,
+    "outer-kind": outer_of_another_kind,
+    "solid-kind": solid_of_another_kind,
+    "face-kind": face_of_another_kind,
+    "surface-kind": surface_of_another_kind,
+    "curve-kind": curve_of_another_kind,
+    "edge-kind": edge_of_another_kind,
+    "location-kind": location_of_another_kind,
+    "placed-kind": placed_by_a_point,
 }
 
 
@@ -358,7 +465,7 @@ def test_finds_the_entity_each_damage_took_out(
     assert f"#{missing.entity} = " in whole[2].read_text()
 
 
-@pytest.mark.parametrize("kind", ["face", "vertex-kind", "shell-kind"])
+@pytest.mark.parametrize("kind", ["face", "vertex-kind", "shell-kind", "shell-empty"])
 def test_these_damages_leave_no_entity_missing(whole: dict[int, Path], kind: str) -> None:
     assert missing_entities(damaged(whole[2], kind).read_text()) == []
 
@@ -492,10 +599,12 @@ def test_a_loose_sheet_does_not_stand_in_for_a_solid_that_was_not_read(
     made = importing.import_geometry(whole_file, tmp_path / "whole", None)
     assert made.result.bodies == 2
 
-    broken = damaged(whole_file, "shell-kind")
-    assert missing_entities(broken.read_text()) == []
-    shape, reader = kernel_facts._read_step(broken)
-    assert kernel_facts.unread_solids(broken, shape, reader) == (2, 1)
+    for kind in ("shell-kind", "shell-empty"):
+        broken = damaged(whole_file, kind)
+        assert missing_entities(broken.read_text()) == []
+        shape, reader = kernel_facts._read_step(broken)
+        assert kernel_facts.unread_solids(broken, shape, reader) == (2, 1)
+    # The shell that names a point is refused first for that (M20.44); the empty one by the count.
     refused = _refused(broken, tmp_path / "out")
     assert refused.cause == "step_unreadable"
     assert refused.message.startswith("One of the 2 solid bodies the file declares")
@@ -624,17 +733,14 @@ def test_a_stored_geometry_is_read_as_it_was(whole: dict[int, Path], tmp_path: P
 # ---- 2. a file that declares a solid the kernel does not read ------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("kind", "before"),
-    [
-        ("vertex-kind", "imported as the other block alone, its check clean"),
-        ("shell-kind", "imported as the other block alone, its check clean"),
-    ],
-)
 def test_a_file_of_two_bodies_with_one_unreadable_is_refused(
-    whole: dict[int, Path], tmp_path: Path, kind: str, before: str
+    whole: dict[int, Path], tmp_path: Path
 ) -> None:
-    step = damaged(whole[2], kind)
+    """A shell of no face: imported as the other block alone, its check clean, before M20.33.
+    (A vertex or a shell that names an entity of the wrong kind was refused by the count too;
+    since M20.44 the kind of the reference refuses it first, naming the entity:
+    `test_wrong_kinds.py`.)"""
+    step = damaged(whole[2], "shell-empty")
     assert missing_entities(step.read_text()) == []
     refused = _refused(step, tmp_path / "out")
     assert refused.cause == "step_unreadable"
@@ -666,7 +772,7 @@ def test_it_is_refused_where_the_bodies_that_are_read_touch_and_are_imprinted(
     the import's model is the imprinted one, made by the prepare job's children. The refusal is
     the file's and is not taken for a failed imprint, which would leave the model as read."""
     events, on_event = _events()
-    refused = _refused(damaged(whole[-3], "vertex-kind"), tmp_path / "out", on_event=on_event)
+    refused = _refused(damaged(whole[-3], "shell-empty"), tmp_path / "out", on_event=on_event)
     assert refused.cause == "step_unreadable"
     assert refused.message.startswith(
         "One of the 3 solid bodies the file declares could not be read"
@@ -698,11 +804,13 @@ def test_an_imprint_that_cannot_read_its_own_cut_model_still_leaves_the_model_as
 def test_it_is_refused_where_the_file_declares_validation_properties(
     folder: Path, tmp_path: Path
 ) -> None:
+    """The count through OpenCASCADE's reader of validation properties is
+    `test_counts_them_through_the_reader_of_validation_properties`'s; the import of such a file
+    whose vertex names a direction is refused first by the kind of that reference (M20.44)."""
     step = damaged(_two_with_properties(folder / "declared.step"), "vertex-kind")
     refused = _refused(step, tmp_path / "out")
-    assert refused.message.startswith(
-        "One of the 2 solid bodies the file declares could not be read"
-    )
+    assert refused.cause == "step_unreadable"
+    assert refused.message.startswith("The file is damaged: VERTEX_POINT #")
 
 
 def test_the_whole_files_import_with_every_body(whole: dict[int, Path], tmp_path: Path) -> None:

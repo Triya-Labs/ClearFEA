@@ -18,7 +18,10 @@ A prepare job (M20.3b, ADR-221) runs the same child on its prepared model (``mod
 applied the recipe, and the STEP file whose own facts (tolerance, loose faces, validation
 properties) the check reports. An import (``import`` in ``clearfea.json``) is refused when the
 file holds a solid the kernel could not read, since the model would be missing that body with
-nothing to show for it (M20.33, ADR-262). An import whose reading imprinted touching bodies (M20.26,
+nothing to show for it (M20.33, ADR-262), and, before the model is read again, when a reference
+in what its bodies are made of or placed by is of the wrong kind, since the model could be
+another shape (a hollow body read as a filled one) with nothing to show for it either
+(`references.py`, M20.44, ADR-277). An import whose reading imprinted touching bodies (M20.26,
 ADR-253) is finished the same way, on the imprinted model, with the file's NS_ names on the
 faces they became; ``imprint`` in ``clearfea.json`` is what the reading did, written into
 ``topology.json`` for every later reading of the file to repeat.
@@ -28,6 +31,7 @@ an ``error`` event with ``category``, ``cause`` and ``message``.
 """
 
 import json
+import math
 import sys
 import traceback
 from pathlib import Path
@@ -37,6 +41,7 @@ from typing import Any
 from ..geometry.bonds import bond_tolerance, detect_bonds
 from ..geometry.display import write_display
 from ..geometry.importer import tessellate, topology
+from ..geometry.step_entities import wrong_kind_words
 from ..spec.geometry_schema import (
     Healing,
     HealingOptions,
@@ -46,7 +51,8 @@ from ..spec.geometry_schema import (
     TopologyNamedSelection,
     UnitReading,
 )
-from . import handover, kernel_facts
+from ..units import from_si
+from . import handover, kernel_facts, references
 from . import report as checks
 from .child import emit
 from .fingerprint import body_names, fingerprints
@@ -67,6 +73,10 @@ _LEFT_OUT_WHEN_NONE = (
     "imprint",
     "leftFor",
 )
+
+
+#: The cause of an import refused for a gap in its faces' boundaries (M20.45, ADR-281).
+GAP_CAUSE = "faces_do_not_close"
 
 
 class Failure(Exception):
@@ -91,6 +101,35 @@ def unread_words(declared: int, unread: int) -> str:
         "the file no longer says where it belongs. ClearFEA does not import a model with a body "
         "left out. The file may have been damaged when it was saved or sent; export it again "
         "from your CAD system, and if the same happens, check that body there."
+    )
+
+
+def gap_words(
+    gaps: int, gap: float, at: tuple[float, float, float], share: float, unit: str
+) -> str:
+    """What an import says of a file whose faces do not close by more than the import takes
+    (M20.45, ADR-281): where, how wide in ``unit`` and as a share of the model's size, the
+    limit, and what to do. ``gap`` and ``at`` are in metres."""
+    # A coordinate to the decimal place of a millionth of the model's size: no round-off is
+    # left around zero, and no more digits than the model's size makes worth reading.
+    size = from_si(gap / share if share > 0 else gap, unit, "length")
+    places = max(0, math.ceil(-math.log10(size * 1e-6))) if size > 0 else 6
+
+    def coordinate(value: float) -> str:
+        text = f"{from_si(value, unit, 'length'):.{places}f}"
+        text = text.rstrip("0").rstrip(".") if "." in text else text
+        return "0" if text in ("-0", "") else text
+
+    where = ", ".join(coordinate(c) for c in at)
+    widest = "" if gaps == 1 else f" (the widest of {gaps} such gaps)"
+    return (
+        f"The faces of this file do not close: near ({where}) {unit} the boundary of a face "
+        f"leaves a gap of {from_si(gap, unit, 'length'):.3g} {unit}, {share * 100:.3g} % of the "
+        f"model's size{widest}. The STEP reader can close it only by stretching the model's "
+        "tolerance across it, so the faces there would not be the surface the file means. "
+        f"ClearFEA closes gaps up to {kernel_facts.GAP_LIMIT * 100:g} % of the model's size and "
+        "refuses a wider one. Close the faces there in your CAD system, or export the file "
+        "again with a tighter tolerance, and upload it again."
     )
 
 
@@ -187,6 +226,24 @@ def finish(job_dir: Path) -> dict[str, Any]:
     )
     #: Set by a prepare job (`preparing.py`): the model is its recipe's, read from model.brep.
     prepared = ours.get("prepared")
+    if ours.get("import"):
+        # An import holds the file to the kind of every reference its bodies are made of and
+        # placed by (M20.44, ADR-277), before anything is compared with what the engine read: a
+        # reference of the wrong kind can make the engine and Gmsh read different models.
+        # The check never fails an import itself: where it cannot read the file's records,
+        # the import goes on as it did before it (second reading of ADR-277).
+        step = Path(prepared["facts_path"] if prepared else engine_input["source_path"])
+        try:
+            wrong = references.wrong_kinds(step)
+        except Exception as error:  # noqa: BLE001 - see above
+            wrong = []
+            emit(
+                "log",
+                level="warning",
+                text=f"The kinds of the file's references could not be checked ({error!r})",
+            )
+        if wrong:
+            raise Failure("user_fault", "step_unreadable", wrong_kind_words(wrong))
 
     init_gmsh(threads=1)
     try:
@@ -281,9 +338,30 @@ def finish(job_dir: Path) -> dict[str, Any]:
                 "step_unreadable",
                 unread_words(facts.solids_declared, facts.solids_unread),
             )
-        # The engine's report of a prepared model numbers it as the model's own tags.
-        topo.check = checks.check_report(report, facts, topo.healing, own_tags=bool(prepared))
-        topo.small_features = checks.small_features(report)
+        if facts.gap_at is not None and facts.gap_share > kernel_facts.GAP_LIMIT:
+            raise Failure(
+                "user_fault",
+                GAP_CAUSE,
+                gap_words(
+                    facts.gaps,
+                    facts.gap,
+                    facts.gap_at,
+                    facts.gap_share,
+                    unit.detected_unit or "mm",
+                ),
+            )
+        # The engine's report of a prepared model numbers it as the model's own tags. A short edge
+        # the topology leaves out (a gap's edge, M20.45) is named neither on the check's row nor
+        # in the small-feature list: neither can show it.
+        edge_tags = {edge.tag for edge in topo.edges or []}
+        topo.check = checks.check_report(
+            report,
+            facts,
+            topo.healing,
+            own_tags=bool(prepared),
+            edges=edge_tags,
+        )
+        topo.small_features = checks.small_features(report, edge_tags)
         # A recipe's model file (BREP) holds no names, so the engine reads none there and its
         # preparation lists none; a setup takes them from the import's (ADR-231). An import that
         # imprinted its model has them from the child that did (M20.26).

@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Feature request
+description: Something ClearFEA should do that it does not
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Check the non-goals of docs/SPEC.md (section 1.5) and docs/PLAN.md first: what is planned
+        or ruled out is answered there.
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do, and why
+      description: The engineering task, not the button you imagine for it
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today instead
+  - type: input
+    id: run
+    attributes:
+      label: Run id
+      description: A run that shows the need, if there is one
+  - type: input
+    id: versions
+    attributes:
+      label: Solver version
+      description: The engine versions the status bar shows, and the ClearFEA release or commit
