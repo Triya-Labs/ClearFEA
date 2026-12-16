@@ -14,6 +14,7 @@
 // follow the `visitorExamples` capability (M19.7a, ADR-182, session/visitor.ts).
 import type { Capabilities, HealthResponse, LoadResponse } from "@clearfea/spec";
 import { Hono } from "hono";
+import { purgeDeletedAccounts } from "./db/accounts";
 import { DATABASE_EXPORT, exportDatabase } from "./db/backups";
 import { recordSilentHosts } from "./db/events";
 import { probeDatabase, probeStorage } from "./db/health";
@@ -197,8 +198,9 @@ async function nightlyExport(controller: ScheduledController, env: Env): Promise
  * waiting (M10.7, ADR-100); a provisioner that throws is logged and the tick goes on. Daily, and
  * on any other call such as `make dev`'s hourly one: the storage sweep (M8.6, ADR-086), which
  * purges the trash (M14.2, ADR-124), removes raw solver output past its retention period (it
- * charges nothing since M18.4), after the lost-job sweep, then removes the solver host's load
- * samples past 14 days (M12.3, ADR-109). Both record a solver host that has gone silent in the
+ * charges nothing since M18.4), after the lost-job sweep, then deletes the accounts whose grace
+ * period is over (M24.4, ADR-278), then removes the solver host's load samples past 14 days
+ * (M12.3, ADR-109). Both record a solver host that has gone silent in the
  * event log (M13.1).
  */
 async function sweeps(controller: ScheduledController, env: Env, seam: Seam): Promise<void> {
@@ -233,6 +235,18 @@ async function sweeps(controller: ScheduledController, env: Env, seam: Seam): Pr
   console.log(
     `Storage sweep for ${summary.day}: purged ${summary.purgedProjects} projects and ${summary.purgedFolders} folders from the trash, removed the raw output of ${summary.removed} runs.`,
   );
+  // Accounts whose 30 days of grace are over are deleted (M24.4, SPEC 14.5, ADR-278). Each step of
+  // a deletion is done again until all are, so one that throws is logged and left to the next sweep.
+  try {
+    const accounts = await purgeDeletedAccounts(env.DB, env.FILES, new Date(controller.scheduledTime));
+    if (accounts.begun + accounts.purged + accounts.waiting > 0) {
+      console.log(
+        `Account deletion: began ${accounts.begun}, finished ${accounts.purged}; ${accounts.waiting} wait for a job of theirs to end.`,
+      );
+    }
+  } catch (error) {
+    console.error("Deleting the accounts whose grace period is over failed on the daily sweep; the next sweep carries on:", error);
+  }
   const purged = await purgeHostLoad(env.DB);
   if (purged > 0) console.log(`Removed ${purged} solver host load samples older than ${HOST_STATS_DAYS} days.`);
 }

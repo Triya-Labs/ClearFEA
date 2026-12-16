@@ -31,10 +31,28 @@ export interface PurgeSummary {
 const ACTIVE = "status IN ('queued', 'claimed', 'running')";
 
 /**
+ * Why a project's rows may go, checked again by the statements that remove them: it is in the
+ * trash since `cutoff` or before, or its space is that of an account whose deletion began at
+ * `cutoff` or before (M24.4, ADR-278; db/accounts.ts).
+ */
+export type PurgeReason = { trashedBy: string } | { accountDeletedBy: string };
+
+/** The condition on a row of `projects` (id ?1, space ?2) that the reason gives, with its ?3. */
+function purgeCondition(reason: PurgeReason): { sql: string; cutoff: string } {
+  if ("trashedBy" in reason) return { sql: "deleted_at <= ?3", cutoff: reason.trashedBy };
+  return {
+    sql: `EXISTS (SELECT 1 FROM spaces sp JOIN users u ON u.id = sp.owner_id
+                   WHERE sp.id = ?2 AND u.deleted_at IS NOT NULL AND u.deleted_at <= ?3)`,
+    cutoff: reason.accountDeletedBy,
+  };
+}
+
+/**
  * Purges one project of its space: the files first, then the rows, children before what they
  * point at (runs, simulations, meshes, geometries, the project). A project whose job has not
  * ended yet is left for the next sweep, so no worker writes into a removed record. The rows
- * are removed only while the project is still in the trash past the cutoff.
+ * are removed only while the reason still holds: the project is still in the trash past the
+ * cutoff, or its account is being deleted.
  *
  * The files are those in the folders of its records, and those of other records' that its
  * records name (M20.3e): each goes unless a record outside the project names it, or, for another
@@ -42,12 +60,12 @@ const ACTIVE = "status IN ('queued', 'claimed', 'running')";
  * stopped in between), the next sweep removes them; nothing names those files meanwhile, since a
  * project in the trash is copied by nobody and holds no file a new upload names.
  */
-async function purgeProject(
+export async function purgeProject(
   db: D1Database,
   files: R2Bucket,
   spaceId: string,
   projectId: string,
-  cutoff: string,
+  reason: PurgeReason,
 ): Promise<boolean> {
   type Named = { id: string; named: string | null; also: string | null };
   const [geometries, meshes, runs, preparations, projectRow] = await db.batch<Named>([
@@ -101,7 +119,8 @@ async function purgeProject(
     if (row.named !== null) await removeRawOutput(files, db, { id: row.id, spaceId, filesAt: row.named }, RAW as readonly RunFile[], projectId);
   }
   for (const prefix of prefixes) await removeUnnamed(files, db, prefix, projectId);
-  const inProject = "project_id IN (SELECT id FROM projects WHERE id = ?1 AND space_id = ?2 AND deleted_at <= ?3)";
+  const { sql: gone, cutoff } = purgeCondition(reason);
+  const inProject = `project_id IN (SELECT id FROM projects WHERE id = ?1 AND space_id = ?2 AND ${gone})`;
   const [, , , , project] = await db.batch([
     // Share links and report figures go with their runs, views and report options with their
     // simulations (ON DELETE CASCADE).
@@ -114,7 +133,7 @@ async function purgeProject(
       .bind(projectId, spaceId, cutoff),
     db.prepare(`DELETE FROM geometries WHERE ${inProject}`).bind(projectId, spaceId, cutoff),
     db
-      .prepare("DELETE FROM projects WHERE id = ?1 AND space_id = ?2 AND deleted_at <= ?3")
+      .prepare(`DELETE FROM projects WHERE id = ?1 AND space_id = ?2 AND ${gone}`)
       .bind(projectId, spaceId, cutoff),
   ]);
   return project?.meta.changes === 1;
@@ -136,7 +155,7 @@ export async function purgeTrash(db: D1Database, files: R2Bucket, now: Date): Pr
     .all<{ id: string; space_id: string }>();
   let projects = 0;
   for (const project of expired) {
-    if (await purgeProject(db, files, project.space_id, project.id, cutoff)) projects += 1;
+    if (await purgeProject(db, files, project.space_id, project.id, { trashedBy: cutoff })) projects += 1;
   }
   let folders = 0;
   for (;;) {

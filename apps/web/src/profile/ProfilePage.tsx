@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The profile page (M15.4, ADR-137): the user's name and picture, the unit system their new
 // projects start with, the names and company their new reports carry, their usage and storage,
-// the browsers they are signed in on, and a download of everything ClearFEA keeps about them.
+// the browsers they are signed in on, a download of everything ClearFEA keeps about them, with its
+// files since M24.4, and the deletion of their account with its 30 days to cancel (M24.4, ADR-278).
 // Drawn over the page, as the Usage and admin pages are.
 
 import type { DefaultTitleBlock, InterfaceMode, ReportBranding, SignInSessionListResponse, UserProfile } from "@clearfea/spec";
 import { useCallback, useEffect, useId, useState } from "react";
 import {
+  cancelDeletion,
+  DATA_ARCHIVE_PATH,
   deletePicture,
   downloadData,
   fetchProfile,
   fetchSessions,
   picturePath,
+  requestDeletion,
   saveProfile,
   signOutOthers,
   uploadPicture,
@@ -225,9 +229,22 @@ export function ProfilePage({
     setLogoOutcome({ kind: "ok", message: done });
   }
 
+  /** The profile as the deletion's answer gives it, everywhere the page and the status bar show it. */
+  function deletionChanged(next: UserProfile) {
+    setLoaded((now) => (now.kind === "ok" ? { ...now, profile: next } : now));
+    onChanged(next);
+  }
+
   return (
     <section className="pane sheet-page profile-page" aria-label="Profile">
       {header}
+      {profile.deletion !== undefined && (
+        <p className="admin-alert admin-alert-warning profile-deletion-notice" role="status">
+          Your account is set to be deleted after {utc(profile.deletion.deleteAfter)} UTC. Until then you can open and read your
+          work and download your data, but not change it or start anything. To keep your account, cancel the deletion at the
+          bottom of this page.
+        </p>
+      )}
       <div className="profile-grid">
         <fieldset className="setup-bodies profile-account">
           <legend>Account</legend>
@@ -386,6 +403,7 @@ export function ProfilePage({
         </header>
         <UsageBody refresh={refreshed} onSignedOut={onSignedOut} />
       </section>
+      <AccountDeletionSection profile={profile} onSignedOut={onSignedOut} onChanged={deletionChanged} />
     </section>
   );
 }
@@ -472,7 +490,10 @@ function Sessions({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
   );
 }
 
-/** A download of every record ClearFEA keeps about the user. */
+/**
+ * The download of everything the user owns (SPEC 14.5): one ZIP archive of the records and every
+ * file they name (M24.4), saved by the browser as it arrives; or the records alone as JSON.
+ */
 function DataDownload({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
@@ -491,16 +512,135 @@ function DataDownload({ onSignedOut }: { onSignedOut: (notice?: string) => void 
     <section className="profile-section" aria-label="Your data">
       <h3 className="sheet-title">Your data</h3>
       <p className="field-hint">
-        One JSON file with every record ClearFEA keeps about you: projects, geometries, simulations, meshes, runs and
-        the solver time you used, in SI units as stored. Stored files (STEP files, meshes, results, reports) are listed with their
-        size; download each from its own page.
+        One ZIP file with everything ClearFEA keeps about you: every record (records.json, in SI units as stored, the solver time
+        you used included) and every file your records name, in a folder for each project: the STEP files you uploaded, the
+        preparations, meshes and setups, the solver's input decks and logs, the results and the reports. A README in it says
+        what is where. A large project makes a large file; your browser saves it as it arrives.
       </p>
       <div className="field-actions">
+        <a className="button-link" href={DATA_ARCHIVE_PATH} download>
+          Download everything (ZIP)
+        </a>
         <button type="button" disabled={busy} onClick={() => void download()}>
-          Download your data
+          Download the records only (JSON)
         </button>
         <OutcomeLine outcome={outcome} />
       </div>
+    </section>
+  );
+}
+
+/** The address an account signs in with, which it types again to be deleted; a local test user's login. */
+function signInName(profile: UserProfile): string {
+  return profile.email ?? profile.login;
+}
+
+/**
+ * The deletion of the account (SPEC 14.5, M24.4, ADR-278): asked for by typing the address the
+ * account signs in with, carried out 30 days later by the server, and cancelled at any time before.
+ */
+function AccountDeletionSection({
+  profile,
+  onSignedOut,
+  onChanged,
+}: {
+  profile: UserProfile;
+  onSignedOut: (notice?: string) => void;
+  onChanged: (profile: UserProfile) => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>(null);
+  const confirmId = useId();
+  const name = signInName(profile);
+  const matches = typed.trim().toLowerCase() === name.trim().toLowerCase();
+
+  async function act(action: () => Promise<ApiResult<UserProfile>>, what: string, done: string) {
+    setBusy(true);
+    const result = await action();
+    setBusy(false);
+    if (result.kind === "signedOut") return onSignedOut(result.problem);
+    if (result.kind !== "ok") return setOutcome(failure(result, what));
+    setAsking(false);
+    setTyped("");
+    onChanged(result.value);
+    setOutcome({ kind: "ok", message: done });
+  }
+
+  const deletion = profile.deletion;
+  return (
+    <section className="profile-section" aria-label="Delete your account">
+      <h3 className="sheet-title">Delete your account</h3>
+      {deletion !== undefined ? (
+        <div className="profile-deletion">
+          <p>
+            <strong>Your account will be deleted after {utc(deletion.deleteAfter)} UTC</strong> (you asked on{" "}
+            {utc(deletion.requestedAt)} UTC). Until then you can open and read your work and download your data, but not change it
+            or start anything, and your share links do not open. Cancel the deletion and everything is as it was.
+          </p>
+          <div className="field-actions">
+            <button type="button" disabled={busy} onClick={() => void act(cancelDeletion, "The deletion was not cancelled", "Deletion cancelled. Your account stays.")}>
+              Cancel the deletion
+            </button>
+            <OutcomeLine outcome={outcome} />
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className="field-hint">
+            Deleting your account removes your projects with every file in them, your materials, your report settings and your
+            profile, 30 days after you ask. Until then you can cancel, and nothing is lost. A record of the solver time used stays,
+            with no name on it.
+          </p>
+          {!asking ? (
+            <div className="field-actions">
+              <button type="button" className="danger-button" onClick={() => setAsking(true)}>
+                Delete your account…
+              </button>
+              <OutcomeLine outcome={outcome} />
+            </div>
+          ) : (
+            <form
+              className="profile-deletion"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (matches && !busy) {
+                  void act(() => requestDeletion(typed), "Your account was not set to be deleted", "Your account will be deleted in 30 days.");
+                }
+              }}
+            >
+              <p>
+                Download your data first (above): once the 30 days are over, nothing of it can be brought back. Your share links stop
+                opening now.
+              </p>
+              <label className="field" htmlFor={confirmId}>
+                <span>
+                  To confirm, type <strong>{name}</strong>, the {profile.email === null ? "login" : "address"} you sign in with
+                </span>
+                <input id={confirmId} type="text" autoComplete="off" spellCheck={false} value={typed} onChange={(event) => setTyped(event.target.value)} />
+              </label>
+              <div className="field-actions">
+                <button type="submit" className="danger-button" disabled={!matches || busy}>
+                  Delete my account in 30 days
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setAsking(false);
+                    setTyped("");
+                    setOutcome(null);
+                  }}
+                >
+                  Keep my account
+                </button>
+                <OutcomeLine outcome={outcome} />
+              </div>
+            </form>
+          )}
+        </>
+      )}
     </section>
   );
 }

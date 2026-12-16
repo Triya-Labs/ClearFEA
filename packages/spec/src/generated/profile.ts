@@ -14,7 +14,7 @@ import { validator } from "../validate";
 export type InterfaceMode = "simple" | "advanced";
 
 /**
- * Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, the interface mode their simulations open in (M19.2d), whether they have been shown the first-run overlay (M19.14a), their sign-in sessions and a download of their data. Each message is a definition under $defs.
+ * Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, the interface mode their simulations open in (M19.2d), whether they have been shown the first-run overlay (M19.14a), their sign-in sessions, a download of their data with its files and the deletion of their account (M24.4, ADR-278). Each message is a definition under $defs.
  */
 export interface Profile {
   [k: string]: unknown;
@@ -66,6 +66,45 @@ export interface UserProfile {
    */
   signIn: "password" | "google";
   createdAt: string;
+  deletion?: AccountDeletion;
+}
+/**
+ * Present only while the account is set to be deleted (SPEC 14.5, M24.4, ADR-278).
+ */
+export interface AccountDeletion {
+  /**
+   * When the user asked.
+   */
+  requestedAt: string;
+  /**
+   * When the grace period of 30 days ends: requestedAt and 30 days.
+   */
+  deleteAfter: string;
+}
+/**
+ * An account set to be deleted (SPEC 14.5, M24.4, ADR-278): until `deleteAfter` the user may cancel it, and meanwhile the account may read its work, download its data and change its profile, but starts and changes nothing else. The first daily sweep after `deleteAfter` deletes the account, every record of its space and every file no other record names.
+ *
+ * This interface was referenced by `Profile`'s JSON-Schema
+ * via the `definition` "AccountDeletion".
+ */
+export interface AccountDeletion1 {
+  /**
+   * When the user asked.
+   */
+  requestedAt: string;
+  /**
+   * When the grace period of 30 days ends: requestedAt and 30 days.
+   */
+  deleteAfter: string;
+}
+/**
+ * Body of POST /api/profile/deletion (M24.4, ADR-278): the address the user signs in with (their login for a local test user), typed again, so that no stray request deletes an account.
+ *
+ * This interface was referenced by `Profile`'s JSON-Schema
+ * via the `definition` "AccountDeletionRequest".
+ */
+export interface AccountDeletionRequest {
+  confirm: string;
 }
 /**
  * Answer to GET and PATCH /api/profile, and to PUT and DELETE /api/profile/picture.
@@ -135,24 +174,37 @@ export interface SignOutOthersResponse {
   ended: number;
 }
 /**
- * The file GET /api/profile/export downloads: everything ClearFEA keeps about the user as records, in SI units as stored. Stored files (STEP files, meshes, results, reports) are listed by name with their size, not included; each is downloaded from its own page.
+ * Everything ClearFEA keeps about the user as records, in SI units as stored, table by table: the file GET /api/profile/export downloads, and records.json in the archive GET /api/profile/export/archive downloads with the files (M24.4, ADR-278). `files` lists every stored file the records name, by the key it has below the user's own folder, with its size; the archive holds each of them.
  *
  * This interface was referenced by `Profile`'s JSON-Schema
  * via the `definition` "DataExport".
  */
 export interface DataExport {
   /**
-   * The layout of this file; raised when it changes.
+   * The layout of this file; raised when it changes. 2 since M24.4 (ADR-278), which added the tables after `meshes` but `ledger`.
    */
-  format: 1;
+  format: 2;
   exportedAt: string;
   profile: UserProfile;
   folders: {}[];
   projects: {}[];
   geometries: {}[];
+  preparations: {}[];
+  preparationNames: {}[];
+  mappingReports: {}[];
   simulations: {}[];
+  simulationMeshes: {}[];
   meshes: {}[];
   runs: {}[];
+  materials: {}[];
+  views: {}[];
+  reportOptions: {}[];
+  reportBranding: {}[];
+  reportFigures: {}[];
+  /**
+   * Each link's run and times; the token is never stored, and its hash is left out.
+   */
+  shareLinks: {}[];
   ledger: {}[];
   files: {
     key: string;
@@ -164,6 +216,8 @@ export const InterfaceModeValues = ["simple", "advanced"] as const satisfies rea
 export const validateInterfaceMode = validator<InterfaceMode>(schema, "InterfaceMode");
 export const validateDefaultTitleBlock = validator<DefaultTitleBlock>(schema, "DefaultTitleBlock");
 export const validateUserProfile = validator<UserProfile>(schema, "UserProfile");
+export const validateAccountDeletion = validator<AccountDeletion>(schema, "AccountDeletion");
+export const validateAccountDeletionRequest = validator<AccountDeletionRequest>(schema, "AccountDeletionRequest");
 export const validateProfileResponse = validator<ProfileResponse>(schema, "ProfileResponse");
 export const validateProfileChange = validator<ProfileChange>(schema, "ProfileChange");
 export const validateSignInSession = validator<SignInSession>(schema, "SignInSession");
