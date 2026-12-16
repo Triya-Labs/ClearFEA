@@ -2531,7 +2531,7 @@ describe("run", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
-    const problem = elementLimitProblem("pastix", 2, elements) ?? "";
+    const problem = elementLimitProblem("pastix", { order: 2, elements, nodes: 1 }) ?? "";
     expect(await settings().findByText(problem)).toBeTruthy();
     expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
   });

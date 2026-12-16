@@ -12,6 +12,8 @@ import {
   meshWarningsHeld,
   firstOrderProblem,
   fallbackSolver,
+  meshCounts,
+  meshNodes,
   type RunLogResponse,
   type RunProgress,
   type RunResponse,
@@ -395,9 +397,11 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
   if (linear !== null) return c.json({ error: linear }, 409);
   const solver = specSolver(run.spec);
   const kind = specRunKind(run.spec);
-  const cannot = runSolverProblem(solver, kind) ?? elementLimitProblem(solver, mesh.order, mesh.elementCount, kind);
+  // A mesh with hexahedra is counted by what its hexahedral nodes need (M20.50, ADR-292).
+  const counts = meshCounts({ ...mesh, elementCount: mesh.elementCount, nodeCount: mesh.nodeCount });
+  const cannot = runSolverProblem(solver, kind) ?? elementLimitProblem(solver, counts, kind);
   if (cannot !== null) return c.json({ error: cannot }, 409);
-  const estimate = estimateRun(mesh.nodeCount, mesh.order, await listMachineSizes(c.env.DB, switchedSizesOnly(c.env)), solver, kind);
+  const estimate = estimateRun(meshNodes(counts), mesh.order, await listMachineSizes(c.env.DB, switchedSizesOnly(c.env)), solver, kind);
   const size = (run.machineSize === null ? undefined : runSize(estimate, run.machineSize)) ?? runSize(estimate);
   if (size === undefined) throw new Error("No machine sizes are configured.");
   // On the live site, no machine may be startable or the month's machine hours used up (M10.7).
@@ -425,7 +429,7 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
     estimate,
     stopLimit: { multiplier, seconds: stopLimitSeconds(estimate.seconds, multiplier) },
     rerunOf: run.id,
-    fallbackSolver: fallbackSolver(solver, mesh.order, mesh.elementCount, kind),
+    fallbackSolver: fallbackSolver(solver, counts, kind),
     // Kept only where the gate asks for it today (ADR-265 item 4).
     warningsAcknowledged: acknowledged && held !== null,
   });

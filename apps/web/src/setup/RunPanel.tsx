@@ -43,6 +43,7 @@ import {
   MAX_MODES,
   MAX_STOP_MULTIPLIER,
   maxElements,
+  hexahedralNodeWeightText,
   MIN_STOP_MULTIPLIER,
   meshSizeText,
   type JobWait,
@@ -343,7 +344,8 @@ const SOLVER_KINDS: Record<Solver, string> = {
 
 /**
  * The equation solver (ADR-063): PaStiX by default, SPOOLES, or one of the iterative solvers,
- * each with the most elements it may solve on the 17 GB solve lane for the mesh's element order.
+ * each with the most elements it may solve on the 17 GB solve lane for the mesh's element order;
+ * a mesh with hexahedra is counted by its nodes (M20.50, ADR-292).
  */
 function SolverChoice({
   solver,
@@ -380,6 +382,13 @@ function SolverChoice({
         Element limits are for {words} elements on a {limitMemoryText()} machine
         {modal && ` in a modal analysis of up to ${MAX_MODES} modes`}, from the solver benchmark of a stocky block; a
         larger mesh is refused so the run cannot run out of memory.
+        {order === 2 && runSolverProblem(solver, kind) === null && (
+          <>
+            {" "}
+            A node of a 20-node hexahedron needs about {hexahedralNodeWeightText(solver, kind)} times the{" "}
+            {SOLVER_LABELS[solver]} memory of a node of a tetrahedron, so a mesh with hexahedra is counted by its nodes.
+          </>
+        )}
       </p>
       {isIterative(solver) && (
         <p className="field-hint" role="note">

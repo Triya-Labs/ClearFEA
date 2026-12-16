@@ -70,6 +70,38 @@ class MaxElements(BaseModel):
     """
 
 
+class MaxNodes(BaseModel):
+    """
+    The node count each element limit stands for, per element order: maxElements times the nodes per element of the measured mesh it was worked out from (M20.50, ADR-292). A mesh with 20-node hexahedra is held to it: its tetrahedra count as maxNodes over maxElements nodes each, and each node of its hexahedral bodies as hexahedralNodes.memory nodes.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    order1: Annotated[int, Field(ge=1)]
+    """
+    Four-node tetrahedra.
+    """
+    order2: Annotated[int, Field(ge=1)]
+    """
+    Ten-node tetrahedra.
+    """
+
+
+class HexahedralNodes(BaseModel):
+    """
+    What one node of a body of 20-node hexahedra counts as, in nodes of tetrahedra, for this solver (M20.50, ADR-292): a mesh's memory is estimated at its other nodes plus memory times its hexahedral nodes, and its time at its other nodes plus time times them. Measured on hexahedral and mixed meshes (worker/benchmarks/solver/hexsteps.json), among those that need a quarter or more of the memory of a ten-node mesh at the limit: memory against this model's memory law, from the largest mesh of each family (the swept block, the mixed block, the swept shaft), the one nearest the limit, the largest of those; time the largest of every such mesh against tetrahedral meshes timed on the same machine. Each rounded up to a thousandth.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    memory: Annotated[float, Field(ge=1.0)]
+    time: Annotated[float, Field(gt=0.0)]
+
+
 class PowerLaw(BaseModel):
     """
     constant + coefficient * nodes ^ exponent, where nodes is the mesh's node count.
@@ -152,6 +184,8 @@ class ModalModel(BaseModel):
     """
     As for a linear static run, for a modal run that asks for the most modes a setup may have (100), so the limit holds for every modal run.
     """
+    max_nodes: Annotated[MaxNodes, Field(alias="maxNodes")]
+    hexahedral_nodes: Annotated[HexahedralNodes, Field(alias="hexahedralNodes")]
 
 
 class JobSecondsByOrder(BaseModel):
@@ -229,6 +263,8 @@ class AnalysisModel(BaseModel):
     Smallest and largest node count among the measurements; outside this range the estimate is an extrapolation.
     """
     max_elements: Annotated[MaxElements, Field(alias="maxElements")]
+    max_nodes: Annotated[MaxNodes, Field(alias="maxNodes")]
+    hexahedral_nodes: Annotated[HexahedralNodes, Field(alias="hexahedralNodes")]
 
 
 class SolverModels(BaseModel):
