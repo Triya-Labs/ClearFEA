@@ -2,7 +2,8 @@
 """V-41 geometry: NAFEMS T1, a quarter of a square membrane with a round hot spot at its centre,
 written as a STEP file in millimetres.
 
-    uv run --directory worker python ../verification/cases/V-41-membrane-hot-spot/geometry.py OUT.step
+    cd worker
+    uv run python ../verification/cases/V-41-membrane-hot-spot/geometry.py OUT.step
 
 The membrane is 20 mm square; the model is its quarter x, y from 0 to 10 mm, on the symmetry
 planes x = 0 and y = 0, and 1 mm thick along z. The hot spot, a disc of radius 1 mm about the

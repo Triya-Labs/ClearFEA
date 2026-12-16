@@ -2,7 +2,8 @@
 """V-40 geometry: NAFEMS LE1, a quarter of an elliptic membrane with an elliptic hole, half its
 thickness, written as a STEP file in millimetres.
 
-    uv run --directory worker python ../verification/cases/V-40-elliptic-membrane/geometry.py OUT.step
+    cd worker
+    uv run python ../verification/cases/V-40-elliptic-membrane/geometry.py OUT.step
 
 The membrane lies between the ellipses (x/2000)² + (y/1000)² = 1 (the hole) and
 (x/3250)² + (y/2750)² = 1 (the outside), in the quarter x ≥ 0, y ≥ 0. It is 100 mm thick; the

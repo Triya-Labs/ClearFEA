@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """V-43 geometry: NAFEMS FV52, the upper half of a thick square plate, as a STEP file in metres.
 
-    uv run --directory worker python ../verification/cases/V-43-thick-plate-frequencies/geometry.py OUT.step
+    cd worker
+    uv run python ../verification/cases/V-43-thick-plate-frequencies/geometry.py OUT.step
 
 10 m square along x and y, from the origin; the plate is 1 m thick and this is the half of it
 above its mid-plane, z = 0 to 0.5 (reference.md says why half). V-44 is the same half plate.

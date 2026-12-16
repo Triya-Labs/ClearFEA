@@ -2,7 +2,8 @@
 """V-42 geometry: NAFEMS T4, a rectangular plate cooled by convection on two edges, written as a
 STEP file in millimetres.
 
-    uv run --directory worker python ../verification/cases/V-42-convection-plate/geometry.py OUT.step
+    cd worker
+    uv run python ../verification/cases/V-42-convection-plate/geometry.py OUT.step
 
 The plate is 600 mm along x and 1000 mm along y, and 100 mm along z, whose faces are left
 insulated so that the heat flows in the x-y plane only. Its face x = 600 mm is split at y = 200 mm
