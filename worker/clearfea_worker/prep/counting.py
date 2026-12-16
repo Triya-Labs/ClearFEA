@@ -31,11 +31,22 @@ counts add up past the whole mesh's limit by the same margin, or whose counts of
 it by `MARGIN`, as before (`whole_model`); the engine's own check of each body comes first,
 unchanged.
 
+Both rest on a body's volume, and a wall thinner than its own triangles has next to none: its
+elements join the triangles of its two faces, with no node inside it, so its count follows its
+surface mesh, not its volume (M20.47, ADR-284). A body whose thickness, twice its volume over its
+area, is under `THINNER_THAN` times the mean size of its triangles is counted at
+`ELEMENTS_PER_TRIANGLE_THIN` elements to a triangle (`thin_count`), the fewest measured on such
+walls, and refused past its limit by that count alone, so that M20.25's retries without its
+narrow gap follow at once instead of a volume mesh of minutes. And where proximity capture sizes
+a body's faces, the triangles those sizes give them are known before the surface mesh is made: a
+body whose faces would get far more than its limit is refused before it (`before_surface`), where
+its surface mesh took minutes to be thrown away.
+
 The rules hold where they were measured (`applies`): the sizing set at a growth of at most the
 Mechanical preset's, Gmsh's Delaunay mesher, and no local size of any kind; elsewhere a model is
 held to its limits once meshed, as before. Pure but for `surface_facts` and `surface_mesh`, which
-read the surface mesh in Gmsh, and `counted`, which asks Gmsh whether sizes are carried in from the
-faces.
+read the surface mesh in Gmsh, `counted`, which asks Gmsh whether sizes are carried in from the
+faces, and `faces_and_bodies`, which reads the faces' areas and bodies in Gmsh.
 """
 
 from __future__ import annotations
@@ -104,9 +115,48 @@ THINNED = 3.0
 #: surface that does not close, would put the count off.
 VOLUME_AGREEMENT = 0.02
 
+#: Tetrahedra per triangle of the surface mesh of a body thinner than its triangles (`thin_count`,
+#: M20.47, ADR-284). A wall one element thick has no node inside it: a layer of prisms between two
+#: matched triangulations is three tetrahedra to two triangles, 1.5. Gmsh's Delaunay mesher gave
+#: 1.393 to 1.554 on sheets (the walls of the families, 1.49 on every one over 100,000 triangles;
+#: a sphere's shell 1.393, a wedge whose edge is sharper than its triangles 1.401); the count is
+#: taken under the fewest, so that it is not over the real one. Rods and small blocks thinner than
+#: their triangles gave fewer, down to 1.169 on a needle and 1.22 on small bolts, but a rod's
+#: triangles are bounded by its length over its thickness and a block's are a few hundred: only a
+#: sheet's can come near a body's limit.
+ELEMENTS_PER_TRIANGLE_THIN = 1.35
+
+#: A body is thinner than its triangles where its thickness, twice its volume over its area (a
+#: sheet's own thickness), is under this share of its mean triangle size (`mean_size`). Proximity
+#: capture sizes a wall at least as thick as the minimum at its thickness (one element across), so
+#: such walls measured 0.96 to 1.01; the next wall, a tube twice the minimum thick, 1.72 with 2.15
+#: elements to a triangle. Bodies between (fins, lugs, a shell of a sphere) gave 1.43 to 1.75.
+THINNER_THAN = 1.5
+
+#: The triangles of a face of area A meshed at size h, A over h squared times this: equilateral
+#: triangles of side h each cover sqrt(3)/4 h^2 (`before_surface`).
+TRIANGLES_PER_SIZE_SQUARED = 4.0 / math.sqrt(3.0)
+
+#: How far past the per-body limit the triangles proximity capture's sizes give a body's faces
+#: must be for the body to be refused before its surface mesh (`before_surface`): the engine counts
+#: a body at no fewer elements than its triangles, and on the walls of the families the triangles
+#: foretold were 0.99 to 1.08 times the ones Gmsh then made on the whole body (the most on the
+#: thinnest gap, 0.01 mm, whose faces Gmsh sized a little coarser than asked).
+BEFORE_SURFACE_MARGIN = 1.25
+
+#: The mark of a body refused before its surface mesh was made (`before_surface`).
+BEFORE_SURFACE = "beforeSurface"
+
+#: The mark of a body refused by its count as a wall thinner than its triangles (`thin_count`).
+THIN_WALL = "thinWall"
+
 #: ClearFEA's count by one size of each body from the last surface mesh `counted` read (ADR-270),
 #: by body.
 OURS: dict[int, int] = {}
+
+#: Each body's count as a wall thinner than its triangles (`thin_count`) from the same surface mesh,
+#: by body; a body that is not so thin is left out.
+THIN: dict[int, int] = {}
 
 #: Each body's volume over its mean size cubed, added over its volumes, from the same surface mesh.
 CUBES: dict[int, float] = {}
@@ -173,6 +223,48 @@ def at_least(volume: float, faces: Iterable[tuple[float, int]]) -> int:
     number of triangles) gets by ADR-270's rule: its volume over the mean size cubed, times
     `ELEMENTS_PER_MEAN_SIZE_CUBED`. Zero when there is nothing to count from."""
     return int(ELEMENTS_PER_MEAN_SIZE_CUBED * mean_size_cubes(volume, faces))
+
+
+def thinness(volume: float, faces: Iterable[tuple[float, int]]) -> float | None:
+    """A body's thickness, twice its volume over its area, over the mean size of its triangles
+    (`mean_size`): under one, a sheet is thinner than its triangles. None without a meshed face or
+    an area."""
+    faces = list(faces)
+    size = mean_size(faces)
+    area = sum(a for a, _ in faces if a > 0)
+    if size is None or area <= 0 or volume <= 0:
+        return None
+    return 2.0 * volume / area / size
+
+
+def thin_count(volume: float, faces: Iterable[tuple[float, int]]) -> int:
+    """The elements of a body thinner than its triangles (`thinness` under `THINNER_THAN`): its
+    triangles times `ELEMENTS_PER_TRIANGLE_THIN` (M20.47, ADR-284). Zero for any other body, whose
+    count rests on its volume."""
+    faces = list(faces)
+    ratio = thinness(volume, faces)
+    if ratio is None or ratio >= THINNER_THAN:
+        return 0
+    return int(ELEMENTS_PER_TRIANGLE_THIN * sum(t for _, t in faces if t > 0))
+
+
+def foretold(
+    sizes: dict[int, float], areas: dict[int, float], bodies: dict[int, list[int]]
+) -> dict[int, int]:
+    """The triangles each body's faces get from the sizes proximity capture gives them before any
+    mesh is made (`before_surface`): each face its area over its size squared times
+    `TRIANGLES_PER_SIZE_SQUARED`, added up over the faces of each body in ``bodies`` (face: the
+    bodies it bounds). A face between two bodies counts for both, as the engine counts it. Faces
+    without a size are left out, so the count is of those faces alone."""
+    out: dict[int, int] = {}
+    for face, size in sizes.items():
+        area = areas.get(face, 0.0)
+        if size <= 0 or area <= 0:
+            continue
+        n = TRIANGLES_PER_SIZE_SQUARED * area / (size * size)
+        for body in bodies.get(face, []):
+            out[body] = out.get(body, 0) + int(n)
+    return out
 
 
 # ---- the size-weighted count (pure) ------------------------------------------------------------
@@ -460,14 +552,15 @@ def counted(
     integral: Callable[[list[int], float], int | None] | None = None,
 ) -> Callable[..., dict[int, int]]:
     """The engine's ``surface_estimates``, its counts unchanged, with ClearFEA's count of each body
-    by one size (`at_least`) kept in `OURS` and logged beside the engine's, and what the
-    size-weighted count needs kept for `whole_model` (`CUBES`, `VOLUMES`). ``volumes`` and
+    by one size (`at_least`) kept in `OURS` and logged beside the engine's, its count as a wall
+    thinner than its triangles (`thin_count`) in `THIN`, and what the size-weighted count needs
+    kept for `whole_model` (`CUBES`, `VOLUMES`). ``volumes`` and
     ``owners`` are the engine's own lists of the volumes it meshes (copies it places hidden) and of
     the body each volume belongs to; ``extended`` says whether Gmsh carries sizes in from the faces
     (always, if not given): where it does not, nothing is counted. While the engine tries the sizes
-    that would fit (`SUGGESTING`), each body's count is the larger of the engine's and the smaller
+    that would fit (`SUGGESTING`), each body's count is the largest of the engine's, the smaller
     of ClearFEA's two (`least`), ``integral`` (`weighted_count` on the current surface mesh) giving
-    the size-weighted one."""
+    the size-weighted one, and its count as a thin wall."""
     integral = integral or (lambda vs, volume: weighted_count(vs, volume, _largest()))
 
     def surface_estimates(
@@ -487,12 +580,15 @@ def counted(
         ours: dict[int, int] = {}
         cubes: dict[int, float] = {}
         kernel: dict[int, float] = {}
+        thin: dict[int, int] = {}
         of: dict[int, list[int]] = {}
         for v, (volume, faces) in surface_facts(chosen).items():
             body = owner.get(v, v)
             ours[body] = ours.get(body, 0) + at_least(volume, faces)
             cubes[body] = cubes.get(body, 0.0) + mean_size_cubes(volume, faces)
             kernel[body] = kernel.get(body, 0.0) + volume
+            if n := thin_count(volume, faces):
+                thin[body] = thin.get(body, 0) + n
             of.setdefault(body, []).append(v)
         OURS.clear()
         OURS.update(ours)
@@ -500,12 +596,20 @@ def counted(
         CUBES.update(cubes)
         VOLUMES.clear()
         VOLUMES.update(of)
+        THIN.clear()
+        THIN.update(thin)
         if log is not None and engine:
             body = max(engine, key=lambda b: max(engine[b], ours.get(b, 0)))
             log(
                 f"ClearFEA's count from the surface mesh: largest {ours.get(body, 0):,} "
                 f"(body {body}; the engine's {engine[body]:,})"
             )
+            if thin:
+                body = max(thin, key=lambda b: thin[b])
+                log(
+                    f"ClearFEA's count of the walls thinner than their triangles: largest "
+                    f"{thin[body]:,} (body {body}; the engine's {engine.get(body, 0):,})"
+                )
         if not SUGGESTING[0]:
             return engine
         # The engine tries sizes that would fit: a count ClearFEA's own rules put over the limit
@@ -516,6 +620,7 @@ def counted(
                 w = integral(of[body], kernel[body])
                 if w is not None:
                     out[body] = max(int(n), least(cubes[body], w))
+            out[body] = max(int(out[body]), thin.get(body, 0))
         return out
 
     return surface_estimates
@@ -548,15 +653,17 @@ def whole_model(
     made only where it could pass a limit: the count by one size alone, times
     `ELEMENTS_PER_MEAN_SIZE_CUBED_BESIDE`, is an upper bound of it.
 
-    - A body whose count passes the engine's per-body limit (``cap_tets``) by `LEAST_MARGIN` stops
-      the job with ``error`` and the engine's own rows for it (``body_rows``, ``body_message``),
-      each marked `CLEARFEA_COUNT`, so that M20.25's retries and the words follow as for the
-      engine's.
+    - A body whose count passes the engine's per-body limit (``cap_tets``) by `LEAST_MARGIN`, or
+      whose count as a wall thinner than its triangles (`THIN`, M20.47) passes the limit itself,
+      stops the job with ``error`` and the engine's own rows for it (``body_rows``,
+      ``body_message``), each marked `CLEARFEA_COUNT` (and `THIN_WALL` where the thin count
+      refused it), so that M20.25's retries and the words follow as for the engine's.
     - Then the whole model against ``limit``, the most elements of a whole mesh. Its bodies by
       ADR-270's count, the smaller of the engine's and ClearFEA's by one size (`OURS`; nothing
-      where neither could be made), added up past `MARGIN` times it; or each body by the larger of
-      that count and its count before the volume mesh, added up past `LEAST_MARGIN` times it: the
-      job stops with one row marking the whole model (`WHOLE_MODEL`), its bodies largest first.
+      where neither could be made), added up past `MARGIN` times it; or each body by the largest of
+      that count, its count before the volume mesh and its count as a thin wall, added up past
+      `LEAST_MARGIN` times it: the job stops with one row marking the whole model (`WHOLE_MODEL`),
+      its bodies largest first.
 
     A body over the per-body limit by the engine's count is refused by ``check`` first, so the
     mesh job's retries for one body (M20.25) still come before this. A job of hexahedra is held to
@@ -588,13 +695,20 @@ def whole_model(
                     f"{int(ELEMENTS_PER_MEAN_SIZE_CUBED_BESIDE * CUBES.get(body, 0.0)):,})"
                 )
         over = {b: n for b, n in LEAST.items() if cap > 0 and n > LEAST_MARGIN * cap}
+        # A wall thinner than its triangles is counted at the fewest elements to a triangle
+        # measured: no margin over its limit (M20.47, ADR-284).
+        thin = {b: THIN.get(b, 0) for b in counts} if tetrahedra else {}
+        walls = {b: n for b, n in thin.items() if cap > 0 and n > cap and n > over.get(b, 0)}
+        over.update(walls)
         if over and body_rows is not None and body_message is not None:
             rows = body_rows(over, named)
             for row in rows:
                 row[CLEARFEA_COUNT] = True
+                if row.get("body") in walls:
+                    row[THIN_WALL] = True
             if rows:
                 raise error(body_message(rows), rows)
-        each = {b: max(old[b], LEAST.get(b, 0)) for b in counts}
+        each = {b: max(old[b], LEAST.get(b, 0), thin.get(b, 0)) for b in counts}
         total = sum(each.values())
         if sum(old.values()) > MARGIN * limit or total > LEAST_MARGIN * limit:
             largest = sorted(each.items(), key=lambda item: -item[1])
@@ -615,6 +729,91 @@ def whole_model(
         return counts
 
     return check_surface
+
+
+def before_surface(
+    build: Callable[..., Any],
+    sizes_of: Callable[..., dict[int, tuple[float, float, bool]]],
+    faces_of: Callable[[list[int]], tuple[dict[int, float], dict[int, list[int]]]],
+    cap: int,
+    error: Callable[[str, list[dict[str, Any]]], Exception],
+    body_rows: Callable[[dict[int, int], float, float, int], list[dict[str, Any]]],
+    body_message: Callable[[list[dict[str, Any]]], str],
+    log: Callable[[str], None] | None = None,
+) -> Callable[..., Any]:
+    """The engine's ``build_fields``, then each body's triangles foretold from the sizes proximity
+    capture gives its faces (`foretold`; ``sizes_of`` is the engine's ``proximity_sizes``,
+    ``faces_of`` each face's area and the bodies the mesher meshes that it bounds), before the
+    surface mesh is made (M20.47, ADR-284). A body whose faces would get more triangles than
+    `BEFORE_SURFACE_MARGIN` times ``cap``, the per-body limit in tetrahedra, is refused there with
+    ``error`` and the engine's own rows for it (``body_rows``: the counts, the largest and smallest
+    size, the order), marked `CLEARFEA_COUNT` and `BEFORE_SURFACE`: the engine counts a body at no
+    fewer elements than its triangles, so it would refuse it once its surface mesh were made,
+    which on a thin wall's two large faces took minutes. M20.25's retries follow as for the
+    engine's refusal. A job of hexahedra, a job without proximity capture, and the bodies of
+    inflation layers once they are made (``volume_map``) are left as they are."""
+
+    def build_fields(*args: Any, **kwargs: Any) -> Any:
+        notes = build(*args, **kwargs)
+        named = _arguments(build, args, kwargs)
+        settings = named.get("settings")
+        pairs = named.get("proximity") or []
+        # Bodies replaced by inflation layers and their core are counted after their surface mesh,
+        # as before: their faces are no longer the bodies'.
+        if settings is None or not pairs or cap <= 0 or named.get("volume_map"):
+            return notes
+        gs = settings.global_settings
+        if not gs.capture_proximity or gs.element_type != "tetrahedral":
+            return notes
+        hmax, hmin = float(named["hmax"]), float(named["hmin"])
+        sizes = sizes_of(
+            pairs,
+            set(named["face_tags"]),
+            hmax,
+            hmin,
+            gs.proximity_cells_across,
+            named.get("floor"),
+            named.get("hmin_free"),
+        )
+        target = {int(face): float(size) for face, (size, _, _) in sizes.items()}
+        if not target:
+            return notes
+        areas, bodies = faces_of(sorted(target))
+        counts = foretold(target, areas, bodies)
+        if log is not None and counts:
+            body = max(counts, key=lambda b: counts[b])
+            log(
+                "ClearFEA's count before the surface mesh, of the triangles proximity capture's "
+                f"sizes give the faces: largest {counts[body]:,} (body {body})"
+            )
+        over = {b: n for b, n in counts.items() if n > BEFORE_SURFACE_MARGIN * cap}
+        if over:
+            rows = body_rows(over, hmax, min(hmin, min(target.values())), gs.element_order)
+            for row in rows:
+                row[CLEARFEA_COUNT] = True
+                row[BEFORE_SURFACE] = True
+            if rows:
+                raise error(body_message(rows), rows)
+        return notes
+
+    return build_fields
+
+
+def faces_and_bodies(faces: list[int]) -> tuple[dict[int, float], dict[int, list[int]]]:
+    """Each face's area and the bodies it bounds that Gmsh meshes (visible: not a swept body or a
+    hidden copy of instanced meshing), from the model in Gmsh."""
+    import gmsh
+
+    areas: dict[int, float] = {}
+    bodies: dict[int, list[int]] = {}
+    for face in faces:
+        try:
+            areas[face] = float(gmsh.model.occ.getMass(2, face))
+        except Exception:  # noqa: BLE001 - a face the kernel cannot size is not counted
+            continue
+        up, _ = gmsh.model.getAdjacencies(2, face)
+        bodies[face] = [int(v) for v in up if gmsh.model.getVisibility(3, int(v))]
+    return areas, bodies
 
 
 def unless_meshed_again(

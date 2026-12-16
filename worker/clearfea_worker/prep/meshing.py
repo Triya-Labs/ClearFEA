@@ -72,7 +72,7 @@ from ..units import from_si
 from . import allow, child, counting, importing, repairing, volumes
 from .counting import WHOLE_MODEL
 from .finish import document
-from .mesh_engine import MESH_INPUT, MISMATCH, PROXIMITY, REFUSED
+from .mesh_engine import CROSSINGS, MESH_INPUT, MISMATCH, PROXIMITY, REFUSED, THIN_WALLS
 from .preparing import PrepareFailure, imported_model, prepared_healing
 from .repairing import OFF, Repair
 from .report import NO_HEALING, options_on
@@ -110,7 +110,8 @@ FINISH = "clearfea_worker.prep.mesh_finish"
 ENGINE_TETS_PER_BODY = 1_000_000
 #: How many times a mesh job meshes again without the narrow gaps, or without proximity capture,
 #: on the bodies over the limit (M20.25, ADR-248): the engine names the bodies it checked, which
-#: may not be all of them, and a body may need both steps.
+#: may not be all of them, and a body may need both steps; or with a thin curved wall's faces
+#: sized so that their elements stay inside it, when without its gap they crossed (M20.47).
 PROXIMITY_TRIES = 6
 #: How long the repair's re-mesh with a finer size may run before it is given up (SPEC 4.11:
 #: every operator under a time budget); the job is then meshed again without that operator.
@@ -308,6 +309,7 @@ def _engine_failure(
     if error.get("part_cap"):
         rows = error["part_cap"]
         worst = max(rows, key=lambda row: float(row.get("elements") or 0))
+        unit = _job_unit(job_dir)
         return MeshFailure(
             "user_fault",
             "mesh_too_large",
@@ -316,7 +318,8 @@ def _engine_failure(
                 text,
                 reference,
                 size_text,
-                narrow_gaps(job_dir, reference, worst.get("body")),
+                wall_words(_thin_walls(job_dir), reference, worst.get("body"), unit)
+                or narrow_gaps(job_dir, reference, worst.get("body")),
                 _proximity_off(job_dir),
                 bool(_job_input(job_dir).get("localSizes")),
             ),
@@ -337,6 +340,13 @@ def _engine_failure(
             "closes. The mesher cannot fill a solid cone up to a sharp tip, and another mesh "
             "size does not help. Cut the tip off flat or round it in your CAD system (a tenth "
             "of a millimetre is enough), then upload the file again.",
+        )
+    if wall := crossed_wall(job_dir, reference):
+        # The two sides of a thin curved wall crossed (M20.47, ADR-284).
+        return MeshFailure(
+            "user_fault",
+            "mesher_failed",
+            f"The part could not be meshed with a mesh size of {size_text}: {wall}",
         )
     if place := failed_place(text, reference, _job_unit(job_dir)):
         # The same refusal, with where the mesher stopped (M20.32, ADR-259).
@@ -457,7 +467,9 @@ def too_large_words(
     # times the real one on every body measured (`counting`): "about", with nothing more.
     number = f"about {_about(count)} elements" if before else f"{count:,} elements"
     where = (
-        "counted from its surface mesh, before its volume mesh was made"
+        "counted from the sizes its faces get, before any mesh was made"
+        if before and worst.get(counting.BEFORE_SURFACE)
+        else "counted from its surface mesh, before its volume mesh was made"
         if before
         else "counted on its volume mesh"
     )
@@ -482,7 +494,15 @@ def too_large_words(
         if local_sizes
         else f"Its smallest faces and edges{listed}"
     )
-    if before and worst.get("extend_off") and worst.get("extend_off_elements"):
+    thin = before and bool(worst.get(counting.THIN_WALL))
+    if thin:
+        # Its elements join the triangles of its two faces (M20.47, ADR-284).
+        cause = (
+            " It is a wall thinner than its elements: they join the triangles of its two sides, "
+            "with no node inside it, so its count follows the triangles of its faces, not its "
+            "volume."
+        )
+    elif before and worst.get("extend_off") and worst.get("extend_off_elements"):
         # The engine's own count without that spread is no measure of a body ClearFEA's count
         # refused (ADR-274): the engine had counted the body with the spread under its limit.
         if not worst.get(counting.CLEARFEA_COUNT):
@@ -510,6 +530,8 @@ def too_large_words(
     # The mesh's own local sizes first, where it has any; then the small features where they make
     # the count; a coarser mesh where larger elements may help.
     ways = ["make the local sizes that reach it larger, or remove them"] if local_sizes else []
+    if thin:
+        ways.append("thicken the wall in your CAD system")
     if features:
         ways.append(removed)
     if not no_fit:
@@ -629,6 +651,119 @@ def _over_limit(
     return sorted((over & sized) - done)
 
 
+def thin_walls_crossed(
+    outcome: child.Outcome, job_dir: Path, reference: Topology
+) -> list[dict[str, Any]]:
+    """The thin curved walls whose two faces' surface meshes crossed when the engine's volume mesh
+    failed (M20.47, ADR-284): each a pair of faces of a narrow gap that proximity capture left out
+    on a body over the limit (M20.25), at least one of them curved, not yet given sizes. Without
+    proximity's sizes the faces are meshed at the global size, whose chords on a curved face sink
+    deeper than the wall is thick, so the volume mesher finds the wall's two sides crossing; the
+    mesh job meshes them again with each curved face sized so that its chords stay inside the
+    wall (`mesh_engine.wall_fields`). Empty for any other outcome."""
+    if outcome.succeeded or (outcome.error or {}).get("part_cap"):
+        return []
+    try:
+        crossed = json.loads((job_dir / CROSSINGS).read_text())
+        pairs = json.loads((job_dir / PROXIMITY).read_text())
+        ours = json.loads((job_dir / MESH_INPUT).read_text())
+    except (OSError, ValueError):
+        return []
+    done = {tuple(sorted(int(f) for f in w["faces"])) for w in ours.get("thinWalls", [])}
+    left = {
+        tuple(sorted(int(f) for f in p["faces"])): float(p["gap"])
+        for p in pairs
+        if not p.get("kept", True)
+    }
+    curved = {f.tag for f in reference.faces if f.type != "plane"}
+    walls: list[dict[str, Any]] = []
+    for row in crossed:
+        key = tuple(sorted(int(f) for f in row["faces"]))
+        if key in left and key not in done and set(key) & curved:
+            walls.append({"faces": list(key), "gap": left[key]})
+            done.add(key)
+    return walls
+
+
+def crossed_wall(job_dir: Path | None, reference: Topology) -> str | None:
+    """Where the volume mesh failed, in words for the refusal, when the surface meshes of the two
+    sides of a thin wall whose narrow gap proximity capture left out crossed each other (M20.47):
+    the faces, how thin the wall is, whether the mesh job gave them sizes of their own, and what
+    to do. None for any other failure."""
+    if job_dir is None:
+        return None
+    try:
+        crossed = json.loads((job_dir / CROSSINGS).read_text())
+        pairs = json.loads((job_dir / PROXIMITY).read_text())
+    except (OSError, ValueError):
+        return None
+    left = {
+        tuple(sorted(int(f) for f in p["faces"])): float(p["gap"])
+        for p in pairs
+        if not p.get("kept", True)
+    }
+    walls = [tuple(sorted(int(f) for f in row["faces"])) for row in crossed]
+    walls = [w for w in walls if w in left]
+    if not walls:
+        return None
+    a, b = min(walls, key=lambda w: left[w])
+    unit = _job_unit(job_dir)
+    sized = [
+        float(size)
+        for w in _thin_walls(job_dir)
+        if tuple(sorted(int(f) for f in w["faces"])) == (a, b)
+        for size in (w.get("sizes") or {}).values()
+    ]
+    tried = f", even with those faces meshed at {_length(min(sized), unit)}" if sized else ""
+    return (
+        f"the surface meshes of faces {a} and {b}, the two sides of a wall only "
+        f"{_length(left[(a, b)], unit)} thick, cross each other{tried}. Elements larger than the "
+        "wall is thick cut across it where it curves. Thicken the wall in your CAD system, or set "
+        "a smaller local size on those two faces."
+    )
+
+
+def _thin_walls(job_dir: Path | None) -> list[dict[str, Any]]:
+    """The thin walls the engine's child gave sizes to in the job's last try (`THIN_WALLS`)."""
+    if job_dir is None:
+        return []
+    try:
+        walls = json.loads((job_dir / THIN_WALLS).read_text())
+    except (OSError, ValueError):
+        return []
+    return walls if isinstance(walls, list) else []
+
+
+def wall_words(
+    walls: list[dict[str, Any]], reference: Topology, body: Any, unit: str
+) -> str | None:
+    """What a refusal of ``body`` says when the mesh job gave the faces of a thin curved wall of
+    it sizes of their own (`thin_walls_crossed`, M20.47): the wall, how thin, and what was tried.
+    None when it has no such wall. Pure."""
+    try:
+        tag = int(body)
+    except (TypeError, ValueError):
+        return None
+    faces = {f.tag for f in reference.faces if tag in f.bodies}
+    mine = [w for w in walls if set(int(f) for f in w["faces"]) & faces]
+    if not mine:
+        return None
+    wall = min(mine, key=lambda w: float(w["gap"]))
+    a, b = (int(f) for f in wall["faces"])
+    sizes = [float(s) for s in (wall.get("sizes") or {}).values()]
+    sized = (
+        f", and the mesh job meshed them at {_length(min(sizes), unit)} so that their elements "
+        "stay inside it"
+        if sizes
+        else ""
+    )
+    return (
+        f"Faces {a} and {b} are the two sides of a curved wall only "
+        f"{_length(float(wall['gap']), unit)} thick{sized}. Thicken the wall in your CAD system, "
+        "or, if the analysis does not need it, suppress the body or remove the wall."
+    )
+
+
 def gap_words(
     pairs: list[dict[str, Any]], reference: Topology, body: Any, unit: str, cells: int | None
 ) -> str | None:
@@ -673,11 +808,16 @@ def narrow_gaps(job_dir: Path | None, reference: Topology, body: Any) -> str | N
 
 
 def proximity_records(
-    ours: dict[str, Any], pairs: list[dict[str, Any]], reference: Topology
+    ours: dict[str, Any],
+    pairs: list[dict[str, Any]],
+    reference: Topology,
+    walls: list[dict[str, Any]] | None = None,
 ) -> dict[int, dict[str, str]]:
     """What proximity capture left out on each body the mesh job meshed again for the per-body
     limit (M20.25, ADR-248), as the mesh summary's ``MeshBody.proximity``: the gaps narrower than
-    the minimum, or proximity capture off altogether. Nothing falls back silently. Pure."""
+    the minimum, or proximity capture off altogether, and the faces of a thin curved wall the job
+    then gave sizes of their own (``walls``: `mesh_engine.THIN_WALLS`'s rows, M20.47). Nothing
+    falls back silently. Pure."""
     unit = str(ours.get("unit") or "m")
     floor = ours.get("proximityFloor")
     limit = f"{ENGINE_TETS_PER_BODY:,}"
@@ -723,6 +863,17 @@ def proximity_records(
                 f"size{minimum} (the narrowest {narrowest}): sized at the minimum across their "
                 f"whole faces, this body would have passed the limit of {limit} elements.",
             }
+        sized = [w for w in walls or [] if w.get("sizes") and set(w["faces"]) & faces]
+        if sized:
+            # Its curved wall's faces were then sized so that their elements stay inside the
+            # wall (M20.47, ADR-284).
+            out[body]["text"] += " " + " ".join(
+                f"The faces {' and '.join(str(f) for f in sorted(w['sizes'], key=int))} of its "
+                f"curved wall {_length(float(w['gap']), unit)} thick were meshed at "
+                f"{_length(min(float(v) for v in w['sizes'].values()), unit)} so that their "
+                "elements stay inside the wall."
+                for w in sized
+            )
     return out
 
 
@@ -735,7 +886,7 @@ def _with_proximity(
         pairs = json.loads((job_dir / PROXIMITY).read_text())
     except (OSError, ValueError):
         return result
-    records = proximity_records(ours, pairs, reference)
+    records = proximity_records(ours, pairs, reference, _thin_walls(job_dir))
     if not records or result.quality.bodies is None:
         return result
     for body, record in records.items():
@@ -1306,6 +1457,29 @@ def _mesh(
                 "elements with proximity capture's sizes reaching into it: meshing again with "
                 "proximity capture off on {them}"
             )
+        elif walls := thin_walls_crossed(outcome, job_dir, reference):
+            # Without proximity's sizes a thin curved wall's faces were meshed at the global
+            # size, whose chords sink through the wall (M20.47, ADR-284): the same job with
+            # those faces sized so that their chords stay inside it.
+            ours = json.loads((job_dir / MESH_INPUT).read_text())
+            ours["thinWalls"] = [*ours.get("thinWalls", []), *walls]
+            (job_dir / MESH_INPUT).write_text(json.dumps(ours), encoding="utf-8")
+            shutil.rmtree(job_dir / "out", ignore_errors=True)
+            unit = str(ours.get("unit") or "m")
+            for wall in walls:
+                a, b = wall["faces"]
+                on_event(
+                    {
+                        "event": "log",
+                        "level": "info",
+                        "text": f"Faces {a} and {b}, the two sides of a curved wall "
+                        f"{_length(float(wall['gap']), unit)} thick whose narrow gap proximity "
+                        "capture left out, crossed each other in the volume mesh: meshing again "
+                        "with those faces sized so that their elements stay inside the wall",
+                    }
+                )
+            outcome = _engine(job_dir, repair, on_event, stopped)
+            continue
         else:
             break
         ours = json.loads((job_dir / MESH_INPUT).read_text())

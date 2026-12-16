@@ -82,6 +82,19 @@ from .child import emit
 MESH_INPUT = "clearfea-mesh.json"
 #: Every narrow gap proximity capture found, kept or not (`narrow_gaps_left_out`, M20.25).
 PROXIMITY = "proximity.json"
+#: The pairs of faces whose surface meshes crossed when the volume mesh failed (`crossings_kept`,
+#: M20.47), for the mesh job's next try and the refusal's words.
+CROSSINGS = "crossings.json"
+#: The sizes a thin curved wall's faces were given (`wall_fields`, M20.47).
+THIN_WALLS = "thin_walls.json"
+#: How much finer than the size at which a curved face's chords reach across its thin wall that
+#: wall's faces are meshed (`wall_size`, M20.47, ADR-284): a chord of length h on a face of
+#: curvature k sinks h^2 k / 8 below it, so at this factor it sinks under half the wall (0.44 of
+#: it); a 100 mm tube with a 0.0316 mm wall, which the mesher could not fill at 5.37 mm, meshed at
+#: 2.4 mm (0.46).
+WALL_CHORD = 1.5
+#: The points of a face's parameter range, per direction, at which its curvature is read.
+CURVATURE_SAMPLES = 12
 #: The start of the engine's error text when its read of the model differs from topology.json.
 MISMATCH = "PreparationMismatch"
 #: The start of the engine's error text when a control of the sizing set cannot be set on the
@@ -428,8 +441,74 @@ def gap_field(faces: list[int], cells: int, max_size: float, growth: float) -> t
     return threshold(distance, size, max_size, width, far), size
 
 
-def own_fields(ours: dict[str, Any], diagonal: float) -> Any:
-    """The fields of the sizing set that ClearFEA sets itself (M20.4c): vertices and gaps."""
+def curvature(face: int, samples: int = CURVATURE_SAMPLES) -> float:
+    """The largest principal curvature of ``face``'s surface (one over its smallest radius), read on
+    a grid of its parameter range; zero for a flat face."""
+    import gmsh
+
+    low, high = gmsh.model.getParametrizationBounds(2, face)
+    uv: list[float] = []
+    for i in range(samples):
+        for j in range(samples):
+            uv += [
+                low[0] + (high[0] - low[0]) * (i + 0.5) / samples,
+                low[1] + (high[1] - low[1]) * (j + 0.5) / samples,
+            ]
+    most, least, _, _ = gmsh.model.getPrincipalCurvatures(face, uv)
+    values = [abs(float(k)) for k in [*most, *least] if math.isfinite(float(k))]
+    return max(values, default=0.0)
+
+
+def wall_size(gap: float, bend: float) -> float | None:
+    """The size at which a face of curvature ``bend`` is meshed when it is one side of a wall
+    ``gap`` thick (M20.47, ADR-284): its chords then sink under half the wall (`WALL_CHORD`), so the
+    triangles of its two sides do not cross. None for a flat face. Pure."""
+    if bend <= 0 or gap <= 0:
+        return None
+    return math.sqrt(8.0 * gap / bend) / WALL_CHORD
+
+
+def wall_fields(walls: list[dict[str, Any]], max_size: float, job_dir: Path | None) -> Any:
+    """A Constant field on each curved face of each thin wall of ``walls`` (its two faces and its
+    gap, in metres) at `wall_size`, where that is under ``max_size``; each wall's sizes written to
+    `THIN_WALLS` in ``job_dir`` and logged. Returns the fields and their sizes."""
+    import gmsh
+
+    field = gmsh.model.mesh.field
+    added: list[tuple[int, float]] = []
+    record: list[dict[str, Any]] = []
+    for wall in walls:
+        gap = float(wall["gap"])
+        sizes: dict[str, float] = {}
+        for face in wall["faces"]:
+            size = wall_size(gap, curvature(int(face)))
+            if size is None or size >= max_size:
+                continue
+            constant = field.add("Constant")
+            field.setNumbers(constant, "SurfacesList", [int(face)])
+            field.setNumber(constant, "VIn", size)
+            field.setNumber(constant, "VOut", 1e22)
+            field.setNumber(constant, "IncludeBoundary", 1)
+            added.append((constant, size))
+            sizes[str(int(face))] = size
+        if sizes:
+            emit(
+                "log",
+                level="info",
+                text=f"Thin wall: faces {' and '.join(str(int(f)) for f in wall['faces'])}, "
+                f"{gap:.4g} thick, meshed at "
+                + ", ".join(f"{s:.4g} (face {f})" for f, s in sizes.items())
+                + " so that their triangles stay inside the wall",
+            )
+        record.append({"faces": [int(f) for f in wall["faces"]], "gap": gap, "sizes": sizes})
+    if job_dir is not None:
+        (job_dir / THIN_WALLS).write_text(json.dumps(record), encoding="utf-8")
+    return added
+
+
+def own_fields(ours: dict[str, Any], diagonal: float, job_dir: Path | None = None) -> Any:
+    """The fields of the sizing set that ClearFEA sets itself (M20.4c): vertices and gaps; and the
+    sizes of the thin curved walls whose faces crossed in an earlier try (M20.47)."""
 
     def add() -> list[tuple[int, float]]:
         config = ours.get("field") or {}
@@ -441,9 +520,27 @@ def own_fields(ours: dict[str, Any], diagonal: float) -> Any:
             added.append((vertex_field(tags, size, max_size, growth), size))
         for item in ours.get("gaps", []):
             added.append(gap_field(list(item["faces"]), int(item["cellsAcross"]), max_size, growth))
+        if ours.get("thinWalls"):
+            import gmsh
+
+            largest = float(gmsh.option.getNumber("Mesh.MeshSizeMax")) or math.inf
+            added += wall_fields(ours["thinWalls"], largest, job_dir)
         return added
 
     return add
+
+
+def crossings_kept(report: Any, job_dir: Path) -> Any:
+    """``report`` (the engine's self-intersection report after a failed volume mesh), with the
+    pairs of faces it found written to `CROSSINGS` (M20.47)."""
+
+    def kept(log: Any) -> list[dict[str, Any]]:
+        groups = report(log)
+        rows = [{"faces": [int(f) for f in g["faces"]], "pairs": int(g["pairs"])} for g in groups]
+        (job_dir / CROSSINGS).write_text(json.dumps(rows), encoding="utf-8")
+        return groups
+
+    return kept
 
 
 def hard_sizes(items: list[dict[str, Any]]) -> dict[tuple[int, int], float]:
@@ -579,6 +676,33 @@ def held_hard(
     return build_fields
 
 
+def before_the_surface(build: Any, engine_input: dict[str, Any]) -> Any:
+    """``build`` (the engine's build_fields) held to `counting.before_surface` with the engine's
+    own sizes of proximity's faces, its per-body limit and its rows."""
+    from mesh0_mesher.worker import part_cap
+    from mesh0_mesher.worker.sizing import proximity_sizes
+
+    cap_tets = part_cap.tet_cap(engine_input.get("max_tets_per_part"))
+    names = {int(k): str(v) for k, v in (engine_input.get("body_names") or {}).items()}
+
+    def rows(over: dict[int, int], hmax: float, hmin: float, order: int) -> list[dict[str, Any]]:
+        return part_cap.over_cap(over, cap_tets, order, "tetrahedral", hmax, hmin, names)
+
+    def log(text: str) -> None:
+        emit("log", level="info", text=text)
+
+    return counting.before_surface(
+        build,
+        proximity_sizes,
+        counting.faces_and_bodies,
+        cap_tets,
+        part_cap.PartCapError,
+        rows,
+        lambda r: part_cap.message(r, "estimate"),
+        log,
+    )
+
+
 def main(argv: list[str]) -> int:
     job_dir = Path(argv[1])
     ours = json.loads((job_dir / MESH_INPUT).read_text())
@@ -617,9 +741,20 @@ def main(argv: list[str]) -> int:
     # ClearFEA's local sizes on bodies, inside the bodies only, and its other fields (M20.4c).
     sizes = [(list(item["bodies"]), float(item["size"])) for item in ours.get("bodySizes", [])]
     others = (
-        own_fields(ours, reference.size) if ours.get("vertexSizes") or ours.get("gaps") else None
+        own_fields(ours, reference.size, job_dir)
+        if ours.get("vertexSizes") or ours.get("gaps") or ours.get("thinWalls")
+        else None
     )
-    build = inside_bodies(sampled_as_before(mesh_worker.build_fields), sizes, others)
+    engine_build = mesh_worker.build_fields
+    if (
+        ours.get("surfaceCount")
+        and ours.get("proximityFloor") is not None
+        and engine_input.get("mode", "mesh") == "mesh"
+    ):
+        # A body whose faces proximity capture sizes into far more triangles than its limit is
+        # refused before its surface mesh is made (M20.47, ADR-284).
+        engine_build = before_the_surface(engine_build, engine_input)
+    build = inside_bodies(sampled_as_before(engine_build), sizes, others)
     if ours.get("hard"):
         build = held_hard(build, ours["hard"], ours.get("regions", []), ours.get("divided"))
     mesh_worker.build_fields = build
@@ -636,6 +771,11 @@ def main(argv: list[str]) -> int:
             off_faces,
         )
     mesh_worker.apply_global = no_point_sizes(mesh_worker.apply_global)
+    # The faces whose surface meshes cross when the volume mesh fails, for the next try (M20.47).
+    from mesh0_mesher.worker import intersect
+
+    (job_dir / CROSSINGS).unlink(missing_ok=True)
+    intersect.report = crossings_kept(intersect.report, job_dir)
     # ClearFEA's own count of each body from its surface mesh in the engine's per-body check, and
     # the bodies' counts added up against the whole mesh's limit, before the volume mesh (M20.40).
     from mesh0_mesher.worker import part_cap
