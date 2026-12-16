@@ -385,12 +385,18 @@ def check_held(
     if groups is None or len(groups) < 2:
         motions = free_motions(mesh, held, springs, axes=axes)
         if motions:
+            cylindrical = (
+                ", and a cylindrical support only in the directions it fixes: Tangential stops "
+                "a turn about its axis, Axial a slide along it"
+                if axes
+                else ""
+            )
             raise DeckError(
                 f"The supports do not hold the part in place: it can still {_listed(motions)}. "
                 "CalculiX would solve this without a warning and give meaningless "
                 "displacements. Add supports that stop these motions, for example a fixed "
                 "support or frictionless supports on faces facing other directions (an elastic "
-                "support only resists motion along its faces' normals)."
+                f"support only resists motion along its faces' normals{cylindrical})."
             )
         return
     problems = []

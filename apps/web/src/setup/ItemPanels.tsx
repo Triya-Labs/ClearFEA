@@ -29,7 +29,7 @@ import {
   supportKinds,
 } from "@clearfea/spec";
 import { Anchor, Layers, Zap } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { levelShown, loadLevel, supportLevel, useMode } from "../commands/modes";
 import type { QuantityKind } from "../units/system";
 import { AxesField, BodiesField, FacesField, NumberField, QuantityField, scopingOf, TagsField, TextField } from "./fields";
@@ -511,16 +511,15 @@ function DirectionField({
   onChange: (value: CylindricalComponent) => void;
 }) {
   const label = cylindricalLabels[direction];
+  const id = useId();
   return (
     <WithHelp topic="support" label={label}>
       <div className="field">
-        <label>
-          {label}
-          <select value={value} onChange={(event) => onChange(event.target.value as CylindricalComponent)}>
-            <option value="fixed">Fixed</option>
-            <option value="free">Free</option>
-          </select>
-        </label>
+        <label htmlFor={id}>{label}</label>
+        <select id={id} value={value} onChange={(event) => onChange(event.target.value as CylindricalComponent)}>
+          <option value="fixed">Fixed</option>
+          <option value="free">Free</option>
+        </select>
       </div>
     </WithHelp>
   );

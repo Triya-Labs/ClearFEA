@@ -302,8 +302,9 @@ def test_the_free_motions_about_a_turned_axis_are_named_by_its_face() -> None:
         "turn about the axis of face 2",
     ]
     words = "it can still slide along the axis of face 2 and turn about the axis of face 2"
-    with pytest.raises(DeckError, match=words):
+    with pytest.raises(DeckError, match=words) as refused:
         generate_deck(spec_with([cylindrical([2])]), mesh)
+    assert "Tangential stops a turn about its axis, Axial a slide along it" in str(refused.value)
 
 
 def test_symmetry_and_base_planes_hold_what_the_radial_support_leaves_free() -> None:
