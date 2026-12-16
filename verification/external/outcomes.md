@@ -2,7 +2,7 @@
 
 Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49424515910, on a machine of 4 processors, 4 parts side by side (`python -m harness.families --external DIR`), the import stopped at 120 s and the mesh at 300 s. Rows written again since, one by one, are as their own pull requests ran them. `outcomes.json` beside this file holds the same rows for the machine, and `python -m harness.robustness` holds a run to them (`docs/VERIFICATION.md`, "The baselines of the families and the outside files"). The files themselves are never committed: `python -m external` fetches them by the list `sources.json`.
 
-233 parts: 229 imported, 222 meshed (verdicts: pass 170, warn 51, fail 1); 221 as expected, 4 says why, 8 NOT as expected; 8116 s in the jobs
+233 parts: 229 imported, 222 meshed (verdicts: pass 170, warn 52); 222 as expected, 3 says why, 8 NOT as expected; 8087 s in the jobs
 
 ## By source
 
@@ -10,10 +10,10 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49424515910, o
 |---|---|---|---|---|---|---|---|---|
 | nist | nist-ap203-geometry | 11 | 10 | 8 | 1 / 7 / 0 | 8 | 1 | 2 |
 | nist | nist-ap203-pmi | 5 | 5 | 3 | 0 / 3 / 0 | 3 | 0 | 2 |
-| nist | nist-ap242 | 16 | 14 | 11 | 0 / 10 / 1 | 10 | 3 | 3 |
+| nist | nist-ap242 | 16 | 14 | 11 | 0 / 11 / 0 | 11 | 2 | 3 |
 | nist | nist-ap242-faceted | 1 | 0 | 0 | 0 / 0 / 0 | 0 | 0 | 1 |
 | mfcad | mfcad | 200 | 200 | 200 | 169 / 31 / 0 | 200 | 0 | 0 |
-| all |  | 233 | 229 | 222 | 170 / 51 / 1 | 221 | 4 | 8 |
+| all |  | 233 | 229 | 222 | 170 / 52 / 0 | 222 | 3 | 8 |
 
 ## What is held as it is today
 
@@ -25,7 +25,6 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49424515910, o
 | says why | nist | import refused: unit_unreadable | 1 | nist-ftc-07-asme1-rd |
 | says why | nist | mesh refused: mesh_too_large | 1 | nist-stc-07-asme1-ap242-e3 |
 | says why | nist | mesh refused: mesher_failed | 1 | nist-ftc-11-asme1-ap242-e2 |
-| says why | nist | meshed, fail | 1 | nist-stc-10-asme1-ap242-e2 |
 
 ## Every file
 
@@ -63,7 +62,7 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49424515910, o
 | nist-stc-07-asme1-ap242-e3 | as any file | mesh refused: mesh_too_large | 1 / 304 / 865 |  |  |  | 43.9 |  | 61.6 |  | says why |
 | nist-stc-08-asme1-ap242-e3 | as any file | meshed, warn | 1 / 270 / 725 | 477,505 | warn (0 / 38) |  | 19.4 |  | 131.9 |  | as expected |
 | nist-stc-09-asme1-ap242-e3 | as any file | meshed, warn | 1 / 125 / 392 | 294,878 | warn (0 / 3) |  | 15.3 |  | 76.5 |  | as expected |
-| nist-stc-10-asme1-ap242-e2 | as any file | meshed, fail | 1 / 256 / 633 | 612,336 | fail (315 / 149) |  | 21.5 |  | 172.2 |  | says why |
+| nist-stc-10-asme1-ap242-e2 | as any file | meshed, warn | 1 / 256 / 633 | 612,336 | warn (0 / 149) |  | 13.6 |  | 151.8 |  | as expected |
 | mfcad-0-0-0-11-14-23 | as any file | meshed, pass | 1 / 19 / 48 | 28,708 | pass (0 / 0) |  | 4.8 |  | 5.7 |  | as expected |
 | mfcad-0-0-1-2-9-23 | as any file | meshed, pass | 1 / 19 / 51 | 29,392 | pass (0 / 0) |  | 5.1 |  | 6.2 |  | as expected |
 | mfcad-0-0-1-4-12-23 | as any file | meshed, pass | 1 / 18 / 48 | 30,653 | pass (0 / 0) |  | 4.8 |  | 6.5 |  | as expected |
