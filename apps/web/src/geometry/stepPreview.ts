@@ -4,6 +4,7 @@
 // and the facts the upload screen shows, or the reason the file is refused before upload. The
 // server's import stays the authority for faces, the unit and the mesh: nothing here is stored.
 
+import { toSi } from "../units/convert";
 import type { DisplayFace, DisplayMesh } from "../viewer/displayMesh";
 
 /** What occt-import-js's ReadStepFile returns, as far as the preview reads it. */
@@ -37,23 +38,144 @@ export function looksLikeStep(text: string): boolean {
 }
 
 const SI_PREFIX: Record<string, string> = { "": "m", CENTI: "cm", MILLI: "mm" };
-const NAMED: Record<string, string> = { INCH: "in", INCHES: "in", FOOT: "ft", FEET: "ft" };
+/**
+ * Names exporters give a conversion-based length unit, upper case, by the units table's symbol: the
+ * import job's list (worker/clearfea_worker/geometry/step_units.py, M20.48, ADR-287).
+ */
+const NAMES: Record<string, readonly string[]> = {
+  m: ["METRE", "METRES", "METER", "METERS", "M"],
+  cm: ["CENTIMETRE", "CENTIMETRES", "CENTIMETER", "CENTIMETERS", "CM"],
+  mm: ["MILLIMETRE", "MILLIMETRES", "MILLIMETER", "MILLIMETERS", "MM"],
+  in: ["INCH", "INCHES", "IN"],
+  ft: ["FOOT", "FEET", "FT"],
+};
+const NAMED: Record<string, string> = Object.fromEntries(
+  Object.entries(NAMES).flatMap(([symbol, names]) => names.map((name) => [name, symbol])),
+);
+/** The representation items that are a file's bodies: solids and surface models. */
+const BODY_ITEMS = new Set([
+  "MANIFOLD_SOLID_BREP",
+  "BREP_WITH_VOIDS",
+  "FACETED_BREP",
+  "SHELL_BASED_SURFACE_MODEL",
+  "FACE_BASED_SURFACE_MODEL",
+]);
+const STATEMENT = /#(\d+)\s*=\s*([^;]*);/g;
+const CONTEXT_UNITS = /GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)/;
+/** A representation context (a body's representation names one), not a curve's parameter space. */
+const A_CONTEXT = /(?<![A-Za-z0-9_])(?:GEOMETRIC_)?REPRESENTATION_CONTEXT\s*\(/;
+
+/** The entities a right-hand side names, outside its strings ('Context #1' names none). */
+function namedIn(rhs: string): number[] {
+  return [...rhs.replace(/'(?:[^']|'')*'/g, "''").matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
+}
+
+/** Entities of one file by id, each found once when first asked for (a file of many contexts asks
+ * for the same few unit entities again and again); undefined when the file has none. */
+function entities(text: string): (id: number) => string | undefined {
+  const found = new Map<number, string | undefined>();
+  return (id) => {
+    if (!found.has(id)) found.set(id, new RegExp(`(?<![0-9])#${id}\\s*=\\s*([^;]*);`).exec(text)?.[1]);
+    return found.get(id);
+  };
+}
+
+/** Metres per unit of a units table symbol; undefined for one the table lacks. */
+function tableMetres(symbol: string): number | undefined {
+  try {
+    return toSi(1, symbol, "length");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The length unit an entity is, by the table's symbol or as the file writes it; undefined when it is
+ * none. A named unit is known by its symbol only where its factor, read from an SI unit as
+ * OpenCASCADE reads it, is the table's: the import job's rule (step_units._length_unit).
+ */
+function lengthUnit(rhs: string | undefined, entity: (id: number) => string | undefined): string | undefined {
+  if (rhs === undefined || !rhs.includes("LENGTH_UNIT")) return undefined;
+  const si = /SI_UNIT\s*\(\s*(?:\$|\.(\w+)\.)\s*,\s*\.METRE\.\s*\)/.exec(rhs);
+  if (si) return SI_PREFIX[si[1] ?? ""] ?? `${si[1]} metre`;
+  const conversion = /CONVERSION_BASED_UNIT\s*\(\s*'([^']*)'\s*,\s*#(\d+)/.exec(rhs);
+  if (!conversion) return undefined;
+  const name = conversion[1] ?? "";
+  const symbol = NAMED[name.trim().toUpperCase()];
+  const measure = /LENGTH_MEASURE\s*\(\s*([-+0-9.Ee]+)\s*\)\s*,\s*#(\d+)/.exec(entity(Number(conversion[2])) ?? "");
+  const base = measure ? entity(Number(measure[2])) : undefined;
+  const baseSi = base?.includes("LENGTH_UNIT") ? /SI_UNIT\s*\(\s*(?:\$|\.(\w+)\.)\s*,\s*\.METRE\.\s*\)/.exec(base) : null;
+  const baseSymbol = baseSi ? SI_PREFIX[baseSi[1] ?? ""] : undefined;
+  const metres = measure && baseSymbol ? Number(measure[1]) * (tableMetres(baseSymbol) ?? Number.NaN) : Number.NaN;
+  const table = symbol === undefined ? undefined : tableMetres(symbol);
+  return symbol !== undefined && table !== undefined && Math.abs(metres - table) <= 1e-9 * table ? symbol : `'${name}'`;
+}
+
+/**
+ * The units of the contexts the bodies' representations name; where none does, of the contexts any
+ * entity names; empty where no entity names one. The import job's rule (`_units_that_matter`):
+ * OpenCASCADE reads each representation's items in its own context's unit.
+ */
+function unitsThatMatter(text: string, contexts: Map<number, string[]>): Set<string> {
+  const bodies = new Set<number>();
+  // Contexts of no length unit: what a representation in one holds is read in a unit of the
+  // reader's choosing, so no other context tells its unit (step_units._units_that_matter).
+  const unitless = new Set<number>();
+  const statements: [number, string][] = [];
+  for (const match of text.matchAll(STATEMENT)) {
+    const id = Number(match[1]);
+    const rhs = match[2] ?? "";
+    statements.push([id, rhs]);
+    const kind = /^\s*\(?\s*([A-Za-z_][A-Za-z0-9_]*)/.exec(rhs)?.[1] ?? "";
+    if (BODY_ITEMS.has(kind)) bodies.add(id);
+    const bare = rhs.replace(/'(?:[^']|'')*'/g, "''");
+    if (!contexts.has(id) && A_CONTEXT.test(bare) && !rhs.includes("PARAMETRIC_REPRESENTATION_CONTEXT")) unitless.add(id);
+  }
+  const users: number[][] = [];
+  for (const [id, rhs] of statements) {
+    if (contexts.has(id) || unitless.has(id)) continue;
+    const refs = namedIn(rhs);
+    if (refs.some((r) => contexts.has(r) || unitless.has(r))) users.push(refs);
+  }
+  const blind = (refs: number[][]) => refs.some((r) => r.some((c) => unitless.has(c)));
+  const unitsOf = (refs: number[][]) =>
+    new Set(refs.flatMap((r) => r.filter((c) => contexts.has(c)).flatMap((c) => contexts.get(c) ?? [])));
+  const ofBodies = users.filter((refs) => refs.some((r) => bodies.has(r)));
+  if (blind(ofBodies)) return new Set();
+  const units = unitsOf(ofBodies);
+  if (units.size > 0) return units;
+  return blind(users) ? new Set() : unitsOf(users);
+}
 
 /**
  * The length unit the file names, read the way the import job reads it
- * (worker/clearfea_worker/geometry/step_units.py) but more simply: every length unit entity in
- * the file, an SI metre with its prefix or a named conversion-based unit. One unit gives its
- * symbol, none "none", different ones "several"; a unit the table lacks gives its STEP text. For
- * the preview only: the import job's reading is the one the geometry keeps.
+ * (worker/clearfea_worker/geometry/step_units.py) but more simply: the length units its geometric
+ * contexts name, an SI metre with its prefix or a named conversion-based unit (the millimetre, the
+ * inch and the others by their common names), and where they differ those of the contexts the
+ * bodies use (M20.48, ADR-287); a file whose contexts name none, every length unit entity in it.
+ * One unit gives its symbol, none "none", different ones "several"; a unit the table lacks gives
+ * its STEP text. For the preview only: the import job's reading is the one the geometry keeps.
  */
 export function headerUnit(text: string): string {
-  const found = new Set<string>();
-  for (const match of text.matchAll(/#\d+\s*=\s*\(([^;]*LENGTH_UNIT[^;]*)\)\s*;/g)) {
-    const entity = match[1] ?? "";
-    const si = /SI_UNIT\(\s*(?:\$|\.(\w+)\.)\s*,\s*\.METRE\.\s*\)/.exec(entity);
-    const named = /CONVERSION_BASED_UNIT\(\s*'([^']*)'/.exec(entity);
-    if (si) found.add(SI_PREFIX[si[1] ?? ""] ?? `${si[1]} metre`);
-    else if (named) found.add(NAMED[(named[1] ?? "").trim().toUpperCase()] ?? `'${named[1]}'`);
+  const contexts = new Map<number, string[]>();
+  const entity = entities(text);
+  for (const match of text.matchAll(STATEMENT)) {
+    const list = CONTEXT_UNITS.exec(match[2] ?? "");
+    if (!list) continue;
+    const units = namedIn(list[1] ?? "")
+      .map((ref) => lengthUnit(entity(ref), entity))
+      .filter((unit): unit is string => unit !== undefined);
+    if (units.length > 0) contexts.set(Number(match[1]), units);
+  }
+  let found = new Set([...contexts.values()].flat());
+  if (contexts.size === 0) {
+    for (const match of text.matchAll(STATEMENT)) {
+      const unit = lengthUnit(match[2], entity);
+      if (unit !== undefined) found.add(unit);
+    }
+  } else if (found.size > 1) {
+    const matter = unitsThatMatter(text, contexts);
+    if (matter.size > 0) found = matter;
   }
   if (found.size === 0) return "none";
   return found.size === 1 ? ([...found][0] as string) : "several";
