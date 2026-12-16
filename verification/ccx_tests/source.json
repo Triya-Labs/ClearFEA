@@ -1,0 +1,27 @@
+{
+ "comment": "CalculiX's own test decks (SPEC 19.1, Tier D; M24.10, ADR-282): the test archive of the CalculiX version the worker image builds (worker/ccx/build.sh), at its pinned SHA-256, fetched at run time by `python -m ccx_tests fetch` and never committed.",
+ "fixed_on": "2026-12-16",
+ "calculix": "2.21",
+ "page": "http://www.dhondt.de/",
+ "licence": {
+  "name": "GNU General Public License, version 2",
+  "statement": "CalculiX is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation (version 2). The test examples are part of its distribution, and its download page links the text of the GNU General Public License Version 2.",
+  "link": "http://www.dhondt.de/",
+  "read_on": "2026-12-16",
+  "use": "Fetched at run time and run against the solver, as shipped and in a copy whose steps name the equation solver; never committed, published or combined with ClearFEA's code."
+ },
+ "archive": {
+  "name": "ccx_2.21.test.tar.bz2",
+  "address": "https://www.dhondt.de/ccx_2.21.test.tar.bz2",
+  "bytes": 12864846,
+  "sha256": "094a0a2ec324fc6f937a96e932b488f48f31ad8d5d1186cd14437e6dc3e599ea",
+  "folder": "./CalculiX/ccx_2.21/test/"
+ },
+ "decks": 590,
+ "left_out": [
+  "circ10pcent.rfn",
+  "circ10p.rfn",
+  "segmentsmooth.rfn",
+  "segmentsmooth2.rfn"
+ ]
+}
