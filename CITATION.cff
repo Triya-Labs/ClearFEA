@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# How to cite ClearFEA (M24.7, ADR-279). The version is a placeholder until a release writes its tag
+# here: cite the release tag or the commit you used.
+cff-version: 1.2.0
+message: If you use ClearFEA in your work, please cite it as below, with the release or commit you used.
+type: software
+title: ClearFEA
+abstract: An open-source finite element analysis workbench on CalculiX, in the browser.
+authors:
+  - name: The ClearFEA contributors
+license: AGPL-3.0-or-later
+repository-code: https://github.com/Triya-Labs/ClearFEA
+version: unreleased
