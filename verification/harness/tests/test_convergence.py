@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import yaml
+from clearfea_worker.deck.formula import read
 from clearfea_worker.units import to_si
 from numpy.polynomial import legendre
 
@@ -29,6 +30,7 @@ TIER_B = {
     "V-42": "V-42-convection-plate",
     "V-43": "V-43-thick-plate-frequencies",
     "V-44": "V-44-thick-plate-in-plane",
+    "V-45": "V-45-cylinder-taper-sphere",
 }
 
 
@@ -354,3 +356,27 @@ def test_v44_references_are_the_free_plate_in_plane_modes() -> None:
     checked = [c for c in case.checks if c.relative_to is None]
     assert [c.mode for c in checked] == [4, 5, 6]
     assert [c.reference for c in checked] == pytest.approx(theory[3:6], rel=1e-4)
+
+
+def test_v45_formula_is_the_benchmark_field_and_gives_its_temperature_checks() -> None:
+    """LE11's field is T = r + z in °C with r and z in metres; V-45 enters it in °F with x, y and
+    z in millimetres (M21.14, ADR-293), so that the formula's conversions at both ends count."""
+    case = load_case(CASES / TIER_B["V-45"])
+    formula = case.spec["temperatureField"]["formula"]
+    assert (formula["lengthUnit"], formula["unit"]) == ("mm", "°F")
+    field = read(formula["expression"])
+
+    def celsius(x: float, y: float, z: float) -> float:  # x, y, z in mm
+        return to_si(field(x, y, z), "°F", "temperature") - 273.15
+
+    for x, y, z in [(1000, 0, 0), (0, 1400, 0), (707.1, 707.1, 1790), (300, 400, 1234.5)]:
+        assert celsius(x, y, z) == pytest.approx((math.hypot(x, y) + z) / 1000, abs=1e-12)
+    for check in (c for c in case.checks if c.quantity == "temperature"):
+        assert check.box is not None and check.box.lo == check.box.hi  # in metres
+        x, y, z = (1000 * c for c in check.box.lo)
+        assert check.reference == pytest.approx(celsius(x, y, z) + 273.15, abs=5e-5)
+    assert case.spec["stressFreeTemperature"] == {"value": 273.15, "unit": "K"}
+    (material,) = case.spec["materials"]
+    assert to_si(material["youngsModulus"]["value"], "GPa", "pressure") == 210e9
+    assert material["poissonsRatio"] == 0.3
+    assert material["thermalExpansion"] == {"value": 2.3e-4, "unit": "1/°C"}

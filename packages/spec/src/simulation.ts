@@ -304,13 +304,42 @@ export const analysisLoads: Record<AnalysisType, readonly Load["type"][]> = {
   modal: [],
 };
 
+/**
+ * True for a thermal stress analysis whose temperatures are given by a formula (M21.14,
+ * ADR-293): its static step takes each node's temperature from the formula, there is no thermal
+ * step, and it takes no thermal load. Another analysis keeps the field unread.
+ */
+export function temperaturesByFormula(spec: Pick<SimulationSpec, "analysis" | "temperatureField">): boolean {
+  return spec.analysis === "thermal_stress" && (spec.temperatureField ?? null) !== null;
+}
+
+/**
+ * The load types a setup takes: its analysis type's (analysisLoads), without the thermal loads
+ * when a formula gives a thermal stress analysis's temperatures (`byFormula`, which
+ * temperaturesByFormula reads off a spec; M21.14, ADR-293).
+ */
+export function loadsTaken(analysis: AnalysisType, byFormula = false): readonly Load["type"][] {
+  return byFormula && analysis === "thermal_stress" ? structuralLoads : analysisLoads[analysis];
+}
+
 /** True for an analysis that solves temperatures only, with no displacement or stress (M5.1). */
 export function isThermal(spec: Pick<SimulationSpec, "analysis">): boolean {
   return spec.analysis === "steady_thermal";
 }
 
-/** True for an analysis with a thermal step, which solves temperatures (M5.1, M5.4). */
-export function solvesTemperature(spec: Pick<SimulationSpec, "analysis">): boolean {
+/**
+ * True for an analysis with a thermal step, which solves temperatures (M5.1, M5.4); not a thermal
+ * stress analysis whose temperatures are given by a formula (M21.14, ADR-293).
+ */
+export function solvesTemperature(spec: Pick<SimulationSpec, "analysis" | "temperatureField">): boolean {
+  return spec.analysis === "steady_thermal" || (spec.analysis === "thermal_stress" && !temperaturesByFormula(spec));
+}
+
+/**
+ * True for an analysis that knows each node's temperature, solved or given by a formula (M5.5,
+ * M21.14), and so can read a property's table at it.
+ */
+export function knowsTemperatures(spec: Pick<SimulationSpec, "analysis">): boolean {
   return spec.analysis === "steady_thermal" || spec.analysis === "thermal_stress";
 }
 
@@ -355,11 +384,11 @@ export function propertyTable(material: IsotropicMaterial, property: TableProper
 
 /**
  * Whether the analysis uses a material's table in place of its single value: only analyses that
- * solve temperatures know the temperature to read it at (M5.5, ADR-068); a linear static one uses
- * the single value.
+ * know the temperatures, solved or given by a formula, can read it there (M5.5, ADR-068; M21.14);
+ * a linear static one uses the single value.
  */
 export function usesTable(spec: Pick<SimulationSpec, "analysis">, material: IsotropicMaterial, property: TableProperty): boolean {
-  return solvesTemperature(spec) && propertyTable(material, property) !== null;
+  return knowsTemperatures(spec) && propertyTable(material, property) !== null;
 }
 
 /** Whether a material has a property for the analysis: its table where the analysis uses it, else its single value. */
@@ -691,6 +720,13 @@ function unitProblem(
   return null;
 }
 
+/** A unit named without a value (a formula's, M21.14) that is not of its kind, or null. */
+function unitNameProblem(unit: string, kind: keyof typeof kindNames, what: string): string | null {
+  const units = unitsTable.kinds[kind]?.units ?? {};
+  if (Object.hasOwn(units, unit)) return null;
+  return `${what} is "${unit}", which is not ${kindNames[kind]} unit. Use one of: ${Object.keys(units).join(", ")}.`;
+}
+
 /**
  * What is wrong in a mesh's sizing set (M20.4c): units, sizes of zero or less, a preset's setting
  * set by hand, a minimum above the maximum, items listed twice. Missing values are not wrong here.
@@ -976,6 +1012,13 @@ export function simulationSpecProblems(spec: SimulationSpec, topology?: Topology
     "analysis",
     unitProblem(spec.stressFreeTemperature ?? null, "temperature", "The stress-free temperature", false),
   );
+  // The temperature formula's units (M21.14, ADR-293). Its text is checked before a run
+  // (preRunProblems): a formula being typed is not yet whole.
+  const formula = spec.temperatureField?.formula;
+  if (formula !== undefined) {
+    add("analysis", unitNameProblem(formula.lengthUnit, "length", "The length unit of the temperature formula"));
+    add("analysis", unitNameProblem(formula.unit, "temperature", "The unit of the temperature formula"));
+  }
   add("mesh", unitProblem(spec.mesh.size, "length", "The global mesh size", true));
   if (spec.meshes !== undefined) {
     // The named meshes (M15.2): each has an id and a name, and the mesh a run uses is one of them.

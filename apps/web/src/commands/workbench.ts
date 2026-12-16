@@ -12,7 +12,7 @@
 // command the workbench does in a panel of the tree opens that panel (a door), and one it does
 // not do yet is a greyed entry (`greyed.ts`, ADR-178).
 
-import { analysisLoads, loadKinds, supportKinds } from "@clearfea/spec";
+import { loadKinds, loadsTaken, supportKinds } from "@clearfea/spec";
 import {
   Activity,
   Anchor,
@@ -230,8 +230,9 @@ function loadTarget(type: LoadType): string {
 /** Supports belong to the analyses with a static step and to a modal one. */
 const takesSupports = (analysis: WorkbenchContext["analysis"]) => analysis !== null && analysis !== "steady_thermal";
 
-/** Whether the analysis takes a load of this type. */
-const takesLoad = (analysis: WorkbenchContext["analysis"], type: LoadType) => analysis !== null && analysisLoads[analysis].includes(type);
+/** Whether the analysis takes a load of this type: no thermal load while a formula gives the temperatures (M21.14). */
+const takesLoad = ({ analysis, temperaturesByFormula = false }: WorkbenchContext, type: LoadType) =>
+  analysis !== null && loadsTaken(analysis, temperaturesByFormula).includes(type);
 
 const support = (type: SupportType): WorkbenchCommand =>
   command({
@@ -258,7 +259,7 @@ const load = (type: LoadType): WorkbenchCommand =>
     tab: "Loads",
     group: LOAD_GROUPS[type],
     // Offered when the analysis type takes the load.
-    state: ({ open, analysis }) => ({ hidden: !takesLoad(analysis, type), disabled: !open }),
+    state: (context) => ({ hidden: !takesLoad(context, type), disabled: !context.open }),
     run: (context) => context.onAddLoad(type),
   });
 
@@ -266,7 +267,7 @@ const load = (type: LoadType): WorkbenchCommand =>
  * takes the built loads of its group (here, the load named), so that a tab never shows greyed
  * commands for what its note says the analysis does not take. */
 const withSupports = ({ analysis }: WorkbenchContext): CommandState => ({ hidden: !takesSupports(analysis) });
-const withLoad = (type: LoadType) => ({ analysis }: WorkbenchContext): CommandState => ({ hidden: !takesLoad(analysis, type) });
+const withLoad = (type: LoadType) => (context: WorkbenchContext): CommandState => ({ hidden: !takesLoad(context, type) });
 
 const importStep = command({
   id: "geometry.import",

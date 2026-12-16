@@ -87,7 +87,14 @@ from .loads.heat import (
     heat_generation,
     radiations,
 )
-from .loads.thermal import expansions, stress_free_temperature, temperature_change
+from .loads.thermal import (
+    FieldTemperatures,
+    by_formula,
+    expansions,
+    field_temperatures,
+    stress_free_temperature,
+    temperature_change,
+)
 from .loads.tie import Equation, Tie, body_groups, ties
 from .materials import Property, Table, expansion_reference, poisson, positive, rows, table
 
@@ -781,7 +788,8 @@ def generate_deck(
 ) -> str:
     """CalculiX input for the analysis of ``spec`` on ``mesh``: linear static, steady-state
     thermal (M5.1), thermal stress (M5.4): a heat transfer step, then a static step on the
-    temperatures it solved, or modal (M6.1): a frequency step on the supported bodies.
+    temperatures it solved, or since M21.14 (ADR-293) a static step alone on the temperatures a
+    formula gives, or modal (M6.1): a frequency step on the supported bodies.
 
     The step lines (``*STATIC``, ``*HEAT TRANSFER`` or ``*FREQUENCY``) name the spec's
     equation solver (ADR-063); ``solver``, a CalculiX name from SOLVERS, replaces it for the
@@ -834,6 +842,10 @@ def _step_parts(
         reference = stress_free_temperature(spec)
         static = _static_parts(spec, mesh, solver)
         bodies = _materials(spec, mesh)
+        if by_formula(spec):
+            # Temperatures given by a formula (M21.14, ADR-293): the static step alone, its
+            # nodes starting at the stress-free temperature and ending at the formula's.
+            return spec, mesh, bodies, [static], full
         heat = _heat_parts(spec, mesh, bodies, solver, initial=reference)
         return spec, mesh, bodies, [heat, static], full
     if spec.analysis == "modal":
@@ -861,11 +873,14 @@ def _step_parts(
 def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts:
     """The linear static step and its model data (supports, springs, bonds, elastic
     materials). In a thermal stress analysis (M5.4) it follows the heat transfer step, takes
-    its temperatures, and has no temperature change of its own. In a modal analysis (M6.1,
+    its temperatures, and has no temperature change of its own; with temperatures given by a
+    formula (M21.14, ADR-293) it is the only step, takes every node's temperature from the
+    formula under *TEMPERATURE, and refuses thermal loads. In a modal analysis (M6.1,
     ADR-070) the step is a frequency step instead, on the same model data with each material's
     density for the mass, no loads, and supports that need not hold every rigid-body motion: a
     free body has rigid-body modes at or near zero."""
     thermal_stress = spec.analysis == "thermal_stress"
+    formula = by_formula(spec)
     modal = spec.analysis == "modal"
     if modal:
         if spec.loads:
@@ -888,9 +903,15 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
                     "it finds vibrations about the held position. Set its components to 0 or free."
                 )
     thermal_loads = [x for x in spec.loads if isinstance(x, _THERMAL_LOADS)]
-    if thermal_loads and not thermal_stress:
+    if thermal_loads and (formula or not thermal_stress):
         kind = {FixedTemperatureLoad: "Fixed temperature", HeatGenerationLoad: "Heat generation"}
         what = (kind | FACE_LOAD_KINDS)[type(thermal_loads[0])]
+        if formula:
+            raise DeckError(
+                f'{what} "{thermal_loads[0].name}" has no effect while the temperatures are '
+                "given by a formula, which replaces the thermal step. Delete it, or let the "
+                "thermal step solve the temperatures under Analysis."
+            )
         raise DeckError(
             f'{what} "{thermal_loads[0].name}" has no effect in a linear static analysis. '
             "Delete it, or set the analysis type to steady-state thermal."
@@ -898,9 +919,10 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
     if thermal_stress:
         changes = [x for x in spec.loads if isinstance(x, TemperatureLoad)]
         if changes:
+            source = "a formula" if formula else "its thermal step"
             raise DeckError(
                 f'Temperature change "{changes[0].name}" has no effect in a thermal stress '
-                "analysis, whose temperatures come from its thermal step. Delete it, or set the "
+                f"analysis, whose temperatures come from {source}. Delete it, or set the "
                 "analysis type to linear static."
             )
     if not spec.supports and not modal:
@@ -927,6 +949,11 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
         alpha = {} if thermal is None else expansions(spec, mesh)
 
     _check_nodes(mesh)
+    field: FieldTemperatures | None = None
+    stress_free = 0.0
+    if formula:
+        stress_free = stress_free_temperature(spec)
+        field = field_temperatures(spec, mesh)
     fitted = cylinders(spec, mesh)  # each face's cylinder, fitted once a deck (ADR-291)
     held = holds(spec, mesh, fitted)
     springs = _elastic_springs(spec, mesh)
@@ -1229,12 +1256,31 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
                 + f"{_number(w.value)} {w.unit} = {_number(r.omega)} rad/s about the axis through"
             )
             out.append(f"** ({_vector(r.point)}) m along ({_vector(r.axis)})")
+    if field is not None:
+        f = spec.temperature_field
+        assert f is not None and spec.stress_free_temperature is not None
+        # CalculiX reads 132 characters of a line, and a formula may be 500: wrapped as a
+        # Warning is.
+        note = (
+            f"Temperatures by formula: T(x, y, z) = {_label(f.formula.expression)} "
+            f"({f.formula.unit}, x, y and z in {f.formula.length_unit}, global axes), each "
+            f"node's from its position, {_number(field.lowest)} K to {_number(field.highest)} K; "
+            "every node starts at the stress-free temperature "
+            f"{_number(spec.stress_free_temperature.value)} {spec.stress_free_temperature.unit} "
+            f"= {_number(stress_free)} K"
+        )
+        out.extend(f"** {line}" for line in textwrap.wrap(note, 90))
     cloads = force_loads(spec, mesh)
     # Pressures on the same element face add up (linear analysis), so each face gets one line.
     pressure = element_face_pressures(spec, mesh)
     if thermal is not None:
         parts.prelude.append("*INITIAL CONDITIONS, TYPE=TEMPERATURE")
         parts.prelude.append("NALL, 0.0")
+    if field is not None:
+        # The thermal strain is the expansion times each node's temperature minus its initial
+        # one, the stress-free temperature, as after a thermal step (ADR-067).
+        parts.prelude.append("*INITIAL CONDITIONS, TYPE=TEMPERATURE")
+        parts.prelude.append(f"NALL, {_number(stress_free)}")
 
     out = parts.step
     out.append("*STEP")
@@ -1243,7 +1289,7 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
         _frequency_step(out, spec, support_sets, groups, spec.modes, solver)
         return parts
     out.append(f"*STATIC, SOLVER={solver}")
-    if thermal_stress:
+    if thermal_stress and not formula:
         # After a heat transfer step CalculiX treats the static step as nonlinear and warns
         # unless its increments are given; it is linear, so one increment of the whole step.
         out.append("1.0, 1.0, 1.0, 1.0")
@@ -1286,8 +1332,13 @@ def _static_parts(spec: SimulationSpec, mesh: VolumeMesh, solver: str) -> _Parts
     if thermal is not None:
         out.append("*TEMPERATURE")
         out.append(f"NALL, {_number(thermal[1])}")
+    if field is not None:
+        # Each node's temperature, in kelvin; the step's temperatures are written to the result
+        # file (NT), so that the run shows the field the solver took.
+        out.append("*TEMPERATURE")
+        out.extend(f"{n + 1}, {_number(t)}" for n, t in enumerate(field.kelvin))
     out.append("*NODE FILE")
-    out.append("U")
+    out.append("U" if field is None else "U, NT")
     # Stress and total strain (elastic plus thermal), both extrapolated to the nodes (ADR-050).
     out.append("*EL FILE")
     out.append("S, E")

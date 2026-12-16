@@ -436,9 +436,11 @@ def run_case(
 
     # Automatic checks on every case (docs/VERIFICATION.md): the force balance of a structural
     # run, the heat balance of a steady-state thermal one (M5.3), both for a thermal stress run
-    # (M5.4), whose thermal loads apply no force.
+    # (M5.4), whose thermal loads apply no force, unless a formula gives its temperatures
+    # (M21.14, ADR-293): then no heat is solved, so there is none to balance.
     # A modal run (M6.1) has no loads to balance; it must find every mode it was asked for.
-    if spec["analysis"] in ("steady_thermal", "thermal_stress"):
+    by_formula = spec["analysis"] == "thermal_stress" and spec.get("temperatureField") is not None
+    if spec["analysis"] in ("steady_thermal", "thermal_stress") and not by_formula:
         heat_balance_rows(outcome, spec, surface, run)
     if spec["analysis"] in ("linear_static", "thermal_stress"):
         balance_rows(outcome, spec, surface, run)

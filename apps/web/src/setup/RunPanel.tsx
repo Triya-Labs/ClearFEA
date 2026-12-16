@@ -70,6 +70,7 @@ import {
   stopLimitSeconds,
   supportEdges,
   systemUnit,
+  temperaturesByFormula,
   type ViewLegend,
 } from "@clearfea/spec";
 import { Fragment, useEffect, useState } from "react";
@@ -784,7 +785,18 @@ function ThermalFigures({
           </dd>
         </>
       )}
-      {heatFlux === undefined || heatFlows === undefined || heatBalance === undefined ? (
+      {temperaturesByFormula(spec) && spec.temperatureField ? (
+        // No heat is solved where a formula gives the temperatures (M21.14, ADR-293).
+        <>
+          <dt>Temperatures</dt>
+          <dd>
+            Given by the formula <code>T(x, y, z) = {spec.temperatureField.formula.expression}</code>{" "}
+            <span className="field-hint">
+              ({spec.temperatureField.formula.unit}; x, y and z in {spec.temperatureField.formula.lengthUnit}, global axes); no heat is solved, so there are no heat flows.
+            </span>
+          </dd>
+        </>
+      ) : heatFlux === undefined || heatFlows === undefined || heatBalance === undefined ? (
         <>
           <dt>Heat flows</dt>
           <dd className="field-hint">Run again to see the heat flux, each load's heat flow and the heat balance.</dd>
@@ -1392,7 +1404,8 @@ export function RunPanel({
   const solving = run.status === "solving";
   const result = run.status === "succeeded" ? run.result : null;
   // A steady-state thermal run (M5.1) has temperatures only; a thermal stress run (M5.4) has
-  // the structural results and the temperatures and heat flows of its thermal step.
+  // the structural results and the temperatures and heat flows of its thermal step, or the
+  // temperatures a formula gave (M21.14).
   const thermal = isThermalRun(run);
   const thermalStress = isThermalStressRun(run);
   // A modal run (M6.1) has its natural frequencies and, since M6.2, its mode shapes.

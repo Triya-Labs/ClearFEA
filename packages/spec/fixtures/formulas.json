@@ -1,0 +1,601 @@
+{
+ "values": [
+  {
+   "expression": "sqrt(x^2 + y^2) + z",
+   "at": [
+    1,
+    0,
+    0
+   ],
+   "value": 1.0
+  },
+  {
+   "expression": "sqrt(x^2 + y^2) + z",
+   "at": [
+    0.7071,
+    0,
+    1.79
+   ],
+   "value": 2.4971
+  },
+  {
+   "expression": "SQRT(X**2 + Y**2) + Z",
+   "at": [
+    3,
+    4,
+    0.5
+   ],
+   "value": 5.5
+  },
+  {
+   "expression": "32 + 1.8 * (sqrt(x^2 + y^2) + z) / 1000",
+   "at": [
+    1000,
+    0,
+    0
+   ],
+   "value": 33.8
+  },
+  {
+   "expression": "-x^2",
+   "at": [
+    3,
+    0,
+    0
+   ],
+   "value": -9.0
+  },
+  {
+   "expression": "2^3^2",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 512.0
+  },
+  {
+   "expression": "2^-1",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 0.5
+  },
+  {
+   "expression": "2 ** -3 ** 2",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 0.001953125
+  },
+  {
+   "expression": "(-2)^2",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 4.0
+  },
+  {
+   "expression": "-2^2",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": -4.0
+  },
+  {
+   "expression": "+x - -y",
+   "at": [
+    1,
+    2,
+    3
+   ],
+   "value": 3.0
+  },
+  {
+   "expression": "10 - 4 - 3",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 3.0
+  },
+  {
+   "expression": "24 / 4 / 3",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 2.0
+  },
+  {
+   "expression": "2 * 3 + 4 * 5",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 26.0
+  },
+  {
+   "expression": "2 * (3 + 4) * 5",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 70.0
+  },
+  {
+   "expression": "1.5e2 + .5 + 2. + 1E-3",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 152.501
+  },
+  {
+   "expression": "pi",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 3.141592653589793
+  },
+  {
+   "expression": "PI * x",
+   "at": [
+    2,
+    0,
+    0
+   ],
+   "value": 6.283185307179586
+  },
+  {
+   "expression": "abs(x - y)",
+   "at": [
+    1,
+    5,
+    0
+   ],
+   "value": 4.0
+  },
+  {
+   "expression": "exp(1) + ln(x) + log10(y)",
+   "at": [
+    2,
+    1000,
+    0
+   ],
+   "value": 6.41142900901899
+  },
+  {
+   "expression": "sin(x) + cos(y) + tan(z)",
+   "at": [
+    0.5,
+    0.25,
+    0.125
+   ],
+   "value": 1.5739930968899787
+  },
+  {
+   "expression": "asin(x) + acos(y) + atan(z)",
+   "at": [
+    0.5,
+    0.25,
+    4
+   ],
+   "value": 3.1675325109191492
+  },
+  {
+   "expression": "atan2(y, x)",
+   "at": [
+    -1,
+    1,
+    0
+   ],
+   "value": 2.356194490192345
+  },
+  {
+   "expression": "sinh(x) + cosh(y) + tanh(z)",
+   "at": [
+    0.5,
+    -0.25,
+    2
+   ],
+   "value": 2.5165359854491376
+  },
+  {
+   "expression": "min(x, y, z) + max(x, y)",
+   "at": [
+    3,
+    -1,
+    2
+   ],
+   "value": 2.0
+  },
+  {
+   "expression": "min(1, 2)",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 1.0
+  },
+  {
+   "expression": "20 + 100 * z",
+   "at": [
+    0,
+    0,
+    0.25
+   ],
+   "value": 45.0
+  },
+  {
+   "expression": "x*y*z",
+   "at": [
+    2,
+    3,
+    4
+   ],
+   "value": 24.0
+  },
+  {
+   "expression": "sqrt(2)",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 1.4142135623730951
+  },
+  {
+   "expression": "2^0.5",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 1.4142135623730951
+  },
+  {
+   "expression": "(((x)))",
+   "at": [
+    7,
+    0,
+    0
+   ],
+   "value": 7.0
+  },
+  {
+   "expression": "  x\t+\ny ",
+   "at": [
+    1,
+    2,
+    0
+   ],
+   "value": 3.0
+  },
+  {
+   "expression": "0^0",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "value": 1.0
+  }
+ ],
+ "refused": [
+  {
+   "expression": "",
+   "kind": "empty",
+   "message": "The formula is empty."
+  },
+  {
+   "expression": "   ",
+   "kind": "empty",
+   "message": "The formula is empty."
+  },
+  {
+   "expression": "x +",
+   "kind": "syntax",
+   "message": "The formula ends where a number, x, y, z or \"(\" is expected."
+  },
+  {
+   "expression": "2x",
+   "kind": "syntax",
+   "message": "Expected an operator before \"x\" at character 2. Write * for a product."
+  },
+  {
+   "expression": "x(y)",
+   "kind": "syntax",
+   "message": "Expected an operator before \"(\" at character 2. Write * for a product."
+  },
+  {
+   "expression": "(x + 1",
+   "kind": "syntax",
+   "message": "A \")\" is missing for the \"(\" at character 1."
+  },
+  {
+   "expression": "x + 1)",
+   "kind": "syntax",
+   "message": "Unexpected \")\" at character 6: it closes no \"(\"."
+  },
+  {
+   "expression": "foo + 1",
+   "kind": "unknown_name",
+   "message": "Unknown name \"foo\" at character 1. Use x, y, z, pi and the functions sqrt, abs, exp, ln, log10, sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, min and max."
+  },
+  {
+   "expression": "log(x)",
+   "kind": "unknown_name",
+   "message": "Unknown name \"log\" at character 1. Write ln(...) for the natural logarithm, or log10(...) for base 10."
+  },
+  {
+   "expression": "e^x",
+   "kind": "unknown_name",
+   "message": "Unknown name \"e\" at character 1. Write exp(...) for e to a power."
+  },
+  {
+   "expression": "sqrt",
+   "kind": "syntax",
+   "message": "sqrt at character 1 is a function: write sqrt(...)."
+  },
+  {
+   "expression": "sqrt()",
+   "kind": "syntax",
+   "message": "Expected a number, x, y, z or \"(\" at character 6, not \")\"."
+  },
+  {
+   "expression": "sqrt(1, 2)",
+   "kind": "arguments",
+   "message": "sqrt at character 1 takes 1 argument, not 2."
+  },
+  {
+   "expression": "atan2(1)",
+   "kind": "arguments",
+   "message": "atan2 at character 1 takes 2 arguments, not 1."
+  },
+  {
+   "expression": "min(1)",
+   "kind": "arguments",
+   "message": "min at character 1 takes 2 or more arguments, not 1."
+  },
+  {
+   "expression": "pi(2)",
+   "kind": "syntax",
+   "message": "Expected an operator before \"(\" at character 3. Write * for a product."
+  },
+  {
+   "expression": "x # 2",
+   "kind": "syntax",
+   "message": "Unexpected \"#\" at character 3."
+  },
+  {
+   "expression": "x × 2",
+   "kind": "syntax",
+   "message": "Unexpected \"×\" at character 3."
+  },
+  {
+   "expression": "x + 1",
+   "kind": "syntax",
+   "message": "Unexpected \" \" at character 2."
+  },
+  {
+   "expression": "٣ + x",
+   "kind": "syntax",
+   "message": "Unexpected \"٣\" at character 1."
+  },
+  {
+   "expression": "x + 𝑥",
+   "kind": "syntax",
+   "message": "Unexpected \"𝑥\" at character 5."
+  },
+  {
+   "expression": "x                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  𝑥",
+   "kind": "syntax",
+   "message": "Unexpected \"𝑥\" at character 500."
+  },
+  {
+   "expression": "1e999",
+   "kind": "number",
+   "message": "The number \"1e999\" at character 1 is too large."
+  },
+  {
+   "expression": "x ++ * 2",
+   "kind": "syntax",
+   "message": "Expected a number, x, y, z or \"(\" at character 6, not \"*\"."
+  },
+  {
+   "expression": "x,y",
+   "kind": "syntax",
+   "message": "Unexpected \",\" at character 2."
+  },
+  {
+   "expression": "3 * (",
+   "kind": "syntax",
+   "message": "The formula ends where a number, x, y, z or \"(\" is expected."
+  },
+  {
+   "expression": "*x",
+   "kind": "syntax",
+   "message": "Expected a number, x, y, z or \"(\" at character 1, not \"*\"."
+  },
+  {
+   "expression": "sin x",
+   "kind": "syntax",
+   "message": "sin at character 1 is a function: write sin(...)."
+  },
+  {
+   "expression": "1..2",
+   "kind": "syntax",
+   "message": "Expected an operator before \".2\" at character 3. Write * for a product."
+  },
+  {
+   "expression": "x ^",
+   "kind": "syntax",
+   "message": "The formula ends where a number, x, y, z or \"(\" is expected."
+  },
+  {
+   "expression": "x+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1",
+   "kind": "too_long",
+   "message": "The formula is 501 characters long; the most is 500."
+  },
+  {
+   "expression": "((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((x))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+   "kind": "too_deep",
+   "message": "The formula nests more than 50 levels deep at character 51."
+  },
+  {
+   "expression": "------------------------------------------------------------x",
+   "kind": "too_deep",
+   "message": "The formula nests more than 50 levels deep at character 51."
+  },
+  {
+   "expression": "2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2^2",
+   "kind": "too_deep",
+   "message": "The formula nests more than 50 levels deep at character 101."
+  }
+ ],
+ "notFinite": [
+  {
+   "expression": "sqrt(x)",
+   "at": [
+    -1,
+    0,
+    0
+   ],
+   "message": "sqrt gives no finite number there."
+  },
+  {
+   "expression": "ln(x)",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "message": "ln gives no finite number there."
+  },
+  {
+   "expression": "log10(x)",
+   "at": [
+    -2,
+    0,
+    0
+   ],
+   "message": "log10 gives no finite number there."
+  },
+  {
+   "expression": "1 / x",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "message": "\"/\" gives no finite number there."
+  },
+  {
+   "expression": "x ^ 0.5",
+   "at": [
+    -8,
+    0,
+    0
+   ],
+   "message": "\"^\" gives no finite number there."
+  },
+  {
+   "expression": "0 ^ -1",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "message": "\"^\" gives no finite number there."
+  },
+  {
+   "expression": "exp(x)",
+   "at": [
+    1000,
+    0,
+    0
+   ],
+   "message": "exp gives no finite number there."
+  },
+  {
+   "expression": "x * 1e308 * 10",
+   "at": [
+    1,
+    0,
+    0
+   ],
+   "message": "\"*\" gives no finite number there."
+  },
+  {
+   "expression": "asin(x)",
+   "at": [
+    2,
+    0,
+    0
+   ],
+   "message": "asin gives no finite number there."
+  },
+  {
+   "expression": "acos(x)",
+   "at": [
+    -1.5,
+    0,
+    0
+   ],
+   "message": "acos gives no finite number there."
+  },
+  {
+   "expression": "cosh(x)",
+   "at": [
+    1000,
+    0,
+    0
+   ],
+   "message": "cosh gives no finite number there."
+  },
+  {
+   "expression": "1 / (1 / x)",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "message": "\"/\" gives no finite number there."
+  },
+  {
+   "expression": "1e308 + 1e308",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "message": "\"+\" gives no finite number there."
+  },
+  {
+   "expression": "10 ^ 400",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "message": "\"^\" gives no finite number there."
+  }
+ ]
+}

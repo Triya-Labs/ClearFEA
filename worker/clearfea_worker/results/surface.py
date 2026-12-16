@@ -178,7 +178,8 @@ def node_fields(fields: NodalFields | ThermalFields | ModalFields) -> list[Surfa
     """Every result field at every node of the mesh, in the order of result-fields.md: what
     nodes.bin holds for cut planes (M3.4, ADR-053). A thermal run has the temperature only
     (M5.1) and its heat flux (M5.3); a thermal stress run has both the structural fields and
-    those two after them (M5.4). A modal run has one field per mode, ``mode1``, ``mode2`` …,
+    those two after them (M5.4), or the temperature alone after them where a formula gave the
+    temperatures (M21.14). A modal run has one field per mode, ``mode1``, ``mode2`` …,
     its shape scaled to a largest displacement of 1 (M6.2, ADR-071)."""
     if isinstance(fields, ModalFields):
         return [
@@ -202,10 +203,11 @@ def node_fields(fields: NodalFields | ThermalFields | ModalFields) -> list[Surfa
 
 
 def _thermal_fields(fields: ThermalFields) -> list[SurfaceField]:
-    return [
-        SurfaceField("temperature", "temperature", 1, array("f", fields.temperature)),
-        SurfaceField("heatFlux", "heatFlux", 3, array("f", fields.heat_flux)),
-    ]
+    # A thermal stress run whose temperatures a formula gave has no heat flux (M21.14).
+    temperature = SurfaceField("temperature", "temperature", 1, array("f", fields.temperature))
+    if fields.heat_flux is None:
+        return [temperature]
+    return [temperature, SurfaceField("heatFlux", "heatFlux", 3, array("f", fields.heat_flux))]
 
 
 def surface_fields(surface: Surface, fields: list[SurfaceField]) -> list[SurfaceField]:

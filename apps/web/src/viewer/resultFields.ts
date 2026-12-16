@@ -14,6 +14,7 @@ import {
   ResultQuantityValues,
   type RunView,
   systemAxes,
+  temperaturesByFormula,
   type ViewLegend,
 } from "@clearfea/spec";
 import { toSi } from "../units/convert";
@@ -254,7 +255,8 @@ export function isThermalRun(run: Pick<RunView, "spec" | "result">): boolean {
 
 /**
  * True for a run of a thermal stress analysis (M5.4, ADR-067): the structural results of its
- * static step and the temperatures and heat fluxes of its thermal step.
+ * static step and the temperatures and heat fluxes of its thermal step, or, with its temperatures
+ * given by a formula (M21.14, ADR-293), the temperatures the static step took and no heat flux.
  */
 export function isThermalStressRun(run: Pick<RunView, "spec">): boolean {
   return run.spec.analysis === "thermal_stress";
@@ -268,12 +270,14 @@ export function isModalRun(run: Pick<RunView, "spec">): boolean {
 
 /** The quantities a run has fields for, in menu order: the temperature and heat flux for a
  * thermal run (a thermal run solved before M5.3 has no heat flux; the view says so), and both
- * the structural and those for a thermal stress run (M5.4); the mode shape for a modal run
- * (M6.2). */
+ * the structural and those for a thermal stress run (M5.4), without the heat flux when a formula
+ * gave its temperatures (M21.14); the mode shape for a modal run (M6.2). */
 export function runQuantities(run: Pick<RunView, "spec" | "result">): Quantity[] {
   if (isModalRun(run)) return ["modeShape"];
   const all = (Object.keys(QUANTITIES) as Quantity[]).filter((q) => q !== "modeShape");
-  if (isThermalStressRun(run)) return all;
+  if (isThermalStressRun(run)) {
+    return temperaturesByFormula(run.spec) ? all.filter((q) => q === "temperature" || !THERMAL_QUANTITIES.includes(q)) : all;
+  }
   return isThermalRun(run) ? [...THERMAL_QUANTITIES] : all.filter((q) => !THERMAL_QUANTITIES.includes(q));
 }
 

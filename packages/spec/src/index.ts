@@ -12,6 +12,7 @@ export {
   meshWarningsNeedAcknowledgement,
   movesByDisplacement,
   preRunProblems,
+  temperatureFormulaProblems,
   thermalBodyMessages,
   unheldBodyMessages,
   WARNED_BODY_SHARE_ACKNOWLEDGED,
@@ -68,6 +69,9 @@ export {
   simulationSpecProblems,
   solvesStress,
   solvesTemperature,
+  temperaturesByFormula,
+  loadsTaken,
+  knowsTemperatures,
   specBonds,
   bondCandidates,
   chosenTwice,
@@ -204,3 +208,14 @@ export {
   withoutSelection,
   withSelections,
 } from "./selections";
+export {
+  FORMULA_MAX_DEPTH,
+  FORMULA_MAX_LENGTH,
+  FormulaError,
+  type FormulaErrorKind,
+  type FormulaNode,
+  formulaProblem,
+  type ParsedFormula,
+  parseFormula,
+  readFormula,
+} from "./formula";

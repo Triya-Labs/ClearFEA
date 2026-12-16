@@ -59,7 +59,7 @@ Edge tags from the geometry's topology.json (M2.8). A fixed support or a prescri
 
 type AnalysisType = Literal["linear_static", "steady_thermal", "thermal_stress", "modal"]
 """
-linear_static: small-displacement linear elastic static analysis, one load step. steady_thermal: steady-state heat conduction, one step (M5.1, ADR-064), with convection and radiation from faces (M5.2); it solves temperatures only, so it uses thermal loads and no supports. thermal_stress: a steady-state thermal step followed by a linear static step on the temperatures it solved, in one deck (M5.4, ADR-067); it uses supports, the structural loads other than a uniform temperature change, and the thermal loads, and needs the spec's stressFreeTemperature. modal: the natural frequencies of the bodies as they are held, one *FREQUENCY step (M6.1, ADR-070); it uses supports and no loads, and needs the spec's modes; bodies no support holds have rigid-body modes at or near zero.
+linear_static: small-displacement linear elastic static analysis, one load step. steady_thermal: steady-state heat conduction, one step (M5.1, ADR-064), with convection and radiation from faces (M5.2); it solves temperatures only, so it uses thermal loads and no supports. thermal_stress: a steady-state thermal step followed by a linear static step on the temperatures it solved, in one deck (M5.4, ADR-067); it uses supports, the structural loads other than a uniform temperature change, and the thermal loads, and needs the spec's stressFreeTemperature. With the spec's temperatureField (M21.14, ADR-293) its static step takes the temperatures that field gives instead, there is no thermal step, and it takes no thermal load. modal: the natural frequencies of the bodies as they are held, one *FREQUENCY step (M6.1, ADR-070); it uses supports and no loads, and needs the spec's modes; bodies no support holds have rigid-body modes at or near zero.
 """
 
 
@@ -390,6 +390,33 @@ class PressureLoad(BaseModel):
     """
     A pressure quantity; null until entered.
     """
+
+
+class Formula(BaseModel):
+    """
+    A value given by a formula in the position x, y, z (M21.14, ADR-293), as the user typed it: the expression, the length unit x, y and z are in, and the unit of the value it gives, a symbol from packages/spec/units.json of the kind the field that holds the formula names. The expression is evaluated at the undeformed position of each node, in global axes, with the grammar of packages/spec/src/formula.ts and worker/clearfea_worker/deck/formula.py (numbers, x, y, z, pi, + - * / and ^ or ** for a power, parentheses, and the functions sqrt, abs, exp, ln, log10, sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, min and max; angles in radians; names in either case); empty until entered. Every value it takes on the way must be a finite number.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    expression: Annotated[str, Field(max_length=500)]
+    length_unit: Annotated[str, Field(alias="lengthUnit", max_length=20, min_length=1)]
+    unit: Annotated[str, Field(max_length=20, min_length=1)]
+
+
+class TemperatureField(BaseModel):
+    """
+    The temperatures the static step of a thermal stress analysis takes in place of its thermal step's (M21.14, ADR-293): a formula T(x, y, z) whose unit is an absolute temperature unit (with its offset: 20 °C is 293.15 K), evaluated at every node. The thermal strain is the thermal expansion times this temperature minus the stress-free one, and a property given against temperature is read at it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    type: Literal["formula"]
+    formula: Formula
 
 
 class TemperatureLoad(BaseModel):
@@ -2414,6 +2441,10 @@ class SimulationSpec(BaseModel):
     solver: Solver | None = None
     """
     The equation solver (ADR-063). Absent in specs saved before ADR-063, which means pastix. A run's frozen spec always names it, except for runs made before ADR-063, which were solved with spooles.
+    """
+    temperature_field: Annotated[TemperatureField | None, Field(alias="temperatureField")] = None
+    """
+    Where the static step of a thermal stress analysis takes its temperatures (M21.14, ADR-293): absent or null, from its thermal step, which solves them from the thermal loads, as before; a TemperatureField, from a formula, with no thermal step and no thermal load. Read only by a thermal stress analysis.
     """
     stress_free_temperature: Annotated[Quantity | None, Field(alias="stressFreeTemperature")] = None
     """

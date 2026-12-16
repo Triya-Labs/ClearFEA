@@ -5,7 +5,15 @@
 // `QuantityField`. Each field given a `help` topic carries its help link (SPEC 13.7, M19.12b);
 // what a field reports is the panel's draft until Enter saves it (ADR-204).
 
-import type { BodyAssignment, SavedSelection, SelectionEntity, SimulationSpec } from "@clearfea/spec";
+import {
+  type BodyAssignment,
+  FORMULA_MAX_LENGTH,
+  formulaProblem,
+  type SavedSelection,
+  type SelectionEntity,
+  type SimulationSpec,
+  unitsTable,
+} from "@clearfea/spec";
 import { type ComponentProps, type ReactElement, useId, useState } from "react";
 import { QuantityInput } from "../units/QuantityInput";
 import { type HelpTopic, WithHelp } from "./help";
@@ -155,6 +163,88 @@ export function TextField({
         }}
       />
       {empty && <span className="field-problem">Enter a name.</span>}
+    </div>,
+  );
+}
+
+/**
+ * A formula in x, y and z (M21.14, ADR-293). Every change is reported, readable or not, so the
+ * setup keeps what was typed; what does not read is shown under the field in the words of the
+ * deck generator's reader (packages/spec's formula.ts), and the run is refused until it reads.
+ */
+export function FormulaField({
+  label,
+  value,
+  onChange,
+  hint,
+  help,
+}: {
+  help?: HelpTopic;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  hint?: string;
+}) {
+  const [text, setText] = useState(value);
+  const empty = /^[ \t\n\r]*$/.test(text);
+  const problem = empty ? "Enter the formula, for example 20 + 0.5 * z." : formulaProblem(text);
+  const id = useId();
+  return helped(
+    help,
+    label,
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        className="formula-input"
+        value={text}
+        maxLength={FORMULA_MAX_LENGTH}
+        spellCheck={false}
+        autoComplete="off"
+        aria-invalid={problem !== null}
+        aria-describedby={`${id}-note`}
+        onChange={(event) => {
+          setText(event.target.value);
+          onChange(event.target.value);
+        }}
+      />
+      <span id={`${id}-note`} className={problem === null ? "field-hint" : "field-problem"}>
+        {problem ?? hint}
+      </span>
+    </div>,
+  );
+}
+
+/** A unit of a kind named on its own, without a value (a formula's units, M21.14). */
+export function UnitField({
+  label,
+  kind,
+  value,
+  onChange,
+  help,
+}: {
+  help?: HelpTopic;
+  label: string;
+  kind: string;
+  value: string;
+  onChange: (unit: string) => void;
+}) {
+  const units = Object.keys(unitsTable.kinds[kind]?.units ?? {});
+  const id = useId();
+  return helped(
+    help,
+    label,
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
+        {/* A stored unit the table does not list stays visible, so the error mark can name it. */}
+        {!units.includes(value) && <option value={value}>{value}</option>}
+        {units.map((u) => (
+          <option key={u} value={u}>
+            {u}
+          </option>
+        ))}
+      </select>
     </div>,
   );
 }

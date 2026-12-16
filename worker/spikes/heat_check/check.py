@@ -9,7 +9,10 @@ end, so its stresses and displacements have a closed form at every node. Since M
 conductivity that varies with temperature, given as a table (ADR-068), against the exact
 profile of a linear k(T) at every node. Since M5.6 the bar cut into two bonded bodies of
 different materials (bonded.py, ADR-069): heat across the bond at every node, as heat transfer
-and as thermal stress, and the heat balance with a fixed temperature next to the bond.
+and as thermal stress, and the heat balance with a fixed temperature next to the bond. Since
+M21.14 the same four linear profiles given by a formula in place of the thermal step (ADR-293),
+in °F with x in millimetres, against the same closed forms, and a free body at one temperature
+given by a formula, which grows without stress.
 
 Script only, not part of the worker package or its tests (the fast tier runs no solver). It
 checks what the platform path cannot see exactly: the temperature degree of freedom, the
@@ -324,6 +327,50 @@ def stress_checks(
         ("shear stresses", shear_off / peak, _pick((0.02, 1e-3), order), "of the largest"),
         ("displacements", move_off / grow, _pick((0.005, 1e-3), order), "of the largest"),
         ("reaction balance", result.balance.force_ratio, 1e-6, ""),
+    ]
+
+
+def formula_spec(case: Scenario, sides: list[int]) -> SimulationSpec:
+    """stress_spec without loads, its temperatures given by a formula (M21.14, ADR-293): the
+    case's linear profile written in °F with x in millimetres, so the formula's two units and
+    the offset of °F are on the way."""
+    a, b = case.exact(0.0), (case.exact(LM) - case.exact(0.0)) / LM
+    start = (a - 273.15) * 1.8 + 32.0
+    slope = b * 1.8 / 1000.0
+    setup = stress_spec([], sides).model_dump(by_alias=True)
+    setup["temperatureField"] = {
+        "type": "formula",
+        "formula": {"expression": f"{start!r} + {slope!r} * x", "lengthUnit": "mm", "unit": "°F"},
+    }
+    setup["materials"][0]["thermalConductivity"] = None
+    return SimulationSpec.model_validate(setup)
+
+
+#: The free body's temperature, given by a formula of no variable: 212 °F, 50 K above the
+#: stress-free temperature.
+FREE_F, FREE_K = 212.0, 373.15
+
+
+def free_checks(mesh, fields, result) -> list[tuple[str, float, float, str]]:  # type: ignore[no-untyped-def]
+    """A free body at one temperature on frictionless supports at x = 0, y = 0 and z = 0 grows
+    without stress: u = α (T − T₀) (x, y, z) and every stress zero, at every node and with both
+    element orders (as a fraction of E α (T − T₀) and of the largest displacement, which the
+    .frd file gives to six significant digits)."""
+    p = mesh.positions
+    strain = ALPHA * (FREE_K - REFERENCE_K)
+    scale = E * strain
+    grow = strain * max(abs(v) for v in p)
+    s, u, t = fields.stress, fields.displacement, fields.thermal.temperature
+    return [
+        ("temperature", max(abs(t[n] - FREE_K) for n in range(mesh.node_count)), 0.01, "K"),
+        ("stresses", max(abs(v) for v in s) / scale, 1e-6, "of E α ΔT"),
+        (
+            "displacements",
+            max(abs(u[i] - strain * p[i]) for i in range(3 * mesh.node_count)) / grow,
+            # The .frd file's six significant digits.
+            1e-5,
+            "of the largest",
+        ),
     ]
 
 
@@ -695,6 +742,28 @@ def main() -> int:
                     f"| {label} | thermal stress, {case.name} | {what} | {value:.3g} {unit} | "
                     f"{allowed:g} | {'ok' if ok else 'off'} |"
                 )
+        # M21.14: the same profiles given by a formula, no thermal step, the same closed forms.
+        for k, case in enumerate(scenarios(hot, cold)[:4]):
+            setup = formula_spec(case, [hot, low, high, bottom, top])
+            fields, result = solve(setup, mesh, root / f"formula-p{order}-{k}")
+            assert fields.thermal is not None and fields.thermal.heat_flux is None
+            for what, value, allowed, unit in stress_checks(case, mesh, fields, result, order):
+                ok = value <= allowed
+                failed |= not ok
+                rows.append(
+                    f"| {label} | formula, {case.name} | {what} | {value:.3g} {unit} | "
+                    f"{allowed:g} | {'ok' if ok else 'off'} |"
+                )
+        free = formula_spec(scenarios(hot, cold)[0], [hot, low, bottom]).model_dump(by_alias=True)
+        free["temperatureField"]["formula"]["expression"] = repr(FREE_F)
+        fields, result = solve(SimulationSpec.model_validate(free), mesh, root / f"free-p{order}")
+        for what, value, allowed, unit in free_checks(mesh, fields, result):
+            ok = value <= allowed
+            failed |= not ok
+            rows.append(
+                f"| {label} | formula, one temperature, free to grow | {what} | {value:.3g} "
+                f"{unit} | {allowed:g} | {'ok' if ok else 'off'} |"
+            )
         # M5.5: the conductivity table. The flux is the same everywhere, k_integral(HOT_K) / L.
         fields, result = solve(table_spec(hot, cold), mesh, root / f"table-p{order}")
         flux = k_integral(HOT_K) / LM

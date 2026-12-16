@@ -631,6 +631,25 @@ def thermal_stress_spec() -> dict:
     return spec
 
 
+def thermal_stress_formula_spec() -> dict:
+    """thermal_stress_spec with its temperatures given by a formula instead of its thermal
+    step (M21.14, ADR-293): T = 68 + 0.2 sqrt(x² + y²) + 0.1 z °F, x, y and z in millimetres,
+    no thermal load (the pressure and gravity stay) and no thermal conductivity, which nothing
+    needs then."""
+    spec = thermal_stress_spec()
+    spec["loads"] = spec["loads"][3:]
+    spec["materials"][1]["thermalConductivity"] = None
+    spec["temperatureField"] = {
+        "type": "formula",
+        "formula": {
+            "expression": "68 + 0.2 * sqrt(x^2 + y^2) + 0.1 * z",
+            "lengthUnit": "mm",
+            "unit": "°F",
+        },
+    }
+    return spec
+
+
 def tables_spec() -> dict:
     """thermal_stress_spec with every property that can vary given as a table (M5.5,
     ADR-068): Young's modulus in ksi against °F, Poisson's ratio at other temperatures in °C,
@@ -790,6 +809,7 @@ SNAPSHOT_CASES = {
     "heat-loads-c3d10": (heat_loads_spec, lambda: two_tets(order=2)),
     "thermal-stress-c3d10": (thermal_stress_spec, lambda: two_tets(order=2)),
     "thermal-stress-tables-c3d10": (tables_spec, lambda: two_tets(order=2)),
+    "thermal-stress-formula-c3d10": (thermal_stress_formula_spec, lambda: two_tets(order=2)),
     "modal-c3d10": (modal_spec, lambda: two_tets(order=2)),
     "modal-held-c3d4": (modal_held_spec, lambda: two_tets(order=1)),
     "modal-free-bonded-c3d10": (modal_free_spec, lambda: bonded_tets(2)),

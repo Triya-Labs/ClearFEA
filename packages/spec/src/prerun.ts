@@ -8,6 +8,7 @@
 // a body of an assembly that no support or bond reaches at all is found here (M4.4).
 
 import { isIterative, SOLVER_LABELS, specSolver } from "./estimator";
+import { formulaProblem } from "./formula";
 import type { Load, MeshGateRule, MeshQuality, SimulationSpec, Support } from "./generated/simulation";
 import { sizingSetMissing } from "./meshSizing";
 import {
@@ -27,6 +28,7 @@ import {
   isThermal,
   loadHasFaces,
   loadKinds,
+  loadsTaken,
   localScopes,
   materialTables,
   propertyTable,
@@ -37,6 +39,7 @@ import {
   supportEdges,
   supportKinds,
   type TableProperty,
+  temperaturesByFormula,
   type TopologyTags,
   takesSupports,
   tableProblems,
@@ -119,19 +122,25 @@ export function unheldBodyMessages(spec: SimulationSpec, topology?: TopologyTags
  * Why a support or load does not belong to the setup's analysis type (M5.1, ADR-064), or null when
  * it does: supports and structural loads in a steady-state thermal analysis, a fixed temperature
  * in a linear static one, a uniform temperature change in a thermal stress one (M5.4, ADR-067),
- * whose temperatures come from its thermal step, and every load in a modal one (M6.1, ADR-070).
+ * whose temperatures come from its thermal step, a thermal load in a thermal stress one whose
+ * temperatures are given by a formula (M21.14, ADR-293), and every load in a modal one (M6.1,
+ * ADR-070). The words are the deck generator's.
  */
 export function wrongAnalysisMessage(spec: SimulationSpec, item: Support | Load): string | null {
   const isSupport = (Object.keys(supportKinds) as string[]).includes(item.type);
-  if (isSupport ? takesSupports(spec) : analysisLoads[spec.analysis].includes(item.type as Load["type"])) {
+  if (isSupport ? takesSupports(spec) : loadsTaken(spec.analysis, temperaturesByFormula(spec)).includes(item.type as Load["type"])) {
     return null;
   }
   const kind = isSupport ? supportKinds[item.type as Support["type"]] : loadKinds[item.type as Load["type"]];
+  const byFormula = temperaturesByFormula(spec);
+  if (byFormula && analysisLoads.thermal_stress.includes(item.type as Load["type"])) {
+    return `${kind} "${item.name}" has no effect while the temperatures are given by a formula, which replaces the thermal step. Delete it, or let the thermal step solve the temperatures under Analysis.`;
+  }
   // The analysis type that takes the item.
   const other = isSupport || analysisLoads.linear_static.includes(item.type as Load["type"]) ? "linear_static" : "steady_thermal";
   const why =
     spec.analysis === "thermal_stress"
-      ? ", whose temperatures come from its thermal step"
+      ? `, whose temperatures come from ${byFormula ? "a formula" : "its thermal step"}`
       : spec.analysis === "modal"
         ? ", which finds the natural frequencies of the bodies as they are held, without loads"
         : "";
@@ -188,6 +197,22 @@ function thermalProblems(spec: SimulationSpec, topology: TopologyTags | undefine
       "There is no fixed temperature, convection or radiation, so the temperatures are not set anywhere. Add one under Loads.",
     );
   }
+}
+
+/**
+ * What a temperature formula still needs (M21.14, ADR-293), in the deck generator's words: text,
+ * and text that reads. Whether it gives a temperature above absolute zero at every node is known
+ * only on the mesh, when the deck is written.
+ */
+export function temperatureFormulaProblems(spec: SimulationSpec, add: (item: string, message: string) => void) {
+  const expression = spec.temperatureField?.formula.expression;
+  if (expression === undefined) return;
+  if (/^[ \t\n\r]*$/.test(expression)) {
+    add("analysis", "The temperature formula is empty. Enter it under Analysis.");
+    return;
+  }
+  const problem = formulaProblem(expression);
+  if (problem !== null) add("analysis", `The temperature formula cannot be read. ${problem} Correct it.`);
 }
 
 /** What a thermal load still needs (M5.1, M5.2); nothing for any other load. */
@@ -357,6 +382,8 @@ export function preRunProblems(spec: SimulationSpec, topology?: TopologyTags): S
   for (const material of spec.materials) {
     for (const t of materialTables) {
       if (isThermal(spec) && t.value !== "thermalConductivity") continue;
+      // Nothing conducts heat where a formula gives the temperatures (M21.14, ADR-293).
+      if (temperaturesByFormula(spec) && t.value === "thermalConductivity") continue;
       const table = propertyTable(material, t.value);
       if (table === null || !usesTable(spec, material, t.value)) continue;
       for (const message of tableProblems(table, t.value, `The ${t.label} table of material "${material.name}"`)) {
@@ -404,9 +431,12 @@ export function preRunProblems(spec: SimulationSpec, topology?: TopologyTags): S
   // A thermal stress analysis (M5.4, ADR-067) has a thermal step before its static step: it
   // needs what a steady-state thermal one does, the stress-free temperature, and every
   // material's thermal expansion.
+  // With its temperatures given by a formula (M21.14, ADR-293) it has no thermal step: it needs
+  // the formula, readable, instead of conductivities and thermal loads.
   const thermalStress = spec.analysis === "thermal_stress";
   if (thermalStress) {
-    thermalProblems(spec, topology, add);
+    if (temperaturesByFormula(spec)) temperatureFormulaProblems(spec, add);
+    else thermalProblems(spec, topology, add);
     if ((spec.stressFreeTemperature ?? null) === null) {
       add(
         "analysis",

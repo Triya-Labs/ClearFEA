@@ -33,6 +33,7 @@ import {
   type SimulationSpec,
   type SimulationView,
   specBonds,
+  temperaturesByFormula,
   type Topology,
   systemUnit,
   withCadSelections,
@@ -2224,6 +2225,7 @@ function Workbench({
           group={group}
           status={status}
           analysis={spec.analysis}
+          byFormula={temperaturesByFormula(spec)}
           empty={(group === "materials" ? spec.materials : group === "supports" ? spec.supports : spec.loads).length === 0}
           onAdd={(type) => add(group, type)}
         >
@@ -2801,6 +2803,7 @@ function Workbench({
     selected: ribbonItem,
     open: spec !== null,
     analysis: spec?.analysis ?? null,
+    temperaturesByFormula: spec !== null && temperaturesByFormula(spec),
     multiBody: (spec?.bodies.length ?? 0) > 1,
     hasResults,
     onOpen: (item) => {
