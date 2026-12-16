@@ -41,7 +41,13 @@ POINTS_PER_SLICE = 1_000_000
 
 #: The largest curvature angle, in whole degrees, at which straight edges on a round section
 #: lose no more than `VOLUME_LIMIT` of it: 1 - sin t / t, about t^2 / 6, so t = sqrt(6 x limit).
+#: Linear elements' automatic angle at fineness 5 (`sizing.CURVATURE_BASE_ANGLE`, ADR-272).
 LINEAR_ANGLE = math.floor(math.degrees(math.sqrt(6 * VOLUME_LIMIT)))
+#: The same on a sphere, curved both ways (ADR-272): a flat triangle whose edges span t of it lies
+#: on average t^2 / 8 of the radius inside it, so a ball loses 3 t^2 / 8 of itself, twice and a
+#: quarter a round bar's, and t = sqrt(8 x limit / 3). A ball of 10 mm meshed at 9 degrees lost
+#: 0.90 percent, at 6 degrees 0.40.
+SPHERE_ANGLE = math.floor(math.degrees(math.sqrt(8 * VOLUME_LIMIT / 3)))
 
 
 def body_volumes(gmsh: ModuleType) -> dict[int, float]:
@@ -163,8 +169,8 @@ def refusal(
         + "). Make the mesh finer there: a local size of about the wall's thickness on the body "
         "or on the faces of its thin walls, or a smaller mesh size or curvature angle"
         + (
-            f" (a curvature angle of {LINEAR_ANGLE} degrees or less on round faces), or "
-            "quadratic elements."
+            f" (a curvature angle of {LINEAR_ANGLE} degrees or less on round faces, "
+            f"{SPHERE_ANGLE} or less on spherical ones), or quadratic elements."
             if linear
             else "."
         )

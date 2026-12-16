@@ -83,7 +83,7 @@ def rod_and_block(o: Any) -> None:
 def test_the_refusal_names_the_body_that_is_off_and_not_the_one_that_is_not(
     tmp_path: Path,
 ) -> None:
-    """Linear elements at fineness 1: the rod holds about 4 percent less than its geometry
+    """Linear elements at fineness 1: the rod holds about 1 percent less than its geometry
     (`test_a_coarse_linear_mesh_is_held_to_the_same_limit_and_told_of_quadratic_elements`), the
     block, whose faces are flat, its own volume exactly."""
     model = imported(tmp_path, rod_and_block)
@@ -119,9 +119,10 @@ def test_a_coarse_linear_mesh_is_held_to_the_same_limit_and_told_of_quadratic_el
     tmp_path: Path,
 ) -> None:
     """A linear mesh follows a curved face only at its corners. A rod of 10 mm diameter meshed
-    with linear elements at fineness 1 (a curvature angle of about 31 degrees) holds about 4
-    percent less than the rod; the refusal says so and offers quadratic elements. Quadratic
-    elements at fineness 5 follow the rod to within a tenth of a percent: the mesh is kept."""
+    with linear elements at fineness 1 (a curvature angle of about 16 degrees since ADR-272, 31
+    before) holds about 1 percent less than the rod; the refusal says so and offers quadratic
+    elements. Quadratic elements at fineness 5 follow the rod to within a tenth of a percent: the
+    mesh is kept."""
 
     def rod(o: Any) -> None:
         o.addCylinder(0, 0, 0, 0, 0, 100, 5)
@@ -132,11 +133,49 @@ def test_a_coarse_linear_mesh_is_held_to_the_same_limit_and_told_of_quadratic_el
     message = refused.value.message
     assert "body 1 holds" in message and "% less than its geometry" in message
     assert message.endswith(
-        "(a curvature angle of 9 degrees or less on round faces), or quadratic elements."
+        "(a curvature angle of 9 degrees or less on round faces, 6 or less on spherical ones), "
+        "or quadratic elements."
     )
     made = mesh(model, tmp_path / "quadratic", order=2, sizing=Sizing(fineness=5, proximity=False))
     (row,) = made.result.quality.bodies
     assert row.volume_error is not None and abs(row.volume_error) < 1e-3
+
+
+def test_a_round_bar_meshed_with_linear_elements_at_fineness_5_keeps_its_volume(
+    tmp_path: Path,
+) -> None:
+    """Linear elements' curvature angle at fineness 5 is 9 degrees (ADR-272): the rod and block
+    meshed with them at the default fineness are kept, the rod within 0.5 percent of its volume
+    (about 0.3 percent less), where 18 degrees left it 1.2 percent less and the mesh was refused.
+    Fineness 4, about 10 degrees, still holds it."""
+    model = imported(tmp_path, rod_and_block)
+    for fineness in (5, 4):
+        made = mesh(model, tmp_path / f"f{fineness}", order=1, sizing=Sizing(fineness=fineness))
+        rod, block = made.result.quality.bodies or []
+        assert rod.volume_error is not None and -volumes.VOLUME_LIMIT < rod.volume_error < 0
+        assert block.volume_error is not None and abs(block.volume_error) < 1e-9
+
+
+def test_a_ball_meshed_with_linear_elements_at_9_degrees_is_told_of_6(tmp_path: Path) -> None:
+    """A sphere is curved both ways and a flat triangle on it lies deeper inside it than on a
+    round bar: a ball of 10 mm diameter beside a block, meshed with linear elements at fineness 5,
+    holds about 0.9 percent less than the ball, and the refusal asks for 6 degrees on spherical
+    faces (`volumes.SPHERE_ANGLE`, ADR-272); at 6 degrees it is kept."""
+
+    def ball(o: Any) -> None:
+        o.addSphere(0, 0, 0, 5)
+        o.addBox(20, 0, 0, 100, 100, 20)
+
+    model = imported(tmp_path, ball)
+    with pytest.raises(MeshFailure) as refused:
+        mesh(model, tmp_path / "nine", order=1, sizing=Sizing(fineness=5))
+    message = refused.value.message
+    assert "body 1 holds" in message and "body 2" not in message
+    assert "6 or less on spherical ones" in message
+    six = Sizing(preset="custom", fineness=5, curvature_angle=float(volumes.SPHERE_ANGLE))
+    made = mesh(model, tmp_path / "six", order=1, sizing=six)
+    ball_row = (made.result.quality.bodies or [])[0]
+    assert ball_row.volume_error is not None and abs(ball_row.volume_error) < volumes.VOLUME_LIMIT
 
 
 # ---- the volume of an element -------------------------------------------------------------------

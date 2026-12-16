@@ -166,8 +166,12 @@ export function sizedFaces(topology: Pick<Topology, "faces">): SizedFace[] {
   return topology.faces.map((face) => ({ area: face.area, radius: face.radius ?? null, bodies: face.bodies }));
 }
 
-/** Curvature capture's angle at fineness 5, by element order, and its bounds (SPEC 4.1; the worker's prep/sizing.py). */
-const CURVATURE_BASE_ANGLE: Record<ElementOrder, number> = { 1: 18, 2: 36 };
+/**
+ * Curvature capture's angle at fineness 5, by element order, and its bounds (SPEC 4.1; the worker's prep/sizing.py,
+ * whose test holds the two equal): linear elements take 9 degrees, so that a round body meshed with them keeps its
+ * volume (ADR-272).
+ */
+const CURVATURE_BASE_ANGLE: Record<ElementOrder, number> = { 1: 9, 2: 36 };
 const CURVATURE_ANGLE_RANGE = [3, 90] as const;
 
 /**
