@@ -52,7 +52,7 @@ export type PathQuantity = { label: string; unit: string; kind: string; shown: (
 export type PathPlot = { samples: PathSamples; values: Float64Array; atPoints: number[] };
 
 const WIDTH = 300;
-const HEIGHT = 170;
+const HEIGHT = 150;
 const LEFT = 52;
 const RIGHT = 10;
 const TOP = 16;
@@ -205,52 +205,54 @@ export function PathPanel({
         </button>
       </div>
       <div className="viewer-statistics-quantity">{quantity.unit === "1" ? quantity.label : `${quantity.label} (${quantity.unit})`}</div>
-      <table className="viewer-path-points" aria-label="Points of the path">
-        <thead>
-          <tr>
-            <th scope="col">Point</th>
-            <th scope="col">x ({lengthUnit})</th>
-            <th scope="col">y ({lengthUnit})</th>
-            <th scope="col">z ({lengthUnit})</th>
-            <th scope="col">
-              <span className="visually-hidden">Remove</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, k) => {
-            const name = pointName(k);
-            return (
-              <tr key={name}>
-                <th scope="row">{name}</th>
-                {([0, 1, 2] as const).map((axis) => (
-                  <td key={axis}>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      aria-label={`${"xyz"[axis]} of ${name}`}
-                      aria-invalid={row.metres === null && (row.text[axis] ?? "").trim() !== "" && !Number.isFinite(Number(row.text[axis]))}
-                      value={row.text[axis]}
-                      onChange={(event) => onRowsChange(rows.map((r, j) => (j === k ? typedRow(r, axis, event.target.value, lengthUnit) : r)))}
-                    />
+      {rows.length > 0 && (
+        <table className="viewer-path-points" aria-label="Points of the path">
+          <thead>
+            <tr>
+              <th scope="col">Point</th>
+              <th scope="col">x ({lengthUnit})</th>
+              <th scope="col">y ({lengthUnit})</th>
+              <th scope="col">z ({lengthUnit})</th>
+              <th scope="col">
+                <span className="visually-hidden">Remove</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, k) => {
+              const name = pointName(k);
+              return (
+                <tr key={name}>
+                  <th scope="row">{name}</th>
+                  {([0, 1, 2] as const).map((axis) => (
+                    <td key={axis}>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        aria-label={`${"xyz"[axis]} of ${name}`}
+                        aria-invalid={row.metres === null && (row.text[axis] ?? "").trim() !== "" && !Number.isFinite(Number(row.text[axis]))}
+                        value={row.text[axis]}
+                        onChange={(event) => onRowsChange(rows.map((r, j) => (j === k ? typedRow(r, axis, event.target.value, lengthUnit) : r)))}
+                      />
+                    </td>
+                  ))}
+                  <td>
+                    <button
+                      type="button"
+                      className="viewer-panel-close"
+                      title={`Remove point ${name}`}
+                      aria-label={`Remove point ${name}`}
+                      onClick={() => onRowsChange(rows.filter((_, j) => j !== k))}
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                    </button>
                   </td>
-                ))}
-                <td>
-                  <button
-                    type="button"
-                    className="viewer-panel-close"
-                    title={`Remove point ${name}`}
-                    aria-label={`Remove point ${name}`}
-                    onClick={() => onRowsChange(rows.filter((_, j) => j !== k))}
-                  >
-                    <Trash2 size={13} aria-hidden="true" />
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
       {rows.some((r) => r.metres === null) && <span className="form-problem">Enter a number for x, y and z of every point.</span>}
       <div className="viewer-path-buttons">
         <button
@@ -334,10 +336,7 @@ export function PathPanel({
           </div>
         </>
       )}
-      <span className="viewer-hint">
-        The path is on the undeformed model. Each point takes its element's interpolation of the values at its nodes, as the
-        solver's elements do; a point on a node takes the node's own value, as a probe there shows.
-      </span>
+      <span className="viewer-hint">On the undeformed model. A point on a node takes the node's value, as a probe there shows.</span>
     </section>
   );
 }

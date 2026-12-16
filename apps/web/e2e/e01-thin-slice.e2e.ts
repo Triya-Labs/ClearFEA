@@ -514,6 +514,10 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     if (SIMPLE) return;
     const ribbon = page.getByRole("toolbar", { name: "Ribbon", exact: true });
     await ribbon.getByLabel("Quantity").selectOption("vonMises");
+    // Room for the panel: the saved views close (the next step opens and closes them).
+    const views = page.getByRole("region", { name: "Saved views", exact: true });
+    if ((await views.count()) > 0) await ribbon.getByRole("button", { name: "Saved views" }).click();
+    await expect(views).toHaveCount(0);
     // Two probes on the top face, far apart.
     const probes = page.getByRole("region", { name: "Probes", exact: true });
     const clear = probes.getByRole("button", { name: "Clear probes" });
@@ -540,11 +544,14 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(page.locator(".viewer-marker-path")).toHaveText(["A", "B"]);
     // The graph reads out the sample under the pointer.
     const graph = path.locator(".path-graph-hit");
+    await graph.scrollIntoViewIfNeeded();
     const area = await graph.boundingBox();
-    if (area) await page.mouse.move(area.x + area.width * 0.4, area.y + area.height / 2);
+    await graph.hover({ position: { x: (area?.width ?? 100) * 0.4, y: (area?.height ?? 50) / 2 } });
     await expect(path.locator("figcaption")).toHaveText(/^[\d.]+ mm along: -?[\d.e+-]+ MPa$/);
     await expect(page.locator("body")).not.toContainText(/\b(PASS|FAIL)\b|compliant/i);
     await page.screenshot({ path: `${OUT}/e01-path.png` });
+    await path.getByRole("button", { name: "Save CSV" }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${OUT}/e01-path-values.png` });
     const [file] = await Promise.all([
       page.waitForEvent("download", { timeout: 30_000 }),
       path.getByRole("button", { name: "Save CSV" }).click(),

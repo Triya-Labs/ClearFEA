@@ -3982,9 +3982,14 @@ details > summary {
   width: 110px;
 }
 
-/* The path plot (M21.5): the path's points as a small table, the graph, the values at the points. */
+/* The path plot (M21.5): the path's points as a small table, the graph, the values at the points.
+   While it is open the panels stop above the probes' bar, which would cover the graph. */
 .viewer-path {
   max-width: 340px;
+}
+
+.viewer-panels:has(.viewer-path) {
+  max-height: calc(100% - 216px);
 }
 
 .viewer-path-points {
