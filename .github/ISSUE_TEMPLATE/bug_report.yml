@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Bug report
+description: Something does not work, or a result looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Attach nothing that is not yours to share: reduce the problem to a simple shape if you can.
+        A security weakness goes to SECURITY.md, never to an issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat it
+  - type: input
+    id: run
+    attributes:
+      label: Run id
+      description: The "Run" row of the run's report, if a run is involved
+  - type: input
+    id: versions
+    attributes:
+      label: Solver version
+      description: The engine versions the status bar or the run's report shows, and the ClearFEA release or commit
+  - type: textarea
+    id: files
+    attributes:
+      label: Solver input, log or screenshots
+      description: For a wrong result, the run's downloaded solver input and log (CONTRIBUTING.md, "Reporting a wrong result")
