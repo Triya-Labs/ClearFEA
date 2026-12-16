@@ -1095,7 +1095,7 @@ Order: M23.1, M23.2, M23.4, then M23.3 (which also waits for M20.4 and M20.8). M
 - [ ] M24.1 Sandbox review with the engine inside the job container (SPEC 18.3, 17.9); its result in `docs/SECURITY.md` with any fixes it requires. Never cut.
 - [ ] M24.2 The isolation suite of SPEC 18.1, extended to spaces, preparations, examples and visitor mode. Never cut.
 - [ ] M24.3 `make kill-check` with slot classes.
-- [ ] M24.4 Export with files, and account deletion with its 30-day grace period (SPEC 14.5).
+- [x] M24.4 Export with files, and account deletion with its 30-day grace period (SPEC 14.5). Done 2026-12-16 (ADR-278, migration 0053).
 - [ ] M24.5 The licences in the About box and the known-limitations page, `docs/LIMITATIONS.md` (SPEC 18.6, 19.4).
 - [ ] M24.6 A release tag, created by the maintainer.
 - [x] M24.7 Repository files (SPEC 18.5 item 6, 18.1; placed by ADR-172; done 2026-12-16, ADR-279): `SECURITY.md` with the security address the maintainer gives, `.github/CODEOWNERS`, `.github/PULL_REQUEST_TEMPLATE.md`, a labeler for the sensitive paths and a minimal `permissions:` block in every workflow of `.github/workflows/`; `SESSION-PROMPTS.md` W4 is its prompt. Sensitive.
@@ -1106,7 +1106,7 @@ Order: M23.1, M23.2, M23.4, then M23.3 (which also waits for M20.4 and M20.8). M
 
 Order: M24.7, M24.8 and M24.10 at any time; M24.4 at any time after M19.4. M24.1 and M24.3 after M20.4 and M23.1; the fixes M24.1 requires are tasks of their own. M24.2 after M19.7 and M20.3. M24.9 after M19.6 and M21.6. M24.5 and M24.11 are finished when everything else is merged, and M24.6 is last. Nothing new is built in this step: a gap found here becomes a task of the milestone it belongs to.
 
-For this milestone's planning pull request (noted 2026-12-10, ADR-173 item 4; a question to settle there, not yet a task): with M24.4, whether `UsageHooks` gains a method that tells a server an account was deleted. It would be a new method on a seam interface, so it lands with a decision record, an open default and a test (SPEC 17.14 rule 7), as a seam task before M24.4.
+For this milestone's planning pull request (noted 2026-12-10, ADR-173 item 4; a question to settle there, not yet a task): with M24.4, whether `UsageHooks` gains a method that tells a server an account was deleted. It would be a new method on a seam interface, so it lands with a decision record, an open default and a test (SPEC 17.14 rule 7), as a seam task before M24.4. M24.4 went ahead without one (ADR-278 item 8): a server reads the user row's three times of a deletion; the method, if wanted, is a seam task of its own.
 
 **Exit:** every item ticked in `PROGRESS.md` with its evidence; the verification, corpus and browser tiers green on the tag.
 

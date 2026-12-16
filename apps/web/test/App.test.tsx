@@ -1427,7 +1427,9 @@ describe("profile page (M15.4)", () => {
     // The test sign-in keeps no list of browsers; usage and storage are on the page too.
     expect(page.getByText(/does not keep a list of browsers/)).toBeTruthy();
     expect(await page.findByTestId("usage-used")).toBeTruthy();
-    expect(page.getByRole("button", { name: "Download your data" })).toBeTruthy();
+    // The archive of everything is a link the browser saves as it arrives (M24.4); the records alone stay a button.
+    expect(page.getByRole("link", { name: "Download everything (ZIP)" }).getAttribute("href")).toBe("/api/profile/export/archive");
+    expect(page.getByRole("button", { name: "Download the records only (JSON)" })).toBeTruthy();
   });
 
   it("saves the interface mode the user's simulations open in (M19.2d)", async () => {
@@ -1487,5 +1489,48 @@ describe("profile page (M15.4)", () => {
     expect(await page.findByText("Signed out 1 other browser.")).toBeTruthy();
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(2));
     expect(page.getByText("alice@gmail.com")).toBeTruthy();
+  });
+
+  it("sets the account to be deleted once the address is typed again, and cancels it (M24.4)", async () => {
+    const deletion = { requestedAt: "2026-12-16T10:00:00.000Z", deleteAfter: "2027-01-15T10:00:00.000Z" };
+    const google = { ...profileBody, signIn: "google", email: "alice@gmail.com" };
+    const fetchMock = serve({
+      "GET /api/health": healthy,
+      "GET /api/session": signedIn,
+      "GET /api/jobs": { status: 200, body: { jobs: [] } },
+      "GET /api/geometries?projectId=p1": noGeometries,
+      "GET /api/storage": { status: 200, body: storageBody },
+      "GET /api/usage/jobs": { status: 200, body: { usage: { usedSeconds: 0, jobs: [] } } },
+      "GET /api/profile": { status: 200, body: { profile: google } },
+      "GET /api/report-branding": { status: 200, body: { branding } },
+      "GET /api/profile/sessions": { status: 200, body: { listed: false, sessions: [] } },
+      "POST /api/profile/deletion": { status: 200, body: { profile: { ...google, deletion } } },
+      "DELETE /api/profile/deletion": { status: 200, body: { profile: google } },
+    });
+    render(<App />);
+    fireEvent.click(await userMenuItem("Profile"));
+    const page = within(await screen.findByRole("region", { name: "Profile" }));
+    const section = within(await page.findByRole("region", { name: "Delete your account" }));
+    fireEvent.click(section.getByRole("button", { name: "Delete your account…" }));
+    const confirm = section.getByLabelText(/To confirm, type alice@gmail.com, the address you sign in with/);
+    const go = section.getByRole("button", { name: "Delete my account in 30 days" });
+    expect(go).toHaveProperty("disabled", true);
+    fireEvent.change(confirm, { target: { value: "alice@gmail" } });
+    expect(go).toHaveProperty("disabled", true);
+    // Keep my account closes the form and asks nothing.
+    fireEvent.click(section.getByRole("button", { name: "Keep my account" }));
+    expect(section.queryByRole("button", { name: "Delete my account in 30 days" })).toBeNull();
+    fireEvent.click(section.getByRole("button", { name: "Delete your account…" }));
+    fireEvent.change(section.getByLabelText(/To confirm, type/), { target: { value: " Alice@Gmail.com " } });
+    fireEvent.click(section.getByRole("button", { name: "Delete my account in 30 days" }));
+    expect(await section.findByText(/^Your account will be deleted after 2027-01-15 10:00 UTC$/)).toBeTruthy();
+    const asked = fetchMock.mock.calls.find(([url, init]) => init?.method === "POST" && String(url).endsWith("/api/profile/deletion"));
+    expect(JSON.parse(String(asked?.[1]?.body))).toEqual({ confirm: " Alice@Gmail.com " });
+    expect(page.getByText(/^Your account is set to be deleted after 2027-01-15 10:00 UTC\./)).toBeTruthy();
+
+    fireEvent.click(section.getByRole("button", { name: "Cancel the deletion" }));
+    expect(await section.findByText("Deletion cancelled. Your account stays.")).toBeTruthy();
+    expect(page.queryByText(/set to be deleted/)).toBeNull();
+    expect(fetchMock.mock.calls.some(([url, init]) => init?.method === "DELETE" && String(url).endsWith("/api/profile/deletion"))).toBe(true);
   });
 });

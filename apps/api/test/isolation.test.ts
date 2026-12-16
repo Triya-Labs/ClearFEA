@@ -691,6 +691,10 @@ const ROUTES: Record<string, Route> = {
   "GET /api/profile/sessions": { area: "account" },
   "POST /api/profile/sessions/sign-out-others": { area: "account" },
   "GET /api/profile/export": { area: "account" },
+  "GET /api/profile/export/archive": { area: "account" },
+  // Bob's call asks for his account's deletion and the next takes it back (M24.4, accountDeletion.test.ts).
+  "POST /api/profile/deletion": { area: "account" },
+  "DELETE /api/profile/deletion": { area: "account" },
 
   "POST /internal/jobs/claim": { area: "worker" },
   "GET /internal/jobs/:id/files/:name": { area: "worker" },
@@ -746,6 +750,9 @@ const ACCOUNT_CALLS: Record<string, Request> = {
   "GET /api/profile/sessions": { path: "/api/profile/sessions" },
   "POST /api/profile/sessions/sign-out-others": { path: "/api/profile/sessions/sign-out-others" },
   "GET /api/profile/export": { path: "/api/profile/export" },
+  "GET /api/profile/export/archive": { path: "/api/profile/export/archive" },
+  "POST /api/profile/deletion": { path: "/api/profile/deletion", json: { confirm: "bob@clearfea.test" } },
+  "DELETE /api/profile/deletion": { path: "/api/profile/deletion" },
 };
 
 /** The admin routes' calls, in an order the admin's own calls at the end can all succeed in. */
@@ -1808,11 +1815,14 @@ const SERVER_QUERIES: Record<string, string> = {
   "jobs.ts: requeueJob": "the sweep or the admin queuing one job again, by its id",
   "jobs.ts: queuedJobs": "the launcher's list of queued jobs over every space: ids, sizes and times only",
   "jobs.ts: failQueuedJob": "the launcher failing one queued job no machine can run, by its id",
+  "jobs.ts: endAccountJobsStatements": "the daily sweep ending the jobs of an account whose deletion has begun (M24.4): only that account's jobs, by who queued them",
   "adminJobs.ts: listAdminJobs": "the admin dashboard's list of every space's jobs: ids, states and failures, never a record's content",
   "allowlist.ts: listUsers": "the admin dashboard's list of users with each one's job count and machine time",
   "costs.ts: usageBetween": "the admin dashboard's month: machine time by user and by job type",
   "trash.ts: purgeProject": "the storage sweep purging one expired project, within that project's space",
   "trash.ts: purgeTrash": "the storage sweep finding expired projects and empty folders over every space",
+  "accounts.ts: purgeAccount": "the daily sweep finishing a deleted account's deletion (M24.4): that account's own space only, once its deletion has begun",
+  "accounts.ts: spaceRowsStatements": "the daily sweep removing the rest of a deleted account's own space (M24.4), once its deletion has begun",
   "storage.ts: sweepStorage": "the storage sweep removing expired raw output over every space, by each run's own space",
   "storedFiles.ts: filesOfJobRecords": "where the records a held job reads hold their files, in the job's own space: never a record's content",
   "storedFiles.ts: namesUnder":

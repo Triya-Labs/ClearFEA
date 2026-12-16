@@ -8,7 +8,7 @@
 
 import { type DefaultTitleBlock, type InterfaceMode, validateDefaultTitleBlock } from "@clearfea/spec";
 import { scope } from "./policy";
-import { namedFiles } from "./storedFiles";
+import { type StoredNamedFile, storedNamedFiles } from "./storedFiles";
 
 export interface ProfileRow {
   id: string;
@@ -23,6 +23,8 @@ export interface ProfileRow {
   /** When the user was shown the first-run overlay, or chose not to follow it; null until then (migration 0049, ADR-197). */
   firstRunSeenAt: string | null;
   createdAt: string;
+  /** When the user asked for their account to be deleted; null unless they have (migration 0053, ADR-278). */
+  deletionRequestedAt: string | null;
 }
 
 export const NO_NAMES: DefaultTitleBlock = { preparedBy: "", checkedBy: "", approvedBy: "" };
@@ -50,8 +52,8 @@ export async function getProfile(db: D1Database, userId: string): Promise<Profil
     .prepare(
       `SELECT id, login, name, email, default_unit_system AS defaultUnitSystem, picture_at AS pictureAt,
               title_block AS titleBlock, interface_mode AS interfaceMode, first_run_seen_at AS firstRunSeenAt,
-              created_at AS createdAt
-         FROM users WHERE id = ?`,
+              created_at AS createdAt, deletion_requested_at AS deletionRequestedAt
+         FROM users WHERE id = ? AND deleted_at IS NULL`,
     )
     .bind(userId)
     .first<Omit<ProfileRow, "titleBlock"> & { titleBlock: string | null }>();
@@ -86,7 +88,7 @@ export async function changeProfile(
       `UPDATE users SET name = COALESCE(?, name), default_unit_system = COALESCE(?, default_unit_system),
               title_block = COALESCE(?, title_block), interface_mode = COALESCE(?, interface_mode),
               first_run_seen_at = COALESCE(first_run_seen_at, CASE WHEN ? THEN ${NOW} END), updated_at = ${NOW}
-        WHERE id = ?`,
+        WHERE id = ? AND deleted_at IS NULL`,
     )
     .bind(
       change.name ?? null,
@@ -102,7 +104,7 @@ export async function changeProfile(
 /** Records that the user stored a picture now, or removed it (null). */
 export async function setPicture(db: D1Database, userId: string, stored: boolean): Promise<void> {
   await db
-    .prepare(`UPDATE users SET picture_at = ${stored ? NOW : "NULL"}, updated_at = ${NOW} WHERE id = ?`)
+    .prepare(`UPDATE users SET picture_at = ${stored ? NOW : "NULL"}, updated_at = ${NOW} WHERE id = ? AND deleted_at IS NULL`)
     .bind(userId)
     .run();
 }
@@ -150,14 +152,29 @@ function parsed(row: Record<string, unknown>): Record<string, unknown> {
   );
 }
 
-/** The space-owned tables the data download holds, each with the order of its rows. */
+/**
+ * The space-owned tables the data download holds, each with the order of its rows: every one but
+ * the jobs, which are the server's record of the work done, not a record the user made (M24.4,
+ * ADR-278). A share link's token hash is left out: the token is the credential, and the user can
+ * make a new link.
+ */
 const EXPORTED = {
   folders: "SELECT * FROM folders WHERE space_id = ? ORDER BY created_at, id",
   projects: "SELECT * FROM projects WHERE space_id = ? ORDER BY created_at, id",
   geometries: "SELECT * FROM geometries WHERE space_id = ? ORDER BY created_at, id",
+  preparations: "SELECT * FROM preparations WHERE space_id = ? ORDER BY geometry_id, number",
+  preparationNames: "SELECT * FROM preparation_names WHERE space_id = ? ORDER BY preparation_id",
+  mappingReports: "SELECT * FROM mapping_reports WHERE space_id = ? ORDER BY created_at, id",
   simulations: "SELECT * FROM simulations WHERE space_id = ? ORDER BY created_at, id",
+  simulationMeshes: "SELECT * FROM simulation_meshes WHERE space_id = ? ORDER BY simulation_id, mesh_key",
   meshes: "SELECT * FROM meshes WHERE space_id = ? ORDER BY created_at, id",
   runs: "SELECT * FROM runs WHERE space_id = ? ORDER BY created_at, id",
+  materials: "SELECT * FROM materials WHERE space_id = ? ORDER BY created_at, id",
+  views: "SELECT * FROM views WHERE space_id = ? ORDER BY created_at, id",
+  reportOptions: "SELECT * FROM report_options WHERE space_id = ? ORDER BY simulation_id",
+  reportBranding: "SELECT * FROM report_branding WHERE space_id = ? ORDER BY owner_id",
+  reportFigures: "SELECT * FROM report_figures WHERE space_id = ? ORDER BY run_id, position, kind, item",
+  shareLinks: "SELECT run_id, owner_id, created_at, space_id FROM share_links WHERE space_id = ? ORDER BY created_at, run_id",
 } as const;
 
 /**
@@ -180,24 +197,20 @@ async function ledgerRows(db: D1Database, userId: string): Promise<Record<string
   return results.map(parsed);
 }
 
+type ExportedTables = { [table in keyof typeof EXPORTED]: Record<string, unknown>[] };
+
 /** Every record ClearFEA keeps about the user, table by table, for the data download. */
-export async function exportRecords(db: D1Database, userId: string) {
-  const [folders, projects, geometries, simulations, meshes, runs, ledger] = await Promise.all([
-    spaceRows(db, "folders", userId),
-    spaceRows(db, "projects", userId),
-    spaceRows(db, "geometries", userId),
-    spaceRows(db, "simulations", userId),
-    spaceRows(db, "meshes", userId),
-    spaceRows(db, "runs", userId),
-    ledgerRows(db, userId),
-  ]);
-  return { folders, projects, geometries, simulations, meshes, runs, ledger };
+export async function exportRecords(db: D1Database, userId: string): Promise<ExportedTables & { ledger: Record<string, unknown>[] }> {
+  const tables = Object.keys(EXPORTED) as (keyof typeof EXPORTED)[];
+  const [ledger, ...rows] = await Promise.all([ledgerRows(db, userId), ...tables.map((table) => spaceRows(db, table, userId))]);
+  return { ...(Object.fromEntries(tables.map((table, i) => [table, rows[i] ?? []])) as ExportedTables), ledger };
 }
 
 /**
  * Every stored file the records of the space the user acts in name, by its key under the space's
- * folder (the key it would have there when a record names another's, M20.3e), with its size.
+ * folder (the key it would have there when a record names another's, M20.3e), with its size, and
+ * the key it is stored under, for the archive to read it by (M24.4, ADR-278).
  */
-export async function listFiles(db: D1Database, files: R2Bucket, userId: string): Promise<{ key: string; bytes: number }[]> {
-  return namedFiles(db, files, userId);
+export async function listFiles(db: D1Database, files: R2Bucket, userId: string): Promise<StoredNamedFile[]> {
+  return storedNamedFiles(db, files, userId);
 }

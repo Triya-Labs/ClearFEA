@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Profile",
-  "description": "Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, the interface mode their simulations open in (M19.2d), whether they have been shown the first-run overlay (M19.14a), their sign-in sessions and a download of their data. Each message is a definition under $defs.",
+  "description": "Wire shapes of the profile routes (M15.4, ADR-137): the signed-in user's name and picture, the unit system new projects start with, the names their new reports' title blocks start with, the interface mode their simulations open in (M19.2d), whether they have been shown the first-run overlay (M19.14a), their sign-in sessions, a download of their data with its files and the deletion of their account (M24.4, ADR-278). Each message is a definition under $defs.",
   "$defs": {
     "InterfaceMode": {
       "description": "How much of the workbench a user sees (SPEC 0.6, 13.2 rule 5; M19.2d, ADR-183): simple shows the L1 commands and fields, advanced every level. A simulation may override it (SimulationView.mode in simulation.schema.json).",
@@ -46,8 +46,29 @@
           "description": "When the user was shown the first-run overlay of the tutorial example, or chose not to follow it (SPEC 13.9, ADR-197); null until then, while the start page marks the tutorial \"start here\"."
         },
         "signIn": { "type": "string", "enum": ["password", "google"], "description": "How this site signs people in (ADR-097)." },
-        "createdAt": { "type": "string" }
+        "createdAt": { "type": "string" },
+        "deletion": {
+          "$ref": "#/$defs/AccountDeletion",
+          "description": "Present only while the account is set to be deleted (SPEC 14.5, M24.4, ADR-278)."
+        }
       }
+    },
+    "AccountDeletion": {
+      "description": "An account set to be deleted (SPEC 14.5, M24.4, ADR-278): until `deleteAfter` the user may cancel it, and meanwhile the account may read its work, download its data and change its profile, but starts and changes nothing else. The first daily sweep after `deleteAfter` deletes the account, every record of its space and every file no other record names.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestedAt", "deleteAfter"],
+      "properties": {
+        "requestedAt": { "type": "string", "description": "When the user asked." },
+        "deleteAfter": { "type": "string", "description": "When the grace period of 30 days ends: requestedAt and 30 days." }
+      }
+    },
+    "AccountDeletionRequest": {
+      "description": "Body of POST /api/profile/deletion (M24.4, ADR-278): the address the user signs in with (their login for a local test user), typed again, so that no stray request deletes an account.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["confirm"],
+      "properties": { "confirm": { "type": "string", "minLength": 1, "maxLength": 320 } }
     },
     "ProfileResponse": {
       "description": "Answer to GET and PATCH /api/profile, and to PUT and DELETE /api/profile/picture.",
@@ -104,20 +125,34 @@
       "properties": { "ended": { "type": "integer", "minimum": 0 } }
     },
     "DataExport": {
-      "description": "The file GET /api/profile/export downloads: everything ClearFEA keeps about the user as records, in SI units as stored. Stored files (STEP files, meshes, results, reports) are listed by name with their size, not included; each is downloaded from its own page.",
+      "description": "Everything ClearFEA keeps about the user as records, in SI units as stored, table by table: the file GET /api/profile/export downloads, and records.json in the archive GET /api/profile/export/archive downloads with the files (M24.4, ADR-278). `files` lists every stored file the records name, by the key it has below the user's own folder, with its size; the archive holds each of them.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["format", "exportedAt", "profile", "folders", "projects", "geometries", "simulations", "meshes", "runs", "ledger", "files"],
+      "required": [
+        "format", "exportedAt", "profile", "folders", "projects", "geometries", "preparations", "preparationNames", "mappingReports",
+        "simulations", "simulationMeshes", "meshes", "runs", "materials", "views", "reportOptions", "reportBranding", "reportFigures",
+        "shareLinks", "ledger", "files"
+      ],
       "properties": {
-        "format": { "const": 1, "description": "The layout of this file; raised when it changes." },
+        "format": { "const": 2, "description": "The layout of this file; raised when it changes. 2 since M24.4 (ADR-278), which added the tables after `meshes` but `ledger`." },
         "exportedAt": { "type": "string" },
         "profile": { "$ref": "#/$defs/UserProfile" },
         "folders": { "type": "array", "items": { "type": "object" } },
         "projects": { "type": "array", "items": { "type": "object" } },
         "geometries": { "type": "array", "items": { "type": "object" } },
+        "preparations": { "type": "array", "items": { "type": "object" } },
+        "preparationNames": { "type": "array", "items": { "type": "object" } },
+        "mappingReports": { "type": "array", "items": { "type": "object" } },
         "simulations": { "type": "array", "items": { "type": "object" } },
+        "simulationMeshes": { "type": "array", "items": { "type": "object" } },
         "meshes": { "type": "array", "items": { "type": "object" } },
         "runs": { "type": "array", "items": { "type": "object" } },
+        "materials": { "type": "array", "items": { "type": "object" } },
+        "views": { "type": "array", "items": { "type": "object" } },
+        "reportOptions": { "type": "array", "items": { "type": "object" } },
+        "reportBranding": { "type": "array", "items": { "type": "object" } },
+        "reportFigures": { "type": "array", "items": { "type": "object" } },
+        "shareLinks": { "type": "array", "items": { "type": "object" }, "description": "Each link's run and times; the token is never stored, and its hash is left out." },
         "ledger": { "type": "array", "items": { "type": "object" } },
         "files": {
           "type": "array",
