@@ -1222,7 +1222,7 @@ class MeshMetric(BaseModel):
 
 class MeshCurving(BaseModel):
     """
-    SPEC 4.11's curving rule (M20.9a): quadratic tetrahedra curved onto the model, those given straight edges again because they would fail the gate only when curved, those kept curved because a boundary mid-side node would have moved farther than allowed (a fifth of its edge and 0.5 percent of its body's diagonal), and the largest move of a boundary node, in m.
+    SPEC 4.11's curving rule (M20.9a): quadratic tetrahedra curved onto the model, those given straight edges again, or edges as straight as the move limit allows, because they would fail the gate only when curved, those kept curved because a boundary mid-side node would have moved farther than allowed (0.5 percent of its body's diagonal, the smallest body's where bodies share the node; ADR-283), and the largest move of a boundary node, in m.
     """
 
     model_config = ConfigDict(

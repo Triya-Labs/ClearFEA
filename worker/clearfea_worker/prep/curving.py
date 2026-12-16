@@ -491,17 +491,21 @@ def straighten_failing(gmsh: Any) -> tuple[dict[str, Any], int]:
     # Where each node was before anything was straightened: a node moved part of the way by one
     # element and the rest by another is held to the limit for the whole of its move.
     start = xyz.copy()
+    # A node of a face shared by bodies of a group (M20.6b) is held to the smallest of their
+    # limits, whichever body's element moves it.
+    node_limit = np.full(len(xyz), np.inf)
+    np.minimum.at(node_limit, conn[:, 4:].ravel(), np.repeat(allowed_move(diagonal), 6))
 
     def reach(row: np.ndarray, middle: np.ndarray) -> np.ndarray:
         """How far straight edges move the mid-side nodes of the elements ``row`` in all, from
         where they were before anything was straightened to their edges' midpoints ``middle``."""
         return np.linalg.norm(middle - start[conn[row, 4:]], axis=2)
 
-    def within_the_limit(row: int, limit: float) -> dict[int, np.ndarray] | None:
+    def within_the_limit(row: int) -> dict[int, np.ndarray] | None:
         """Move the curved mid-side nodes of the element ``row`` towards their edges' midpoints, a
-        node of the boundary no farther than ``limit`` from where it was before anything was
-        straightened; keep the moves if the element then passes the fail line (the nodes moved,
-        with where they were), else put them back (None)."""
+        node of the boundary no farther than its limit (`node_limit`) from where it was before
+        anything was straightened; keep the moves if the element then passes the fail line (the
+        nodes moved, with where they were), else put them back (None)."""
         middle, away, _ = offsets(np.array([row]))
         whole = reach(np.array([row]), middle)
         before: dict[int, np.ndarray] = {}
@@ -510,6 +514,7 @@ def straighten_failing(gmsh: Any) -> tuple[dict[str, Any], int]:
                 continue
             node = int(conn[row, 4 + j])
             point = middle[0, j]
+            limit = node_limit[node]
             if limited[node] and whole[0, j] > limit:
                 point = start[node] + (middle[0, j] - start[node]) * (limit / whole[0, j])
             before[node] = xyz[node].copy()
@@ -532,7 +537,7 @@ def straighten_failing(gmsh: Any) -> tuple[dict[str, Any], int]:
         if len(candidates) == 0:
             break
         middle, away, _ = offsets(candidates)
-        limit = allowed_move(diagonal[candidates])[:, None]
+        limit = node_limit[conn[candidates, 4:]]
         over = (
             limited[conn[candidates, 4:]] & (away > 0) & (reach(candidates, middle) > limit)
         ).any(axis=1)
@@ -550,7 +555,7 @@ def straighten_failing(gmsh: Any) -> tuple[dict[str, Any], int]:
         # An element the limit stops has its edges made as straight as the limit allows, and keeps
         # that only if it then passes the fail line (M20.46, ADR-283); else it keeps its edges.
         for row in candidates[over].tolist():
-            before = within_the_limit(row, float(allowed_move(diagonal[row])))
+            before = within_the_limit(row)
             if before is None:
                 blocked[row] = True
                 continue

@@ -287,3 +287,62 @@ def test_a_block_with_a_fillet_smaller_than_its_elements_meshes_and_passes(
     assert quality.curving.largest_boundary_move <= 0.005 * diagonal
     (body,) = quality.bodies
     assert body.volume_error is not None and abs(body.volume_error) < 1e-6
+
+
+def test_a_node_two_bodies_hold_is_held_to_the_smaller_body_s_limit(gmsh: Any) -> None:
+    """The edge from (1,0,0) to (0,1,0) is shared by an element of a large body (a far element
+    makes its diagonal about 173, so its nodes may move 0.87) and one of a small body (diagonal
+    about 1.45, 0.0072), as on a face the bodies of a group share (M20.6b). Its mid-side node is
+    lifted by 0.3 and both elements fail. Straight edges for the large body's element would move
+    the node 0.3, forty times the small body's limit: the node is held to the smaller limit,
+    whichever element moves it, so both keep their curved edges, as before ADR-283."""
+    edges = ((0, 1), (1, 2), (2, 0), (3, 0), (3, 2), (3, 1))
+    points: dict[int, tuple[float, ...]] = {
+        1: (0.0, 0.0, 0.0),
+        2: (1.0, 0.0, 0.0),
+        3: (0.0, 1.0, 0.0),
+        4: (0.3, 0.3, 0.012),
+        5: (1.0, 1.0, 0.0),
+        6: (0.7, 0.7, 0.004),
+        7: (99.0, 99.0, 99.0),
+        8: (100.0, 99.0, 99.0),
+        9: (99.0, 100.0, 99.0),
+        10: (99.0, 99.0, 100.0),
+    }
+    owner = {k: 1 for k in (1, 2, 3, 4, 7, 8, 9, 10)} | {5: 2, 6: 2}
+    mids: dict[tuple[int, int], int] = {}
+
+    def element(c: list[int], body: int) -> list[int]:
+        out = list(c)
+        for a, b in edges:
+            key = (min(c[a], c[b]), max(c[a], c[b]))
+            if key not in mids:
+                mids[key] = max(points) + 1
+                points[mids[key]] = tuple((np.add(points[c[a]], points[c[b]]) / 2).tolist())
+                owner[mids[key]] = body
+            out.append(mids[key])
+        return out
+
+    large, far, small = (
+        element([1, 2, 3, 4], 1),
+        element([7, 8, 9, 10], 1),
+        element([2, 5, 3, 6], 2),
+    )
+    shared = mids[(2, 3)]
+    points[shared] = (0.5, 0.5, 0.3)
+    for body in (1, 2):
+        gmsh.model.addDiscreteEntity(3, body)
+        tags = sorted(t for t in points if owner[t] == body)
+        gmsh.model.mesh.addNodes(3, body, tags, [c for t in tags for c in points[t]])
+    gmsh.model.mesh.addElementsByType(1, TET10, [1, 3], large + far)
+    gmsh.model.mesh.addElementsByType(2, TET10, [2], small)
+    gmsh.model.addDiscreteEntity(2, 1)
+    sides = ((0, 1, 2, 4, 5, 6), (0, 1, 3, 4, 9, 7), (1, 2, 3, 5, 8, 9), (0, 2, 3, 6, 8, 7))
+    faces = [[e[i] for i in side] for e in (large, small, far) for side in sides]
+    gmsh.model.mesh.addElementsByType(
+        1, TRIANGLE6, list(range(100, 100 + len(faces))), [n for f in faces for n in f]
+    )
+    assert (_jacobian_ratio(gmsh, np.array([1, 2])) < JACOBIAN_FAIL).all()
+    record, _ = curving.straighten_failing(gmsh)
+    assert (record["straightened"], record["overLimit"]) == (0, 2)
+    assert list(gmsh.model.mesh.getNode(shared)[0]) == pytest.approx([0.5, 0.5, 0.3])
