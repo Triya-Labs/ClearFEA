@@ -252,6 +252,14 @@ export interface NamedFile {
   bytes: number;
 }
 
+/**
+ * The same, with the key it is stored under, which may be in another space's folder: for the data
+ * download's archive, which reads each file (M24.4, ADR-278). The stored key is never shown.
+ */
+export interface StoredNamedFile extends NamedFile {
+  stored: string;
+}
+
 /** Lists the files directly in a folder, or the one file with a key, with their sizes. */
 async function listed(files: R2Bucket, prefix: string): Promise<Map<string, number>> {
   const found = new Map<string, number>();
@@ -272,6 +280,11 @@ async function listed(files: R2Bucket, prefix: string): Promise<Map<string, numb
  * folder, so no other space's folder or id is shown (ADR-210 reading 12).
  */
 export async function namedFiles(db: D1Database, files: R2Bucket, userId: string): Promise<NamedFile[]> {
+  return (await storedNamedFiles(db, files, userId)).map(({ key, bytes }) => ({ key, bytes }));
+}
+
+/** `namedFiles`, each with the key it is stored under (M24.4, ADR-278). */
+export async function storedNamedFiles(db: D1Database, files: R2Bucket, userId: string): Promise<StoredNamedFile[]> {
   const space = scope(userId, "read");
   const own = `owners/${space}/`;
   const [geometries, preparations, meshes, runs, projects] = await db.batch([
@@ -298,7 +311,7 @@ export async function namedFiles(db: D1Database, files: R2Bucket, userId: string
   const ownThumbnail = new Map(
     projectRows.map((row) => [row.id, thumbnailFileKey({ id: row.id, spaceId: space, thumbnailAt: row.thumbnail_at, thumbnailKey: row.thumbnail_key })]),
   );
-  const found: NamedFile[] = [];
+  const found: StoredNamedFile[] = [];
   // Every object of the space's own folder, by key: a name into it (a duplicate's) is read here.
   const ownObjects = new Map<string, number>();
 
@@ -317,7 +330,7 @@ export async function namedFiles(db: D1Database, files: R2Bucket, userId: string
         if (owner.area === "runs" && removedRaw.has(owner.id) && RAW.includes(name)) continue;
         if (owner.area === "projects" && ownThumbnail.get(owner.id) !== object.key) continue;
       }
-      found.push({ key: object.key.slice(own.length), bytes: object.size });
+      found.push({ key: object.key.slice(own.length), bytes: object.size, stored: object.key });
     }
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor !== undefined);
@@ -339,7 +352,7 @@ export async function namedFiles(db: D1Database, files: R2Bucket, userId: string
   const add = async (named: string, as: string, keep: (name: string) => boolean = () => true) => {
     for (const [key, bytes] of await list(named)) {
       const name = named.endsWith("/") ? key.slice(named.length) : (as.split("/").pop() ?? "");
-      if (keep(name)) found.push({ key: named.endsWith("/") ? `${as}${name}` : as, bytes });
+      if (keep(name)) found.push({ key: named.endsWith("/") ? `${as}${name}` : as, bytes, stored: key });
     }
   };
   const pending: Promise<void>[] = [];

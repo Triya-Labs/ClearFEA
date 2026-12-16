@@ -73,8 +73,9 @@ export async function revokeShareLink(db: D1Database, userId: string, runId: str
 
 /**
  * The run an active link's token opens and the link's owner, or null for a revoked, replaced or
- * unknown token. No user acts here, so no space is compared: the token is the credential. The
- * caller reads the run as the link's owner, through the policy like any read of theirs. A link
+ * unknown token, or one of an account set to be deleted. No user acts here, so no space is
+ * compared: the token is the credential. The caller reads the run as the link's owner, through
+ * the policy like any read of theirs. A link
  * takes its owner from its run (`createShareLink`), so that is the user who made the run, who
  * is also the one who shared it for as long as every space has one member.
  */
@@ -83,8 +84,13 @@ export async function resolveShareLink(
   token: string,
 ): Promise<{ ownerId: string; runId: string } | null> {
   if (!TOKEN_PATTERN.test(token)) return null;
+  // A link of an account set to be deleted, or deleted, opens nothing (M24.4, ADR-278); one whose
+  // deletion is cancelled opens its run again.
   const row = await db
-    .prepare("SELECT owner_id, run_id FROM share_links WHERE token_hash = ?")
+    .prepare(
+      `SELECT l.owner_id, l.run_id FROM share_links l JOIN users u ON u.id = l.owner_id
+        WHERE l.token_hash = ? AND u.deletion_requested_at IS NULL AND u.deleted_at IS NULL`,
+    )
     .bind(await hashShareToken(token))
     .first<{ owner_id: string; run_id: string }>();
   return row === null ? null : { ownerId: row.owner_id, runId: row.run_id };

@@ -10,8 +10,11 @@ export interface User {
   name: string;
 }
 
-/** A user, their email address (null for the seeded test users unless the seed gives one) and role. */
-export type UserWithEmail = User & { email: string | null; role: Role };
+/**
+ * A user, their email address (null for the seeded test users unless the seed gives one), role,
+ * and when they asked for their account to be deleted (null unless they have, M24.4, ADR-278).
+ */
+export type UserWithEmail = User & { email: string | null; role: Role; deletionRequestedAt: string | null };
 
 /**
  * The system space (M19.4a, SPEC 14.2, ADR-174): the one space no user owns, which will hold the
@@ -31,9 +34,16 @@ export function personalSpaceId(userId: string): string {
   return userId;
 }
 
+/**
+ * The user with this id, or null when there is none or their account has been deleted (M24.4,
+ * ADR-278): a deleted account's row stays, nameless, for the jobs and ledger entries that name it,
+ * and is nobody's to sign in to or act as.
+ */
 export async function getUser(db: D1Database, userId: string): Promise<UserWithEmail | null> {
   return db
-    .prepare("SELECT id, login, name, email, role FROM users WHERE id = ?")
+    .prepare(
+      "SELECT id, login, name, email, role, deletion_requested_at AS deletionRequestedAt FROM users WHERE id = ? AND deleted_at IS NULL",
+    )
     .bind(userId)
     .first<UserWithEmail>();
 }
@@ -44,12 +54,15 @@ export async function findCredentials(
   login: string,
 ): Promise<{ user: UserWithEmail; passwordHash: string | null } | null> {
   const row = await db
-    .prepare("SELECT id, login, name, email, role, password_hash FROM users WHERE login = ?")
+    .prepare(
+      `SELECT id, login, name, email, role, deletion_requested_at AS deletionRequestedAt, password_hash
+         FROM users WHERE login = ? AND deleted_at IS NULL`,
+    )
     .bind(login)
     .first<UserWithEmail & { password_hash: string | null }>();
   if (row === null) return null;
   return {
-    user: { id: row.id, login: row.login, name: row.name, email: row.email, role: row.role },
+    user: { id: row.id, login: row.login, name: row.name, email: row.email, role: row.role, deletionRequestedAt: row.deletionRequestedAt },
     passwordHash: row.password_hash,
   };
 }

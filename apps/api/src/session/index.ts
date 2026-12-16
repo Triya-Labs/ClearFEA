@@ -10,6 +10,7 @@
 
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { deletionHeldMessage, pendingDeletion } from "../db/accounts";
 import { getUser } from "../db/users";
 import type { Env } from "../env";
 import { seamOf } from "../seam";
@@ -106,18 +107,23 @@ const READING = new Set(["GET", "HEAD"]);
  * database leaves old cookies behind), then sets `c.var.userId`. Each user's requests are
  * counted by Workers rate limiting, and one over the limit is refused (M11.3, ADR-112).
  *
+ * A deleted account's session names no user (`getUser`), so it is signed out (M24.4, ADR-278).
+ *
  * Then the account's standing (M18.2, ADR-166): a banned account is refused everything, as if
  * it had no session. A waiting or suspended account may read (GET and HEAD); any other request
  * is refused with 403 and the server's words, except on the routes of the account itself
  * (`ownAccount`), where it may still edit its profile, export its data and delete its account.
- * Signing out needs no session check and is always possible.
+ * An account set to be deleted (M24.4, ADR-278) is held the same way, with words that say when and
+ * how to cancel, whatever its standing but banned. Signing out needs no session check and is
+ * always possible.
  */
 function userGate(ownAccount: boolean): MiddlewareHandler<SessionEnv> {
   return async (c, next) => {
     const problem = configurationProblem(c.env);
     if (problem !== null) return c.json({ error: problem }, 503);
     const userId = await sessionUserId(c);
-    if (userId === null || (await getUser(c.env.DB, userId)) === null) {
+    const user = userId === null ? null : await getUser(c.env.DB, userId);
+    if (userId === null || user === null) {
       return c.json({ error: SIGNED_OUT_MESSAGE }, 401);
     }
     if (c.env.API_RATE_LIMIT !== undefined && !(await c.env.API_RATE_LIMIT.limit({ key: userId })).success) {
@@ -127,6 +133,10 @@ function userGate(ownAccount: boolean): MiddlewareHandler<SessionEnv> {
     const held = standing === "waiting" || standing === "suspended";
     if (standing === "banned" || (held && !ownAccount && !READING.has(c.req.method))) {
       return c.json({ error: message ?? STANDING_MESSAGE.banned }, 403);
+    }
+    const deletion = pendingDeletion(user.deletionRequestedAt);
+    if (deletion !== null && !ownAccount && !READING.has(c.req.method)) {
+      return c.json({ error: deletionHeldMessage(deletion) }, 403);
     }
     c.set("userId", userId);
     await next();
