@@ -7,6 +7,7 @@ holds that dictionary); here a control's effect is checked on the mesh it makes.
 """
 
 import math
+import re
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
@@ -55,6 +56,20 @@ def test_fineness_is_the_engine_s_mapping_at_steps_1_5_and_10() -> None:
     assert sizing.global_sizes(Sizing(), None, 2, METRE).max_size == pytest.approx(0.03098, 1e-3)
     # Linear elements get half the angle (18 degrees at fineness 5), as the engine has it.
     assert sizing.global_sizes(Sizing(), None, 1, METRE).curvature_angle == pytest.approx(18.0)
+
+
+def test_the_estimate_card_sizes_with_the_worker_s_curvature_angles() -> None:
+    """The web app's estimate card ranges a mesh's size with the angles the worker meshes with
+    at fineness 5 (apps/web/src/setup/useEstimate.ts, `CURVATURE_BASE_ANGLE`). A linear mesh that
+    is meshed again finer where a body does not hold its volume (ADR-272) is not in the card's
+    range: the card cannot know the body's loss before the mesh is made."""
+    card = Path(__file__).resolve().parents[2] / "apps" / "web" / "src" / "setup" / "useEstimate.ts"
+    found = re.search(
+        r"CURVATURE_BASE_ANGLE: Record<ElementOrder, number> = \{ 1: ([\d.]+), 2: ([\d.]+) \}",
+        card.read_text(),
+    )
+    assert found is not None
+    assert {1: float(found[1]), 2: float(found[2])} == sizing.CURVATURE_BASE_ANGLE
 
 
 def test_fineness_maps_through_the_engine_s_own_function() -> None:
