@@ -791,8 +791,8 @@ For every task of this milestone:
   - Implements: SPEC 3.3 (share topology, per group, L2), 13.3 (Geometry / Prepare: Share topology).
   - Exit: unit tests for the panel and for the refusal of a group with a swept body; `make e2e` green.
   - Waits for: M20.6b, M20.10c.
-- [ ] M20.10h **Mesh export.** Group A and the interface lane.
-  - Changes: `worker/clearfea_worker/meshing/` (an export job or an export of the stored mesh), `apps/api/src/routes/`, `apps/web/src/commands/`.
+- [x] M20.10h **Mesh export.** Done 2026-12-16 (ADR-273). Group A and the interface lane.
+  - Changes: `worker/clearfea_worker/meshing/` (an export job or an export of the stored mesh), `apps/api/src/routes/`, `apps/web/src/commands/`. Built as an export of the stored mesh in the browser (ADR-273 item 1): `apps/web/src/viewer/meshExport.ts`, `apps/web/src/layout/MeshExport.tsx`, `apps/web/src/commands/`; the API's route to a mesh's own `mesh.bin` (M20.9c) already served it, so no worker module or route changed, and the worker gains a test in which Gmsh reads the files.
   - Implements: SPEC 13.3 (Mesh / Export: MSH, VTK, UNV and BDF, L2). A mesh file is not solver input, so the deck rule is untouched.
   - Exit: each format written for a mixed mesh and read back by a reader written for the test; `make e2e` green.
   - Waits for: M20.8a.
