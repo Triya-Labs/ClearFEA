@@ -468,6 +468,8 @@ def test_what_belongs_there_is_read_from_the_kernel_s_words() -> None:
     words = "Parameter n0.1 (oriented_closed_shell) : Entity has illegal type"
     assert expected(words) == "oriented closed shell"
     assert expected("Parameter n0.2 (pnt) : Entity has illegal type") == "point"
+    assert expected("Parameter n0.2 (outer) : Entity has illegal type") == "outer shell"
+    assert expected("Parameter n0.2 (edge_start) : Entity has illegal type") == "start vertex"
     assert expected("Parameter n0.3 (property_definition.name) not an Entity") == "name"
     assert expected("Entity has illegal type") == ""
 

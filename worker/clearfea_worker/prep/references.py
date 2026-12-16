@@ -38,7 +38,14 @@ from .child import emit
 #: does not hold (lower case).
 REFERENCE_WORDS = ("illegal type", "not an entity", "unresolved reference")
 #: The schema's short names of parameters, in words.
-SHORT_NAMES = {"pnt": "point", "dir": "direction", "pcurve": "parameter curve"}
+SHORT_NAMES = {
+    "pnt": "point",
+    "dir": "direction",
+    "pcurve": "parameter curve",
+    "outer": "outer shell",
+    "edge_start": "start vertex",
+    "edge_end": "end vertex",
+}
 
 
 def _expected(words: str) -> str:
