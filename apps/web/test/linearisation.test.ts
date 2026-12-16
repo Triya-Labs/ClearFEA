@@ -408,6 +408,20 @@ describe("the warnings of SPEC 11.4", () => {
     expect(lineWarnings(lin, null, String)).toEqual([]);
   });
 
+  it("warns of a line read at too few points for its bending, from 19 down", () => {
+    for (const [count, high] of [
+      [3, "50"],
+      [11, "2"],
+      [19, "0.62"],
+    ] as const) {
+      const codes = lineWarnings(lameLine(mesh, 15, "asme", count), null, String);
+      expect(codes.map((w) => w.code)).toEqual(["fewPoints"]);
+      expect(codes[0]?.text).toContain(`read at ${count} points`);
+      expect(codes[0]?.text).toContain(`bending ${high} % high`);
+    }
+    for (const count of [21, 47]) expect(lineWarnings(lameLine(mesh, 15, "asme", count), null, String)).toEqual([]);
+  });
+
   it("warns of significant shear, and in the ASME method that the frame then matters", () => {
     const lin = lameLine(mesh, 15, "asme");
     const sheared: Linearisation = { ...lin, total: lin.total.map((v, i) => (i % 6 === 3 ? 5 * MPA : v)) };

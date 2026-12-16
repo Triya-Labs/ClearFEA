@@ -1130,7 +1130,8 @@ class _Builder:
                 Paragraph(
                     f"The simulation has classification lines ({names}), but this report was asked "
                     "for without their tables. They are worked out in the browser: open the run's "
-                    "results and make the report from the Report tab to print them."
+                    "results in a project of your own (for an example, Copy to my projects first) "
+                    "and make the report from the Report tab to print them."
                 )
             ]
         if not params.lines:
@@ -1149,13 +1150,6 @@ class _Builder:
         ]
         for line in params.lines:
             blocks += self.line_blocks(line)
-        blocks.append(
-            Paragraph(
-                "Reference limits entered by the user; classification is the engineer's "
-                "responsibility.",
-                "note",
-            )
-        )
         return blocks
 
     def line_blocks(self, line: ReportLine) -> list[Block]:
@@ -1221,12 +1215,14 @@ class _Builder:
             )
         )
         if line.ratios:
+            # The equivalent stress each method's limits read (ADR-286): von Mises, or Tresca.
+            equivalent = "von Mises" if line.method == "asme" else "Tresca"
             blocks.append(
                 Table(
                     f"Ratios to the reference limits entered for “{line.name}”",
                     [
                         "Category",
-                        self.head("Stress", "pressure"),
+                        self.head(f"Stress, {equivalent}", "pressure"),
                         "Limit",
                         self.head("Limit", "pressure"),
                         "Ratio",
@@ -1244,6 +1240,8 @@ class _Builder:
                     [1.6, 1.2, 1.8, 1.2, 0.8],
                 )
             )
+            # SPEC 11.4: the ratios carry the footnote, so it stands under every ratio table.
+            blocks.append(Paragraph(RATIO_FOOTNOTE, "note"))
         blocks += [Paragraph(w, "note") for w in line.warnings or []]
         blocks += self.figure("line", line.id) if ("line", line.id) in self.figures else []
         return blocks
@@ -1296,6 +1294,11 @@ class _Builder:
             sections.append(Section("Software and verification", _texts(closing)))
         return sections
 
+
+#: The footnote every table of ratios carries (SPEC 11.4), as the Linearize panel words it.
+RATIO_FOOTNOTE = (
+    "Reference limits entered by the user; classification is the engineer's responsibility."
+)
 
 #: The linearisation methods (SPEC 11.4), as the report names them.
 LINE_METHODS = {"asme": "ASME VIII-2 Annex 5-A", "en": "EN 13445-3 Annex C"}

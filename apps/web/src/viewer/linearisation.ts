@@ -227,7 +227,7 @@ export const LINE_ROW_LABELS: Readonly<Record<LineRowKey, string>> = {
 export type LineRow = { tensor: Tensor6; vonMises: number; tresca: number };
 
 /** A warning about whether the linearisation reads the wall well (SPEC 11.4), in words. */
-export type LineWarning = { code: "notNormal" | "notOnSurface" | "bodies" | "throughThickness" | "shear"; text: string };
+export type LineWarning = { code: "notNormal" | "notOnSurface" | "bodies" | "throughThickness" | "shear" | "fewPoints"; text: string };
 
 export type Linearisation = {
   method: LinearisationMethod;
@@ -492,6 +492,11 @@ export const OFF_SURFACE_SHARE = 0.01;
 export const NOT_MONOTONIC_SHARE = 0.05;
 /** A shear stress larger than this share of the largest equivalent stress along the line is significant. */
 export const SHEAR_SHARE = 0.1;
+/**
+ * Fewer points than this and the trapezoid rule's bending is more than 0.5 % high on a linearly
+ * varying stress, by 2/(n − 1)² (2 % at 11 points, 50 % at 3): the line is warned about.
+ */
+export const FEW_POINTS = 21;
 
 /** Where a line's ends meet the surface: the angle of the line to the surface's normal at each end
  * (degrees, null where unknown) and each end's distance from the surface (metres). */
@@ -530,6 +535,13 @@ export function lineWarnings(lin: Linearisation, ends: LineEnds | null, bodyName
     });
   }
   const count = lin.distance.length;
+  if (count < FEW_POINTS) {
+    const high = 200 / ((count - 1) * (count - 1));
+    warnings.push({
+      code: "fewPoints",
+      text: `The line is read at ${count} points: with so few, the trapezoid rule gives the bending ${Number(high.toPrecision(2))} % high on a stress that varies linearly through the wall, 2/(n − 1)². Take ${FEW_POINTS} points or more; 47 is the default.`,
+    });
+  }
   let largest = 0;
   let largestEquivalent = 0;
   for (let k = 0; k < count; k++) {
