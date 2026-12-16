@@ -71,6 +71,7 @@ export {
   specBonds,
   bondCandidates,
   chosenTwice,
+  cylindricalDirections,
   lengthMetres,
   lengthQuantity,
   redetectedBonds,

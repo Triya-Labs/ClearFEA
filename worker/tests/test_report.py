@@ -558,6 +558,27 @@ def test_a_body_goes_by_the_name_given_in_the_setup() -> None:
     assert "Bodies | Block" not in lines
 
 
+def test_a_cylindrical_support_prints_each_direction() -> None:  # M21.2, ADR-291
+    params = static_params()
+    params["run"]["spec"]["supports"].append(
+        {
+            "id": "s2",
+            "type": "cylindrical",
+            "name": "Bore",
+            "faces": [2],
+            "radial": "fixed",
+            "tangential": "free",
+            "axial": "fixed",
+        }
+    )
+    lines = texts(build(params)).splitlines()
+    assert "Bore (cylindrical support)" in lines
+    assert "Kind | Cylindrical support" in lines
+    assert ["Radial | Fixed", "Tangential | Free", "Axial | Fixed"] == [
+        line for line in lines if line.split(" | ")[0] in ("Radial", "Tangential", "Axial")
+    ]
+
+
 def gated(verdict: str, acknowledged: bool = False) -> dict[str, Any]:  # M20.9a, ADR-232
     params = static_params()
     warned = 3 if verdict == "warn" else 0

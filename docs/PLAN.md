@@ -1062,7 +1062,7 @@ Added on 2026-12-12 at the maintainer's word (ADR-239). The engine's corpus is a
 **Goal:** the small extras of the launch scope, stress linearisation, and verification cases a user can run and compare.
 
 - [x] M21.1 Stress linearisation (SPEC 11.4): the classification line, odd-point sampling, both linearisation modes, the tables per line, category tags and ratios against limits the user entered, the report tables; no verdict words. Physics-critical. Never cut. Built (2026-12-16, ADR-286): the lines in the setup, worked out in the browser on any run, the Linearize panel, the report's linearisation tables with a graph per line (migration 0060), the nozzle example's two lines at the junction, and SPEC 19.5's Lamé row on V-01 and V-33 within 1 % (`docs/VERIFICATION.md`). The probes and paths of SPEC 12.2's section 17 are not built: they need keeping on the setup as the lines are (ADR-286, Not chosen; `docs/PROGRESS.md`, parked).
-- [ ] M21.2 Cylindrical support (SPEC 8.1). Physics-critical.
+- [x] M21.2 Cylindrical support (SPEC 8.1). Physics-critical. Built (2026-12-16, ADR-291): radial, tangential and axial each fixed or free about an axis fitted to each face's mesh, through ADR-039's per-node groups; V-48
 - [ ] M21.3 Bearing load, line load and pressure by formula (SPEC 9.1). Physics-critical. cut 3.
 - [ ] M21.4 Load cases and combinations (SPEC 9.1). cut 3.
 - [ ] M21.5 Path plots (SPEC 11.3); XY plots (cut 4). Path plots built (2026-12-16, ADR-285); their place in the report (SPEC 12.2 section 17) joins M21.1's report tables (ADR-285, Not chosen). XY plots remain, among the cut-line items at the end of the order.
