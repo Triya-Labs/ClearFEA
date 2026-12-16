@@ -37,11 +37,18 @@ the engine and holds it to SPEC 4.10's rules where the engine does less:
   it belongs to between two levels (`section_widths`). That reaches a uniform wall, ring or strip;
   a thin flange beside a thicker part of the same face or region is not refined by it (an L
   section's 2 mm flange beside a 20 mm block gets one element across at a 10 mm size). A rule by
-  the narrowest local width is a parked idea (ADR-234).
+  the narrowest local width is a parked idea (ADR-234). The engine's quad meshers built by rule
+  (grid, mapped, rings) take a section's sizes face by face; Gmsh's quad meshers, the later rungs
+  of its ladder, take the mesh size alone. So a section is held to its widths only where a rule
+  meshed it: a stacked or revolved body whose section's quads lie fewer across a held width than
+  asked keeps tetrahedra with the reason (`elements_across`), and a smaller mesh size reaches it.
 - *Thin walls that would not pay* (ADR-289): a stacked or revolved body whose section those widths
   held keeps tetrahedra when its sweep is over the part's element limit, or has four or more times
   the tetrahedra the job would make, refined across its walls where the sizing set captures
-  proximity (`thin_walls`, `tetrahedra_size`). A one-to-one body is swept as ADR-234 says.
+  proximity (`thin_walls`, `tetrahedra_size`). A stacked body's thinnest interval between two
+  levels (a floor, a flange or a web across its axis) counts as a wall too, since the job's
+  tetrahedra are refined across it as across any other. A one-to-one body is swept as ADR-234
+  says.
 - *Checks before a swept body is kept* (SPEC 4.10): the engine measures every boundary node
   against its CAD entity, checks that a stacked or revolved mesh covers every face and edge of the
   body, and refuses an inverted element; ClearFEA adds the body's volume against the CAD body's
@@ -99,12 +106,15 @@ REASONS = {
     "{limit:g} % a swept mesh may",
     "gate": "{count:,} swept elements would fail the mesh quality limits even with straight edges "
     "(Jacobian ratio below {limit:g})",
-    "thin_section": "Its walls are thinner than {through} elements of the mesh size: {through} "
-    "hexahedra across them would make {hexes:,} hexahedra, {times:.0f} times the about {tets:,} "
-    "tetrahedra it needs at these sizes",
-    "thin_section_cap": "Its walls are thinner than {through} elements of the mesh size: {through} "
-    "hexahedra across them would make {hexes:,} hexahedra with {nodes:,} nodes, more than the "
-    "{limit} a part may have",
+    "thin_section": "Parts of it are thinner than {through} elements of the mesh size: {through} "
+    "hexahedra across them would make {hexes:,} hexahedra, {many:g} or more times the tetrahedra "
+    "estimated for it at these sizes",
+    "thin_section_cap": "Parts of it are thinner than {through} elements of the mesh size: "
+    "{through} hexahedra across them would make {hexes:,} hexahedra with {nodes:,} nodes, more "
+    "than the {limit} a part may have",
+    "thin_across": "Its section's quad mesh has about {got} elements across its narrowest walls "
+    "where {through} were asked: the quad mesher that made it follows the mesh size alone, and a "
+    "smaller mesh size gives more",
     "shared": "It shares faces with {others} (share topology), and a body that shares faces is "
     "meshed with tetrahedra: hexahedra and tetrahedra cannot share nodes",
 }
@@ -286,6 +296,30 @@ def tetrahedra_size(size: float, width: float, cells_across: int | None, floor: 
     if not cells_across or width <= 0:
         return size
     return max(floor, min(size, width / cells_across))
+
+
+def elements_across(
+    xyz: np.ndarray, quads: np.ndarray, quad_face: np.ndarray, widths: dict[int, float]
+) -> float | None:
+    """About how many quads lie across the narrowest of the widths a section was held to (pure):
+    for each face of ``widths``, its width over the median of its quads' shorter sides, each side
+    the mean of a quad's two opposite edges; the least of those. ``xyz`` (N, 3), ``quads`` (Q, 4)
+    corner nodes in order round the quad, ``quad_face`` (Q,) the face each quad is on. None where
+    no quad lies on those faces."""
+    if not len(quads) or not widths:
+        return None
+    p = np.asarray(xyz, dtype=float)[np.asarray(quads, dtype=np.int64)]
+    edges = np.linalg.norm(p - np.roll(p, -1, axis=1), axis=2)
+    short = np.minimum(0.5 * (edges[:, 0] + edges[:, 2]), 0.5 * (edges[:, 1] + edges[:, 3]))
+    on = np.asarray(quad_face, dtype=np.int64)
+    least: float | None = None
+    for face, width in widths.items():
+        sides = short[on == int(face)]
+        if not len(sides) or width <= 0:
+            continue
+        n = float(width) / max(float(np.median(sides)), 1e-300)
+        least = n if least is None else min(least, n)
+    return least
 
 
 def inscribed_width(face: int, skip_edges: set[int]) -> float:
@@ -565,18 +599,29 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
     from mesh0_mesher.worker import hex_stacked
 
     sizes_for = hex_stacked.sizes_for
-    #: Each body whose section the widths held, with the narrowest width that held it.
-    capped: dict[int, float] = {}
+    #: Each body whose section the widths held: the faces held, each with the width it was held to.
+    capped: dict[int, dict[int, float]] = {}
+    #: Each stacked body's thinnest interval between two cap levels: a floor, a flange or a web
+    #: across the axis is a wall too, and the job's tetrahedra are refined across it as across
+    #: any other where the sizing set captures proximity.
+    thinnest_level: dict[int, float] = {}
 
     def section_sized(settings: Any, cand: Any, *args: Any, **kwargs: Any) -> Any:
         sizes, rules, notes = sizes_for(settings, cand, *args, **kwargs)
+        body = int(cand.body)
+        if cand.kind == "stacked" and len(cand.spans):
+            thinnest_level[body] = float(min(cand.spans))
+        held_faces: dict[int, float] = {}
         for face, width in section_widths(cand.geo, cand.solid()).items():
             asked = sizes.face_size(cand.geo, face)
             held = thickness_size(asked, width, least)
             if held < asked:
                 sizes.face[face] = held
-                body = int(cand.body)
-                capped[body] = min(capped.get(body, math.inf), width)
+                held_faces[int(face)] = float(width)
+        if held_faces:
+            capped[body] = held_faces
+        else:
+            capped.pop(body, None)
         return sizes, rules, notes
 
     hex_stacked.sizes_for = section_sized
@@ -600,10 +645,21 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
             return reason("thin_section_cap", through=least, hexes=hexes, nodes=nodes, limit=limit)
         asked = float((sw.report.get("tet_estimate") or {}).get("size") or size)
         tets = hex_sweep.tet_estimate(body, tetrahedra_size(asked, width, cells, floor))
-        times = hexes / max(1, tets)
-        if times < hex_sweep.MANY_TIMES:
+        if hexes < hex_sweep.MANY_TIMES * max(1, tets):
             return None
-        return reason("thin_section", through=least, hexes=hexes, times=times, tets=tets)
+        return reason("thin_section", through=least, hexes=hexes, many=hex_sweep.MANY_TIMES)
+
+    def too_few_across(sw: Any, body: int) -> dict[str, str] | None:
+        """The reason a body keeps tetrahedra when its section's quads lie fewer across a held
+        width than asked (a section Gmsh's quad meshers made, which take the mesh size alone), or
+        None."""
+        source = getattr(sw, "source", None)
+        if source is None:
+            return None
+        got = elements_across(source.xyz, source.quads, source.quad_face, capped[body])
+        if got is None or round(got) >= least:
+            return None
+        return reason("thin_across", got=max(1, round(got)), through=least)
 
     def sourced(
         plan: Any,
@@ -629,7 +685,10 @@ def install(hex_sweep: Any, config: dict[str, Any], job_dir: Path) -> Kept:
             # tetrahedra the job would make (refined across the walls as its sizing set asks),
             # the body keeps tetrahedra, and the engine's own note on it goes.
             if body in capped:
-                why = thin_walls(sw, body, capped[body], cells, (hmax, hmin), cap)
+                width = min(min(capped[body].values()), thinnest_level.get(body, math.inf))
+                why = thin_walls(sw, body, width, cells, (hmax, hmin), cap)
+                if why is None:
+                    why = too_few_across(sw, body)
                 if why is not None:
                     del plan.swept[body]
                     plan.rows[body] = {

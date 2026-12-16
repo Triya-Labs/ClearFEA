@@ -191,6 +191,21 @@ def _write(path: Path, build: str) -> Path:
                 occ.addCylinder(-1, 50, 25, 12, 0, 0, 6),
             ]
             occ.cut(bracket, [(3, h) for h in holes])
+        elif build == "thin_floor_pocket":
+            # A 100 x 100 x 10 mm plate with an 80 x 80 mm pocket that leaves a 0.5 mm floor
+            # (M20.8b's second read): a stacked body whose thinnest wall is a level across its axis.
+            plate = occ.addBox(0, 0, 0, 100, 100, 10)
+            pocket = occ.addBox(10, 10, 0.5, 80, 80, 20)
+            occ.cut([(3, plate)], [(3, pocket)])
+        elif build == "slanted_rib":
+            # An 80 x 60 x 5 mm plate with a rib 2 mm thick, 40 mm long and 20 mm tall on top,
+            # turned 30 degrees about z (M20.8b's second read): a stacked body whose section the
+            # rule-built quad meshers cannot take, so Gmsh's quad meshers make it.
+            plate = occ.addBox(0, 0, 0, 80, 60, 5)
+            rib = occ.addBox(-1, -20, 5, 2, 40, 20)
+            occ.rotate([(3, rib)], 0, 0, 0, 0, 0, 1, math.radians(30))
+            occ.translate([(3, rib)], 40, 30, 0)
+            occ.fuse([(3, plate)], [(3, rib)])
         else:
             raise ValueError(build)
         occ.synchronize()
@@ -309,3 +324,11 @@ def with_length_unit(text: str, unit: str) -> str:
         out = _MM_UNIT.sub(new, text)
         return out.replace("ENDSEC;\nEND-ISO-10303-21;", extra + "ENDSEC;\nEND-ISO-10303-21;")
     raise ValueError(f"unsupported unit {unit!r}")
+
+
+def thin_floor_pocket(path: Path) -> Path:
+    return _write(path, "thin_floor_pocket")
+
+
+def slanted_rib(path: Path) -> Path:
+    return _write(path, "slanted_rib")

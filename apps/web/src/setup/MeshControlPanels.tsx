@@ -262,7 +262,7 @@ export function sweepText(body: Pick<TopologyBody, "sweep">): { class: string; t
   const summary = capital(sweep.summary);
   if (sweep.class === "none") return { class: name, text: capital(sweep.reason?.text ?? sweep.summary), faces: sweep.reason?.faces ?? [] };
   if (sweep.class === "blocks") return { class: name, text: `${summary}: this sweep is not available yet, so the body gets tetrahedra.`, faces: [] };
-  return { class: name, text: `${summary}: gets 20-node hexahedra.`, faces: [] };
+  return { class: name, text: `${summary}: can get 20-node hexahedra.`, faces: [] };
 }
 
 function capital(text: string): string {
@@ -410,8 +410,8 @@ export function SweepableBodiesPanel({
       <h2 className="pane-title">Sweepable bodies</h2>
       <p className="field-hint">
         A body is all hexahedra or none: one that can be swept from one end face to the other, through the levels of a stack or
-        round an axis gets 20-node hexahedra with the Automatic method or a swept method; every other body gets tetrahedra, and
-        the mesh says why. One-to-one, stacked and revolved sweeps are built; block sweeps are not yet.
+        round an axis can get 20-node hexahedra with the Automatic method or a swept method; every other body gets tetrahedra, and
+        the mesh says which each got and why. One-to-one, stacked and revolved sweeps are built; block sweeps are not yet.
       </p>
       <table className="check-table" aria-label="Bodies and their sweep classes">
         <thead>

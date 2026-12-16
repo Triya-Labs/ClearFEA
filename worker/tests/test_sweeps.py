@@ -23,7 +23,16 @@ from clearfea_worker.prep.sizing import Sizing
 from clearfea_worker.prep.sweeping import BodyChoice, Methods
 from clearfea_worker.spec.geometry_schema import Topology
 
-from .step_models import bracket_with_holes, chamfered_tube, cup, l_section, two_blocks, wall
+from .step_models import (
+    bracket_with_holes,
+    chamfered_tube,
+    cup,
+    l_section,
+    slanted_rib,
+    thin_floor_pocket,
+    two_blocks,
+    wall,
+)
 
 MM = 1e-3
 CORPUS = Path(__file__).resolve().parents[2] / "verification" / "corpus"
@@ -529,7 +538,8 @@ def test_a_thin_walled_stack_keeps_tetrahedra_where_they_are_far_fewer(tmp_path:
     (body,) = rows_of(output).values()
     assert body.element == "C3D10" and body.sweep is None and body.reason is not None
     assert body.reason.code == "thin_section"
-    assert "thinner than 2 elements" in body.reason.text and "times the about" in body.reason.text
+    assert body.reason.text.startswith("Parts of it are thinner than 2 elements")
+    assert "4 or more times the tetrahedra estimated" in body.reason.text
     assert body.elements < 2_000
     step, topology = cup_model
     refined = meshing.mesh_preparation(
@@ -544,6 +554,66 @@ def test_a_thin_walled_stack_keeps_tetrahedra_where_they_are_far_fewer(tmp_path:
         methods=Methods(automatic=True),
     )
     (body,) = rows_of(refined).values()
+    assert body.element == "C3D20" and body.reason is None and body.sweep is not None
+    assert body.sweep.kind == "stacked"
+
+
+def test_a_thin_floor_across_the_axis_counts_as_a_thin_wall(tmp_path: Path) -> None:
+    # A pocket leaving a 0.5 mm floor in a plate with 10 mm rims, at a 10 mm size with the default
+    # sizing set: the job's tetrahedra would be refined across the floor (hundreds of thousands of
+    # them), so the sweep's 4,352 hexahedra are far fewer, and the plate is swept (second read).
+    step, topology = _imported(thin_floor_pocket(tmp_path / "pocket.step"), tmp_path)
+    output = meshing.mesh_preparation(
+        step,
+        topology,
+        tmp_path / "out",
+        scaling=topology.scaling,
+        size=10 * MM,
+        unit="mm",
+        order=2,
+        sizing=Sizing(),
+        methods=Methods(automatic=True),
+    )
+    (body,) = rows_of(output).values()
+    assert body.element == "C3D20" and body.reason is None and body.sweep is not None
+    assert body.sweep.kind == "stacked"
+
+
+def test_the_quads_across_a_held_width_are_counted() -> None:
+    # A 10 mm strip in two faces: face 1 of 2 x 2 mm squares, face 2 of 1 x 4 mm quads, 1 mm
+    # across its width.
+    xyz, quads, faces = [], [], []
+    strips = {1: (2.0, 2.0, 5, 3, 0.0), 2: (1.0, 4.0, 10, 2, 20.0)}
+    for face, (du, dv, nu, nv, u0) in strips.items():
+        first = len(xyz)
+        for j in range(nv + 1):
+            for i in range(nu + 1):
+                xyz.append((u0 + i * du, j * dv, 0.0))
+        for j in range(nv):
+            for i in range(nu):
+                a = first + j * (nu + 1) + i
+                quads.append((a, a + 1, a + nu + 2, a + nu + 1))
+                faces.append(face)
+    xyz_, quads_, faces_ = np.array(xyz), np.array(quads), np.array(faces)
+    assert sweeping.elements_across(xyz_, quads_, faces_, {1: 10.0}) == pytest.approx(5)
+    assert sweeping.elements_across(xyz_, quads_, faces_, {2: 10.0}) == pytest.approx(10)
+    assert sweeping.elements_across(xyz_, quads_, faces_, {1: 10.0, 2: 3.0}) == pytest.approx(3)
+    assert sweeping.elements_across(xyz_, quads_, faces_, {3: 10.0}) is None
+    assert sweeping.elements_across(xyz_, quads_, faces_, {}) is None
+
+
+def test_a_section_with_fewer_quads_across_than_asked_keeps_tetrahedra(tmp_path: Path) -> None:
+    # A 2 mm rib turned 30 degrees: no rule-built quad mesher takes its section, and Gmsh's take
+    # the mesh size alone, so asked for 3 elements across at 10 mm it gets 2 and keeps
+    # tetrahedra with the reason; asked for the default 2, it is swept (second read).
+    rib = _imported(slanted_rib(tmp_path / "rib.step"), tmp_path)
+    three = Methods(automatic=True, through_thickness=3)
+    (body,) = rows_of(mesh(rib, tmp_path / "three", three)).values()
+    assert body.element == "C3D10" and body.sweep is None and body.reason is not None
+    assert body.reason.code == "thin_across"
+    assert "about 2 elements across" in body.reason.text
+    assert "where 3 were asked" in body.reason.text
+    (body,) = rows_of(mesh(rib, tmp_path / "two", Methods(automatic=True))).values()
     assert body.element == "C3D20" and body.reason is None and body.sweep is not None
     assert body.sweep.kind == "stacked"
 

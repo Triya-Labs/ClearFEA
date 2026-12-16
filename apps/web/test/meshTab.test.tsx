@@ -451,7 +451,7 @@ describe("the Method group's panels", () => {
     const view = render(
       <BodyMethodPanel spec={added.spec} item={item} status={undefined} selection={new Set([5])} topology={TOPOLOGY} bodyLabels={labels} onChange={onChange} />,
     );
-    expect(screen.getByRole("list", { name: "Sweep classes" }).textContent).toContain("Plate: One-to-one along Z: gets 20-node hexahedra.");
+    expect(screen.getByRole("list", { name: "Sweep classes" }).textContent).toContain("Plate: One-to-one along Z: can get 20-node hexahedra.");
     const source = screen.getByText("Source face").closest(".field") as HTMLElement;
     fireEvent.click(within(source).getByRole("button", { name: "Use the selected face" }));
     expect(onChange.mock.lastCall?.[0].mesh.bodyMethods[0]).toMatchObject({ tags: [1], method: "swept", source: 5, target: null });
@@ -501,7 +501,7 @@ describe("the Method group's panels", () => {
     expect(rows[1]).toContain("One-to-one");
     expect(rows[1]).toContain("40 hexahedra");
     // A stacked body sweeps since M20.8b, and the mesh says which kind of sweep it got.
-    expect(rows[2]).toContain("Stacked along X, 4 cap levels: gets 20-node hexahedra.");
+    expect(rows[2]).toContain("Stacked along X, 4 cap levels: can get 20-node hexahedra.");
     expect(rows[2]).toContain("900 hexahedra (stacked sweep, 12 layers)");
     expect(rows[3]).toContain("Face 11 is inclined to every sweep direction.");
     fireEvent.click(screen.getByRole("button", { name: "Show the face in the way" }));
@@ -509,12 +509,12 @@ describe("the Method group's panels", () => {
     expect(sweepText({})).toMatchObject({ class: "Not known" });
     // The engine's summary starts with the class: one line says it once, with a capital.
     const swept = sweepText({ sweep: { class: "one_to_one", analysed: true, summary: "one-to-one along X", axis: null, reason: null } });
-    expect(swept.text).toBe("One-to-one along X: gets 20-node hexahedra.");
-    expect(sweepLine(swept)).toBe("One-to-one along X: gets 20-node hexahedra.");
+    expect(swept.text).toBe("One-to-one along X: can get 20-node hexahedra.");
+    expect(sweepLine(swept)).toBe("One-to-one along X: can get 20-node hexahedra.");
     expect(sweepLine({ class: "None", text: "A face in the way." })).toBe("None. A face in the way.");
     // Revolved bodies sweep too; only blocks wait for their method.
     expect(sweepText({ sweep: { class: "revolve", analysed: true, summary: "revolve about Z", axis: null, reason: null } }).text).toBe(
-      "Revolve about Z: gets 20-node hexahedra.",
+      "Revolve about Z: can get 20-node hexahedra.",
     );
     expect(sweepText({ sweep: { class: "blocks", analysed: true, summary: "blocks along Z", axis: null, reason: null } }).text).toBe(
       "Blocks along Z: this sweep is not available yet, so the body gets tetrahedra.",
