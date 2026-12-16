@@ -20,6 +20,7 @@ import {
 import { type Context, Hono } from "hono";
 import { readBody } from "../body";
 import { cancelDeletion, pendingDeletion, requestDeletion } from "../db/accounts";
+import { tellDeletionsAfter } from "../deletionNotices";
 import {
   changeProfile,
   endOtherSessions,
@@ -238,7 +239,8 @@ function signInName(row: ProfileRow): string {
  * Sets the account to be deleted once 30 days have passed (SPEC 14.5, M24.4, ADR-278), when the
  * body gives the address the user signs in with again; asking again changes nothing. Until then the
  * account is held to reading and may cancel (below); then the daily sweep deletes it
- * (db/accounts.ts). Answers with the profile, which carries the pending deletion.
+ * (db/accounts.ts). A server's own records are told after the answer (`onAccountDeletion`, M24.12,
+ * ADR-288). Answers with the profile, which carries the pending deletion.
  */
 profile.post("/deletion", async (c) => {
   const body = await readBody(c.req.raw, validateAccountDeletionRequest, "AccountDeletionRequest", "profile.schema.json");
@@ -256,13 +258,18 @@ profile.post("/deletion", async (c) => {
     );
   }
   if ((await requestDeletion(c.env.DB, c.var.userId)) === null) throw new Error("A signed-in user's account is being deleted.");
+  await tellDeletionsAfter(c.env, seamOf(c), new Date(), c.var.userId);
   return answer(c);
 });
 
-/** Takes back the deletion the user asked for, while the 30 days have not passed (M24.4, ADR-278). */
+/**
+ * Takes back the deletion the user asked for, while the 30 days have not passed (M24.4, ADR-278),
+ * and tells a server's own records after the answer (M24.12, ADR-288).
+ */
 profile.delete("/deletion", async (c) => {
   if (!(await cancelDeletion(c.env.DB, c.var.userId))) {
     return c.json({ error: "Your account is not set to be deleted, so there is nothing to cancel." }, 409);
   }
+  await tellDeletionsAfter(c.env, seamOf(c), new Date(), c.var.userId);
   return answer(c);
 });

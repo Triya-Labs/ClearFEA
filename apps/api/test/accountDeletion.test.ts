@@ -482,6 +482,14 @@ describe("the daily sweep, on a database with rows in every table that names an 
       } else if (table === "jobs") {
         expect(own.map((row) => row.id).sort()).toEqual(rows.filter((row) => ofAccount(row, gone)).map((row) => row.id).sort());
         expect(own.filter((row) => row.status === "queued" || row.status === "claimed" || row.status === "running")).toEqual([]);
+      } else if (table === "deletion_notices") {
+        // What a server's own records are to be told, written with the two changes; the scheduled
+        // tick hands them on and deletes them (M24.12, ADR-288; deletionNotices.test.ts).
+        expect(rows).toEqual([]);
+        expect(own.map((row) => [row.moment, row.email, row.at])).toEqual([
+          ["deleted", `${gone}@example.test`, now.toISOString()],
+          ["purged", null, new Date(now.getTime() + DAY_MS).toISOString()],
+        ]);
       } else if (table === "ledger_entries" || table === "events" || table === "spaces" || table === "retired_storage_charges" || table === "job_stats") {
         // The record of solver time used, and the log, stay.
         expect(own, table).toEqual(rows.filter((row) => ofAccount(row, gone)));

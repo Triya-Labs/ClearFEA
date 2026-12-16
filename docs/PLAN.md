@@ -322,7 +322,7 @@ How to read a task:
 | Lane | Files | Milestones it carries |
 | --- | --- | --- |
 | Interface | `apps/web/` | M19 shell, M20.10 and M20.11, M21's panels and results tools, M22 |
-| Server | `apps/api/`, its migrations | M19.4, M19.6a, M19.7a, M19.7c, M19.8, M19.9, M19.13, M19.16, M23.2, M23.5, M24.4, M24.8, M24.9 |
+| Server | `apps/api/`, its migrations | M19.4, M19.6a, M19.7a, M19.7c, M19.8, M19.9, M19.13, M19.16, M23.2, M23.5, M24.4, M24.8, M24.9, M24.12 |
 | Engine and physics | `worker/`, `verification/` | M19.6c, M19.6d, M20.1 to M20.9, M20.12, M21's deck and result work, M24.10 |
 | Compute manager | the manager and `infra/` | M23.1, M23.4, M24.1, M24.3 |
 
@@ -1108,6 +1108,7 @@ Order: M23.1, M23.2, M23.4, then M23.3 (which also waits for M20.4 and M20.8). M
 - [ ] M24.2 The isolation suite of SPEC 18.1, extended to spaces, preparations, examples and visitor mode. Never cut.
 - [ ] M24.3 `make kill-check` with slot classes.
 - [x] M24.4 Export with files, and account deletion with its 30-day grace period (SPEC 14.5). Done 2026-12-16 (ADR-278, migration 0053).
+- [x] M24.12 A server's own records told of an account's deletion (SPEC 17.14 rule 7, 14.5; the follow-up ADR-278 item 8 names, added beside M24.4 on 2026-12-16): a method on `UsageHooks` that the workbench calls when a deletion is asked for, cancelled, begun and finished, with an open default that does nothing and a test; a throw changes nothing of the deletion and the change is told again by a later tick; once per change however often the sweep runs. Seam. Sensitive. Done 2026-12-16 (ADR-288, migration 0061).
 - [ ] M24.5 The licences in the About box and the known-limitations page, `docs/LIMITATIONS.md` (SPEC 18.6, 19.4).
 - [ ] M24.6 A release tag, created by the maintainer.
 - [x] M24.7 Repository files (SPEC 18.5 item 6, 18.1; placed by ADR-172; done 2026-12-16, ADR-279): `SECURITY.md` with the security address the maintainer gives, `.github/CODEOWNERS`, `.github/PULL_REQUEST_TEMPLATE.md`, a labeler for the sensitive paths and a minimal `permissions:` block in every workflow of `.github/workflows/`; `SESSION-PROMPTS.md` W4 is its prompt. Sensitive.
@@ -1116,9 +1117,9 @@ Order: M23.1, M23.2, M23.4, then M23.3 (which also waits for M20.4 and M20.8). M
 - [x] M24.10 Tier D on the pinned solver build (SPEC 19.1; placed by ADR-172): CalculiX's own test decks compared on every pinned build. Done 2026-12-16 (ADR-282): `make ccx-tests` runs the 590 decks of CalculiX 2.21's own archive with the worker image's solver, as shipped and with SPOOLES named, held to `verification/ccx_tests/record.json`, which the fast tier holds to the solver build.
 - [ ] M24.11 What a release carries (SPEC 20.4, 20.5; placed by ADR-172): `CHANGELOG.md` (`SESSION-PROMPTS.md` W5) and the roadmap list of SPEC 20.4 with each line's state, which the planned items of the ribbon link to.
 
-Order: M24.7, M24.8 and M24.10 at any time; M24.4 at any time after M19.4. M24.1 and M24.3 after M20.4 and M23.1; the fixes M24.1 requires are tasks of their own. M24.2 after M19.7 and M20.3. M24.9 after M19.6 and M21.6. M24.5 and M24.11 are finished when everything else is merged, and M24.6 is last. Nothing new is built in this step: a gap found here becomes a task of the milestone it belongs to.
+Order: M24.7, M24.8 and M24.10 at any time; M24.4 at any time after M19.4, and M24.12 after M24.4. M24.1 and M24.3 after M20.4 and M23.1; the fixes M24.1 requires are tasks of their own. M24.2 after M19.7 and M20.3. M24.9 after M19.6 and M21.6. M24.5 and M24.11 are finished when everything else is merged, and M24.6 is last. Nothing new is built in this step: a gap found here becomes a task of the milestone it belongs to.
 
-For this milestone's planning pull request (noted 2026-12-10, ADR-173 item 4; a question to settle there, not yet a task): with M24.4, whether `UsageHooks` gains a method that tells a server an account was deleted. It would be a new method on a seam interface, so it lands with a decision record, an open default and a test (SPEC 17.14 rule 7), as a seam task before M24.4. M24.4 went ahead without one (ADR-278 item 8): a server reads the user row's three times of a deletion; the method, if wanted, is a seam task of its own.
+For this milestone's planning pull request (noted 2026-12-10, ADR-173 item 4; a question to settle there, not yet a task): with M24.4, whether `UsageHooks` gains a method that tells a server an account was deleted. It would be a new method on a seam interface, so it lands with a decision record, an open default and a test (SPEC 17.14 rule 7), as a seam task before M24.4. M24.4 went ahead without one (ADR-278 item 8): a server reads the user row's three times of a deletion; the method, if wanted, is a seam task of its own. It is M24.12 (ADR-288): `UsageHooks.onAccountDeletion`.
 
 **Exit:** every item ticked in `PROGRESS.md` with its evidence; the verification, corpus and browser tiers green on the tag.
 

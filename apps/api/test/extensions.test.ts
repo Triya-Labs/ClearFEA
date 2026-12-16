@@ -303,6 +303,10 @@ describe("open defaults: machines, hooks and routes", () => {
       openDefaults.hooks.onJobFinished(env, { id: "j", ownerId: BOB, type: "solve", status: "succeeded", seconds: 12, host: null }),
     ).resolves.toBeUndefined();
     await expect(openDefaults.hooks.onLedgerEntry(env, { ownerId: BOB, seconds: 12, kind: "use" })).resolves.toBeUndefined();
+    // An account's deletion (M24.12, ADR-288): its call sites are tried in deletionNotices.test.ts.
+    await expect(
+      openDefaults.hooks.onAccountDeletion(env, { moment: "deleted", userId: BOB, at: "2026-12-16T03:00:00.000Z", email: "bob@example.test" }),
+    ).resolves.toBeUndefined();
   });
 
   it("mounts no route and schedules no task", () => {

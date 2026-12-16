@@ -29,6 +29,7 @@
 /apps/api/src/extensions.ts                     @shubhs650
 /apps/api/src/seam.ts                           @shubhs650
 /apps/api/src/buildWorker.ts                    @shubhs650
+/apps/api/src/deletionNotices.ts                @shubhs650
 /apps/api/src/index.ts                          @shubhs650
 /apps/api/src/internal.ts                       @shubhs650
 /apps/api/src/jobs/limits.ts                    @shubhs650
