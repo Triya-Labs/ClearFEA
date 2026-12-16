@@ -22,6 +22,7 @@ from clearfea_worker.deck.loads.cylindrical import (
     ROUNDNESS,
     face_cylinder,
     fit_cylinder,
+    fit_cylinders,
     held_directions,
     places_round,
 )
@@ -123,7 +124,7 @@ def test_the_axis_is_given_with_its_largest_component_positive() -> None:
 
 @pytest.mark.parametrize(
     ("arc", "divisions"),
-    [(2 * math.pi - 0.2, (1, 12, 1)), (math.pi / 2, (1, 3, 1)), (math.radians(20), (1, 2, 2))],
+    [(2 * math.pi - 0.2, (1, 12, 1)), (math.pi / 2, (1, 3, 2)), (math.radians(20), (1, 2, 2))],
     ids=["nearly whole", "quarter", "twenty degrees"],
 )
 def test_arcs_from_nearly_whole_to_narrow_give_the_axis(
@@ -205,6 +206,48 @@ def test_a_face_with_too_few_nodes_is_refused() -> None:
 
 def test_fit_needs_six_points() -> None:
     assert fit_cylinder([(0.0, 0.0, float(k)) for k in range(5)]) is None
+
+
+def half_bore(rows: int) -> list[tuple[float, float, float]]:
+    """Corners of half a bore of 5 mm through a plate 3 mm thick, one element along the axis
+    and ``rows`` evenly round it, off the origin."""
+    return [
+        (0.1 + 0.005 * math.cos(t), 0.2 + 0.005 * math.sin(t), 0.05 + z)
+        for t in (math.pi * i / (rows - 1) for i in range(rows))
+        for z in (0.0, 0.003)
+    ]
+
+
+@pytest.mark.parametrize("rows", [3, 4])
+def test_two_levels_and_few_rows_lie_on_more_than_one_cylinder(rows: int) -> None:
+    """Points at two levels and four places round or fewer, as evenly as a mesher puts them, are
+    equally far from a line across the axis at mid-height: they lie exactly on a cylinder about
+    it too, at right angles to the bore's, and the fit may end on either."""
+    exact = [c for c in fit_cylinders(half_bore(rows)) if c.off < 1e-15]
+    assert len(exact) >= 2
+    assert any(c.axis == (0.0, 0.0, 1.0) for c in exact)
+    assert any(abs(c.axis[2]) < 1e-9 for c in exact)
+
+
+def test_a_face_one_element_along_and_three_round_is_refused() -> None:
+    """tet_ring's half ring one element along and three round: its outside's corners stand at
+    two levels and four places round, so a cylinder across its axis holds them as well."""
+    mesh = tet_ring((1, 3, 1), ring_place())
+    with pytest.raises(DeckError, match="face 2 has too few elements along or round it") as no:
+        face_cylinder(mesh, 2, "Cylindrical support")
+    assert "lie on more than one cylinder" in str(no.value)
+
+
+def test_five_rows_at_two_levels_fix_one_cylinder() -> None:
+    """Five points of one circle fix the conic every cylinder through them cuts its plane in:
+    the circle, so the axis is the bore's."""
+    fits = fit_cylinders(half_bore(5))
+    assert [c.off < 1e-9 for c in fits] == [True] + [False] * (len(fits) - 1)
+    assert fits[0].axis == (0.0, 0.0, 1.0)
+    assert fits[0].radius == pytest.approx(0.005, rel=1e-12)
+    c = face_cylinder(tet_ring((1, 4, 1), ring_place()), 2, "Support")
+    assert c.axis == (0.0, 0.0, 1.0)
+    assert c.radius == pytest.approx(0.06, rel=1e-12)
 
 
 def test_the_roundness_is_a_millionth_of_the_radius() -> None:
@@ -361,7 +404,7 @@ def test_each_support_takes_its_own_part_of_a_shared_nodes_reaction() -> None:
 
 
 def test_the_deck_names_each_faces_axis_and_what_is_held() -> None:
-    text = generate_deck(SimulationSpec.model_validate(cylindrical_spec()), tet_ring((1, 2, 1)))
+    text = generate_deck(SimulationSpec.model_validate(cylindrical_spec()), tet_ring((1, 2, 2)))
     assert (
         '** Cylindrical support outside "Outside", faces 2: radial fixed, tangential free, '
         "axial free; axes 2: point (" in text
@@ -378,7 +421,7 @@ def test_a_modal_analysis_holds_the_ring_the_same_way() -> None:
     modal["materials"] = [
         m | {"density": {"value": 7850, "unit": "kg/m³"}} for m in modal["materials"]
     ]
-    mesh = tet_ring((1, 2, 1))
+    mesh = tet_ring((1, 2, 2))
 
     def held(text: str) -> tuple[list[str], list[str]]:
         """The groups and their transforms, then the step's *BOUNDARY lines on them."""

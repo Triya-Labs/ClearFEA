@@ -793,10 +793,10 @@ SNAPSHOT_CASES = {
     "modal-c3d10": (modal_spec, lambda: two_tets(order=2)),
     "modal-held-c3d4": (modal_held_spec, lambda: two_tets(order=1)),
     "modal-free-bonded-c3d10": (modal_free_spec, lambda: bonded_tets(2)),
-    "cylindrical-c3d10": (cylindrical_spec, lambda: tet_ring((1, 2, 1))),
+    "cylindrical-c3d10": (cylindrical_spec, lambda: tet_ring((1, 2, 2))),
     "cylindrical-turned-c3d10": (
         cylindrical_axial_spec,
-        lambda: tet_ring((1, 2, 1), ring_place(turn=lambda p: (p[0], p[2], -p[1]))),
+        lambda: tet_ring((1, 2, 2), ring_place(turn=lambda p: (p[0], p[2], -p[1]))),
     ),
 }
 

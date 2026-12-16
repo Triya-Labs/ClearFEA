@@ -556,7 +556,7 @@ HEX_SNAPSHOTS = {
     # A half ring of hexahedra held radially on its outside (M21.2, ADR-291).
     "hex-cylindrical-c3d20r": (
         cylindrical_spec,
-        lambda: hex_block((1, 2, 1), (1.0, 1.0, 1.0), ring_place()),
+        lambda: hex_block((1, 2, 2), (1.0, 1.0, 1.0), ring_place()),
         {},
     ),
 }

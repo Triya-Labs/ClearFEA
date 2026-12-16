@@ -46,6 +46,16 @@ FLAT = 1e4
 #: rows along a strip one element wide lie on every cylinder through the two rows, so they do not
 #: fix one.
 APART = 1e-3
+#: Two cylinders fitted to one face's corners are one when their axes differ by at most this
+#: angle (radians), and their axis lines and radii by at most this fraction of the radius; two
+#: that differ by more and both pass ROUNDNESS leave the face's axis unknown.
+DISTINCT = 1e-3
+#: A second cylinder leaves the axis unknown when the corners lie on it as nearly as on the
+#: first: within AS_NEAR times the first's largest distance, or than this fraction of the
+#: smaller of its radius and the face's size if that is more (both are then rounding).
+ROUND_OFF = 1e-12
+#: How much farther the corners may be from a second cylinder for it still to be as near.
+AS_NEAR = 100.0
 #: The fit starts from up to this many corners, evenly taken, and then uses them all.
 SAMPLE = 400
 #: Iterations of one fit; a converged fit stops long before.
@@ -273,13 +283,35 @@ def fit_cylinder(points: Sequence[Vector], normals: Sequence[Vector] = ()) -> Cy
     """The least-squares cylinder through ``points`` (m), or None when no cylinder of finite
     radius fits. ``normals`` (any length) add starting directions: on a cylinder they lie at
     right angles to its axis."""
+    fits = fit_cylinders(points, normals)
+    return fits[0] if fits else None
+
+
+def _same(a: Cylinder, b: Cylinder) -> bool:
+    """Whether ``a`` and ``b`` are one cylinder to DISTINCT: their axes, their axis lines and
+    their radii."""
+    if norm(cross(a.axis, b.axis)) > DISTINCT or abs(a.radius - b.radius) > DISTINCT * a.radius:
+        return False
+    d = [b.point[i] - a.point[i] for i in range(3)]
+    h = dot(d, a.axis)
+    return norm([d[i] - h * a.axis[i] for i in range(3)]) <= DISTINCT * a.radius
+
+
+def fit_cylinders(points: Sequence[Vector], normals: Sequence[Vector] = ()) -> list[Cylinder]:
+    """Each cylinder the fit ends on from its starts, in its one form and measured on all of
+    ``points``: first the one nearest the points (fit_cylinder's), then the others that are not
+    the same to DISTINCT, the nearer first. Corners in few rows can lie exactly on more than one
+    cylinder (a strip one element along its axis with four rows round it also lies on a cylinder
+    whose axis is at right angles to its own), so a caller that finds a second one as near as the
+    first cannot tell which is the face's (face_cylinder refuses it). Empty when no cylinder of
+    finite radius fits."""
     n = len(points)
     if n < 6:
-        return None
+        return []
     centroid = [sum(p[i] for p in points) / n for i in range(3)]
     scale = math.sqrt(sum(sum((p[i] - centroid[i]) ** 2 for i in range(3)) for p in points) / n)
     if scale == 0.0:
-        return None
+        return []
     scaled: list[Vector] = [
         ((p[0] - centroid[0]) / scale, (p[1] - centroid[1]) / scale, (p[2] - centroid[2]) / scale)
         for p in points
@@ -293,28 +325,52 @@ def fit_cylinder(points: Sequence[Vector], normals: Sequence[Vector] = ()) -> Cy
         starts[:0] = [_unit(v) for v in symmetric_eigen(turned)[1]]
     step = max(1, n // SAMPLE)
     sample = scaled[::step]
-    best: _Fit | None = None
+    fits: list[_Fit] = []
     for axis in starts:
         first = _start(sample, axis)
         if first is None:
             continue
         fit = _refine(sample, first)
-        if fit is not None and (best is None or fit.cost < best.cost):
-            best = fit
-    if best is None:
-        return None
-    if step > 1:
-        cost = _cost(scaled, best.axis, best.point, best.radius)
-        best = _refine(scaled, _Fit(best.axis, best.point, best.radius, cost))
-        if best is None:
-            return None
-    axis = best.axis
+        if fit is not None:
+            fits.append(fit)
+    # The nearest first; of equal ones the earliest start, as the fit always chose. Starts that
+    # end on one cylinder count once, so a face with many corners is refined on all once.
+    fits.sort(key=lambda f: f.cost)
+    distinct: list[_Fit] = []
+    for fit in fits:
+        here = Cylinder(fit.point, fit.axis, fit.radius, 0.0)
+        if not any(_same(Cylinder(f.point, f.axis, f.radius, 0.0), here) for f in distinct):
+            distinct.append(fit)
+    out: list[Cylinder] = []
+    for i, fit in enumerate(distinct):
+        if step > 1 and i == 0:
+            # The nearest is refined on every corner, as the fit always did; another is measured
+            # on them all as the sample left it. (Corners in so few rows that a second cylinder
+            # fits them are seldom more than the sample; refining every one on all corners made
+            # a refused face of 10,000 corners three times slower.)
+            cost = _cost(scaled, fit.axis, fit.point, fit.radius)
+            refined = _refine(scaled, _Fit(fit.axis, fit.point, fit.radius, cost))
+            if refined is None:
+                return []
+            fit = refined
+        cylinder = _in_form(fit, points, centroid, scale)
+        if not any(_same(c, cylinder) for c in out):
+            out.append(cylinder)
+    return out
+
+
+def _in_form(
+    fit: _Fit, points: Sequence[Vector], centroid: Sequence[float], scale: float
+) -> Cylinder:
+    """``fit`` (in the points' scaled coordinates) as a Cylinder in metres, in its one form, with
+    the largest distance of ``points`` from it."""
+    axis = fit.axis
     big = max(range(3), key=lambda i: (abs(axis[i]), -i))
     if axis[big] < 0.0:
         axis = (-axis[0], -axis[1], -axis[2])
     axis = _snapped(axis)
-    point = tuple(centroid[i] + scale * best.point[i] for i in range(3))
-    radius = scale * best.radius
+    point = tuple(centroid[i] + scale * fit.point[i] for i in range(3))
+    radius = scale * fit.radius
     off = 0.0
     for p in points:
         d = [p[i] - point[i] for i in range(3)]
@@ -374,22 +430,34 @@ def face_cylinder(mesh: VolumeMesh, tag: int, what: str) -> Cylinder:
             "support holds cylindrical faces only: hold a flat face with a frictionless support, "
             "and leave out a sliver too narrow to mesh so."
         )
-    cylinder = fit_cylinder(points, areas)
-    if (
-        cylinder is None
-        or cylinder.radius > FLAT * size
-        or cylinder.off > ROUNDNESS * min(cylinder.radius, size)
-    ):
+    fits = fit_cylinders(points, areas)
+
+    def round_enough(c: Cylinder) -> bool:
+        return c.radius <= FLAT * size and c.off <= ROUNDNESS * min(c.radius, size)
+
+    if not fits or not round_enough(fits[0]):
         raise DeckError(
             f"{what}: face {tag} is not cylindrical: its nodes do not lie on one cylinder. A "
             "cylindrical support holds cylindrical faces only; use a fixed support or a "
             "prescribed displacement on other curved faces."
         )
+    cylinder = fits[0]
     # Corners in two rows lie on a plane and are refused above; this guards the fit itself.
     if places_round(points, cylinder, APART * min(cylinder.radius, size)) < 3:
         raise DeckError(
             f"{what}: face {tag} has too few elements across it for its axis to be found from "
             "the mesh: its nodes lie on more than one cylinder. Make the mesh finer on it (a face "
             "size), so that at least two elements span it."
+        )
+    # Corners at two levels along the axis and four places round it or fewer (a bolt hole's
+    # half through a plate one element thick) also lie exactly on a cylinder whose axis is at
+    # right angles to the face's own; the fit cannot tell which is meant. (A nearly flat face's
+    # corners lie near other cylinders too, but much nearer its own.)
+    near = AS_NEAR * max(cylinder.off, ROUND_OFF * min(cylinder.radius, size))
+    if any(round_enough(other) and other.off <= near for other in fits[1:]):
+        raise DeckError(
+            f"{what}: face {tag} has too few elements along or round it for its axis to be found "
+            "from the mesh: its corner nodes lie on more than one cylinder. Make the mesh finer "
+            "on it (a face size), so that more elements span it."
         )
     return cylinder
