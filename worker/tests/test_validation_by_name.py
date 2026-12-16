@@ -128,6 +128,22 @@ def test_reads_a_property_where_opencascade_reads_one() -> None:
     ]
 
 
+def test_a_description_that_holds_a_hash_does_not_hide_its_property() -> None:
+    """A property definition's description is free text (CATIA writes 'volume of <part name>',
+    and a part may be named 'Part #1'): the target is read after it, not at its first '#'."""
+    text = step(
+        MM
+        + prop(100, 4, [volume("volume measure", 1.0)]).replace(
+            "('geometric validation property','',#4)",
+            "('geometric validation property','of Part #1',#4)",
+        )
+        + prop(110, 8, [volume("volume measure", 2.0)]).replace(
+            "('geometric validation property','',#8)", "('geometric validation property',$,#8)"
+        )
+    )
+    assert [(g.target, len(g.items)) for g in validation_groups(text)] == [(4, 1), (8, 1)]
+
+
 def test_a_point_is_scaled_by_its_representations_unit() -> None:
     inch = step(
         context("#11", "#12")
@@ -257,6 +273,52 @@ def test_an_area_is_the_solids_or_every_faces() -> None:
     assert finding(su.AREA, 2400.0).difference == pytest.approx(100 / 2400)
     off = finding(su.SURFACE_AREA, 150.0)
     assert (off.quantity, off.difference) == ("area of its loose surfaces", pytest.approx(50 / 150))
+
+
+def test_an_area_declared_beside_its_loose_surfaces_area_is_the_solids_alone() -> None:
+    """A group that declares its loose surfaces' area apart (NIST `ctc_02` `ap242-e2`, `stc_08`)
+    declares its solids' area in its own: compared with every face's area too, a solids' area
+    written too large by the loose surfaces' area passed (second reading of M20.49)."""
+    group = Group(
+        4,
+        (
+            item("area", "wetted area measure", 2300.0),
+            item("area", "independent surface area measure", 100.0),
+        ),
+    )
+    named = by_name(declared(area=100.0), [group], [])
+    assert Property(su.AREA, 2300.0, solids_only=True) in named.properties
+    verdict = judge("part", Property(su.AREA, 2300.0, solids_only=True), BOX_AND_SHEET, (1,))
+    assert isinstance(verdict, ValidationFinding)
+    assert verdict.difference == pytest.approx(100 / 2300)
+    # Alone, an area may total the loose surfaces in (the `rc` and `rd` exports): either reading.
+    alone = by_name(
+        declared(area=2300.0), [Group(4, (item("area", "surface area measure", 2300.0),))], []
+    )
+    assert alone.properties == (Property(su.AREA, 2300.0),)
+    assert finding(su.AREA, 2300.0).difference == 0.0
+
+
+def test_many_lookups_index_the_file_once() -> None:
+    """A file's validation properties are looked up one entity at a time: past a few searches
+    the definitions are indexed, and every look-up gives what a search gives."""
+    text = step(
+        MM + "".join(prop(100 + 10 * k, 4, [volume("volume measure", float(k))]) for k in range(40))
+    )
+    lookup = su._Lookup(text)
+    searched = su._Lookup(text)
+    searched.SEARCHES = 10**9
+    for ref in [*range(100, 500), 10, 11, 50, 52, 999999]:
+        assert lookup.get(ref) == searched.get(ref)
+    assert lookup.index is not None and searched.index is None
+    (group,) = validation_groups(text)
+    assert [i.written for i in group.items] == [float(k) for k in range(40)]
+
+
+def test_an_import_reads_the_units_of_its_file_once() -> None:
+    """`read_units` gives what `detect_length_unit` and `bodies_without_unit` give."""
+    block = step(MM + prop(100, 4, [volume("volume measure", 1.0)]))
+    assert su.read_units(block) == (detect_length_unit(block), bodies_without_unit(block))
 
 
 def test_a_centre_is_measured_against_the_box_diagonal() -> None:
@@ -509,7 +571,7 @@ def test_a_body_in_a_context_of_no_length_unit_beside_one_in_inches_is_refused()
 
 def test_the_import_refuses_a_body_of_no_length_unit_beside_one_in_inches(tmp_path: Path) -> None:
     """The block's own context without its millimetre, and a top representation in inches: read
-    as inches before M20.49, 25.4 times the size both kernels read."""
+    as inches before M20.49, where the kernels read it in millimetres and in metres."""
     from .test_unit_names_and_contexts import with_inch_context
 
     block = block_with_hole(tmp_path / "block.step").read_text()

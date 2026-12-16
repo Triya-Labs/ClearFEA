@@ -30,8 +30,8 @@ from ..geometry.step_entities import (
 from ..geometry.step_units import (
     Detection,
     StepFormatError,
-    bodies_without_unit,
     detect_length_unit,
+    read_units,
 )
 from ..spec.geometry_schema import HealingOptions, ImportResult, UnitReading
 from ..units import to_si
@@ -144,7 +144,7 @@ def _read_unit(
     geometry's file read it as its import did."""
     text = step.read_text(encoding="utf-8", errors="replace")
     try:
-        detection = detect_length_unit(text)
+        detection, unitless = read_units(text) if whole else (detect_length_unit(text), None)
     except StepFormatError:
         raise ImportFailure(
             "not_step",
@@ -158,7 +158,6 @@ def _read_unit(
         wrong = misplaced(text)
         if wrong:
             raise ImportFailure("step_unreadable", wrong_kind_words(wrong))
-        unitless = bodies_without_unit(text)
         if unitless:
             raise ImportFailure(
                 "unit_unreadable",

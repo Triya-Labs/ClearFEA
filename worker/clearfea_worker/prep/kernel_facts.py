@@ -666,6 +666,10 @@ class Property:
 
     meaning: str
     value: float | Point
+    #: An area that is the solids' alone: the group that declares it declares its loose
+    #: surfaces' area apart (CAx-IF's 'independent surface area measure'), so the faces in no
+    #: solid are not in it, and it is not compared with every face's area.
+    solids_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -710,11 +714,12 @@ def _from_group(group: Group, declared: Declared) -> Named:
         if not any(_same_value(value, v) for v in found):
             found.append(value)
     properties = []
+    apart = su.SURFACE_AREA in values
     for meaning, found in values.items():
         if len(found) > 1:
             unmatched.append((meaning, "the file declares more than one for it"))
         else:
-            properties.append(Property(meaning, found[0]))
+            properties.append(Property(meaning, found[0], meaning == su.AREA and apart))
     return Named(tuple(properties), tuple(unmatched), aside)
 
 
@@ -780,7 +785,8 @@ def judge(
 
     An area is the solids' alone or every face's: exporters total a part of solids and loose
     surfaces either way (NIST `ctc_04` and `ctc_05` both ways), so it is compared with the nearer
-    of the two, which are the same where the part has no loose surface."""
+    of the two, which are the same where the part has no loose surface; one whose group declares
+    the loose surfaces' area apart (`Property.solids_only`) is the solids' alone."""
     meaning, value = prop.meaning, prop.value
     if read.faces == 0:
         return "what was read for it has no faces"
@@ -799,6 +805,8 @@ def judge(
             computed = read.volume
         elif meaning == su.SURFACE_AREA:
             computed = read.loose_area
+        elif prop.solids_only:
+            computed = read.solids_area
         else:
             computed = min((read.solids_area, read.area), key=lambda a: abs(a - value))
         difference = abs(computed - value) / abs(value) if value else abs(computed)

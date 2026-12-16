@@ -301,7 +301,17 @@ def _units_that_matter(
 
 def detect_length_unit(text: str) -> Detection:
     """Return the length unit declared by the file's geometric contexts."""
+    return _detection(_instances(text))
+
+
+def read_units(text: str) -> tuple[Detection, str | None]:
+    """`detect_length_unit` and `bodies_without_unit` of one reading of the text (an import's:
+    a reading of every entity takes seconds in a file of tens of megabytes)."""
     inst = _instances(text)
+    return _detection(inst), _without_unit(inst)
+
+
+def _detection(inst: dict[int, str]) -> Detection:
     contexts = _contexts(inst)
     found = _distinct([u for units in contexts.values() for u in units])
     if not found:
@@ -353,9 +363,13 @@ def bodies_without_unit(text: str) -> str | None:
     (M20.49, ADR-290); None otherwise. Both kernels read such a body in their own unit (the
     engine's millimetre, Gmsh's metre), whatever unit the file's other contexts declare, where
     `detect_length_unit` reads the file in the declared one: a block written so beside a context
-    in inches was read 25.4 times its size. An import refuses such a file
+    in inches was stored with the inch recorded and the engine's millimetre reading, and Gmsh,
+    reading metres, refused every mesh of it. An import refuses such a file
     (`importing._read_unit`); a stored geometry's file is read as its import read it."""
-    inst = _instances(text)
+    return _without_unit(_instances(text))
+
+
+def _without_unit(inst: dict[int, str]) -> str | None:
     contexts = _contexts(inst)
     found = _distinct([u for units in contexts.values() for u in units])
     if not found or not _bodies_without_unit(inst, contexts):
@@ -399,13 +413,21 @@ class _Entities(Protocol):
 
 class _Lookup:
     """The right-hand side of an entity of ``text`` by its id, found when asked for (a file's
-    few unit entities, without reading every entity of a large file)."""
+    few unit entities, without reading every entity of a large file). Past `SEARCHES` look-ups
+    (a file's validation properties, M20.49, one group of several look-ups per part) the file's
+    definitions are indexed in one pass, so a look-up no longer reads the file from its start."""
 
     _DEFINED = re.compile(r"\s*=\s*([^;]*);")
+    _START = re.compile(r"#(\d+)\s*=")
+    #: Look-ups by search before the definitions are indexed: one search reads the file up to the
+    #: definition (0.1 s in 36 MB), one index the whole file once (about 1 s).
+    SEARCHES = 16
 
     def __init__(self, text: str) -> None:
         self.text = text
         self.found: dict[int, str | None] = {}
+        self.searches = 0
+        self.index: dict[int, int] | None = None
 
     def get(self, ref: int, default: str = "", /) -> str:
         if ref not in self.found:
@@ -413,11 +435,28 @@ class _Lookup:
         rhs = self.found[ref]
         return default if rhs is None else rhs
 
+    def _indexed(self) -> dict[int, int]:
+        """Where each ``#id =`` first ends, an id not part of a longer number."""
+        if self.index is None:
+            text, index = self.text, {}
+            for m in self._START.finditer(text):
+                at = m.start()
+                if at > 0 and text[at - 1].isdigit():
+                    continue
+                index.setdefault(int(m.group(1)), m.end(1))
+            self.index = index
+        return self.index
+
     def _find(self, ref: int) -> str | None:
         """The entity's right-hand side: the first ``#ref =`` not part of a longer number. A
         search for the text '#ref' (a regular expression that starts with a look-behind tries
         every position of the file, which took 0.7 s a lookup in a file of 21 MB)."""
         key, text = f"#{ref}", self.text
+        self.searches += 1
+        if self.searches > self.SEARCHES:
+            end = self._indexed().get(ref)
+            defined = None if end is None else self._DEFINED.match(text, end)
+            return None if defined is None else re.sub(r"\s+", " ", defined.group(1))
         at = text.find(key)
         while at >= 0:
             end = at + len(key)
@@ -491,7 +530,10 @@ _ASIDE = ("curve", "independent points", "bounding box", "tessellated", "number 
 _VALIDATION_PDR = re.compile(
     r"PROPERTY_DEFINITION_REPRESENTATION\s*\(\s*#(\d+)\s*,\s*#(\d+)\s*\)", re.IGNORECASE
 )
-_PROPERTY = re.compile(r"PROPERTY_DEFINITION\s*\(\s*'((?:[^']|'')*)'\s*,[^#]*#(\d+)\s*\)")
+#: A property definition's name, its description (text, which may hold '#', or $) and its target.
+_PROPERTY = re.compile(
+    r"PROPERTY_DEFINITION\s*\(\s*'((?:[^']|'')*)'\s*,\s*(?:'(?:[^']|'')*'|\$)\s*,\s*#(\d+)\s*\)"
+)
 _REPRESENTATION = re.compile(r"REPRESENTATION\s*\(\s*'(?:[^']|'')*'\s*,\s*\(([^)]*)\)\s*,\s*#(\d+)")
 _MEASURE = re.compile(
     r"^\s*MEASURE_REPRESENTATION_ITEM\s*\(\s*'((?:[^']|'')*)'\s*,\s*(AREA|VOLUME)_MEASURE\s*\(\s*"
