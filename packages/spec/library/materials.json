@@ -626,7 +626,7 @@
         "value": 39,
         "unit": "ksi"
       },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 4.2.1.0(b), page 4-8: AZ31B sheet and plate, O and H24. Yield strength Fty from Table 4.2.1.0(b), page 4-8: sheet, H24, 0.016 to 0.249 in, S basis, L (LT 32; O 15 ksi). Tensile strength Ftu from the same column, L (LT 40)."
+      "source": "MIL-HDBK-5G (1 November 1994), Table 4.2.1.0(b), page 4-8: AZ31B sheet and plate, O and H24. Yield strength Fty from Table 4.2.1.0(b), page 4-8: sheet, H24, 0.016 to 0.249 in, S basis, L (LT 32; O sheet 18 ksi to 0.060 in, 15 ksi from 0.061 to 0.249 in). Tensile strength Ftu from the same column, L (LT 40)."
     },
     {
       "id": "lib-ti-6al-4v",
