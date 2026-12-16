@@ -12,8 +12,10 @@
       "poissonsRatio": 0.32,
       "density": { "value": 0.284, "unit": "lb/in³" },
       "thermalExpansion": null,
+      "thermalConductivity": { "value": 30.0, "unit": "BTU/(h·ft·°F)" },
       "yieldStrength": { "value": 36, "unit": "ksi" },
-      "source": "MIL-HDBK-5G (1 November 1994), Table 2.2.1.0(b), page 2-7: AISI 1025 sheet, strip, plate, tubing and bar. Yield strength Fty from Table 2.2.1.0(b), page 2-7: sheet, strip and plate, annealed, S basis, L and LT."
+      "tensileStrength": { "value": 55, "unit": "ksi" },
+      "source": "MIL-HDBK-5G (1 November 1994), Table 2.2.1.0(b), page 2-7: AISI 1025 sheet, strip, plate, tubing and bar. Yield strength Fty from Table 2.2.1.0(b), page 2-7: sheet, strip and plate, annealed, S basis, L and LT. Tensile strength Ftu from the same column, L and LT. Thermal conductivity K from the same table, at 32 F."
     }
   ],
   "supports": [{ "id": "fixed", "type": "fixed", "name": "Fixed end", "faces": ["fixed"] }],
