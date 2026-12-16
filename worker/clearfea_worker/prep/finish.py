@@ -195,8 +195,18 @@ def finish(job_dir: Path) -> dict[str, Any]:
         # An import holds the file to the kind of every reference its bodies are made of and
         # placed by (M20.44, ADR-277), before anything is compared with what the engine read: a
         # reference of the wrong kind can make the engine and Gmsh read different models.
+        # The check never fails an import itself: where it cannot read the file's records,
+        # the import goes on as it did before it (second reading of ADR-277).
         step = Path(prepared["facts_path"] if prepared else engine_input["source_path"])
-        wrong = references.wrong_kinds(step)
+        try:
+            wrong = references.wrong_kinds(step)
+        except Exception as error:  # noqa: BLE001 - see above
+            wrong = []
+            emit(
+                "log",
+                level="warning",
+                text=f"The kinds of the file's references could not be checked ({error!r})",
+            )
         if wrong:
             raise Failure("user_fault", "step_unreadable", wrong_kind_words(wrong))
 

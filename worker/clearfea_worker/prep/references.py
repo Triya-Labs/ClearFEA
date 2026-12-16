@@ -30,7 +30,7 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from ..geometry.step_entities import WrongKind, parts_of_bodies, wrong_kind_words
+from ..geometry.step_entities import Parts, WrongKind, parts_of_bodies, wrong_kind_words
 from .child import emit
 
 #: OpenCASCADE's words, in a record of the file's load, for a parameter that names an entity of
@@ -61,7 +61,13 @@ def _expected(words: str) -> str:
 def suspects(reader: Any) -> dict[int, str]:
     """The entities of the file a loaded ``reader`` (an STEPControl_Reader after ReadFile) found
     a reference of the wrong kind in, that are geometric or topological: their number in the
-    order of the file (from 1) and the reader's words."""
+    order of the file (from 1) and the reader's words.
+
+    A record the reader cannot hand over is passed by: OpenCASCADE raises Standard_OutOfRange,
+    which OCP does not give Python as a Standard_Failure, for a record on an entity written as
+    several kinds it does not know (old CATIA V4 files hold such entities; second reading of
+    ADR-277). Such an entity is no body's.
+    """
     from OCP.StepGeom import StepGeom_GeometricRepresentationItem
     from OCP.StepShape import StepShape_TopologicalRepresentationItem
 
@@ -72,20 +78,59 @@ def suspects(reader: Any) -> dict[int, str]:
     failed = reader.WS().ModelCheckList(True)
     found: dict[int, str] = {}
     while failed.More():
-        check = failed.Value()
-        entity = check.Entity()
-        if entity is not None and any(entity.IsKind(kind) for kind in kinds):
-            for index in range(1, check.NbFails() + 1):
-                words = str(check.CFail(index, True))
-                if any(mark in words.lower() for mark in REFERENCE_WORDS):
-                    found.setdefault(int(failed.Number()), words)
-                    break
-        failed.Next()
+        try:
+            number, words = _record(failed, kinds)
+        except Exception:  # noqa: BLE001 - a record that cannot be read is no body's
+            number, words = 0, ""
+        if number > 0 and words:
+            found.setdefault(number, words)
+        try:
+            failed.Next()
+        except Exception:  # noqa: BLE001 - nothing more can be read of the list
+            break
     return found
+
+
+def _record(failed: Any, kinds: tuple[Any, ...]) -> tuple[int, str]:
+    """The number of the entity a record of the check list is on, and its words about a
+    reference of the wrong kind, where the entity is geometric or topological; else 0 and ""."""
+    check = failed.Value()
+    entity = check.Entity()
+    if entity is None or not any(entity.IsKind(kind) for kind in kinds):
+        return 0, ""
+    for index in range(1, check.NbFails() + 1):
+        words = str(check.CFail(index, True))
+        if any(mark in words.lower() for mark in REFERENCE_WORDS):
+            return int(failed.Number()), words
+    return 0, ""
 
 
 def _text(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace")
+
+
+#: How far from its place in the text an entity's number is looked for, where statements the
+#: reader dropped moved every number after them: one place for each. Each look is a lookup of
+#: the reader's (about 0.09 s on a file of 36 MB), so the search is kept short.
+NEAR = 8
+
+
+def _entity_of(reader: Any, number: int, parts: Parts) -> int | None:
+    """The id of the body's entity the reader numbered ``number``, or None where that entity is
+    none of the bodies'. The text's order gives it; where that lands on a body's entity, the
+    reader's own lookup of the id confirms it, since the reader drops a statement it cannot read
+    (``#8001 = ;``) and every number after it then runs one behind the text's (second reading of
+    ADR-277); where it does not confirm, the entity is looked for near that place."""
+    place = number - 1
+    if not 0 <= place < len(parts.order) or parts.order[place] not in parts.kinds:
+        return None
+    lookup = reader.WS().NumberFromLabel
+    for shift in range(NEAR + 1):
+        for at in sorted({place - shift, place + shift}):
+            if 0 <= at < len(parts.order) and lookup(f"#{parts.order[at]}") == number:
+                entity = parts.order[at]
+                return entity if entity in parts.kinds else None
+    return None
 
 
 def wrong_kinds(path: Path, reader: Any = None, text: str | None = None) -> list[WrongKind]:
@@ -110,12 +155,9 @@ def wrong_kinds(path: Path, reader: Any = None, text: str | None = None) -> list
     parts = parts_of_bodies(_text(path) if text is None else text)
     wrong: list[WrongKind] = []
     for number, words in sorted(found.items()):
-        if not 0 < number <= len(parts.order):
-            continue
-        entity = parts.order[number - 1]
-        kind = parts.kinds.get(entity)
-        if kind is not None:
-            wrong.append(WrongKind(entity, kind, _expected(words)))
+        entity = _entity_of(reader, number, parts)
+        if entity is not None:
+            wrong.append(WrongKind(entity, parts.kinds[entity], _expected(words)))
     return wrong
 
 

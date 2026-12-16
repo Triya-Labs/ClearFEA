@@ -435,6 +435,8 @@ def test_a_placement_that_is_no_placement_is_found_in_the_text() -> None:
         + "#4 = MAPPED_ITEM('',#6,#5);\n"
         + "#5 = CARTESIAN_POINT('',(0.,0.,0.));\n"
         + "#6 = REPRESENTATION_MAP(#2,#7);\n"
+        + "#7 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#13,#2),#14);\n"
+        + "#13 = MANIFOLD_SOLID_BREP('',#15);\n"
         + "#8 = MAPPED_ITEM('ITEM_DEFINED_TRANSFORMATION(#5,#5)',#6,#9);\n"
         + "#9 = CARTESIAN_TRANSFORMATION_OPERATOR_3D('',$,#5,1.,$,$);\n"
         + "#10 = ITEM_DEFINED_TRANSFORMATION('','',#2,#11);\n"
@@ -485,3 +487,174 @@ def test_import_failure_is_the_user_s(hollow: Path, tmp_path: Path) -> None:
     with pytest.raises(ImportFailure) as refused:
         importing.import_geometry(damaged(hollow, "cavity-kind"), tmp_path / "out", None)
     assert refused.value.cause == "step_unreadable"
+
+
+# ---- second reading: files that are whole and must import as before, and two more damages -----
+
+
+def _box(path: Path) -> Path:
+    """A 10 x 20 x 30 mm block, written by OpenCASCADE: 6,000 mm³."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+
+    writer = STEPControl_Writer()
+    writer.Transfer(BRepPrimAPI_MakeBox(10.0, 20.0, 30.0).Shape(), STEPControl_AsIs)
+    writer.Write(str(path))
+    return path
+
+
+def _added(step: Path, lines: str, name: str, at_start: bool = False) -> Path:
+    """The file with ``lines`` added to its data, after its first line or before its end."""
+    text = step.read_text()
+    if at_start:
+        text = text.replace("DATA;\n", "DATA;\n" + lines, 1)
+    else:
+        end = text.rindex("ENDSEC;")
+        text = text[:end] + lines + text[end:]
+    path = step.with_name(name)
+    path.write_text(text)
+    return path
+
+
+@pytest.fixture(scope="module")
+def box(folder: Path) -> Path:
+    return _box(folder / "box.step")
+
+
+#: An entity written as several kinds OpenCASCADE does not know: its reader records a failure
+#: on it that cannot be handed over (Standard_OutOfRange), as for entities of old CATIA V4 files.
+UNKNOWN = "#9301 = ( FOO_KIND() BAR_KIND('x') );\n"
+#: A view of a drawing: a mapped item onto a 2D placement, mapping a 2D wireframe.
+DRAWING = (
+    "#9001 = CARTESIAN_POINT('',(0.,0.));\n"
+    "#9002 = DIRECTION('',(1.,0.));\n"
+    "#9003 = AXIS2_PLACEMENT_2D('',#9001,#9002);\n"
+    "#9004 = ( GEOMETRIC_REPRESENTATION_CONTEXT(2) PARAMETRIC_REPRESENTATION_CONTEXT() "
+    "REPRESENTATION_CONTEXT('2D','') );\n"
+    "#9005 = POLYLINE('',(#9001,#9006));\n"
+    "#9006 = CARTESIAN_POINT('',(10.,0.));\n"
+    "#9007 = GEOMETRICALLY_BOUNDED_2D_WIREFRAME_REPRESENTATION('view',(#9003,#9005),#9004);\n"
+    "#9008 = REPRESENTATION_MAP(#9003,#9007);\n"
+    "#9009 = MAPPED_ITEM('view on sheet',#9008,#9003);\n"
+    "#9010 = DRAUGHTING_MODEL('sheet',(#9009,#9003),#9004);\n"
+)
+#: A camera's image: a mapped item onto a planar box (AP214).
+CAMERA = (
+    "#9101 = CARTESIAN_POINT('',(0.,0.,100.));\n"
+    "#9102 = DIRECTION('',(0.,0.,-1.));\n"
+    "#9103 = DIRECTION('',(1.,0.,0.));\n"
+    "#9104 = AXIS2_PLACEMENT_3D('',#9101,#9102,#9103);\n"
+    "#9105 = CARTESIAN_POINT('',(0.,0.));\n"
+    "#9106 = DIRECTION('',(1.,0.));\n"
+    "#9107 = AXIS2_PLACEMENT_2D('',#9105,#9106);\n"
+    "#9108 = PLANAR_BOX('',100.,100.,#9107);\n"
+    "#9109 = VIEW_VOLUME(.PARALLEL.,#9101,10.,0.,.F.,1000.,.F.,.T.,#9108);\n"
+    "#9110 = CAMERA_MODEL_D3('front',#9104,#9109);\n"
+    "#9111 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) REPRESENTATION_CONTEXT('3D','') );\n"
+    "#9112 = REPRESENTATION('model',(#9104),#9111);\n"
+    "#9113 = CAMERA_USAGE(#9110,#9112);\n"
+    "#9114 = ( CAMERA_IMAGE() CAMERA_IMAGE_3D_WITH_SCALE() GEOMETRIC_REPRESENTATION_ITEM() "
+    "MAPPED_ITEM('',#9113,#9108) REPRESENTATION_ITEM('') );\n"
+    "#9115 = ( GEOMETRIC_REPRESENTATION_CONTEXT(2) REPRESENTATION_CONTEXT('2D','') );\n"
+    "#9116 = PRESENTATION_VIEW('front view',(#9114,#9107),#9115);\n"
+)
+#: A leader of an annotation naming a direction where a point belongs: a record of the
+#: kernel's check on a geometric entity that is no body's, as good files carry.
+LEADER = (
+    "#9201 = DIRECTION('',(1.,0.,0.));\n"
+    "#9202 = CARTESIAN_POINT('',(0.,0.,0.));\n"
+    "#9203 = POLYLINE('leader',(#9202,#9201));\n"
+    "#9204 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) REPRESENTATION_CONTEXT('3D','') );\n"
+    "#9205 = REPRESENTATION('annotation',(#9203),#9204);\n"
+)
+
+
+def test_an_entity_of_kinds_the_kernel_does_not_know_neither_fails_nor_hides_a_damage(
+    box: Path, tmp_path: Path
+) -> None:
+    """Old CATIA V4 files (STEP Tools' AP203 samples socks.stp and clip.stp) import on `main`;
+    reading the kernel's record on such an entity raised from the check and stopped them as a
+    fault of ClearFEA (second reading). The record is passed by, and a damage beside it is still
+    found."""
+    step = _added(box, UNKNOWN, "box-unknown.step")
+    assert references.wrong_kinds(step) == []
+    importing.import_geometry(step, tmp_path / "out", None)
+    assert _volumes(tmp_path / "out") == [pytest.approx(6000, rel=1e-9)]
+    (found,) = references.wrong_kinds(damaged(step, "vertex-kind"))
+    assert found.kind == "VERTEX_POINT"
+    first = _added(box, UNKNOWN, "box-unknown-first.step", at_start=True)
+    (found,) = references.wrong_kinds(damaged(first, "vertex-kind"))
+    assert found.kind == "VERTEX_POINT"
+
+
+@pytest.mark.parametrize("lines", [DRAWING, CAMERA], ids=["drawing", "camera"])
+def test_a_drawing_s_view_and_a_camera_s_image_place_no_body(
+    box: Path, tmp_path: Path, lines: str
+) -> None:
+    """A drawing's views and a camera's images are mapped items too, onto a 2D placement or a
+    planar box; a good AP214 file with a drawing (STEP Tools' d2-db-214.stp) was refused as
+    misplaced (second reading). Only a mapped item that places a body is held."""
+    step = _added(box, lines, "box-view.step")
+    assert misplaced(step.read_text()) == []
+    importing.import_geometry(step, tmp_path / "out", None)
+    assert _volumes(tmp_path / "out") == [pytest.approx(6000, rel=1e-9)]
+
+
+def test_a_mapped_item_is_held_where_it_places_a_body_through_and_through(box: Path) -> None:
+    text = box.read_text()
+    brep = re.search(r"^#(\d+) = ADVANCED_BREP_SHAPE_REPRESENTATION\(", text, re.M)
+    axis = re.search(r"^#(\d+) = AXIS2_PLACEMENT_3D\(", text, re.M)
+    point = re.search(r"^#(\d+) = CARTESIAN_POINT\(", text, re.M)
+    assert brep and axis and point
+    rep, origin, at = brep.group(1), axis.group(1), point.group(1)
+
+    def mapped(target: str) -> str:
+        lines = (
+            f"#9401 = REPRESENTATION_MAP(#{origin},#{rep});\n"
+            f"#9402 = MAPPED_ITEM('part',#9401,#{target});\n"
+            f"#9403 = SHAPE_REPRESENTATION('assembly',(#9402),#9404);\n"
+            "#9404 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) REPRESENTATION_CONTEXT('3D','') );\n"
+            # One level up: the assembly mapped into another, by a point too.
+            f"#9405 = REPRESENTATION_MAP(#{origin},#9403);\n"
+            f"#9406 = MAPPED_ITEM('assembly',#9405,#{target});\n"
+        )
+        end = text.rindex("ENDSEC;")
+        return text[:end] + lines + text[end:]
+
+    assert misplaced(mapped(origin)) == []
+    assert misplaced(mapped(at)) == [
+        WrongKind(9402, "MAPPED_ITEM", "placement", int(at), "CARTESIAN_POINT"),
+        WrongKind(9406, "MAPPED_ITEM", "placement", int(at), "CARTESIAN_POINT"),
+    ]
+    assert int(at) in parts_of_bodies(mapped(at)).kinds
+
+
+def test_a_statement_the_reader_drops_moves_no_record_onto_a_body(
+    box: Path, tmp_path: Path
+) -> None:
+    """The kernel drops a statement it cannot read (``#8001 = ;``) and numbers every entity
+    after it one less than its place in the text: a record on an annotation's leader must not
+    land on a body's entity, and a body's own record must still name its entity."""
+    step = _added(box, "#8001 = ;\n" + LEADER, "box-dropped.step", at_start=True)
+    assert references.wrong_kinds(step) == []
+    importing.import_geometry(step, tmp_path / "out", None)
+    assert _volumes(tmp_path / "out") == [pytest.approx(6000, rel=1e-9)]
+    broken = damaged(step, "vertex-kind")
+    vertex = re.search(r"^#(\d+) = VERTEX_POINT\('',#(\d+)\);", broken.read_text(), re.M)
+    assert vertex is not None
+    (found,) = references.wrong_kinds(broken)
+    assert (found.entity, found.kind) == (int(vertex.group(1)), "VERTEX_POINT")
+
+
+def test_a_single_body_left_with_surfaces_alone_is_named_as_damaged(
+    box: Path, tmp_path: Path
+) -> None:
+    """A block whose shell names a point where a face belongs is read as surfaces alone: on
+    `main` the file was refused as an open sheet, which it is not. The kernel's check of the
+    file names the damage instead; a file of surfaces that is whole is an open sheet still."""
+    refused = _refused(damaged(box, "face-kind"), tmp_path / "out")
+    assert refused.cause == "step_unreadable"
+    assert refused.message.startswith("The file is damaged: CLOSED_SHELL #")
+    assert (tmp_path / "out" / "engine" / "references.stderr").exists()
+    sheet = Path(__file__).parents[2] / "verification/corpus/D/D04_open_shell_box.step"
+    assert _refused(sheet, tmp_path / "sheet").cause == "open_sheet"

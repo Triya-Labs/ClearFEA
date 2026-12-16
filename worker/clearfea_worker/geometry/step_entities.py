@@ -17,7 +17,7 @@ missing.
 
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 #: A string ('it''s #12') or a comment (/* #12 */): text in which a ``#12`` names nothing.
 #: Written so that any text is read in one pass and in little memory: a string with a doubled
@@ -153,11 +153,18 @@ class Parts:
 
 def _statements(lexed: str) -> Iterator[tuple[int, str, str]]:
     """Each entity of a text whose strings and comments are set aside, in the text's order: its
-    id, its kind (the first, for one written as several) and the text after its id."""
-    for statement in lexed.split(";"):
+    id, its kind (the first, for one written as several) and the text after its id. The text is
+    walked statement by statement, never split into a list of them all."""
+    start = 0
+    while start < len(lexed):
+        end = lexed.find(";", start)
+        if end < 0:
+            end = len(lexed)
+        statement = lexed[start:end]
         head = _STATEMENT.match(statement)
         if head is not None:
             yield int(head.group(1)), (head.group(2) or "").upper(), statement[head.end(1) :]
+        start = end + 1
 
 
 def _kinds_of(kind: str, rest: str) -> set[str]:
@@ -171,15 +178,83 @@ def _kinds_of(kind: str, rest: str) -> set[str]:
 _SOLID_KINDS = frozenset({"MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS", "FACETED_BREP"})
 
 
-def _placed_by(kinds: set[str], named: list[int]) -> list[int]:
-    """The entities an entity of the product structure places a body by: both items of an
-    ITEM_DEFINED_TRANSFORMATION, the target of a MAPPED_ITEM (``named``: the ids it names, in
-    order, its strings set aside)."""
-    if "ITEM_DEFINED_TRANSFORMATION" in kinds:
-        return named[:2]
-    if "MAPPED_ITEM" in kinds:
-        return named[1:2]
-    return []
+def _structural(kind: str) -> bool:
+    """Whether an entity written under one name can be one `_Placing` takes."""
+    return (
+        kind in _SOLID_KINDS
+        or kind in ("ITEM_DEFINED_TRANSFORMATION", "MAPPED_ITEM", "REPRESENTATION_MAP")
+        or kind.endswith("REPRESENTATION")
+    )
+
+
+@dataclass
+class _Placing:
+    """What places the bodies of a STEP file, read from its text (second reading of ADR-277):
+    the solids, the representations and what they name, the maps of representations and the
+    items that map them, and the transformations between two placements."""
+
+    solids: set[int] = field(default_factory=set)
+    #: Each representation, by id, and the ids it names (its items and its context).
+    representations: dict[int, list[int]] = field(default_factory=dict)
+    #: Each REPRESENTATION_MAP and the representation it maps.
+    maps: dict[int, int] = field(default_factory=dict)
+    #: Each MAPPED_ITEM that is not a camera's image: the map it uses and its target.
+    mapped: dict[int, tuple[int, int]] = field(default_factory=dict)
+    #: Each ITEM_DEFINED_TRANSFORMATION and its two items.
+    transformations: dict[int, list[int]] = field(default_factory=dict)
+
+    def add(self, entity: int, every: set[str], rest: str) -> None:
+        """Takes one entity of the file (``every``: its kinds; ``rest``: its text after the
+        id) where it is one of these."""
+        if every & _SOLID_KINDS:
+            self.solids.add(entity)
+            return
+        if "ITEM_DEFINED_TRANSFORMATION" in every:
+            self.transformations[entity] = [int(ref) for ref in _NAMED.findall(rest)][:2]
+        elif "MAPPED_ITEM" in every:
+            # A camera's image is a mapped item too, onto a planar box (AP214 and later).
+            if not any(kind.startswith("CAMERA_IMAGE") for kind in every):
+                refs = [int(ref) for ref in _NAMED.findall(rest)]
+                if len(refs) >= 2:
+                    self.mapped[entity] = (refs[0], refs[1])
+        elif "REPRESENTATION_MAP" in every:
+            refs = [int(ref) for ref in _NAMED.findall(rest)]
+            if len(refs) >= 2:
+                self.maps[entity] = refs[1]
+        elif any(kind.endswith("REPRESENTATION") for kind in every):
+            self.representations[entity] = [int(ref) for ref in _NAMED.findall(rest)]
+
+    def of_bodies(self) -> list[tuple[int, str, int]]:
+        """Each placement a body is placed by, in the order of the file's ids: the entity that
+        names it, that entity's kind and the placement's id. Both items of every
+        ITEM_DEFINED_TRANSFORMATION; the target of a MAPPED_ITEM only where its map's
+        representation holds a solid, or holds such a mapped item: a drawing's views and a
+        camera's images are mapped items too, whose targets are no 3D placement."""
+        holding = {
+            rep
+            for rep, named in self.representations.items()
+            if any(n in self.solids for n in named)
+        }
+        grew = True
+        while grew:
+            grew = False
+            for rep, named in self.representations.items():
+                if rep not in holding and any(
+                    n in self.mapped and self.maps.get(self.mapped[n][0]) in holding for n in named
+                ):
+                    holding.add(rep)
+                    grew = True
+        placing = [
+            (entity, "ITEM_DEFINED_TRANSFORMATION", item)
+            for entity, items in self.transformations.items()
+            for item in items
+        ]
+        placing += [
+            (entity, "MAPPED_ITEM", target)
+            for entity, (source, target) in self.mapped.items()
+            if self.maps.get(source) in holding
+        ]
+        return sorted(placing)
 
 
 def parts_of_bodies(text: str) -> Parts:
@@ -195,16 +270,15 @@ def parts_of_bodies(text: str) -> Parts:
     order: list[int] = []
     named: dict[int, list[int]] = {}
     kinds: dict[int, str] = {}
-    roots: list[int] = []
+    placing = _Placing()
     for entity, kind, rest in _statements(_SKIPPED.sub(" ", text)):
+        if not kind:
+            continue  # ``#8001 = ;``: the reader drops it and does not number it
         order.append(entity)
-        refs = [int(ref) for ref in _NAMED.findall(rest)]
-        named[entity] = refs
+        named[entity] = [int(ref) for ref in _NAMED.findall(rest)]
         kinds[entity] = kind
-        every = _kinds_of(kind, rest)
-        if every & _SOLID_KINDS:
-            roots.append(entity)
-        roots.extend(_placed_by(every, refs))
+        placing.add(entity, _kinds_of(kind, rest), rest)
+    roots = sorted(placing.solids) + [placement for _, _, placement in placing.of_bodies()]
     seen: dict[int, str] = {}
     stack = [root for root in roots if root in kinds]
     while stack:
@@ -218,28 +292,34 @@ def parts_of_bodies(text: str) -> Parts:
 
 def misplaced(text: str) -> list[WrongKind]:
     """The entities of a STEP file's product structure that place a body by an entity that is no
-    placement (M20.44, ADR-277): an ITEM_DEFINED_TRANSFORMATION item or a MAPPED_ITEM target
-    that is not an AXIS2_PLACEMENT_3D or a CARTESIAN_TRANSFORMATION_OPERATOR_3D.
+    placement (M20.44, ADR-277): an ITEM_DEFINED_TRANSFORMATION item, or the target of a
+    MAPPED_ITEM that maps a body, that is not an AXIS2_PLACEMENT_3D or a
+    CARTESIAN_TRANSFORMATION_OPERATOR_3D.
 
     The STEP schema types these parameters only as representation items, so OpenCASCADE's own
     check of the file lets any item through; its reader then cannot place the body and leaves
     it where it was modelled, which in an assembly puts it at the origin, with nothing said. An
     entity named and not held is `missing_entities`'s to find. In the order of the file.
+
+    The text is walked twice, the second time only for the kinds of the placements named, so
+    that nothing is kept of the other entities of a large file.
     """
     lexed = _SKIPPED.sub(" ", text)
     if not _PLACING.search(lexed):
         return []
-    kinds: dict[int, set[str]] = {}
-    placing: list[tuple[int, str, int]] = []
+    placing = _Placing()
     for entity, kind, rest in _statements(lexed):
-        every = _kinds_of(kind, rest)
-        kinds[entity] = every
-        places = every & {"ITEM_DEFINED_TRANSFORMATION", "MAPPED_ITEM"}
-        if places:
-            refs = [int(ref) for ref in _NAMED.findall(rest)]
-            placing.extend((entity, min(places), held) for held in _placed_by(every, refs))
+        if _structural(kind) or re.match(r"\s*=\s*\(", rest):
+            placing.add(entity, _kinds_of(kind, rest), rest)
+    of_bodies = placing.of_bodies()
+    wanted = {placement for _, _, placement in of_bodies}
+    kinds: dict[int, set[str]] = {}
+    if wanted:
+        for entity, kind, rest in _statements(lexed):
+            if entity in wanted:
+                kinds[entity] = _kinds_of(kind, rest)
     found: list[WrongKind] = []
-    for entity, kind, placement in placing:
+    for entity, kind, placement in of_bodies:
         held = kinds.get(placement)
         if held is None or held & set(_PLACEMENTS):
             continue

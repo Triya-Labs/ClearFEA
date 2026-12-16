@@ -265,13 +265,13 @@ def run_engine(job_dir: Path, on_event: Events = _quiet, stopped=lambda: False) 
 
 
 def file_at_fault(
-    job_dir: Path, fault: PlatformFault, on_event: Events = _quiet, stopped=lambda: False
+    job_dir: Path, fault: Exception, on_event: Events = _quiet, stopped=lambda: False
 ) -> Exception:
-    """What a failed run of the engine's geometry worker at an import means, once ClearFEA's own
-    child has looked at the file (M20.44, ADR-277): the file's fault where a reference in what
-    its bodies are made of or placed by is of the wrong kind, which can end the engine's process
-    or stop it with Gmsh's words; else ``fault`` as it was. A failure of that child keeps
-    ``fault``."""
+    """What a failed run of the engine's geometry worker at an import means, or a run that read
+    no solid, once ClearFEA's own child has looked at the file (M20.44, ADR-277): the file's
+    fault where a reference in what its bodies are made of or placed by is of the wrong kind,
+    which can end the engine's process, stop it with Gmsh's words, or leave a single body's file
+    with surfaces alone; else ``fault`` as it was. A failure of that child keeps ``fault``."""
     outcome = child.run(REFERENCES, job_dir, on_event=on_event, stopped=stopped)
     if outcome.succeeded and outcome.result is not None and outcome.result.get("found"):
         return ImportFailure("step_unreadable", str(outcome.result["words"]))
@@ -400,8 +400,8 @@ def import_geometry(
     (`finish.unread_words`). So is one in which a reference that a body is made of or placed by
     is of the wrong kind (M20.44, ADR-277): a placement by its text, before anything is read
     (`step_entities.misplaced`); anything else by OpenCASCADE's check of the file in ClearFEA's
-    finish, or, where the engine's child fails on the file, in a child of its own
-    (`file_at_fault`).
+    finish, or, where the engine's child fails on the file or reads no solid, in a child of its
+    own (`file_at_fault`).
     """
     options = options or NO_HEALING
     detection, scaling, unit = _read_unit(step, confirmed_unit, whole=True)
@@ -427,7 +427,11 @@ def import_geometry(
         raise file_at_fault(job_dir, fault, on_event, stopped) from fault
     stats = result.get("stats") or {}
     if not stats.get("bodies"):
-        raise no_solids(options, faces=int(stats.get("faces") or 0))
+        # A damaged reference can leave the file's one solid unread: the file's damage is named
+        # where it is one, not an open sheet (second reading of ADR-277).
+        raise file_at_fault(
+            job_dir, no_solids(options, faces=int(stats.get("faces") or 0)), on_event, stopped
+        )
     summary = None
     if imprint:
         record = dict(NOTHING_TO_IMPRINT)
