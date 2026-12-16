@@ -116,6 +116,10 @@ export const GEOMETRY_PANELS: readonly string[] = [
   "suppress",
   // Leave loose faces out, opened from Check geometry's open sheet (M20.22).
   "loose",
+  // Defeature, Merge faces and Collapse edges (M20.10i), also opened from Small features.
+  "defeature",
+  "merge",
+  "collapse",
 ];
 
 export function placeOf(item: string, spec: SimulationSpec | null, runHasResults: boolean): Place | null {

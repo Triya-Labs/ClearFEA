@@ -1,25 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// E-16 (docs/VERIFICATION.md): Prepare's split, hex mesh and run, through the UI (SPEC 19.5's
-// browser row "split and defeature, hex mesh, run"; M20.15). The model is E-01's 40 × 20 × 10 mm
-// plate (e2e/block.py). With a simulation open, the plate is split by the plane x = 20 mm, keeping
+// E-16 (docs/VERIFICATION.md): Prepare's split, defeature, hex mesh and run, through the UI (SPEC
+// 19.5's browser row "split and defeature, hex mesh, run"; M20.15, M20.10i). The model is E-01's
+// 40 × 20 × 10 mm plate with a hole of 4 mm through it at x = 30, y = 10 mm (e2e/block.py writes
+// it beside E-01's). With a simulation open, the plate is split by the plane x = 20 mm, keeping
 // both sides; the simulation's mapping report opens and is accepted, which moves it onto the new
 // preparation. The half at x < 20 mm is picked in the viewer and suppressed, and the report is
 // accepted again. On the half that is left, a fixed support holds the x = 40 mm end and 1 MPa
-// presses its 20 × 20 mm top face. The new simulation's Automatic method sweeps the half with
-// 20-node hexahedra, which the Sweepable bodies panel and the solver input say; the run's reaction
-// is the pressure on the half's top alone, 400 N.
+// presses its top face, around the hole. Defeature then removes the hole: the report moves the
+// pressure onto the top face that grew over it, by what the step recorded it changed. The new
+// simulation's Automatic method sweeps the half with 20-node hexahedra, which the Sweepable bodies
+// panel and the solver input say; the run's reaction is the pressure on the half's whole 20 × 20 mm
+// top, 400 N (387 N had the pressure stayed on the face with the hole).
 //
 // Nothing here waits on a time that depends on the machine's speed: every wait is for a state the
 // screen reaches, with a generous upper bound.
 import { readFileSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { newProject, readyToRun, saveWithEnter } from "./home";
 
 // A step that cannot be done fails at once, not at the end of the test's ten minutes.
 test.use({ actionTimeout: 30_000 });
 
-const MODEL = process.env.CLEARFEA_E2E_MODEL ?? "";
+// E-01's block; E-16's own model, the block with a hole, is written beside it.
+const BLOCK = process.env.CLEARFEA_E2E_MODEL ?? "";
+const MODEL = BLOCK === "" ? "" : join(dirname(BLOCK), "holed-block.step");
 const OUT = process.env.CLEARFEA_E2E_OUT ?? "e2e-results";
 
 type Tagged = { tag: number; bbox: number[] };
@@ -125,9 +130,9 @@ async function acceptReport(
   await expect(report).toBeHidden({ timeout: 30_000 });
 }
 
-test("E-16: split a plate, suppress a half, sweep it with hexahedra and run", async ({ page }) => {
+test("E-16: split a plate, suppress a half, defeature its hole, sweep it with hexahedra and run", async ({ page }) => {
   expect(MODEL, "CLEARFEA_E2E_MODEL names the STEP file; run the test with `make e2e`").not.toBe("");
-  // Three prepare jobs, a mesh and a run, each through the worker.
+  // Four prepare jobs, a mesh and a run, each through the worker.
   test.setTimeout(10 * 60_000);
 
   await test.step("sign in, upload the plate and start the setup", async () => {
@@ -154,16 +159,18 @@ test("E-16: split a plate, suppress a half, sweep it with hexahedra and run", as
   await test.step("split the plate by the plane x = 20 mm, keeping both sides", async () => {
     await prepareCommand(page, "Split by plane");
     const split = page.getByRole("region", { name: "Split by plane", exact: true });
-    // The plate is the only body, and the plane goes through its centre, at right angles to x.
+    // The plate is the only body, and the plane starts through its centre of volume, at right
+    // angles to x: just short of x = 20 mm, since the hole is in the other half. It is put at 20 mm.
     await expect(split.getByLabel("Body", { exact: true })).not.toHaveValue("");
-    await expect(split.getByLabel("x", { exact: true })).toHaveValue("20");
+    await expect(split.getByLabel("x", { exact: true })).toHaveValue(/^19\.8/);
+    await split.getByLabel("x", { exact: true }).fill("20");
     await expect(split.getByLabel("Normal", { exact: true })).toHaveValue("x");
     await expect(split.getByLabel("Keep", { exact: true })).toHaveValue("both");
 
     await split.getByRole("button", { name: "Preview", exact: true }).click();
     const preview = split.getByRole("region", { name: "Preview", exact: true });
     await expect(preview).toBeVisible({ timeout: 120_000 });
-    await expect(preview).toContainText(/Before\s*1 body, 6 faces/);
+    await expect(preview).toContainText(/Before\s*1 body, 7 faces/);
     await expect(preview).toContainText(/After\s*2 bodies,/);
     await page.screenshot({ path: `${OUT}/e16-split-preview.png` });
 
@@ -173,7 +180,7 @@ test("E-16: split a plate, suppress a half, sweep it with hexahedra and run", as
       page,
       "0 ambiguous, 0 unmatched, 1 matched",
       ["Body 1 · was body 1", "now bodies 1, 2, cut into pieces."],
-      { counts: /Before\s*1 body, 6 faces, 12 edges\s*After\s*2 bodies,/, back: "Preparation 1 · As imported" },
+      { counts: /Before\s*1 body, 7 faces, 15 edges\s*After\s*2 bodies,/, back: "Preparation 1 · As imported" },
       "e16-split-report.png",
     );
     await expect(preparationRow(page, "Preparation 2 · Split by plane")).toContainText("current");
@@ -192,7 +199,7 @@ test("E-16: split a plate, suppress a half, sweep it with hexahedra and run", as
 
     await suppress.getByRole("button", { name: "Preview", exact: true }).click();
     const preview = suppress.getByRole("region", { name: "Preview", exact: true });
-    await expect(preview).toContainText(/After\s*1 body, 6 faces/, { timeout: 120_000 });
+    await expect(preview).toContainText(/After\s*1 body, 7 faces/, { timeout: 120_000 });
     await suppress.getByRole("button", { name: "Apply", exact: true }).click();
     // The half picked was the split's body 1, which leaves the model; the kept half, body 2, is
     // the new preparation's only body.
@@ -200,7 +207,7 @@ test("E-16: split a plate, suppress a half, sweep it with hexahedra and run", as
       page,
       "0 ambiguous, 1 unmatched, 1 matched",
       ["Body 1 · was body 1Left out: not found in the new preparation.", "Body 2 · was body 2", "now body 1, by its position and size."],
-      { counts: /Before\s*2 bodies,.*After\s*1 body, 6 faces/, back: "Preparation 2 · Split by plane" },
+      { counts: /Before\s*2 bodies,.*After\s*1 body, 7 faces/, back: "Preparation 2 · Split by plane" },
       "e16-suppress-report.png",
     );
     await expect(preparationRow(page, "Preparation 3 · Suppress body")).toContainText("current");
@@ -242,6 +249,32 @@ test("E-16: split a plate, suppress a half, sweep it with hexahedra and run", as
     await pressure.getByLabel("Magnitude", { exact: true }).fill("1");
     await pressure.getByLabel("Magnitude unit").selectOption("MPa");
     await saveWithEnter(page);
+  });
+
+  await test.step("defeature the hole: the pressure moves onto the top face that grew over it (M20.10i)", async () => {
+    await prepareCommand(page, "Defeature");
+    const defeature = page.getByRole("region", { name: "Defeature", exact: true });
+    await expect(defeature.getByLabel("Remove", { exact: true })).toHaveValue("holes");
+    await defeature.getByLabel("Largest hole diameter", { exact: true }).fill("5");
+    await defeature.getByLabel("Largest hole diameter unit").selectOption("mm");
+    await defeature.getByRole("button", { name: "Preview", exact: true }).click();
+    const preview = defeature.getByRole("region", { name: "Preview", exact: true });
+    await expect(preview).toContainText(/Would remove\s*1 hole/, { timeout: 120_000 });
+    await expect(preview).toContainText(/Before\s*1 body, 7 faces, 15 edges\s*After\s*1 body, 6 faces, 12 edges/);
+    await expect(preview.getByRole("table", { name: "Features found" })).toContainText("diameter 4 mm");
+    await page.screenshot({ path: `${OUT}/e16-defeature-preview.png` });
+
+    await defeature.getByRole("button", { name: "Apply", exact: true }).click();
+    // The body, the support's end face and the pressure's top face are all found: the top face by
+    // what the step recorded it became, the face grown over the hole.
+    await acceptReport(
+      page,
+      "0 ambiguous, 0 unmatched, 3 matched",
+      ["Pressure 1", "Fixed support 1"],
+      { counts: /Before\s*1 body, 7 faces, 15 edges\s*After\s*1 body, 6 faces, 12 edges/, back: "Preparation 3 · Suppress body" },
+      "e16-defeature-report.png",
+    );
+    await expect(preparationRow(page, "Preparation 4 · Defeature")).toContainText("current");
   });
 
   await test.step("the Automatic method sweeps the half with 20-node hexahedra", async () => {
@@ -309,8 +342,8 @@ test("E-16: split a plate, suppress a half, sweep it with hexahedra and run", as
     await run.click();
     const results = page.getByRole("complementary", { name: "Settings" }).getByRole("region", { name: "Run", exact: true }).getByLabel("Run results");
     await expect(results).toContainText("Largest von Mises stress", { timeout: 300_000 });
-    // 1 MPa on the kept half's 20 × 20 mm top is 400 N down; the end pushes back up. The whole
-    // plate's top would give 800 N.
+    // 1 MPa on the kept half's whole 20 × 20 mm top, the hole defeatured, is 400 N down; the end
+    // pushes back up. The top around the hole would give 387 N, the whole plate's top 800 N.
     await expect(results).toContainText(/Reaction, Fixed support 1\s*\(.*, .*, 400(\.0+)?\) N/);
     await expect(results).toContainText(/Out of balance.*force [\d.e-]+ % of/);
     await page.getByRole("button", { name: "Go to Results", exact: true }).click();

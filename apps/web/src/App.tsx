@@ -161,9 +161,20 @@ import {
   showsPreparations,
 } from "./geometry/preparations";
 import { useMappingReports, usePreparations, useSuppressedLabels } from "./geometry/usePreparations";
-import { ImprintPanel, LeaveLooseFacesPanel, SharePanel, SplitPanel, type StepPanelProps, SuppressedBodyPanel, SuppressPanel } from "./geometry/StepPanels";
+import {
+  CollapseEdgesPanel,
+  DefeaturePanel,
+  ImprintPanel,
+  LeaveLooseFacesPanel,
+  MergeFacesPanel,
+  SharePanel,
+  SplitPanel,
+  type StepPanelProps,
+  SuppressedBodyPanel,
+  SuppressPanel,
+} from "./geometry/StepPanels";
 import type { AppliedStep } from "./geometry/PrepareJob";
-import { leavesLooseFaces, suppressedBodies, suppressedOf, sweptBodies } from "./geometry/prepSteps";
+import { leavesLooseFaces, type StepPreset, suppressedBodies, suppressedOf, sweptBodies } from "./geometry/prepSteps";
 import type { Plane } from "./viewer/section";
 import { listMappingReports } from "./api/mappings";
 import { fetchPreparationTopology, listPreparations, makeCurrent, namePreparation } from "./api/preparations";
@@ -248,7 +259,15 @@ const NODE_NAMES: Readonly<Record<string, string>> = {
   share: "Share topology",
   suppress: "Suppress body",
   loose: "Leave loose faces out",
+  defeature: "Defeature",
+  merge: "Merge faces",
+  collapse: "Collapse edges",
 };
+
+/** The Prepare steps whose panels build on the open simulation's preparation (M20.10c, M20.10g, M20.22, M20.10i). */
+const STEP_ITEMS = ["split", "imprint", "share", "suppress", "loose", "defeature", "merge", "collapse"] as const;
+type StepItem = (typeof STEP_ITEMS)[number];
+const isStepItem = (item: string): item is StepItem => (STEP_ITEMS as readonly string[]).includes(item);
 
 /** The group a material, support or load belongs to, or null when the id names none. */
 function groupOf(spec: SimulationSpec, id: string): Group | null {
@@ -751,6 +770,12 @@ function Workbench({
   // turns on in Re-import with options.
   const [uploadHealing, setUploadHealing] = useState<HealingOptions>(NO_HEALING);
   const [reimportPreset, setReimportPreset] = useState<Partial<HealingOptions>>({});
+  // What a small feature's action fills in on Merge faces, Collapse edges or Defeature (M20.10i),
+  // kept while that panel is open.
+  const [stepPreset, setStepPreset] = useState<StepPreset | null>(null);
+  useEffect(() => {
+    if (stepPreset !== null && picked !== stepPreset.item) setStepPreset(null);
+  }, [picked, stepPreset]);
   // Split by plane's plane (M20.10c), drawn by the viewer while its panel is open.
   const [splitPlane, setSplitPlane] = useState<Plane | null>(null);
   // The sphere or box of influence whose panel is open (M20.10f), as the viewer draws it.
@@ -1704,11 +1729,12 @@ function Workbench({
 
   /**
    * A Prepare step's panel (M20.10c): Split by plane, Imprint, Share topology (M20.10g), Suppress
-   * body or Leave loose faces out (M20.22), added to the open simulation's preparation, the one the
+   * body, Leave loose faces out (M20.22), Defeature, Merge faces or Collapse edges (M20.10i, the
+   * last three filled in by a small feature's action), added to the open simulation's preparation, the one the
    * viewer draws, or with no simulation open to the current preparation (M20.24). An example is
    * read only.
    */
-  function stepPanel(item: "split" | "imprint" | "share" | "suppress" | "loose", geometryId: string, shownTopology: Topology): ReactNode {
+  function stepPanel(item: StepItem, geometryId: string, shownTopology: Topology): ReactNode {
     if (readOnly) {
       return (
         <section className="setup-panel" aria-label={NODE_NAMES[item]}>
@@ -1732,6 +1758,7 @@ function Workbench({
     const picked = elsewhere
       ? []
       : [...new Set([...bodySelection, ...topology.faces.filter((f) => selection.has(f.tag)).flatMap((f) => f.bodies)])].sort((a, b) => a - b);
+    const pickedFaces = elsewhere ? [] : topology.faces.filter((f) => selection.has(f.tag)).map((f) => f.tag);
     const shown = shownPreparation === null ? "the model as imported" : preparationName(shownPreparation);
     const props: StepPanelProps = {
       geometryId,
@@ -1739,6 +1766,7 @@ function Workbench({
       base: ready ? base : null,
       labels: elsewhere ? labelBodies(topology) : checkLabels,
       picked,
+      pickedFaces,
       elsewhere: elsewhere ? shown : null,
       onShow: showTarget,
       onSignedOut: signedOut,
@@ -1755,6 +1783,13 @@ function Workbench({
       return <SharePanel key={key} {...props} swept={swept} />;
     }
     if (item === "loose") return <LeaveLooseFacesPanel key={key} {...props} />;
+    // A small feature's action opens its step with the width, length or faces filled in (SPEC 4.5).
+    const preset = stepPreset?.item === item ? stepPreset : null;
+    const presetKey = `${key}:${preset === null ? "" : JSON.stringify(preset)}`;
+    // A face's tag is of the model the viewer shows: while the step is added to another, the faces are picked again.
+    if (item === "defeature") return <DefeaturePanel key={presetKey} {...props} preset={preset?.item === "defeature" && !elsewhere ? preset.faces : null} />;
+    if (item === "merge") return <MergeFacesPanel key={presetKey} {...props} preset={preset?.item === "merge" ? preset.maxWidth : null} />;
+    if (item === "collapse") return <CollapseEdgesPanel key={presetKey} {...props} preset={preset?.item === "collapse" ? preset.maxLength : null} />;
     return <SuppressPanel key={key} {...props} />;
   }
 
@@ -1826,10 +1861,20 @@ function Workbench({
         />
       );
     }
-    if (item === "small") return <SmallFeaturesPanel topology={geometryTopology} onShow={showTarget} />;
-    if (item === "split" || item === "imprint" || item === "share" || item === "suppress" || item === "loose") {
-      return stepPanel(item, geometry.id, geometryTopology);
+    if (item === "small") {
+      return (
+        <SmallFeaturesPanel
+          topology={geometryTopology}
+          onShow={showTarget}
+          onAction={(preset) => {
+            if (readOnly) return setPrompt("edit");
+            setStepPreset(preset);
+            openItem(preset.item);
+          }}
+        />
+      );
     }
+    if (isStepItem(item)) return stepPanel(item, geometry.id, geometryTopology);
     if (readOnly) {
       return (
         <section className="setup-panel" aria-label="Re-import with options">

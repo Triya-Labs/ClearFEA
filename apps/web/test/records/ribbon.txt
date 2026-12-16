@@ -25,9 +25,9 @@ workspace Prepare
       command "Imprint" | tooltip "Split the faces where bodies touch, so the part they share is a face of its own on each" | icon lucide-stamp
       command "Share topology" | tooltip "Make touching bodies one part: where bodies of a group meet they share one face, meshed with common nodes instead of bonded" | icon lucide-workflow
       command "Suppress body" | tooltip "Leave bodies out of the model, so no mesh or run holds them" | icon lucide-eye-off
-      command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
-      command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
-      command "Collapse edges" | tooltip "Collapse edges. Not available yet." | icon lucide-minimize2 lucide-minimize-2 | greyed
+      command "Defeature" | tooltip "Remove holes, fillets or chamfers up to a size, or the faces you pick, so they force no small elements" | icon lucide-eraser
+      command "Merge faces" | tooltip "Take strip faces narrower than a width out of the mesh's way, without changing the CAD shape" | icon lucide-combine
+      command "Collapse edges" | tooltip "Take edges shorter than a length out of the mesh's way, without changing the CAD shape" | icon lucide-minimize2 lucide-minimize-2
       command "Preparations" | tooltip "Preparations (history): how the geometry was prepared, each preparation with its steps, and going back to one" | icon lucide-history
       command "Mid-surface" | tooltip "Mid-surface. Planned: Code_Aster block." | icon lucide-layers | greyed | tag "planned"
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
@@ -251,9 +251,9 @@ workspace Prepare
       command "Imprint" | tooltip "Split the faces where bodies touch, so the part they share is a face of its own on each" | icon lucide-stamp
       command "Share topology" | tooltip "Make touching bodies one part: where bodies of a group meet they share one face, meshed with common nodes instead of bonded" | icon lucide-workflow
       command "Suppress body" | tooltip "Leave bodies out of the model, so no mesh or run holds them" | icon lucide-eye-off
-      command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
-      command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
-      command "Collapse edges" | tooltip "Collapse edges. Not available yet." | icon lucide-minimize2 lucide-minimize-2 | greyed
+      command "Defeature" | tooltip "Remove holes, fillets or chamfers up to a size, or the faces you pick, so they force no small elements" | icon lucide-eraser
+      command "Merge faces" | tooltip "Take strip faces narrower than a width out of the mesh's way, without changing the CAD shape" | icon lucide-combine
+      command "Collapse edges" | tooltip "Take edges shorter than a length out of the mesh's way, without changing the CAD shape" | icon lucide-minimize2 lucide-minimize-2
       command "Preparations" | tooltip "Preparations (history): how the geometry was prepared, each preparation with its steps, and going back to one" | icon lucide-history
       command "Mid-surface" | tooltip "Mid-surface. Planned: Code_Aster block." | icon lucide-layers | greyed | tag "planned"
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
@@ -499,9 +499,9 @@ workspace Prepare
       command "Imprint" | tooltip "Split the faces where bodies touch, so the part they share is a face of its own on each" | icon lucide-stamp
       command "Share topology" | tooltip "Make touching bodies one part: where bodies of a group meet they share one face, meshed with common nodes instead of bonded" | icon lucide-workflow
       command "Suppress body" | tooltip "Leave bodies out of the model, so no mesh or run holds them" | icon lucide-eye-off
-      command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
-      command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
-      command "Collapse edges" | tooltip "Collapse edges. Not available yet." | icon lucide-minimize2 lucide-minimize-2 | greyed
+      command "Defeature" | tooltip "Remove holes, fillets or chamfers up to a size, or the faces you pick, so they force no small elements" | icon lucide-eraser
+      command "Merge faces" | tooltip "Take strip faces narrower than a width out of the mesh's way, without changing the CAD shape" | icon lucide-combine
+      command "Collapse edges" | tooltip "Take edges shorter than a length out of the mesh's way, without changing the CAD shape" | icon lucide-minimize2 lucide-minimize-2
       command "Preparations" | tooltip "Preparations (history): how the geometry was prepared, each preparation with its steps, and going back to one" | icon lucide-history
       command "Mid-surface" | tooltip "Mid-surface. Planned: Code_Aster block." | icon lucide-layers | greyed | tag "planned"
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
@@ -747,9 +747,9 @@ workspace Prepare
       command "Imprint" | tooltip "Split the faces where bodies touch, so the part they share is a face of its own on each" | icon lucide-stamp
       command "Share topology" | tooltip "Make touching bodies one part: where bodies of a group meet they share one face, meshed with common nodes instead of bonded" | icon lucide-workflow
       command "Suppress body" | tooltip "Leave bodies out of the model, so no mesh or run holds them" | icon lucide-eye-off
-      command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
-      command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
-      command "Collapse edges" | tooltip "Collapse edges. Not available yet." | icon lucide-minimize2 lucide-minimize-2 | greyed
+      command "Defeature" | tooltip "Remove holes, fillets or chamfers up to a size, or the faces you pick, so they force no small elements" | icon lucide-eraser
+      command "Merge faces" | tooltip "Take strip faces narrower than a width out of the mesh's way, without changing the CAD shape" | icon lucide-combine
+      command "Collapse edges" | tooltip "Take edges shorter than a length out of the mesh's way, without changing the CAD shape" | icon lucide-minimize2 lucide-minimize-2
       command "Preparations" | tooltip "Preparations (history): how the geometry was prepared, each preparation with its steps, and going back to one" | icon lucide-history
       command "Mid-surface" | tooltip "Mid-surface. Planned: Code_Aster block." | icon lucide-layers | greyed | tag "planned"
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
@@ -979,9 +979,9 @@ workspace Prepare
       command "Imprint" | tooltip "Split the faces where bodies touch, so the part they share is a face of its own on each" | icon lucide-stamp
       command "Share topology" | tooltip "Make touching bodies one part: where bodies of a group meet they share one face, meshed with common nodes instead of bonded" | icon lucide-workflow
       command "Suppress body" | tooltip "Leave bodies out of the model, so no mesh or run holds them" | icon lucide-eye-off
-      command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
-      command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
-      command "Collapse edges" | tooltip "Collapse edges. Not available yet." | icon lucide-minimize2 lucide-minimize-2 | greyed
+      command "Defeature" | tooltip "Remove holes, fillets or chamfers up to a size, or the faces you pick, so they force no small elements" | icon lucide-eraser
+      command "Merge faces" | tooltip "Take strip faces narrower than a width out of the mesh's way, without changing the CAD shape" | icon lucide-combine
+      command "Collapse edges" | tooltip "Take edges shorter than a length out of the mesh's way, without changing the CAD shape" | icon lucide-minimize2 lucide-minimize-2
       command "Preparations" | tooltip "Preparations (history): how the geometry was prepared, each preparation with its steps, and going back to one" | icon lucide-history
       command "Mid-surface" | tooltip "Mid-surface. Planned: Code_Aster block." | icon lucide-layers | greyed | tag "planned"
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"
@@ -1233,9 +1233,9 @@ workspace Prepare
       command "Imprint" | tooltip "Split the faces where bodies touch, so the part they share is a face of its own on each" | icon lucide-stamp
       command "Share topology" | tooltip "Make touching bodies one part: where bodies of a group meet they share one face, meshed with common nodes instead of bonded" | icon lucide-workflow
       command "Suppress body" | tooltip "Leave bodies out of the model, so no mesh or run holds them" | icon lucide-eye-off
-      command "Defeature" | tooltip "Defeature. Not available yet." | icon lucide-eraser | greyed
-      command "Merge faces" | tooltip "Merge faces. Not available yet." | icon lucide-combine | greyed
-      command "Collapse edges" | tooltip "Collapse edges. Not available yet." | icon lucide-minimize2 lucide-minimize-2 | greyed
+      command "Defeature" | tooltip "Remove holes, fillets or chamfers up to a size, or the faces you pick, so they force no small elements" | icon lucide-eraser
+      command "Merge faces" | tooltip "Take strip faces narrower than a width out of the mesh's way, without changing the CAD shape" | icon lucide-combine
+      command "Collapse edges" | tooltip "Take edges shorter than a length out of the mesh's way, without changing the CAD shape" | icon lucide-minimize2 lucide-minimize-2
       command "Preparations" | tooltip "Preparations (history): how the geometry was prepared, each preparation with its steps, and going back to one" | icon lucide-history
       command "Mid-surface" | tooltip "Mid-surface. Planned: Code_Aster block." | icon lucide-layers | greyed | tag "planned"
       command "Fasteners" | tooltip "Fasteners. Planned: nonlinear block." | icon lucide-wrench | greyed | tag "planned"

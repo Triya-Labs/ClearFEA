@@ -499,7 +499,7 @@ DEFEATURE_BUDGET = 300.0
 #: The engine's kinds of feature, as a feature of the outcome is named.
 FEATURE_KIND = {"holes": "hole", "fillets": "fillet", "chamfers": "chamfer", "faces": "faces"}
 #: How the engine's statuses of a feature that stays read.
-KEPT_WORDS = {"excluded": "kept: a face of it is listed to keep"}
+KEPT_WORDS = {"excluded": "a face of it is listed to keep"}
 
 
 def _kernel_model(gmsh: Any) -> Any:
