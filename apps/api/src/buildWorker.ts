@@ -23,6 +23,7 @@ import { HOST_STATS_DAYS, purgeHostLoad } from "./db/stats";
 import { repairPreparations } from "./db/preparations";
 import { repairSpaces } from "./db/spaces";
 import { sweepStorage } from "./db/storage";
+import { tellDeletionsAfter } from "./deletionNotices";
 import type { Env } from "./env";
 import type { Extensions } from "./extensions";
 import { internal } from "./internal";
@@ -201,7 +202,9 @@ async function nightlyExport(controller: ScheduledController, env: Env): Promise
  * charges nothing since M18.4), after the lost-job sweep, then deletes the accounts whose grace
  * period is over (M24.4, ADR-278), then removes the solver host's load samples past 14 days
  * (M12.3, ADR-109). Both record a solver host that has gone silent in the
- * event log (M13.1).
+ * event log (M13.1), and both end by handing on the account deletion notices that are due to the
+ * extensions' `onAccountDeletion` (M24.12, ADR-288): those of the deletions the daily sweep has
+ * just begun or finished, and those a hook threw on, whose wait is over.
  */
 async function sweeps(controller: ScheduledController, env: Env, seam: Seam): Promise<void> {
   // First, so that nothing below meets a record without a space (M19.4b, ADR-177 item 8).
@@ -229,6 +232,7 @@ async function sweeps(controller: ScheduledController, env: Env, seam: Seam): Pr
     } catch (error) {
       console.error("Telling the machines about waiting work failed on the per-minute tick:", error);
     }
+    await tellDeletionsAfter(env, seam, new Date(controller.scheduledTime));
     return;
   }
   const summary = await sweepStorage(env.DB, env.FILES, new Date(controller.scheduledTime));
@@ -247,6 +251,8 @@ async function sweeps(controller: ScheduledController, env: Env, seam: Seam): Pr
   } catch (error) {
     console.error("Deleting the accounts whose grace period is over failed on the daily sweep; the next sweep carries on:", error);
   }
+  // What a server's own records are told of them, and of every earlier change still due (ADR-288).
+  await tellDeletionsAfter(env, seam, new Date(controller.scheduledTime));
   const purged = await purgeHostLoad(env.DB);
   if (purged > 0) console.log(`Removed ${purged} solver host load samples older than ${HOST_STATS_DAYS} days.`);
 }
@@ -305,6 +311,7 @@ export function buildWorker(ext: Extensions): WorkerHandlers {
 export type { Env } from "./env";
 export type {
   AbusePolicy,
+  AccountDeletion,
   Capabilities,
   ComputeProvisioner,
   Entitlements,

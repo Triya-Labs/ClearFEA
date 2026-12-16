@@ -7,7 +7,8 @@
 // and tasks, and the capabilities; so are those for scheduling and machines (M18.3, ADR-167):
 // the claim's pick, the host's token, the load view and the provisioner; and so are those for
 // usage (M18.4, ADR-169): `usage` behind GET /api/usage and `onLedgerEntry` after every entry
-// (docs/ARCHITECTURE.md, "Extensions").
+// (docs/ARCHITECTURE.md, "Extensions"). `onAccountDeletion` (M24.12, ADR-288) tells a server's own
+// records of each change of an account's deletion, from a notice written with the change.
 //
 // This file imports nothing of an extension, and nothing else in this repository knows that
 // any implementation other than `openDefaults` exists.
@@ -87,10 +88,39 @@ export interface ComputeProvisioner {
   ensure(env: Env, demand: Array<{ lane: Lane; waiting: number; oldestWaitSeconds: number; memoryBytes: number }>, at: Date): Promise<void>;
 }
 
+/**
+ * A change of an account's deletion (SPEC 14.5, ADR-278), as a server's own records are told it
+ * (M24.12, ADR-288). `at` is the time the user's row records for it (UTC, ISO 8601).
+ *
+ * - `requested`: the user asked; the account is held to reading until `deleteAfter`. Asking again
+ *   is no change.
+ * - `cancelled`: the user took it back before it began.
+ * - `deleted`: the daily sweep began it: the user's row is nameless from `at` (no name, login or
+ *   address) and nobody signs in to it. `email` is the address the account signed in with, which
+ *   the row no longer holds; null for an account that had none, or once the workbench has stopped
+ *   keeping it for the hook (20 hours after `at`, ADR-288 item 5).
+ * - `purged`: the deletion finished: none of the account's records or files is left but its row,
+ *   its jobs and its ledger entries.
+ *
+ * Each is told once, in the order made, an account's next only after its last was taken; it may
+ * be told again after a lost answer or a restored database, so a hook takes a repeat as the same
+ * change.
+ */
+export type AccountDeletion =
+  | { moment: "requested"; userId: string; at: string; deleteAfter: string }
+  | { moment: "cancelled"; userId: string; at: string }
+  | { moment: "deleted"; userId: string; at: string; email: string | null }
+  | { moment: "purged"; userId: string; at: string };
+
 export interface UsageHooks {
   onUserCreated(env: Env, userId: string): Promise<void>;
   onJobFinished(env: Env, job: { id: string; ownerId: string; type: JobType; status: string; seconds: number; host: string | null }): Promise<void>;
   onLedgerEntry(env: Env, entry: { ownerId: string; seconds: number; kind: string }): Promise<void>;
+  /**
+   * After an account's deletion changed (M24.12, ADR-288). Unlike the others, a throw is not the
+   * end of it: the change stays recorded and is told again by a later scheduled tick.
+   */
+  onAccountDeletion(env: Env, deletion: AccountDeletion): Promise<void>;
 }
 
 export interface ExtraRoutes {
@@ -213,6 +243,8 @@ export const openDefaults: Extensions = {
     async onUserCreated() {},
     async onJobFinished() {},
     async onLedgerEntry() {},
+    /** Nothing: the workbench keeps no record of its own beyond the user's row (ADR-278 item 8). */
+    async onAccountDeletion() {},
   },
   routes: {
     mount() {},

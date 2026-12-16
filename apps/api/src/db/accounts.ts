@@ -18,10 +18,15 @@
 // sweep marks the account purged only when all of that is done, so a sweep stopped in between, or
 // a project whose job still runs, leaves it to the next.
 //
+// Each of those changes (asked for, cancelled, begun, finished) writes a notice for a server's own
+// records in the same batch as the change itself (M24.12, ADR-288, db/deletionNotices.ts), which
+// src/deletionNotices.ts then hands to the seam's `onAccountDeletion`.
+//
 // Every statement here but the user's own requests is the server's own: no user acts, so the
 // policy is not asked, and each acts on one account's personal space, whose id is the user's
 // (db/users.ts personalSpaceId).
 
+import { noticeInsert } from "./deletionNotices";
 import { endAccountJobsStatements } from "./jobs";
 import { removeUnnamed } from "./storedFiles";
 import { purgeProject } from "./trash";
@@ -60,38 +65,41 @@ export function deletionHeldMessage(deletion: PendingDeletion): string {
   return `Your account is set to be deleted after ${deletionTime(deletion.deleteAfter)}, so you can open and read your work but not change it or start anything. You can still download your data, edit your profile and sign out. To keep your account, cancel the deletion on your Profile page.`;
 }
 
-const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
-
 /**
- * Sets the user's account to be deleted once the grace period is over, from now; asking again
- * keeps the first time. Returns the pending deletion, or null when the account's deletion has
+ * Sets the user's account to be deleted once the grace period is over, from `now`; asking again
+ * keeps the first time. A first asking writes its 'requested' notice in the same batch (ADR-288);
+ * asking again writes none. Returns the pending deletion, or null when the account's deletion has
  * already begun (or there is no such account).
  */
-export async function requestDeletion(db: D1Database, userId: string): Promise<PendingDeletion | null> {
-  const row = await db
-    .prepare(
-      `UPDATE users SET deletion_requested_at = COALESCE(deletion_requested_at, ${NOW}), updated_at = ${NOW}
-        WHERE id = ? AND deleted_at IS NULL
-        RETURNING deletion_requested_at AS requestedAt`,
-    )
-    .bind(userId)
-    .first<{ requestedAt: string }>();
-  return row === null ? null : pendingDeletion(row.requestedAt);
+export async function requestDeletion(db: D1Database, userId: string, now = new Date().toISOString()): Promise<PendingDeletion | null> {
+  const [, asked] = await db.batch<{ requestedAt: string }>([
+    db
+      .prepare(`${noticeInsert("requested", "?2")} WHERE id = ?1 AND deleted_at IS NULL AND deletion_requested_at IS NULL`)
+      .bind(userId, now),
+    db
+      .prepare(
+        `UPDATE users SET deletion_requested_at = COALESCE(deletion_requested_at, ?2), updated_at = ?2
+          WHERE id = ?1 AND deleted_at IS NULL
+          RETURNING deletion_requested_at AS requestedAt`,
+      )
+      .bind(userId, now),
+  ]);
+  const row = asked?.results[0];
+  return row === undefined ? null : pendingDeletion(row.requestedAt);
 }
 
 /**
- * Takes back the deletion the user asked for, while it has not begun. Returns false when there was
- * none to take back, or the sweep has begun it.
+ * Takes back the deletion the user asked for, while it has not begun, at `now`, writing its
+ * 'cancelled' notice in the same batch (ADR-288). Returns false when there was none to take back,
+ * or the sweep has begun it; then no notice is written.
  */
-export async function cancelDeletion(db: D1Database, userId: string): Promise<boolean> {
-  const result = await db
-    .prepare(
-      `UPDATE users SET deletion_requested_at = NULL, updated_at = ${NOW}
-        WHERE id = ? AND deleted_at IS NULL AND deletion_requested_at IS NOT NULL`,
-    )
-    .bind(userId)
-    .run();
-  return result.meta.changes === 1;
+export async function cancelDeletion(db: D1Database, userId: string, now = new Date().toISOString()): Promise<boolean> {
+  const pending = "id = ?1 AND deleted_at IS NULL AND deletion_requested_at IS NOT NULL";
+  const [, result] = await db.batch([
+    db.prepare(`${noticeInsert("cancelled", "?2")} WHERE ${pending}`).bind(userId, now),
+    db.prepare(`UPDATE users SET deletion_requested_at = NULL, updated_at = ?2 WHERE ${pending}`).bind(userId, now),
+  ]);
+  return result?.meta.changes === 1;
 }
 
 /** What the person's address in the event log is written as once their account is deleted. */
@@ -104,9 +112,11 @@ export const DELETED_NAME = "Deleted account";
  * Begins the deletion of an account whose grace period ended at `cutoff` or before, in one batch,
  * every statement of which acts only while that holds (?1 the user, ?3 the cutoff): the person's
  * address is taken out of the messages and details of the events about them, as written and in lower
- * case (the allowlist's events write it so), and their login out of their own events; the row is written
- * over and marked, their sessions and linked sign-in accounts go and their jobs end. Returns true
- * when it began it; false when the user cancelled meanwhile or another sweep began it first.
+ * case (the allowlist's events write it so), and their login out of their own events; the 'deleted'
+ * notice for a server's own records is written with the address, read just before the row loses it
+ * (ADR-288); the row is written over and marked, their sessions and linked sign-in accounts go and
+ * their jobs end. Returns true when it began it; false when the user cancelled meanwhile or another
+ * sweep began it first, and then nothing is written.
  */
 export async function beginDeletion(db: D1Database, userId: string, cutoff: string, now: string): Promise<boolean> {
   const due = "EXISTS (SELECT 1 FROM users WHERE id = ?1 AND deleted_at IS NULL AND deletion_requested_at <= ?3)";
@@ -126,13 +136,17 @@ export async function beginDeletion(db: D1Database, userId: string, cutoff: stri
   const about = `(user_id = ?1 OR CASE WHEN json_valid(detail) THEN
       json_extract(detail, '$.user') = ?1 OR json_extract(detail, '$.owner') = ?1
       OR lower(json_extract(detail, '$.email')) = (SELECT lower(email) FROM users WHERE id = ?1) ELSE 0 END)`;
-  const [, , , marked] = await db.batch([
+  const [, , , , marked] = await db.batch([
     // The address wherever an event about the account names it (an admin's event names whom it
     // acted on), and the login in the account's own events only, since a short one may be part of
     // other words.
     forget("(SELECT email FROM users WHERE id = ?1)", about),
     forget("(SELECT lower(email) FROM users WHERE id = ?1)", about),
     forget("(SELECT login FROM users WHERE id = ?1)", "user_id = ?1"),
+    // The notice, with the address as the row holds it until the next statement (M24.12, ADR-288).
+    db
+      .prepare(`${noticeInsert("deleted", "?3", "email")} WHERE id = ?1 AND deleted_at IS NULL AND deletion_requested_at <= ?2`)
+      .bind(userId, cutoff, now),
     db
       .prepare(
         `UPDATE users
@@ -229,11 +243,13 @@ export async function purgeAccount(
   // Every file left in the space's own folder that no other space's record names: the picture,
   // the logo, the files of a record that had no project.
   await removeUnnamed(files, db, `owners/${space}/`, null);
-  const done = await db
-    .prepare("UPDATE users SET purged_at = ? WHERE id = ? AND deleted_at IS NOT NULL AND purged_at IS NULL")
-    .bind(now, userId)
-    .run();
-  return done.meta.changes === 1;
+  // Done, with its 'purged' notice for a server's own records (M24.12, ADR-288).
+  const finishing = "id = ?1 AND deleted_at IS NOT NULL AND purged_at IS NULL";
+  const [, done] = await db.batch([
+    db.prepare(`${noticeInsert("purged", "?2")} WHERE ${finishing}`).bind(userId, now),
+    db.prepare(`UPDATE users SET purged_at = ?2 WHERE ${finishing}`).bind(userId, now),
+  ]);
+  return done?.meta.changes === 1;
 }
 
 export interface AccountPurgeSummary {
