@@ -60,6 +60,9 @@ SEWING_MM = 0.1
 #: The widest gap the reader may have closed in a face's boundary (`gaps`), as a share of the
 #: model's size, the diagonal of its box (M20.45, ADR-281): SPEC 3.2's small-edge line, 0.1 %.
 #: A wider gap refuses the import: the faces there are not the body's surface the file means.
+#: It is also where the mesh job's own box check stops (`mesh_finish.BOX_TOLERANCE`, a test):
+#: an octant with a gap past it imports with the limit lifted, and every mesh of it is refused
+#: as a hand-over fault. Neither is loosened alone.
 GAP_LIMIT = 1e-3
 #: How many points along a degenerated edge's curve on its face are measured (`gaps`).
 GAP_POINTS = 64
@@ -137,7 +140,8 @@ def gaps(shape: Any) -> Gaps:
     edge's vertex farther than the hand-over's round-off of the model's size (`handover.RTOL`):
     a gap in the face's boundary that OpenCASCADE's reader closed (M20.45, ADR-281), measured by
     `_reach`; the widest gap and its vertex are kept. A model with no degenerated edge, nearly
-    every one, is read once and given no more."""
+    every one, is read once and given no more. An edge whose curve OpenCASCADE cannot evaluate
+    on its face is taken to reach as far as its vertex's tolerance."""
     from OCP.BRep import BRep_Tool
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
     from OCP.TopExp import TopExp
@@ -174,8 +178,9 @@ def gaps(shape: Any) -> Gaps:
             try:
                 reach = max(reach, _reach(edge, K.as_face(face), vertex))
             except Exception:  # noqa: BLE001 - an edge OpenCASCADE cannot evaluate on its face
-                # is passed by: the hand-over measures it too, and stops on it as before.
-                continue
+                # is taken to reach as far as its vertex's tolerance, which the reader widened to
+                # cover the gap it closed: a gap is never passed because it cannot be measured.
+                reach = max(reach, BRep_Tool.Tolerance_s(K.as_vertex(vertices[0])))
         if reach <= handover.RTOL * size:
             continue
         count += 1

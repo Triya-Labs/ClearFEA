@@ -124,7 +124,7 @@ def gap_words(
     widest = "" if gaps == 1 else f" (the widest of {gaps} such gaps)"
     return (
         f"The faces of this file do not close: near ({where}) {unit} the boundary of a face "
-        f"leaves a gap of {from_si(gap, unit, 'length'):.3g} {unit}, {share * 100:.2g} % of the "
+        f"leaves a gap of {from_si(gap, unit, 'length'):.3g} {unit}, {share * 100:.3g} % of the "
         f"model's size{widest}. The STEP reader can close it only by stretching the model's "
         "tolerance across it, so the faces there would not be the surface the file means. "
         f"ClearFEA closes gaps up to {kernel_facts.GAP_LIMIT * 100:g} % of the model's size and "
@@ -350,15 +350,18 @@ def finish(job_dir: Path) -> dict[str, Any]:
                     unit.detected_unit or "mm",
                 ),
             )
-        # The engine's report of a prepared model numbers it as the model's own tags.
+        # The engine's report of a prepared model numbers it as the model's own tags. A short edge
+        # the topology leaves out (a gap's edge, M20.45) is named neither on the check's row nor
+        # in the small-feature list: neither can show it.
+        edge_tags = {edge.tag for edge in topo.edges or []}
         topo.check = checks.check_report(
             report,
             facts,
             topo.healing,
             own_tags=bool(prepared),
-            edges={edge.tag for edge in topo.edges or []},
+            edges=edge_tags,
         )
-        topo.small_features = checks.small_features(report)
+        topo.small_features = checks.small_features(report, edge_tags)
         # A recipe's model file (BREP) holds no names, so the engine reads none there and its
         # preparation lists none; a setup takes them from the import's (ADR-231). An import that
         # imprinted its model has them from the child that did (M20.26).

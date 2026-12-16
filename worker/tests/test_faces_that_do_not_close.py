@@ -174,6 +174,8 @@ def test_a_file_with_a_small_gap_is_imported_whole(imported: Topology) -> None:
     rows = {row.check: row for row in imported.check.checks}
     assert all(set(item.edges) <= tags for item in rows["small_edges"].items)
     assert rows["small_edges"].count == 0
+    # Nor does the small-feature list name it: the panel could not show it.
+    assert all(f.tag in tags for f in imported.small_features or [] if f.kind == "short_edge")
     note = rows["tolerance"].note or ""
     assert "did not quite close at 1 point" in note
     assert "0.029 % of the model's size" in note
@@ -207,7 +209,7 @@ def test_a_file_with_a_wide_gap_is_refused_as_the_files_own(folder: Path) -> Non
     assert refused.value.cause == finish.GAP_CAUSE == "faces_do_not_close"
     words = refused.value.message
     assert "near (0.2, 0, 20) mm" in words
-    assert "a gap of 0.2 mm, 0.58 % of the model's size" in words
+    assert "a gap of 0.2 mm, 0.577 % of the model's size" in words
     assert "up to 0.1 % of the model's size" in words
     assert "upload it again" in words
 
@@ -232,7 +234,46 @@ def test_the_words_of_a_refusal() -> None:
     assert "a gap of 2 mm, 0.4 % of the model's size (the widest of 3 such gaps)" in words
     inches = finish.gap_words(1, 0.0254, (0.0254, 0.0, 0.0), 0.0254 / 2.0, "in")
     assert "near (1, 0, 0) in" in inches
-    assert "a gap of 1 in, 1.3 % of the model's size." in inches
+    assert "a gap of 1 in, 1.27 % of the model's size." in inches
+    # Just past the line the share is not rounded down onto it.
+    past = finish.gap_words(1, 1.04e-3, (0.0, 0.0, 0.0), 1.04e-3, "mm")
+    assert "1.04 mm, 0.104 % of the model's size." in past
+
+
+def test_a_gap_that_cannot_be_evaluated_reaches_its_vertexs_tolerance(
+    small: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An edge whose curve OpenCASCADE cannot evaluate on its face is not passed as no gap: it
+    is taken to reach as far as its vertex's tolerance, which the reader widened over the gap."""
+
+    def fails(*_: Any) -> float:
+        raise RuntimeError("cannot evaluate")
+
+    monkeypatch.setattr(kernel_facts, "_reach", fails)
+    found = kernel_facts.gaps(_read(small))
+    assert found.count == 1
+    assert found.widest >= SMALL * 0.95
+
+
+def test_a_round_off_apex_is_not_said() -> None:
+    """A gap under `GAP_NOTED` of the model's size (a cone's apex written to the file's own
+    precision) is not said on the tolerance row; a wider one is."""
+    from clearfea_worker.prep import report
+
+    def note(share: float) -> str:
+        facts = report.KernelFacts(1e-7, 0, gaps=16, gap=share, gap_share=share)
+        return report._tolerance(facts).note or ""
+
+    assert "did not quite close" not in note(1.4e-8)
+    assert "did not quite close at 16 points" in note(2e-6)
+
+
+def test_the_import_line_is_where_the_mesh_job_stops() -> None:
+    """A gap the import takes must not stop the mesh job's box check (ADR-281): past 0.1 % of
+    the size every mesh of the octant is refused as a hand-over fault."""
+    from clearfea_worker.prep import mesh_finish
+
+    assert kernel_facts.GAP_LIMIT <= mesh_finish.BOX_TOLERANCE
 
 
 def test_the_round_off_is_the_hand_overs() -> None:

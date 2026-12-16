@@ -52,6 +52,10 @@ VALIDATION_LIMIT = 0.005
 #: The engine flags a face as a sliver when its area over its perimeter squared is below this
 #: (its topology report; kept here only to say so in the row's note).
 SLIVER_RATIO = 0.006
+#: A gap the reader closed narrower than this share of the model's size is not said on the
+#: tolerance row (M20.45, ADR-281): a cone's apex written to the file's own precision, not a
+#: boundary that does not close.
+GAP_NOTED = 1e-6
 
 SEVERITY: dict[CheckKind, str] = {
     "invalid_shape": "error",
@@ -179,8 +183,11 @@ def sweep_of(entry: Row | None) -> BodySweep:
 # ---- small features --------------------------------------------------------------------------
 
 
-def small_features(report: Row) -> list[SmallFeature]:
-    """The engine's small-feature list (SPEC 4.5), as it flags them, in its order."""
+def small_features(report: Row, edges: Collection[int] | None = None) -> list[SmallFeature]:
+    """The engine's small-feature list (SPEC 4.5), as it flags them, in its order. ``edges``: the
+    tags of the edges the model's topology holds; a short edge it leaves out, one with which the
+    STEP reader closed a gap in a face's boundary (M20.45, ADR-281), is not listed, as on the
+    check's small-edge row (`check_report`)."""
     return [
         SmallFeature(
             kind=row["kind"],
@@ -190,6 +197,7 @@ def small_features(report: Row) -> list[SmallFeature]:
             hint=str(row["hint"]),
         )
         for row in report.get("small_features") or []
+        if edges is None or row["kind"] != "short_edge" or int(row["tag"]) in edges
     ]
 
 
@@ -493,7 +501,7 @@ def _tolerance(facts: KernelFacts) -> CheckRow:
         f" The file's faces did not quite close at {_plural(facts.gaps, 'point')}: the STEP "
         f"reader closed the gaps, the widest {facts.gap_share * 100:.2g} % of the model's size, "
         "and widened the tolerance there to cover them."
-        if facts.gaps
+        if facts.gaps and facts.gap_share >= GAP_NOTED
         else ""
     )
     return _row(
