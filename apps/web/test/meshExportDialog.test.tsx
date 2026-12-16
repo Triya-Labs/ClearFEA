@@ -119,6 +119,21 @@ describe("the dialog", () => {
     expect(props.onClose).toHaveBeenCalledTimes(2);
   });
 
+  it("gives the focus back to Download once the file is written, so that Esc still closes it", async () => {
+    dialog();
+    downloadButton().focus();
+    fireEvent.click(downloadButton());
+    // A browser moves the focus off a button that is disabled, as Download is while it works, to the
+    // page itself (jsdom does not, so the focus is put there by hand).
+    expect(downloadButton().hasAttribute("disabled")).toBe(true);
+    const elsewhere = document.body.appendChild(document.createElement("button"));
+    elsewhere.focus();
+    elsewhere.remove();
+    expect(document.activeElement).toBe(document.body);
+    await screen.findByText(/^Saved /);
+    expect(document.activeElement).toBe(downloadButton());
+  });
+
   it("gives a file's size in words", () => {
     expect(fileSize(512)).toBe("512 bytes");
     expect(fileSize(2961)).toBe("2.96 kB");

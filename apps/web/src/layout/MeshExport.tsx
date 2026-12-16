@@ -63,6 +63,12 @@ export function MeshExport({ mesh, meshName, simulationName, read, bodyNames, un
 
   const name = meshFileName(`${simulationName} ${meshName}`, length, format);
   const working = status.kind === "working";
+  // The browser takes the focus off the Download button while it is disabled, which leaves it on
+  // the page and out of the dialog's reach of Esc: once the file is written, it goes back there.
+  const downloadButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!working && (document.activeElement === null || document.activeElement === document.body)) downloadButton.current?.focus();
+  }, [working]);
 
   async function download() {
     setStatus({ kind: "working", what: "Reading the mesh…" });
@@ -160,7 +166,7 @@ export function MeshExport({ mesh, meshName, simulationName, read, bodyNames, un
           in the simulation.
         </p>
         <div className="mesh-export-actions">
-          <button type="button" disabled={working} onClick={() => void download()}>
+          <button ref={downloadButton} type="button" disabled={working} onClick={() => void download()}>
             <Download size={16} aria-hidden="true" />
             Download {name}
           </button>
