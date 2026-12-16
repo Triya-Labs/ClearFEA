@@ -1042,7 +1042,7 @@ Added on 2026-12-12 at the maintainer's word (ADR-239). The engine's corpus is a
 - [ ] M21.2 Cylindrical support (SPEC 8.1). Physics-critical.
 - [ ] M21.3 Bearing load, line load and pressure by formula (SPEC 9.1). Physics-critical. cut 3.
 - [ ] M21.4 Load cases and combinations (SPEC 9.1). cut 3.
-- [ ] M21.5 Path plots (SPEC 11.3); XY plots (cut 4).
+- [ ] M21.5 Path plots (SPEC 11.3); XY plots (cut 4). Path plots built (2026-12-16, ADR-285); their place in the report (SPEC 12.2 section 17) joins M21.1's report tables (ADR-285, Not chosen). XY plots remain, among the cut-line items at the end of the order.
 - [ ] M21.6 The Verification tab's case pages with copy-and-run and the comparison panel (SPEC 19.6). Copy-and-run with the panel is cut 5; the read-only pages may not slip.
 - [ ] M21.7 Result quantities, and what a contour says about itself (SPEC 11.1, 2.2.1, 2.2.4; placed by ADR-172): the error estimate requested and drawn; the "nodal-averaged" label with the integration-point maximum beside the nodal one and the warning on their ratio; Tresca, maximum shear and equivalent strain; thermal and mechanical strain. Physics-critical.
 - [ ] M21.8 Checks before a run (SPEC 8.3, 9.3, 10.5 rows 5, 6, 8, 9 and 10, 6.4, 6.5, 2.2.2; placed by ADR-172): constraint conflicts and the rigid-body count reported before the job is queued; sanity ranges on material values and load magnitudes with the unit pitfall guards, and the deck's unit system stated in the deck view; a non-zero displacement in a modal run; the rigid-mode count compared after a modal solve. Whether the Warnings before a run are acknowledged, as SPEC 1.4 reads, is settled here for all of them, the Warning of M20.29 (bodies meshed without proximity capture, ADR-254 item 5) among them.
