@@ -47,6 +47,21 @@ def _write(path: Path, build: str) -> Path:
                 for y in range(8, 100, 7)
             ]
             occ.cut([(3, box)], grooves)
+        elif build.startswith("grooved_shaft_"):
+            # A round shaft along z with rings of torus grooves along it, from its name:
+            # grooved_shaft_<radius>_<length>_<groove radius>_<pitch> in mm (M20.43, the second
+            # reading of ADR-274): fine sizes in a skin over a coarse core, where both of
+            # ClearFEA's counts from the surface mesh are over the real count at once.
+            radius, length, groove, pitch = (
+                float(x) for x in build.removeprefix("grooved_shaft_").split("_")
+            )
+            shaft = occ.addCylinder(0, 0, 0, 0, 0, length, radius)
+            rings = []
+            z = pitch
+            while z < length - pitch / 2:
+                rings.append((3, occ.addTorus(0, 0, z, radius, groove)))
+                z += pitch
+            occ.cut([(3, shaft)], rings)
         elif build == "wall":
             # V-13's wall: 40 mm thick along x, 60 x 60 mm along y and z.
             occ.addBox(0, 0, 0, 40, 60, 60)
@@ -166,6 +181,12 @@ def block_with_hole_of(path: Path, radius_mm: float) -> Path:
 
 def grooved_block(path: Path) -> Path:
     return _write(path, "grooved_block")
+
+
+def grooved_shaft(path: Path, radius: float, length: float, groove: float, pitch: float) -> Path:
+    """A shaft of ``radius`` and ``length`` with torus grooves of ``groove`` radius every
+    ``pitch`` along it, in mm."""
+    return _write(path, f"grooved_shaft_{radius:g}_{length:g}_{groove:g}_{pitch:g}")
 
 
 def wall(path: Path) -> Path:
