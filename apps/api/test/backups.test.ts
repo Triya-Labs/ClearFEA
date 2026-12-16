@@ -205,6 +205,11 @@ const AWKWARD_TEXTS = [
 /** A text over D1's statement limit, with every awkward character in it. */
 const LONG_TEXT = `${"spec ".repeat(30_000)}\n${AWKWARD_TEXTS.join("\n").repeat(400)}\n${"🔩".repeat(20_000)}`;
 
+// A whole export with its restore, or an upload of an export in parts, takes a second or two alone
+// and several times that on a runner busy with the other test files: these tests check a result,
+// not a speed, so they have a limit of their own instead of vitest's 5 s (10 s for a hook).
+const WHOLE_EXPORT_MS = 30_000;
+
 describe("the nightly export of the database (M24.8, ADR-280)", () => {
   const db = () => env.MIGRATION_DB;
   let file = "";
@@ -241,7 +246,7 @@ describe("the nightly export of the database (M24.8, ADR-280)", () => {
     await exportOnTrigger(NIGHT);
     file = await read(`${EXPORT_PREFIX}${day(NIGHT)}.sql`);
     manifest = JSON.parse(await read(`${EXPORT_PREFIX}${day(NIGHT)}.json`)) as ExportManifest;
-  });
+  }, WHOLE_EXPORT_MS);
 
   it("writes every table with its rows, each row on one line, no statement over D1's limit", async () => {
     const lines = file.split("\n");
@@ -325,7 +330,7 @@ describe("the nightly export of the database (M24.8, ADR-280)", () => {
     // The migrations know where it stands: nothing is left to apply.
     await applyD1Migrations(target, env.TEST_MIGRATIONS);
     expect(await schemaOf(target)).toEqual(await schemaOf(db()));
-  });
+  }, WHOLE_EXPORT_MS);
 
   it("puts a row longer than one statement back from pieces of its long text", () => {
     const lines = statementsOf(file);
@@ -366,7 +371,7 @@ describe("the nightly export of the database (M24.8, ADR-280)", () => {
     await restore(env.DB, (await object?.text()) ?? "");
     expect(await contentsOf(env.DB)).toEqual(await contentsOf(db()));
     await db().prepare("DELETE FROM awkward WHERE t = ?").bind(big).run();
-  });
+  }, WHOLE_EXPORT_MS);
 
   it("keeps the exports of the setting's days and removes older ones, and nothing else", async () => {
     await clearExports();
