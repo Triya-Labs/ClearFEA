@@ -514,7 +514,7 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
     expect(screen.getByText(/Model units: mm \(as the file was read\)\. The model is 140 × 50 × 10 mm now\./)).toBeTruthy();
     // From the unit: the first other unit of the table, then inches.
     fireEvent.change(screen.getByLabelText("Drawn in"), { target: { value: "in" } });
-    expect(screen.getByText(/A model read in mm that was drawn in in is scaled by 25\.4\./)).toBeTruthy();
+    expect(screen.getByText(/From mm to in: every length is multiplied by 25\.4\./)).toBeTruthy();
     expect(screen.getByText(/Scaled, the model is 3556 × 1270 × 254 mm\./)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     const preview = await screen.findByRole("region", { name: "Preview" });

@@ -939,7 +939,7 @@ export function ScalePanel({
                   ))}
                 </select>
                 <span className="field-hint">
-                  A model read in {readIn} that was drawn in {drawnIn} is scaled by {factor === null ? "" : shortNumber(factor)}.
+                  From {readIn} to {drawnIn}: every length is multiplied by {factor === null ? "" : shortNumber(factor)}.
                 </span>
               </div>
             </WithHelp>
