@@ -661,7 +661,8 @@ export function runChecks({
     if (m.severity !== "error") out.push(setupCheck({ item: m.item, id: m.id, severity: m.severity, message: m.message }));
   }
   out.push(...sanityChecks(spec, topology).map(setupCheck));
-  out.push(...scaledSetupChecks(spec).map(setupCheck));
+  // A suppressed item is not solved, so a value of it kept across a scale is not asked about (M21.9).
+  out.push(...scaledSetupChecks(solvedSetup(spec)).map(setupCheck));
   if (mesh !== null) {
     const thin = thinWallWarning(bodiesWithoutProximity(mesh.quality).map(label));
     if (thin !== null) out.push({ item: "mesh", id: `${mesh.id}:proximity`, severity: "warning", message: thin });

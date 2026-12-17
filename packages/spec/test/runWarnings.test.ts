@@ -13,6 +13,7 @@ import {
   runChecks,
   type SimulationSpec,
   sanityChecks,
+  scaleSetup,
   shortNumber,
   unacknowledged,
   validateSimulationSpec,
@@ -334,6 +335,20 @@ describe("the Warnings a run is held to (SPEC 1.4, M21.8)", () => {
     // The same in the browser and the server: FNV-1a of the words' code units.
     expect(wordsFingerprint("")).toBe("811c9dc5");
     expect(wordsFingerprint("a")).toBe("e40c292c");
+  });
+
+  it("asks about no value a scale kept of a suppressed support (M20.55 with M21.9)", () => {
+    const pulled: SimulationSpec = {
+      ...spec(),
+      supports: [
+        { id: "fixed", type: "fixed", name: "Clamp", faces: [1] },
+        { id: "pulled", type: "displacement", name: "Pulled", faces: [3], x: { value: 0.2, unit: "mm" }, y: "free", z: "free" },
+      ],
+    };
+    const scaled = scaleSetup(pulled, 25.4).spec;
+    expect(ids(runChecks({ spec: scaled, topology, held: null, mesh: null }))).toEqual(["scaled:support:pulled:displacement:25.4@…"]);
+    const suppressed = { ...scaled, supports: scaled.supports.map((x) => (x.id === "pulled" ? { ...x, suppressed: true } : x)) } as SimulationSpec;
+    expect(ids(runChecks({ spec: suppressed, topology, held: null, mesh: null }))).toEqual([]);
   });
 
   it("says no verdict", () => {
