@@ -33,3 +33,24 @@ Each cut face carries the hoop force, ∫ σθ dr over the width times the thick
 
 - Stress and displacement: 1 percent coarse (four elements across the width), 0.5 percent full. The plane stress solution leaves σz and the small through-thickness variation out; the worker's load check (spikes/load_check) found the 3D model within 0.05 percent of it at the coarse size.
 - Reactions: 0.2 percent coarse, 0.1 percent full; they follow from equilibrium and depend only on how well the mesh's curved elements fill the ring's volume.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-06 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-06 Thin rotating ring
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 2.5 mm | 1.25 mm |
+| Nodes | 5654 | 33207 |
+| Elements | 2843 | 19356 |
+| Hoop stress outside, r = b; reference 72.591 MPa | 72.588 MPa (0.00 %) | 72.591 MPa (0.00 %) |
+| Hoop stress inside, r = a; reference 83.223 MPa | 83.214 MPa (-0.01 %) | 83.221 MPa (0.00 %) |
+| Radial growth outside (b σθ/E); reference 0.034567 mm | 0.034566 mm (0.00 %) | 0.034567 mm (0.00 %) |
+| Radial growth inside (a σθ/E); reference 0.035667 mm | 0.035666 mm (0.00 %) | 0.035666 mm (0.00 %) |
+| Hoop force across the cut x = 0; reference -3.8882 kN | -3.8882 kN (0.00 %) | -3.8882 kN (0.00 %) |
+| Hoop force across the cut y = 0; reference -3.8882 kN | -3.8882 kN (0.00 %) | -3.8882 kN (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

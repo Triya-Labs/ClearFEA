@@ -41,3 +41,28 @@ Stress 3 percent coarse and 1 percent full, displacement, force and heat flow 1 
 Measured while the case was written (2026-10-16, CalculiX 2.21, Gmsh 4.15.2, coarse, 5 mm, four quadratic elements through the wall): σθ −0.13 % (bore) and +0.20 % (outside), σz +0.03 % and +0.63 %, von Mises −0.63 % and +0.37 %, radial displacement +0.01 % and 0.00 %, axial force and heat flow 0.00 %.
 
 Full (2.5 mm): σθ −0.04 % and +0.04 %, σz +0.01 % and +0.15 %, von Mises −0.19 % and +0.10 %, radial displacement, axial force and heat flow below 0.01 %.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-18 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-18 Thick cylinder thermal stress
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 5 mm | 2.5 mm |
+| Nodes | 2752 | 16345 |
+| Elements | 1464 | 10127 |
+| Hoop stress at the bore, σθ(a); reference -233.22 MPa | -233.04 MPa (-0.08 %) | -233.18 MPa (-0.02 %) |
+| Hoop stress at the outside, σθ(b); reference 178.21 MPa | 178.61 MPa (+0.22 %) | 178.29 MPa (+0.04 %) |
+| Axial stress at the bore, σz(a); reference -381.97 MPa | -382.04 MPa (+0.02 %) | -382.01 MPa (+0.01 %) |
+| Axial stress at the outside, σz(b); reference 29.463 MPa | 29.626 MPa (+0.55 %) | 29.506 MPa (+0.14 %) |
+| von Mises stress at the bore; reference 333.48 MPa | 331.36 MPa (-0.64 %) | 332.81 MPa (-0.20 %) |
+| von Mises stress at the outside; reference 165.46 MPa | 166.05 MPa (+0.36 %) | 165.63 MPa (+0.10 %) |
+| Radial displacement of the bore; reference 0.038674 mm | 0.038678 mm (+0.01 %) | 0.038675 mm (0.00 %) |
+| Radial displacement of the outside; reference 0.058012 mm | 0.058013 mm (0.00 %) | 0.058012 mm (0.00 %) |
+| Axial force on the end z = 0, Eα 2π Ib / 4; reference 2.3365e+05 N | 2.3365e+05 N (0.00 %) | 2.3365e+05 N (0.00 %) |
+| Heat in through the bore, (π/2) k L ΔT / ln(b/a); reference 418.39 W | 418.39 W (0.00 %) | 418.39 W (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

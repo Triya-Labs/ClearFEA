@@ -5,12 +5,13 @@
 // its analysis type and how long it takes to solve. Verification: a row per compared check of each
 // verification case the server holds, with its reference value, ClearFEA's result and the
 // difference, as numbers and never a verdict (SPEC 1.6 item 4). Choosing one shows its details;
-// opening one goes to the read-only workbench at /app/s/<id> (M19.7b). For a new user the tutorial's
+// opening an example goes to the read-only workbench at /app/s/<id> (M19.7b), and a case to its
+// page at /app/verification/<id> (M21.6, CasePage.tsx), which opens it there too. For a new user the tutorial's
 // card is marked "start here" (SPEC 13.9, M19.14a): its Start here copies it into their projects and
 // opens the copy with the guided overlay, the one open of an example that is not read-only.
 
 import { analysisKinds, type AnalysisType, type Example, type ExampleCheckResult } from "@clearfea/spec";
-import { Box, ClipboardList, ExternalLink, GraduationCap, LibraryBig } from "lucide-react";
+import { Box, ClipboardList, ExternalLink, FileText, GraduationCap, LibraryBig } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { fetchExamples } from "../api/examples";
 import { duration } from "../billing/estimate";
@@ -112,8 +113,8 @@ function Frame({ tab, library, empty, children }: { tab: LibraryTab; library: Li
       {tab === "verification" && library.kind === "ok" && !empty && (
         <p className="home-note">
           Each verification case is a model with a known answer. The table gives each check's reference value, ClearFEA's
-          result on the case's stored run and the difference between them. Open a case to look at its setup, mesh and
-          results.
+          result on the case's stored run and the difference between them. Open a case for its page: what it checks, where
+          its reference values come from and its results on finer meshes.
         </p>
       )}
       {library.kind === "loading" && <Loading label={tab === "examples" ? "Loading the examples…" : "Loading the verification cases…"} />}
@@ -290,7 +291,7 @@ export function VerificationTab({
                         type="button"
                         className="home-row"
                         aria-pressed={c.id === selectedId}
-                        title={`${c.title}: double-click to open`}
+                        title={`${c.title}: double-click for its page`}
                         onClick={() => onSelect(c.id)}
                         onDoubleClick={() => onOpen(c.id)}
                       >
@@ -316,8 +317,11 @@ export function VerificationTab({
   );
 }
 
-/** The details panel of a chosen example or verification case, with Open. */
-export function LibraryDetails({ example, onOpen }: { example: Example; onOpen: () => void }) {
+/**
+ * The details panel of a chosen example or verification case, with Open; a case also has its page
+ * (M21.6), which comes first.
+ */
+export function LibraryDetails({ example, onOpen, onOpenCase }: { example: Example; onOpen: () => void; onOpenCase?: () => void }) {
   const verification = example.kind === "verification";
   return (
     <section className="home-details" aria-label={`Details of ${example.title}`}>
@@ -354,12 +358,20 @@ export function LibraryDetails({ example, onOpen }: { example: Example; onOpen: 
         )}
       </dl>
       <p className="home-note">
-        It opens read-only: look at its setup, mesh and results. Copy it to your projects to change it or run it.
+        {verification && onOpenCase !== undefined
+          ? "Its page says what it checks, where its reference values come from and how its results change on finer meshes. In the workbench it opens read-only: look at its setup, mesh and results."
+          : "It opens read-only: look at its setup, mesh and results. Copy it to your projects to change it or run it."}
       </p>
       <div className="home-actions">
+        {verification && onOpenCase !== undefined && (
+          <button type="button" onClick={onOpenCase}>
+            <FileText size={16} aria-hidden="true" />
+            Case page
+          </button>
+        )}
         <button type="button" onClick={onOpen}>
           <ExternalLink size={16} aria-hidden="true" />
-          Open
+          {verification && onOpenCase !== undefined ? "Open in the workbench" : "Open"}
         </button>
       </div>
     </section>
@@ -374,7 +386,7 @@ export function LibraryDetailsEmpty({ tab }: { tab: LibraryTab }) {
       <p className="pane-empty">
         {tab === "examples"
           ? "Choose an example to see what it shows and how long it takes to solve. Double-click it to open it."
-          : "Choose a verification case to see its checks. Double-click it to open it."}
+          : "Choose a verification case to see its checks. Double-click it for its page."}
       </p>
     </>
   );
@@ -386,16 +398,24 @@ export function LibraryChoice({
   tab,
   chosen,
   onOpen,
+  onOpenCase,
 }: {
   library: Library;
   tab: LibraryTab;
   chosen: string | null;
   onOpen: (id: string) => void;
+  /** Opens a verification case's page (M21.6). */
+  onOpenCase?: (id: string) => void;
 }) {
   const example = library.kind === "ok" ? library.examples.find((e) => e.id === chosen) : undefined;
   return example === undefined ? (
     <LibraryDetailsEmpty tab={tab} />
   ) : (
-    <LibraryDetails key={example.id} example={example} onOpen={() => onOpen(example.id)} />
+    <LibraryDetails
+      key={example.id}
+      example={example}
+      onOpen={() => onOpen(example.id)}
+      onOpenCase={onOpenCase === undefined ? undefined : () => onOpenCase(example.id)}
+    />
   );
 }

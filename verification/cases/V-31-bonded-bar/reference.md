@@ -22,4 +22,25 @@ The supports hold only what a uniformly stretched bar does anyway (V-24), so the
 
 ## Tolerances
 
-SPEC 19.5's for the hex-to-tet cases: the stress on each side within 2 percent away from the interface (1 percent on the full tier), and the reactions balancing the load within 0.1 percent, which the harness's automatic checks hold every case to. The contraction is held to the same 2 and 1 percent, the end's move to 0.5 percent: a tie between meshes that do not match does not reproduce a uniform stress exactly at the bond itself (its slave nodes' share of the load, passed on through the master face's shape functions, is not that face's own consistent load), so the stress is disturbed an element or two deep there (ADR-060) and the bar is very slightly softer than the single body; on hand-built meshes the elongation was within 0.13 percent and the stress away from the bond within 1 percent (`bonds.py`). The stress at the bond itself is not checked.
+SPEC 19.5's for the hex-to-tet cases: the stress on each side within 2 percent away from the interface (1 percent on the full tier), and the reactions balancing the load within 0.1 percent, which the harness's automatic checks hold every case to. The contraction is held to the same 2 and 1 percent, the end's move to 0.5 percent: a tie between meshes that do not match does not reproduce a uniform stress exactly at the bond itself (its slave nodes' share of the load, handed on through the master face's shape functions, is not that face's own consistent load), so the stress is disturbed an element or two deep there (ADR-060) and the bar is very slightly softer than the single body; on hand-built meshes the elongation was within 0.13 percent and the stress away from the bond within 1 percent (`bonds.py`). The stress at the bond itself is not checked.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-31 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-31 Bar in tension, two bonded halves
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 5 mm, second 3.5 mm | 2.5 mm, second 1.75 mm |
+| Nodes | 5841 | 35350 |
+| Elements | 3004 | 20125 |
+| Axial stress in the first half, away from the bond; reference 50 MPa | 49.998 MPa (0.00 %) | 49.998 MPa (0.00 %) |
+| Axial stress in the second half, away from the bond; reference 50 MPa | 49.999 MPa (0.00 %) | 49.999 MPa (0.00 %) |
+| Side of the first half contracts (−ν ε y); reference -0.0015 mm | -0.0015 mm (0.00 %) | -0.0015 mm (0.00 %) |
+| Side of the second half contracts (−ν ε y); reference -0.0015 mm | -0.0015 mm (0.00 %) | -0.0015 mm (0.00 %) |
+| End stretched by σ L / E; reference 0.025 mm | 0.025001 mm (0.00 %) | 0.025001 mm (0.00 %) |
+| The start carries the pull through the bond; reference -20 kN | -20 kN (0.00 %) | -20 kN (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

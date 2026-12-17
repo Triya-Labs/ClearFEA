@@ -14,7 +14,7 @@ The force spreads over the top as a uniform traction F / A, and the exact soluti
 - u = (−ν σz x / E, −ν σz y / E, σz z / E): the top moves up by 10 × 60 / 200,000 = 0.003 mm; the edge through (50, 25) moves in x by −0.3 × 10 × 50 / 200,000 = −0.00075 mm, the edge through (20, 45) in y by −0.000675 mm.
 - The supports carry −16.75 kN along z.
 
-A 20-node hexahedron with straight edges represents a linear displacement exactly whatever its shape, so the finite element solution is the exact one: the patch test (Irons and Razzaque; MacNeal and Harder's standard tests). A wrong node order, a wrong face number for the force, a wrong Jacobian or a wrong reduced-integration rule fails it.
+A 20-node hexahedron with straight edges represents a linear displacement exactly whatever its shape, so the finite element solution is the exact one: the patch test (Irons and Razzaque; MacNeal and Harder's standard tests). A wrong node order, a wrong face number for the force, a wrong Jacobian or a wrong reduced-integration rule breaks it.
 
 ## Where the results are read
 
@@ -29,3 +29,26 @@ The stresses on the slanted side, on the plane x = 0 and on the bottom, and at e
 Full tier (5 mm, 1,020 hexahedra, 5,006 nodes) and coarse tier (222 hexahedra), 2026-12-12:
 axial stress 9.9996 MPa at every node (−0.004 %, the stored values' own rounding), every
 displacement and the reaction exact to the digits shown.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-36 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-36 Patch test on swept hexahedra
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 10 mm | 5 mm |
+| Nodes | 1232 | 5006 |
+| Elements | 222 | 1020 |
+| Axial stress on the slanted side, F / A; reference 10 MPa | 9.9996 MPa (0.00 %) | 9.9996 MPa (0.00 %) |
+| Axial stress on a symmetry plane; reference 1450.4 psi | 1450.3 psi (0.00 %) | 1450.3 psi (0.00 %) |
+| Axial stress at every node inside the prism; reference 10 MPa | 9.9996 MPa (0.00 %) | 9.9996 MPa (0.00 %) |
+| von Mises stress on the bottom; reference 10 MPa | 9.9996 MPa (0.00 %) | 9.9996 MPa (0.00 %) |
+| Top moves up by σ L / E; reference 0.003 mm | 0.003 mm (0.00 %) | 0.003 mm (0.00 %) |
+| Corner edge at (50, 25) moves in by ν σ x / E; reference -0.00075 mm | -0.00075 mm (0.00 %) | -0.00075 mm (0.00 %) |
+| Corner edge at (20, 45) moves in by ν σ y / E; reference -0.000675 mm | -0.000675 mm (0.00 %) | -0.000675 mm (0.00 %) |
+| Bottom carries the pull; reference -16.75 kN | -16.75 kN (0.00 %) | -16.75 kN (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

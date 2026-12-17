@@ -20,3 +20,22 @@ The single body's values, from V-02: a tie that joins the two blocks properly le
 ## Tolerances
 
 V-02's, unchanged: tip deflection 2 percent coarse and 1.5 percent full (the full clamp makes the solid about 0.7 percent stiffer than the beam, as in V-02), bending stress 1 percent coarse and 0.5 percent full, the clamp reaction 0.1 percent. The stress at the bond itself is not checked: a tie between meshes that do not match gives a stress disturbance one or two elements deep there (ADR-060), which M4.5 states in the report.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-11 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-11 Two bonded blocks against one block (cantilever)
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 5 mm, root 3.5 mm | 2.5 mm, root 1.75 mm |
+| Nodes | 18828 | 121379 |
+| Elements | 11080 | 80356 |
+| Tip deflection (mean over the free end); reference -0.064313 in | -0.063843 in (-0.73 %) | -0.063861 in (-0.70 %) |
+| Bending stress on top at mid-length, 2 in past the bond; reference 13500 psi | 13480 psi (-0.15 %) | 13486 psi (-0.10 %) |
+| Bending stress underneath at mid-length, 2 in past the bond; reference 13500 psi | 13512 psi (+0.09 %) | 13508 psi (+0.06 %) |
+| Clamp carries the end load through the bond; reference 500 lbf | 500 lbf (0.00 %) | 500 lbf (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

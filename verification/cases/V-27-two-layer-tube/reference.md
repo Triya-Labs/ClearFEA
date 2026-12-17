@@ -22,7 +22,7 @@ with ln(r1/a)/k1 = 0.00446287 and ln(b/r1)/k2 = 0.01215477 m·K/W. The temperatu
 | 50 mm (bond) | 432.865664 K | 180,531.03 W/m² |
 | 54 mm | 113.402809 °C | 167,158.36 W/m² |
 
-The heat that leaves through the outside equals the heat in at the bore: all of it crosses the bond, so the outside's heat flow, worked out from the fixed temperature's nodal heat flows, checks that the ties pass heat on.
+The heat that leaves through the outside equals the heat in at the bore: all of it crosses the bond, so the outside's heat flow, worked out from the fixed temperature's nodal heat flows, checks that the ties carry the heat across.
 
 ## Where the results are read
 
@@ -33,3 +33,26 @@ On the cut y = 0 the radial direction is x. Each cut face belongs to one body, s
 Temperatures 0.1 percent (of the kelvin value) on both tiers, the radial heat flux 2 percent coarse and 1 percent full (it is extrapolated from the integration points), the heat flows 0.5 percent coarse and 0.2 percent full, as for V-14 and close to V-18.
 
 Measured while the case was written (2026-10-16, CalculiX 2.21, Gmsh 4.15.2, OpenCASCADE 7.8.1). Coarse (5 mm, outer layer 2 mm): temperatures within 0.01 % (the bond +0.01 % on both sides, 0.02 K and 0.04 °F), heat flux −0.10 % (inner) and 0.00 % (outer), heat flows below 0.01 %, heat balance 0.0000 %. Full (2.5 mm, outer layer 1 mm): temperatures within 0.005 %, heat flux −0.01 % and 0.00 %, heat flows below 0.01 %.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-27 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-27 Two-layer tube wall conduction
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 5 mm, outer-mesh 2 mm | 2.5 mm, outer-mesh 1 mm |
+| Nodes | 19563 | 129384 |
+| Elements | 11655 | 86151 |
+| Inner layer halfway through, r = 45 mm; reference 178.74 °C | 178.74 °C (+0.003 °C) | 178.74 °C (0.000 °C) |
+| Bond, inner layer's side, r = 50 mm; reference 432.87 K | 432.88 K (+0.015 K) | 432.86 K (-0.007 K) |
+| Bond, outer layer's side, r = 50 mm; reference 319.49 °F | 319.52 °F (+0.028 °F) | 319.48 °F (-0.012 °F) |
+| Outer layer, r = 54 mm; reference 113.4 °C | 113.4 °C (0.000 °C) | 113.4 °C (-0.001 °C) |
+| Radial heat flux in the inner layer, r = 45 mm, Q / ((π/2) r L); reference 2.0059e+05 W/m² | 2.0036e+05 W/m² (-0.12 %) | 2.0062e+05 W/m² (+0.01 %) |
+| Radial heat flux in the outer layer, r = 54 mm; reference 1.6716e+05 W/m² | 1.6716e+05 W/m² (0.00 %) | 1.6716e+05 W/m² (0.00 %) |
+| Heat in through the bore, (π/2) L ΔT / (ln(r1/a)/k1 + ln(b/r1)/k2); reference 283.58 W | 283.57 W (0.00 %) | 283.57 W (0.00 %) |
+| Heat out through the outside, all of it across the bond; reference -967.61 BTU/h | -967.58 BTU/h (0.00 %) | -967.59 BTU/h (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

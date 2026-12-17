@@ -33,3 +33,24 @@ V-01 reads its checks 215 to 235 mm from the fixed end, where the end's disturba
 ## Tolerances
 
 V-01's: stresses 3 % coarse and 1 % full, displacements 1 % coarse and 0.5 % full. The same mesh sizes give the same two (coarse) and four (full) quadratic elements through the wall.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-30 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-30 Tilted thick cylinder, results in cylindrical components
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 1 cm | 5 mm |
+| Nodes | 19828 | 114729 |
+| Elements | 11233 | 72111 |
+| Hoop stress σθθ at the bore; reference 26 MPa | 26.016 MPa (+0.06 %) | 26.001 MPa (0.00 %) |
+| Hoop stress σθθ at the outside; reference 16 MPa | 16.021 MPa (+0.13 %) | 16.003 MPa (+0.02 %) |
+| Radial displacement ur of the bore; reference 0.0058 mm | 0.0057977 mm (-0.04 %) | 0.0057996 mm (-0.01 %) |
+| Radial displacement ur of the outside; reference 0.0048 mm | 0.0047987 mm (-0.03 %) | 0.0047998 mm (0.00 %) |
+| Hoop-dominated von Mises stress at the bore (the same in every system); reference 32.187 MPa | 31.813 MPa (-1.16 %) | 32.058 MPa (-0.40 %) |
+| Normal stress σxx along the system's x axis, on the outside where its y axis points (σθθ); reference 16 MPa | 15.935 MPa (-0.41 %) | 15.954 MPa (-0.29 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1

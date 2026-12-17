@@ -83,14 +83,15 @@ MODEL = "model.brep"
 #: An imprint's tolerance is refused from this fraction of the model's diagonal: a tolerance that
 #: large would merge features of the bodies themselves, or, larger still, imprint nothing.
 IMPRINT_TOLERANCE_LIMIT = 0.01
-#: An imprint leaves every body's volume as it was, to this fraction: bodies that touch are only
-#: cut. A body whose volume changes more had a gap the tolerance closed (ADR-221).
-IMPRINT_VOLUME_RTOL = 1e-6
-#: The import's own imprint (M20.26, ADR-253) holds no body to that: the kernel's volume of a
-#: curved body differs by more between one cut and another that moves nothing (2.3e-5 of it on
-#: the nozzle of acceptance case A cut by a plane), so the rule refuses assemblies that meet
-#: exactly. A gap is found there by measuring (`_moved`); a volume that changes by this much is a
-#: cut gone wrong.
+#: A cut of bodies by each other (the import's imprint, M20.26, ADR-253; the Imprint and Share
+#: steps since M20.54, ADR-300) changes no body's volume by more than this fraction of it, or it
+#: has gone wrong: a body lost a piece, or came out inside out. A gap closed by moving a face is
+#: found by measuring where the faces two bodies share lie (`_moved`), not by the volume: the
+#: kernel's volume of a curved body differs by up to 2.3e-5 of it between one cut and another
+#: that moves nothing (the nozzle of acceptance case A cut by a plane), so the 1e-6 the steps held
+#: bodies to until M20.54 (ADR-221) refused assemblies that meet exactly, case A among them. The
+#: net is tighter than the 0.5 % of the mesh's own volume check (`volumes.VOLUME_LIMIT`), which
+#: compares a mesh with the body after the cut and so cannot see a cut that changed the body.
 IMPORT_VOLUME_RTOL = 1e-3
 #: The Gmsh option that sets the fuzzy value of OpenCASCADE's boolean operations.
 BOOLEAN_TOLERANCE = "Geometry.ToleranceBoolean"
@@ -293,7 +294,9 @@ def imprint(
     diagonal: float,
     engine: Any = None,
 ) -> tuple[dict[int, int], dict[str, Any]]:
-    """The bodies cut by each other within the tolerance, then each with its own faces again."""
+    """The bodies cut by each other where they meet, then each with its own faces again. Bodies
+    within the tolerance of each other must meet exactly: the step fails where two overlap, or
+    where closing a gap between them would move a face (`_moved`, as the import measures it)."""
     occ = gmsh.model.occ
     if step.bodies:
         targets = list(
@@ -310,39 +313,54 @@ def imprint(
             f"{IMPRINT_TOLERANCE_LIMIT:.0%} of the model's size (the diagonal of its box). "
             "Imprint is for bodies that touch; lower the tolerance."
         )
-    volumes = {t: float(occ.getMass(3, t)) for t in targets}
-    tolerance = gmsh.option.getNumber(BOOLEAN_TOLERANCE)
-    gmsh.option.setNumber(BOOLEAN_TOLERANCE, float(step.tolerance))
+    # Cut as the import cuts (M20.54, ADR-300): copies of the bodies cut at the tolerance are only
+    # looked at, to see whether two bodies within it overlap or stand a gap apart that the cut
+    # would close by moving a face; the cut that is kept is made with no tolerance, which joins
+    # what coincides and moves nothing. A body's volume is held only to the net of a cut gone
+    # wrong (IMPORT_VOLUME_RTOL).
+    # Where a face the cut shares lies against the bodies as read is measured as the import
+    # measures it, never more finely than a thousandth of the bonds' tolerance: the cut kept, with
+    # no tolerance, joins faces the kernel's own precision apart (up to about 0.2 micrometres)
+    # whatever the step's tolerance, so a finer measure would refuse bodies that meet as well as
+    # the kernel can tell, and lowering the tolerance, as the refusal says, would never help.
+    measure = max(float(step.tolerance), bond_tolerance(diagonal))
+    before = {int(t) for _, t in gmsh.model.getEntities(3)}
     try:
-        _, mapped = occ.fragment([(3, targets[0])], [(3, t) for t in targets[1:]])
-        occ.synchronize()
+        _cut_copies(gmsh, targets, float(step.tolerance), measure)
+    except _NotCut as not_cut:
+        raise StepFailed(_IMPRINT_REFUSED[not_cut.why]) from None
     finally:
-        gmsh.option.setNumber(BOOLEAN_TOLERANCE, tolerance)
-    images = []
-    for tag, pieces in zip(targets, mapped[: len(targets)], strict=True):
-        solids = [t for d, t in pieces if d == 3]
-        if len(solids) != 1:
-            raise StepFailed(
-                f"Body {tag} overlaps another body, so they cannot be imprinted: imprint is for "
-                "bodies that touch. Remove the overlap first."
-            )
-        images.append(solids[0])
-    for tag, image in zip(targets, images, strict=True):
-        after = float(occ.getMass(3, image))
-        change = abs(after - volumes[tag]) / volumes[tag] if volumes[tag] > 0 else abs(after)
-        if change > IMPRINT_VOLUME_RTOL:
-            raise StepFailed(
-                f"Imprinting would change the volume of body {tag} by {change:.2g} of it: the "
-                "tolerance closes a gap between bodies that do not touch, and moves their faces "
-                "to do it. Lower the tolerance below the gap, or close the gap in your CAD system."
-            )
-    shared = sum(
-        1
-        for _, face in gmsh.model.getEntities(2)
-        if len(set(gmsh.model.getAdjacencies(2, face)[0]) & set(images)) == 2
-    )
+        occ.synchronize()
+        made = [(3, t) for _, t in gmsh.model.getEntities(3) if int(t) not in before]
+        if made:
+            occ.remove(made, recursive=True)
+        occ.synchronize()
+    try:
+        images, shared = _cut_copies(gmsh, targets, 0.0, measure)
+    except _NotCut as not_cut:
+        raise StepFailed(_IMPRINT_REFUSED[not_cut.why]) from None
+    occ.remove([(3, t) for t in targets], recursive=True)
+    occ.synchronize()
     copies = separate(gmsh, images)
     return dict(zip(copies, targets, strict=True)), {"interfaces": shared}
+
+
+#: Why the Imprint step refuses, by the reason of `_cut_copies`.
+_IMPRINT_REFUSED = {
+    "overlap": (
+        "Two of the bodies overlap, so they cannot be imprinted: imprint is for bodies that "
+        "touch. Remove the overlap first."
+    ),
+    "gap": (
+        "Imprinting at this tolerance would close a gap between bodies that do not touch, and "
+        "move their faces to do it. Lower the tolerance below the gap, or close the gap in your "
+        "CAD system."
+    ),
+    "failed": (
+        "The bodies could not be cut by each other without changing one of them. Check the "
+        "geometry (Check geometry), or imprint fewer bodies at a time."
+    ),
+}
 
 
 def suppress(
@@ -408,8 +426,37 @@ def share(
 
     origin: dict[int, int] = {}
     interfaces = 0
+    # Where two bodies of a group touch is measured as the import measures it (M20.54, ADR-300):
+    # a face the cut makes of two bodies lies on both as read within ON_FACE_FRACTION of the
+    # bonds' tolerance, or the kernel closed a gap by moving a face (it joins faces up to about
+    # 0.2 micrometres apart). A body's volume is held only to the net of a cut gone wrong.
+    touch = bond_tolerance(diagonal)
     for number, tags in enumerate(groups, start=1):
-        volumes = {t: float(occ.getMass(3, t)) for t in tags}
+        before = {int(t) for _, t in gmsh.model.getEntities(3)}
+        try:
+            # Looked at on copies, then dropped: the cut kept is made on the bodies themselves
+            # below, the same cut, so that every body keeps its number.
+            _cut_copies(gmsh, tags, 0.0, touch)
+        except _NotCut as not_cut:
+            raise StepFailed(
+                (
+                    f"A body of group {number} overlaps another, so they cannot share "
+                    "topology: sharing is for bodies that touch. Remove the overlap first."
+                )
+                if not_cut.why == "overlap"
+                else (
+                    f"The bodies of group {number} do not meet exactly: sharing topology would "
+                    "close a gap too small to see by moving a face, or the bodies could not be "
+                    "cut by each other. Make them meet exactly in your CAD system, or leave one "
+                    "of them out of the group, where it stays bonded."
+                )
+            ) from None
+        finally:
+            occ.synchronize()
+            made = [(3, t) for _, t in gmsh.model.getEntities(3) if int(t) not in before]
+            if made:
+                occ.remove(made, recursive=True)
+            occ.synchronize()
         tolerance = gmsh.option.getNumber(BOOLEAN_TOLERANCE)
         gmsh.option.setNumber(BOOLEAN_TOLERANCE, 0.0)
         try:
@@ -426,22 +473,11 @@ def share(
                     "topology: sharing is for bodies that touch. Remove the overlap first."
                 )
             images.append(solids[0])
-        for tag, image in zip(tags, images, strict=True):
-            after = float(occ.getMass(3, image))
-            change = abs(after - volumes[tag]) / volumes[tag] if volumes[tag] > 0 else abs(after)
-            if change > IMPRINT_VOLUME_RTOL:
-                raise StepFailed(
-                    f"Sharing topology would change the volume of body {tag} by {change:.2g} of "
-                    f"it, so the bodies of group {number} do not meet exactly: they overlap, or "
-                    "leave a gap too small to see. Make them meet exactly in your CAD system, or "
-                    "leave one of them out of the group, where it stays bonded."
-                )
         shared = _shared_faces(gmsh, images)
         # Faces of two bodies of the group that lie on each other but were not made one face:
         # they touch as a bond would find them, without meeting exactly.
         # Measured with the bonds' tolerance as the boolean's fuzzy value, which finds the common
         # part of two faces that lie that close (the model itself is not changed by it).
-        touch = bond_tolerance(diagonal)
         for i, a in enumerate(images):
             for b in images[i + 1 :]:
                 tolerance = gmsh.option.getNumber(BOOLEAN_TOLERANCE)

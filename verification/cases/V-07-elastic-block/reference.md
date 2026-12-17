@@ -21,3 +21,22 @@ The block is in uniform uniaxial compression σz = −F / A = −1 MPa, with σx
 ## Tolerances
 
 0.1 percent for every check at both tiers, as the automatic balance check. The solution is linear in position, which quadratic and linear tetrahedra represent exactly, and the deck's springs give the base's nodes forces k times their share of the area, which are exactly the consistent nodal loads of the uniform foundation pressure. What remains is rounding and the solver; a larger error would mean the springs are wrong.
+
+## Convergence
+
+The case on its two meshes: mesh 1 is the coarse tier, the mesh of the case's stored run on the start page's Verification tab, and mesh 2 the full tier. Each is a full run through the platform, upload to report, written here by `python -m harness.convergence V-07 --write` (`docs/VERIFICATION.md`, "Convergence tables").
+
+#### V-07 Block on an elastic support
+
+|  | Mesh 1 | Mesh 2 |
+| --- | --- | --- |
+| Sizes | 10 mm | 5 mm |
+| Nodes | 2476 | 14988 |
+| Elements | 1354 | 9440 |
+| Base settles by F / (k A); reference -1.842 mm | -1.842 mm (0.00 %) | -1.842 mm (0.00 %) |
+| Top moves by F / (k A) + F H / (E A); reference -2.242 mm | -2.242 mm (0.00 %) | -2.242 mm (0.00 %) |
+| Uniform compression F / A; reference 1 MPa | 0.99999 MPa (0.00 %) | 0.99999 MPa (0.00 %) |
+| Foundation carries the force; reference 6 kN | 6 kN (0.00 %) | 6 kN (0.00 %) |
+| Other rows of the case | pass | pass |
+
+Versions: clearfea 0.0.0+18d4233, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1
